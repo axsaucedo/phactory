@@ -168,8 +168,11 @@ test: build tools ## Run every workflow in tests/workflows against ph, but for t
 	@$(call once,mermaid,micro-mermaid/src micro-mermaid/tests micro-mermaid/Cargo.toml Makefile $(wildcard rust-toolchain.toml),cargo test --release --locked --quiet $(MERMAID))
 	@$(call once,view,view/src view/tests view/golden view/Cargo.toml view/Cargo.lock micro-mermaid/src Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet $(VIEWER))
 	@($(call once,units,src build.rs Cargo.toml Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet)) > tmp/units.log 2>&1 & units=$$!; \
+	shader=; if [ -n "$(ALL)" ] && [ -x tmp/venv/bin/python ]; then tmp/venv/bin/python tools/shadercheck.py > tmp/shader.log 2>&1 & shader=$$!; fi; \
 	$(WORKFLOWS) --json tmp/test.json $(if $(ALL),--all yes); bad=$$?; \
-	wait $$units || bad=1; cat tmp/units.log; exit $$bad
+	wait $$units || bad=1; cat tmp/units.log; \
+	if [ -n "$$shader" ]; then if wait $$shader; then echo "shader-check: $$(grep -c '^ok' tmp/shader.log) checks passed"; else bad=1; echo "shader-check failed:"; grep -v '^ok' tmp/shader.log; fi; \
+	elif [ -n "$(ALL)" ]; then echo "shader-check: NOT RUN, its packages are not here: make shader-check"; fi; exit $$bad
 
 test-all: ## Run everything whatever passed before: the check before a merge
 	@$(MAKE) test ALL=1
@@ -189,8 +192,8 @@ lint: build ## Clippy with warnings as errors, the module graph, the skill and n
 	@$(MAKE) -s skill-check
 	@$(MAKE) -s kill-check
 
-# Not part of `make test`: it needs OpenGL and Python packages, which it puts
-# in tmp/venv. Run it after every change to the shader or to src/fx.rs.
+# It needs OpenGL and Python packages, which it puts in tmp/venv. Where those are, `make test-all` runs it
+# too, beside the workflows: a change of the sidebar had broken it, and nobody saw that.
 shader-check: build tools ## Run the Ghostty shader off screen: it compiles, and never hides a pane
 	@test -x tmp/venv/bin/python || python3 -m venv tmp/venv
 	@tmp/venv/bin/python -c "import moderngl, numpy, PIL, pyte" 2>/dev/null || tmp/venv/bin/python -m pip install --quiet moderngl numpy pillow pyte

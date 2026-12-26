@@ -27,6 +27,7 @@ class Daemon:
     def __init__(self):
         self.sock = os.path.expanduser(f"{os.environ.get('PH_SHADER_SOCK', '~/.ph-shader-check')}-{os.getpid()}.sock")
         self.dir = ROOT / "tmp/shader-check"; self.dir.mkdir(parents=True, exist_ok=True); (self.dir / "now").unlink(missing_ok=True)
+        for f in ("settings.json", "waiting.jsonl"): (self.dir / f).unlink(missing_ok=True)       # of a run that broke off: with its sidebar open nearly all failed
         env = {k: v for k, v in os.environ.items() if not k.startswith(("PH_", "TMUX"))}
         self.p = subprocess.Popen([PH, "daemon", self.sock, self.dir / "layout.json"], env={**env, "PH_DEFAULT_CMD": f"{FAKE} sh", "PH_POWER_FILE": str(self.dir / "power"), "PH_NOW_FILE": str(self.dir / "now")}, cwd=self.dir, stderr=subprocess.DEVNULL)
         self.power("mains")
@@ -341,9 +342,11 @@ def icons(d, c, sh):
     theme's colour of its place; nothing else in the window is different; they stand still with motion=off; and none
     shows through a popup."""
     out = {}
-    # The colours of three of them, from 0 to 255: of New, at rest, of the number of the tab in front, and of the open
-    # folder of a project, with the theme purple and the colours at the start of their turn.
-    exact = (80, 97, 128), (154, 209, 255), (122, 214, 255)
+    # The colours of two of them, from 0 to 255: of New, at rest, and of the number of the tab in front, with the theme purple
+    # and the colours at the start of their turn. The third was the open folder of a project. Since 26 December 2026 the sidebar
+    # lists what waits, and no row of ph's has the shader's folder or the corner of a tab any more. In their place is what
+    # stands there now: a group's heading, which is cells, and of which the shader has to leave every pixel as it is.
+    exact = (80, 97, 128), (154, 209, 255)
     d.look("icons=on sidebar=on width=34 group=projects colours=off motion=off pad=0"); d.do("focus", pane="a"); c.run(1); im = c.image()
     def draw(icons=1, turn=0, ms=0):
         p = list(c.pal); p[34] = turn << 8 | 255; p[17] = p[17] + ms & 0xffffff
@@ -357,21 +360,26 @@ def icons(d, c, sh):
     for y in range(ROWS):
         w = c.pal[16 + 154 + y // 2] >> 12 * (y % 2) & 0xfff
         if w: at(2, y)
-        if w >> 1 & 7 > 1 and w >> 4 >= 128: at(1 + (w >> 4) - 128, y)
-        if w >> 1 & 7 == 3: heading = y
-    out[f"icons: all {n} are there ({least} pixels at least)"] = n >= 13 and least > 20
+    out[f"icons: all {n} are there ({least} pixels at least)"] = n == 5 + 6 and least > 20           # the tabs, and search, New, Automations, Projects, Settings and Keys
     out[f"icons: all else is as without ({off[left].max()})"] = off[left].max() == 0
     out["icons: with motion=off they stand still"] = np.abs(a - draw(ms=700)).max() == 0
     out["icons: they turn with the colours"] = np.abs(a - draw(turn=20000)).max(axis=2)[CH:, :5 * CW].max() > 20
-    tab = (c.pal[40] >> 12) + 1; got = (tuple(a[3 * CH + 10, 2 * CW + 7]), tuple(a[17, tab * CW + 5]), tuple(a[heading * CH + 22, 2 * CW + 6])); far = max(abs(int(x) - y) for g, w in zip(got, exact) for x, y in zip(g, w))
+    tab = (c.pal[40] >> 12) + 1; got = (tuple(a[3 * CH + 10, 2 * CW + 7]), tuple(a[17, tab * CW + 5])); far = max(abs(int(x) - y) for g, w in zip(got, exact) for x, y in zip(g, w))
     out["icons: the exact colours" + ("" if far <= 2 else f" {[tuple(map(int, g)) for g in got]}")] = far <= 2
+    text = ["".join(c.screen.buffer[y][x].data[:1] for x in range(34)) for y in range(ROWS)]; raw = np.asarray(im).astype(int)
+    heads = [y for y, t in enumerate(text) if any(h in t for h in ("HOLDS UP", "BROKE OFF", "TO READ"))]
+    moved = max((int(np.abs(a - raw)[y * CH:(y + 1) * CH, CW:20 * CW].max()) for y in heads), default=-1)
+    ink = min((int((raw[y * CH:(y + 1) * CH, CW:20 * CW].max(axis=2) > 80).sum()) for y in heads), default=0)
+    out[f"the {len(heads)} headings of what waits stay exactly as their cells ({moved}, {ink} pixels at least)"] = len(heads) >= 1 and moved == 0 and ink > 100
     # After C-a the signs with such a key are that key, at once and in their own tiles, they and the numbers of the tabs
     # shine; nothing else is touched, and after Escape all is as it was. There was a line round the window too, until the
     # owner, 2026-12-25: "i dont want it to also light all the borders of the window. that's too distracting".
     c.type(b"\x01"); c.run(0.3); im = c.image(); wait = draw(); c.pal[18] &= ~4; dark = draw(); c.pal[18] |= 4
     c.type(b"\x1b[27u"); c.run(0.3); im = c.image(); back = draw(); changed = np.abs(dark - a).max(axis=2)[CH:-CH] > 25
     cells = {(y, x) for y, x in zip(*(np.argwhere(changed).T // np.array([[CH], [CW]])))}; rows = {y + 1 for y, x in cells if x in (2, 3)}
-    out[f"after C-a {len(rows)} of the icons are keys, and nothing else moves"] = len(rows) == 6 and all(x in (2, 3) for y, x in cells) and np.abs(back - a)[CH:-CH].max() == 0
+    # The row that counts the sessions has no icon. Its key stands in words, which shine too.
+    words = {(y, x) for y, t in enumerate(text) if "C-a w" in t for x in range(t.index("C-a w"), t.index("C-a w") + 5)}
+    out[f"after C-a {len(rows)} of the icons are keys, and nothing else moves but the words of one key"] = len(rows) == 6 and len(words) == 5 and all(x in (2, 3) or (y + 1, x) in words for y, x in cells) and np.abs(back - a)[CH:-CH].max() == 0
     glow = np.abs(wait - dark).max(axis=2); inner = glow.copy(); inner[:CH] = 0
     for y in rows: inner[y * CH:(y + 1) * CH, CW:5 * CW] = 0
     out[f"after C-a all but the icons stays as it is, to the edge of the window ({inner.max()})"] = inner.max() == 0
@@ -379,16 +387,6 @@ def icons(d, c, sh):
     out[f"after C-a every tab's number is bright ({lamp}), and light is round the keys ({shine})"] = lamp > 200 and shine > 25     # the line round the window had put 20 more on the numbers
     got = tuple(int(v) for v in wait[2 * CH + 10, 2 * CW + 7]); far = max(abs(x - y) for x, y in zip(got, (195, 204, 255)))
     out["after C-a: the exact colour" + ("" if far <= 2 else f" {got}")] = far <= 2
-    # By tab a heading has a corner and no folder: a line on top and one at the right, lit when it is open, with its number.
-    # It was a tab with feet, and the owner, 2026-12-25: "it looks like a laptop ... a box with two borders only the top and the right".
-    d.look("group=tabs"); c.run(0.6); im = c.image(); a = draw()
-    heads = [y for y in range(ROWS) if (c.pal[170 + y // 2] >> 12 * (y % 2) & 0xfff) >> 1 & 7 > 1]; y = heads[0]
-    c.type(b"\x1b[<0;10;%dM\x1b[<0;10;%dm" % (y + 1, y + 1)); c.run(0.6); im = c.image(); b = draw(); px = lambda a, x, dy: tuple(int(v) for v in a[y * CH + dy, 2 * CW + x])
-    at = np.s_[y * CH + 12:y * CH + 26, 2 * CW + 4:2 * CW + 18]; ink = a[at].max(axis=2) > 240   # behind its number the row may be lit
-    lines, free = [(px(v, 8, 8), px(v, 22, 20)) for v in (a, b)], (px(a, 2, 20), px(a, 8, 30))
-    out[f"icons: the {len(heads)} headings by tab are corners, with a line on top and one at the right and no other {free}"] = min(max(v) for v in lines[0]) > 200 and max(max(v) for v in free) < 25
-    out["icons: the lines of a tab that is closed are dim, and its number is as it was"] = all(40 < max(z) < 0.55 * max(x) for x, z in zip(*lines)) and ink.sum() > 20 and np.abs(a - b)[at][ink].max() <= 2
-    c.type(b"\x1b[<0;10;%dM\x1b[<0;10;%dm" % (y + 1, y + 1)); c.run(0.3); d.look("group=projects"); c.run(0.6)
     d.look("motion=on"); c.type(b"\x01w"); c.run(0.6); im = c.image(); (x, y), (w, h) = (c.pal[252] >> 12, c.pal[252] & 0xfff), (c.pal[253] >> 14, c.pal[253] >> 4 & 0x3ff)
     far = np.abs(draw() - draw(0)).max(axis=2); inside = far[y * CH + CH // 2:(y + h) * CH - CH // 2, x * CW + CW // 2:(x + w) * CW - CW // 2]
     out[f"icons: none shows through a popup ({inside.max()}, {far.max()})"] = inside.max() == 0 and far.max() > 20
@@ -396,14 +394,15 @@ def icons(d, c, sh):
     return out
 
 def presses(d, c, sh):
-    """The sparks from an icon he has pressed, from the tab in front, where the press changes nothing else, and from the
-    switch, which he presses twice: they move, die down, keep near the icon, and leave the window as it was."""
+    """The sparks from an icon he has pressed, from the tab in front, where the press changes nothing else, and from
+    Settings in the sidebar, which opens them, and Escape twice leads out: they move, die down, keep near the icon, and leave
+    the window as it was. It was the switch at the foot of the sidebar, pressed twice, until that went."""
     out = {}; d.look("sidebar=on width=34 group=projects colours=off pad=0"); d.do("focus", pane="a"); c.run(1)
     def frame(pal): p = list(pal); p[17], p[34], p[37] = 5000, 255, 0; return np.asarray(sh.run(c.image(), p)).astype(int)
-    tab, foot = (c.pal[40] >> 12) + 1, next(y for y in range(ROWS) if "Settings" in "".join(c.screen.buffer[y][x].data[:1] for x in range(34))) - 1
-    for what, x, y, times in (("a tab", tab, 0, 1), ("the switch", 2, foot, 2)):
+    tab, foot = (c.pal[40] >> 12) + 1, next(y for y in range(ROWS) if "Settings" in "".join(c.screen.buffer[y][x].data[:1] for x in range(34)))
+    for what, x, y in (("a tab", tab, 0), ("Settings", 2, foot)):
         before, was = frame(c.pal), c.pal[248:252]
-        for _ in range(times): c.type(b"\x1b[<0;%d;%dM\x1b[<0;%d;%dm" % (x + 2, y + 1, x + 2, y + 1)); c.run(0.06); pal = list(c.pal); n = pal[248:252]; im = c.image(); c.run(0.8 if times > 1 else 0)
+        c.type(b"\x1b[<0;%d;%dM\x1b[<0;%d;%dm" % (x + 2, y + 1, x + 2, y + 1)); c.run(0.06); pal = list(c.pal); n = pal[248:252]; im = c.image()
         def at(ms, on=True):
             p = list(pal); p[34] = 255; p[17] = (n[3] >> 8) * 4 + ms & 0xffffff
             if not on: p[248:252] = [0] * 4
@@ -414,7 +413,9 @@ def presses(d, c, sh):
         out[f"a press of {what}: they move"] = (np.abs(at(100) - at(250)).max(axis=2) > 60).sum() > 40
         cx, cy = x * CW + CW, y * CH + CH // 2; near = np.zeros(far[0].shape, bool); near[max(cy - 3 * CH - 4, 0):cy + 3 * CH + 4, max(cx - 3 * CH - 4, 0):cx + 3 * CH + 4] = True
         out[f"a press of {what}: nothing further off changes"] = max(a[~near].max() for a in far.values()) == 0
-        c.run(0.8); out[f"a press of {what}: after it all is as before"] = c.pal[248:252] == [0] * 4 and np.abs(frame(c.pal) - before).max() == 0
+        for _ in range(0 if what == "a tab" else 2): c.type(b"\x1b[27u"); c.run(0.4)       # out of the settings, and out of the sidebar
+        # The lit row has come back from Settings, and its place is worked out from where it was: 1 of 255 in the ages of two rows.
+        c.run(0.8); out[f"a press of {what}: after it all is as before"] = c.pal[248:252] == [0] * 4 and np.abs(frame(c.pal) - before).max() <= (what != "a tab")
     d.look("sidebar=off colours=always"); c.run(0.6)
     return out
 
