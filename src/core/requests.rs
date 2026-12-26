@@ -203,6 +203,9 @@ impl Core {
         if (moves || !r.plugin.is_empty() && !r.notes.is_empty()) && !self.may_move(&r) {
             return Some(Reply::err(format!("the plugin {} may take the focus, open a popup or move panes only from its own pane, once each time the person has typed there", r.plugin)));
         }
+        if let Some(p) = target.and_then(|id| self.panes.get(&id)).filter(|p| p.unopened && matches!(r.op.as_str(), "split" | "zoom" | "resize-pane" | "swap-pane" | "move-pane" | "ui")) {
+            return Some(Reply::err(p.not_open()));
+        }
         // Who asks is not the owner: his typing stays where it was.
         let aside = !r.from.is_empty() || !r.plugin.is_empty();
         let need = |t: Option<PaneId>| t.ok_or_else(|| Reply::err("no pane"));
@@ -447,6 +450,10 @@ impl Core {
                 self.subs.push(sub);
                 return None;
             }
+            "feed" => return self.begin_feed(&r, conn),
+            // `ph plugins`: how their feeds are; with a name it is started again.
+            "plugins" if r.name.is_empty() => Reply::text(self.feeds_json().to_string()),
+            "plugins" => self.restart_feed(&r.name).map_or_else(|e| Reply::err(format!("{}: {e}", r.name)), Reply::text),
             "ui" => {
                 let Some((sid, sock)) = conn else { return Some(Reply::err("ui needs a connection")) };
                 let pane = if r.pane.is_empty() { None } else { target };
@@ -652,6 +659,9 @@ impl Core {
         if !p.exit.is_empty() {
             return Reply::err(format!("the program in {} has ended ({}); nothing reads what is typed", p.name, p.exit));
         }
+        if p.unopened {
+            return Reply::err(p.not_open());
+        }
         p.quit = false; // it may start another agent
         p.asked = Some(Instant::now());
         let bytes = bytes(p);
@@ -806,6 +816,8 @@ impl Core {
             let fg = self.fg_info(p);
             s["popup"] = of(p, layout::inner(b, self.pad()), b, &fg, Self::shown(p, &fg));
         }
+        // The rows of feeds that he has not gone to.
+        s["unopened"] = self.panes.values().filter(|p| p.unopened).map(|p| (p, self.fg_info(p))).map(|(p, fg)| of(p, Rect::default(), Rect::default(), &fg, Self::shown(p, &fg))).collect();
         if let Some((needs, since)) = self.mac_needs() {
             s["mac"] = json!({"needs": needs, "since": since});
         }

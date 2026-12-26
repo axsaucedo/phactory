@@ -7,12 +7,13 @@
 // client or a program: pane input goes through a per-pane writer thread, and
 // stream output through a per-client queue with a byte budget.
 //
-// The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs,
+// The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs, feed.rs,
 // children.rs, pane.rs, keys.rs, lead.rs, list.rs, mac.rs, news.rs, popup.rs, render.rs, requests.rs, saved.rs, tell.rs, temp.rs, views.rs. Same struct, same thread; they
 // are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
 mod children;
+mod feed;
 mod keys;
 mod lead;
 mod list;
@@ -95,6 +96,9 @@ pub enum Msg {
     /// its connection (its size).
     ClientIn(u64, Vec<u8>),
     ClientReq(u64, Box<Req>),
+    /// What a feed sent, and where to say that it was dealt with: until then no more is read
+    /// from it, so one that floods waits like a pane's program.
+    Feed(u64, Result<Box<Req>, String>, SyncSender<()>),
     /// One program or more ended (SIGCHLD).
     Exited,
     SubGone(u64),
@@ -165,6 +169,8 @@ pub struct Core {
     ui_rows: u16,
     clients: i64,
     subs: Vec<Sub>,
+    feeds: Vec<feed::Feed>,
+    started: BTreeMap<String, feed::Started>,
     drops: u64,
     unhandled: u64,
     /// For the raw `input` request; each client has its own.
@@ -300,6 +306,8 @@ impl Core {
             ui_rows: 40,
             clients: 0,
             subs: Vec::new(),
+            feeds: Vec::new(),
+            started: BTreeMap::new(),
             drops: 0,
             unhandled: 0,
             dec: Decoder::default(),
@@ -449,6 +457,7 @@ impl Core {
             }
             self.flush_output(&mut out);
             self.guard("a timer", Self::tick);
+            self.guard("the feeds", Self::tell_changes);
             self.guard("a frame", Self::render);
             if let Some(t) = self.shutting
                 && (self.dying.is_empty() || Instant::now() > t + Duration::from_millis(500))
@@ -531,6 +540,10 @@ impl Core {
                 let _ = self.request(*r, None);
                 self.save();
             }
+            Msg::Feed(id, r, done) => {
+                self.feed(id, r);
+                let _ = done.send(());
+            }
             Msg::Req(r, _, reply) if r.op == "wait" => {
                 self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { r.pane.clone() } else { r.panes.join(",") }, "state": r.state, "len": r.text.len()}));
                 self.wait(*r, reply)
@@ -586,6 +599,7 @@ impl Core {
                     s.id != id
                 });
                 self.client_gone(id);
+                self.feed_gone(id);
             }
             Msg::Shutdown => {
                 if self.shutting.is_none() {
@@ -772,6 +786,10 @@ impl Core {
             match ev {
                 Some(r) => {
                     self.note_reporter(id);
+                    // The row of a feed has the name that the feed gives it.
+                    if let Some(p) = self.panes.get_mut(&id).filter(|p| p.feed.is_empty() && r.id.is_empty() && !r.app.is_empty()) {
+                        (p.called, p.fg) = (feed::short(&r.app, 60), None);
+                    }
                     if r.id.is_empty() { self.reported(id, r.state, r.kind, &r.msg) } else { self.child_says(id, r) }
                 }
                 None => {
@@ -1020,7 +1038,7 @@ impl Core {
             }
             return;
         }
-        if self.lead_started(pid, &status) || self.checked(pid, &status) {
+        if self.lead_started(pid, &status) || self.checked(pid, &status) || self.feed_ended(pid, &status) {
             return;
         }
         let Some(id) = self.panes.values().find(|p| p.pid == pid).map(|p| p.id) else { return };
@@ -1204,7 +1222,7 @@ impl Core {
     fn tell_notify(&mut self, id: PaneId, stranger: bool) {
         let Some(p) = self.panes.get(&id) else { return };
         // A run is known by its automation: they are all in one tab.
-        let tab = if p.auto.is_empty() { self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone()) } else { p.auto.clone() };
+        let tab = if p.unopened { p.feed.clone() } else if p.auto.is_empty() { self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone()) } else { p.auto.clone() };
         let msg = self.run_says(p).unwrap_or(p.msg.clone());
         let fg = self.fg_info(p);
         // Two of the same agent in one tab are told apart by their folders, as
@@ -1268,6 +1286,9 @@ impl Core {
         p.own = (state.into(), msg.into(), kind.into());
         if state == "none" || p.pid == 0 {
             p.children.clear();
+            if p.feed.is_empty() {
+                (p.called, p.fg) = (String::new(), None);
+            }
             // Nobody is left to hear his answer, unless the agent is on its way back.
             if !p.resuming {
                 p.needs.clear();
@@ -1350,6 +1371,7 @@ impl Core {
     fn focus_pane(&mut self, id: PaneId) {
         self.back = None;
         let old = self.front();
+        self.open_row(id);
         if old != Some(id) {
             self.last = old;
         }

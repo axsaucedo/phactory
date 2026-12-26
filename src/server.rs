@@ -120,6 +120,7 @@ pub fn run(a: Args) -> i32 {
     core.drop_held();
     core.end_left_notes();
     core.begin_auto();
+    core.start_feeds();
     let ltx = tx.clone();
     std::thread::spawn(move || accept_loop(listener, ltx));
     eprintln!("ph: daemon pid {} on {}", std::process::id(), a.sock);
@@ -208,7 +209,8 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
         return reply(&mut s, Reply::err(proto::mismatch(proto::PROTO)));
     }
     let is_ui = req.op == "ui";
-    let is_sub = req.op == "subscribe" || is_ui;
+    let is_feed = req.op == "feed";
+    let is_sub = req.op == "subscribe" || is_ui || is_feed;
     let conn = if is_sub {
         let id = next_sub.fetch_add(1, Ordering::SeqCst);
         match s.try_clone() {
@@ -237,9 +239,18 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
             // are ignored.
             let _ = s.set_read_timeout(None);
             let id = sid.unwrap_or_default();
-            if is_ui {
+            if is_ui || is_feed {
                 let forever = Instant::now() + Duration::from_secs(10 * 365 * 86400);
                 while let Ok((kind, payload)) = proto::read_frame(&mut s, forever) {
+                    if is_feed {
+                        let (done, wait) = sync_channel(1);
+                        let key = || serde_json::from_slice::<serde_json::Value>(&payload).ok().and_then(|v| Some(format!("{}: ", v["pane"].as_str()?))).unwrap_or_default();
+                        let r = serde_json::from_slice(&payload).map_err(|e| format!("{}bad request: {e}", key()));
+                        if tx.send(Msg::Feed(id, r, done)).is_err() || wait.recv().is_err() {
+                            break;
+                        }
+                        continue;
+                    }
                     let m = match kind {
                         b'I' => Msg::ClientIn(id, payload),
                         b'J' => match serde_json::from_slice::<Req>(&payload) {

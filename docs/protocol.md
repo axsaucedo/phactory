@@ -65,6 +65,7 @@ The daemon contains no fake programs and never special-cases the test ones: pane
 
 
 
+- A row of a feed that he has opened (section 13) runs the command that opens it again, and its state is `unknown` until a feed of that name says it.
 - Every other pane comes back as a shell: its own argv if that was a shell (`sh`, `bash`, `zsh`, `fish` and the like) or the default program, else the default program. It starts in the folder its program was last seen in; if that folder no longer exists, in the home folder, with a line in the pane that says so.
 
 
@@ -159,6 +160,7 @@ Request fields (all optional except `op`):
 | `frames` | For the tests: a change that waits for its frame is drawn first, then what each client that draws the window should show by now, a list of rows of cells for each. A cell is its text, empty for a blank one and for the second half of a wide one. With them the links, and the numbers of the programs' pictures in each row. Not logged. | `text` = JSON |
 | `panes` | Every pane but a popup of ph's own (the finder), without the screens, so that the finder can ask at every letter: `pane`, `tab`, `focused` (in front in its tab, whatever floats over it), `state` (as `shown` in section 4), `program`, `folder`, `shell` (its own shell is in front, so something can be typed into it), `session`, and `resume`, the command that resumes that session, `temporary` (its key, or null), and `row`, what a list shows of it (`rows::Row`: tab, name, icon's agent, state, what it is about, what it says, how long). Not logged. | `text` = JSON list |
 | `subscribe` | Turns the connection into a stream (section 7). | ok, then frames |
+| `feed` | A program that stays connected (section 13): `name`, or none for one that only listens. | ok, then frames |
 | `ui` | An attached client (section 7): `cols`, `rows`, `cwd`, `ascii`. With `pane`, "attach to one pane". With no tabs yet, opens one in `cwd`. | ok, then `O` frames |
 | `awake` | Keep the Mac awake (section 6): `text` = `on`, `off` or `working`, kept in `settings.json`; empty changes nothing. | `text` = `on`, `off`, or `working: ` and whether an agent works now |
 | `clicked` | Sent by the app after a click with such a window: `text` = empty if Ghostty brought it to the front, `refused` if macOS does not let the app control Ghostty, else what Ghostty said. Kept with the layout, for `ph notify`. | ok |
@@ -198,6 +200,7 @@ The window:
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
 | `save_error` | Only while the layout cannot be saved: why. |
+| `unopened` | The rows of feeds that he has not opened (section 13), each with the keys of a pane below. They are in none of `tabs` either. |
 | `stuck` | Only while a program of a closed pane does not end, also by SIGKILL (section 6): the pids. `ph ls --json`, a list of panes only, has it in each of them. |
 
 Each of `tabs`:
@@ -222,6 +225,7 @@ Each of `panes`:
 | `argv` | The argv the pane was started with (the original one after a restore). `command` in `ph ls --json`: an array, since an argument can have blanks in it. For a pane opened without one, the default program. |
 | `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
 | `exit` | Feature 1: empty while running; `N` for exit code N; `sigN` for killed by signal N. `ph ls --json` has it under the same name. |
+| `prog`, `cwd` | The program in front on the pane's pty (a known agent's name if one is anywhere in the foreground job, else for the row of a feed what that calls it, else the job leader's name; a trailing `.exe` is dropped) and the folder it is in now. |
 | `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `temporary` | The key of a temporary pane, else empty. |
 | `project` | The project the pane is in: that it was started in, or while an agent runs in it, that the agent was started in. The folder of the repository, for a worktree the one it was made from, or of a pinned folder without one; empty if that is none, as for temporary work. Both are saved with the layout, and neither follows the program's folder. A layout from before it was kept has that of the pane's folder. `ph ls --json` has it too. |
@@ -288,6 +292,7 @@ A pasted block goes to a program with bracketed paste on as one bracketed block;
 A pane's program is started on a new pty with the pane's size, as a session leader with the pty as its controlling terminal, with no signal blocked or ignored, however the daemon was started, so Ctrl-C and a hangup reach it. Environment: see below. When a pane's box changes, the pty is resized (the program gets SIGWINCH) and the emulator resized to the same size.
 
 
+**Status.** A program reports status with OSC 7501: `ESC ] 7501 ; state=<s>[:kind=<k>][:msg=<base64>] ESC \`, `s` in `idle working blocked done error clear` (`clear` sets `none`). With `app=<name>` an agent that ph does not know is listed by that name (`prog`) until its state is `none`. A shell prompt mark `ESC ] 133 ; A` in a pane's output sets its state to `none`: the agent that was running there is gone even if it never said so. Without such a mark it is noticed when the pane's processes are looked up, a second after it printed, that whoever reported is gone. That is the job that was in front when the report came, and if a known agent was in that job, the agent; a job that had reported before the agent came into it stays the reporter. So a program that reports for itself keeps its state when an agent it had started in its own job leaves. If nobody reported, a known agent that was in front and is not any more counts as gone.
 
 The decoded `msg` may have 2,048 bytes of UTF-8 and no newline: with more, or with one, the whole report is dropped, state and all. A program that is not sure folds its blanks and cuts.
 
@@ -459,4 +464,25 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 | `counters` | The JSON that `outcome` had, else null. |
 | `resumed_from` | The `run_id` of the run that was cut off, else empty. |
 
+
+
+## 13. Feeds
+
+A program that stays connected and shows something in ph: `{"op":"feed","name":"shop"}` replies ok, or an error if one of that name is connected; but the one that ph started last (below) takes its place. Then every `J` frame from it is one of the requests below, read one after another, so one that floods waits like a pane's program. A `J` frame comes back only for one that is wrong. What it shows is not saved and goes with the connection. One without a `name` only listens, and there may be any number of them. All of them hear what happens (below). One that has not read 8 MB is dropped. `ph feed [NAME]` does this with a line of its input and output for each frame, and ends when its input does, but for one without a name that has said nothing; `docs/plugins.md` is the page for authors.
+
+| op | Does |
+|---|---|
+| `entry` | An entry in the sidebar, after ph's own at the top, with the feed's name and at its right `text`, at most 12 characters. Enter opens the view of the plugin of that name. In `side_at` it is `entry NAME`. |
+
+**A row is a pane** in no tab, in which a small shell waits. So whatever holds for an agent's pane holds for it: `next-needy`, `wait`, notifications, the counts of the status line, the sidebar (`not open`). `send`, `key` and `tell` to it are refused, since a question can only be answered where it is seen, and so is what is about places (`split`, `zoom`, `resize-pane`, `swap-pane`, `move-pane`), and a window of its own (`ui`). To `focus` it, however he does that, opens it: it gets a tab of its own with its name, and its command begins. It stays the feed's row then, but `closed` does not close it, and once its program reports a state itself (section 6) that counts and not the feed's. When the feed is gone, its rows are `unknown`, with `shop is gone` as the message, and have no children. When a feed of that name connects, those that are not open go away, since it says again what there is, and it has an open one back by its key.
+
+**What happens** comes as `E` frames of JSON, never output: `{"event":"state","pane":"p4","parent":"","state":"blocked","kind":"permission","message":"run make?","tab":2,"program":"claude","folder":"/path","since":1798247540}`. The names mean what they mean in `ph ls --json`; `since` is when it came into that state, in seconds since 1970.
+
+| `event` | When |
+|---|---|
+| `opened` | A pane or a row is there. At the start one for each that there is. |
+| `state` | Its state, kind, message, tab, parent or the name that it gives itself is another one now. States that follow each other at once are told as the last of them. The program of a pane that is no agent can change without an event. |
+| `focus` | Another pane is in front, or has another folder. |
+| `closed` | It is gone. Only `pane`. |
+| `run` | A run of `ph auto` is over: `name`, `pane`, `run_id`, `outcome`. |
 

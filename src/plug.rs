@@ -3,15 +3,15 @@
 // is kept, so a change counts at once. To list plugins runs nothing of them. Not here: opening a
 // view (core/popup.rs) and a file (view.rs).
 use crate::{client, layout, rows};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 /// What a plugin.conf can say. Another line may be a later ph's: it is ignored, and `ph plugins` says so.
-const LINES: [&str; 7] = ["about", "run", "view", "key", "place", "size", "opens"];
+const LINES: [&str; 8] = ["about", "run", "view", "key", "place", "size", "opens", "feed"];
 
 pub struct Plugin {
     pub name: String,
-    dir: PathBuf,
+    pub dir: PathBuf,
     lines: Vec<(String, String)>,
 }
 
@@ -60,6 +60,10 @@ impl Plugin {
     /// The words of a command, where `./` is the plugin's folder and no shell reads them. Its program is
     /// looked for here, or what is said of a missing one would not say where.
     pub fn argv(&self, key: &str) -> Result<Vec<String>, String> {
+        self.argv_on(key, &std::env::var("PATH").unwrap_or_default())
+    }
+
+    fn argv_on(&self, key: &str, path: &str) -> Result<Vec<String>, String> {
         let mut argv: Vec<String> = self.get(key).split_whitespace().map(|w| w.strip_prefix("./").map_or(w.into(), |f| self.dir.join(f).display().to_string())).collect();
         let Some(program) = argv.first_mut() else { return Err(format!("no line {key} = COMMAND in {}/plugin.conf", self.dir.display())) };
         use std::os::unix::fs::PermissionsExt;
@@ -67,8 +71,7 @@ impl Plugin {
         if program.contains('/') {
             return if runs(Path::new(program)) { Ok(argv) } else { Err(format!("not there, or not executable: {program}")) };
         }
-        let path = std::env::var("PATH").unwrap_or_default();
-        let found = std::env::split_paths(&path).map(|d| d.join(&*program)).find(|p| runs(p));
+        let found = std::env::split_paths(path).map(|d| d.join(&*program)).find(|p| runs(p));
         *program = found.ok_or(format!("no program {program} on the PATH ({path})"))?.display().to_string();
         Ok(argv)
     }
@@ -107,8 +110,9 @@ impl Plugin {
         }
     }
 
-    /// What keeps a part of it from working, and what to do about it.
-    fn problems(&self, all: &[Plugin]) -> Vec<String> {
+    /// What keeps a part of it from working, and what to do about it. `path` is the PATH of the ph
+    /// that runs, where a key and a feed look.
+    fn problems(&self, all: &[Plugin], path: Option<&str>) -> Vec<String> {
         let mut out: Vec<String> = self.lines.iter().filter(|l| !LINES.contains(&l.0.as_str())).map(|l| format!("the line {:?} is ignored: ph knows {}", l.0, LINES.join(", "))).collect();
         for key in LINES {
             let said: Vec<_> = self.lines.iter().filter(|l| l.0 == key).collect();
@@ -118,13 +122,13 @@ impl Plugin {
         if owned(&self.name) {
             out.push(format!("ph {} is ph's own command; rename the folder", self.name));
         }
-        if self.get("run").is_empty() && self.get("view").is_empty() {
+        if ["run", "view", "feed"].iter().all(|k| self.get(k).is_empty()) {
             out.push("it has no line run = COMMAND and no line view = COMMAND, so it does nothing".into());
         }
         for key in ["key", "opens"].into_iter().filter(|k| !self.get(k).is_empty() && self.get("view").is_empty()) {
             out.push(format!("{key} needs a line view = COMMAND, the program to open"));
         }
-        out.extend(["run", "view"].into_iter().filter(|k| !self.get(k).is_empty()).filter_map(|k| self.argv(k).err().map(|e| format!("{k}: {e}"))));
+        out.extend(["run", "view", "feed"].into_iter().filter(|k| !self.get(k).is_empty()).filter_map(|k| path.filter(|_| k != "run").map_or_else(|| self.argv(k), |p| self.argv_on(k, p)).err().map(|e| format!("{k}: {e}"))));
         out.extend(self.key(all).err().into_iter().chain(self.place().err()));
         out.extend(layout::shares(self.get("size"), (0, 0), 1).err().map(|e| format!("size: {e}")));
         for k in self.opens() {
@@ -173,20 +177,31 @@ pub fn keys(ph_dir: &str) -> Vec<(String, String)> {
 pub fn list(as_json: bool) -> String {
     let (dir, leader) = (client::dir(), client::leader());
     let all = all(&dir);
+    // Without a ph that runs there is no feed either.
+    let now: Value = client::ask("", json!({"op": "plugins"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let of = |name: &String| {
         let p = read(&dir, name).unwrap_or_else(|e| Plugin { name: name.clone(), dir: PathBuf::new(), lines: vec![(String::new(), e)] });
-        let problems = if p.dir.as_os_str().is_empty() { vec![p.get("").to_string()] } else { p.problems(&all) };
+        let problems = if p.dir.as_os_str().is_empty() { vec![p.get("").to_string()] } else { p.problems(&all, now["path"].as_str()) };
         let command = if p.get("run").is_empty() || owned(name) { String::new() } else { format!("ph {name}") };
         let key = p.key(&all).ok().filter(|k| !k.is_empty()).map_or(String::new(), |k| format!("C-a {k}"));
         let opens: Vec<String> = p.opens().collect();
+        let (f, text) = (&now["feeds"][name], |v: &Value| v.as_str().unwrap_or_default().to_string());
+        let feed = if f["feed"].is_null() && !p.get("feed").is_empty() { "not started".into() } else { text(&f["feed"]) };
         if as_json {
-            return rows::keyed(&json!({"name": name, "about": p.get("about"), "folder": format!("{dir}/plugins/{name}"), "command": command, "key": key, "opens": opens, "problems": problems}).to_string(), leader);
+            return rows::keyed(&json!({"name": name, "about": p.get("about"), "folder": format!("{dir}/plugins/{name}"), "command": command, "key": key, "opens": opens, "feed": feed, "entry": f["entry"], "status": f["status"], "refused": f["refused"], "rows": f["rows"], "problems": problems}).to_string(), leader);
         }
         let has: Vec<String> = [command, key, opens.join(" ")].into_iter().filter(|h| !h.is_empty()).collect();
-        let lines = [format!("{name}: {}", p.get("about")), has.join(", ")].into_iter().chain(problems.iter().map(|e| format!("problem: {e}")));
+        let rows: Vec<String> = f["rows"].as_array().into_iter().flatten().map(|r| format!("{} {}", text(&r["pane"]), text(&r["state"]))).collect();
+        let shows = [("feed", feed.clone()), ("entry", text(&f["entry"])), ("status", text(&f["status"])), ("rows", rows.join(", "))];
+        let shows: Vec<String> = shows.into_iter().filter(|s| !s.1.is_empty()).map(|s| format!("{}: {}", s.0, s.1)).collect();
+        let (log, refused) = (format!("; its errors are in {dir}/plugins-data/{name}/feed.log"), text(&f["refused"]));
+        let refused = if refused.is_empty() { refused } else { format!("refused last: {refused}{log}") };
+        let again = if p.get("feed").is_empty() || feed == "running" { String::new() } else { format!("ph plugins restart {name} starts it{}", if feed.starts_with("ended") { &log } else { "" }) };
+        let lines = [format!("{name}: {}", p.get("about")), has.join(", "), shows.join("; "), refused, again].into_iter().chain(problems.iter().map(|e| format!("problem: {e}")));
         rows::keyed(&lines.filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n    "), leader)
     };
-    let each: Vec<String> = names(&dir).iter().map(of).collect();
+    let others = now["feeds"].as_object().into_iter().flatten().map(|f| f.0.clone()); // of no plugin
+    let each: Vec<String> = names(&dir).into_iter().chain(others).collect::<std::collections::BTreeSet<_>>().iter().map(of).collect();
     match (as_json, each.is_empty()) {
         (true, _) => format!("[{}]", each.join(",")),
         (_, true) => format!("no plugins in {dir}/plugins"),

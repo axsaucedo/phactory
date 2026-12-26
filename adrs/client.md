@@ -339,8 +339,12 @@ Why: with a zoom that replaces the layout, as tmux's does, nothing on screen say
 
 ## A plugin is a folder that is read when it is used
 
+`~/.ph/plugins/NAME/plugin.conf` gives ph a command (`run`), a key that opens a program (`view`, `key`, `place`, `size`) and a program that `ph view` opens a kind of file with (`opens`). `src/plug.rs` is all that knows the file, and `docs/plugins.md` is the page for authors. Nothing is loaded, registered or kept, but for the feeds that run (below): the CLI reads the folder for a command, and the daemon for a key that is not ph's own, so a change counts at once and a broken plugin costs nothing until it is used. A plugin's program is an ordinary program in an ordinary pane, and talks to ph with the `ph` commands. No code of a plugin runs in the daemon.
 
 - **ph's own commands and keys always win,** and of two plugins the first by name. Whoever gets no key is told by `ph plugins`, with what to do. The keys work only after the prefix, for the reason above. They are listed in `C-a ?`.
 - **A view in a tab, or beside or below a pane, is there once** (`Pane::plugin`), and its key goes to it; one in a popup is closed by its key, as ph's own are (`Core::float`). After a restart it runs again, as its `plugin.conf` says then, unlike other programs: it is meant to be there always, and it is known what to run. If that cannot be, it is a shell.
 - **`--env` on `ph new` and `ph popup`** is for a program that needs a variable again after a restart, which the shell that started it cannot give a second time. The values are in the layout file, in plain text.
 
+- **A feed is a program that stays connected** (`src/core/feed.rs`, `docs/protocol.md` section 13), so that a plugin can show something without being asked: an entry in the sidebar, words in the status line, rows. It is JSON by lines through `ph feed`, which any language can write, and hears what happens by comparing once in each round of the loop. The other way was each plugin asking `ph ls` every second.
+
+The reasoning is in the design record of plugins.

@@ -3,9 +3,11 @@
 // a state. And what its session says it needs him for. The pane shows how many there are, and waits for him when one of these does.
 // Not here: the agent's own state (core.rs), and what the row looks like (list.rs).
 use super::Core;
+use super::feed::short;
 use super::pane::{Pane, Report};
 use crate::clock::Instant;
 use crate::layout::PaneId;
+use crate::proto;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The kind of what a session itself says it needs him for (`ph needs`).
@@ -29,6 +31,10 @@ pub(super) struct Child {
 }
 
 impl Child {
+    fn new(id: String) -> Child {
+        Child { id, name: String::new(), state: String::new(), kind: String::new(), question: String::new(), hooked: false, since: SystemTime::now() }
+    }
+
     fn turn(&mut self, state: &str, kind: &str, question: &str, hooked: bool) {
         if self.state != state || self.question != question {
             self.since = SystemTime::now();
@@ -45,6 +51,17 @@ impl Child {
 }
 
 impl Pane {
+    /// All that a feed says runs behind its row now (feed.rs).
+    pub(super) fn set_children(&mut self, said: &[proto::Child]) {
+        let mut old = std::mem::take(&mut self.children);
+        for s in said.iter().take(MOST) {
+            let mut c = old.iter().position(|o| o.id == s.id).map_or_else(|| Child::new(s.id.clone()), |i| old.swap_remove(i));
+            c.name = short(&s.name, 60);
+            c.turn(&s.state, "", &short(&s.question, 300), false);
+            self.children.push(c);
+        }
+    }
+
     /// The agent's own record, before it counts: which questions of its subagents are
     /// answered by it, and whether any can still run.
     pub(super) fn agent_says(&mut self, state: &str, msg: &str) {
@@ -78,7 +95,7 @@ impl Core {
             let i = at.unwrap_or(p.children.len());
             if at.is_none() {
                 p.worker = Some(Instant::now());
-                p.children.push(Child { id: r.id, name: String::new(), state: String::new(), kind: String::new(), question: String::new(), hooked: false, since: SystemTime::now() });
+                p.children.push(Child::new(r.id));
             }
             let c = &mut p.children[i];
             if !r.title.is_empty() {

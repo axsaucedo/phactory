@@ -35,6 +35,8 @@ pub enum StatusKind { None, Permission, Question, Auth }
 /// A program status report (OSC 7501), as far as ph reads it.
 pub struct ProgramStatus<'a> {
     pub id: &'a [u8],
+    /// What the program calls itself.
+    pub app: &'a [u8],
     pub title: &'a [u8],
     pub state: Option<StatusState>, // None: a state this code doesn't know
     pub kind: StatusKind,
@@ -227,9 +229,10 @@ unsafe extern "C" fn on_program_status(_t: ffi::GhosttyTerminal, ud: *mut std::f
         _ => StatusKind::None,
     };
     let id = unsafe { bytes(r.id.ptr, r.id.len) };
+    let app = unsafe { bytes(r.app.ptr, r.app.len) };
     let title = unsafe { bytes(r.title.ptr, r.title.len) };
     let message = unsafe { bytes(r.message.ptr, r.message.len) };
-    with_fx(ud, |fx| fx.program_status(ProgramStatus { id, title, state, kind, message }));
+    with_fx(ud, |fx| fx.program_status(ProgramStatus { id, app, title, state, kind, message }));
 }
 
 unsafe extern "C" fn on_bell(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void) {

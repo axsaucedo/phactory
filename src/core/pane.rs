@@ -46,6 +46,7 @@ const HOLD_MAX: Duration = Duration::from_secs(1);
 /// A status report (OSC 7501). With an id it is not the agent's own (children.rs).
 pub(super) struct Report {
     pub(super) id: String,
+    pub(super) app: String,
     pub(super) title: String,
     pub(super) state: &'static str,
     pub(super) kind: &'static str,
@@ -83,7 +84,7 @@ impl vt::Effects for Fx {
     fn program_status(&mut self, r: vt::ProgramStatus) {
         if let Some((state, kind)) = status_names(&r) {
             let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
-            self.seen.borrow_mut().status.push(Some(Report { id: text(r.id), title: text(r.title), state, kind, msg: text(r.message) }));
+            self.seen.borrow_mut().status.push(Some(Report { id: text(r.id), app: text(r.app), title: text(r.title), state, kind, msg: text(r.message) }));
         }
     }
     fn prompt_start(&mut self) {
@@ -283,6 +284,14 @@ pub struct Pane {
     pub(super) plugin: String,
     /// He has typed in it, and no plugin has used that yet (`Core::may_move`).
     pub(super) keyed: bool,
+    /// A row of a feed (feed.rs): whose, and what it is called, as a program can also say of
+    /// itself in its report. Until he goes to it, it is `unopened`: in no tab, and its
+    /// program has not begun.
+    pub(super) feed: String,
+    /// The name of the parent that the feed says, which may come later than the row.
+    pub(super) under: String,
+    pub(super) called: String,
+    pub(super) unopened: bool,
     /// The variables asked for it, which it has again after a restart.
     pub(super) env: BTreeMap<String, String>,
     /// When to look again at the pane's processes (after output settles).
@@ -397,6 +406,11 @@ impl Pane {
     pub(super) fn copied(&self, c: &Copy, text: String) -> String {
         let Some((s, e)) = c.selection(self.cols) else { return text };
         self.pics.text(&self.term, text, s, e.1)
+    }
+
+    /// Why nothing can be typed in a row.
+    pub(super) fn not_open(&self) -> String {
+        format!("{} is not open; ph focus {} opens it", self.name, self.name)
     }
 
     /// Its agent shows a question, which anything typed there could answer. One whose session
@@ -580,6 +594,10 @@ impl Core {
                 agent_project: Default::default(),
                 plugin: String::new(),
                 keyed: false,
+                feed: String::new(),
+                called: String::new(),
+                unopened: false,
+                under: String::new(),
                 env: more.iter().filter(|(k, _)| !k.starts_with("PH_")).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
             },
@@ -589,8 +607,8 @@ impl Core {
     }
 
     /// The program in front in a pane (an agent's name if one is anywhere
-    /// in the foreground job, else the job leader's, without `.exe`) and the
-    /// folder it is in now.
+    /// in the foreground job, else what it is `called`, else the job leader's,
+    /// without `.exe`) and the folder it is in now.
     pub(super) fn fg_info(&self, p: &Pane) -> Fg {
         let pid = if p.pid > 0 { pty::foreground(p.master.as_raw_fd()).unwrap_or(p.pid) } else { 0 };
         let mut name = if pid > 0 { proc::name(pid) } else { String::new() };
@@ -600,6 +618,8 @@ impl Core {
         let agent = self.fg_agent(p);
         if let Some((_, a)) = agent {
             name = a.into();
+        } else if !p.called.is_empty() {
+            name = p.called.clone();
         }
         let prog = name.strip_suffix(".exe").unwrap_or(&name).to_string();
         let cwd = (pid > 0).then(|| proc::cwd(pid)).flatten().unwrap_or_else(|| p.cwd.clone());

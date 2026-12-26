@@ -3,6 +3,7 @@
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
@@ -26,6 +27,15 @@ pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
     v.extend_from_slice(&(payload.len() as u32).to_be_bytes());
     v.extend_from_slice(payload);
     v
+}
+
+/// The process that connected at the other end, 0 if that cannot be told.
+pub fn peer(s: &UnixStream) -> i32 {
+    let mut pid: libc::pid_t = 0;
+    let mut len = std::mem::size_of_val(&pid) as libc::socklen_t;
+    // SAFETY: LOCAL_PEERPID writes one pid_t.
+    unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_LOCAL, libc::LOCAL_PEERPID, (&raw mut pid).cast(), &mut len) };
+    pid
 }
 
 pub enum ReadErr {
@@ -62,7 +72,8 @@ fn read_full(s: &mut UnixStream, mut b: &mut [u8], deadline: Instant) -> Result<
         }
         // A deadline days away means none (an attached client may be quiet for days).
         let t = if left > Duration::from_secs(86400) { None } else { Some(left.max(Duration::from_millis(1))) };
-        s.set_read_timeout(t).map_err(|_| ReadErr::Gone)?;
+        // macOS refuses it once the peer has closed, and then a read does not wait: there may be a last answer to read.
+        let _ = s.set_read_timeout(t);
         match s.read(b) {
             Ok(0) => return Err(ReadErr::Gone),
             Ok(n) => b = &mut b[n..],
@@ -96,6 +107,16 @@ pub mod b64 {
     }
 }
 
+/// One of the `children` of a row (core/feed.rs), named as in `ph ls --json`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Child {
+    pub id: String,
+    pub name: String,
+    pub state: String,
+    pub question: String,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Req {
@@ -118,6 +139,9 @@ pub struct Req {
     /// `ui`: the client's terminal has kitty keys.
     pub kitty: bool,
     pub state: String,
+    /// `row`: the kind of question of a blocked one, and what runs behind it.
+    pub kind: String,
+    pub children: Vec<Child>,
     pub timeout_ms: i64,
     /// `wait`: the panes, and whether for all of them or the first.
     pub panes: Vec<String>,

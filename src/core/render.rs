@@ -146,6 +146,7 @@ impl Core {
             "error" => "error",
             "working" => "working",
             "idle" => "idle",
+            "unknown" => "unknown",
             "done" if p.unseen => "done",
             "done" => "idle",
             _ if fg.agent.is_some() => "unknown",
@@ -509,6 +510,11 @@ impl Core {
             let (marks, more) = if brush.logos() { draw::few(marks) } else { (marks, 0) };
             tabs.push(draw::TabView { more, name: t.name.clone(), marks, active: ti == self.cur, zoom: t.zoom.is_some() });
         }
+        for p in self.panes.values().filter(|p| p.unopened) {
+            if let Some(c) = counts.iter_mut().find(|c| c.0 == Self::shown(p, &unknown)) {
+                c.1 += 1;
+            }
+        }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         // The φ is the lead's tab. It calls him as well while the lead needs him and works on,
         // and when the Mac does, which is the lead's to see to.
@@ -556,8 +562,10 @@ impl Core {
             _ => (Some(id) == focus) as u8 as f32,
         };
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
-        // The staging copy says so whenever the line has nothing else to say.
-        let mut says: &[(&str, &str)] = if self.staging() { &[("dev", "the staging copy")] } else { &[] };
+        // The staging copy says so whenever the line has nothing else to say, and so do the feeds.
+        let lines = self.feed_lines();
+        let lines: Vec<(&str, &str)> = self.staging().then_some(("dev", "the staging copy")).into_iter().chain(lines.iter().map(|l| (l.0.as_str(), l.1.as_str()))).collect();
+        let mut says: &[(&str, &str)] = &lines;
         let mut prompt: Option<(String, String)> = None;
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());

@@ -111,6 +111,9 @@ impl Core {
         if !p.exit.is_empty() {
             return Some("its program has ended".into());
         }
+        if p.unopened {
+            return Some(p.not_open());
+        }
         if p.at_prompt() {
             let asks = [p.kind.as_str(), &p.msg].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ");
             return Some(format!("it asks something ({asks})"));

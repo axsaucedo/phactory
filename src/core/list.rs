@@ -178,6 +178,7 @@ pub(super) struct Side {
     from: Option<(Vec<Open>, PaneId, Rect, Brush, usize)>,
     /// How many automations are late and run now.
     late: (usize, usize),
+    feeds: Vec<(PaneId, String, String)>,
     /// Drawn while ph waited for the key after C-a.
     prefix: bool,
     /// What was typed at its top, if he searched.
@@ -220,6 +221,7 @@ impl Core {
     fn side_panes(&self) -> Vec<Open> {
         let mut ids = Vec::new();
         self.tabs.iter().for_each(|t| t.root.leaves(&mut ids));
+        ids.extend(self.panes.values().filter(|p| p.unopened).map(|p| p.id));
         let panes: Vec<&Pane> = ids.iter().filter_map(|id| self.panes.get(id)).collect();
         let mut all: Vec<Open> = panes.iter().map(|p| self.row(p)).map(|row| Open { project: self.project_of(&self.panes[&row.id]).into(), row, by: String::new() }).collect();
         for (i, p) in panes.iter().enumerate().filter(|(_, p)| p.by > 0) {
@@ -302,7 +304,7 @@ impl Core {
         for o in all.iter().filter(|o| typed.is_empty() || found(o)) {
             let key = self.group_of(o.row.id, &o.project);
             let i = out.iter().position(|g| g.key == key).unwrap_or_else(|| {
-                out.push(new(&key, Some(&o.row).filter(|_| by_tab)));
+                out.push(new(&key, Some(&o.row).filter(|r| by_tab && r.tab != usize::MAX)));
                 out.len() - 1
             });
             out[i].panes.push(o.clone());
@@ -345,7 +347,7 @@ impl Core {
 
     /// What is selected, for the snapshot, if it is a heading.
     pub(super) fn heading_name(&self, id: PaneId) -> Option<String> {
-        self.keyed_groups().into_iter().find(|g| g.id() == id).map(|g| format!("heading {}", g.name))
+        self.feed_of(id).map(|f| format!("entry {f}")).or_else(|| self.keyed_groups().into_iter().find(|g| g.id() == id).map(|g| format!("heading {}", g.name)))
     }
 
     /// Enter or a click on a heading: only that, or its panes too. A pinned project
@@ -374,9 +376,9 @@ impl Core {
     /// `C-a x` in the sidebar: the pane selected closes, and the next one is selected. In the
     /// overview it is the way to close that, where who waits is selected and not he.
     pub(super) fn close_listed(&mut self) -> bool {
-        let Some(id) = self.list_at().filter(|id| self.held().is_none() && self.list.is_none() && self.tab_of(*id).is_some()) else { return false };
+        let Some(id) = self.list_at().filter(|id| self.held().is_none() && self.list.is_none() && self.panes.contains_key(id)) else { return false };
         self.list_step(1);
-        if self.list_at().is_none_or(|at| self.tab_of(at).is_none()) {
+        if self.list_at().is_none_or(|at| !self.panes.contains_key(&at)) {
             self.keyed().into_iter().for_each(|l| l.at = id);
             self.list_step(-1);
         }
@@ -436,7 +438,7 @@ impl Core {
         let fg = p.fg.clone().unwrap_or_else(|| self.fg_info(p));
         let state = Self::shown(p, &fg);
         let tab = self.tab_of(p.id);
-        let tab_name = tab.map(|t| self.tabs[t].name.clone()).unwrap_or_default();
+        let tab_name = tab.map_or(if p.unopened { p.called.clone() } else { String::new() }, |t| self.tabs[t].name.clone());
         let folder = folder_name(&fg.cwd);
         let agent = fg.agent.map_or("", |a| a.1).to_string();
         let named = p.agent.as_ref().map(|a| a.name.clone()).unwrap_or_default();
@@ -845,7 +847,7 @@ impl Core {
         let l = self.keyed_ref()?;
         let all = self.stops(l);
         // The pane it was on is gone: the first pane, before any entry.
-        let pane = || all.iter().find(|id| l.filter.is_empty() && entry(**id).is_none() && **id != SEARCH);
+        let pane = || all.iter().find(|id| l.filter.is_empty() && entry(**id).is_none() && **id != SEARCH && self.feed_of(**id).is_none());
         let heading = || self.heading_of(l.at).and_then(|h| all.iter().find(|id| **id == h));
         all.iter().find(|id| **id == l.at).or_else(heading).or_else(pane).or(all.first()).copied()
     }
@@ -878,6 +880,9 @@ impl Core {
         } else if let Some(id) = to.filter(|id| self.panes.contains_key(id)) {
             (self.list, self.side_keys) = (None, None);
             self.focus_pane(id);
+        } else if let Some(name) = to.and_then(|id| self.feed_of(id)) {
+            self.press_feed(&name);
+            self.back = to.map(|id| (id, self.front()));
         } else if let Some(id) = to {
             self.press_heading(id);
             self.unfilter(to);
@@ -1035,9 +1040,13 @@ impl Core {
                 l.text[0].1 = Style { bold: true, ..draw::fg(draw::BRIGHT) };
             }
         }
-        let (head, foot) = (some(0, TOP), some(TOP, ENTRIES.len()));
+        let (mut head, foot) = (some(0, TOP), some(TOP, ENTRIES.len()));
+        for (id, name, says) in self.feed_entries().into_iter().filter(|e| e.1.starts_with(typed.trim())) {
+            let on = id == at;
+            head.push(Line { pane: Some(id), text: vec![(" : ".into(), if on { ink_of(true) } else { lead }), (format!(" {name}"), ink_of(on))], right: vec![(says, plain)], wash: if on { 2 } else { 0 }, ..Default::default() });
+        }
         let alone = |body| Zones { head: Vec::new(), body, foot: Vec::new() };
-        match (typed.is_empty(), r.h < SHORT) {
+        match (typed.is_empty(), r.h < SHORT + self.feeds.len() as i32) {
             (true, false) => Zones { head, body, foot },
             (true, true) => alone([head, body, foot].concat()),
             _ => alone([head, foot, body].concat()),
@@ -1052,8 +1061,8 @@ impl Core {
         let sel = self.side_keys.as_ref().map_or(0, |l| l.at);
         let typed = self.side_keys.as_ref().filter(|l| l.typing).map(|l| l.filter.clone());
         let rows = self.side_panes();
-        let (late, held) = (self.auto_late(), self.held());
-        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && s.typed == typed && (s.late, s.prefix, s.held) == (late, self.prefix, held);
+        let (late, held, feeds) = (self.auto_late(), self.held(), self.feed_entries());
+        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == rows && (f.1, f.2, f.3, f.4) == (sel, r, *brush, s.top)) && s.typed == typed && (s.late, s.prefix, s.held, &s.feeds) == (late, self.prefix, held, &feeds);
         if !same(&self.side) {
             let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
             let mut zones = self.side_zones(&self.groups(&rows, self.side_typed()), at, r, brush);
@@ -1095,7 +1104,7 @@ impl Core {
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, prefix: self.prefix, typed, held, cells: g, top, shown, under, row, icons, rows: rows_of };
+            self.side = Side { from: Some((rows, sel, r, *brush, top)), late, prefix: self.prefix, typed, held, cells: g, top, shown, under, row, icons, rows: rows_of, feeds };
         }
         Some((bx, self.side.cells.clone(), self.side.row, self.side.icons.clone()))
     }
@@ -1324,7 +1333,9 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, icons: b
         }
         for Open { row: r, by, .. } in g.panes.iter().filter(|_| !g.closed) {
             let mut more = if r.temporary { format!("{dot}temporary") } else { String::new() };
-            if !by_tab && !r.lead {
+            if r.tab == usize::MAX {
+                more += &format!("{dot}not open");
+            } else if !by_tab && !r.lead {
                 more += &format!("{dot}tab {}", r.number());
             }
             if !by.is_empty() {

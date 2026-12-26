@@ -366,6 +366,8 @@ fn main() {
             Ok(tab) => quiet(json!({"op": "kill-tab", "tab": tab})),
             Err(_) => wrong(),
         },
+        "plugins" if arg(1) == "restart" && (a.len() != 3 || arg(2).is_empty()) => wrong(),
+        "plugins" if arg(1) == "restart" => say(client::ask(&client::my_pane(), json!({"op": "plugins", "name": arg(2)}))),
         "plugins" => say(Ok(plug::list(json))),
         "press" if a.len() > 1 => quiet(json!({"op": "press", "data": client::b64(&a[1..].join(" "))})),
         "rename-tab" if a.len() > 1 => match arg(1).parse::<i64>() {
@@ -402,6 +404,8 @@ fn main() {
             ("clean", rest) => say(find::tmp_clean(&without_json(rest), json)),
             _ => wrong(),
         },
+        "feed" if a.len() > 1 && arg(1).is_empty() => wrong(), // an unset variable, not a listener
+        "feed" => client::feed(&arg(1)).map_or_else(|e| fail(&e), |_| 0),
         "kill-server" => quiet(json!({"op": "kill-server"})),
         "restart" => say(client::restart()),
         "--version" | "version" => {
@@ -641,13 +645,18 @@ fn waiting(as_json: bool) -> i32 {
     0
 }
 
+/// What is in no tab comes last, as tab 0: the rows of feeds that he has not opened, and the popup.
+fn loose(s: &Value) -> Vec<Value> {
+    let rows = json!({"name": "not open", "shown": "", "panes": s["unopened"]});
+    let popup = json!({"active": true, "name": "popup", "shown": s["popup"]["shown"], "panes": [s["popup"]]});
+    [(rows, s["unopened"].as_array().is_some_and(|u| !u.is_empty())), (popup, s["popup"].is_object())].into_iter().filter(|t| t.1).map(|t| t.0).collect()
+}
+
 /// The state's panes as `ls --json` lists them.
 fn panes(s: &Value) -> Vec<Value> {
     let count = s["tabs"].as_array().map_or(0, Vec::len);
-    // The popup is in no tab: it comes last, as tab 0.
-    let popup = Some(json!({"active": true, "name": "popup", "panes": [s["popup"]]})).filter(|_| s["popup"].is_object());
     let mut rows = Vec::new();
-    for (i, t) in s["tabs"].as_array().into_iter().flatten().chain(&popup).enumerate() {
+    for (i, t) in s["tabs"].as_array().into_iter().flatten().chain(&loose(s)).enumerate() {
         for p in t["panes"].as_array().into_iter().flatten() {
             let mut row = json!({
                 "tab": if i < count && t["lead"] != true { i + 1 } else { 0 }, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
@@ -677,11 +686,10 @@ fn ls(as_json: bool) -> i32 {
         println!("{}", Value::Array(panes(&s)));
         return 0;
     }
-    // The popup is in no tab: it comes last, as tab 0.
-    let popup = Some(json!({"active": true, "name": "popup", "shown": s["popup"]["shown"], "panes": [s["popup"]]})).filter(|_| s["popup"].is_object());
-    let all: Vec<&Value> = s["tabs"].as_array().into_iter().flatten().chain(&popup).collect();
+    let loose = loose(&s);
+    let all: Vec<&Value> = s["tabs"].as_array().into_iter().flatten().chain(&loose).collect();
     let tabs: Vec<(&Value, &Vec<Value>)> = all.iter().filter_map(|t| Some((*t, t["panes"].as_array()?))).collect();
-    let count_tabs = tabs.len() - popup.is_some() as usize;
+    let count_tabs = tabs.len() - loose.len();
     let number = |i: usize| if i < count_tabs && tabs[i].0["lead"] != true { i + 1 } else { 0 };
     let focused = |t: &Value, p: &Value| t["active"] == true && p["name"] == s["focus"];
     let stuck: Vec<i32> = serde_json::from_value(s["stuck"].clone()).unwrap_or_default();

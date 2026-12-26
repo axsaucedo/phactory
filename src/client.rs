@@ -139,6 +139,43 @@ pub fn ask(from: &str, req: Value) -> Result<String, String> {
     }
 }
 
+/// `ph feed NAME`: each line of the input goes to the daemon as a request, and what that sends back is
+/// a line of the output. The end of the input ends it, but not one without a name that never said anything: it listens.
+pub fn feed(name: &str) -> Result<(), String> {
+    let mut said = !name.is_empty();
+    check_version()?;
+    let gone = |e: std::io::Error| e.to_string();
+    let mut s = UnixStream::connect(sock()).map_err(gone)?;
+    proto::write_json(&mut s, &json!({"op": "feed", "name": name, "v": proto::PROTO})).map_err(gone)?;
+    let first = proto::read_frame(&mut s, Instant::now() + Duration::from_secs(5)).map_err(|_| "no answer from the daemon")?.1;
+    let first: Value = serde_json::from_slice(&first).unwrap_or_default();
+    if first["ok"] != true {
+        return Err(first["err"].as_str().unwrap_or("failed").into());
+    }
+    let mut to = s.try_clone().map_err(gone)?;
+    let over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let ends = over.clone();
+    std::thread::spawn(move || {
+        for l in std::io::BufRead::split(std::io::stdin().lock(), b'\n').map_while(Result::ok).filter(|l| !l.trim_ascii().is_empty()) {
+            said = true;
+            if to.write_all(&frame(b'J', &l)).is_err() {
+                return;
+            }
+        }
+        if said {
+            ends.store(true, std::sync::atomic::Ordering::SeqCst);
+            let _ = to.shutdown(std::net::Shutdown::Write);
+        }
+    });
+    while let Ok((_, b)) = proto::read_frame(&mut s, Instant::now() + Duration::from_secs(10 * 365 * 86400)) {
+        let mut out = std::io::stdout();
+        if out.write_all(&[&b[..], b"\n"].concat()).and_then(|_| out.flush()).is_err() {
+            break;
+        }
+    }
+    if over.load(std::sync::atomic::Ordering::SeqCst) { Ok(()) } else { Err("the connection to ph has ended".into()) }
+}
+
 /// `ph restart`: the daemon stops with its layout saved, and each attached client
 /// becomes the ph that is installed now, which starts the new daemon. One from
 /// before there was `restart` can only be stopped.
@@ -148,11 +185,8 @@ pub fn restart() -> Result<String, String> {
     if r["ok"] == true {
         return Ok("ph restarts, and its windows come back by themselves; with none open, type ph".into());
     }
-    let mut pid: libc::pid_t = 0;
-    let mut len = std::mem::size_of_val(&pid) as libc::socklen_t;
-    // SAFETY: LOCAL_PEERPID writes one pid_t, the process that listens there.
-    let got = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_LOCAL, libc::LOCAL_PEERPID, (&raw mut pid).cast(), &mut len) };
-    if got != 0 || !proc::args(pid).contains(" daemon ") {
+    let pid = proto::peer(&s);
+    if pid == 0 || !proc::args(pid).contains(" daemon ") {
         return Err(format!("the daemon on {} does not know restart, and which process it is cannot be told", sock()));
     }
     // Said before: this may be one of its panes, which goes with it.
