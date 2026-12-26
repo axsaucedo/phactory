@@ -25,11 +25,16 @@ say B fail
 expect@5 banners.lines=2 banners.last~="post	B	B	" banners.last~="	shop · claude · green	failed"
 say C fail
 expect@5 banners.lines=3 banners.last~="post	C	C	" banners.last~=" · claude	failed"
-# To another tab, and there to the pane that was not in front. Ghostty comes last.
+# One is up for 5 s at least, so that of a pane he has been at goes when those are over. For
+# B and C that is here, or it would come between any two of the clicks below.
+focus C
 focus B
 focus S
+advance 5000
+expect banners.lines=5 banners~="clear	B" banners~="clear	C"
+# To another tab, and there to the pane that was not in front. Its notification goes with it.
 say S clear; sh click.sh A
-expect@5 focus=A active=2 S.text~="went to A" banners.lines=4 banners.last="open	com.mitchellh.ghostty"
+expect@5 focus=A active=2 S.text~="went to A" banners.lines=7 banners~="clear	A" banners~="open	com.mitchellh.ghostty"
 # Beside it, zoomed: the zoom ends.
 termkeys T C-a z
 expect tab.2.zoom=A
