@@ -1,7 +1,7 @@
 # A feed hears who waits for him, as the whole list of ph waiting --json, at its start and whenever it changes.
 # (ph waiting adds to each what ph ls says of its pane, which a feed has from the other events.) Before,
 # a plugin that shows this asked ph after each event, and once a minute for what no event tells of, as the Mac's own trouble.
-ref: the owner, 2026-12-26: "yes" to the pieces that the ghost lacked; WHAT-PLUGINS-LACK.md, piece 4
+ref: own, from what the plugin of the mascot lacked, 2026-12-26
 size 160 60
 newtab S /bin/sh
 newtab A fake agent
