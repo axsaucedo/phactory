@@ -480,6 +480,7 @@ A program that stays connected and shows something in ph: `{"op":"feed","name":"
 | `event` | When |
 |---|---|
 | `opened` | A pane or a row is there. At the start one for each that there is. |
+| `state` | Its state, kind, message, tab, parent or the name that it gives itself is another one now. States that follow each other at once are told as the last of them. The program of a pane that is no agent can change without an event. |
 | `focus` | Another pane is in front, or has another folder. |
 | `closed` | It is gone. Only `pane`. |
 | `run` | A run of `ph auto` is over: `name`, `pane`, `run_id`, `outcome`. |

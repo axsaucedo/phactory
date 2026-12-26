@@ -49,9 +49,9 @@ pub(super) struct Feed {
     line: String,
     /// The last of its lines that was wrong, and why.
     refused: String,
-    /// What it was told last: of every pane its name, state, kind and message, and of the one
+    /// What it was told last: of every pane its name, state, kind, message, tab and parent, and of the one
     /// in front its name and folder.
-    told: BTreeMap<PaneId, [String; 6]>,
+    told: BTreeMap<PaneId, [String; 7]>,
     front: (String, String),
 }
 
@@ -155,12 +155,13 @@ impl Core {
                 let run = ["/bin/sh", "-c", WAITS, "row"].map(String::from).into_iter().chain(r.argv.clone()).collect();
                 self.start_pane(id, name, r.argv.clone(), run, (r.cwd.clone(), &env_of(r)?), (80, 24))?;
                 self.panes.entry(id).and_modify(|p| (p.explicit, p.unopened, p.feed) = (true, true, feed));
+                self.panes.values_mut().filter(|p| p.under == r.pane).for_each(|p| p.by = id);
                 id
             }
         };
         let by = self.panes.values().find(|p| p.name == r.parent).map_or(0, |p| p.id);
         let Some(p) = self.panes.get_mut(&id) else { return Ok(()) };
-        (p.by, p.called, p.fg) = (by, short(if r.name.is_empty() { &r.pane } else { &r.name }, 60), None);
+        (p.by, p.under, p.called, p.fg) = (by, r.parent.clone(), short(if r.name.is_empty() { &r.pane } else { &r.name }, 60), None);
         // Open, its program can say its state itself, and knows better.
         if p.exit.is_empty() && p.reporter.is_none() {
             p.set_children(&r.children);
@@ -198,7 +199,7 @@ impl Core {
         }
         let fg = |p: &Pane| p.fg.clone().unwrap_or_else(|| self.fg_info(p));
         let tab = |p: &Pane| self.tab_of(p.id).unwrap_or_default().to_string();
-        let now: BTreeMap<PaneId, [String; 6]> = self.panes.values().map(|p| (p.id, [p.name.clone(), Self::shown(p, &fg(p)).into(), p.kind.clone(), p.msg.clone(), p.called.clone(), tab(p)])).collect();
+        let now: BTreeMap<PaneId, [String; 7]> = self.panes.values().map(|p| (p.id, [p.name.clone(), Self::shown(p, &fg(p)).into(), p.kind.clone(), p.msg.clone(), p.called.clone(), tab(p), self.name_of(Some(p.by))])).collect();
         let front = self.focus().and_then(|id| self.panes.get(&id)).map(|p| (p.id, p.name.clone(), if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() })).unwrap_or_default();
         let mut feeds = std::mem::take(&mut self.feeds);
         let mut gone = Vec::new();

@@ -288,6 +288,8 @@ pub struct Pane {
     /// itself in its report. Until he goes to it, it is `unopened`: in no tab, and its
     /// program has not begun.
     pub(super) feed: String,
+    /// The name of the parent that the feed says, which may come later than the row.
+    pub(super) under: String,
     pub(super) called: String,
     pub(super) unopened: bool,
     /// The variables asked for it, which it has again after a restart.
@@ -595,6 +597,7 @@ impl Core {
                 feed: String::new(),
                 called: String::new(),
                 unopened: false,
+                under: String::new(),
                 env: more.iter().filter(|(k, _)| !k.starts_with("PH_")).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
             },
