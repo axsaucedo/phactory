@@ -155,7 +155,7 @@ make modgraph       # write that graph again after a change to who uses whom
 make skill          # write skills/ph/SKILL.md again after a change to the commands
 make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak, before a merge
-make bench          # speed against tmux: what the owner expects, and no regression (a minute)
+make bench          # speed against tmux and of driving ph from a program: what the owner expects, and no regression (a minute and a half)
 make shader-check   # the Ghostty shader off screen: it compiles and never hides a pane
 make run            # a daemon on ~/.ph-dev.sock in the foreground; Ctrl-C stops it
 make ffi            # regenerate src/vt/ffi.rs after moving to a new library release

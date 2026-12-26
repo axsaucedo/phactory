@@ -173,6 +173,10 @@ fn main() {
     if command == "one" {
         finish(one_workflow(&cmd, &dirs[0], &only, &json));
     }
+    if let Some(why) = Some(command).filter(|c| c.starts_with("bench") || c.starts_with("drive")).and_then(|_| bench::low_priority()) {
+        eprintln!("{command}: {why}");
+        finish(2);
+    }
     let load = bench::load();
     let start = Instant::now();
     let (summary, passed, failed) = match command.as_str() {

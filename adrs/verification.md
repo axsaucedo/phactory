@@ -82,6 +82,11 @@ Why: features make a terminal slow a little at a time, and nobody notices the da
 
 ## Driving ph from a program has a bench of its own
 
+`make bench` runs it after the comparison with tmux, whatever that says, so a merge needs both. `make bench-drive` (`tools/runner/src/bin/runner/drive.rs`, about half a minute) does what an agent does to a whole window, with 15 panes and fake agents that take 300 ms to start: open them and know that all are ready, name and order the tabs, `ph send`, `ph read` and `ph tell` to each, wait for all, and bring 15 stopped sessions back, once at its best, once as it was done on 26 December 2026 and once with one `ph apply`. It fails when a job starts more programs or makes more requests than `tools/runner/drive-baseline.json` has, which no load changes; when its fastest round of 7 takes more than 1.6 times the baseline's and 40 ms, without the 300 ms that are the same on any machine; and when it misses what is in `EXPECTED`. Those numbers are proposed and wait for the owner. A machine on which `ph version` starts slower than for the baseline gets as much more, and a job that misses is measured again before it fails. `make bench-drive-update` rewrites the baseline, and the commit says why. `make bench-drive-table` compares the commands one after another, the same started together, and the same requests from one running program, and judges nothing.
+
+All of it is in `make bench` and not a chosen part. The counts have no noise at all and stand in every line, the times of 2 runs lay within 10 percent of the baseline, and choosing a part would only make it shorter. It adds 35 s.
+
+**Never at low priority.** Both benches first time a few waits of 8 ms and stop with one line, and exit code 2, if those are stretched (`low_priority` in `bench.rs`). Under `ph heavy` or `taskpolicy -c utility` a wait of 8 ms takes about 40, which is ph's shortest time between two frames and not in tmux, so ph looks slow and is not (`004-publish/echo-2.md` in the design record; `mac5`).
 
 
 ## What the owner expects of our speed

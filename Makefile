@@ -223,15 +223,17 @@ battery-quick: build tools ## A shortened battery for use while developing (abou
 	@mkdir -p tmp
 	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --soak-seconds 60 --scale 0.1 --json tmp/battery-quick.json
 
-bench: build tools ## Speed against tmux: what the owner expects, and no worse than the stored baseline (about a minute)
+# Both are run whatever the first one says, but for 2: then nothing can be timed here.
+bench: build tools ## Speed, before a merge: against tmux, and then bench-drive; not through ph heavy, whose low priority spoils it (about a minute and a half)
 	@mkdir -p tmp
-	$(RUNNER) bench --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
+	$(RUNNER) bench --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json; bad=$$?; \
+	[ $$bad = 2 ] || $(RUNNER) drive --daemon-cmd '$(DAEMON_CMD)' --baseline $(DRIVE_BASELINE) --json tmp/bench-drive.json || bad=1; exit $$bad
 
 bench-update: build tools ## Rewrite the speed baseline; the commit must say why
 	@mkdir -p tmp
 	$(RUNNER) bench-update --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
 
-# Beside `bench` and not in it: tmux is no measure for it.
+# The second half of `bench`, alone.
 bench-drive: build tools ## Speed of driving ph from a program: open, arrange, tell, read and wait for 15 panes, and bring them all back (about half a minute)
 	@mkdir -p tmp
 	$(RUNNER) drive --daemon-cmd '$(DAEMON_CMD)' --baseline $(DRIVE_BASELINE) --json tmp/bench-drive.json
