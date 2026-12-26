@@ -19,7 +19,8 @@ expect G.screen~="noted at line 1 in doc-1.txt"
 # Closed by a command, as an agent would.
 phrun C close p2
 expect C.code=0 tabs=2
-say S clear; cat notes/doc-1.txt; cat notes/doc-2.txt; echo looked-$((1+1))
+# In brackets, or sh can say something between the two (n05).
+say S clear; (cat notes/doc-1.txt; cat notes/doc-2.txt); echo looked-$((1+1))
 expect S.text~="doc.md:1: in the first\n    > Plan\nclosed early: by ph close\ncat: notes/doc-2.txt: No such file or directory\nlooked-2"
 # The reader is killed: its pane stays, as that of any program that failed, and the file is there.
 signal p3 9
@@ -61,7 +62,8 @@ restart
 expect S.text~="$"
 say S clear; while [ -e notes/code-1.txt ]; do sleep 0.1; done; echo old-$((1+1))
 expect@20 S.text~="old-2"
-say S clear; cat notes/doc-4.txt; ls -1 notes; echo looked-$((4+4))
+# In brackets, or sh can say something between the two (n05).
+say S clear; (cat notes/doc-4.txt; ls -1 notes); echo looked-$((4+4))
 expect S.text~="closed early: ph stopped\ndoc-1.txt\ndoc-2.txt\ndoc-3.txt\ndoc-4.txt\nopen\nlooked-8"
 term H 160 40 +shader
 expect clients=2
