@@ -284,8 +284,9 @@ impl Core {
         let keys = Set { group: "Keys", command: "keys", name: ALL_KEYS, what: "the list of them, to look one up or press it", choices: &[], value: String::new() };
         let phantom = Set { group: "Phantom", command: "phantom", name: "phantom", what: "Claude Code itself, ph's own program round it, or none", choices: &super::lead::USE, value: self.lead_use().into() };
         let wakes = Set { group: "Phantom", command: "phantom", name: "wakes", what: "ph wakes it for what needs you, or it waits itself", choices: &["on", "off"], value: if self.lead.wakes.is_empty() { "on".into() } else { "off".into() } };
+        let check = Set { group: "Phantom", command: "phantom", name: "check", what: "minutes until it looks at a session that ended and did not say how", choices: &["off", "5", "15", "30"], value: if self.lead.check == 0 { "off".into() } else { self.lead.check.to_string() } };
         let prefix = Set { group: "Keys", command: "keys", name: PREFIX, what: "the key before ph's own; Enter, then press the new one", choices: &[], value: format!("C-{}", self.leader) };
-        let mut all: Vec<Set> = told.chain([phantom, wakes, prefix, keys]).chain(look).collect();
+        let mut all: Vec<Set> = told.chain([phantom, wakes, check, prefix, keys]).chain(look).collect();
         all.sort_by_key(|s| ["Look", "Layout", "Notifications", "Phantom", "Keys"].iter().position(|g| *g == s.group));
         all
     }
