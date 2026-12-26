@@ -133,11 +133,20 @@ fn a_sequence_has_a_row_for_each_message() {
 }
 
 #[test]
+fn colours_are_left_out_and_it_says_so() {
+    let plain = place("flowchart TD\n a --> b");
+    let d = place("flowchart TD\n a --> b\n classDef dim fill:#eee\n class a dim\n style b fill:#f00\n linkStyle 0 stroke:#ddd");
+    assert_eq!((&d.shapes, d.size), (&plain.shapes, plain.size));
+    assert_eq!(d.left_out.iter().map(|l| l.line).collect::<Vec<_>>(), [3, 4, 5, 6]);
+    assert!(plain.left_out.is_empty());
+}
+
+#[test]
 fn an_error_names_its_line_and_the_word() {
     for (source, says) in [
         ("mindmap\n a", "line 1: \"mindmap\" is not"),
         ("flowchart TD\n a --> b\n\n b[no end --> c", "line 4: the label of \"b\" has no \"]\""),
-        ("flowchart TD\n a --> b\n style a fill:#f00", "line 3: \"style\""),
+        ("flowchart TD\n a --> b\n click a call go()", "line 3: \"click\""),
         ("flowchart TD\n a --o b", "line 2: \"--o\""),
         ("flowchart TD\n subgraph x\n a --> b", "line 2: this subgraph has no \"end\""),
         ("sequenceDiagram\n A->>B: x\n activate B", "line 3: \"activate\""),

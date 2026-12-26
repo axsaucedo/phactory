@@ -55,6 +55,10 @@ pub struct Drawing {
     pub size: Point,
     /// In the order to draw them.
     pub shapes: Vec<Shape>,
+    /// What was read and is not in the shapes, each with its line: only ever the colours and lines
+    /// that `style`, `class`, `classDef` and `linkStyle` ask for. The caller should say so, since
+    /// they can carry a meaning.
+    pub left_out: Vec<Error>,
 }
 
 #[derive(Clone, PartialEq, Debug)]

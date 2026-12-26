@@ -52,7 +52,7 @@ struct Run {
 
 pub fn place(chart: &Chart, words: &Words) -> Drawing {
     let all = level(chart, None, &[], words);
-    Drawing { size: all.size, shapes: all.shapes }
+    Drawing { size: all.size, shapes: all.shapes, left_out: chart.left_out.clone() }
 }
 
 fn part(chart: &Chart, n: usize, gates: &[Gate], words: &Words) -> Part {

@@ -48,6 +48,10 @@ impl Md {
             }
         }
         self.y = at.y + at.h + 14.0 * self.u;
+        if let Some(first) = d.left_out.first() {
+            let says = format!("Drawn without the colours of its author (from line {}).", first.line);
+            self.paragraph(&mut vec![(says, Style { dim: true, ..Default::default() })], left, left + room, &mut None, 0.0);
+        }
         self.map.height = self.y + 24.0 * self.u;
         k
     }

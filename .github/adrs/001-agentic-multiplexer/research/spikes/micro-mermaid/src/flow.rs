@@ -31,6 +31,7 @@ pub struct Chart {
     pub right: bool,
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
+    pub left_out: Vec<Error>,
 }
 
 impl Chart {
@@ -49,7 +50,7 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
         "LR" => true,
         w => return wrong(n, format!("the direction \"{w}\" is not drawn: TD, TB and LR are")),
     };
-    let mut c = Chart { right, nodes: Vec::new(), edges: Vec::new() };
+    let mut c = Chart { right, nodes: Vec::new(), edges: Vec::new(), left_out: Vec::new() };
     // The groups that are open, each with its line.
     let mut open: Vec<(usize, usize)> = Vec::new();
     for &(n, l) in lines {
@@ -77,7 +78,9 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
                 (c.nodes[g].kind, c.nodes[g].text) = (Kind::Group, title);
                 open.push((g, n));
             }
-            w @ ("classDef" | "class" | "style" | "linkStyle" | "click" | "direction" | "accTitle:" | "accDescr:") => return wrong(n, format!("\"{w}\" is not drawn")),
+            // Colours and widths of lines. The boxes, arrows and words are right without them.
+            w @ ("classDef" | "class" | "style" | "linkStyle") => c.left_out.push(Error { line: n, text: format!("\"{w}\" is left out: it is drawn without the colours of its author") }),
+            w @ ("click" | "direction" | "accTitle:" | "accDescr:") => return wrong(n, format!("\"{w}\" is not drawn")),
             _ => c.chain(l, n, open.last().map(|o| o.0))?,
         }
     }

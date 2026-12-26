@@ -278,5 +278,5 @@ pub fn place(talk: &Talk, words: &Words) -> Drawing {
     }
     lines.extend(shapes);
     let shapes = lines.into_iter().map(|s| crate::layout::moved(s, (-min, 0.0))).collect();
-    Drawing { size: (max - min, y + high), shapes }
+    Drawing { size: (max - min, y + high), shapes, left_out: Vec::new() }
 }
