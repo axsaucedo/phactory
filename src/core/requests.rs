@@ -201,7 +201,7 @@ impl Core {
         if name.is_empty() {
             return self.focus();
         }
-        self.panes.values().find(|p| p.name == name).map(|p| p.id)
+        self.panes.values().find(|p| p.name == name).map(|p| p.id).or_else(|| self.lead().filter(|_| crate::client::is_global(name)))
     }
 
     pub(super) fn request(&mut self, r: Req, conn: Option<(u64, UnixStream)>) -> Option<Reply> {
@@ -631,7 +631,7 @@ impl Core {
                 Ok(()) => Reply::text(format!("C-{}", self.leader)),
                 Err(e) => Reply::err(e),
             },
-            // `ph lead`: to the lead and back, or with `text` = cmd=COMMAND what starts it.
+            // `ph global`: to the global session and back, or with `text` = cmd=COMMAND what starts it.
             "lead" => match if r.text.is_empty() { self.go_lead() } else { self.change_lead(&r.text) } {
                 Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),

@@ -1,20 +1,20 @@
-# There are two leads to choose from, with one folder of notes. ph harness does not show the other one as if it was this,
+# There are two global sessions to choose from, with one folder of notes. ph harness does not show the other one as if it was this,
 # but says how to change, and what it says works. Notes that are there stay as they are.
-ref: own: "A lands beside B": ph lead cmd= chooses which one φ opens
+ref: own: "A lands beside B": ph global cmd= chooses which one φ opens
 size 150 40
 newtab S /bin/sh
-phrun K lead cmd=true
-newtab lead /bin/sh
-say S mkdir -p lead; echo '- small commits' > lead/rules.md; echo made
+phrun K global cmd=true
+newtab global /bin/sh
+say S mkdir -p global; echo '- small commits' > global/rules.md; echo made
 expect S.text~="made"
 phrun H harness
-expect H.code=1 H.err~="another lead is open"
-phrun R close lead
-phrun K lead cmd=ph harness
-phrun L lead
-expect@10 focus=lead lead.text~="Nothing is running, and nothing waits for you." lead/rules.md="- small commits\n"
+expect H.code=1 H.err~="another global session is open"
+phrun R close global
+phrun K global cmd=ph harness
+phrun L global
+expect@10 focus=global global.text~="Nothing is running, and nothing waits for you." global/rules.md="- small commits\n"
 phrun J ls --json
-expect J.out~="\"lead\":true"
-# With C-a g he goes back to where he was, as with any lead.
-phrun B lead
+expect J.out~="\"global\":true"
+# With C-a g he goes back to where he was, as with any global.
+phrun B global
 expect focus=S

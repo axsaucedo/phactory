@@ -154,7 +154,7 @@ impl Lead {
 
     fn head(&self) -> Row {
         let f = &self.fleet;
-        let mut line: Line = vec![(draw::NEON, true, " φ lead".into()), (FAINT, false, "   ".into())];
+        let mut line: Line = vec![(draw::NEON, true, " φ global".into()), (FAINT, false, "   ".into())];
         for state in ["blocked", "error", "done", "working"] {
             let n = f.count(state);
             if n > 0 {

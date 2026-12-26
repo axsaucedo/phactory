@@ -14,14 +14,14 @@ say C work
 expect A.state=working B.state=working C.state=working
 write mandate-ledger.md "- 2026-12-25 22:10 UTC | parser (A) asked: a run. Yes by line 3\n"
 phrun H harness
-expect@10 lead.text~="3 are working: parser, docs, shop."
+expect@10 global.text~="3 are working: parser, docs, shop."
 write mind "{\"say\":\"Docs has landed.\",\"actions\":[]}\n{\"say\":\"Parser asks.\",\"actions\":[]}\n{\"say\":\"Shop failed.\",\"actions\":[]}\n{\"say\":\"That is all.\",\"actions\":[]}\n"
 say B finish
-expect@15 lead.text~="φ Docs has landed."
+expect@15 global.text~="φ Docs has landed."
 say A ask
-expect@15 lead.text~="φ Parser asks."
+expect@15 global.text~="φ Parser asks."
 say C report state=error,app=claude-code,msg=out of disk
-expect@15 lead.text~="φ Shop failed."
-say lead what happened?
-expect@10 lead.text~="φ That is all." mind.calls.lines=4
+expect@15 global.text~="φ Shop failed."
+say global what happened?
+expect@10 global.text~="φ That is all." mind.calls.lines=4
 expect mind.log~="docs (B) finished" mind.log~="parser (A) asks the owner: permission: edit main.go" mind.log~="shop (C) failed. out of disk" mind.log~="asked: a run. Yes by line 3" mind.log~="## Needs him\n- A \"parser\" ("

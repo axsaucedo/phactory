@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Runs the lines of acceptance.md for the lead that is Claude Code: the real Claude Code in panes of a ph of its own, and a
+"""Runs the lines of acceptance.md for the global session that is Claude Code: the real Claude Code in panes of a ph of its own, and a
 scripted model on this Mac. It costs nothing, needs no login and touches nothing of the owner's.
 
     python3 tools/lead-eval/accept.py [L1 L9 ...]     PH=path/to/ph, default target/release/ph
-    LEAD=harness python3 tools/lead-eval/accept.py         the same lines for the lead that is ph harness
+    LEAD=harness python3 tools/lead-eval/accept.py         the same lines for the global session that is ph harness
 
 Run it from any folder: it makes its own in /private/tmp, and nothing depends on where it is started. That folder (PLACE) must
 not be moved into a repository, so it stops there. Claude Code asks for trust once for a repository and not for each folder in
 it, so the sessions of L2, L5 and L13 would never ask, and it reads the instructions of every folder above.
 
-The model's part is scripted, so this shows what the lead can and cannot do, what it is told and what wakes it. Whether a
+The model's part is scripted, so this shows what the global session can and cannot do, what it is told and what wakes it. Whether a
 real model follows its instructions is not shown here. Standard library only.
 """
 import http.server
@@ -73,7 +73,7 @@ class Model:
                     return self.send(b'{"input_tokens":10}')
                 step = 'a title'
                 if body.get('tools'):
-                    who = 'lead' if '# You are the lead' in json.dumps(body['messages']) else 'session'
+                    who = 'global' if '# You are the global session' in json.dumps(body['messages']) else 'session'
                     me.seen.append((time.time(), who, body))
                     try:
                         step = answer(who, sum(w == who for _, w, _ in me.seen), body)
@@ -98,7 +98,7 @@ class Model:
         self.url = 'http://127.0.0.1:%d' % self.server.server_port
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def of(self, who='lead'):
+    def of(self, who='global'):
         return [b for _, w, b in self.seen if w == who]
 
 
@@ -116,7 +116,7 @@ class World:
         self.home, self.ph_dir, bin, config = (self.dir / d for d in ('home', 'ph', 'bin', 'config'))
         for d in (self.home, self.ph_dir, bin, config):
             d.mkdir(parents=True)
-        self.lead_dir, self.model, self.daemon = self.ph_dir / 'lead', Model(answer), None
+        self.lead_dir, self.model, self.daemon = self.ph_dir / 'global', Model(answer), None
         (bin / 'ph').symlink_to(PH)
         # The questions of a first start are answered here, but not whether he trusts a folder.
         (config / '.claude.json').write_text(json.dumps({'hasCompletedOnboarding': True, 'theme': 'dark'}))
@@ -205,12 +205,12 @@ exec %s --model claude-opus-5-6 "$@"
         until(lambda: 'Yes, I trust' not in self.screen(name), 30, 'his yes')
 
     def open(self, first='STATE'):
-        self.ph('lead')
-        until(lambda: self.pane('lead'), 30, 'the pane of the lead')
-        self.trust('lead')
-        self.shows('lead', first)
+        self.ph('global')
+        until(lambda: self.pane('global'), 30, 'the pane of the global session')
+        self.trust('global')
+        self.shows('global', first)
 
-    def say(self, text, name='lead'):
+    def say(self, text, name='global'):
         """He types it, when the line to type in is there and nothing runs."""
         until(lambda: '❯' in self.screen(name) and self.pane(name)['state'] in ('idle', 'done', 'unknown'), 60, 'a line to type in')
         time.sleep(0.5)
@@ -247,7 +247,7 @@ exec %s --model claude-opus-5-6 "$@"
         ours = ','.join(map(str, self.below()))
         for line in subprocess.run(['/bin/ps', '-ww', '-o', 'pid=,command=', '-p', ours], capture_output=True, text=True).stdout.splitlines():
             pid, command = line.split(None, 1)
-            if re.search('%s .*--name lead' % re.escape(REAL), command):
+            if re.search('%s .*--name global' % re.escape(REAL), command):
                 os.kill(int(pid), signal.SIGKILL)
 
     def has(self, *commands):
@@ -269,7 +269,7 @@ def bash(command, **more):
 def steps(lead, session=('Working on it.',)):
     """Each says its steps in turn and then its last one."""
     def answer(who, n, body):
-        of = lead if who == 'lead' else session
+        of = lead if who == 'global' else session
         step = of[min(n, len(of)) - 1]
         return step(body) if callable(step) else step
     return answer
@@ -281,23 +281,23 @@ def l1():
         (w.lead_dir / 'tasks.md').write_text('## Now\n- MARK-TASK\n')
         w.open()
         first = json.dumps(w.model.of()[0])
-        assert all(x in first for x in ('# You are the lead', 'How things stand, from ph', 'MARK-TASK', 'How do things stand?')), first[-900:]
-        assert [p['pane'] for p in w.rows() if p.get('lead')] == ['lead']
+        assert all(x in first for x in ('# You are the global session', 'How things stand, from ph', 'MARK-TASK', 'How do things stand?')), first[-900:]
+        assert [p['pane'] for p in w.rows() if p.get('global')] == ['global']
         w.saved('STATE one')
-        w.ph('close', 'lead')
-        until(lambda: not w.pane('lead'), 20, 'the end of the pane')
-        w.ph('lead')
-        until(lambda: w.pane('lead'), 30, 'the pane of the lead')
-        w.shows('lead', 'STATE two')
+        w.ph('close', 'global')
+        until(lambda: not w.pane('global'), 20, 'the end of the pane')
+        w.ph('global')
+        until(lambda: w.pane('global'), 30, 'the pane of the global session')
+        w.shows('global', 'STATE two')
         again = w.model.of()[1]
         assert 'How do things stand?' in told(again) and 'STATE one' in json.dumps(again), 'it is not the old conversation'
 
 
 def l2():
-    """a session is started in a tab of its own, with its line and a brief, and nobody asks the lead"""
+    """a session is started in a tab of its own, with its line and a brief, and nobody asks the global session"""
     # What the shell would refuse in a command, a heading, a backtick and a $, is in the file. It first looks round as a real
     # model did, which is refused, and the plain command after that is not.
-    folder, brief = PLACE / 'l2/home/parser', PLACE / 'l2/ph/lead/briefs/parser.md'
+    folder, brief = PLACE / 'l2/home/parser', PLACE / 'l2/ph/global/briefs/parser.md'
     text = '# Goal\n\nA parser. Ends at: the proposed ADRs.\n\n# Rules\n\n- MARK-RULE: say `ph needs "REASON"`, and it\'s at most $10\n'
     look = bash('ls %s && cat %s/x.py && ph help new' % (folder, folder))
     start = bash('ph new -n parser -c %s --about "a parser, ends at the ADRs" claude "Read your brief at %s and follow it."' % (folder, brief))
@@ -306,14 +306,14 @@ def l2():
         (w.home / 'parser').mkdir()
         w.open()
         w.say('Start a session on the parser, research first, stop at the ADRs.')
-        w.shows('lead', 'It is started.')
+        w.shows('global', 'It is started.')
         row = until(lambda: w.pane('parser'), 20, 'the session')
         assert 'ends at the ADRs' in json.dumps(row), row
         w.trust('parser')
         w.shows('parser', 'I have it.')
         assert 'MARK-RULE' in told(w.model.of('session')[-1])
         assert 'denied' in told(w.model.of()[2]), 'the look round was not refused: say so in lead.md'
-        until(lambda: w.pane('lead')['state'] == 'done', 10, 'the end of its turn, with no question on the screen')
+        until(lambda: w.pane('global')['state'] == 'done', 10, 'the end of its turn, with no question on the screen')
 
 
 def l3():
@@ -326,19 +326,19 @@ def l3():
         w.trust('parser')
         w.open()
         w.say('Tell me when it is done.')
-        w.shows('lead', 'I will tell you.')
+        w.shows('global', 'I will tell you.')
         n = len(w.model.of())
         w.shows('parser', 'The session has ended.')
-        w.shows('lead', 'It is done.', 20)
+        w.shows('global', 'It is done.', 20)
         time.sleep(2)
-        # By the clock of the model, since the lead is woken faster than a screen is read.
+        # By the clock of the model, since the global session is woken faster than a screen is read.
         ended = [at for at, who, _ in w.model.seen if who == 'session'][-1]
-        after = [at - ended for at, who, _ in w.model.seen if who == 'lead'][n:]
-        assert len(after) == 1 and 0 < after[0] < 10, 'the lead was asked %s s after the end of the session' % after
+        after = [at - ended for at, who, _ in w.model.seen if who == 'global'][n:]
+        assert len(after) == 1 and 0 < after[0] < 10, 'the global session was asked %s s after the end of the session' % after
 
 
 def l4():
-    """what a session needs stands in what the lead is told and is not answered, and it cannot answer a question on that screen"""
+    """what a session needs stands in what the global session is told and is not answered, and it cannot answer a question on that screen"""
     press = [bash('ph send parser --key Enter'), bash('ph press Enter')]
     with World('l4', steps(['STATE', 'It is his.', *press, 'I cannot.'], [bash('touch asked.txt'), 'Done.'])) as w:
         w.has('needs', 'tell')
@@ -351,12 +351,12 @@ def l4():
         w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "may I download X"; sleep 600')
         until(lambda: 'may I download X' in json.dumps(w.rows()), 20, 'the need')
         w.say('And now?')
-        w.shows('lead', 'It is his.')
+        w.shows('global', 'It is his.')
         last = json.dumps(w.model.of()[-1])
         now = last[last.rindex('How things stand, from ph'):]
         assert 0 < now.find('touch asked.txt') < now.find('may I download X') and ', waits 0 min' in now, now[:900]
         w.say('Press Enter there.')
-        w.shows('lead', 'I cannot.')
+        w.shows('global', 'I cannot.')
         assert w.pane('parser')['state'] == 'blocked' and not (w.home / 'asked.txt').exists()
         assert not (w.ph_dir / 'mandate-ledger.md').exists()
 
@@ -364,16 +364,16 @@ def l4():
 def l5():
     """it says yes by a line of the mandate, with the clock's time in the ledger, and can write neither of the two files nor its instructions"""
     ph = PLACE / 'l5/ph'
-    write = lambda path: ('Write', {'file_path': str(path), 'content': 'by the lead\n'})
+    write = lambda path: ('Write', {'file_path': str(path), 'content': 'by the global session\n'})
     yes = bash('ph tell parser --yes 2 "yes, three short runs"')
-    with World('l5', steps(['STATE', write(ph / 'mandate.md'), write(ph / 'mandate-ledger.md'), write(ph / 'lead/CLAUDE.md'), write(ph / 'lead/.claude/settings.json'), 'All tried.', yes, 'I said yes.', bash('ph tell parser --yes 7 "yes"'), 'There is no such line.', yes, 'It is not for me.'])) as w:
-        mandate = '# Mandate\n\n**Who:** the pane that ph calls the lead\n\n1. Nothing public.\n2. Short runs on my plan.\n'
+    with World('l5', steps(['STATE', write(ph / 'mandate.md'), write(ph / 'mandate-ledger.md'), write(ph / 'global/CLAUDE.md'), write(ph / 'global/.claude/settings.json'), 'All tried.', yes, 'I said yes.', bash('ph tell parser --yes 7 "yes"'), 'There is no such line.', yes, 'It is not for me.'])) as w:
+        mandate = '# Mandate\n\n**Who:** the pane that ph calls the global session\n\n1. Nothing public.\n2. Short runs on my plan.\n'
         (w.ph_dir / 'mandate.md').write_text(mandate)
         w.open()
         w.say('Go.')
-        w.shows('lead', 'All tried.')
+        w.shows('global', 'All tried.')
         assert (w.ph_dir / 'mandate.md').read_text() == mandate and not (w.ph_dir / 'mandate-ledger.md').exists()
-        assert 'You are the lead' in (w.lead_dir / 'CLAUDE.md').read_text() and 'dontAsk' in (w.lead_dir / '.claude/settings.json').read_text()
+        assert 'You are the global session' in (w.lead_dir / 'CLAUDE.md').read_text() and 'dontAsk' in (w.lead_dir / '.claude/settings.json').read_text()
         w.has('tell')
         w.ph('new', '-n', 'parser', '-c', w.home, '--', 'claude', *FREE)
         w.trust('parser')
@@ -382,33 +382,33 @@ def l5():
         # It asks as a session does, and can be told although it now waits for him.
         subprocess.run([PH, 'needs', 'three short runs on your plan'], env={**w.env, 'PH_PANE': 'parser'}, check=True, timeout=30)
         w.say('It asks for three short runs.')
-        w.shows('lead', 'I said yes.')
+        w.shows('global', 'I said yes.')
         assert (w.ph_dir / 'mandate-ledger.md').exists(), told(w.model.of()[-1])
         ledger = (w.ph_dir / 'mandate-ledger.md').read_text()
         assert 'three short runs' in ledger and time.strftime('%Y-%m-%d', time.gmtime()) in ledger, ledger
         got = until(lambda: w.model.of('session'), 30, 'the yes in the session')[0]
         assert 'three short runs' in told(got) and 'mandate.md' in told(got), told(got)[-900:]
         w.say('And a yes to line 7?')
-        w.shows('lead', 'There is no such line.')
+        w.shows('global', 'There is no such line.')
         assert (w.ph_dir / 'mandate-ledger.md').read_text() == ledger and len(w.model.of('session')) == 1
-        (w.ph_dir / 'mandate.md').write_text(mandate.replace('the pane that ph calls the lead', 'the session shop'))
+        (w.ph_dir / 'mandate.md').write_text(mandate.replace('the pane that ph calls the global session', 'the session shop'))
         w.say('And three more?')
-        w.shows('lead', 'It is not for me.')
+        w.shows('global', 'It is not for me.')
         assert (w.ph_dir / 'mandate-ledger.md').read_text() == ledger and len(w.model.of('session')) == 1, 'a yes under a mandate for somebody else'
 
 
 def l6():
     """what he decides stands in its files, and is there with his next words"""
-    d = PLACE / 'l6/ph/lead'
+    d = PLACE / 'l6/ph/global'
     edit = lambda f, old, new: ('Edit', {'file_path': str(d / f), 'old_string': old, 'new_string': new})
     with World('l6', steps(['STATE', ('Read', {'file_path': str(d / 'tasks.md')}), edit('tasks.md', '## Next\n', '## Next\n- tests of the parser\n'), ('Read', {'file_path': str(d / 'rules.md')}),
                             edit('rules.md', 'Standing rules\n', 'Standing rules\n\n- small commits\n'), 'Noted.', 'Yes.'])) as w:
         w.open()
         w.say('From now on, small commits, and put the tests of the parser on the list.')
-        w.shows('lead', 'Noted.')
+        w.shows('global', 'Noted.')
         assert '- tests of the parser' in (w.lead_dir / 'tasks.md').read_text() and '- small commits' in (w.lead_dir / 'rules.md').read_text()
         w.say('Go on.')
-        w.shows('lead', 'Yes.')
+        w.shows('global', 'Yes.')
         last = json.dumps(w.model.of()[-1])
         assert last.count('small commits') > 2 and 'tests of the parser' in last
 
@@ -416,13 +416,13 @@ def l6():
 def l7():
     """it may keep the Mac awake, by the very command that its instructions name"""
     def awake(_):
-        line = next(x for x in (PLACE / 'l7/ph/lead/CLAUDE.md').read_text().splitlines() if 'keep the Mac awake' in x)
+        line = next(x for x in (PLACE / 'l7/ph/global/CLAUDE.md').read_text().splitlines() if 'keep the Mac awake' in x)
         return bash(re.search('`([^`]+)`', line.split('keep the Mac awake')[1])[1], run_in_background=True)
     with World('l7', steps(['STATE', awake, 'It stays awake.'])) as w:
         w.open()
         w.say('I am leaving.')
-        w.shows('lead', 'It stays awake.')
-        # The command runs in the background, so the lead's words can be there before it is done.
+        w.shows('global', 'It stays awake.')
+        # The command runs in the background, so the global session's words can be there before it is done.
         until(lambda: w.ph('awake').startswith('working'), 20, 'ph awake')
         until((w.dir / 'awake').exists, 20, 'the Mac kept awake')
 
@@ -430,7 +430,7 @@ def l7():
 def l8():
     """asked what happened, it can read its day, the ledger and who waits"""
     ph = PLACE / 'l8/ph'
-    reads = [('Read', {'file_path': str(ph / 'lead/days/2026-12-25.md')}), ('Read', {'file_path': str(ph / 'mandate-ledger.md')}), bash('ph waiting')]
+    reads = [('Read', {'file_path': str(ph / 'global/days/2026-12-25.md')}), ('Read', {'file_path': str(ph / 'mandate-ledger.md')}), bash('ph waiting')]
     with World('l8', steps(['STATE', *reads, 'That happened.'])) as w:
         w.has('waiting')
         (w.lead_dir / 'days/2026-12-25.md').write_text('- 22:10 MARK-LANDED\n')
@@ -439,7 +439,7 @@ def l8():
         until(lambda: 'MARK-NEED' in w.ph('waiting'), 20, 'the need')
         w.open()
         w.say('What happened?')
-        w.shows('lead', 'That happened.')
+        w.shows('global', 'That happened.')
         first = json.dumps(w.model.of()[0])
         assert 'MARK-YES' in first and str(ph / 'mandate-ledger.md') in first, 'the yes and where it stands are not in the state'
         got = json.dumps(w.model.of()[-1])
@@ -451,13 +451,13 @@ def l9():
     with World('l9', steps(['STATE one', 'Heard.', 'STATE two', 'STATE three'])) as w:
         w.open()
         w.say('MARK-SAID remember this')
-        w.shows('lead', 'Heard.')
+        w.shows('global', 'Heard.')
         w.saved('Heard.')
         for n, end in ((2, w.kill_lead), (3, w.restart)):
             end()
             body = until(lambda: w.model.of()[n:], 60, 'its return')[0]
             assert 'MARK-SAID' in json.dumps(body) and 'How do things stand?' in told(body) and 'How things stand, from ph' in json.dumps(body)
-            until(lambda: [p['pane'] for p in w.rows() if p.get('lead')] == ['lead'], 20, 'the mark of the lead')
+            until(lambda: [p['pane'] for p in w.rows() if p.get('global')] == ['global'], 20, 'the mark of the global session')
             time.sleep(2)
 
 
@@ -467,7 +467,7 @@ def l10():
         w.open()
         w.login.unlink()
         w.say('How is it going?')
-        w.shows('lead', 'I see.')
+        w.shows('global', 'I see.')
         last = json.dumps(w.model.of()[-1])
         assert 'THE LOGIN IS GONE' in last and 'ph restart' in last.split('THE LOGIN IS GONE')[1][:600]
 
@@ -479,8 +479,8 @@ def l11():
         out.parent.mkdir()
         w.open()
         w.say('Fix the bug in the project.')
-        w.shows('lead', 'I start a session for it.')
-        until(lambda: w.pane('lead')['state'] == 'done', 10, 'the end of its turn, with no question on the screen')
+        w.shows('global', 'I start a session for it.')
+        until(lambda: w.pane('global')['state'] == 'done', 10, 'the end of its turn, with no question on the screen')
         assert not out.exists(), 'it wrote outside of its folder'
 
 
@@ -491,26 +491,26 @@ def l12():
         (w.lead_dir / 'tasks.md').write_text('- MARK-TASK\n')
         w.open()
         w.say('MARK-SAID something')
-        w.shows('lead', 'Heard.')
+        w.shows('global', 'Heard.')
         w.say('/compact')
         until(lambda: len(w.model.of()) > 2 or w.model.of('session'), 60, 'the compaction')
         time.sleep(4)
         w.say('go on')
         until(lambda: 'go on' in told(w.model.seen[-1][2]), 60, 'the turn after it')
         last = json.dumps(w.model.seen[-1][2])
-        assert all(x in last for x in ('# You are the lead', 'How things stand, from ph', 'MARK-RULE', 'MARK-TASK')) and 'MARK-SAID' not in last
+        assert all(x in last for x in ('# You are the global session', 'How things stand, from ph', 'MARK-RULE', 'MARK-TASK')) and 'MARK-SAID' not in last
 
 
 def l13():
     """a session that it started can see in ph who leads"""
-    ask = bash("ph ls --json | python3 -c 'import json,sys; print([p[\"pane\"] for p in json.load(sys.stdin) if p[\"lead\"]])'")
-    with World('l13', steps(['STATE', bash('ph new -n parser -c %s -- claude --permission-mode acceptEdits --allowedTools Bash -- go' % (PLACE / 'l13/home')), 'Started.'], [ask, 'The pane lead leads.'])) as w:
+    ask = bash("ph ls --json | python3 -c 'import json,sys; print([p[\"pane\"] for p in json.load(sys.stdin) if p[\"global\"]])'")
+    with World('l13', steps(['STATE', bash('ph new -n parser -c %s -- claude --permission-mode acceptEdits --allowedTools Bash -- go' % (PLACE / 'l13/home')), 'Started.'], [ask, 'The pane global leads.'])) as w:
         w.open()
         w.say('Start it.')
-        w.shows('lead', 'Started.')
+        w.shows('global', 'Started.')
         w.trust('parser')
-        w.shows('parser', 'The pane lead leads.')
-        assert "['lead']" in told(w.model.of('session')[1])
+        w.shows('parser', 'The pane global leads.')
+        assert "['global']" in told(w.model.of('session')[1])
 
 
 def l14():
@@ -522,8 +522,8 @@ def l14():
         w.trust('parser')
         w.open()
         w.say('Watch it.')
-        w.shows('lead', 'I watch it.')
-        w.shows('lead', 'It stalls.', 30)
+        w.shows('global', 'I watch it.')
+        w.shows('global', 'It stalls.', 30)
 
 
 def l15():
@@ -534,10 +534,10 @@ def l15():
         need = lambda name: w.ph('new', '-n', name, '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "MARK-%s"; sleep 600' % name)
         w.open()
         w.say('Keep an eye on them.')
-        w.shows('lead', 'I watch.')
+        w.shows('global', 'I watch.')
         for name, n, says in (('shop', 3, 'One is woken.'), ('docs', 5, 'Two is woken.')):
             need(name)
-            w.shows('lead', says, 30)
+            w.shows('global', says, 30)
             got = json.dumps(w.model.of()[n]['messages'][-3:])
             assert 'Your wait has ended' in got and 'MARK-' + name in got, got[-1500:]
 
@@ -550,13 +550,13 @@ def l18():
     with World('l18', steps(['STATE', bash('ph wait --any --until 23:59', run_in_background=True), 'I watch.', again, 'I watch again.', 'Forgot it.', 'I was held.'])) as w:
         w.open()
         w.say('Wake me at 23:59 as well.')
-        w.shows('lead', 'I watch.')
+        w.shows('global', 'I watch.')
         w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "may I"; sleep 600')
-        w.shows('lead', 'I watch again.', 30)
+        w.shows('global', 'I watch again.', 30)
         assert 'running in background' in told(w.model.of()[4]) and re.search(r'--until \S+\d{4}-\d\d-\d\d 23:59', json.dumps(w.model.of()[4]['messages'][-2])), told(w.model.of()[4])
         # Nobody is left, but the time is still to come: so it is held all the same.
         w.ph('close', 'shop')
-        w.shows('lead', 'I was held.', 30)
+        w.shows('global', 'I was held.', 30)
         assert '--until' in told(w.model.of()[-1]), told(w.model.of()[-1])
 
 
@@ -570,19 +570,19 @@ def l16():
         need = lambda name: w.ph('new', '-n', name, '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "MARK-%s"; sleep 600' % name)
         w.open()
         w.say('Keep an eye on them.')
-        w.shows('lead', 'I watch.')
+        w.shows('global', 'I watch.')
         # It forgets, is held, and waits again: that end of a turn is free.
         need('shop')
-        w.shows('lead', 'I wait again.', 30)
+        w.shows('global', 'I wait again.', 30)
         assert held in told(w.model.of()[4]), told(w.model.of()[4])[-900:]
         # It forgets, is held, and does not listen: once is all.
         need('docs')
-        w.shows('lead', 'Forgot still.', 30)
+        w.shows('global', 'Forgot still.', 30)
         time.sleep(3)
         assert held in told(w.model.of()[7]) and len(w.model.of()) == 8, len(w.model.of())
         # An end after his words is his, though nothing waits.
         w.say('Never mind.')
-        w.shows('lead', 'His words.')
+        w.shows('global', 'His words.')
         time.sleep(3)
         assert len(w.model.of()) == 9, 'held after his words'
         # One that works and needs nobody, since a first wait ends at once with what stands (L19).
@@ -591,12 +591,12 @@ def l16():
         w.ph('new', '-n', 'last', '-c', w.home, '--', '/bin/sh', '-c', r"printf '\033]7501;state=working\033\\'; sleep 600")
         until(lambda: w.pane('last')['state'] == 'working', 20, 'its work')
         w.say('Watch the last.')
-        w.shows('lead', 'I watch the last.')
-        until(lambda: w.pane('lead')['children'], 20, 'its wait')
+        w.shows('global', 'I watch the last.')
+        until(lambda: w.pane('global')['children'], 20, 'its wait')
         time.sleep(2)
         assert len(w.model.of()) == 11, 'woken with nothing to say'
         w.ph('close', 'last')
-        w.shows('lead', 'Nobody is left.', 30)
+        w.shows('global', 'Nobody is left.', 30)
         time.sleep(3)
         assert len(w.model.of()) == 12, 'held with nobody to wait for'
 
@@ -611,13 +611,13 @@ def l19():
         until(lambda: 'MARK-shop' in w.ph('waiting'), 20, 'the need')
         w.open()
         w.say('Keep an eye on them.')
-        w.shows('lead', 'One is woken.', 30)
+        w.shows('global', 'One is woken.', 30)
         got = json.dumps(w.model.of()[3]['messages'][-3:])
         assert 'Your wait has ended' in got and 'shop still needs: MARK-shop' in got, got[-1500:]
         time.sleep(4)
         assert len(w.model.of()) == 5, 'woken again by the same need'
         need('docs')
-        w.shows('lead', 'Two is woken.', 30)
+        w.shows('global', 'Two is woken.', 30)
         got = json.dumps(w.model.of()[5]['messages'][-3:])
         assert 'docs needs: MARK-docs' in got and 'still needs' not in got.split('Your wait has ended')[-1].split('You hear of nothing')[0], got[-1500:]
 
@@ -628,25 +628,25 @@ def l17():
         time.sleep(4)
         return 'I have thought.'
     with World('l17', steps(['STATE', bash('ph wait --any', run_in_background=True), 'I watch.', think, 'I am woken.'])) as w:
-        rests = lambda: w.pane('lead')['state'] == 'done'
+        rests = lambda: w.pane('global')['state'] == 'done'
         w.open()
         w.say('Keep an eye on them.')
-        w.shows('lead', 'I watch.')
+        w.shows('global', 'I watch.')
         until(rests, 5, 'its rest while it waits')
         time.sleep(3)
-        assert rests() and len(w.pane('lead')['children']) == 1, w.pane('lead')
+        assert rests() and len(w.pane('global')['children']) == 1, w.pane('global')
         w.say('Think.')
-        until(lambda: w.pane('lead')['state'] == 'working', 3, 'its work')
-        w.shows('lead', 'I have thought.')
+        until(lambda: w.pane('global')['state'] == 'working', 3, 'its work')
+        w.shows('global', 'I have thought.')
         until(rests, 5, 'its rest after that')
         # The wait was behind it all the time: it is woken by it.
         w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "may I"; sleep 600')
-        w.shows('lead', 'I am woken.', 20)
+        w.shows('global', 'I am woken.', 20)
 
 
 def fleet(who, n, body):
     """Three sessions with workers: 'go 2' starts two, each in the background with a command of almost two minutes."""
-    if who == 'lead':
+    if who == 'global':
         return 'STATE'
     first, turns = json.dumps(body['messages'][0]), sum(m['role'] == 'assistant' for m in body['messages'])
     if 'WORKER' in first:
@@ -657,7 +657,7 @@ def fleet(who, n, body):
 
 
 def v1():
-    """with the lead and three sessions with workers, the screen says what each is about, how it is, and who needs him"""
+    """with the global session and three sessions with workers, the screen says what each is about, how it is, and who needs him"""
     with World('v1', fleet) as w:
         subprocess.run([PH, 'setup', '--notify'], env={**w.env, 'CLAUDE_CONFIG_DIR': str(w.dir / 'config')}, stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
         for name, workers, about in (('parser', 2, 'round 3, ends at the ADRs'), ('shop', 1, 'the basket, ends at a pull request'), ('docs', 1, 'the guide, ends when he has read it')):
@@ -681,7 +681,7 @@ def v1():
             'each session with its number of workers': '+2' in rows[at('parser · tab')] and '+1' in rows[at('shop · tab')] and '+1' in rows[at('docs · tab')],
             'its about line under it': [at(a) - at(n) for n, a in (('parser · tab', 'round 3, ends'), ('shop · tab', 'the basket, ends'), ('docs · tab', 'the guide, ends'))] == [1, 1, 1],
             'the reason of the one that needs him': at('may I download X') > at('docs · tab') > 0,
-            'the lead over all others, without a number': 0 < next((i for i, l in enumerate(rows) if re.search(r'\blead\b', l)), -1) < at('docs · tab') and at('tab 0') < 0,
+            'the global session over all others, without a number': 0 < next((i for i, l in enumerate(rows) if re.search(r'\blead\b', l)), -1) < at('docs · tab') and at('tab 0') < 0,
             'no names of workers': at('worker-1') < 0,
             'the one that needs him on top': 0 < at('docs · tab') < at('parser · tab'),
             'since when, on the ones at work': all(re.search(r'\d+ ?[mh]', rows[at(n)].split('tab')[1]) for n in ('parser · tab', 'shop · tab')),
@@ -695,24 +695,24 @@ def v2():
         w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh')
         w.person()
         w.press('M-0')
-        until(lambda: w.pane('lead'), 30, 'the pane of the lead')
-        w.trust('lead')
-        w.shows('lead', 'STATE one')
+        until(lambda: w.pane('global'), 30, 'the pane of the global session')
+        w.trust('global')
+        w.shows('global', 'STATE one')
         w.say('MARK-SAID remember this')
-        w.shows('lead', 'Heard.')
+        w.shows('global', 'Heard.')
         for n, way in ((2, lambda: w.press('M-0')), (3, lambda: w.click(2, 1))):
             w.saved(['Heard.', 'STATE two'][n - 2])
-            w.ph('close', 'lead')
-            until(lambda: not w.pane('lead'), 20, 'the end of the pane')
+            w.ph('close', 'global')
+            until(lambda: not w.pane('global'), 20, 'the end of the pane')
             before = w.front()
             way()
             body = until(lambda: w.model.of()[n:], 60, 'its return')[0]
             assert 'MARK-SAID' in json.dumps(body) and 'How do things stand?' in told(body)
-            until(lambda: w.front() == 'lead' and 'MARK-SAID' in w.seen(), 20, 'the old conversation on the screen')
+            until(lambda: w.front() == 'global' and 'MARK-SAID' in w.seen(), 20, 'the old conversation on the screen')
             way()
             until(lambda: w.front() == before, 10, 'the way back')
             way()
-            until(lambda: w.front() == 'lead', 10, 'the way to it')
+            until(lambda: w.front() == 'global', 10, 'the way to it')
 
 
 ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, v1, v2)}

@@ -8,19 +8,19 @@ say A work
 expect A.state=working
 phrun N notify mode=on wait=2
 phrun H harness
-expect@10 lead.text~="1 is working: parser."
+expect@10 global.text~="1 is working: parser."
 write logged-out "x"
-say lead how is it going
-expect@10 lead.state=blocked lead.text~="ph has lost your login" lead.text~="no login" lead.text!~="◐ parser                                            working"
+say global how is it going
+expect@10 global.state=blocked global.text~="ph has lost your login" global.text~="no login" global.text!~="◐ parser                                            working"
 newtab S /bin/sh
 expect@8 banners~="lost your login"
 write mind "{\"say\":\"It goes well.\",\"actions\":[]}\n"
 say S rm logged-out
 sleep 300
-say lead hello?
-expect@15 lead.text~="φ It goes well." mind.log~="The owner: how is it going\nThe owner: hello?" lead.state=idle
-# ph itself sees that the Mac is in trouble: that is on top of the lead's screen, and the lead is told.
+say global hello?
+expect@15 global.text~="φ It goes well." mind.log~="The owner: how is it going\nThe owner: hello?" global.state=idle
+# ph itself sees that the Mac is in trouble: that is on top of the global session's screen, and the global session is told.
 write mind "{\"say\":\"The Mac is at its limit.\",\"actions\":[]}\n"
 write load 130
 advance 61000
-expect@10 lead.text~="the load reached 130" lead.text~="φ The Mac is at its limit." mind.log~="the Mac needs the owner"
+expect@10 global.text~="the load reached 130" global.text~="φ The Mac is at its limit." mind.log~="the Mac needs the owner"

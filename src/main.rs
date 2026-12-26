@@ -137,6 +137,10 @@ fn main() {
     end_with_the_reader();
     let mut a: Vec<String> = std::env::args().skip(1).collect();
     dev(&mut a);
+    // For one version (client::GLOBAL), also for what a ph from before has written.
+    if let Some(w) = a.first_mut().filter(|w| ["lead", "lead-open", "lead-run", "lead-state"].contains(&w.as_str())) {
+        *w = w.replacen("lead", client::GLOBAL, 1);
+    }
     let arg = |i: usize| a.get(i).cloned().unwrap_or_default();
     let flag = |f: &str| a.iter().any(|x| x == f);
     if arg(0) == "look" {
@@ -326,7 +330,7 @@ fn main() {
             0
         }
         "keys" => find::finder(&a[1..], "?"),
-        "lead" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(&me, json!({"op": "lead", "text": a[1..].join(" ")})), false, ""),
+        "global" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(&me, json!({"op": "lead", "text": a[1..].join(" ")})), false, ""),
         "awake" => told(client::ask(&me, json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
         "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
         "move-to" => say(find::move_to(&a[1..])),
@@ -393,9 +397,9 @@ fn main() {
         "dev-window" if client::staging() => dev_window(),
         "shader-note" => setup::shader_note(),
         "setup" => setup::main(&a[1..]),
-        "lead-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
-        "lead-run" => lead::run(),
-        "lead-state" => {
+        "global-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
+        "global-run" => lead::run(),
+        "global-state" => {
             lead::tell(flag("--hook"));
             0
         }
@@ -710,9 +714,10 @@ fn panes(s: &Value) -> Vec<Value> {
     let mut rows = Vec::new();
     for (i, t) in s["tabs"].as_array().into_iter().flatten().chain(&loose(s)).enumerate() {
         for p in t["panes"].as_array().into_iter().flatten() {
+            let global = t["lead"] == true && p["name"].as_str().is_some_and(client::is_global);
             let mut row = json!({
                 "tab": if i < count && t["lead"] != true { i + 1 } else { 0 }, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "lead": t["lead"] == true && p["name"] == "lead",
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "global": global, "lead": global,
                 "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"] || t["zoom"] == p["over"] && p["over"] != "", "over": p["over"], "temporary": p["temporary"] != "",
             });
             // The list has only panes, and this is about one that is gone, so each says it.

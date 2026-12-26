@@ -22,8 +22,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// The pane it lives in, by which every other session knows it.
-const LEAD: &str = "lead";
-const MOUSE: &[u8] = b"\x1b[?1000h\x1b[?1006h\x1b]2;lead\x07";
+const LEAD: &str = client::GLOBAL;
+const MOUSE: &[u8] = b"\x1b[?1000h\x1b[?1006h\x1b]2;global\x07";
 const NO_MOUSE: &[u8] = b"\x1b[?1006l\x1b[?1000l";
 /// How far apart two looks at the sessions are, and two at the login.
 const LOOK: Duration = Duration::from_secs(1);
@@ -96,7 +96,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
         }
         let argv = |p: &serde_json::Value| p["argv"].as_array().is_some_and(|a| a.iter().any(|w| w == "harness"));
         if tabs(&me).iter().any(|t| t["panes"].as_array().is_some_and(|p| p.iter().any(|p| p["name"] == LEAD && !argv(p)))) {
-            return Err("another lead is open. For this one in its place: ph close lead; ph lead cmd='ph harness'; ph lead. Both keep the same notes".into());
+            return Err("another global session is open. For this one in its place: ph close global; ph global cmd='ph harness'; ph global. Both keep the same notes".into());
         }
         if client::ask(&me, json!({"op": "focus", "pane": LEAD})).is_err() {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
@@ -115,7 +115,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
     }
     let me = client::my_pane();
     if me.is_empty() {
-        return Err("the lead runs in a pane of ph: ph harness opens it".into());
+        return Err("the global session runs in a pane of ph: ph harness opens it".into());
     }
     crate::lead::notes()?;
     // What ph started only starts it again when it is killed or crashes, and so it comes back by itself.
@@ -123,7 +123,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
         let (began, exe) = (Instant::now(), std::env::current_exe().map_err(|e| e.to_string())?);
         let end = Command::new(exe).args(["harness", "--resume", LEAD, "--model", &model]).status().map_err(|e| e.to_string())?;
         if end.success() || began.elapsed() < Duration::from_secs(2) {
-            return if end.success() { Ok(String::new()) } else { Err(format!("the lead ended at once: {end}. ph harness starts it again")) };
+            return if end.success() { Ok(String::new()) } else { Err(format!("the global session ended at once: {end}. ph harness starts it again")) };
         }
     }
     let mut l = Lead::new(me, model, tx);
@@ -248,7 +248,7 @@ impl Lead {
                 self.retry = Instant::now() + Duration::from_secs(30 << self.failures.min(4));
                 if login {
                     self.logged_in(true);
-                    self.say("ph", &format!("the lead could not think: {error}. It tries again, or when you write"));
+                    self.say("ph", &format!("the global session could not think: {error}. It tries again, or when you write"));
                 } else {
                     self.logged_in(false);
                 }

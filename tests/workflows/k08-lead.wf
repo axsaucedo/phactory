@@ -1,6 +1,6 @@
-# The way in to the lead, the one session that is always a key away: a click on the φ, C-a g and M-0 open the pane
+# The way in to the global session, the one session that is always a key away: a click on the φ, C-a g and M-0 open the pane
 # `lead` or go to it, and from it lead back. The owner, 2026-12-25, of "A click on φ, and C-a g, open or go to the pane
-# lead in a tab of its own; the same again takes you back": "ok", and "also alt-0". ph knows only the command that opens
+# lead in a tab of its own; the same again takes you back": "ok", and "also alt-0". He said on 26 December 2026 never to call it the lead: what he reads says global, and here the old word is still typed, which works for one version. ph knows only the command that opens
 # the pane. The lead's tab has no number and no place in the row, so M-1..9 are what they were.
 ref: own
 term T 140 40
@@ -10,17 +10,17 @@ newtab B fake keys
 expect B.text~="keys ready" tabs=3 active=3
 # With no command each way in says how to set one, and does nothing else.
 termkeys T C-a g
-expect T.row.39~="no command starts the lead yet: ph lead cmd=COMMAND sets it" tabs=3 focus=B
+expect T.row.39~="no command starts the global session yet: ph global cmd=COMMAND sets it" tabs=3 focus=B
 advance 3000
-expect T.row.39!~="ph lead cmd"
+expect T.row.39!~="ph global cmd"
 termkeys T M-0
-expect T.row.39~="ph lead cmd=COMMAND sets it" tabs=3 focus=B
+expect T.row.39~="ph global cmd=COMMAND sets it" tabs=3 focus=B
 advance 3000
-expect T.row.39!~="ph lead cmd"
+expect T.row.39!~="ph global cmd"
 termraw T "\x1b[<0;2;1M\x1b[<0;2;1m"
-expect T.row.39~="ph lead cmd=COMMAND sets it" tabs=3 focus=B unhandled=0
+expect T.row.39~="ph global cmd=COMMAND sets it" tabs=3 focus=B unhandled=0
 phrun L lead
-expect L.code=1 L.err~="ph lead cmd=COMMAND sets it"
+expect L.code=1 L.err~="ph global cmd=COMMAND sets it"
 phrun L lead start=x
 expect L.code=1 L.err~="there is cmd=COMMAND"
 expect B.text!~="got"
@@ -86,7 +86,7 @@ expect N.code=1 N.err~="tabs are numbered 1 to 3"
 phrun N close-tab 4
 expect N.code=1 lead.state=idle
 phrun N move-pane lead 1
-expect N.code=1 N.err~="the lead keeps a tab of its own"
+expect N.code=1 N.err~="the global session keeps a tab of its own"
 # For an agent it is a pane like any other, which says that it is the lead.
 write one.sh "$PH_BIN ls --json | jq -c '[.[] | select(.lead) | .pane, .tab]' > one; $PH_BIN ls --json | jq -c '[.[] | select(.lead | not) | .tab]' >> one; cat one"
 newtab S /bin/sh
@@ -108,16 +108,16 @@ expect focus=A
 kill lead
 phrun L lead "cmd=echo no such folder; exit 3"
 termkeys T M-0
-expect T.row.39~="the lead did not start: no such folder" tabs=3 focus=A
+expect T.row.39~="the global session did not start: no such folder" tabs=3 focus=A
 phrun L lead "cmd=true"
 termkeys T M-0
-expect T.row.39~="opened no pane called lead" tabs=3 focus=A
+expect T.row.39~="opened no pane called global" tabs=3 focus=A
 # One that does not end is not started twice, and gives way to the next command.
 phrun L lead "cmd=exec sleep 100"
 termkeys T M-0
-expect T.row.39~="starting the lead"
+expect T.row.39~="starting the global session"
 termkeys T M-0
-expect T.row.39~="the lead is being started" tabs=3 focus=A
+expect T.row.39~="the global session is being started" tabs=3 focus=A
 phrun L lead "cmd=. $PH_DIR/lead.sh"
 termkeys T M-0
 expect tabs=4 focus=lead

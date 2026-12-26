@@ -41,4 +41,4 @@ write tell.sh "$PH_BIN tell B 'small commits'"
 say B finish
 expect B.state=done
 say lead sh tell.sh
-expect@10 lead.text~="B taken" B.text~="From the lead (pane lead), not typed by the owner: small commits"
+expect@10 lead.text~="B taken" B.text~="From the global session (pane lead), not typed by the owner: small commits"

@@ -24,7 +24,7 @@ pub fn tasks(tasks: &str, under: &str) -> Vec<String> {
 /// takes that one out. In tasks.md it goes under the heading `under`.
 pub fn change(file: &str, under: &str, old: &str, text: &str) -> Result<String, String> {
     if !OWN.contains(&file) {
-        return Err(format!("the lead writes only {}", OWN.join(", ")));
+        return Err(format!("the global session writes only {}", OWN.join(", ")));
     }
     let all = read(file);
     let mut lines: Vec<String> = all.lines().map(String::from).collect();

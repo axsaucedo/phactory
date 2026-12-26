@@ -24,7 +24,7 @@ const FIRST: &str = "How do things stand?";
 const MOST: usize = 9000;
 
 pub fn dir() -> String {
-    format!("{}/lead", client::dir())
+    format!("{}/global", client::dir())
 }
 
 /// A text of ours for a model, with the folder that this ph has: the staging copy has another.
@@ -49,7 +49,7 @@ fn knows(command: &str) -> bool {
 /// No clock either: `ph wait` wakes it, and each look on a clock costs the whole talk.
 fn settings() -> String {
     let me = me();
-    let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' lead-state --hook"), "timeout": 30}]}]);
+    let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' global-state --hook"), "timeout": 30}]}]);
     // With this one ph knows a lead that only waits from one that thinks, also where he has no `ph setup --notify`.
     let turn = json!([hook[0], {"hooks": [{"type": "command", "command": format!("'{me}' hook"), "timeout": 10}]}]);
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]);
@@ -87,7 +87,7 @@ pub fn setup() -> Result<String, String> {
     let mut said = put("CLAUDE.md", &about, true)? + &put(".claude/settings.json", &settings(), true)?;
     said += &notes()?;
     client::ensure_daemon()?;
-    let how = client::ask("", json!({"op": "lead", "text": format!("cmd='{}' lead-open", me())})).map_err(|e| format!("{said}{e}"))?;
+    let how = client::ask("", json!({"op": "lead", "text": format!("cmd='{}' global-open", me())})).map_err(|e| format!("{said}{e}"))?;
     Ok(format!("{said}{how}\nClaude Code asks once whether you trust that folder.\n"))
 }
 
@@ -102,12 +102,12 @@ pub fn undo() -> Result<String, String> {
     }
     let _ = fs::remove_dir(format!("{d}/.claude"));
     client::ask("", json!({"op": "lead", "text": "cmd="}))?;
-    Ok(if said.is_empty() { "nothing to take out\n".into() } else { format!("{said}ph has no lead now. Your notes stay in {d}\n") })
+    Ok(if said.is_empty() { "nothing to take out\n".into() } else { format!("{said}ph has no global session now. Your notes stay in {d}\n") })
 }
 
 /// The command that ph runs for φ: a pane called `lead`, with `run` in it.
 pub fn open() -> Result<(), String> {
-    client::ask("", json!({"op": "newtab", "cwd": dir(), "name": "lead", "argv": [me(), "lead-run"], "no_focus": true})).map(|_| ())
+    client::ask("", json!({"op": "newtab", "cwd": dir(), "name": client::GLOBAL, "argv": [me(), "global-run"], "no_focus": true})).map(|_| ())
 }
 
 /// Runs Claude Code in this pane, always in the one conversation of the lead, and once more when
@@ -124,7 +124,7 @@ pub fn run() -> i32 {
         // A conversation in which nothing was said is not on the disk, and its id can be used again.
         let old = fs::metadata(file(".transcript").trim()).is_ok();
         let began = Instant::now();
-        let ended = Command::new("claude").args([if old { "--resume" } else { "--session-id" }, id.trim(), "--name", "lead", FIRST]).current_dir(&d).status();
+        let ended = Command::new("claude").args([if old { "--resume" } else { "--session-id" }, id.trim(), "--name", client::GLOBAL, FIRST]).current_dir(&d).status();
         let status = match ended {
             Ok(s) if s.success() => return 0,
             Ok(s) => s.to_string(),
@@ -134,7 +134,7 @@ pub fn run() -> i32 {
         // What a killed program leaves of the terminal's settings.
         let _ = Command::new("/bin/stty").arg("sane").status();
         if short > 1 {
-            eprintln!("\r\nph: the lead does not start: claude ended with {status}. {}", login(Command::new("claude")).unwrap_or_default());
+            eprintln!("\r\nph: the global session does not start: claude ended with {status}. {}", login(Command::new("claude")).unwrap_or_default());
             return 1;
         }
     }
@@ -166,7 +166,7 @@ fn line(p: &Value) -> String {
     let since = p["waiting_since"].as_i64().map(|t| format!(", waits {} min", (now - t).max(0) / 60)).unwrap_or_default();
     // His word for it is the name of its tab.
     let name = [p["name"].as_str().unwrap_or(""), p["tab"].as_str().unwrap_or("")];
-    let yours = if p["parent"] == "lead" { ", started by you" } else { "" };
+    let yours = if p["parent"].as_str().is_some_and(client::is_global) { ", started by you" } else { "" };
     format!("- {}{} ({}{}{since}{yours}){}{said}\n", name[0], if name[1].is_empty() || name[0] == name[1] { String::new() } else { format!(" \"{}\"", name[1]) }, folder.rsplit('/').next().unwrap_or(""), if waits > 0 { format!(", +{waits}") } else { String::new() }, if said.is_empty() { "" } else { ": " })
 }
 
@@ -203,7 +203,7 @@ fn panes() -> Vec<Value> {
         let mut panes = t["panes"].as_array().cloned().unwrap_or_default();
         panes.iter_mut().for_each(|p| p["tab"] = t["name"].clone());
         panes
-    }).filter(|p| p["name"] != "lead").collect()
+    }).filter(|p| !p["name"].as_str().is_some_and(client::is_global)).collect()
 }
 
 /// The sessions, by what they want of him, the longest wait first.

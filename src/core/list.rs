@@ -66,7 +66,7 @@ const MISC: &str = "misc";
 const WORKERS: usize = 8;
 const MISC_NOTE: &str = "temporary, loose";
 /// The panes in the lead's tab. They have no heading, since the row says it, and stand over all others.
-const LEAD: &str = "lead";
+const LEAD: &str = crate::client::GLOBAL;
 
 /// An entry has a number like a pane's, from the end: no pane gets that far.
 fn entry_id(i: usize) -> PaneId {
@@ -411,7 +411,7 @@ impl Core {
         let Some(at) = self.list_at().filter(|_| !self.by_tab()) else { return };
         let Some(g) = self.keyed_groups().into_iter().find(|g| g.id() == at || g.panes.iter().any(|o| o.row.id == at)) else { return };
         if g.key == MISC || g.key == LEAD {
-            self.say("cannot pin it", if g.key == LEAD { "the lead is at the top" } else { "it was started in no project" }.into());
+            self.say("cannot pin it", if g.key == LEAD { "the global session is at the top" } else { "it was started in no project" }.into());
         } else {
             self.pin(&g.key, !g.pinned);
         }

@@ -12,26 +12,26 @@ say A report state=working,app=claude-code,id=a2,title=writer two
 # Its first look at them is told once: before that both have said how they are.
 expect A.state=working A.children~="writer two" B.state=idle
 phrun H harness
-expect@10 lead.text~="◐ parser" lead.text~="working now +2" lead.text!~="writer one" lead.text!~="waits for you"
-type lead "\x1b[B\x1b[C"
-expect lead.text~="◐ writer one" lead.text~="◐ writer two" lead.text~="enter go there"
-type lead "\x1b[D"
-expect lead.text!~="writer one"
-type lead "\r"
+expect@10 global.text~="◐ parser" global.text~="working now +2" global.text!~="writer one" global.text!~="waits for you"
+type global "\x1b[B\x1b[C"
+expect global.text~="◐ writer one" global.text~="◐ writer two" global.text~="enter go there"
+type global "\x1b[D"
+expect global.text!~="writer one"
+type global "\r"
 expect focus=A
 say B ask
-focus lead
-expect@5 lead.text~="▲ 1 waits for you" lead.text~="permission: edit main.go"
+focus global
+expect@5 global.text~="▲ 1 waits for you" global.text~="permission: edit main.go"
 # In a narrow pane it is one above the other.
 size 80 30
-expect@5 lead.text~="▲ docs" lead.text~="φ 1 is working" lead.text~="say what you want"
+expect@5 global.text~="▲ docs" global.text~="φ 1 is working" global.text~="say what you want"
 # The first row under "waits for you" is the third of the pane, and a click goes there.
-type lead "\x1b[<0;8;4M\x1b[<0;8;4m"
+type global "\x1b[<0;8;4M\x1b[<0;8;4m"
 expect focus=B
 # Who has waited longest is on top, not who has the first tab.
 sleep 1100
 say A finish
 say A ask
 size 150 40
-focus lead
-expect@5 lead.text~="▲ 2 waits for you" lead.text~="▲ docs  now\n"
+focus global
+expect@5 global.text~="▲ 2 waits for you" global.text~="▲ docs  now\n"

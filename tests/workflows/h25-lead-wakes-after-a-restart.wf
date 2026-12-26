@@ -1,30 +1,30 @@
-# The time at which the lead wakes itself is a line in tasks.md. So it outlives a restart of ph, a time that passed while
+# The time at which the global session wakes itself is a line in tasks.md. So it outlives a restart of ph, a time that passed while
 # nothing ran rings at once, and the rest of the owner's file stays as it was, also one without the heading.
 ref: the primary session, 26 December 2026: "the wake time survives a restart ... never rewrite the rest of his file"
 size 150 40
 write now "2026-12-27 02:00"
-newtab S /bin/sh -c "mkdir -p lead && echo made; sleep 60"
+newtab S /bin/sh -c "mkdir -p global && echo made; sleep 60"
 expect S.text~="made"
-write lead/tasks.md "# Tasks\n\n## Now\n\n## Next\n- his own line   \n* another\n\nno heading"
+write global/tasks.md "# Tasks\n\n## Now\n\n## Next\n- his own line   \n* another\n\nno heading"
 phrun H harness
-expect@10 lead.text~="Nothing is running"
+expect@10 global.text~="Nothing is running"
 write mind "{\"say\":\"\",\"actions\":[{\"do\":\"wake\",\"line\":\"07:30\",\"text\":\"the plan limit ends\"},{\"do\":\"wake\",\"line\":\"06:00\",\"text\":\"look at the build\"}]}\n{\"say\":\"I wake twice.\",\"actions\":[]}\n"
-say lead wake at both
-expect@10 lead.text~="φ I wake twice." lead/tasks.md="# Tasks\n\n## Now\n\n## Next\n- his own line   \n* another\n\nno heading\n\n## Wake\n- 2026-12-27 06:00 look at the build\n- 2026-12-27 07:30 the plan limit ends\n"
+say global wake at both
+expect@10 global.text~="φ I wake twice." global/tasks.md="# Tasks\n\n## Now\n\n## Next\n- his own line   \n* another\n\nno heading\n\n## Wake\n- 2026-12-27 06:00 look at the build\n- 2026-12-27 07:30 the plan limit ends\n"
 restart
-expect@15 lead.text~="φ I wake twice." lead.state=idle
+expect@15 global.text~="φ I wake twice." global.state=idle
 sleep 2500
 expect mind.calls.lines=2
-# It is time, and the lead is another one than the one that was told.
+# It is time, and the global session is another one than the one that was told.
 write mind "{\"say\":\"The build is green.\",\"actions\":[]}\n"
 write now "2026-12-27 06:01"
-expect@10 lead.text~="it is 06:00: look at the build" lead.text~="φ The build is green." lead/tasks.md~="## Wake\n- 2026-12-27 07:30 the plan limit ends\n" lead/tasks.md!~="06:00"
-# The other passes while there is no lead.
-phrun C close lead
+expect@10 global.text~="it is 06:00: look at the build" global.text~="φ The build is green." global/tasks.md~="## Wake\n- 2026-12-27 07:30 the plan limit ends\n" global/tasks.md!~="06:00"
+# The other passes while there is no global session.
+phrun C close global
 write now "2026-12-27 09:00"
 write mind "{\"say\":\"The limit is over.\",\"actions\":[]}\n"
 phrun H harness
-expect@15 lead.text~="it was to wake at 2026-12-27 07:30: the plan limit ends" lead.text~="φ The limit is over."
-expect lead/tasks.md="# Tasks\n\n## Now\n\n## Next\n- his own line   \n* another\n\nno heading\n\n## Wake\n"
+expect@15 global.text~="it was to wake at 2026-12-27 07:30: the plan limit ends" global.text~="φ The limit is over."
+expect global/tasks.md="# Tasks\n\n## Now\n\n## Next\n- his own line   \n* another\n\nno heading\n\n## Wake\n"
 sleep 2500
 expect mind.calls.lines=4

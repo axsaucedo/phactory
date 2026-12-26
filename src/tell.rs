@@ -62,12 +62,12 @@ fn allowed(n: &str, me: &str, panes: &[String], text: &str) -> Result<String, St
     let [pane] = panes else { return Err("a yes is for one pane, the one that asked".into()) };
     let state: Value = client::ask(me, json!({"op": "state"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     if !caller_is_lead(&state, me) {
-        return Err("only the lead says yes in the owner's name, from its own pane".into());
+        return Err("only the global session says yes in the owner's name, from its own pane".into());
     }
     let all = std::fs::read_to_string(&mandate).map_err(|e| format!("cannot read the mandate, {mandate}: {e}"))?;
     let who = all.lines().find_map(|l| l.trim().strip_prefix("**Who:**")).unwrap_or("").to_lowercase();
-    if !who.split(|c: char| !c.is_alphanumeric()).collect::<Vec<_>>().windows(2).any(|w| w == ["the", "lead"]) {
-        return Err(format!("the Who line of {mandate} does not name \"the lead\", so the lead may say yes to nothing; only the owner changes that"));
+    if !who.split(|c: char| !c.is_alphanumeric()).collect::<Vec<_>>().windows(2).any(|w| w == ["global", "session"] || w == ["the", "lead"]) {
+        return Err(format!("the Who line of {mandate} does not name \"the global session\", so the global session may say yes to nothing; only the owner changes that"));
     }
     let number = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
     let line = all.lines().find_map(|l| l.trim().strip_prefix(n)?.strip_prefix(". ")).filter(|_| number).ok_or_else(|| format!("{mandate} has no line {n:?}"))?;
@@ -76,11 +76,11 @@ fn allowed(n: &str, me: &str, panes: &[String], text: &str) -> Result<String, St
     Ok(format!("Yes, under line {n} of the owner's mandate: \"{line}\"\n{text}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {}.", client::ledger()))
 }
 
-/// Whether pane `me` is the lead's: its pane is called `lead`, and its tab has the mark of
+/// Whether pane `me` is the global session's: its pane is called `global`, and its tab has the mark of
 /// it (`lead` in the snapshot). Without a daemon, or outside of a pane, nobody is.
 fn caller_is_lead(state: &Value, me: &str) -> bool {
     let tabs = state["tabs"].as_array().into_iter().flatten();
-    me == "lead" && tabs.filter(|t| t["lead"] == true).any(|t| t["panes"].as_array().is_some_and(|p| p.iter().any(|p| p["name"] == me)))
+    client::is_global(me) && tabs.filter(|t| t["lead"] == true).any(|t| t["panes"].as_array().is_some_and(|p| p.iter().any(|p| p["name"] == me)))
 }
 
 fn panes_of(state: &Value) -> impl Iterator<Item = &Value> {

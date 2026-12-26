@@ -110,10 +110,10 @@ termkeys T Escape
 expect view=overview list_at=D
 termkeys T m Enter
 expect view= tab.2.panes=C,D focus=D tabs=3 unhandled=0
-# C-a g, which was the sidebar, is the way to the lead: "A click on φ, and C-a g, open or go to the pane lead in a tab of
+# C-a g, which was the sidebar, is the way to the global session (the lead, until he said on 26 December 2026 never to call it that): "A click on φ, and C-a g, open or go to the pane lead in a tab of
 # its own", to which the owner wrote "ok" on 2026-12-25. Here no command starts one, and the status line says so.
 termkeys T C-a g
-expect view= side=0 side_at= unhandled=0 tabs=3 focus=D T.row.39~="no command starts the lead yet"
+expect view= side=0 side_at= unhandled=0 tabs=3 focus=D T.row.39~="no command starts the global session yet"
 # The only pane there is has no place to go.
 kill C
 kill B

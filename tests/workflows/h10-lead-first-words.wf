@@ -1,4 +1,4 @@
-# The lead is opened with one command and its first words are how things stand, with no model
+# The global session is opened with one command and its first words are how things stand, with no model
 # asked: who waits, who works, what landed. While nothing happens it asks none either.
 ref: acceptance.md L1, L3; the owner: "I want something super well integrated"
 size 150 40
@@ -14,18 +14,18 @@ say B ask
 say C finish
 expect A.state=working B.state=blocked C.state=done
 phrun H harness
-expect H.code=0 H.out=lead focus=lead tabs=5
-expect@10 lead.text~="φ lead" lead.text~="1 waits for you: docs (permission: edit main.go)." lead.text~="1 landed: shop." lead.text~="1 is working: parser."
-expect lead.state=idle lead.text~="say what you want, or ask what runs"
+expect H.code=0 H.out=global focus=global tabs=5
+expect@10 global.text~="φ global" global.text~="1 waits for you: docs (permission: edit main.go)." global.text~="1 landed: shop." global.text~="1 is working: parser."
+expect global.state=idle global.text~="say what you want, or ask what runs"
 # Longer than the 3 s after which news counts: what stood before it is no news.
 sleep 4500
 expect mind.calls=
 # Again: it goes there, and opens no second one.
 focus S
 phrun H harness
-expect H.code=0 focus=lead tabs=5
-# It has made itself the lead of ph, since there was none.
+expect H.code=0 focus=global tabs=5
+# It has made itself the global session of ph, since there was none.
 phrun L ls --json
-expect L.out~="\"lead\":true"
+expect L.out~="\"global\":true"
 # Its folder is there, for him to read.
-expect lead/tasks.md~="## Waits for you" lead/rules.md~="# Standing rules"
+expect global/tasks.md~="## Waits for you" global/rules.md~="# Standing rules"

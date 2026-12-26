@@ -95,7 +95,7 @@ struct SavedPane {
     plugin: String,
 }
 
-/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph lead`, `ph awake`), in a file of its own beside
+/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph global`, `ph awake`), in a file of its own beside
 /// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
 /// for a clean start, and his settings must not go with it: they did once, and
 /// notifications were silently back at their default.
@@ -112,7 +112,7 @@ pub struct Settings {
     #[serde(default)]
     prefix: String,
     /// What starts the lead; empty without one.
-    #[serde(default)]
+    #[serde(default, rename = "global", alias = "lead")]
     lead: String,
     /// `on` or `working`; empty while ph does not keep the Mac awake.
     #[serde(default)]
@@ -397,7 +397,7 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 /// was started if we know that it has no transcript. None for anything else.
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
     // The lead's own program finds its conversation by itself (lead.rs, harness.rs).
-    if argv.get(1).is_some_and(|a| a == "lead-run" || a == "harness") {
+    if argv.get(1).is_some_and(|a| a == "global-run" || a == "lead-run" || a == "harness") {
         return Some(argv.to_vec());
     }
     let i = argv.iter().position(|a| a == "--session-id")?;

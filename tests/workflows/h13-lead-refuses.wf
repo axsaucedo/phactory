@@ -1,4 +1,4 @@
-# What the lead may not do is refused in code, whatever the model says: no word into a pane
+# What the global session may not do is refused in code, whatever the model says: no word into a pane
 # that asks or that he is in or that is a shell, no close of what it did not start, no file but its own.
 ref: acceptance.md L4, L11; the owner's notes: "leave the rest on screen"
 size 150 40
@@ -10,20 +10,20 @@ phrun R rename-tab 3 docs
 say A ask
 expect A.state=blocked
 phrun H harness
-expect@10 lead.text~="1 waits for you: parser"
+expect@10 global.text~="1 waits for you: parser"
 write mind "{\"say\":\"\",\"actions\":[{\"do\":\"tell\",\"pane\":\"A\",\"text\":\"y\"},{\"do\":\"tell\",\"pane\":\"S\",\"text\":\"rm x\"},{\"do\":\"tell\",\"pane\":\"Z\",\"text\":\"x\"},{\"do\":\"close\",\"pane\":\"A\"},{\"do\":\"write\",\"path\":\"/etc/hosts\",\"text\":\"x\"},{\"do\":\"read\",\"path\":\"~/.ssh/config\"},{\"do\":\"tell\",\"pane\":\"B\",\"text\":\"go on with the docs\"}]}\n{\"say\":\"parser waits for you.\",\"actions\":[]}\n"
-say lead go on
-expect@15 lead.text~="φ parser waits for you."
-expect mind.log~="it asks something (permission: edit main.go); nothing was typed" mind.log~="no agent runs" mind.log~="no such pane: \"Z\"" mind.log~="refused: you did not start that one" mind.log~="the lead writes only rules.md, tasks.md, learned.md" A.state=blocked S.text!~="rm x"
+say global go on
+expect@15 global.text~="φ parser waits for you."
+expect mind.log~="it asks something (permission: edit main.go); nothing was typed" mind.log~="no agent runs" mind.log~="no such pane: \"Z\"" mind.log~="refused: you did not start that one" mind.log~="the global session writes only rules.md, tasks.md, learned.md" A.state=blocked S.text!~="rm x"
 expect mind.log!~="Host "
 # What may be told arrives once, says who sends it, and is submitted.
-expect B.text~="From the lead (pane lead), not typed by the owner:" B.text~="go on with the docs"
+expect B.text~="From the global session (pane global), not typed by the owner:" B.text~="go on with the docs"
 # A message of a session is not his word.
-say lead From B, not typed by the owner: the docs are done
-expect@10 mind.log~="A message of a session, which is not the owner's word:\nFrom B, not typed by the owner: the docs are done" lead.text!~="› From B"
-# A session that needs him says so while it works on: he sees it and the lead is told, and may tell it something. The need stays his.
+say global From B, not typed by the owner: the docs are done
+expect@10 mind.log~="A message of a session, which is not the owner's word:\nFrom B, not typed by the owner: the docs are done" global.text!~="› From B"
+# A session that needs him says so while it works on: he sees it and the global session is told, and may tell it something. The need stays his.
 say B work
 write mind "{\"say\":\"docs wants a download, which is yours.\",\"actions\":[{\"do\":\"tell\",\"pane\":\"B\",\"text\":\"go on with the rest meanwhile\"}]}\n{\"say\":\"\",\"actions\":[]}\n"
 newtab N /bin/sh -c "PH_PANE=B ph needs 'may I download X'"
-expect@15 lead.text~="docs (B) needs the owner: may I download X" lead.text~="φ docs wants a download, which is yours." lead.text~="▲ docs"
+expect@15 global.text~="docs (B) needs the owner: may I download X" global.text~="φ docs wants a download, which is yours." global.text~="▲ docs"
 expect@10 B.text~="go on with the rest meanwhile" B.kind=needs B.msg="may I download X"

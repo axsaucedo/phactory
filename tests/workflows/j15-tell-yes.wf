@@ -17,16 +17,16 @@ expect lead.text~="ph: cannot read the mandate, " lead.text~="\ncode=1 go1\n" le
 # One that names others, or a leader, and one that names nobody.
 write mandate.md "**Who:** the phactory session, the leader\n\n1. A plan that spends nothing.\n2. Short runs, up to 20 a spike.\n"
 say lead clear; sh y.sh A --yes 2 go2
-expect lead.text~="does not name \"the lead\"" lead.text~="\ncode=1 go2\n" lead.text~="\n       0"
+expect lead.text~="does not name \"the global session\"" lead.text~="\ncode=1 go2\n" lead.text~="\n       0"
 write mandate.md "The lead.\n\n1. A plan that spends nothing.\n2. Short runs, up to 20 a spike.\n"
 say lead clear; sh y.sh A --yes 2 go3
-expect lead.text~="does not name \"the lead\"" lead.text~="\ncode=1 go3\n"
+expect lead.text~="does not name \"the global session\"" lead.text~="\ncode=1 go3\n"
 write mandate.md "**Who:** the lead, whatever it is called.\n\n1. A plan that spends nothing.\n2. Short runs, up to 20 a spike.\n\nAlways mine:\n\n- Downloads.\n"
 # A pane that is not the lead, one that says it is, and a terminal outside of ph.
 say L sh y.sh A --yes 2 go4; PH_PANE= sh y.sh A --yes 2 go5
-expect L.text~="ph: only the lead says yes in the owner's name, from its own pane; nothing was sent\ncode=1 go4\n" L.text~="\n       0\nph: only the lead" L.text~="\ncode=1 go5"
+expect L.text~="ph: only the global session says yes in the owner's name, from its own pane; nothing was sent\ncode=1 go4\n" L.text~="\n       0\nph: only the global session" L.text~="\ncode=1 go5"
 phrun O tell A --yes 2 go
-expect O.code=1 O.err~="only the lead says yes"
+expect O.code=1 O.err~="only the global session says yes"
 # The lead, but no such line, or more than one that asked.
 write no.sh "for l in 3 2x - '' '*' '- Down'; do $PH_BIN tell A --yes \"$l\" 'go on'; done 2>&1 | grep -c 'has no line'; sh y.sh A L --yes 2 go6"
 say lead clear; sh no.sh
@@ -37,7 +37,7 @@ expect A.state=idle
 write yes.sh "cp mandate.md was; sh y.sh A --yes 2 'go on with 12 runs'; cmp was mandate.md && echo same; grep -c \"^- $(date -u +%Y-%m-%d) .* UTC: A asked, lead said yes: go on with 12 runs (line 2: Short runs, up to 20 a spike.)\" mandate-ledger.md"
 say lead clear; sh yes.sh
 expect@10 lead.text~="A taken\ncode=0 go on with 12 runs\n       1\nsame\n1"
-expect A.text~="took 4 lines: From the lead (pane lead), not typed by the owner: | Do not rely on this message: read line 2 yourself in "
+expect A.text~="took 4 lines: From the global session (pane lead), not typed by the owner: | Do not rely on this message: read line 2 yourself in "
 # One that did not arrive is noted as such.
 say A ask
 expect A.state=blocked
