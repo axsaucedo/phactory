@@ -2,6 +2,8 @@
 # anywhere in the focused pane's foreground job, C-h/j/k/l and C-\ go to it;
 # the fake editor moves between its two splits and, at its edge, runs
 # `ph move <dir>` as vim-tmux-navigator would run tmux select-pane.
+# Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: tmux
 term T 120 40
 expect clients=1 tabs=1
@@ -36,11 +38,11 @@ phrun S look sidebar=on
 termkeys T C-h
 expect focus=J J.text~="split=left" side_at=
 termkeys T C-h
-expect focus=J side_at=J J.text~="edge left, ph move: <nil>"
+expect focus=J side_at=search J.text~="edge left, ph move: <nil>"
 termkeys T C-l
 expect focus=J side_at= J.text~="split=left"
 termkeys T C-l C-l
-expect focus=J side_at=J J.text~="edge right, ph move: <nil>"
+expect focus=J side_at=search J.text~="edge right, ph move: <nil>"
 termkeys T C-h
 expect focus=J side_at=
 phrun S look sidebar=off

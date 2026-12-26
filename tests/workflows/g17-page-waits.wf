@@ -3,6 +3,8 @@
 # one notification, and C-a N goes there. It says so until he closes the page, and only then is
 # the file with his notes there. The owner, 2026-12-26, to a page over the agent's own pane and
 # never in front of him: "yes".
+# Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 newtab S /bin/sh
 newtab A fake:claude agent
@@ -81,15 +83,15 @@ expect focus=A A.state=blocked A.kind=permission
 # all the while, and stays there, also when the agent takes the page out.
 focus S
 termkeys G C-a m
-expect side_at=S
+expect side_at=A
 say S clear; sh view.sh B
-expect side_at=S p7.over=B B.msg="read doc.md"
+expect side_at=A p7.over=B B.msg="read doc.md"
 kill B
-expect side_at=S tab.2.panes=A,p7 p7.over= p7.state=blocked p7.kind=needs p7.msg="read doc.md" focus=S
+expect side_at=A tab.2.panes=A,p7 p7.over= p7.state=blocked p7.kind=needs p7.msg="read doc.md" focus=S
 say S clear; sh view.sh A
 expect p8.over=A
 say S PH_PANE=A $PH_BIN move-pane p8
-expect side_at=S tab.3.panes=p8 focus=S p8.over=
+expect side_at=A tab.3.panes=p8 focus=S p8.over=
 termkeys G Escape C-a N
 expect G.screen~="c note"
 kill p8

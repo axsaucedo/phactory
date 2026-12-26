@@ -1,53 +1,37 @@
 # The signs of the sidebar as icons. The owner, 2026-12-25: "let's go for frosted", which is a soft tile with the sign cut
-# out of it, and "i want a folder icon for next to the folders / tabs on the side menu". So a folder stands before the
-# name of every heading, open or closed as the heading is, and nothing at its right says that again; that of a tab has
-# its number on it. The shader draws them over characters, so without it, and with icons=off, a row is as it was. The
-# number of a tab has the folder's place already; the name of a project moves two columns for it.
+# out of it. The shader draws them over characters, so without it, and with icons=off, a row is as it was. Until
+# 26 December 2026 the headings of the lists had a folder or a tab too; those lists are in the overview now, which has characters.
+# Rewritten on 26 December 2026: the lists with headings left the sidebar, and with them the folders and tabs before the headings. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term G 140 40 +shader
 term T 140 40
 expect clients=2 tabs=1 G.fx=on
-newtab M /bin/sh
-say M mkdir -p shop/.git infra/.git; cd shop; $PH_BIN new -n S /bin/sh; exit
-expect@5 tab.2.panes=S tabs=2
-phrun R rename-tab 2 desk
-say S for n in A B; do $PH_BIN new -n $n $PH_FAKE agent; done; $PH_BIN look sidebar=on pin=../infra pin=.; echo rea''dy
-expect@5 S.text~="ready" tabs=4 B.state=idle side=34
+newtab S /bin/sh
+newtab A fake:claude agent
+expect A.state=idle
 tab 2
-phrun L look icons=off
+phrun L look sidebar=on icons=off
 # Off: characters, and the shader is told of no icon.
-expect G.fx.icons=off G.fx.icon.3=none G.fx.icon.7=none G.row.3~="│ +  New" G.row.7~="│ infra *" G.row.9~="│ shop * " G.row.9~=" ▾ │" G.row.35~="│ ~  projects"
+expect G.fx.icons=off G.fx.icon.3=none G.fx.icon.7=none G.row.3~="│ +  New"
 phrun L look icons=on
-expect L.code=0 G.fx.icons=on G.fx.icon.3=new G.fx.icon.4=automations G.fx.icon.5=projects G.fx.icon.6=none G.fx.icon.35=by-project G.fx.icon.36=settings G.fx.icon.37=keys
-expect G.fx.icon.7="closed pin@9" G.fx.icon.9="open pin@8 lit" G.fx.icon.10=none
-expect G.row.3~="│ +  New" G.row.7~="│ ▸ infra *" G.row.9~="│ ▾ shop *  " G.row.9!~=" ▾ │" G.row.10~="│    bash · tab 2" G.row.35~="│ ~  projects" side=34 S.pos=35,2
-# Another terminal is as with icons=off.
-expect T.row.3~="│ +  New" T.row.9~="│ shop * " T.row.9~=" ▾ │"
-# A click on the folder is one on its heading. Closed, it stands with the one over it, with its number of panes.
-termraw G "\x1b[<0;3;10M\x1b[<0;3;10m"
-expect G.fx.icon.8="closed pin@8 lit" G.row.8~="│ ▸ shop * " G.row.8~=" 3 │" G.fx.icon.9=none
-termraw G "\x1b[<0;3;9M\x1b[<0;3;9m"
-expect G.fx.icon.9="open pin@8 lit" G.row.9~="│ ▾ shop *  "
+expect L.code=0 G.fx.icons=on G.fx.icon.2=search G.fx.icon.3=new G.fx.icon.4=automations G.fx.icon.5=projects G.fx.icon.6=none G.fx.icon.34=none G.fx.icon.35=none G.fx.icon.36=settings G.fx.icon.37=keys
+expect G.row.3~="│ +  New" G.row.36~="│ =  Settings" side=34 S.pos=35,2 T.row.3~="│ +  New"
+# What waits has the logo of its tool, in the colour of its group, and no icon.
+say A ask
+expect G.row.7~="HOLDS UP WORK" G.logos.8="claude error" G.fx.icon.7=none G.fx.icon.8=none
 # What is selected is lit, and not what was.
 termkeys G C-a m C-k
 expect side_at=new G.fx.icon.3="new lit" G.fx.icon.4=automations
 termkeys G Down
 expect G.fx.icon.3=new G.fx.icon.4="automations lit"
-# By tab it is a tab and no folder, with its number on it, where the number is in the cells. The owner, the same day: "the
-# tabs view actually looks like folders, i dont like this, it should look like tabs". A number is what makes it one (make
-# shader-check has the shape).
-termkeys G C-j C-j Enter
-expect side_at=switch G.fx.icon.35="by-tab lit" G.row.35~="│ ~  tabs"
-expect G.fx.icon.10="open 2 lit" G.row.10~="│ 2 desk " G.row.10!~="▾" G.fx.icon.13="open 3"
 termkeys G Escape
-termraw G "\x1b[<0;3;14M\x1b[<0;3;14m"
-expect G.fx.icon.13="closed 3" G.row.13~=" 1 │"
 # Without the shader there is only text, and it all comes back.
 phrun L look shader=off
-expect G.fx=off G.row.3~="│ +  New" G.row.10~="│ 2 desk" G.row.10~=" ▾ │"
+expect G.fx=off G.row.3~="│ +  New"
 phrun L look shader=on
-expect G.fx.icons=on G.fx.icon.3=new G.fx.icon.10="open 2 lit"
-# More panes in one tab than there is room for beside the icons: characters again, with their arrows.
+expect G.fx.icons=on G.fx.icon.3=new
+# More panes in one tab than there is room for beside the icons: characters again.
 expect G.fx.panes=2
 split S h C1 fake agent
 split S v C2 fake agent
@@ -58,19 +42,11 @@ split C2 h C6 fake agent
 split C3 h C7 fake agent
 split C2 v C8 fake agent
 split C3 v C9 fake agent
-expect G.fx.panes=11 G.fx.icon.3=new G.fx.icon.10="open 2 lit"
+expect G.fx.panes=11 G.fx.icon.3=new
 split C7 v C10 fake agent
-expect G.fx.panes=12 G.fx.icon.3=none G.row.3~="│ +  New" G.row.10~="│ 2 desk" G.row.10~=" ▾ │"
+expect G.fx.panes=12 G.fx.icon.3=none G.row.3~="│ +  New"
 kill C10
-expect G.fx.panes=11 G.fx.icon.3=new G.row.10!~="▾"
-# A tab past the ninth has its number on it too.
-newtab T5 /bin/sh
-newtab T6 /bin/sh
-newtab T7 /bin/sh
-newtab T8 /bin/sh
-newtab T9 /bin/sh
-newtab TA /bin/sh
-expect tabs=10 G.row.32~="│ 10 " G.fx.icon.32~="open 10"
+expect G.fx.panes=11 G.fx.icon.3=new
 phrun L look sidebar=off
 expect side=0 G.fx.icon.3=none
 expect unhandled=0

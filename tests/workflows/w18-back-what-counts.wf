@@ -3,6 +3,8 @@
 # as jumping across panes. but pressing it is probably quite cheap so not bad options." A move by an agent counts as his
 # own, a page over a pane is no place of its own, and from the sidebar or the overview the key goes on from the pane
 # under it. `advance` is how he stays in a pane.
+# Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 160 40
 expect clients=1 tabs=1 focus=p1
@@ -69,7 +71,7 @@ expect view= focus=A
 termkeys T C-a O
 expect focus=W
 termkeys T C-a m
-expect side_at=W
+expect side_at=search
 termkeys T C-a o
 expect side_at= focus=A
 focus p1

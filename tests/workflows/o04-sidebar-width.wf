@@ -3,6 +3,8 @@
 # There it is the only size, so up and down do nothing, and only h and l repeat: j and
 # k go on in the list. A pane with none beside it moves the same edge. From 20 columns
 # to 64, and at most half of the window. It is the setting `width`, so it is kept.
+# Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 140 40
 split p1 h A /bin/sh
@@ -20,27 +22,34 @@ termraw T "\x1b[<0;40;10M\x1b[<32;3;10M"
 expect side=20
 termraw T "\x1b[<32;130;10M\x1b[<0;130;10m"
 expect side=64 T.row.1~="╭─ overview ─"
-# On the line between the panes the divider moves, and on a row a click still goes there.
+# On the line between the panes the divider moves, and a click on a row of the list still goes there.
 phrun L look width=34
 termraw T "\x1b[<0;87;10M\x1b[<32;97;10M\x1b[<0;97;10m"
 expect side=34 p1.size=61x36 A.size=41x36
+newtab C fake agent
+say C ask
+tab 1
+focus p1
+expect C.state=blocked T.row.7~="HOLDS UP WORK"
 termraw T "\x1b[<0;10;9M\x1b[<0;10;9m"
-expect focus=p1 side=34
+expect focus=C side=34
+say C y
+kill C
+focus A
+expect T.row.8~="Nothing waits"
 # The keys, in it: C-a once and then again without it.
 # The keys that repeat are sent with the one before them: they repeat for 0.6 s, and
 # a step in between can take longer than that on a loaded machine.
 termkeys T C-a m C-a Right l l h
-expect side=44 side_at=p1
+expect side=44 side_at=search
 termkeys T C-a l j
-expect side=49 side_at=A
+expect side=49 side_at=new
 termkeys T C-a Up C-a j
-expect side=49 side_at=A p1.text!~="l"
+expect side=49 side_at=new p1.text!~="l"
 advance 700
-# Later h and l move in the list again (o13).
+# Later h is no key there, and does nothing.
 termkeys T h
-expect side=49 side_at~="heading"
-termkeys T l
-expect side=49 side_at=p1
+expect side=49 side_at=new
 # From a pane the keys move the divider beside it; alone in its tab, this edge.
 termkeys T Escape C-a Right
 expect side=49 side_at=

@@ -1,9 +1,10 @@
-# The sidebar has the panes by project, whichever tab they are in, or by tab. The owner,
+# The overview has the panes by project, whichever tab they are in, or by tab. The owner,
 # 2026-12-25: "Let's make projects the default." A project is the repository of the folder
 # that a pane was started in, for a worktree the one it was made from; what was started in
-# none is under one heading at the end (o15). A switch over the settings says which it is, and a click or Enter
-# on it changes to the other. Neither the pane in front nor what is selected moves. It is
+# none is under one heading at the end (o15). Tab changes to the other. Neither the pane in front nor what is selected moves. It is
 # kept over a restart.
+# Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 140 40
 expect clients=1 tabs=1
@@ -14,10 +15,10 @@ phrun R rename-tab 2 desk
 say S $PH_BIN new -n W -c ../../trees/fix /bin/sh; $PH_BIN new -n D -c ../../docs $PH_FAKE agent; $PH_BIN new -n P -c /usr /bin/sh; echo rea''dy
 expect@5 S.text~="ready" tabs=5
 tab 1
-phrun L look sidebar=on
+termkeys T C-a w
+expect view=overview
 # S and W share a heading: one is in a folder of the repository, the other in a worktree of it.
-expect side=34 T.row.35~="│ ~  projects" T.row.36~="Settings"
-expect T.row.10~="│ shop " T.row.10~="▾ │" T.row.11~="│    bash · tab 2 · src" T.row.12~="│    bash · tab 3 ← desk · fix" T.row.14~="│ docs " T.row.15~="phfake · tab 4 ← desk" T.row.17~="│ misc " T.row.18~="│    bash · tab 5 ← desk · usr"
+expect T.row.10~="│ shop " T.row.10~="▾ " T.row.11~="│    bash · tab 2 · src" T.row.12~="│    bash · tab 3 ← desk · fix" T.row.14~="│ docs " T.row.15~="phfake · tab 4 ← desk" T.row.17~="│ misc " T.row.18~="│    bash · tab 5 ← desk · usr"
 # A shell that goes to another folder stays where it was started, and says the folder. The owner, 2026-12-25: "I don't
 # like that when you just change the folder of a specific shell it just moves across projects, that's weird."
 say S cd ../../docs
@@ -27,44 +28,42 @@ expect T.row.11~="bash · tab 2 · src"
 # What waits is first in its group, and its group comes before the others (o34). Until 26 December 2026 it moved no group.
 # The features page says of a session that needs him that "it is on top", so that it is not missed.
 say D ask
-expect D.state=blocked T.row.7~="│ docs " T.sgr.4.8~="38;2;251;183;41" T.row.14~="│ shop "
+expect D.state=blocked T.row.7~="│ docs " T.sgr.10.8~="38;2;251;183;41" T.row.14~="│ shop "
 say D y
 expect D.state=working T.row.10~="│ shop " T.row.14~="│ docs "
-# With the keys: the switch is the first entry at the bottom.
-termkeys T C-a m C-j
-expect side_at=switch T.row.35~="▌~  projects" focus=p1
-termkeys T Enter
-expect side_at=switch T.row.35~="▌~  tabs" focus=p1 active=1 T.row.7~="│ 1 " T.row.10~="│ 2 " T.row.13~="│ 3 fix" T.row.14~="│    bash ← desk" T.row.16~="│ 4 docs" T.screen~="│ 5 usr"
+# Tab, and neither the pane in front nor what is selected moves.
+expect list_at=p1
+termkeys T Tab
+expect list_at=p1 focus=p1 active=1 T.row.7~="│ 1 " T.row.10~="│ 2 " T.row.13~="│ 3 fix" T.row.14~="bash ← desk" T.row.16~="│ 4 docs" T.screen~="│ 5 usr"
 phrun L look
 expect L.out~="group    tabs"
-# By a click what is selected stays selected.
-termkeys T C-k j j
-expect side_at=S
-termraw T "\x1b[<0;10;36M\x1b[<0;10;36m"
-expect side_at=S focus=p1 active=1 T.row.35~="│ ~  projects" T.row.10~="│ shop "
-termkeys T Escape
-termraw T "\x1b[<0;10;36M\x1b[<0;10;36m"
-expect side_at= focus=p1 T.row.35~="│ ~  tabs"
+termkeys T j
+expect list_at="heading 2 desk"
+termkeys T j
+expect list_at=S
+termkeys T Tab
+expect list_at=S focus=p1 active=1 T.row.10~="│ shop "
+termkeys T Tab Escape
 crash
 term U 140 40
-expect U.row.35~="│ ~  tabs" U.row.13~="│ 3 fix"
-# A project's name finds the panes in it, and the switch is found by its own.
+termkeys U C-a w
+expect U.row.13~="│ 3 fix"
+termkeys U Escape
+# A project's name finds the panes in it.
 phrun L look group=projects
-termkeys U C-a m / s h o p
-expect U.row.3~="│ shop " U.row.4~="bash" U.row.5~="bash" U.screen!~="│ docs" side_at=S
-termkeys U C-u p r o j
-expect U.row.3~="#  Projects" U.row.4~="~  projects"
-termkeys U Down Enter
-expect side_at=switch U.row.2~="/  search" U.row.35~="▌~  tabs"
+termkeys U C-a w / s h o p
+expect U.row.7~="│ shop " U.row.8~="bash" U.row.9~="bash" U.screen!~="│ docs" list_at=S
 # It is a setting like the others.
-termkeys U Escape C-a S
+termkeys U Escape Escape
+phrun L look group=tabs
+termkeys U C-a S
 termkeys U / g r o u p
 expect list_at=group U.screen~="group       ‹ tabs ›" U.screen~="ph look group=projects"
 termkeys U Enter Enter
 expect U.screen~="group       ‹ projects ›"
 termkeys U Escape
 termkeys U Escape
-expect view=  U.row.35~="~  projects"
+expect view=
 phrun L look group=folders
 expect L.code=1 L.err~="group is one of projects, tabs"
 expect unhandled=0

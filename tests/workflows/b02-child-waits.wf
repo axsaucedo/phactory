@@ -2,6 +2,8 @@
 # pane finds it: C-a N, the counts, a closed heading, ph wait, and one notification. Here
 # a hook of his own holds the question, so that Claude Code itself says `working`: nobody
 # saw then that something waits.
+# Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: the owner, 2026-12-25: "We should be able to engage with all sessions and track them to understand what is running."
 size 140 40
 newtab S /bin/sh
@@ -12,14 +14,14 @@ term T 140 40
 phrun L look group=tabs
 phrun N notify mode=on wait=2 sound=all
 focus S
-termkeys T C-a m Escape
+termkeys T C-a w
 say A work
 say A report state=working,id=a1,title=tests
 say A report state=working,id=a2,title=docs
 expect A.state=working A.children="tests working, docs working"
 phbg W wait A --state blocked --timeout 30
 say A asks a2 rm -r build
-expect A.state=blocked A.kind=permission A.msg="docs: approve Bash: rm -r build" tab.2.mark=blocked T.row.39~="▲ 1 blocked" T.row.8~=" +2 now │" T.row.9~="permission: docs: approve"
+expect A.state=blocked A.kind=permission A.msg="docs: approve Bash: rm -r build" tab.2.mark=blocked T.row.39~="▲ 1 blocked" T.row.8~=" +2 now " T.row.9~="permission: docs: approve"
 expect W.code=0 W.out=blocked
 # The other one asks too: the first stays what he reads, and it is one notification.
 say A asks a1 make
@@ -30,9 +32,10 @@ expect banners.lines=1
 termkeys T C-a N
 expect focus=A
 focus S
+termkeys T C-a w
 # Answered by the hook: nothing says so but the end of that subagent.
 say A report state=clear,id=a2
-expect A.state=blocked A.msg="tests: approve Bash: make" T.row.8~=" +1 now │"
+expect A.state=blocked A.msg="tests: approve Bash: make" T.row.8~=" +1 now "
 say A report state=clear,id=a1
 expect A.state=working A.msg= A.children= T.row.39!~="blocked" tab.2.mark=working
 # The agent asks for itself while a subagent waits: its own question is the one on the
@@ -73,13 +76,16 @@ say B report state=blocked,kind=permission,msg=approve Bash: make all
 expect B.state=blocked B.msg="long run: approve Bash: make all"
 say B report state=working,msg=long run
 expect B.state=idle B.msg="1 thing still running" B.children="long run working"
-# A closed heading has the mark of a subagent that waits.
-termraw T "\x1b[<0;6;11M\x1b[<0;6;11m"
-expect T.row.10~=" 1 ▸ │"
+# A closed heading has the mark of a subagent that waits. (He looks at B, which had finished a turn.)
+focus B
+focus S
+termkeys T C-a w
+termraw T "\x1b[<0;20;11M\x1b[<0;20;11m"
+expect T.row.10~=" 1 ▸ "
 say A report state=working,id=a4,title=again
 say A asks a4 make
-expect A.state=blocked T.row.7~="▲ 1 ▸ │"
-termraw T "\x1b[<0;6;8M\x1b[<0;6;8m"
-# In a narrow sidebar the name is cut and the number stays.
-phrun L look width=18
-expect T.row.8~=" +1 now │"
+expect A.state=blocked T.row.7~="▲ 1 ▸ "
+termraw T "\x1b[<0;20;8M\x1b[<0;20;8m"
+# In a narrow window the name is cut and the number stays.
+termsize T 40 40
+expect T.screen~=" +1 now "

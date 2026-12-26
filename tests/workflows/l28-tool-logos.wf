@@ -5,6 +5,8 @@
 # folder if it is there, tool by tool, else ph has a mark of its own. Here that of
 # codex is there, all of it covered, and that of claude is no picture at all. The
 # runner checks at every step that no logo is shown whose picture was not sent.
+# Rewritten on 26 December 2026: a row of the sidebar that holds up work is red, and no longer in the amber of its tab. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 newtab S /bin/sh
 say S mkdir logos; echo made-$((1+1))
@@ -44,7 +46,7 @@ tab 1
 expect G.pictures.again=0
 # The sidebar has it in place of the mark and the character.
 phrun L look sidebar=on
-expect G.screen!~="✻" G.row.8!~="▲" G.logos.8="claude blocked"
+expect G.screen!~="✻" G.row.8!~="▲" G.logos.8="claude error"
 phrun L look sidebar=off
 # In the palette, which is fzf in a popup, it is the same picture.
 termkeys G C-a f

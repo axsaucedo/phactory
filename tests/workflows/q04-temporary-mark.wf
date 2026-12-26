@@ -1,6 +1,8 @@
 # A temporary pane says so everywhere: on its border, in ph ls, in ph find and ph
 # show, in the finder. It comes back after a crash as any agent does, and is
 # still temporary. What he resumes himself in its shell is not.
+# Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 160 40
 expect clients=1 tabs=1
@@ -63,8 +65,8 @@ termkeys U C-a Space
 expect@5 U.screen~="quick prompt" U.screen!~="✻ basket"
 termkeys U C-a Space
 expect popup=
-phrun W look sidebar=on
-# The sidebar has them under one heading with all else that is in no project, or by tab,
+termkeys U C-a w
+# It has them under one heading with all else that is in no project, or by tab,
 # and in both each says it. The owner, 2026-12-25: "maybe this is just a temp grouping",
 # and "let's call it Misc instead, and make it clear that it's temporary or such".
 expect U.screen~="│ misc · temporary, loose " U.screen~="✻ basket · temporary · tab 1" U.screen~="⬢ count-id-tmp-3 · tempo"

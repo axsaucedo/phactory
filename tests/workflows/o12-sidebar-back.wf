@@ -1,6 +1,8 @@
 # What an entry of the sidebar opened leads back to that entry when he closes it. The owner, 2026-12-25: "when i click
 # eg projects, and then esc it goes to the first pane instead of where i was selecting on projects, it should be the
 # latter. same automations, etc." If it led somewhere he goes there, and what he opened from a pane leads back to that.
+# Rewritten on 26 December 2026: the first of the entries at the bottom is the line of the sessions, which opens the overview. The owner that day,
+# of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 140 40
 expect clients=1 tabs=1
@@ -8,7 +10,7 @@ phrun L look sidebar=on
 newtab A fake agent
 tab 1
 # With the keys, a view and Escape, or q.
-termkeys T C-a m C-k j Enter
+termkeys T C-a m j j Enter
 expect side_at= view=automations
 termkeys T Escape
 expect view= side_at=automations focus=p1
@@ -40,17 +42,17 @@ expect view=automations
 termkeys T Escape
 expect view= side_at= focus=p1
 # A click beside it is no way back, nor is a key that goes elsewhere.
-termkeys T C-a m C-j j Enter
+termkeys T C-a m C-j C-j j Enter
 expect view=settings
 termraw T "\x1b[<0;60;1M\x1b[<0;60;1m"
 expect view= side_at=
-termkeys T C-a m C-j j Enter
+termkeys T C-a m C-j C-j j Enter
 expect view=settings
 termkeys T M-2
 expect view= active=2 focus=A side_at=
 tab 1
 # It led somewhere: the quick prompt started an agent.
-termkeys T C-a m C-k Enter
+termkeys T C-a m j Enter
 expect@10 popup=p6 T.screen~="╭─ quick prompt ─"
 termkeys T Tab p w d Enter
 expect@10 popup=p7
