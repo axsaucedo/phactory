@@ -5,6 +5,10 @@ ref: the design record, the features page of the global session, G2
 write power mains
 term T 100 30
 write up.sh "kill -0 $(cat awake.pid) 2>/dev/null && echo held || echo gone"
+# A script and not typed: sh gives each command that is typed a process group, and once in some thousand macOS refuses it. sh
+# then says "child setpgid ...: Operation not permitted" between two words that are looked for together here, and goes on.
+# What a killed daemon held ends by itself (-w), so a moment later: it gets 5 s.
+write pids.sh "mv awake.pid new.pid\nn=0; while kill -0 $(cat killed.pid) 2>/dev/null && [ $n -lt 50 ]; do sleep 0.1; n=$((n+1)); done\nfor f in old.pid killed.pid new.pid; do cp $f awake.pid; echo $f; sh up.sh; done"
 newtab S /bin/sh
 newtab A fake agent
 expect clients=1 A.state=idle
@@ -33,12 +37,14 @@ restart
 expect@8 awake.lines=7
 term U 100 30
 expect U.row.29~=" awake ϟ"
+say S clear; cp awake.pid killed.pid; w=noted; echo $w-it
+expect S.text~="noted-it"
 crash
 expect@8 awake.lines=9
 phrun L awake
 expect L.out=on
-say S clear; mv awake.pid new.pid; for f in old.pid new.pid; do cp $f awake.pid; echo $f; sh up.sh; done
-expect S.text~="old.pid\ngone\nnew.pid\nheld"
+say S clear; sh pids.sh
+expect@8 S.text~="old.pid\ngone\nkilled.pid\ngone\nnew.pid\nheld"
 phrun L awake off
 expect L.out=off
 term V 100 30
