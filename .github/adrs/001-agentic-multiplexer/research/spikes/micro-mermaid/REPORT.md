@@ -6,12 +6,102 @@ The question: how good can a small engine of our own be on the owner's real diag
 
 1. All 19 Mermaid blocks of his guides are drawn as they are written, with every box, arrow and word. merman draws 18 of them and refuses 1, for the word `actor`.
 2. By my own judgement 16 are as readable as merman's and 3 a little worse. None is clearly worse. The 3 have several arrows that come back to one box.
-3. The engine is 1,263 lines with no dependencies. It adds 0.15 MB to the program, where merman adds 12 MB, or 8.2 MB when built for size.
+3. The engine is 1,356 lines with no dependencies. It adds 0.17 MB to the program, where merman adds 12 MB, or 8.2 MB when built for size.
 4. It is this small because it reads 2 kinds of diagram and little else of Mermaid. What it does not read is an error with its line, never a wrong picture.
-5. It has been done before, about 20 times. The nearest, `flowmaid`, began in July at 1,402 lines and had 105,951 in November: the risk is not the first version but what is added after it.
+5. On the 36 diagrams of kaos, which were written for GitHub, it drew 19 as it was, and 31 after 93 more lines. merman draws 27. Two of ours are clearly worse there, both with arrows between groups.
+6. It has been done before, about 20 times. The nearest, `flowmaid`, began in July at 1,402 lines and had 105,951 in November: the risk is not the first version but what is added after it.
+
+## The 36 diagrams of kaos
+
+The owner asked for a harder test: the Mermaid blocks of his public project `axsaucedo/kaos`. They were written by people and agents for GitHub, not for this engine. There are 36 in 23 Markdown files: 33 flowcharts, 2 sequences and 1 state diagram. [Where each is and what it uses](samples/kaos/SOURCES.md).
+
+| | Drawn | Refused |
+|---|---|---|
+| Our engine, as it was | **19** | 17 |
+| Our engine, with 3 features more | **31** | 5 |
+| merman, unchanged | **27** | 9 |
+
+Of the 36, 24 are drawn by both, 7 only by ours, 3 only by merman, and 2 by neither. merman's 9 have `<i>` or `<b>` in a label, all but 1. That one, block 12, it refuses with the same code, and why was not looked into.
+
+**Drawn does not mean the same as on GitHub.** 7 of our 31 are drawn without the colours of their author, and say so under the picture. In 3 of them, blocks 7, 8 and 9, the colours were the point; see below.
+
+### The 5 largest that both draw
+
+By boxes, arrows and groups. Ours is on the left. Blocks 10 and 13 are larger than some of these, but ours refuses them.
+
+**Block 31, 12 boxes and 16 arrows: as readable.** No arrow crosses another in either, and each arrow is there. Ours is shorter, and "Budget Exhausted" is nearer to where it belongs. merman's diamonds are filled and easier to find.
+
+![kaos 31](compare/kaos/31-autonomous.png)
+
+**Block 27, 15 boxes, 10 arrows, 3 groups: merman's is clearly more readable.** The boxes, arrows and groups are right in ours and no arrow crosses another. But the title of the middle group is broken into 5 lines, and an arrow runs down through all of them. The narrow words also make the picture half as high again.
+
+![kaos 27](compare/kaos/27-overview.png)
+
+**Block 36, 11 boxes, 10 arrows, 1 group: as readable.** Nearly the same picture. No crossings, all labels whole.
+
+![kaos 36](compare/kaos/36-server-readme.png)
+
+**Block 33, 11 boxes, 6 arrows, 3 groups: merman's is a little more readable.** In ours an arrow runs through the title "External Services", titles take 2 and 3 lines, and a bullet stands alone on its line. Both have 1 crossing, and merman leads 2 arrows in odd loops there.
+
+![kaos 33](compare/kaos/33-overview.png)
+
+**Block 16, 6 boxes, 5 arrows, groups in a group: merman's is a little more readable.** The places are as good, and ours is larger, 70% against 61%. But the author gave the agent, the model and the tools a colour each, and ours has none. Ours breaks the words more.
+
+![kaos 16](compare/kaos/16-autonomous-agent.png)
+
+### All 24 that both draw
+
+My judgement, from looking at each pair: **16 as readable, 6 a little worse, 2 clearly worse.**
+
+- **Clearly worse: 27 and 2.** Block 2 is small, and still: 2 crossings against 1, and an arrow through a title.
+- **A little worse: 15 and 16** (colours), **25 and 33** (an arrow through a title), **34 and 35** (2 crossings against 1).
+- In no picture is a box over a box, an arrow through a box, or a word cut off. That was checked by a program and by eye. The direction is right in all.
+
+![kaos 2](compare/kaos/02-readme.png)
+
+**What goes wrong is nearly always at groups:** the title is broken like any label and stands where arrows come in, and each group orders its inside without knowing the others. His own guides have 1 diagram with groups. kaos has 13, so this weighs more there.
+
+### The features
+
+What stopped our engine, by the number of blocks that have it. A block can have more than one. The first 3 rows are now in the engine, each in its own commit with a test, and their lines are measured. The others are guesses.
+
+| Feature | Blocks | Drawn after it | Lines |
+|---|---|---|---|
+| Colours: `classDef`, `class`, `linkStyle`, `style`. **Read and left out, not drawn** | 10 | 21 | 7 |
+| `<i>` and `<b>` round whole lines, drawn as such | 8 | 27 | 38 |
+| The shapes `[( )]` and `([ ])`, and more room in a diamond | 4 | **31** | 48 |
+| `direction` in a group. All 3 have arrows to the outside, and Mermaid's help says that it then ignores the line | 3 | 33 | about 15 |
+| `<-->` | 2 | 34 | about 10 |
+| `~~~`, an arrow that is not seen | 1 | 35 | about 5 |
+| `stateDiagram-v2`, as simple as this one | 1 | 36 | about 80 |
+| **Better pictures, not more of them:** titles that are not broken and keep out of the way of arrows | 13 have groups | | about 30 |
+| Groups that know of each other, against crossings (block 2) | | | Not small |
+| To draw the colours | 10 | | about 100 |
+
+**Not once in the 36:** `&`, `RL`, `BT`, `:::`, `((  ))`, `{{  }}`, `>  ]`, `==>`, `click` and comments with `%%`. They were not in his 19 blocks either.
+
+**About the colours.** The engine returns the lines that it left out, and the page says "Drawn without the colours of its author". It has to, since they can be the point:
+
+- In blocks 7, 8 and 9 the same 6 boxes stand 3 times, and grey means "this has no part in it". Without grey the 3 look nearly the same. An arrow from "bob" to "researcher" in block 7 then looks like one that is allowed.
+- In blocks 4 and 6 a red dashed arrow means refused. The words on it say so too.
+- With colours it is not right either. They are made for a light page. merman draws them in blocks 10 and 13, and there "grey, not important" becomes the brightest thing on his dark page.
+
+### What it says about his question
+
+**Do we need all of Mermaid? No.** In 55 blocks from 4 projects of his there are 2 kinds and 1 single state diagram. All 46 flowcharts run down or to the right, and they use 4 shapes of box. What stopped the engine was not other kinds. It was small things in a flowchart: 2 HTML marks, 2 shapes, and colours.
+
+**But we need more than his guides showed.** They went 19 of 19, and the first documents that were not written with this in mind went 19 of 36. The next ones will bring something else again. 6 of the 7 rows above are cheap. Groups that look right are the part that is not, and there a large library is ahead.
+
+### The question
+
+**Is a part of Mermaid enough for `ph view`, drawn by our own engine, with the rest shown as source and a line that says why?**
+
+- **Yes, our own:** `ph-view` stays under 1 MB, 31 of the 36 kaos blocks and all 19 of his guides are drawn, colours are missing with a line that says so, diagrams with groups look worse than merman's, and now and then a document will bring something that we must add.
+- **No, merman:** `ph-view` becomes 8.9 to 12.7 MB with 81 crates of others, 27 of the 36 and 18 of the 19 are drawn, with their colours, groups look better, and what it refuses we cannot add ourselves.
 
 ## Index
 
+- [The 36 diagrams of kaos](#the-36-diagrams-of-kaos)
 - [How it works](#how-it-works)
 - [The 19 blocks, side by side](#the-19-blocks-side-by-side)
 - [Beyond his blocks](#beyond-his-blocks)
@@ -22,7 +112,7 @@ The question: how good can a small engine of our own be on the owner's real diag
 - [What GitHub does](#what-github-does)
 - [Could it be a project of its own?](#could-it-be-a-project-of-its-own)
 - [What is not known](#what-is-not-known)
-- [The question](#the-question)
+- [Where the question is](#where-the-question-is)
 - [To run it again](#to-run-it-again)
 
 ## How it works
@@ -181,13 +271,16 @@ These are from older versions of the 2 guides, as merman was tried on them.
 | `RL`, `BT` | 0 | error |
 | `["words"]`, `<br/>`, a name alone | most | yes |
 | `(round)`, `{diamond}` | 0 | yes |
-| Other shapes: `([ ])`, `[( )]`, `(( ))`, `@{ }` | 0 | error |
+| `([ ])`, `[( )]` | 0 | yes, since kaos |
+| `<i>` and `<b>` round whole lines | 0 | yes, since kaos |
+| Other shapes: `(( ))`, `{{ }}`, `@{ }` | 0 | error |
 | `-->`; `\|words\|` on it | all 13 flowcharts; 11 | yes, also `-- words -->` |
 | `-.->` | 2 | yes, also `---`, `-.-`, `==>`, `===` |
 | `a --> b --> c` | 1 | yes |
 | `&`, `<-->`, `--o`, `--x`, `---->` | 0 | error |
 | `subgraph` | 1 | yes, also in each other, and arrows to a group |
-| `classDef`, `style`, `:::`, `click`, `direction` | 0 | error |
+| `classDef`, `class`, `style`, `linkStyle` | 0 | read, left out, and it says so, since kaos |
+| `:::`, `click`, `direction` | 0 | error |
 | An arrow from a box to itself | 0 | error |
 | `sequenceDiagram` with `participant`, `as` | 6 | yes |
 | `actor` | 1 | yes, as a box |
@@ -207,25 +300,26 @@ So no real block is refused. A refused one, on the page:
 
 | | This engine | merman 0.14.0 |
 |---|---|---|
-| Lines of the engine | **1,263** (1,078 without blank ones and comments) | 880,449 in its 18 packages, tests included, as crates.io counts them |
-| Lines of the drawing side | 121 | 412, of which about 100 are checks |
-| Lines of tests | 166 | its own |
+| Lines of the engine | **1,356** now, 1,263 before kaos | 880,449 in its 18 packages, tests included, as crates.io counts them |
+| Lines of the drawing side | 129 | 412, of which about 100 are checks |
+| Lines of tests | 216 | its own |
 | Crates of others | 0 | 81 |
 | Program without it | 0.67 MB | 0.7 MB |
-| Program with it | **0.82 MB** | 12.7 MB |
-| The same, built for size | 0.64 MB, 0.07 MB more than without | 8.9 MB |
+| Program with it | **0.83 MB** | 12.7 MB |
+| The same, built for size, before kaos | 0.64 MB, 0.07 MB more than without | 8.9 MB |
 | His blocks drawn as written | **19 of 19** | 18 of 19 |
-| Time for a block, all of it | 2.2 to 6.1 ms | 2.9 to 8.1 ms |
+| Blocks of kaos drawn | **31 of 36**, 7 without their colours | 27 of 36 |
+| Time for a block, all of it | 2.2 to 6.4 ms, kaos 0.4 to 7.7 ms | 2.9 to 8.1 ms, kaos not measured |
 | Kinds of diagram | 2 | 35, 6 of them tried |
 
-- Lines by file: `lib.rs` 245, `flow.rs` 202, `layout.rs` 534, `sequence.rs` 282. The lines are as long as the viewer's, not wrapped at 100.
+- Lines by file: `lib.rs` 287, `flow.rs` 210, `layout.rs` 577, `sequence.rs` 282. The lines are as long as the viewer's, not wrapped at 100.
 - The proposal had estimated 2,000 to 2,500 lines for it.
 - The times are the median of 10, in the viewer's page, on the same Mac minutes apart, with merman's first run of a process left out. Half of ours is drawing and not the engine: that alone takes 0.7 to 4 ms. On the 60 boxes ours is slower: 26 ms against 10 ms.
 - The engine has 1 table that is not strictly needed: it remembers the sizes of words. Without it a diagram took up to 32 ms, nearly all of it Core Text.
 
 ## What was cut, and what it would take
 
-The lines are guesses from what the parts there now cost.
+The lines are guesses from what the parts there now cost. What kaos needs is [in its own table](#the-features).
 
 | Cut | What it would take |
 |---|---|
@@ -233,7 +327,7 @@ The lines are guesses from what the parts there now cost.
 | Boxes that stay in 1 column (block 9) | A better way to place them, Brandes and Köpf: about 150 lines |
 | Separate parts one under the other when the page is narrow | About 30 lines |
 | Groups that know where their arrows go next | Not small: the layout of all levels at once is where the large ones are large |
-| `RL`, `BT`, `&`, `<-->`, 3 or 4 more shapes, a loop on 1 box | About 100 lines together |
+| `RL`, `BT`, `&`, 2 or 3 more shapes, a loop on 1 box | About 80 lines together |
 | `activate`, `autonumber`, `par`, `critical`, `-x` | About 80 lines together |
 | `classDef` and `style` | About 100 lines, and the colours are then the document's and not the page's |
 | Another kind: state, class, ER | State can use the same layout, about 200 lines. Class and ER need boxes with rows and signs at the arrows, about 300 each |
@@ -282,7 +376,7 @@ Many. All read on 2026-12-26: stars, dates, licences and bytes from GitHub's API
 2. **mermaid-ascii:** 1,647 stars with 2 kinds, and later a third. Few kinds are not what holds a small tool back.
 3. **mermaider:** groups as 1 box each is a choice others made too, and the routing of arrows is where their code went. That is what our 3 weaker blocks lack.
 
-**What a layered layout costs.** [dagre](https://github.com/dagrejs/dagre), which Mermaid long used: 153 KB of source in 34 files, and its helper `graphlib` beside it. Its line count was not read. The Rust copy that the proposal counted has 3,769 lines. [go-graph-layout](https://github.com/gverger/go-graph-layout) is 60 KB with tests. Pozeiden's is 38 KB in 1 file, and whether it does groups was not read. Ours, with groups, is 534 lines, 27 KB.
+**What a layered layout costs.** [dagre](https://github.com/dagrejs/dagre), which Mermaid long used: 153 KB of source in 34 files, and its helper `graphlib` beside it. Its line count was not read. The Rust copy that the proposal counted has 3,769 lines. [go-graph-layout](https://github.com/gverger/go-graph-layout) is 60 KB with tests. Pozeiden's is 38 KB in 1 file, and whether it does groups was not read. Ours, with groups, was 534 lines, 27 KB, before kaos.
 
 ## What GitHub does
 
@@ -312,16 +406,13 @@ As code, yes: the crate builds alone, has no dependencies, and its interface is 
 - What the owner thinks of the 19 pairs. I judged my own work.
 - How near either is to GitHub's pictures. They were not compared.
 - How it looks in the pager: selecting, searching, a narrow pane, a light page.
-- How often his future documents will use something that is an error here. In the 19 blocks it was never.
+- How often his future documents will use something that is an error here. In the 19 blocks it was never, in kaos 17 times of 36 at first.
 - Whether his agents write blocks that GitHub draws and this refuses. A label with brackets and no quotes is refused by both, as Mermaid's own rule is understood. That was not tried against Mermaid.
 - How it does with right to left scripts.
 
-## The question
+## Where the question is
 
-**Which draws the Mermaid blocks in `ph view`: our own small engine, or merman?**
-
-- **Our own:** `ph-view` stays under 1 MB and his blocks look like the left pictures, and a block with anything outside the table above is shown as its source with a line that says why, until somebody adds it.
-- **merman:** `ph-view` becomes 8.9 to 12.7 MB and his blocks look like the right pictures, with 81 crates of others to follow, and state, class, ER and Gantt diagrams can be drawn too.
+It stands [with the diagrams of kaos](#the-question), since they changed what each answer means.
 
 ## To run it again
 
@@ -333,6 +424,7 @@ cd .github/adrs/001-agentic-multiplexer/research/spikes/micro-mermaid
 cargo test --offline
 cargo build --release --offline --features check --manifest-path draw/Cargo.toml
 $CARGO_TARGET_DIR/release/micro-mermaid-draw draw out samples/*.mmd
+$CARGO_TARGET_DIR/release/micro-mermaid-draw draw out/kaos samples/kaos/*.mmd
 $CARGO_TARGET_DIR/release/micro-mermaid-draw time samples/*.mmd
 ```
 
