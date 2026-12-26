@@ -21,6 +21,8 @@ pub(super) struct Lead {
     pub(super) cmd: String,
     /// The process that runs that line now.
     starting: Option<i32>,
+    /// He has been with it since that line began: then the end of the line does not take him there again.
+    been: bool,
     /// The pane he was in before he came to it.
     from: Option<PaneId>,
 }
@@ -62,6 +64,8 @@ impl Core {
     pub(super) fn note_place(&mut self) {
         if self.lead_tab() != Some(self.cur) {
             self.lead.from = self.front();
+        } else {
+            self.lead.been = true;
         }
         self.note_trail();
     }
@@ -109,18 +113,20 @@ impl Core {
         cmd.env("PH_DIR", &dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
         cmd.stdin(Stdio::null()).stdout(out.try_clone().map_err(failed)?).stderr(out);
         self.lead.starting = Some(cmd.spawn().map_err(failed)?.id() as i32);
+        self.lead.been = false;
         self.say(LEAD, "starting the phantom".into());
         Ok("starting the phantom".into())
     }
 
-    /// A program ended: was it what starts the lead? Then he is with the lead, or hears why not.
+    /// A program ended: was it what starts the lead? Then he is with the lead, or hears why not. Its pane may have been in
+    /// front long before, and he has gone on.
     pub(super) fn lead_started(&mut self, pid: i32, status: &str) -> bool {
         if self.lead.starting != Some(pid) {
             return false;
         }
         self.lead.starting = None;
         if let Some(id) = self.lead() {
-            if self.lead_tab() != Some(self.cur) {
+            if self.lead_tab() != Some(self.cur) && !self.lead.been {
                 self.focus_pane(id);
             }
         } else {

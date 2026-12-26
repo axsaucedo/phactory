@@ -250,6 +250,7 @@ Why: the owner keeps his muscle memory while he migrates; a new key scheme is fo
 ## The φ is the way in to the phantom
 
 
+- **The command opens the pane itself** (`ph new -n phantom ...`) and ends. ph runs it with `/bin/sh -c`, outside of any pane, with the socket in its environment, and its last words are on the status line if it opens no such pane. Simpler to explain would be a command that ph runs in a pane; but the phantom that exists (a script of the owner's) finds out by itself whether its pane is there, chooses its folder and its arguments, and in a pane called `phantom` it would find itself and stop. The end of the command brings him to the phantom only if he has not been there since it began: he may have gone back before (`k38`).
 - **The phantom is the pane called `phantom`,** unless it is off, so it needs no mark of its own in the layout file and comes back with a restart like any pane.
 - **The φ shows how the phantom is,** in the colours of the tabs: the theme's while there is none, white once it is open, amber, red or green while it waits for him behind it, amber also while it works on and needs him (`ph needs`), and with the light of the tab in front when it is. The shader draws the φ itself and never looks at its cells, so it is told, in entry 229 (`docs/protocol.md` section 10, version 16): open, a light edge; in front, lighter; waiting, a ground in the state's colour, which does not breathe.
 

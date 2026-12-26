@@ -26,8 +26,10 @@ expect L.code=1 L.err~="ph phantom claude turns it on"
 phrun L phantom start=x
 expect L.code=1 L.err~="it is claude or wrapper or off"
 expect B.text!~="got"
-# The command opens the pane itself, as the program that is the phantom now does.
-write lead.sh "$PH_BIN new -n phantom -- $PH_FAKE agent && $PH_BIN focus phantom"
+# The command opens the pane itself, as the program that is the phantom now does. It opens it behind him and then brings him
+# there, so that once he is there nothing of the command is still to come: with a pane that came to the front by itself the
+# second command could arrive after he had gone back (seen 3 times on a busy Mac; what ph did wrong there is in k38).
+write lead.sh "$PH_BIN new --no-focus -n phantom -- $PH_FAKE agent && $PH_BIN focus phantom"
 phrun L phantom "cmd=. $PH_DIR/lead.sh"
 expect L.code=0 L.out~="lead.sh" tabs=3
 # Each of the three opens it, goes to it, and leads back to where he was.
