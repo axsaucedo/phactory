@@ -6,7 +6,6 @@ Written 2026-12-26. Every web fact was read that day, at the source named. Nothi
 
 ## 1. The ask
 
-
 The owner, reading a guide in `ph view`: "why is this a strange ascii diagram and not mermaid diagram?" and "again diagrams in ascii? needs to be mermaid always". So `ph view` must draw a ` ```mermaid ` block as a picture.
 
 What his documents use: every Mermaid block in this repository's Markdown and in the guide he read is a `flowchart` (some with subgraphs) or a `sequenceDiagram` (some with notes). The guides for the leads and for the plugins are among them. State, class, ER and Gantt appear nowhere yet.

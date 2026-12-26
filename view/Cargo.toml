@@ -26,4 +26,3 @@ objc2-image-io = { version = "0.3", default-features = false, features = ["std",
 # It unwinds after a panic, for the one place where that is caught: see `diagram` in src/mermaid.rs.
 [profile.release]
 strip = true
-

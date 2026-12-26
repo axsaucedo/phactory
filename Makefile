@@ -185,7 +185,6 @@ lint: build ## Clippy with warnings as errors, the module graph, the skill and n
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
 	cargo clippy --all-targets --locked $(VIEWER) -- -D warnings
 	cargo clippy --all-targets --locked $(MERMAID) -- -D warnings
-
 	python3 tools/modgraph.py check
 	@$(MAKE) -s skill-check
 	@$(MAKE) -s kill-check
