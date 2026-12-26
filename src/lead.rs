@@ -39,14 +39,6 @@ fn knows(command: &str) -> bool {
     crate::rows::COMMANDS.iter().any(|c| c.name() == command)
 }
 
-/// A command of ph that its instructions name, or while ph has none of that name the script of
-/// his that does it. An instruction that names what is not there would make it fail at the worst time.
-fn tool(ph: &str, script: &str) -> String {
-    let there = knows(ph.split(' ').next().unwrap_or(""));
-    let script = format!("{}/{script}", std::env::var("HOME").unwrap_or_default());
-    if !there && fs::metadata(&script).is_ok() { script } else { format!("ph {ph}") }
-}
-
 /// The programs of ph that it may call, and where it may write. All else is refused without
 /// asking: a question of its own would stand on a screen that he opens to hear how things are.
 /// No clock either: `ph wait` wakes it, and each look on a clock costs the whole talk.
@@ -82,7 +74,8 @@ pub fn notes() -> Result<String, String> {
 pub fn setup() -> Result<String, String> {
     let d = dir();
     fs::create_dir_all(format!("{d}/.claude")).map_err(|e| format!("cannot make {d}: {e}"))?;
-    let about = ABOUT.replace("HEAVY", &tool("heavy", "Programming/agentic/research-wiki/tools/heavy"));
+    // An instruction that names what is not there would make it fail at the worst time.
+    let about: String = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY")).map(|l| l.replace("HEAVY", "ph heavy") + "\n").collect();
     let mut said = put("CLAUDE.md", &about, true)? + &put(".claude/settings.json", &settings(), true)?;
     said += &notes()?;
     client::ensure_daemon()?;

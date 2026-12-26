@@ -1,6 +1,6 @@
 # The lead is opened with one command and its first words are how things stand, with no model
 # asked: who waits, who works, what landed. While nothing happens it asks none either.
-ref: .github/adrs/002-global-session/acceptance.md L1, L3; the owner: "I want something super well integrated"
+ref: acceptance.md L1, L3; the owner: "I want something super well integrated"
 size 150 40
 newtab S /bin/sh
 newtab A fake:claude agent

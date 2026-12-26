@@ -13,40 +13,45 @@ pub fn tell(a: &[String]) -> i32 {
         eprintln!("ph: {}", rows::usage("tell"));
         return 1;
     };
+    // All of them are looked at before the first gets it.
+    let panes: Vec<String> = panes.iter().map(|p| client::pane(p)).collect();
     let me = client::my_pane();
-    let text = match yes.map(|line| allowed(line, &me, panes, text)).transpose() {
+    let text = match yes.map(|line| allowed(line, &me, &panes, text)).transpose() {
         Ok(yes) => yes.unwrap_or_else(|| text.to_string()),
         Err(e) => {
             eprintln!("ph: {e}; nothing was sent");
             return 1;
         }
     };
-    let (mut all, mut code) = (Vec::new(), 0);
-    for pane in panes.iter().map(|p| client::pane(p)) {
+    // Said at the end: whoever reads it may have stopped, which ends ph, and the others are to get it too.
+    let (mut all, mut said, mut errors) = (Vec::new(), String::new(), String::new());
+    for pane in panes {
         let (answer, why) = match client::ask(&me, json!({"op": "tell", "pane": pane, "text": text})) {
             Ok(answer) => (answer, String::new()),
             Err(why) => (String::new(), why),
         };
         if !why.is_empty() {
-            code = 1;
             if yes.is_some() && let Err(e) = note(&format!("{pane} did not get the yes above: {why}")) {
-                eprintln!("ph: {e}");
+                errors += &format!("ph: {e}\n");
             }
-            eprintln!("ph: {pane} did not get it: {why}");
-        } else if !as_json {
-            println!("{pane} {answer}");
+            errors += &format!("ph: {pane} did not get it: {why}\n");
+        } else {
+            said += &format!("{pane} {answer}\n");
         }
         all.push(json!({"pane": pane, "answer": answer, "why": why}));
     }
+    eprint!("{errors}");
     if as_json {
         println!("{}", Value::Array(all));
+    } else {
+        print!("{said}");
     }
-    code
+    !errors.is_empty() as i32
 }
 
 /// The words of a yes under line `n` of the mandate, once the ledger has it: the session
 /// that gets it looks there, and counts a yes without a line in it for nothing.
-fn allowed(n: &str, me: &str, panes: &[&String], text: &str) -> Result<String, String> {
+fn allowed(n: &str, me: &str, panes: &[String], text: &str) -> Result<String, String> {
     let (mandate, one) = (format!("{}/mandate.md", client::dir()), |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" "));
     let [pane] = panes else { return Err("a yes is for one pane, the one that asked".into()) };
     if !caller_is_lead(me) {
@@ -59,7 +64,7 @@ fn allowed(n: &str, me: &str, panes: &[&String], text: &str) -> Result<String, S
     }
     let number = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
     let line = all.lines().find_map(|l| l.trim().strip_prefix(n)?.strip_prefix(". ")).filter(|_| number).ok_or_else(|| format!("{mandate} has no line {n:?}"))?;
-    note(&format!("{} asked, {me} said yes: {} (line {n}: {})", client::pane(pane), one(text), one(line)))?;
+    note(&format!("{pane} asked, {me} said yes: {} (line {n}: {})", one(text), one(line)))?;
     Ok(format!("Yes, under line {n} of the owner's mandate: \"{line}\"\n{text}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {}.", ledger()))
 }
 

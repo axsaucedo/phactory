@@ -2,7 +2,7 @@
 # sign-out. It says so as a session says that it needs him, but of no pane: in the status line, on the φ, in `ph waiting`,
 # with a notification, and to `ph wait --any`, also to the lead's own. It is over by itself. Here the load is a number
 # in a file and the login one that says `gone` (PH_LOAD_FILE, PH_LOGIN_FILE); no test has seen a real sign-out.
-ref: .github/adrs/002-global-session/features.md, G4
+ref: the design record, the features page of the global session, G4
 size 140 30
 write load 40.0
 newtab S /bin/sh

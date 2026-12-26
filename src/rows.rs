@@ -277,7 +277,7 @@ pub const COMMANDS: &[Command] = &[
     c(ARRANGE, "close <pane>...", "", "", "close panes and end their programs; a temporary one is discarded, and held for a day"),
     c(ARRANGE, "close-tab <tab>", "", "", "close every pane in a tab, by its number"),
     c(ARRANGE, "focus <pane> | --tab N|next|previous | --waiting", PANE, PANE_JSON, "bring a pane to the front, or a tab, or the pane that has waited longest for you. It moves what you look at, whoever asks"),
-    c(ARRANGE, "move left|right|up|down [<pane>]", "", "", "focus the pane next to this one, or to <pane> (for an editor at its edge; see the README for Neovim)"),
+    c(ARRANGE, "move left|right|up|down [<pane>]", "", "", "focus the pane next to this one, or to <pane> (for an editor at its edge; docs/guide.md has the lines for Neovim)"),
     c(ARRANGE, "zoom <pane> [--off]", "", "", "a pane floats over nearly all of its tab and is in front there, or goes back to its place. The tab in front stays: ph focus after it brings the pane into view, still zoomed"),
     c(ARRANGE, "resize <pane> left|right|up|down [CELLS]", "", "", "move the nearest line beside or below a pane that way, by 5 cells or CELLS. The sidebar's width: ph look width=40"),
     c(ARRANGE, "move-pane <pane> [<tab>] [--below]", "the number of its tab", r#"{"tab":3}"#, "move a pane, with its program, to a tab of its own, or into a tab, right of or below the pane in front there"),
@@ -328,6 +328,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "setup --lead", "", "", "make the lead: the one session behind the φ that runs your others, which is Claude Code in a folder of its own, ~/.ph/lead, with its instructions, one hook that tells it how things stand, and the notes it keeps in Markdown. Nothing outside that folder is changed; --undo lead leaves the notes"),
     c(PERSON, "setup --undo [PIECE...]", "", "", "take out what ph setup put in and give your files back as they were (PIECE: shader ...)"),
     c(LOOK, "skill", "the skill", "", "print the skill that teaches an agent to use ph; ph --skill too"),
+    c(PERSON, "version", "", "", "which version of ph this is, as ph 0.1.0; so does ph --version"),
     c(LOOK, "help [COMMAND]", "this", "", "every command, or one; so does ph COMMAND --help"),
 ];
 

@@ -210,7 +210,7 @@ const BUSY: f64 = 2.0;
 /// Whether `name` is in the comma separated list `only`, where `q*` is every
 /// name that starts with q, or the list is empty.
 fn chosen(only: &str, name: &str) -> bool {
-    only.is_empty() || only.split(',').any(|o| o.strip_suffix('*').map_or(o == name, |start| name.starts_with(start)))
+    only.is_empty() || only.split(',').any(|o| o.strip_suffix('*').map_or(o == name, |start| name.starts_with(start.trim_end_matches('*'))))
 }
 
 #[derive(Default, Serialize)]

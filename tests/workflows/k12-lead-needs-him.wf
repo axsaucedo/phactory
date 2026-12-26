@@ -1,7 +1,7 @@
 # Lines S2 and S3 of the acceptance page of the global session, where the lead meets `ph needs`: the φ calls him when
 # the lead says that it needs him, also while it works on, and until he answers there. And of three agents and a lead
 # one pane is the lead for `ph ls --json`, also with another pane in its tab and after a restart, and none once it is closed.
-ref: .github/adrs/002-global-session/acceptance.md, S2 and S3
+ref: the design record, the acceptance page of the global session, S2 and S3
 term T 120 30
 term G 120 30 +shader
 expect clients=2 tabs=1

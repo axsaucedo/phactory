@@ -1,6 +1,6 @@
 # `ph awake working`: only while an agent works, whichever it is, and again when one does. What an agent has left running
 # behind it counts, since it would not wake a Mac that sleeps. One that waits for him does not work.
-ref: .github/adrs/002-global-session/features.md, G2
+ref: the design record, the features page of the global session, G2
 write power battery
 term T 100 30
 newtab A fake agent

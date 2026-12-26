@@ -2,9 +2,9 @@
 // the sessions that share it. It waits for a load that is not too high and for one of a few
 // slots, and then runs the command here, at a low priority. The daemon has no part in it.
 //
-// The slots are files that are locked, the same ones and in the same way (flock) as those
-// of the script `heavy` that came before, so that both count together.
-use crate::proc;
+// The slots are files in ph's folder that are locked with flock, as lockf(1) does it. So a
+// script that takes them too counts together with ph, if `heavy` there is a link to its folder.
+use crate::{client, proc};
 use std::fs::File;
 use std::os::unix::process::ExitStatusExt;
 use std::process::Command;
@@ -12,19 +12,15 @@ use std::time::Duration;
 
 const SLOTS: u64 = 6;
 const LOAD: u64 = 40;
-/// As often as the script looks: who looks more often would always be first.
+/// As often as such a script looks: who looks more often would always be first.
 const AGAIN: Duration = Duration::from_secs(10);
-/// Where the script has its slots, in his home.
-const SCRIPT: &str = "Programming/agentic/research-wiki/tmp/heavy-locks";
 
 /// Runs it and gives back how it ended, a signal as a shell says it.
 pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     let set = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let number = |name: &str, usual: u64| set(name).map_or(Ok(usual), |v| v.parse().map_err(|_| format!("{name} is {v:?} and not a number")));
     let (slots, limit) = (number("HEAVY_SLOTS", SLOTS)?.max(1), number("HEAVY_LOAD", LOAD)?);
-    let home = std::env::var("HOME").unwrap_or_default();
-    let script = Some(format!("{home}/{SCRIPT}")).filter(|d| std::path::Path::new(d).is_dir());
-    let dir = set("HEAVY_DIR").or(script).unwrap_or_else(|| format!("{home}/.ph/heavy"));
+    let dir = set("HEAVY_DIR").unwrap_or_else(|| format!("{}/heavy", client::dir()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot make {dir}: {e}"))?;
     let mut said = false;
     // Held until the command has ended. The command itself does not get it, or a server
