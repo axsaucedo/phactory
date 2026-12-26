@@ -113,6 +113,8 @@ pub struct TabAt {
     pub state: &'static str,
     /// The marks at its right end, one per agent pane; "none" for what else stands there.
     pub marks: Vec<&'static str>,
+    /// It has a dot where the others have their number.
+    pub hidden: bool,
 }
 
 pub struct PaneAt {
@@ -875,7 +877,7 @@ impl Fx {
             let Some(t) = self.tabs.get(&q.id) else { continue };
             let o = TAB + i * 4;
             (w[o], w[o + 1]) = (pair(t.new), pair(t.old));
-            w[o + 2] = t.st.stamp(now) << 8 | t.state << 4 | t.was;
+            w[o + 2] = t.st.stamp(now) << 8 | (q.hidden as u32) << 7 | t.state << 4 | t.was;
             w[o + 3] = q.marks.iter().rev().take(8).enumerate().fold(0, |a, (j, m)| a | state_no(m) << (3 * j)); // from the right end
         }
         for (i, (id, p)) in order.iter().enumerate() {

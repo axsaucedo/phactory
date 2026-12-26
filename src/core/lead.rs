@@ -5,7 +5,7 @@
 // The lead is the pane called `phantom`, unless the setting is off. The command opens it
 // itself, with `ph new -n phantom`, and is over then: so the program can choose its folder and
 // arguments anew each time, or find that the pane is open.
-use super::{Core, PaneId};
+use super::{Core, Node, PaneId, Tab};
 use crate::client::PHANTOM as LEAD;
 use crate::pty;
 use std::os::unix::process::CommandExt;
@@ -47,17 +47,19 @@ impl Core {
         self.tab_of(self.lead()?)
     }
 
-    /// How many tabs have a number: all but the lead's.
+    /// How many tabs have a number: all but the lead's and the hidden ones.
     pub(super) fn numbered(&self) -> usize {
-        self.tabs.len() - self.lead_tab().is_some() as usize
+        let lead = self.lead_tab();
+        self.tabs.iter().enumerate().filter(|(ti, t)| !t.hidden && Some(*ti) != lead).count()
     }
 
-    /// A new tab goes to the end, and the lead's is behind it again, so that no number changes.
-    pub(super) fn lead_last(&mut self) {
-        if let Some(ti) = self.lead_tab().filter(|ti| ti + 1 < self.tabs.len()) {
-            let front = self.front();
-            let t = self.tabs.remove(ti);
-            self.tabs.push(t);
+    /// The tabs with a number, the hidden ones, of which the row draws the first if he visits it, and the lead's: so a
+    /// new tab, which goes to the end, changes no number.
+    pub(super) fn order_tabs(&mut self) {
+        let (front, lead) = (self.front(), self.lead_tab().map(|ti| self.tabs[ti].active));
+        let place = |t: &Tab| if Some(t.active) == lead { 3 } else if !t.hidden { 0 } else if Some(t.active) == front { 1 } else { 2 };
+        if !self.tabs.is_sorted_by_key(place) {
+            self.tabs.sort_by_key(place);
             self.cur = front.and_then(|f| self.tab_of(f)).unwrap_or(self.cur);
         }
     }
@@ -70,11 +72,13 @@ impl Core {
             self.lead.been = true;
         }
         self.note_trail();
+        self.note_visit();
     }
 
-    /// Where he goes if the lead's pane `id` closes in front of him.
+    /// Where he goes if the lead's pane `id` closes in front of him, or that of a hidden session which he visits.
     pub(super) fn after_lead(&self, id: PaneId) -> Option<PaneId> {
-        self.lead.from.filter(|_| self.lead() == Some(id) && self.front() == Some(id))
+        let visits = self.is_hidden(id) && self.tab_of(id).is_some_and(|t| matches!(self.tabs[t].root, Node::Leaf(_)));
+        if visits { self.was_in(&[id]) } else { self.lead.from.filter(|_| self.lead() == Some(id)) }.filter(|_| self.front() == Some(id))
     }
 
     /// A click on φ, `C-a g`, `M-0` and `ph phantom`: to the lead, which is started if it is not

@@ -99,6 +99,8 @@ ph tell shop-main p2 "Go on where you were."                      # shop-main ta
 3. If `ph apply` exits with 1, put right what stderr says and run the same line again: nothing is done twice. If `ph wait` does, stderr names the pane: `ph read` that one, and go on with the others.
 4. `ph apply` sets the order of tabs, not of panes that were in a tab before. If that matters, look at `ph ls` and use `ph swap-pane`.
 
+5. Work that he need not see runs hidden: `ph new --hidden ...`, or `ph hide shop-tests`, and `ph show shop-tests` gives it a tab again. It still asks him, and he visits it from the overview. Hide only what you opened.
+
 What you open leaves the owner where he is. `ph focus`, `ph move`, `ph press` and `ph popup` change what he sees and types into: use them only when he asked to see something.
 
 ## Show the owner a file and act on his notes

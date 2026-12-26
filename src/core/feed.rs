@@ -175,7 +175,7 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id).filter(|p| p.unopened) else { return };
         p.unopened = false;
         let name = p.called.clone();
-        self.tabs.push(Tab { root: Node::Leaf(id), active: id, name, zoom: None, arranged: None });
+        self.tabs.push(Tab { root: Node::Leaf(id), active: id, name, zoom: None, arranged: None, hidden: false });
         self.relayout();
         if let Some(p) = self.panes.get(&id) {
             p.input.send(b"\r".to_vec());
@@ -225,7 +225,7 @@ impl Core {
     fn heard(&self, event: &str, id: PaneId) -> Value {
         let Some(p) = self.panes.get(&id) else { return json!({"event": event, "pane": ""}) };
         let fg: Fg = p.fg.clone().unwrap_or_else(|| self.fg_info(p));
-        let tab = self.tab_of(id).filter(|t| Some(*t) != self.lead_tab()).map_or(0, |t| t + 1);
+        let tab = self.tab_of(id).map_or(0, |t| self.number_of(t));
         json!({
             "event": event, "pane": p.name, "parent": self.name_of(Some(p.by)), "state": Self::shown(p, &fg), "kind": p.kind, "message": p.msg,
             "tab": tab, "program": fg.prog, "folder": fg.cwd, "since": index::now() - p.since.elapsed().as_secs() as i64,

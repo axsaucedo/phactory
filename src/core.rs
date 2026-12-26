@@ -14,6 +14,7 @@
 mod auto;
 mod children;
 mod feed;
+mod hidden;
 mod inbox;
 mod keys;
 mod lead;
@@ -143,6 +144,9 @@ pub struct Tab {
     /// and what that made. When the tab is no longer that, he has changed it.
     #[serde(default)]
     pub arranged: Option<(Node, usize, Node)>,
+    /// Out of the row and without a number (hidden.rs).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 pub struct Config {
@@ -179,7 +183,7 @@ pub struct Core {
     cfg: Config,
     tx: Sender<Msg>,
     panes: BTreeMap<PaneId, Pane>,
-    /// In the order of their numbers, and the lead's, which has none, at the end (lead.rs).
+    /// In the order of their numbers, then the hidden ones, and the lead's at the end, which have none (lead.rs).
     tabs: Vec<Tab>,
     cur: usize,
     lead: Lead,
@@ -249,7 +253,7 @@ pub struct Core {
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
     /// The pane `C-a N` went to last, and since when it was waiting then.
-    jumped: Option<(PaneId, (i64, u64))>,
+    jumped: Option<(PaneId, (usize, i64, u64))>,
     /// When to interrupt him with a notification.
     notify: Notify,
     /// Said on the status line until then: the key it answers, and what.
@@ -259,6 +263,8 @@ pub struct Core {
     /// The pane focused before the current one, for C-\.
     last: Option<PaneId>,
     trail: Trail,
+    /// The pane in front after the last message, and whether that was a visit to a hidden one.
+    visit: Option<(PaneId, bool)>,
     /// A pane rang the bell since the last frame.
     bell: bool,
     /// Text copied since the last frame, by him or by a program in a pane,
@@ -373,6 +379,7 @@ impl Core {
             log: None,
             last: None,
             trail: Trail::default(),
+            visit: None,
             jumped: None,
             notify: Notify::new(None, ""),
             notice: None,
@@ -692,7 +699,7 @@ impl Core {
         let ripe = self.notify.ripe();
         if self.notify.tidy() | !ripe.is_empty() {
             for id in ripe {
-                self.notify.judge(id, self.sees(id));
+                self.notify.judge(id, self.sees(id), self.is_hidden(id));
             }
             self.save(); // which notifications are up
         }
@@ -909,7 +916,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: folder_name(&cwd), zoom: None, arranged: None });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: folder_name(&cwd), zoom: None, arranged: None, hidden: false });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -1074,7 +1081,8 @@ impl Core {
             if ti < self.cur {
                 self.cur -= 1;
             } else if ti == self.cur {
-                self.cur = ti.min(self.numbered().saturating_sub(1)); // not to the lead, if there is another
+                // Not to the lead, if there is another, and before a hidden one to the lead.
+                self.cur = if self.numbered() > 0 { ti.min(self.numbered() - 1) } else { self.lead_tab().unwrap_or(0) };
             }
         } else if let Some(took) = t.root.remove(id)
             && t.active == id
@@ -1191,6 +1199,10 @@ impl Core {
         if tab as usize == src + 1 && alone {
             return Err("the pane is alone in that tab".into());
         }
+        if tab == 0 && alone && self.tabs[src].hidden {
+            self.focus_pane(id);
+            return self.unhide(id);
+        }
         // Remember the target tab by identity, since removing the pane may
         // remove its tab and shift the numbers.
         let target_pane = if tab == 0 { None } else { Some(self.tabs[tab as usize - 1].active) };
@@ -1225,7 +1237,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None, arranged: None });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None, arranged: None, hidden: false });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -1488,8 +1500,8 @@ impl Core {
         if a > 0 && a <= n {
             self.cur = (a - 1) as usize;
         } else if a <= 0 && b != 0 {
-            // From the lead, which is before the first and after the last.
-            let cur = if self.cur as i64 == n && b > 0 { -1 } else { self.cur as i64 };
+            // From the lead or a hidden one, which are before the first and after the last.
+            let cur = if self.cur as i64 >= n && b > 0 { -1 } else { (self.cur as i64).min(n) };
             self.cur = (cur + b.signum()).rem_euclid(n) as usize;
         }
         self.mark_seen();
@@ -1497,12 +1509,12 @@ impl Core {
     }
 
     /// `C-a N`: go to the next pane that waits for the owner, as the status
-    /// line counts them, longest waiting first, and round again. The place in
-    /// the round is when the pane jumped to last began to wait, not which
+    /// line counts them, in the order of the sidebar, and round again. The place in
+    /// the round is what the pane jumped to last waits for and since when, not which
     /// panes still wait, since looking at a finished one takes it off.
     fn next_needy(&mut self) {
         let f = self.front();
-        let since = |p: &Pane| Some((p.id, self.waits_since(p)?));
+        let since = |p: &Pane| Some((p.id, self.urgency(p)?));
         let after = self.jumped.filter(|j| Some(j.0) == f).map(|j| j.1);
         let next = self.panes.values().filter_map(since).filter(|p| Some(p.0) != f).min_by_key(|p| (after.is_some_and(|a| p.1 <= a), p.1));
         if let Some((id, _)) = next {
@@ -1611,7 +1623,7 @@ impl Core {
     }
 
     fn relayout(&mut self) {
-        self.lead_last();
+        self.order_tabs();
         // Zoom ends when the focus moves off the zoomed pane (a movement
         // key, a split, a close) or it is alone, as tmux unzooms. A page over it
         // gets more also then: the columns of the sidebar.

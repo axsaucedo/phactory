@@ -1,0 +1,87 @@
+# A hidden session is out of sight and not out of the list: each kind of thing that waits has its row in the sidebar and
+# counts on the status line as for one in a tab. A banner comes for what holds up work or broke off. One that has only
+# finished makes none and is to read. The owner, 26 December 2026: "Also to ensure that relevant notifications are brought up.
+# maybe some are just informational. but let's keep aware of too much noise."
+ref: own, .github/adrs/002-global-session/adrs/hidden-sessions-walkthrough.md
+size 88 36
+term T 88 36
+phrun L look sidebar=on width=20
+phrun N notify mode=on wait=2 sound=blocked
+newtab boss fake:claude agent --session-id s-boss
+write new.sh "for n in ends asks needs fails dies tab; do PH_PANE=boss $PH_BIN new -n $n claude agent --session-id s-$n; done; echo re''ady"
+newtab S /bin/sh
+say S clear; sh new.sh
+expect@20 S.text~="ready" ends.state=idle asks.state=idle needs.state=idle fails.state=idle dies.state=idle tab.state=idle
+say boss rename boss
+say ends rename ends
+say asks rename asks
+say needs rename needs
+say fails rename fails
+say dies rename dies
+say tab rename tabbed
+kill S
+phrun H hide boss ends asks needs fails dies
+expect H.code=0 T.row.30~="│ 6 hidden"
+tab 1
+# 1. It finished: to read, counted, and no banner. The log of notifications says why.
+say ends work
+say ends report state=done,msg=60 frames
+expect ends.state=done
+advance 30000
+expect T.screen~="│ TO READ        1 │" T.screen~="ends  " T.screen~="│  60 frames " T.row.35~="● 1 done" banners.lines=0 notify.jsonl.last~="\"decision\":\"nothing\"" notify.jsonl.last~="it is hidden and only finished"
+# One in a tab that finishes makes one, as before.
+say tab work
+say tab finish
+expect tab.state=done
+advance 30000
+expect@5 banners.lines=1 banners.last~="post	tab	"
+# 2. It asks for a permission, and 3. it says that it needs him.
+say asks work
+say asks ask
+expect asks.state=blocked
+advance 3000
+expect@5 T.screen~="│ HOLDS UP       1 │" T.screen~="asks  " T.row.35~="▲ 1 blocked" banners.lines=2 banners.last~="post	asks	"
+say needs work
+say needs needs Keep the old one?
+expect needs.kind=needs
+advance 3000
+expect@5 T.screen~="│ HOLDS UP       2 │" T.screen~="│  Keep the old " T.row.35~="1 needs you" banners.lines=3 banners.last~="post	needs	"
+# 4. It fails, and 5. it is killed while it works.
+say fails work
+say fails fail
+expect fails.state=error
+advance 3000
+expect@5 T.screen~="│ BROKE OFF      1 │" T.screen~="fails  " banners.lines=4 banners.last~="	fails	"
+say dies work
+expect dies.state=working
+signal dies 9
+gone dies
+expect T.screen~="│ BROKE OFF      2 │" T.screen~="dies  " T.row.35~="✕ 2 error"
+phrun W waiting --json
+expect W.out~="\"who\":\"ends\"" W.out~="\"who\":\"asks\"" W.out~="\"who\":\"needs\"" W.out~="\"who\":\"fails\"" W.out~="\"hidden\":true"
+# 6. Selected, a row says that it is hidden and who opened it.
+termkeys T C-a m
+expect T.screen~="│▌ hidden, of boss" 
+termkeys T Escape
+# 7. C-a N goes round them in the order of the sidebar, each as a visit: what holds up work, then what broke off, then what is to read.
+termkeys T C-a N
+expect focus=asks T.row.0~="· asks"
+termkeys T C-a N
+expect focus=needs T.row.0~="· needs" T.row.0!~="· asks"
+termkeys T C-a N
+expect focus=fails T.row.0~="· fails"
+termkeys T C-a N
+expect focus=dies
+termkeys T C-a N
+expect focus=ends T.row.0~="· ends" T.screen!~="│  60 frames "
+# He has read that one, so it is off the list, and the others stay until he deals with them.
+tab 1
+expect T.row.0!~="· ends" T.screen~="│ HOLDS UP       2 │" T.screen~="│ BROKE OFF      2 │"
+# 8. The heading of the overview is over all others while one of them waits, also closed, with the mark of the one that does.
+termkeys T C-a w
+expect T.row.6~="│ hidden  "
+termkeys T Escape
+say asks y
+say needs needs --done
+expect asks.state=working needs.kind=
+expect T.screen!~="HOLDS UP" unhandled=0
