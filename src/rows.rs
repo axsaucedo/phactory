@@ -37,6 +37,8 @@ pub struct Row {
     pub age: String,
     /// How many subagents work behind its agent.
     pub children: usize,
+    /// They by name, how each is and for how long, once he has opened the row.
+    pub workers: Vec<(String, String, String)>,
 }
 
 impl Row {
@@ -179,6 +181,7 @@ pub const KEYS: &[KeyRow] = &[
     k("sidebar /", On::Read, "ph press C-a m", "search in it, also by a tab's number, which needs no /: Enter goes to the match, Escape ends it"),
     k("sidebar Tab", On::Read, "ph look group=tabs", "between projects and tabs, as the switch"),
     k("sidebar m", On::Read, "ph move-pane PANE TAB", "move the pane that is selected to another tab: j k, its number or the mouse, then Enter; so C-a m and m moves yours"),
+    k("sidebar Space", On::Read, "ph ls --json", "show the subagents behind the agent that is selected, by name and how each is, and hide them again; a click on +N does it too"),
     k("sidebar p", On::Read, "ph look pin=DIR", "p or * pins the project of what is selected to the top, and again takes it off"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
