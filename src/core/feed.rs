@@ -14,6 +14,8 @@ pub(super) struct Feed {
     name: String,
     /// What its entry in the sidebar says at the right, if it has one.
     entry: Option<String>,
+    /// What it says on the status line, while ph has nothing to say there.
+    line: String,
 }
 
 /// What a program says, as a row can show it.
@@ -30,7 +32,7 @@ impl Core {
         }
         let Some(sub) = stream::start(id, None, sock, self.cfg.client_buffer, usize::MAX) else { return Some(Reply::err("cannot start stream")) };
         sub.push(&frame(b'J', &serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default()));
-        self.feeds.push(Feed { sub, name: r.name.clone(), entry: None });
+        self.feeds.push(Feed { sub, name: r.name.clone(), entry: None, line: String::new() });
         None
     }
 
@@ -41,6 +43,10 @@ impl Core {
             _ if f.name.is_empty() => Err("a feed without a name only listens".into()),
             "entry" => {
                 f.entry = Some(short(&r.text, 12));
+                Ok(())
+            }
+            "status" => {
+                f.line = short(&r.text, 60);
                 Ok(())
             }
             other => Err(format!("a feed has no op {other:?}")),
@@ -58,6 +64,11 @@ impl Core {
         if let Some(i) = self.feeds.iter().position(|f| f.sub.id == id) {
             self.feeds.remove(i).sub.close();
         }
+    }
+
+    /// What they say on the status line, each after its name.
+    pub(super) fn feed_lines(&self) -> Vec<(String, String)> {
+        self.feeds.iter().filter(|f| !f.line.is_empty()).map(|f| (f.name.clone(), f.line.clone())).collect()
     }
 
     // ---- its entry in the sidebar ----

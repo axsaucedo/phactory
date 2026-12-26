@@ -555,8 +555,10 @@ impl Core {
             _ => (Some(id) == focus) as u8 as f32,
         };
         let mut cursor = Cursor { x: 0, y: 0, visible: false, shape: 0 };
-        // The staging copy says so whenever the line has nothing else to say.
-        let mut says: &[(&str, &str)] = if self.staging() { &[("dev", "the staging copy")] } else { &[] };
+        // The staging copy says so whenever the line has nothing else to say, and so do the feeds.
+        let lines = self.feed_lines();
+        let lines: Vec<(&str, &str)> = self.staging().then_some(("dev", "the staging copy")).into_iter().chain(lines.iter().map(|l| (l.0.as_str(), l.1.as_str()))).collect();
+        let mut says: &[(&str, &str)] = &lines;
         let mut prompt: Option<(String, String)> = None;
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
