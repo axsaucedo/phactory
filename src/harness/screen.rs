@@ -68,7 +68,7 @@ impl Lead {
         let head = |t: &str, c: Rgb| row(vec![(c, true, t.to_string())]);
         let chosen = self.chosen();
         let of = |line: Line, pane: &str| Row { line, pane: pane.into(), on: chosen.as_deref() == Some(pane) };
-        let waits: Vec<_> = self.fleet.sessions().filter(|p| matches!(p.shown.as_str(), "blocked" | "error")).collect();
+        let waits = self.fleet.waiting();
         // What it noted for him, but for the sessions that say it themselves.
         let mut noted = known::tasks(&self.tasks, "Waits for you");
         noted.retain(|t| !waits.iter().any(|p| t.starts_with(&p.title)));

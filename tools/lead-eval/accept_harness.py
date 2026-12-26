@@ -36,6 +36,8 @@ class World(accept.World):
             if '# You are the lead' not in json.dumps(body.get('system')):
                 of = [b for w, b in self.asked if w == 'session'] + [body]
                 self.asked.append(('session', body))
+                if callable(session):
+                    return session(who, n, body)
                 step = session[min(len(of), len(session)) - 1]
                 return step(body) if callable(step) else step
             if 'tool_result' in told(body):  # Claude Code hands the answer back once
@@ -278,6 +280,61 @@ def l14():
         assert 'stalls: it works for' in told(w.thoughts()[-1])
 
 
-accept.ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14)}
+def v1():
+    """with the lead and three sessions with workers, its screen says what each is about, how it is and since when, and who needs him on top"""
+    with World('v1', ['Docs asks for a download.'], accept.fleet) as w:
+        subprocess.run([accept.PH, 'setup', '--notify'], env={**w.env, 'CLAUDE_CONFIG_DIR': str(w.dir / 'config')}, stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
+        for name, workers, about in (('parser', 2, 'round 3, ends at the ADRs'), ('shop', 1, 'the basket, ends at a pull request'), ('docs', 1, 'the guide, ends when he has read it')):
+            (w.home / name).mkdir()
+            subprocess.run(['git', 'init', '-q', str(w.home / name)], env=w.env, check=True)
+            w.ph('new', '-n', name, '-c', w.home / name, '--about', about, '--', 'claude', *FREE, '--', 'go %d' % workers)
+            w.trust(name)
+            w.shows(name, 'My workers are at it.')
+        subprocess.run([accept.PH, 'needs', 'may I download X'], env={**w.env, 'PH_PANE': 'docs'}, check=True, timeout=30)
+        w.person()
+        w.open()
+        until(lambda: 'waits for you' in w.seen(), 20, 'the one that needs him')
+        time.sleep(1.5)
+        # The right half of its pane.
+        rows = [l.split('│', 1)[1] if '│' in l else '' for l in w.screen('lead').splitlines()]
+        at = lambda text, from_=0: next((i for i, l in enumerate(rows) if i >= from_ and text in l), -1)
+        top, below = at('waits for you'), at('may I download X')
+        row = {n: at(n + ' ', below + 1) for n in ('parser', 'shop', 'docs')}
+        has = {
+            'the one that needs him on top, with the reason': 0 <= top < at('docs') < below < row['parser'],
+            'each session with its number of workers': all(k in rows[row[n]] for n, k in (('parser', '+2'), ('shop', '+1'), ('docs', '+1'))),
+            'its about line under it': all(a in rows[row[n] + 1] for n, a in (('parser', 'round 3, ends'), ('shop', 'the basket, ends'), ('docs', 'the guide, ends'))),
+            'since when, on every one': all(any(c in rows[row[n]] for c in (' now', 's ', 'm ', 's', 'm')) for n in row),
+            'no names of workers': at('worker-1') < 0,
+        }
+        assert all(has.values()), 'missing: ' + ', '.join(k for k, v in has.items() if not v) + '\n' + '\n'.join(rows[:30])
+        w.press('Down')
+        w.press('Right')
+        until(lambda: 'worker-1' in w.seen() and 'worker-2' in w.seen(), 10, 'the names of the workers of the row that is opened')
+
+
+def v2():
+    """closed and opened again by M-0 and by a click on the φ nothing is lost, and both lead back to where he was"""
+    with World('v2', ['Heard.']) as w:
+        w.ph('lead', 'cmd=ph harness')
+        w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh')
+        w.person()
+        w.press('M-0')
+        until(lambda: w.pane('lead'), 30, 'the pane of the lead')
+        w.shows('lead', 'nothing waits for you.')
+        w.ask('MARK-SAID remember this', 'Heard.')
+        for way in (lambda: w.press('M-0')), (lambda: w.click(2, 1)):
+            w.ph('close', 'lead')
+            until(lambda: not w.pane('lead'), 20, 'the end of the pane')
+            before = w.front()
+            way()
+            until(lambda: w.front() == 'lead' and 'MARK-SAID' in w.seen(), 20, 'what was said, on the screen')
+            way()
+            until(lambda: w.front() == before, 10, 'the way back')
+            way()
+            until(lambda: w.front() == 'lead', 10, 'the way to it')
+
+
+accept.ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, v1, v2)}
 if __name__ == '__main__':
     sys.exit(accept.main())

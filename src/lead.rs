@@ -157,7 +157,8 @@ pub fn login(mut claude: Command) -> Option<String> {
 fn line(p: &Value) -> String {
     let text = |k: &str| p[k].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
     let waits = p["children"].as_array().map_or(0, Vec::len);
-    let parts = [text("about"), text("needs"), text("msg")];
+    let mut parts = vec![text("about"), text("needs"), text("msg")];
+    parts.dedup(); // a need is the message too, while nothing else is
     let said = parts.iter().filter(|t| !t.is_empty()).map(|t| t.chars().take(160).collect::<String>()).collect::<Vec<_>>().join(" | ");
     let folder = p["cwd"].as_str().unwrap_or("");
     let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs() as i64);
@@ -169,7 +170,7 @@ fn line(p: &Value) -> String {
 }
 
 /// How things stand, for the lead to read: from ph now, and from its notes.
-fn state() -> String {
+pub fn state() -> String {
     let now = Command::new("/bin/date").args(["-u", "+%Y-%m-%d %H:%M"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
     let mut out = String::new();
     if let Some(l) = login(Command::new("claude")) {

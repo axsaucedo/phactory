@@ -3,6 +3,7 @@
 scripted model on this Mac. It costs nothing, needs no login and touches nothing of the owner's.
 
     python3 tools/lead-eval/accept.py [L1 L9 ...]     PH=path/to/ph, default target/release/ph
+    LEAD=harness python3 tools/lead-eval/accept.py         the same lines for the lead that is ph harness
 
 The model's part is scripted, so this shows what the lead can and cannot do, what it is told and what wakes it. Whether a
 real model follows its instructions is not shown here. Standard library only.
@@ -146,6 +147,7 @@ exec %s --model claude-opus-5-6 "$@"
 
     def __exit__(self, failed, *_):
         mine = self.below()
+        self.tmux('kill-server')
         self.daemon.terminate()
         try:
             self.daemon.wait(20)
@@ -212,6 +214,28 @@ exec %s --model claude-opus-5-6 "$@"
     def saved(self, text):
         """Claude Code writes an answer to the disk a tenth of a second after it."""
         until(lambda: any(text in f.read_text() for f in (self.dir / 'config').glob('projects/*/*.jsonl')), 30, 'the answer on the disk')
+
+    def tmux(self, *args):
+        """A server of its own on a socket in our folder, never his."""
+        return subprocess.run([shutil.which('tmux'), '-S', str(self.dir / 'tmux'), '-f', '/dev/null', *args], env=self.env, cwd=self.home, capture_output=True, text=True, timeout=20)
+
+    def person(self, wide=160, high=45):
+        """Somebody at a terminal, attached to our ph. seen() is what is before them."""
+        r = self.tmux('new-session', '-d', '-x', str(wide), '-y', str(high), PH, 'attach')
+        assert r.returncode == 0, r.stderr
+        until(lambda: 'φ' in self.seen(), 20, 'ph on the terminal')
+
+    def seen(self):
+        return self.tmux('capture-pane', '-p').stdout
+
+    def press(self, *keys):
+        self.tmux('send-keys', *keys)
+
+    def click(self, column, row):
+        self.tmux('send-keys', '-l', '\x1b[<0;%d;%dM\x1b[<0;%d;%dm' % (column, row, column, row))
+
+    def front(self):
+        return next((p['pane'] for p in self.rows() if p['focused']), '')
 
     def kill_lead(self):
         ours = self.below()
@@ -485,10 +509,83 @@ def l14():
         w.shows('lead', 'It stalls.', 30)
 
 
-ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14)}
+def fleet(who, n, body):
+    """Three sessions with workers: 'go 2' starts two, each in the background with a command of a minute."""
+    if who == 'lead':
+        return 'STATE'
+    first, turns = json.dumps(body['messages'][0]), sum(m['role'] == 'assistant' for m in body['messages'])
+    if 'WORKER' in first:
+        return bash('sleep 60') if not turns else 'The worker is done.'
+    if turns < int(re.search(r'go (\d)', first)[1]):
+        return 'Agent', {'description': 'worker-%d' % (turns + 1), 'prompt': 'WORKER', 'subagent_type': 'general-purpose', 'run_in_background': True}
+    return 'My workers are at it.'
+
+
+def v1():
+    """with the lead and three sessions with workers, the screen says what each is about, how it is, and who needs him"""
+    with World('v1', fleet) as w:
+        subprocess.run([PH, 'setup', '--notify'], env={**w.env, 'CLAUDE_CONFIG_DIR': str(w.dir / 'config')}, stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
+        for name, workers, about in (('parser', 2, 'round 3, ends at the ADRs'), ('shop', 1, 'the basket, ends at a pull request'), ('docs', 1, 'the guide, ends when he has read it')):
+            (w.home / name).mkdir()
+            subprocess.run(['git', 'init', '-q', str(w.home / name)], env=w.env, check=True)
+            w.ph('new', '-n', name, '-c', w.home / name, '--about', about, '--', 'claude', *FREE, '--', 'go %d' % workers)
+            w.trust(name)
+            w.shows(name, 'My workers are at it.')
+        subprocess.run([PH, 'needs', 'may I download X'], env={**w.env, 'PH_PANE': 'docs'}, check=True, timeout=30)
+        w.open()
+        told_lead = json.dumps(w.model.of()[0]).split('How things stand, from ph')[1]
+        assert told_lead.count('may I download X') == 1 and told_lead.find('docs (docs, +1') < told_lead.find('parser (parser, +2'), told_lead[:900]
+        w.person()
+        assert '1 parser' in w.seen() and '3 docs' in w.seen() and 'STATE' in w.seen()
+        w.press('C-a', 'w')
+        until(lambda: 'overview' in w.seen(), 10, 'the overview')
+        rows = [l.split('│')[2] if l.count('│') > 2 else '' for l in w.seen().splitlines()]
+        at = lambda text: next((i for i, l in enumerate(rows) if text in l), -1)
+        has = {
+            'each session with its number of workers': '+2' in rows[at('parser · tab')] and '+1' in rows[at('shop · tab')] and '+1' in rows[at('docs · tab')],
+            'its about line under it': [at(a) - at(n) for n, a in (('parser · tab', 'round 3, ends'), ('shop · tab', 'the basket, ends'), ('docs · tab', 'the guide, ends'))] == [1, 1, 1],
+            'the reason of the one that needs him': at('may I download X') > at('docs · tab') > 0,
+            'the lead, marked': at('· lead') > 0,
+            'no names of workers': at('worker-1') < 0,
+            'the one that needs him on top': 0 < at('docs · tab') < at('parser · tab'),
+            'since when, on the ones at work': all(re.search(r'now|\d+ ?[smh]', rows[at(n)].split('tab')[1]) for n in ('parser · tab', 'shop · tab')),
+        }
+        assert all(has.values()), 'missing: ' + ', '.join(k for k, v in has.items() if not v) + '\n' + '\n'.join(rows[4:26])
+
+
+def v2():
+    """closed and opened again by M-0 and by a click on the φ nothing is lost, and both lead back to where he was"""
+    with World('v2', steps(['STATE one', 'Heard.', 'STATE two', 'STATE three'])) as w:
+        w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh')
+        w.person()
+        w.press('M-0')
+        until(lambda: w.pane('lead'), 30, 'the pane of the lead')
+        w.trust('lead')
+        w.shows('lead', 'STATE one')
+        w.say('MARK-SAID remember this')
+        w.shows('lead', 'Heard.')
+        for n, way in ((2, lambda: w.press('M-0')), (3, lambda: w.click(2, 1))):
+            w.saved(['Heard.', 'STATE two'][n - 2])
+            w.ph('close', 'lead')
+            until(lambda: not w.pane('lead'), 20, 'the end of the pane')
+            before = w.front()
+            way()
+            body = until(lambda: w.model.of()[n:], 60, 'its return')[0]
+            assert 'MARK-SAID' in json.dumps(body) and 'How do things stand?' in told(body)
+            until(lambda: w.front() == 'lead' and 'MARK-SAID' in w.seen(), 20, 'the old conversation on the screen')
+            way()
+            until(lambda: w.front() == before, 10, 'the way back')
+            way()
+            until(lambda: w.front() == 'lead', 10, 'the way to it')
+
+
+ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, v1, v2)}
 
 
 def main():
+    if os.environ.pop('LEAD', '') == 'harness':
+        # The other lead, in the same world. Its steps are its own, since its model answers with words and actions and has no tools.
+        os.execv(sys.executable, [sys.executable, '-B', str(pathlib.Path(__file__).with_name('accept_harness.py')), *sys.argv[1:]])
     if not REAL:
         sys.exit('claude is not installed')
     failed = 0

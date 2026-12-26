@@ -10,7 +10,7 @@ say A report state=working,app=claude-code
 say A report state=working,app=claude-code,id=a1,title=writer one
 say A report state=working,app=claude-code,id=a2,title=writer two
 phrun H harness
-expect@10 lead.text~="◐ parser" lead.text~=" +2" lead.text!~="writer one" lead.text!~="waits for you"
+expect@10 lead.text~="◐ parser" lead.text~="working now +2" lead.text!~="writer one" lead.text!~="waits for you"
 type lead "\x1b[B\x1b[C"
 expect lead.text~="◐ writer one" lead.text~="◐ writer two" lead.text~="enter go there"
 type lead "\x1b[D"
@@ -26,3 +26,10 @@ expect@5 lead.text~="▲ docs" lead.text~="φ 1 is working" lead.text~="say what
 # The first row under "waits for you" is the third of the pane, and a click goes there.
 type lead "\x1b[<0;8;4M\x1b[<0;8;4m"
 expect focus=B
+# Who has waited longest is on top, not who has the first tab.
+sleep 1100
+say A finish
+say A ask
+size 150 40
+focus lead
+expect@5 lead.text~="▲ 2 waits for you" lead.text~="▲ docs  now\n"
