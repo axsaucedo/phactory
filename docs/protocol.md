@@ -2,6 +2,7 @@
 
 This is everything the `ph` daemon does that a client, an agent or a test can see: how it starts, where it keeps things, the wire format, the requests, the state snapshot, keys, panes, streams and layout. The workflows in `tests/workflows` and the battery check it from outside, through the socket. When the code and this page differ, one of them has a bug: fix it or change the page on purpose.
 
+It began as the contract of the language experiment (kept in the design record as it was), where both daemons were built and judged against it. Section 9 still names the five features that experiment added.
 
 ## 0. Where things live
 
@@ -107,6 +108,8 @@ Request fields (all optional except `op`):
 | Field | Type | Used by |
 |---|---|---|
 | `op` | string | every request |
+| `pane` | string | target pane by name; empty means the focused pane. The `ph` commands send that only where a pane may be left out: one that is given an empty name is an error |
+| `name` | string | name for a new pane; empty means `p<id>`. An error if it is only digits (`7` means `p7`), has a control character or more than 100 characters. For `rename-tab`, the tab's name |
 | `argv` | string array | program for a new pane; empty means `PH_DEFAULT_CMD` |
 | `cwd` | string | working folder for a new pane; empty means the folder of the pane it splits |
 | `data` | bytes, **base64** in JSON | input bytes, split direction, resize direction |

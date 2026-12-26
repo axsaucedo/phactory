@@ -8,7 +8,7 @@ The best-known "tmux for agents": a server, a terminal client with a sidebar of 
 
 ## Source
 
-https://github.com/herdrdev/herdr and https://github.com/herdrdev/herdr-core. The full study is [codebases/herdr.md](../../.github/adrs/001-agentic-multiplexer/research/codebases/herdr.md).
+https://github.com/herdrdev/herdr and https://github.com/herdrdev/herdr-core. The full study is `research/codebases/herdr.md` in the design record.
 
 ## Architecture in brief
 
