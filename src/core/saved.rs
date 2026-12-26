@@ -98,6 +98,10 @@ struct SavedPane {
     plugin: String,
 }
 
+fn is_never(minutes: &i64) -> bool {
+    *minutes == 0
+}
+
 /// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph phantom`, `ph awake`), in a file of its own beside
 /// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
 /// for a clean start, and his settings must not go with it: they did once, and
@@ -120,6 +124,9 @@ pub struct Settings {
     /// `off` if ph does not wake it, else empty. `ph phantom-wait` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     wakes: String,
+    /// Every how many minutes it looks at what ended without a word on how, 0 for never. Read there too.
+    #[serde(default, skip_serializing_if = "is_never")]
+    check: i64,
     /// Its name until 26 December 2026: read once, and never written again.
     #[serde(default, skip_serializing)]
     lead: String,
@@ -181,12 +188,13 @@ impl Core {
             old => old.replace("-n lead", "-n phantom"),
         };
         self.lead.wakes = s.wakes;
+        self.lead.check = s.check;
         self.awake.mode = s.awake;
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), check: self.lead.check, lead: String::new(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
