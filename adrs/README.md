@@ -83,7 +83,7 @@ flowchart TD
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & plug & proc & rows & temp & waiting
   fx --> auto & clock & draw & layout & look
-  harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & rows & temp & vt
+  harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & temp & vt
   heavy --> client & proc
   index --> agents & client & temp
   input --> clock & vt

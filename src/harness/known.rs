@@ -10,11 +10,8 @@ use crate::temp::clock;
 use std::fs;
 use std::io::Write;
 
-/// How the lead works. Built in, and not CLAUDE.md in the folder: that one is for Claude Code
-/// itself as the lead, which has the same folder and other hands.
-pub const LEAD: &str = include_str!("lead.md");
 /// What the lead may write. Nothing else on the disk.
-const OWN: [&str; 3] = ["rules.md", "tasks.md", "learned.md"];
+const OWN: [&str; 5] = ["rules.md", "tasks.md", "learned.md", "backlog.md", "log.md"];
 
 /// The lines under a heading of tasks.md, without their dash.
 pub fn tasks(tasks: &str, under: &str) -> Vec<String> {
@@ -35,9 +32,13 @@ pub fn change(file: &str, under: &str, old: &str, text: &str) -> Result<String, 
         at = lines.iter().position(|l| l.starts_with("- ") && l.contains(old)).ok_or_else(|| format!("no line in {file} has {old:?}"))?;
         lines.remove(at);
     }
-    if file == "tasks.md" && (old.is_empty() || !under.is_empty()) {
+    // A project that has no work in the backlog yet has no heading there.
+    if file == "backlog.md" && !under.is_empty() && !lines.contains(&format!("## {under}")) {
+        lines.extend([String::new(), format!("## {under}"), String::new()]);
+    }
+    if (file == "tasks.md" && (old.is_empty() || !under.is_empty())) || (file == "backlog.md" && !under.is_empty()) {
         let head = format!("## {}", if under.is_empty() { "Next" } else { under });
-        let i = lines.iter().position(|l| *l == head).ok_or_else(|| format!("tasks.md has no heading {head:?}"))?;
+        let i = lines.iter().position(|l| *l == head).ok_or_else(|| format!("{file} has no heading {head:?}"))?;
         at = lines[i + 1..].iter().position(|l| l.starts_with("## ")).map_or(lines.len(), |n| i + 1 + n);
         let from = i + 1 + lines.get(i + 1).is_some_and(|l| l.is_empty()) as usize;
         while at > from && lines[at - 1].trim().is_empty() {

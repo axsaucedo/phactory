@@ -32,14 +32,14 @@ pub struct Action {
 
 pub const ACTIONS: &str = "# Your actions
 
-You have no tools. You answer with what you say to the owner (empty if there is nothing worth his time) and a list of actions. ph does them in order and wakes you again with what came of each. What is refused stays refused: tell him, do not look for a way round.
+You have a shell for ph (`ph COMMAND`, one plain command in each call, several calls at once) and can read files. Look and act with these, in this one thought: nothing runs on after your answer, so no command in the background. Then you answer with what you say to the owner (empty if there is nothing worth his time) and a list of actions, mostly an empty one: the actions are for your own files, for starting a session, for needs, wake and awake. Where your page above says Write or Edit, take write and start. ph does them in order and wakes you again with what came of each. What is refused stays refused: tell him, do not look for a way round.
 
 - look: the screen of a session. pane.
 - read: a file, or what is in a folder. path, absolute or from ~.
 - tell: a message to a session, which is submitted. pane, text. ph says who sends it.
 - start: a new session in a tab of its own. name, path (the folder it works in), about (one line: what it is about and where it ends, as \"research first, ends at the ADRs\"), text (the goal, all it has to know of it, and where it ends). ph adds who you are, what stays the owner's, his rules, and how to say that it needs him, and puts its line under Now in tasks.md. Do not look at it right away: you are woken when it asks or ends. line is codex or copilot if he asks for one, else empty.
 - close: a session that you started. pane.
-- write: one line in your own files. path is rules.md, tasks.md or learned.md. text is the new line; old is a part of the line that it takes the place of; with an empty text that line goes. With old, text and another under, the line moves there. For tasks.md, under is Now, Next, Waits for you or Done.
+- write: one line in your own files. path is rules.md, tasks.md, backlog.md, log.md or learned.md (what went wrong and what to do instead). text is the new line; old is a part of the line that it takes the place of; with an empty text that line goes. With old, text and another under, the line moves there. For tasks.md, under is Projects, Now, Next, Waits for you or Done, for backlog.md the project.
 - needs: tell the owner that you need him or that he must know something now, with a banner. text, short. Not for what ph tells him itself: a session that asks, fails or finishes.
 - yes: say yes to a session in the owner's name. pane, line (the number of the line in his mandate that names it), text (your answer, with what it asked for). Only for what a line names word for word.
 - awake: the Mac stays awake and its screen unlocked. text is working (while a session works, which is what he needs when he leaves), on (always) or off.

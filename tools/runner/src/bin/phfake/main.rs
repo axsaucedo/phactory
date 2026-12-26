@@ -338,7 +338,12 @@ fn mind(a: &[String]) {
     if first.starts_with("slow ") {
         sleep_ms(3000);
     }
-    let answer = first.trim_start_matches("slow ").trim();
+    let mut answer = first.trim_start_matches("slow ").trim();
+    // `ran COMMAND | {...}`: it ran that with its shell before it answered.
+    if let Some((command, rest)) = answer.strip_prefix("ran ").and_then(|r| r.split_once(" | ")) {
+        println!(r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","name":"Bash","input":{{"command":"{command}"}}}}]}}}}"#);
+        answer = rest;
+    }
     println!(r#"{{"type":"result","is_error":false,"structured_output":{}}}"#, if answer.is_empty() { r#"{"say":"","actions":[]}"# } else { answer });
 }
 

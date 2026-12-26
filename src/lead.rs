@@ -50,9 +50,7 @@ fn knows(command: &str) -> bool {
     crate::rows::COMMANDS.iter().any(|c| c.name() == command)
 }
 
-/// The programs of ph that it may call, and where it may write. All else is refused without
-/// asking: a question of its own would stand on a screen that he opens to hear how things are.
-/// No clock either: ph wakes it (wait.rs), and each look on a clock costs the whole talk.
+/// Its rights and hooks, for Claude Code.
 fn settings() -> String {
     let me = me();
     let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' phantom-state --hook"), "timeout": 30}]}]);
@@ -65,15 +63,20 @@ fn settings() -> String {
             events[e].as_array_mut().into_iter().for_each(|a| a.push(wait::hooked(&me)));
         }
     }
+    let v = json!({"permissions": rights(), "hooks": events});
+    serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
+}
+
+/// The programs of ph that it may call, and where it may write, in both its forms. All else is refused without
+/// asking: a question of its own would stand on a screen that he opens to hear how things are.
+/// No clock either: ph wakes it (wait.rs), and each look on a clock costs the whole talk.
+pub fn rights() -> Value {
+    let me = me();
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
     let deny = ["Edit(log.jsonl)", "ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
-    let v = json!({
-        "permissions": {"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{})", client::mandate()), format!("Edit(/{})", client::ledger())]).collect::<Vec<_>>()},
-        "hooks": events,
-    });
-    serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
+    json!({"defaultMode": "dontAsk", "allow": allow.collect::<Vec<_>>(), "deny": deny.chain([format!("Edit(/{})", client::mandate()), format!("Edit(/{})", client::ledger())]).collect::<Vec<_>>()})
 }
 
 fn put(name: &str, text: &str, ours: bool) -> Result<String, String> {
@@ -121,13 +124,13 @@ pub fn no_mandate() -> String {
     format!("deleted {path}, which you had not changed, and its empty ledger\n")
 }
 
-/// What it is told to be. A line that begins with [woken] is for one that ph wakes, one with [waits] for one that runs
-/// the wait itself (`ph phantom wakes=off`).
-fn page(woken: bool) -> String {
-    let (ours, other) = if woken { ("[woken] ", "[waits] ") } else { ("[waits] ", "[woken] ") };
+/// What it is told to be, for both its forms. A line that begins with [woken] is for Claude Code that ph wakes, one with
+/// [waits] for one that runs the wait itself (`ph phantom wakes=off`), one with [wrapper] for the program of ours.
+pub fn page(form: &str) -> String {
+    let ours = format!("[{form}] ");
     // An instruction that names what is not there would make it fail at the worst time.
-    let lines = ABOUT.lines().filter(|l| !l.starts_with(other) && (knows("heavy") || !l.contains("HEAVY")));
-    here(&lines.map(|l| l.strip_prefix(ours).unwrap_or(l).replace("HEAVY", "ph heavy") + "\n").collect::<String>())
+    let lines = ABOUT.lines().filter(|l| (l.starts_with(&ours) || !["[woken] ", "[waits] ", "[wrapper] "].iter().any(|o| l.starts_with(o))) && (knows("heavy") || !l.contains("HEAVY")));
+    here(&lines.map(|l| l.strip_prefix(&ours).unwrap_or(l).replace("HEAVY", "ph heavy") + "\n").collect::<String>())
 }
 
 /// All that it needs, put in place each time ph opens it, so that he has no step to take: what is ph's is
@@ -136,7 +139,7 @@ fn place() -> Result<String, String> {
     let d = dir();
     let mut said = notes()? + &mandate()?;
     fs::create_dir_all(format!("{d}/.claude")).map_err(|e| format!("cannot make {d}: {e}"))?;
-    said += &(put("CLAUDE.md", &page(wait::on()), true)? + &put(".claude/settings.json", &settings(), true)?);
+    said += &(put("CLAUDE.md", &page(if wait::on() { "woken" } else { "waits" }), true)? + &put(".claude/settings.json", &settings(), true)?);
     Ok(said)
 }
 
@@ -251,9 +254,7 @@ pub fn state(since: u64) -> String {
     for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
         out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
     }
-    let log = file("log.md");
-    let last: Vec<String> = log.lines().filter(|l| l.starts_with("- ")).map(|l| l.chars().take(300).collect()).collect();
-    out += &format!("\n## The last of your log.md\n{}\n", last[last.len().saturating_sub(12)..].join("\n"));
+    out += &format!("\n## The last of your log.md\n{}\n", lately());
     if out.len() > MOST {
         let end = (0..=MOST).rev().find(|i| out.is_char_boundary(*i)).unwrap_or(0);
         out.truncate(end);
@@ -328,8 +329,20 @@ fn note(given: &Value) {
     if given["hook_event_name"] != "UserPromptSubmit" || log::who(said) != "he" {
         return;
     }
-    let line = format!("- {} UTC, he said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(said));
+    he_said(said);
+}
+
+/// Both forms do it, so that the other one knows it after a change.
+pub fn he_said(what: &str) {
+    let line = format!("- {} UTC, he said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(what));
     let _ = fs::OpenOptions::new().create(true).append(true).open(format!("{}/log.md", dir())).and_then(|mut f| f.write_all(line.as_bytes()));
+}
+
+/// The last of log.md, a line each.
+pub fn lately() -> String {
+    let log = file("log.md");
+    let last: Vec<String> = log.lines().filter(|l| l.starts_with("- ")).map(|l| l.chars().take(300).collect()).collect();
+    last[last.len().saturating_sub(12)..].join("\n")
 }
 
 /// `ph phantom-state`, and with --hook what Claude Code runs at its starts, after a compaction and with

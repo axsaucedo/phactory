@@ -1,5 +1,6 @@
-# What wakes it: he writes, or a session stops. Each wake is one new claude, with no tools, no
-# settings and no memory of its own, and it is told everything again.
+# What wakes it: he writes, or a session stops. Each wake is one new claude, that can run ph and
+# read and nothing else (until 26 December 2026 it had no tools, and could not look before it answered), with no
+# settings of his and no memory of its own, and it is told everything again.
 ref: acceptance.md L3: "No call to a model while nothing happens. When it ends the lead says so within seconds"
 size 150 40
 newtab A fake:claude agent
@@ -12,7 +13,7 @@ expect@10 phantom.text~="1 is working: parser."
 write mind "{\"say\":\"I will tell you when parser is done.\",\"actions\":[]}\n{\"say\":\"parser is done, all tests pass.\",\"actions\":[]}\n"
 say phantom tell me when the parser is done
 expect@10 phantom.text~="› tell me when the parser is done" phantom.text~="φ I will tell you when parser is done." mind.calls.lines=1
-expect mind.calls~="-p --model sonnet --output-format json" mind.calls~="--tools '' --setting-sources '' --strict-mcp-config --no-session-persistence" mind.log~="The owner: tell me when the parser is done" mind.log~="## At work\n- A \"parser\" ("
+expect mind.calls~="-p --model sonnet --output-format stream-json --verbose" mind.calls~="--tools Bash,Read,Glob,Grep --settings {\"permissions\":{\"allow\":[\"Read\"" mind.calls~="\"Bash(ph send *)\"" mind.calls~="--permission-mode dontAsk --setting-sources '' --strict-mcp-config --no-session-persistence" mind.log~="The owner: tell me when the parser is done" mind.log~="## At work\n- A \"parser\" ("
 sleep 2000
 expect mind.calls.lines=1 phantom.state=idle
 say A finish

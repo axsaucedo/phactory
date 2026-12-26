@@ -1,5 +1,5 @@
-// The thinking: one `claude -p` on the owner's plan for each round, with no tools, no settings
-// and no memory of its own. What it wants done it says as actions, and hands.rs does them or
+// The thinking: one `claude -p` on the owner's plan for each round, with ph and reading as its only tools, none of his settings
+// and no memory of its own. What it wants written or started it says as actions, and hands.rs does them or
 // refuses. Not here: when to think (harness.rs).
 use super::hands::{self, Action};
 use super::{Msg, known};
@@ -7,12 +7,14 @@ use crate::lead;
 use crate::temp::clock;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
+/// It looks with these, in one thought. What it may run is as for the other form (lead::rights), and it writes by its actions.
+const TOOLS: &str = "Bash,Read,Glob,Grep";
 /// Thoughts for one wake, each after the results of the actions before.
 const ROUNDS: usize = 8;
 const PATIENCE: Duration = Duration::from_secs(240);
@@ -41,7 +43,7 @@ fn program() -> Command {
     let mut words = line.split_whitespace();
     let mut c = Command::new(words.next().unwrap_or("claude"));
     c.args(words).current_dir(known::dir()).stderr(Stdio::null());
-    for k in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "PH_PANE"] {
+    for k in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"] {
         c.env_remove(k);
     }
     // Without it the notes that Claude Code keeps on a folder come along.
@@ -55,10 +57,11 @@ pub fn login() -> bool {
 
 fn ask(model: &str, prompt: &str) -> Result<Answer, String> {
     use std::os::unix::process::CommandExt;
-    let system = format!("{}\n\n{}\n\n# The skill of ph, which every agent has\n\n{}", lead::here(known::LEAD.trim_end()), hands::ACTIONS, crate::rows::skill());
+    let system = format!("{}\n{}", lead::page("wrapper"), hands::ACTIONS);
     let mut c = program();
-    c.args(["-p", "--model", model, "--output-format", "json", "--json-schema", &hands::schema().to_string(), "--system-prompt", &system]);
-    c.args(["--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]);
+    c.args(["-p", "--model", model, "--output-format", "stream-json", "--verbose", "--json-schema", &hands::schema().to_string(), "--system-prompt", &system]);
+    c.args(["--tools", TOOLS, "--settings", &json!({"permissions": lead::rights()}).to_string(), "--permission-mode", "dontAsk"]);
+    c.args(["--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]);
     let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).process_group(0).spawn().map_err(|e| format!("cannot run claude: {e}"))?;
     let pid = child.id() as i32;
     if THINKING.swap(pid, Ordering::SeqCst) == -1 {
@@ -71,12 +74,22 @@ fn ask(model: &str, prompt: &str) -> Result<Answer, String> {
         }
     });
     let _ = child.stdin.take().map(|mut i| i.write_all(prompt.as_bytes()));
-    let mut out = String::new();
-    let _ = child.stdout.take().map(|mut o| o.read_to_string(&mut out));
+    // A record a line, the answer last. What it did meanwhile goes into the log as it happens.
+    let mut v = Value::Null;
+    for l in child.stdout.take().into_iter().flat_map(|o| BufReader::new(o).lines().map_while(Result::ok)) {
+        let one: Value = serde_json::from_str(&l).unwrap_or_default();
+        if one["type"] == "result" {
+            v = one;
+        } else {
+            lead::log::did(&one);
+        }
+    }
     let _ = child.wait();
     drop(over);
     let _ = THINKING.compare_exchange(pid, 0, Ordering::SeqCst, Ordering::SeqCst);
-    let v: Value = serde_json::from_str(&out).map_err(|_| "claude ended without an answer".to_string())?;
+    if v.is_null() {
+        return Err("claude ended without an answer".into());
+    }
     if v["is_error"] == true {
         return Err(v["result"].as_str().unwrap_or("claude failed").to_string());
     }
@@ -92,7 +105,7 @@ pub fn wake(me: &str, model: &str, why: &str, tx: &Sender<Msg>) {
         let sessions = lead::sessions();
         let said: String = known::said(40).iter().map(|(who, t)| format!("{who}: {t}\n")).collect();
         let mandate = Some(known::mandate()).filter(|m| !m.is_empty()).unwrap_or("There is none, so you may say yes to nothing.".into());
-        let mut prompt = format!("# The owner's mandate ({})\n\n{mandate}\n\n{}\n{}\n{}\n# The day so far (you: the owner, phantom: you, ph: what happened, note: written there by another phantom or by him)\n\n{said}\n# The last yes given in his name (the ledger)\n\n{}\n# The sessions now, {}, load {:.0}\n{sessions}\n\n# Why you are awake\n\n{why}\n", crate::client::mandate(), known::read("rules.md"), known::read("tasks.md"), known::read("learned.md"), known::ledger_end(), clock(c"%A %Y-%m-%d %H:%M", false), crate::proc::load().unwrap_or_default());
+        let mut prompt = format!("# The owner's mandate ({})\n\n{mandate}\n\n{}\n{}\n{}\n# The day so far (you: the owner, phantom: you, ph: what happened, note: written there by another phantom or by him)\n\n{said}\n# The last of log.md\n\n{}\n\n# The last yes given in his name (the ledger)\n\n{}\n# The sessions now, {}, load {:.0}\n{sessions}\n\n# Why you are awake\n\n{why}\n", crate::client::mandate(), known::read("rules.md"), known::read("tasks.md"), known::read("learned.md"), lead::lately(), known::ledger_end(), clock(c"%A %Y-%m-%d %H:%M", false), crate::proc::load().unwrap_or_default());
         if !did.is_empty() {
             prompt += &format!("\n# What you have done about it already, and what came of it\n\n{did}\nSay only what is new. With no more actions you go back to sleep.\n");
         }
@@ -121,7 +134,9 @@ pub fn wake(me: &str, model: &str, why: &str, tx: &Sender<Msg>) {
             break;
         }
         for x in &a.actions {
-            let r = hands::act(me, x, tx).unwrap_or_else(|e| e);
+            let r = hands::act(me, x, tx);
+            lead::log::acted(&json!(x), &r);
+            let r = r.unwrap_or_else(|e| e);
             did += &format!("{}: {r}\n", json!(x));
         }
     }
