@@ -231,6 +231,14 @@ Why: shift-enter and pastes must reach Claude Code in a split exactly as they wo
 
 **Everything that does something is after `C-a`,** and without it are only the keys that move: `C-h/j/k/l` and `C-\`, as in his tmux, which step through Vim's splits too, `M-1..9`, `M-0`, `C-Tab` and `C-S-Tab` for tabs. Seven more were tried without the prefix from 23 to 25 December 2026 (`C-p` the palette, `C-Space` the quick prompt, and others), with a setting to give them back. The owner: "going back to removing the direct shortcuts and keeping them under the leader ... So we dont have any overlaps", and "completely remove the functionality and refactor so that it's setup clean". A key taken from every program had to be passed on by another key, and each hint had two forms. `C-a C-a` is the one key passed on so.
 
+**`C-a o` goes back to the pane he was in before, and `C-a O` forward again** (`Core::retrace`). The owner: "skip to the previously opened pane. Similar to how in vim you jump to the outer / previous function that you were in. And what is the converse?" `C-a i`, which Vim's `C-i` suggests, is the split below. `Core::note_trail` looks at the pane in front after every message and before every key, so no way of moving has to report itself, and a move by an agent or by ph is in the list too: that is when he most wants to get back. What counts:
+
+- Each pane is in the list once, at the last visit, as a line is in Vim's. So each press shows another pane, two panes he goes between do not fill the list, and it needs no limit, since it is never longer than there are panes.
+- Going somewhere new drops the way forward. A closed pane is skipped, and when the one he is in closes, that is no move of his and the way forward stays.
+- There is one list and not one for each window, since the pane in front is the same in all of them. It is not saved: after a restart it is empty.
+
+`C-\` stays as it was: the last pane of the same tab, there and back.
+
 
 
 The terminal is still asked to say keys by name (the kitty protocol, or modifyOtherKeys): programs need it for shift-enter and the like, ph for `C-h` and `C-i` against Backspace and Tab, which its own popups use.

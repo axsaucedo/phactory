@@ -50,6 +50,7 @@ impl Core {
         // and C-a C-a are bound there.
         let only = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).and_then(|c| c.pane);
         for e in evs {
+            self.note_place(); // the last one may have moved him, and one read has many
             self.come_back(); // the last one may have closed what floated
             if only.is_none() && matches!(e, Ev::Key(_) | Ev::Paste(_)) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Note) {
                 self.close_popup();
@@ -309,6 +310,7 @@ impl Core {
             }
             let to = if d == b'P' { self.last.filter(|l| *l != self.under(f) && self.tab_of(*l) == Some(self.cur)) } else { self.neighbour(f, d) };
             if let Some(id) = to {
+                self.trail.step = true;
                 self.focus_pane(id);
             }
             return true;
@@ -421,7 +423,7 @@ impl Core {
         }
         // Keys that go somewhere else than the popup, which is most of them,
         // close it and act as if it had not been there.
-        if ["s", "i", "c", ",", "z", "!", "{", "}", "=", "N", "n", "g"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
+        if ["s", "i", "c", ",", "z", "!", "{", "}", "=", "N", "n", "g", "o", "O"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
             self.close_popup();
         }
         // In the sidebar the resize keys are about its width, the one size it has.
@@ -531,6 +533,8 @@ impl Core {
             self.toggle_side();
         } else if k.text == "N" {
             self.next_needy();
+        } else if k.is('o', none) || k.text == "O" {
+            self.retrace(k.text != "O");
         } else if k.is('g', none) {
             let _ = self.go_lead();
         } else if k.is('n', none) {

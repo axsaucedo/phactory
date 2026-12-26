@@ -61,6 +61,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Move between panes with the keys of a common tmux setup, round at the window's edge, and through the sidebar if it is open. | `C-h/j/k/l`, or click a pane | `d12`, `d16`, `w03`, `o02`, `d08` |
 | Use the same keys across Neovim's splits and ph's panes. | the same keys, after `ph setup --neovim` | `e01`, `s02`. Real: Neovim. Owner: works. |
 | Go back to the pane you were in, in the same tab. | `C-\` | `e01` |
+| Go back to the pane you were in before, across tabs, and further back, and forward again, as `C-o` and `C-i` in Vim. | `C-a o`, `C-a O` | `w17`, `w18`. Fakes only. |
 | Put the panes of a tab in order again: columns, rows, one large, tiled, and back to how you had them. | `C-a =`, `ph layout 2 tiled` | `f2e`. Fakes only. |
 | Pick a tab. | `M-1`..`M-9`, `C-a 1`..`9`, `C-a n`, ctrl+tab, ctrl+shift+tab (Ghostty gives them to ph after `ph setup --shader`), or click it | `d12`, `w12`; a click in `p03`, with a popup open. |
 | Scroll the tab row, when there are too many tabs for it. The marks at its ends say how many are further on, and whether one of them waits. | swipe sideways or turn the wheel over it; click a mark for a page | `o30`, `o31`, `l19`. Owner: tried in the staging copy, names of 8 letters are reasonable. |

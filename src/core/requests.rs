@@ -563,6 +563,7 @@ impl Core {
                 Ok(id) if self.focus() == Some(id) && r.dir.bytes().next().is_some_and(|d| self.move_to_side(id, d.to_ascii_uppercase())) => Reply::text("overview".into()),
                 Ok(id) => match r.dir.as_bytes().first().and_then(|d| self.neighbour(id, d.to_ascii_uppercase())) {
                     Some(to) => {
+                        self.trail.step = true;
                         self.focus_pane(to);
                         Reply::text(self.panes[&to].name.clone())
                     }
