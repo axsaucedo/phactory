@@ -89,16 +89,22 @@ fn counting(to: &str, n: Arc<AtomicUsize>) -> Result<String, String> {
     let (at, to) = (format!("{}/count{}.sock", run_dir(), crate::daemon::SOCK_N.fetch_add(1, Ordering::SeqCst)), to.to_string());
     let l = UnixListener::bind(&at).map_err(|e| e.to_string())?;
     std::thread::spawn(move || {
-        for c in l.incoming().map_while(Result::ok) {
+        for mut c in l.incoming().map_while(Result::ok) {
             n.fetch_add(1, Ordering::SeqCst);
-            let Ok(s) = UnixStream::connect(&to) else { return };
-            let copy = |mut a: UnixStream, mut b: UnixStream| {
-                let _ = std::io::copy(&mut a, &mut b);
-                let _ = b.shutdown(std::net::Shutdown::Write);
-            };
-            let (Ok(c2), Ok(s2)) = (c.try_clone(), s.try_clone()) else { return };
-            std::thread::spawn(move || copy(c, s));
-            std::thread::spawn(move || copy(s2, c2));
+            let to = to.clone();
+            // One frame there and all of the answer back. No copy of a socket is made, so that dropping
+            // it ends it.
+            std::thread::spawn(move || -> std::io::Result<()> {
+                let mut s = UnixStream::connect(to)?;
+                let mut head = [0u8; 5];
+                c.read_exact(&mut head)?;
+                let mut b = vec![0; u32::from_be_bytes([head[1], head[2], head[3], head[4]]) as usize];
+                c.read_exact(&mut b)?;
+                s.write_all(&[&head[..], &b].concat())?;
+                b.clear();
+                s.read_to_end(&mut b)?;
+                c.write_all(&b)
+            });
         }
     });
     Ok(at)
