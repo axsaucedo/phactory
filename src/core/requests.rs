@@ -214,8 +214,8 @@ impl Core {
         };
         // What is about the layout and names no pane means the one in front:
         // a popup is in no tab.
-        let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "resize-pane" | "move-pane" | "swap-pane" | "move-focus") { self.front() } else { target };
-        let moves = !r.plugin.is_empty() && ["popup", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "lead", "move-pane", "move-tab", "layout"].contains(&r.op.as_str());
+        let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "page" | "resize-pane" | "move-pane" | "swap-pane" | "move-focus") { self.front() } else { target };
+        let moves = !r.plugin.is_empty() && ["popup", "page", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "lead", "move-pane", "move-tab", "layout"].contains(&r.op.as_str());
         // `ph view` asks for the focus once its pane is there, so it is refused before.
         if (moves || !r.plugin.is_empty() && !r.notes.is_empty()) && !self.may_move(&r) {
             return Some(Reply::err(format!("the plugin {} may take the focus, open a popup or move panes only from its own pane, once each time the person has typed there", r.plugin)));
@@ -253,6 +253,13 @@ impl Core {
             "popup" => match self.request_popup(&r).inspect(|id| self.opened(*id, &r)) {
                 Ok(id) => Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() },
                 Err(e) => Reply::err(e),
+            },
+            "page" => match need(target).and_then(|on| self.request_page(&r, on).map_err(Reply::err)) {
+                Ok(id) => {
+                    self.opened(id, &r);
+                    Reply { ok: true, id, text: self.name_of(Some(id)), ..Default::default() }
+                }
+                Err(e) => e,
             },
             "quick" => match self.request_quick(&r) {
                 Ok(id) => Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() },
@@ -341,7 +348,7 @@ impl Core {
                             _ => return Some(Reply::err("direction must be L, R, U or D")),
                         };
                         let Some(ti) = self.tab_of(id) else { return Some(Reply::err("the popup keeps its size")) };
-                        let boxes = self.tab_boxes(ti);
+                        let (boxes, id) = (self.tab_boxes(ti), self.under(id));
                         let cells = (r.a.clamp(0, 1000) as i32) * sign;
                         if !self.tabs[ti].root.resize(id, want, cells, &boxes) {
                             return Some(Reply::err(format!("no pane {} {}: there is no line to move", if want == Dir::H { "beside" } else { "above or below" }, self.name_of(Some(id)))));
@@ -529,10 +536,10 @@ impl Core {
                 Ok(id) => {
                     let dir = if r.dir == "v" { Dir::V } else { Dir::H };
                     let was = self.view();
-                    // A quick prompt's agent or a page leaves the popup first.
-                    let out = self.leaves() == Some(id);
+                    // A quick prompt's agent or a page leaves the popup or its pane first.
+                    let out = self.leaves() == Some(id) || self.under(id) != id;
                     if out {
-                        self.take_out(None);
+                        self.take_out(id, None);
                     }
                     match if out && r.tab == 0 { Ok(()) } else { self.move_pane(id, r.tab, dir) } {
                         Ok(()) => {
@@ -711,7 +718,8 @@ impl Core {
         if let Some(t) = usize::try_from(tab - 1).ok().filter(|i| *i < self.numbered()).and_then(|i| self.tabs.get(i)) {
             t.root.leaves(&mut ids);
         }
-        ids
+        // A page first, or it takes the place of the pane under it.
+        ids.into_iter().flat_map(|id| self.page_on(id).into_iter().chain([id])).collect()
     }
 
     /// What he looks at: the pane in front, and of every tab the one in front
@@ -739,6 +747,7 @@ impl Core {
         if self.leaves() == Some(id) && self.zoom_page(to) {
             return Ok(());
         }
+        let id = self.under(id);
         let ti = self.tab_of(id).ok_or("the popup cannot be zoomed")?;
         let t = &mut self.tabs[ti];
         if matches!(t.root, layout::Node::Leaf(_)) {
@@ -779,7 +788,7 @@ impl Core {
                 "shown": shown, "waiting_since": p.waits().then(|| index::now() - p.waiting.elapsed().as_secs() as i64), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "about": p.about, "children": children::json(p),
                 "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
-                "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto,
+                "parent": self.panes.get(&p.by).map(|p| p.name.clone()).unwrap_or_default(), "auto": p.auto, "over": self.name_of(p.over.as_ref().map(|o| o.on)),
             });
             if check_redraw {
                 v["redraw"] = json!(screen::redraw_check(&p.term));
@@ -817,6 +826,10 @@ impl Core {
                     roll = shown;
                 }
                 panes.push(of(p, r, b, &fg, shown));
+                if let Some(q) = self.page_on(id).and_then(|q| self.panes.get(&q)) {
+                    let fg = self.fg_info(q);
+                    panes.push(of(q, r, b, &fg, Self::shown(q, &fg)));
+                }
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
             tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "lead": self.lead_tab() == Some(ti)}));

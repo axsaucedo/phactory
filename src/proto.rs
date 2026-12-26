@@ -165,7 +165,7 @@ pub struct Req {
     pub stall_ms: i64,
     /// `wait` with `any`: the second since 1970 at which it ends in any case.
     pub until: i64,
-    /// `popup`: its size and place, in percent (`80x60`), and its title.
+    /// `popup`: its size and place, in percent (`80x60`), and its title, which a `page` has too.
     pub size: String,
     pub at: String,
     pub title: String,

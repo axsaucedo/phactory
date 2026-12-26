@@ -134,8 +134,11 @@ Request fields (all optional except `op`):
 | `about` | string | `newtab`, `split`: what the session in the pane is about, as for `about` below |
 | `any`, `since`, `stall_ms` | bool, int, int | `wait`: for whatever happens to any other pane, after the event of that number (0: what stands already, else from now on), and after how long an agent that works has stalled |
 | `size`, `at` | string | `popup`: its size, and where the room it leaves goes, in percent of the window: `80x60` |
+| `title` | string | `popup`, `page`: what its top edge says |
 | `temporary` | string | `newtab`, `split`: the pane is temporary, with this key |
+| `notes` | string | `popup`, `page`, `newtab`, `split`: a path. The file is there once the pane is closed (below) |
 | `parent` | string | `newtab`, `split`, `quick`: the pane it was started from, if that is not `from` (the box of the quick prompt says the pane under it) |
+| `env` | object | `newtab`, `split`, `popup`, `page`: variables for the program, by name. Saved with a pane in a tab, in plain text, and given again after a restart. Names that begin with `PH_` are refused, but for `PH_PLUGIN` and `PH_BIN`, which `ph` sends for a plugin's view |
 
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
 
@@ -213,6 +216,7 @@ Each of `tabs`:
 | `shown` | Its most urgent drawn state (blocked, error, done, working, unknown, idle, none in that order). |
 | `mark` | Its attention mark: the worst of its panes, ranked `blocked` > `error` > `done` > `working` > empty. A pane's mark is `blocked` if blocked, its state if it is done or error and unseen, `working` if working, else empty. |
 | `zoom` | The name of the zoomed pane (`C-a z`), else empty. |
+| `panes` | Its panes. A page that stands over one of them (section 8) follows it here, and counts for none of the keys above. |
 
 Each of `panes`:
 
@@ -220,6 +224,7 @@ Each of `panes`:
 |---|---|
 | `name` | `p<id>`, or the name it was given. |
 | `x`,`y`,`w`,`h` | The pane's terminal in the window: its box less the border and the padding (section 8). |
+| `over` | The name of the pane that this page of `ph view` stands over, else empty. |
 | `box` | The pane's box, `[x, y, w, h]`: its terminal with the border and the padding (section 8). |
 | `term_w`,`term_h` | The size the pane's terminal emulator has. Must equal `w`,`h`. |
 | `title` | The pane's window title (OSC 0/2). The fake programs set it to `size=WxH` of what they were told. |
@@ -243,6 +248,7 @@ Each of `panes`:
 | `mode` | Feature 5: `copy` in copy mode, else empty. |
 | `scroll` | Empty while the pane shows its live screen. Scrolled back or in copy mode, `N/M`: the view starts N rows above the live screen, of M rows of history. |
 
+The runner flattens this into `key=value` pairs, the names the workflows use. For a pane named A: `A.size` (`60x38`), `A.pos` (`0,1`), `A.term`, `A.prog` (the title without `size=`: what size its program was told, not the snapshot's `prog`), `A.over`, `A.tab` (counted from 1), and as they are `A.state`, `A.kind`, `A.unseen`, `A.shown`, `A.msg`, `A.text`, `A.cursor`, `A.pid`, `A.exit`, `A.mode`, `A.scroll`, `A.cwd`, `A.session`, `A.temporary` and, when asked for, `A.redraw`. For tab N: `tab.N.mark`, `tab.N.shown`, `tab.N.name`, `tab.N.zoom` and `tab.N.panes` (names joined with commas). For the window: `tabs` (how many), `active` (1-based), `focus`, `clients`, `looking`, `subs`, `drops`, `unhandled`, `cols` and `rows`. The steps that drive a real client or read the log add keys of their own (the comments at the top of `wf.rs` and `term.rs`).
 
 ## 5. Keys, pastes and the outer terminal
 
@@ -276,6 +282,7 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 
 
 **With a quick prompt's agent or a quick shell in the popup** `s`, `i`, `c` and `!` take that pane out instead: beside the pane in front, below it, or into a tab of its own. It is the same pane and its program only gets a new size. If there is no room it stays and the status line says so. `C-o` without the prefix is `C-a K` if the pane is temporary, else it goes to the program. Escape goes to an agent, and closes a quick shell as it closes any popup, under the same conditions. Another popup of ph's own opens over it and leads back to it. **With a page of `ph view` in the popup** (a pane opened with `notes`) the same four keys take it out in the same way, and `z` gives it the whole window between tab bar and status line, and again its size from before. Its notes file only comes when it is closed, wherever it is then.
+
 
 Without the prefix: `C-h` `C-j` `C-k` `C-l` move to the pane left, below, above or right, wrapping to the far side at the window's edge as tmux does, and `C-\` goes back to the pane the focus last moved away from, if that is in the same tab (else it does nothing; opening a split is not a move). When Vim or Neovim (a process named `vi`, `vim`, `nvim`, `view`, `vimdiff`, `nvimdiff` or `gvim`) is anywhere in the focused pane's foreground job, these five keys go to the pane instead, so the editor moves between its own splits and calls `ph move` at its edge. Otherwise they never reach programs. `M-1`..`M-9` pick a tab, `C-Tab` and `C-S-Tab` the next and previous tab, round at the ends (`ESC[9;5u` and `ESC[9;6u`; a terminal without kitty keys sends a plain Tab, which is the program's). They never reach a program but by `key`. Tabs are renumbered when one closes.
 
@@ -341,6 +348,7 @@ Row 0 is the tab bar and the last row is the status line. With the sidebar, its 
 
 The look setting `pad` adds blank cells inside the boxes, which are the same at every level. At 0, the default, there are none. From 1 a pane's terminal starts one row lower if its box has at least 8 rows, and has one column less on each side if its box has at least 20 columns. At 2 it also ends one row earlier (at least 8 rows). The snapshot says where the boxes are: `area` is the first row of the boxes and the row after their last, and every pane has its `box`. The numbers in this section and in the examples are those of `pad=0`.
 
+A pane alone in its tab gets the whole area: a box of `cols` x `rows-2` at `0,1`, so a terminal of `cols-2` x `rows-4` at `1,2`. In a tab with several panes each split divides its box: side by side, the left box gets `round(W * ratio)` columns (at least 3, at most W-3), the right box the rest; stacked, the top box gets `round(H * ratio)` rows (same limits). Boxes touch, so two panes side by side show two border columns between them. A window too small for its panes can leave some with no rows or columns (`w` or `h` 0, while the program is told 1): they are drawn without cells, and the mouse over them does nothing. A new split has ratio 0.5 and the new pane goes right or below; a pane whose terminal is under 4 columns (or rows) cannot be split that way. When a pane is removed, its sibling takes the parent's place. The snapshot's `x`, `y`, `w`, `h` are the terminal's, not the box's. In a zoomed tab the zoomed pane has a box of its own that floats over the others (section 5, `z`), and its place among them is a gap. The runner checks after every step that every box stays inside `area`, none overlap but the zoomed one and a page, which has the box of its pane, every cell of it is in a box if none is zoomed, every terminal sits inside its box, the focus is in the active tab, exactly one tab is active, every terminal and program has its pane's size, and the focused pane with a client attached is never `unseen`.
 
 **The popup.** At most one pane floats over the tab in front, whichever that is. It is in no tab, and nothing under it is resized or told: no size, no focus event. Its box is `size` percent of the window between tab bar and status line (80 by 80 if not said, at least 20 columns by 5 rows if the window has them, never more than the area). `at` says where the room that is left goes: `50x50`, the default, centres it, `0x0` is the top left, `100x100` the bottom right. Its terminal is the box less border and padding, like any pane's, and follows the window's size. It is drawn last, with what is under it dimmed, but for a sidebar that it does not touch. It ends like any pane: with its program (one started by name that fails stays, section 9), with `kill`, and when the last tab goes. Requests from elsewhere change the tabs under it and leave it open. When a window attaches with the shader of another ph (`other_shader`), ph opens one of its own that says what to do, if nothing floats there yet; the first key closes it and goes nowhere, except that `C-a` begins what it always does. An agent under it that finishes is not seen until it is gone. It is not saved: after a restart it is gone, and what a daemon that died left running in it is ended.
 
@@ -348,6 +356,7 @@ The look setting `pad` adds blank cells inside the boxes, which are the same at 
 ## 9. The five features the language experiment added
 
 **Feature 1: how a program ends.** Snapshot gains `pid` and `exit`. A pane opened without an `argv` (it runs the default command) is removed on any exit, code or signal; the log keeps the status. A pane opened with an `argv` is removed on exit code 0. On a non-zero code, or killed by a signal, it stays where it is, with `exit` = `N` or `sigN`, `state=error`, `unseen` true unless it is focused with a client attached (so its tab shows `error`), its last screen kept, its box unchanged, until it is closed with `kill` or `C-a x`. A whole-screen client sees one line under its last text (over the last row when the screen is full, and not while scrolled back): `ended with status N, C-a x closes`, or `ended by a signal (Killed: 9), C-a x closes`. The line is drawn, not written to the pane, so `text`, `read` and a client on that one pane do not have it. Closing a pane ends its program within 3 s even if it ignores SIGHUP (SIGKILL the group after 1 s). No pane program is ever left as a zombie. `send` and `input` to an ended pane are ignored. Which of the two a pane is survives a restore, except that a program that comes back as the default shell (section 1, Restore) is a default pane from then on; a pane that had ended comes back running.
+
 
 
 **Arranging a tab.** `layout` with `tab` and in `text` one of: `columns`; `rows`; `main-left` and `main-top`, where the pane in front has 60 percent and the others share the rest; `tiled`, as many columns as rows or one more, and the last row shares its width; `own`, as they were before the first of these; or `next`, the default, the one after the present that changes something, round. The answer's `text` is which one it is. An error if a box would be under 12 by 4 cells (`next` leaves that one out), and with one pane. A zoom ends. What `own` goes back to is saved with the layout; it is what is there now as soon as he has changed a size or a split himself.

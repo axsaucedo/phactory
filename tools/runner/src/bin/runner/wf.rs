@@ -198,6 +198,7 @@ pub fn flatten(s: &Snap) -> Keys {
     for (n, p) in of {
         let mut key = |k: &str, v: String| set(format!("{}.{k}", p.name), v);
         key("size", format!("{}x{}", p.w, p.h));
+        key("over", p.over.clone());
         key("box", format!("{},{},{},{}", p.bx.0, p.bx.1, p.bx.2, p.bx.3));
         key("pos", format!("{},{}", p.x, p.y));
         key("term", format!("{}x{}", p.term_w, p.term_h));
@@ -262,7 +263,11 @@ pub fn invariants(s: &Snap) -> Vec<String> {
                 bad.push(format!("pane {name} is in front of the owner but still marked unseen {}", p.state));
             }
             // The zoomed pane floats over the others, which keep their places.
-            let floats = *name == t.zoom;
+            // A page has the box of the pane that it stands on.
+            let floats = *name == t.zoom || !p.over.is_empty();
+            if !p.over.is_empty() && !t.panes.iter().any(|q| q.name == p.over && q.bx == p.bx) {
+                bad.push(format!("the page {name} does not have the box of {}, which it stands on", p.over));
+            }
             // The terminal is inside its box: at least a border on all four
             // sides, and as wide a margin on the left as on the right.
             let (bx, by, bw, bh) = p.bx;
@@ -749,12 +754,13 @@ pub fn same_layout(a: &Snap, b: &Snap) -> Vec<String> {
     let layout = |s: &Snap| {
         let mut out = Vec::new();
         for (i, t) in s.tabs.iter().enumerate() {
-            for p in &t.panes {
+            // A page over a pane does not come back.
+            for p in t.panes.iter().filter(|p| p.over.is_empty()) {
                 out.push(format!("tab {} pane {} {}x{} at {},{}", i + 1, p.name, p.w, p.h, p.x, p.y));
             }
         }
-        // A popup does not come back, and the focus with it.
-        if a.popup.is_none() {
+        // A popup does not come back, and the focus with it, and neither does a page.
+        if a.popup.is_none() && !a.tabs.iter().flat_map(|t| &t.panes).any(|p| p.name == a.focus && !p.over.is_empty()) {
             out.push(format!("focus {}", s.focus));
         }
         out.join(", ")

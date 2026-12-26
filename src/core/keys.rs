@@ -126,7 +126,7 @@ impl Core {
                 continue;
             }
             let over = only.is_none() && self.popup.is_some();
-            let escape = over && matches!(&e, Ev::Key(k) if k.key == Key::Escape && k.mods.is_empty()) && self.escape_closes();
+            let escape = only.is_none() && matches!(&e, Ev::Key(k) if k.key == Key::Escape && k.mods.is_empty()) && self.escape_closes();
             let Some(p) = only.or(self.focus()).and_then(|id| self.panes.get_mut(&id)) else {
                 self.unhandled += 1;
                 continue;
@@ -172,7 +172,8 @@ impl Core {
                 }
             }
             if escape {
-                self.close_top();
+                let id = p.id;
+                self.discard(id);
                 continue;
             }
             if !p.exit.is_empty() {
@@ -306,7 +307,7 @@ impl Core {
             if self.move_to_side(f, d) {
                 return true;
             }
-            let to = if d == b'P' { self.last.filter(|l| *l != f && self.tab_of(*l) == Some(self.cur)) } else { self.neighbour(f, d) };
+            let to = if d == b'P' { self.last.filter(|l| *l != self.under(f) && self.tab_of(*l) == Some(self.cur)) } else { self.neighbour(f, d) };
             if let Some(id) = to {
                 self.focus_pane(id);
             }
@@ -411,11 +412,11 @@ impl Core {
         let none = Mods::empty();
         let k: &KeyEv = k;
         // A quick prompt's agent in the popup, or a page, goes where a new pane would.
-        if self.leaves().is_some() {
+        if let Some(id) = self.leaves() {
             match k.text.as_str() {
-                "s" => return self.take_out(Some(Dir::H)),
-                "i" => return self.take_out(Some(Dir::V)),
-                "c" | "!" => return self.take_out(None),
+                "s" => return self.take_out(id, Some(Dir::H)),
+                "i" => return self.take_out(id, Some(Dir::V)),
+                "c" | "!" => return self.take_out(id, None),
                 _ => {}
             }
         }
@@ -452,7 +453,7 @@ impl Core {
                     b'U' => (Dir::V, -1),
                     _ => (Dir::V, 1),
                 };
-                let boxes = self.tab_boxes(ti);
+                let (boxes, id) = (self.tab_boxes(ti), self.under(id));
                 if !self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &boxes) {
                     self.resize_side(d); // no pane beside it: its one edge that can move
                 }
