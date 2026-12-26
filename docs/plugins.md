@@ -52,6 +52,7 @@ A pane can be given variables: `ph new --env NAME=VALUE COMMAND`, and `ph popup`
 
 ## Show something all the time: a feed
 
+`$PH_BIN feed NAME` stays connected: it reads one JSON object from each line of its input, and prints one for each thing that happens. This is a whole feed, with `feed = ./free` in `~/.ph/plugins/free/plugin.conf`. Put it beside that as `free`, `chmod +x` it, and `ph plugins restart free` starts it:
 
 ```sh
 #!/bin/sh
@@ -67,11 +68,14 @@ You write:
 ```
 {"op":"entry","text":"3 open"}
 {"op":"status","text":"the build is red"}
+{"op":"row","pane":"job-7","name":"nightly build","state":"blocked","kind":"question","text":"which branch?","cwd":"/tmp","argv":["/bin/sh","-c","echo main or dev?; read -r a; echo $a it is; exec cat"]}
 {"op":"row","pane":"job-7","state":"closed"}
 ```
 
 - **`status`** is at most 60 characters in the status line, when ph has nothing to say there. Empty takes it away.
 
+
+ph refuses a wrong row and goes on with the next. The old one stays as it was, so say it again once it is right. The answer begins with its key, and `ph plugins` shows the last one.
 
 You read:
 
@@ -101,6 +105,7 @@ for line in feed.stdout:
 ## Check it
 
 ```sh
+ph plugins              # its command, its key, its kinds of file, its feed, what that shows now and its last wrong line, and each problem with what to do
 ph plugins --json       # the same for a program
 ph help todo            # its about line
 ph todo; echo $?
@@ -109,3 +114,5 @@ ph ls --json            # the view is a pane there; one in a popup has "tab_name
 ph read PANE            # what it shows
 ph send PANE --key Enter
 ```
+
+Four are in `plugins/` of ph's repository: `models` is only a manifest, `disk` and `worktrees` have a view and an entry, and `detached` has rows, from a file of made-up sessions. `worktrees` counts at the start and then at most every 15 minutes, since a look at many worktrees is slow. Copy a folder to `~/.ph/plugins/` to use it; the first line of each says which program it needs.
