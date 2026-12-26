@@ -46,10 +46,7 @@ class World(accept.World):
             return 'StructuredOutput', {'say': words, 'actions': actions}
         self.asked = []
         super().__init__(name, answer)
-        fake = self.dir / 'bin/caffeinate'
-        fake.write_text('#!/bin/sh\necho caffeinate "$@" >> %s\n' % (self.dir / 'awake'))
-        fake.chmod(0o755)
-        self.env.update(env, PH_CAFFEINATE=str(fake))
+        self.env.update(env)
         self.lead_dir.mkdir()
 
     def thoughts(self):
@@ -84,31 +81,10 @@ class World(accept.World):
 
     def kill_lead(self):
         """By its pid, from the processes below this very daemon."""
-        [pid] = [p for p, command in self.below() if 'harness --resume' in command]
+        of = lambda pid: subprocess.run(['/bin/ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout
+        [pid] = [p for p in self.below() if 'harness --resume' in of(p)]
         os.kill(pid, signal.SIGKILL)
 
-    def below(self):
-        of = lambda pid: [int(p) for p in subprocess.run(['pgrep', '-P', str(pid)], capture_output=True, text=True).stdout.split()]
-        found, left = [], of(self.daemon.pid)
-        while left:
-            pid = left.pop()
-            found.append((pid, subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()))
-            left += of(pid)
-        return found
-
-    def __exit__(self, failed, *_):
-        """As in accept.py, but what is left is stopped by the pids seen below this daemon and not by a pattern."""
-        mine = self.below()
-        self.daemon.terminate()
-        self.daemon.wait(20)
-        for pid, command in mine:
-            now = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()
-            if command and now == command:
-                os.kill(pid, signal.SIGKILL)
-        self.model.server.shutdown()
-        for f in (self.sock, self.sock + '.lock'):
-            pathlib.Path(f).unlink(missing_ok=True)
-        assert failed or not self.model.errors, self.model.errors
 
 
 def l1():
@@ -209,7 +185,7 @@ def l7():
     with World('l7', [('', does('awake', text='working')), 'It stays awake.']) as w:
         w.open()
         w.ask('I am leaving.', 'It stays awake.')
-        assert 'caffeinate -dimsu' in until(lambda: (w.dir / 'awake').exists() and (w.dir / 'awake').read_text(), 20, 'the Mac kept awake')
+        assert '-dimsu' in until(lambda: (w.dir / 'awake').exists() and (w.dir / 'awake').read_text(), 20, 'the Mac kept awake')
 
 
 def l8():

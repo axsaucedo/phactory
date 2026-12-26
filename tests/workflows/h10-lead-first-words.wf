@@ -27,4 +27,4 @@ expect H.code=0 focus=lead tabs=5
 phrun L ls --json
 expect L.out~="\"lead\":true"
 # Its folder is there, for him to read.
-expect lead/tasks.md~="## Waits for you" lead/rules.md~="# Rules"
+expect lead/tasks.md~="## Waits for you" lead/rules.md~="# Standing rules"

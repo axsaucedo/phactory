@@ -12,7 +12,7 @@ expect@10 lead.text~="1 is working: parser."
 write mind "{\"say\":\"I will tell you when parser is done.\",\"actions\":[]}\n{\"say\":\"parser is done, all tests pass.\",\"actions\":[]}\n"
 say lead tell me when the parser is done
 expect@10 lead.text~="› tell me when the parser is done" lead.text~="φ I will tell you when parser is done." mind.calls.lines=1
-expect mind.calls~="-p --model sonnet --output-format json" mind.calls~="--tools '' --setting-sources '' --strict-mcp-config --no-session-persistence" mind.log~="The owner: tell me when the parser is done" mind.log~="| tab 1 parser | claude | working"
+expect mind.calls~="-p --model sonnet --output-format json" mind.calls~="--tools '' --setting-sources '' --strict-mcp-config --no-session-persistence" mind.log~="The owner: tell me when the parser is done" mind.log~="## At work\n- A \"parser\" ("
 sleep 2000
 expect mind.calls.lines=1 lead.state=idle
 say A finish

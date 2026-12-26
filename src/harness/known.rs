@@ -3,36 +3,16 @@
 // ph, so nothing is lost with a restart. The state of a session is never written here,
 // since ph has it.
 use crate::client;
-use crate::temp::local;
+pub use crate::lead::{dir, file as read};
+use crate::temp::clock;
 use std::fs;
 use std::io::Write;
 
 /// How the lead works. Built in, and not CLAUDE.md in the folder: that one is for Claude Code
 /// itself as the lead, which has the same folder and other hands.
 pub const LEAD: &str = include_str!("lead.md");
-const TASKS: &str = "# Tasks\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n";
 /// What the lead may write. Nothing else on the disk.
 const OWN: [&str; 3] = ["rules.md", "tasks.md", "learned.md"];
-
-pub fn dir() -> String {
-    format!("{}/lead", client::dir())
-}
-
-pub fn setup() -> Result<(), String> {
-    let d = dir();
-    fs::create_dir_all(format!("{d}/days")).map_err(|e| format!("cannot make {d}: {e}"))?;
-    for (name, text) in [("rules.md", "# Rules\n"), ("tasks.md", TASKS), ("learned.md", "# Learned\n")] {
-        let path = format!("{d}/{name}");
-        if !std::path::Path::new(&path).exists() {
-            fs::write(&path, text).map_err(|e| format!("cannot write {path}: {e}"))?;
-        }
-    }
-    Ok(())
-}
-
-pub fn read(name: &str) -> String {
-    fs::read_to_string(format!("{}/{name}", dir())).unwrap_or_default()
-}
 
 /// The lines under a heading of tasks.md, without their dash.
 pub fn tasks(tasks: &str, under: &str) -> Vec<String> {
@@ -81,10 +61,10 @@ fn append(path: &str, line: &str) -> Result<(), String> {
     f.and_then(|mut f| writeln!(f, "{line}")).map_err(|e| format!("cannot write {path}: {e}"))
 }
 
-/// A line in the file of the day: who (you, lead or ph) said or did what.
+/// A line in the file of the day, by the clock of `date -u` as the other lead does it: who (you, lead or ph) said or did what.
 pub fn day(who: &str, text: &str) {
-    let path = format!("{}/days/{}.md", dir(), local(c"%Y-%m-%d"));
-    let _ = append(&path, &format!("- {} {who}: {}", local(c"%H:%M"), text.trim().replace('\n', "\n  ")));
+    let path = format!("{}/days/{}.md", dir(), clock(c"%Y-%m-%d", true));
+    let _ = append(&path, &format!("- {} {who}: {}", clock(c"%H:%M", true), text.trim().replace('\n', "\n  ")));
 }
 
 /// The last lines of the days, the latest last: the conversation, also after a restart.

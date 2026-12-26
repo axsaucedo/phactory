@@ -12,8 +12,6 @@ pub struct Pane {
     /// What he calls it: its session's name, or its tab's.
     pub title: String,
     pub agent: String,
-    pub program: String,
-    pub folder: String,
     pub project: String,
     /// As its agent said it, and as it is drawn: a done he has seen is idle, and one that needs him waits, though it may work on.
     pub state: String,
@@ -81,18 +79,6 @@ impl Fleet {
         self.panes.iter().filter(|p| p.state == "working").count()
     }
 
-    /// For the model: a line for each pane.
-    pub fn table(&self, me: &str, login: bool) -> String {
-        let line = |p: &Pane| {
-            let state = if !login && p.shown == "working" { "cannot work, no login" } else { &p.shown };
-            let kids: Vec<String> = p.kids.iter().map(|k| k.iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" ")).collect();
-            let more = [("says", p.why()), ("about", p.about.clone()), ("workers", kids.join("; ")), ("opened by", if p.parent == me { "you".into() } else { p.parent.clone() })];
-            let more: String = more.iter().filter(|m| !m.1.is_empty()).map(|(k, v)| format!(" | {k}: {v}")).collect();
-            format!("{} | tab {} {} | {} | {state} {} | {}{more}\n", p.name, p.tab, p.title, if p.agent.is_empty() { &p.program } else { &p.agent }, p.age, p.folder)
-        };
-        self.panes.iter().map(line).collect()
-    }
-
     /// The first words of the lead, with no model: who waits, who works, what landed.
     pub fn greeting(&self, next: usize) -> String {
         let of = |s: &str, why: bool| self.sessions().filter(|p| p.shown == s).map(|p| if why && !p.why().is_empty() { format!("{} ({})", p.title, p.why()) } else { p.title.clone() }).collect::<Vec<_>>();
@@ -129,7 +115,7 @@ pub fn now(me: &str) -> Result<Fleet, String> {
             // A tab without a name of its own is called as its folder, and two may be in one. A name that was given to the pane says more.
             let given = !p["name"].as_str().unwrap_or("").trim_start_matches('p').chars().all(|c| c.is_ascii_digit());
             let title = if given && title == last(&text(&p["cwd"])) { text(&p["name"]) } else { title };
-            f.panes.push(Pane { name: text(&p["name"]), tab: i + 1, title, agent, program: text(&p["prog"]), folder: text(&p["cwd"]), project: last(&project), state: text(&p["state"]), shown: if p["needs"].as_str().is_none_or(|n| n.is_empty()) { text(&p["shown"]) } else { "blocked".into() }, kind: text(&p["kind"]), msg: text(&p["msg"]), parent: text(&p["parent"]), needs: text(&p["needs"]), about: text(&p["about"]), age: text(&row["age"]), kids });
+            f.panes.push(Pane { name: text(&p["name"]), tab: i + 1, title, agent, project: last(&project), state: text(&p["state"]), shown: if p["needs"].as_str().is_none_or(|n| n.is_empty()) { text(&p["shown"]) } else { "blocked".into() }, kind: text(&p["kind"]), msg: text(&p["msg"]), parent: text(&p["parent"]), needs: text(&p["needs"]), about: text(&p["about"]), age: text(&row["age"]), kids });
         }
     }
     Ok(f)

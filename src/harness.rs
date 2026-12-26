@@ -91,9 +91,13 @@ pub fn run(a: &[String]) -> Result<String, String> {
         if ended(&me) {
             client::ask(&me, json!({"op": "kill", "pane": LEAD}))?;
         }
+        let argv = |p: &serde_json::Value| p["argv"].as_array().is_some_and(|a| a.iter().any(|w| w == "harness"));
+        if tabs(&me).iter().any(|t| t["panes"].as_array().is_some_and(|p| p.iter().any(|p| p["name"] == LEAD && !argv(p)))) {
+            return Err("another lead is open. For this one in its place: ph close lead; ph lead cmd='ph harness'; ph lead. Both keep the same notes".into());
+        }
         if client::ask(&me, json!({"op": "focus", "pane": LEAD})).is_err() {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
-            known::setup()?;
+            crate::lead::notes()?;
             client::ask(&me, json!({"op": "newtab", "name": LEAD, "cwd": known::dir(), "argv": [exe.as_str(), "harness", "--session-id", LEAD, "--model", &model]}))?;
             client::ask(&me, json!({"op": "focus", "pane": LEAD}))?;
         }
@@ -107,7 +111,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
     if me.is_empty() {
         return Err("the lead runs in a pane of ph: ph harness opens it".into());
     }
-    known::setup()?;
+    crate::lead::notes()?;
     // What ph started only starts it again when it is killed or crashes, and so it comes back by itself.
     while a.iter().any(|x| x == "--session-id") {
         let (began, exe) = (Instant::now(), std::env::current_exe().map_err(|e| e.to_string())?);

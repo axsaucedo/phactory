@@ -2,8 +2,9 @@
 // and no memory of its own. What it wants done it says as actions, and hands.rs does them or
 // refuses. Not here: when to think (harness.rs).
 use super::hands::{self, Action};
-use super::{Msg, fleet, known};
-use crate::temp::local;
+use super::{Msg, known};
+use crate::lead;
+use crate::temp::clock;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -49,7 +50,7 @@ fn program() -> Command {
 }
 
 pub fn login() -> bool {
-    program().args(["auth", "status"]).stdin(Stdio::null()).output().is_ok_and(|o| o.status.success())
+    lead::login(program()).is_none()
 }
 
 fn ask(model: &str, prompt: &str) -> Result<Answer, String> {
@@ -88,10 +89,10 @@ pub fn wake(me: &str, model: &str, why: &str, tx: &Sender<Msg>) {
     THINKING.store(0, Ordering::SeqCst);
     let mut did = String::new();
     for round in 1..=ROUNDS {
-        let sessions = fleet::now(me).map_or_else(|e| format!("ph does not answer: {e}"), |f| f.table(me, true));
+        let sessions = lead::sessions();
         let said: String = known::said(40).iter().map(|(who, t)| format!("{who}: {t}\n")).collect();
         let mandate = Some(known::mandate()).filter(|m| !m.is_empty()).unwrap_or("There is none, so you may say yes to nothing.".into());
-        let mut prompt = format!("# The owner's mandate (~/.ph/mandate.md)\n\n{mandate}\n\n{}\n{}\n{}\n# The day so far (you: the owner, lead: you, ph: what happened)\n\n{said}\n# The last yes given in his name (the ledger)\n\n{}\n# The sessions now, {}, load {:.0}\n\n{sessions}\n# Why you are awake\n\n{why}\n", known::read("rules.md"), known::read("tasks.md"), known::read("learned.md"), known::ledger_end(), local(c"%A %Y-%m-%d %H:%M"), super::load());
+        let mut prompt = format!("# The owner's mandate (~/.ph/mandate.md)\n\n{mandate}\n\n{}\n{}\n{}\n# The day so far (you: the owner, lead: you, ph: what happened)\n\n{said}\n# The last yes given in his name (the ledger)\n\n{}\n# The sessions now, {}, load {:.0}\n\n{sessions}\n\n# Why you are awake\n\n{why}\n", known::read("rules.md"), known::read("tasks.md"), known::read("learned.md"), known::ledger_end(), clock(c"%A %Y-%m-%d %H:%M", false), super::load());
         if !did.is_empty() {
             prompt += &format!("\n# What you have done about it already, and what came of it\n\n{did}\nSay only what is new. With no more actions you go back to sleep.\n");
         }
