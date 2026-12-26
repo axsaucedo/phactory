@@ -290,8 +290,13 @@ def l1():
 
 def l2():
     """a session is started in a tab of its own, with its line and a brief, and nobody asks the lead"""
-    brief = 'Goal: a parser. Ends at: the proposed ADRs. MARK-RULE'
-    with World('l2', steps(['STATE', lambda _: bash('ph new -n parser -c %s --about "a parser, ends at the ADRs" claude "%s"' % (PLACE / 'l2/home/parser', brief)), 'It is started.'])) as w:
+    # What the shell would refuse in a command, a heading, a backtick and a $, is in the file. It first looks round as a real
+    # model did, which is refused, and the plain command after that is not.
+    folder, brief = PLACE / 'l2/home/parser', PLACE / 'l2/ph/lead/briefs/parser.md'
+    text = '# Goal\n\nA parser. Ends at: the proposed ADRs.\n\n# Rules\n\n- MARK-RULE: say `ph needs "REASON"`, and it\'s at most $10\n'
+    look = bash('ls %s && cat %s/x.py && ph help new' % (folder, folder))
+    start = bash('ph new -n parser -c %s --about "a parser, ends at the ADRs" claude "Read your brief at %s and follow it."' % (folder, brief))
+    with World('l2', steps(['STATE', look, ('Write', {'file_path': str(brief), 'content': text}), start, 'It is started.'], [('Read', {'file_path': str(brief)}), 'I have it.'])) as w:
         w.has('about')
         (w.home / 'parser').mkdir()
         w.open()
@@ -300,8 +305,9 @@ def l2():
         row = until(lambda: w.pane('parser'), 20, 'the session')
         assert 'ends at the ADRs' in json.dumps(row), row
         w.trust('parser')
-        until(lambda: w.model.of('session'), 60, 'the first request of the session')
-        assert 'MARK-RULE' in told(w.model.of('session')[0])
+        w.shows('parser', 'I have it.')
+        assert 'MARK-RULE' in told(w.model.of('session')[-1])
+        assert 'denied' in told(w.model.of()[2]), 'the look round was not refused: say so in lead.md'
         assert w.pane('lead')['state'] == 'done'
 
 
@@ -428,6 +434,8 @@ def l8():
         w.open()
         w.say('What happened?')
         w.shows('lead', 'That happened.')
+        first = json.dumps(w.model.of()[0])
+        assert 'MARK-YES' in first and str(ph / 'mandate-ledger.md') in first, 'the yes and where it stands are not in the state'
         got = json.dumps(w.model.of()[-1])
         assert all(x in got for x in ('MARK-LANDED', 'MARK-YES', 'MARK-NEED'))
 
@@ -511,6 +519,22 @@ def l14():
         w.shows('lead', 'It stalls.', 30)
 
 
+def l15():
+    """what wakes it says what ended its wait and the command to wait again, and with that very command it is woken again"""
+    def again(body):
+        return bash(re.search(r'ph wait --any --since \d+', json.dumps(body['messages'][-3:]))[0], run_in_background=True)
+    with World('l15', steps(['STATE', bash('ph wait --any', run_in_background=True), 'I watch.', again, 'One is woken.', again, 'Two is woken.'])) as w:
+        need = lambda name: w.ph('new', '-n', name, '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "MARK-%s"; sleep 600' % name)
+        w.open()
+        w.say('Keep an eye on them.')
+        w.shows('lead', 'I watch.')
+        for name, n, says in (('shop', 3, 'One is woken.'), ('docs', 5, 'Two is woken.')):
+            need(name)
+            w.shows('lead', says, 30)
+            got = json.dumps(w.model.of()[n]['messages'][-3:])
+            assert 'Your wait has ended' in got and 'MARK-' + name in got, got[-1500:]
+
+
 def fleet(who, n, body):
     """Three sessions with workers: 'go 2' starts two, each in the background with a command of almost two minutes."""
     if who == 'lead':
@@ -582,7 +606,7 @@ def v2():
             until(lambda: w.front() == 'lead', 10, 'the way to it')
 
 
-ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, v1, v2)}
+ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, v1, v2)}
 
 
 def main():
