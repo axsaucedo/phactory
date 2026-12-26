@@ -630,7 +630,8 @@ impl Core {
                     (true, Some((n, of))) => format!("COPY · {n}/{of} back · q leaves"),
                     (false, Some((n, of))) => format!("{n}/{of} back · esc returns"),
                     (false, None) if self.leaves() == Some(id) => format!("{}C-{} s i c takes it out", if p.temp.is_some() { "^o folder · " } else { "" }, self.leader),
-                    (false, None) => String::new(),
+                    // Nothing else says that a pane is under it.
+                    (false, None) => p.over.as_ref().map_or(String::new(), |o| format!("over {}", self.name_of(Some(o.on)))),
                 };
                 let lit = lit(id);
                 // Scrolled back, the rows are history and all of them show.

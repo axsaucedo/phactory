@@ -21,7 +21,7 @@ expect popup= focus=p4 p4.over=S p4.box=0,1,80,38 p4.size=78x36 S.size=78x36 tab
 expect G.row.1~="╭─ doc.md ─" G.row.1~="C-a s i c takes it out" G.screen~="c note" G.screen!~="ran-on" S.text~="ran-on-2"
 # Away from it and back, by the keys. The page stays, and what is typed goes where he is.
 termkeys G C-l
-expect focus=B p4.over=S G.screen~=" doc.md " G.screen~="c note" G.row.1!~="takes it out"
+expect focus=B p4.over=S G.screen~=" doc.md " G.screen~="c note" G.row.1~="─ over S ─╮" G.row.1!~="takes it out"
 termkeys G e c h o Space h i Enter
 expect B.text~="\nhi\n"
 termkeys G C-j
