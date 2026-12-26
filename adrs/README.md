@@ -2,7 +2,7 @@
 
 These files are the architecture of phactory as it is now, one per area, and the single source of truth for it. Read this page first, then the file for the area you are changing. A change that alters a decision edits that decision in place in the same commit or pull request, and names the file and heading it changed; git history is the log. Where a file and the code disagree, the code wins and the file is fixed in the same change.
 
-phactory, the phantom factory, is a terminal multiplexer built around agent sessions instead of shells, meant to replace tmux for someone who runs many coding agents at once. The command is `ph`. It is macOS only, built for Ghostty and kept working in iTerm2.
+phactory is the Phantom Factory: a factory of agent sessions that runs in your terminal. The command is `ph`. It is a terminal multiplexer built around agent sessions instead of shells, meant to replace tmux for someone who runs many coding agents at once. It is macOS only, built for Ghostty and kept working in iTerm2.
 
 | File | Covers |
 |---|---|
@@ -17,6 +17,12 @@ phactory, the phantom factory, is a terminal multiplexer built around agent sess
 The design record is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and name a file of the record (`research/...`, `learnings/...`, an ADR by its number) where the reasoning or the measurements behind a choice are. Where a numbered ADR and these files differ, these files are right: ADR-003 still plans permissions for agents, for example, and the owner decided against them (`agents.md`).
 
 [`kb/`](../kb/index.md) holds what we know about other tools and the protocols around phactory: read the matching page before building something they already have.
+
+## Names
+
+- **phactory:** the whole, the Phantom Factory. The command is `ph`.
+- **The phantom:** the one session that is always there, from which you run all the others. "The global session", "the lead" and "the harness" in earlier pages all mean the phantom. Today the phantom is Claude Code itself, set up for the job: the name is the codename for that session. A harness of our own may take the name later, and the wrapper on `claude -p` that is built is its first form, one setting away.
+- **The ghost:** the mascot is a friendly ghost, the theme of everything built in the factory. The logo is still being drawn.
 
 ## Words used here
 

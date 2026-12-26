@@ -54,6 +54,7 @@ conf home e2d <<END
 about = the orb and the map of your agents
 run = $bin/e2d $own/engine-2d/apps/home/home.js
 view = $bin/e2d $own/engine-2d/apps/home/home.js
+key = H
 place = tab
 END
 conf timeline e2d <<END
