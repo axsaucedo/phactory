@@ -23,7 +23,8 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PH = str(pathlib.Path(os.environ.get('PH') or ROOT / 'target/release/ph').resolve())
 # Outside of every repository: Claude Code asks for trust by repository, and reads the instructions of all folders above.
-PLACE = pathlib.Path('/private/tmp/ph-lead-eval')
+# One for each run, since it is deleted at the end: with one for all, a run took the folders of another away.
+PLACE = pathlib.Path('/private/tmp/ph-lead-eval-%d' % os.getpid())
 REAL = shutil.which('claude')
 # For a session that runs its commands: the check of auto mode, its default, is on a server that a scripted model has not.
 FREE = ['--permission-mode', 'acceptEdits', '--allowedTools', 'Bash']
@@ -570,6 +571,28 @@ def l16():
         assert len(w.model.of()) == 12, 'held with nobody to wait for'
 
 
+def l17():
+    """while it only waits it is at rest for ph, and at work while it thinks, also with the wait still behind it"""
+    def think(body):
+        time.sleep(4)
+        return 'I have thought.'
+    with World('l17', steps(['STATE', bash('ph wait --any', run_in_background=True), 'I watch.', think, 'I am woken.'])) as w:
+        rests = lambda: w.pane('lead')['state'] == 'done'
+        w.open()
+        w.say('Keep an eye on them.')
+        w.shows('lead', 'I watch.')
+        until(rests, 5, 'its rest while it waits')
+        time.sleep(3)
+        assert rests() and len(w.pane('lead')['children']) == 1, w.pane('lead')
+        w.say('Think.')
+        until(lambda: w.pane('lead')['state'] == 'working', 3, 'its work')
+        w.shows('lead', 'I have thought.')
+        until(rests, 5, 'its rest after that')
+        # The wait was behind it all the time: it is woken by it.
+        w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "may I"; sleep 600')
+        w.shows('lead', 'I am woken.', 20)
+
+
 def fleet(who, n, body):
     """Three sessions with workers: 'go 2' starts two, each in the background with a command of almost two minutes."""
     if who == 'lead':
@@ -641,7 +664,7 @@ def v2():
             until(lambda: w.front() == 'lead', 10, 'the way to it')
 
 
-ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, v1, v2)}
+ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, l17, v1, v2)}
 
 
 def main():
@@ -663,7 +686,9 @@ def main():
             said, failed = 'FAIL    ', failed + 1
             f.__doc__ += '\n              %s: %s' % (type(e).__name__, str(e)[:1500])
         print('%s %-4s %5.1fs  %s' % (said, name, time.time() - at, f.__doc__), flush=True)
-    shutil.rmtree(PLACE, ignore_errors=True)
+    # Claude Code keeps what ran in the background in a folder with our name in its own.
+    for left in (PLACE, *pathlib.Path('/private/tmp/claude-%d' % os.getuid()).glob(str(PLACE).replace('/', '-') + '-*')):
+        shutil.rmtree(left, ignore_errors=True)
     return 1 if failed else 0
 
 
