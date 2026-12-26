@@ -405,7 +405,7 @@ fn main() {
             _ => wrong(),
         },
         "feed" if a.len() > 1 && arg(1).is_empty() => wrong(), // an unset variable, not a listener
-        "feed" => say(client::feed(&arg(1))),
+        "feed" => client::feed(&arg(1)).map_or_else(|e| fail(&e), |_| 0),
         "kill-server" => quiet(json!({"op": "kill-server"})),
         "restart" => say(client::restart()),
         "--version" | "version" => {

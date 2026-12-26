@@ -140,8 +140,9 @@ pub fn ask(from: &str, req: Value) -> Result<String, String> {
 }
 
 /// `ph feed NAME`: each line of the input goes to the daemon as a request, and what that sends back is
-/// a line of the output. The end of the input ends it, but not for one that never said anything.
-pub fn feed(name: &str) -> Result<String, String> {
+/// a line of the output. The end of the input ends it, but not one without a name that never said anything: it listens.
+pub fn feed(name: &str) -> Result<(), String> {
+    let mut said = !name.is_empty();
     check_version()?;
     let gone = |e: std::io::Error| e.to_string();
     let mut s = UnixStream::connect(sock()).map_err(gone)?;
@@ -155,7 +156,6 @@ pub fn feed(name: &str) -> Result<String, String> {
     let over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let ends = over.clone();
     std::thread::spawn(move || {
-        let mut said = false;
         for l in std::io::BufRead::split(std::io::stdin().lock(), b'\n').map_while(Result::ok).filter(|l| !l.trim_ascii().is_empty()) {
             said = true;
             if to.write_all(&frame(b'J', &l)).is_err() {
@@ -173,7 +173,7 @@ pub fn feed(name: &str) -> Result<String, String> {
             break;
         }
     }
-    if over.load(std::sync::atomic::Ordering::SeqCst) { Ok(String::new()) } else { Err("the connection to ph has ended".into()) }
+    if over.load(std::sync::atomic::Ordering::SeqCst) { Ok(()) } else { Err("the connection to ph has ended".into()) }
 }
 
 /// `ph restart`: the daemon stops with its layout saved, and each attached client
