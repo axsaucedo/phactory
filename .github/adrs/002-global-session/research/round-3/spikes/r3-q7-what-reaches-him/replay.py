@@ -88,10 +88,13 @@ def whole(tag):
 
 def rules(front_quiet=True):
     """ph today, by docs/protocol.md section 11 and the load, login and run rules."""
+    got, told, listed, asks, sound, silent_updates = {}, set(), {}, {}, 0, 0
     for x in EV:
         p, s, i = x["ph"], x["session"], x["id"]
         st = p["state"]
         h = "drop"
+        # A need or a prompt stays until he presses Enter there, whatever the pane says later.
+        if st in ("needs", "blocked"): asks[s] = i
         if st in ("working", "idle"): listed.pop(s, None)
         if st in ("needs", "blocked", "error", "done"):
             front = front_quiet and p["front"]
@@ -106,6 +109,7 @@ def rules(front_quiet=True):
                     if st == "done": told.add(s)
         got[i] = dict(h=h, say="")
     return got, dict(banners=sum(g["h"] == "now" for g in got.values()), with_sound=sound,
+                     silent_updates=silent_updates, waiting_at_07=sorted(set(listed.values()) | set(asks.values())))
 
 def floor(got):
     """What a program holds on to, whatever the model said."""
