@@ -14,6 +14,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const ABOUT: &str = include_str!("lead.md");
+const MANDATE: &str = include_str!("mandate.md");
 /// His notes, and what is in them at first: three files, as he decided on 26 December 2026.
 const NOTES: [(&str, &str); 3] = [
     ("rules.md", "# Standing rules\n\nWhat you decided for good. All of it goes into every brief.\n"),
@@ -83,11 +84,38 @@ pub fn notes() -> Result<String, String> {
     NOTES.iter().map(|(name, text)| put(name, text, false)).collect()
 }
 
+/// A mandate and its ledger, if there is none: `ph setup` and the phantom's start do it, so that it is no errand of his.
+/// One that is there is his, and a new file is the only thing this can write. Says what it wrote.
+pub fn mandate() -> Result<String, String> {
+    let new = |path: &str, text: &str| match fs::OpenOptions::new().write(true).create_new(true).open(path) {
+        Ok(mut f) => f.write_all(text.as_bytes()).map(|_| true),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(e),
+    }.map_err(|e| format!("cannot write {path}: {e}"));
+    let (path, ledger) = (client::mandate(), client::ledger());
+    fs::create_dir_all(client::dir()).map_err(|e| format!("cannot make {}: {e}", client::dir()))?;
+    if !new(&path, &here(MANDATE))? {
+        return Ok(String::new());
+    }
+    new(&ledger, "")?;
+    Ok(format!("wrote {path}: what the phantom may approve for you, as yet only research that costs nothing. Change it in your editor; to read it: ph view {path}\n"))
+}
+
+/// `ph setup --undo`: both go if he has never changed a word of it and no yes was given. Else they are his and stay.
+pub fn no_mandate() -> String {
+    let same = |path: &str, text: &str| fs::read_to_string(path).is_ok_and(|t| t == text);
+    let (path, ledger) = (client::mandate(), client::ledger());
+    if !same(&path, &here(MANDATE)) || !same(&ledger, "") || fs::remove_file(&path).and_then(|_| fs::remove_file(&ledger)).is_err() {
+        return String::new();
+    }
+    format!("deleted {path}, which you had not changed, and its empty ledger\n")
+}
+
 /// All that it needs, put in place each time ph opens it, so that he has no step to take: what is ph's is
 /// written anew, as after an upgrade, and his notes never are.
 fn place() -> Result<String, String> {
     let d = dir();
-    let mut said = notes()?;
+    let mut said = notes()? + &mandate()?;
     fs::create_dir_all(format!("{d}/.claude")).map_err(|e| format!("cannot make {d}: {e}"))?;
     // An instruction that names what is not there would make it fail at the worst time.
     let about: String = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY")).map(|l| l.replace("HEAVY", "ph heavy") + "\n").collect();
@@ -204,7 +232,8 @@ pub fn state() -> String {
     // Named and shown here: it looked for them in its own folder, and said that there was no yes.
     let ledger = fs::read_to_string(client::ledger()).unwrap_or_default();
     let yes: Vec<&str> = ledger.lines().filter(|l| !l.trim().is_empty()).collect();
-    out += &format!("\n## Yes in his name\nBy {}. The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
+    let new = if fs::read_to_string(client::mandate()).is_ok_and(|t| t == here(MANDATE)) { " It is still as ph wrote it: tell him once that it is there for him to change." } else { "" };
+    out += &format!("\n## Yes in his name\nBy {}.{new} The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
     for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
         out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
     }

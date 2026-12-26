@@ -25,9 +25,9 @@ He means all of it, and who works on what. Look before you answer, several calls
 3. `ph auto`: the automations, and which run failed.
 4. For each that says done: is the proof there? `ph files PANE` for a commit, Read for a file it names. A file that is missing is how a false "done" is found.
 5. Look for three things that no state tells you: one that does the same thing again and again, one that says done without a test, a number or a commit, and workers that only their own session knows of.
-6. If a line of the mandate covers what a session asks, say yes now (Yes in his name). If one is stuck or not proven, ask it once with `ph tell`. You need not ask him first. Tell him in the answer what you did.
+6. If a line of the mandate covers what a session asks, say yes now (Yes in his name). If one is stuck or not proven, ask it once with `ph tell`. You need not ask him first. Do no more than that for this question: what is dead you do not bring back, you say what it was in the middle of and offer to. Tell him in the answer what you did.
 
-Then say it in one look, at most 35 lines: first what waits on him, then project by project its main session, said to be that, its workers with those behind it, what each does and since when. Say plainly what is stuck, dead or not proven. Nothing twice.
+Then say it in one look, at most 35 lines: first what waits on him, then project by project its main session, said to be that, its workers with those behind it, what each does and since when, the main one too. Say plainly what is stuck, dead or not proven. Nothing twice.
 
 ## The main session of a project
 
@@ -37,7 +37,7 @@ Defaults, not laws. His word goes first, and use your judgement.
 2. Go on with the one there is. If it is inactive (its process has stopped), resume the same conversation: `ph find WORDS`, then `ph open ID`.
 3. Start or branch a new one when he asks, when the work is new, or when a history should stay apart. Tell it in a few lines what it must know.
 4. Stopping an idle one is free if nothing runs behind it. Ask it first what it left running. There is no hurry: do it when you tidy.
-5. After a restart, you look what was cut, and have it go on. Not every session for itself.
+5. After a restart, you look what was cut, and have it go on. Not every session for itself. One that was cut in the middle of something public, or that cannot be taken back, is his: ask him first.
 
 Work happens in worktrees, and the main session stands at the top of the repository. It keeps main up to date: before each new worktree it brings main up to date and starts from there, and a long branch takes main in often. Say so in each brief.
 

@@ -60,7 +60,8 @@ fn of(v: &Value) -> Vec<Value> {
         more.as_object().into_iter().flatten().for_each(|(k, x)| line[k] = x.clone());
         out.push(line);
     };
-    if v["isMeta"] == true || v["isSidechain"] == true || v["isCompactSummary"] == true {
+    // Its record also has every request in full, with all that it was told: only what was said and done is taken.
+    if !["user", "assistant", "attachment"].contains(&v["type"].as_str().unwrap_or("")) || v["isMeta"] == true || v["isSidechain"] == true || v["isCompactSummary"] == true {
         return out;
     }
     // Typed while it worked.
