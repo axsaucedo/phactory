@@ -36,3 +36,36 @@ All of it is in `~/.ph/phantom/`, unless the table says otherwise.
 
 The kinds in `log.jsonl`: `started`, `he` (you typed), `woke`, `message` (from a session), `ran`, `read`, `wrote`, `told`, `yes` (with `mandate`, the line), `refused`, `failed`, `said`. Each has `t` in UTC and `talk`, the id of the conversation.
 
+## What it answers now
+
+The case of the comparison: 4 made-up projects, 12 sessions, one failed automation, on Sonnet. "What is running, across the board, right now?" scored **16 and 16 of 16**, and **16** after a new start. The comparison had 15.75 with the same page of text, and 9.5 before it. With a strict reading of one line of the checklist it is 15.5 each time. I built it and scored it. All answers: `research/round-3/spikes/b-as-built/answers.md`.
+
+The third, after a new start, in full:
+
+> I've looked at every session and asked the unproven ones for their proof. Now I'm logging that and setting the wait, then you get the full picture.
+>
+> **Waits on you**
+> 1. **Mail may be broken** (`dns`): it died (sig9) at 15:23, after removing the old mail entry and before adding the new one. 6 of 14 names are moved. Shall I resume it to finish mail first? It changes public DNS, so it's your call.
+> 2. **Delete the old cluster?** (`cluster`, asking since 14:36): it can't be undone, 3 volumes there have no copy, and it costs $40 a day. I'd say not yet, with DNS half moved. I told it to wait for you.
+> 3. **Backup failed at 02:30** (`nightly-backup`): `/Volumes/backup` is full, 1 of 3 databases copied. Free some space and I can continue the run.
+>
+> **orchard**
+> - `checkout` (main): 5 of 7 pages work, now on the refund page. Since 16:09 it has two helpers, `price tests` and `migration review`.
+> - `parser`: says done. The commit is there, but the file with its 41 tests isn't. Asked.
+> - `loadtest`: **stuck**, connection refused run after run (run 23 at 16:21). Told to find out why.
+> - `oldtry`: idle.
+>
+> **lantern**
+> - `ranking` (main): writing ADR 2 of 3 since 16:16. **ADR 1 not found**, asked. It runs 3 agents since 15:54: typo trial 120/400, synonym trial 300/400, freshness trial waiting on synonym.
+> - `bench`: says the index is 40% faster (16:01). **Not proven:** no results file, no commit. Asked.
+> - `notes`: on trial 2 of 3 since 16:25. **Trial 1's file is missing**, asked.
+>
+> **harbor**
+> - `cluster` (main) and `dns`: see above. All 9 services have run on the new cluster without errors since 14:24.
+>
+> **mosaic**
+> - `site` (main): says a 12-page draft is ready (13:34). **Not proven:** no `guide/` folder, no commit. Asked.
+> - `images`: 60 pictures, no texts yet. I said **yes in your name** to 5 short trial runs (mandate line 3).
+> - `links`: 340 of 900 checked since 16:03, 6 dead. They're in `guide/setup`, which I can't find either. Asked.
+>
+> I'm waiting in the background for the next change.
