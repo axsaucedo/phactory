@@ -206,6 +206,9 @@ impl Core {
             return;
         }
         self.save_settings();
+        if self.unsaved.is_some() {
+            return;
+        }
         let Ok(b) = serde_json::to_vec(&self.saved()) else { return };
         if b == self.last_saved && self.save_err.is_empty() {
             return;

@@ -76,6 +76,9 @@ const KILL_GRACE: Duration = Duration::from_secs(1);
 /// signal, so what is still there is stuck in macOS; the battery allows as long for each of
 /// the hundreds of panes it closes. Then the next terminal may not open either (PTY-HANG.md in the design record).
 const MUST_END: Duration = Duration::from_secs(10);
+/// How long the saved layout keeps panes whose shells ended by a signal. What ends many of
+/// them at once may be ending the daemon too, one after the other, and it may take a second.
+const LOST_FOR: Duration = Duration::from_secs(10);
 
 /// The program of a closed pane, until it has ended.
 struct Dying {
@@ -184,6 +187,8 @@ pub struct Core {
     next_id: PaneId,
     dying: Vec<Dying>,
     last_saved: Vec<u8>,
+    /// Until when nothing is saved, since panes were lost to a signal (LOST_FOR).
+    unsaved: Option<Instant>,
     last_settings: Vec<u8>,
     save_err: String,
     shutting: Option<Instant>,
@@ -319,6 +324,7 @@ impl Core {
             next_id: 1,
             dying: Vec::new(),
             last_saved: Vec::new(),
+            unsaved: None,
             last_settings: Vec::new(),
             save_err: String::new(),
             shutting: None,
@@ -624,7 +630,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -645,6 +651,10 @@ impl Core {
         }
         self.end_waits();
         self.go_on_telling();
+        if self.unsaved.is_some_and(|t| now >= t) {
+            self.unsaved = None;
+            self.save();
+        }
         if self.behind_due.is_some_and(|t| now >= t) {
             self.behind_due = None;
             self.dirty = true;
@@ -1068,6 +1078,10 @@ impl Core {
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
+            if status.starts_with("sig") {
+                // From the first one: a row of them must not put off the save for ever.
+                self.unsaved.get_or_insert(Instant::now() + LOST_FOR);
+            }
             // It has ended, and close_pane must know: it would hang up and then
             // kill the group of a process that is gone, and call it stuck.
             self.panes.get_mut(&id).expect("pane exists").exit = status;
