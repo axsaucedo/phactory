@@ -524,8 +524,8 @@ impl Core {
                 Ok(id) => {
                     let dir = if r.dir == "v" { Dir::V } else { Dir::H };
                     let was = self.view();
-                    // The quick prompt's agent leaves the popup first.
-                    let out = self.running() == Some(id);
+                    // A quick prompt's agent or a page leaves the popup first.
+                    let out = self.leaves() == Some(id);
                     if out {
                         self.take_out(None);
                     }
@@ -731,6 +731,9 @@ impl Core {
     /// `ph zoom`: `on`, `off`, or the other of the two. It is in front in its tab
     /// then, and that tab stays where it is.
     fn zoom(&mut self, id: PaneId, to: &str) -> Result<(), String> {
+        if self.leaves() == Some(id) && self.zoom_page(to) {
+            return Ok(());
+        }
         let ti = self.tab_of(id).ok_or("the popup cannot be zoomed")?;
         let t = &mut self.tabs[ti];
         if matches!(t.root, layout::Node::Leaf(_)) {

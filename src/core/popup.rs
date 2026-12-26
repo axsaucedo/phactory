@@ -15,6 +15,8 @@ pub(super) struct Popup {
     pub(super) title: String,
     pub(super) shape: Shape,
     pub(super) kind: Kind,
+    /// Zoomed: a page of `ph view` that has the whole window for now.
+    pub(super) full: bool,
     /// The quick prompt's agent that waits under this one.
     pub(super) under: Option<Box<Popup>>,
 }
@@ -45,6 +47,7 @@ const CENTRED: Shape = Shape { size: (80, 80), at: (50, 50) };
 pub(super) const LIST: Shape = Shape { size: (90, 86), at: (50, 50) };
 /// A zoomed pane: nearly all, with the tab it is of in view round it.
 const ZOOMED: Shape = Shape { size: (94, 92), at: (50, 50) };
+const FULL: Shape = Shape { size: (100, 100), at: (50, 50) };
 /// The least it takes of the window, if the window has that.
 const LEAST: (i32, i32) = (20, 5);
 
@@ -71,6 +74,7 @@ impl Core {
         let shape = |p: &Popup| match p.kind {
             Kind::Own(' ' | 'n' | 'e') => self.quick_shape(),
             Kind::Note => self.cells(56, 12),
+            _ if p.full => FULL,
             _ => p.shape,
         };
         self.popup.as_ref().map(|p| (p.id, shape(p).rect(self.area_all())))
@@ -112,7 +116,7 @@ impl Core {
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
         }
-        self.popup = Some(Popup { id, title: title.chars().filter(|c| !c.is_control()).collect(), shape, kind: Kind::Asked, under: None });
+        self.popup = Some(Popup { id, title: title.chars().filter(|c| !c.is_control()).collect(), shape, kind: Kind::Asked, full: false, under: None });
         Ok(id)
     }
 
@@ -214,10 +218,32 @@ impl Core {
         if matches!(p.kind, Kind::Quick { .. }) { Some(p.id) } else { p.under.as_ref().map(|u| u.id) }
     }
 
-    /// The quick prompt's agent leaves the popup and is an ordinary pane: beside
+    /// The page of `ph view` that is open in the popup.
+    fn page(&self) -> Option<PaneId> {
+        self.popup.as_ref().map(|p| p.id).filter(|id| self.panes.get(id).is_some_and(|p| p.notes.is_some()))
+    }
+
+    /// What in the popup is worth a place of its own, and is not ended by a key that makes one.
+    pub(super) fn leaves(&self) -> Option<PaneId> {
+        self.running().or(self.page())
+    }
+
+    /// A page gets the whole window, or goes back to its size. False if there is none in the popup.
+    pub(super) fn zoom_page(&mut self, to: &str) -> bool {
+        if self.page().is_none() {
+            return false;
+        }
+        if let Some(p) = &mut self.popup {
+            p.full = if to.is_empty() { !p.full } else { to == "on" };
+        }
+        self.relayout();
+        true
+    }
+
+    /// The quick prompt's agent, or a page, leaves the popup and is an ordinary pane: beside
     /// or below the one in front, or without `dir` in a tab of its own.
     pub(super) fn take_out(&mut self, dir: Option<Dir>) {
-        let (Some(id), Some(front)) = (self.running(), self.front()) else { return };
+        let (Some(id), Some(front)) = (self.leaves(), self.front()) else { return };
         let r = self.rects(self.cur).get(&front).copied().unwrap_or_default();
         if dir.is_some_and(|d| (if d == Dir::H { r.w } else { r.h }) < 4) {
             return self.say("no room", format!("C-{} c takes it to a tab of its own", self.leader));

@@ -86,6 +86,7 @@ ph view notes.md --json           # the pane, and the file that your notes will 
 
 
 
+
 ## Temporary work
 
 `C-a Space` opens a box over what you are doing. Type a prompt and press Enter: the agent starts right there, in the popup, in a new empty folder. Under the prompt the box says which agent it goes to and in which folder. Tab makes it a quick shell instead: Enter runs what you typed as a command, in the folder of the pane you came from, and the shell stays open. With nothing typed Enter only opens the shell.

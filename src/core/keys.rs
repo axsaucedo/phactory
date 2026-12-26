@@ -410,14 +410,17 @@ impl Core {
         self.back = None; // a key goes where it says
         let none = Mods::empty();
         let k: &KeyEv = k;
-        // A quick prompt's agent in the popup goes where a new pane would.
-        if self.running().is_some() {
+        // A quick prompt's agent in the popup, or a page, goes where a new pane would.
+        if self.leaves().is_some() {
             match k.text.as_str() {
                 "s" => return self.take_out(Some(Dir::H)),
                 "i" => return self.take_out(Some(Dir::V)),
                 "c" | "!" => return self.take_out(None),
                 _ => {}
             }
+        }
+        if k.is('z', none) && self.zoom_page("") {
+            return;
         }
         // Keys that go somewhere else than the popup, which is most of them,
         // close it and act as if it had not been there.
