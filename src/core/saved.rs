@@ -181,7 +181,8 @@ impl Core {
         Saved {
             popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
             popup_temp: popup.and_then(|id| self.panes.get(&id)).and_then(|p| p.temp.clone()),
-            tabs: self.tabs.clone(),
+            // A page does not come back, and a zoom that began with it not either.
+            tabs: self.tabs.iter().map(|t| Tab { zoom: t.zoom.filter(|z| !self.zoomed_for_page(*z)), ..t.clone() }).collect(),
             cur: self.cur,
             next_id: self.next_id,
             cols: self.ui_cols,

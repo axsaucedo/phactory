@@ -1,6 +1,11 @@
 # A plugin with opens = gltf glb is what ph view opens such a file with: its view, with the file's whole path after
 # it. It goes before ph's own way, also for Markdown and for what else opens outside of ph. --split, --tab and what is
 # told of the closing are as for any file. Without the program one line says which and where it was looked for.
+# Restated 2026-12-26, when a page came to open over the pane that asks and no more over the
+# whole tab: what was `popup=p3` and so on is a page over S with the focus. The owner: "is there a way in
+# which we could have it that the popup opens not for the full screen but it opens as a popup on
+# the current pane", and to this being how every `ph view` behaves: "yes". The old way is --full.
+# At the end Escape closed the page in the popup from the tab that it had opened; now he goes back to it first.
 ref: own
 term T 200 40
 newtab S /bin/sh
@@ -12,9 +17,9 @@ write plugins/other/plugin.conf "opens = gltf stl\nview = /bin/cat"
 say S clear; $PH_BIN view sub/one.gltf
 expect S.text~="ph: the plugin models opens such files: no program modeler on the PATH (/" popup=
 say S PATH=$PWD/bin:$PATH; cd sub; clear; $PH_BIN view one.gltf
-expect popup=p3 T.screen~="─ one.gltf ─" p3.text~="MODEL <view> </" p3.text~="/sub/one.gltf> 2 models" S.text~="To wait for it: ph wait p3 --state closed"
+expect popup= focus=p3 p3.over=S T.screen~="─ one.gltf ─" p3.text~="MODEL <view> </" p3.text~="/sub/one.gltf> 2 models" S.text~="To wait for it: ph wait p3 --state closed"
 termkeys T Escape
-expect popup=
+expect popup= focus=S tab.2.panes=S
 say S clear; cat ../notes/one-1.txt
 expect S.text~="no notes"
 say S clear; $PH_BIN view --split 'two words.GLB'
@@ -25,14 +30,14 @@ expect tabs=3 focus=p5 p5.text~="one.gltf> 2 models" S.text~="{\"notes\":\"/" S.
 kill p5
 # What no plugin opens is as it was, and so is --print.
 say S clear; cd ..; $PH_BIN view none
-expect popup=p6 p6.text!~="MODEL"
+expect popup= focus=p6 p6.over=S p6.text!~="MODEL"
 kill p6
 write plugins/pages/plugin.conf "opens = md html\nview = modeler page"
 say S clear; $PH_BIN view doc.md
-expect popup=p7 p7.text~="MODEL <page> </" p7.text~="/doc.md> 2 pages"
+expect popup= focus=p7 p7.over=S p7.text~="MODEL <page> </" p7.text~="/doc.md> 2 pages"
 kill p7
 say S clear; $PH_BIN view page.html
-expect popup=p8 p8.text~="/page.html> 2 pages"
+expect popup= focus=p8 p8.over=S p8.text~="/page.html> 2 pages"
 kill p8
 say S clear; $PH_BIN view --print doc.md
 expect S.text~="Hello" popup=
@@ -45,8 +50,9 @@ write plugins/words/plugin.conf "opens = words\nview = /bin/sh words.sh"
 write words.sh "echo its-own; read x; $PH_BIN view --tab \"$1\"; read x"
 write some.words "from the file"
 say S clear; $PH_BIN view some.words
-expect popup=p9 p9.text~="its-own"
+expect popup= focus=p9 p9.over=S p9.text~="its-own"
 termkeys T Enter
 expect tabs=3 p10.text~="from the file" p10.text!~="its-own"
+focus p9
 termkeys T Escape
-expect popup= focus=p10
+expect popup= focus=S tab.2.panes=S tab.3.panes=p10

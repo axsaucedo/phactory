@@ -13,7 +13,7 @@ term G 140 40 +shader
 expect clients=1 tabs=2 active=1
 phrun R look group=tabs sidebar=on width=20
 expect side=20
-phrun V view doc.md
+phrun V view --full doc.md
 expect popup=p3 G.screen~="c note"
 termraw G "\x1b[<0;190;400M\x1b[<32;300;400M\x1b[<32;1500;400M\x1b[<0;1500;400m"
 expect G.screen~="copied 23 characters" G.clip="2. How it fits together" popup=p3 focus=p3 side_at=

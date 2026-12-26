@@ -1,10 +1,12 @@
 // The popup: an ordinary pane that floats over the tab in front, is drawn last
 // and takes the keys while it is open. It is in no tab, so nothing under it is
-// resized or told. Not here: how it is drawn (render.rs, draw.rs) and which
+// resized or told. And the page of `ph view`, which stands over one pane of a tab in the
+// same way: the tree has the pane under it, and both have its box. Not here: how it is drawn (render.rs, draw.rs) and which
 // keys and clicks close it (keys.rs).
 use super::list::List;
 use super::pane::env_of;
 use super::{Core, Tab, size};
+use crate::clock::Instant;
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::plug::Plugin;
 use crate::proto::Req;
@@ -19,6 +21,17 @@ pub(super) struct Popup {
     pub(super) full: bool,
     /// The quick prompt's agent that waits under this one.
     pub(super) under: Option<Box<Popup>>,
+}
+
+/// What a pane that is a page of `ph view` stands on.
+pub(super) struct Over {
+    pub(super) on: PaneId,
+    /// What its top edge says in place of its program and folder.
+    pub(super) title: String,
+    /// The pane under it was zoomed before the page came, and is again when it goes.
+    zoomed: bool,
+    /// He has put it back on its pane himself (`Core::widen`).
+    pub(super) kept: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -48,6 +61,8 @@ pub(super) const LIST: Shape = Shape { size: (90, 86), at: (50, 50) };
 /// A zoomed pane: nearly all, with the tab it is of in view round it.
 const ZOOMED: Shape = Shape { size: (94, 92), at: (50, 50) };
 const FULL: Shape = Shape { size: (100, 100), at: (50, 50) };
+/// A page with fewer columns than this is not readable.
+const READABLE: i32 = 60;
 /// The least it takes of the window, if the window has that.
 const LEAST: (i32, i32) = (20, 5);
 
@@ -67,6 +82,10 @@ pub(super) fn ph() -> String {
     std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned())
 }
 
+fn plain(title: &str) -> String {
+    title.chars().filter(|c| !c.is_control()).collect()
+}
+
 impl Core {
     /// The popup and its box.
     pub(super) fn popup_box(&self) -> Option<(PaneId, Rect)> {
@@ -80,17 +99,97 @@ impl Core {
         self.popup.as_ref().map(|p| (p.id, shape(p).rect(self.area_all())))
     }
 
-    /// The box of a zoomed pane.
-    pub(super) fn zoom_box(&self) -> Rect {
-        ZOOMED.rect(self.area())
+    /// The box of a zoomed pane. With a page over it that is the whole window: he reads, and has
+    /// no use for what is round it.
+    pub(super) fn zoom_box(&self, id: PaneId) -> Rect {
+        if self.page_on(id).is_some() { FULL.rect(self.area_all()) } else { ZOOMED.rect(self.area()) }
+    }
+
+    /// What lies over the sidebar too: the popup, or a page that has the whole window.
+    pub(super) fn covers(&self) -> Option<(PaneId, Rect)> {
+        self.popup_box().or(self.zoomed().filter(|z| self.under(z.0) != z.0))
     }
 
     /// The zoomed pane of the tab in front, which floats over its tab. It is the
     /// same pane, so its program is told the size; the others keep theirs.
     pub(super) fn zoomed(&self) -> Option<(PaneId, Rect)> {
         let z = self.tabs.get(self.cur)?.zoom?;
-        Some((z, self.zoom_box()))
+        Some((self.top(z), self.zoom_box(z)))
     }
+
+    // ---- a page over a pane ----
+
+    /// The page that stands on a pane.
+    pub(super) fn page_on(&self, id: PaneId) -> Option<PaneId> {
+        self.panes.values().find(|p| p.over.as_ref().is_some_and(|o| o.on == id)).map(|p| p.id)
+    }
+
+    /// What is seen in the place of a pane, and gets its keys and clicks.
+    pub(super) fn top(&self, id: PaneId) -> PaneId {
+        self.page_on(id).unwrap_or(id)
+    }
+
+    /// The pane that is in the tree: this one, or the one that this page stands on.
+    pub(super) fn under(&self, id: PaneId) -> PaneId {
+        self.panes.get(&id).and_then(|p| p.over.as_ref()).map_or(id, |o| o.on)
+    }
+
+    /// `ph view`: a page over the pane that asks, and with its focus if it has that. If he is
+    /// not there the page waits, and the pane says so as one does that needs him (`Core::settle`).
+    pub(super) fn request_page(&mut self, r: &Req, on: PaneId) -> Result<PaneId, String> {
+        let on = self.under(on);
+        let Some(ti) = self.tab_of(on) else { return Err(format!("{} is in the popup, and a page opens over a pane of a tab; there are --split, --tab and --print", self.name_of(Some(on)))) };
+        if let Some(p) = self.page_on(on) {
+            return Err(format!("a page is open over {} ({}); one at a time", self.name_of(Some(on)), self.name_of(Some(p))));
+        }
+        let (id, name) = self.fresh("");
+        let at = self.rects(ti).get(&on).copied().unwrap_or_default();
+        self.start_pane(id, name, r.argv.clone(), r.argv.clone(), (r.cwd.clone(), &env_of(r)?), size(at))?;
+        let (zoomed, there, title) = (self.tabs[ti].zoom == Some(on), self.visible(on), plain(&r.title));
+        if let Some(p) = self.panes.get_mut(&on).filter(|_| !there) {
+            (p.page, p.waiting) = (format!("read {title}"), Instant::now());
+        }
+        if let Some(p) = self.panes.get_mut(&id) {
+            p.explicit = true;
+            p.over = Some(Over { on, title, zoomed, kept: false });
+        }
+        self.settle(on);
+        self.relayout();
+        self.mark_seen();
+        Ok(id)
+    }
+
+    /// He comes to a page: over a pane that is too narrow to read in, it has the whole window. Not
+    /// before, since nothing comes in front of him.
+    pub(super) fn widen(&mut self, id: PaneId) {
+        let Some(on) = self.panes.get(&id).and_then(|p| p.over.as_ref()).filter(|o| !o.kept && self.side_keys.is_none()).map(|o| o.on) else { return };
+        let Some(ti) = self.tab_of(on) else { return };
+        if self.tabs[ti].zoom.is_none() && self.tab_boxes(ti).get(&on).is_some_and(|b| layout::inner(*b, self.pad()).w < READABLE) {
+            self.tabs[ti].zoom = Some(on);
+            self.relayout();
+        }
+    }
+
+    /// Whether the zoom of a pane ends with the page over it.
+    pub(super) fn zoomed_for_page(&self, id: PaneId) -> bool {
+        self.panes.values().filter_map(|p| p.over.as_ref()).any(|o| o.on == id && !o.zoomed)
+    }
+
+    /// A page leaves the pane that it stands on, which waits for him no more, and a zoom that
+    /// began with it ends. Says which pane that was, if it was a page.
+    pub(super) fn lift(&mut self, id: PaneId) -> Option<PaneId> {
+        let o = self.panes.get_mut(&id)?.over.take()?;
+        if let Some(t) = self.tab_of(o.on).map(|ti| &mut self.tabs[ti]).filter(|_| !o.zoomed) {
+            t.zoom.take_if(|z| *z == o.on);
+        }
+        // Not when ph stops: that is no news of the pane.
+        if self.shutting.is_none() && self.panes.get_mut(&o.on).is_some_and(|p| !std::mem::take(&mut p.page).is_empty()) {
+            self.settle(o.on);
+        }
+        Some(o.on)
+    }
+
+    // ---- the popup ----
 
     /// `ph popup`. One at a time: a second is refused, since whoever asks for
     /// it cannot know what the owner is doing in the first.
@@ -116,7 +215,7 @@ impl Core {
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
         }
-        self.popup = Some(Popup { id, title: title.chars().filter(|c| !c.is_control()).collect(), shape, kind: Kind::Asked, full: false, under: None });
+        self.popup = Some(Popup { id, title: plain(title), shape, kind: Kind::Asked, full: false, under: None });
         Ok(id)
     }
 
@@ -223,9 +322,10 @@ impl Core {
         self.popup.as_ref().map(|p| p.id).filter(|id| self.panes.get(id).is_some_and(|p| p.notes.is_some()))
     }
 
-    /// What in the popup is worth a place of its own, and is not ended by a key that makes one.
+    /// What in the popup, or over the pane in front, is worth a place of its own, and is not
+    /// ended by a key that makes one.
     pub(super) fn leaves(&self) -> Option<PaneId> {
-        self.running().or(self.page())
+        self.running().or(self.page()).or(self.front().filter(|_| self.popup.is_none()).and_then(|f| self.page_on(f)))
     }
 
     /// A page gets the whole window, or goes back to its size. False if there is none in the popup.
@@ -240,22 +340,26 @@ impl Core {
         true
     }
 
-    /// The quick prompt's agent, or a page, leaves the popup and is an ordinary pane: beside
-    /// or below the one in front, or without `dir` in a tab of its own.
-    pub(super) fn take_out(&mut self, dir: Option<Dir>) {
-        let (Some(id), Some(front)) = (self.leaves(), self.front()) else { return };
-        let r = self.rects(self.cur).get(&front).copied().unwrap_or_default();
+    /// The quick prompt's agent, or a page, leaves the popup or its pane and is an ordinary pane:
+    /// beside or below the one it was over, or without `dir` in a tab of its own.
+    pub(super) fn take_out(&mut self, id: PaneId, dir: Option<Dir>) {
+        let Some(front) = self.front() else { return };
+        let at = Some(self.under(id)).filter(|u| *u != id).unwrap_or(front);
+        let Some(ti) = self.tab_of(at) else { return };
+        let r = self.rects(ti).get(&at).copied().unwrap_or_default();
         if dir.is_some_and(|d| (if d == Dir::H { r.w } else { r.h }) < 4) {
             return self.say("no room", format!("C-{} c takes it to a tab of its own", self.leader));
         }
-        while self.popup.as_ref().is_some_and(|p| p.id != id) {
-            self.close_top();
+        if self.lift(id).is_none() {
+            while self.popup.as_ref().is_some_and(|p| p.id != id) {
+                self.close_top();
+            }
+            self.popup = None;
         }
-        self.popup = None;
         match dir {
             Some(d) => {
-                self.tabs[self.cur].root.split(front, id, d);
-                self.tabs[self.cur].active = id;
+                self.tabs[ti].root.split(at, id, d);
+                (self.tabs[ti].active, self.cur) = (id, ti);
             }
             None => {
                 self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None, arranged: None });
@@ -341,9 +445,9 @@ impl Core {
     /// Escape closes it, unless its program has a use for the key: one that
     /// drew itself a screen of its own (an editor, fzf) or that asked for keys
     /// by name (an agent). One that has ended has no use for any. A quick shell is no
-    /// exception: what runs in it ends, as in any other popup.
+    /// exception: what runs in it ends, as in any other popup. A page over a pane is one to it.
     pub(super) fn escape_closes(&self) -> bool {
-        let Some(p) = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)) else { return false };
+        let Some(p) = self.focus().and_then(|id| self.panes.get(&id)).filter(|p| self.popup.is_some() || p.over.is_some()) else { return false };
         // Ph's own and an agent have a use for it, or will when they have started.
         if p.exit.is_empty() && self.popup.as_ref().is_some_and(|p| !matches!(p.kind, Kind::Asked | Kind::Quick { agent: false })) {
             return false;

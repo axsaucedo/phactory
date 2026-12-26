@@ -76,13 +76,17 @@ ph popup --at 100x0 htop                             # in the top right corner
 ## Reading a file
 
 ```sh
+ph view notes.md                  # Markdown as a page with real type, over this pane
 ph view notes.md --split          # beside this pane (--tab: in a tab), --line 40 starts there
+ph view notes.md --full           # over the whole tab
 ph view --diff HEAD               # what has changed; a file after it for only that one
 ph view --print notes.md          # printed here, as cat would; also from a pipe
 ph view notes.md --json           # the pane, and the file that your notes will be in
 ```
 
 
+
+`ph view --full` opens it in a popup over the whole tab instead, which takes all keys until you close it.
 
 
 

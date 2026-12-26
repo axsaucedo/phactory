@@ -37,7 +37,7 @@
 // daemon sees a process called NAME. Those names are also first on the
 // daemon's PATH, so a shell in a pane that types `claude` gets the fake.
 use crate::daemon::{Daemon, Keys, fake_bin, flood_lines, kill, proc_state, rss_mb, sleep_ms};
-use crate::proto::{Req, Snap, op};
+use crate::proto::{Req, STab, Snap, op};
 use ph_tools::{atoi, lossy, quote, unquote_prefix, write_file};
 use serde::Serialize;
 use std::fmt;
@@ -198,6 +198,7 @@ pub fn flatten(s: &Snap) -> Keys {
     for (n, p) in of {
         let mut key = |k: &str, v: String| set(format!("{}.{k}", p.name), v);
         key("size", format!("{}x{}", p.w, p.h));
+        key("over", p.over.clone());
         key("box", format!("{},{},{},{}", p.bx.0, p.bx.1, p.bx.2, p.bx.3));
         key("pos", format!("{},{}", p.x, p.y));
         key("term", format!("{}x{}", p.term_w, p.term_h));
@@ -241,6 +242,11 @@ pub fn flatten(s: &Snap) -> Keys {
 /// The end of what `drawn_invariants` says of a window without a border in the focus's colour.
 pub const NO_FOCUS: &str = ": 0 focused borders drawn, want 1";
 
+/// The pane whose page has the whole window (`C-a z`).
+fn large(t: &STab) -> Option<&String> {
+    t.panes.iter().map(|p| &p.over).find(|o| !o.is_empty() && **o == t.zoom)
+}
+
 /// Things that must hold after any step of any workflow.
 pub fn invariants(s: &Snap) -> Vec<String> {
     let mut bad = Vec::new();
@@ -262,7 +268,11 @@ pub fn invariants(s: &Snap) -> Vec<String> {
                 bad.push(format!("pane {name} is in front of the owner but still marked unseen {}", p.state));
             }
             // The zoomed pane floats over the others, which keep their places.
-            let floats = *name == t.zoom;
+            // A page has the box of the pane that it stands on.
+            let floats = *name == t.zoom || !p.over.is_empty();
+            if !p.over.is_empty() && !t.panes.iter().any(|q| q.name == p.over && q.bx == p.bx) {
+                bad.push(format!("the page {name} does not have the box of {}, which it stands on", p.over));
+            }
             // The terminal is inside its box: at least a border on all four
             // sides, and as wide a margin on the left as on the right.
             let (bx, by, bw, bh) = p.bx;
@@ -270,9 +280,11 @@ pub fn invariants(s: &Snap) -> Vec<String> {
             if p.w > 0 && p.h > 0 && (left != right || !(1..=2).contains(&left) || !(1..=2).contains(&top) || !(1..=2).contains(&bottom)) {
                 bad.push(format!("pane {name} at {},{} {}x{} does not sit inside its box {bx},{by} {bw}x{bh}", p.x, p.y, p.w, p.h));
             }
+            // A page that has the whole window lies over the sidebar.
+            let side = if (*name == t.zoom || p.over == t.zoom) && large(t).is_some() { 0 } else { s.side };
             'cells: for y in by..by + bh {
                 for x in bx..bx + bw {
-                    if y < s.area.0 || x < s.side || y >= s.area.1 || x >= s.cols {
+                    if y < s.area.0 || x < side || y >= s.area.1 || x >= s.cols {
                         bad.push(format!("tab {n}: pane {name} goes outside the area between the tab bar and the status line at {x},{y}"));
                         break 'cells;
                     }
@@ -749,12 +761,18 @@ pub fn same_layout(a: &Snap, b: &Snap) -> Vec<String> {
     let layout = |s: &Snap| {
         let mut out = Vec::new();
         for (i, t) in s.tabs.iter().enumerate() {
-            for p in &t.panes {
+            // A page over a pane does not come back.
+            for p in t.panes.iter().filter(|p| p.over.is_empty()) {
+                // One that a page had the whole window over has its place again.
+                if a.tabs.iter().any(|t| large(t) == Some(&p.name)) {
+                    out.push(format!("tab {} pane {}", i + 1, p.name));
+                    continue;
+                }
                 out.push(format!("tab {} pane {} {}x{} at {},{}", i + 1, p.name, p.w, p.h, p.x, p.y));
             }
         }
-        // A popup does not come back, and the focus with it.
-        if a.popup.is_none() {
+        // A popup does not come back, and the focus with it, and neither does a page.
+        if a.popup.is_none() && !a.tabs.iter().flat_map(|t| &t.panes).any(|p| p.name == a.focus && !p.over.is_empty()) {
             out.push(format!("focus {}", s.focus));
         }
         out.join(", ")

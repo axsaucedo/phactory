@@ -126,7 +126,7 @@ impl Core {
                 continue;
             }
             let over = only.is_none() && self.popup.is_some();
-            let escape = over && matches!(&e, Ev::Key(k) if k.key == Key::Escape && k.mods.is_empty()) && self.escape_closes();
+            let escape = only.is_none() && matches!(&e, Ev::Key(k) if k.key == Key::Escape && k.mods.is_empty()) && self.escape_closes();
             let Some(p) = only.or(self.focus()).and_then(|id| self.panes.get_mut(&id)) else {
                 self.unhandled += 1;
                 continue;
@@ -172,7 +172,8 @@ impl Core {
                 }
             }
             if escape {
-                self.close_top();
+                let id = p.id;
+                self.discard(id);
                 continue;
             }
             if !p.exit.is_empty() {
@@ -306,7 +307,7 @@ impl Core {
             if self.move_to_side(f, d) {
                 return true;
             }
-            let to = if d == b'P' { self.last.filter(|l| *l != f && self.tab_of(*l) == Some(self.cur)) } else { self.neighbour(f, d) };
+            let to = if d == b'P' { self.last.filter(|l| *l != self.under(f) && self.tab_of(*l) == Some(self.cur)) } else { self.neighbour(f, d) };
             if let Some(id) = to {
                 self.focus_pane(id);
             }
@@ -411,13 +412,9 @@ impl Core {
         let none = Mods::empty();
         let k: &KeyEv = k;
         // A quick prompt's agent in the popup, or a page, goes where a new pane would.
-        if self.leaves().is_some() {
-            match k.text.as_str() {
-                "s" => return self.take_out(Some(Dir::H)),
-                "i" => return self.take_out(Some(Dir::V)),
-                "c" | "!" => return self.take_out(None),
-                _ => {}
-            }
+        if let Some(id) = self.leaves().filter(|_| ["s", "i", "c", "!"].contains(&k.text.as_str())) {
+            (self.list, self.side_keys) = (None, None);
+            return self.take_out(id, match k.text.as_str() { "s" => Some(Dir::H), "i" => Some(Dir::V), _ => None });
         }
         if k.is('z', none) && self.zoom_page("") {
             return;
@@ -452,7 +449,7 @@ impl Core {
                     b'U' => (Dir::V, -1),
                     _ => (Dir::V, 1),
                 };
-                let boxes = self.tab_boxes(ti);
+                let (boxes, id) = (self.tab_boxes(ti), self.under(id));
                 if !self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &boxes) {
                     self.resize_side(d); // no pane beside it: its one edge that can move
                 }
@@ -496,10 +493,7 @@ impl Core {
             self.rename = f.map(|id| (id, None));
         } else if k.is('z', none) && f.is_some() {
             // C-a z: the focused pane floats over the tab, and again back.
-            if let Some(t) = self.tabs.get_mut(self.cur) {
-                t.zoom = if t.zoom.is_some() { None } else { Some(t.active) };
-            }
-            self.relayout();
+            let _ = self.zoom(f.unwrap_or_default(), ""); // alone in its tab it has nothing to get
         } else if k.text == "!" && f.is_some() {
             if self.move_pane(f.unwrap_or_default(), 0, Dir::H).is_err() {
                 self.unhandled += 1;
@@ -580,7 +574,7 @@ impl Core {
         // The sidebar's edge is its line and that of the pane beside it, as between
         // two panes, but not under something that floats there.
         let edge = self.area().x;
-        if click && left && edge > 0 && self.popup.is_none() && self.list.is_none() && self.area().y <= m.y && m.y < self.area().y + self.area().h && (m.x == edge - 1 || (m.x == edge && self.zoomed().is_none())) {
+        if click && left && edge > 0 && self.covers().is_none() && self.list.is_none() && self.area().y <= m.y && m.y < self.area().y + self.area().h && (m.x == edge - 1 || (m.x == edge && self.zoomed().is_none())) {
             self.drag = Some(Drag::Side { grab: m.x - edge });
             return;
         }

@@ -71,6 +71,7 @@ pub struct SPane {
     pub h: i64,
     #[serde(rename = "box")]
     pub bx: (i64, i64, i64, i64), // x, y, w, h with its border and padding
+    pub over: String,             // the pane that this page of `ph view` stands on, with the same box
     pub term_w: i64,
     pub term_h: i64,
     pub title: String,

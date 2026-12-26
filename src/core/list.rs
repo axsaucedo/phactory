@@ -520,6 +520,11 @@ impl Core {
     }
 
     fn enter_side(&mut self) {
+        // A page that has the whole window lies over it.
+        if self.covers().is_some() {
+            (self.tabs[self.cur].zoom, self.came_to) = (None, None);
+            self.relayout();
+        }
         self.side_keys = self.front().map(|at| List { at, ..Default::default() });
     }
 
@@ -902,7 +907,7 @@ impl Core {
     pub(super) fn list_mouse(&mut self, m: &MouseEv, click: bool, wheel: bool) -> bool {
         let popup = self.list_box();
         // What floats over the sidebar covers it for the pointer too.
-        let over = self.popup_box().is_some_and(|(_, b)| b.has(m.x, m.y));
+        let over = self.covers().is_some_and(|(_, b)| b.has(m.x, m.y));
         let Some(bx) = popup.or(self.side_box().filter(|_| !over)).filter(|b| b.has(m.x, m.y)) else { return false };
         let up = m.b & 1 == 0;
         // While he moves a pane the pointer picks as well, by the row it is on.

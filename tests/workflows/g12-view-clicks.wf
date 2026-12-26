@@ -16,7 +16,7 @@ tab 1
 focus A
 say A stty raw -echo; printf '\033[?1002h\033[?1006h'; printf ready-A; cat -v
 expect A.text~="ready-A" side>=30
-phrun V view doc.md
+phrun V view --full doc.md
 expect popup=p4 G.screen~="c note" G.modes~="pixels=1"
 termraw G "\x1b[<0;168;280M\x1b[<0;168;280m\x1b[<0;200;379M\x1b[<0;200;379m\x1b[<0;488;676M\x1b[<0;488;676m\x1b[<0;120;412M\x1b[<0;120;412m\x1b[<0;2120;676M\x1b[<0;2120;676m\x1b[<0;328;115M\x1b[<0;328;115m\x1b[<0;968;115M\x1b[<0;968;115m\x1b[<0;328;1204M\x1b[<0;328;1204m\x1b[<0;968;676M\x1b[<0;968;676m\x1b[<0;1608;511M\x1b[<0;1608;511m"
 expect popup=p4 focus=p4 active=1 side_at= A.text!~="[<" G.screen~=" doc.md "

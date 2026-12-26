@@ -824,12 +824,12 @@ impl Core {
         self.drops += ids.len() as u64;
     }
 
-    /// The pane that gets the keys: the popup, or the one in front.
+    /// The pane that gets the keys: the popup, or the one in front, or the page over that.
     fn focus(&self) -> Option<PaneId> {
-        self.popup.as_ref().map(|p| p.id).or(self.front())
+        self.popup.as_ref().map(|p| p.id).or(self.front().map(|f| self.top(f)))
     }
 
-    /// The pane in front in its tab, whatever floats over it.
+    /// The pane in front in its tab, whatever floats or stands over it.
     fn front(&self) -> Option<PaneId> {
         self.tabs.get(self.cur).map(|t| t.active)
     }
@@ -855,6 +855,7 @@ impl Core {
         } else {
             self.cfg.dir.clone()
         };
+        let at = at.map(|a| self.under(a));
         let (id, name) = self.fresh(name);
         // Put it in the layout first so it starts at its real size.
         let (old_cur, old_active) = (self.cur, self.front());
@@ -975,8 +976,11 @@ impl Core {
             self.keep_log(id);
         }
         self.end_notes(id, self.shutting.map(|_| "ph stopped"));
-        let back = self.after_lead(id);
-        let Some(p) = self.panes.remove(&id) else { return };
+        let page = self.page_on(id);
+        let back = self.after_lead(id).filter(|_| page.is_none());
+        let lifted = self.lift(id).is_some();
+        let Some(mut p) = self.panes.remove(&id) else { return };
+        let waits = std::mem::take(&mut p.page);
         if p.exit.is_empty() && p.pid > 0 {
             pty::kill_group(p.pid, libc::SIGHUP);
             self.dying.push(Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + KILL_GRACE, killed: false, stuck: false });
@@ -998,6 +1002,21 @@ impl Core {
             self.popup = p.under.map(|u| *u);
             self.relayout(); // the window may have changed meanwhile
             self.mark_seen(); // he looks at what was under it again
+            return;
+        }
+        if lifted {
+            self.relayout();
+            self.mark_seen(); // as after a popup
+            return;
+        }
+        // He may be reading the page over it: that takes its place in the tab, and waits for him if it did.
+        if let Some((page, t)) = page.zip(self.tab_of(id).map(|ti| &mut self.tabs[ti])) {
+            self.panes.entry(page).and_modify(|p| (p.over, p.page, p.waiting) = (None, waits, Instant::now()));
+            t.root.swap(id, page);
+            t.active = if t.active == id { page } else { t.active };
+            t.zoom = t.zoom.map(|z| if z == id { page } else { z });
+            self.settle(page);
+            self.relayout();
             return;
         }
         self.remove_from_layout(id);
@@ -1072,6 +1091,7 @@ impl Core {
     /// The pane is the same, with its program and its focus; both are told their
     /// new size.
     fn swap_pane(&mut self, id: PaneId, back: bool) -> Result<(), String> {
+        let id = self.under(id);
         let Some(t) = self.tabs.iter_mut().find(|t| t.root.contains(id)) else { return Err("no such pane".into()) };
         let mut all = Vec::new();
         t.root.leaves(&mut all);
@@ -1211,10 +1231,13 @@ impl Core {
     }
 
     /// He has this pane before him, with the focus or beside the one that has it: none is
-    /// announced (notify.rs). What floats over a tab hides it: a popup, a zoomed pane.
+    /// announced (notify.rs). What is over it hides it: a popup, a zoomed pane, a page, but for
+    /// the news that this page waits.
     fn sees(&self, id: PaneId) -> bool {
-        let beside = self.popup.is_none() && self.tabs.get(self.cur).is_some_and(|t| t.zoom.map_or(t.root.contains(id), |z| z == id));
-        self.front().is_some_and(|f| beside && self.visible(f)) || self.visible(id)
+        let at = self.under(id);
+        let hidden = self.page_on(id).is_some() && self.panes.get(&id).is_none_or(|p| p.page.is_empty() || p.msg != p.page);
+        let beside = self.popup.is_none() && !hidden && self.tabs.get(self.cur).is_some_and(|t| t.zoom.map_or(t.root.contains(at), |z| z == at));
+        self.focus().is_some_and(|f| beside && self.visible(f)) || self.visible(id)
     }
 
     /// Say what a pane's agent wants now to what decides about notifications.
@@ -1366,11 +1389,14 @@ impl Core {
             p.unseen = false;
             if self.came_to.replace(id) != Some(id) {
                 self.notify.seen(id);
+                self.notify.seen(self.under(id)); // that a page waits there
+                self.widen(id);
             }
         }
     }
 
     fn focus_pane(&mut self, id: PaneId) {
+        let id = self.under(id);
         self.back = None;
         let old = self.front();
         self.open_row(id);
@@ -1393,8 +1419,10 @@ impl Core {
         if old == new {
             return;
         }
-        for (id, b) in [(old, b"\x1b[O"), (new, b"\x1b[I")] {
-            if let Some(p) = id.and_then(|i| self.panes.get(&i))
+        // The pane under a page too: it is in front when that closes.
+        let with_page = |id: Option<PaneId>, b| id.into_iter().chain(id.and_then(|i| self.page_on(i))).map(move |i| (i, b));
+        for (id, b) in with_page(old, b"\x1b[O").chain(with_page(new, b"\x1b[I")) {
+            if let Some(p) = self.panes.get(&id)
                 && p.exit.is_empty()
                 && p.term.mode(Mode::FOCUS_EVENTS).unwrap_or(false)
             {
@@ -1452,7 +1480,9 @@ impl Core {
 
     // ---- layout ----
 
+    /// The tab a pane is in, or the pane that it stands on.
     fn tab_of(&self, id: PaneId) -> Option<usize> {
+        let id = self.under(id);
         self.tabs.iter().position(|t| t.root.contains(id))
     }
 
@@ -1471,13 +1501,16 @@ impl Core {
     }
 
     /// Every pane's terminal in a tab. A zoomed pane has a box of its own;
-    /// the others keep their sizes while hidden, as in tmux.
+    /// the others keep their sizes while hidden, as in tmux. A page has the size of the
+    /// pane under it, which so has only to be shown again when that closes.
     fn rects(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
         let t = &self.tabs[ti];
         let mut r = layout::tab_rects(&t.root, self.area(), self.pad());
         if let Some(z) = t.zoom {
-            r.insert(z, layout::inner(self.zoom_box(), self.pad()));
+            r.insert(z, layout::inner(self.zoom_box(z), self.pad()));
         }
+        let pages: Vec<_> = self.panes.values().filter_map(|p| Some((p.id, *r.get(&p.over.as_ref()?.on)?))).collect();
+        r.extend(pages);
         r
     }
 
@@ -1486,17 +1519,20 @@ impl Core {
         layout::tab_boxes(&self.tabs[ti].root, self.area())
     }
 
-    /// The boxes drawn in a tab: a zoomed pane's lies over the others.
+    /// The boxes drawn in a tab: a zoomed pane's lies over the others, and a page has the
+    /// place of the pane under it.
     fn boxes(&self, ti: usize) -> BTreeMap<PaneId, Rect> {
-        self.tab_boxes(ti).into_iter().chain(self.tabs[ti].zoom.map(|z| (z, self.zoom_box()))).collect()
+        self.tab_boxes(ti).into_iter().chain(self.tabs[ti].zoom.map(|z| (z, self.zoom_box(z)))).map(|(id, b)| (self.top(id), b)).collect()
     }
 
     fn relayout(&mut self) {
         self.lead_last();
         // Zoom ends when the focus moves off the zoomed pane (a movement
-        // key, a split, a close) or it is alone, as tmux unzooms.
+        // key, a split, a close) or it is alone, as tmux unzooms. A page over it
+        // gets more also then: the columns of the sidebar.
+        let pages: Vec<PaneId> = self.panes.values().filter_map(|p| Some(p.over.as_ref()?.on)).collect();
         for t in &mut self.tabs {
-            if t.zoom.is_some_and(|z| z != t.active || matches!(t.root, Node::Leaf(_))) {
+            if t.zoom.is_some_and(|z| z != t.active || matches!(t.root, Node::Leaf(_)) && !pages.contains(&z)) {
                 t.zoom = None;
             }
         }
@@ -1531,6 +1567,7 @@ impl Core {
 
     /// The same without wrapping, or only by wrapping.
     fn next_to(&self, from: PaneId, d: u8, wrap: bool) -> Option<PaneId> {
+        let from = self.under(from);
         let boxes = self.tab_boxes(self.tab_of(from)?);
         let f = *boxes.get(&from)?;
         let overlap = |a0: i32, a1: i32, b0: i32, b1: i32| (a1.min(b1) - a0.max(b0)).max(0);

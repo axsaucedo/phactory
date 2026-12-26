@@ -49,6 +49,7 @@ fn asked(a: &[String]) -> Result<Asked, String> {
             "--diff" => r.diff = Some(value()?),
             "--split" => r.place = "split",
             "--tab" => r.place = "tab",
+            "--full" => r.place = "full",
             "--json" => r.json = true,
             "--wait" => return Err("--wait is gone: ph view says which file his notes come in when he closes the page, and ph wait PANE --state closed waits for that".into()),
             "--print" => r.print = true,
@@ -113,10 +114,10 @@ pub fn view(a: &[String]) -> Result<String, String> {
     let pane = client::ask(&me, match r.place {
         "split" => json!({"op": "split", "pane": me, "data": client::b64("h"), "cwd": cwd, "argv": argv, "env": env, "notes": notes}),
         "tab" => json!({"op": "newtab", "cwd": cwd, "argv": argv, "env": env, "notes": notes}),
-        _ => json!({"op": "popup", "cwd": cwd, "size": "90x92", "title": title, "argv": argv, "env": env, "notes": notes}),
+        _ => json!({"op": if r.place == "full" { "popup" } else { "page" }, "pane": if r.place == "full" { "" } else { &me }, "cwd": cwd, "size": "90x92", "title": title, "argv": argv, "env": env, "notes": notes}),
     })
     .inspect_err(|_| notes::forget(&notes))?;
-    if !r.place.is_empty() {
+    if ["split", "tab"].contains(&r.place) {
         client::ask(&me, json!({"op": "focus", "pane": pane}))?;
     }
     if r.json {

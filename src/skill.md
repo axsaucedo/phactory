@@ -76,7 +76,7 @@ The file is the signal: it is not there while the page is open, and it is there 
 - `no notes`: he closed it and wrote nothing. Go on, but it does not say that he agrees.
 - `closed early: ` and why, as the last line: it was not he who closed it. What he had written until then is above it.
 
-Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same way, but their file always says `no notes`, so ask him what he thinks. Only open something when he asked: a popup takes his keys while he may be typing. To show something in your own pane, `ph view --print FILE` prints it and takes nothing.
+Only Markdown takes notes. Code and a diff (`ph view --diff HEAD`) work the same way, but their file always says `no notes`, so ask him what he thinks. The page opens over your own pane and does not come to the front: if he is elsewhere it waits there, your row in his lists says `read docs/plan.md` until he closes it, and he is notified. So do not call `ph focus`, or `ph needs` for the same thing. Your pane runs on under it. One page at a time over a pane: a second is refused. `--full` puts it in front of him wherever he is, so use that only if he asked for it. Only open something when he asked: if he is in your pane, the page takes his keys while he may be typing. To show something in your own pane, `ph view --print FILE` prints it and takes nothing.
 
 Say what your session is about and where it ends, and again when that changes: `ph about "round 3, ends at the ADRs"`. It stands under your pane in the owner's lists, which is where he looks before he asks. Give a session that you open its line at once: `ph new -n parser -c ~/parser --about "research, ends at the ADRs" claude`.
 

@@ -584,7 +584,7 @@ impl Core {
             }
         }
         self.aged = Instant::now();
-        if let Some(t) = self.tabs.get(self.cur) {
+        if self.cur < self.tabs.len() {
             for (id, bx) in self.boxes(self.cur).into_iter().filter(|b| Some(b.0) != float.map(|f| f.0)).chain(float).chain(over) {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = layout::inner(bx, self.pad());
@@ -615,7 +615,7 @@ impl Core {
                     }
                 }
                 let fg = p.fg.as_ref().unwrap_or(&unknown);
-                let title = self.popup.as_ref().filter(|p| p.id == id).map_or("", |p| &p.title);
+                let title = self.popup.as_ref().filter(|p| p.id == id).map(|p| &p.title).or(p.over.as_ref().map(|o| &o.title)).map_or("", |t| t);
                 let (prog, folder) = if title.is_empty() { (fg.prog.clone(), folder_name(&fg.cwd)) } else { (title.into(), String::new()) };
                 // First, so that a long message does not push it off the edge.
                 let (prog, folder) = match &p.temp {
@@ -630,7 +630,8 @@ impl Core {
                     (true, Some((n, of))) => format!("COPY · {n}/{of} back · q leaves"),
                     (false, Some((n, of))) => format!("{n}/{of} back · esc returns"),
                     (false, None) if self.leaves() == Some(id) => format!("{}C-{} s i c takes it out", if p.temp.is_some() { "^o folder · " } else { "" }, self.leader),
-                    (false, None) => String::new(),
+                    // Nothing else says that a pane is under it.
+                    (false, None) => p.over.as_ref().map_or(String::new(), |o| format!("over {}", self.name_of(Some(o.on)))),
                 };
                 let lit = lit(id);
                 // Scrolled back, the rows are history and all of them show.
@@ -639,7 +640,7 @@ impl Core {
                 let awake = if shader && !self.term_focus { 0.0 } else { lit };
                 views.push(draw::PaneView { bx, focused, lit, awake, state, agent: agent_of(fg), prog, folder, msg, mode, exit, matches, picked });
                 contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
-                ids.push((id, bx, state, t.zoom == Some(id), p.drawn.as_ref().is_some_and(|d| d.neon())));
+                ids.push((id, bx, state, float.is_some_and(|f| f.0 == id), p.drawn.as_ref().is_some_and(|d| d.neon())));
                 if focused {
                     scene.active = id;
                 }
