@@ -97,7 +97,7 @@ flowchart TD
   plug --> client & layout & rows
   proc
   proto
-  pty --> told
+  pty
   quick --> agents & auto & client & clock & draw & find & input & look & rows & temp & vt
   rows --> layout
   screen --> vt
