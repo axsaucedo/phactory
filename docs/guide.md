@@ -86,6 +86,7 @@ ph view notes.md --json           # the pane, and the file that your notes will 
 
 
 
+
 `ph view --full` opens it in a popup over the whole tab instead, which takes all keys until you close it.
 
 

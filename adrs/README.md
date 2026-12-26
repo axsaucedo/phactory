@@ -146,7 +146,7 @@ make install        # copy ph to ~/.local/bin, and the app for notifications and
 make uninstall      # take those out again
 make upgrade        # install, ph setup --again, ph restart: only he runs it
 make dev-reinstall  # this build as the staging copy, which ph --dev opens: only he runs it
-make test           # every workflow in tests/workflows, plus the 2 unit tests and the pictures of ph-view
+make test           # every workflow in tests/workflows, plus the 2 unit tests, the pictures of ph-view and the tests of micro-mermaid
 make test-quick ONLY=q  # only the workflows whose names start with q
 make view           # ph-view, which draws the pages of ph view
 make helper         # φactory.app, which shows the notifications; ph setup --notify signs and installs it
@@ -177,6 +177,7 @@ make clean          # remove build output and test leftovers
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |
 | `helper/` | φactory.app, which shows the notifications: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
 | `view/` | `ph-view`, which draws Markdown as a page: a Rust crate of its own that knows nothing of ph (`make view`). `golden/` has the pictures its tests compare with. |
+| `micro-mermaid/` | The engine that places the parts of a Mermaid diagram for `ph-view`: a Rust crate with no dependencies, which is to be a project of its own. `draw/` is a tool that draws a file as `ph-view` does and looks for faults. |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `shader/phactory.glsl` | The Ghostty shader that draws light and motion over the chrome. The binary carries it; `ph setup --shader` writes it out as 2 files, and `--ghostty` has Ghostty load them. |
 | `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, written out by `ph setup --prompt`. |
