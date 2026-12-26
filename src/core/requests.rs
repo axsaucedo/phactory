@@ -194,10 +194,10 @@ impl Core {
         // What is about the layout and names no pane means the one in front:
         // a popup is in no tab.
         let target = if r.pane.is_empty() && matches!(r.op.as_str(), "split" | "resize-pane" | "move-pane" | "swap-pane" | "move-focus") { self.front() } else { target };
-        let moves = !r.plugin.is_empty() && ["popup", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "lead"].contains(&r.op.as_str());
+        let moves = !r.plugin.is_empty() && ["popup", "quick", "focus", "tab", "move-focus", "next-needy", "press", "zoom", "lead", "move-pane", "move-tab", "layout"].contains(&r.op.as_str());
         // `ph view` asks for the focus once its pane is there, so it is refused before.
         if (moves || !r.plugin.is_empty() && !r.notes.is_empty()) && !self.may_move(&r) {
-            return Some(Reply::err(format!("the plugin {} may take the focus or open a popup only from its own pane, once each time the person has typed there", r.plugin)));
+            return Some(Reply::err(format!("the plugin {} may take the focus, open a popup or move panes only from its own pane, once each time the person has typed there", r.plugin)));
         }
         // Who asks is not the owner: his typing stays where it was.
         let aside = !r.from.is_empty() || !r.plugin.is_empty();
