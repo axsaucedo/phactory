@@ -214,3 +214,26 @@ fn a_broken_source_is_an_error_and_not_a_crash() {
     }
     assert_eq!(boxes(&place("flowchart TD\n a-->order")).len(), 2);
 }
+
+#[test]
+fn an_arrow_has_two_heads_or_is_not_seen() {
+    let heads = |d: &Drawing| d.shapes.iter().filter_map(|s| match s { Shape::Polygon { points, role: Role::Edge } => Some(points[0]), _ => None }).collect::<Vec<_>>();
+    for arrow in ["<-->", "<-.->", "<==>", "<-->|both|", "<-- both -->"] {
+        let d = place(&format!("flowchart TD\n a {arrow} b"));
+        let (tips, all) = (heads(&d), boxes(&d));
+        assert_eq!(tips.len(), 2, "{arrow}");
+        assert!(tips.iter().all(|t| on_border(*t, &all)) && tips[0] != tips[1]);
+    }
+    let d = place("flowchart TD\n a ~~~ b");
+    let all = boxes(&d);
+    assert!(all[0].1.1 < all[1].0.1, "it places its boxes");
+    assert!(arrows(&d).is_empty() && heads(&d).is_empty());
+}
+
+#[test]
+fn a_group_runs_its_own_way_if_no_arrow_leaves_it() {
+    let own = boxes(&place("flowchart TD\n subgraph g\n direction LR\n a --> b\n end\n c --> g"));
+    assert!(own[0].1.0 < own[1].0.0 && own[0].0.1 == own[1].0.1);
+    let outside = boxes(&place("flowchart TD\n subgraph g\n direction LR\n a --> b\n end\n c --> a"));
+    assert!(outside[0].1.1 < outside[1].0.1, "as Mermaid does, it goes the way of the chart then");
+}

@@ -19,6 +19,8 @@ pub struct Node {
     pub kind: Kind,
     /// The group it is in.
     pub parent: Option<usize>,
+    /// The way a group asks for: to the right, or down.
+    pub right: Option<bool>,
 }
 
 pub struct Edge {
@@ -26,7 +28,10 @@ pub struct Edge {
     pub to: usize,
     pub text: String,
     pub stroke: Stroke,
-    pub head: bool,
+    /// At the box it is from, and at the one it is to.
+    pub heads: [bool; 2],
+    /// False for `~~~`, which only places its boxes.
+    pub seen: bool,
     line: usize,
 }
 
@@ -49,11 +54,12 @@ impl Chart {
 }
 
 pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, Error> {
-    let right = match way.trim_end_matches(';') {
-        "TD" | "TB" | "" => false,
-        "LR" => true,
-        w => return wrong(n, format!("the direction \"{w}\" is not drawn: TD, TB and LR are")),
+    let to_right = |way: &str, n| match way.trim_end_matches(';') {
+        "TD" | "TB" | "" => Ok(false),
+        "LR" => Ok(true),
+        w => wrong(n, format!("the direction \"{w}\" is not drawn: TD, TB and LR are")),
     };
+    let right = to_right(way, n)?;
     let mut c = Chart { right, nodes: Vec::new(), edges: Vec::new(), left_out: Vec::new() };
     // The groups that are open, each with its line.
     let mut open: Vec<(usize, usize)> = Vec::new();
@@ -84,6 +90,7 @@ pub fn read((n, way): (usize, &str), lines: &[(usize, &str)]) -> Result<Chart, E
             }
             // Colours and widths of lines. The boxes, arrows and words are right without them.
             w @ ("classDef" | "class" | "style" | "linkStyle") => c.left_out.push(Error { line: n, text: format!("\"{w}\" is left out: it is drawn without the colours of its author") }),
+            "direction" if !open.is_empty() => c.nodes[open[open.len() - 1].0].right = Some(to_right(l["direction".len()..].trim(), n)?),
             w @ ("click" | "direction" | "accTitle:" | "accDescr:") => return wrong(n, format!("\"{w}\" is not drawn")),
             _ => c.chain(l, n, open.last().map(|o| o.0))?,
         }
@@ -119,7 +126,7 @@ impl Chart {
     /// The node of this name, made if it is new. It belongs to the innermost group that names it.
     fn node(&mut self, id: &str, group: Option<usize>) -> usize {
         let i = self.nodes.iter().position(|n| n.id == id).unwrap_or_else(|| {
-            self.nodes.push(Node { id: id.into(), text: id.into(), kind: Kind::Box, parent: group });
+            self.nodes.push(Node { id: id.into(), text: id.into(), kind: Kind::Box, parent: group, right: None });
             self.nodes.len() - 1
         });
         // Not a group into itself or its own part.
@@ -133,9 +140,9 @@ impl Chart {
     fn chain(&mut self, l: &str, n: usize, group: Option<usize>) -> Result<(), Error> {
         let (mut from, mut rest) = self.boxed(l, n, group)?;
         while !rest.is_empty() {
-            let (text, stroke, head, r) = arrow(rest, n)?;
+            let (text, stroke, heads, r) = arrow(rest, n)?;
             let (to, r) = self.boxed(r, n, group)?;
-            self.edges.push(Edge { from, to, text, stroke, head, line: n });
+            self.edges.push(Edge { from, to, text, stroke, heads: heads.unwrap_or_default(), seen: heads.is_some(), line: n });
             (from, rest) = (to, r);
         }
         Ok(())
@@ -180,31 +187,39 @@ impl Chart {
     }
 }
 
-type Arrow<'a> = (String, Stroke, bool, &'a str);
+type Arrow<'a> = (String, Stroke, Option<[bool; 2]>, &'a str);
 
-/// The label of an arrow, its line, if it has a head, and what follows it.
+/// The label of an arrow, its line, its heads or None if it is not to be seen, and what follows it.
 fn arrow(l: &str, n: usize) -> Result<Arrow<'_>, Error> {
-    let no = || format!("\"{}\" is not an arrow that is drawn: -->, ---, -.->, -.-, ==> and === are", l.split_whitespace().next().unwrap_or(l));
+    let no = || format!("\"{}\" is not an arrow that is drawn: -->, ---, -.->, -.-, ==>, ===, <--> and ~~~ are", l.split_whitespace().next().unwrap_or(l));
+    if let Some(r) = l.strip_prefix("~~~").filter(|r| !r.starts_with('~')) {
+        return Ok((String::new(), Stroke::Solid, None, r));
+    }
+    // `<` before an arrow with a head gives it one at its start too.
+    let (both, l) = l.strip_prefix('<').map_or((false, l), |r| (true, r));
     // Each way to write a line: its two whole forms, and how one with words in it starts and ends.
     let all = [("-->", "---", "--", Stroke::Solid), ("-.->", "-.-", "-.", Stroke::Dashed), ("==>", "===", "==", Stroke::Thick)];
     for (with, without, start, stroke) in all {
-        for (whole, head) in [(with, true), (without, false)] {
+        for (whole, head) in [(with, true), (without, false)].into_iter().filter(|w| w.1 || !both) {
             let Some(r) = l.strip_prefix(whole) else { continue };
             // `---->` is a longer arrow, and `---o` one with a circle, whatever comes after it.
             if r.starts_with(['-', '=', '.', '>']) || !head && r.starts_with(['o', 'x']) {
                 return wrong(n, no());
             }
             let r = r.trim_start();
-            let Some(r) = r.strip_prefix('|') else { return Ok((String::new(), stroke, head, r)) };
+            let Some(r) = r.strip_prefix('|') else { return Ok((String::new(), stroke, Some([both, head]), r)) };
             let Some((t, r)) = r.split_once('|') else { return wrong(n, "the label of the arrow has no second \"|\"") };
-            return Ok((label(t, n)?, stroke, head, r));
+            return Ok((label(t, n)?, stroke, Some([both, head]), r));
         }
         let Some(r) = l.strip_prefix(start).filter(|r| r.starts_with([' ', '"'])) else { continue };
         let ends = if stroke == Stroke::Dashed { [(".->", true), (".-", false)] } else { [(with, true), (without, false)] };
         let Some((at, end, head)) = ends.iter().filter_map(|e| r.find(e.0).map(|i| (i, e.0, e.1))).min_by_key(|e| e.0) else {
             return wrong(n, format!("the arrow \"{start}\" with words in it has no end, such as \"{}\"", ends[0].0));
         };
-        return Ok((label(&r[..at], n)?, stroke, head, &r[at + end.len()..]));
+        if both && !head {
+            return wrong(n, no());
+        }
+        return Ok((label(&r[..at], n)?, stroke, Some([both, head]), &r[at + end.len()..]));
     }
     wrong(n, no())
 }

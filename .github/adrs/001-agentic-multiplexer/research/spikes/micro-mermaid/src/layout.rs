@@ -53,24 +53,26 @@ struct Run {
 }
 
 pub fn place(chart: &Chart, words: &Words) -> Drawing {
-    let all = level(chart, None, &[], words);
+    let all = level(chart, None, chart.right, &[], words);
     Drawing { size: all.size, shapes: all.shapes, left_out: chart.left_out.clone() }
 }
 
-fn part(chart: &Chart, n: usize, gates: &[Gate], words: &Words) -> Part {
+fn part(chart: &Chart, n: usize, right: bool, gates: &[Gate], words: &Words) -> Part {
     let node = &chart.nodes[n];
     let label = words.label(&node.text);
     let mut shapes = Vec::new();
     if node.kind == Kind::Group {
         const PAD: f64 = 16.0;
-        let inner = level(chart, Some(n), gates, words);
+        // As in Mermaid, a group runs its own way only if no arrow goes into it or out of it.
+        let right = node.right.filter(|_| gates.is_empty()).unwrap_or(right);
+        let inner = level(chart, Some(n), right, gates, words);
         let top = if label.h > 0.0 { label.h + 18.0 } else { PAD };
         let size = (inner.size.0.max(label.w) + 2.0 * PAD, inner.size.1 + top + PAD);
         shapes.push(Shape::Rect { at: (0.0, 0.0), size, radius: 8.0, role: Role::Group, stroke: Stroke::Solid });
         let by = ((size.0 - inner.size.0) / 2.0, top);
         let gates: Vec<(usize, Point)> = inner.gates.into_iter().map(|(e, p)| (e, add(p, by))).collect();
         // The title on the left, or where no arrow comes in through it.
-        let free = |x: &f64| chart.right || gates.iter().all(|g| g.1.1 > top + 1.0 || (g.1.0 - x).abs() > label.w / 2.0 + 4.0);
+        let free = |x: &f64| right || gates.iter().all(|g| g.1.1 > top + 1.0 || (g.1.0 - x).abs() > label.w / 2.0 + 4.0);
         let left = PAD + label.w / 2.0;
         let x = [left, size.0 - left, size.0 / 2.0].into_iter().find(free).unwrap_or(left);
         label.put((x, 10.0 + label.h / 2.0), Role::Group, &mut shapes);
@@ -131,8 +133,8 @@ fn inset(kind: Kind, right: bool, off: f64, (across, down): Point) -> f64 {
 }
 
 /// All that is directly in a group, or in the chart, and the gates of the group.
-fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Part {
-    let turn = |p: Point| if chart.right { (p.1, p.0) } else { p };
+fn level(chart: &Chart, of: Option<usize>, right: bool, gates: &[Gate], words: &Words) -> Part {
+    let turn = |p: Point| if right { (p.1, p.0) } else { p };
     let ids: Vec<usize> = (0..chart.nodes.len()).filter(|i| chart.nodes[*i].parent == of).collect();
     let find = |n| chart.child(of, n).and_then(|c| ids.iter().position(|i| *i == c));
 
@@ -166,7 +168,7 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
             }
         }
     }
-    let parts: Vec<Part> = ids.iter().zip(&inner).map(|(n, g)| part(chart, *n, g, words)).collect();
+    let parts: Vec<Part> = ids.iter().zip(&inner).map(|(n, g)| part(chart, *n, right, g, words)).collect();
     // Where an arrow passes the border of a part, across and down, if it goes on inside.
     let gate = |i: usize, e: usize| parts.get(i).and_then(|p| p.gates.iter().find(|g| g.0 == e)).map(|g| turn(g.1));
     let sizes = parts.iter().map(|p| turn(p.size)).chain(gates.iter().map(|_| (0.0, 0.0)));
@@ -275,10 +277,10 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
         top[l] = top[l - 1] + high[l - 1] + least + (side[l] * 0.1).min(20.0);
     }
 
-    let left = (0..items.len()).map(|i| x[i] - items[i].across / 2.0).fold(f64::MAX, f64::min);
-    let right = (0..items.len()).map(|i| x[i] + items[i].across / 2.0).fold(f64::MIN, f64::max);
-    let size = turn(((right - left).max(0.0), top.last().map_or(0.0, |t| t + high[deep - 1])));
-    let real = |x: f64, y: f64| turn((x - left, y));
+    let left_end = (0..items.len()).map(|i| x[i] - items[i].across / 2.0).fold(f64::MAX, f64::min);
+    let right_end = (0..items.len()).map(|i| x[i] + items[i].across / 2.0).fold(f64::MIN, f64::max);
+    let size = turn(((right_end - left_end).max(0.0), top.last().map_or(0.0, |t| t + high[deep - 1])));
+    let real = |x: f64, y: f64| turn((x - left_end, y));
 
     let mut out = Part { size, shapes: Vec::new(), gates: Vec::new() };
     let corner = |i: usize| (x[i] - items[i].across / 2.0, top[items[i].layer] + (high[items[i].layer] - items[i].down) / 2.0);
@@ -288,7 +290,7 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
         out.shapes.extend(p.shapes.iter().map(|s| moved(s.clone(), by)));
     }
     out.gates = gates.iter().enumerate().map(|(g, gate)| (gate.0, real(x[parts.len() + g], top[items[parts.len() + g].layer]))).collect();
-    for (r, run) in runs.iter().enumerate() {
+    for (r, run) in runs.iter().enumerate().filter(|r| chart.edges[r.1.edge].seen) {
         let edge = &chart.edges[run.edge];
         let last = run.items.len() - 1;
         // The border of the box at an end, where the arrow touches it.
@@ -298,10 +300,10 @@ fn level(chart: &Chart, of: Option<usize>, gates: &[Gate], words: &Words) -> Par
             if let Some(g) = gate(i, run.edge) {
                 return c.1 + g.1;
             }
-            let slope = if i < parts.len() { inset(chart.nodes[ids[i]].kind, chart.right, (ports[r][e] - x[i]).abs(), (item.across, item.down)) } else { 0.0 };
+            let slope = if i < parts.len() { inset(chart.nodes[ids[i]].kind, right, (ports[r][e] - x[i]).abs(), (item.across, item.down)) } else { 0.0 };
             c.1 + if e == 0 { item.down - slope } else { slope }
         };
-        let heads = [edge.head && run.back && run.ends[0], edge.head && !run.back && run.ends[1]];
+        let heads = [edge.heads[run.back as usize] && run.ends[0], edge.heads[!run.back as usize] && run.ends[1]];
         let (start, end) = (border(0), border(1));
         let mut line = Pen { from: (ports[r][0], start + if heads[0] { HEAD - 1.0 } else { 0.0 }), steps: Vec::new(), now: (0.0, 0.0) };
         line.now = line.from;
