@@ -443,6 +443,7 @@ impl Core {
             }
             self.flush_output(&mut out);
             self.guard("a timer", Self::tick);
+            self.guard("the feeds", Self::tell_changes);
             self.guard("a frame", Self::render);
             if let Some(t) = self.shutting
                 && (self.dying.is_empty() || Instant::now() > t + Duration::from_millis(500))

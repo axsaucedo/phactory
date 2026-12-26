@@ -24,7 +24,7 @@ expect F.text~="a feed has no op"
 type F "not json\r"
 expect F.text~="bad request"
 type L "{\"op\":\"entry\",\"text\":\"x\"}\r"
-expect L.text~="without a name only listens" M.text=""
+expect L.text~="without a name only listens"
 termkeys T C-a m C-a m
 expect side_at=M
 termkeys T C-k j j j

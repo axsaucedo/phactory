@@ -2,13 +2,16 @@
 // sets is not saved, and goes with the connection. A row for something that has no pane is a pane
 // in no tab, whose program begins when he goes to it: so all that ph does with an agent's pane
 // holds for it. Not here: the connection (server.rs, stream.rs).
-use super::pane::env_of;
+use super::pane::{Fg, Pane, env_of};
 use super::views::id_of;
 use super::{Core, Tab};
 use crate::layout::{Node, PaneId};
+use crate::index;
 use crate::plug;
 use crate::proto::{self, Reply, Req, frame};
 use crate::stream::{self, Sub};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::os::unix::net::UnixStream;
 
 /// Of all feeds together. Each is a small shell that waits, and one of the 511 terminals of macOS.
@@ -24,6 +27,10 @@ pub(super) struct Feed {
     entry: Option<String>,
     /// What it says on the status line, while ph has nothing to say there.
     line: String,
+    /// What it was told last: of every pane its name, state, kind and message, and of the one
+    /// in front its name and folder.
+    told: BTreeMap<PaneId, [String; 4]>,
+    front: (String, String),
 }
 
 /// What a program says, as a row can show it.
@@ -40,7 +47,7 @@ impl Core {
         }
         let Some(sub) = stream::start(id, None, sock, self.cfg.client_buffer, usize::MAX) else { return Some(Reply::err("cannot start stream")) };
         sub.push(&frame(b'J', &serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default()));
-        self.feeds.push(Feed { sub, name: r.name.clone(), entry: None, line: String::new() });
+        self.feeds.push(Feed { sub, name: r.name.clone(), entry: None, line: String::new(), told: BTreeMap::new(), front: Default::default() });
         None
     }
 
@@ -130,6 +137,55 @@ impl Core {
         if let Some(p) = self.panes.get(&id) {
             p.input.send(b"\r".to_vec());
         }
+    }
+
+    // ---- what happens, told to each ----
+
+    pub(super) fn tell_feeds(&mut self, e: &Value) {
+        let f = frame(b'E', e.to_string().as_bytes());
+        let gone: Vec<u64> = self.feeds.iter().filter(|x| !x.sub.push(&f)).map(|x| x.sub.id).collect();
+        gone.into_iter().for_each(|id| self.feed_gone(id));
+    }
+
+    /// Panes that came, went or say something else now, and the one in front: seen by comparing, once
+    /// for each round of the loop, since much opens and closes them. So a new feed is told of all there
+    /// are in the same way, and one state that a next one replaced at once is left out.
+    pub(super) fn tell_changes(&mut self) {
+        if self.feeds.is_empty() || self.shutting.is_some() {
+            return;
+        }
+        let fg = |p: &Pane| p.fg.clone().unwrap_or_else(|| self.fg_info(p));
+        let now: BTreeMap<PaneId, [String; 4]> = self.panes.values().map(|p| (p.id, [p.name.clone(), Self::shown(p, &fg(p)).into(), p.kind.clone(), p.msg.clone()])).collect();
+        let front = self.focus().and_then(|id| self.panes.get(&id)).map(|p| (p.id, p.name.clone(), if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() })).unwrap_or_default();
+        let mut feeds = std::mem::take(&mut self.feeds);
+        let mut gone = Vec::new();
+        for f in &mut feeds {
+            let mut all: Vec<Value> = f.told.iter().filter(|t| !now.contains_key(t.0)).map(|t| json!({"event": "closed", "pane": t.1[0]})).collect();
+            all.extend(now.iter().filter(|n| f.told.get(n.0) != Some(n.1)).map(|n| self.heard(if f.told.contains_key(n.0) { "state" } else { "opened" }, *n.0)));
+            if !all.is_empty() {
+                f.told = now.clone();
+            }
+            if (&f.front.0, &f.front.1) != (&front.1, &front.2) {
+                all.push(self.heard("focus", front.0));
+                f.front = (front.1.clone(), front.2.clone());
+            }
+            if !all.iter().all(|e| f.sub.push(&frame(b'E', e.to_string().as_bytes()))) {
+                gone.push(f.sub.id);
+            }
+        }
+        self.feeds = feeds;
+        gone.into_iter().for_each(|id| self.feed_gone(id));
+    }
+
+    /// An event of a pane, with what `ph ls --json` says of it, by the same names.
+    fn heard(&self, event: &str, id: PaneId) -> Value {
+        let Some(p) = self.panes.get(&id) else { return json!({"event": event, "pane": ""}) };
+        let fg: Fg = p.fg.clone().unwrap_or_else(|| self.fg_info(p));
+        let tab = self.tab_of(id).filter(|t| Some(*t) != self.lead_tab()).map_or(0, |t| t + 1);
+        json!({
+            "event": event, "pane": p.name, "parent": self.name_of(Some(p.by)), "state": Self::shown(p, &fg), "kind": p.kind, "message": p.msg,
+            "tab": tab, "program": fg.prog, "folder": fg.cwd, "since": index::now() - p.since.elapsed().as_secs() as i64,
+        })
     }
 
     /// What they say on the status line, each after its name.

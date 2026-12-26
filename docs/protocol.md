@@ -459,3 +459,12 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 |---|---|
 | `entry` | An entry in the sidebar, after ph's own at the top, with the feed's name and at its right `text`, at most 12 characters. Enter opens the view of the plugin of that name. In `side_at` it is `entry NAME`. |
 
+
+**What happens** comes as `E` frames of JSON, never output: `{"event":"state","pane":"p4","parent":"","state":"blocked","kind":"permission","message":"run make?","tab":2,"program":"claude","folder":"/path","since":1798247540}`. The names mean what they mean in `ph ls --json`; `since` is when it came into that state, in seconds since 1970.
+
+| `event` | When |
+|---|---|
+| `opened` | A pane or a row is there. At the start one for each that there is. |
+| `focus` | Another pane is in front, or has another folder. |
+| `closed` | It is gone. Only `pane`. |
+| `run` | A run of `ph auto` is over: `name`, `pane`, `run_id`, `outcome`. |

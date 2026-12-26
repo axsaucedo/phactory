@@ -12,7 +12,7 @@ sleep 300
 tab 1
 type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"boss\",\"name\":\"the boss\",\"state\":\"working\",\"text\":\"\",\"children\":[{\"id\":\"a\",\"name\":\"reader\",\"state\":\"working\"},{\"id\":\"b\",\"name\":\"writer\",\"state\":\"idle\"}]}\r"
 type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"cart\",\"name\":\"fix the cart\",\"state\":\"blocked\",\"kind\":\"question\",\"text\":\"which shop?\",\"parent\":\"boss\"}\r"
-expect tabs=3 T.row.39~="1 blocked" F.text=""
+expect tabs=3 T.row.39~="1 blocked" F.text!~="false"
 phrun L ls
 expect L.out~="session: 3 tabs, 5 panes" L.out~="not open" L.out~="cart   fix the cart blocked" L.out~="question: which shop?"
 phrun J ls --json
@@ -66,7 +66,7 @@ type G "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $
 type G "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"boss\",\"state\":\"closed\"}\r"
 expect cart.state=done
 phrun L ls
-expect L.out!~="boss" L.out!~="not open" G.text=""
+expect L.out!~="boss" L.out!~="not open" G.text!~="false"
 kill cart
 type G "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"cart\",\"name\":\"the cart again\",\"state\":\"blocked\",\"text\":\"and now?\"}\r"
 expect T.row.39~="1 blocked" tabs=3

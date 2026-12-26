@@ -384,6 +384,8 @@ impl Core {
         if let Err(e) = auto::keep(&dir, &l.run, asked.trim_start(), session.as_ref()) {
             eprintln!("ph: {e}");
         }
+        let pane = self.name_of(Some(id));
+        self.tell_feeds(&serde_json::json!({"event": "run", "name": l.run.name, "pane": pane, "run_id": l.run.run_id, "outcome": l.run.outcome}));
         Some(l.run)
     }
 
