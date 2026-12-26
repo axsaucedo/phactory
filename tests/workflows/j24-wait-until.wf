@@ -21,9 +21,23 @@ sleep 300
 say A work
 say A finish
 expect W.code=0 W.out~="A done" W.out!~="time"
+# Who is woken before its time has to say the time again, or it is lost. So the answer has it, with the day: 08:00 alone
+# would be tomorrow's a minute after it. So with a stall of one's own. Nothing of it once the time has come, and nothing without.
+expect W.out~="\nwith --until \"2026-12-27 08:00\""
+expect W.out!~="stall"
+phbg W wait --any --until 08:00 --stall 600
+sleep 300
+say A work
+say A finish
+expect W.code=0 W.out~="\nwith --stall 600 --until \"2026-12-27 08:00\""
+phbg W wait --any
+sleep 300
+say A work
+say A finish
+expect W.code=0 W.out~="A done" W.out!~="with"
 # A time that is over, and what is none.
 phrun P wait --any --until "2026-12-27 07:00"
-expect P.code=0 P.out~="time: 07:00"
+expect P.code=0 P.out~="time: 07:00" P.out!~="with"
 phrun P wait --any --until 25:00
 expect P.code=1 P.err~="is no time"
 phrun P wait --any --until "2026-13-27 07:00"

@@ -567,7 +567,10 @@ fn wait(a: &[String]) -> i32 {
 }
 
 /// `ph wait --any`: a line for each thing that happened, and the number to go on from.
+/// With a time or a stall of its own, how to say those again: a wait that ended before its time has lost it else. The
+/// time has its day, since 07:30 is tomorrow's once it is over.
 fn wait_any(req: Value, as_json: bool) -> i32 {
+    let (until, stall) = (req["until"].as_i64().unwrap_or(0), req["stall_ms"].as_i64().unwrap_or(0));
     say(client::ask(&client::my_pane(), req).map(|r| {
         let v: Value = serde_json::from_str(&r).unwrap_or_default();
         if as_json {
@@ -578,7 +581,15 @@ fn wait_any(req: Value, as_json: bool) -> i32 {
             let [pane, why] = ["pane", "why"].map(|k| e[k].as_str().unwrap_or(""));
             format!("{pane} {why}{}{}\n", if said.is_empty() { "" } else { ": " }, said.join(": ")).trim_start().to_string()
         };
-        v["events"].as_array().into_iter().flatten().map(line).collect::<String>() + &format!("since {}", v["since"])
+        let mut again = String::new();
+        if stall != 1_800_000 {
+            again += &format!(" --stall {}", stall as f64 / 1000.0);
+        }
+        if until > 0 && !v["events"].as_array().is_some_and(|e| e.iter().any(|e| e["why"] == "time")) {
+            again += &format!(" --until \"{}\"", auto::stamp(until, c"%Y-%m-%d %H:%M"));
+        }
+        let with = if again.is_empty() { String::new() } else { format!("\nwith{again}") };
+        v["events"].as_array().into_iter().flatten().map(line).collect::<String>() + &format!("since {}{with}", v["since"])
     }))
 }
 
