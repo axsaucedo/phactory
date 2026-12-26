@@ -108,6 +108,7 @@ All in main, each with workflows that failed before: the way in (φ, `C-a g`, `M
 4. **The day's file is dated in UTC.**
 5. **"1 needs you" beside "1 blocked"** in the status line.
 6. **Space opens a row's workers.**
+7. **The bench starts ph without the test's clock.** It measured a cost that only the bench paid. The limit and the baseline are untouched. Undo: one commit, 49d6b4c1.
 
 
 
