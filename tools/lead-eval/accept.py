@@ -5,6 +5,10 @@ scripted model on this Mac. It costs nothing, needs no login and touches nothing
     python3 tools/lead-eval/accept.py [L1 L9 ...]     PH=path/to/ph, default target/release/ph
     LEAD=harness python3 tools/lead-eval/accept.py         the same lines for the lead that is ph harness
 
+Run it from any folder: it makes its own in /private/tmp, and nothing depends on where it is started. That folder (PLACE) must
+not be moved into a repository, so it stops there. Claude Code asks for trust once for a repository and not for each folder in
+it, so the sessions of L2, L5 and L13 would never ask, and it reads the instructions of every folder above.
+
 The model's part is scripted, so this shows what the lead can and cannot do, what it is told and what wakes it. Whether a
 real model follows its instructions is not shown here. Standard library only.
 """
@@ -418,7 +422,8 @@ def l7():
         w.open()
         w.say('I am leaving.')
         w.shows('lead', 'It stays awake.')
-        assert w.ph('awake').startswith('working'), w.ph('awake')
+        # The command runs in the background, so the lead's words can be there before it is done.
+        until(lambda: w.ph('awake').startswith('working'), 20, 'ph awake')
         until((w.dir / 'awake').exists, 20, 'the Mac kept awake')
 
 
@@ -580,13 +585,41 @@ def l16():
         w.shows('lead', 'His words.')
         time.sleep(3)
         assert len(w.model.of()) == 9, 'held after his words'
+        # One that works and needs nobody, since a first wait ends at once with what stands (L19).
         w.ph('close', 'shop')
+        w.ph('close', 'docs')
+        w.ph('new', '-n', 'last', '-c', w.home, '--', '/bin/sh', '-c', r"printf '\033]7501;state=working\033\\'; sleep 600")
+        until(lambda: w.pane('last')['state'] == 'working', 20, 'its work')
         w.say('Watch the last.')
         w.shows('lead', 'I watch the last.')
-        w.ph('close', 'docs')
+        until(lambda: w.pane('lead')['children'], 20, 'its wait')
+        time.sleep(2)
+        assert len(w.model.of()) == 11, 'woken with nothing to say'
+        w.ph('close', 'last')
         w.shows('lead', 'Nobody is left.', 30)
         time.sleep(3)
         assert len(w.model.of()) == 12, 'held with nobody to wait for'
+
+
+def l19():
+    """a need from before its first wait ends that wait at once, is told once, and the next wait ends with what comes after it"""
+    def again(body):
+        return bash(re.search(r'ph wait --any --since \d+', json.dumps(body['messages'][-3:]))[0], run_in_background=True)
+    with World('l19', steps(['STATE', bash('ph wait --any', run_in_background=True), 'I watch.', again, 'One is woken.', 'Two is woken.'])) as w:
+        need = lambda name: w.ph('new', '-n', name, '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "MARK-%s"; sleep 600' % name)
+        need('shop')
+        until(lambda: 'MARK-shop' in w.ph('waiting'), 20, 'the need')
+        w.open()
+        w.say('Keep an eye on them.')
+        w.shows('lead', 'One is woken.', 30)
+        got = json.dumps(w.model.of()[3]['messages'][-3:])
+        assert 'Your wait has ended' in got and 'shop still needs: MARK-shop' in got, got[-1500:]
+        time.sleep(4)
+        assert len(w.model.of()) == 5, 'woken again by the same need'
+        need('docs')
+        w.shows('lead', 'Two is woken.', 30)
+        got = json.dumps(w.model.of()[5]['messages'][-3:])
+        assert 'docs needs: MARK-docs' in got and 'still needs' not in got.split('Your wait has ended')[-1].split('You hear of nothing')[0], got[-1500:]
 
 
 def l17():
@@ -682,7 +715,7 @@ def v2():
             until(lambda: w.front() == 'lead', 10, 'the way to it')
 
 
-ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, l17, l18, v1, v2)}
+ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, v1, v2)}
 
 
 def main():
@@ -691,6 +724,8 @@ def main():
         os.execv(sys.executable, [sys.executable, '-B', str(pathlib.Path(__file__).with_name('accept_harness.py')), *sys.argv[1:]])
     if not REAL:
         sys.exit('claude is not installed')
+    if inside := next((d for d in PLACE.parents if (d / '.git').exists()), None):
+        sys.exit('%s is inside the repository %s. It has to be outside of every one: see the top of accept.py' % (PLACE, inside))
     failed = 0
     for name in [a.upper() for a in sys.argv[1:]] or ALL:
         f, at = ALL[name], time.time()
