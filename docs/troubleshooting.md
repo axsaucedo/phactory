@@ -71,7 +71,7 @@ Ghostty and macOS keep ctrl+tab and ctrl+shift+tab for tabs of their own windows
 
 **Fix:** `ph setup --ghostty`, then reload Ghostty's config (cmd+shift+,). The file it loads gives both keys to ph, in every window of that Ghostty. cmd+shift+] and cmd+shift+[ stay for Ghostty's own tabs.
 
-A terminal without the kitty keyboard protocol sends the same for ctrl+tab as for Tab. There, use `C-a n` for the next tab and `C-a 1` to `C-a 9`.
+A terminal without the kitty keyboard protocol sends the same for ctrl+tab as for Tab. There, use a click on the tab or `C-a 1` to `C-a 9`.
 
 ## Notifications do not arrive
 

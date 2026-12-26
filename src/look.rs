@@ -173,6 +173,13 @@ pub fn ease(u: f64) -> f64 {
     1.0 - (1.0 - u.clamp(0.0, 1.0)).powi(4)
 }
 
+/// The ground of the phantom's tab, in cells: the middle of what the shader fills it with (`filled`).
+pub fn ground(c: Rgb) -> Rgb {
+    let pale = c.0.min(c.1).min(c.2) as f32 * 0.4;
+    let v = |x: u8| ((x as f32 - pale) * 0.29) as u8;
+    (v(c.0), v(c.1), v(c.2))
+}
+
 /// At full brightness: the shader reads the shape of a letter from how bright
 /// its pixels are.
 pub fn bright(c: Rgb) -> Rgb {
