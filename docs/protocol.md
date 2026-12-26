@@ -108,6 +108,8 @@ Request fields (all optional except `op`):
 | Field | Type | Used by |
 |---|---|---|
 | `op` | string | every request |
+| `pane` | string | target pane by name; empty means the focused pane. The `ph` commands send that only where a pane may be left out: one that is given an empty name is an error |
+| `name` | string | name for a new pane; empty means `p<id>`. An error if it is only digits (`7` means `p7`), has a control character or more than 100 characters. For `rename-tab`, the tab's name |
 | `argv` | string array | program for a new pane; empty means `PH_DEFAULT_CMD` |
 | `cwd` | string | working folder for a new pane; empty means the folder of the pane it splits |
 | `data` | bytes, **base64** in JSON | input bytes, split direction, resize direction |

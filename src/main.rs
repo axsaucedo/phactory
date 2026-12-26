@@ -153,11 +153,15 @@ fn main() {
             },
             _ => fail("usage: ph screen-text COLS ROWS [follow] < bytes"),
         },
-        "" | "attach" => match client::ensure_daemon() {
-            Ok(()) if a.len() > 1 => client::attach(Some(&client::pane(&arg(1))), |_| None),
-            Ok(()) => {
-                setup::renew_shader();
-                client::attach(None, setup::hint)
+        "" | "attach" => {
+            let pane = a.get(1).map(|p| client::pane(p));
+            match client::ensure_daemon() {
+                Ok(()) if pane.is_some() => client::attach(pane.as_deref(), |_| None),
+                Ok(()) => {
+                    setup::renew_shader();
+                    client::attach(None, setup::hint)
+                }
+                Err(e) => fail(&e),
             }
             Err(e) => fail(&e),
         },
@@ -313,7 +317,11 @@ fn main() {
         },
         "notify" if arg(1) == "install" => setup::notify_install(a.get(2)),
         "notify" => say(notify::cli::run(&a[1..])),
-        "close" if a.len() > 1 => a[1..].iter().map(|p| quiet(json!({"op": "kill", "pane": client::pane(p)}))).max().unwrap_or(0),
+        "close" if a.len() > 1 => {
+            // All of them are looked at before the first is closed.
+            let panes: Vec<String> = a[1..].iter().map(|p| client::pane(p)).collect();
+            panes.iter().map(|p| quiet(json!({"op": "kill", "pane": p}))).max().unwrap_or(0)
+        }
         "auto" => say(auto::cli::run(&a[1..])),
         "keep" => say(find::keep(&a[1..])),
         "view" => say(view::view(&a[1..])),

@@ -673,6 +673,7 @@ pub fn keep(a: &[String]) -> Result<String, String> {
             }
             "--json" => json = true,
             o if o.starts_with("--") => return Err(format!("unknown option {o}; {}", rows::usage("keep"))),
+            "" => return Err(client::NO_NAME.into()),
             _ => target = w.clone(),
         }
     }

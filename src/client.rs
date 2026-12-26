@@ -234,19 +234,28 @@ pub fn panes() -> Vec<Value> {
     serde_json::from_str(v["text"].as_str().unwrap_or("[]")).unwrap_or_default()
 }
 
-/// A pane's name: "3" means p3.
+/// A pane that a command was given, by its name: "3" means p3. Every command has its
+/// panes from here. An empty one ends the command: to the daemon it means the pane in
+/// front, and it is what a script says whose `P=$(ph new)` has failed.
 pub fn pane(s: &str) -> String {
-    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) { format!("p{s}") } else { s.to_string() }
+    if s.is_empty() {
+        eprintln!("ph: {NO_NAME}");
+        std::process::exit(1);
+    }
+    if s.bytes().all(|b| b.is_ascii_digit()) { format!("p{s}") } else { s.to_string() }
 }
 
 /// Whether the word after `--right` or `--below` is the pane to go beside, and not
-/// the program or the prompt already: `p7`, `7`, or the name of a pane there is.
+/// the program or the prompt already: `p7`, `7`, or the name of a pane there is. An
+/// empty word is a pane too, which `pane` then refuses.
 pub fn is_pane(w: &str) -> bool {
     let n = w.strip_prefix('p').unwrap_or(w);
-    (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || panes().iter().any(|p| p["pane"] == w)
+    w.is_empty() || (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || panes().iter().any(|p| p["pane"] == w)
 }
 
 /// The owner's rules for resuming agents, next to the layout.
+pub const NO_NAME: &str = "the name of the pane is empty; ph ls shows the names";
+
 pub fn resume_conf() -> String {
     format!("{}/resume.conf", dir())
 }
