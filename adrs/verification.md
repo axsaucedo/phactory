@@ -20,6 +20,7 @@ A suite, battery or bench that begins with more than 2 programs for each process
 
 A workflow that fails only when others run beside it has found something: two that share what they should not, or an order of events that was luck. Find which. Never raise its patience for it.
 
+
 ## What passed before and is unchanged is not run again
 
 
