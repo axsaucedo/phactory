@@ -128,20 +128,27 @@ ph popup --at 100x0 htop                             # in the top right corner
 ph view notes.md                  # Markdown as a page with real type, over this pane
 ph view notes.md --split          # beside this pane (--tab: in a tab), --line 40 starts there
 ph view notes.md --full           # over the whole tab
+ph edit notes.md                  # to edit it as the finished page, with Vim's keys
+ph view src/main.rs               # code, with its colours
 ph view --diff HEAD               # what has changed; a file after it for only that one
 ph view --print notes.md          # printed here, as cat would; also from a pipe
 ph view notes.md --json           # the pane, and the file that your notes will be in
 ```
 
 
+The page follows its file, within a second of a change, also when an editor puts a new file in its place, and so does each page that a link leads to. The place you read at stays, and so does a comment you are writing.
 
+
+A block marked `mermaid` is drawn as a picture if it is a flowchart, a sequence or a state diagram. A table or a diagram that is wider than the page is moved with the left and right arrow keys. Any other block stays as it is written, under a line that says why it was not drawn.
 
 The page covers only the pane that you opened it from, and the program there runs on. Your other panes stay in view: go to them with `C-h/j/k/l` or a click as always, and come back to the page in the same way. When you close it the pane is there as it was. Over a pane of under 60 columns it has the whole window as soon as you are in it, since it could not be read there. `C-a z` gives the page the whole window, and again its pane's place. `C-a s` and `C-a i` move the page beside or below the pane, and `C-a c` into a tab of its own, so you can put it aside. The page stays where you were, with your notes. When an agent opens a page for you and you are somewhere else, nothing comes in front of you. The page waits over the agent's own pane, its row says `read plan.md`, you get the notification of an agent that needs you, and `C-a n` takes you there. The row says it until you close the page.
 
 `ph view --full` opens it in a popup over the whole tab instead, which takes all keys until you close it.
 
 
+A printed page scrolls away with the rest and comes back when you scroll. A long one ends and says how many rows are left; `--all` prints them. Copying from it gives its text, by whole rows. In a pane that becomes narrower than the page you see that text, until there is room again.
 
+Pages need Ghostty. Elsewhere, and for a file over 1 MB, you get the file as it is written, in `bat` or `less`, without comments. HTML and pictures open outside of ph.
 
 ## Temporary work
 

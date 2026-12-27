@@ -3,6 +3,7 @@
 // held: until he has sent the line that he may have there. Not here: the
 // words of a yes under the owner's mandate (tell.rs beside main.rs).
 use super::Core;
+use super::comments::Page;
 use super::feed::short;
 use super::pane::Pane;
 use super::requests::{REACTS, one_line};
@@ -43,6 +44,8 @@ pub(super) struct Tell {
     from: Option<PaneId>,
     /// Until his line there is sent, and `due` is when it is given up.
     held: bool,
+    /// It is about the comments on this page (comments.rs).
+    page: Option<Page>,
 }
 
 impl Tell {
@@ -51,9 +54,13 @@ impl Tell {
         self.reply.is_none() && self.step == Step::Wait && Instant::now() < self.due
     }
 
+    pub(super) fn of_page(pane: PaneId, text: String, page: Page) -> Tell {
+        Tell { page: Some(page), ..Tell::of_ph(pane, text) }
+    }
+
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, page: None }
     }
 }
 
@@ -109,6 +116,10 @@ impl Core {
             // One that is to be tried again holds nothing up.
             let first = (t.held || !t.later()) && !left.iter().any(|l| l.pane == t.pane && (!l.later() || t.held && l.held));
             let answer = if first { self.step(&mut t) } else { None };
+            if let Some(page) = t.page.take() {
+                left.extend(self.tell_page(t, page, answer));
+                continue;
+            }
             // Refused now, but its agent is there and may take it later.
             let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != "none" && t.step == Step::Wait);
             match answer {
@@ -144,6 +155,31 @@ impl Core {
             p.telling = None;
             std::mem::take(&mut p.later).into_iter().for_each(|b| p.input.send(b));
         }
+    }
+
+    /// The same for the comments on a page: held for his line or a question for as long as any message, and then his to see to.
+    fn tell_page(&mut self, mut t: Tell, mut page: Page, answer: Option<Result<&'static str, String>>) -> Option<Tell> {
+        let agent = self.panes.get(&t.pane).is_some_and(|p| p.own.0 != "none") && t.step == Step::Wait;
+        match answer {
+            Some(Ok(_)) => {
+                self.page_arrived(page);
+                return None;
+            }
+            Some(Err(why)) if agent && (!t.held || Instant::now() < t.due) => {
+                self.page_on_its_way(&mut page, Some(&why));
+                if !t.held {
+                    (t.held, t.due) = (true, Instant::now() + HELD);
+                }
+            }
+            Some(Err(why)) => {
+                self.undelivered(page, &why);
+                return None;
+            }
+            None if t.step != Step::Wait => self.page_on_its_way(&mut page, None),
+            None => {}
+        }
+        t.page = Some(page);
+        Some(t)
     }
 
     /// `ph send` typed `data` in a pane: `he`, or another session, whose own text is no line of

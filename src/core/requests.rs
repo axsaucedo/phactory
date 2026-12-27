@@ -120,6 +120,11 @@ impl Core {
         self.waits.iter().any(|w| w.from == who && (w.any.is_some() || w.panes.iter().any(|p| p.0 == id)))
     }
 
+    /// Whether pane `who` waits for this very pane, and so hears that it is closed.
+    pub(super) fn waits_for_end(&self, who: &str, id: PaneId) -> bool {
+        self.waits.iter().any(|w| w.from == who && w.panes.iter().any(|p| p.0 == id))
+    }
+
     pub(super) fn end_waits(&mut self) {
         self.find_stalled();
         let mut waits = std::mem::take(&mut self.waits);
