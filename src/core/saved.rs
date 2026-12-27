@@ -143,9 +143,9 @@ impl Core {
     }
 
     /// At every start this file wins over what a layout says. It is read BEFORE
-    /// the layout is restored and applied after: restoring saves, and that save
-    /// would write the layout's older copy over the file (it did, and `glow=low`
-    /// came back as `high`). Without the file, what the layout said stays.
+    /// the layout is restored and applied after, since the layout has an older copy (`glow=low` came back as `high`). Restoring
+    /// saves, and writes no settings until then: what starts with the layout, as the phantom, reads that file. Without the
+    /// file, what the layout said stays.
     pub fn read_settings(&mut self) -> Option<Settings> {
         let path = self.settings_path()?;
         self.read_or_set_aside(&path, "settings", "what it set is as in the layout, or back at its default")
@@ -176,6 +176,7 @@ impl Core {
     }
 
     pub fn apply_settings(&mut self, kept: Option<Settings>) {
+        self.settled = true;
         let Some(s) = kept else { return };
         self.fx.look = Look::restored(&s.look);
         self.notify.set(&s.notify);
@@ -191,7 +192,7 @@ impl Core {
     }
 
     pub(super) fn save_settings(&mut self) {
-        let Some(path) = self.settings_path() else { return };
+        let Some(path) = self.settings_path().filter(|_| self.settled) else { return };
         let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
