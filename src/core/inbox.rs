@@ -136,6 +136,9 @@ impl Core {
                 return self.notify.goes_on(&e);
             }
         }
+        if state == "done" && i.pane.is_empty() {
+            e.kind = NEEDS.into(); // its words are all there is to say
+        }
         if state == "error" && self.panes.values().all(|p| p.name != i.pane || p.state != "error") {
             e.kind = "broke".into();
         }
@@ -174,7 +177,7 @@ impl Core {
     /// A row more, unless it is there: the same question twice is one, and so are two things to
     /// read in one pane, or two times it broke off. Those keep their age and have the later words.
     fn comes(&mut self, mut new: Item) -> bool {
-        let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS || (&i.kind, i.said()) == (&new.kind, new.said()));
+        let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS && !new.pane.is_empty() || (&i.who, &i.kind, i.said()) == (&new.who, &new.kind, new.said()));
         if let Some(i) = self.inbox.open.iter_mut().find(|i| same(i)) {
             let more = !(new.group == HOLDS || i.said() == new.says || new.says.is_empty());
             if more {
@@ -207,6 +210,12 @@ impl Core {
     /// The rows he has had a notification of, at a start of ph.
     pub(super) fn announced(&self) -> Vec<u64> {
         self.inbox.open.iter().filter(|i| i.unread()).map(|i| i.n).collect()
+    }
+
+    /// What an automation has to say that is of no pane: it missed its time, or its command has ended. His at once, also while the
+    /// phantom runs, which hears of neither.
+    pub(super) fn auto_row(&mut self, r: &auto::Run, says: String) {
+        self.comes(Item { group: READ.into(), says, who: r.name.clone(), agent: r.agent.clone(), since: clock::epoch(), ..Default::default() });
     }
 
     /// They are dealt with: read, and dim in their place.
@@ -523,6 +532,10 @@ impl Core {
         }
         if !i.run.is_empty() {
             return self.go_on_with(&i.who, &i.run);
+        }
+        if i.session.is_none() && i.group == READ {
+            self.is_read(OPENED, |o| o.n == i.n);
+            return self.say(&i.who, i.says.clone());
         }
         let Some(s) = &i.session else { return self.say(&i.who, "its pane is gone, and no session is known to resume: Backspace marks it read".into()) };
         let there = self.panes.values().find(|p| p.agent.as_ref().is_some_and(|a| a.id == s.id)).map(|p| p.id);

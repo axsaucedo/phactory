@@ -186,6 +186,9 @@ impl Core {
                 self.record(dir, &r);
             }
             Ok(a) => {
+                if missed > 0 {
+                    self.auto_row(&line(last, auto::MISSED, ""), format!("missed {}, runs now", if missed == 1 { "once".into() } else { format!("{missed} times") }));
+                }
                 let _ = self.start_run(dir, a.clone(), Trigger::Clock, Some(last), None);
             }
         }
@@ -437,6 +440,10 @@ impl Core {
             self.set_status(id, "error", "", &r.reason);
         }
         self.save();
+        // Its pane has gone, or he would not hear of the end of a long command. One that stopped short is a row already.
+        if exit == "0" && r.outcome == "ok" {
+            self.auto_row(&r, "finished".into());
+        }
     }
 
     /// The run in a pane is over, whatever becomes of the pane. `why` is for one

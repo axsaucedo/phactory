@@ -1,5 +1,5 @@
 # The Mac slept, or ph was not running, while it was due twice: one run makes up for
-# both, the ledger has each time that was missed, and he finds it there: it runs now, so it is no row and no notification.
+# both, the ledger has each time that was missed, and he is told once, by a row of its own.
 # 27 December 2026: every row of the list has a notification, and nothing else has one, wherever he is. The owner: "any notifications that i get should get banners. no choosing of one vs other. etc."
 ref: own
 write now "2026-12-24 15:30"
@@ -10,7 +10,10 @@ write now "2026-12-26 10:15"
 expect morning.state=working auto/runs.jsonl.lines=3
 phrun G auto log morning
 expect G.out~="2026-12-25 07:00  missed" G.out~="2026-12-26 07:00  missed" G.out~="2026-12-26 10:15  running" G.out~="the Mac slept or ph was not running"
-expect notify.jsonl.lines=0
+advance 2500
+expect@5 notify.jsonl.lines=1 notify.jsonl~="missed 2 times, runs now" notify.jsonl~="morning · claude"
+phrun W waiting --json
+expect W.out~="\"message\":\"missed 2 times, runs now\"" W.out~="\"group\":\"read\""
 advance 600
 expect auto/runs.jsonl.lines=3
 # It finishes, which he hears of by the name of the automation, and that is told as
@@ -46,3 +49,11 @@ phrun R auto run cmd
 sleep 500
 advance 7000
 expect@5 notify.jsonl~="unfinished: which of the two"
+# One that ends well: its pane has gone, and the row says so.
+phrun A auto add long --when "daily 23:00" --cmd "true"
+phrun R auto run long
+sleep 500
+advance 3000
+expect@6 auto/runs.jsonl.last~="\"outcome\":\"ok\"" notify.jsonl.last~="\"title\":\"long\"" notify.jsonl.last~="\"body\":\"finished\""
+phrun W waiting
+expect W.out~="long " W.out~="finished"

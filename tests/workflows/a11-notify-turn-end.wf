@@ -66,7 +66,9 @@ advance 5500
 expect@8 banners.lines=6 banners.last="clear	A"
 # Turns that it starts by itself, with nothing behind them: one, and no more for the others.
 say B task 0 0 0 gap=2800
-sleep 8000
+expect@20 B.text~="turn over\n> working...\nturn over\n> working...\nturn over"
+advance 3000
+expect@5 notify.jsonl.last~="\"pane\":\"B\""
 expect banners.lines=7 banners.last~="post	B	B	" banners.last!~="quiet" B.state=done
 # The first of them is read afterwards: the next comes half a second after it.
 write posts.sh "awk -F'\t' -v p=$1 '$1 == \"post\" && $2 == p { print $2, $5, ($0 ~ /quiet/ ? \"quiet\" : \"alerts\"), $7 }' banners"

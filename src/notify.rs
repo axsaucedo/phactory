@@ -127,10 +127,13 @@ pub struct Event {
 }
 
 /// The rule: every row has a notification (his decision of 27 December 2026: "any notifications that i get should get banners"),
-/// wherever he is and whatever it is. The one reason (Err) against it is that a hook of his own tells him of the same. The
-/// reasons are fixed texts, so the log can count them. What only time can tell, a row that was dealt with before its
+/// wherever he is and whatever it is. A reason (Err) against it is that the row was there before ph was restarted, `old`, and
+/// is only said again, or that a hook of his own tells him of the same. The reasons are fixed texts, so the log can count them. What only time can tell, a row that was dealt with before its
 /// notification was due, has been settled before this.
-fn decide(s: &Settings, e: &Event) -> Result<&'static str, &'static str> {
+fn decide(s: &Settings, e: &Event, old: bool) -> Result<&'static str, &'static str> {
+    if old {
+        return Err("its row was there before ph was restarted");
+    }
     // His hook hears Claude Code's permission_prompt, which comes for a
     // question too, and idle_prompt, which comes a minute after the end.
     if s.is(HOOK, "skip") && e.agent == "claude" && (e.state == "done" || e.state == "blocked") && !matches!(e.kind.as_str(), "auth" | "needs") {
@@ -162,13 +165,15 @@ struct Watch {
     /// When it was sent, and when it is to go, once something has said so.
     sent: Option<Instant>,
     goes: Option<Instant>,
+    /// The row was there at the start of ph, and nobody has said it again.
+    old: bool,
     /// The row has been dealt with: it is forgotten once its notification is gone.
     read: bool,
 }
 
 impl Watch {
     fn new(event: Event) -> Self {
-        Watch { event, since: Instant::now(), due: None, up: None, sent: None, goes: None, read: false }
+        Watch { event, since: Instant::now(), due: None, up: None, sent: None, goes: None, old: false, read: false }
     }
 }
 
@@ -239,6 +244,9 @@ impl Notify {
     /// A row is in the list and unread. Each has one notification, also if it is said again.
     pub fn row(&mut self, n: u64, e: Event) {
         if self.knows(n) {
+            if let Some(w) = self.rows.get_mut(&n).filter(|w| w.old && w.due.is_none()) {
+                (w.event, w.due) = (e, Some(Instant::now()));
+            }
             return;
         }
         let wait = match e.state.as_str() {
@@ -335,8 +343,8 @@ impl Notify {
         }
         let Some(w) = self.rows.get_mut(&n) else { return };
         w.due = None;
-        let e = w.event.clone();
-        match decide(&self.settings, &e) {
+        let (e, old) = (w.event.clone(), std::mem::take(&mut w.old));
+        match decide(&self.settings, &e, old) {
             Err(why) => self.write(&e, "nothing", why, None),
             Ok(why) => self.send(n, &e, why),
         }
@@ -512,10 +520,12 @@ impl Notify {
             let _ = self.settings.change(&format!("{k}={v}")); // one that is gone has its default
         }
         (self.day, self.sent, self.click) = (s.day, s.sent, s.click);
-        wait.into_iter().for_each(|n| self.known(n));
+        for n in wait {
+            self.rows.insert(n, Watch { old: true, ..Watch::new(Event::default()) });
+        }
         for (n, shared, pane) in s.shown {
             let read = !self.knows(n);
-            self.rows.insert(n, Watch { up: Some(shared), read, ..Watch::new(Event { pane, ..Default::default() }) });
+            self.rows.insert(n, Watch { up: Some(shared), old: !read, read, ..Watch::new(Event { pane, ..Default::default() }) });
             if read {
                 self.fade(n);
             }
@@ -587,8 +597,8 @@ mod tests {
     /// and its answer side by side, which 20 workflows would only hide. The
     /// workflows a01 to a06 test the paths around it. Change a line here only
     /// when he has changed his mind. He did on 27 December 2026: "any notifications that i get should get banners.
-    /// no choosing of one vs other. etc." Until then the tab in front, a hidden session that only finished, one that
-    /// came back with a restart and a program that never was an agent had none.
+    /// no choosing of one vs other. etc." Until then the tab in front, a hidden session that only finished
+    /// and a program that never was an agent had none.
     #[test]
     fn the_rule() {
         let usual = "";
@@ -611,7 +621,8 @@ mod tests {
             let mut s = Settings::default();
             s.change(set).unwrap();
             let e = Event { agent: agent.to_string(), state: state.to_string(), kind: kind.to_string(), ..Default::default() };
-            assert_eq!(decide(&s, &e), *want, "{set} {agent} {state} {kind}");
+            assert_eq!(decide(&s, &e, false), *want, "{set} {agent} {state} {kind}");
+            assert!(decide(&s, &e, true).is_err(), "old news after a restart: {agent} {state}");
         }
     }
 }
