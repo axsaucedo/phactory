@@ -1,6 +1,7 @@
 // The page of its tasks on the right half of the phantom's tab: `ph phantom-panel` in a pane of its own, which shows tasks.md with
 // the editor of `ph view` and follows it. It is locked there: the phantom writes that file. The daemon opens that pane and keeps it open (core/lead.rs). The notes he leaves there are in
 // a file of the phantom's, which the hook that waits behind its turns looks at (wait.rs), so they arrive while the page is open.
+// With `ph phantom panel=COMMAND` a program of his stands there in place of the page, such as a board, and writes into that file.
 // Not here: the page itself, which is the editor's.
 use super::dir;
 use crate::{client, notes, view};
@@ -13,14 +14,20 @@ fn file() -> String {
     format!("{}/page-comments.txt", dir())
 }
 
-/// Runs the editor in this pane. After a restart it is there before his window is, and the editor needs to know that pictures
+/// The command of the program that he has there in place of the page of its tasks.
+pub fn other() -> Option<String> {
+    super::wait::settings()["panel"].as_str().filter(|p| !p.is_empty() && *p != "off").map(String::from)
+}
+
+/// Runs the editor in this pane, or that program. After a restart it is there before his window is, and the editor needs to know that pictures
 /// are shown: so it waits for that. What keeps the page away stands in its place, and never nothing.
 pub fn show() -> i32 {
-    let Some(editor) = view::editor() else {
+    let (other, editor) = (other(), view::editor());
+    if other.is_none() && editor.is_none() {
         println!("The page of the phantom's tasks needs md-editor, which is not beside ph: make install puts it there.\nAny line closes this.");
         let _ = std::io::stdin().read_line(&mut String::new());
         return 0;
-    };
+    }
     // It may have been taken away since the phantom opened.
     let _ = crate::lead::notes();
     super::wait::clear_had();
@@ -32,12 +39,18 @@ pub fn show() -> i32 {
         }
         blind += state["clients"].as_i64().is_some_and(|n| n > 0) as u32;
         if blind == 3 {
-            println!("The page of the phantom's tasks comes here in a window that shows pictures, as Ghostty does.\nph phantom panel=off takes this away.");
+            println!("What stands beside the phantom comes here in a window that shows pictures, as Ghostty does.\nph phantom panel=off takes this away.");
         }
         std::thread::sleep(Duration::from_secs(1));
     }
     let map = super::wait::settings()["map"].as_str().map(String::from);
-    let e = Command::new(editor).args(view::how_to_edit(&format!("{}/tasks.md", dir()))).args(["-M", "--theme", &view::theme(), "--notes", &file()]).args(map.iter().flat_map(|m| ["--tab", m.as_str()])).arg("tasks.md").current_dir(dir()).exec();
+    if let Some(command) = other {
+        let me = std::env::current_exe().unwrap_or_default();
+        let e = Command::new("/bin/sh").args(["-c", &command]).envs([("PH_BIN", me.display().to_string()), ("PH_SOCK", client::sock()), ("PH_PANE", client::my_pane()), ("PH_THEME", view::theme()), ("PH_GRAPH", map.unwrap_or_default()), ("PH_NOTES", file())]).current_dir(dir()).exec();
+        eprintln!("ph: cannot start {command}: {e}");
+        return 1;
+    }
+    let e = Command::new(editor.unwrap_or_default()).args(view::how_to_edit(&format!("{}/tasks.md", dir()))).args(["-M", "--theme", &view::theme(), "--notes", &file()]).args(map.iter().flat_map(|m| ["--tab", m.as_str()])).arg("tasks.md").current_dir(dir()).exec();
     eprintln!("ph: cannot start md-editor: {e}");
     1
 }
@@ -55,14 +68,16 @@ fn parts(c: &str) -> (&str, String, &str) {
 }
 
 /// Those that the phantom has not had. The page moves under them as it is written anew, so one with the same words counts as
-/// had if the line or the text it is about is the same too. If in doubt it comes a second time, and none is lost.
+/// had if the line or the text it is about is the same too. If in doubt it comes a second time, and none is lost. A program that
+/// only adds to the file moves nothing: there two that say "yes" to two things are two.
 fn fresh(now: &[String], had: &[String]) -> Vec<String> {
     let (mut new, mut had) = (now.to_vec(), had.to_vec());
-    let close = |a: &str, b: &str| {
+    let close: fn(&str, &str) -> bool = |a, b| {
         let (a, b) = (parts(a), parts(b));
         a.1 == b.1 && (a.0 == b.0 || a.2 == b.2)
     };
-    for same in [|a: &str, b: &str| a == b, close] {
+    let same: [fn(&str, &str) -> bool; 2] = [|a, b| a == b, close];
+    for same in &same[..if other().is_some() { 1 } else { 2 }] {
         // Each had one stands for one that is there, or a second "yes" would go for the first.
         new.retain(|c| had.iter().position(|h| same(h, c)).map(|i| had.remove(i)).is_none());
     }

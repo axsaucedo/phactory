@@ -284,7 +284,7 @@ impl Core {
         let phantom = Set { group: "Phantom", command: "phantom", name: "phantom", what: "Claude Code itself, ph's own program round it, or none", choices: &super::lead::USE, value: self.lead_use().into() };
         let wakes = Set { group: "Phantom", command: "phantom", name: "wakes", what: "ph wakes it for what needs you, or it waits itself", choices: &["on", "off"], value: if self.lead.wakes.is_empty() { "on".into() } else { "off".into() } };
         let check = Set { group: "Phantom", command: "phantom", name: "check", what: "minutes until it looks at a session that ended and did not say how", choices: &["off", "5", "15", "30"], value: if self.lead.check == 0 { "off".into() } else { self.lead.check.to_string() } };
-        let panel = Set { group: "Phantom", command: "phantom", name: "panel", what: "the page of its tasks on the right of its tab", choices: &["on", "off"], value: if self.lead.panel.is_empty() { "on".into() } else { "off".into() } };
+        let panel = Set { group: "Phantom", command: "phantom", name: "panel", what: "the page of its tasks on the right of its tab", choices: &["on", "off"], value: if self.lead.panel.is_empty() { "on".into() } else { self.lead.panel.clone() } };
         let prefix = Set { group: "Keys", command: "keys", name: PREFIX, what: "the key before ph's own; Enter, then press the new one", choices: &[], value: format!("C-{}", self.leader) };
         let mut all: Vec<Set> = look.chain(told).chain([phantom, wakes, check, panel, prefix, keys]).collect();
         all.sort_by_key(|s| ["Look", "Layout", "Notifications", "Phantom", "Keys"].iter().position(|g| *g == s.group));

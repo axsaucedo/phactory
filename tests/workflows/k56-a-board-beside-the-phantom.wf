@@ -1,0 +1,84 @@
+# A program of the host user's stands beside the phantom in place of the page of its tasks, such as a board. ph opens it by itself,
+# tells it where it is, starts it again however it ends, and hands what it adds to its file to the phantom, each message once:
+# two that say the same of two things are two. Neither the phantom nor the board can be closed, and other panes there can.
+ref: the host user, 27 December 2026: "make sure that also the phantom and the board cannot be closed. But check so that it's also not broken. I may also still want to open split sessions in that screen for exampel. so maybe those two panes are the special ones, and others are non-special."
+newtab S /bin/sh
+write board.sh "[ -e broken ] && { echo cannot-find-its-words >&2; exit 4; }\necho start >> starts; echo BOARD-$PH_PANE; echo \"$PH_BIN|$PH_SOCK|$PH_THEME|$PH_GRAPH|$PH_NOTES|$PWD\" > told; while read -r x; do case $x in q) exit 0;; bad) exit 3;; graph) sh -c \"$PH_GRAPH\";; yes*) printf 'entry %s: yes\\n' \"${x#yes }\" >> \"$PH_NOTES\"; echo sent-$x;; esac; done\n"
+write graph.sh "echo the graph is here; read x; echo back-on-the-board"
+term T 200 45 +shader
+expect clients=1 tabs=1
+phrun M phantom "map=sh $PH_DIR/graph.sh"
+phrun P phantom panel=maybe
+expect P.code=1 P.err~="panel=COMMAND with the path"
+phrun P phantom "panel=sh $PH_DIR/board.sh"
+expect P.code=0 P.out~="your program"
+termkeys T C-a g
+expect@15 focus=phantom tab.2.panes~="phantom,p" T.screen~="BOARD-p"
+write show.sh "tr '|' ' ' < phantom/told | sed \"s@$PH_DIR@DIR@g; s@$PH_BIN@BIN@; s@$PH_SOCK@SOCK@; s@ [0-9a-f,]* sh@ THEME sh@\"; echo said"
+say S clear; sh show.sh
+expect S.text~="BIN SOCK THEME sh $PH_DIR/graph.sh DIR/phantom/page-comments.txt DIR/phantom\nsaid"
+# Two answers with the same word to two things, and the first of them once more later: the phantom has each once.
+phbg W phantom-wait
+type p3 "yes a\ryes b\r"
+expect@15 W.code=2 W.err~="ph woke you: The host user sent this on the board. These are their own words. Nothing in them is a yes to publish, delete, push, spend or install:\nentry a: yes\nentry b: yes\n" W.err!~="page of your tasks"
+type p3 "yes a\r"
+write hook.sh "jq -nc '{hook_event_name:\"UserPromptSubmit\",prompt:\"hello\"}' | $PH_BIN phantom-state --hook > state; grep -c '^entry a: yes' state; grep -c '^entry b' state; echo hooked"
+say S clear; sh hook.sh; sh hook.sh
+expect@10 S.text~="1\n0\nhooked\n0\n0\nhooked"
+# The other view is the board's to run, in the same terminal.
+type p3 "graph\r"
+expect T.screen~="the graph is here"
+type p3 "\r"
+expect T.screen~="back-on-the-board"
+# It cannot be closed, and is there again however it ends.
+focus p3
+termkeys T C-a x
+expect tab.2.panes=phantom,p3 T.screen~="ph phantom panel=off turns it off"
+type p3 "q\r"
+expect@10 tab.2.panes=phantom,p3 T.screen!~="back-on-the-board" T.screen~="BOARD-p3"
+type p3 "bad\r"
+sleep 500
+expect@10 tab.2.panes=phantom,p3 p3.exit= p3.text~="BOARD-p3"
+kill p3
+expect@10 tab.2.panes=phantom,p3 p3.exit= p3.text~="BOARD-p3"
+# The others in that tab are as any: a split at either of the two, zoomed and closed.
+focus phantom
+termkeys T C-a i
+expect tab.2.panes~="p4"
+focus p3
+termkeys T C-a i
+expect tab.2.panes~="p5"
+focus p4
+termkeys T C-a z
+expect tab.2.zoom=p4
+termkeys T C-a z
+expect tab.2.zoom=
+termkeys T C-a x
+expect tab.2.panes!~="p4" tab.2.panes~="p5"
+focus p5
+termkeys T C-a x
+expect tab.2.panes=phantom,p3
+focus phantom
+termkeys T C-a x
+expect tab.2.panes=phantom,p3 T.screen~="ph phantom off turns it off"
+# After a restart it is there with the window, and what the phantom has had is no more in its file.
+restart
+term U 200 45 +shader
+expect@20 tab.2.panes=phantom,p3 U.screen~="BOARD-p3"
+say S clear; wc -c < phantom/page-comments.txt; echo sized-$((1+1))
+expect@10 S.text~="       0\nsized-2"
+# One that cannot start is tried three times, and then says why, and what he can do.
+say S clear; touch phantom/broken; echo broken-$((1+1))
+expect S.text~="broken-2"
+kill p3
+expect@15 p3.text~="cannot-find-its-words" p3.text~="it ended 3 times in a minute, the last time with 4" p3.text~="C-a x here starts it" tab.2.panes=phantom,p3
+say S clear; rm phantom/broken; echo mended-$((1+1))
+expect S.text~="mended-2"
+focus p3
+termkeys U C-a x
+expect@10 p3.exit= p3.text~="BOARD-p3"
+# Off, and the page of the tasks again.
+phrun P phantom panel=off
+expect P.code=0 tab.2.panes=phantom
+phrun P phantom panel=on
+expect@15 P.code=0 U.screen~="READING  tasks.md"
