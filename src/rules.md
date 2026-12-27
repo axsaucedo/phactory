@@ -10,4 +10,6 @@ You MUST ALWAYS:
 
 **ALWAYS run `ph skill` BEFORE** you start, brief, ask or wait for another session, run a server or a long command beside you, open, arrange, hide or show sessions, show the host user a page and act on their notes, or run something at set times. It prints the exact steps for each. Never use tmux for these.
 
+**In a page that you write for the host user, link every file, page and address that it names,** as a Markdown link with the whole path: in `ph view` they follow it with a key.
+
 A subagent inside a session keeps only rule 5, and gives its result to that session.
