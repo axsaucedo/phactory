@@ -308,7 +308,7 @@ struct Rest {
 
 impl Rest {
     fn of(v: &PaneView, brush: &Brush) -> Option<Rest> {
-        (v.awake < 1.0).then(|| Rest { part: 0.5 + 0.5 * v.awake, lead: (!brush.shader).then(|| brush.look.theme()[0]) })
+        (v.awake < 1.0).then(|| Rest { part: 0.5 + 0.5 * v.awake, lead: (!brush.shader).then(|| look::THEME[0]) })
     }
 
     fn on(self, c: &mut Cell) {
@@ -746,7 +746,7 @@ impl Brush {
 
     /// The turning colours at `k` turns. In cells they stand still.
     fn at(&self, k: f32) -> Rgb {
-        cycle(self.look.theme(), k)
+        cycle(look::THEME, k)
     }
 
     /// Give the letters from column `a` to `b` the turning colours.
@@ -864,7 +864,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], lead: Option<(&'static str, bool)
     let logo = if need(apart, NAME_MOST) + columns(whole) <= w { whole } else { letter };
     // Too many tabs for the row: their names give way, all to the same length, and then the row scrolls.
     let most = (NAME_LEAST..=NAME_MOST).rev().find(|n| need(apart, *n) + columns(logo) <= w).unwrap_or(NAME_LEAST);
-    let hue = b.look.theme()[0];
+    let hue = look::THEME[0];
     let asks = lead.filter(|(state, front)| !front && matches!(*state, "blocked" | "error" | "done")).map(|l| l.0);
     let open = asks.map(|s| b.state(s)).or(lead.map(|_| fg(BRIGHT)));
     let mut x = put(g, 0, 0, logo, open.unwrap_or(fg(if b.shader { bright(hue) } else { mix((0, 0, 0), hue, 0.8) })), w);
@@ -1005,7 +1005,7 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
     if p.lit > 0.0 {
         // The line round the pane in front: the reserved active colour at the
         // corners, and the theme's leading one between them.
-        let own = brush.look.theme()[0];
+        let own = look::THEME[0];
         dye(g, b, |line, u| mix(line, mix(K_ACTIVE, own, u.sqrt()), p.lit));
     }
     // Label: " (•ᴗ•) ▲ blocked · claude · proj · message "
@@ -1080,7 +1080,7 @@ fn picked(g: &mut Grid, p: &Picked, b: &Brush) {
     let (first, last) = (at(p.from.0, p.from.1), at(p.to.0, p.to.1));
     let band = ((last - first + 1) / 6).max(5) as f32;
     let head = p.copied.map(|u| crate::look::ease(u as f64) as f32 * ((last - first + 1) as f32 + band));
-    let lead = b.look.theme()[0];
+    let lead = look::THEME[0];
     for y in p.from.1..=p.to.1 {
         for x in p.cols.0..=p.cols.1 {
             let i = at(x, y);
@@ -1140,7 +1140,7 @@ const AWAKE: &str = " awake";
 pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], (mains, awake): (Option<bool>, bool), prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
-    let lead = b.look.theme()[0];
+    let lead = look::THEME[0];
     let key_bg = mix((16, 16, 20), lead, 0.18);
     let tint = |st: &str| mix((0, 0, 0), state_color(st), 0.25);
     let state = |st: &'static str| if st == NEEDS_YOU { "blocked" } else { st };

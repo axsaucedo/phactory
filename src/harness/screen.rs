@@ -5,7 +5,7 @@ use super::{Lead, fleet, known};
 use crate::look::{Rgb, mix};
 use crate::quick::Box as Field;
 use crate::vt::{clusters, columns};
-use crate::{draw, find};
+use crate::draw;
 
 const BRIGHT: Rgb = (236, 234, 244);
 const PLAIN: Rgb = (168, 164, 184);
@@ -231,8 +231,6 @@ impl Lead {
     }
 
     pub fn theme() -> [Rgb; 3] {
-        let mut l = crate::look::Look::default();
-        let _ = l.change(&format!("theme={}", find::theme()));
-        l.theme()
+        crate::look::THEME
     }
 }

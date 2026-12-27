@@ -921,7 +921,7 @@ impl Core {
             l.wash = 1;
         }
         if let Some(l) = lines.iter_mut().find(|l| l.pane == Some(h.pane)) {
-            l.right = vec![("moving".into(), Style { bold: true, ..draw::fg(look::bright(b.look.theme()[0])) })];
+            l.right = vec![("moving".into(), Style { bold: true, ..draw::fg(look::bright(look::THEME[0])) })];
         }
         if self.places(h.pane).contains(&NEW_TAB) {
             let on = at == NEW_TAB;
@@ -1133,11 +1133,11 @@ impl Core {
     /// Whether the shader draws icons in the sidebar. It is told of them where there are few
     /// panes in the tab, the sidebar one of them.
     fn side_icons(&self, b: &Brush) -> bool {
-        b.shader && b.look.on(look::ICONS) && self.tabs.get(self.cur).is_some_and(|_| self.boxes(self.cur).len() < fx::ICON_PANES)
+        b.shader && self.tabs.get(self.cur).is_some_and(|_| self.boxes(self.cur).len() < fx::ICON_PANES)
     }
 
     fn side_zones(&self, items: &[Item], (all, work, idle, hidden): Tally, at: PaneId, r: Rect, b: &Brush) -> Zones {
-        let (plain, lead) = (draw::fg(draw::NAME), draw::fg(b.look.theme()[0]));
+        let (plain, lead) = (draw::fg(draw::NAME), draw::fg(look::THEME[0]));
         let ink_of = |on: bool| if on { draw::fg(draw::BRIGHT) } else { plain };
         let line = |i: usize| {
             let (on, name) = (entry_id(i) == at, ENTRIES[i].1);
@@ -1249,7 +1249,7 @@ impl Core {
             }
             let rules = [(&zones.head, zones.head.len() as i32 + 1), (&zones.foot, r.h - zones.foot.len() as i32 - 1)];
             for (_, y) in rules.into_iter().filter(|(l, _)| !l.is_empty()) {
-                draw::put(&mut g, 1, y, &rule(r.w - 2, brush), rule_ink(brush), r.w - 1);
+                draw::put(&mut g, 1, y, &rule(r.w - 2, brush), rule_ink(), r.w - 1);
             }
             let row = lit(seen.iter().copied(), shown).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: r.w, popup: false, strong: at > 0 });
             let mut icons = vec![0; (r.y + r.h).max(0) as usize];
@@ -1285,7 +1285,7 @@ impl Core {
         let mut g = draw::grid(r.w.max(0) as u16, r.h.max(0) as u16);
         let Some(l) = &self.list else { return (g, None, None) };
         let (left, right) = split(Rect { x: 0, y: 0, ..r }, &l.what);
-        let (lead, dim) = (brush.look.theme()[0], draw::fg(draw::DIM));
+        let (lead, dim) = (look::THEME[0], draw::fg(draw::DIM));
         let view = l.what != What::Panes;
         let at = self.list_at();
         let end = if view { filter_line(&mut g, &l.filter, if l.typing { "type to filter" } else { "/ to filter" }, left.w, brush) } else { 4 + columns(&l.filter) };
@@ -1375,7 +1375,7 @@ fn letter_icon(c: char) -> u32 {
 
 /// The line at the top of a view, to type in; the column of the cursor.
 fn filter_line(g: &mut Grid, typed: &str, hint: &str, w: i32, b: &Brush) -> i32 {
-    let x = draw::put(g, 1, 0, if b.ascii { "> " } else { "› " }, Style { bold: true, ..draw::fg(b.look.theme()[0]) }, w);
+    let x = draw::put(g, 1, 0, if b.ascii { "> " } else { "› " }, Style { bold: true, ..draw::fg(look::THEME[0]) }, w);
     if !typed.is_empty() {
         return draw::put(g, x, 0, typed, draw::fg(draw::BRIGHT), w);
     }
@@ -1445,7 +1445,7 @@ fn mark_more(lines: &mut [Line], h: usize, top: usize, b: &Brush) {
 /// closed. Then it says how many there are, and has the mark of the first that waits.
 /// At its right a sign says whether it is open.
 fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, b: &Brush) -> Vec<Line> {
-    let (lead, plain) = (b.look.theme()[0], |c| draw::fg(c));
+    let (lead, plain) = (look::THEME[0], |c| draw::fg(c));
     let dot = if b.ascii { " - " } else { " · " };
     let mut out: Vec<Line> = Vec::new();
     for (i, g) in groups.iter().enumerate() {
@@ -1516,7 +1516,7 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
 
 /// A pane's lines. `more` is said after its name.
 fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
-    let (lead, plain) = (b.look.theme()[0], |c| draw::fg(c));
+    let (lead, plain) = (look::THEME[0], |c| draw::fg(c));
     let mut out = Vec::new();
     let wash = if r.id == at { 2 } else { r.front as u8 };
     let sign = if r.state == "none" { ("  ".into(), Style::default()) } else { b.sign(&r.agent, &r.state, false) };
@@ -1592,7 +1592,7 @@ impl Line {
     }
 
     fn draw(&self, g: &mut Grid, y: i32, x: i32, w: i32, b: &Brush) {
-        let lead = b.look.theme()[0];
+        let lead = look::THEME[0];
         let right: i32 = self.right.iter().map(|r| columns(&r.0)).sum();
         let end = x + w - if right == 0 { 1 } else { right + 2 };
         let mut at = x;

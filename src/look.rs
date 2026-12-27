@@ -20,31 +20,21 @@ const fn set(name: &'static str, what: &'static str, choices: &'static [&'static
 pub const SHADER: usize = 0;
 pub const GLOW: usize = 1;
 pub const COLOURS: usize = 2;
-pub const THEME: usize = 3;
-pub const MOTION: usize = 4;
-pub const PAD: usize = 5;
-pub const SIDEBAR: usize = 6;
-pub const WIDTH: usize = 7;
-pub const CURSOR: usize = 8;
-pub const FLOW: usize = 9;
-pub const GROUP: usize = 10;
-pub const ICONS: usize = 11;
-pub const LIGHTS: usize = 12;
-pub const SIDE: usize = 13;
-pub const SETTINGS: [Setting; 14] = [
+pub const MOTION: usize = 3;
+pub const PAD: usize = 4;
+pub const SIDEBAR: usize = 5;
+pub const WIDTH: usize = 6;
+pub const GROUP: usize = 7;
+pub const SIDE: usize = 8;
+pub const SETTINGS: [Setting; 9] = [
     set("shader", "Ghostty's shader draws the lines and tabs, or plain cells do", &["off", "on"], 1),
     set("glow", "the light round a line", &["off", "low", "medium", "high"], 2),
     set("colours", "lights rest when you are idle: auto in a minute (battery 5 s), active in 5 s", &["off", "always", "active", "auto"], 3),
-    set("theme", "the colours of what is in front", &["purple", "three", "ice"], 0),
     set("motion", "whether anything moves by itself", &["off", "on"], 1),
     set("pad", "blank cells between things: 0 none, 2 most", &["0", "1", "2"], 0),
     set("sidebar", "what waits for you or your tabs, at the left", &["off", "on"], 0),
     set("width", "the columns the sidebar takes, at most half of the window", &[], 34),
-    set("cursor", "a smear behind the cursor, and sparks as you type and click, or nothing", &["plain", "sparks"], 1),
-    set("flow", "the waves at the right of the tab bar", &["off", "on"], 1),
     set("group", "what the panes of the overview are under: their project or their tab", &["projects", "tabs"], 0),
-    set("icons", "the signs at the left and each tab's number as icons, which the shader draws", &["off", "on"], 1),
-    set("lights", "how often a second what always moves is drawn; 20-slow is a slower light too", &["60", "30", "20-slow"], 2),
     set("side", "the list at the left: what waits for you, or every tab in its place (Tab in it)", &["waiting", "tabs"], 0),
 ];
 
@@ -64,15 +54,11 @@ pub type Rgb = (u8, u8, u8);
 /// come several times over a line.
 pub const SPAN: u32 = 56;
 
-/// The three colours each theme turns through and back, in the order of its
-/// choices. The first leads: what is selected, the caps, the logo, the line
+/// The three colours that turn into each other and back: purple, blue and hot pink.
+/// The first leads: what is selected, the caps, the logo, the line
 /// round the pane in front in cells. They keep off amber, green and red, which
 /// mean blocked, done and error.
-const THEMES: [[Rgb; 3]; 3] = [
-    [(168, 112, 255), (0, 176, 255), (255, 94, 135)], // purple, blue, hot pink: the stops of his glow shader, the purple a little deeper
-    [(43, 183, 253), (255, 92, 143), (168, 128, 255)], // the owner's blue, pink and purple
-    [(200, 225, 255), (120, 180, 255), (190, 180, 255)],
-];
+pub const THEME: [Rgb; 3] = [(168, 112, 255), (0, 176, 255), (255, 94, 135)];
 
 /// The settings, each as its place in its list of choices.
 #[derive(Clone, Copy, PartialEq)]
@@ -105,10 +91,6 @@ impl Look {
 
     pub fn on(&self, i: usize) -> bool {
         self.0[i] > 0
-    }
-
-    pub fn theme(&self) -> [Rgb; 3] {
-        THEMES[self.0[THEME]]
     }
 
     /// `glow=high pad=2`: all of it, or nothing and what is wrong.

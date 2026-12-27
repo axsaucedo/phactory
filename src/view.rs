@@ -4,7 +4,7 @@
 // diffs go to bat or less, which he has. A plugin that says it opens a kind of file goes before
 // all of these. Not here: how a page's pictures get to his
 // terminal (pictures.rs).
-use crate::{client, find, look, notes, plug};
+use crate::{client, look, notes, plug};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -23,9 +23,7 @@ fn have(name: &str) -> Option<String> {
 }
 
 pub fn theme() -> String {
-    let mut l = look::Look::default();
-    let _ = l.change(&format!("theme={}", find::theme()));
-    l.theme().map(|c| format!("{:02x}{:02x}{:02x}", c.0, c.1, c.2)).join(",")
+    look::THEME.map(|c| format!("{:02x}{:02x}{:02x}", c.0, c.1, c.2)).join(",")
 }
 
 #[derive(Default)]

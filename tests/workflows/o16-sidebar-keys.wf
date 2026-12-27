@@ -11,9 +11,6 @@ expect clients=2 tabs=1
 phrun L set sidebar=on
 expect T.row.2~="│ /  search                      ││" T.row.3~="│ +  New                         ││" T.row.4~="│ @  Automations                 ││" T.row.5~="│ #  Projects                    ││" T.row.35~="│ 0 work, 0 idle           C-a w ││" T.row.36~="│ =  Settings                    ││" T.row.37~="│ ?  Keys                        ││"
 expect G.row.2~="│ /  search                      ││" G.row.3~="│ +  New                         ││" G.row.35~="│ 0 work, 0 idle           C-a w ││" G.fx.icon.2=search G.fx.icon.3=new G.fx.icon.4=automations G.fx.icon.35=none G.fx.icon.37=keys
-phrun L set icons=off
-expect G.row.3~="│ +  New                         ││" G.row.37~="│ ?  Keys                        ││"
-phrun L set icons=on
 # The list of keys has them, those of the sidebar too.
 phrun K keys --json
 expect K.out~="\"key\":\"C-a p\"" K.out~="\"key\":\"C-a Space\"" K.out~="\"key\":\"overview Tab\"" K.out~="\"key\":\"sidebar /\""

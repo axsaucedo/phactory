@@ -6,7 +6,7 @@
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::draw;
 use crate::layout::{PaneId, Rect};
-use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, ICONS, LIGHTS, Look, MOTION, MOVE, PAD, ease};
+use crate::look::{COLOURS, COPY, GLOW, Look, MOTION, MOVE, PAD, THEME, ease};
 use std::collections::BTreeMap;
 use crate::clock::Instant;
 use std::time::Duration;
@@ -49,11 +49,9 @@ const SLOW: u32 = 33;
 /// The same with `colours=off`, which is there to save the battery.
 const SLOWEST: u32 = 125;
 /// What goes on by itself, the colours and the light of a working agent, is sent no more often
-/// than this, by the choice of `lights`: 60 is each at its own pace, as above.
-const LIGHTS_EVERY: [u32; 3] = [0, 33, 50];
-/// The choice with which a working agent's light goes a third as fast, so that it moves no
-/// further from one picture to the next than it does at 60.
-const LIGHTS_SLOW: usize = 2;
+/// than this. The light goes a third as fast for it (bit 10 of word 15), so that it moves no
+/// further from one picture to the next.
+const LIGHTS: u32 = 50;
 /// How long after the owner's last act all lights come to rest (`colours`): on battery, and always with
 /// `active`; on mains power, where he may watch an agent without a key. Then how long the colours take to
 /// come to rest, and to get going again.
@@ -473,13 +471,12 @@ impl Fx {
         let by_itself = self.look.on(MOTION) && self.last.focus;
         let working = by_itself && self.last.agents[0] > 0 && !self.idle();
         let smooth = if self.power.0 == Some(true) { SMOOTH } else { SLOW };
-        let least = LIGHTS_EVERY[self.look.get(LIGHTS)];
         let every = [
             (now < self.fine, TICK),
             (now < self.flare, smooth),
-            (working && self.look.on(COLOURS), smooth.max(least)),
+            (working && self.look.on(COLOURS), smooth.max(LIGHTS)),
             (now < self.until, SLOW),
-            (by_itself && (self.turning() || self.pace > 0.0), SLOW.max(least)),
+            (by_itself && (self.turning() || self.pace > 0.0), SLOW.max(LIGHTS)),
             (working, SLOWEST),
         ];
         every.iter().filter(|e| e.0).map(|e| e.1).min().map(|ms| at((self.ticked + ms).max(now)))
@@ -501,7 +498,7 @@ impl Fx {
     /// The cursor is somewhere else than in the last frame. A program may move it
     /// all day; only what the owner did lights it.
     fn cursor_moved(&mut self, from: (i32, i32), to: (i32, i32), now: u32) {
-        if !self.look.on(CURSOR) || now > self.acted + HIS {
+        if now > self.acted + HIS {
             return;
         }
         self.cursor[1] = now + SMEAR;
@@ -554,7 +551,7 @@ impl Fx {
         self.update_pick(&s, still);
         // They have the numbers of the selection, so not while there is one.
         let free = self.pick.1 != Pick::Selecting && self.pick.2.stamp(now) == 0;
-        if let Some(at) = s.pressed.filter(|_| free && !still && self.look.on(ICONS) && self.look.on(CURSOR)) {
+        if let Some(at) = s.pressed.filter(|_| free && !still) {
             self.press = (at, Ev { t: now, dur: FLARE });
             self.flare = self.flare.max(now + FLARE);
             self.until = self.until.max(self.flare);
@@ -835,7 +832,7 @@ impl Fx {
         let over = |id: &PaneId| s.panes.iter().any(|q| q.id == *id && q.zoomed);
         order.sort_by_key(|(id, p)| (p.ghost, **id != SIDE, !(p.top || over(id)), self.panes.len() > MAX_PANES && **id != s.active));
         // What closed gives way to the icons. `Core::side_icons` counts the same.
-        let icons = l.on(ICONS) && order.iter().filter(|(_, p)| !p.ghost).count() <= ICON_PANES;
+        let icons = order.iter().filter(|(_, p)| !p.ghost).count() <= ICON_PANES;
         order.truncate(if icons { ICON_PANES } else { MAX_PANES });
         let active = order.iter().position(|(id, p)| **id == s.active && !p.ghost);
         let front = active.map_or(255, |i| i as u32);
@@ -851,11 +848,11 @@ impl Fx {
         (w[5], w[6], w[7]) = (two(self.ring.0.x, self.ring.0.y), size(self.ring.0, 0), self.ring.1.stamp(now) << 8);
         let lit = if s.tab < MAX_TABS { s.tab as u32 } else { 255 };
         (w[8], w[9], w[10]) = (pair(self.tab.0), pair(self.tab.1), self.tab.2.stamp(now) << 8 | lit);
-        for (i, c) in l.theme().iter().enumerate() {
+        for (i, c) in THEME.iter().enumerate() {
             w[11 + i] = (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32;
         }
         w[14] = active.map_or(0, |i| pair(order[i].1.title.name));
-        w[15] = ((l.get(LIGHTS) == LIGHTS_SLOW) as u32) << 10 | (l.on(ICONS) as u32) << 9 | (!l.on(FLOW) as u32) << 8 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
+        w[15] = 1 << 10 | 1 << 9 | (l.get(PAD) as u32) << 4 | l.get(GLOW) as u32;
         let rolls = self.roll != 0.0 && self.tabs_ev.stamp(now) > 0;
         w[16] = self.tabs_ev.stamp(now) << 8 | (s.apart as u32) << 7 | (rolls as u32) << 6 | s.logo as u32;
         w[17] = self.switch.1.stamp(now) << 8 | self.switch.0;
@@ -870,7 +867,7 @@ impl Fx {
         w[18] = ((self.phase.fract() * 65535.0) as u32) << 8 | (level * 255.0) as u32;
         w[19] = s.cursor.map_or(0xff_ffff, pair);
         w[20] = if rolls { (self.roll * 256.0).round() as i32 as u32 & 0xff_ffff } else if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
-        w[21] = if l.on(FLOW) { (self.flow / 4.0) as u64 as u32 & 0xff_ffff } else { 0 };
+        w[21] = (self.flow / 4.0) as u64 as u32 & 0xff_ffff;
         w[22] = two(win.cols as i32, win.rows as i32);
         w[LEAD_AT] = s.lead.map_or(0, |state| 1 << 5 | ((s.tab == IN_LEAD) as u32) << 4 | state_no(state));
         for (i, q) in s.tabs.iter().enumerate().take(MAX_TABS) {

@@ -223,7 +223,7 @@ impl Core {
             }
             let Some((g, c)) = &frames[kind] else { continue };
             let title = format!("ph · {}", self.tab_title);
-            let (lead, held) = (self.fx.look.theme()[0], self.held().is_some());
+            let (lead, held) = (look::THEME[0], self.held().is_some());
             let cl = &mut self.ui[i];
             let fitted;
             let own = (cl.win.cols, cl.win.rows);
@@ -471,9 +471,6 @@ impl Core {
                 c.prev.clear(); // a program's colours from 16 on go out another way now
             }
             self.new_scene();
-        }
-        if was.theme() != look.theme() {
-            self.ui.iter_mut().for_each(|c| c.prev.clear()); // neon has its colour only in what is sent
         }
         if [look::PAD, look::SIDEBAR, look::WIDTH].iter().any(|i| was.get(*i) != look.get(*i)) {
             self.relayout();

@@ -8,7 +8,7 @@ use crate::agents;
 use crate::client;
 use crate::draw;
 use crate::index::{self, Index, Session};
-use crate::look::{self, Look, Rgb};
+use crate::look::{self, Rgb};
 use crate::plug;
 use crate::proc;
 use crate::rows::{self, Filter, KEYS, On, Row};
@@ -34,9 +34,9 @@ struct Query {
     /// Only temporary sessions.
     temporary: bool,
     json: bool,
-    /// For the palette: colours of this theme, and the index as it is; what is
+    /// For the palette: in colours, and with the index as it is; what is
     /// typed, as it is; and the pane it is seen from.
-    theme: Option<String>,
+    palette: bool,
     typed: String,
     pane: String,
 }
@@ -64,7 +64,7 @@ fn query(a: &[String]) -> Result<Query, String> {
             "--json" => q.json = true,
             "--agent" => q.agent = value()?,
             "--project" => q.project = project_named(&value()?),
-            "--for-finder" => q.theme = Some(value()?),
+            "--for-finder" => q.palette = true,
             "--pane" => q.pane = value()?,
             "--" => q.words.extend(it.by_ref().cloned()),
             o if o.starts_with("--") => return Err(format!("unknown option {o}; {}", rows::usage("find"))),
@@ -194,12 +194,8 @@ fn excerpt(s: &Session, words: &[String]) -> String {
 struct Paint(Option<[Rgb; 3]>);
 
 impl Paint {
-    fn new(theme: Option<&str>) -> Paint {
-        Paint(theme.map(|t| {
-            let mut l = Look::default();
-            let _ = l.change(&format!("theme={t}"));
-            l.theme()
-        }))
+    fn new(colours: bool) -> Paint {
+        Paint(colours.then_some(look::THEME))
     }
     fn theme(&self, i: usize, s: &str) -> String {
         self.0.map_or(s.into(), |t| format!("\x1b[38;2;{};{};{}m{s}\x1b[0m", t[i].0, t[i].1, t[i].2))
@@ -217,7 +213,7 @@ impl Paint {
 
 fn hits(q: &Query, index: &Index) -> Vec<Hit> {
     let live = live(index);
-    let paint = Paint::new(q.theme.as_deref());
+    let paint = Paint::new(q.palette);
     let mut out = Vec::new();
     let in_project = |p: &str| q.project.is_empty() || p == q.project || base(p) == q.project;
     if q.sessions || !q.projects {
@@ -250,7 +246,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             let title = title(s);
             let found = if q.words.iter().all(|w| title.to_lowercase().contains(w.as_str())) { String::new() } else { excerpt(s, &q.words) };
             let found_there = if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) };
-            let line = if q.theme.is_some() {
+            let line = if q.palette {
                 // For the palette: what it is called, and all else after that.
                 format!(" {}{title} {mark}{}{found_there}", paint.logo(&s.agent, "none"), paint.dim(&format!(" {} · {}", base(&s.project), age(s.changed))))
             } else {
@@ -338,10 +334,10 @@ pub fn index() -> Result<String, String> {
 
 pub fn find(a: &[String]) -> i32 {
     let got = query(a).and_then(|q| {
-        if q.theme.is_some() && !q.projects {
+        if q.palette && !q.projects {
             return Ok((palette(&q), q));
         }
-        let index = if q.theme.is_some() { index::load() } else { index::update(false)? };
+        let index = if q.palette { index::load() } else { index::update(false)? };
         Ok((hits(&q, &index), q))
     });
     let (hits, q) = match got {
@@ -367,7 +363,7 @@ pub fn find(a: &[String]) -> i32 {
 /// What the palette lists, by the first character typed: `>` commands, `?` keys,
 /// `/` files, `!` what waited for him and is gone from the list, `@` agents, and else panes and then past sessions.
 fn palette(q: &Query) -> Vec<Hit> {
-    let paint = Paint::new(q.theme.as_deref());
+    let paint = Paint::new(q.palette);
     let hit = |id: String, line: String| Hit { id, score: 0.0, changed: 0, line, json: Value::Null };
     let typed = q.typed.trim_start();
     match typed.chars().next() {
@@ -400,7 +396,7 @@ fn palette(q: &Query) -> Vec<Hit> {
         }
         _ => {
             let filter = Filter::new(typed);
-            let past = hits(&Query { sessions: true, words: filter.words.clone(), project: q.project.clone(), all: q.all, theme: q.theme.clone(), ..Default::default() }, &index::load());
+            let past = hits(&Query { sessions: true, words: filter.words.clone(), project: q.project.clone(), all: q.all, palette: q.palette, ..Default::default() }, &index::load());
             // One that runs in a pane is found by what was typed in it as well.
             let said: HashSet<&str> = past.iter().filter_map(|h| h.json["pane"].as_str()).collect();
             let mut live: Vec<Row> = Vec::new();
@@ -475,7 +471,7 @@ fn session<'a>(index: &'a Index, id: &str) -> Result<&'a Session, String> {
 pub fn show(a: &[String]) -> Result<String, String> {
     let mut q = query(&a[1..])?;
     let id = &a[0];
-    let paint = Paint::new(q.theme.as_deref());
+    let paint = Paint::new(q.palette);
     if id.starts_with("key:") || id.starts_with("note:") {
         return Ok(String::new()); // its row says all there is
     }
@@ -495,9 +491,9 @@ pub fn show(a: &[String]) -> Result<String, String> {
         return show_json(id);
     }
     q.words = Filter::new(&q.typed).words;
-    let index = if q.theme.is_some() { index::load() } else { index::update(false)? };
+    let index = if q.palette { index::load() } else { index::update(false)? };
     if id.starts_with('/') {
-        q = Query { sessions: true, project: id.clone(), theme: q.theme, ..Default::default() };
+        q = Query { sessions: true, project: id.clone(), palette: q.palette, ..Default::default() };
         let hits = hits(&q, &index);
         let list: String = hits.iter().take(30).map(|h| format!("{}\n", h.line)).collect();
         return Ok(format!("{}\n{}\n\n{list}", paint.theme(0, base(id)), short(id)));
@@ -854,21 +850,15 @@ pub fn tmp_clean(a: &[String], json: bool) -> Result<String, String> {
 
 // ---- the palette itself ----
 
-/// The theme that is set now, or the default one if no daemon says.
-pub fn theme() -> String {
-    let now = client::ask("", json!({"op": "set", "a": 1})).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
-    now.and_then(|v| v["theme"].as_str().map(String::from)).unwrap_or_else(|| Look::default().choice(look::THEME).into())
-}
-
-/// fzf, in the colours of the theme. The owner's own fzf options are for his
+/// fzf, in ph's colours. Options of fzf from the environment are for
 /// other lists and could change what comes back.
-fn fzf(theme: &str, args: &[&str]) -> Result<Command, String> {
+fn fzf(args: &[&str]) -> Result<Command, String> {
     // It draws on stderr and reads the keys from the terminal itself. Without one it waits
     // for ever, also after ph is gone. Stdout is no sign: `d=$(ph project)` is how it is used.
     if !std::io::stderr().is_terminal() || std::fs::File::open("/dev/tty").is_err() {
         return Err("this list is to pick from and needs a terminal; ph keys --json and ph find --projects print theirs".into());
     }
-    let c = Paint::new(Some(theme)).0.unwrap_or_default();
+    let c = look::THEME;
     let hex = |c: Rgb| format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2);
     let dark = |c: Rgb| hex(look::mix((16, 14, 24), c, 0.22));
     let colours = format!(
@@ -946,11 +936,11 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
         let folder = client::panes().iter().find(|p| p["pane"] == at.as_str()).and_then(|p| p["folder"].as_str().map(String::from));
         let folder = folder.or(std::env::current_dir().ok().map(|d| d.to_string_lossy().into_owned())).unwrap_or_default();
         let here = index::project_of(&folder);
-        let (ph, theme) = (exe(), theme());
+        let ph = exe();
         // fzf says no more than its prompt about where he is, so the prompt is
         // the state: what is listed, and whether only of this project.
         let list = format!(
-            "case $FZF_PROMPT in *projects*) set -- --projects;; *) set -- --sessions;; esac; case $FZF_PROMPT in *here*) set -- \"$@\" --project {};; esac; case $FZF_PROMPT in *all*) set -- \"$@\" --all;; esac; {ph} find --for-finder {theme} --pane {} \"$@\" -- {{q}}",
+            "case $FZF_PROMPT in *projects*) set -- --projects;; *) set -- --sessions;; esac; case $FZF_PROMPT in *here*) set -- \"$@\" --project {};; esac; case $FZF_PROMPT in *all*) set -- \"$@\" --all;; esac; {ph} find --for-finder --pane {} \"$@\" -- {{q}}",
             agents::quoted(&here),
             agents::quoted(&at)
         );
@@ -964,13 +954,13 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
         let kinds = switch("ctrl-t", &[("find", "projects"), ("find here", "projects"), ("find all", "projects"), ("find all here", "projects"), ("projects", "find")]);
         let only = switch("ctrl-r", &[("find", "find here"), ("find here", "find"), ("find all", "find all here"), ("find all here", "find all")]);
         let all = switch("ctrl-e", &[("find", "find all"), ("find here", "find all here"), ("find all", "find"), ("find all here", "find here")]);
-        let cmd = fzf(&theme, &[
+        let cmd = fzf(&[
             "--disabled",
             "--prompt=find> ",
             &format!("--query={typed}"),
             "--header=first type @ agents (project=… harness=…) · / files · ! what waited · > commands · ? keys\nenter tab · ^s right · ^i below · ^o here\n^t projects · ^r this project · ^e agents' own too",
             "--expect=ctrl-s,tab,ctrl-o",
-            &format!("--preview={ph} show {{1}} --for-finder {theme} -- {{q}}"),
+            &format!("--preview={ph} show {{1}} --for-finder -- {{q}}"),
             "--bind", &if typed.is_empty() { format!("start:reload:{ph} index > /dev/null; {list}") } else { format!("start:hide-preview+reload:{list}") },
             // A key's row says all there is of it, and there are many.
             "--bind", &format!("change:transform[case {{q}} in '>'*|'?'*) echo hide-preview;; *) echo show-preview;; esac]+reload:{list}"),
@@ -985,7 +975,7 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
         // then the line under the cursor is not one he asked for, and the first
         // of those that he did is. The projects are searched by fzf at once.
         if !typed.trim().is_empty() && !Path::new(&id).is_dir() {
-            let now = |all| palette(&Query { typed: typed.clone(), pane: at.clone(), all, theme: Some(theme.clone()), ..Default::default() });
+            let now = |all| palette(&Query { typed: typed.clone(), pane: at.clone(), all, palette: true, ..Default::default() });
             if !now(true).iter().any(|h| h.id == id) {
                 id = now(false).into_iter().next().ok_or("nothing matches")?.id;
             }
@@ -1020,45 +1010,44 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
 /// place of the first one, in one go (`reload-sync`), so a new project is there
 /// without opening the picker again. What he typed stays.
 fn projects_in_fzf(header: &str, args: &[&str]) -> Result<Option<(String, String)>, String> {
-    let theme = theme();
-    let mut cmd = fzf(&theme, &["--prompt=projects> ", &format!("--header={header}"), &format!("--preview={} show {{1}} --for-finder {theme}", exe())])?;
+    let mut cmd = fzf(&["--prompt=projects> ", &format!("--header={header}"), &format!("--preview={} show {{1}} --for-finder", exe())])?;
     // Once only: a reload ends with `load` too.
-    cmd.args(args).arg(format!("--bind=load:unbind(load)+reload-sync:{} project --list {theme}", exe()));
+    cmd.args(args).arg(format!("--bind=load:unbind(load)+reload-sync:{} project --list", exe()));
     pick_from(cmd, move |w| {
         let root = index::root();
-        let head = root_row(&theme, &root);
+        let head = root_row(&root);
         let _ = w.write_all(head.as_bytes());
         let mut index = index::load();
         if index.sessions.is_empty() {
             index = index::update(false).unwrap_or(index);
         }
-        let _ = w.write_all(&project_list(&theme, &index, &root).as_bytes()[head.len()..]);
+        let _ = w.write_all(&project_list(&index, &root).as_bytes()[head.len()..]);
     })
 }
 
 /// The line of the folder his projects are in, or nothing if there is none.
-fn root_row(theme: &str, root: &str) -> String {
-    let paint = Paint::new(Some(theme));
+fn root_row(root: &str) -> String {
+    let paint = Paint::new(true);
     if root.is_empty() { String::new() } else { format!("{root}\t     {} {} {}\n", paint.dim("folder"), paint.theme(0, &format!("{:<18}", base(root))), short(root)) }
 }
 
 /// The lines of the project picker. `root` is the first; if nobody knew it, it
 /// is found in the index.
-fn project_list(theme: &str, index: &Index, root: &str) -> String {
+fn project_list(index: &Index, root: &str) -> String {
     let root = if root.is_empty() { index::root_of(index) } else { root.to_string() };
-    let q = Query { projects: true, theme: Some(theme.to_string()), ..Default::default() };
+    let q = Query { projects: true, palette: true, ..Default::default() };
     let rest: String = hits(&q, index).iter().filter(|h| h.id != root).map(|h| format!("{}\t{}\n", h.id, h.line)).collect();
-    root_row(theme, &root) + &rest
+    root_row(&root) + &rest
 }
 
-/// `ph project --list THEME`, which the picker runs: the list again, once the
+/// `ph project --list`, which the picker runs: the list again, once the
 /// index is up to date. `ph index` does that in a process group of its own, so
 /// that it gets to the end if he has picked by then.
-fn project_list_anew(theme: &str) -> i32 {
+fn project_list_anew() -> i32 {
     if let Ok(exe) = std::env::current_exe() {
         let _ = Command::new(exe).arg("index").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).status();
     }
-    let list = project_list(theme, &index::load(), &index::root());
+    let list = project_list(&index::load(), &index::root());
     let _ = std::io::stdout().write_all(list.as_bytes()); // he may have left
     0
 }
@@ -1067,9 +1056,9 @@ fn project_list_anew(theme: &str) -> i32 {
 /// pane `at`, those of the sessions that are open, and all projects. Returns its
 /// path, or "" for `first`, or None if he left without one.
 pub fn pick_folder(at: &str, first: (&str, &str), args: &[&str]) -> Result<Option<String>, String> {
-    let (index, theme, panes) = (index::update(false)?, theme(), client::panes());
+    let (index, panes) = (index::update(false)?, client::panes());
     let root = temp::root(&client::dir());
-    let paint = Paint::new(Some(&theme));
+    let paint = Paint::new(true);
     let row = |what: &str, name: &str, says: &str| format!("     {} {} {says}", paint.dim(&format!("{what:<6}")), paint.theme(0, &format!("{name:<18}")));
     let mut all = vec![("first".to_string(), row("", first.0, &paint.dim(first.1)))];
     let here = panes.iter().filter(|p| p["pane"] == at).map(|p| ("here", p));
@@ -1079,14 +1068,14 @@ pub fn pick_folder(at: &str, first: (&str, &str), args: &[&str]) -> Result<Optio
             all.push((f.into(), row(what, base(f), &short(f))));
         }
     }
-    let q = Query { projects: true, theme: Some(theme.clone()), ..Default::default() };
+    let q = Query { projects: true, palette: true, ..Default::default() };
     for h in hits(&q, &index) {
         if !all.iter().any(|a| a.0 == h.id) {
             all.push((h.id, h.line));
         }
     }
     let list: String = all.iter().map(|(id, line)| format!("{id}\t{line}\n")).collect();
-    let mut cmd = fzf(&theme, &["--prompt=folder> ", "--preview-window=hidden", "--tiebreak=index", "--bind=ctrl-o:abort", "--expect=tab"])?;
+    let mut cmd = fzf(&["--prompt=folder> ", "--preview-window=hidden", "--tiebreak=index", "--bind=ctrl-o:abort", "--expect=tab"])?;
     let picked = pick({ cmd.args(args); cmd }, &list)?;
     Ok(picked.map(|p| if p.1 == "first" { String::new() } else { p.1 }))
 }
@@ -1106,7 +1095,7 @@ pub fn move_to(a: &[String]) -> Result<String, String> {
 /// popup (`--pane P`, the pane in front) Enter is the new tab.
 pub fn project(a: &[String]) -> i32 {
     if a.first().is_some_and(|w| w == "--list") {
-        return project_list_anew(a.get(1).map_or("", String::as_str));
+        return project_list_anew();
     }
     let run = || -> Result<Option<String>, String> {
         let from = a.get(1).filter(|_| a[0] == "--pane");

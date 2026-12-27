@@ -155,7 +155,7 @@ fn sign(agent: &str, b: &Brush) -> (String, Style) {
     match agent {
         "" => ("$ ".into(), draw::fg(draw::DIM)),
         _ if b.logos() => b.sign(agent, "idle", false),
-        _ => (format!("{:2}", rows::icon(agent, b.ascii)), draw::fg(b.look.theme()[0])),
+        _ => (format!("{:2}", rows::icon(agent, b.ascii)), draw::fg(look::THEME[0])),
     }
 }
 
@@ -537,7 +537,7 @@ impl Core {
                             out.push(Line::default());
                         }
                         group = s.group;
-                        out.push(Line { text: vec![(format!(" {group}"), Style { bold: true, ..draw::fg(b.look.theme()[0]) })], ..Default::default() });
+                        out.push(Line { text: vec![(format!(" {group}"), Style { bold: true, ..draw::fg(look::THEME[0]) })], ..Default::default() });
                     }
                     let id = id_of(s.name);
                     let on = id == sel;
@@ -549,7 +549,7 @@ impl Core {
                     let value = draw::cut(&s.value, room as i32, b.ascii);
                     if on && !s.value.is_empty() {
                         let [open, close] = if b.ascii { ["< ", " >"] } else { ["‹ ", " ›"] };
-                        text.extend([(open.into(), key_ink(b)), (value.to_string(), Style { bold: true, ..bright }), (format!("{close:<n$}", n = room.saturating_sub(value.chars().count()) + 2), key_ink(b))]);
+                        text.extend([(open.into(), key_ink()), (value.to_string(), Style { bold: true, ..bright }), (format!("{close:<n$}", n = room.saturating_sub(value.chars().count()) + 2), key_ink())]);
                     } else {
                         text.push((format!("  {value:<n$}", n = room + 2), bright));
                     }
@@ -605,7 +605,7 @@ impl Core {
             return;
         }
         if let Some(name) = &l.ask {
-            let ask = [(format!("remove {name}? "), b.state("blocked")), ("y".into(), key_ink(b)), (" yes, any other key no".into(), draw::fg(draw::DIM))];
+            let ask = [(format!("remove {name}? "), b.state("blocked")), ("y".into(), key_ink()), (" yes, any other key no".into(), draw::fg(draw::DIM))];
             puts(g, 1, r.h - 1, &ask, b, r.w);
             return;
         }
@@ -678,7 +678,7 @@ impl Core {
             ("d", "remove it", format!("ph auto rm {name}")),
         ];
         for (k, what, command) in &does {
-            draw::put(g, r.x, y, k, key_ink(b), end);
+            draw::put(g, r.x, y, k, key_ink(), end);
             draw::put(g, r.x + 7, y, what, bright, end);
             draw::put(g, r.x + 23, y, &draw::cut(command, r.w - 23, b.ascii), grey, end);
             y += 1;
@@ -686,7 +686,7 @@ impl Core {
         let Some(of) = now.as_ref().or(last.as_ref()).filter(|l| !l.run_id.is_empty()) else { return };
         if y + 4 <= r.h {
             draw::put(g, r.x, y + 1, if now.is_some() { "what it shows now" } else { "the end of the last run" }, grey, end);
-            draw::put(g, r.x, y + 2, &rule(r.w - 1, b), rule_ink(b), end);
+            draw::put(g, r.x, y + 2, &rule(r.w - 1, b), rule_ink(), end);
             self.end_of(g, of, Rect { y: y + 3, h: r.h - y - 3, ..r });
         }
     }
@@ -712,7 +712,7 @@ impl Core {
         self.end_of(g, run, Rect { y: y + 1, h: r.h - y - 3, ..r });
         let what = if self.pane_of(&run.run_id).is_some() { [" goes to its pane".to_string(), String::new()] } else { [" reads it: ".into(), format!("ph view {}", find::short(&run.log))] };
         let [says, command] = what;
-        puts(g, r.x, r.h - 1, &[("enter".into(), key_ink(b)), (says, dim), (command, grey)], b, end);
+        puts(g, r.x, r.h - 1, &[("enter".into(), key_ink()), (says, dim), (command, grey)], b, end);
     }
 
     /// The last lines of a run: of its log, or of its pane while it goes on.
@@ -726,12 +726,12 @@ impl Core {
     }
 }
 
-fn key_ink(b: &Brush) -> Style {
-    Style { bold: true, ..draw::fg(look::bright(b.look.theme()[2])) }
+fn key_ink() -> Style {
+    Style { bold: true, ..draw::fg(look::bright(look::THEME[2])) }
 }
 
-pub(super) fn rule_ink(b: &Brush) -> Style {
-    draw::fg(mix((0, 0, 0), b.look.theme()[0], 0.35))
+pub(super) fn rule_ink() -> Style {
+    draw::fg(mix((0, 0, 0), look::THEME[0], 0.35))
 }
 
 pub(super) fn rule(w: i32, b: &Brush) -> String {
@@ -745,7 +745,7 @@ fn foot(g: &mut Grid, x: i32, y: i32, keys: &[(&str, &str)], b: &Brush, end: i32
         if x + columns(k) + 1 + columns(what) > end {
             return;
         }
-        x = draw::put(g, x, y, k, key_ink(b), end);
+        x = draw::put(g, x, y, k, key_ink(), end);
         x = draw::put(g, x + 1, y, what, draw::fg(draw::DIM), end) + 2;
     }
 }

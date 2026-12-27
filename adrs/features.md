@@ -157,6 +157,8 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Close a project or a tab to its heading. It says how many panes it has and shows the mark of one that waits. | Enter or a click on the heading | `o09`. Fakes only. |
 | Find a shell under the project it was opened in, wherever it has gone since, an agent under the one it was started in, and what belongs to none under `misc`. | the overview by project; `project` in `ph ls --json` | `o15`, `o20`, `o07`, `q04`. Fakes only. |
 | Keep your projects at the top of the overview, also with nothing open in them, and open a shell there with Enter. | `p` or `*` in the overview, `ph set pin=DIR`, `unpin=DIR` | `o08`. Fakes only. |
+| Have icons for the sidebar's entries and the numbers of the tabs. | there in Ghostty with the shader | `o10`, and `make shader-check` for how they look |
+| See sparks fly from an icon you press. | a click, or Enter in the sidebar | `o11`, and `make shader-check` |
 | Know an agent by the name you gave it with its own `/rename`, a second later. | automatic, in every list | `k01`, `k03`. Real: Claude Code, Codex and Copilot, renamed while they ran, and after a restart. |
 | Have the official logos in place of ph's own marks. | your files in `~/.ph/logos/`; `ph setup` says which | `l28`, `s08` |
 
@@ -271,7 +273,10 @@ In Ghostty a shader draws lines, light and motion. In any other terminal plain c
 | Have a complete look where there is no shader. | automatic, or `ph set shader=off` | `l02`, `l08`, `l15`, `d06` |
 | Let every light rest when you are idle: a minute after your last key, on battery after 5 s. What waits for you stays lit, news still flashes, and the first key wakes it all. The mark at the bottom right says which power it is. | automatic; `ph set colours=always` never rests, `active` rests after 5 s, `off` stops the turning | `l05`, `l20`, `l24`, `l41`, `l42`. Owner: works, when it was the colours on battery alone. |
 | Get the new shader after an upgrade in the windows you have, with no key to press. | `ph restart`, or `ph` in the window; Ghostty 1.2 or later | `l33`. Real: Ghostty 1.4.0, twice. |
+| Set the glow, and whether anything moves. Your settings outlive a restart and `ph kill-server`. | `ph set glow=high motion=off` | `l06`, `l08`, `l18`, `v02` |
 | Have more room round the text, or every row for your programs, which is the default. | `ph set pad=0`, `1` or `2` | `l17` |
+| See where the cursor went by a smear, and sparks as you type. | automatic | `l25`, `make shader-check`. Owner: picked. |
+| Have waves at the top right, livelier while agents work and warmer while one waits. | automatic | `l19`, `make shader-check`. Owner: picked. |
 | Have your zsh prompt in the same neon, bright in the pane you are in and dim in the others. Any program can use the 2 colours. | `ph setup --zshrc` | `l21`, `l22`, `l27`, `make shader-check`. Real: powerlevel10k in Ghostty. Owner: looks right. |
 | See what you select on a neon band with a line round it, and a light that says it was copied. The same in a page of `ph view`, and in a program that selects on `#32224d`, as Claude Code with a theme that does so. | drag, or copy mode; in a program, its own way | `l09`, `l44`, `g09`, `m01`, `c03`, `make shader-check`. Real: panes and a page in Ghostty, with a fake for Claude Code. |
 | Have your terminal's own colours back however ph ends. After `kill -9` the next `ph` in that window does it. | automatic | `l03`, `l14` |

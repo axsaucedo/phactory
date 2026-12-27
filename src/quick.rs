@@ -7,7 +7,7 @@ use crate::agents;
 use crate::client;
 use crate::find;
 use crate::input::{Decoder, Ev, KeyEv};
-use crate::look::{Look, Rgb, mix};
+use crate::look::{self, Rgb, mix};
 use crate::rows;
 use crate::temp;
 use crate::{auto, draw};
@@ -173,14 +173,12 @@ impl Box {
     /// Show it until he starts something or leaves.
     fn open(mut self, agent: &str) -> Result<String, String> {
         let tty = Raw::enter();
-        let mut l = Look::default();
-        let _ = l.change(&format!("theme={}", find::theme()));
         self.agents = agents::installed();
         // Always Claude Code first, unless he said which: the box does not remember the one he took
         // last, since one run of another tool would then make that tool the default.
         let first = self.agents.iter().position(|a| *a == agent).unwrap_or(0);
         self.agents.rotate_left(first);
-        self.colours = l.theme();
+        self.colours = look::THEME;
         let done = self.run();
         drop(tty);
         done

@@ -109,7 +109,7 @@ flowchart TD
   tell --> client & rows
   temp --> agents & client & told
   told --> agents & client
-  view --> client & find & look & notes & plug & rows
+  view --> client & look & notes & plug & rows
   vt
   waiting --> agents & auto & client & clock & find & rows
 ```

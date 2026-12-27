@@ -52,19 +52,11 @@ expect active=2 G.fx.since.pressed=none
 tab 1
 termkeys G q
 expect G.fx.pick=none
-# motion=off ends them, and so does cursor=plain, which is the setting for sparks. Without an icon there are none.
+# motion=off ends them.
 phrun L set motion=off
 termraw G "\x1b[<0;38;1M\x1b[<0;38;1m"
 expect active=2 G.fx.since.pressed=none
-phrun L set motion=on cursor=plain
-termraw G "\x1b[<0;8;37M\x1b[<0;8;37m"
-expect view=settings G.fx.since.pressed=none
-termkeys G Escape Escape
-phrun L set cursor=sparks icons=off
-termraw G "\x1b[<0;8;37M\x1b[<0;8;37m"
-expect view=settings G.fx.since.pressed=none
-termkeys G Escape Escape
-phrun L set icons=on
+phrun L set motion=on
 termraw G "\x1b[<0;8;37M\x1b[<0;8;37m"
 expect view=settings G.fx.since.pressed~="2,36"
 expect unhandled=0

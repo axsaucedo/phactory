@@ -93,10 +93,12 @@ Why not the shader, which could draw the same shapes: every tool would need its 
 
 ## The signs of the sidebar and the numbers of the tabs are icons, drawn by the shader
 
+The owner: "I want to have a rendered icon for these". Of the eight forms in the gallery (`research/spikes/keycap-icons/` in the design record) he tried six in the staging copy, and chose: "let's go for frosted", a soft tile that the sign is a hole in, with "a folder icon for next to the folders / tabs on the side menu".
 
 - **What stays a character:** the number of a tab from the 10th on in the tab bar, since its second digit has the blank cell; the `←` of who opened a pane, which has text on both sides and is to be a dim mark; how many panes a closed heading has.
 - **Every sign is in the middle of its tile,** within 0.1 pixel at 23 (`sheet.py` in the spike measures it on the shader).
 - **How the shader knows.** 12 bits for each row of the window (`fx::Icon`). The tabs it has already. All 240 entries are taken, so the rows have the places of the 12th pane to the 19th (`fx::ICON`), and in a tab with more than 10 panes beside the sidebar the characters are back. They change only with a row, so at rest nothing is sent.
+- **Drawn in the second file of the shader,** over what the first one drew, also under a popup, where they are softened and darkened as all else. In the first file their code alone made every picture a fifth dearer, 0.2 ms of 1.0, also where there were no icons.
 
 Why not pictures, as the logos are: the colour is in a picture, so it could not turn with the lines. Why not a private colour in the cells: his Ghostty may hand the picture over in Display P3 or after another shader, and only the numbers are exact.
 
@@ -111,6 +113,7 @@ It is a state and no motion, there and gone with the frame of the key, so `motio
 
 - **ph says once which icon and when** (`Core::pressed`, `Fx::press`), the shader moves them from the time alone, and after 0.45 s that is taken back and nothing is drawn any more. It is said with the first frame after, where the icon stands then, so also for a heading that moved as it closed.
 - **They are drawn over the popup that most entries open.** The icon stands beside the popup and is dimmed in 0.2 s, the sparks are not, so they are seen for as long as elsewhere.
+- **`motion=off` ends them.** Where characters stand in place of icons, there is nothing for them to come from.
 - **While text is selected there are none,** nor in the 0.2 s after: they have the numbers of the selection.
 - **The cursor's light waits for them,** since the shader has one light with sparks and is told where it is (`lightFrom`). A second piece of code for them made every picture dearer, 0.04 ms, also while nobody pressed anything. As it is, a picture at rest costs what it did.
 
@@ -193,7 +196,9 @@ The default theme is a purple neon made for him: purple, blue and hot pink, on t
 
 **A line's colour is its place in the window.** All lines share one field of the theme's three colours, one turn in 56 cells (`look::SPAN`), so blue, pink and purple each show several times over a line, and no line has a seam. The pane in front has it in full, the others at half. Width, period, colours and brightness were measured in a capture of a border that he likes; `docs/look.md` has the numbers.
 
+**Five strings swing at the right of the tab bar**, out of the line under the tabs. He wanted something there that "just moves", so it is no gauge, only livelier while agents work and warmer while one waits. It is the shader's alone and takes no cell from anything.
 
+**The name is a word mark of its own, in white on the turning colours, and the cursor throws sparks** as he types, with a smear behind it when it moves. The daemon gives the clock for the time that light lasts, and only after something the owner did, so it costs nothing at rest.
 
 **One form of each.** The tabs, the pane's line, the marks, the name, the strings and the cursor's light have one shape each, picked by the owner. A second form of any of them has to draw every state, and most need a twin in cells.
 
