@@ -468,6 +468,7 @@ fn main() {
         "auto" => say(auto::cli::run(&a[1..])),
         "keep" => say(find::keep(&a[1..])),
         "view" => say(view::view(&a[1..])),
+        "edit" => say(view::edit(&a[1..])),
         "tmp" => match (arg(1).as_str(), &a[a.len().min(2)..]) {
             ("" | "list", rest) => say(find::tmp_list(rest)),
             ("restore", rest) => told(find::tmp_restore(&without_json(rest)), json, "pane"),

@@ -114,18 +114,18 @@ What you open leaves the host user where they are. `ph focus`, `ph move`, `ph pr
 
 ## Show the host user a file and act on their notes
 
-1. `ph view docs/plan.md --json` prints `{"pane":"p7","notes":"/path/notes/plan-1.txt"}`. It opens over your pane and the host user is notified, so add no `ph focus` and no `ph needs`.
-2. `ph wait p7 --state closed`, in the background if your shell tool can: they take their time.
-3. Read the notes file. It is there once the page is closed, also if `ph wait` failed with `no such pane`:
+1. `ph view docs/plan.md --json` prints `{"pane":"p7","notes":"/path/notes/plan-1.txt"}`. It opens over your pane and notifies the host user: add no `ph focus` or `ph needs`. Never with `ph new`: only this brings you their comments.
+2. End your turn: you are told when they close it, and where the comments are. Or `ph wait p7 --state closed`: then no message comes.
+3. Read that file:
 
 ```
 docs/plan.md:14: too long, cut this in two
     > The daemon owns every pane, and so
 ```
 
-4. Act on each note. After `>` is the text it is about. Ask before you act on one marked `(unfinished)`. `no notes` does not say that they agree. `closed early: REASON` says that it was not they who closed it.
+4. Act on each; `>` is the text it is about. Ask before you act on one marked `(unfinished)`. `no notes` does not say that they agree. `closed early: REASON` says that it was not they who closed it.
 
-Only Markdown takes notes. After code or `ph view --diff HEAD`, ask what they think.
+Code and `ph view --diff HEAD` take comments too. To have them edit a file: `ph edit`.
 
 ## Lead several sessions
 

@@ -915,7 +915,7 @@ impl Core {
     }
 
     /// The list while he moves a pane: that one says so, and a new tab is at the end.
-    fn held_lines(&self, lines: &mut Vec<Line>, at: PaneId, b: &Brush) {
+    fn held_lines(&self, lines: &mut Vec<Line>, at: PaneId) {
         let Some(h) = self.held() else { return };
         for l in lines.iter_mut().filter(|l| l.pane == Some(h.pane)) {
             l.wash = 1;
@@ -1118,7 +1118,7 @@ impl Core {
             return self.view_lines(l, at, w, b);
         }
         let mut lines = group_lines(&self.groups(&self.side_panes(), &l.filter), at, self.by_tab(), !l.filter.is_empty(), w, b);
-        self.held_lines(&mut lines, at, b);
+        self.held_lines(&mut lines, at);
         lines
     }
 

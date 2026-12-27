@@ -3,6 +3,7 @@
 # byte. The owner, 26 December 2026: "just call it phantom, that's easier", and "let's integrate this in to the setup for ph.
 # because otherwise it would take too long". What was written can be used at once.
 ref: his words of 26 December 2026 on the mandate
+ref: the host user, 27 December 2026: "neither the phantom session can be quit nor the panel completely closed", and of the build that had it "it's looking good [...] we can just upgrade to it"
 size 230 50
 newtab S /bin/sh
 newtab A fake:claude agent
@@ -24,6 +25,8 @@ say S clear; grep '^..Who' mandate.md; $PH_BIN phantom-state | grep -c 'still as
 expect@8 S.text~="**Who:** phantom\n1\n"
 say A needs may round 2 start as planned?
 expect A.kind=needs
+# A shell in the phantom's place, which only a command of his own can have: that of the setting cannot be closed.
+phrun P set phantom=/usr/bin/true
 kill phantom
 newtab phantom /bin/sh
 say phantom $PH_BIN tell A --yes 1 'go on'
@@ -31,6 +34,7 @@ expect@10 phantom.text~="A taken" mandate-ledger.md.lines=1 A.kind=
 kill phantom
 say S clear; echo '2. Short runs.' >> mandate.md; cp mandate.md was; echo ok4
 expect S.text~="ok4"
+phrun P set phantom=claude
 phrun P phantom
 expect@15 phantom.text~="ready"
 say S clear; cmp was mandate.md && echo same; $PH_BIN phantom-state | grep -c 'still as ph wrote it'; wc -l < mandate-ledger.md

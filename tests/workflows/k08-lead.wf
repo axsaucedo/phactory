@@ -23,8 +23,8 @@ termraw T "\x1b[<0;2;1M\x1b[<0;2;1m"
 expect T.row.39~="ph set phantom=claude turns it on" tabs=3 focus=B unhandled=0
 phrun L phantom
 expect L.code=1 L.err~="ph set phantom=claude turns it on"
-phrun L phantom start=x
-expect L.code=1 L.err~="it is claude or wrapper or off"
+phrun L set phantom=start
+expect L.code=1 L.err~="phantom is claude or wrapper or off"
 expect B.text!~="got"
 # The command opens the pane itself, as the program that is the phantom now does. It opens it behind him and then brings him
 # there, so that once he is there nothing of the command is still to come: with a pane that came to the front by itself the
@@ -113,7 +113,7 @@ kill phantom
 phrun L set "phantom=echo no such folder; exit 3"
 termkeys T M-0
 expect T.row.39~="the phantom did not start: no such folder" tabs=3 focus=A
-phrun L set "phantom=true"
+phrun L set phantom=/usr/bin/true
 termkeys T M-0
 expect T.row.39~="opened no pane called phantom" tabs=3 focus=A
 # One that does not end is not started twice, and gives way to the next command.

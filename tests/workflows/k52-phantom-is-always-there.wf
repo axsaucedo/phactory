@@ -1,7 +1,8 @@
 # When ph starts the phantom is there with its agent, and nobody has asked for it. A window that comes to a ph with no tab has a
 # first one, as always, and stands on the phantom; after a restart it stands on the tab that he was in. One that is
-# there is not started twice, one that he had closed comes back, and a talk that goes on is not asked again. Off stays off.
+# there is not started twice, one that is closed is there at once, and a talk that goes on is not asked again. Off stays off.
 ref: the host user, 27 December 2026: "i dont like that phantom doesnt open by default. phantom should always be open when ph starts. always."
+ref: the host user, 27 December 2026: "neither the phantom session can be quit nor the panel completely closed", and of the build that had it "it's looking good [...] we can just upgrade to it"
 write phantom-starts "yes"
 # A new ph, as he starts it.
 term O 169 51 +shader @own
@@ -28,9 +29,9 @@ restart
 expect@15 phantom.text~="resumed" focus=B tabs=4
 say S clear; sh asked.sh
 expect@10 S.text~="asked 1 times"
-# He had closed it.
+# He closes it.
 kill phantom
-expect@10 tabs=3
+expect@15 tabs=4 phantom.text~="resumed" focus=B
 restart
 expect@15 tabs=4 phantom.text~="resumed" focus=B
 # Off, and on again: it comes with the setting, behind him.

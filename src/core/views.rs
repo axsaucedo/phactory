@@ -609,7 +609,7 @@ impl Core {
             puts(g, 1, r.h - 1, &ask, b, r.w);
             return;
         }
-        foot(g, 1, r.h - 1, keys, b, r.w);
+        foot(g, 1, r.h - 1, keys, r.w);
     }
 
     // ---- what is beside it ----
@@ -739,7 +739,7 @@ pub(super) fn rule(w: i32, b: &Brush) -> String {
 }
 
 /// Keys and what they do, as many as fit.
-fn foot(g: &mut Grid, x: i32, y: i32, keys: &[(&str, &str)], b: &Brush, end: i32) {
+fn foot(g: &mut Grid, x: i32, y: i32, keys: &[(&str, &str)], end: i32) {
     let mut x = x;
     for (k, what) in keys {
         if x + columns(k) + 1 + columns(what) > end {

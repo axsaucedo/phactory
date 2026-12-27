@@ -252,8 +252,10 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
-    /// A page of `ph view`: the file that comes when it is closed (notes.rs).
-    pub(super) notes: Option<std::path::PathBuf>,
+    /// A page of `ph view`: the document, the file of its comments and whose they are (comments.rs).
+    pub(super) notes: Option<super::comments::Page>,
+    /// The pane that he first came to this page from, and the page itself until he has.
+    pub(super) was: Option<PaneId>,
     /// It stands over a pane and is in no tree of a tab (popup.rs).
     pub(super) over: Option<super::popup::Over>,
     /// What to say while a page stands over this one that came when he was elsewhere: `read plan.md`.
@@ -612,6 +614,7 @@ impl Core {
                 resuming: false,
                 temp: None,
                 notes: None,
+                was: None,
                 over: None,
                 page: String::new(),
                 parent: String::new(),

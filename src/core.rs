@@ -13,6 +13,7 @@
 // moving panes, attention and layout.
 mod auto;
 mod children;
+mod comments;
 mod cut;
 mod feed;
 mod hidden;
@@ -256,6 +257,7 @@ pub struct Core {
     inbox: inbox::Inbox,
     cuts: cut::Cuts,
     tells: Vec<tell::Tell>,
+    owed: comments::Owed,
     /// What happened to the agents, for `ph wait --any`.
     news: news::News,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
@@ -389,6 +391,7 @@ impl Core {
             inbox: Default::default(),
             cuts: Default::default(),
             tells: Vec::new(),
+            owed: Default::default(),
             news: news::News::new(),
             log: None,
             last: None,
@@ -681,7 +684,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -776,6 +779,7 @@ impl Core {
         self.look_at_mac();
         self.end_snoozes();
         self.see_to_cut();
+        self.see_to_owed();
         let evs = self.dec.flush_stale(now);
         self.input_events(evs);
         let ids: Vec<u64> = self.ui.iter().filter(|c| c.dec.due().is_some_and(|t| now >= t)).map(|c| c.sub.id).collect();
@@ -1011,22 +1015,6 @@ impl Core {
         });
     }
 
-    /// The pages that were open when the last daemon stopped. Before the first request,
-    /// or it would end one of now.
-    pub fn end_left_notes(&self) {
-        if let Some(dir) = self.dir() {
-            notes::end_left(&dir);
-        }
-    }
-
-    /// If the pane is a page of `ph view`, its notes are there from now on. Always before
-    /// anybody hears that it is closed, or whoever waits for that reads too early.
-    fn end_notes(&mut self, id: PaneId, early: Option<&str>) {
-        if let Some(file) = self.panes.get_mut(&id).and_then(|p| p.notes.take()) {
-            notes::end(&file, early);
-        }
-    }
-
     /// The folder ph keeps everything in: the one the layout file is in.
     fn dir(&self) -> Option<String> {
         let d = std::path::Path::new(&self.cfg.state_path).parent().filter(|_| !self.cfg.state_path.is_empty())?;
@@ -1040,7 +1028,6 @@ impl Core {
         if self.shutting.is_none() && self.lead() == Some(id) {
             self.close_panel();
         }
-        self.panel_gone(id);
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
             if self.panes.get(&id).is_some_and(|p| p.state != "none") {
@@ -1053,8 +1040,8 @@ impl Core {
             self.keep_log(id);
         }
         self.end_notes(id, self.shutting.map(|_| "ph stopped"));
-        let page = self.page_on(id);
-        let back = self.after_lead(id).filter(|_| page.is_none());
+        let (page, home) = (self.page_on(id), self.back_from(id));
+        let back = home.or_else(|| self.after_lead(id)).filter(|_| page.is_none());
         let lifted = self.lift(id).is_some();
         let Some(mut p) = self.panes.remove(&id) else { return };
         let waits = std::mem::take(&mut p.page);
@@ -1084,6 +1071,9 @@ impl Core {
         if lifted {
             self.relayout();
             self.mark_seen(); // as after a popup
+            if let Some(b) = home {
+                self.focus_pane(b);
+            }
             return;
         }
         // He may be reading the page over it: that takes its place in the tab, and waits for him if it did.
@@ -1143,6 +1133,9 @@ impl Core {
         }
         let e = serde_json::json!({"pane": self.panes[&id].name, "exit": status});
         self.log(e);
+        if self.stays(id) {
+            return self.fell(id, &status);
+        }
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
@@ -1225,8 +1218,8 @@ impl Core {
         if tab < 0 || tab as usize > self.numbered() {
             return Err(format!("no tab {tab}"));
         }
-        if tab > 0 && self.lead() == Some(id) {
-            return Err("the phantom keeps a tab of its own".into());
+        if self.stays(id) || tab > 0 && self.lead() == Some(id) {
+            return Err("the phantom keeps a tab of its own, with the page of its tasks".into());
         }
         let alone = matches!(self.tabs[src].root, Node::Leaf(_));
         if tab as usize == src + 1 && alone {
