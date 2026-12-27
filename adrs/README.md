@@ -109,7 +109,7 @@ flowchart TD
   told --> agents & client
   view --> client & find & look & notes & plug & rows
   vt
-  waiting --> agents & auto & client & find & rows
+  waiting --> agents & auto & client & clock & find & rows
 ```
 <!-- /modgraph -->
 
