@@ -136,6 +136,7 @@ The page covers only the pane that you opened it from, and the program there run
 
 `ph view --full` opens it in a popup over the whole tab instead, which takes all keys until you close it.
 
+`c` leaves a note on what you clicked or selected, in any page. `Enter` keeps it, `alt+Enter` begins a new line, and it is edited like any text: `alt+Backspace` or `ctrl+w` takes a word, `alt+Left` and `alt+Right` go by words, `Home` and `End` to the ends. (`ctrl+a` is the prefix of ph, so press it twice.) `Escape` leaves the note, and `c` in the same place has its text again. When you close the page the notes are in a file of their own in `~/.ph/notes`, each with its line, and if you left none it says `no notes`. `ph view` prints which file that will be. Until then they are in `~/.ph/notes/open/` under the same name, written at every letter, and you can copy that file at any time. The one in `~/.ph/notes` is not there before you close the page, so an agent that you asked to open something for you to review knows from it that you are done. ph deletes these files after 30 days. Code and diffs take no notes.
 
 
 
