@@ -19,7 +19,6 @@ expect T.clip="  /Users/somebody/Programming/agentic/phantom-board/.github/a\n  
 # One that wrapped just at a blank keeps that one.
 termraw T "\x1b[<0;2;10M\x1b[<32;30;10M\x1b[<32;63;11M\x1b[<0;63;11m"
 expect T.clip="nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn at a blank"
-kill S
 newtab R /bin/sh
 say R exec sh out.sh more
 expect R.text~="ready"
