@@ -102,11 +102,17 @@ impl Md {
         let (first, from) = (self.draws.len(), self.map.runs.len());
         for label in labels {
             self.block += 1;
-            for (middle, style, text) in label {
+            let lines = label.len();
+            for (n, (middle, style, text)) in label.into_iter().enumerate() {
                 for l in self.lines(&vec![(text.clone(), style)], LETTERS * scale, INK, 1e6, false) {
                     let height = l.up + l.down;
                     let x = left + (middle.0 + 1.0) * scale - l.xs.last().unwrap_or(&0.0) / 2.0;
                     self.set(vec![l], x, at.y + (middle.1 + 1.0) * scale - height / 2.0, height, false);
+                }
+                // The engine drops the blank that a label is broken at, and only there does it break.
+                if let Some(r) = self.map.runs.last_mut().filter(|_| n + 1 < lines) {
+                    r.text.push(' ');
+                    r.xs.push(*r.xs.last().unwrap_or(&0.0));
                 }
             }
         }

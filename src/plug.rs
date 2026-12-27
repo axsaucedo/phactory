@@ -273,7 +273,7 @@ pub fn test(name: &str) -> Result<String, String> {
     let mut beside = Command::new("/bin/sh");
     beside.args(["-c", BESIDE, "beside", &dir]).arg(&me).args(["daemon", &sock, &format!("{dir}/layout.json"), &format!("{dir}/log.jsonl")]);
     clean(&mut beside);
-    beside.env("PH_STORES", &dir).env("PH_NOTIFY_DRY", format!("{dir}/banners")).env("PH_CAFFEINATE", "/usr/bin/true").env("PH_LOAD_FILE", format!("{dir}/load")).env("PH_LOGIN_FILE", format!("{dir}/login"));
+    beside.env("PH_STORES", &dir).env("PH_NOTIFY_DRY", format!("{dir}/banners")).env("PH_CAFFEINATE", "/usr/bin/true").env("PH_NO_PHANTOM", "1").env("PH_LOAD_FILE", format!("{dir}/load")).env("PH_LOGIN_FILE", format!("{dir}/login"));
     let copied = std::fs::create_dir(format!("{dir}/plugins")).and_then(|_| Command::new("/bin/cp").arg("-R").arg(&mine.dir).arg(format!("{dir}/plugins/{name}")).status());
     // Of a group of its own, or a Ctrl-C would end it before it has cleaned up.
     let mut beside = beside.process_group(0).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(failed)?;

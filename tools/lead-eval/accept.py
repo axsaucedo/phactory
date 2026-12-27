@@ -133,7 +133,7 @@ exec %s --model claude-opus-5-6 "$@"
         path = '%s:%s:/usr/bin:/bin:/usr/sbin:/sbin' % (bin, os.path.dirname(REAL))
         (self.home / '.zshrc').write_text('export PATH=%s\n' % path)
         self.sock = '%s/.ph-lead-eval-%d.sock' % (pathlib.Path.home(), os.getpid())
-        self.env = {'PATH': path, 'HOME': str(self.home), 'LANG': 'en_US.UTF-8', 'SHELL': '/bin/zsh', 'USER': 'test', 'LOGNAME': 'test', 'PH_DIR': str(self.ph_dir), 'PH_SOCK': self.sock,
+        self.env = {'PATH': path, 'HOME': str(self.home), 'LANG': 'en_US.UTF-8', 'SHELL': '/bin/zsh', 'USER': 'test', 'LOGNAME': 'test', 'PH_DIR': str(self.ph_dir), 'PH_SOCK': self.sock, 'PH_NO_PHANTOM': '1',
                     'PH_NOTIFY_DRY': str(self.dir / 'banners'), 'PH_CAFFEINATE': str(bin / 'caffeinate')}
 
     def __enter__(self):

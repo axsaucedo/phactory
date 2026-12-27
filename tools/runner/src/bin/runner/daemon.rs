@@ -162,6 +162,14 @@ pub struct Daemon {
     pub bg: Mutex<Vec<Arc<Proc>>>,
 }
 
+/// ph starts the phantom with itself, and a workflow counts its tabs: so not here, but for one that says
+/// `write phantom-starts` before it starts ph again or on a socket of its own.
+pub fn no_phantom(cmd: &mut Command, dir: &str) {
+    if !std::path::Path::new(&format!("{dir}/phantom-starts")).exists() {
+        cmd.env("PH_NO_PHANTOM", "1");
+    }
+}
+
 pub fn new_sock() -> String {
     let n = SOCK_N.fetch_add(1, Ordering::SeqCst) + 1;
     format!("{}/{n}.sock", run_dir())
@@ -208,7 +216,9 @@ impl Daemon {
         let bin_dir = bin.rsplit_once('/').map_or(".", |(d, _)| d);
         let stderr = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(self.stderr_path()).map_err(|e| e.to_string())?;
         let words = self.expand(restore);
-        let child = Command::new(words.first().ok_or("no daemon command")?)
+        let mut cmd = Command::new(words.first().ok_or("no daemon command")?);
+        no_phantom(&mut cmd, &self.dir);
+        let child = cmd
             .args(&words[1..])
             .env("PH_DEFAULT_CMD", format!("{} sh", self.fake))
             .env("PH_SCROLLBACK_BYTES", "4194304")

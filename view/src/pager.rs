@@ -447,7 +447,7 @@ impl View {
                 (vec![line(&format!("/ {}", rows[0]), &format!("{part}% "))], Some((0, x + 3)))
             }
             None => {
-                let keys = format!("{}{}space b page  / search  drag copies  {}q close", if self.other.is_some() { "Tab switches  " } else { "" }, if self.doc.map.links.is_empty() { "] [ heading  " } else { "\u{2193} \u{2191} link  Enter opens  " }, if self.notes_file.is_some() { "c note  " } else { "" });
+                let keys = format!("{}{}{}q close  space b page  / search  drag copies", if self.other.is_some() { "Tab switches  " } else { "" }, if self.doc.map.links.is_empty() { "] [ heading  " } else { "\u{2193} \u{2191} link  Enter opens  " }, if self.notes_file.is_some() { "c note  " } else { "" });
                 (vec![line(if self.says.is_empty() { &keys } else { &self.says }, &format!("{part}% "))], None)
             }
         }
@@ -622,9 +622,8 @@ impl View {
         let clicked = self.pointed.filter(|p| seen(p.1)).and_then(|p| map.spot(p.0, p.1));
         let found = || self.found.get(self.hit).map(|f| f.0).filter(|f| seen(map.runs[f.0].at.y));
         let i = clicked.or_else(found).or_else(|| map.spot(0.0, top))?.0;
-        let of = |r: &Run| r.block == map.runs[i].block;
-        let (a, b) = (map.runs.iter().position(of)?, map.runs.iter().rposition(of)?);
-        Some((i, map.text((a, 0), (b, map.runs[b].text.len()))))
+        let (a, b) = map.block(i);
+        Some((i, map.text(a, b)))
     }
 
     /// Bring the notes file up to date: `text` in place of the note that was being
@@ -746,15 +745,9 @@ impl View {
             return;
         }
         if self.clicked.1 > 1 {
-            // Two clicks take a word, three the line.
+            // Two clicks take a word, three the line, each with what of it was broken to fit.
             if let Some((i, c)) = self.doc.map.spot(from.0, from.1) {
-                let t = &self.doc.map.runs[i].text;
-                let (mut a, mut b) = (0, t.len());
-                if self.clicked.1 == 2 {
-                    a = t[..c].iter().rposition(|c| c.is_whitespace()).map_or(0, |i| i + 1);
-                    b = c + t[c..].iter().position(|c| c.is_whitespace()).unwrap_or(t.len() - c);
-                }
-                self.sel = Some(((i, a), (i, b)));
+                self.sel = Some(if self.clicked.1 == 2 { self.doc.map.word((i, c)) } else { self.doc.map.block(i) });
                 self.copy();
             }
             return;

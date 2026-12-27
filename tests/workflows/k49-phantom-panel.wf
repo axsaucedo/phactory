@@ -58,7 +58,8 @@ termkeys U C-a g
 expect@15 focus=phantom tab.2.panes=phantom
 phrun P phantom panel=maybe
 expect P.code=1 P.err~="panel=on or panel=off"
-# Not where it would leave the phantom too little.
-termsize U 150 45
+# Not where it would leave the phantom too little. Until the trial of 27 December 2026 that was a window of 150 columns: the page
+# had half of it or did not come. Now the phantom keeps 80 and the page has the rest, if that is 40 (k53), so it is one of 120.
+termsize U 120 45
 phrun P phantom panel=on
-expect P.code=0 P.out~="comes when the phantom next opens" tab.2.panes=phantom
+expect P.code=0 P.out~="4 columns more, and the page of its tasks has room" tab.2.panes=phantom

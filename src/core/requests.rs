@@ -552,8 +552,13 @@ impl Core {
                 self.take_window(sid);
                 self.clients += 1;
                 // Tabs of runs that began before he came are not a place for him.
-                if pane.is_none() && (0..self.tabs.len()).all(|t| self.of_runs(t)) {
+                // Nor is that of the phantom, which ph itself has opened: he comes to it, and has a tab to go to.
+                let first = std::mem::take(&mut self.lead.first);
+                if pane.is_none() && (0..self.tabs.len()).all(|t| self.of_runs(t) || first && self.lead_tab() == Some(t)) {
                     let _ = self.open(None, Dir::H, "", Vec::new(), &r.cwd, &[]); // a first tab, where ph was run
+                    if let Some(lead) = self.lead() {
+                        self.focus_pane(lead);
+                    }
                 }
                 // What is not set up outside ph (setup.rs) must not stay unseen.
                 let app = || self.notify.no_app().then(|| ("notifications".into(), "they are on, but the app that shows them is missing; run ph setup".into()));
