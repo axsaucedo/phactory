@@ -7,21 +7,20 @@ term T 200 45 +shader
 expect clients=1 tabs=1
 termkeys T C-a g
 expect@15 focus=phantom tab.2.panes=phantom,p3
-expect@10 T.screen~="c note" T.screen!~="Tab switches"
+expect@10 T.screen~="q closes" T.screen!~="Tab switches"
 type p3 "\t"
-expect T.screen~="Tab has no second view"
+expect T.screen~="READING  tasks.md" T.screen!~="the map is here"
 # The open page begins anew with it, and he stays where he is.
 phrun M phantom "map=sh $PH_DIR/map.sh"
 expect M.code=0 M.out~="Tab on the page beside the phantom shows it" tab.2.panes=phantom,p4 focus=phantom
 expect@10 T.screen~="Tab switches"
-type p4 "/tasks\r"
-expect T.screen~="1 of 1"
+type p4 "G"
+expect T.screen!~="  1/" T.screen~="q closes"
 type p4 "\t"
 expect T.screen~="the map is here"
 type p4 "\r"
 expect T.screen!~="the map is here" T.screen~="Tab switches"
-type p4 "n"
-expect T.screen~="1 of 1"
+expect T.screen!~="  1/"
 # Kept over a restart.
 restart
 term U 200 45 +shader
@@ -32,4 +31,4 @@ type p4 "\r"
 expect U.screen~="Tab switches"
 phrun M phantom map=off
 expect M.code=0 M.out~="map=off" tab.2.panes=phantom,p5
-expect@10 U.screen~="c note" U.screen!~="Tab switches"
+expect@10 U.screen~="q closes" U.screen!~="Tab switches"

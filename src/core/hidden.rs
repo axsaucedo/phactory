@@ -107,6 +107,7 @@ impl Core {
         let front = self.front();
         let now = front.map(|f| (f, self.is_hidden(f)));
         let Some((was, again)) = std::mem::replace(&mut self.visit, now) else { return };
+        self.note_page(was);
         if !self.is_hidden(was) || self.tab_of(was) == Some(self.cur) {
             return;
         }

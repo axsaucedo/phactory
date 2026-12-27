@@ -2,17 +2,19 @@
 # shader knows for a selection, rgb 50,34,77. The cells behind the picture say in which
 # rows: only there does the shader look. The text he gets is by letter, as before, and
 # other terminals are told the same.
+# Restated 2026-12-27 for md-editor, which took the place of ph's own reader. The host user: "yes", to replacing ph view "as
+# soon as it can do all that ph view does".
 ref: own
 newtab S /bin/sh
 write doc.md "# A page\n\nThe first words are here, and more of them.\n\nAnother line of words."
 term G 120 40 +shader
 expect clients=1 tabs=1
 phrun V view --full doc.md
-expect V.code=0 popup=p2 G.row.3~="doc.md" G.screen~="q close" G.fx.chosen=0 G.fx.neon=none
+expect V.code=0 popup=p2 G.row.3~="doc.md" G.screen~="q closes" G.fx.chosen=0 G.fx.neon=none
 termraw G "\x1b[<0;176;322M\x1b[<32;300;322M\x1b[<32;1800;322M"
 expect G.fx.chosen=1 G.fx.neon!~="none" G.sgr.30.9~="48;2;50;34;77" G.sgr.30.12!~="48;2;50"
 termraw G "\x1b[<0;1800;322m"
-expect G.screen~="copied 4" G.clip="The first words are here, and more of them." G.fx.chosen=1
+expect G.screen~="copied" G.clip="The first words are here, and more of them." G.fx.chosen=1
 # Escape lets go of it, and the page is as it was.
 termkeys G Escape
 expect popup=p2 G.fx.chosen=0 G.fx.neon=none G.sgr.30.9!~="48;2;50"

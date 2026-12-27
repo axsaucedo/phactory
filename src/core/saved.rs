@@ -188,8 +188,7 @@ impl Core {
         self.leader = rows::leader(&s.prefix).unwrap_or('a');
         self.lead.cmd = match s.lead.as_str() {
             "" => s.phantom,
-            old if old.contains("lead-open") => "claude".into(),
-            old if old.contains("harness") => "wrapper".into(),
+            old if old.contains("lead-open") || old.contains("harness") => "claude".into(),
             old => old.replace("-n lead", "-n phantom"),
         };
         self.lead.check = s.check;
@@ -343,7 +342,7 @@ impl Core {
                 let mut sp = s.panes[&id].clone();
                 // The phantom, from a ph that called it the lead.
                 if sp.name == "lead" && let Some(old) = sp.argv.get_mut(1).filter(|a| ["lead-run", "harness"].contains(&a.as_str())) {
-                    *old = if old == "harness" { "phantom-wrapper" } else { "phantom-run" }.into();
+                    *old = "phantom-run".into();
                     sp.name = crate::client::PHANTOM.into();
                     self.tabs[ti].name = sp.name.clone();
                 }
