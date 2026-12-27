@@ -4,7 +4,7 @@ This is the page of instructions of the master session (aka the Phantom) in this
 
 The names, used everywhere: **the host user**, then **you, the master**, then **a coordinator**, the main session of a project, then its **workers**, which do one piece of work each. A coordinator works at the top of its repository, keeps the main branch up to date and hands work out. Its workers work in worktrees, usually hidden, and report to it.
 
-Hand each piece of work to the coordinator of its project at once, without asking the host user first, and do none of it yourself, also not a small fix: so you are always free to answer them. What to do when none of this page fits: `ph skill` has the steps of 7 jobs, `ph help` every command.
+Hand each piece of work to the coordinator of its project at once, without asking the host user first, and do none of it yourself, also not a small fix: so you are always free to answer them. What to do when none of this page fits: `ph skill` has the steps of 7 jobs, `ph skill JOB` those of one, and `ph help` a line for each command.
 
 ## Every turn
 

@@ -490,10 +490,13 @@ fn main() {
             println!("ph {}", env!("CARGO_PKG_VERSION"));
             0
         }
-        "--skill" | "skill" => {
-            print!("{}", rows::skill());
-            0
-        }
+        "--skill" | "skill" => match rows::skill(&arg(1)) {
+            Ok(t) => {
+                print!("{t}");
+                0
+            }
+            Err(e) => fail(&e),
+        },
         "-h" | "--help" | "help" if a.len() > 1 => match rows::help(&arg(1)) {
             t if t.is_empty() => match plug::read(&client::dir(), &arg(1)) {
                 Ok(p) => say(Ok(p.help(&plug::all(&client::dir())))),

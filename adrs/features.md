@@ -302,10 +302,12 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Run a command in your shell beside the work, and leave the shell open for whoever goes on in it. | `ph quick --shell "make test"` | `q11` |
 | Start a throwaway agent for a side task, and keep or discard it. | `ph quick`, `ph keep`, `ph close` | `q04`, `q05`, `q06` |
 | Find and reopen past sessions. | `ph find --json`, `ph show`, `ph open` | `n01`, `n03`, `n04` |
+| Look a command up without running it: a line for each, or all of one. | `ph help`, `ph COMMAND --help` | `j07` |
 | Have a mistake refused in one line, with nothing done: an empty pane name (a script's `P=$(ph new)` that failed), a word too many, a folder that isn't there, a list to pick from without a terminal. | automatic, exit 1 | `j20`, `j22`, `n09` |
 | Name a pane so that every command can reach it and every list can show it: at most 100 characters on one line, and not a number alone. | `ph new -n NAME` | `d34` |
 | Read only the beginning of what a command prints. | `ph ls \| head` | `j21` |
 | Say which ph you have, for a bug report. | `ph --version` | `j22` |
+| Teach an agent how to do a job in ph: run something beside it, start and ask others, open many, show you a file, lead several, work at set times. It loads it when it needs it, and `ph help` has every command. | `ph skill`, `ph skill JOB` | `s01`, `j07`, `j08`. Real: a Sonnet with only the draft of this text did 8 small tasks right, 12 of 12 runs. |
 | Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
 | Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |

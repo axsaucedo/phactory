@@ -472,8 +472,17 @@ fn wrap(s: &str, width: usize) -> Vec<String> {
     out
 }
 
-/// `ph skill`: how to do each job, as steps. The commands are not listed in it: `ph help` does that, and one in full costs
-/// an agent only what it needs. With the list it was 36,717 letters, which Claude Code cut off.
-pub fn skill() -> &'static str {
-    include_str!("skill.md")
+/// `ph skill`: how to do each job, as steps, and of one JOB only those, after what holds for all. The commands are not
+/// listed in it: `ph help` does that. The jobs have their short names in the text itself, in its list of them.
+pub fn skill(job: &str) -> Result<String, String> {
+    // What stands before it, between two lines of dashes, is for a tool that loads skills as folders.
+    let text = include_str!("skill.md").splitn(3, "---\n").nth(2).unwrap_or("").trim_start();
+    if job.is_empty() {
+        return Ok(text.into());
+    }
+    let jobs: Vec<(&str, &str)> = text.lines().filter_map(|l| l.split_once("`ph skill ")?.1.split_once("`: [")).filter_map(|(j, rest)| Some((j, rest.split_once("](")?.0))).collect();
+    let part = |title: &str| text.split("\n## ").find(|p| p.lines().next() == Some(title));
+    let steps = jobs.iter().find(|j| j.0 == job).and_then(|j| part(j.1));
+    let steps = steps.ok_or_else(|| format!("no job {job:?}; it is one of {}", jobs.iter().map(|j| j.0).collect::<Vec<_>>().join(", ")))?;
+    Ok(format!("{}\n## {}\n", text.split("\n## ").next().unwrap_or(""), steps.trim_end()))
 }

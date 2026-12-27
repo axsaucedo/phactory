@@ -76,7 +76,7 @@ All else is in [the guide](docs/guide.md), and what to do when something does no
 
 ## What agents get
 
-An agent in a pane has the same commands as you. `ph skill` prints a text that says how to do 7 jobs with them, and `ph help` lists them all.
+An agent in a pane has the same commands as you. `ph skill` prints a text that says how to do 7 jobs with them, `ph skill JOB` one of these, and `ph help` lists them all.
 
 ```sh
 ph ls --json                                    # every pane: program, folder, state, what it asks

@@ -33,7 +33,7 @@ Run everything through `make`; `make` alone lists the targets.
 - `make bench`: speed against tmux and then `bench-drive`, a minute and a half together, failing on what the owner expects (`adrs/verification.md`) and on a regression. `make bench-update` rewrites the baseline, and the commit that does so says why.
 - `make bench-drive`: the second half of `make bench`, alone: how fast an agent can open, arrange, tell, read and wait for 15 panes, with limits on time and on the number of programs and requests. `make bench-drive-table` shows where the time goes.
 - `make run`: a daemon on `~/.ph-dev.sock` in the foreground.
-- `make skill`: write `skills/ph/SKILL.md` again, after a change of `src/skill.md`; `make lint` fails when it is stale. A new command goes into `rows::COMMANDS` first, or ph does not run it; `ph help` is made from that table.
+- `make skill`: write `skills/ph/SKILL.md` again, after a change of `src/skill.md`; `make lint` fails when it is stale. A new command goes into `rows::COMMANDS` first, or ph does not run it; `ph help` is made from that table, and its line there is the first sentence of the text, so keep that short.
 - `make skill-eval`: small tasks for a model with only the skill, in a ph of its own. It costs tokens, so only when a person asks.
 - `make walkthrough`: rebuild `docs/walkthrough.html`, the guided tour of the code, from `docs/walkthrough-src/`.
 - `make ffi`: regenerate `src/vt/ffi.rs` after moving to a new libghostty-vt release; read the diff.
