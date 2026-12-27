@@ -1,7 +1,9 @@
 // `ph tell`: a message for the agent in a pane, typed and submitted in one step, with who
-// sends it on its first line. It answers once the agent has it, or why not. Not here: the
+// sends it on its first line. It answers once the agent has it, or why not, or that it is
+// held: until he has sent the line that he may have there. Not here: the
 // words of a yes under the owner's mandate (tell.rs beside main.rs).
 use super::Core;
+use super::feed::short;
 use super::pane::Pane;
 use super::requests::{REACTS, one_line};
 use crate::clock::Instant;
@@ -23,6 +25,9 @@ const HIS: Duration = Duration::from_secs(10);
 /// When a message of ph's own is tried again, if the owner types there or a question is open.
 const AGAIN: Duration = Duration::from_secs(15);
 
+/// How long a message is held for his line. Then its sender hears that it did not arrive.
+const HELD: Duration = Duration::from_secs(30 * 60);
+
 pub(super) struct Tell {
     pane: PaneId,
     text: String,
@@ -33,6 +38,22 @@ pub(super) struct Tell {
     due: Instant,
     /// None for what ph sends itself: it is tried again until it can be typed.
     reply: Option<SyncSender<Option<Reply>>>,
+    /// The pane that sent it, which hears of it if it is held and then does not arrive.
+    from: Option<PaneId>,
+    /// Until his line there is sent, and `due` is when it is given up.
+    held: bool,
+}
+
+impl Tell {
+    /// It holds up no other message now, but for one that is held behind it.
+    fn later(&self) -> bool {
+        self.reply.is_none() && self.step == Step::Wait && Instant::now() < self.due
+    }
+
+    /// From ph itself, which has no answer to wait for.
+    fn of_ph(pane: PaneId, text: String) -> Tell {
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false }
+    }
 }
 
 #[derive(PartialEq)]
@@ -53,10 +74,12 @@ impl Core {
         // In a shell the program in front is this very ph.
         let program = |p: &Pane| self.fg_info(p).agent.map_or_else(|| p.argv.first().and_then(|a| a.rsplit('/').next()).unwrap_or("a program").to_string(), |a| a.1.into());
         let named = |p: &Pane| if self.lead() == Some(p.id) { "the phantom".into() } else { program(p) };
-        let who = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty()).map_or("a program outside of ph".into(), |p| format!("{} (pane {})", named(p), p.name));
+        let from = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty());
+        let who = from.map_or("a program outside of ph".into(), |p| format!("{} (pane {})", named(p), p.name));
         let text = format!("From {who}, not typed by the owner:\n{}", r.text.trim());
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
-        self.tells.push(Tell { pane: id, text, yes, step: Step::Wait, due: Instant::now(), reply: Some(reply) });
+        let from = from.map(|p| p.id);
+        self.tells.push(Tell { yes, reply: Some(reply), from, ..Tell::of_ph(id, text) });
         self.go_on_telling();
     }
 
@@ -66,13 +89,16 @@ impl Core {
         let Some(p) = self.panes.get(&id) else { return };
         let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != "none" && !self.waits_for(&s.name, id)) else { return };
         let text = format!("From ph: the session in pane {}, which you started, is done: {proof}\nCheck the proof before you go on with it.", p.name);
-        self.tells.push(Tell { pane: to.id, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None });
+        self.tells.push(Tell::of_ph(to.id, text));
         self.go_on_telling();
     }
 
     pub(super) fn tell_due(&self) -> Option<Instant> {
         let his = self.panes.values().filter_map(|p| p.telling);
-        self.tells.iter().filter(|t| t.step != Step::Wait || t.reply.is_none()).map(|t| t.due).chain(his).min()
+        // A held one goes on by the time since his keys.
+        let (now, held) = (Instant::now(), self.tells.iter().filter(|t| t.held && t.step == Step::Wait).filter_map(|t| self.panes.get(&t.pane)));
+        let keys = held.flat_map(|p| [p.typed.map(|t| t + PAUSE), p.typed.map(|t| t + HIS), p.asked.map(|t| t + PAUSE)]).flatten().filter(|t| *t > now);
+        self.tells.iter().filter(|t| t.step != Step::Wait || t.reply.is_none()).map(|t| t.due).chain(his).chain(keys).min()
     }
 
     /// Each message as far as it can go now, one after another for one pane.
@@ -80,11 +106,27 @@ impl Core {
         let mut left: Vec<Tell> = Vec::new();
         for mut t in std::mem::take(&mut self.tells) {
             // One that is to be tried again holds nothing up.
-            let later = |t: &Tell| t.reply.is_none() && t.step == Step::Wait && Instant::now() < t.due;
-            let first = !later(&t) && !left.iter().any(|l| l.pane == t.pane && !later(l));
-            match if first { self.step(&mut t) } else { None } {
-                Some(Err(_)) if t.reply.is_none() && t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.own.0 != "none") => {
+            let first = (t.held || !t.later()) && !left.iter().any(|l| l.pane == t.pane && (!l.later() || t.held && l.held));
+            let answer = if first { self.step(&mut t) } else { None };
+            // Refused now, but its agent is there and may take it later.
+            let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != "none" && t.step == Step::Wait);
+            match answer {
+                Some(Err(_)) if t.held && agent.is_some() && Instant::now() < t.due => left.push(t),
+                Some(Err(why)) if t.held => {
+                    let (pane, text) = (self.name_of(Some(t.pane)), one_line(t.text.split_once('\n').map_or("", |t| t.1)));
+                    let pane = if pane.is_empty() { "a pane".into() } else { format!("pane {pane}") };
+                    left.extend(t.from.map(|from| Tell::of_ph(from, format!("From ph: your message to {pane} did not arrive, and is given up: {why}. It began: {}", short(&text, 80)))));
+                }
+                Some(Err(_)) if t.reply.is_none() && agent.is_some() => {
                     t.due = Instant::now() + AGAIN;
+                    left.push(t);
+                }
+                // Behind one that is held it is held too, or it would arrive before it.
+                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || left.iter().any(|l| l.held && l.pane == t.pane))) => {
+                    if let Some(reply) = t.reply.take() {
+                        let _ = reply.send(Some(Reply::text("held".into())));
+                    }
+                    (t.held, t.due) = (true, Instant::now() + HELD);
                     left.push(t);
                 }
                 Some(answer) => {
@@ -120,9 +162,12 @@ impl Core {
         let now = Instant::now();
         let over = now >= t.due;
         match t.step {
+            // Enter was sent there just now, and what follows at once would be joined to that line.
+            Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
             Step::Wait => {
-                if let Some(why) = self.keeps_out(p) {
-                    return Some(Err(format!("{why}; nothing was typed")));
+                if let Some(why) = self.keeps_out(p, t.held) {
+                    let late = if t.yes.is_some() && p.unsent() { ", and a yes is not held for later" } else { "" };
+                    return Some(Err(format!("{why}{late}; nothing was typed")));
                 }
                 // Without bracketed paste each line would be a message of its own.
                 let whole = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
@@ -163,8 +208,9 @@ impl Core {
         None
     }
 
-    /// Why nothing may be typed in a pane now.
-    fn keeps_out(&self, p: &Pane) -> Option<String> {
+    /// Why nothing may be typed in a pane now. One that was `held` for his line goes right after it, once a
+    /// turn goes on. An Enter that began none may have opened a menu, and then it waits as any other.
+    fn keeps_out(&self, p: &Pane, held: bool) -> Option<String> {
         if !p.exit.is_empty() {
             return Some("its program has ended".into());
         }
@@ -175,10 +221,11 @@ impl Core {
             let asks = [p.kind.as_str(), &p.msg].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ");
             return Some(format!("it asks something ({asks})"));
         }
-        if let Some(t) = p.typed.filter(|t| t.elapsed() < HIS) {
+        let rest = if held && p.state == "working" { PAUSE } else { HIS };
+        if let Some(t) = p.typed.filter(|t| t.elapsed() < rest) {
             return Some(format!("the owner typed there {} seconds ago", t.elapsed().as_secs()));
         }
-        if p.line.as_ref().is_none_or(|l| !l.is_empty()) {
+        if p.unsent() {
             return Some("the owner may have a line there that he has not sent".into());
         }
         match self.fg_info(p).agent {
@@ -191,6 +238,11 @@ impl Core {
 }
 
 impl Pane {
+    /// He may have a line there that he has not sent.
+    fn unsent(&self) -> bool {
+        self.line.as_ref().is_none_or(|l| !l.is_empty())
+    }
+
     /// Bytes that he typed: after a message that is being typed there now, and never into it.
     pub(super) fn his(&mut self, b: Vec<u8>) {
         if self.telling.is_some() { self.later.push(b) } else { self.input.send(b) }
