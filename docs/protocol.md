@@ -71,6 +71,7 @@ Environment the runner sets for the daemon:
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
 
 
+**Restore.** With `restore`, read `{state}` and rebuild every tab, split, pane name, the tab order, the active tab and pane and the client window size (so programs come back at the size they had even before a client reattaches), then start each pane again:
 
 - A pane whose argv contains `--session-id X` (an agent started with an id we chose) is started with that pair replaced by `--resume X`; its saved argv stays the original. Claude Code and Codex get only the options that are given again (below), and not their first prompt. If it is Claude Code and has no transcript for X, because nothing was said in it, it is started as it was, with `--session-id X`.
 - A row of a feed that he has opened (section 13) runs the command that opens it again, and its state is `unknown` until a feed of that name says it.

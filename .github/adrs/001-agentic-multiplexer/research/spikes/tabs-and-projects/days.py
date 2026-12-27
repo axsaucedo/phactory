@@ -10,6 +10,7 @@ from cells import *
 from scenes import L, wrap, cut, draw, typing, content, pane_title, WAITS, AMBER, TOOL, FACE
 
 W = 160
+AM, ETH, ES, ROW, SHOP = 'agentic-multiplexer', 'lantern', 'search-api', 'sports-app', 'shop'
 OTHER, HOME = 'other', 'home'
 
 class Pane:
@@ -22,6 +23,9 @@ class Tab:
 def the_day():
     P = Pane
     return [
+        Tab('garden', [P('garden')], HOME),
+        Tab('lantern', [P('newsletter', 'claude', 'working', ETH, '6m', 'Edit content/2026-12.md'), P('talks', 'claude', 'idle', ETH, '2h'), P('zsh', proj=ETH)], ETH),
+        Tab('sea', [P('ranking', 'claude', 'working', ES, '3m', 'Run make eval'), P('laps', 'claude', 'idle', ROW, '1h')], ES),
         Tab('factory', [P('factory', 'claude', 'working', AM, '12m', 'waits for 4 agents', front=True), P('inbox', 'claude', 'idle', None, '40m'), P('travel', 'claude', 'idle', None, '3h')], AM),
         Tab('icons', [P('icons', 'claude', 'working', AM, '8m', 'Edit src/marks.rs', 'factory', sub='icons'), P('glyphs', 'codex', 'working', AM, '7m', '', 'factory', sub='glyphs')], AM),
         Tab('shop', [P('checkout', 'claude', 'done', SHOP, '5m', '71 tests pass'), P('e2e', 'codex', 'blocked', SHOP, '2m', 'permission: make test-e2e'), P('nvim', proj=SHOP)], SHOP),
@@ -40,8 +44,10 @@ def opens_shell(day):
     return {'zsh@' + AM}
 def moves(day):
     src = next(t for t in day if t.name == 'release'); p = pane(day, 'blog')
+    src.panes.remove(p); next(t for t in day if t.name == 'lantern').panes.append(p)
     return {'blog'}
 def closes(day):
+    t = next(t for t in day if t.name == 'sea'); t.panes = [p for p in t.panes if p.name != 'laps']
     return {'ranking'}
 def restarts(day):
     out = set()
@@ -56,6 +62,7 @@ def restarts(day):
 def eleven():
     P = Pane
     names = 'icons look docs fuzz view copy find keys logs bench input'.split()
+    return [Tab('lantern', [P('newsletter', 'claude', 'working', ETH, '6m'), P('zsh', proj=ETH)], ETH),
             Tab('factory', [P('factory', 'claude', 'working', AM, '12m', 'waits for 11 agents', front=True)], AM),
             Tab('shop', [P('checkout', 'claude', 'idle', SHOP, '1h'), P('nvim', proj=SHOP)], SHOP)] + [
             Tab(n, [P(n, 'claude', 'blocked' if n == 'fuzz' else 'working', AM, '2m' if n == 'fuzz' else '8m', 'permission: make battery' if n == 'fuzz' else '', 'factory', sub=n)], AM) for n in names]

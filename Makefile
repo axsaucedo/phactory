@@ -266,6 +266,10 @@ run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops i
 ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; read the diff)
 	tools/gen-ffi.sh
 
+# Everything in it is made up, and it runs in tmp/film: the running ph is not touched.
+film: build tools ## Draw docs/film.svg, the film of the README, from a real ph with stand-in agents (tools/film.py)
+	python3 tools/film.py
+
 # A run's socket folder goes only once its runner is gone (kill -0 fails), and
 # only a name that ends in digits, so nothing else in the home can match.
 clean: ## Remove build output and test leftovers (keeps deps/), and the socket folders of runs that died

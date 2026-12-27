@@ -125,6 +125,7 @@ Runtime check (measured, release binaries, my own scratch dirs, all stopped and 
 
 ## 4. Kenn's session tools (agentsview, kwt, Ghosthub)
 
+Prior page: `research-wiki/.../entities/kenn-software.md` (read). Not repeated: what the tools are and who built them.
 
 ### agentsview (kenn-io/agentsview, MIT, Go)
 

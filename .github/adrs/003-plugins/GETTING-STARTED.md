@@ -347,6 +347,7 @@ They were chosen to pull at different parts of the system. To see one, use step 
 
 **Decided by you on 2026-12-26:** the plugins stay in the staging copy until you have reviewed them, and ph gets the signal that nobody looks.
 
+**Answered by you on 2026-12-26,** in your words:
 
 - **A plugin may carry its own test.** Yes. Built: `ph plugins test NAME`.
 - **ph starts a feed that has ended once more.** Yes. Built: a minute after it ended.

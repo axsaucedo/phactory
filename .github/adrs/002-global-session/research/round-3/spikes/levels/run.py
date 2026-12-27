@@ -1,4 +1,5 @@
 """Real runs of Claude Code with the texts of before and after 26 December 2026, 19:00 UTC, in a ph of its own.
+  python3 run.py workers before|after N     a main session with a task for 2 others: does it start them as sessions in ph?
   python3 run.py look before|after N       the phantom is asked what is running, on the case of ../q1-which-shape
 One at a time, 8 at most, counted in runs.txt. Results in tmp/levels. tmp/before has the old texts and the old ph."""
 import json, os, pathlib, re, shlex, subprocess, sys, threading, time
@@ -32,6 +33,7 @@ def model(name, prompt, args, cwd, env):
     return {'name': name, 'seconds': round(time.time() - began), 'requests': len(ids), 'usd': end.get('total_cost_usd'), 'tools': tools, 'denied': len(end.get('permission_denials') or []), 'answer': end.get('result') or r.stderr[-800:]}
 
 
+def workers(when, n):
     src = (ROOT / 'tools/skill-eval/eval.py').read_text().rsplit('\nmain()', 1)[0]
     e = {'__name__': 'eval', '__file__': str(ROOT / 'tools/skill-eval/eval.py')}
     exec(compile(src, 'eval.py', 'exec'), e)
@@ -72,6 +74,7 @@ def model(name, prompt, args, cwd, env):
         (work / 'CLAUDE.md').write_text(rules.read_text() + f"\n## This shell\n\nYou are in the pane `p1` of ph (PH_PANE is set). Run EVERY command through this script, with the whole command line as its one argument: `{box.dir}/box 'COMMAND'`. Only inside it are ph and your environment set up. Never run ph without it.\n")
         t = threading.Thread(target=drive); t.start()
         ask = 'Have api.py and db.py in this folder reviewed for bugs, each by an agent of its own, both at the same time. Each review takes about 10 minutes and I may want to look in on them. Write what they found to review.md.'
+        r = model(f'workers-{when}-{n}', ask, ['--setting-sources', 'project', '--allowedTools', f'Bash({box.dir}/box:*)', 'Agent', 'Read', 'Write', 'Edit', 'Glob', 'Grep'] + (['--append-system-prompt', system] if system else []), work, clean)
         s = json.loads(box.ph({'op': 'state'})['text'])
         r['panes'] = [{k: p.get(k) for k in ('name', 'about', 'needs', 'why_done', 'shown', 'argv', 'parent')} | {'hidden': t.get('hidden')} for t in s['tabs'] for p in t['panes']]
         f = work / 'review.md'
@@ -118,5 +121,6 @@ def look(when, n):
 
 if __name__ == '__main__':
     what, when, n = sys.argv[1:]
+    r = {'workers': workers, 'look': look}[what](when, n)
     (OUT / f'{r["name"]}.json').write_text(json.dumps(r, indent=1, ensure_ascii=False))
     print(r['name'], r['seconds'], 's', r['requests'], 'requests', len(r['tools']), 'calls', r['denied'], 'denied', r['usd'])

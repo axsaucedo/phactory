@@ -181,7 +181,6 @@ impl Watch {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Saved {
-    settings: BTreeMap<String, String>,
     day: String,
     sent: u64,
     /// The rows whose notifications are up, which share one, and under which name.
@@ -511,14 +510,11 @@ impl Notify {
     pub fn saved(&self) -> Saved {
         let on = self.settings.is(MODE, "on");
         let shown = self.rows.iter().filter(|_| on).filter_map(|(n, w)| Some((*n, w.up?, w.event.pane.clone()))).collect();
-        Saved { settings: self.settings.saved(), day: self.day.clone(), sent: self.sent, shown, click: self.click.clone() }
+        Saved { day: self.day.clone(), sent: self.sent, shown, click: self.click.clone() }
     }
 
     /// After a restart: the notifications that were up are still there, and the rows that `wait` have had theirs.
     pub fn restore(&mut self, s: Saved, wait: Vec<u64>) {
-        for (k, v) in &s.settings {
-            let _ = self.settings.change(&format!("{k}={v}")); // one that is gone has its default
-        }
         (self.day, self.sent, self.click) = (s.day, s.sent, s.click);
         for n in wait {
             self.rows.insert(n, Watch { old: true, ..Watch::new(Event::default()) });

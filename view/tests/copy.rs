@@ -1,10 +1,10 @@
 // What a drag copies is the text and not how it was broken to fit. The host user, 27 December 2026: "every time i copy
 // from this in ph view it's buggy, because it adds a space after each line. fix this", of a path that came out as
-// `/Users/somebody/Programming/ agentic/phantom-board/.github/adrs/001- the-board/research/look/index.html`.
+// `~/Programming/ agentic/phantom-board/.github/adrs/001- the-board/research/look/index.html`.
 mod hand;
 use hand::Hand;
 
-const PATH: &str = "/Users/somebody/Programming/agentic/phantom-board/.github/adrs/001-the-board/research/look/index.html";
+const PATH: &str = "phantom-board/.github/adrs/001-the-board/research/look/index.html";
 
 /// All of a page of so many columns by a drag over it, which is what comes between its first and its last letter.
 fn copied(name: &str, page: &str, cols: u16) -> String {

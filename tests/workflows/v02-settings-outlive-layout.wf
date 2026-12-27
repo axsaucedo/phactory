@@ -14,7 +14,7 @@ expect@25 S.text~="done"
 expect S.text~="A layout:0 settings:1"
 # and the next daemon has them
 expect S.text~="B\nglow     high" S.text~="mode     on" S.text~="wait     9"
-# a layout that is still there holds an older copy of the settings: the file wins over it
+# with a layout to restore too, the file is what counts
 expect S.text~="C\nglow     low"
 # a setting that a build no longer has (tools, taken out on 25 December 2026) is passed over,
 # and is gone from the file with the next change

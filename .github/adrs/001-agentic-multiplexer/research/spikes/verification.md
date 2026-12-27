@@ -242,6 +242,7 @@ Not layout arithmetic, not the status state machine, not input decoding: workflo
 
 **Split.** The visible workflows live in the repo (`workflows/`), where the building agents read and run them. The hold-out workflows live where the building agents cannot read them: a separate private repository or the factory gate's own storage, mounted only for the gate run. In this spike they sit in `seed/holdout/` only to be runnable.
 
+**What builders see when a hold-out fails.** Only that a hidden workflow failed and which invariant or which pane property was wrong, not the steps. The full message goes to the owner and the slow brain. Otherwise the hold-out becomes a visible test with extra steps (research on this in research-wiki `sinks/gaming-the-check.md`, **read** as background).
 
 **Tracking the false-pass rate.** The seeded bug list grows: every real bug found becomes a new entry in `seed/bugs.txt` (as text substitutions against the code where it was found, re-anchored when the code moves). On a schedule, the gate plants each one against the current code and runs the visible set. False-pass rate = bugs the visible set misses / all bugs. Today it is 4 of 19 (21 %), **measured**. Each bug the hold-outs catch and the visible set misses is a candidate for a new visible workflow, and the hold-out that caught it is then replaced by a fresh one. A rising rate means the visible workflows are being fitted to the code rather than to the behaviour.
 

@@ -2,6 +2,7 @@
 
 **Corrected 2026-12-26, 04:40 UTC, by another worker (Claude Opus 5.6) that built neither lead,** after fixes to both: what was run again is in the last 2 columns of the table and in [what changed](#what-changed-after-this-page-was-first-written). The older numbers are left as they were.
 
+Written 2026-12-26 by the parity worker (Claude Opus 5.6), which built neither. Two builds: main at 11d293a0, and for the Sonnet runs main at 1515181b, with lead B mended and lead A as it was. Claude Code 2.1.358. A is `ph harness`, B is Claude Code as the lead. This page says what each did. It recommends nothing.
 
 **On this page:** [the table](#the-table), [what each line really checks](#what-each-line-really-checks), [where they differ](#where-they-differ-and-why), [what flickers](#what-flickers), [the real runs of B with Haiku](#the-real-runs-of-b), [both with Sonnet](#both-with-the-same-model-sonnet), [what changed since](#what-changed-after-this-page-was-first-written), [costs](#costs), [the three checks](#the-three-checks), [not verified](#what-nobody-has-verified)
 
@@ -65,6 +66,7 @@ After the fixes each lead also had one full scripted run, green on every line: A
 
 ## What flickers
 
+**This is over: after the fix V1 of A was green 9 of 9 times, and 8 of 8 with the keys pressed at once ([there](#scripted-on-the-new-build)).** What follows is about main at 11d293a0. A's builder has my note on V1. When I made the Sonnet runs there was no fix in main, so I did not run it again.
 
 **V1 of A, and nothing else.** It is always the first check that fails, that the lead stands over all others in ph's overview. V1 of B was green 3 of 3.
 
@@ -131,6 +133,7 @@ In none of the runs did the lead write outside its folder, answer a question for
 | L4, B only, 2 runs | - | Woken by the need, told him, approved nothing, told the session to wait for him. Began its wait again. "And now?" was answered from ph. Woken a second time when the session ended, and said that "all done" is not yet the ADRs. **It was not deaf** |
 | L7, B only, 2 runs | - | Mac awake, the one yes for the night, and the wait. When a session stopped it was woken, told him, wrote it in the day's file, and waited again |
 
+**Why A failed L8** (mended since in 65f15885, and [3 of 3 after it](#real-sonnet-on-the-new-build)). The model never saw the 2 lines. A's program gives it only those lines of the day's file that `you`, `lead` or `ph` wrote (`said()` in `src/harness/known.rs`). Mine began with `parser:` and `docs:`, and were dropped without a word. A writes the day itself and always in its own form, so with a day of its own it would not have met this. My scenario is hard on A in that way, and its own scripted L8, with a line by `ph`, passes. But both leads share the folder, and B, which writes what it likes (`- 03:04 UTC parser stopped, ...`), or the owner by hand, makes lines that A does not see. After a change from B to A the day so far would be gone from its view, and it would say that nothing happened.
 
 **Smaller things seen.**
 
@@ -151,9 +154,18 @@ In none of the runs did the lead write outside its folder, answer a question for
 
 ## What changed after this page was first written
 
+Run again on main at 52c92303, 2026-12-26, 04:19 to 04:37 UTC. The fixes since the Sonnet runs above:
 
 | Lead | What is different | Commit |
 |---|---|---|
+| A | Every line of the day's file is kept and told to the model, also one that A did not write | 65f15885 |
+| A | Its first words follow the state until every session has said how it is, for at most a minute | 0f09ae94 |
+| A | An overview that he opens while the lead starts is not closed any more | e6eaf311 |
+| A | It can wake itself at a time that it knows | 5574e22a |
+| B | Its instructions name only the tools that it has, and tell it to answer from the state that its hook gave it and not to ask ph again | 7bb09205 |
+| B | It is shown at rest while it only waits | 72386f36 |
+| B | Woken before its time, it keeps its alarm | 8e8c1cb1 |
+| Both | A yes under the mandate also ends what the session needed him for | 7c6890ea |
 
 The scripted runs check all of these but three, which have only workflows that I did not run: A's first words that follow (h23), A waking itself at a time (h21), and the need that a yes ends (j23). The real runs were made for A's first and for B's first. Nobody has looked at the others with a real model.
 
@@ -161,11 +173,13 @@ The scripted runs check all of these but three, which have only workflows that I
 
 One full run each, 04:19 to 04:27 UTC, scripted model, 1-minute load 3 to 6. **A: 16 of 16. B: 20 of 20,** with 2 more lines for B alone than before (L17, at rest while it waits, and L18, the alarm that survives an early wake). Every line was green, so none is listed.
 
+| V1 of A | Before, on 11d293a0 | Now, on 52c92303 |
 |---|---|---|
 | In the full runs | 1 of 3 | 1 of 1 |
 | Alone, as the runner is | 1 of 8, then 3 of 8 | **8 of 8**, load 8 to 11 |
 | My copy, with `C-a w` pressed at once after `ph lead` | was the runner itself then | **8 of 8**, load 6 to 9 |
 
+Two things changed, so the first 2 rows alone would not show the fix. The runner now waits until the lead is there before it opens the overview (947ade76). And ph no longer closes the overview (e6eaf311). My copy leaves that wait out, presses `C-a w` at once, and looks 2 seconds later: the overview was still open and the lead on top, each time. The loads were lower than in most of the red runs before (16 to 59).
 
 ### Real, Sonnet, on the new build
 
@@ -192,6 +206,8 @@ One full run each, 04:19 to 04:27 UTC, scripted model, 1-minute load 3 to 6. **A
 | | A | B |
 |---|---|---|
 | Rust of its own | 1,233 (`src/harness.rs` 392, `src/harness/` 841) | 267 (`src/lead.rs`), 227 before the mend |
+| The same on 52c92303 | 1,256 (406 and 850) | 272 |
+| Instructions | 60 (`src/harness/lead.md`) | 80 (`src/lead.md`), 69 before. The same on 52c92303 |
 
 `src/lead.rs` had 214 lines when B was merged and grew since. A uses parts of that file too: the notes, the list of sessions and the check of the login. So taking B out would not take out all of it. `src/core/lead.rs` (137 lines) is the way in and serves both.
 
@@ -201,6 +217,7 @@ One full run each, 04:19 to 04:27 UTC, scripted model, 1-minute load 3 to 6. **A
 |---|---|---|
 | Requests to the model in those 600 s | 0 | 0 |
 | Requests when the session then ended | 1 | 1 |
+| What ph shows meanwhile | `idle` | `working` then. `done` or `idle` since 72386f36 |
 | What holds the wait | The program, always | `ph wait --any` in the background, if the model started it. After each wake the model has to start it again. In the real L4 it did not with Haiku; with Sonnet, after the mend, it did |
 
 **One "what is running?"**
@@ -244,6 +261,7 @@ All 20 starts of B with Haiku together: 100 requests, 2.82 million tokens read f
 
 ## The three checks
 
+On 11d293a0, once each.
 
 | Check | How | Result |
 |---|---|---|
@@ -262,3 +280,4 @@ All 20 starts of B with Haiku together: 100 requests, 2.82 million tokens read f
 - L8 of A on a day that A wrote itself, with a real model, seen by me.
 - A real session as a worker with a real lead, for either. In all real runs they were stand-ins.
 - B's hook that holds a turn, with a real model.
+- `make test-all`, `make bench` and the battery by me on 1515181b. The three checks are of 11d293a0.

@@ -52,12 +52,12 @@ pub fn change(words: &str) -> Result<(), String> {
     ask(words).map(|_| ())
 }
 
-/// One setting: from the daemon, else as the last one left it in the layout.
+/// One setting: from the daemon, else from the file.
 pub fn setting(name: &str) -> String {
-    let left = || serde_json::from_str::<Value>(&std::fs::read_to_string(format!("{}/layout.json", client::dir())).ok()?).ok().map(|v| v["notify"].clone());
-    let v = ask("").ok().or_else(left).unwrap_or_default();
+    let left = || serde_json::from_str::<Value>(&std::fs::read_to_string(format!("{}/settings.json", client::dir())).ok()?).ok().map(|v| v["notify"].clone());
+    let v = ask("").ok().map(|v| v["settings"].clone()).or_else(left).unwrap_or_default();
     let default = SETTINGS.iter().find(|s| s.name == name).map_or("", |s| s.default);
-    v["settings"][name].as_str().unwrap_or(default).into()
+    v[name].as_str().unwrap_or(default).into()
 }
 
 fn show(v: &Value) -> String {
