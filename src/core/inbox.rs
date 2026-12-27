@@ -228,7 +228,7 @@ impl Core {
     }
 
     /// They are dealt with: read, and dim in their place, for good.
-    fn is_read(&mut self, how: &str, which: impl Fn(&Item) -> bool) {
+    pub(super) fn is_read(&mut self, how: &str, which: impl Fn(&Item) -> bool) {
         // What ends a question ends that it stays away. A close does not: its session can be resumed, and say it again.
         let by_him = [DISMISSED, OPENED].contains(&how) || how.starts_with(OUT) || how.starts_with(BACK);
         for at in 0..self.inbox.read.len() {
