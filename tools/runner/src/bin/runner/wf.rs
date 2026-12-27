@@ -676,13 +676,18 @@ fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
         // What a client got is dated to the end of a slice, so the last 2 s go in small ones.
         "advance" => {
             d.ahead.store(n1, Ordering::SeqCst);
-            let mut left = n1;
-            while left > 0 {
+            // At its end the daemon's clock is `n1` further than at its beginning, however long it took: hours are
+            // tens of thousands of slices, and on a busy Mac the time for those had made an age a minute more.
+            let (began, mut sent) = (Instant::now(), 0);
+            loop {
+                let left = n1 - sent - began.elapsed().as_millis() as i64;
+                if left <= 0 {
+                    return Ok(());
+                }
                 let slice = if left > 2500 { 500 } else { left.min(100) };
                 d.advance(slice as u64)?;
-                left -= slice;
+                sent += slice;
             }
-            Ok(())
         }
         "sleep" => {
             sleep_ms(n1.max(0) as u64);
