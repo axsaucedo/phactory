@@ -38,7 +38,7 @@ const CHANGED: &str = "# `ph setup` put the test of PH_PANE in the next line. `p
 const CDP: &str = "unalias cdp 2>/dev/null; function cdp { local d; d=$(ph project) && cd \"$d\"; }";
 const NVIM: &str = include_str!("../shell/nvim.lua");
 const PROMPT: &str = include_str!("../shell/prompt.zsh");
-const USAGE: &str = "ph setup [check | minimal | standard | full | mine | --again] [FLAG...]
+const USAGE: &str = "ph setup [--check | minimal | standard | full | --again] [FLAG...]
   FLAG: --shader --ghostty --prompt --zshrc --neovim --agents --notify --hook --trust, or --all of them
         --sign or --ad-hoc, --notifications (with --notify), --hook=line or --hook=skip
         --zshrc-prompt --zshrc-cdp --zshrc-tmux (one line of --zshrc)
@@ -1942,7 +1942,7 @@ pub fn main(a: &[String]) -> i32 {
     match a.first().map(String::as_str) {
         None if terminal() => return walk(),
         None => return check(false),
-        Some("--check" | "check") if a[1..].iter().all(|w| w == "--json") => return check(a.len() > 1),
+        Some("--check") if a[1..].iter().all(|w| w == "--json") => return check(a.len() > 1),
         Some("--undo") => {
             let named: Vec<Vec<Piece>> = a[1..].iter().map(|w| Piece::named(w.trim_start_matches("--"))).collect();
             if let Some(i) = named.iter().position(Vec::is_empty) {
@@ -1957,7 +1957,7 @@ pub fn main(a: &[String]) -> i32 {
     let mut words: Vec<String> = Vec::new();
     for w in a {
         match w.as_str() {
-            "mine" | "--again" => match remembered() {
+            "--again" => match remembered() {
                 Ok(mine) => {
                     how.replace = mine.iter().any(|w| w == "--zshrc-cdp");
                     words.extend(mine);
@@ -1975,11 +1975,10 @@ pub fn main(a: &[String]) -> i32 {
     for w in &flags {
         match *w {
             "--all" => pieces.extend(ALL),
-            "--sign" | "--ad-hoc" | "--notifications" | "--banners" => {
+            "--sign" | "--ad-hoc" | "--notifications" => {
                 pieces.push(Notify);
                 match *w {
-                    // --banners is what a setup.conf from before 2026-12-23 may say.
-                    "--notifications" | "--banners" => how.banners = true,
+                    "--notifications" => how.banners = true,
                     _ => how.sign = Some(*w == "--sign"),
                 }
             }
