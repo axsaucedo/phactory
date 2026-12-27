@@ -10,6 +10,7 @@ use crate::clock::Instant;
 use crate::input::{self, KeyEv};
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
+use crate::screen::screen_text;
 use crate::vt::{self, Key, Mode, Mods};
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
@@ -97,7 +98,7 @@ impl Core {
         let his = self.panes.values().filter_map(|p| p.telling);
         // A held one goes on by the time since his keys.
         let (now, held) = (Instant::now(), self.tells.iter().filter(|t| t.held && t.step == Step::Wait).filter_map(|t| self.panes.get(&t.pane)));
-        let keys = held.flat_map(|p| [p.typed.map(|t| t + PAUSE), p.typed.map(|t| t + HIS), p.asked.map(|t| t + PAUSE)]).flatten().filter(|t| *t > now);
+        let keys = held.flat_map(|p| [p.typed.map(|t| t + PAUSE), p.typed.map(|t| t + HIS), p.asked.map(|t| t + PAUSE), p.asked.map(|t| t + HIS)]).flatten().filter(|t| *t > now);
         self.tells.iter().filter(|t| t.step != Step::Wait || t.reply.is_none()).map(|t| t.due).chain(his).chain(keys).min()
     }
 
@@ -240,7 +241,17 @@ impl Core {
 impl Pane {
     /// He may have a line there that he has not sent.
     fn unsent(&self) -> bool {
-        self.line.as_ref().is_none_or(|l| !l.is_empty())
+        let shown = || [self.typed, self.asked].into_iter().flatten().all(|t| t.elapsed() >= HIS);
+        self.line.as_ref().is_none_or(|l| !l.is_empty()) && !(shown() && self.box_empty())
+    }
+
+    /// The input box of Claude Code is on the screen with nothing in it: its mark alone in a row
+    /// between two rules, as 2.1.357 draws it. The last such mark, since its talk may quote one.
+    fn box_empty(&self) -> bool {
+        let text = screen_text(&self.term);
+        let rows: Vec<&str> = text.lines().collect();
+        let rule = |i: usize| rows.get(i).is_some_and(|r| r.starts_with("───"));
+        rows.iter().rposition(|r| r.starts_with('❯')).is_some_and(|i| i > 0 && rows[i].trim() == "❯" && rule(i - 1) && rule(i + 1))
     }
 
     /// Bytes that he typed: after a message that is being typed there now, and never into it.
@@ -248,20 +259,28 @@ impl Pane {
         if self.telling.is_some() { self.later.push(b) } else { self.input.send(b) }
     }
 
-    /// What a key of his does to his line. ph sees the keys and not the agent's box, so only what
-    /// is sure counts: letters, Backspace after them, and Enter. Any other key may bring text back
-    /// (Up, Tab, and Escape, which gives a stopped message back) or clear only a part of it (C-u),
-    /// and then there may be a line until his next Enter.
+    /// What a key of his does to his line. Only what puts text there makes one: letters, a paste, and
+    /// the keys with which an agent brings text back. While all of it is known, the keys that take text
+    /// out empty it again. Any other key leaves an empty line empty, but one with text may be changed by
+    /// it (Tab completes, an arrow moves where Backspace takes out): then there may be a line until his next Enter.
     pub(super) fn his_key(&mut self, k: &KeyEv) {
         // It goes to the question and not into the box.
         if self.at_prompt() {
+            return;
+        }
+        let plain = k.mods.is_empty() || k.mods == Mods::SHIFT;
+        // The letter after C-x names a command of Claude Code.
+        if std::mem::replace(&mut self.chord, k.is('x', Mods::CTRL)) && plain && !k.text.is_empty() {
             return;
         }
         // S-Tab changes the mode of an agent, C-o shows more of its talk.
         if (k.key == Key::Tab && k.mods == Mods::SHIFT) || k.is('o', Mods::CTRL) {
             return;
         }
-        let plain = k.mods.is_empty() || k.mods == Mods::SHIFT;
+        let ctrl = |keys: &str| k.mods.contains(Mods::CTRL) && keys.contains(k.cp);
+        // Paste, yank, stash, search, editor and undo (C-_, which a plain terminal sends as C-/). And what
+        // stops a turn, or goes up from the box, can give back a message that he sent.
+        let back = ctrl("vysrg_-/") || self.state == "working" && (matches!(k.key, Key::Escape | Key::ArrowUp) || ctrl("c"));
         self.line = match (k.key, self.line.take()) {
             // After a backslash it is a new line, and in the name of a file (@) it picks one.
             (Key::Enter, l) if k.mods.is_empty() => {
@@ -273,7 +292,17 @@ impl Pane {
                 Some(l)
             }
             (_, Some(l)) if plain && !k.text.is_empty() => Some(l + &k.text),
-            _ => None,
+            _ if back => None,
+            (_, Some(_)) if ctrl("uc") => Some(String::new()),
+            // Agents differ in what a word is: the least that any of them takes out.
+            (_, Some(mut l)) if ctrl("w") => {
+                l.truncate(l.trim_end().len());
+                let word = l.trim_end_matches(|c: char| c.is_ascii_alphanumeric()).len();
+                l.pop(); // at least one, if it ends in a sign
+                l.truncate(word.min(l.len()));
+                Some(l)
+            }
+            (_, l) => l.filter(String::is_empty),
         };
     }
 }
