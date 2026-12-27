@@ -7,9 +7,6 @@
 // shader the same cells go out without the tiles behind tabs and the status
 // line, since the shader draws those (fx.rs says where they are).
 //
-// The chrome colours are reserved "key" colours. Pane colours that land near
-// a key are nudged off it, so program output never looks like chrome.
-//
 // A state is the colour of the logo of the agent's tool (marks.rs). In the tab
 // bar that colour is all that says it: the owner chose so (2026-12-23), to see at
 // one glance who is in a tab and how each of them is. Titles have the word and
@@ -30,16 +27,13 @@ use std::rc::Rc;
 pub const K_ACTIVE: (u8, u8, u8) = (43, 183, 253);
 pub const K_BLOCKED: (u8, u8, u8) = (251, 183, 41);
 pub const K_DONE: (u8, u8, u8) = (41, 201, 121);
-pub const K_POPUP: (u8, u8, u8) = (197, 141, 251);
-const KEYS: [(u8, u8, u8); 4] = [K_ACTIVE, K_BLOCKED, K_DONE, K_POPUP];
 pub const GREY: (u8, u8, u8) = (88, 88, 92);
 /// A tab that is not in front.
 const NUMBER: Rgb = (112, 112, 120);
 pub const NAME: Rgb = (176, 176, 186);
 pub const DIM: (u8, u8, u8) = (150, 150, 150);
 pub const BRIGHT: (u8, u8, u8) = (230, 230, 230);
-/// A pane that is not live (scrolled back, in copy mode): tmux's yellow,
-/// kept off the reserved keys so a shader never takes it for "blocked".
+/// A pane that is not live (scrolled back, in copy mode): tmux's yellow.
 pub const MODE: (u8, u8, u8) = (240, 200, 90);
 
 /// A window has thousands of these, so they are small and copying one takes no
@@ -141,19 +135,13 @@ fn near_neon(r: u8, g: u8, b: u8) -> bool {
     })
 }
 
-/// A program colour within 2 steps of a key moves 3 steps away from it, and
-/// one that is nearly neon gets more green, which no neon has.
+/// A program's colour that is nearly neon gets more green, which no neon has.
 fn sanitise(c: StyleColor) -> StyleColor {
     let StyleColor::Rgb(r, g, b) = c else { return c };
     if near_neon(r, g, b) && !is_neon(c) {
         return StyleColor::Rgb(r, g + 10 + b / 8, b);
     }
-    let near = |k: &(u8, u8, u8)| r.abs_diff(k.0) <= 2 && g.abs_diff(k.1) <= 2 && b.abs_diff(k.2) <= 2;
-    if !KEYS.iter().any(near) {
-        return c;
-    }
-    let n = |v: u8| if v < 128 { v + 3 } else { v - 3 };
-    StyleColor::Rgb(n(r), n(g), n(b))
+    c
 }
 
 /// A longer link is left out: Ghostty drops a sequence over 2 KiB whole, and then
@@ -251,7 +239,7 @@ pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pic
     d.cursor = (t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0), t.cursor_visible().unwrap_or(true));
 }
 
-/// Search matches in copy mode: tmux's cyan, off the reserved keys.
+/// Search matches in copy mode: tmux's cyan.
 const MATCH: (u8, u8, u8) = (90, 190, 210);
 
 /// Colour columns a..=b of row `dy` of the pane at `r` as a selection or a
@@ -1003,7 +991,7 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
         dye(g, b, |line, u| mix(line, state_hue(p.state, 1.0), u));
     }
     if p.lit > 0.0 {
-        // The line round the pane in front: the reserved active colour at the
+        // The line round the pane in front: the active blue at the
         // corners, and the theme's leading one between them.
         let own = brush.look.theme()[0];
         dye(g, b, |line, u| mix(line, mix(K_ACTIVE, own, u.sqrt()), p.lit));

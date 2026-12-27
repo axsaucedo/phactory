@@ -69,6 +69,7 @@ Why: an upgrade must be one command after which he is where he was. A client tha
 
 `layout::Node` is a tree of splits with a ratio, whose leaves are pane ids; `Core::tabs` holds one per tab with its active pane, its name (the folder it was opened in until he renames it) and the zoomed pane, if there is one. Row 0 of the window is the tab bar, the last row the status line, and the sidebar, when it is on, has the first columns between them (`Core::area`); the rows between are cut into one box per pane, and a pane's terminal is its box less one cell on each side, and less the blank cells that `ph look pad` puts inside (`layout::inner`). Boxes touch, so two panes side by side show two border columns. Removing a pane gives its space to its sibling. A popup is in no tree: its box is a share of the window (`client.md`). `docs/protocol.md` section 8 gives the arithmetic.
 
+Why: a whole box lets the focused pane's border be one unbroken line in the active colour, which tmux's shared borders cannot do; it costs two columns per split.
 
 ## Pane programs run on their own pty, as session leaders
 
