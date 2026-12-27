@@ -409,21 +409,33 @@ impl Core {
         self.side.from = None;
     }
 
-    /// `x` and `C-a x` in the sidebar: he needs the row no more, and the next one is selected. No
-    /// pane closes, there or in the overview, where `C-a x` closes that.
-    pub(super) fn dismiss_listed(&mut self) -> bool {
+    /// What a key does to the row that is selected in the sidebar: `x` (also Backspace, and `C-a x`, which closes no
+    /// pane there) marks it read, `s` snoozes it, and the next unread one is selected. `D` makes it unread.
+    pub(super) fn row_key(&mut self, key: char) -> bool {
         if self.list.is_some() || self.side_keys.is_none() {
             return false;
         }
-        if let Some((at, i)) = self.list_at().and_then(|at| Some((at, self.item_at(at)?))) {
-            let stops: Vec<PaneId> = self.waiting().iter().map(super::inbox::line_id).collect();
-            let n = stops.iter().position(|s| *s == at).unwrap_or(0);
-            let next = stops.get(n + 1).or(stops[..n].last()).copied().unwrap_or(0);
-            // One that stays is still selected.
-            let to = if self.dismiss(&i) { next } else { at };
-            self.side_keys.iter_mut().for_each(|l| l.at = to);
+        let Some(i) = self.list_at().and_then(|at| self.item_at(at)) else { return true };
+        if key == 'D' {
+            self.undo_read(&i);
+            return true;
         }
+        let all = self.side_items();
+        let n = all.iter().position(|o| o.n == i.n).unwrap_or(0);
+        let next = all[n + 1..].iter().find(|o| o.unread()).or(all[..n].iter().rfind(|o| o.unread())).unwrap_or(&i);
+        let at = super::inbox::line_id(next);
+        if key == 's' { self.snooze(&i) } else { self.dismiss(&i) }
+        self.side_keys.iter_mut().for_each(|l| l.at = at);
         true
+    }
+
+    /// The rows of what waits, read ones too, that there is room for between the entries.
+    pub(super) fn side_items(&self) -> Vec<Item> {
+        let r = self.side_box().map(|b| layout::inner(b, self.pad())).unwrap_or_default();
+        // The sessions have a second line where there is room, or with their hidden ones (`side_zones`).
+        let two = r.w >= NARROW || self.panes.keys().any(|id| self.is_hidden(*id));
+        // Three more: the search, and the line under and over the entries.
+        self.rolling(r.h - (ENTRIES.len() + self.feeds.len() + two as usize + 3) as i32, r.w)
     }
 
     /// `e` in the overview, and `C-a e`, which opens that: every heading closes but that of what is
@@ -571,8 +583,9 @@ impl Core {
             (self.tabs[self.cur].zoom, self.came_to) = (None, None);
             self.relayout();
         }
-        // On the row of the pane in front, or the first there is.
-        self.side_keys = self.front().map(|_| List { at: self.side_front(), ..Default::default() });
+        // On the row of the pane in front, else the first that is unread, else in the search.
+        let at = Some(self.side_front()).filter(|at| *at != 0).or_else(|| self.waiting().first().map(super::inbox::line_id)).unwrap_or(SEARCH);
+        self.side_keys = self.front().map(|_| List { at, ..Default::default() });
     }
 
     /// Whether the sidebar lists the tabs, and not what waits.
@@ -708,7 +721,10 @@ impl Core {
             (_, "j") => self.list_step(1),
             (_, "k") => self.list_step(-1),
             (Key::ArrowRight, _) | (_, "l") => self.jump(self.list_at()),
-            (_, "x") => _ = self.dismiss_listed(),
+            (Key::Backspace, _) | (_, "x") => _ = self.row_key('x'),
+            (_, "s") => _ = self.row_key('s'),
+            (_, "D") => _ = self.row_key('D'),
+            (_, "X") if !self.side_tabs() => self.dismiss_all(),
             (_, "/") => self.search(),
             (_, "m") => self.take_up(),
             (_, n) if n.parse::<u8>().is_ok() => self.search_for(n),
@@ -909,7 +925,7 @@ impl Core {
             return all;
         }
         // Low, the sidebar is one list in this order.
-        let lines = if self.list.is_some() { self.lines_of(l, 0, BOTH, &self.brush()) } else { self.side_zones(&self.waiting(), Tally::default(), 0, Rect { w: BOTH, ..Default::default() }, &self.brush()).body };
+        let lines = if self.list.is_some() { self.lines_of(l, 0, BOTH, &self.brush()) } else { self.side_zones(&self.side_items(), Tally::default(), 0, Rect { w: BOTH, ..Default::default() }, &self.brush()).body };
         let mut all: Vec<PaneId> = lines.iter().filter_map(|l| l.pane).collect();
         all.dedup();
         if l.filter.is_empty() {
@@ -1041,7 +1057,7 @@ impl Core {
                     hit
                 }
                 _ => {
-                    let mut zones = self.side_zones(&self.waiting(), self.tally(), 0, r, &self.brush());
+                    let mut zones = self.side_zones(&self.side_items(), self.tally(), 0, r, &self.brush());
                     let h = zones.body(r.h).1;
                     // The wheel may have gone further since it was drawn.
                     let (top, page) = (self.side.top.min(zones.body.len().saturating_sub(h)), h.saturating_sub(2));
@@ -1195,7 +1211,7 @@ impl Core {
         let bx = self.side_box()?;
         let r = layout::inner(bx, self.pad());
         let sel = self.side_keys.as_ref().map(|l| l.at);
-        let (items, tally, front) = (self.waiting(), self.tally(), self.side_front());
+        let (items, tally, front) = (self.side_items(), self.tally(), self.side_front());
         let tabs = self.side_tabs().then(|| self.side_panes());
         let (late, feeds, aged) = (self.auto_late(), self.feed_entries(), clock::epoch() / AGES.as_secs() as i64);
         let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == items && (f.1, f.2, f.3) == (r, *brush, s.top)) && s.sel == sel && (s.late, s.prefix, s.tally, s.front, s.aged, &s.feeds, &s.tabs) == (late, self.prefix, tally, front, aged, &feeds, &tabs);

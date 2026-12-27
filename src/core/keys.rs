@@ -437,7 +437,7 @@ impl Core {
             self.repeat = Some(Instant::now() + REPEAT_TIME);
             return;
         }
-        if self.keyed().is_some() && k.is('x', none) && self.dismiss_listed() {
+        if self.keyed().is_some() && k.is('x', none) && self.row_key('x') {
             return;
         }
         // The overview has no use for the others that are about a pane.

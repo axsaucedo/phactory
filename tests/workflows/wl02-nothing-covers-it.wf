@@ -2,6 +2,7 @@
 # second need or a look at another one took it out of every list. Now it leaves only when he deals with it: a question
 # when he answers in that session, or when the session or a yes settles it; what broke off when it goes on; what is to
 # read when he opens it. What waits is kept in a file, so neither a crash nor the end of the session loses it.
+# 27 December 2026: the newest is at the top, and what is dealt with stays, dim. The owner: "this is more of a rolling menu, where as soon as i press enter or dismiss in one of those, then it gets marked as red, so it goes dim".
 ref: the second ADR page of round 3, "What puts a row there and takes it away"
 size 140 40
 newtab S /bin/sh
@@ -20,7 +21,7 @@ say S sh cue.sh A "needs a login for the shop"
 expect@5 A.kind=needs
 advance 61000
 say S sh cue.sh A "needs 3 decisions"
-expect@5 A.msg="3 decisions" T.row.7~="HOLDS UP WORK                2" T.row.9~="a login for the shop" T.row.11~="3 decisions"
+expect@5 A.msg="3 decisions" T.row.7~="HOLDS UP WORK                2" T.row.9~="3 decisions" T.row.11~="a login for the shop"
 say S sh cue.sh A ask
 expect@5 A.kind=permission T.row.7~="HOLDS UP WORK                3" T.row.39~="▲ 3 blocked"
 say S sh cue.sh A y
@@ -31,7 +32,7 @@ expect A.state=blocked T.row.7~="HOLDS UP WORK                2" T.row.39~="▲ 
 focus A
 focus B
 focus S
-expect T.row.7~="HOLDS UP WORK                2" T.row.9~="a login for the shop"
+expect T.row.7~="HOLDS UP WORK                2" T.row.11~="3 decisions" T.row.13~="a login for the shop"
 # What is finished stays to be read though its session works again. It keeps its age and has the later words.
 say B work
 say B report state=done,msg=the first half
@@ -69,23 +70,24 @@ expect U.screen!~="HOLDS UP WORK"
 focus B
 expect U.screen!~="TO READ"
 focus S
-# Another session closes a pane that asks: the question stays, without a pane. ph waiting has it as well.
+# Another session closes a pane that asks: the question is read, and not in ph waiting any more. It stayed unread until 27 December 2026,
+# when two of them stood for sessions closed long ago. Point 7 of the brief of that day: "A closed session takes its rows with it", and its change: "A closed session's rows are marked read".
 say C needs a name for it
 expect@5 C.kind=needs
 say S PH_PANE=B $PH_BIN close C
 gone C
-expect U.row.7~="HOLDS UP WORK                1" U.screen~="a name for it"
+expect U.screen!~="HOLDS UP WORK" U.screen~="a name for it"
 phrun W waiting
-expect W.out~="gone " W.out~="needs you: a name for it"
+expect W.out!~="a name for it"
 # Settled by the session itself.
 say S sh cue.sh A "needs one more thing"
-expect@5 U.row.7~="HOLDS UP WORK                2"
+expect@5 U.row.7~="HOLDS UP WORK                1"
 say S sh cue.sh A "needs --done"
-expect@5 U.row.7~="HOLDS UP WORK                1" U.row.9~="a name for it" U.row.10~="│                                │" unhandled=0
+expect@5 U.screen!~="HOLDS UP WORK" U.screen~="one more thing" unhandled=0
 # Its program is killed while it asks: nobody has answered that, so the question stays, and that it ended is a row more.
 newtab K fake:claude agent --session-id s-k
 focus S
 say S sh cue.sh K ask
-expect@5 K.kind=permission U.row.7~="HOLDS UP WORK                2"
+expect@5 K.kind=permission U.row.7~="HOLDS UP WORK                1"
 signal K 9
-expect@5 K.state=error U.row.7~="HOLDS UP WORK                2" U.screen~="permission: edit main.go" U.screen~="ended with sig9"
+expect@5 K.state=error U.row.7~="HOLDS UP WORK                1" U.screen~="permission: edit main.go" U.screen~="ended with sig9"

@@ -1,7 +1,7 @@
 // What waits for him, and what waited: the file both are kept in, and `ph waiting`, which
 // prints them. Not here: what puts a row there and takes it away (core/inbox.rs).
 use crate::agents::Session;
-use crate::{auto, client, find};
+use crate::{auto, client, clock, find};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -32,9 +32,15 @@ pub struct Item {
     pub who: String,
     pub agent: String,
     pub since: i64,
-    /// When it left the list and how, 0 while it waits.
+    /// When it was dealt with and how, 0 while it waits. It is read then, and stands dim in the list for as long as there is room.
     pub left: i64,
     pub how: String,
+    /// Snoozed until then, or 0: it is unread, and in no count.
+    pub until: i64,
+    /// A question that he marked as read, and that nobody has answered: its session may say it again, and it stays read.
+    pub away: bool,
+    /// He made it unread again, so that he comes to its pane does not make it read.
+    pub kept: bool,
     /// To have the session back when its pane is gone.
     pub session: Option<Session>,
     pub folder: String,
@@ -43,6 +49,23 @@ pub struct Item {
 }
 
 impl Item {
+    pub fn snoozed(&self) -> bool {
+        self.until > clock::epoch()
+    }
+
+    pub fn unread(&self) -> bool {
+        self.left == 0 && !self.snoozed()
+    }
+
+    /// The same question of the same session, which after a resume is in another pane.
+    pub fn repeats(&self, o: &Item) -> bool {
+        let same = match (&self.session, &o.session) {
+            (Some(a), Some(b)) => a.id == b.id,
+            _ => self.pane == o.pane,
+        };
+        same && (&self.group, &self.run, &self.kind, &self.says) == (&o.group, &o.run, &o.kind, &o.says)
+    }
+
     pub fn words(&self) -> String {
         let kind = if matches!(self.kind.as_str(), "needs" | "page") { "" } else { &self.kind };
         [kind, &self.says].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ")
@@ -83,7 +106,7 @@ pub fn load(dir: &str) -> Vec<Item> {
     let mut all = read(dir);
     if all.len() > 2 * KEPT {
         let old = all.len() - KEPT;
-        all = all.into_iter().enumerate().filter(|(at, i)| *at >= old || i.left == 0).map(|(_, i)| i).collect();
+        all = all.into_iter().enumerate().filter(|(at, i)| *at >= old || i.left == 0 || i.away).map(|(_, i)| i).collect();
         let text: String = all.iter().filter_map(|i| serde_json::to_string(i).ok()).map(|l| l + "\n").collect();
         let tmp = path(dir) + ".tmp";
         let _ = std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, path(dir)));
