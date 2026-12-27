@@ -133,6 +133,9 @@ pub struct Settings {
     /// `off` if no page of its tasks stands beside the phantom, else empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     panel: String,
+    /// What Tab shows on that page, if he has said. `ph phantom-panel` reads it here too.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    map: String,
     /// Its name until 26 December 2026: read once, and never written again.
     #[serde(default, skip_serializing)]
     lead: String,
@@ -197,12 +200,13 @@ impl Core {
         self.lead.check = s.check;
         self.lead.model = s.model;
         self.lead.panel = s.panel;
+        self.lead.map = s.map;
         self.awake.mode = s.awake;
     }
 
-    fn save_settings(&mut self) {
+    pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }

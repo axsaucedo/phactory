@@ -104,6 +104,24 @@ impl Tty {
         Ok(Tty { tty, saved, buf: Vec::new() })
     }
 
+    /// Another program has this terminal until it ends, as it was before we came.
+    pub fn lend(&mut self, command: &str) -> std::io::Result<std::process::ExitStatus> {
+        let fd = self.tty.as_raw_fd();
+        // SAFETY: the termios read from this terminal at the start, and a plain one that the call fills.
+        let raw = unsafe {
+            let mut raw: libc::termios = std::mem::zeroed();
+            libc::tcgetattr(fd, &mut raw);
+            libc::tcsetattr(fd, libc::TCSANOW, &self.saved);
+            raw
+        };
+        let ends = || self.tty.try_clone().map(std::process::Stdio::from);
+        let done = ends().and_then(|i| std::process::Command::new("/bin/sh").args(["-c", command]).stdin(i).stdout(ends()?).stderr(ends()?).status());
+        // What it left untouched of his keys is not for the page. SAFETY: as above.
+        unsafe { libc::tcsetattr(fd, libc::TCSAFLUSH, &raw) };
+        self.buf.clear();
+        done
+    }
+
     pub fn write(&mut self, s: &str) {
         let _ = self.tty.write_all(s.as_bytes());
     }

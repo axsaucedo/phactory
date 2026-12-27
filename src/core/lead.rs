@@ -32,6 +32,8 @@ pub(super) struct Lead {
     pub(super) model: String,
     /// `off`: no page of its tasks beside it (lead/panel.rs). Else empty.
     pub(super) panel: String,
+    /// The command of the second view of that page, which Tab shows. Empty: none.
+    pub(super) map: String,
     /// The process that runs that line now.
     starting: Option<i32>,
     /// He has been with it since that line began: then the end of the line does not take him there again.
@@ -194,7 +196,7 @@ impl Core {
         }
     }
 
-    /// One of USE, or `cmd=COMMAND`, one of his own, or `wakes=on|off`, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off`, kept with the other settings.
+    /// One of USE, or `cmd=COMMAND`, one of his own, or `wakes=on|off`, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off`, or `map=COMMAND|off`, kept with the other settings.
     pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
         if let Some(w) = words.strip_prefix("wakes=") {
             let on = match w {
@@ -232,6 +234,16 @@ impl Core {
             self.relayout();
             let there = if self.panel().is_some() { "the page of its tasks is on the right of its tab" } else { "the page of its tasks comes when the phantom next opens, if it then has 80 columns beside it and the window shows pictures" };
             return Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { there }));
+        }
+        if let Some(m) = words.strip_prefix("map=") {
+            self.lead.map = if m.trim() == "off" { String::new() } else { m.trim().into() };
+            self.save_settings(); // the page reads it there as it starts
+            if self.panel().is_some() {
+                self.close_panel();
+                self.open_panel();
+            }
+            self.relayout();
+            return Ok(if self.lead.map.is_empty() { "map=off: Tab shows nothing else on the page beside the phantom".into() } else { format!("{words}: Tab on the page beside the phantom shows it, and its end leads back") });
         }
         let one = USE.into_iter().find(|w| *w == words);
         let own = words.strip_prefix("cmd=").map(|c| if c.trim().is_empty() { "off" } else { c.trim() });

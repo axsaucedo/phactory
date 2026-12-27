@@ -65,6 +65,8 @@ struct View {
     /// The pages he came from, and where he was.
     back: Vec<(PathBuf, Place)>,
     watch: Option<Watch>,
+    /// The command that Tab runs in place of the page.
+    other: Option<String>,
     says: String,
 }
 
@@ -445,7 +447,7 @@ impl View {
                 (vec![line(&format!("/ {}", rows[0]), &format!("{part}% "))], Some((0, x + 3)))
             }
             None => {
-                let keys = format!("{}space b page  / search  drag copies  {}q close", if self.doc.map.links.is_empty() { "] [ heading  " } else { "\u{2193} \u{2191} link  Enter opens  " }, if self.notes_file.is_some() { "c note  " } else { "" });
+                let keys = format!("{}{}space b page  / search  drag copies  {}q close", if self.other.is_some() { "Tab switches  " } else { "" }, if self.doc.map.links.is_empty() { "] [ heading  " } else { "\u{2193} \u{2191} link  Enter opens  " }, if self.notes_file.is_some() { "c note  " } else { "" });
                 (vec![line(if self.says.is_empty() { &keys } else { &self.says }, &format!("{part}% "))], None)
             }
         }
@@ -560,6 +562,33 @@ impl View {
         if let Some(y) = self.doc.map.anchors.iter().find(|a| a.0 == name).map(|a| a.1).filter(|_| !name.is_empty()) {
             self.go((y / self.size.cell.1 as f64) as i64 - 1);
         }
+    }
+
+    /// The terminal as it was before the page.
+    fn leave(&mut self) {
+        self.forget();
+        let after = std::mem::take(&mut self.after);
+        self.tty.write(&(after + END));
+    }
+
+    /// The other program in place of the page, and the page as it was once that ends. It does not run beside the page, so
+    /// it costs nothing while he reads.
+    fn switch(&mut self) {
+        let Some(command) = self.other.clone() else {
+            self.says = "Tab has no second view to show".into();
+            return;
+        };
+        self.leave();
+        let done = self.tty.lend(&command);
+        self.tty.write(BEGIN);
+        self.last.clear();
+        // The window may have another size by now.
+        RESIZED.store(true, Relaxed);
+        self.says = match done {
+            Ok(s) if s.success() => String::new(),
+            Ok(s) => format!("the second view ended with {s}"),
+            Err(e) => format!("the second view did not start: {e}"),
+        };
     }
 
     fn outside(&mut self, what: &str) {
@@ -752,6 +781,7 @@ impl View {
             "k" => self.go(self.top - 2),
             "\x1b[B" => self.step(true),
             "\x1b[A" => self.step(false),
+            "\t" => self.switch(),
             "\r" => {
                 if let Some(link) = self.at_link() {
                     self.follow(link);
@@ -805,8 +835,15 @@ static RESIZED: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn on_signal(s: libc::c_int) {
-    if s == libc::SIGWINCH { &RESIZED } else { &STOP }.store(true, Relaxed);
+    // Ctrl+C is a key here. As a signal it is for the program that Tab runs, and must not end the page behind it.
+    if s != libc::SIGINT {
+        if s == libc::SIGWINCH { &RESIZED } else { &STOP }.store(true, Relaxed);
+    }
 }
+
+/// The screen of its own, the mouse in pixels, pastes and kitty keys, and all of it back.
+const BEGIN: &str = "\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?1016h\x1b[?2004h\x1b[>1u";
+const END: &str = "\x1b[<u\x1b[?2004l\x1b[?1016l\x1b[?1006l\x1b[?1002l\x1b[?25h\x1b[?1049l";
 
 /// How to show a page.
 pub struct How {
@@ -815,30 +852,30 @@ pub struct How {
     pub notes: Option<PathBuf>,
     /// Follow the file as it changes.
     pub watch: bool,
+    /// What Tab shows in place of the page, until it ends.
+    pub other: Option<String>,
 }
 
 /// Show a page until he closes it.
 pub fn read(mut tty: Tty, file: &Path, source: String, how: How, theme: Theme, size: Size) -> Result<(), String> {
-    for s in [libc::SIGWINCH, libc::SIGHUP, libc::SIGTERM] {
+    for s in [libc::SIGWINCH, libc::SIGHUP, libc::SIGTERM, libc::SIGINT] {
         // SAFETY: the handler only sets a flag.
         unsafe { libc::signal(s, on_signal as *const () as libc::sighandler_t) };
     }
     let doc = open_doc(file, &source, theme, size)?;
     let tmp = std::env::temp_dir().join(format!("ph-view-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    tty.write("\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?1016h\x1b[?2004h\x1b[>1u");
+    tty.write(BEGIN);
     let mut v = View {
         tty, doc, file: file.into(), source, theme, size, top: 0, strips: BTreeMap::new(), next: 1, tmp, old: Vec::new(), after: String::new(), last: String::new(), sel: None, press: None,
         clicked: (None, 0), pointed: None, query: String::new(), found: Vec::new(), hit: 0, ask: None, notes: Vec::new(), notes_file: how.notes, kept: (0, 0), aside: Vec::new(), chosen: None, back: Vec::new(), says: String::new(),
-        watch: how.watch.then(Watch::new),
+        watch: how.watch.then(Watch::new), other: how.other,
     };
     if how.line > 1 {
         v.go_to_line(how.line, v.shown() / 3);
     }
     let end = v.run();
-    v.forget();
-    let after = std::mem::take(&mut v.after);
-    v.tty.write(&(after + "\x1b[<u\x1b[?2004l\x1b[?1016l\x1b[?1006l\x1b[?1002l\x1b[?25h\x1b[?1049l"));
+    v.leave();
     let _ = std::fs::remove_dir_all(&v.tmp);
     end
 }
