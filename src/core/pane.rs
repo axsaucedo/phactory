@@ -695,6 +695,7 @@ impl Core {
             let _ = p.term.resize(p.cols, p.rows, f.cell_w, f.cell_h);
             p.stale = true; // a resize ends a hold, so what was kept for it is old
             p.seen.borrow_mut().size = Some((p.cols, p.rows, f.cell_w, f.cell_h));
+            pty::resize(p.master.as_raw_fd(), p.cols, p.rows, (f.cell_w, f.cell_h));
         }
     }
 

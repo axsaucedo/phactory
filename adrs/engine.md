@@ -39,6 +39,7 @@ Why: nothing moves under us except the C library itself, and the community wrapp
 
 ## The daemon is the only answerer of terminal queries
 
+A program's questions (device attributes, colours, cell size) are answered by its pane's terminal; the answer comes back through `Effects::pty_write` into the pane's input. The client asks the owner's terminal once on attach for its colours and cell size (`proto::Facts`), and `Core::apply_facts` sets them on every pane, so programs that shade from the background get his colours. **The client in use decides the size of the layout, the colours and the size of a cell** (`Core::take_window`): the one that attached, changed its window, or got a key, a click or the focus last, and when it leaves, the one used last of those left. One rule for all three, since a size from one terminal with the cell of another is wrong in both. A client on one pane has no say. The size of a cell also stands in the pixels of the pty's window size, so a program is told (SIGWINCH) when only that changes, as a terminal does for larger letters. The facts are saved with the layout. Replies to the client's own queries never reach a pane.
 
 Why: with two answerers a program gets two replies or the wrong one; the owner's terminal is not on the pane's pty.
 

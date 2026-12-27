@@ -12,8 +12,11 @@ pub struct Spawned {
     pub pid: i32,
 }
 
-fn winsize(cols: u16, rows: u16) -> libc::winsize {
-    libc::winsize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 }
+/// With a cell in pixels, 0 if nobody knows: a program that draws pictures may ask here, and
+/// macOS tells it of a change of any of the four, so also of larger letters.
+fn winsize(cols: u16, rows: u16, cell: (u32, u32)) -> libc::winsize {
+    let px = |n: u16, c: u32| (n as u32).saturating_mul(c).min(u16::MAX as u32) as u16;
+    libc::winsize { ws_row: rows, ws_col: cols, ws_xpixel: px(cols, cell.0), ws_ypixel: px(rows, cell.1) }
 }
 
 /// The open-file limit the daemon was started with, which is what its panes'
@@ -63,7 +66,7 @@ pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows
         return Err(io::Error::other("empty argv"));
     }
     let (mut m, mut s): (RawFd, RawFd) = (-1, -1);
-    let mut ws = winsize(cols.max(1), rows.max(1));
+    let mut ws = winsize(cols.max(1), rows.max(1), (0, 0));
     // SAFETY: openpty writes two fds into the out-parameters; name and termios may be null.
     if unsafe { libc::openpty(&mut m, &mut s, std::ptr::null_mut(), std::ptr::null_mut(), &mut ws) } != 0 {
         return Err(io::Error::last_os_error());
@@ -106,8 +109,8 @@ pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows
     Ok(Spawned { master, pid: child.id() as i32 })
 }
 
-pub fn resize(fd: RawFd, cols: u16, rows: u16) {
-    let ws = winsize(cols.max(1), rows.max(1));
+pub fn resize(fd: RawFd, cols: u16, rows: u16, cell: (u32, u32)) {
+    let ws = winsize(cols.max(1), rows.max(1), cell);
     // SAFETY: TIOCSWINSZ reads a winsize; fd is a pty master owned by the caller.
     unsafe { libc::ioctl(fd, libc::TIOCSWINSZ, &ws) };
 }

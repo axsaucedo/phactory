@@ -37,7 +37,8 @@
 // client last wrote anything), N.logos.Y (the logos in a row, as `claude idle,
 // codex blocked`), N.pictures (those sent to the terminal, and
 // how many of them more than once), N.programs (the pictures of programs that
-// the terminal has now, each as its data) and N.fx.*, what a shader would read in the
+// the terminal has now, each as its data), N.programs.size (the sizes in pixels they have, as
+// `1696x264`) and N.fx.*, what a shader would read in the
 // terminal's palette (docs/protocol.md section 10, see fx_keys). N.links are the
 // links (OSC 8) in the cells, as `3-9,2 https://example.com, ...`: from and to
 // column, row, where it leads. N.links.ids is how many ids the client gave links so
@@ -53,7 +54,7 @@ use crate::proto::{Req, Snap, call, op};
 use crate::wf::{NO_FOCUS, PATIENCE, Step, outer_key, settle, timed};
 use ph_tools::{b64_decode, lossy, quote};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::CStr;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -361,6 +362,17 @@ fn held(out: &[u8]) -> BTreeMap<u32, String> {
     all
 }
 
+/// The sizes in pixels that those pictures were made in, each once.
+fn sizes(out: &[u8], held: &BTreeMap<u32, String>) -> String {
+    let all = lossy(out);
+    let size = |c: &str| {
+        let head = c.split([';', '\x1b']).next()?;
+        let of = |k: &str| head.split(',').find_map(|w| w.strip_prefix(k)?.parse::<u32>().ok());
+        held.contains_key(&of("i=")?).then_some(format!("{}x{}", of("s=")?, of("v=")?))
+    };
+    all.split("\x1b_G").skip(1).filter_map(size).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ")
+}
+
 /// The pictures that were sent, in their order, each with its size in pixels and
 /// how much of that is not left clear.
 fn pictures(out: &[u8]) -> Vec<String> {
@@ -584,7 +596,8 @@ fn answer_as(m: &File, q: &[u8], kind: &str) {
     if !name.is_empty() && find(q, "\x1b[>q").is_some() {
         let _ = write_all(m, format!("\x1bP>|{name}\x1b\\").as_bytes());
     }
-    answer(m, q);
+    // tmux has a cell of its own.
+    answer_with(m, q, if kind == "+tmux" { "\x1b[6;17;8t" } else { CELL });
 }
 
 /// Keep what the client writes, until the terminal is closed or it ends.
@@ -628,13 +641,19 @@ fn read_master(master: Weak<File>, t: Arc<Term>, kind: String) {
 /// and a cell size of our own so a test can tell them from the emulator
 /// library's defaults.
 pub fn answer(m: &File, q: &[u8]) {
+    answer_with(m, q, CELL);
+}
+
+const CELL: &str = "\x1b[6;33;16t";
+
+fn answer_with(m: &File, q: &[u8], cell: &str) {
     for (ask, answer) in [
         ("\x1b[?u", "\x1b[?0u"),
         ("\x1b]10;?", "\x1b]10;rgb:c0c0/c0c0/c0c0\x1b\\"),
         ("\x1b]11;?", "\x1b]11;rgb:1010/2020/3030\x1b\\"),
         ("\x1b]12;?", "\x1b]12;rgb:ffff/cccc/0000\x1b\\"),
         ("\x1b]4;1;?", "\x1b]4;1;rgb:d6d6/3232/3232\x1b\\"),
-        ("\x1b[16t", "\x1b[6;33;16t"),
+        ("\x1b[16t", cell),
         ("\x1b[c", "\x1b[?62;22c"),
     ] {
         if find(q, ask).is_some() {
@@ -728,8 +747,14 @@ impl Term {
             }
         };
         m.insert(format!("{name}.screen"), v.rows.join("\n"));
-        let held = held(&self.seen.lock().unwrap().out);
+        let (held, sizes) = {
+            let out = &self.seen.lock().unwrap().out;
+            let held = held(out);
+            let sizes = sizes(out, &held);
+            (held, sizes)
+        };
         m.insert(format!("{name}.programs"), held.values().cloned().collect::<Vec<_>>().join(", "));
+        m.insert(format!("{name}.programs.size"), sizes);
         for (y, r) in v.rows.iter().enumerate() {
             m.insert(format!("{name}.logos.{y}"), logos(&v.cells[y], &v.styles[y], &held).join(", "));
             m.insert(format!("{name}.row.{y}"), r.clone());
