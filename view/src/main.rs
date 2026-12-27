@@ -12,10 +12,11 @@ mod term;
 use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
 
-const HELP: &str = "ph-view [--line N] [--notes FILE] FILE    read it: space and b a page, ctrl+d and ctrl+u half
+const HELP: &str = "ph-view [--watch] [--line N] [--notes FILE] FILE    read it: space and b a page, ctrl+d and ctrl+u half
                                          of one, j and k two rows, down and up from link to link, Enter opens it,
                                          Backspace goes back, / search, ] and [ headings, drag to copy, q
 ph-view --print [--all] [FILE]           print it into the output, as cat does; also from a pipe
+  --watch          draw the page again when its file changes: the place, a search and a note that he writes stay
   --line N         start at this line of the file
   --notes FILE     c leaves a note on a block; each is added to FILE, with its line and the text it is about, also one
                    that he has not finished when the page is closed, which says so
@@ -26,7 +27,7 @@ one --print prints the Markdown itself, and without it ph-view ends with 3. PH_V
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let (mut file, mut line, mut notes, mut print, mut all) = (None, 0, None, false, false);
+    let (mut file, mut line, mut notes, mut watch, mut print, mut all) = (None, 0, None, false, false, false);
     let mut theme = page::Theme { lead: [(176, 112, 255), (0, 176, 255), (255, 94, 135)] };
     while let Some(a) = args.next() {
         let mut value = || args.next().unwrap_or_else(|| fail(&format!("{a} needs a value"), 1));
@@ -39,6 +40,7 @@ fn main() {
                     *c = ((v >> 16) as u8, (v >> 8) as u8, v as u8);
                 }
             }
+            "--watch" => watch = true,
             "--print" => print = true,
             "--all" => all = true,
             "--help" | "-h" => return println!("{HELP}"),
@@ -74,7 +76,7 @@ fn main() {
             Ok(())
         }
     } else if pictures {
-        pager::read(tty, &path, source, line, notes, theme, size)
+        pager::read(tty, &path, source, pager::How { line, notes, watch }, theme, size)
     } else {
         drop(tty);
         fail("this terminal shows no pictures", 3)

@@ -26,7 +26,11 @@ pub struct Hand {
 }
 
 impl Hand {
-    pub fn open(name: &str, page: &str, (cols, rows): (u16, u16)) -> Hand {
+    pub fn open(name: &str, page: &str, size: (u16, u16)) -> Hand {
+        Hand::open_with(name, page, size, &[])
+    }
+
+    pub fn open_with(name: &str, page: &str, (cols, rows): (u16, u16), more: &[&str]) -> Hand {
         let dir = std::env::temp_dir().join(format!("ph-view-test-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("page.md"), page).unwrap();
@@ -42,7 +46,7 @@ impl Hand {
         // Its pictures go with the folder: a reader that is killed leaves them.
         let end = || Stdio::from(slave.try_clone().unwrap());
         let mut c = Command::new(env!("CARGO_BIN_EXE_ph-view"));
-        c.args(["--notes", "notes.txt", "page.md"]).current_dir(&dir).env("PH_VIEW_OPEN", "true").env("TMPDIR", &dir).stdin(end()).stdout(end()).stderr(end());
+        c.args(["--notes", "notes.txt"]).args(more).arg("page.md").current_dir(&dir).env("PH_VIEW_OPEN", "true").env("TMPDIR", &dir).stdin(end()).stdout(end()).stderr(end());
         // SAFETY: only calls that are allowed between fork and exec.
         unsafe { c.pre_exec(|| if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }) };
         let mut h = Hand { tty, child: c.spawn().unwrap(), out: Vec::new(), dir, rows: Vec::new(), cursor: None, copied: String::new() };

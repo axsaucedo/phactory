@@ -103,6 +103,18 @@ impl Map {
         self.links.iter().position(|l| l.at.iter().any(|r| r.has(x, y)))
     }
 
+    /// Each block with its number, the line it starts at and its text.
+    pub fn blocks(&self) -> Vec<(u32, u32, String)> {
+        let mut out = Vec::new();
+        let mut from = 0;
+        for part in self.runs.chunk_by(|a, b| a.block == b.block) {
+            let last = from + part.len() - 1;
+            out.push((part[0].block, part[0].line, self.text((from, 0), (last, self.runs[last].text.len()))));
+            from = last + 1;
+        }
+        out
+    }
+
     /// The parts of each run between two places, in order.
     fn parts(&self, a: Spot, b: Spot) -> impl Iterator<Item = (&Run, usize, usize)> {
         let (a, b) = if a <= b { (a, b) } else { (b, a) };
