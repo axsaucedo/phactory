@@ -62,6 +62,19 @@ impl Reader {
         self.top
     }
 
+    /// Where the page stands after these keys. It waits for it to come there, and looks once more, since it may go on.
+    fn goes(&mut self, keys: &str, to: i64) -> i64 {
+        self.hand.send(keys);
+        for _ in 0..20 {
+            self.look();
+            if self.top == to {
+                break;
+            }
+        }
+        self.look();
+        self.top
+    }
+
     /// Reports of the wheel, as many at once as there are in a word.
     fn swipe(&mut self, words: &str) -> Vec<i64> {
         let from = self.top;
@@ -126,9 +139,7 @@ fn a_step_is_small() {
 fn half_a_page() {
     let mut r = Reader::open("half");
     for (keys, top) in [("\x04", 23), ("\x1b[100;5u", 46), ("\x15", 23), ("\x1b[117;5u", 0), ("\x15", 0)] {
-        r.hand.send(keys);
-        r.look();
-        assert_eq!(r.top, top, "{keys:?}");
+        assert_eq!(r.goes(keys, top), top, "{keys:?}");
     }
 }
 
@@ -138,14 +149,9 @@ fn arrows_go_to_links_and_else_scroll() {
     let page: String = (1..60).map(|i| format!("Words of part {i}.\n\n{}", if i == 2 || i == 50 { "[a link](#x)\n\n" } else { "" })).collect();
     let mut r = Reader { hand: Hand::open("arrows", &page, (170, 50)), at: BTreeMap::new(), top: 0, bytes: 0 };
     r.look();
-    let top = |r: &mut Reader, keys: &str| {
-        r.hand.send(keys);
-        r.look();
-        r.top
-    };
-    assert_eq!(top(&mut r, "\x1b[B"), 0, "to the link");
-    assert_eq!(top(&mut r, "\x1b[B"), 2, "no other is in view");
-    assert_eq!(top(&mut r, "\x1b[A"), 0);
-    assert_eq!(top(&mut r, "j"), 2);
-    assert_eq!(top(&mut r, "k"), 0);
+    assert_eq!(r.goes("\x1b[B", 0), 0, "to the link");
+    assert_eq!(r.goes("\x1b[B", 2), 2, "no other is in view");
+    assert_eq!(r.goes("\x1b[A", 0), 0);
+    assert_eq!(r.goes("j", 2), 2);
+    assert_eq!(r.goes("k", 0), 0);
 }
