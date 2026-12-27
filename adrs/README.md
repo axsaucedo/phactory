@@ -38,7 +38,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 |---|---|
 | `ph daemon SOCK STATE [LOG] [restore]` | One per user. Owns every pane's program, pty and screen. For real use it is started by `ph` with `~/.ph/ph.sock`, `~/.ph/layout.json`, `~/.ph/log.jsonl` and `restore`, in its own session with no terminal, and writes stderr to `~/.ph/daemon.log`. |
 | `ph`, or `ph attach` with no pane | The client in the owner's terminal: starts the daemon if nothing answers on the socket, then attaches. |
-| `ph ls`, `ph new`, `ph send`, ... | One request each, after asking the daemon for its version, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
+| `ph ls`, `ph new`, `ph send`, ... | One request each, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
 | `ph index` | Now and then, started by the daemon: brings the index of sessions up to date and ends. |
 | `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended. |
 | `φactory.app` | For a moment, started by the daemon for each notification, and by macOS when one is clicked. |

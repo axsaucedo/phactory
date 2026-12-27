@@ -107,19 +107,9 @@ fn no_daemon() -> String {
     format!("no daemon on {}; type {} to start one", sock(), opens())
 }
 
-/// Ask the daemon which protocol it speaks before asking it anything else,
-/// so a daemon from an older build (which cannot check) never runs a
-/// request it would misread. Those answer "unknown op" with no version.
-pub fn check_version() -> Result<(), String> {
-    let r = raw(&sock(), &serde_json::json!({"op": "version", "v": proto::PROTO}).to_string());
-    if r.is_empty() {
-        return Err(no_daemon());
-    }
-    let v: serde_json::Value = serde_json::from_str(&r).unwrap_or_default();
-    match v["v"].as_u64().unwrap_or(1) as u32 {
-        p if p == proto::PROTO => Ok(()),
-        p => Err(proto::mismatch(p)),
-    }
+/// Whether a daemon runs that speaks as we do, for a command that changes files before it asks for anything.
+pub fn check_daemon() -> Result<(), String> {
+    ask("", json!({"op": "version"})).map(drop)
 }
 
 /// One request, one reply, on its own connection. `from` says which pane
@@ -129,9 +119,6 @@ pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
     req["from"] = json!(from);
     req["plugin"] = json!(std::env::var("PH_PLUGIN").unwrap_or_default());
     req["v"] = json!(proto::PROTO);
-    if req["op"] != "kill-server" {
-        check_version()?;
-    }
     let reply = raw(&sock(), &req.to_string());
     serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { no_daemon() } else { reply })
 }
@@ -148,9 +135,8 @@ pub fn ask(from: &str, req: Value) -> Result<String, String> {
 /// a line of the output. The end of the input ends it, but not one without a name that never said anything: it listens.
 pub fn feed(name: &str) -> Result<(), String> {
     let mut said = !name.is_empty();
-    check_version()?;
     let gone = |e: std::io::Error| e.to_string();
-    let mut s = UnixStream::connect(sock()).map_err(gone)?;
+    let mut s = UnixStream::connect(sock()).map_err(|_| no_daemon())?;
     proto::write_json(&mut s, &json!({"op": "feed", "name": name, "v": proto::PROTO})).map_err(gone)?;
     let first = proto::read_frame(&mut s, Instant::now() + Duration::from_secs(5)).map_err(|_| "no answer from the daemon")?.1;
     let first: Value = serde_json::from_slice(&first).unwrap_or_default();
@@ -512,10 +498,6 @@ fn find_reply(b: &[u8], f: u8) -> Option<(usize, usize)> {
 /// first, given whether this window has the shader of another ph. Returns the
 /// exit code.
 pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'static str)>) -> i32 {
-    if let Err(e) = check_version() {
-        eprintln!("ph: {e}");
-        return 1;
-    }
     let sock = sock();
     let mut s = match UnixStream::connect(&sock) {
         Ok(s) => s,
@@ -675,10 +657,6 @@ fn pump(s: &mut UnixStream, sig_r: i32, mut cell: (u32, u32)) -> Result<String, 
                         let v: serde_json::Value = serde_json::from_slice(payload).unwrap_or_default();
                         if v["ok"] != true {
                             return Err(v["err"].as_str().unwrap_or("the daemon refused").to_string());
-                        }
-                        let theirs = v["v"].as_u64().unwrap_or(1) as u32;
-                        if theirs != proto::PROTO {
-                            return Err(proto::mismatch(theirs));
                         }
                     }
                     _ => {}

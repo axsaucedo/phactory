@@ -298,7 +298,7 @@ fn focus(pane: &str, sock: &str) -> std::io::Result<String> {
 }
 
 /// One request to the daemon (docs/protocol.md section 2). It says no
-/// protocol version, so a notification from before an upgrade still works.
+/// protocol version: a click counts whichever ph runs by then.
 fn ask_daemon(sock: &str, req: &str) -> std::io::Result<String> {
     let mut s = UnixStream::connect(sock)?;
     s.set_read_timeout(Some(PATIENCE))?;
