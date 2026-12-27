@@ -23,7 +23,7 @@ expect S.text~="       0"
 # The page. What another program types there does nothing, and Escape is a no.
 phrun A plugins add net tools/count
 expect A.code=0 A.out~="its page is open"
-expect T.screen~="counts what is open" T.screen~="folder tools/count, commit " T.screen~="Nobody has looked at it for you" T.screen~="It runs as you:"
+expect T.screen~="counts what is open" T.screen~="folder tools/count, commit " T.screen~="nobody has looked at it for you" T.screen~="It runs as you:"
 expect T.screen~="./feed                   all the time, from the start of ph" T.screen~="when you type ph count" T.screen~="C-a t, in a popup, for files cnt" T.screen~="3 files, 10 lines to read"
 phrun L ls --json
 write send.sh "P=$($PH_BIN ls --json | jq -r '.[] | select(.tab_name == \"popup\") | .pane'); $PH_BIN send $P y; echo sent $?; $PH_BIN send $P --key y; echo key $?; PH_PANE=$P $PH_BIN plugins yes .new-1 count; echo page $?"
@@ -33,7 +33,7 @@ expect S.text~="only the keyboard answers there" S.text~="sent 1" S.text~="key 1
 termkeys T r
 expect T.screen~="======== feed ========" T.screen~="exec sleep 1000"
 termkeys T q
-expect T.screen~="Nobody has looked"
+expect T.screen~="nobody has looked"
 termkeys T Escape
 expect popup=
 phrun P plugins

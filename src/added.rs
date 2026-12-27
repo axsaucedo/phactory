@@ -1,7 +1,8 @@
 // Plugins of other people: `ph plugins add, update` and `remove`. What is fetched is shown on a page, and only a
 // key that the person presses there takes it. <PH_DIR>/plugins/.added/NAME then has where it is from and a fingerprint of
 // each of its files, and one whose files are not those any more is off (`off`), whoever starts it. A folder that
-// somebody put there by hand has no such file, and is used as it is. Not here: what a plugin.conf means (plug.rs).
+// somebody put there by hand has no such file, and is used as it is. `plugin-list/` in ph's repository has those that somebody
+// has read, each at one commit, and only with the person's own yes. Not here: what a plugin.conf means (plug.rs).
 use crate::plug::{self, Plugin};
 use crate::quick::{self, Raw};
 use crate::{client, index};
@@ -20,13 +21,25 @@ const YELLOW: &str = "\x1b[33m";
 const GREEN: &str = "\x1b[32m";
 const PLAIN: &str = "\x1b[0m";
 
-/// Where one that was added is from, and what it was at the yes.
+/// The list as it was when this ph was built. So to look in it needs no network, and it is as old as ph.
+const LIST: &str = include_str!(concat!(env!("OUT_DIR"), "/plugin-list"));
+/// What the person who reads a plugin has to look at: it reaches the network, or takes more than it says.
+const LOOK: [&str; 17] = ["http://", "https://", "curl", "wget", "ssh", "nc", "sudo", "osascript", "security", "launchctl", "crontab", "base64", "eval", "exec(", "socket", "urllib", "requests"];
+
+/// Where one that was added is from, and what it was at the yes. A file of the list is one too, and says more.
 #[derive(Default)]
 pub struct Record {
     pub source: String,
     /// In that repository; empty for all of it.
     pub folder: String,
     pub commit: String,
+    /// The file of its licence, if there is one.
+    licence: String,
+    /// Of the list: one line on it, who made it, what its programs really do, and the day of the owner's yes.
+    about: String,
+    author: String,
+    said: String,
+    approved: String,
     prints: BTreeSet<String>,
 }
 
@@ -34,12 +47,17 @@ impl Record {
     fn parse(text: &str) -> Record {
         let (head, prints) = text.split_once("\n\n").unwrap_or((text, ""));
         let get = |key: &str| head.lines().filter_map(|l| l.split_once(" = ")).find(|l| l.0 == key).map_or(String::new(), |l| l.1.to_string());
-        Record { source: get("source"), folder: get("folder"), commit: get("commit"), prints: prints.lines().map(String::from).collect() }
+        Record { source: get("source"), folder: get("folder"), commit: get("commit"), licence: get("licence"), about: get("about"), author: get("author"), said: get("said"), approved: get("approved"), prints: prints.lines().map(String::from).collect() }
     }
 
     fn text(&self) -> String {
         let prints: Vec<&str> = self.prints.iter().map(String::as_str).collect();
-        format!("source = {}\nfolder = {}\ncommit = {}\n\n{}\n", self.source, self.folder, self.commit, prints.join("\n"))
+        format!("source = {}\nfolder = {}\ncommit = {}\nlicence = {}\n\n{}\n", self.source, self.folder, self.commit, self.licence, prints.join("\n"))
+    }
+
+    /// Whether this is what an entry of the list is about, of whatever commit.
+    fn same(&self, on: &Record) -> bool {
+        (&self.source, &self.folder) == (&on.source, &on.folder)
     }
 
     pub fn from(&self) -> String {
@@ -54,6 +72,32 @@ fn short(commit: &str) -> String {
 
 fn path(ph_dir: &str, name: &str) -> String {
     format!("{ph_dir}/plugins/.added/{name}")
+}
+
+/// The plugins on the list, by name. One without a yes of the owner is only proposed, and not here. A file
+/// `plugins/.list` in ph's folder takes its place, for the tests.
+fn list() -> Vec<(String, Record)> {
+    let text = fs::read_to_string(format!("{}/plugins/.list", client::dir())).unwrap_or(LIST.into());
+    let text = format!("\n{text}");
+    let each = text.split("\n== ").filter_map(|e| e.split_once('\n')).map(|(name, e)| (name.to_string(), Record::parse(e)));
+    each.filter(|e| !e.1.approved.is_empty()).collect()
+}
+
+/// `ph plugins find [WORDS]`: those on the list that have all the words.
+pub fn find(words: &[String]) -> String {
+    let dir = client::dir();
+    let has = |(name, r): &&(String, Record)| words.iter().all(|w| format!("{name} {} {}", r.about, r.said).to_lowercase().contains(&w.to_lowercase()));
+    let say = |(name, r): &(String, Record)| {
+        let have = match record(&dir, name) {
+            Some(mine) if mine.same(r) && mine.prints == r.prints => " (you have it)".to_string(),
+            Some(mine) if mine.same(r) => format!(" (you have another version: ph plugins update {name})"),
+            _ => String::new(),
+        };
+        format!("{name}: {}{have}\n    by {}, looked at on {}: {}", r.about, r.author, r.approved, r.said)
+    };
+    let (all, words) = (list(), words.join(" "));
+    let found: Vec<String> = all.iter().filter(has).map(say).collect();
+    if found.is_empty() { format!("no plugin on the list{}", if words.is_empty() { String::new() } else { format!(" has {words:?}") }) } else { found.join("\n") + "\nph plugins add NAME shows one, and asks" }
 }
 
 /// What is known of one that was added; None for a folder that is his own.
@@ -166,6 +210,8 @@ fn fetch(ph_dir: &str, name: &str, source: &str, folder: &str, commit: &str) -> 
     git(&got, &["checkout", "-q", "FETCH_HEAD"])?;
     let commit = git(&got, &["rev-parse", "HEAD"])?;
     fs::remove_dir_all(got.join(".git")).map_err(failed)?;
+    let licence = |d: &Path| fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(|n| ["LICENSE", "LICENCE", "COPYING"].iter().any(|l| n.to_uppercase().starts_with(l)));
+    let licence = licence(&got.join(folder)).or(licence(&got)).unwrap_or_default();
     let (from, dir) = (if folder.is_empty() { got.clone() } else { got.join(folder) }, to.join(name));
     if !from.join("plugin.conf").is_file() {
         return Err(format!("there is no plugin.conf in {}, so this is no plugin", if folder.is_empty() { source } else { folder }));
@@ -178,29 +224,56 @@ fn fetch(ph_dir: &str, name: &str, source: &str, folder: &str, commit: &str) -> 
     if all.iter().filter_map(|f| dir.join(f).metadata().ok()).map(|m| m.len()).sum::<u64>() > MOST {
         return Err(format!("it has more than {} MB", MOST >> 20));
     }
-    let r = Record { source: source.into(), folder: folder.into(), commit, prints: prints(&dir) };
+    let r = Record { source: source.into(), folder: folder.into(), commit, licence, prints: prints(&dir), ..Default::default() };
     fs::write(format!("{}/record", stage.0), r.text()).map_err(failed)?;
     Ok((stage, r))
 }
 
 // ---- the commands ----
 
-/// `ph plugins add ADDRESS [FOLDER]`.
+/// What the list has of it now, which is not the newest one: only what somebody has looked at.
+fn listed(name: &str, source: &str, folder: &str) -> Result<(Stage, Record), String> {
+    let on = list().into_iter().find(|e| e.0 == name && (&e.1.source[..], &e.1.folder[..]) == (source, folder)).map(|e| e.1);
+    let (stage, r) = fetch(&client::dir(), name, source, folder, on.as_ref().map_or("", |on| &on.commit))?;
+    match on.map(|on| differ(&on.prints, &r.prints)).filter(|f| !f.is_empty()) {
+        Some(files) => Err(format!("what came is not what was looked at for the list ({files}), so nothing was done")),
+        None => Ok((stage, r)),
+    }
+}
+
+/// `ph plugins add NAME`, of the list, or `add ADDRESS [FOLDER]`.
 pub fn add(address: &str, folder: &str) -> Result<String, String> {
-    let dir = client::dir();
+    if let Some((name, on)) = list().into_iter().find(|e| e.0 == address && folder.is_empty()) {
+        return bring(&name, &on.source, &on.folder, address);
+    }
+    if !address.contains(['/', ':']) && !Path::new(address).exists() {
+        return Err(format!("{address} is not on the list (ph plugins find); for one that is not, give its address"));
+    }
+    let (name, source) = named(address, folder);
     let folder = folder.trim_matches('/');
+    bring(&name, &source, folder, format!("{address} {folder}").trim())
+}
+
+/// The name of a plugin, which is that of its folder or its repository, and its whole address.
+fn named(address: &str, folder: &str) -> (String, String) {
     // Git runs in a folder of its own, where a path from here leads nowhere.
     let source = fs::canonicalize(address).map_or(address.to_string(), |p| p.display().to_string());
-    let name = [folder, source.trim_end_matches('/')].into_iter().find(|w| !w.is_empty()).and_then(|w| w.rsplit(['/', ':']).next()).unwrap_or_default().trim_end_matches(".git").to_string();
-    if plug::owned(&name) {
+    let from = [folder.trim_matches('/'), source.trim_end_matches('/')].into_iter().find(|w| !w.is_empty()).unwrap_or_default();
+    (from.rsplit(['/', ':']).next().unwrap_or_default().trim_end_matches(".git").to_string(), source)
+}
+
+/// Fetches it and shows its page. `said` is what was typed for it.
+fn bring(name: &str, source: &str, folder: &str, said: &str) -> Result<String, String> {
+    let dir = client::dir();
+    if plug::owned(name) {
         return Err(format!("ph {name} is ph's own command, so no plugin can have that name"));
     }
     if Path::new(&format!("{dir}/plugins/{name}")).exists() {
-        return Err(format!("there is a plugin {name} already{}", if record(&dir, &name).is_some() { format!("; ph plugins update {name} looks for a newer one") } else { String::new() }));
+        return Err(format!("there is a plugin {name} already{}", if record(&dir, name).is_some() { format!("; ph plugins update {name} looks for a newer one") } else { String::new() }));
     }
-    let (stage, _) = fetch(&dir, &name, &source, folder, "")?;
-    plug::read(&stage.0, &name)?;
-    show(stage, &name, &format!("add the plugin {name}? ph plugins add {address} {folder}"))
+    let (stage, _) = listed(name, source, folder)?;
+    plug::read(&stage.0, name)?;
+    show(stage, name, &format!("add the plugin {name}? ph plugins add {said}"))
 }
 
 /// Its page, in a popup of the person. An agent cannot say yes for them, so that they are asked is all it gets.
@@ -221,7 +294,7 @@ pub fn update(name: &str) -> Result<String, String> {
     let dir = client::dir();
     let one = |name: &str| -> Result<Option<Stage>, String> {
         let r = record(&dir, name).ok_or(format!("{name} was not added from anywhere, so there is nothing newer; its folder is yours"))?;
-        let (stage, new) = fetch(&dir, name, &r.source, &r.folder, "")?;
+        let (stage, new) = listed(name, &r.source, &r.folder)?;
         let is = prints(&Path::new(&dir).join("plugins").join(name));
         Ok((new.prints != r.prints || is != r.prints).then_some(stage))
     };
@@ -344,7 +417,11 @@ fn runs(p: &Plugin) -> Vec<(String, String)> {
 fn about(dir: &str, new: &Plugin, r: &Record, old: Option<&Record>, diff: Option<&str>) -> Vec<String> {
     let name = &new.name;
     let mut out = vec![format!("{BOLD}{name}{PLAIN}  {}", new.get("about")), String::new(), format!("From {}", r.from())];
-    out.push(format!("{YELLOW}Nobody has looked at it for you.{PLAIN}"));
+    let on = list().into_iter().find(|e| e.0 == *name && e.1.same(r) && e.1.prints == r.prints).map(|e| e.1);
+    match &on {
+        Some(on) => out.extend([format!("{GREEN}On the list since {}.{PLAIN} What its programs do:", plain(&on.approved)), format!("  {}", plain(&on.said))]),
+        None => out.push(format!("{YELLOW}Not on the list: nobody has looked at it for you.{PLAIN}")),
+    }
     out.push(String::new());
     out.push(format!("{BOLD}It runs as you:{PLAIN} it can read, change and delete what you can. ph cannot hold it back."));
     out.push(String::new());
@@ -359,10 +436,15 @@ fn about(dir: &str, new: &Plugin, r: &Record, old: Option<&Record>, diff: Option
     let texts: Vec<Option<String>> = all.iter().map(|f| text(&new.dir.join(f))).collect();
     out.push(format!("{} files, {} lines to read", all.len(), texts.iter().flatten().map(|t| t.lines().count()).sum::<usize>()));
     for f in all.iter().zip(&texts).filter(|f| f.1.is_none()).map(|f| f.0) {
-        use std::os::unix::fs::PermissionsExt;
-        if new.dir.join(f).metadata().is_ok_and(|m| m.permissions().mode() & 0o111 != 0) {
+        if runs_itself(&new.dir.join(f)) {
             out.push(format!("{YELLOW}{} is a built program, which nobody can read{PLAIN}", plain(f)));
         }
+    }
+    let look = look(&new.dir);
+    if on.is_none() && !look.is_empty() {
+        out.push(format!("{YELLOW}Look at:{PLAIN}"));
+        out.extend(look.iter().take(5).map(|l| format!("  {l}")));
+        out.extend((look.len() > 5).then(|| format!("  and {} lines more", look.len() - 5)));
     }
     let others: Vec<Plugin> = plug::all(dir).into_iter().filter(|p| p.name != *name).collect();
     let wrong = new.problems(&others, None);
@@ -385,6 +467,51 @@ fn about(dir: &str, new: &Plugin, r: &Record, old: Option<&Record>, diff: Option
         }));
     }
     out
+}
+
+/// The lines of its programs with a word of `LOOK`.
+fn look(dir: &Path) -> Vec<String> {
+    let has = |l: &str| LOOK.iter().any(|w| l.match_indices(w).any(|(i, _)| {
+        // A whole word, where it is one: `nc` is not in `sync`.
+        let edge = |c: Option<char>| !c.is_some_and(|c| c.is_alphanumeric());
+        !w.chars().all(char::is_alphanumeric) || edge(l[..i].chars().next_back()) && edge(l[i + w.len()..].chars().next())
+    }));
+    let of = |f: &String| {
+        let t = text(&dir.join(f)).unwrap_or_default();
+        t.lines().enumerate().filter(|l| has(l.1)).map(|l| format!("{}:{}: {}", plain(f), l.0 + 1, l.1.trim().chars().take(100).collect::<String>())).collect::<Vec<_>>()
+    };
+    files(dir).iter().filter(|f| !f.ends_with(".md")).flat_map(of).collect()
+}
+
+/// `ph plugins check ADDRESS [FOLDER]`, before one goes on the list: all that a program can say of it, and the file for
+/// `plugin-list/` with the lines open that are for who reads it and for the owner. Nothing of it runs.
+pub fn check(address: &str, folder: &str) -> Result<String, String> {
+    let (name, source) = named(address, folder);
+    let (stage, r) = fetch(&client::dir(), &name, &source, folder.trim_matches('/'), "")?;
+    let p = plug::read(&stage.0, &name)?;
+    let mut wrong = p.problems(&[], None);
+    wrong.iter_mut().for_each(|w| *w = w.replace(&format!("{}/", p.dir.display()), "./"));
+    // A program that is missing on this Mac may be there on another, and its plugin.conf says so.
+    wrong.retain(|w| !w.contains(" on the PATH ("));
+    wrong.extend(list().iter().find(|e| e.0 == name && !e.1.same(&r)).map(|e| format!("the name {name} is on the list already, from {}", e.1.source)));
+    wrong.extend(r.licence.is_empty().then(|| "there is no licence".to_string()));
+    wrong.extend(p.get("about").is_empty().then(|| "it has no line about".to_string()));
+    let built = |f: &&String| text(&p.dir.join(f)).is_none() && runs_itself(&p.dir.join(f));
+    wrong.extend(files(&p.dir).iter().filter(built).map(|f| format!("{} is a built program, which nobody can read", plain(f))));
+    if !wrong.is_empty() {
+        return Err(format!("{name} cannot go on the list:\n  {}", wrong.join("\n  ")));
+    }
+    let look = look(&p.dir);
+    if !look.is_empty() {
+        eprintln!("Look at:\n  {}", look.join("\n  "));
+    }
+    eprintln!("Read its {} files, write in said what its programs do, and leave approved to the owner. Its own test, once it is read: ph plugins test\n", files(&p.dir).len());
+    Ok(format!("about = {}\nauthor = \nsaid = \napproved = \n{}", p.get("about"), r.text().trim_end()))
+}
+
+fn runs_itself(f: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    f.metadata().is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
 }
 
 /// What is on this Mac against the new one, with a line for the name of each file.

@@ -323,6 +323,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Not look after a feed: ph starts and ends it, starts it once more when it fell over, and a broken one costs only itself. | `feed = COMMAND`, `ph plugins restart NAME` | `pl14`, `pl16`, `pl22`, `pl23`, `pl27`, `pl29` |
 | Prove that a plugin still works, in a ph that you do not see. | `test = COMMAND`, `ph plugins test NAME` | `pl28`. Real: `detached` has one. |
 | Add a plugin of somebody else after a page that says what it is, what it runs and when, and shows its files. Only your keyboard says yes; an agent can ask. | `ph plugins add ADDRESS [FOLDER]`, then `y` | `pl31` |
+| Find plugins that somebody has read and the owner said yes to, and get exactly the version that was read. | `ph plugins find [WORDS]`, `ph plugins add NAME` | `pl35` |
 | Have a plugin off as soon as a file of it is not what you said yes to, whoever starts it. | automatic, for one that was added | `pl32` |
 | See what changed before you take a newer one. | `ph plugins update [NAME]` | `pl33` |
 | Take a plugin away, and keep what it saved. | `ph plugins remove NAME` | `pl34` |
