@@ -1,6 +1,7 @@
 # A question of a hidden session, all the way: `ph needs` typed in its own pane, the row in the sidebar with its name, the banner that
 # names it, and C-a n that goes there. In the owner's first trial none of it came, since the stand-in in that demo ran no `ph` at all. His
 # rows said `phfake`, the program, and he looked for `water`. So the sessions here are a shell, and an agent that ph does not know.
+# 27 December 2026: the newest is at the top, and what is dealt with stays, dim. The owner: "this is more of a rolling menu, where as soon as i press enter or dismiss in one of those, then it gets marked as red, so it goes dim".
 ref: the owner, 2026-12-26, after his first trial: "i ran water and got two, none whihc ewer sound", "I didnt get a banner if you mean notifiaction. c-a N doesnt take me to wter" and "being capital N makes no sense. just make it c-A n"
 size 110 36
 term T 110 36
@@ -34,7 +35,7 @@ termkeys T C-a N
 expect focus=sound T.screen!~="TO READ"
 # Settled where it was asked.
 say water "$PH_BIN" needs --done
-expect@5 water.kind= T.screen~="│ HOLDS UP       1 │" T.screen!~=" water      "
+expect@5 water.kind= T.screen~="│ HOLDS UP       1 │" T.screen~=" water      "
 say mixer needs --done
 expect@5 mixer.kind=
 termkeys T C-a n

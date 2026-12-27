@@ -23,19 +23,20 @@ say E ask
 expect E.state=blocked
 say F ask
 expect F.state=blocked
+# 27 December 2026: the newest is at the top. The brief of that day: "Newest at the top."
 termkeys T C-a m
-expect side_at=B T.row.3~="+  New" T.row.7~="│ HOLDS UP WORK                5 │" T.row.18~="5 sessions" T.row.16~="│ ────" T.row.17~="│ !  History" T.row.20~="=  Settings" T.row.21~="?  Keys" T.row.15~="more below"
+expect side_at=F T.row.3~="+  New" T.row.7~="│ HOLDS UP WORK                5 │" T.row.18~="5 sessions" T.row.16~="│ ────" T.row.17~="│ !  History" T.row.20~="=  Settings" T.row.21~="?  Keys" T.row.15~="more below"
 termkeys T j j j j
-expect side_at=F T.row.3~="+  New" T.row.5~="#  Projects" T.row.6~="│ ────" T.row.16~="│ ────" T.row.15~="▌" T.row.7~="more above" T.row.20~="=  Settings" T.screen!~="HOLDS UP"
+expect side_at=B T.row.3~="+  New" T.row.5~="#  Projects" T.row.6~="│ ────" T.row.16~="│ ────" T.row.15~="▌" T.row.7~="more above" T.row.20~="=  Settings" T.screen!~="HOLDS UP"
 termkeys T j j
 expect side_at=sessions T.row.18~="▌5 sessions" T.row.15~="permission"
 termkeys T C-k
-expect side_at=B T.row.7~="HOLDS UP WORK"
+expect side_at=F T.row.7~="HOLDS UP WORK"
 termraw T "\x1b[<65;6;10M\x1b[<65;6;10M\x1b[<65;6;10M"
 # Its first row says what is above since the owner did not see that it goes on (o22).
-expect T.row.7~="│ ↑  1 more above" T.row.3~="+  New" T.row.20~="=  Settings" side_at=B
+expect T.row.7~="│ ↑  1 more above" T.row.3~="+  New" T.row.20~="=  Settings" side_at=F
 # A click goes to what is seen there.
 termraw T "\x1b[<0;8;10M\x1b[<0;8;10m"
-expect focus=C side_at=
+expect focus=E side_at=
 termraw T "\x1b[<64;6;10M\x1b[<64;6;10M\x1b[<64;6;10M"
 expect T.row.7~="HOLDS UP WORK"
