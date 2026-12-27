@@ -3,7 +3,6 @@
 scripted model on this Mac. It costs nothing, needs no login and touches nothing of the owner's.
 
     python3 tools/lead-eval/accept.py [L1 L9 ...]     PH=path/to/ph, default target/release/ph
-    LEAD=harness python3 tools/lead-eval/accept.py         the same lines for the phantom that is ph phantom wrapper
 
 Run it from any folder: it makes its own in /private/tmp, and nothing depends on where it is started. That folder (PLACE) must
 not be moved into a repository, so it stops there. Claude Code asks for trust once for a repository and not for each folder in
@@ -766,9 +765,6 @@ ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, 
 
 
 def main():
-    if os.environ.pop('LEAD', '') == 'harness':
-        # The other lead, in the same world. Its steps are its own, since its model answers with words and actions and has no tools.
-        os.execv(sys.executable, [sys.executable, '-B', str(pathlib.Path(__file__).with_name('accept_harness.py')), *sys.argv[1:]])
     if not REAL:
         sys.exit('claude is not installed')
     if inside := next((d for d in PLACE.parents if (d / '.git').exists()), None):

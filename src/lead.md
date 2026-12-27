@@ -50,8 +50,6 @@ After a restart of ph send each session on that was `cut` in its turn, with `ph 
 [woken] - **While the host user is away, look at what ends.** When they say that they are leaving, `ph phantom check=5`, and when they are back `ph phantom check=off`, if it was you who switched it on.
 [woken] - With it ph wakes you 5 minutes after a session ended a turn and said neither `ph done` nor `ph needs`, and gives you the end of its screen. For each: a question for the host user, done, or stuck?
 [woken] - A question that the mandate covers gets its yes. The others, and what is stuck, go into the list of the host user, one line each. If all are done, note it in `log.md` and say nothing.
-[wrapper] - **ph waits, and you do not.** It wakes you when the host user writes, when a session needs them, fails, ends or stands still, and when one writes to you. Run `ph wait` only if the host user asks for it. If there is nothing for them, say nothing.
-[wrapper] - **To act at a time,** use the action wake.
 [waits] - While work is under way, run in the background the `ph wait --any --since NUMBER` of the last state's first line, and end your turn. Its end wakes you, and ph gives you the command to wait again with: always run that, or you hear of nothing more. To act at a time add `--until 07:30`, their local time. Look on a clock or in a loop only if the host user asks for it.
 - When one ends with `ph done`, check its proof before you repeat it. When it did not say how it ended, read its screen.
 - Trouble with the Mac or the login, many agents that end at once, and a failed automation: tell the host user at once.

@@ -41,56 +41,6 @@ pub fn gather() -> std::io::Result<()> {
     fs::write(mark, format!("{path} {}", from + whole as u64))
 }
 
-/// A line of the other form, which has no talk that could be read: what was said, or happened to it.
-pub fn say(kind: &str, text: &str) {
-    say_of(kind, text, json!({}));
-}
-
-fn say_of(kind: &str, text: &str, mut line: Value) {
-    (line["t"], line["kind"], line["talk"]) = (json!(now()), json!(kind), json!("wrapper"));
-    line["text"] = json!(text.trim().chars().take(4000).collect::<String>());
-    write(&[line]);
-}
-
-/// What it did, from the records that `claude -p` prints of a thought: the same as those of a talk, but without a time.
-/// Its words are in its answer, and that is a tool of its own.
-pub fn did(record: &Value) {
-    let mut v = record.clone();
-    (v["timestamp"], v["sessionId"]) = (json!(now()), json!("wrapper"));
-    let all: Vec<Value> = of(&v).into_iter().filter(|l| !["said", "he", ""].contains(&l["kind"].as_str().unwrap_or("")) && !l["text"].as_str().is_some_and(|t| t.starts_with("StructuredOutput"))).collect();
-    write(&all);
-}
-
-/// An action of its answer, and what came of it.
-pub fn acted(a: &Value, came: &Result<String, String>) {
-    let of = |k: &str| a[k].as_str().unwrap_or("");
-    let (kind, text, more) = match of("do") {
-        "tell" | "yes" => {
-            let line = if of("do") == "yes" { format!("--yes {} ", of("line")) } else { String::new() };
-            let command = format!("ph tell {} {line}\"{}\"", of("pane"), of("text"));
-            let (kind, more) = told(&command);
-            (kind, command, more)
-        }
-        "look" => ("ran", format!("ph read {}", of("pane")), json!({})),
-        "read" => ("read", of("path").into(), json!({})),
-        "write" => ("wrote", format!("{}: {}", of("path"), of("text")), json!({})),
-        other => ("ran", [other, of("name"), of("pane"), of("path"), of("line"), of("text")].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "), json!({})),
-    };
-    say_of(kind, &text, more);
-    if let Err(why) = came {
-        say(if why.starts_with("refused") { "refused" } else { "failed" }, why);
-    }
-}
-
-fn now() -> String {
-    temp::clock(c"%Y-%m-%dT%H:%M:%S.000Z", true)
-}
-
-fn write(lines: &[Value]) {
-    let text: String = lines.iter().map(|v| format!("{v}\n")).collect();
-    let _ = fs::OpenOptions::new().create(true).append(true).open(format!("{}/log.jsonl", dir())).and_then(|mut f| f.write_all(text.as_bytes()));
-}
-
 /// A prompt: who speaks, and what was said. Of a wait that has ended, what it told.
 fn asked(text: &str) -> (&'static str, String) {
     let said = || text.split_once("<summary>").and_then(|t| t.1.split_once("</summary>")).map(|t| t.0.to_string());

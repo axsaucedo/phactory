@@ -242,8 +242,6 @@ impl Daemon {
             // and what would keep the Mac awake is a fake that only writes that down.
             .env("PH_NOW_FILE", format!("{}/now", self.dir))
             .env("PH_CAFFEINATE", format!("{}/caffeinate", fake_bin(&self.fake)))
-            // The lead thinks with what the file `mind` says, never with a real model.
-            .env("PH_LEAD_MIND", format!("{} mind", self.fake))
             // `write load 45`: how busy the machine is, and where `ph heavy` has its slots.
             // `write login gone`: the Mac no longer knows who ph is.
             .env("PH_LOGIN_FILE", format!("{}/login", self.dir))

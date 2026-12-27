@@ -45,7 +45,7 @@ pub fn file(name: &str) -> String {
     fs::read_to_string(format!("{}/{name}", dir())).unwrap_or_default()
 }
 
-/// MODEL, or what `ph phantom model=ID` set, for both its forms.
+/// MODEL, or what `ph phantom model=ID` set.
 pub fn model() -> String {
     wait::settings()["model"].as_str().unwrap_or(MODEL).into()
 }
@@ -81,10 +81,10 @@ fn settings() -> String {
     serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
 }
 
-/// The programs of ph that it may call, and where it may write, in both its forms. All else is refused without
+/// The programs of ph that it may call, and where it may write. All else is refused without
 /// asking: a question of its own would stand on a screen that he opens to hear how things are.
 /// No clock either: ph wakes it (wait.rs), and each look on a clock costs the whole talk.
-pub fn rights() -> Value {
+fn rights() -> Value {
     let me = me();
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
@@ -101,7 +101,7 @@ fn put(name: &str, text: &str, ours: bool) -> Result<String, String> {
     }
 }
 
-/// His notes, which both forms keep: this one and the wrapper. What is there stays.
+/// His notes. What is there stays.
 pub fn notes() -> Result<String, String> {
     // Its folder had another name until 26 December 2026. Claude Code finds a talk only from the folder it began in.
     if fs::rename(format!("{}/lead", client::dir()), dir()).is_ok() {
@@ -138,12 +138,12 @@ pub fn no_mandate() -> String {
     format!("deleted {path}, which you had not changed, and its empty ledger\n")
 }
 
-/// What it is told to be, for both its forms. A line that begins with [woken] is for Claude Code that ph wakes, one with
-/// [waits] for one that runs the wait itself (`ph phantom wakes=off`), one with [wrapper] for the program of ours.
-pub fn page(form: &str) -> String {
+/// What it is told to be. A line that begins with [woken] is for Claude Code that ph wakes, one with
+/// [waits] for one that runs the wait itself (`ph phantom wakes=off`).
+fn page(form: &str) -> String {
     let ours = format!("[{form}] ");
     // An instruction that names what is not there would make it fail at the worst time.
-    let lines = ABOUT.lines().filter(|l| (l.starts_with(&ours) || !["[woken] ", "[waits] ", "[wrapper] "].iter().any(|o| l.starts_with(o))) && (knows("heavy") || !l.contains("HEAVY")));
+    let lines = ABOUT.lines().filter(|l| (l.starts_with(&ours) || !["[woken] ", "[waits] "].iter().any(|o| l.starts_with(o))) && (knows("heavy") || !l.contains("HEAVY")));
     here(&lines.map(|l| l.strip_prefix(&ours).unwrap_or(l).replace("HEAVY", "ph heavy") + "\n").collect::<String>())
 }
 
@@ -224,7 +224,7 @@ pub fn run() -> i32 {
 
 /// What is wrong with his login, if something is. After a sign-out from the Mac the programs that
 /// ph had started are in no session of his any more: they have no name for him and no keychain.
-pub fn login(mut claude: Command) -> Option<String> {
+fn login(mut claude: Command) -> Option<String> {
     let cure = "He has to run `ph restart` in a new terminal window. Until then sessions may look busy and cannot work.";
     let say = |c: &str, a: &[&str]| Command::new(c).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned()));
     if say("/usr/bin/id", &["-un"]).is_ok_and(|(_, name)| name.trim().parse::<u32>().is_ok()) {
@@ -266,7 +266,7 @@ pub fn state(since: u64) -> String {
     if let Some(l) = login(Command::new("claude")) {
         out += &format!("\n## THE LOGIN IS GONE\n{l}\n");
     }
-    out += &sessions();
+    out += &listed(false);
     // Named and shown here: it looked for them in its own folder, and said that there was no yes.
     let ledger = fs::read_to_string(client::ledger()).unwrap_or_default();
     let yes: Vec<&str> = ledger.lines().filter(|l| !l.trim().is_empty()).collect();
@@ -349,11 +349,7 @@ fn under(p: &Value, commits: &mut std::collections::BTreeMap<String, String>) ->
     out
 }
 
-/// The sessions, by what they want of him, the longest wait first.
-pub fn sessions() -> String {
-    listed(false)
-}
-
+/// The sessions, by what they want of him, the longest wait first. With `look`, what stands under each.
 fn listed(look: bool) -> String {
     let mut commits = Default::default();
     let (mut out, mut panes) = (String::new(), panes());
@@ -412,14 +408,14 @@ fn note(given: &Value) {
     he_said(said);
 }
 
-/// Both forms do it, so that the other one knows it after a change.
-pub fn he_said(what: &str) {
+/// A line of log.md for what he said, with the time.
+fn he_said(what: &str) {
     let line = format!("- {} UTC, he said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(what));
     let _ = fs::OpenOptions::new().create(true).append(true).open(format!("{}/log.md", dir())).and_then(|mut f| f.write_all(line.as_bytes()));
 }
 
 /// The last of log.md, a line each.
-pub fn lately() -> String {
+fn lately() -> String {
     let log = file("log.md");
     let last: Vec<String> = log.lines().filter(|l| l.starts_with("- ")).map(|l| l.chars().take(300).collect()).collect();
     last[last.len().saturating_sub(12)..].join("\n")

@@ -14,8 +14,8 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 const OFF: &str = "the phantom is off: ph phantom claude turns it on";
-/// Claude Code itself (lead.rs beside main.rs), the program of ours (harness.rs), or none. The first is what a new ph has.
-pub(super) const USE: [&str; 3] = ["claude", "wrapper", "off"];
+/// Claude Code itself (lead.rs beside main.rs), or none. The first is what a new ph has.
+pub(super) const USE: [&str; 2] = ["claude", "off"];
 
 /// What runs in the pane of the page beside it (lead/panel.rs), and how that pane is known.
 const PANEL: &str = "phantom-panel";
@@ -248,7 +248,6 @@ impl Core {
         let out = std::fs::File::create(format!("{dir}/phantom.log")).map_err(failed)?;
         let line = match (self.lead_use(), std::env::current_exe().map_err(failed)?.display()) {
             ("claude", me) => format!("'{me}' phantom-open"),
-            ("wrapper", me) => format!("'{me}' phantom-wrapper"),
             (own, _) => own.into(),
         };
         let mut cmd = Command::new("/bin/sh");
