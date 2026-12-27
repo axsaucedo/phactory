@@ -93,7 +93,10 @@ Why not the shader, which could draw the same shapes: every tool would need its 
 ## The signs of the sidebar and the numbers of the tabs are icons, drawn by the shader
 
 
+- **What has one:** the search, New, Automations, Projects, Settings and Keys, and the numbers of tabs 1 to 9 in the tab bar. The headings of the overview have characters.
+- **The characters stay in the cells and the icon stands over them,** 23 pixels at his font size in the cell of its character and the next one, as a logo. No tab gets wider and a click is one on the row, as before. Which clients have them: `Core::side_icons`.
 - **What stays a character:** the number of a tab from the 10th on in the tab bar, since its second digit has the blank cell; the `←` of who opened a pane, which has text on both sides and is to be a dim mark; how many panes a closed heading has.
+- **Colour is that of the place** (`field`), as for lines. What is selected or in front is lit, and the rest is at half and 30% paler, or the pink of the theme would be the red of an error. A tile has so much of it that it is paler still (`tileInk`): in the theme's full pink it was too near the red of a logo beside it. The other way, a dark tile with the colour in its sign, is hardly a tile (`built/frosted-colour.png`). No icon is amber, green or red, so the number of a tab that waits has the theme's colour, and its name and its line say the state.
 - **Every sign is in the middle of its tile,** within 0.1 pixel at 23 (`sheet.py` in the spike measures it on the shader).
 - **How the shader knows.** 12 bits for each row of the window (`fx::Icon`). The tabs it has already. All 240 entries are taken, so the rows have the places of the 12th pane to the 19th (`fx::ICON`), and in a tab with more than 10 panes beside the sidebar the characters are back. They change only with a row, so at rest nothing is sent.
 
@@ -101,12 +104,14 @@ Why not pictures, as the logos are: the colour is in a picture, so it could not 
 
 **After `C-a` the icons are keys.** The owner: "when i hit ctrl+a as the follower key, I actually have all the icons in the screen which are glyphs to convert to their respective shortcuts". While ph waits for the next key, each entry of the sidebar whose row in `rows::KEYS` has a key after `C-a` has that key for its sign (`rows::after_prefix`), lit, and in cells as well; what has none keeps its sign. He added the search ("you need to also add slash into it"), and that it has to be plain to see:
 
+- **What stands for a key is fully lit and shines** (`aura`): the entries, the search and the numbers of the first 9 tabs. "too subtle, barely visible to be honest, maybe when ctrl+a is sent these should be also bright and glowing with the numbers". At rest they stay as quiet as they were.
 - **No line lights up,** neither round the window nor under the tabs in cells. A line round the whole window was built and taken back on the day he saw it (2026-12-25): "i can see that c-a lights everything; however i dont want it to also light all the borders of the window. that's too distracting". The thicker ring round the pane in front that it had replaced did not come back either. `C-a` on the status line says it when the sidebar is closed, with the numbers of the tabs.
 - **In cells** the signs are the keys as well, and the numbers are bright.
 - **It costs nothing at rest:** one bit that the shader had already (`hdr & 4`).
 
 It is a state and no motion, there and gone with the frame of the key, so `motion=off` changes nothing in it. The letter is the terminal's own, moved to the middle of the tile by the shader, so any key that the table gets later needs nothing; only the space bar is drawn, since its character stands at the foot of its cell. Letters drawn as the signs are were tried and are smaller and harder to read (`built/prefix.png`).
 
+**Sparks fly from an icon he presses,** with a click or with Enter: an entry, or by a click a tab in the tab bar. The owner: "we can also use similar animation to the sparks cursor when people click". They are the cursor's own, a flare and nine sparks for 0.45 s in the colour of the place, thrown up; from a tab they fall, since over the first row there is nothing.
 
 - **ph says once which icon and when** (`Core::pressed`, `Fx::press`), the shader moves them from the time alone, and after 0.45 s that is taken back and nothing is drawn any more. It is said with the first frame after, where the icon stands then, so also for a heading that moved as it closed.
 - **They are drawn over the popup that most entries open.** The icon stands beside the popup and is dimmed in 0.2 s, the sparks are not, so they are seen for as long as elsewhere.
