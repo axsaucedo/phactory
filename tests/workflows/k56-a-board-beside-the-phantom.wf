@@ -87,8 +87,16 @@ expect S.text~="set-2"
 expect@15 tab.2.panes~="phantom,p" U.screen~="BOARD-p" phantom.text~="ready"
 say S clear; sh rights.sh all
 expect@10 S.text~="Bash(sh DIR/board.sh add *)\nBash(sh DIR/board.sh end *)\nBash(sh DIR/board.sh ls)\nrights-all"
+# A restart writes them anew too, as after an upgrade.
+say S clear; echo old > phantom/.claude/settings.json; echo old-$((1+1))
+expect S.text~="old-2"
+restart
+term V 200 45 +shader
+expect@20 V.screen~="BOARD-p" phantom.text~="ready"
+say S clear; sh rights.sh again
+expect@10 S.text~="Bash(sh DIR/board.sh ls)\nrights-again"
 # Off, and the page of the tasks again.
 phrun P phantom panel=off
 expect P.code=0 tab.2.panes=phantom
 phrun P phantom panel=on
-expect@15 P.code=0 U.screen~="READING  tasks.md"
+expect@15 P.code=0 V.screen~="READING  tasks.md"
