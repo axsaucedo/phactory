@@ -69,7 +69,8 @@ expect@5 S.text~="drop code 0"
 advance 700000
 expect banners.lines=8
 # 4. The Mac.
-write load 113
+# 27 December 2026: the load is told of above 200, and no longer above 100. The owner: "100 sounds like not that many".
+write load 213
 advance 61000
 advance 2000
 expect@5 banners.lines=9 banners.last~="post	+mac	+mac	" unhandled=0

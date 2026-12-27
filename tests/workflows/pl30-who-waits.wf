@@ -22,7 +22,8 @@ expect@5 S.text~="same as ph waiting" S.text~="rows=\nrows=A\nrows=B+A\nend"
 say S clear; $PH_BIN waiting --json | jq -c 'map(.waiting_since)' > a; grep waiting_since heard.jsonl | tail -1 | jq -c '.rows | map(.waiting_since)' > b; cmp a b && echo same ti''mes
 expect@5 S.text~="same times"
 say S clear; echo nothing of this is about who waits
-write load 200
+# 27 December 2026: the load is told of above 200, and no longer above 100. The owner: "100 sounds like not that many".
+write load 213
 advance 61000
 sleep 300
 say S clear; /bin/sh last.sh
