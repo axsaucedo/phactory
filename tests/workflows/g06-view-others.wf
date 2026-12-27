@@ -32,7 +32,7 @@ termclose G
 term H 160 40
 expect clients=1 tabs=1
 say S clear; $PH_BIN view doc.md
-expect popup= focus=p5 p5.over=S p5.text~="BAT" p5.text~="doc.md"
+expect popup= focus=p5 p5.over=S p5.text~="BAT" p5.text~="doc.md" S.text~="ph: no window that shows pictures is attached, so it is shown as it is written, without comments"
 kill p5
 say S clear; $PH_BIN view code.rs --line 30 --split
 expect p6.text~="--pager=less -R +20g --highlight-line 30" focus=p6
