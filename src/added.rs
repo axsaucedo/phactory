@@ -513,7 +513,7 @@ pub fn check(address: &str, folder: &str) -> Result<String, String> {
     if !look.is_empty() {
         eprintln!("Look at:\n  {}", look.join("\n  "));
     }
-    eprintln!("Read its {} files, write in said what its programs do, and leave approved to the owner. Its own test, once it is read: ph plugins test\n", files(&p.dir).len());
+    eprintln!("Read its {} files, write in said what its programs do, and leave approved to the host user. Its own test, once it is read: ph plugins test\n", files(&p.dir).len());
     Ok(format!("about = {}\nauthor = \nsaid = \napproved = \n{}", p.get("about"), r.text().trim_end()))
 }
 

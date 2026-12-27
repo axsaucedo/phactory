@@ -63,7 +63,7 @@ pub fn quick(a: &[String]) -> Result<(String, bool), String> {
         return temp::start(&temp::Start { agent, name: "", prompt: &prompt, project: project.as_deref(), place, at: &at, from: &client::my_pane(), no_focus }).map(|p| (p, json));
     }
     if no_focus {
-        return Err("--no-focus needs a PROMPT: the box to type one in is where he is".into());
+        return Err("--no-focus needs a PROMPT: the box to type one in is where the host user is".into());
     }
     // SAFETY: isatty on fd 0.
     if unsafe { libc::isatty(0) } == 0 {

@@ -15,9 +15,9 @@ phbg W wait A --timeout 20
 phbg M wait A B --json --timeout 20
 phbg D wait A --state done --timeout 20
 say S sh cue.sh A 'needs 4 downloads'
-expect@5 A.state=working W.code=0 W.out="working, needs the owner: 4 downloads" M.code=0 M.out="[{\"needs\":\"4 downloads\",\"ok\":true,\"pane\":\"A\",\"state\":\"working\",\"text\":false}]" D.code=
+expect@5 A.state=working W.code=0 W.out="working, needs the host user: 4 downloads" M.code=0 M.out="[{\"needs\":\"4 downloads\",\"ok\":true,\"pane\":\"A\",\"state\":\"working\",\"text\":false}]" D.code=
 say S sh cue.sh A finish
-expect@5 A.state=blocked D.code=1 D.out="blocked, needs the owner: 4 downloads" D.err~="A waits for the owner and is not done"
+expect@5 A.state=blocked D.code=1 D.out="blocked, needs the host user: 4 downloads" D.err~="A waits for the host user and is not done"
 phrun X wait B A --timeout 5
-expect X.code=0 X.out="A blocked, needs the owner: 4 downloads"
+expect X.code=0 X.out="A blocked, needs the host user: 4 downloads"
 expect L.text!~="downloads"
