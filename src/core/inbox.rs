@@ -63,6 +63,8 @@ pub(super) struct Inbox {
     changed: Cell<u64>,
     /// Since when the phantom does not hear, while it has something.
     deaf: Option<Instant>,
+    /// It has heard since this start of ph.
+    heard: bool,
     last: u64,
 }
 
@@ -607,7 +609,11 @@ impl Core {
 
     pub(super) fn end_snoozes(&mut self) {
         // While ph stops, the phantom's pane closes too, and is back after the start.
-        let deaf = self.shutting.is_none() && self.inbox.open.iter().any(|i| i.held > 0) && !self.phantom_hears();
+        let hears = self.phantom_hears();
+        self.inbox.heard |= hears;
+        // After a start it may take longer than a minute to come back, with all the others. Until ph has heard of it once only the
+        // 10 minutes count, unless it has no pane to come back in.
+        let deaf = !hears && (self.inbox.heard || self.lead().is_none()) && self.shutting.is_none() && self.inbox.open.iter().any(|i| i.held > 0);
         self.inbox.deaf = deaf.then(|| self.inbox.deaf.unwrap_or_else(Instant::now));
         let gone = self.inbox.deaf.is_some_and(|t| t.elapsed() >= GONE);
         let over = |i: &Item| i.left == 0 && (i.until > 0 && !i.snoozed() || i.held > 0 && (gone || i.held <= clock::epoch()));
