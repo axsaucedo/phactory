@@ -14,7 +14,7 @@ say A echo run 23: connection refused
 say B report state=blocked,app=claude-code,kind=permission,msg=approve Bash: make
 expect A.state=working B.state=blocked
 phrun L ls --screens
-expect L.code=0 L.out~="## Needs the host user (blocked, or it ran ph needs)\n- B " L.out~="approve Bash: make" L.out~="## At work (working)\n- A " L.out~="the cart, ends at tests green" L.out~="run 23: connection refused" L.out~="## Automations"
+expect L.code=0 L.out~="## Needs the host user\n- B " L.out~="approve Bash: make" L.out~="## At work (working)\n- A " L.out~="the cart, ends at tests green" L.out~="run 23: connection refused" L.out~="## Automations"
 expect L.out~="## A shell or another program" L.out~="last commit there: " L.out~="the cart adds up"
 say B finish
 say B y

@@ -14,8 +14,8 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 const OFF: &str = "the phantom is off: ph phantom claude turns it on";
-/// Claude Code itself (lead.rs beside main.rs), the program of ours (harness.rs), or none. The first is what a new ph has.
-pub(super) const USE: [&str; 3] = ["claude", "wrapper", "off"];
+/// Claude Code itself (lead.rs beside main.rs), or none. The first is what a new ph has.
+pub(super) const USE: [&str; 2] = ["claude", "off"];
 
 /// What runs in the pane of the page beside it (lead/panel.rs), and how that pane is known.
 const PANEL: &str = "phantom-panel";
@@ -35,8 +35,6 @@ const SAID: Duration = Duration::from_secs(8);
 pub(super) struct Lead {
     /// One of USE, empty as long as he has chosen none, or a line of his own for /bin/sh. Off: a pane of that name is like any other.
     pub(super) cmd: String,
-    /// `off`: ph does not wake it, and it waits itself (lead/wait.rs). Else empty.
-    pub(super) wakes: String,
     /// Every how many minutes it looks at sessions that ended a turn and did not say how (lead/wait.rs). 0: never.
     pub(super) check: i64,
     /// The model that it starts with, empty for the one of ph (lead::MODEL beside main.rs).
@@ -236,13 +234,11 @@ impl Core {
     /// ends. The host user, 27 December 2026: "we need to make sure that neither the phantom session can be quit nor the panel
     /// completely closed". After a change of the setting the old one closes, and so does one that a command of his own opened.
     pub(super) fn stays(&self, id: PaneId) -> bool {
-        let form = match self.lead_use() {
-            "claude" => "phantom-run",
-            "wrapper" => "phantom-wrapper",
-            _ => return false,
-        };
+        if self.lead_use() != "claude" {
+            return false;
+        }
         let runs = |id: PaneId, what: &str| self.panes[&id].argv.get(1).is_some_and(|a| a == what);
-        self.shutting.is_none() && self.lead().is_some_and(|l| runs(l, form)) && (self.lead() == Some(id) || self.panel() == Some(id) || self.lead.away == Some(id))
+        self.shutting.is_none() && self.lead().is_some_and(|l| runs(l, "phantom-run")) && (self.lead() == Some(id) || self.panel() == Some(id) || self.lead.away == Some(id))
     }
 
     /// `C-a x` on one of the two. One that ph has given up is started again.
@@ -354,7 +350,6 @@ impl Core {
         let out = std::fs::File::create(format!("{dir}/phantom.log")).map_err(failed)?;
         let line = match (self.lead_use(), std::env::current_exe().map_err(failed)?.display()) {
             ("claude", me) => format!("'{me}' phantom-open"),
-            ("wrapper", me) => format!("'{me}' phantom-wrapper"),
             (own, _) => own.into(),
         };
         let mut cmd = Command::new("/bin/sh");
@@ -404,22 +399,12 @@ impl Core {
         }
     }
 
-    /// One of USE, or `cmd=COMMAND`, one of his own, or `wakes=on|off`, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off`, or `map=COMMAND|off`, kept with the other settings.
+    /// One of USE, or `cmd=COMMAND`, one of his own, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off`, or `map=COMMAND|off`, kept with the other settings.
     pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
-        if let Some(w) = words.strip_prefix("wakes=") {
-            let on = match w {
-                "on" => true,
-                "off" => false,
-                _ => return Err(format!("{words:?} is not a setting of the phantom; it is wakes=on or wakes=off")),
-            };
-            self.lead.wakes = if on { String::new() } else { w.into() };
-            self.relayout();
-            return Ok(format!("{words}: {}, from the next time the phantom opens", if on { "ph wakes it for what needs you or stands still" } else { "it waits itself, and each thing that happens is a turn" }));
-        }
         if let Some(w) = words.strip_prefix("check=") {
             self.lead.check = if w == "off" { 0 } else { w.parse().ok().filter(|m| (0..=1440).contains(m)).ok_or_else(|| format!("{words:?} is not a setting of the phantom; it is check=off, or check=5 for every 5 minutes, up to 1440"))? };
             self.relayout();
-            let idle = if self.lead.wakes.is_empty() && self.lead_use() == "claude" { "" } else { ". Only the phantom that is Claude Code and that ph wakes does it: ph phantom claude, ph phantom wakes=on" };
+            let idle = if self.lead_use() == "claude" { "" } else { ". Only the phantom that is Claude Code does it: ph phantom claude" };
             return Ok(if self.lead.check == 0 { format!("{words}: a session that ends a turn and does not say how wakes it not") } else { format!("{words}: {w} min after a session ended a turn and did not say how, ph wakes it to look{idle}") });
         }
         if let Some(m) = words.strip_prefix("model=") {

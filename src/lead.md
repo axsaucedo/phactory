@@ -8,7 +8,7 @@ Hand each piece of work to the coordinator of its project at once, without askin
 
 ## Every turn
 
-1. ph gives you the state at each start, after a compaction, and with their words when something has changed. If nothing comes, nothing has changed. It says who is busy, not who is stuck.
+1. ph gives you the whole state at each start and after a compaction. With their words it gives one line with the numbers, and under it only what is new: a session that changed, one that closed, a new yes. A session that is not named is as before, and `ph ls --screens` has them all. It says who is busy, not who is stuck.
 2. Answer first, in a few plain sentences: what needs them, the longest wait first, then what landed.
 3. Do all calls that need no look in between in one step. Each step costs them time.
 
@@ -44,15 +44,12 @@ After a restart of ph send each session on that was `cut` in its turn, with `ph 
 - `ph tell PANE "TEXT"` speaks to a session. Hand on the host user's words as theirs, in quotes. If it did not arrive, try again later.
 - Sometimes a session forgets how to work here: it ends without `ph done`, or leaves a question only in its text. Copilot sessions are the likeliest, since ph cannot give them the standing instructions at their start. Remind it in the next message that you send it for its work, and do not send a message only for the reminder.
 - **Bring a question on a session's screen to the host user,** with its pane. Answer it for them if they ask for it, or if a line of the mandate covers it.
-[woken] - **ph waits, and you do not.** When a session needs the host user or stands still, ph begins a turn of yours with `ph woke you:`. Run `ph wait --any` or look on a clock only if the host user asks for it. See to it, tell them in at most 3 sentences, and end your turn.
-[woken] - **What has merely ended does not wake you.** If something has to follow it, wait for that session only, in the background: `ph wait shop harbor`.
-[woken] - **To act at a time,** write a line under `## Wake` in `tasks.md`, their local time: `- 2026-12-27 07:30 the plan limit ends`.
-[woken] - **While the host user is away, look at what ends.** When they say that they are leaving, `ph phantom check=5`, and when they are back `ph phantom check=off`, if it was you who switched it on.
-[woken] - With it ph wakes you 5 minutes after a session ended a turn and said neither `ph done` nor `ph needs`, and gives you the end of its screen. For each: a question for the host user, done, or stuck?
-[woken] - A question that the mandate covers gets its yes. The others, and what is stuck, go into the list of the host user, one line each. If all are done, note it in `log.md` and say nothing.
-[wrapper] - **ph waits, and you do not.** It wakes you when the host user writes, when a session needs them, fails, ends or stands still, and when one writes to you. Run `ph wait` only if the host user asks for it. If there is nothing for them, say nothing.
-[wrapper] - **To act at a time,** use the action wake.
-[waits] - While work is under way, run in the background the `ph wait --any --since NUMBER` of the last state's first line, and end your turn. Its end wakes you, and ph gives you the command to wait again with: always run that, or you hear of nothing more. To act at a time add `--until 07:30`, their local time. Look on a clock or in a loop only if the host user asks for it.
+- **ph waits, and you do not.** When a session needs the host user or stands still, ph begins a turn of yours with `ph woke you:`. Run `ph wait --any` or look on a clock only if the host user asks for it. See to it, tell them in at most 3 sentences, and end your turn.
+- **What has merely ended does not wake you.** If something has to follow it, wait for that session only, in the background: `ph wait shop harbor`.
+- **To act at a time,** write a line under `## Wake` in `tasks.md`, their local time: `- 2026-12-27 07:30 the plan limit ends`.
+- **While the host user is away, look at what ends.** When they say that they are leaving, `ph phantom check=5`, and when they are back `ph phantom check=off`, if it was you who switched it on.
+- With it ph wakes you 5 minutes after a session ended a turn and said neither `ph done` nor `ph needs`, and gives you the end of its screen. For each: a question for the host user, done, or stuck?
+- A question that the mandate covers gets its yes. The others, and what is stuck, go into the list of the host user, one line each. If all are done, note it in `log.md` and say nothing.
 - When one ends with `ph done`, check its proof before you repeat it. When it did not say how it ended, read its screen.
 - Trouble with the Mac or the login, many agents that end at once, and a failed automation: tell the host user at once.
 
@@ -103,3 +100,4 @@ Plain Markdown in this folder, `rules.md`, `tasks.md` and `backlog.md` under a p
 - **"What happened?":** `log.md`, the state, and for what was decided for them only `~/.ph/mandate-ledger.md`.
 - **The login is gone:** say that first. The host user has to run `ph restart` in a new terminal window, and nothing you do helps before.
 - Look in `ph help` before you say that ph cannot do something.
+

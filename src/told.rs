@@ -13,7 +13,7 @@ pub const STARTED_BY: &str = "PH_STARTED_BY";
 
 /// The level of a session below the master (the Phantom): `coordinator` (the main session of a project) or `worker`.
 pub const LEVEL: &str = "PH_LEVEL";
-/// The master's own, the Phantom's, which lead.rs and the wrapper give it.
+/// The master's own, the Phantom's, which lead.rs gives it.
 pub const PHANTOM: &str = include_str!("levels/master.md");
 const COORDINATOR: &str = include_str!("levels/coordinator.md");
 const WORKER: &str = include_str!("levels/worker.md");

@@ -72,7 +72,9 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Pick a tab. | `M-1`..`M-9`, `C-a 1`..`9`, `C-a n`, ctrl+tab, ctrl+shift+tab (Ghostty gives them to ph after `ph setup --shader`), or click it | `d12`, `w12`; a click in `p03`, with a popup open. |
 | Have one session, the phantom, always a key away: open it or go to it, and with the same key back to where you were. The φ is white once it is open, and has the colour of its state while it waits for you. Your tabs keep their numbers. | click the φ, `C-a g`, `M-0`, `ph phantom`, or `ph p` | `k08`, `k09`, `k10`, `k12`, `k38`. Fakes only. |
 | Ask it what is running and hear what is true: it reads the screens and looks into the folders, so it finds what is stuck, dead, or called done with nothing to show. It says yes at once to what your mandate covers. | ask it | Real, Sonnet, made-up sessions: 12 of them in 4 projects, 16 of 16 on a checklist (15.5 read strictly), scored by the agent that built it. Not on your real sessions. |
+| Read your talk with it, and not its alarms: it says something by itself only when a session needs you, failed or stands still, several at once in one answer. What has merely ended it knows when you ask. Or have it woken at a time. | automatic. A time: say when, or a line under `## Wake` in its `tasks.md` | `k35`, `k37`; the real Claude Code with a scripted model, also after Escape (`L20`). Real, Sonnet, one morning of 10 events: 2 turns of its own. A whole day: not yet. |
 | Have the session that restarts ph go on by itself afterwards. | `ph restart --then "TEXT"`, `make upgrade THEN="TEXT"` | `k45`. Fakes only; `make upgrade` with a text was not run. |
+| Have a mandate that says what it may say yes to, without writing one: at first only research that costs nothing. You change it in your editor, and see each yes afterwards. | automatic: `ph setup minimal`, `standard` or `full`, or the first start of the phantom; `~/.ph/mandate.md`, `~/.ph/mandate-ledger.md` | `k34`, `j30` |
 | Find what you told it, and all that it saw, ran, told, approved and said, also after a new start. | `ph phantom log [WORD...] [--since 7d] [--json]`; your words also in `~/.ph/phantom/log.md` | `k32`. The form of Claude Code's record may change with a version. |
 | Scroll the tab row, when there are too many tabs for it. The marks at its ends say how many are further on, and whether one of them waits. | swipe sideways or turn the wheel over it; click a mark for a page | `o30`, `o31`, `l19`. Owner: tried in the staging copy, names of 8 letters are reasonable. |
 | Look up any key by what it does, and press it from there. | `C-a ?` | `k02`, `k04`, `k06` |
@@ -233,11 +235,6 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Run it now, stop it for a while, change it, forget it. | `ph auto run`, `pause`, `resume`, `edit`, `rm` | `u01`, `u04`, `u07` |
 | Let a long run finish: the Mac does not go to sleep by itself under it. | automatic | `u02` that it is asked for. Real: `caffeinate` came with a run and went with it. |
 
-
-
-| What you can do, and why | How | Proof |
-|---|---|---|
-
 ## Read files and see pictures
 
 | What you can do, and why | How | Proof |
@@ -369,3 +366,4 @@ Decided or wanted, and not there.
 - A record of what goes wrong in ph itself, kept on your Mac only.
 - Other machines.
 - An event stream for agents, and exporting a session as a workflow: not for now.
+

@@ -21,7 +21,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 ## Names
 
 - **phactory:** the whole, the Phantom Factory. The command is `ph`.
-- **The phantom:** the one session that is always there, from which you run all the others. "The global session", "the lead" and "the harness" in earlier pages all mean the phantom. Today the phantom is Claude Code itself, set up for the job: the name is the codename for that session. A harness of our own may take the name later, and the wrapper on `claude -p` that is built is its first form, one setting away.
+- **The phantom:** the one session that is always there, from which you run all the others. "The global session", "the lead" and "the harness" in earlier pages all mean the phantom. Today the phantom is Claude Code itself, set up for the job: the name is the codename for that session.
 - **The ghost:** the mascot is a friendly ghost, the theme of everything built in the factory. The logo is in [`branding/`](../branding/README.md).
 
 ## Words used here
@@ -73,7 +73,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> added & apply & auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & told & view & waiting
+  main --> added & apply & auto & client & find & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & told & view & waiting
   added --> client & index & plug & quick
   agents --> proc
   apply --> client & find
@@ -85,7 +85,6 @@ flowchart TD
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
   find --> agents & client & draw & index & look & plug & proc & rows & temp & told & waiting
   fx --> auto & clock & draw & layout & look
-  harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & temp & told & vt
   heavy --> client & proc
   index --> agents & client & temp
   input --> clock & vt

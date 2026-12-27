@@ -11,7 +11,6 @@ mod core;
 mod draw;
 mod find;
 mod fx;
-mod harness;
 mod heavy;
 mod index;
 mod input;
@@ -158,10 +157,8 @@ fn main() {
             fail_exit(&p.run(&a[1..]));
         }
         // What he had, under names that are gone since 26 December 2026.
-        match arg(0).as_str() {
-            "lead" => fail_exit("ph lead is ph phantom now, or ph p"),
-            "harness" => fail_exit("ph harness is the phantom's other form now: ph phantom wrapper chooses it, ph phantom opens it"),
-            _ => {}
+        if arg(0) == "lead" {
+            fail_exit("ph lead is ph phantom now, or ph p")
         }
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
         std::process::exit(2);
@@ -377,10 +374,6 @@ fn main() {
             Ok((pane, _)) if pane.is_empty() => 0,
             Ok((pane, json)) => told(Ok(pane), json, "pane"),
             Err(e) => fail(&e),
-        },
-        "phantom-wrapper" => match harness::run(&a[1..]) {
-            Ok(t) if t.is_empty() => 0,
-            r => say(r),
         },
         "hook" => client::hook(),
         "index" => say(find::index()),

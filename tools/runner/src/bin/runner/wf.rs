@@ -17,7 +17,7 @@
 //   readlog                  read the daemon's log into keys log and log.lines
 //                            (banners, notify.jsonl, awake and auto/runs.jsonl need no step:
 //                            every expect that names them reads what the helper was told and what was decided;
-//                            mind.log, mind.calls, mandate-ledger.md and the phantom's phantom/rules.md, told-PANE and
+//                            mandate-ledger.md and the phantom's phantom/rules.md, told-PANE and
 //                            phantom/tasks.md are read the same way;
 //                            .lines and .last are how many lines and the last of them)
 //   restart                  stop the daemon with SIGTERM and start it with restore. The
@@ -727,7 +727,7 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);
         d.term_keys(&st.text, &mut m);
-        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl", "mind.log", "mind.calls", "mandate-ledger.md", "phantom/rules.md", "phantom/tasks.md"].into_iter().filter(|f| st.text.contains(f)) {
+        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl", "mandate-ledger.md", "phantom/rules.md", "phantom/tasks.md"].into_iter().filter(|f| st.text.contains(f)) {
             let text = lossy(&std::fs::read(format!("{}/{file}", d.dir)).unwrap_or_default());
             m.insert(format!("{file}.lines"), text.matches('\n').count().to_string());
             m.insert(format!("{file}.last"), text.lines().last().unwrap_or_default().to_string());

@@ -120,10 +120,7 @@ pub struct Settings {
     /// What starts the lead; empty without one.
     #[serde(default)]
     phantom: String,
-    /// `off` if ph does not wake it, else empty. `ph phantom-wait` reads it here too.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    wakes: String,
-    /// Every how many minutes it looks at what ended without a word on how, 0 for never. Read there too.
+    /// Every how many minutes it looks at what ended without a word on how, 0 for never. `ph phantom-wait` reads it here too.
     #[serde(default, skip_serializing_if = "is_never")]
     check: i64,
     /// The model of the phantom, empty for the one of ph. `ph phantom-run` reads it here too.
@@ -192,11 +189,9 @@ impl Core {
         self.leader = rows::leader(&s.prefix).unwrap_or('a');
         self.lead.cmd = match s.lead.as_str() {
             "" => s.phantom,
-            old if old.contains("lead-open") => "claude".into(),
-            old if old.contains("harness") => "wrapper".into(),
+            old if old.contains("lead-open") || old.contains("harness") => "claude".into(),
             old => old.replace("-n lead", "-n phantom"),
         };
-        self.lead.wakes = s.wakes;
         self.lead.check = s.check;
         self.lead.model = s.model;
         self.lead.panel = s.panel;
@@ -206,7 +201,7 @@ impl Core {
 
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path().filter(|_| self.settled) else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
@@ -348,7 +343,7 @@ impl Core {
                 let mut sp = s.panes[&id].clone();
                 // The phantom, from a ph that called it the lead.
                 if sp.name == "lead" && let Some(old) = sp.argv.get_mut(1).filter(|a| ["lead-run", "harness"].contains(&a.as_str())) {
-                    *old = if old == "harness" { "phantom-wrapper" } else { "phantom-run" }.into();
+                    *old = "phantom-run".into();
                     sp.name = crate::client::PHANTOM.into();
                     self.tabs[ti].name = sp.name.clone();
                 }
@@ -444,8 +439,8 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 /// An agent started with --session-id X comes back with --resume X, or as it
 /// was started if we know that it has no transcript. None for anything else.
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
-    // The lead's own program finds its conversation by itself (lead.rs, harness.rs).
-    if argv.get(1).is_some_and(|a| ["phantom-run", "phantom-wrapper", "phantom-panel"].contains(&a.as_str())) {
+    // The lead's own program finds its conversation by itself (lead.rs).
+    if argv.get(1).is_some_and(|a| ["phantom-run", "phantom-panel"].contains(&a.as_str())) {
         return Some(argv.to_vec());
     }
     let i = argv.iter().position(|a| a == "--session-id")?;
