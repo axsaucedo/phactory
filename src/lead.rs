@@ -277,6 +277,11 @@ pub fn state(since: u64) -> String {
     for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
         out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
     }
+    // The names of what it knows, so that it looks there before it answers from memory. The owner, 27 December 2026: "you log things EAGERLY".
+    let kb = file("kb/index.md");
+    if !kb.trim().is_empty() {
+        out += &format!("\n## Your kb/index.md\n{}\n", kb.trim());
+    }
     out += &format!("\n## The last of your log.md\n{}\n", lately());
     if out.len() > MOST {
         let end = (0..=MOST).rev().find(|i| out.is_char_boundary(*i)).unwrap_or(0);

@@ -1,0 +1,11 @@
+# At a start the phantom is handed the index of what it knows, kb/index.md, beside its rules and tasks, so that it looks
+# there before it answers from memory. With no such file nothing is said of it.
+ref: the owner, 27 December 2026, on the knowledge base: "you log things EAGERLY"
+size 130 50
+newtab S /bin/sh
+say S $PH_BIN setup --phantom > /dev/null; $PH_BIN phantom-state > none; grep -c 'kb/index.md' none
+expect@10 S.text~="\n0\n"
+say S clear; mkdir -p $PH_DIR/phantom/kb; echo '- [The shop](concepts/shop.md): how orders are packed' > $PH_DIR/phantom/kb/index.md; echo made
+expect S.text~="made"
+say S clear; $PH_BIN phantom-state > with; grep -c '## Your kb/index.md' with; grep -c 'how orders are packed' with
+expect@10 S.text~="1\n1\n"
