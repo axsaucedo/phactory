@@ -10,6 +10,7 @@ use super::list::Line;
 use super::pane::Pane;
 use super::views::id_of;
 use super::{Core, Dir};
+use crate::client::PHANTOM;
 use crate::agents::Session;
 use crate::auto;
 use crate::clock::{self, Instant};
@@ -36,6 +37,12 @@ const ROLL: usize = 100;
 /// How he marks a row as read himself.
 const DISMISSED: &str = "dismissed";
 const OPENED: &str = "opened";
+/// The phantom has so long, in seconds, to see to what it is told. What it did not hear of by then becomes a row by itself.
+const HEARS: i64 = 10 * 60;
+/// It may be gone for so long, as in a restart, before what it had becomes rows.
+const GONE: Duration = Duration::from_secs(60);
+/// How what is no matter for him goes into the history while the phantom runs.
+const TOLD: &str = "told the phantom";
 
 /// What waits, and the number of the last row.
 #[derive(Default)]
@@ -43,6 +50,8 @@ pub(super) struct Inbox {
     open: Vec<Item>,
     /// What was read last, and every question that is `away`.
     read: Vec<Item>,
+    /// Since when the phantom does not hear, while it has something.
+    deaf: Option<Instant>,
     last: u64,
 }
 
@@ -51,7 +60,7 @@ impl Inbox {
         let all = dir.map(|d| waiting::load(&d)).unwrap_or_default();
         let last = all.last().map_or(0, |i| i.n);
         let (open, read) = all.into_iter().partition(|i| i.left == 0);
-        let mut inbox = Inbox { last, open, read };
+        let mut inbox = Inbox { last, open, read, deaf: None };
         inbox.roll();
         inbox
     }
@@ -73,26 +82,57 @@ impl Core {
         }
     }
 
+    /// Whether the phantom hears what the sessions say: it is there, and an agent runs in it.
+    fn phantom_hears(&self) -> bool {
+        self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.exit.is_empty() && !matches!(p.own.0.as_str(), "none" | "error"))
+    }
+
+    /// Something new. While the phantom runs it is told of all but what only he can see to (a dialog, a page for him, the Mac and
+    /// what the phantom itself needs), and decides what becomes a row. Without it each is a row at once.
+    fn arrives(&mut self, mut i: Item) {
+        let his = i.group == HOLDS && i.kind != NEEDS || i.run == MAC || i.pane == PHANTOM && i.group != READ;
+        if his || !self.phantom_hears() {
+            self.comes(i);
+        } else if i.group == READ {
+            if !self.inbox.read.iter().any(|o| o.how == TOLD && (&o.pane, &o.says) == (&i.pane, &i.says)) {
+                self.inbox.last += 1;
+                (i.n, i.left, i.how, i.held) = (self.inbox.last, i.since, TOLD.into(), i.since);
+                self.keep_item(&i);
+                self.inbox.read.push(i);
+                self.inbox.roll();
+            }
+        } else {
+            i.held = clock::epoch() + HEARS;
+            let (run, says) = (!i.run.is_empty(), format!("{} is {}", i.who, i.says));
+            // Of a session it hears by its state, and of a run by nothing else.
+            if self.comes(i) && run {
+                self.mac_event(says);
+            }
+        }
+    }
+
     /// A row more, unless it is there: the same question twice is one, and so are two things to
     /// read in one pane, or two times it broke off. Those keep their age and have the later words.
-    fn comes(&mut self, mut new: Item) {
+    fn comes(&mut self, mut new: Item) -> bool {
         let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS || (&i.kind, &i.says) == (&new.kind, &new.says));
         if let Some(i) = self.inbox.open.iter_mut().find(|i| same(i)) {
             if new.group == HOLDS || i.says == new.says || new.says.is_empty() {
-                return;
+                return false;
             }
             i.says = new.says;
             let i = i.clone();
-            return self.keep_item(&i);
+            self.keep_item(&i);
+            return false;
         }
         if self.inbox.read.iter().any(|i| i.away && i.repeats(&new)) {
-            return;
+            return false;
         }
         self.inbox.last += 1;
         new.n = self.inbox.last;
         self.keep_item(&new);
         self.inbox.open.push(new);
         self.dirty = true;
+        true
     }
 
     /// They are dealt with: read, and dim in their place.
@@ -153,7 +193,7 @@ impl Core {
         if state == "working" || was.0 == "error" && !matches!(state.as_str(), "none" | "unknown") {
             self.is_read("went on", |i| i.pane == name && i.group == BROKE);
         }
-        new.into_iter().for_each(|i| self.comes(i));
+        new.into_iter().for_each(|i| self.arrives(i));
         if (state == "working") != (was.0 == "working") {
             self.save(); // whether it works, for the start after a kill
         }
@@ -192,7 +232,7 @@ impl Core {
         let closed = p.exit.is_empty();
         if p.state == "working" && !his {
             let new = self.item(p, BROKE, "", if p.exit.is_empty() { format!("closed by {} at {}, work was running", p.closer, auto::clock(clock::epoch())) } else { broke(&p.exit) });
-            self.comes(new);
+            self.arrives(new);
         }
         self.is_read("closed", |i| i.pane == name && i.run.is_empty() && (his || closed || i.kind == PAGE || i.group != HOLDS && session.is_none()));
         self.change_items(|i| i.pane == name, |i| {
@@ -229,7 +269,7 @@ impl Core {
     fn match_items(&mut self, mac: bool, now: Vec<Item>) {
         let runs: Vec<String> = now.iter().map(|i| i.run.clone()).collect();
         self.is_read("settled", |i| !i.run.is_empty() && !i.kept && (i.run == MAC) == mac && !runs.contains(&i.run));
-        now.into_iter().for_each(|i| self.comes(i));
+        now.into_iter().for_each(|i| self.arrives(i));
     }
 
     pub(super) fn match_runs(&mut self) {
@@ -253,7 +293,7 @@ impl Core {
     /// All that is unread, the newest first. A run stands for the pane its agent is still in.
     pub(super) fn waiting(&self) -> Vec<Item> {
         let mut all = self.inbox.open.clone();
-        for r in self.auto_needs().iter().filter(|r| r["pane"] != "" && self.inbox.open.iter().any(|i| r["run_id"] == i.run.as_str())) {
+        for r in self.auto_needs().iter().filter(|r| r["pane"] != "" && self.inbox.open.iter().any(|i| i.held == 0 && r["run_id"] == i.run.as_str())) {
             let pane = r["pane"].as_str().unwrap_or("");
             all.retain(|i| i.pane != pane);
             all.iter_mut().filter(|i| i.run == r["run_id"].as_str().unwrap_or("")).for_each(|i| i.pane = pane.into());
@@ -281,7 +321,7 @@ impl Core {
         // Over them the heading, or if none is unread two blank lines with what says so between them.
         let none = 2 + super::list::wrap(NOTHING, w - 2, 2).len() as i32;
         let mut left = room - if all.iter().any(Item::unread) { 1 } else { none } - all.iter().map(|i| lines(i, w)).sum::<i32>();
-        for i in self.inbox.read.iter().rev() {
+        for i in self.inbox.read.iter().rev().filter(|i| i.held == 0) {
             left -= lines(i, w);
             if left < 0 {
                 break;
@@ -291,9 +331,9 @@ impl Core {
         self.in_order(all)
     }
 
-    /// When what a pane waits for began, and its number, if it does wait: the oldest of it.
+    /// When what a pane waits for began, and its number, if it does wait, also for the phantom: the oldest of it.
     pub(super) fn waits_since(&self, p: &Pane) -> Option<(i64, u64)> {
-        self.inbox.open.iter().filter(|i| i.pane == p.name && i.unread()).map(|i| (i.since, i.n)).min()
+        self.inbox.open.iter().filter(|i| i.pane == p.name && !i.snoozed()).map(|i| (i.since, i.n)).min()
     }
 
     /// The same by what matters most: what holds up work, what broke off, what is to read, and in each the oldest.
@@ -335,6 +375,11 @@ impl Core {
             }
             v
         }).collect()
+    }
+
+    /// What the phantom has and he does not see, a line each, for `ph waiting`.
+    pub(super) fn held_json(&self) -> Value {
+        self.inbox.open.iter().filter(|i| i.held > 0).map(|i| format!("a row at {} unless it sees to it: {} {}: {}", auto::clock(i.held), i.pane, i.who, i.words())).collect()
     }
 
     // ---- the rows of the sidebar ----
@@ -404,16 +449,21 @@ impl Core {
         self.dirty = true;
     }
 
-    /// When the next one comes back. Looked at once a minute, since a Mac that sleeps stops the clock of the waits.
+    /// When the next one comes back, or is a row without the phantom. Looked at once a minute, since a Mac that sleeps stops the clock of the waits.
     pub(super) fn snooze_due(&self) -> Option<Instant> {
-        let until = self.inbox.open.iter().map(|i| i.until).filter(|u| *u > 0).min()?;
-        Some(Instant::now() + Duration::from_secs((until - clock::epoch()).clamp(0, 60) as u64))
+        let until = self.inbox.open.iter().map(|i| i.until.max(i.held)).filter(|u| *u > 0).min()?;
+        let due = Instant::now() + Duration::from_secs((until - clock::epoch()).clamp(0, 60) as u64);
+        Some(self.inbox.deaf.map_or(due, |t| due.min(t + GONE)))
     }
 
     pub(super) fn end_snoozes(&mut self) {
-        let over = |i: &Item| i.until > 0 && !i.snoozed();
+        // While ph stops, the phantom's pane closes too, and is back after the start.
+        let deaf = self.shutting.is_none() && self.inbox.open.iter().any(|i| i.held > 0) && !self.phantom_hears();
+        self.inbox.deaf = deaf.then(|| self.inbox.deaf.unwrap_or_else(Instant::now));
+        let gone = self.inbox.deaf.is_some_and(|t| t.elapsed() >= GONE);
+        let over = |i: &Item| i.left == 0 && (i.until > 0 && !i.snoozed() || i.held > 0 && (gone || i.held <= clock::epoch()));
         if self.inbox.open.iter().any(over) {
-            self.change_items(over, |i| i.until = 0);
+            self.change_items(over, |i| (i.until, i.held) = (0, 0));
             self.dirty = true;
         }
     }

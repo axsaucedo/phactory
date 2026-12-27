@@ -81,6 +81,7 @@ In the overview the panes are by project, whichever tab they are in. A project i
 - **Green:** a session that has finished, and you have not looked.
 
 
+
 | On a row | |
 |---|---|
 | Enter, `l`, a click | open its session, and mark the row read |

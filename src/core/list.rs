@@ -490,7 +490,7 @@ impl Core {
     pub(super) fn row(&self, p: &Pane) -> Row {
         let fg = p.fg.clone().unwrap_or_else(|| self.fg_info(p));
         let state = Self::shown(p, &fg);
-        let (tab, waits) = (self.tab_of(p.id), self.waits_since(p).is_some());
+        let (tab, waits) = (self.tab_of(p.id), self.urgency(p).is_some());
         let tab_name = tab.map_or(if p.unopened { p.called.clone() } else { String::new() }, |t| self.tabs[t].name.clone());
         let folder = folder_name(&fg.cwd);
         let agent = fg.agent.map_or("", |a| a.1).to_string();

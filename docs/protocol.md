@@ -395,6 +395,7 @@ Hidden panes (section 8) are under one heading more, `hidden`, in both groupings
 - `holds`, amber: an agent asks something (state `blocked`), a session said that it needs him (`needs`), a page of `ph view` waits, a run of an automation is unfinished (section 12), or the Mac is in trouble. Two different needs of one pane are two rows. A question leaves when the agent goes on, when he types Enter in that pane at no prompt, or with `needs` without a text; a need for which the lead has said yes leaves by itself, and an earlier one of that pane stands again. A question whose agent or pane has ended was not answered, so it stays. A page leaves when it is closed, a run and the Mac when their own cause is over.
 
 
+
 The rows of a pane that is closed are read, whoever closed it. If its program was killed or failed they stay unread and without a pane, those of the last two reasons only if the session is known, so that it can be resumed.
 
 

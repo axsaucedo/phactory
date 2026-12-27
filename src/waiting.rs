@@ -39,6 +39,8 @@ pub struct Item {
     pub until: i64,
     /// A question that he marked as read, and that nobody has answered: its session may say it again, and it stays read.
     pub away: bool,
+    /// The phantom has it, and until then it is no row. Kept when it is dealt with before: then it never was one, and is only in the history.
+    pub held: i64,
     /// He made it unread again, so that he comes to its pane does not make it read.
     pub kept: bool,
     /// To have the session back when its pane is gone.
@@ -54,7 +56,7 @@ impl Item {
     }
 
     pub fn unread(&self) -> bool {
-        self.left == 0 && !self.snoozed()
+        self.left == 0 && self.held == 0 && !self.snoozed()
     }
 
     /// The same question of the same session, which after a resume is in another pane.
@@ -166,11 +168,13 @@ pub fn command(a: &[String], as_json: bool, panes: fn(&Value) -> Vec<Value>) -> 
     if as_json {
         return Ok(json!(all).to_string());
     }
+    let held = s["held"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|h| format!("with the phantom, {h}")).collect::<Vec<_>>();
     let text = |p: &Value, k: &str| p[k].as_str().unwrap_or("").to_string();
     let line = |p: &Value| {
         let kind = text(p, "kind").replace("needs", "needs you");
         let says = [kind, text(p, "message")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(": ");
         format!("{:<6} {:<21} {:<8} {:>4}  {says}", text(p, "pane"), text(p, "tab_name"), text(p, "state"), find::age(p["waiting_since"].as_i64().unwrap_or(0)))
     };
-    Ok(if all.is_empty() { "no pane is waiting for you".into() } else { all.iter().map(line).collect::<Vec<_>>().join("\n") })
+    let none = all.is_empty().then(|| "no pane is waiting for you".to_string());
+    Ok(none.into_iter().chain(all.iter().map(line)).chain(held).collect::<Vec<_>>().join("\n"))
 }

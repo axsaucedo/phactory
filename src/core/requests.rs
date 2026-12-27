@@ -907,6 +907,7 @@ impl Core {
         // The rows of feeds that he has not gone to.
         s["unopened"] = self.panes.values().filter(|p| p.unopened).map(|p| (p, self.fg_info(p))).map(|(p, fg)| of(p, Rect::default(), Rect::default(), &fg, Self::shown(p, &fg))).collect();
         s["waiting"] = self.waiting_json();
+        s["held"] = self.held_json();
         s["runs"] = json!(self.auto_needs());
         s["since"] = json!(self.latest()); // to wait from here
         if let Some((needs, since)) = self.mac_needs() {
