@@ -87,8 +87,8 @@ impl Set {
         let next = match self.choices.iter().position(|c| *c == self.value) {
             _ if self.typed() => self.value.clone(),
             Some(i) => self.choices[(i as i64 + by).rem_euclid(self.choices.len() as i64) as usize].to_string(),
-            None if self.choices.is_empty() => (self.value.parse::<i64>().unwrap_or(0) + by).max(0).to_string(),
-            None => self.choices[0].into(), // one of his own, by the command
+            // One of his own, by the command: a number goes on from there, and a command gives way to the first choice.
+            None => self.value.parse::<i64>().map_or_else(|_| self.choices[0].into(), |n| (n + by).max(0).to_string()),
         };
         format!("{}={next}", self.name)
     }
