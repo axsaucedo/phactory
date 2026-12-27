@@ -406,7 +406,6 @@ impl Core {
         if !self.closed.remove(&g.key) {
             self.closed.insert(g.key);
         }
-        self.side.from = None;
     }
 
     /// What a key does to the row that is selected in the sidebar: `x` (also Backspace, and `C-a x`, which closes no
@@ -469,7 +468,6 @@ impl Core {
         for g in own.iter().chain(others.iter().filter(|_| !shut)) {
             self.closed.remove(&g.key);
         }
-        self.side.from = None;
     }
 
     /// `*` or `p`: pin the project of what is selected, or no more.
@@ -489,7 +487,6 @@ impl Core {
         if on {
             self.pins.push(project.into());
         }
-        self.side.from = None;
     }
 
     /// Tab in the overview: by project or by tab.
