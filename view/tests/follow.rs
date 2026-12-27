@@ -1,7 +1,6 @@
 // `--watch`: the page follows its file. The host user, 27 December 2026: "Main thing to check is if ph view is
 // dynamic and refreshse in real time, or whether we need a --watch or such." What is on the page is seen
 // by a search that stands open, and where it is by what a note would be about.
-#[allow(dead_code)]
 mod hand;
 use hand::Hand;
 use std::time::Duration;
