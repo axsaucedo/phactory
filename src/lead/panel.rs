@@ -1,0 +1,48 @@
+// The page of its tasks on the right half of the phantom's tab: `ph phantom-panel` in a pane of its own, which shows tasks.md with
+// the reader of `ph view` and follows it. The daemon opens and closes that pane (core/lead.rs). The notes he leaves there are in
+// a file of the phantom's, which the hook that waits behind its turns looks at (wait.rs), so they arrive while the page is open.
+// Not here: the page itself, which is the reader's (view/).
+use super::dir;
+use crate::{client, view};
+use serde_json::json;
+use std::os::unix::process::CommandExt;
+use std::process::Command;
+use std::time::Duration;
+
+fn file() -> String {
+    format!("{}/page-notes.txt", dir())
+}
+
+/// One each second.
+const LOOKS: u32 = 10;
+
+/// Runs the reader in this pane. After a restart it is there before his window is, and the reader needs to know that pictures
+/// are shown: so it waits for that. When only windows without pictures were there for `LOOKS` looks the pane closes.
+pub fn show() -> i32 {
+    let Some(viewer) = view::viewer() else { return 0 };
+    let mut blind = 0;
+    loop {
+        let state = client::ask("", json!({"op": "state"})).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).unwrap_or_default();
+        if state["pictures"] == true {
+            break;
+        }
+        blind += state["clients"].as_i64().is_some_and(|n| n > 0) as u32;
+        if blind > LOOKS {
+            return 0;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    let e = Command::new(viewer).args(["--watch", "--theme", &view::theme(), "--notes", &file(), "tasks.md"]).current_dir(dir()).exec();
+    eprintln!("ph: cannot start the reader: {e}");
+    1
+}
+
+/// The notes after the first `from` bytes, and where they end. Not one that he is still writing, which is the last.
+pub fn notes(from: usize) -> Option<(String, usize)> {
+    let all = std::fs::read_to_string(file()).ok()?;
+    let new = all.get(from..).unwrap_or(&all);
+    let last = new.match_indices('\n').map(|n| n.0 + 1).chain([0]).filter(|i| new[*i..].starts_with(|c: char| !c.is_whitespace())).max()?;
+    let open = new[last..].lines().next().and_then(|l| l.split_once(": ")).is_some_and(|l| l.1.starts_with("(unfinished) "));
+    let done = &new[..if open { last } else { new.len() }];
+    (!done.is_empty()).then(|| (done.into(), all.len() - new.len() + done.len()))
+}

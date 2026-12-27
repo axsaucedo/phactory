@@ -53,6 +53,8 @@ struct Wake {
     /// The panes that ended a turn since it looked at such last, and when the first of them did. A new start keeps them.
     turns: Vec<String>,
     first: i64,
+    /// How much it has of the notes on the page of its tasks.
+    noted: usize,
 }
 
 fn with<T>(f: impl FnOnce(&mut Wake) -> T) -> std::io::Result<T> {
@@ -73,8 +75,29 @@ pub fn begins(since: u64) {
     let _ = with(|w| (w.since, w.ended) = (since, Vec::new()));
 }
 
+/// The notes on the page of its tasks that it has not had, once. They are his words, and stand in the log as those.
+/// With `me` only if that is still the one that waits, which it then is no more.
+fn noted(me: Option<&str>) -> Option<String> {
+    let new = with(|w| {
+        let new = me.is_none_or(|m| w.turn == m).then(|| super::panel::notes(w.noted)).flatten();
+        new.map(|(text, end)| {
+            w.noted = end;
+            if me.is_some() {
+                w.turn.clear();
+            }
+            text
+        })
+    });
+    new.ok().flatten().inspect(|text| super::he_said(text))
+}
+
 /// What has ended since it was told last, once: for his next words.
 pub fn ended() -> String {
+    let notes = noted(None).map(|n| format!("{NOTED}\n{n}\n")).unwrap_or_default();
+    notes + &over()
+}
+
+fn over() -> String {
     let ended = with(|w| std::mem::take(&mut w.ended)).unwrap_or_default();
     if ended.is_empty() { String::new() } else { format!("Ended since you last heard, and nobody woke you for it:\n{}\n\n", ended.join("\n")) }
 }
@@ -119,6 +142,9 @@ fn screens(of: &[&Value]) -> String {
     of.iter().map(one).collect::<Vec<_>>().join("\n")
 }
 
+/// What stands over them.
+const NOTED: &str = "The host user left notes on the page of your tasks. These are their own words, each with the file, the line and the text it is about:";
+
 /// `ph phantom-wait`: until there is something, and then 2, with what it is on stderr. 0 if it is not to wait any more.
 pub fn hook() -> i32 {
     let mut given = String::new();
@@ -146,6 +172,10 @@ pub fn hook() -> i32 {
         // SAFETY: getppid only answers. Without Claude Code nobody would hear it.
         if unsafe { libc::getppid() } == 1 {
             return 0;
+        }
+        if let Some(notes) = noted(Some(&me)) {
+            eprintln!("{WOKE} {NOTED}\n{notes}\nSee to each, and say in a few sentences what you did.");
+            return 2;
         }
         let rings = super::alarm::rings().map(|r| format!("- {r}"));
         let mut events = Vec::new();

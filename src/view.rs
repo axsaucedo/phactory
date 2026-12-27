@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Where `make install` puts ph-view, in the staging copy's folder for that one.
-fn viewer() -> Option<PathBuf> {
+pub fn viewer() -> Option<PathBuf> {
     let home = std::env::var("HOME").unwrap_or_default();
     let asked = std::env::var_os("PH_VIEW_BIN").map(PathBuf::from);
     asked.into_iter().chain([PathBuf::from(client::dir()).join("ph-view"), PathBuf::from(home).join(".local/share/ph/ph-view")]).find(|p| p.is_file())
@@ -22,7 +22,7 @@ fn have(name: &str) -> Option<String> {
     std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(name)).find(|p| p.is_file()).map(|p| p.display().to_string())
 }
 
-fn theme() -> String {
+pub fn theme() -> String {
     let mut l = look::Look::default();
     let _ = l.change(&format!("theme={}", find::theme()));
     l.theme().map(|c| format!("{:02x}{:02x}{:02x}", c.0, c.1, c.2)).join(",")

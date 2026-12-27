@@ -1016,6 +1016,10 @@ impl Core {
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace
     /// period) and take it out of the layout.
     fn close_pane(&mut self, id: PaneId) {
+        // Not when ph stops: it comes back as the phantom does.
+        if self.shutting.is_none() && self.lead() == Some(id) {
+            self.close_panel();
+        }
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
             if self.panes.get(&id).is_some_and(|p| p.state != "none") {

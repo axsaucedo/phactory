@@ -89,7 +89,7 @@ flowchart TD
   index --> agents & client & temp
   input --> clock & vt
   layout
-  lead --> auto & client & notify & rows & temp & told
+  lead --> auto & client & notify & rows & temp & told & view
   look
   marks --> look
   notes

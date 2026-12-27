@@ -5,7 +5,7 @@
 // The lead is the pane called `phantom`, unless the setting is off. The command opens it
 // itself, with `ph new -n phantom`, and is over then: so the program can choose its folder and
 // arguments anew each time, or find that the pane is open.
-use super::{Core, Node, PaneId, Tab};
+use super::{Core, Node, PaneId, Rect, Tab, layout};
 use crate::client::PHANTOM as LEAD;
 use crate::pty;
 use std::os::unix::process::CommandExt;
@@ -14,6 +14,11 @@ use std::process::{Command, Stdio};
 const OFF: &str = "the phantom is off: ph phantom claude turns it on";
 /// Claude Code itself (lead.rs beside main.rs), the program of ours (harness.rs), or none. The first is what a new ph has.
 pub(super) const USE: [&str; 3] = ["claude", "wrapper", "off"];
+
+/// What runs in the pane of the page beside it (lead/panel.rs), and how that pane is known.
+const PANEL: &str = "phantom-panel";
+/// So many columns the phantom keeps, or no page comes. The host user's phantom, 27 December 2026.
+const LEAST: i32 = 80;
 
 #[derive(Default)]
 pub(super) struct Lead {
@@ -25,6 +30,8 @@ pub(super) struct Lead {
     pub(super) check: i64,
     /// The model that it starts with, empty for the one of ph (lead::MODEL beside main.rs).
     pub(super) model: String,
+    /// `off`: no page of its tasks beside it (lead/panel.rs). Else empty.
+    pub(super) panel: String,
     /// The process that runs that line now.
     starting: Option<i32>,
     /// He has been with it since that line began: then the end of the line does not take him there again.
@@ -106,6 +113,36 @@ impl Core {
         Ok(self.name_of(Some(to)))
     }
 
+    /// The page of its tasks, wherever he has put it.
+    fn panel(&self) -> Option<PaneId> {
+        self.panes.values().find(|p| p.argv.get(1).is_some_and(|a| a == PANEL)).map(|p| p.id).filter(|id| self.tab_of(*id).is_some())
+    }
+
+    /// The page of its tasks on the right half of its tab: when it starts, when ph does, and when he asks for it. Only
+    /// beside Claude Code, only if that keeps `LEAST` columns, and not in a window that shows no pictures, where the page would end at once.
+    pub fn open_panel(&mut self) {
+        let Some(lead) = self.lead().filter(|id| self.panes[id].argv.get(1).is_some_and(|a| a == "phantom-run")) else { return };
+        let Some((ti, dir)) = self.tab_of(lead).zip(self.dir()) else { return };
+        let half = self.tab_boxes(ti).get(&lead).map_or(0, |b| layout::inner(Rect { w: b.w / 2, ..*b }, self.pad()).w);
+        let blind = !self.ui.is_empty() && !self.ui.iter().any(|c| c.pictures);
+        if self.lead.panel == "off" || self.panel().is_some() || half < LEAST || blind {
+            return;
+        }
+        let me = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
+        let was = self.view();
+        match self.open(Some(lead), layout::Dir::H, "", vec![me, PANEL.into()], &format!("{dir}/phantom"), &[]) {
+            Ok(id) => self.view_again(was, id),
+            Err(e) => self.say(LEAD, format!("no page of its tasks: {e}")),
+        }
+    }
+
+    /// The phantom's pane is about to close, and its page goes with it.
+    pub(super) fn close_panel(&mut self) {
+        if let Some(id) = self.panel() {
+            self.close_pane(id);
+        }
+    }
+
     fn start_lead(&mut self) -> Result<String, String> {
         if self.lead.starting.is_some() {
             return Err("the phantom is being started".into());
@@ -137,6 +174,7 @@ impl Core {
         }
         self.lead.starting = None;
         if let Some(id) = self.lead() {
+            self.open_panel();
             if self.lead_tab() != Some(self.cur) && !self.lead.been {
                 self.focus_pane(id);
             }
@@ -156,7 +194,7 @@ impl Core {
         }
     }
 
-    /// One of USE, or `cmd=COMMAND`, one of his own, or `wakes=on|off`, or `check=off|MINUTES`, or `model=ID`, kept with the other settings.
+    /// One of USE, or `cmd=COMMAND`, one of his own, or `wakes=on|off`, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off`, kept with the other settings.
     pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
         if let Some(w) = words.strip_prefix("wakes=") {
             let on = match w {
@@ -179,6 +217,21 @@ impl Core {
             self.lead.model = if m == crate::lead::MODEL { String::new() } else { m.into() };
             self.relayout();
             return Ok(format!("{words}: from the next time the phantom starts (ph close phantom, then C-{} g)", self.leader));
+        }
+        if let Some(w) = words.strip_prefix("panel=") {
+            self.lead.panel = match w {
+                "on" => String::new(),
+                "off" => w.into(),
+                _ => return Err(format!("{words:?} is not a setting of the phantom; it is panel=on or panel=off")),
+            };
+            if w == "off" {
+                self.close_panel();
+            } else {
+                self.open_panel();
+            }
+            self.relayout();
+            let there = if self.panel().is_some() { "the page of its tasks is on the right of its tab" } else { "the page of its tasks comes when the phantom next opens, if it then has 80 columns beside it and the window shows pictures" };
+            return Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { there }));
         }
         let one = USE.into_iter().find(|w| *w == words);
         let own = words.strip_prefix("cmd=").map(|c| if c.trim().is_empty() { "off" } else { c.trim() });

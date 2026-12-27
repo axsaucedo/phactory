@@ -6,6 +6,7 @@
 // anything that a session of a project does.
 pub mod alarm;
 pub mod log;
+pub mod panel;
 pub mod wait;
 
 use crate::client;
