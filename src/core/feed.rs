@@ -86,7 +86,7 @@ impl Core {
             }
             self.feed_gone(f.sub.id);
         }
-        let Some(sub) = stream::start(id, None, sock, self.cfg.client_buffer, usize::MAX) else { return Some(Reply::err("cannot start stream")) };
+        let Some(sub) = stream::start(id, None, sock, usize::MAX) else { return Some(Reply::err("cannot start stream")) };
         sub.push(&said(Reply::ok()));
         // It says anew what there is, so nothing of an earlier run stays that he has not opened.
         let old: Vec<PaneId> = self.panes.values().filter(|p| p.unopened && p.feed == r.name).map(|p| p.id).collect();

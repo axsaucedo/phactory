@@ -108,7 +108,6 @@ pub fn run(a: Args) -> i32 {
         // About 50,000 rows of a 118-column pane:
         // libghostty-vt keeps about 1 KiB per row at that width.
         scrollback_bytes: num("PH_SCROLLBACK_BYTES", 48 << 20),
-        client_buffer: num("PH_CLIENT_BUFFER", 8 << 20),
     };
     let mut core = Core::new(cfg, tx.clone());
     let kept = core.read_settings();

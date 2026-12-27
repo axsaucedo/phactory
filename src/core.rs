@@ -160,7 +160,6 @@ pub struct Config {
     pub dir: String,
     pub default_argv: Vec<String>,
     pub scrollback_bytes: usize,
-    pub client_buffer: usize,
 }
 
 /// The tab row where the tabs do not fit: a window onto a longer one.

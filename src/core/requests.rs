@@ -508,9 +508,8 @@ impl Core {
             "subscribe" => {
                 let Some((sid, sock)) = conn else { return Some(Reply::err("subscribe needs a connection")) };
                 let pane = if r.pane.is_empty() { None } else { target };
-                let budget = self.cfg.client_buffer;
                 let max_frames = if pane.is_none() { r.a.clamp(16, 1 << 20) as usize } else { usize::MAX };
-                let Some(sub) = stream::start(sid, pane, sock, budget, max_frames) else {
+                let Some(sub) = stream::start(sid, pane, sock, max_frames) else {
                     return Some(Reply::err("cannot start stream"));
                 };
                 let ok = serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default();
@@ -533,7 +532,7 @@ impl Core {
             "ui" => {
                 let Some((sid, sock)) = conn else { return Some(Reply::err("ui needs a connection")) };
                 let pane = if r.pane.is_empty() { None } else { target };
-                let Some(sub) = stream::start(sid, None, sock, self.cfg.client_buffer, usize::MAX) else {
+                let Some(sub) = stream::start(sid, None, sock, usize::MAX) else {
                     return Some(Reply::err("cannot start stream"));
                 };
                 let ok = serde_json::to_vec(&Reply { ok: true, v: proto::PROTO, ..Default::default() }).unwrap_or_default();
