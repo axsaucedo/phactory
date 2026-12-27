@@ -433,6 +433,11 @@ impl Pane {
         self.pics.text(&self.term, text, s, e.1)
     }
 
+    /// It is the page that asks the person about a plugin (added.rs).
+    pub(super) fn adds(&self) -> bool {
+        self.argv.get(1..3).is_some_and(|a| a == ["plugins", "yes"])
+    }
+
     /// Why nothing can be typed in a row.
     pub(super) fn not_open(&self) -> String {
         format!("{} is not open; ph focus {} opens it", self.name, self.name)

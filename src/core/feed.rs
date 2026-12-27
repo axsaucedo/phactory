@@ -340,6 +340,24 @@ impl Core {
         self.start_feed(&p, false).map(|_| format!("the feed of {name} is started"))
     }
 
+    /// Its plugin is gone, or has no feed any more: it ends for good, and what it showed goes with it.
+    pub(super) fn stop_feed(&mut self, name: &str) {
+        if let Some(id) = self.feeds.iter().find(|f| f.name == name).map(|f| f.sub.id) {
+            self.feed_gone(id);
+        }
+        self.started.remove(name); // and with it the input of what ends it
+        let rows: Vec<PaneId> = self.panes.values().filter(|p| p.feed == name && p.unopened).map(|p| p.id).collect();
+        rows.into_iter().for_each(|id| self.close_pane(id));
+        self.dirty = true;
+    }
+
+    /// Whether the yes to a plugin is the person's: from its page, in the popup, after a key of theirs. Nothing
+    /// else types there (`Pane::adds`).
+    pub(super) fn may_add(&self, r: &Req) -> Result<(), String> {
+        let page = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).filter(|p| p.name == r.from && p.adds());
+        page.filter(|p| p.keyed).map(|_| ()).ok_or("only the person says yes to a plugin, on the page that ph plugins add opens".into())
+    }
+
     /// A program ended: was it one of these?
     pub(super) fn feed_ended(&mut self, pid: i32, status: &str) -> bool {
         let Some(s) = self.started.values_mut().find(|s| s.pid == pid && s.ended.is_empty()) else { return false };

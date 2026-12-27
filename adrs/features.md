@@ -324,6 +324,10 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Have a program hear what happens in ph, and who waits for you, in place of asking every second. | `ph feed` | `pl13`, `pl30`. Real: a map of ten panes was right after 96 changes. |
 | Not look after a feed: ph starts and ends it, starts it once more when it fell over, and a broken one costs only itself. | `feed = COMMAND`, `ph plugins restart NAME` | `pl14`, `pl16`, `pl22`, `pl23`, `pl27`, `pl29` |
 | Prove that a plugin still works, in a ph that you do not see. | `test = COMMAND`, `ph plugins test NAME` | `pl28`. Real: `detached` has one. |
+| Add a plugin of somebody else after a page that says what it is, what it runs and when, and shows its files. Only your keyboard says yes; an agent can ask. | `ph plugins add ADDRESS [FOLDER]`, then `y` | `pl31` |
+| Have a plugin off as soon as a file of it is not what you said yes to, whoever starts it. | automatic, for one that was added | `pl32` |
+| See what changed before you take a newer one. | `ph plugins update [NAME]` | `pl33` |
+| Take a plugin away, and keep what it saved. | `ph plugins remove NAME` | `pl34` |
 | See an agent that ph does not know by the name it gives itself. | OSC 7501, `app` | `pl15` |
 | Not be caught by a plugin that opens its popup again and again: it may move you once each time you typed in it. | automatic | `pl05` |
 
