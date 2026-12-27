@@ -1,0 +1,42 @@
+# What a restart of ph cut in a turn goes on again: once all sessions are back the phantom is woken, once, with each of those, what it
+# works on and since when, and with none that rested. ph tells the sessions nothing itself. On 26 December 2026 at 23:14 UTC a restart
+# cut every session, nobody told them to go on, and nothing happened for 8 hours.
+# ph's own wait is run here as Claude Code runs it at the start of a talk that goes on (k41).
+ref: the owner, 26 December 2026, of what a restart cut, that checking it and resuming it is the phantom's job, and their ok to "what a restart cut goes on again" on 27 December 2026 (briefs of the phantom)
+size 200 40
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+newtab C fake:claude agent --session-id s-c
+newtab D fake:claude agent --session-id s-d
+newtab S /bin/sh
+phrun R rename-tab 1 apples
+phrun R rename-tab 2 berries
+phrun R rename-tab 3 cherries
+write wait.sh "export PH_PANE=phantom; echo '{\"hook_event_name\":\"'$2'\"}' | $PH_BIN phantom-wait 2> woke$1; echo \"code $?\"; grep ' cut: ' woke$1; echo end"
+write lines.sh "echo \"$(wc -l < working.jsonl | tr -d ' ') lines\""
+phrun P phantom
+expect@15 phantom.state=working
+say phantom finish
+expect phantom.state=done
+phrun O about A round 3, ends at the tag
+phrun O about B the bench
+say A work
+say B work
+say C work
+expect A.state=working B.state=working C.state=working D.state=idle
+say S sh lines.sh
+expect S.text~="\n3 lines"
+restart
+expect@15 A.state=idle B.state=idle C.state=idle D.state=idle
+focus S
+say S clear; sh wait.sh 1 SessionStart
+expect@20 S.text~="code 2\n" S.text~="\nend" S.text~=" A \"apples\" cut: by a restart of ph at " S.text~=", was: round 3, ends at the tag\n" S.text~=" B \"berries\" cut: by a restart of ph at " S.text~=", was: the bench\n" S.text~=" C \"cherries\" cut: by a restart of ph at " S.text!~=" D "
+# Once: the next wait hears nothing of it, and those that go on are no rows for him either.
+phrun N tell A B C "go on"
+expect N.code=0 A.state=working B.state=working C.state=working
+say S clear; sh wait.sh 2 Stop
+advance 601000
+sleep 6000
+expect S.text!~="code"
+phrun W waiting
+expect W.out!~="work was running" W.out!~="cut by" unhandled=0

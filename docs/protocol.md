@@ -354,6 +354,7 @@ Codex 0.180 asks about hooks it does not know with `state=blocked:kind=permissio
 **The Mac stays awake** with `awake` = `on`, or with `working` while a pane is in the state `working` or has a turn behind it with things that still run. The daemon then holds `caffeinate -dimsu -w <its own pid>`, starts it again within a minute if somebody ends it, and starts `caffeinate -u -t 10` every 60 s, which says that somebody is there: without that the screen saver came and locked the screen. It ends with `off`, when the last agent stops, and with the daemon, also when that is killed (`-w`). ` awake` stands in the status line before the mark of the power, if there is room.
 
 
+
 **A document of tabs and panes** (`ph apply`, `src/apply.rs`) does not come to the daemon as such. The command reads `state` once, plans on a copy of the tabs, and sends `newtab`, `split`, `send`, `move-pane`, `rename-tab` and `move-tab`, one after the other. `from` is the asking pane, or `no pane`, so nobody's focus moves. If a request fails it stops there and says what was done. The document is one object of JSON, and a key that is not named here is an error:
 
 | Key | Meaning |

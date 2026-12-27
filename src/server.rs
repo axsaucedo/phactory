@@ -120,6 +120,7 @@ pub fn run(a: Args) -> i32 {
     core.index();
     core.drop_held();
     core.end_left_notes();
+    core.see_to_cut();
     core.begin_auto();
     core.start_feeds();
     let ltx = tx.clone();

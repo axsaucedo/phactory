@@ -44,7 +44,7 @@ impl News {
 /// `ph wait --any`: who asks, the number of the last event it knows, and after how long
 /// an agent that works without a step forward has stalled.
 pub(super) struct Any {
-    from: String,
+    pub(super) from: String,
     since: u64,
     stall: Duration,
 }

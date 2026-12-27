@@ -154,6 +154,9 @@ impl Core {
             self.is_read("went on", |i| i.pane == name && i.group == BROKE);
         }
         new.into_iter().for_each(|i| self.comes(i));
+        if state == "working" {
+            self.goes_on(id);
+        }
         if (state == "working") != (was.0 == "working") {
             self.save(); // whether it works, for the start after a kill
         }
@@ -210,10 +213,10 @@ impl Core {
         changed.iter().for_each(|i| self.keep_item(i));
     }
 
-    /// ph itself stopped while the agent in this pane worked, which is back and at rest.
-    pub(super) fn broke_off(&mut self, id: PaneId, session: Option<Session>) {
+    /// ph itself stopped while the agent in this pane worked, which is back and has not gone on (cut.rs).
+    pub(super) fn broke_off(&mut self, id: PaneId, session: Option<Session>, says: String) {
         let Some(p) = self.panes.get(&id) else { return };
-        let new = self.item(p, BROKE, "", "ph stopped or was killed, work was running".into());
+        let new = self.item(p, BROKE, "", says);
         self.comes(Item { agent: session.as_ref().map(|s| s.agent.clone()).unwrap_or(new.agent), session, ..new });
     }
 

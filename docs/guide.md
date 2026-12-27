@@ -344,6 +344,7 @@ A click brings the Ghostty window with ph to the front, with the pane in it. Wit
 - the colours your terminal reported, so programs that ask get yours.
 
 
+
 When you lose panes, whatever the cause, ph keeps the layout from before as `~/.ph/layout.json.1`, and the four before that as `.2` to `.5`. To go back to one, outside of ph, since this ends everything that runs in it:
 
 ```sh

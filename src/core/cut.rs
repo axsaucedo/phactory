@@ -1,0 +1,165 @@
+// What a stop of ph cut off: which sessions were in a turn is on disk while they work
+// (`working.jsonl`), so that it holds after a crash or a kill too. After the start the
+// phantom is woken once with them (lead/wait.rs), and those that have not gone on in 10
+// minutes become rows of what waits for him. ph itself tells none of them to go on: one may
+// have been cut in the middle of something public. Only the session that asked for the
+// restart gets the line that it left itself (`ph restart --then`). Not here: what comes
+// back and how (saved.rs), and the rows (inbox.rs).
+use super::{Core, PaneId};
+use crate::agents::Session;
+use crate::auto;
+use crate::client::{PHANTOM, THEN};
+use crate::clock::{self, Instant};
+use crate::proto::{Reply, Req};
+use serde::{Deserialize, Serialize};
+use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
+use std::time::Duration;
+
+/// For so long the others wait for one that does not say its state, as Copilot never does.
+const BACK: Duration = Duration::from_secs(30);
+/// So long the phantom has to see to them.
+const SEEN_TO: Duration = Duration::from_secs(10 * 60);
+
+/// A session that is in a turn, or was when ph stopped: a line of the file.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub(super) struct Cut {
+    pub(super) pane: String,
+    /// What it works on (`ph about`), and since when, 0 if that is not known.
+    about: String,
+    since: i64,
+    /// What it asked to be told after the restart.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    then: String,
+    #[serde(skip)]
+    id: PaneId,
+    #[serde(skip)]
+    session: Option<Session>,
+    /// It was told that, and what came of it is not known yet.
+    #[serde(skip)]
+    answer: Option<Receiver<Option<Reply>>>,
+    #[serde(skip)]
+    told: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Cuts {
+    /// Those that have not gone on since the start.
+    all: Vec<Cut>,
+    start: Option<(Instant, i64)>,
+    woke: bool,
+    /// The file as it was written last.
+    written: Option<String>,
+}
+
+impl Core {
+    /// Those that were in a turn when ph stopped. `old`: as the layout of a ph without the file has it.
+    pub(super) fn were_working(&self, old: impl Iterator<Item = (String, String)>) -> Vec<Cut> {
+        let Some(dir) = self.dir() else { return Vec::new() };
+        let mut all: Vec<Cut> = match std::fs::read_to_string(format!("{dir}/working.jsonl")) {
+            Ok(t) => t.lines().filter_map(|l| serde_json::from_str(l).ok()).collect(),
+            Err(_) => old.map(|(pane, about)| Cut { pane, about, ..Default::default() }).collect(),
+        };
+        let path = format!("{dir}/{THEN}");
+        let left = std::fs::read(&path).ok().and_then(|t| serde_json::from_slice::<Cut>(&t).ok());
+        let _ = std::fs::remove_file(&path);
+        if let Some(t) = left {
+            match all.iter_mut().find(|c| c.pane == t.pane) {
+                Some(c) => c.then = t.then,
+                None => all.push(t),
+            }
+        }
+        all
+    }
+
+    /// Its pane is back, with its agent at rest.
+    pub(super) fn was_cut(&mut self, c: Cut, id: PaneId, session: Option<Session>) {
+        self.cuts.all.push(Cut { id, session, ..c });
+    }
+
+    /// With each save of the layout, and by the same rules: not once a stop has begun, nor just after panes were killed.
+    pub(super) fn save_working(&mut self) {
+        let works = self.panes.values().filter(|p| p.state == "working" && p.agent.is_some() && p.feed.is_empty() && self.tab_of(p.id).is_some());
+        let now: Vec<Cut> = works.map(|p| Cut { pane: p.name.clone(), about: p.about.clone(), since: p.began, ..Default::default() }).collect();
+        // Those that nobody has seen to yet are still cut if ph stops again.
+        let left = self.cuts.all.iter().filter(|c| !now.iter().any(|n| n.pane == c.pane));
+        let text: String = left.chain(&now).filter_map(|c| serde_json::to_string(c).ok()).map(|l| l + "\n").collect();
+        if self.cuts.written.as_ref() == Some(&text) {
+            return;
+        }
+        let Some(path) = self.dir().map(|d| format!("{d}/working.jsonl")) else { return };
+        let tmp = format!("{path}.tmp");
+        if std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &path)).is_ok() {
+            self.cuts.written = Some(text);
+        }
+    }
+
+    /// It begins a turn, so nobody has to send it on. One that has not had its own line yet still gets that.
+    pub(super) fn goes_on(&mut self, id: PaneId) {
+        self.cuts.all.retain(|c| c.id != id || !c.then.is_empty() && !c.told);
+    }
+
+    pub(super) fn cut_due(&self) -> Option<Instant> {
+        let start = self.cuts.start.filter(|_| !self.cuts.all.is_empty())?.0;
+        Some(if Instant::now() < start + BACK { start + BACK } else { start + SEEN_TO })
+    }
+
+    /// Whether its agent can be told something.
+    fn is_back(&self, id: PaneId) -> bool {
+        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != "none")
+    }
+
+    /// At the start, and whenever something happens for as long as one of them has not gone on.
+    pub fn see_to_cut(&mut self) {
+        if self.cuts.all.is_empty() || self.shutting.is_some() {
+            return;
+        }
+        let many = self.cuts.all.len();
+        let (start, at) = *self.cuts.start.get_or_insert_with(|| (Instant::now(), clock::epoch()));
+        let late = start.elapsed() >= BACK;
+        let mut all = std::mem::take(&mut self.cuts.all);
+        all.retain_mut(|c| {
+            if !c.then.is_empty() && !c.told && (late || self.is_back(c.id)) {
+                let (tx, rx) = sync_channel(1);
+                (c.told, c.answer) = (true, Some(rx));
+                self.tell(Req { pane: c.pane.clone(), from: c.pane.clone(), text: format!("Before the restart of ph you left yourself this line (ph restart --then): {}", c.then), ..Default::default() }, tx);
+            }
+            match c.answer.as_ref().map(Receiver::try_recv) {
+                Some(Ok(Some(r))) if r.ok => return false,
+                Some(Ok(_) | Err(TryRecvError::Disconnected)) => c.answer = None, // refused: whoever sends it on has its line
+                _ => {}
+            }
+            self.panes.contains_key(&c.id)
+        });
+        self.cuts.all = all;
+        let c = &self.cuts.all;
+        let asked = c.iter().any(|c| c.answer.is_some() || !c.then.is_empty() && !c.told);
+        let hears = self.waits.iter().any(|w| w.any.as_ref().is_some_and(|a| a.from == PHANTOM));
+        if hears && !self.cuts.woke && !asked && (late || c.iter().all(|c| self.is_back(c.id))) {
+            self.cuts.woke = true;
+            for (id, how) in c.iter().map(|c| (c.id, c.how(at))).collect::<Vec<_>>() {
+                self.event(id, "cut", how);
+            }
+            self.end_waits();
+        }
+        if !asked && (self.lead().is_none() || start.elapsed() >= SEEN_TO) {
+            for c in std::mem::take(&mut self.cuts.all) {
+                let says = if c.about.is_empty() { "ph stopped or was killed, work was running".into() } else { format!("cut by a restart of ph at {}, was: {}", auto::clock(at), c.about) };
+                self.broke_off(c.id, c.session, says);
+            }
+        }
+        if self.cuts.all.len() < many {
+            self.save();
+        }
+    }
+}
+
+impl Cut {
+    /// For the phantom.
+    fn how(&self, at: i64) -> String {
+        let since = if self.since > 0 { format!(", at work since {}", auto::clock(self.since)) } else { String::new() };
+        let was = if self.about.is_empty() { String::new() } else { format!(", was: {}", self.about) };
+        let then = if self.then.is_empty() { String::new() } else { format!(", did not get the line it left itself: {}", self.then) };
+        format!("by a restart of ph at {}{since}{was}{then}", auto::clock(at))
+    }
+}
