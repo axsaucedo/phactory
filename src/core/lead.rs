@@ -232,11 +232,17 @@ impl Core {
         }
     }
 
-    /// The phantom or its page, while it is the one that ph starts: neither can be closed, and each is started again when it ends.
-    /// The host user, 27 December 2026: "we need to make sure that neither the phantom session can be quit nor the panel completely
-    /// closed". One that a command of his own opens is not ph's to start again.
+    /// The phantom while it is the one that the setting says, and its page: neither can be closed, and each is started again when it
+    /// ends. The host user, 27 December 2026: "we need to make sure that neither the phantom session can be quit nor the panel
+    /// completely closed". After a change of the setting the old one closes, and so does one that a command of his own opened.
     pub(super) fn stays(&self, id: PaneId) -> bool {
-        self.shutting.is_none() && (self.lead() == Some(id) || self.panel() == Some(id) || self.lead.away == Some(id)) && self.panes[&id].argv.get(1).is_some_and(|a| ["phantom-run", "phantom-wrapper", PANEL].contains(&a.as_str()))
+        let form = match self.lead_use() {
+            "claude" => "phantom-run",
+            "wrapper" => "phantom-wrapper",
+            _ => return false,
+        };
+        let runs = |id: PaneId, what: &str| self.panes[&id].argv.get(1).is_some_and(|a| a == what);
+        self.shutting.is_none() && self.lead().is_some_and(|l| runs(l, form)) && (self.lead() == Some(id) || self.panel() == Some(id) || self.lead.away == Some(id))
     }
 
     /// `C-a x` on one of the two. One that ph has given up is started again.
@@ -266,11 +272,24 @@ impl Core {
                 self.panes.entry(id).and_modify(|new| new.explicit = true);
             }
             Err(e) => {
-                (p.pid, p.exit) = (0, e);
+                p.exit = e.clone();
                 self.panes.insert(id, p);
+                self.given_up(id, &format!("it cannot be started: {e}"));
             }
         }
         self.relayout();
+        self.save();
+    }
+
+    /// It stays as it is, and its pane says what he can do.
+    fn given_up(&mut self, id: PaneId, why: &str) {
+        let off = if self.lead() == Some(id) { "ph phantom off" } else { "ph phantom panel=off" };
+        let said = format!("\r\n\x1b[33mph: {why}\r\nC-{} x here starts it, {off} turns it off.\x1b[0m\r\n", self.leader);
+        self.panes.entry(id).and_modify(|p| {
+            (p.fg, p.pid, p.stale) = (None, 0, true);
+            p.term.vt_write(said.as_bytes());
+        });
+        self.set_status(id, "error", "", "");
         self.save();
     }
 
@@ -289,15 +308,7 @@ impl Core {
         if self.lead.fell.iter().filter(|f| f.0 == id).count() < FALLS {
             return self.again(id);
         }
-        let off = if page { "ph phantom panel=off" } else { "ph phantom off" };
-        let said = format!("\r\n\x1b[33mph: it ended {FALLS} times in a minute, the last time with {status}, and is not started again by itself.\r\nC-{} x here starts it, {off} turns it off.\x1b[0m\r\n", self.leader);
-        self.panes.entry(id).and_modify(|p| {
-            (p.fg, p.pid) = (None, 0);
-            p.term.vt_write(said.as_bytes());
-            p.stale = true;
-        });
-        self.set_status(id, "error", "", "");
-        self.save();
+        self.given_up(id, &format!("it ended {FALLS} times in a minute, the last time with {status}, and is not started again by itself."));
     }
 
     /// The same as he goes to the phantom, where he looks for it.
@@ -415,7 +426,7 @@ impl Core {
             crate::auto::whole(m)?;
             self.lead.model = if m == crate::lead::MODEL { String::new() } else { m.into() };
             self.relayout();
-            return Ok(format!("{words}: from the next time the phantom starts (ph close phantom, then C-{} g)", self.leader));
+            return Ok(format!("{words}: from the next time the phantom starts: ph close phantom starts it anew, in the same talk"));
         }
         if let Some(w) = words.strip_prefix("panel=") {
             self.lead.panel = match w {

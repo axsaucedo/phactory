@@ -1,5 +1,5 @@
 // The page of its tasks on the right half of the phantom's tab: `ph phantom-panel` in a pane of its own, which shows tasks.md with
-// the editor of `ph view` and follows it. It is locked there: the phantom writes that file. The daemon opens and closes that pane (core/lead.rs). The notes he leaves there are in
+// the editor of `ph view` and follows it. It is locked there: the phantom writes that file. The daemon opens that pane and keeps it open (core/lead.rs). The notes he leaves there are in
 // a file of the phantom's, which the hook that waits behind its turns looks at (wait.rs), so they arrive while the page is open.
 // Not here: the page itself, which is the editor's.
 use super::dir;
