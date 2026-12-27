@@ -8,7 +8,7 @@ write power mains
 term A 100 30 +shader
 term B 100 30 +shader
 expect clients=2 tabs=1 A.fx=on B.fx=on
-phrun L look colours=always
+phrun L set colours=always
 expect L.code=0
 termraw B "\x1b[I"
 split p1 h W fake agent

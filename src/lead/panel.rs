@@ -31,7 +31,7 @@ pub fn show() -> i32 {
         }
         blind += state["clients"].as_i64().is_some_and(|n| n > 0) as u32;
         if blind == 3 {
-            println!("The page of the phantom's tasks comes here in a window that shows pictures, as Ghostty does.\nph phantom panel=off takes this away.");
+            println!("The page of the phantom's tasks comes here in a window that shows pictures, as Ghostty does.\nph set panel=off takes this away.");
         }
         std::thread::sleep(Duration::from_secs(1));
     }

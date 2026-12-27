@@ -25,10 +25,10 @@ say S clear; cat phantom/CLAUDE.md | head -1; cat phantom/tasks.md
 expect S.text~="# Master Orchestrator Session" S.text~="\nmine"
 kill phantom
 # Off: each way in says how to have it again, and no pane has the place.
-phrun G phantom off
+phrun G set phantom=off
 expect G.code=0 G.out~="off: what your sessions say reaches you"
 termkeys T C-a g
-expect T.row.39~="the phantom is off: ph phantom claude turns it on" tabs=3
+expect T.row.39~="the phantom is off: ph set phantom=claude turns it on" tabs=3
 restart
 term U 140 40
 phrun G phantom
@@ -38,7 +38,7 @@ expect G.code=1 G.err~="it is claude or wrapper or off"
 # In the settings too, and there the wrapper is the next.
 termkeys U C-a S
 termkeys U / p h a n
-expect U.screen~="Phantom" U.screen~="phantom     ‹ off ›" U.screen~="ph phantom claude"
+expect U.screen~="Phantom" U.screen~="phantom     ‹ off ›" U.screen~="ph set phantom=claude"
 termkeys U Enter Left
 expect U.screen~="phantom     ‹ wrapper ›"
 termkeys U Escape Escape
@@ -51,13 +51,15 @@ expect J.out~="\"phantom\":true"
 # as ph attach" (the owner, 26 December 2026). Whoever types an old name hears the new one.
 phrun P p
 expect P.code=0 focus=S
-phrun P ph off
-expect P.out~="off: what"
+phrun P ph
+expect P.code=0 focus=phantom
 phrun P p --help
-expect P.out~="ph phantom claude|wrapper|off"
+expect P.out~="ph phantom"
+phrun P set phantom=off
+expect P.out~="phantom=off: what"
 phrun P help a
 expect P.out~="ph attach"
 phrun P lead
 expect P.code=1 P.err="ph: ph lead is ph phantom now, or ph p\n" P.out=
 phrun P harness
-expect P.code=1 P.err~="ph phantom wrapper chooses it"
+expect P.code=1 P.err~="ph set phantom=wrapper chooses it"

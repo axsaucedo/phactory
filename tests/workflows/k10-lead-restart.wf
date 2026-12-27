@@ -3,7 +3,7 @@
 ref: own
 term T 120 30
 newtab A
-phrun L phantom "cmd=ph new -n phantom -- claude --session-id phantom-1"
+phrun L set "phantom=ph new -n phantom -- claude --session-id phantom-1"
 termkeys T M-0
 expect focus=phantom tabs=3 phantom.tab=3
 termkeys T M-1

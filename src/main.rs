@@ -160,7 +160,7 @@ fn main() {
         // What he had, under names that are gone since 26 December 2026.
         match arg(0).as_str() {
             "lead" => fail_exit("ph lead is ph phantom now, or ph p"),
-            "harness" => fail_exit("ph harness is the phantom's other form now: ph phantom wrapper chooses it, ph phantom opens it"),
+            "harness" => fail_exit("ph harness is the phantom's other form now: ph set phantom=wrapper chooses it, ph phantom opens it"),
             _ => {}
         }
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
@@ -357,7 +357,6 @@ fn main() {
         "show" if a.len() > 1 => say(find::show(&a[1..])),
         "open" if a.len() > 1 => told(find::open(&without_json(&a[1..])), json, "pane"),
         "finder" => find::finder(&a[1..], ""),
-        "keys" if arg(1).contains('=') => say(client::ask("", json!({"op": "keys", "text": a[1..].join(" ")}))),
         "keys" if json => {
             let leader = client::leader();
             let said = |key: &str, does: &str, command: &str| json!({"key": rows::keyed(key, leader), "does": rows::keyed(does, leader), "command": rows::keyed(command, leader)});
@@ -365,10 +364,10 @@ fn main() {
             println!("{}", Value::Array(rows::KEYS.iter().map(|k| said(k.key, k.does, k.command)).chain(plugins).collect()));
             0
         }
-        "keys" => find::finder(&a[1..], "?"),
+        "keys" if !arg(1).contains('=') => find::finder(&a[1..], "?"),
         "phantom" if arg(1) == "log" => say(lead::log::print(&a[2..])),
         "files" if a.len() > 1 => say(files(&client::pane(&arg(1)), &arg(2))),
-        "phantom" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(&me, json!({"op": "phantom", "text": a[1..].join(" ")})), false, ""),
+        "phantom" if a.len() < 2 => told(client::ask(&me, json!({"op": "phantom"})), false, ""),
         "awake" => told(client::ask(&me, json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
         "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
         "move-to" => say(find::move_to(&a[1..])),
@@ -457,11 +456,8 @@ fn main() {
             lead::tell(flag("--hook"));
             0
         }
-        "look" => match find::pins(&without_json(&a[1..])) {
-            Err(e) => fail(&e),
-            Ok((text, pins)) if json => say(client::ask("", json!({"op": "look", "text": text, "argv": pins, "a": 1}))),
-            Ok((text, pins)) => done(call(json!({"op": "look", "text": text, "argv": pins})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
-        },
+        "set" => say(find::pins(&without_json(&a[1..])).and_then(|w| client::ask(&me, json!({"op": "set", "argv": w, "a": json as i64}))).map(|t| t.trim_end().into())),
+        "look" if a.len() < 2 => say(client::ask("", json!({"op": "look"}))),
         "notify" if arg(1) == "install" => setup::notify_install(a.get(2)),
         "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => {

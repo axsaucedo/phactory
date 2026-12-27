@@ -1,4 +1,4 @@
-// `ph phantom wrapper`: the phantom as a program of ours, the one session that runs the others for the owner. It is a program in
+// `ph set phantom=wrapper`: the phantom as a program of ours, the one session that runs the others for the owner. It is a program in
 // a pane of ph. This file is its loop: what he types and what happens to the sessions
 // become reasons to think, one wake at a time. The thinking is mind.rs (`claude -p`), what it can do
 // and may not is hands.rs, what is news is fleet.rs, what it knows is known.rs, and
@@ -99,7 +99,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
         }
         let argv = |p: &serde_json::Value| p["argv"].as_array().is_some_and(|a| a.iter().any(|w| w == "phantom-wrapper"));
         if tabs(&me).iter().any(|t| t["panes"].as_array().is_some_and(|p| p.iter().any(|p| p["name"] == LEAD && !argv(p)))) {
-            return Err("another phantom is open. For this one in its place: ph close phantom; ph phantom wrapper; ph phantom. Both keep the same notes".into());
+            return Err("another phantom is open. For this one in its place: ph close phantom; ph set phantom=wrapper; ph phantom. Both keep the same notes".into());
         }
         if client::ask(&me, json!({"op": "focus", "pane": LEAD})).is_err() {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();

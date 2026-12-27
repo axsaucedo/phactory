@@ -46,7 +46,7 @@ expect focus=T tab.1.zoom=
 termkeys G C-a n
 expect focus=p5 active=1 tab.1.zoom=B p5.size=121x36
 # From the sidebar he comes to it as from anywhere.
-phrun R look group=tabs sidebar=on width=30
+phrun R set group=tabs sidebar=on width=30
 termkeys G C-h
 expect focus=S
 termkeys G C-h

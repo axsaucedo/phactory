@@ -87,7 +87,9 @@ Why: one place decides what reaches him. Two rules, one for the list and one for
 
 ## Notifications begin as a log
 
+`mode=log` is the default: each decision becomes a line in `~/.ph/notify.jsonl` with its reason, and nothing is sent. `ph notify log` reads it back by day, with what was held back and why. `ph set mode=on` sends them, and only he does that, there or with `ph setup` (`--notifications`, which is in the profile `full`). `mode=off` does neither. The log has an agent's words only where a notification would show them.
 
+The other settings (`notify::SETTINGS`) are `wait` (6 seconds), `sound` (`blocked`, `none` or `all`) and `hook` (`send` or `skip`, next section). They are in `settings.json` with all others (`ph set`), so `ph kill-server` leaves them (`engine.md`). What needs him makes a sound and nothing else does: `blocked` already meant that, so on 25 December 2026 it became the default in place of `none`, and no value was added. A `settings.json` has every setting written out, so one from before keeps its `none` until he changes it. `ph notify test` sends one at once.
 
 Why: he can look at a few of his own days and set the rule before it interrupts him.
 

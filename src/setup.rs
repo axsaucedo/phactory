@@ -1144,10 +1144,10 @@ fn hook_state() -> (State, String) {
     match (on, own.silent(), skip) {
         _ if names.is_empty() => (NotApplicable, "no hook of yours for Claude Code shows a notification".into()),
         (true, true, false) => (Done, format!("{names} says nothing in ph, so ph's notification is the only one")),
-        (true, false, true) => (Done, format!("ph leaves Claude Code's questions and ends to {names} (ph notify hook=skip)")),
+        (true, false, true) => (Done, format!("ph leaves Claude Code's questions and ends to {names} (ph set hook=skip)")),
         (true, false, false) => (Missing, format!("{names} shows a notification too, so in ph you get two for one event")),
-        (true, true, true) => (Differs, format!("{names} says nothing in ph, and ph leaves it to that script (ph notify hook=skip): nothing tells you that Claude Code waits")),
-        (false, true, _) => (Differs, format!("{names} says nothing in ph, and ph's own notifications are not on: nothing tells you that Claude Code waits. Turn them on, ph notify mode=on, or take the line out")),
+        (true, true, true) => (Differs, format!("{names} says nothing in ph, and ph leaves it to that script (ph set hook=skip): nothing tells you that Claude Code waits")),
+        (false, true, _) => (Differs, format!("{names} says nothing in ph, and ph's own notifications are not on: nothing tells you that Claude Code waits. Turn them on, ph set mode=on, or take the line out")),
         (false, false, _) => (NotApplicable, format!("ph's notifications are not on, so {names} is the only one that tells you")),
     }
 }
@@ -1158,7 +1158,7 @@ fn hook_plan(own: &Own) -> String {
         true => format!("near the top of {}, add\n\n    {COMMENT}\n    {GUARD}\n\n      In ph it then says nothing, and ph's notification comes, which leads to the pane. Elsewhere it stays as it is.\n      ph also has to hear when Claude Code ends a turn, so to the hooks {} in its settings, add\n\n    {TELL}\n", own.scripts.iter().map(|f| told(f)).collect::<Vec<_>>().join(" and "), TURNS.join(" and ")),
         false => format!("not possible here: {} is no shell script where a line could go\n", own.others[0]),
     };
-    format!("one of the two has to stop, in one of two ways:\n\nline: {line}\nskip: ph notify hook=skip. No file changes. ph leaves those two to your hook, and still tells you of\n      errors, of logins and of other agents.\n")
+    format!("one of the two has to stop, in one of two ways:\n\nline: {line}\nskip: ph set hook=skip. No file changes. ph leaves those two to your hook, and still tells you of\n      errors, of logins and of other agents.\n")
 }
 
 fn hook(how: &How) -> Result<String, String> {
@@ -1172,7 +1172,7 @@ fn hook(how: &How) -> Result<String, String> {
                 return Err(format!("{} is no shell script where a line could go. ph setup --hook=skip is the other way", own.others[0]));
             }
             if notify::cli::setting("mode") != "on" {
-                return Err(format!("not changed: ph's notifications are not on, so without {} nothing would tell you that Claude Code waits.\nFirst turn them on: ph notify mode=on, or ph setup --notify --notifications", own.names()));
+                return Err(format!("not changed: ph's notifications are not on, so without {} nothing would tell you that Claude Code waits.\nFirst turn them on: ph set mode=on, or ph setup --notify --notifications", own.names()));
             }
             let mut said = String::new();
             for f in &own.scripts {
@@ -1189,7 +1189,7 @@ fn hook(how: &How) -> Result<String, String> {
             }
             if notify::cli::setting("hook") == "skip" {
                 notify::cli::change("hook=send")?;
-                said += "set ph notify hook=send, so that ph tells you instead\n";
+                said += "done: ph set hook=send, so that ph tells you instead\n";
             }
             // With his script silent, ph has to hear all that it heard.
             said += &hear()?;
@@ -1201,7 +1201,7 @@ fn hook(how: &How) -> Result<String, String> {
             if !was {
                 notify::cli::change("hook=skip")?;
             }
-            let said = if was { "already there, not changed: ph notify hook=skip\n".into() } else { format!("set ph notify hook=skip: ph leaves Claude Code's questions and ends to {}\n", own.names()) };
+            let said = if was { "already there, not changed: ph set hook=skip\n".into() } else { format!("done: ph set hook=skip: ph leaves Claude Code's questions and ends to {}\n", own.names()) };
             own.scripts.iter().try_fold(said, |said, f| Ok(said + &take(f, GUARD)?))
         }
         None => Ok(format!("{}\n{}\nOnly you can choose: ph setup --hook=line, or ph setup --hook=skip\n", hook_state().1, hook_plan(&own))),
@@ -1212,7 +1212,7 @@ fn undo_hook() -> Result<String, String> {
     let mut said = own_hooks().scripts.iter().map(|f| take(f, GUARD)).collect::<Result<String, String>>()?;
     if notify::cli::setting("hook") == "skip" {
         notify::cli::change("hook=send")?;
-        said += "set ph notify hook=send again\n";
+        said += "done: ph set hook=send\n";
     }
     // Those two belong to the app as well, while it is there.
     if !Path::new(&notify::cli::app()).exists() {
@@ -1269,7 +1269,7 @@ fn banners(how: &mut How) -> Result<String, String> {
     said += &hear()?;
     if how.banners && cli::setting("mode") != "on" {
         cli::change("mode=on")?;
-        said += "notifications are on (ph notify mode=on); ph notify mode=log only writes them down\n";
+        said += "notifications are on (ph set mode=on); ph set mode=log only writes them down\n";
     }
     if how.banners {
         said += "The first time you click a notification, macOS asks once whether φactory may control Ghostty. Click Allow:\nthat is how the window with ph comes to the front. If you do not, Ghostty comes forward as it stands.\n";
@@ -1299,7 +1299,7 @@ fn app_state() -> (State, String) {
         (Some(true), mode) => match (notify::cli::refused(), mode) {
             (Some(word), _) => (Differs, format!("{app} is there, but macOS says: {word}")),
             (_, "on") => (Done, app),
-            _ => (Done, format!("{app}\nNotifications are only written down, not sent, until you say ph notify mode=on")),
+            _ => (Done, format!("{app}\nNotifications are only written down, not sent, until you say ph set mode=on")),
         },
         _ if notify::cli::source().is_some() => (Missing, format!("not in {} yet", short(&client::dir()))),
         _ if notify::cli::repository() => (Missing, "not built yet".into()),
@@ -1553,7 +1553,7 @@ fn undo(p: Piece) -> Result<String, String> {
             let app = notify::cli::app();
             if Path::new(&app).exists() && notify::cli::setting("mode") == "on" {
                 notify::cli::change("mode=log")?;
-                said += "notifications are only written down again (ph notify mode=log)\n";
+                said += "notifications are only written down again (ph set mode=log)\n";
             }
             match fs::remove_dir_all(&app) {
                 Ok(()) => Ok(said + &format!("deleted {}\n", short(&app))),
@@ -1650,7 +1650,7 @@ fn fix(p: Piece, s: State) -> Option<String> {
         (Tmux, Differs) => Some("by hand".into()),
         (Trust, _) => Some(format!("ph setup --trust, or {}", trust_step())),
         (Notify, _) if notify::cli::source().is_none() && !notify::cli::repository() => Some(format!("make install in ph's repository, then ph setup --notify{ad_hoc}")),
-        (Hook, Differs) => Some("ph notify mode=on hook=send, or ph setup --undo hook to have it as it was".into()),
+        (Hook, Differs) => Some("ph set mode=on hook=send, or ph setup --undo hook to have it as it was".into()),
         (Notify, _) => Some(format!("ph setup --notify{ad_hoc}")),
         _ if new => Some(format!("ph setup --{}", p.name().replace(' ', "-"))),
         _ => Some(command(&[p])),

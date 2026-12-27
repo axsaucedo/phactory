@@ -1,4 +1,4 @@
-// How ph looks: the few things the owner can set (`ph look`), and the colours
+// How ph looks: the few things the owner can set (`ph set`), and the colours
 // that turn. The daemon keeps the settings in the layout file. Not here: how
 // anything is drawn (draw.rs in cells, shader/phactory.glsl in Ghostty) and
 // what the shader is told (fx.rs).
@@ -126,18 +126,6 @@ impl Look {
         }
         *self = new;
         Ok(())
-    }
-
-    /// What `ph look` prints: every setting, its value, its choices.
-    pub fn list(&self, mains: bool) -> String {
-        let mut out = String::new();
-        for (i, s) in SETTINGS.iter().enumerate() {
-            out.push_str(&format!("{:<8} {:<10} {}\n{:20}{}\n", s.name, self.value(i), s.what, "", if s.choices.is_empty() { format!("{} to {}", WIDTHS.start(), WIDTHS.end()) } else { s.choices.join(" ") }));
-            if i == COLOURS && self.choice(i) == "auto" {
-                out.push_str(&format!("{:20}auto: on {}\n", "", if mains { "mains power, so all lights rest a minute after your last key" } else { "battery, so all lights rest 5 s after your last key" }));
-            }
-        }
-        out
     }
 
     pub fn saved(&self) -> BTreeMap<String, String> {

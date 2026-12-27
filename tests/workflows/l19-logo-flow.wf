@@ -16,7 +16,7 @@ expect T.row.0=" φactory   1 shop" T.sgr.1.0="\x1b[0;1;4;38;2;168;112;255m" T.s
 expect G.row.0~=" φactory   1 shop" G.fx.logo=10 G.fx.tab.1=10,8
 # In cells alone nothing stands at the right. A click on the logo is no tab. It opens the phantom, which a new ph has since
 # 26 December 2026 (k30), so here that is off, as it was when this was written.
-phrun G phantom off
+phrun G set phantom=off
 newtab B fake agent
 phrun R rename-tab 2 bakery
 expect active=2 G.fx.tab.2=19,13
@@ -62,11 +62,11 @@ expect H.fx.logo=10
 # last act), so it costs nothing then.
 expect H.fx.flow.at>=1 H.fx.waves=on
 # He can turn it off: then the shader draws nothing there and its clock is not sent.
-phrun L look flow=off
+phrun L set flow=off
 expect L.code=0 H.fx.waves=off H.fx.flow.at=0 H.fx.logo=10
-phrun L look flow=waves
+phrun L set flow=waves
 expect L.code=1 L.err~="flow is one of off, on"
-phrun L look flow=on
+phrun L set flow=on
 expect H.fx.waves=on H.fx.flow.at>=1
 advance 6500
 expect@15 H.fx.level=0 H.quiet>=600

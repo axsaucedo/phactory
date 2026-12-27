@@ -2,7 +2,7 @@
 // Row 0 of the window is the tab bar and the last row the status line. The
 // rows between are cut into one box per pane, and every box has a border on
 // all four sides, so a pane's terminal is its box less one cell each side
-// (protocol.md section 8). `pad` (ph look) puts blank cells inside them: from
+// (protocol.md section 8). `pad` (ph set) puts blank cells inside them: from
 // 1 a row under a pane's title and a column inside its left and right line; at
 // 2 a row above its bottom line too.
 use serde::{Deserialize, Serialize};

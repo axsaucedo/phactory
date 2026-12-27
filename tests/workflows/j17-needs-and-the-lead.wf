@@ -35,7 +35,7 @@ expect@5 A.state=blocked A.kind=needs
 # He answers. The phantom tells in its own name.
 say A yes
 expect A.kind= A.state=idle
-phrun K phantom cmd=true
+phrun K set phantom=true
 newtab phantom /bin/sh
 write tell.sh "$PH_BIN tell B 'small commits'"
 say B finish

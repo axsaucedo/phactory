@@ -10,7 +10,7 @@ term T 160 40
 expect clients=1 tabs=1
 newtab M /bin/sh
 # Two are pinned, so that they stay the first when one waits in the third (o34). By tab nothing is pinned.
-say M mkdir -p shop/.git docs/.git infra/.git; $PH_BIN look pin=shop; $PH_BIN look pin=docs; for d in shop docs infra; do $PH_BIN new -n $d -c $d $PH_FAKE agent; $PH_BIN new --right $d -n $d-b -c $d $PH_FAKE agent; done; exit
+say M mkdir -p shop/.git docs/.git infra/.git; $PH_BIN set pin=shop; $PH_BIN set pin=docs; for d in shop docs infra; do $PH_BIN new -n $d -c $d $PH_FAKE agent; $PH_BIN new --right $d -n $d-b -c $d $PH_FAKE agent; done; exit
 expect@20 tabs=4 infra-b.state=idle
 phrun C close p1
 focus docs

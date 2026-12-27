@@ -49,7 +49,7 @@ expect focus=S tab.1.zoom=S S.size=148x32
 termkeys G C-a z
 expect tab.1.zoom= S.size=78x36
 # With the sidebar: it lies over that, also when its pane is alone in the tab, and a click there is the page's.
-phrun R look group=tabs sidebar=on width=30
+phrun R set group=tabs sidebar=on width=30
 expect side=30
 kill B
 focus S

@@ -30,7 +30,7 @@ advance 8000
 expect@12 G.fx.level=0 G.quiet>=900
 expect G.fx.tab.7.state=blocked G.sgr.78.0="\x1b[0;38;2;255;185;41m" G.sgr.79.0="\x1b[0;38;2;255;185;41m"
 # With nothing that turns, what is sent is what the scroll itself costs.
-phrun L look colours=off
+phrun L set colours=off
 advance 2000
 expect@12 L.code=0 G.quiet>=900
 termkeys G
@@ -60,14 +60,14 @@ termraw G "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1
 advance 1000
 expect@4 G.row.0~=" φ  ‹1   2 bakery " G.quiet>=600 G.fx.since.ticks<=1
 # Without motion it is a step.
-phrun L look motion=off
+phrun L set motion=off
 advance 800
 expect@4 L.code=0 G.quiet>=600
 termkeys G
 termraw G "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M"
 advance 1000
 expect@4 G.row.0~=" φ  ‹2   3 phactory " G.quiet>=600 G.fx.since.ticks<=1
-phrun L look motion=on
+phrun L set motion=on
 advance 800
 expect@4 L.code=0 G.quiet>=600
 # Another tab in front is news for the light, which flies there as ever.

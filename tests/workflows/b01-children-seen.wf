@@ -13,9 +13,9 @@ newtab B fake:claude agent
 phrun R rename-tab 2 lead
 term T 140 40
 focus S
-phrun L look group=tabs
+phrun L set group=tabs
 termkeys T C-a w
-phrun N notify mode=on wait=2 sound=all
+phrun N set mode=on wait=2 sound=all
 say A report state=working,app=claude-code
 expect A.state=working T.row.11~="lead" T.row.11!~="+"
 say A report state=working,app=claude-code,id=aec60ac060723960a,title=writer one

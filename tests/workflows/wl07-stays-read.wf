@@ -7,7 +7,7 @@ newtab S /bin/sh
 newtab A fake:claude agent --session-id s-a
 newtab B fake:claude agent --session-id s-b
 term T 140 40
-phrun L look sidebar=on
+phrun L set sidebar=on
 focus S
 write cue.sh "to=$1; shift; PH_PANE=B $PH_BIN send $to \"$*\" --enter"
 say S sh cue.sh A "needs a login"

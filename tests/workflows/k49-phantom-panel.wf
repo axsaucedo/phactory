@@ -1,6 +1,6 @@
 # The page of its tasks stands on the right half of the phantom's tab, with nobody asking for it: it opens with the phantom,
 # follows tasks.md, comes back after a restart, closes with the phantom, and never takes the focus. Notes left on it are the
-# phantom's at once, while the page stays open, as his words. `ph phantom panel=off` turns it off. It does not come where the
+# phantom's at once, while the page stays open, as his words. `ph set panel=off` turns it off. It does not come where the
 # phantom would have fewer than 80 columns.
 ref: the host user, 27 December 2026: "ok let's see if we should also make it such that we have it viewed as a ph view that gets updated instead", "it should be on by default."
 newtab S /bin/sh
@@ -44,22 +44,22 @@ expect@20 U.screen~="c note" tab.2.panes=phantom,p3 focus=phantom
 # He closes it, and it comes with the next start of the phantom. It ends with the phantom.
 type p3 "q"
 expect tab.2.panes=phantom tabs=2
-phrun P phantom panel=on
+phrun P set panel=on
 expect P.code=0 P.out~="panel=on: the page of its tasks is on the right" tab.2.panes~="phantom,p" focus=phantom
 kill phantom
 expect@10 tabs=1
 termkeys U C-a g
 expect@15 focus=phantom tab.2.panes~="phantom,p"
-phrun P phantom panel=off
+phrun P set panel=off
 expect P.code=0 tab.2.panes=phantom
 kill phantom
 expect@10 tabs=1
 termkeys U C-a g
 expect@15 focus=phantom tab.2.panes=phantom
-phrun P phantom panel=maybe
-expect P.code=1 P.err~="panel=on or panel=off"
+phrun P set panel=maybe
+expect P.code=1 P.err~="panel is on or off"
 # Not where it would leave the phantom too little. Until the trial of 27 December 2026 that was a window of 150 columns: the page
 # had half of it or did not come. Now the phantom keeps 80 and the page has the rest, if that is 40 (k53), so it is one of 120.
 termsize U 120 45
-phrun P phantom panel=on
+phrun P set panel=on
 expect P.code=0 P.out~="4 columns more, and the page of its tasks has room" tab.2.panes=phantom

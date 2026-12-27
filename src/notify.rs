@@ -56,13 +56,6 @@ pub const SETTINGS: [Setting; 4] = [
     set("wait", "seconds a blocked agent waits for you before the notification", &[], "6"),
 ];
 
-/// Settings there were: one that was saved is ignored, one that is typed says this.
-const GONE: [(&str, &str); 3] = [
-    ("inside", "ph sends a notification wherever you are, also of the tab in front of you"),
-    ("work", "ph tells you of every agent that finishes, however short it worked"),
-    ("cap", "there is no limit to the notifications of a day"),
-];
-
 /// The settings, each as the word he would type.
 #[derive(Clone, PartialEq)]
 pub struct Settings([String; SETTINGS.len()]);
@@ -87,9 +80,6 @@ impl Settings {
         let mut new = self.clone();
         for w in words.split_whitespace() {
             let (k, v) = w.split_once('=').ok_or_else(|| format!("{w:?} is not a setting; say for example mode=on"))?;
-            if let Some((_, why)) = GONE.iter().find(|g| g.0 == k) {
-                return Err(format!("the setting {k} is gone: {why}"));
-            }
             let i = SETTINGS.iter().position(|s| s.name == k).ok_or_else(|| format!("no setting {k:?}; there are {}", SETTINGS.map(|s| s.name).join(", ")))?;
             let c = SETTINGS[i].choices;
             if c.is_empty() && v.parse::<u32>().is_err() {
@@ -467,21 +457,30 @@ impl Notify {
 
     // ---- settings and restart ----
 
-    /// The `notify` request: change some settings, or with none only say what
-    /// they are and where everything is.
-    pub fn request(&mut self, words: &str) -> Result<serde_json::Value, String> {
+    /// The settings with `mode=on wait=10` changed, all of it or nothing.
+    pub fn could(&self, words: &str) -> Result<Settings, String> {
         let mut new = self.settings.clone();
         new.change(words)?;
-        if new.is(MODE, "on") && !std::path::Path::new(&self.helper).exists() {
+        if words.contains("mode=on") && !std::path::Path::new(&self.helper).exists() {
             return Err("the app that shows notifications is not installed; run ph setup --notify (ph notify install is the same)".into());
         }
+        Ok(new)
+    }
+
+    pub fn change(&mut self, words: &str) -> Result<(), String> {
+        let new = self.could(words)?;
         if new.0[MODE] != self.settings.0[MODE] {
             self.clear(); // with the old mode: only then are there any
             self.sent = 0; // what log only counted was never sent
         }
         self.settings = new;
+        Ok(())
+    }
+
+    /// For `ph notify`: how many went today, and where everything is.
+    pub fn how(&self) -> serde_json::Value {
         let sent = if self.day == local("%Y-%m-%d") { self.sent } else { 0 };
-        Ok(serde_json::json!({"settings": self.settings.saved(), "sent": sent, "log": self.log, "click": self.click}))
+        serde_json::json!({"mode": self.settings.0[MODE], "sent": sent, "log": self.log, "click": self.click})
     }
 
     /// The app says how a click went, for `ph notify`: `refused` when macOS does

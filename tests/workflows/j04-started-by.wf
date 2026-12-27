@@ -28,7 +28,7 @@ termkeys T C-a w
 # agent that opened something is named by its name, a shell by its tab's.
 expect T.row.8~="   phfake · tab 1" T.row.9~="│    A · bash · tab 2" T.row.10~="│    side · bash · tab 2 ← work" T.row.11~="│    other · bash · tab 5" T.row.13~="│ misc " T.row.14~="│  ✻ shop · tab 1 ← work" T.row.15~="│    kid · bash · tab 3 ← work" T.row.16~="│    grandkid · bash · tab 4 ← usr"
 # By tab each is in its own, and none is moved in.
-phrun L look group=tabs
+phrun L set group=tabs
 expect T.row.7~="│ 1 shop " T.row.8~="   phfake" T.row.9~="│  ✻ shop ← work · usr" T.row.11~="│ 2 work " T.row.12~="│    A · bash" T.row.13~="│    side · bash ← work" T.row.15~="│ 3 usr" T.row.16~="│    kid · bash ← work" T.row.18~="│ 4 " T.row.19~="│    grandkid · bash ← usr"
 expect T.screen~="│ 2 work " T.screen~="│  ✻ shop ← work · usr" T.screen~="│ 3 usr " T.screen~="│    grandkid · bash ← usr"
 termkeys T Escape

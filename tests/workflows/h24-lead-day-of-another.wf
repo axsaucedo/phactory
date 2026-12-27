@@ -2,7 +2,7 @@
 # write, in forms of their own: each of them is in what it is told and on its screen, as a line by itself.
 ref: the parity page of the two leads, L8, 26 December 2026: it said that nothing had landed or failed, and the day's file had both
 size 150 40
-phrun M phantom wrapper
+phrun M set phantom=wrapper
 newtab S /bin/sh -c "mkdir -p phantom/days && echo made; sleep 60"
 expect S.text~="made"
 write phantom/days/2026-12-25.md "# Friday\n\n- 22:10 parser: landed, 40 tests\n- 22:12 you: good\n  and go on\n- 03:04 UTC docs failed, out of disk\n22:15 the shop waits: for a yes\n- 22:16 lead: Noted.\n* he wrote this by hand\n"

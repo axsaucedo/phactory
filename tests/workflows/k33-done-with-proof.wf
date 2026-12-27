@@ -21,7 +21,7 @@ phrun J ls --json
 expect J.out~="\"why_done\":\"41 tests pass, committed abc123\""
 phrun P phantom-state
 expect P.out~="41 tests pass, committed abc123\n" P.out~="it did not say how it ended" P.out!~="ph wait --any"
-phrun P phantom wakes=off
+phrun P set wakes=off
 phrun P phantom-state
 expect P.out~=" UTC. To wait from here: ph wait --any --since "
 # With that number the first wait has nothing to tell yet.

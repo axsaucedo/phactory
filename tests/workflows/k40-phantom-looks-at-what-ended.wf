@@ -1,4 +1,4 @@
-# `ph phantom check=1`: a session that asks its question only in words ends its turn like any other, and wakes nobody (k35). So
+# `ph set check=1`: a session that asks its question only in words ends its turn like any other, and wakes nobody (k35). So
 # a minute after the first that ended without `ph done` or `ph needs`, ph wakes the phantom with those sessions and the end of
 # their screens, once for all of them. With none of them left there is no turn, and off, what a new ph has, means never.
 ref: the owner, 26 December 2026: "5 min check for phantom could make sense. this could be something configurable. perhaps for when running overnight works"
@@ -10,7 +10,7 @@ newtab C fake:claude agent
 phrun R rename-tab 2 shop
 expect A.state=idle B.state=idle C.state=idle
 write as.sh "p=$1; shift; PH_PANE=$p $PH_BIN \"$@\"; echo \"code $?\""
-say S $PH_BIN setup --phantom > made; echo made; grep -c 'ph phantom check=5' phantom/CLAUDE.md
+say S $PH_BIN setup --phantom > made; echo made; grep -c 'ph set check=5' phantom/CLAUDE.md
 expect@10 S.text~="\nmade\n1\n"
 write now "2026-12-27 01:00"
 # Off: nothing, however late it is.
@@ -25,9 +25,9 @@ write now "2026-12-27 03:00"
 sleep 5500
 expect W.code=
 # On, it counts at once. What ended before is no news.
-phrun G phantom check=soon
-expect G.code=1 G.err~="it is check=off, or check=5"
-phrun G phantom check=1
+phrun G set check=soon
+expect G.code=1 G.err~="check is off, or the minutes"
+phrun G set check=1
 expect G.code=0 G.out~="check=1: 1 min after"
 # Nothing has ended: no turn.
 write now "2026-12-27 03:10"
@@ -62,6 +62,6 @@ restart
 term T 140 40
 termkeys T C-a S
 termkeys T / c h e c k
-expect T.screen~="check       ‹ 1 ›" T.screen~="ph phantom check=2"
-phrun G phantom check=off
-expect G.code=0 T.screen~="check       ‹ off ›" T.screen~="ph phantom check=5"
+expect T.screen~="check       ‹ 1 ›" T.screen~="ph set check=2"
+phrun G set check=off
+expect G.code=0 T.screen~="check       ‹ off ›" T.screen~="ph set check=5"

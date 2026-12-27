@@ -1,5 +1,5 @@
 # The rest of what begins a turn of the phantom (k35): a line under Wake in its tasks.md is a time to be woken at, and with
-# `ph phantom wakes=off` it waits itself, as before 26 December 2026, and its instructions say so. Kept over a restart, and in C-a S.
+# `ph set wakes=off` it waits itself, as before 26 December 2026, and its instructions say so. Kept over a restart, and in C-a S.
 ref: the owner, 26 December 2026, of the hook: "ok let's test it". What he tests he can also switch off
 size 130 50
 newtab S /bin/sh
@@ -17,9 +17,9 @@ write now "2026-12-27 07:30"
 expect@15 W.code=2 W.err~="- it is 07:30: the plan limit ends"
 expect phantom/tasks.md~="# Tasks\n\n## Now\n\n- shop\n\n## Wake\n" phantom/tasks.md!~="07:30"
 # Off, also after a restart.
-phrun G phantom wakes=of
-expect G.code=1 G.err~="it is wakes=on or wakes=off"
-phrun G phantom wakes=off
+phrun G set wakes=of
+expect G.code=1 G.err~="wakes is on or off"
+phrun G set wakes=off
 expect G.code=0 G.out~="wakes=off: it waits itself"
 restart
 phrun W phantom-wait
@@ -29,7 +29,7 @@ expect@10 S.text~="hooks []\n0\n1\n0\nend\n1\n"
 term T 140 40
 termkeys T C-a S
 termkeys T / w a k e s
-expect T.screen~="wakes       ‹ off ›" T.screen~="ph phantom wakes=on"
+expect T.screen~="wakes       ‹ off ›" T.screen~="ph set wakes=on"
 termkeys T Enter Left
 expect T.screen~="wakes       ‹ on ›"
 termkeys T Escape Escape

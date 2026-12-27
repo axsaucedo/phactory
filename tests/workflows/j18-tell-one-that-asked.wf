@@ -3,13 +3,13 @@
 # types there, the session takes it back, or the phantom says yes under the mandate (j23). At a prompt nothing is typed, also when the session has asked for him before.
 ref: the design record, the acceptance page of the global session, L4 and L5
 size 200 40
-phrun K phantom cmd=true
+phrun K set phantom=true
 newtab phantom /bin/sh
 newtab S /bin/sh
 newtab A fake:claude agent --paste
 newtab B fake:claude agent --paste
 expect A.state=idle B.state=idle
-phrun N notify mode=on wait=1
+phrun N set mode=on wait=1
 write mandate.md "**Who:** the phantom\n\n1. A plan that spends nothing.\n2. Downloads, up to 5.\n"
 write yes.sh "$PH_BIN tell $1 --yes 2 \"$2\"; echo code=$? $2; wc -l < mandate-ledger.md"
 # What `say` types is his, so the turns of A are ended by S.

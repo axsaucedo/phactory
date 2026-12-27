@@ -70,5 +70,5 @@ termkeys U C-a w
 # and in both each says it. The owner, 2026-12-25: "maybe this is just a temp grouping",
 # and "let's call it Misc instead, and make it clear that it's temporary or such".
 expect U.screen~="│ misc · temporary, loose " U.screen~="✻ basket · temporary · tab 1" U.screen~="⬢ count-id-tmp-3 · tempo"
-phrun W look group=tabs
+phrun W set group=tabs
 expect U.screen~="✻ basket · temporary" U.screen~="⬢ count-id-tmp-3"

@@ -45,7 +45,7 @@ pub fn file(name: &str) -> String {
     fs::read_to_string(format!("{}/{name}", dir())).unwrap_or_default()
 }
 
-/// MODEL, or what `ph phantom model=ID` set, for both its forms.
+/// MODEL, or what `ph set model=ID` set, for both its forms.
 pub fn model() -> String {
     wait::settings()["model"].as_str().unwrap_or(MODEL).into()
 }
@@ -139,7 +139,7 @@ pub fn no_mandate() -> String {
 }
 
 /// What it is told to be, for both its forms. A line that begins with [woken] is for Claude Code that ph wakes, one with
-/// [waits] for one that runs the wait itself (`ph phantom wakes=off`), one with [wrapper] for the program of ours.
+/// [waits] for one that runs the wait itself (`ph set wakes=off`), one with [wrapper] for the program of ours.
 pub fn page(form: &str) -> String {
     let ours = format!("[{form}] ");
     // An instruction that names what is not there would make it fail at the worst time.
@@ -161,7 +161,7 @@ fn place() -> Result<String, String> {
 pub fn setup() -> Result<String, String> {
     let said = place()?;
     client::ensure_daemon()?;
-    let how = client::ask("", json!({"op": "phantom", "text": "claude"})).map_err(|e| format!("{said}{e}"))?;
+    let how = client::ask("", json!({"op": "set", "argv": ["phantom=claude"]})).map_err(|e| format!("{said}{e}"))?;
     Ok(format!("{said}{how}\nClaude Code asks once whether you trust that folder.\n"))
 }
 
@@ -175,7 +175,7 @@ pub fn undo() -> Result<String, String> {
         }
     }
     let _ = fs::remove_dir(format!("{d}/.claude"));
-    client::ask("", json!({"op": "phantom", "text": "off"}))?;
+    client::ask("", json!({"op": "set", "argv": ["phantom=off"]}))?;
     Ok(if said.is_empty() { "nothing to take out\n".into() } else { format!("{said}ph has no phantom now. Your notes stay in {d}\n") })
 }
 

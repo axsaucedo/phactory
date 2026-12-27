@@ -26,7 +26,7 @@ expect@10 phantom.text~="1 on the list."
 say phantom are you there
 expect@10 phantom.text~="φ I am back." phantom.text~="φ Still round 3." mind.log~="phantom: Still round 3."
 phrun R close K
-# All of it is killed, and ph phantom wrapper opens it again in the place of the dead one.
+# All of it is killed, and ph set phantom=wrapper opens it again in the place of the dead one.
 signal phantom 9
 gone phantom
 phrun H phantom-wrapper

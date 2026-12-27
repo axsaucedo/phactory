@@ -4,7 +4,7 @@
 # hook tells has who waits first, says nothing with his words when nothing is new, and a lost login before all else. The files outside of its folder have their full paths, since a phantom with a real model
 # looked for the ledger in its own folder and said that there was none. When its wait has ended the hook says what ended it and the
 # command to wait again, and nothing of the kind when something else ends in the background.
-# That is the phantom that waits itself (`ph phantom wakes=off`); how ph wakes it is in k35.
+# That is the phantom that waits itself (`ph set wakes=off`); how ph wakes it is in k35.
 # Woken and with no wait running it is held at the end of its turn, once, and not after his words.
 # What Claude Code makes of it is tried with the real one (tools/lead-eval), not here.
 ref: features.md of the global session, B1 and G4

@@ -6,7 +6,7 @@
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term T 140 40
-phrun N notify wait=1
+phrun N set wait=1
 newtab S /bin/sh
 write feed.sh "stty -echo; $PH_BIN feed shop; echo it ended; exec cat"
 newtab F /bin/sh feed.sh

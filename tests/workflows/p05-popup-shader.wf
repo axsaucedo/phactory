@@ -11,7 +11,7 @@ expect G.fx.popup="open rest 10,4,80,22" G.fx.active=none G.fx.name=13,15 G.fx.p
 expect G.sgr.0.1~="38;2;88;88;92"
 termkeys G Escape
 expect popup= G.fx.popup=none G.fx.active=2 G.fx.ring~="rest"
-phrun K look motion=off
+phrun K set motion=off
 phrun P popup --title hi fake sh
 expect G.fx.popup="open rest 10,4,80,22"
 termkeys G Escape

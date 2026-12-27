@@ -3,7 +3,7 @@
 ref: the owner, 2026-12-26: "i'd also like to have an easy access history of actions. [...] the notification is gone, but at least it will still be there in history. I also want it to be searchable. And perhaps it could also be accessible in the popup."
 size 140 40
 # Off until it is needed below, so that its tab has a number as the others.
-phrun K phantom off
+phrun K set phantom=off
 newtab phantom /bin/sh
 newtab S /bin/sh
 newtab A fake:claude agent --session-id s-a
@@ -12,7 +12,7 @@ newtab C fake:claude agent --session-id s-c
 newtab D fake:claude agent --paste --session-id s-d
 phrun R rename-tab 3 engine
 term T 140 40
-phrun L look sidebar=on
+phrun L set sidebar=on
 focus S
 write cue.sh "PH_PANE=B $PH_BIN send A \"$*\" --enter"
 phrun H waiting --history
@@ -37,7 +37,7 @@ expect T.row.8~="Nothing waits"
 termkeys T Escape
 # By a yes under the mandate, and by the session itself.
 write mandate.md "**Who:** phantom\n\n1. A plan that spends nothing.\n"
-phrun K phantom cmd=true
+phrun K set phantom=true
 say D needs a yes for the plan
 expect@5 D.kind=needs
 advance 60000

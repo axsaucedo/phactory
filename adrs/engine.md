@@ -104,6 +104,7 @@ Why: whatever loses panes next will not be what lost them last time. Not at ever
 
 ## His settings are not part of the layout
 
+What the owner has set (`ph set`) is in `settings.json`, a file of its own beside `layout.json` (`Core::load_settings`, `Core::save_settings`). So neither `ph kill-server` nor setting a layout aside for a clean start forgets it (`v02`). The layout holds none of them, so the two cannot contradict each other. The file is read before the layout is restored, since restoring saves. It is changed with that command and not by hand: a running ph writes it anew with each change.
 
 Why: a layout is thrown away on purpose, and his notifications must not go back to their default with it.
 

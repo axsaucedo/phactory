@@ -28,16 +28,16 @@ expect focus=p1 G.fx.since.moves=1 G.fx.since.typed=0
 advance 600
 expect@3 G.fx.cursor.moves=0
 # With motion off it does nothing at all.
-phrun L look motion=off
+phrun L set motion=off
 termkeys G w
 expect p1.text~="w" G.fx.cursor.typed=0 G.fx.cursor.moves=0
 # Nor does it with plain, and that is kept.
-phrun L look cursor=plain motion=on
+phrun L set cursor=plain motion=on
 termkeys G z
 expect p1.text~="wz" G.fx.cursor.typed=0 G.fx.cursor.moves=0
 restart
 term H 100 30 +shader
-phrun L look
+phrun L set
 expect L.out~="cursor   plain "
 termkeys H y
 expect p1.text~="y" H.fx.cursor.typed=0 H.fx.cursor.moves=0

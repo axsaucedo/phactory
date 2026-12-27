@@ -460,16 +460,7 @@ impl Core {
         self.ui.iter_mut().for_each(|c| c.sent.clear());
     }
 
-    /// `glow=high`, by the command or in the settings (C-a S).
-    pub(super) fn change_look(&mut self, words: &str) -> Result<(), String> {
-        let mut look = self.fx.look;
-        look.change(words)?;
-        self.set_look(look);
-        self.check_power();
-        Ok(())
-    }
-
-    /// Change the settings (`ph look`), for everyone at once.
+    /// Change the look, for everyone at once.
     pub(super) fn set_look(&mut self, look: look::Look) {
         let was = std::mem::replace(&mut self.fx.look, look);
         if was.on(look::SHADER) != look.on(look::SHADER) {

@@ -362,15 +362,6 @@ impl Core {
         known
     }
 
-    /// `prefix=C-b`, by the command or in the settings.
-    pub(super) fn change_keys(&mut self, words: &str) -> Result<(), String> {
-        if !words.is_empty() {
-            let key = words.strip_prefix("prefix=").ok_or_else(|| format!("{words:?} is not a setting of the keys; there is prefix=C-b"))?;
-            (self.leader, self.prefix) = (rows::leader(key)?, false);
-        }
-        Ok(())
-    }
-
     /// After C-a and a resize key, more resize keys within a moment resize
     /// again without the prefix, as tmux's `bind -r`.
     fn repeated(&mut self, k: &KeyEv) -> bool {

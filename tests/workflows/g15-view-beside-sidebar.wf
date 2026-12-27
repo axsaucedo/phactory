@@ -11,7 +11,7 @@ tab 1
 write doc.md "# Guide\n\n## 2. How it fits together\n\nA project knows nothing about terminals.\n\nAnother one."
 term G 140 40 +shader
 expect clients=1 tabs=2 active=1
-phrun R look group=tabs sidebar=on width=20
+phrun R set group=tabs sidebar=on width=20
 expect side=20
 phrun V view --full doc.md
 expect popup=p3 G.screen~="c note"

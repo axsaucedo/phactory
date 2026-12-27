@@ -28,6 +28,7 @@ mod popup;
 mod render;
 mod requests;
 mod saved;
+mod settings;
 mod tell;
 mod temp;
 mod views;

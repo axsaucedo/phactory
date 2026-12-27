@@ -9,7 +9,7 @@ newtab S /bin/sh
 newtab A fake:claude agent
 term T 120 40
 focus A
-phrun N notify mode=on wait=1
+phrun N set mode=on wait=1
 expect N.code=0 looking=true focus=A
 # He is in another app, with this pane in front in ph's window. (Until 25 December 2026
 # this began with him at the pane, which has no notification since: a07.)

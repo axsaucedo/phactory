@@ -99,7 +99,7 @@ fn is_never(minutes: &i64) -> bool {
     *minutes == 0
 }
 
-/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph phantom`, `ph awake`), in a file of its own beside
+/// What the owner has set (`ph set`), in a file of its own beside
 /// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
 /// for a clean start, and his settings must not go with it: they did once, and
 /// notifications were silently back at their default.

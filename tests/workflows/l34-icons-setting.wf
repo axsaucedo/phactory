@@ -5,11 +5,11 @@ term G 160 44 +shader
 expect clients=1 tabs=1 G.fx=on G.fx.icons=on
 newtab B fake agent
 expect G.row.0~=" 2 "
-phrun L look
+phrun L set
 expect L.out~="icons    on " G.fx.tab.1=10,24 G.fx.tab.2=35,27
 termkeys G C-a S
 termkeys G / i c o n s Enter
-expect list_at=icons G.screen~="icons       ‹ on ›" G.screen~="ph look icons=off"
+expect list_at=icons G.screen~="icons       ‹ on ›" G.screen~="ph set icons=off"
 termkeys G Right
 expect G.fx.icons=off G.screen~="‹ off ›"
 termkeys G Left
@@ -22,7 +22,7 @@ crash
 term H 160 44 +shader
 expect H.fx.icons=off
 # The ways to draw them that he tried are no values any more.
-phrun L look icons=frosted
+phrun L set icons=frosted
 expect L.code=1 L.err~="icons is one of off, on" H.fx.icons=off
-phrun L look icons=on
+phrun L set icons=on
 expect H.fx.icons=on unhandled=0

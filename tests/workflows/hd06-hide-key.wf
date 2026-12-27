@@ -4,9 +4,9 @@
 ref: the owner, 2026-12-26, after his first trial: "when i hit c-a b i dont understand why  it sends me to the phantom c-a 0, if we already have tha shortcut", "what is this c-a !; these two do not make sense at all. also c-a ! doesnt work" and "thesoun one i thin it disapperaed but i coudlnt find it again after"
 size 110 36
 term T 110 36
-phrun L look sidebar=on width=20
+phrun L set sidebar=on width=20
 write lead.sh "$PH_BIN new --no-focus -n phantom -- $PH_FAKE agent && $PH_BIN focus phantom"
-phrun L phantom "cmd=. $PH_DIR/lead.sh"
+phrun L set "phantom=. $PH_DIR/lead.sh"
 newtab engine fake:claude agent --session-id s-engine
 newtab sound fake:claude agent --session-id s-sound
 phrun L phantom

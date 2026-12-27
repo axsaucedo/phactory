@@ -3,7 +3,7 @@
 scripted model on this Mac. It costs nothing, needs no login and touches nothing of the owner's.
 
     python3 tools/lead-eval/accept.py [L1 L9 ...]     PH=path/to/ph, default target/release/ph
-    LEAD=harness python3 tools/lead-eval/accept.py         the same lines for the phantom that is ph phantom wrapper
+    LEAD=harness python3 tools/lead-eval/accept.py         the same lines for the phantom that is ph set phantom=wrapper
 
 Run it from any folder: it makes its own in /private/tmp, and nothing depends on where it is started. That folder (PLACE) must
 not be moved into a repository, so it stops there. Claude Code asks for trust once for a repository and not for each folder in
@@ -260,7 +260,7 @@ exec %s --model claude-opus-5-6 "$@"
             raise NotYet('ph has no ' + ', '.join(missing))
 
 
-# The lines on the phantom that runs the wait itself, `ph phantom wakes=off`. In all others ph wakes it.
+# The lines on the phantom that runs the wait itself, `ph set wakes=off`. In all others ph wakes it.
 ITSELF = ('l14', 'l15', 'l16', 'l17', 'l18', 'l19')
 
 

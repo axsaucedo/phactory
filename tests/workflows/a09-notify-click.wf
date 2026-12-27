@@ -15,7 +15,7 @@ say B mkdir -p green; cd green; exec claude agent
 # state before the first report, lasts only until the agent prints its first line.)
 expect@5 A.text~="agent  ready" B.text~="agent  ready" A.shown=idle B.shown=idle
 phrun R rename-tab 2 shop
-phrun N notify mode=on wait=1
+phrun N set mode=on wait=1
 write click.sh "$PH_NOTIFY_HELPER click $1@$PH_SOCK 2> said; echo went to $1"
 term T 160 40
 focus S

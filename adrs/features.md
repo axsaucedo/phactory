@@ -73,9 +73,12 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Have one session, the phantom, always a key away: open it or go to it, and with the same key back to where you were. The φ is white once it is open, and has the colour of its state while it waits for you. Your tabs keep their numbers. | click the φ, `C-a g`, `M-0`, `ph phantom`, or `ph p` | `k08`, `k09`, `k10`, `k12`, `k38`. Fakes only. |
 | Ask it what is running and hear what is true: it reads the screens and looks into the folders, so it finds what is stuck, dead, or called done with nothing to show. It says yes at once to what your mandate covers. | ask it | Real, Sonnet, made-up sessions: 12 of them in 4 projects, 16 of 16 on a checklist (15.5 read strictly), scored by the agent that built it. Not on your real sessions. |
 | Have the session that restarts ph go on by itself afterwards. | `ph restart --then "TEXT"`, `make upgrade THEN="TEXT"` | `k45`. Fakes only; `make upgrade` with a text was not run. |
+| Find the phantom there when ph starts, with its agent, without opening it. | automatic; `ph set phantom=off` | `k52`, and the real Claude Code with no login, in a terminal of a script. |
+| Leave for the night and have a question found that a session asked only in words: some minutes after it ended its turn without `ph done` or `ph needs`, the phantom looks at its screen, once for all that did, and says nothing if they simply finished. | say that you are leaving, or `ph set check=5`, and `check=off`; also in `C-a S`. Off at first | `k40`. Fakes only: how well a model tells a question from an end is not seen yet. |
 | Find what you told it, and all that it saw, ran, told, approved and said, also after a new start. | `ph phantom log [WORD...] [--since 7d] [--json]`; your words also in `~/.ph/phantom/log.md` | `k32`. The form of Claude Code's record may change with a version. |
 | Scroll the tab row, when there are too many tabs for it. The marks at its ends say how many are further on, and whether one of them waits. | swipe sideways or turn the wheel over it; click a mark for a page | `o30`, `o31`, `l19`. Owner: tried in the staging copy, names of 8 letters are reasonable. |
 | Look up any key by what it does, and press it from there. | `C-a ?` | `k02`, `k04`, `k06` |
+| Have another key than `C-a` before ph's own. | `ph set prefix=C-b`, or `prefix` in `C-a S` and then the key | `k07` |
 | Keep every key for your programs but the ones that move. | only `C-h/j/k/l`, `C-\`, `M-1..9`, `M-0`, `C-Tab` and `C-S-Tab` work without `C-a` | `k05`, `k06` |
 
 ## Popups and zoom
@@ -140,16 +143,20 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Start something new, open your automations, a project, the settings or the list of keys from the sidebar, and see there how many automations are late or run now. | the fixed entries of the sidebar: `C-k`, `C-j` and Enter, a click | `o05`, `o06`, `o16` |
 | Press `C-a` and see that ph waits and which key leads where, on the icons and the numbers of the tabs, which light up. | `C-a` | `o17`, and `make shader-check` |
 | Close what an entry of the sidebar opened and be on that entry again. | Escape, or `q` in a view | `o12`. Fakes only. |
+| Have your tabs in the sidebar, each session in a place that does not change, and the hidden ones after them. | Tab in the sidebar, or a click on its title; `ph set side=tabs` | `sv01`. Fakes only. |
 | Scroll down in the list of what waits to all that you have seen, half a page at a time, and search in what is older. | `C-d` and `C-u` in the sidebar, the wheel; `C-a f` and `!` | `wl15`, `wl09`, `sv02`. Fakes only. |
 | Shrink the list to a line for each project or tab, but your own, and expand it again. | `C-a e`, or `e` in the overview | `o23`. Fakes only. |
 | See that a list goes on, and how far. | `↓ 4 more below` at its edge, in the sidebar and the overview; `j`, the wheel, or a click on it | `o22`, `o06`. Fakes only. |
 | Search in the overview as soon as it opens, and move in it with `h j k l` after an arrow. | `C-a w` and type; `/`, a click on its first row, or typing while that is selected; `C-a /` from anywhere; Enter goes to the match, Escape ends it | `o13`, `o21`, `o36`, `k03`. Fakes only. |
 | Find a tab past the ninth by its number. | a number in the overview or the sidebar, then Enter: `C-a w 1 2` | `o19`. Fakes only. |
+| Set the sidebar's width. | drag its edge, `C-a` and an arrow in it, or `ph set width=34` | `o04` |
 | See what each session is for and where it ends, in a line under it, and set that line. | `ph about [PANE] TEXT`, `ph new --about TEXT`; the overview, `ph ls`, `about` in `ph ls --json` | `o32`. Fakes only. |
 | Find the phantom, and then what needs you, at the top of the overview: the one that waits longest first, with its project or tab, below what you pinned. | `C-a w` | `o33`, `o34`, `o07`. Fakes only. |
 | See who opened what: a small mark, `← factory`, names the pane whose command opened this one. | the overview; `parent` in `ph ls --json` | `j04`. Fakes only. |
+| Have the overview's panes by project, whichever tab they are in, or by tab as in the tab row. A worktree counts as its repository. | Tab in the overview; `ph set group=tabs` | `o07`, `o14`. Fakes only. |
 | Close a project or a tab to its heading. It says how many panes it has and shows the mark of one that waits. | Enter or a click on the heading | `o09`. Fakes only. |
 | Find a shell under the project it was opened in, wherever it has gone since, an agent under the one it was started in, and what belongs to none under `misc`. | the overview by project; `project` in `ph ls --json` | `o15`, `o20`, `o07`, `q04`. Fakes only. |
+| Keep your projects at the top of the overview, also with nothing open in them, and open a shell there with Enter. | `p` or `*` in the overview, `ph set pin=DIR`, `unpin=DIR` | `o08`. Fakes only. |
 | Know an agent by the name you gave it with its own `/rename`, a second later. | automatic, in every list | `k01`, `k03`. Real: Claude Code, Codex and Copilot, renamed while they ran, and after a restart. |
 | Have the official logos in place of ph's own marks. | your files in `~/.ph/logos/`; `ph setup` says which | `l28`, `s08` |
 
@@ -159,6 +166,7 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Be told wherever you are of every row that enters the list, and of nothing else, also of the tab in front of you, and not again after a restart: at once if it failed, after 2 s if it finished, after 6 s if it still waits for an answer. The notification says which tab and agent, how it is and what it wants. | `ph setup --notify --notifications`, or `ph set mode=on` later | `a17`, `a01`, `a02`, `a07`, `a08`, and the table of the rule at the end of `src/notify.rs`. Real: posted, replaced and taken away. Owner: "ok works". |
 | Be told when the work has ended, and not at a first reply while subagents or commands still run. The turns an agent starts by itself after that are the same row, with no notification of their own. A question always alerts. | `ph setup --notify` | `a11`. Real: not yet. |
 | Click a notification, or its button, and be at the pane, also after a restart and with a list open. The Ghostty window that has ph comes to the front. | click it; macOS asks once whether φactory may control Ghostty | `a04`, `a09`, `a10`, by running what the click runs. Real: on 23 December a click led to the right pane, and the wrong Ghostty window stayed in front. That was changed, and no click since is recorded. |
 | Not be flooded. There is one per pane, the ones after 3 in a minute share one, and none is for old news after a restart. | automatic | `a03`, `a04` |
@@ -166,6 +174,7 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 | Have in view all the time what waits for you: what holds up work, what broke off and what is to read, the newest first, with its age and its own words, also in 20 columns. | the sidebar, `C-a m` | `wl01`. Fakes only. |
 | Rely on it that a row stays unread until you have dealt with it: no later state, second need, look at another pane, restart or kill takes it away. | automatic; answer in the session, open it, or mark it read | `wl02`. Fakes only. |
 | Mark a row as read, a question too: it goes dim in its place and counts no more. Take that back, for the selected row or the one marked last, or mark all. The same question of the same session stays read until it is answered. | Backspace or `x`, `D`, `X`; Enter opens the session and marks it too | `wl05`, `wl07`, `wl14`. Fakes only. |
+| Have only what is yours in the list while the phantom runs: dialogs, pages for you, the Mac and what the phantom needs. The rest goes to the phantom, and is a row after 10 minutes if it did not see to it, or when it has gone. | automatic; `ph set phantom=off` for all of it | `wl10`. Fakes only. |
 | Have the phantom put a question into your list in its words, or something big that has finished to go and look at, and take it out when you have told it. What it kept from you is in the history with why. | `ph waiting --add`, `--look`, `--change`, `--drop`, from the phantom only; `ph waiting --history held back` | `wl11`. Fakes only: no real phantom has used it yet. |
 | Put a row off for an hour: it is dim with the time it comes back, and then unread again. It has a notification then. | `s` on it | `wl06`, `a18`. Fakes only. |
 | Not be asked by sessions that are closed: their rows are read, whoever closed them. | automatic | `wl08`. Fakes only. |
@@ -173,6 +182,7 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 | Find again what waited and is gone from the list: when, how it ended and after how long, by a word of it. | `ph waiting --history [TEXT]`; `C-a f` and `!`, where Enter goes to the session | `wl04`. Fakes only. |
 | See what is still open as a list: who waits for you, since when and why, the newest first. | `ph waiting`; `C-a n` goes round the same panes | `a15` |
 | See what was sent or would have been, and why the rest was not. | `ph notify log` | `a01` |
+| Set it to your taste: how long an agent may wait first, and which ones make a sound. Those that need you do, if you say nothing. | `ph set wait=10`, `sound=none` | `a02`, `a07` |
 | Get one notification and not two when a Claude Code hook of your own shows them too. | `ph setup --hook` | `s06`, with a throwaway `~/.claude` |
 | Install the app that shows them, signed on your Mac. Without it notifications can't be switched on, and ph says so. | `ph setup --notify` | `a05`, `a06`, `s05`, with stand-ins for signing. Owner: built, signed and installed. |
 
@@ -251,13 +261,17 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 
 ## The look
 
+In Ghostty a shader draws lines, light and motion. In any other terminal plain cells show the same things in the same colours. `ph set` lists every setting and changes them while everything runs, in every window.
 
 | What you can do, and why | How | Proof |
 |---|---|---|
 | See tabs, panes and states as light: a glowing line round the pane in front, colours that turn, light that travels to where you go. | `ph setup --ghostty` | `l01`, `l04`, `l10`, `make shader-check`. Owner: the borders are right. |
 | See that an agent is at work: a light runs round its pane's line and over its logo. | automatic | `make shader-check`, `z03` |
 | See everything you can set in one list, change it with a key and see what changes, and learn the command for it. | `C-a S`, or `>settings` in the palette | `y04`, `y05` |
+| Have a complete look where there is no shader. | automatic, or `ph set shader=off` | `l02`, `l08`, `l15`, `d06` |
+| Let every light rest when you are idle: a minute after your last key, on battery after 5 s. What waits for you stays lit, news still flashes, and the first key wakes it all. The mark at the bottom right says which power it is. | automatic; `ph set colours=always` never rests, `active` rests after 5 s, `off` stops the turning | `l05`, `l20`, `l24`, `l41`, `l42`. Owner: works, when it was the colours on battery alone. |
 | Get the new shader after an upgrade in the windows you have, with no key to press. | `ph restart`, or `ph` in the window; Ghostty 1.2 or later | `l33`. Real: Ghostty 1.4.0, twice. |
+| Have more room round the text, or every row for your programs, which is the default. | `ph set pad=0`, `1` or `2` | `l17` |
 | Have your zsh prompt in the same neon, bright in the pane you are in and dim in the others. Any program can use the 2 colours. | `ph setup --zshrc` | `l21`, `l22`, `l27`, `make shader-check`. Real: powerlevel10k in Ghostty. Owner: looks right. |
 | See what you select on a neon band with a line round it, and a light that says it was copied. The same in a page of `ph view`, and in a program that selects on `#32224d`, as Claude Code with a theme that does so. | drag, or copy mode; in a program, its own way | `l09`, `l44`, `g09`, `m01`, `c03`, `make shader-check`. Real: panes and a page in Ghostty, with a fake for Claude Code. |
 | Have your terminal's own colours back however ph ends. After `kill -9` the next `ph` in that window does it. | automatic | `l03`, `l14` |

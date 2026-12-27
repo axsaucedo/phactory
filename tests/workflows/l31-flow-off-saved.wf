@@ -9,5 +9,5 @@ write own-own/layout.json "{\"tabs\":[{\"root\":{\"Leaf\":1},\"active\":1,\"name
 write own-own/settings.json "{\"look\":{\"flow\":\"off\"}}"
 term T 100 30 +shader @own
 expect@5 T.row.0~=" 1 one" T.fx.waves=off T.fx.flow.at=0
-phrun L @own look
+phrun L @own set
 expect L.code=0 L.out~="flow     off "

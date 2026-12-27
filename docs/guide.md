@@ -54,6 +54,7 @@ Without the shader the line of a pane has the same colours and stands still, and
 
 ## Keys
 
+`C-a` means ctrl+a and `M-1` alt+1. The keys are those of a common tmux setup, with `C-a` as the prefix. `ph set prefix=C-b` makes it another one, or Enter on `prefix` in the settings (`C-a S`) and then the key: ctrl and a letter, but for `h i j k l m`, which are ph's own, Tab or Enter. All that names it in ph then says the new one.
 
 |---|---|
 
@@ -112,6 +113,7 @@ The list has all that you have not seen and the last 500 rows that you have. Wha
 
 Over the list are the search, New (the quick prompt), Automations and Projects (a project in a new tab), and under it how many sessions you have and how many work and are idle (Enter there opens the overview), Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one. What it opened leads back to it when you close it. After `C-a` the icon of each is the key that does the same, and all that can be pressed shines until you press it. Beside Automations is how many are late and how many run now. `/` or a number searches all panes in the overview.
 
+Escape leads back to the pane you were in and leaves the sidebar open. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a m` from anywhere goes into it too, and `C-a m` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph set width=40` does the same. It stays in a narrow window too, where the panes have at least half.
 
 ## Popups
 
@@ -269,6 +271,7 @@ In iTerm2, in tmux and in a plain Ghostty window ph draws itself with cells. In 
 ph setup --ghostty
 ```
 
+Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says who draws now. After an upgrade you do nothing: when `ph` starts in a window that has the older shader, it has Ghostty read its config again (Ghostty 1.2 or later). If that cannot be, the window is drawn in plain cells and ph says what to do.
 
 **Your prompt in the same colours.** `ph setup --zshrc` loads colours for a powerlevel10k prompt: your segments, in neon that turns and glows in the pane you are in and is dim and still in the others.
 
@@ -314,6 +317,7 @@ ph can show a macOS notification for every row that enters the list of what wait
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
+ph set wait=30           # a question may wait half a minute first; ph set lists what else there is
 ```
 
 ```
@@ -351,6 +355,7 @@ A click brings the Ghostty window with ph to the front, with the pane in it. Wit
 
 ## What comes back after a crash or a reboot
 
+The daemon saves the layout in `~/.ph/layout.json` as it changes. What you have set with `ph set` is in `~/.ph/settings.json`, and stays when the layout is forgotten. When `ph` starts the daemon again it brings back:
 
 - every tab, split, pane name, the focus and the window size;
 - every pane as a shell (yours if the pane was a shell, else your default shell), in the folder it was last in; if that folder is gone, in your home folder with a note in the pane;

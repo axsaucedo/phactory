@@ -83,6 +83,7 @@ Why: the palette is the only channel into a stock Ghostty's shader that is exact
 
 Each agent has the logo of its tool where its mark was: on the tab, in the title of its pane, in the overview and the sidebar, and in the palette, where it also takes the place of the character that named the tool. The logo has the colour of the state (`draw::logo_ink`): idle grey, working blue, waiting amber, done green until he has seen it, failed red, unknown violet. A tab has one for each agent in the order of the panes; of more than 6 (`draw::few`) those that need him least become a number. A shell has none.
 
+**In the tab bar a state is a colour only.** The owner has several tools in one tab and wants to see which they are and how each one is at a glance, and he chose this knowing what it costs: who cannot tell green from red cannot tell done from failed on a tab, but for the light that runs over a working one. The titles and the overview's right side keep the word, titles the face too, and the status line counts by mark and word. There is no second look to choose: `ph set tools=off`, which had a shape for each state on tabs, in titles and in lists, is gone (his pick, 25 December 2026: "Take out ph set tools=off and the old state marks, as we said we would when you liked the logos"). What a terminal cannot show still has something in its place, by itself: the character of the tool where there are no pictures (iTerm2, tmux), and a sign for the state (`* ! + o x ?`) without UTF-8, which has no characters for the tools. The shapes `▲ ● ✕` stay where no tool stands beside them: the counts of the status line, a closed heading that waits, how a run went, a notification.
 
 **Which picture** (`src/marks.rs`), for each tool by itself: the official logo if `~/.ph/logos/<tool>.pam` is there, else a mark of our own, else, where the terminal shows no pictures, a character. Only how much of a pixel the logo covers is used of the file. The official logos belong to their companies, so they are not in the repository, and ph neither ships nor fetches them: `ph setup` says where they go. PAM and not PNG, because reading PNG takes a crate. The files are read when a window attaches and kept, never while a frame is drawn.
 
@@ -169,6 +170,7 @@ Why: moving lines inside their cells is not enough to give text room, since what
 
 ## A few settings
 
+What the owner can set of the look is one table (`look::SETTINGS`), which `ph set` lists with all other settings, and a change shows at once in every window. The daemon keeps it in `settings.json`, which outlives `ph kill-server` (`engine.md`). It is changed with the command, or in the list of `C-a S`, and not in a file.
 
 | Setting | Choices, the default first | What it is |
 |---|---|---|
@@ -257,6 +259,7 @@ The bindings are code, not configuration: the prefix keys in `Core::binding` (sp
 
 `C-\` stays as it was: the last pane of the same tab, there and back.
 
+**The prefix is a setting,** `ph set prefix=C-b`: "let's also make the prefix key editable". It is ctrl and a letter (`rows::leader`). Refused are `C-i` and `C-m`, which many terminals send as Tab and Enter, and `C-h` to `C-l`, which move between panes without it. All others are allowed, `C-c` too: pressed twice, the prefix goes to the program. Our own tables and code say `C-a` for it, and one function puts the real one in what he reads (`rows::keyed`): the list of keys, the palette, `ph help`, the status line, the border of a quick prompt. `ph press` takes both, so an agent that learned `ph press C-a w` from the skill is always right. In the settings Enter waits for the key instead of going through 20 letters. Neovim's keys and `ph setup` know nothing of it.
 
 
 The terminal is still asked to say keys by name (the kitty protocol, or modifyOtherKeys): programs need it for shift-enter and the like, ph for `C-h` and `C-i` against Backspace and Tab, which its own popups use.
@@ -387,6 +390,7 @@ A number finds the tab that has it, first of all, and then what else has it some
 - **Who opened a pane** is a dim mark on its row, `← factory`: an agent's name or, for a shell, its tab's. `parent` in `ph ls --json` says it too. No pane is moved in under another.
 - **How many subagents an agent has** is a dim `+3` at the right of its row, before the time. It is there because the right is what a narrow sidebar never cuts: the name gives way. Not `3 agents`, since Claude Code reports its background commands in the same way, and a number is enough to see what goes on. They are no rows of their own: he asked for few things there. One that waits has the row's colour and its name before the question, as for the agent itself (`agents.md`). The palette's rows say it too.
 - **A heading is open or closed.** Enter or a click changes it, in both groupings. Closed, it says how many panes it has and has the mark of the one that has waited longest, so that nothing that needs him is hidden, and it stands for the pane in front if that is under it. Which are closed is kept while ph runs and not over a restart. Searching finds panes under closed ones too, and then Enter is for a pane and never for a heading.
+- **A pinned project** is at the top, in the order they were pinned, also with nothing open. Enter on one of those opens a shell in it in a new tab, which is what the Projects entry does. `p` pins and unpins the project of what is selected, and so does `*`, the sign of a pinned one; `ph set pin=DIR` and `unpin=DIR` do the same, and the pins are in `settings.json`. By tab there are no pins.
 - **Tab flips it from anywhere in the list:** "I want to be able to toggle with tab on the side menu between project and tabs". What is selected and what is in front stay. The sidebar had a line for it too, which went with the lists.
 - **Nothing of this is worked out for a picture.** The folder's repository is looked for when a pane starts. The rows themselves are made for each frame to be compared, as before.
 

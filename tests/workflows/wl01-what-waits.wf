@@ -11,7 +11,7 @@
 ref: the owner, 2026-12-26: "i want to have an actual visual thing that i can see clearly what is waiting. because this is what i missed several times today"
 term T 140 40
 expect clients=1 tabs=1
-phrun L look sidebar=on
+phrun L set sidebar=on
 # 1. Nothing waits.
 expect T.row.2~="│ /  search" T.row.3~="│ +  New " T.row.4~="│ @  Automations" T.row.5~="│ #  Projects" T.row.6~="│ ────" T.row.7~="│                                │" T.row.8~="│ Nothing waits for you.         │" T.row.33~="│ ────" T.screen!~="History" T.row.34~="│ 0 sessions  " T.row.35~="│ 0 work, 0 idle           C-a w │" T.row.36~="│ =  Settings" T.row.37~="│ ?  Keys"
 phrun W waiting
@@ -68,7 +68,7 @@ say S sh order.sh
 expect@5 S.text~="exec harness jobs engine guide"
 # 3. At 20 columns, too (the owner, 26 December 2026: "look at my currnt sidebar"): short headings and ages, the
 # words in at most 3 lines, and one line for the sessions. The whole of the words is there once the row is selected.
-phrun L look width=20
+phrun L set width=20
 expect T.row.7~="│ NEEDS YOU      5 │" T.row.8~="seed-gard… 22m │" T.row.11~="harness     3h │" T.row.15~="kiln-shop   3h │" T.row.16~="│  Import what was │" T.row.18~="│  Lakeside first? │" T.row.19~="2D engine   5h │" T.row.20~="│  May round 2     │" T.row.21~="│  start as        │" T.row.22~="│  proposed?       │" T.row.23~="phactory    6h │" T.row.35~="│ 1 work, 0 idle   │" T.screen!~="6 sessions"
 write cue.sh "PH_PANE=exec $PH_BIN send other \"$*\" --enter"
 say S clear; sh cue.sh needs May I download the four large models tonight, or do you want to pick them one by one tomorrow?

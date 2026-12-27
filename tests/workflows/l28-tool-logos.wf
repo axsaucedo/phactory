@@ -48,9 +48,9 @@ expect G.pictures.again=0
 # The sidebar has it in place of the mark and the character.
 # 27 December 2026: the newest row is at the top, and no longer what holds up work, so claude, which asked first, is under codex and
 # copilot. The owner that day: "instead of just disappearing into hsitory, thi is more of a rolling menu, where as soon as i press enter or dismiss in one of those, then it gets marked as red, so it goes dim for example, and then i can do shift+d to undismiss".
-phrun L look sidebar=on
+phrun L set sidebar=on
 expect G.screen!~="✻" G.row.12!~="▲" G.logos.12="claude blocked"
-phrun L look sidebar=off
+phrun L set sidebar=off
 # In the palette, which is fzf in a popup, it is the same picture.
 termkeys G C-a f
 expect@20 G.logos.10~="claude blocked" G.screen!~="✻" G.screen~="permission: edit main.go"
@@ -68,9 +68,9 @@ expect H.pictures~="claude working darker 32x33:" H.pictures~="claude working da
 term T 160 40 +tmux
 expect clients=3 T.pictures= T.logos.0= T.row.0~=" ✻ ⬢ ∞"
 # Without the shader Ghostty shows them all the same.
-phrun L look shader=off
+phrun L set shader=off
 expect L.code=0 G.fx=off G.logos.0="claude working, codex idle, copilot error"
 # There is no other look for a state to choose. Until 25 December 2026 tools=off had a
-# shape for each; the owner that day: "Take out ph look tools=off and the old state marks".
-phrun L look tools=off
+# shape for each; the owner that day: "Take out ph set tools=off and the old state marks".
+phrun L set tools=off
 expect L.code=1 L.err~="no setting \"tools\"" G.logos.0="claude working, codex idle, copilot error" T.row.0~=" ✻ ⬢ ∞"

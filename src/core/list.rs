@@ -128,6 +128,8 @@ pub(super) struct List {
     /// He types in its filter, and a question that waits for a yes.
     pub(super) typing: bool,
     pub(super) ask: Option<String>,
+    /// What he has typed for the setting that `ask` names.
+    pub(super) value: String,
     /// Where he was when he began to search.
     pub(super) from: PaneId,
     /// The pane that he moves to another tab, which he picks here.
@@ -495,8 +497,7 @@ impl Core {
     /// Tab in the overview: by project or by tab.
     fn flip(&mut self) {
         let to = if self.by_tab() { "group=projects" } else { "group=tabs" };
-        self.log(serde_json::json!({"op": "look", "text": to, "from": format!("client {}", self.from.unwrap_or(0))}));
-        let _ = self.change_look(to);
+        self.set_here(to);
     }
 
     /// What a list shows of a pane.
@@ -616,8 +617,7 @@ impl Core {
         let was = self.list_at().filter(|_| self.list.is_none());
         let pane = was.and_then(|at| self.item_at(at).map_or(Some(at), |i| self.panes.values().find(|p| p.name == i.pane).map(|p| p.id)));
         let to = if self.side_tabs() { "side=waiting" } else { "side=tabs" };
-        self.log(serde_json::json!({"op": "look", "text": to, "from": format!("client {}", self.from.unwrap_or(0))}));
-        let _ = self.change_look(to);
+        self.set_here(to);
         let at = pane.filter(|id| self.panes.contains_key(id)).map(|id| if self.side_tabs() { id } else { self.item_line(Some(id)) });
         let at = [at.unwrap_or(0), self.side_front(), was.unwrap_or(0)].into_iter().find(|at| *at != 0).unwrap_or(0);
         self.side_keys.iter_mut().for_each(|l| l.at = at);

@@ -6,9 +6,9 @@ size 100 30
 term T 100 30
 term G 100 30 +shader
 newtab A fake:claude agent --session-id s-a
-phrun L look sidebar=on width=20
+phrun L set sidebar=on width=20
 write lead.sh "$PH_BIN new --no-focus -n phantom -- $PH_FAKE agent && $PH_BIN focus phantom"
-phrun L phantom "cmd=. $PH_DIR/lead.sh"
+phrun L set "phantom=. $PH_DIR/lead.sh"
 expect focus=A A.box=20,1,80,28 T.sgr.0.15!~="48;2;" T.sgr.60.1!~="48;2;" T.sgr.60.15!~="48;2;" T.sgr.50.29!~="48;2;"
 # 1. It comes: the same box as A, and no colour behind the title, the left edge, the middle and the last row, in cells and with the shader.
 termkeys G C-a g
@@ -16,5 +16,5 @@ expect@5 focus=phantom G.fx.lead~="in front" phantom.box=20,1,80,28 A.box=20,1,8
 expect T.row.1~="╭" T.sgr.22.1!~="48;2;" T.sgr.60.1!~="48;2;" T.sgr.99.1!~="48;2;" T.sgr.0.15!~="48;2;" T.sgr.60.15!~="48;2;" T.sgr.0.29!~="48;2;" T.sgr.50.29!~="48;2;"
 expect G.row.1~="╭" G.sgr.22.1!~="48;2;" G.sgr.60.1!~="48;2;" G.sgr.99.1!~="48;2;" G.sgr.0.15!~="48;2;" G.sgr.60.15!~="48;2;" G.sgr.0.29!~="48;2;" G.sgr.50.29!~="48;2;"
 # 2. The setting that chose a look is gone.
-phrun L look phantom-look=title
+phrun L set phantom-look=title
 expect L.code=1 L.err~="phantom-look" unhandled=0

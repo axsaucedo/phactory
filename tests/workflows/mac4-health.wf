@@ -9,9 +9,9 @@ size 140 30
 write load 40.0
 newtab S /bin/sh
 newtab phantom fake agent
-phrun L phantom cmd=true
+phrun L set phantom=true
 term T 140 30
-phrun N notify mode=on wait=2 sound=blocked
+phrun N set mode=on wait=2 sound=blocked
 focus S
 expect clients=1 phantom.state=idle T.sgr.1.0!~="38;2;251;183;41"
 phrun W waiting

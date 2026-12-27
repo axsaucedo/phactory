@@ -1,5 +1,5 @@
 // The way in to the phantom (the `lead` in this code): the one session that is always a key away, behind the φ at the
-// left of the tab row. One setting says which it is (`ph phantom ...`), and that is a command
+// left of the tab row. One setting says which it is (`ph set phantom=...`), and that is a command
 // that starts it; what it is and what it can do is that command's business.
 //
 // The lead is the pane called `phantom`, unless the setting is off. The command opens it
@@ -13,7 +13,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-const OFF: &str = "the phantom is off: ph phantom claude turns it on";
+const OFF: &str = "the phantom is off: ph set phantom=claude turns it on";
 /// Claude Code itself (lead.rs beside main.rs), the program of ours (harness.rs), or none. The first is what a new ph has.
 pub(super) const USE: [&str; 3] = ["claude", "wrapper", "off"];
 
@@ -151,13 +151,13 @@ impl Core {
         }
         if !self.ui.iter().any(|c| c.pictures) {
             // With no window at all it comes with the first one.
-            return if self.ui.is_empty() { Ok(()) } else { Err("the page of its tasks needs a window that shows pictures, as Ghostty does (ph phantom panel=off)".into()) };
+            return if self.ui.is_empty() { Ok(()) } else { Err("the page of its tasks needs a window that shows pictures, as Ghostty does (ph set panel=off)".into()) };
         }
         let Some(all) = self.tab_boxes(ti).get(&lead).copied() else { return Ok(()) };
         let edge = all.w - layout::inner(all, self.pad()).w;
         let short = LEAST + PAGE + 2 * edge - all.w;
         if short > 0 {
-            return Err(format!("{short} columns more, and the page of its tasks has room beside it (ph phantom panel=off)"));
+            return Err(format!("{short} columns more, and the page of its tasks has room beside it (ph set panel=off)"));
         }
         let me = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
         let was = self.view();
@@ -298,65 +298,71 @@ impl Core {
         }
     }
 
-    /// One of USE, or `cmd=COMMAND`, one of his own, or `wakes=on|off`, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off`, or `map=COMMAND|off`, kept with the other settings.
-    pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
-        if let Some(w) = words.strip_prefix("wakes=") {
-            let on = match w {
-                "on" => true,
-                "off" => false,
-                _ => return Err(format!("{words:?} is not a setting of the phantom; it is wakes=on or wakes=off")),
-            };
-            self.lead.wakes = if on { String::new() } else { w.into() };
-            self.relayout();
-            return Ok(format!("{words}: {}, from the next time the phantom opens", if on { "ph wakes it for what needs you or stands still" } else { "it waits itself, and each thing that happens is a turn" }));
-        }
-        if let Some(w) = words.strip_prefix("check=") {
-            self.lead.check = if w == "off" { 0 } else { w.parse().ok().filter(|m| (0..=1440).contains(m)).ok_or_else(|| format!("{words:?} is not a setting of the phantom; it is check=off, or check=5 for every 5 minutes, up to 1440"))? };
-            self.relayout();
-            let idle = if self.lead.wakes.is_empty() && self.lead_use() == "claude" { "" } else { ". Only the phantom that is Claude Code and that ph wakes does it: ph phantom claude, ph phantom wakes=on" };
-            return Ok(if self.lead.check == 0 { format!("{words}: a session that ends a turn and does not say how wakes it not") } else { format!("{words}: {w} min after a session ended a turn and did not say how, ph wakes it to look{idle}") });
-        }
-        if let Some(m) = words.strip_prefix("model=") {
-            crate::auto::whole(m)?;
-            self.lead.model = if m == crate::lead::MODEL { String::new() } else { m.into() };
-            self.relayout();
-            return Ok(format!("{words}: from the next time the phantom starts (ph close phantom, then C-{} g)", self.leader));
-        }
-        if let Some(w) = words.strip_prefix("panel=") {
-            self.lead.panel = match w {
-                "on" => String::new(),
-                "off" => w.into(),
-                _ => return Err(format!("{words:?} is not a setting of the phantom; it is panel=on or panel=off")),
-            };
-            self.lead.shut = false;
-            if w == "off" {
-                self.close_panel();
+    /// A setting of the phantom, and what that does. `phantom` is one of USE, or a command of his own, which has a blank or a / in it.
+    pub(super) fn change_lead(&mut self, name: &str, w: &str) -> Result<String, String> {
+        let words = format!("{name}={w}");
+        match name {
+            "wakes" => {
+                self.lead.wakes = off(name, w)?;
+                self.relayout();
+                Ok(format!("{words}: {}, from the next time the phantom opens", if w == "on" { "ph wakes it for what needs you or stands still" } else { "it waits itself, and each thing that happens is a turn" }))
             }
-            let why = self.open_panel().err();
-            self.relayout();
-            let there = if self.panel().is_some() { "the page of its tasks is on the right of its tab" } else { "the page of its tasks comes as soon as the phantom that is Claude Code is open in a window" };
-            return Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { why.as_deref().unwrap_or(there) }));
-        }
-        if let Some(m) = words.strip_prefix("map=") {
-            self.lead.map = if m.trim() == "off" { String::new() } else { m.trim().into() };
-            self.save_settings(); // the page reads it there as it starts
-            if self.panel().is_some() {
-                self.close_panel();
-                let _ = self.open_panel();
+            "check" => {
+                self.lead.check = if w == "off" { 0 } else { w.parse().ok().filter(|m| (0..=1440).contains(m)).ok_or("check is off, or the minutes, up to 1440")? };
+                self.relayout();
+                let idle = if self.lead.wakes.is_empty() && self.lead_use() == "claude" { "" } else { ". Only the phantom that is Claude Code and that ph wakes does it: ph set phantom=claude wakes=on" };
+                Ok(if self.lead.check == 0 { format!("{words}: a session that ends a turn and does not say how wakes it not") } else { format!("{words}: {w} min after a session ended a turn and did not say how, ph wakes it to look{idle}") })
             }
-            self.relayout();
-            return Ok(if self.lead.map.is_empty() { "map=off: Tab shows nothing else on the page beside the phantom".into() } else { format!("{words}: Tab on the page beside the phantom shows it, and its end leads back") });
+            "model" => {
+                crate::auto::whole(w)?;
+                self.lead.model = if w == crate::lead::MODEL { String::new() } else { w.into() };
+                self.relayout();
+                Ok(format!("{words}: from the next time the phantom starts (ph close phantom, then C-{} g)", self.leader))
+            }
+            "panel" => {
+                self.lead.panel = off(name, w)?;
+                self.lead.shut = false;
+                if w == "off" {
+                    self.close_panel();
+                }
+                let why = self.open_panel().err();
+                self.relayout();
+                let there = if self.panel().is_some() { "the page of its tasks is on the right of its tab" } else { "the page of its tasks comes as soon as the phantom that is Claude Code is open in a window" };
+                Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { why.as_deref().unwrap_or(there) }))
+            }
+            "map" => {
+                self.lead.map = if w.trim() == "off" { String::new() } else { w.trim().into() };
+                self.save_settings(); // the page reads it there as it starts
+                if self.panel().is_some() {
+                    self.close_panel();
+                    let _ = self.open_panel();
+                }
+                self.relayout();
+                Ok(if self.lead.map.is_empty() { "map=off: Tab shows nothing else on the page beside the phantom".into() } else { format!("{words}: Tab on the page beside the phantom shows it, and its end leads back") })
+            }
+            _ => {
+                let cmd = if w.trim().is_empty() { "off" } else { w.trim() };
+                if !USE.contains(&cmd) && !cmd.contains([' ', '/']) {
+                    return Err(format!("phantom is {}, or a command of your own, as in phantom='ph new -n phantom claude'", USE.join(" or ")));
+                }
+                self.stop_starting_lead(); // one that never ends would keep this one from starting
+                if cmd == "off" {
+                    self.close_panel(); // it is the phantom's, and that is a pane like any other now
+                }
+                self.lead.cmd = cmd.into();
+                self.lead_there(true);
+                self.relayout();
+                Ok(if cmd == "off" { "phantom=off: what your sessions say reaches you as it does without it".into() } else { format!("phantom={cmd}: a click on φ, C-{} g, M-0 or ph phantom {} it", self.leader, if self.lead.starting.is_some() { "goes to" } else { "opens" }) })
+            }
         }
-        let one = USE.into_iter().find(|w| *w == words);
-        let own = words.strip_prefix("cmd=").map(|c| if c.trim().is_empty() { "off" } else { c.trim() });
-        let cmd = one.or(own).ok_or_else(|| format!("{words:?} is not a setting of the phantom; it is {}, or cmd=COMMAND", USE.join(" or ")))?;
-        self.stop_starting_lead(); // one that never ends would keep this one from starting
-        if cmd == "off" {
-            self.close_panel(); // it is the phantom's, and that is a pane like any other now
-        }
-        self.lead.cmd = cmd.into();
-        self.lead_there(true);
-        self.relayout();
-        Ok(if cmd == "off" { "off: what your sessions say reaches you as it does without it".into() } else { format!("{cmd}: a click on φ, C-{} g, M-0 or ph phantom {} it", self.leader, if self.lead.starting.is_some() { "goes to" } else { "opens" }) })
+    }
+}
+
+/// A setting that is on as long as it is empty.
+fn off(name: &str, w: &str) -> Result<String, String> {
+    match w {
+        "on" => Ok(String::new()),
+        "off" => Ok(w.into()),
+        _ => Err(format!("{name} is on or off")),
     }
 }

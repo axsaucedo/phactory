@@ -5,7 +5,7 @@
 ref: own
 size 200 40
 # It is the phantom only once there is a command that starts one.
-phrun K phantom cmd=true
+phrun K set phantom=true
 newtab phantom /bin/sh
 newtab L /bin/sh
 newtab A fake agent --paste

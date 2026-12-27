@@ -1,4 +1,4 @@
-# ph look lights: how often a second what always moves is drawn, the turning colours and the light of an agent at work.
+# ph set lights=: how often a second what always moves is drawn, the turning colours and the light of an agent at work.
 # 20-slow, the default, has that light go a third as fast too; 60 is each at its own pace. The owner, 2026-12-25, after he
 # had compared them: "the 20-slow is really good, looks almost the same. 15 does look jittery", and 15 went, so a saved 15
 # is the default. A move has the full pace
@@ -14,7 +14,7 @@ tab 1
 split p1 h W fake agent
 say W work
 expect W.shown=working
-phrun L look
+phrun L set
 expect L.out~="lights   20-slow " L.out~="60 30 20-slow" L.out!~="20-slow 15"
 advance 600
 termkeys G
@@ -24,7 +24,7 @@ termkeys G C-h
 expect focus=p1 G.fx.ring~="rest" G.since.first<=250 G.since.over>=150 G.since.over<=600 G.fx.since.ticks>=14
 termkeys G M-2
 expect active=2 G.fx.switch=rest G.since.first<=250 G.since.over>=150 G.since.over<=600 G.fx.since.ticks>=14
-phrun L look lights=30
+phrun L set lights=30
 expect L.code=0 G.fx.slow=0
 advance 600
 termkeys G
@@ -32,14 +32,14 @@ advance 2000
 expect G.fx.since.ticks>=25 G.fx.since.ticks<=80
 termkeys G M-1
 expect active=1 G.fx.switch=rest G.since.first<=250 G.since.over>=150 G.since.over<=600 G.fx.since.ticks>=14
-phrun L look lights=60
+phrun L set lights=60
 expect L.code=0 G.fx.slow=0
 advance 600
 termkeys G
 advance 2000
 expect G.fx.since.ticks>=80
-phrun L look lights=15
+phrun L set lights=15
 expect L.code=1 L.err~="lights is one of 60, 30, 20-slow"
 restart
-phrun L look
+phrun L set
 expect L.out~="lights   60 "

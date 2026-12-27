@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Runs the lines of acceptance.md for the phantom that is ph phantom wrapper, in the world of accept.py: the same ph of its own, the
+"""Runs the lines of acceptance.md for the phantom that is ph set phantom=wrapper, in the world of accept.py: the same ph of its own, the
 same real Claude Code (claude -p here, for the phantom) and the same scripted model, so that one table has both phantoms.
 
     python3 tools/lead-eval/accept_harness.py [L1 L9 ...]     PH=path/to/ph; ACCEPT=path/to/accept.py if it is not beside this
 
-What differs is how the phantom is opened (ph phantom wrapper, no question of trust), how it thinks (a new claude -p each time, whose
+What differs is how the phantom is opened (ph set phantom=wrapper, no question of trust), how it thinks (a new claude -p each time, whose
 answer is words and actions) and what its steps are. Standard library only.
 """
 import importlib.util
