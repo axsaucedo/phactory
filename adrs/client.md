@@ -238,6 +238,7 @@ What is missing shows on the status line when he attaches: another ph's shader, 
 `make dev-reinstall` puts a build beside `ph` as `ph-dev`, which knows no folder but `~/.ph-dev`, and has it write its own shader, prompt and Ghostty file there. Then it restarts the staging copy (`ph restart`), so an open window of it comes back with the new build. `ph --dev` with nothing after it (`dev_window` in `src/main.rs`) starts its daemon and runs `open -n -a Ghostty --args --config-file=~/.ph-dev/ghostty.conf`. With arguments it is that command for the staging copy, in the window he is in.
 
 
+`make dev-reinstall` copies the official logos over, if he has them. The staging copy shares with the real ph the app for notifications, which it uses only after `ph --dev set mode=on`, and what the agents keep themselves, so its finder shows the same past sessions.
 
 Why: he wants to test everything end to end, the look included, without a second command name and without his shell taking the new window to the real ph. A second icon in the Dock is fine with him. The other way, a copy of his config with lines left out, would go stale and break the relative names in it.
 
