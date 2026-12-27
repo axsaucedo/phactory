@@ -37,10 +37,9 @@ const BOTH: i32 = 70;
 /// the name, and the row of `rows::KEYS` that does the same. The shader can draw an icon
 /// over the sign (`ICONS`), and these are for everybody else.
 /// That of the sessions says how many there are, and has no sign (`Core::side_zones`).
-/// History is only under what waits, and is the palette with its `!`.
-const ENTRIES: [(&str, &str, &str); 7] = [("+", "New", "C-a Space"), ("@", "Automations", "C-a a"), ("#", "Projects", "C-a p"), ("!", "History", ""), ("~", "Sessions", "C-a w"), ("=", "Settings", "C-a S"), ("?", "Keys", "C-a ?")];
-/// The numbers of their icons in the shader, which has 14 for a switch that is gone.
-const ICONS: [u32; 7] = [10, 11, 12, 13, 0, 15, 16];
+const ENTRIES: [(&str, &str, &str); 6] = [("+", "New", "C-a Space"), ("@", "Automations", "C-a a"), ("#", "Projects", "C-a p"), ("~", "Sessions", "C-a w"), ("=", "Settings", "C-a S"), ("?", "Keys", "C-a ?")];
+/// The numbers of their icons in the shader, which has 13 and 14 for two that are gone.
+const ICONS: [u32; 6] = [10, 11, 12, 0, 15, 16];
 /// The row at the top to search in, which is that of the overview: from the sidebar it opens that. Selected, all that he types goes in it.
 const SEARCH: PaneId = fx::SIDE - 1 - ENTRIES.len() as PaneId;
 /// The first and the last row of a list that goes on there. A click turns the page.
@@ -57,8 +56,7 @@ const NEW_TAB: PaneId = SEARCH - 3;
 /// So many of them are at the top.
 const TOP: usize = 3;
 const AUTOMATIONS: usize = 1;
-const HISTORY: usize = 3;
-const SESSIONS: usize = 4;
+const SESSIONS: usize = 3;
 /// With fewer columns there is one number for the counts of the automations.
 pub(super) const NARROW: i32 = 28;
 /// In a sidebar of fewer rows they scroll with the list, or it would have none.
@@ -195,6 +193,8 @@ pub(super) struct Side {
     /// How many automations are late and run now.
     late: (usize, usize),
     feeds: Vec<(PaneId, String, String)>,
+    /// How often the rows had changed, the read ones too: they are up to 500, and are not compared in each frame.
+    rows: u64,
     /// Drawn while ph waited for the key after C-a.
     prefix: bool,
     cells: Grid,
@@ -203,7 +203,7 @@ pub(super) struct Side {
     row: Option<fx::RowAt>,
     icons: Vec<u32>,
     /// Whose the icon of each row is.
-    rows: Vec<PaneId>,
+    at_row: Vec<PaneId>,
 }
 
 /// How many agents there are, how many of them work, and how many are idle; and the panes that are hidden.
@@ -410,16 +410,22 @@ impl Core {
     }
 
     /// What a key does to the row that is selected in the sidebar: `x` (also Backspace, and `C-a x`, which closes no
-    /// pane there) marks it read, `s` snoozes it, and the next unread one is selected. `D` makes it unread.
+    /// pane there) marks it read, `s` snoozes it, and the next unread one is selected. `D` makes it unread, and on one that
+    /// is unread the one before it that he had marked: it takes back what he did last, since the selection has gone on.
     pub(super) fn row_key(&mut self, key: char) -> bool {
         if self.list.is_some() || self.side_keys.is_none() {
             return false;
         }
-        let Some(i) = self.list_at().and_then(|at| self.item_at(at)) else { return true };
+        let i = self.list_at().and_then(|at| self.item_at(at));
         if key == 'D' {
-            self.undo_read(&i);
+            let back = i.filter(|i| !i.unread()).or_else(|| self.last_marked()).filter(|_| !self.side_tabs());
+            if let Some(i) = back {
+                self.undo_read(&i);
+                self.side_keys.iter_mut().for_each(|l| l.at = super::inbox::line_id(&i));
+            }
             return true;
         }
+        let Some(i) = i else { return true };
         let all = self.side_items();
         let n = all.iter().position(|o| o.n == i.n).unwrap_or(0);
         let next = all[n + 1..].iter().find(|o| o.unread()).or(all[..n].iter().rfind(|o| o.unread())).unwrap_or(&i);
@@ -429,13 +435,20 @@ impl Core {
         true
     }
 
-    /// The rows of what waits, read ones too, that there is room for between the entries.
-    pub(super) fn side_items(&self) -> Vec<Item> {
-        let r = self.side_box().map(|b| layout::inner(b, self.pad())).unwrap_or_default();
-        // The sessions have a second line where there is room, or with their hidden ones (`side_zones`).
-        let two = r.w >= NARROW || self.panes.keys().any(|id| self.is_hidden(*id));
-        // Three more: the search, and the line under and over the entries.
-        self.rolling(r.h - (ENTRIES.len() + self.feeds.len() + two as usize + 3) as i32, r.w)
+    /// `C-d` and `C-u` in the sidebar: half of what is in view further down or up, and what is there is selected.
+    fn half_page(&mut self, down: bool) {
+        let Some(r) = self.side_box().map(|b| layout::inner(b, self.pad())) else { return };
+        let zones = self.side_zones(&self.side_items(), self.tally(), 0, r, &self.brush());
+        let (half, lines, at) = ((zones.body(r.h).1 / 2).max(1), zones.body, self.list_at());
+        // From an entry over the list, or under it.
+        let from = lines.iter().position(|l| l.pane.is_some() && l.pane == at).unwrap_or(if at.and_then(entry).is_some_and(|i| i >= TOP) { lines.len() } else { 0 });
+        let to = if down { (from + half).min(lines.len().saturating_sub(1)) } else { from.saturating_sub(half) };
+        let (before, after) = lines.split_at(to.min(lines.len()));
+        let (before, after) = (before.iter().rev().find_map(|l| l.pane), after.iter().find_map(|l| l.pane));
+        if let (Some(to), Some(l)) = (if down { after.or(before) } else { after.filter(|a| Some(*a) != at).or(before).or(after) }, &mut self.side_keys) {
+            l.at = to;
+            self.side.top = if down { self.side.top + half } else { self.side.top.saturating_sub(half) };
+        }
     }
 
     /// `e` in the overview, and `C-a e`, which opens that: every heading closes but that of what is
@@ -690,6 +703,7 @@ impl Core {
             }
             (_, 'h' | 'l') if !popup && k.mods == Mods::CTRL => self.leave_side(if k.cp == 'h' { b'L' } else { b'R' }),
             (_, 'j' | 'k') if !popup && k.mods == Mods::CTRL => self.zone_step(k.cp == 'j'),
+            (_, 'd' | 'u') if !popup && k.mods == Mods::CTRL => self.half_page(k.cp == 'd'),
             (_, 'j') if k.mods == Mods::CTRL => self.list_step(1),
             (_, 'k') if k.mods == Mods::CTRL => self.list_step(-1),
             _ if !popup => self.side_key(k),
@@ -714,7 +728,9 @@ impl Core {
     /// A key in the sidebar. What is about panes and not about what waits is in the overview, which
     /// opens for it: a search, and moving a pane.
     fn side_key(&mut self, k: &KeyEv) {
-        match (k.key, k.text.as_str()) {
+        // A terminal may send a capital as the small letter with Shift.
+        let text = if k.mods == Mods::SHIFT { k.text.to_uppercase() } else { k.text.clone() };
+        match (k.key, text.as_str()) {
             _ if !(k.mods.is_empty() || k.mods == Mods::SHIFT) => {}
             (Key::Escape, _) => self.close_popup(),
             (Key::Tab, _) if k.mods.is_empty() => self.flip_side(),
@@ -943,7 +959,7 @@ impl Core {
             Some(_) => 2,
             None => (at != Some(SEARCH)) as i32,
         };
-        let foot = entry_id(if self.side_tabs() { SESSIONS } else { TOP });
+        let foot = entry_id(TOP);
         let first = if self.side_tabs() { self.lead().or(self.tabs.first().map(|t| t.root.first())) } else { self.waiting().first().map(super::inbox::line_id) };
         let to = match (zone, down) {
             (0, true) | (2, false) => Some(first.unwrap_or(if down { foot } else { entry_id(0) })),
@@ -986,9 +1002,7 @@ impl Core {
         if let Some(i) = to.and_then(|id| self.item_at(id)) {
             self.open_item(&i);
         } else if let Some(i) = to.and_then(entry) {
-            if i == HISTORY {
-                self.toggle_popup('f', "waited", "history", LIST);
-            } else if let Some(k) = ENTRIES[i].2.strip_prefix("C-a ").and_then(input::named_key) {
+            if let Some(k) = ENTRIES[i].2.strip_prefix("C-a ").and_then(input::named_key) {
                 self.binding(&Ev::Key(k));
             }
             self.back = to.map(|id| (id, self.front()));
@@ -1147,7 +1161,7 @@ impl Core {
         };
         let some = |from: usize, to: usize| (from..to).flat_map(line).collect::<Vec<_>>();
         let body = if self.side_tabs() { self.tab_lines(at, b) } else { self.item_lines(items, at, &self.name_of(self.front()), r.w, b) };
-        let (mut head, foot) = (some(0, TOP), some(if self.side_tabs() { SESSIONS } else { TOP }, ENTRIES.len()));
+        let (mut head, foot) = (some(0, TOP), some(TOP, ENTRIES.len()));
         for (id, name, says) in self.feed_entries() {
             let on = id == at;
             head.push(Line { pane: Some(id), text: vec![(" : ".into(), if on { ink_of(true) } else { lead }), (format!(" {name}"), ink_of(on))], right: vec![(says, plain)], wash: if on { 2 } else { 0 }, ..Default::default() });
@@ -1211,18 +1225,19 @@ impl Core {
         let bx = self.side_box()?;
         let r = layout::inner(bx, self.pad());
         let sel = self.side_keys.as_ref().map(|l| l.at);
-        let (items, tally, front) = (self.side_items(), self.tally(), self.side_front());
+        let (items, rows, tally, front) = (self.waiting(), self.items_changed(), self.tally(), self.side_front());
         let tabs = self.side_tabs().then(|| self.side_panes());
         let (late, feeds, aged) = (self.auto_late(), self.feed_entries(), clock::epoch() / AGES.as_secs() as i64);
-        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == items && (f.1, f.2, f.3) == (r, *brush, s.top)) && s.sel == sel && (s.late, s.prefix, s.tally, s.front, s.aged, &s.feeds, &s.tabs) == (late, self.prefix, tally, front, aged, &feeds, &tabs);
+        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == items && (f.1, f.2, f.3) == (r, *brush, s.top)) && s.sel == sel && (s.late, s.rows, s.prefix, s.tally, s.front, s.aged, &s.feeds, &s.tabs) == (late, rows, self.prefix, tally, front, aged, &feeds, &tabs);
         if !same(&self.side) {
             let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
-            let mut zones = self.side_zones(&items, tally, at, r, brush);
+            let mut zones = self.side_zones(&self.side_items(), tally, at, r, brush);
             let shown = if at > 0 { at } else { front };
             // What is selected, or in front, is in view when that changes, and
             // the wheel moves away from it.
             let (_, h) = zones.body(r.h);
-            let top = if shown != self.side.shown { scroll(&zones.body, shown, h, self.side.top) } else { self.side.top };
+            // Once he is out of it the newest are in view again.
+            let top = if shown == 0 && self.side.shown != 0 { 0 } else if shown != self.side.shown { scroll(&zones.body, shown, h, self.side.top) } else { self.side.top };
             let top = top.min(zones.body.len().saturating_sub(h));
             let mut g = draw::grid(r.w as u16, r.h as u16);
             zones.turn_to(r.h, top, brush);
@@ -1247,7 +1262,7 @@ impl Core {
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((items, r, *brush, top)), sel, tabs, tally, front, aged, late, prefix: self.prefix, cells: g, top, shown, row, icons, rows: rows_of, feeds };
+            self.side = Side { from: Some((items, r, *brush, top)), sel, tabs, tally, front, aged, late, rows, prefix: self.prefix, cells: g, top, shown, row, icons, at_row: rows_of, feeds };
         }
         Some((bx, self.side.cells.clone(), self.side.row, self.side.icons.clone()))
     }
@@ -1258,7 +1273,7 @@ impl Core {
         match self.pressed? {
             fx::Press::Tab(i) => tabs.get(i).filter(|_| i < 9).map(|t| (t.from + 1, 0)),
             fx::Press::Row(id) => {
-                let y = self.side.rows.iter().position(|r| *r == id)?;
+                let y = self.side.at_row.iter().position(|r| *r == id)?;
                 self.side_box().map(|b| (layout::inner(b, self.pad()).x + 1, y as i32))
             }
         }

@@ -22,6 +22,8 @@ use crate::look::{Rgb, mix};
 use crate::vt::{Style, columns};
 use crate::waiting::{self, ASKED, BROKE, GROUPS, HOLDS, Item, READ};
 use serde_json::{Value, json};
+use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 const NOTHING: &str = "Nothing waits for you.";
@@ -34,8 +36,8 @@ const WORDS: usize = 3;
 const ALL_WORDS: usize = 20;
 /// How long `s` puts a row off, in seconds.
 const SNOOZE: i64 = 60 * 60;
-/// So many read rows are known to the list, more than any window has room for.
-const ROLL: usize = 100;
+/// So many read rows are in the list. The older ones only `ph waiting --history` and the palette find.
+const ROLL: usize = 500;
 /// How he marks a row as read himself.
 const DISMISSED: &str = "dismissed";
 const OPENED: &str = "opened";
@@ -55,6 +57,10 @@ pub(super) struct Inbox {
     open: Vec<Item>,
     /// What was read last, and every question that is `away`.
     read: Vec<Item>,
+    /// What he marked himself, the last at the end, for `D`.
+    marked: Vec<u64>,
+    /// How often a row has come, changed or been read.
+    changed: Cell<u64>,
     /// Since when the phantom does not hear, while it has something.
     deaf: Option<Instant>,
     last: u64,
@@ -65,7 +71,7 @@ impl Inbox {
         let all = dir.map(|d| waiting::load(&d)).unwrap_or_default();
         let last = all.last().map_or(0, |i| i.n);
         let (open, read) = all.into_iter().partition(|i| i.left == 0);
-        let mut inbox = Inbox { last, open, read, deaf: None };
+        let mut inbox = Inbox { last, open, read, ..Default::default() };
         inbox.roll();
         inbox
     }
@@ -82,6 +88,7 @@ impl Core {
     // ---- what comes and what goes ----
 
     fn keep_item(&self, i: &Item) {
+        self.inbox.changed.set(self.inbox.changed.get() + 1);
         if let Some(dir) = self.dir() {
             waiting::write(&dir, i);
         }
@@ -218,7 +225,7 @@ impl Core {
         self.comes(Item { group: READ.into(), says, who: r.name.clone(), agent: r.agent.clone(), since: clock::epoch(), ..Default::default() });
     }
 
-    /// They are dealt with: read, and dim in their place.
+    /// They are dealt with: read, and dim in their place, for good.
     fn is_read(&mut self, how: &str, which: impl Fn(&Item) -> bool) {
         // What ends a question ends that it stays away. A close does not: its session can be resumed, and say it again.
         let by_him = [DISMISSED, OPENED].contains(&how) || how.starts_with(OUT) || how.starts_with(BACK);
@@ -427,32 +434,41 @@ impl Core {
     }
 
     fn in_order(&self, mut all: Vec<Item>) -> Vec<Item> {
-        // As it is called now. When its agent has gone and nobody named the pane, it keeps the name it had.
-        for i in &mut all {
-            if let Some((_, row)) = self.pane_named(&i.pane).filter(|_| i.run.is_empty()).map(|p| (p, self.row(p))).filter(|(p, r)| !r.agent.is_empty() || !p.given().is_empty()) {
-                i.who = row.name;
-            }
+        // As it is called now. When its agent has gone and nobody named the pane, it keeps the name it had. Each pane once: it
+        // can have hundreds of rows.
+        let mut names: BTreeMap<String, Option<String>> = BTreeMap::new();
+        for i in all.iter_mut().filter(|i| i.run.is_empty() && !i.pane.is_empty()) {
+            let now = names.entry(i.pane.clone()).or_insert_with(|| {
+                let p = self.pane_named(&i.pane)?;
+                let row = self.row(p);
+                (!row.agent.is_empty() || !p.given().is_empty()).then_some(row.name)
+            });
+            i.who = now.clone().unwrap_or(std::mem::take(&mut i.who));
         }
         all.sort_by_key(|i| std::cmp::Reverse((i.since, i.n)));
         all
     }
 
-    /// The rows of the sidebar: what is unread, what is snoozed, and of what is read the newest that `room` lines have a
-    /// place for in `w` columns. So a read one stays where it was, until newer ones need its lines.
-    pub(super) fn rolling(&self, room: i32, w: i32) -> Vec<Item> {
+    /// The rows of the sidebar, the newest first: what is unread, what is snoozed, and what is read.
+    pub(super) fn side_items(&self) -> Vec<Item> {
         let mut all = self.waiting();
-        all.extend(self.inbox.open.iter().filter(|i| i.snoozed()).cloned());
-        // Over them the heading, or if none is unread two blank lines with what says so between them.
-        let none = 2 + super::list::wrap(NOTHING, w - 2, 2).len() as i32;
-        let mut left = room - if all.iter().any(Item::unread) { 1 } else { none } - all.iter().map(|i| lines(i, w)).sum::<i32>();
-        for i in self.inbox.read.iter().rev().filter(|i| i.held == 0) {
-            left -= lines(i, w);
-            if left < 0 {
-                break;
-            }
-            all.push(i.clone());
-        }
+        all.extend(self.inbox.open.iter().filter(|i| i.snoozed() && i.held == 0).chain(self.inbox.read.iter().filter(|i| i.held == 0)).cloned());
         self.in_order(all)
+    }
+
+    pub(super) fn items_changed(&self) -> u64 {
+        self.inbox.changed.get()
+    }
+
+    /// The row that he marked as read or snoozed last, if it is still so.
+    pub(super) fn last_marked(&mut self) -> Option<Item> {
+        while let Some(n) = self.inbox.marked.pop() {
+            let i = self.inbox.open.iter().chain(&self.inbox.read).find(|i| i.n == n && !i.unread()).cloned();
+            if i.is_some() {
+                return i;
+            }
+        }
+        None
     }
 
     /// When what a pane waits for began, and its number, if it does wait, also for the phantom: the oldest of it.
@@ -520,6 +536,7 @@ impl Core {
 
     /// Enter: its session is in front of him, in its pane, or resumed in a new tab if that is gone. That is read then.
     pub(super) fn open_item(&mut self, i: &Item) {
+        self.inbox.marked.extend(Some(i.n).filter(|_| i.unread()));
         if !i.pane.is_empty() || !i.run.is_empty() || i.session.is_some() {
             self.is_read(OPENED, |o| o.n == i.n);
         }
@@ -556,6 +573,7 @@ impl Core {
 
     /// Backspace: he needs it no more, also if its session still asks.
     pub(super) fn dismiss(&mut self, i: &Item) {
+        self.inbox.marked.push(i.n);
         self.is_read(DISMISSED, |o| o.n == i.n);
     }
 
@@ -574,6 +592,7 @@ impl Core {
 
     /// `s`: not now.
     pub(super) fn snooze(&mut self, i: &Item) {
+        self.inbox.marked.push(i.n);
         self.change_items(|o| o.n == i.n && o.left == 0, |o| o.until = clock::epoch() + SNOOZE);
         self.notify.gone(i.n);
         self.dirty = true;
@@ -653,11 +672,6 @@ fn told_apart(i: &Item, all: &[Item], room: i32) -> String {
 /// How far in its words stand.
 fn indent(w: i32) -> usize {
     if w < super::list::NARROW { 2 } else { 3 }
-}
-
-/// How many lines it has while it is not selected.
-fn lines(i: &Item, w: i32) -> i32 {
-    1 + super::list::wrap(&i.words(), w - 1 - indent(w) as i32, WORDS).len() as i32
 }
 
 pub(super) fn line_id(i: &Item) -> PaneId {

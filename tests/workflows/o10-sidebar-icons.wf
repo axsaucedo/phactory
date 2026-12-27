@@ -6,6 +6,7 @@
 # 26 December 2026: a row begins with the name of the session, and what holds up work is amber. The owner, after his first trial: "first they are red and shoul dbe yellow. I also dont like that the holds up work is long text instead of starting with the session itself". A shell with a name has its program after that.
 # 26 December 2026: History is a row over that of the sessions, so the list has one row less and C-j comes to it first. The owner, after his first trial: "we should also have the hidden available somehow or history in the sidebar".
 # 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
+# 27 December 2026: no entry History any more, so the list has one row more and C-j comes to the sessions first. The owner, after his trial: "the notification list should no longer have a history. [...] The history is just going down."
 ref: own
 term G 140 40 +shader
 term T 140 40
@@ -18,7 +19,7 @@ phrun L look sidebar=on icons=off
 # Off: characters, and the shader is told of no icon.
 expect G.fx.icons=off G.fx.icon.3=none G.fx.icon.7=none G.row.3~="│ +  New"
 phrun L look icons=on
-expect L.code=0 G.fx.icons=on G.fx.icon.2=search G.fx.icon.3=new G.fx.icon.4=automations G.fx.icon.5=projects G.fx.icon.6=none G.fx.icon.33=history G.fx.icon.34=none G.fx.icon.35=none G.fx.icon.36=settings G.fx.icon.37=keys
+expect L.code=0 G.fx.icons=on G.fx.icon.2=search G.fx.icon.3=new G.fx.icon.4=automations G.fx.icon.5=projects G.fx.icon.6=none G.fx.icon.33=none G.fx.icon.34=none G.fx.icon.35=none G.fx.icon.36=settings G.fx.icon.37=keys
 expect G.row.3~="│ +  New" G.row.36~="│ =  Settings" side=34 S.pos=35,2 T.row.3~="│ +  New"
 # What waits has the logo of its tool, in the colour of its group, and no icon.
 say A ask

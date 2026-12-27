@@ -356,7 +356,6 @@ fn main() {
         "show" if a.len() > 1 => say(find::show(&a[1..])),
         "open" if a.len() > 1 => told(find::open(&without_json(&a[1..])), json, "pane"),
         "finder" => find::finder(&a[1..], ""),
-        "waited" => find::finder(&a[1..], "!"), // History in the sidebar
         "keys" if arg(1).contains('=') => say(client::ask("", json!({"op": "keys", "text": a[1..].join(" ")}))),
         "keys" if json => {
             let leader = client::leader();

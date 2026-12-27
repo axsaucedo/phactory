@@ -186,7 +186,8 @@ pub const KEYS: &[KeyRow] = &[
     k("overview p", On::Read, "ph look pin=DIR", "p or * pins the project of what is selected to the top, and again takes it off"),
     k("sidebar", On::Read, "ph waiting", "what waits for you: j k move, C-j C-k go from zone to zone, Enter or l opens that session and marks the row read, or New, Automations, Projects, the overview, Settings, Keys"),
     k("sidebar Tab", On::Read, "ph look side=tabs", "between what waits and the tabs, which stay in their places, the hidden sessions after them; a click on its title too"),
-    k("sidebar Backspace", On::Read, "ph waiting --history", "mark the row as read, x too, and X all of them: it goes dim, stays while there is room, and is under History, in the palette after !. D makes it unread, s snoozes it for 60 minutes"),
+    k("sidebar Backspace", On::Read, "ph waiting", "mark the row as seen, x too, and X all of them: it goes dim and stays where it is. D takes that back, for the selected row or else for the one marked last; s snoozes for 60 minutes"),
+    k("sidebar C-d", On::Read, "ph waiting", "half a page down in the list, to older rows, and C-u up"),
     k("sidebar /", On::Read, "ph press C-a /", "/ or a number searches all panes, in the overview; m moves the pane of the row there, or yours"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
@@ -328,7 +329,7 @@ pub const COMMANDS: &[Command] = &[
     c(FIND, "find [WORDS] [--sessions | --projects] [--agent A] [--project DIR] [--live] [--temporary] [--all]", "one a line, its id first, the best match first", r#"[{"kind":"session","id":"<id>","title":"...","agent":"claude","project":"/path","folder":"/path","changed":1790000000,"turns":4,"last_prompt":"...","match":"...","pane":"p5","state":"idle"}]"#, "agent sessions, past and running, and projects that have all the words. Looks in titles, folders and all you typed (--all: also what agents ran by themselves; --live: only what is open)"),
     c(FIND, "show <id>", "the text", r#"as find for this one, with "prompts" and "reply"; a project has "all", its sessions"#, "what a session was about, or what happened in a project"),
     c(FIND, "open <id> [--tab | --right [PANE] | --below [PANE] | --here]", PANE, PANE_JSON, "resume a session, or open a shell in a project, in a new tab, beside a pane or in this one. If the session runs in a pane already, that pane's name, and nothing is opened"),
-    c(MAC, "heavy COMMAND ARGS...", "what the command prints", "", "run a build, a test suite or a render so that the Mac stays usable: it waits while the load is above 40 (HEAVY_LOAD) and until one of 6 slots (HEAVY_SLOTS) for the whole Mac is free, and says so once on stderr, then runs COMMAND here at low priority with 2 parallel jobs for cargo and make, and exits as it does. Not for a command that mostly waits, as for a model: it would keep a slot. Not for a bench or anything that is timed: the low priority makes short waits 5 times as long"),
+    c(MAC, "heavy COMMAND ARGS...", "what the command prints", "", "run a build, a test suite or a render so that the Mac stays usable: it waits while the load is above 80 (HEAVY_LOAD) and until one of 6 slots (HEAVY_SLOTS) for the whole Mac is free, and says so once on stderr, then runs COMMAND here at low priority with 2 parallel jobs for cargo and make, and exits as it does. Not for a command that mostly waits, as for a model: it would keep a slot. Not for a bench or anything that is timed: the low priority makes short waits 5 times as long"),
     c(MAC, "awake [on | off | working]", "on, off or working, and with working whether it is awake now", "", "keep the Mac awake and its screen unlocked: on, or working: only while an agent works. Kept for next time, and while it does the status line says awake. A closed lid still puts it to sleep"),
     c(PERSON, "finder", "", "", "the palette (C-a f): panes and sessions with fzf, or by its first character @ agents, / files, ! what waited, > commands, ? keys"),
     c(PERSON, "keys", "", r#"[{"key":"C-a s","does":"split right","command":"ph new --right PANE"}]"#, "every key and what it does (C-a ?)"),
@@ -370,7 +371,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 16] = ["told", "waited", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-panel", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
+pub const HIDDEN: [&str; 15] = ["told", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-panel", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
 
 /// The whole word of a short one.
 pub fn long(word: &str) -> &str {

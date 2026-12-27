@@ -32,14 +32,15 @@ write home.sh "mkdir -p plain linked/.ph locks other; ln -s $PWD/locks linked/.p
 say S clear; sh home.sh
 expect S.text~="plain/.ph/heavy/slot.1\nlocks/slot.1\nother/heavy/slot.1"
 # The load is too high: it says so once and waits. Meanwhile the script takes all slots.
-write load 45.2
+# 27 December 2026: the limit is 80 and no longer 40. The host user: "ok well 100 is clearly not a problem, let's do few more and up the number until we know it is issue".
+write load 85.2
 write hold.sh "touch hold; for i in 1 2 3 4 5 6; do lockf -k -s -t 0 heavy/slot.$i sh -c 'while [ -e hold ]; do sleep 0.1; done' & done; sleep 0.3; echo all-taken"
 say S clear; w=went; $PH_BIN heavy echo $w-on
-expect S.text~="ph heavy: waiting, the load is 45, above 40"
+expect S.text~="ph heavy: waiting, the load is 85, above 80"
 newtab H /bin/sh
 say H sh hold.sh
 expect H.text~="\nall-taken"
-write load 39.9
+write load 79.9
 newtab U /bin/sh
 say U w=went; $PH_BIN heavy echo $w-on
 expect U.text~="ph heavy: waiting, all 6 slots are taken"
