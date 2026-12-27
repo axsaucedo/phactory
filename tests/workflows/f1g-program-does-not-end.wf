@@ -20,7 +20,7 @@ newtab W /bin/sh -c "D=$(cat dir); exec env -u PH_SOCK -u PH_PANE PH_DIR=$D PH_B
 expect@20 W.text~="φactory" W.text~="a program of a closed pane does not end (pid " W.text~="): save your work and restart the Mac before opening more panes"
 expect T.row.37~=" ✕ a program of a closed pane does not end" T.sgr.6.37~="38;2;255;92;92"
 # Something said for a moment takes its place, and then it is back.
-type W "\x01N"
+type W "\x01n"
 expect W.text~="no pane is waiting for you" W.text!~="does not end"
 expect W.text~="does not end" W.text!~="no pane is waiting"
 # A narrow window has as much of it as fits.

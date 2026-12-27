@@ -46,7 +46,8 @@ expect@15 G.code=0 focus=phantom phantom.text~="nothing waits for you."
 phrun J ls --json
 expect J.out~="\"phantom\":true"
 # The short words, and no other name: "no alias. just phantom. and short could be ph ph or ph p. similar to how i'd like ph a.
-# as ph attach" (the owner, 26 December 2026).phrun P p
+# as ph attach" (the owner, 26 December 2026).
+phrun P p
 expect P.code=0 focus=S
 phrun P ph off
 expect P.out~="off: what"
