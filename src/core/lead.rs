@@ -47,6 +47,10 @@ pub(super) struct Lead {
     pub(super) look: bool,
     /// The columns that the tabs had when that was looked at last.
     wide: i32,
+    /// It is started with ph and with its setting. Not in a test, which says when.
+    always: bool,
+    /// ph began with no tab at all: the window that comes has a first one, and stands on the phantom.
+    pub(super) first: bool,
     /// The process that runs that line now.
     starting: Option<i32>,
     /// He has been with it since that line began: then the end of the line does not take him there again.
@@ -215,6 +219,26 @@ impl Core {
         }
     }
 
+    /// ph has started: the phantom is there, with its agent, before he asks for it. The owner, 27 December 2026: "phantom should
+    /// always be open when ph starts. always." One that came back with the layout is it. He stays in the tab he was in.
+    pub fn begin_lead(&mut self) {
+        self.lead.always = true;
+        self.lead.first = (0..self.tabs.len()).all(|t| self.of_runs(t));
+        let first = self.lead.first;
+        self.lead_there(!first);
+    }
+
+    /// Start it if it is not there, and behind him or not.
+    fn lead_there(&mut self, behind: bool) {
+        if !self.lead.always || self.lead_use() == "off" || self.lead().is_some() || self.lead.starting.is_some() {
+            return;
+        }
+        match self.start_lead() {
+            Ok(_) => self.lead.been = behind,
+            Err(e) => self.say(LEAD, e),
+        }
+    }
+
     fn start_lead(&mut self) -> Result<String, String> {
         if self.lead.starting.is_some() {
             return Err("the phantom is being started".into());
@@ -256,7 +280,13 @@ impl Core {
             let said = self.dir().and_then(|d| std::fs::read(format!("{d}/phantom.log")).ok()).unwrap_or_default();
             let said = String::from_utf8_lossy(&said).lines().rev().find(|l| !l.trim().is_empty()).map(|l| l.chars().filter(|c| !c.is_control()).collect());
             let why: String = said.unwrap_or_else(|| format!("its command ended with {status} and opened no pane called {LEAD}"));
-            self.say(LEAD, format!("the phantom did not start: {why}"));
+            let why = format!("the phantom did not start: {why}");
+            // With no window there yet, the first one hears it.
+            if self.ui.is_empty() {
+                self.unread.push(why);
+            } else {
+                self.say(LEAD, why);
+            }
         }
         self.dirty = true;
         true
@@ -325,7 +355,8 @@ impl Core {
             self.close_panel(); // it is the phantom's, and that is a pane like any other now
         }
         self.lead.cmd = cmd.into();
+        self.lead_there(true);
         self.relayout();
-        Ok(if cmd == "off" { "off: what your sessions say reaches you as it does without it".into() } else { format!("{cmd}: a click on φ, C-{} g, M-0 or ph phantom opens it", self.leader) })
+        Ok(if cmd == "off" { "off: what your sessions say reaches you as it does without it".into() } else { format!("{cmd}: a click on φ, C-{} g, M-0 or ph phantom {} it", self.leader, if self.lead.starting.is_some() { "goes to" } else { "opens" }) })
     }
 }

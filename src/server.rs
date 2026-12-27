@@ -122,6 +122,9 @@ pub fn run(a: Args) -> i32 {
     core.end_left_notes();
     core.see_to_cut();
     core.begin_auto();
+    if std::env::var_os("PH_NO_PHANTOM").is_none() {
+        core.begin_lead();
+    }
     core.start_feeds();
     let ltx = tx.clone();
     std::thread::spawn(move || accept_loop(listener, ltx));

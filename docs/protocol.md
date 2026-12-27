@@ -65,6 +65,7 @@ Environment the runner sets for the daemon:
 | `PH_CAFFEINATE` | For tests: the program that is started in place of `/usr/bin/caffeinate`, with the same arguments. Runner sets the fake one, which adds a line with its arguments to `awake` in the test's folder. |
 | `PH_LOGIN_FILE` | For tests: a file that says `gone` when macOS no longer knows who the daemon is, read instead of asking. Runner sets `login` in the test's folder. |
 | `PH_STORES` | For tests: the folder that holds `claude` and `codex`, where `ph` looks for sessions to index in place of `~/.claude` and `~/.codex`, so that a test never reads the owner's. |
+| `PH_NO_PHANTOM` | For tests: the daemon does not start the phantom by itself (section 5). Runner sets it unless the test's folder has the file `phantom-starts`. |
 
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
 
@@ -320,6 +321,7 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 **With a page over a pane** (section 8) the page is what has the keys and the mouse in that pane's place, and all keys of ph's are as for a pane, so the movement keys leave it and come back to it. `s`, `i`, `c` and `!` take the page out: beside or below the pane that it stood over, or into a tab of its own. `z` is the zoom of the pane under it, but in the whole window between tab bar and status line, over the sidebar, and also if that pane is alone in its tab; it ends with the page, unless the pane was zoomed before, and when the keys go to the sidebar. `x` closes the page, and so does Escape under the same conditions as in a popup.
 
 Without the prefix: `C-h` `C-j` `C-k` `C-l` move to the pane left, below, above or right, wrapping to the far side at the window's edge as tmux does, and `C-\` goes back to the pane the focus last moved away from, if that is in the same tab (else it does nothing; opening a split is not a move). When Vim or Neovim (a process named `vi`, `vim`, `nvim`, `view`, `vimdiff`, `nvimdiff` or `gvim`) is anywhere in the focused pane's foreground job, these five keys go to the pane instead, so the editor moves between its own splits and calls `ph move` at its edge. Otherwise they never reach programs. `M-1`..`M-9` pick a tab, `C-Tab` and `C-S-Tab` the next and previous tab, round at the ends (`ESC[9;5u` and `ESC[9;6u`; a terminal without kitty keys sends a plain Tab, which is the program's). They never reach a program but by `key`. Tabs are renumbered when one closes.
+
 
 
 

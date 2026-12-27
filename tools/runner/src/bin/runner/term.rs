@@ -832,6 +832,7 @@ impl Daemon {
         cmd.env("PH_NOW_FILE", format!("{}/now", self.dir)).env("PH_CAFFEINATE", format!("{}/caffeinate", crate::daemon::fake_bin(&self.fake)));
         cmd.env("PH_LOAD_FILE", format!("{}/load", self.dir)).env("PH_LOGIN_FILE", format!("{}/login", self.dir)).env("HEAVY_DIR", format!("{}/heavy", self.dir));
         cmd.env("PH_RUN_DIR", run_dir());
+        crate::daemon::no_phantom(&mut cmd, &self.dir);
         cmd
     }
 

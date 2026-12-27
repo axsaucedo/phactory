@@ -146,7 +146,7 @@ class Box:
         # Nothing of the shell this runs in, which may be a pane of the owner's.
         self.env = {
             "HOME": str(home), "PATH": f"{self.dir}/bin:/usr/bin:/bin:/usr/sbin:/sbin", "SHELL": "/bin/sh", "TERM": "xterm-256color", "LANG": "en_US.UTF-8",
-            "PH_DIR": f"{home}/.ph", "PH_SOCK": str(self.sock), "PH_DEFAULT_CMD": "/bin/sh", "CLAUDE_CONFIG_DIR": f"{home}/.claude", "CODEX_HOME": f"{home}/.codex", "PS1": "$ ",
+            "PH_DIR": f"{home}/.ph", "PH_SOCK": str(self.sock), "PH_DEFAULT_CMD": "/bin/sh", "PH_NO_PHANTOM": "1", "CLAUDE_CONFIG_DIR": f"{home}/.claude", "CODEX_HOME": f"{home}/.codex", "PS1": "$ ",
         }
 
     def ph(self, req):

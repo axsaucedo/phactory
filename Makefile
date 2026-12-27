@@ -258,7 +258,7 @@ run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops i
 	@mkdir -p tmp/dev
 	@echo "ph daemon on $(DEV_SOCK), state and log in tmp/dev. Stop it with Ctrl-C."
 	@echo "Try: $(PH) do $(DEV_SOCK) '{\"op\":\"newtab\"}'  and  $(PH) do $(DEV_SOCK) '{\"op\":\"state\"}'"
-	$(PH) daemon $(DEV_SOCK) tmp/dev/state.json tmp/dev/ph.log restore
+	PH_NO_PHANTOM=1 $(PH) daemon $(DEV_SOCK) tmp/dev/state.json tmp/dev/ph.log restore
 
 ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; read the diff)
 	tools/gen-ffi.sh
