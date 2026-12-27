@@ -240,7 +240,7 @@ pub fn tidy(file: &str, was: &str, whole: bool) -> Result<String, String> {
         // Settings that say the same get the layout back that they had.
         let json = |t: &str| serde_json::from_str::<Value>(t).ok();
         let same = now == first || (file.ends_with(".json") && json(&now).is_some() && json(&now) == json(&first));
-        if !same && !(blank(&now) && first.trim().is_empty()) {
+        if !(same || blank(&now) && first.trim().is_empty()) {
             return Ok(if whole { format!("{} has changes of your own since ph setup, so the copy from before stays: {}\n", short(file), short(&copy)) } else { String::new() });
         }
         if now != first || fs::metadata(file).is_err() {
