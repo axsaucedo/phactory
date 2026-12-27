@@ -36,6 +36,7 @@ struct Asked {
     place: &'static str,
     json: bool,
     print: bool,
+    watch: bool,
     all: bool,
 }
 
@@ -52,6 +53,7 @@ fn asked(a: &[String]) -> Result<Asked, String> {
             "--full" => r.place = "full",
             "--json" => r.json = true,
             "--wait" => return Err("--wait is gone: ph view says which file his notes come in when he closes the page, and ph wait PANE --state closed waits for that".into()),
+            "--watch" => r.watch = true,
             "--print" => r.print = true,
             "--all" => r.all = true,
             "-" => {}
@@ -76,6 +78,9 @@ pub fn view(a: &[String]) -> Result<String, String> {
     // A plugin that asks for a kind of its own hands it back to ph, and is not opened again.
     let plugin = plug::opener(&client::dir(), &r.file).filter(|p| r.diff.is_none() && !r.print && std::env::var("PH_PLUGIN").as_ref() != Ok(&p.name));
     let page = r.diff.is_none() && plugin.is_none() && (is(&r.file, &["md", "markdown"]) || r.file.is_empty());
+    if r.watch && r.print {
+        return Err("--print is over at once, and has nothing to watch".into());
+    }
     if r.print {
         return Err(print(&r, page));
     }
@@ -92,6 +97,9 @@ pub fn view(a: &[String]) -> Result<String, String> {
     }
     let me = client::my_pane();
     let viewer = viewer().filter(|_| page && shows());
+    if r.watch && viewer.is_none() {
+        return Err(if page { "--watch needs a window that shows pictures, as Ghostty" } else { "--watch is for a page of Markdown" }.into());
+    }
     let other = match &plugin {
         Some(p) => {
             let file = std::path::absolute(&r.file).map_err(|e| e.to_string())?;
@@ -103,7 +111,7 @@ pub fn view(a: &[String]) -> Result<String, String> {
     let env: std::collections::BTreeMap<_, _> = plugin.iter().flat_map(|p| p.env()).collect();
     let notes = notes::begin(&client::dir(), if r.file.is_empty() { "diff" } else { &r.file })?;
     let argv = match &viewer {
-        Some(v) => vec![v.display().to_string(), "--theme".into(), theme(), "--line".into(), r.line.to_string(), "--notes".into(), notes::draft(&notes).display().to_string(), r.file.clone()],
+        Some(v) => vec![v.display().to_string(), "--theme".into(), theme(), "--line".into(), r.line.to_string(), "--notes".into(), notes::draft(&notes).display().to_string()].into_iter().chain(r.watch.then(|| "--watch".into())).chain([r.file.clone()]).collect(),
         None => other,
     };
     let title = match &r.diff {

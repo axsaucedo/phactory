@@ -130,6 +130,7 @@ ph view notes.md --json           # the pane, and the file that your notes will 
 
 
 
+
 The page covers only the pane that you opened it from, and the program there runs on. Your other panes stay in view: go to them with `C-h/j/k/l` or a click as always, and come back to the page in the same way. When you close it the pane is there as it was. Over a pane of under 60 columns it has the whole window as soon as you are in it, since it could not be read there. `C-a z` gives the page the whole window, and again its pane's place. `C-a s` and `C-a i` move the page beside or below the pane, and `C-a c` into a tab of its own, so you can put it aside. The page stays where you were, with your notes. When an agent opens a page for you and you are somewhere else, nothing comes in front of you. The page waits over the agent's own pane, its row says `read plan.md`, you get the notification of an agent that needs you, and `C-a n` takes you there. The row says it until you close the page.
 
 `ph view --full` opens it in a popup over the whole tab instead, which takes all keys until you close it.
