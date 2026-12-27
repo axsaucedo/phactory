@@ -143,9 +143,7 @@ pub struct RowAt {
 /// say the same, so a row is whole without them.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Icon {
-    /// 0 none, 1 an entry. The shader has 2 and 3 for a folder and a tab, which no row is any more.
-    pub kind: u32,
-    /// Which entry (`list::ICONS`).
+    /// Which entry (`list::ICONS`); 0 for none.
     pub which: u32,
     /// It is selected or in front.
     pub lit: bool,
@@ -154,7 +152,7 @@ pub struct Icon {
 impl Icon {
     /// 12 bits for the shader; 0 is none.
     pub fn number(&self) -> u32 {
-        if self.kind == 0 { 0 } else { ((self.which - 10) & 15) << 4 | self.kind << 1 | self.lit as u32 }
+        if self.which == 0 { 0 } else { ((self.which - 10) & 15) << 4 | 2 | self.lit as u32 }
     }
 }
 
