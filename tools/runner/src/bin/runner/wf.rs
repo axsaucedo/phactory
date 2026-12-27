@@ -172,6 +172,13 @@ pub fn quote_max(s: &str, n: usize) -> String {
     quote(s.chars().take(n).collect::<String>().as_bytes())
 }
 
+/// The text of a pane without a line that the /bin/sh of macOS puts there now and then, before the program that it starts has
+/// begun: "sh: child setpgid (52178 to 52178): Operation not permitted". It says nothing of ph, and comes more often on a busy Mac.
+fn said(text: &str) -> String {
+    let noise = |l: &str| l.starts_with("sh: child setpgid (") && l.trim_end().ends_with("): Operation not permitted");
+    if text.lines().any(noise) { text.split_inclusive('\n').filter(|l| !noise(l)).collect() } else { text.into() }
+}
+
 /// Turn a snapshot into KEY=VALUE pairs, keyed by pane name.
 pub fn flatten(s: &Snap) -> Keys {
     let mut m = Keys::new();
@@ -206,7 +213,7 @@ pub fn flatten(s: &Snap) -> Keys {
         key("state", p.state.clone());
         key("kind", p.kind.clone());
         key("unseen", p.unseen.to_string());
-        key("text", p.text.clone());
+        key("text", said(&p.text));
         key("cursor", p.cursor.clone());
         key("tab", n.to_string());
         key("exit", p.exit.clone());
