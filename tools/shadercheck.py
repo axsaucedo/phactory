@@ -65,6 +65,11 @@ class Client:
             while len(self.buf) >= 5 and len(self.buf) >= 5 + (n := struct.unpack(">I", self.buf[1:5])[0]):
                 kind, f, self.buf = self.buf[:1], self.buf[5:5 + n], self.buf[5 + n:]
                 if kind == b"O": self.feed(f)
+    def until(self, there, secs, most=10):
+        """What a key brings, however late on a busy Mac: until `there` says that it is there, and `secs` more. If it never comes the check fails."""
+        end = time.time() + most
+        while not there() and time.time() < end: self.run(0.02)
+        self.run(secs)
     def feed(self, b):
         for m in re.finditer(rb"\x1b\]4((?:;\d+;#[0-9a-f]{6})+)\x1b\\", b):
             for i, c in re.findall(rb";(\d+);#([0-9a-f]{6})", m[1]): self.pal[int(i)] = int(c, 16)
@@ -73,12 +78,15 @@ class Client:
             self.logos["%06x" % int(i)] = Image.frombytes("RGBA", (int(w), int(h)), rgba)
         b = re.sub(rb"\x1b_G.*?\x1b\\", b"", b, flags=re.S)
         self.stream.feed(re.sub(rb"\x1b\].*?(\x1b\\|\x07)|\x1b\[\d* q", b"", b, flags=re.S))
-    def image(self):
+    def shot(self):
+        """The screen and the palette as they are, in no time, for `image` and the shader later: a picture can take seconds on a busy Mac."""
+        return [[self.screen.buffer[y][x] for x in range(COLS)] for y in range(ROWS)], list(self.pal)
+    def image(self, cells=None):
         im = Image.new("RGB", (COLS * CW, ROWS * CH)); d = ImageDraw.Draw(im)
         col = lambda c, default: default if c == "default" else "#" + c if re.fullmatch("[0-9a-f]{6}", c) else c.replace("brown", "olive")
         for y in range(ROWS):
             for x in range(COLS):
-                c = self.screen.buffer[y][x]
+                c = (cells or self.screen.buffer)[y][x]
                 if c.bg != "default": d.rectangle((x * CW, y * CH, x * CW + CW - 1, y * CH + CH - 1), fill=col(c.bg, "#000000"))
                 if c.data[:1] == PLACE:                                       # a part of a logo: its first cell, or the second
                     logo = self.logos[c.fg]; at = CW * (c.data[2:] == "\u030d"); part = logo.crop((at, 0, at + CW, CH)); im.paste(part, (x * CW, y * CH), part)
@@ -337,6 +345,15 @@ def rests(d, c, sh):
     d.do("focus", pane="a"); c.run(0.4)
     return out
 
+def still(d, c, over=False):
+    """For two pictures that are to be equal. The age of a question in the sidebar goes from grey to amber in its first hour, a
+    step of 1 in 255 every few seconds, and says another minute after each, and ph makes the list anew at C-a: on a busy Mac the
+    second picture came a step later. So all that waits is over an hour old, once that is `over` too, and no minute ends in the next 20 s."""
+    old = time.time() - max(i["waiting_since"] for i in json.loads(d.do("state")["text"])["waiting"]); left = 60 - old % 60
+    if not over: d.do("advance", a=int((max(60, old // 60 + 1) * 60 - old + 5) * 1000))
+    elif left < 20: c.run(left + 5)
+    c.type(b"\x1b[I"); c.run(3)        # his window has the focus: the lights had begun to rest, as when he has done nothing for a minute. That takes 1.5 s
+
 def icons(d, c, sh):
     """The icons of the sidebar and of the tabs: every one is there, at rest and lit, in the
     theme's colour of its place; nothing else in the window is different; they stand still with motion=off; and none
@@ -350,8 +367,8 @@ def icons(d, c, sh):
     # it needs me or i've dismissed it."
     exact = (80, 97, 128), (154, 209, 255)
     d.look("icons=on sidebar=on width=34 group=projects colours=off motion=off pad=0"); d.do("focus", pane="a"); c.run(1); im = c.image()
-    def draw(icons=1, turn=0, ms=0):
-        p = list(c.pal); p[34] = turn << 8 | 255; p[17] = p[17] + ms & 0xffffff
+    def draw(icons=1, turn=0, ms=0, pal=None):
+        p = list(pal or c.pal); p[34] = turn << 8 | 255; p[17] = p[17] + ms & 0xffffff
         p[31] = p[31] & ~(1 << 9) | icons << 9
         p[255] = p[16] ^ p[18] ^ p[19] ^ p[20] ^ p[31] ^ p[38]; return np.asarray(sh.run(im, p)).astype(int)
     none, a = draw(0), draw(); off = np.abs(a - none).max(axis=2); left = np.ones(off.shape, bool); least = 1e9; n = 0
@@ -376,12 +393,15 @@ def icons(d, c, sh):
     # After C-a the signs with such a key are that key, at once and in their own tiles, they and the numbers of the tabs
     # shine; nothing else is touched, and after Escape all is as it was. There was a line round the window too, until the
     # owner, 2026-12-25: "i dont want it to also light all the borders of the window. that's too distracting".
-    c.type(b"\x01"); c.run(0.3); im = c.image(); wait = draw(); c.pal[18] &= ~4; dark = draw(); c.pal[18] |= 4
-    c.type(b"\x1b[27u"); c.run(0.3); im = c.image(); back = draw(); changed = np.abs(dark - a).max(axis=2)[CH:-CH] > 25
+    still(d, c); rest, pal = c.shot()
+    c.type(b"\x01"); c.until(lambda: c.pal[18] & 4, 0.3); keys, lit = c.shot()
+    c.type(b"\x1b[27u"); c.until(lambda: not c.pal[18] & 4, 0.3); after, over = c.shot()
+    im = c.image(rest); a = draw(pal=pal); im = c.image(after); back = draw(pal=over); im = c.image(keys); wait = draw(pal=lit); lit[18] &= ~4; dark = draw(pal=lit); changed = np.abs(dark - a).max(axis=2)[CH:-CH] > 25
     cells = {(y, x) for y, x in zip(*(np.argwhere(changed).T // np.array([[CH], [CW]])))}; rows = {y + 1 for y, x in cells if x in (2, 3)}
     # The row that counts the sessions has no icon. Its key stands in words, which shine too.
     words = {(y, x) for y, t in enumerate(text) if "C-a w" in t for x in range(t.index("C-a w"), t.index("C-a w") + 5)}
-    out[f"after C-a {len(rows)} of the icons are keys, and nothing else moves but the words of one key"] = len(rows) == 6 and len(words) == 5 and all(x in (2, 3) or (y + 1, x) in words for y, x in cells) and np.abs(back - a)[CH:-CH].max() == 0
+    far = int(np.abs(back - a)[CH:-CH].max())
+    out[f"after C-a {len(rows)} of the icons are keys, and nothing else moves but the words of one key" + (f" ({far})" if far else "")] = len(rows) == 6 and len(words) == 5 and all(x in (2, 3) or (y + 1, x) in words for y, x in cells) and np.abs(back - a)[CH:-CH].max() == 0
     glow = np.abs(wait - dark).max(axis=2); inner = glow.copy(); inner[:CH] = 0
     for y in rows: inner[y * CH:(y + 1) * CH, CW:5 * CW] = 0
     out[f"after C-a all but the icons stays as it is, to the edge of the window ({inner.max()})"] = inner.max() == 0
@@ -400,11 +420,13 @@ def presses(d, c, sh):
     Settings in the sidebar, which opens them, and Escape twice leads out: they move, die down, keep near the icon, and leave
     the window as it was. It was the switch at the foot of the sidebar, pressed twice, until that went."""
     out = {}; d.look("sidebar=on width=34 group=projects colours=off pad=0"); d.do("focus", pane="a"); c.run(1)
-    def frame(pal): p = list(pal); p[17], p[34], p[37] = 5000, 255, 0; return np.asarray(sh.run(c.image(), p)).astype(int)
+    def frame(shot): p = list(shot[1]); p[17], p[34], p[37] = 5000, 255, 0; return np.asarray(sh.run(c.image(shot[0]), p)).astype(int)
     tab, foot = (c.pal[40] >> 12) + 1, next(y for y in range(ROWS) if "Settings" in "".join(c.screen.buffer[y][x].data[:1] for x in range(34)))
     for what, x, y in (("a tab", tab, 0), ("Settings", 2, foot)):
-        before, was = frame(c.pal), c.pal[248:252]
-        c.type(b"\x1b[<0;%d;%dM\x1b[<0;%d;%dm" % (x + 2, y + 1, x + 2, y + 1)); c.run(0.06); pal = list(c.pal); n = pal[248:252]; im = c.image()
+        still(d, c, over=True); before = c.shot(); was = before[1][248:252]
+        c.type(b"\x1b[<0;%d;%dM\x1b[<0;%d;%dm" % (x + 2, y + 1, x + 2, y + 1)); c.until(lambda: any(c.pal[248:252]), 0.06); cells, pal = c.shot(); n = pal[248:252]
+        for _ in range(0 if what == "a tab" else 2): c.type(b"\x1b[27u"); c.run(0.4)       # out of the settings, and out of the sidebar
+        c.until(lambda: not any(c.pal[248:252]), 0.8); after = c.shot(); im = c.image(cells)
         def at(ms, on=True):
             p = list(pal); p[34] = 255; p[17] = (n[3] >> 8) * 4 + ms & 0xffffff
             if not on: p[248:252] = [0] * 4
@@ -415,9 +437,8 @@ def presses(d, c, sh):
         out[f"a press of {what}: they move"] = (np.abs(at(100) - at(250)).max(axis=2) > 60).sum() > 40
         cx, cy = x * CW + CW, y * CH + CH // 2; near = np.zeros(far[0].shape, bool); near[max(cy - 3 * CH - 4, 0):cy + 3 * CH + 4, max(cx - 3 * CH - 4, 0):cx + 3 * CH + 4] = True
         out[f"a press of {what}: nothing further off changes"] = max(a[~near].max() for a in far.values()) == 0
-        for _ in range(0 if what == "a tab" else 2): c.type(b"\x1b[27u"); c.run(0.4)       # out of the settings, and out of the sidebar
-        # The lit row has come back from Settings, and its place is worked out from where it was: 1 of 255 in the ages of two rows.
-        c.run(0.8); out[f"a press of {what}: after it all is as before"] = c.pal[248:252] == [0] * 4 and np.abs(frame(c.pal) - before).max() <= (what != "a tab")
+        # The lit row has come back from Settings, and its place is worked out from where it was: 1 of 255.
+        far = int(np.abs(frame(after) - frame(before)).max()); out[f"a press of {what}: after it all is as before" + ("" if far < 2 else f" ({far})")] = after[1][248:252] == [0] * 4 and far <= (what != "a tab")
     d.look("sidebar=off colours=always"); c.run(0.6)
     return out
 
