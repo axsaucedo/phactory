@@ -1,7 +1,7 @@
 // The phantom that is Claude Code itself: his one session behind the φ (core/lead.rs is the way
 // in). ph writes its folder when it opens it, ~/.ph/phantom: what it is (lead.md), what it may do,
 // and the notes it keeps, which are his and stay. ph tells it the state of things at each
-// start and after each compaction (`state`), so that he never has to brief it, and starts it
+// start and after each compaction (`state`) and with his words only what is new (`news`), so that he never has to brief it, and starts it
 // again in its old conversation when it was killed (`run`). Not here: a loop of our own, and
 // anything that a session of a project does.
 pub mod alarm;
@@ -229,11 +229,13 @@ fn line(p: &Value) -> String {
     let silent = if p["shown"] == "done" && p["why_done"] == "" { "it did not say how it ended" } else { "" };
     let either = [("yes", text("yes")), ("no", text("no"))].iter().filter(|e| !e.1.is_empty()).map(|(k, t)| format!("{k}: {t}")).collect::<Vec<_>>().join(", ");
     let mut parts = vec![text("about"), text("needs"), either, text("msg"), silent.into()];
+    parts.retain(|t| !t.is_empty());
     parts.dedup(); // a need is the message too, while nothing else is
-    let said = parts.iter().filter(|t| !t.is_empty()).map(|t| t.chars().take(160).collect::<String>()).collect::<Vec<_>>().join(" | ");
+    let said = parts.iter().map(|t| t.chars().take(160).collect::<String>()).collect::<Vec<_>>().join(" | ");
     let folder = p["cwd"].as_str().unwrap_or("");
+    // A time and no count of minutes: a line that says nothing new is then the same text as the last time, and is not told again.
     let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs() as i64);
-    let since = p["waiting_since"].as_i64().map(|t| format!(", waits {} min", (now - t).max(0) / 60)).unwrap_or_default();
+    let since = p["waiting_since"].as_i64().map(|t| format!(", waits since {} UTC", crate::temp::clock_at(t, if now - t < 20 * 3600 { c"%H:%M" } else { c"%Y-%m-%d %H:%M" }, true))).unwrap_or_default();
     // His word for it is the name of its tab.
     let name = [p["name"].as_str().unwrap_or(""), p["tab"].as_str().unwrap_or("")];
     let yours = match p["parent"].as_str().unwrap_or("") {
@@ -244,26 +246,49 @@ fn line(p: &Value) -> String {
     format!("- {}{} ({}{}{since}{yours}){}{said}\n", name[0], if name[1].is_empty() || name[0] == name[1] { String::new() } else { format!(" \"{}\"", name[1]) }, folder.rsplit('/').next().unwrap_or(""), if waits > 0 { format!(", +{waits}") } else { String::new() }, if said.is_empty() { "" } else { ": " })
 }
 
-/// How things stand, for the lead to read: from ph now, and from its notes.
-pub fn state() -> String {
-    let now = Command::new("/bin/date").args(["-u", "+%Y-%m-%d %H:%M"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-    let mut out = String::new();
-    if let Some(l) = login(Command::new("claude")) {
-        out += &format!("\n## THE LOGIN IS GONE\n{l}\n");
+/// The first line of all that it is told: the time and the numbers.
+fn head(title: &str, told: &[&Value]) -> String {
+    let at_work = told.iter().filter(|p| !needs(p) && p["shown"] == "working").count();
+    format!("# {title}, from ph at {} UTC. Now: sessions {}, need him {}, at work {at_work}.\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), told.len(), told.iter().filter(|p| needs(p)).count())
+}
+
+fn gone() -> String {
+    login(Command::new("claude")).map(|l| format!("\n## THE LOGIN IS GONE\n{l}\n")).unwrap_or_default()
+}
+
+/// Claude Code puts a longer text of a hook into a file that nobody reads.
+fn cut(mut out: String) -> String {
+    if out.len() > MOST {
+        let end = (0..=MOST).rev().find(|i| out.is_char_boundary(*i)).unwrap_or(0);
+        out.truncate(end);
+        out += "\n(cut here. ph ls --screens has every session, and the files in your folder the rest. Shorten the files.)\n";
     }
-    out += &listed(false);
-    // Named and shown here: it looked for them in its own folder, and said that there was no yes.
+    out
+}
+
+/// The last yes given in his name, a line each.
+fn yes() -> Vec<String> {
     let ledger = fs::read_to_string(client::ledger()).unwrap_or_default();
     let yes: Vec<&str> = ledger.lines().filter(|l| !l.trim().is_empty()).collect();
+    yes[yes.len().saturating_sub(5)..].iter().map(|l| (*l).into()).collect()
+}
+
+/// How things stand, for the lead to read at a start and after a compaction: from its notes, and from ph now. Its rules
+/// come first and the sessions last, so that the cut of a long state falls on what `ph ls --screens` gives again.
+pub fn state() -> String {
+    let panes = panes();
+    let mut out = gone();
+    let plain = |name: &str| file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).map(String::from).collect::<Vec<_>>();
+    out += &format!("\n## Your rules.md\n{}\n", plain("rules.md").join("\n"));
+    // Named and shown here: it looked for them in its own folder, and said that there was no yes.
+    let yes = yes();
     let new = if fs::read_to_string(client::mandate()).is_ok_and(|t| t == here(MANDATE)) { " It is still as ph wrote it: tell him once that it is there for him to change." } else { "" };
     // With its lines, or it reads the file before each yes, which is a step more.
     let mandate = fs::read_to_string(client::mandate()).unwrap_or_default();
     let lines: String = mandate.lines().filter(|l| l.contains("Who:") || l.starts_with(|c: char| c.is_ascii_digit())).map(|l| format!("{l}\n")).collect();
-    out += &format!("\n## Yes in his name\nBy {}.{new}\n{lines}The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
-    let plain = |name: &str| file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).map(String::from).collect::<Vec<_>>();
-    out += &format!("\n## Your rules.md\n{}\n", plain("rules.md").join("\n"));
+    out += &format!("\n## Yes in his name\nBy {}.{new}\n{lines}The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes.join("\n") });
     // The names of what it knows, so that it looks there before it answers from memory. The owner, 27 December 2026: "you
-    // log things EAGERLY". Before the tasks, which are long and are where the cut falls.
+    // log things EAGERLY". Before the tasks, which are long.
     let kb = file("kb/index.md");
     if !kb.trim().is_empty() {
         out += &format!("\n## Your kb/index.md\n{}\n", kb.trim());
@@ -273,12 +298,40 @@ pub fn state() -> String {
     let tasks: Vec<String> = plain("tasks.md").into_iter().filter(|l| { if l.starts_with("## ") { under = l.trim() == "## Projects"; } !under }).collect();
     out += &format!("\n## Your tasks.md\n{}\n", tasks.join("\n"));
     out += &format!("\n## The last of your log.md\n{}\n", lately());
-    if out.len() > MOST {
-        let end = (0..=MOST).rev().find(|i| out.is_char_boundary(*i)).unwrap_or(0);
-        out.truncate(end);
-        out += "\n(cut here. The files in your folder and ph ls --json have the rest. Shorten the files.)\n";
-    }
-    format!("# How things stand, from ph at {now} UTC.\n{out}")
+    out += &listed(false);
+    head("How things stand", &told(&panes)) + &cut(out)
+}
+
+/// With his words: the first line, and under it only what differs from `known`, which is what it was told the last
+/// time. A session that is not named is as it was, so each old copy in its talk stays short.
+fn news(known: &str, facts: &[(String, String)], panes: &[Value]) -> String {
+    let known: Vec<(&str, &str)> = known.lines().filter_map(|l| l.split_once('\t')).collect();
+    let mut new: String = facts.iter().filter(|(name, text)| !known.contains(&(name.as_str(), text.as_str()))).map(|(_, text)| format!("- {text}\n")).collect();
+    let mut closed: Vec<&str> = known.iter().map(|k| k.0).filter(|name| !name.is_empty() && !facts.iter().any(|f| f.0 == *name)).collect();
+    closed.dedup();
+    closed.iter().for_each(|name| new += &format!("- {name}: closed\n"));
+    let out = gone() + &if new.is_empty() { String::new() } else { format!("\n## New since you last heard\n{new}") };
+    head("Only what is new, the rest is as before (ph ls --screens)", &told(panes)) + &cut(out)
+}
+
+/// The sessions that it hears of: the agents, and a shell only when it needs him.
+fn told(panes: &[Value]) -> Vec<&Value> {
+    panes.iter().filter(|p| needs(p) || !["unknown", "none"].contains(&p["shown"].as_str().unwrap_or(""))).collect()
+}
+
+/// What it is told again when it changes, a line each: every session under its title, with its name before it so that
+/// one that is closed can be said, and the last yes given in his name.
+fn facts(panes: &[Value]) -> Vec<(String, String)> {
+    let title = |p: &Value| GROUPS.iter().find(|(_, of)| if of.is_empty() { needs(p) } else { p["shown"] == *of }).map_or("", |g| g.0);
+    let sessions = told(panes).into_iter().map(|p| (p["name"].as_str().unwrap_or("").to_string(), format!("{}: {}", title(p), line(p).trim_start_matches("- ").trim_end())));
+    sessions.chain(yes().into_iter().map(|l| (String::new(), format!("Yes in his name: {l}")))).collect()
+}
+
+/// The titles under which the sessions stand, and the state that each is for. The first is for all that need him.
+const GROUPS: [(&str, &str); 7] = [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle"), ("An agent that has not said its state", "unknown"), ("A shell or another program", "none")];
+
+fn needs(p: &Value) -> bool {
+    p["shown"] == "blocked" || p["needs"].as_str().is_some_and(|n| !n.is_empty())
 }
 
 fn snapshot() -> Value {
@@ -338,8 +391,7 @@ fn listed(look: bool) -> String {
     let mut commits = Default::default();
     let (mut out, mut panes) = (String::new(), panes());
     panes.sort_by_key(|p| p["waiting_since"].as_i64().unwrap_or(i64::MAX)); // the longest wait first
-    let needs = |p: &&Value| p["shown"] == "blocked" || p["needs"].as_str().is_some_and(|n| !n.is_empty());
-    for (title, of) in [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle"), ("An agent that has not said its state", "unknown"), ("A shell or another program", "none")] {
+    for (title, of) in GROUPS {
         if !look && ["unknown", "none"].contains(&of) {
             continue;
         }
@@ -378,7 +430,7 @@ fn lately() -> String {
 }
 
 /// `ph phantom-state`, and with --hook what Claude Code runs at its starts, after a compaction and with
-/// his words. With his words it speaks only when something is different from the last time.
+/// his words. With his words it is one line and what is new since the last time, else the whole state.
 pub fn tell(hook: bool) {
     let mut given = String::new();
     if hook {
@@ -395,19 +447,16 @@ pub fn tell(hook: bool) {
     }
     // Asked for before the sessions, so that nothing falls between the two.
     let since = snapshot()["since"].as_u64().unwrap_or(0);
-    let text = state();
+    let panes = panes();
+    let facts = facts(&panes);
+    let text = if given["hook_event_name"] == "UserPromptSubmit" { news(&file(".said"), &facts, &panes) } else { state() };
     if hook {
         if given["hook_event_name"] == "SessionStart" {
             wait::begins(since);
         }
         print!("{}", wait::ended());
         let _ = fs::write(format!("{}/.transcript", dir()), given["transcript_path"].as_str().unwrap_or(""));
-        let (same, said) = (text.split_once('\n').map_or("", |t| t.1), format!("{}/.said", dir()));
-        let known = fs::read_to_string(&said).is_ok_and(|t| t == same);
-        let _ = fs::write(&said, same);
-        if known && given["hook_event_name"] == "UserPromptSubmit" {
-            return;
-        }
+        let _ = fs::write(format!("{}/.said", dir()), facts.iter().map(|(name, text)| format!("{name}\t{text}\n")).collect::<String>());
     }
     print!("{text}");
 }
