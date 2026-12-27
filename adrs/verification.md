@@ -21,6 +21,7 @@ A suite, battery or bench that begins with more than 2 programs for each process
 
 A workflow that fails only when others run beside it has found something: two that share what they should not, or an order of events that was luck. Find which. Never raise its patience for it.
 
+What made single workflows fail once in a while, and how each is written now: an `advance` right after a `say` can overtake the answer of the program, so the state it brings is waited for first (`a15`). Something that is there for a moment cannot be waited for, only what it leaves behind: a line in the log or in a file (`q10`, `a11`). An age to the minute holds on a busy Mac, since `advance` moves the daemon's clock by exactly its time, and what the step itself takes counts as a part of it (`wl01`: 80 s for its hours had made each age a minute more), and a long one goes in jumps of 10 minutes but for its last 10 s, since the daemon runs what is due in between by itself. What a timer of ph does by itself is brought about with `advance` where nothing else happens, or it lands between any two later steps (`a09`). A limit on speed is a count or a comparison with the same work done a moment ago on the same machine, never seconds, since macOS gives a program of low priority a fraction of the processor and makes its sleeps ten times as long (`l32`, `w14`). Longer patience is only for work of a known size, like 34 MB of pictures or three programs started one after the other, and then in parts where it can be (`g03`, `u03`).
 
 ## What passed before and is unchanged is not run again
 
