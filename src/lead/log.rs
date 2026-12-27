@@ -15,7 +15,7 @@ pub fn who(prompt: &str) -> &'static str {
     match first {
         FIRST => "started",
         f if f.starts_with("<task-notification>") => "woke",
-        f if f.starts_with("From ") && f.contains("not typed by the owner:") => "message",
+        f if f.starts_with("From ") && f.contains(crate::told::NOT_TYPED) => "message",
         f if f.is_empty() || f.starts_with('<') => "",
         _ => "he",
     }

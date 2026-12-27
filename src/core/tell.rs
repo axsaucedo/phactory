@@ -77,7 +77,7 @@ impl Core {
         let named = |p: &Pane| if self.lead() == Some(p.id) { "the phantom".into() } else { program(p) };
         let from = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty());
         let who = from.map_or("a program outside of ph".into(), |p| format!("{} (pane {})", named(p), p.name));
-        let text = format!("From {who}, not typed by the owner:\n{}", r.text.trim());
+        let text = format!("From {who}, {}\n{}", crate::told::NOT_TYPED, r.text.trim());
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
         let from = from.map(|p| p.id);
         self.tells.push(Tell { yes, reply: Some(reply), from, ..Tell::of_ph(id, text) });
@@ -224,10 +224,10 @@ impl Core {
         }
         let rest = if held && p.state == "working" { PAUSE } else { HIS };
         if let Some(t) = p.typed.filter(|t| t.elapsed() < rest) {
-            return Some(format!("the owner typed there {} seconds ago", t.elapsed().as_secs()));
+            return Some(format!("the host user typed there {} seconds ago", t.elapsed().as_secs()));
         }
         if p.unsent() {
-            return Some("the owner may have a line there that he has not sent".into());
+            return Some("the host user may have a line there that they have not sent".into());
         }
         match self.fg_info(p).agent {
             // It may be at a question, and we would not know. Copilot never says a state.

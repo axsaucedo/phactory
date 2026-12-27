@@ -62,18 +62,18 @@ fn allowed(n: &str, me: &str, panes: &[String], text: &str) -> Result<String, St
     let [pane] = panes else { return Err("a yes is for one pane, the one that asked".into()) };
     let state: Value = client::ask(me, json!({"op": "state"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     if !caller_is_lead(&state, me) {
-        return Err("only the phantom says yes in the owner's name, from its own pane".into());
+        return Err("only the phantom says yes in the host user's name, from its own pane".into());
     }
     let all = std::fs::read_to_string(&mandate).map_err(|e| format!("cannot read the mandate, {mandate}: {e}"))?;
     let who = all.lines().find_map(|l| l.trim().strip_prefix("**Who:**")).unwrap_or("").to_lowercase();
     if !who.split(|c: char| !c.is_alphanumeric()).any(|w| w == client::PHANTOM) {
-        return Err(format!("the Who line of {mandate} does not name \"the phantom\", so the phantom may say yes to nothing; only the owner changes that"));
+        return Err(format!("the Who line of {mandate} does not name \"the phantom\", so the phantom may say yes to nothing; only the host user changes that"));
     }
     let number = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
     let line = all.lines().find_map(|l| l.trim().strip_prefix(n)?.strip_prefix(". ")).filter(|_| number).ok_or_else(|| format!("{mandate} has no line {n:?}"))?;
     let need = panes_of(&state).find(|p| p["name"] == *pane).and_then(|p| p["needs"].as_str()).filter(|n| !n.is_empty()).map_or(String::new(), |n| format!(" for \"{}\"", one(n)));
     note(&format!("{pane} asked{need}, {me} said yes: {} (line {n}: {})", one(text), one(line)))?;
-    Ok(format!("Yes, under line {n} of the owner's mandate: \"{line}\"\n{text}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {}.", client::ledger()))
+    Ok(format!("Yes, under line {n} of the host user's mandate: \"{line}\"\n{text}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {}.", client::ledger()))
 }
 
 /// Whether pane `me` is the phantom's: its pane is called `phantom`, and its tab has the mark of

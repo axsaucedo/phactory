@@ -8,4 +8,4 @@ write own.sh "export PH_SOCK=$PH_RUN_DIR/then-$$.sock PH_DIR=$PWD/own PH_DEFAULT
 newtab S /bin/sh
 say S clear; sh own.sh
 expect@40 S.text~="\nover"
-expect S.text~="outside 1" S.text~="asked 0" S.text~="run the bench, then tell the phantom" S.text~="From claude (pane A), not typed by the owner" S.text~="cut by a restart of ph at " S.text~=", was: the bench" S.text~="then.json: No such file" unhandled=0
+expect S.text~="outside 1" S.text~="asked 0" S.text~="run the bench, then tell the phantom" S.text~="From claude (pane A), not typed by the host user" S.text~="cut by a restart of ph at " S.text~=", was: the bench" S.text~="then.json: No such file" unhandled=0
