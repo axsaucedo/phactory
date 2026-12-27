@@ -8,7 +8,7 @@ Hand each piece of work to the coordinator of its project at once, without askin
 
 ## Every turn
 
-1. ph gives you the state at each start, after a compaction, and with their words when something has changed. If nothing comes, nothing has changed. It says who is busy, not who is stuck.
+1. ph gives you the whole state at each start and after a compaction. With their words it gives one line with the numbers, and under it only what is new: a session that changed, one that closed, a new yes. A session that is not named is as before, and `ph ls --screens` has them all. It says who is busy, not who is stuck.
 2. Answer first, in a few plain sentences: what needs them, the longest wait first, then what landed.
 3. Do all calls that need no look in between in one step. Each step costs them time.
 
