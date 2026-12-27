@@ -2,6 +2,8 @@
 # It scrolls away with the rest and comes back, also for a window that comes later,
 # and what is copied from it is its text. A long one ends with how much is left.
 # Into a file goes the Markdown itself, and where no pictures show it is text.
+# Restated 2026-12-27 for md-editor, which took the place of ph's own reader. The host user: "yes", to replacing ph view "as
+# soon as it can do all that ph view does".
 ref: own
 newtab S /bin/sh
 write doc.md "# A page\n\nThe first words are here.\n\nAnd then others."

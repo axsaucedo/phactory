@@ -44,7 +44,7 @@ The first `make install` runs `make setup`, which downloads two things: libghost
 | Where | What |
 |---|---|
 | `~/.local/bin/ph` | The program. |
-| `~/.local/share/ph/` | `ph-view`, which draws Markdown, and φactory.app, which shows notifications if you switch them on. |
+| `~/.local/share/ph/` | `md-editor`, which shows and edits pages, and φactory.app, which shows notifications if you switch them on. |
 
 ## Your first session
 
