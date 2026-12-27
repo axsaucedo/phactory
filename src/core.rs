@@ -19,6 +19,7 @@ mod hidden;
 mod inbox;
 mod keys;
 mod lead;
+mod links;
 mod list;
 mod mac;
 mod news;
@@ -112,6 +113,8 @@ pub enum Msg {
     SubGone(u64),
     /// The load of the Mac, and whether it still knows who we are.
     Mac(f64, bool),
+    /// Something for the status line, from a thread that did a thing for him: what, and why.
+    Say(&'static str, String),
     Shutdown,
 }
 
@@ -276,6 +279,10 @@ pub struct Core {
     clip: Option<Vec<u8>>,
     /// A mouse drag in progress: a selection or a divider.
     drag: Option<Drag>,
+    /// A press on a link to a file, until it is known whether it is a click.
+    held: Option<links::Held>,
+    /// When and where a click on a link last opened a file.
+    opened_file: Option<(Instant, (i32, i32))>,
     /// The last left click: when, where, and how many in a row.
     clicks: (Option<Instant>, i32, i32, u8),
     /// The pane whose copied mouse selection stops being painted, and when.
@@ -418,6 +425,8 @@ impl Core {
             bell: false,
             clip: None,
             drag: None,
+            held: None,
+            opened_file: None,
             clicks: (None, 0, 0, 0),
             leave: None,
             tab_title: String::new(),
@@ -662,6 +671,7 @@ impl Core {
                 }
             }
             Msg::Mac(load, login) => self.mac_is(load, login),
+            Msg::Say(what, why) => self.say(what, why),
             Msg::PtyOut(..) => {}
         }
         self.note_place();
