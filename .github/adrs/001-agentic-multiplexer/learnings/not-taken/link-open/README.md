@@ -14,11 +14,11 @@
 
 ## Its commits
 
-Branch `spike/link-open`, from `701caff`. They are in main's history through the merge of this folder.
+Branch `spike/link-open`, from `1728016`. They are in main's history through the merge of this folder.
 
-- `30f95d4` feat: spike, alt+click opens a link or a path in ph
-- `609c557` docs: the spike's line count as counted
+- `b492809` feat: spike, alt+click opens a link or a path in ph
+- `b12c723` docs: the spike's line count as counted
 
 ## The code
 
-`code.patch` is everything the branch changed outside its own spike folder, against `701caff`: 266 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.
+`code.patch` is everything the branch changed outside its own spike folder, against `1728016`: 266 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.

@@ -15,9 +15,11 @@ If the other lead is open: `ph close lead`, `ph lead cmd='ph harness'`, `ph lead
 
 ## What is verified, and how
 
+| Check on d546d937 | Result |
 |---|---|
 | Lead workflows h10 to h20 | pass, inside `test-all` |
 | `LEAD=harness tools/lead-eval/accept.py`: L1 to L14, V1, V2 (real Claude Code, scripted model) | 16 of 16 |
+| `tools/lead-eval/accept.py`, B's own lines, since lead.rs changed | L1, L4, V1, V2 pass here; all 16 passed on 4f776adf, one merge earlier |
 | `make lint` | clean |
 | `make test-all`, first run | stopped before any workflow: `anything_in_any_order` of ph-view failed |
 | `make test-all`, second run | 309 pass, 2 fail |
@@ -29,6 +31,7 @@ Red and seen red:
 - `anything_in_any_order` (view/tests/keys.rs): red once, passed in the next run. Its keys are always the same and view/ is as in main, so it depends on timing.
 - `h12`: red once on the build before last, then 5 of 5 alone and in each full run since. A check in it was too weak and is strict now; the next one waits 10 s and not 5. The cause is likely a race, not proven.
 
+Real runs counted: 20 of 20 (about 4 of them an estimate from the log). None is left. The last 4 were on 4f776adf.
 
 | Line | Scripted model | Real model |
 |---|---|---|
