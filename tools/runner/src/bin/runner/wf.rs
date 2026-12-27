@@ -780,7 +780,12 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
 pub fn same_layout(a: &Snap, b: &Snap) -> Vec<String> {
     let layout = |s: &Snap| {
         let mut out = Vec::new();
+        let phantom = |s: &Snap| s.tabs.iter().position(|t| t.panes.iter().any(|p| p.name == "phantom"));
         for (i, t) in s.tabs.iter().enumerate() {
+            // ph opens the phantom by itself at a start, in a tab at the end, and that may be quicker than this look.
+            if phantom(s) == Some(i) && phantom(a).is_none() {
+                continue;
+            }
             // A page over a pane does not come back.
             for p in t.panes.iter().filter(|p| p.over.is_empty()) {
                 // One that a page had the whole window over has its place again.
