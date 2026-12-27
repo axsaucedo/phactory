@@ -2014,22 +2014,6 @@ pub fn main(a: &[String]) -> i32 {
     if stopped() { 130 } else { !failed.is_empty() as i32 }
 }
 
-/// `ph notify install [APP]`, from before it was a part of `ph setup`. With
-/// APP it installs that one.
-pub fn notify_install(app: Option<&String>) -> i32 {
-    println!("this is now ph setup --notify\n");
-    catch_stop();
-    let Some(app) = app.filter(|_| !client::staging()) else { return !run(&[Notify], false, &mut How::default()).is_empty() as i32 };
-    match notify::cli::install(app, None, stopped) {
-        Ok(said) => println!("{said}"),
-        Err(e) => {
-            eprintln!("ph: {e}");
-            return 1;
-        }
-    }
-    0
-}
-
 /// `ph shader-note`, in the popup that a window with the shader of another ph
 /// gets when he attaches. It stays until that is closed.
 pub fn shader_note() -> i32 {

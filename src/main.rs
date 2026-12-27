@@ -456,7 +456,6 @@ fn main() {
             Ok((text, pins)) if json => say(client::ask("", json!({"op": "look", "text": text, "argv": pins, "a": 1}))),
             Ok((text, pins)) => done(call(json!({"op": "look", "text": text, "argv": pins})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
         },
-        "notify" if arg(1) == "install" => setup::notify_install(a.get(2)),
         "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => {
             // All of them are looked at before the first is closed.
