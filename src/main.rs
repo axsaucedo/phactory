@@ -157,9 +157,8 @@ fn main() {
             fail_exit(&p.run(&a[1..]));
         }
         // What he had, under names that are gone since 26 December 2026.
-        match arg(0).as_str() {
-            "lead" => fail_exit("ph lead is ph phantom now, or ph p"),
-            _ => {}
+        if arg(0) == "lead" {
+            fail_exit("ph lead is ph phantom now, or ph p")
         }
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
         std::process::exit(2);
