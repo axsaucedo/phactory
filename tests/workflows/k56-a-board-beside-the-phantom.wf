@@ -77,6 +77,16 @@ expect S.text~="mended-2"
 focus p3
 termkeys U C-a x
 expect@10 p3.exit= p3.text~="BOARD-p3"
+# The phantom may put entries up, end them and list them with that program from its next start on, and runs nothing else of it.
+# A command with a sign of the shell in it gives no such right.
+write rights.sh "grep -o 'Bash(sh .*board.sh.*)' phantom/.claude/settings.json | sed \"s@$PH_DIR@DIR@\"; echo rights-$1"
+say S clear; sh rights.sh none
+expect S.text~="rights-none" S.text!~="Bash(sh"
+say S clear; $PH_BIN phantom "panel=sh $PH_DIR/board.sh" >/dev/null; $PH_BIN close phantom; echo set-$((1+1))
+expect S.text~="set-2"
+expect@15 tab.2.panes~="phantom,p" U.screen~="BOARD-p" phantom.text~="ready"
+say S clear; sh rights.sh all
+expect@10 S.text~="Bash(sh DIR/board.sh add *)\nBash(sh DIR/board.sh end *)\nBash(sh DIR/board.sh ls)\nrights-all"
 # Off, and the page of the tasks again.
 phrun P phantom panel=off
 expect P.code=0 tab.2.panes=phantom
