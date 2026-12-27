@@ -8,7 +8,7 @@ write doc.md "# A page\n\nThe first words are here, and more of them.\n\nAnother
 term G 120 40 +shader
 expect clients=1 tabs=1
 phrun V view --full doc.md
-expect V.code=0 popup=p2 G.row.3~="doc.md" G.screen~="q close" G.fx.chosen=0 G.fx.neon=none
+expect V.code=0 popup=p2 G.row.3~="doc.md" G.screen~="q closes" G.fx.chosen=0 G.fx.neon=none
 termraw G "\x1b[<0;176;322M\x1b[<32;300;322M\x1b[<32;1800;322M"
 expect G.fx.chosen=1 G.fx.neon!~="none" G.sgr.30.9~="48;2;50;34;77" G.sgr.30.12!~="48;2;50"
 termraw G "\x1b[<0;1800;322m"

@@ -17,7 +17,7 @@ focus A
 say A stty raw -echo; printf '\033[?1002h\033[?1006h'; printf ready-A; cat -v
 expect A.text~="ready-A" side>=30
 phrun V view --full doc.md
-expect popup=p4 G.screen~="c note" G.modes~="pixels=1"
+expect popup=p4 G.screen~="q closes" G.modes~="pixels=1"
 termraw G "\x1b[<0;168;280M\x1b[<0;168;280m\x1b[<0;200;379M\x1b[<0;200;379m\x1b[<0;488;676M\x1b[<0;488;676m\x1b[<0;120;412M\x1b[<0;120;412m\x1b[<0;2120;676M\x1b[<0;2120;676m\x1b[<0;328;115M\x1b[<0;328;115m\x1b[<0;968;115M\x1b[<0;968;115m\x1b[<0;328;1204M\x1b[<0;328;1204m\x1b[<0;968;676M\x1b[<0;968;676m\x1b[<0;1608;511M\x1b[<0;1608;511m"
 expect popup=p4 focus=p4 active=1 side_at= A.text!~="[<" G.screen~=" doc.md "
 termraw G "\x1b[<65;200;346M\x1b[<65;200;346M\x1b[<65;200;346M"
@@ -26,12 +26,12 @@ expect G.screen~="/ we" G.cursor_visible=true
 termraw G "\x1b[<0;168;280M\x1b[<0;168;280m\x1b[<0;200;379M\x1b[<0;200;379m\x1b[<0;488;676M\x1b[<0;488;676m\x1b[<0;120;412M\x1b[<0;120;412m\x1b[<0;2120;676M\x1b[<0;2120;676m\x1b[<0;328;115M\x1b[<0;328;115m\x1b[<0;968;115M\x1b[<0;968;115m\x1b[<0;328;1204M\x1b[<0;328;1204m\x1b[<0;968;676M\x1b[<0;968;676m\x1b[<0;1608;511M\x1b[<0;1608;511m"
 expect popup=p4 focus=p4 active=1 side_at= A.text!~="[<"
 type p4 "\r"
-type p4 "cmy words"
-expect G.screen~="note on" G.screen~="my words"
+type p4 "\rmy words"
+expect G.screen~="Enter keeps it" G.screen~="my words"
 termraw G "\x1b[<0;168;280M\x1b[<0;168;280m\x1b[<0;200;379M\x1b[<0;200;379m\x1b[<0;488;676M\x1b[<0;488;676m\x1b[<0;120;412M\x1b[<0;120;412m\x1b[<0;2120;676M\x1b[<0;2120;676m\x1b[<0;328;115M\x1b[<0;328;115m\x1b[<0;968;115M\x1b[<0;968;115m\x1b[<0;328;1204M\x1b[<0;328;1204m\x1b[<0;968;676M\x1b[<0;968;676m\x1b[<0;1608;511M\x1b[<0;1608;511m"
 expect popup=p4 focus=p4 active=1 side_at= A.text!~="[<" G.screen~="my words"
 type p4 " go on\r"
-expect G.screen~="noted at line"
+expect G.screen~="kept in"
 type p4 "q"
 expect popup= focus=A active=1 A.text!~="[<"
 say B clear; cat notes/doc-1.txt; echo looked-$((1+1))

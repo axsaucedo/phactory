@@ -8,39 +8,49 @@ term T 200 45 +shader
 expect clients=1 tabs=1
 termkeys T C-a g
 expect@15 tabs=2 focus=phantom tab.2.panes=phantom,p3 phantom.text~="How do things stand?"
-expect@10 T.screen~="c note" phantom.size~="9"
+expect@10 T.screen~="q closes" phantom.size~="9"
 # It follows the file.
-type p3 "/a new task"
-expect T.screen~="/ a new task"
-type p3 "\r"
-expect T.screen~="not found"
-type p3 "/a new task"
+expect T.screen!~=" 5/5 "
 say S printf '# Tasks\n\n## Now\n\n- a new task\n' > phantom/tasks.md; sleep 2; echo wrote-$((1+1))
 expect@10 S.text~="wrote-2"
-type p3 "\r"
-expect T.screen~="1 of 1"
+type p3 "/a new task\r"
+expect T.screen~="5/5"
+# It is locked: the phantom writes that file.
+type p3 "i"
+expect T.screen~="only to read"
 # A note reaches what waits behind the phantom's turn, and not before he has ended it.
 phbg W phantom-wait
-type p3 "cdo this first"
-expect T.screen~="note on \"a new task\""
+type p3 "\rdo this first"
+expect T.screen~="Enter keeps it"
 sleep 6000
 expect W.code=
 type p3 "\r"
 expect@15 W.code=2 W.err~="ph woke you: The host user left notes on the page of your tasks." W.err~="tasks.md:5: do this first\n    > a new task\n" W.err!~="unfinished"
-expect tab.2.panes=phantom,p3 T.screen~="noted at line 5"
+expect tab.2.panes=phantom,p3 T.screen~="kept in"
 say S clear; grep -c 'he said: tasks.md:5: do this first' phantom/log.md; echo logged-$((1+1))
 expect S.text~="1\nlogged-2"
-# Once: the next one has only what is new. With no hook that waits, it comes with his next words.
-type p3 "cand this\r"
-expect T.screen~="noted at line 5"
-write hook.sh "jq -nc '{hook_event_name:\"UserPromptSubmit\",prompt:\"hello\"}' | $PH_BIN phantom-state --hook > state; grep -c '^tasks.md:5: do this first' state; grep -c '^tasks.md:5: and this' state; echo hooked"
+# Once: the next one has only what is new, also when it stands above the first in the file, and when the phantom has written
+# the page anew and the first one is on another line. With no hook that waits, it comes with his next words. The editor
+# writes all comments anew each time; the reader before it added each at the end. 27 December 2026, the host user: "yes", to replacing ph view "as soon as it can do all that ph view does".
+say S printf '# Tasks\n\n## Now\n\n- one more\n- a new task\n' > phantom/tasks.md; sleep 2; echo wrote-$((1+2))
+expect@10 S.text~="wrote-3" T.screen~="/6"
+type p3 "/Now\r\rand this\r"
+expect T.screen~="kept in"
+write hook.sh "jq -nc '{hook_event_name:\"UserPromptSubmit\",prompt:\"hello\"}' | $PH_BIN phantom-state --hook > state; grep -c 'do this first' state; grep -c '^tasks.md:3: and this' state; echo hooked"
 say S clear; sh hook.sh; sh hook.sh
 expect@10 S.text~="0\n1\nhooked\n0\n0\nhooked"
-# After a restart it is there before a window is, and waits for one.
+# One that he changes comes again, in its new words.
+type p3 "/a new task\r\r, please\r"
+expect T.screen~="kept in"
+say S clear; cat phantom/page-comments.txt; sh hook.sh; grep -c '^tasks.md:6: do this first, please' state
+expect@10 S.text~="tasks.md:3: and this\n    > Now\ntasks.md:6: do this first, please\n    > a new task\n0\n0\nhooked\n1"
+# After a restart it is there before a window is, and waits for one. What the phantom has had is no more on it.
 restart
 expect tab.2.panes=phantom,p3 focus=phantom
 term U 200 45 +shader
-expect@20 U.screen~="c note" tab.2.panes=phantom,p3 focus=phantom
+expect@20 U.screen~="q closes" tab.2.panes=phantom,p3 focus=phantom U.screen!~="]c"
+say S clear; wc -c < phantom/page-comments.txt; echo sized-$((1+1))
+expect@10 S.text~="       0\nsized-2"
 # He closes it, and it comes with the next start of the phantom. It ends with the phantom.
 type p3 "q"
 expect tab.2.panes=phantom tabs=2

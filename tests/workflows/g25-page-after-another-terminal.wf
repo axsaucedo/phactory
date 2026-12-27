@@ -12,7 +12,7 @@ write doc.md "# A page\n\nThe first words are here, and more of them.\n\nAnother
 term G 120 40 +shader
 expect clients=1 tabs=1
 phrun V view --full doc.md
-expect popup=p2 G.screen~="q close" G.programs.size=1696x264
+expect popup=p2 G.screen~="q closes" G.programs.size=1696x264
 # The page is drawn for tmux while that is the one that came last.
 term M 120 40 +tmux
 expect clients=2 G.programs.size=848x136

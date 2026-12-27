@@ -11,7 +11,7 @@ write code.rs "fn main() {}"
 term G 120 40 +shader
 expect clients=1 tabs=1
 phrun V view --full --watch doc.md
-expect V.code=0 popup=p2 G.screen~="c note"
+expect V.code=0 popup=p2 G.screen~="q closes"
 type p2 "/words\r"
 expect G.screen~="1 of 1"
 say S echo 'and words' >> doc.md
@@ -28,7 +28,7 @@ type p2 "q"
 expect popup=
 # Without it the page is what he opened.
 phrun W view --full doc.md
-expect W.code=0 popup=p3 G.screen~="c note"
+expect W.code=0 popup=p3 G.screen~="q closes"
 type p3 "/words\r"
 expect G.screen~="1 of 3"
 say S echo 'and words' >> doc.md; sleep 2; echo later-$((1+1))

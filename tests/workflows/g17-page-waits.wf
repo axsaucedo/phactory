@@ -23,7 +23,7 @@ say A work
 expect A.state=working
 say S clear; sh view.sh A
 expect focus=S active=1 popup= p4.over=A p4.tab=2 tab.2.panes=A,p4,B S.text~="To wait for it: ph wait p4 --state closed"
-expect A.state=working A.kind=needs A.msg="read doc.md" G.screen~="read doc.md" G.row.39~="▲ 1 needs you" G.screen!~="c note"
+expect A.state=working A.kind=needs A.msg="read doc.md" G.screen~="read doc.md" G.row.39~="▲ 1 needs you" G.screen!~="q closes"
 phbg W wait p4 --state closed
 # Its turn ends: it waits for him, and there is one notification.
 say S sh cue.sh finish
@@ -42,15 +42,15 @@ say S clear; sh view.sh B
 expect focus=S active=1 tab.2.panes=A,p4,B,p5 p5.over=B B.state=blocked B.msg="read doc.md"
 # C-a n goes to the one that has waited longest: the page has the keys.
 termkeys G C-a n
-expect focus=p4 active=2 G.screen~="c note" A.state=blocked W.code=
+expect focus=p4 active=2 G.screen~="q closes" A.state=blocked W.code=
 advance 6000
 expect@5 banners.last="clear	A"
 termkeys G C-a n
 expect focus=p5
 termkeys G C-a n
 expect focus=p4
-termkeys G c g o o d Enter
-expect G.screen~="noted at line"
+termkeys G Enter g o o d Enter
+expect G.screen~="kept in"
 # He can go away from it and come back.
 termkeys G M-1
 expect focus=S A.state=blocked W.code= p4.over=A
@@ -94,7 +94,7 @@ expect p8.over=A
 say S PH_PANE=A $PH_BIN move-pane p8
 expect side_at=A tab.3.panes=p8 focus=S p8.over=
 termkeys G Escape C-a n
-expect G.screen~="c note"
+expect G.screen~="q closes"
 kill p8
 kill p7
 # From a quick prompt or a popup, which is in no tab, it is refused.

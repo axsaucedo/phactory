@@ -12,7 +12,7 @@ phrun P phantom claude
 expect P.code=0
 termkeys T C-a g
 expect@15 focus=phantom tab.2.panes~="phantom,p" phantom.size~="80x"
-expect@10 T.screen~="c note"
+expect@10 T.screen~="q closes"
 # With the sidebar away both have half, and with it back the phantom keeps its 80. Where he moves the line, it stays.
 phrun P look sidebar=off
 kill phantom
@@ -38,9 +38,9 @@ expect focus=phantom T.screen~="18 columns more"
 phrun P phantom panel=on
 expect P.code=0 P.out~="panel=on: 18 columns more"
 phrun P look sidebar=off
-expect@10 tab.2.panes~="phantom,p" phantom.size~="80x" focus=phantom T.screen~="c note"
+expect@10 tab.2.panes~="phantom,p" phantom.size~="80x" focus=phantom T.screen~="q closes"
 # He closes it: it stays away, whatever the window does.
-expect@10 T.screen~="c note"
+expect@10 T.screen~="q closes"
 termkeys T C-l q
 expect@10 tab.2.panes=phantom focus=phantom
 termsize T 169 51
@@ -57,4 +57,4 @@ say S rm phantom/tasks.md; echo gone-$((1+1))
 expect S.text~="gone-2"
 restart
 term U 169 51 +shader
-expect@20 U.screen~="c note" tab.2.panes~="phantom,p"
+expect@20 U.screen~="q closes" tab.2.panes~="phantom,p"

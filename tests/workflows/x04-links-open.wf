@@ -18,7 +18,7 @@ expect M.text~="ready" focus=M tab.2.panes=M
 termraw G "\x1b[<0;3;3M"
 expect tab.2.panes=M M.text!~="[<0"
 termraw G "\x1b[<0;3;3m"
-expect tab.2.panes=M,p3 focus=p3 G.screen~="q close" M.text!~="[<0"
+expect tab.2.panes=M,p3 focus=p3 G.screen~="q closes" M.text!~="[<0"
 # The click that comes back to M, on a link to a file, does only that.
 # While the page is there the mouse is in pixels of a cell of 16 by 33.
 termraw G "\x1b[<0;40;115M\x1b[<0;40;115m"
@@ -67,5 +67,5 @@ expect G.clip="page" tab.4.panes=S S.mode=
 termraw G "\x1b[<0;3;7M\x1b[<0;3;7m\x1b[<0;3;7M\x1b[<0;3;7m"
 expect G.clip="folder" tab.4.panes=S
 termraw G "\x1b[<0;3;3M\x1b[<0;3;3m\x1b[<0;3;3M\x1b[<0;3;3m"
-expect tab.4.panes=S,p9 focus=p9 G.screen~="q close"
+expect tab.4.panes=S,p9 focus=p9 G.screen~="q closes"
 termclose G

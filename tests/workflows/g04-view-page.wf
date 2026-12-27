@@ -14,7 +14,7 @@ expect S.text~="done-2"
 term G 120 40 +shader
 expect clients=1 tabs=1
 phrun V view --full doc.md
-expect V.code=0 V.out~="p2\n" popup=p2 G.row.3~="doc.md" G.screen~="0% " G.programs~="," G.screen~="q close" G.screen~="c note  q close"
+expect V.code=0 V.out~="p2\n" popup=p2 G.row.3~="doc.md" G.screen~="0% " G.programs~="," G.screen~="q closes" G.screen~="q closes"
 type p2 " "
 expect G.screen!~=" 0% "
 type p2 "G"

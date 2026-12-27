@@ -17,14 +17,14 @@ split S h B /bin/sh
 focus S
 phrun V view doc.md
 expect focus=p4 p4.over=S p4.size=78x36
-type p4 "cin the"
+type p4 "\rin the"
 expect G.screen~="in the"
 termkeys G C-a z
 expect tab.1.zoom=S p4.box=0,1,160,38 p4.size=158x36 S.size=158x36 B.size=78x36 focus=p4 G.screen~="in the" G.row.1~="╭─ doc.md ─" G.fx.popup~="0,1,160,38"
 termkeys G C-a z
 expect tab.1.zoom= p4.size=78x36 S.size=78x36 focus=p4 G.screen~="in the" G.fx.popup=none G.fx.panes=2
 termkeys G Space m i d d l e Enter
-expect G.screen~="noted at line 1"
+expect G.screen~="kept in"
 # By the command, and to another pane, which ends it as any zoom.
 phrun Z zoom p4
 expect Z.code=0 tab.1.zoom=S p4.size=158x36
