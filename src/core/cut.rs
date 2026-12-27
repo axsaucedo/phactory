@@ -54,13 +54,11 @@ pub(super) struct Cuts {
 }
 
 impl Core {
-    /// Those that were in a turn when ph stopped. `old`: as the layout of a ph without the file has it.
-    pub(super) fn were_working(&self, old: impl Iterator<Item = (String, String)>) -> Vec<Cut> {
+    /// Those that were in a turn when ph stopped.
+    pub(super) fn were_working(&self) -> Vec<Cut> {
         let Some(dir) = self.dir() else { return Vec::new() };
-        let mut all: Vec<Cut> = match std::fs::read_to_string(format!("{dir}/working.jsonl")) {
-            Ok(t) => t.lines().filter_map(|l| serde_json::from_str(l).ok()).collect(),
-            Err(_) => old.map(|(pane, about)| Cut { pane, about, ..Default::default() }).collect(),
-        };
+        let text = std::fs::read_to_string(format!("{dir}/working.jsonl")).unwrap_or_default();
+        let mut all: Vec<Cut> = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
         let path = format!("{dir}/{THEN}");
         let left = std::fs::read(&path).ok().and_then(|t| serde_json::from_slice::<Cut>(&t).ok());
         let _ = std::fs::remove_file(&path);

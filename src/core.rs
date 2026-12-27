@@ -137,7 +137,6 @@ pub struct Tab {
     pub root: Node,
     pub active: PaneId,
     /// The folder it was opened in, or what the owner or an agent called it.
-    /// Empty only in a layout from before tabs had names.
     #[serde(default)]
     pub name: String,
     /// The pane that floats over the tab (`C-a z`). Saved with the layout, so a
