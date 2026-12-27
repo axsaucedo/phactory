@@ -35,7 +35,7 @@ say C fail
 expect C.state=error
 phrun J wait --any --json --timeout 20
 expect J.code=0 J.out~="\"pane\":\"A\",\"standing\":true,\"why\":\"needs\"" J.out~="\"pane\":\"B\",\"standing\":true,\"why\":\"blocked\"" J.out~="\"pane\":\"C\",\"standing\":true,\"why\":\"failed\"" J.out!~="\"pane\":\"D\""
-write own.sh "PH_PANE=A $PH_BIN wait --any"
+write own.sh "$PH_FAKE as A $PH_BIN wait --any"
 say L clear; sh own.sh
 expect@5 L.text~="B still blocked: permission: edit main.go" L.text~="C still failed" L.text!~="downloads"
 # A stall that another wait was told of stands too, for as long as it goes on.

@@ -25,7 +25,7 @@ say A needs 4 downloads
 expect@5 A.kind=needs W.out~="A needs: 4 downloads" T.row.8~="Nothing waits for you." T.screen!~="4 downloads" T.row.39!~="blocked"
 phrun W waiting
 expect W.out="no pane is waiting for you"
-say S clear; PH_PANE=phantom $PH_BIN waiting
+say S clear; $PH_FAKE as phantom $PH_BIN waiting
 expect@5 S.text~="with the phantom, a row at " S.text~=" unless it sees to it: A " S.text~="4 downloads"
 say S clear
 phrun W phantom-state

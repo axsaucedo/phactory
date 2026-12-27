@@ -103,7 +103,7 @@ flowchart TD
   quick --> agents & auto & client & clock & draw & find & input & look & rows & temp & vt
   rows --> layout
   screen --> vt
-  server --> core & proto & pty
+  server --> core & proc & proto & pty
   setup --> client & fx & lead & marks & notify & proc & told
   stream --> layout
   tell --> client & rows

@@ -953,16 +953,16 @@ fn asked(pane: &str) -> std::path::PathBuf {
 
 fn say_as(a: &[String]) -> ! {
     let to = asked(&a[0]);
-    let (new, dir) = (to.join(format!("new-{}", std::process::id())), to.join(format!("go-{}", std::process::id())));
+    let [new, dir, done] = ["new", "go", "done"].map(|n| to.join(format!("{n}-{}", std::process::id())));
     std::fs::create_dir_all(&new).expect("a folder for the command");
     let here = std::env::current_dir().unwrap_or_default().display().to_string();
-    std::fs::write(new.join("argv"), [&[here], &a[1..]].concat().join("\0")).expect("the command");
+    std::fs::write(new.join("argv"), [&[here][..], &a[1..]].concat().join("\0")).expect("the command");
     std::fs::rename(&new, &dir).expect("the command");
     for i in 0.. {
-        if let Ok(code) = std::fs::read_to_string(dir.join("code")) {
-            let _ = std::io::stdout().write_all(&std::fs::read(dir.join("out")).unwrap_or_default());
-            let _ = std::io::stderr().write_all(&std::fs::read(dir.join("err")).unwrap_or_default());
-            let _ = std::fs::remove_dir_all(&dir);
+        if let Ok(code) = std::fs::read_to_string(done.join("code")) {
+            let _ = std::io::stdout().write_all(&std::fs::read(done.join("out")).unwrap_or_default());
+            let _ = std::io::stderr().write_all(&std::fs::read(done.join("err")).unwrap_or_default());
+            let _ = std::fs::remove_dir_all(&done);
             std::process::exit(atoi(&code) as i32);
         }
         if i == 1000 && dir.exists() {
@@ -979,23 +979,21 @@ fn run_asked() {
     let to = asked(&std::env::var("PH_PANE").unwrap_or_default());
     loop {
         for e in std::fs::read_dir(&to).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("go-")) {
-            let (at, mine) = (e.path(), to.join(e.file_name().to_string_lossy().replace("go-", "run-")));
+            let [mine, done] = ["run-", "done-"].map(|n| to.join(e.file_name().to_string_lossy().replace("go-", n)));
             // Only one gets it, if an agent runs in a line shell.
-            if std::fs::rename(&at, &mine).is_err() {
+            if std::fs::rename(e.path(), &mine).is_err() {
                 continue;
             }
             let argv = std::fs::read_to_string(mine.join("argv")).unwrap_or_default();
             let w: Vec<String> = argv.split('\0').map(String::from).collect();
             std::thread::spawn(move || {
-                use std::os::unix::process::CommandExt;
                 let file = |n: &str| File::create(mine.join(n)).expect("a file for its output");
-                let r = Command::new(&w[1]).args(&w[2..]).current_dir(&w[0]).process_group(0).stdin(Stdio::null()).stdout(file("out")).stderr(file("err")).status();
-                let _ = std::fs::write(mine.join("code.new"), r.map_or(127, |s| s.code().unwrap_or(1)).to_string());
-                let _ = std::fs::rename(mine.join("code.new"), mine.join("code"));
-                let _ = std::fs::rename(&mine, &at);
+                let r = Command::new(&w[1]).args(&w[2..]).current_dir(&w[0]).stdin(Stdio::null()).stdout(file("out")).stderr(file("err")).status();
+                let _ = std::fs::write(mine.join("code"), r.map_or(127, |s| s.code().unwrap_or(1)).to_string());
+                let _ = std::fs::rename(&mine, &done);
             });
         }
-        sleep_ms(20);
+        sleep_ms(100);
     }
 }
 

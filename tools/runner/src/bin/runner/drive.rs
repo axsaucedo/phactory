@@ -224,7 +224,7 @@ impl Scene {
             let new: Vec<_> = names.iter().map(|n| words(&format!("new -n {n} -c {} claude --session-id id-{n}", dir(n)))).collect();
             self.ph(&new, true).map(drop)
         } else {
-            let new: Vec<_> = names.iter().map(|n| json!({"op": "newtab", "from": "home", "name": n, "cwd": dir(n), "argv": ["claude", "--session-id", format!("id-{n}")]})).collect();
+            let new: Vec<_> = names.iter().map(|n| json!({"op": "newtab", "no_focus": true, "name": n, "cwd": dir(n), "argv": ["claude", "--session-id", format!("id-{n}")]})).collect();
             self.all(&new).map(drop)
         }
     }
@@ -233,7 +233,7 @@ impl Scene {
         if self.commands() {
             self.ph(&[words(&format!("wait {} --all --state {state} --timeout 60", names.join(" ")))], false).map(drop)
         } else {
-            ask(&self.sock, &json!({"op": "wait", "from": "home", "panes": names, "all": true, "state": state, "timeout_ms": 60000})).map(drop)
+            ask(&self.sock, &json!({"op": "wait", "panes": names, "all": true, "state": state, "timeout_ms": 60000})).map(drop)
         }
     }
 
@@ -271,7 +271,7 @@ impl Scene {
             let send = |n: &String| ["send", n, line, "--enter"].map(String::from).to_vec();
             self.ph(&names.iter().map(send).collect::<Vec<_>>(), true).map(drop)
         } else {
-            self.all(&names.iter().map(|n| json!({"op": "send", "from": "home", "pane": n, "data": b64_encode(format!("{line}\r").as_bytes())})).collect::<Vec<_>>()).map(drop)
+            self.all(&names.iter().map(|n| json!({"op": "send", "pane": n, "data": b64_encode(format!("{line}\r").as_bytes())})).collect::<Vec<_>>()).map(drop)
         }
     }
 
@@ -326,7 +326,7 @@ fn jobs(cmd: &str, way: Way, n: usize, count: bool, out: &mut All) -> Result<(),
         Way::AtOnce => s.ph(&names.iter().map(|n| ["tell", n, "go on"].map(String::from).to_vec()).collect::<Vec<_>>(), true).map(drop),
         // As one program can: each on a connection of its own, all of them open.
         Way::OneCaller => std::thread::scope(|t| {
-            let all: Vec<_> = names.iter().map(|n| (&s, n)).map(|(s, n)| t.spawn(move || ask(&s.sock, &json!({"op": "tell", "from": "home", "pane": n, "text": "go on"})))).collect();
+            let all: Vec<_> = names.iter().map(|n| (&s, n)).map(|(s, n)| t.spawn(move || ask(&s.sock, &json!({"op": "tell", "pane": n, "text": "go on"})))).collect();
             all.into_iter().try_for_each(|h| h.join().unwrap_or_else(|_| Err("a thread ended".into())).map(drop))
         }),
     })?;
@@ -340,7 +340,7 @@ fn jobs(cmd: &str, way: Way, n: usize, count: bool, out: &mut All) -> Result<(),
             let ends = t.spawn(|| {
                 sleep_ms(500);
                 for n in &names {
-                    ask(&s.d.sock, &json!({"op": "send", "from": "home", "pane": n, "data": b64_encode(b"finish\r")}))?;
+                    ask(&s.d.sock, &json!({"op": "send", "pane": n, "data": b64_encode(b"finish\r")}))?;
                 }
                 *last.lock().unwrap() = Instant::now();
                 Ok::<_, String>(())
@@ -411,7 +411,7 @@ fn recovery(cmd: &str, way: Way, n: usize, count: bool, how: Back, out: &mut All
             let new: Vec<_> = names.iter().map(|n| [words(&format!("new -n {n} -c {}", dir(n))), argv(n).to_vec()].concat()).collect();
             s.ph(&new, true)?;
         } else {
-            s.all(&names.iter().map(|n| json!({"op": "newtab", "from": "home", "name": n, "cwd": dir(n), "argv": argv(n)})).collect::<Vec<_>>())?;
+            s.all(&names.iter().map(|n| json!({"op": "newtab", "no_focus": true, "name": n, "cwd": dir(n), "argv": argv(n)})).collect::<Vec<_>>())?;
         }
         s.arrange(&names)?;
         s.ready(&names, "idle")

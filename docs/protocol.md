@@ -26,6 +26,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | Notes on sessions | `~/.ph/sessions.json` (0600) | What no transcript says, by session id: `temporary` (its key), `discarded`, `name` and `folder` (when it was kept), `parent` (the session it was started from), `level` and `under` (those of the pane it ran in, as for the op `level`). Written by the daemon and by `ph keep` and `ph tmp restore`, under `sessions.lock`. One that cannot be read is left alone. |
 | Temporary work | `~/.ph/tmp/` (0700) | `<key>/`, the folder of a temporary session, where key is the day and the first words of its prompt; `<key>.prompt`, the prompt; or a link to where a kept folder went. |
 | Discarded work | `~/.ph/held/` (0700) | `<key>/`, for 24 hours: `held.json` (its sessions, when, and where each record was), `files` (its folder) and `0`, `1`, ... (what the agents kept of its sessions). |
+| Mandate | `~/.ph/mandate.md` | What the owner lets the one who leads say yes to, in numbered lines (`2. Short runs ...`), and in a line that begins with `**Who:**` who may: the word `phantom` anywhere on it means the phantom. If there is none, `ph setup` with a profile or with its questions, and the first start of the phantom, write a short one (`src/mandate.md`) and an empty ledger, and say so. ph never changes one that exists; `ph setup --undo` takes it out only if he never touched it and the ledger is empty. The daemon reads it at each `tell` with `yes`. |
 | Automations | `~/.ph/auto/` (0700) | Section 12. Only the daemon writes there, and the runs their own folders. |
 | Kept work | `~/.ph/kept/` (0700) | `<name>/`, folders of temporary sessions that were kept. |
 
@@ -153,8 +154,13 @@ Request fields (all optional except `op`):
 | `session` | string | `newtab`, `split`: the agent session that is resumed there. The pane then has the level that was noted of it, or none, in place of `level` |
 | `env` | object | `newtab`, `split`, `popup`, `page`: variables for the program, by name. Saved with a pane in a tab, in plain text, and given again after a restart. Names that begin with `PH_` are refused, but for `PH_PLUGIN` and `PH_BIN`, which `ph` sends for a plugin's view |
 | `plugin` | string | the asking program's `PH_PLUGIN` (the `ph` commands send it), empty for all others. `popup`, `page`, `quick`, `focus`, `tab`, `move-focus`, `next-needy`, `press`, `zoom`, `phantom`, `move-pane`, `move-tab`, `layout` and `hide` with it are refused unless the owner has typed in the pane `from` since the last of them that was done, and it has the focus. So are `newtab` and `split` with `notes`, since `ph view` asks for the focus after them. `newtab` and `split` with it leave the focus where it is |
+| `v` | int | the client's protocol version (5 now); a daemon refuses any other but 0 (not said), except for `kill-server` and `restart` |
 
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
+
+Reply: `{"ok":true|false, "v":5, "err":"...", "id":N, "text":"...", "data":"base64"}`. `ok` and `v`, the daemon's protocol version, are always present.
+
+
 
 
 
@@ -389,6 +395,7 @@ A pane is known by its session, else by its name. A tab is the one with that nam
 
 **Links.** A link that a program prints (`ESC ] 8 ; PARAMS ; URI ESC \`) goes to every whole-screen client over the cells that show it, with an `id` of ph's own, the same for one address in one pane. It is dropped, and its text stays, if the URI has a control character (below 0x20, 0x7f to 0x9f), is not UTF-8, or is over 2000 bytes once what is not ASCII is written as `%XX`.
 
+A left press without a modifier on a link to a regular file (`file:` with no host or `localhost`, or a path from the folder of the pane's program) is held. If the next report is the release on that cell, the daemon runs `ph view --split --line N FILE` with the pane's `PH_PANE`, and takes it for that pane, and the program is sent neither; if the press gave the pane the focus, nothing is run. Before any other report the press is dealt with as one that is on no link.
 
 ## 7. Streams
 

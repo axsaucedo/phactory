@@ -53,6 +53,11 @@ Why: the battery's fuzzers and the workflows can drive any daemon through it, an
 
 Why: every pane inherits the daemon's environment for as long as it lives, so a daemon first started from an agent's pane would give that agent's variables to all of them. A list of what to keep cannot miss a new variable, as a list of what to remove does. `PATH` is taken as it is, so an addition of the agent's to it still comes along; reading a clean one would mean running his shell at every start.
 
+## The daemon finds out itself which pane asks
+
+
+
+
 
 
 

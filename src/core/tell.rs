@@ -79,7 +79,8 @@ impl Core {
         let from = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty());
         let who = from.map_or("a program outside of ph".into(), |p| format!("{} (pane {})", named(p), p.name));
         let from = from.map(|p| p.id);
-        let said = match if r.yes.is_empty() { Ok(r.text.trim().into()) } else { self.allowed(&r, id, from) } {
+        let said = if r.yes.is_empty() { Ok(r.text.trim().into()) } else { self.allowed(&r, id, from) };
+        let said = match said {
             Ok(said) => said,
             Err(e) => {
                 let _ = reply.send(Some(Reply::err(format!("{e}; nothing was sent"))));
@@ -177,7 +178,7 @@ impl Core {
                 Some(answer) => {
                     if let Err(why) = &answer && t.yes.is_some() {
                         let pane = self.name_of(Some(t.pane));
-                        let pane = if pane.is_empty() { "a pane that is closed" } else { &pane };
+                        let pane = if pane.is_empty() { "a pane that is closed" } else { pane.as_str() };
                         if let Err(e) = self.ledger(&format!("{pane} did not get the yes above: {why}")) {
                             eprintln!("ph: {e}");
                         }
