@@ -285,6 +285,8 @@ pub struct Pane {
     /// What he typed there and has not sent, as far as ph can know it from his keys (tell.rs).
     /// None: there may be something, and ph does not know what.
     pub(super) line: Option<String>,
+    /// His last key there was C-x, which begins a command of two keys.
+    pub(super) chord: bool,
     /// Until then a message is being typed there, and what he types waits in `later`.
     pub(super) telling: Option<Instant>,
     pub(super) later: Vec<Vec<u8>>,
@@ -617,6 +619,7 @@ impl Core {
                 asked: None,
                 typed: None,
                 line: Some(String::new()),
+                chord: false,
                 telling: None,
                 later: Vec::new(),
                 fg: None,

@@ -36,7 +36,9 @@
 //!                   waits for the end of the one that goes on: "took N lines: FIRST | LAST".
 //!                   With a file "helper" in PH_DIR an agent runs a program of its own name beside
 //!                   it, in its own job, for as many ms as the file says, and only then reports.
-//!                   With --paste it asks for bracketed paste, and a paste is one line.
+//!                   With --paste it asks for bracketed paste, and a paste is one line. C-c and C-u
+//!                   empty its line then, C-w takes out a word, and C-x takes the key after it for a command.
+//!                   box TEXT draws the input box of Claude Code with that in it.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -176,6 +178,8 @@ struct FakeProg {
     pastes: bool,
     held: Vec<u8>,
     pasting: bool,
+    /// C-x came, and the next key names a command.
+    chord: bool,
     /// It works, and what was sent to it meanwhile.
     busy: bool,
     queue: Vec<String>,
@@ -457,13 +461,19 @@ impl FakeProg {
             _ => {}
         }
         let mut echo = Vec::new();
+        if self.held == b"\x1b" {
+            self.held.clear(); // that was the Escape key
+        }
         for &c in b {
             if self.pastes && (c == 0x1b || !self.held.is_empty()) {
                 self.held.push(c);
-                if self.held.len() == 6 {
+                if (self.held.len() == 2 && !b"[O".contains(&c)) || (self.held.len() > 2 && !c.is_ascii_digit()) {
                     self.pasting = self.held == b"\x1b[200~";
                     self.held.clear();
                 }
+                continue;
+            }
+            if self.pastes && std::mem::take(&mut self.chord) {
                 continue;
             }
             match c {
@@ -482,6 +492,16 @@ impl FakeProg {
                 }
                 0x7f if self.line.pop().is_some() => echo.extend_from_slice(b"\x08 \x08"),
                 0x7f => {}
+                0x18 if self.pastes => self.chord = true,
+                0x17 if self.pastes => {
+                    let left = lossy(&self.line).trim_end().rsplit_once(' ').map_or(String::new(), |w| w.0.to_string() + " ");
+                    echo.extend_from_slice(format!("\r\x1b[K> {left}").as_bytes());
+                    self.line = left.into();
+                }
+                0x03 | 0x15 if self.pastes => {
+                    self.line.clear();
+                    echo.extend_from_slice(b"\r\x1b[K> ");
+                }
                 0x20.. => {
                     self.line.push(c);
                     echo.push(c);
@@ -586,6 +606,8 @@ impl FakeProg {
                 hook(&format!(r#"{{"hook_event_name":"Notification","notification_type":"permission_prompt","message":{}}}"#, quote(&line.as_bytes()[8..])));
                 String::new()
             }
+            // As 2.1.357 was recorded: a space that does not break after the mark.
+            _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
             _ if line.starts_with("needs ") => {
                 let bin = std::env::var("PH_BIN").unwrap_or_default();
                 match Command::new(bin).args(&w).output() {
