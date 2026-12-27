@@ -43,14 +43,14 @@ use serde_json::{Value, json};
 
 /// Round the commands (rows::COMMANDS) in `ph help`.
 const HELP: [&str; 2] = [
-    "φactory (ph): tabs and panes for agents, in your terminal.",
+    "φactory (ph): tabs and panes for agents, in your terminal.
+ph help COMMAND is one in full: all its forms and options, and what it prints.",
     "Panes are named p1, p2, ... (a bare number works too). Inside a pane,
 PH_PANE is its own name. Keys: C-a is the prefix; C-a d detaches.
-A command that fails says why on one line, and exits with 1 (2: no such command).
+A command that fails says why on one line, and exits with 1 or 2.
 State lives in ~/.ph (PH_DIR); the socket is ~/.ph/ph.sock (PH_SOCK).
-ph --dev opens the staging copy, the build from make dev-reinstall, in a Ghostty window of
-its own, with its own shader and prompt. It lives in ~/.ph-dev, beside this one.
-ph --dev COMMAND ... is that command for the staging copy, here (ph --dev ls).",
+ph --dev opens the staging copy (make dev-reinstall), which lives in ~/.ph-dev;
+ph --dev COMMAND ... is that command for it.",
 ];
 
 /// The staging copy: `ph --dev` is the build that `make dev-reinstall` put beside
@@ -508,7 +508,7 @@ fn main() {
             }
         },
         "-h" | "--help" | "help" => {
-            println!("{}{}", rows::keyed(&format!("{}\n\n{}\n{}", HELP[0], rows::help(""), HELP[1]), client::leader()), plug::help());
+            println!("{}{}", rows::keyed(&format!("{}\n\n{}{}", HELP[0], rows::help(""), HELP[1]), client::leader()), plug::help());
             0
         }
         // In the table, but without the arguments it needs.
