@@ -4,7 +4,9 @@
 ref: the host user, 27 December 2026, who had closed a page, landed in the tab of another session and asked there where their comments were
 newtab S /bin/sh
 newtab A fake:claude agent
-newtab B fake:claude agent
+newtab B /bin/sh
+say B claude --session-id b-1
+expect@5 A.state=idle B.state=idle
 write doc.md "# Plan\n\nFirst we build it."
 write view.sh "PH_PANE=$1 $PH_BIN view doc.md ${2:-}"
 term G 220 40 +shader
@@ -31,9 +33,7 @@ say S clear; sh view.sh B --tab
 expect tabs=4 focus=p5 G.screen~="q closes"
 type p5 "\rto nobody\r"
 expect G.screen~="kept in doc-2.txt"
-write quit.sh "PH_PANE=S $PH_BIN send B quit --enter"
-split S h Q /bin/sh
-say Q sh quit.sh
+say B quit
 expect@5 B.state=none
 focus p5
 type p5 "q"
@@ -44,8 +44,8 @@ say S clear; ls notes/owed | wc -l; echo looked-$((1+1))
 expect S.text~="       0\nlooked-2"
 # From a shell there is nobody to tell, and he sees where they are.
 phrun V view --tab doc.md
-expect focus=p7
-type p7 "\rfor me\r"
+expect focus=p6
+type p6 "\rfor me\r"
 expect G.screen~="kept in doc-3.txt"
-type p7 "q"
+type p6 "q"
 expect G.screen~="1 comment, in " G.screen~="/notes/doc-3.txt" focus=S

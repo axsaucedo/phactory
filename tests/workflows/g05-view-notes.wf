@@ -18,9 +18,9 @@ expect V.code=0 popup=p2 G.screen~="q closes" V.out~="p2\n/" V.out~="/notes/doc-
 type p2 "/another\r"
 expect G.screen~="6/10"
 type p2 "\r"
-expect G.screen~="Enter keeps it"
+expect G.screen~="COMMENT"
 type p2 "why this?"
-expect G.screen~="Enter keeps it"
+expect G.screen~="COMMENT"
 say S clear; cat notes/open/doc-1.txt; echo looked-$((1+0))
 expect S.text~="doc.md:6: (unfinished) why this?\n    > another thing\nlooked-1"
 type p2 "\r"
@@ -34,7 +34,7 @@ expect W.code=
 type p2 "q"
 expect W.code=0 popup=
 say S clear; cat notes/doc-1.txt; echo looked-$((1+2))
-expect S.text~="doc.md:6: why this?\n    > another thing\ndoc.md:10: when exactly\n    > soon\nlooked-3"
+expect S.text~="doc.md:6: why this?\n    > another thing\ndoc.md:10: when exactly\n    > test soon\nlooked-3"
 # A click beside it closes it too, and that is him: nothing is said about how it ended.
 phrun W view --full doc.md
 expect popup=p3 G.screen~="q closes" W.out~="/notes/doc-2.txt"

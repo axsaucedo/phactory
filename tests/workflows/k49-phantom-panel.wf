@@ -21,7 +21,7 @@ expect T.screen~="only to read"
 # A note reaches what waits behind the phantom's turn, and not before he has ended it.
 phbg W phantom-wait
 type p3 "\rdo this first"
-expect T.screen~="Enter keeps it"
+expect T.screen~="COMMENT"
 sleep 6000
 expect W.code=
 type p3 "\r"
@@ -33,17 +33,17 @@ expect S.text~="1\nlogged-2"
 # the page anew and the first one is on another line. With no hook that waits, it comes with his next words. The editor
 # writes all comments anew each time; the reader before it added each at the end. 27 December 2026, the host user: "yes", to replacing ph view "as soon as it can do all that ph view does".
 say S printf '# Tasks\n\n## Now\n\n- one more\n- a new task\n' > phantom/tasks.md; sleep 2; echo wrote-$((1+2))
-expect@10 S.text~="wrote-3" T.screen~="/6"
+expect@10 S.text~="wrote-3" T.screen~="somebody else has written this"
 type p3 "/Now\r\rand this\r"
 expect T.screen~="kept in"
-write hook.sh "jq -nc '{hook_event_name:\"UserPromptSubmit\",prompt:\"hello\"}' | $PH_BIN phantom-state --hook > state; grep -c 'do this first' state; grep -c '^tasks.md:3: and this' state; echo hooked"
+write hook.sh "jq -nc '{hook_event_name:\"UserPromptSubmit\",prompt:\"hello\"}' | $PH_BIN phantom-state --hook > state; grep -c '^tasks.md:[0-9]*: do this first' state; grep -c '^tasks.md:3: and this' state; echo hooked"
 say S clear; sh hook.sh; sh hook.sh
 expect@10 S.text~="0\n1\nhooked\n0\n0\nhooked"
 # One that he changes comes again, in its new words.
-type p3 "/a new task\r\r, please\r"
+type p3 "gg]c]c\r, please\r"
 expect T.screen~="kept in"
-say S clear; cat phantom/page-comments.txt; sh hook.sh; grep -c '^tasks.md:6: do this first, please' state
-expect@10 S.text~="tasks.md:3: and this\n    > Now\ntasks.md:6: do this first, please\n    > a new task\n0\n0\nhooked\n1"
+say S clear; cat phantom/page-comments.txt; sh hook.sh; grep -c '^tasks.md:[0-9]*: do this first, please' state
+expect@10 S.text~="tasks.md:3: and this\n    > Now\n" S.text~=": do this first, please\n" S.text~="\n1\n0\nhooked\n1"
 # After a restart it is there before a window is, and waits for one. What the phantom has had is no more on it.
 restart
 expect tab.2.panes=phantom,p3 focus=phantom

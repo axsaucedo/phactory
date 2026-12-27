@@ -9,7 +9,7 @@ termkeys T C-a g
 expect@15 focus=phantom tab.2.panes=phantom,p3
 expect@10 T.screen~="q closes" T.screen!~="Tab switches"
 type p3 "\t"
-expect T.screen~="nothing is changed while you read" T.screen!~="the map is here"
+expect T.screen~="READING  tasks.md" T.screen!~="the map is here"
 # The open page begins anew with it, and he stays where he is.
 phrun M phantom "map=sh $PH_DIR/map.sh"
 expect M.code=0 M.out~="Tab on the page beside the phantom shows it" tab.2.panes=phantom,p4 focus=phantom

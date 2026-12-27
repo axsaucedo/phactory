@@ -21,16 +21,16 @@ type p3 "/sell\r\rfirst of all\r"
 expect G.screen~="kept in"
 # Zoom: the whole window, and back, in the middle of a note.
 type p3 "/fits\r\rand the"
-expect G.screen~="Enter keeps it"
+expect G.screen~="COMMENT"
 termkeys G C-a z
-expect popup=p3 focus=p3 p3.size=118x36 G.screen~="Enter keeps it" W.code=
+expect popup=p3 focus=p3 p3.size=118x36 G.screen~="COMMENT" W.code=
 termkeys G C-a z
-expect popup=p3 p3.size=106x32 G.screen~="Enter keeps it"
+expect popup=p3 p3.size=106x32 G.screen~="COMMENT"
 phrun Z zoom p3
 expect Z.code=0 popup=p3 p3.size=118x36
 # To the right, with that note still open.
 termkeys G C-a s
-expect popup= tab.1.panes=S,p3 focus=p3 p3.size=58x36 G.screen~="Enter keeps it" G.screen!~=" 1/" W.code=
+expect popup= tab.1.panes=S,p3 focus=p3 p3.size=58x36 G.screen~="COMMENT" G.screen!~=" 1/" W.code=
 termkeys G Space s e c o n d Enter
 expect G.screen~="kept in"
 # From here it is a pane like any other: he goes away and comes back.

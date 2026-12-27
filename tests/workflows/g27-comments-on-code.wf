@@ -30,10 +30,10 @@ expect S.text~="src/code.rs:30: not a number\n" S.text~="line thirty\n       0\n
 phrun X view --tab doc.md
 expect tabs=2 X.out~="/notes/doc-1.txt" G.screen~="q closes"
 type p4 "\rab"
-expect G.screen~="Enter keeps it"
+expect G.screen~="COMMENT"
 termkeys G Backspace Backspace
 type p4 "\r"
-expect G.screen!~="Enter keeps it"
+expect G.screen!~="COMMENT"
 phrun Y view --tab doc.md
 expect tabs=3 Y.out~="/notes/doc-2.txt" G.screen~="q closes"
 type p5 "\rthe second\r"

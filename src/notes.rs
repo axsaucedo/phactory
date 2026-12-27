@@ -119,7 +119,7 @@ pub fn begin(dir: &str, of: &str) -> Result<PathBuf, String> {
         n += 1;
         let file = dir.join(format!("{}-{n}.txt", if stem.is_empty() { "page" } else { stem }));
         match fs::File::create_new(draft(&file)) {
-            Ok(_) if file.exists() => forget(&file),
+            Ok(_) if file.exists() => _ = fs::remove_file(draft(&file)),
             Ok(_) => return Ok(file),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
             Err(e) => return Err(format!("cannot make {}: {e}", draft(&file).display())),

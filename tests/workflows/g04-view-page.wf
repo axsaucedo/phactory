@@ -16,33 +16,33 @@ expect S.text~="done-2"
 term G 120 40 +shader
 expect clients=1 tabs=1
 phrun V view --full doc.md
-expect V.code=0 V.out~="p2\n" popup=p2 G.row.3~="doc.md" G.screen~="READING  doc.md" G.screen~=" 1/248" G.programs~="," G.screen~="q closes"
+expect V.code=0 V.out~="p2\n" popup=p2 G.row.3~="doc.md" G.screen~="READING  doc.md" G.screen~=" 1/249" G.programs~="," G.screen~="q closes"
 termkeys G C-d
-expect G.screen!~=" 1/248"
+expect G.screen!~=" 1/249"
 type p2 "G"
-expect G.screen~="248/248"
+expect G.screen~="249/249"
 type p2 "/Words of part 7"
 expect G.screen~="/Words of part 7"
 termkeys G Enter
-expect G.screen~=" 36/248"
+expect G.screen~=" 37/249"
 type p2 "/of part\r"
-expect G.screen~=" 40/248"
+expect G.screen~=" 37/249"
 type p2 "nnN"
-expect G.screen~=" 44/248"
+expect G.screen~=" 41/249"
 # A click on the link, in pixels of a cell of 16 by 33: under the title and a line.
 type p2 "gg"
-expect G.screen~=" 1/248" G.modes~="pixels=1"
+expect G.screen~=" 1/249" G.modes~="pixels=1"
 termraw G "\x1b[<0;260;406M\x1b[<0;260;406m"
 expect G.screen~="READING  other.md" G.screen~="Backspace goes back"
 termkeys G Backspace
-expect G.screen~="READING  doc.md" G.screen~=" 5/248"
+expect G.screen~="READING  doc.md" G.screen~=" 5/249"
 # A drag over the first words.
 termraw G "\x1b[<0;176;322M\x1b[<32;300;322M\x1b[<32;1800;322M\x1b[<0;1800;322m"
 expect G.screen~="copied" G.clip="The first words are here, and more of them."
 type p2 "G"
 termkeys G Escape
-expect G.screen~="248/248"
+expect G.screen~="249/249"
 termsize G 100 30
-expect p2.size~="88x" G.screen~="248/248"
+expect p2.size~="88x" G.screen~="249/249"
 type p2 "q"
 expect popup= G.programs= G.modes!~="pixels"

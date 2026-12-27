@@ -58,7 +58,7 @@ termkeys G M-1
 expect focus=S A.state=blocked W.code= p4.over=A
 termkeys G C-a n
 expect focus=p4
-# He is back where he was when it opened. The host user, 27 December 2026, who landed in the tab of another session and
+# He is back where he came to it from. The host user, 27 December 2026, who landed in the tab of another session and
 # asked there where their comments were. Before that he stayed with the agent.
 termkeys G q
 expect W.code=0 focus=S tab.2.panes=A,B,p5 A.shown=idle A.kind= A.msg= B.state=blocked
@@ -72,6 +72,9 @@ expect S.text~="doc.md:1: good\n    > Plan\nlooked-2"
 phrun C close p5
 expect C.code=0 B.state=idle B.msg= tab.2.panes=A,B focus=S
 # When he is with the agent the page comes in front of it, and is nothing that waits.
+# (It has had the comments, and ends the turn that they began.)
+say S sh cue.sh finish
+expect@5 A.state=done
 focus A
 phrun V view doc.md
 expect focus=p6 p6.over=A A.shown=idle A.kind=

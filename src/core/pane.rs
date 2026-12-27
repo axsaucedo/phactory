@@ -254,7 +254,7 @@ pub struct Pane {
     pub(super) resuming: bool,
     /// A page of `ph view`: the document, the file of its comments and whose they are (comments.rs).
     pub(super) notes: Option<super::comments::Page>,
-    /// The pane that he was in when this page opened.
+    /// The pane that he first came to this page from, and the page itself until he has.
     pub(super) was: Option<PaneId>,
     /// It stands over a pane and is in no tree of a tab (popup.rs).
     pub(super) over: Option<super::popup::Over>,

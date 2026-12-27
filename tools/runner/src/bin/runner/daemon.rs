@@ -252,7 +252,7 @@ impl Daemon {
             // A bash in a pane would write what was typed to his own.
             .env("HISTFILE", "/dev/null")
             // Where md-editor keeps words that were not saved, and asks about them the next time.
-            .env("XDG_STATE_HOME", format!("{}/state", self.dir))
+            .env("XDG_STATE_HOME", format!("{}/unsaved", self.dir))
             // Where a workflow puts a socket of its own.
             .env("PH_RUN_DIR", run_dir())
             // What a daemon started from inside a tmux would inherit;

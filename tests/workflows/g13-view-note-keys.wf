@@ -12,14 +12,14 @@ expect clients=1 tabs=1
 phrun V view --full doc.md
 expect popup=p2 G.screen~="q closes"
 termkeys G Enter t o o Space l o n g M-Backspace b i g
-expect G.screen~="Enter keeps it"
+expect G.screen~="COMMENT"
 termkeys G M-Enter
 termpaste G "it goes on q and on, over more than the one row that there is in a popup of this size\nand a third line"
-expect popup=p2 G.screen~="Enter keeps it"
+expect popup=p2 G.screen~="COMMENT"
 termkeys G Enter
 expect G.screen~="kept in doc-1.txt"
 type p2 "/sell\r\rnot do"
-expect G.screen~="Enter keeps it"
+expect G.screen~="COMMENT"
 termraw G "\x1b[<0;32;900M\x1b[<0;32;900m"
 expect popup=
 say S clear; cat notes/doc-1.txt; echo looked-$((1+1))

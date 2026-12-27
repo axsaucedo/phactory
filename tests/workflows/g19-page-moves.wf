@@ -17,9 +17,9 @@ phrun V view doc.md
 expect focus=p3 p3.over=S G.screen~="q closes"
 phbg W wait p3 --state closed
 type p3 "/sell\r\rand the"
-expect G.screen~="Enter keeps it"
+expect G.screen~="COMMENT"
 termkeys G C-a s
-expect tab.1.panes=S,p3,B focus=p3 p3.over= S.box=0,1,50,38 p3.box=50,1,50,38 G.screen~="Enter keeps it" W.code=
+expect tab.1.panes=S,p3,B focus=p3 p3.over= S.box=0,1,50,38 p3.box=50,1,50,38 G.screen~="COMMENT" W.code=
 termkeys G Space r e s t Enter
 expect G.screen~="kept in"
 termkeys G q

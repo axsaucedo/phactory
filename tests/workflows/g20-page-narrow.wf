@@ -57,5 +57,6 @@ termkeys G C-a m
 expect tab.1.zoom= side_at=B
 termkeys G Escape
 expect side_at= focus=p5 tab.1.zoom=B p5.box=0,1,123,38
+# He is back in the pane that he first came to it from (g28).
 termkeys G q
-expect focus=B tab.1.zoom= tab.1.panes=S,B B.state=none
+expect focus=S tab.1.zoom= tab.1.panes=S,B B.state=none

@@ -22,7 +22,7 @@ expect G.screen~="copied" G.clip="2. How it fits together" popup=p3 focus=p3 sid
 # A click on every row of the sidebar's columns that the popup covers.
 termraw G "\x1b[<0;168;148M\x1b[<0;168;148m\x1b[<0;168;181M\x1b[<0;168;181m\x1b[<0;168;214M\x1b[<0;168;214m\x1b[<0;168;247M\x1b[<0;168;247m\x1b[<0;168;280M\x1b[<0;168;280m\x1b[<0;168;313M\x1b[<0;168;313m\x1b[<0;168;346M\x1b[<0;168;346m\x1b[<0;168;379M\x1b[<0;168;379m\x1b[<0;168;412M\x1b[<0;168;412m\x1b[<0;168;445M\x1b[<0;168;445m\x1b[<0;168;478M\x1b[<0;168;478m\x1b[<0;168;511M\x1b[<0;168;511m"
 type p3 "\rstill here"
-expect popup=p3 focus=p3 active=1 tabs=2 side_at= G.screen~="Enter keeps it"
+expect popup=p3 focus=p3 active=1 tabs=2 side_at= G.screen~="COMMENT"
 termkeys G Enter
 expect G.screen~="kept in"
 termraw G "\x1b[<0;2210;400M\x1b[<0;2210;400m"

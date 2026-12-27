@@ -200,7 +200,7 @@ fn open(r: &Asked, argv: Vec<String>, notes: PathBuf, env: std::collections::BTr
         return Ok(json!({"pane": pane, "notes": notes}).to_string());
     }
     let what = if comments { "the comments left on it, or \"no notes\"" } else { "\"no notes\", since what shows it here takes none" };
-    Ok(format!("{pane}\n{}\nThat file appears when this is closed, with {what}, and the session that ran this is told then. To wait for it instead: ph wait {pane} --state closed", notes.display()))
+    Ok(format!("{pane}\n{}\nThat file appears when this is closed, with {what}. The session that ran this is told then. To wait for it: ph wait {pane} --state closed", notes.display()))
 }
 
 /// Whether a window is there that shows pictures.

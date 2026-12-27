@@ -18,13 +18,19 @@ expect V.code=0 popup=p2 G.screen~="q closes"
 type p2 "/first\r"
 expect G.screen~=" 3/5"
 say S echo >> doc.md; echo 'and words' >> doc.md
-expect G.screen~="/6"
+expect G.screen~="somebody else has written this page"
+type p2 "gg"
+expect G.screen~=" 1/7"
 say S mv new.md doc.md
-expect G.screen~="/5"
+expect G.screen~="somebody else has written this page"
+type p2 "gg"
+expect G.screen~=" 1/5"
 termkeys G Down Enter
 expect G.screen~="READING  other.md" G.screen~=" 1/3"
 say S echo >> other.md; echo 'and words' >> other.md
-expect G.screen~="/4"
+expect G.screen~="somebody else has written this page"
+type p2 "gg"
+expect G.screen~=" 1/5"
 type p2 "q"
 expect popup=
 # An option that is not there opens nothing: a page always follows its file.

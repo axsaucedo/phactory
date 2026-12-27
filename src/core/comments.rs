@@ -79,7 +79,7 @@ impl Page {
 }
 
 impl Core {
-    /// A page of `ph view` has opened: who opened it, and where he was then.
+    /// A page of `ph view` has opened: who opened it.
     pub(super) fn page_opened(&mut self, id: PaneId, r: &Req) {
         let from = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty());
         let to = from.filter(|p| self.has_agent(p)).map_or(String::new(), |p| p.name.clone());
@@ -89,8 +89,7 @@ impl Core {
         {
             self.say("ph view", format!("after a restart of ph nobody would know whose the comments are: {e}"));
         }
-        let was = self.front().filter(|f| *f != id);
-        self.panes.entry(id).and_modify(|p| (p.notes, p.was) = (Some(page), was));
+        self.panes.entry(id).and_modify(|p| (p.notes, p.was) = (Some(page), Some(id)));
     }
 
     fn has_agent(&self, p: &Pane) -> bool {
@@ -208,7 +207,14 @@ impl Core {
 
     // ---- where he is then ----
 
-    /// Where a page leaves him that he closes, or that ends in front of him: in the pane that he was in when it opened, and if
+    /// After every message: he has come to a page for the first time, from the pane that was in front before it.
+    pub(super) fn note_page(&mut self, before: PaneId) {
+        if let Some(p) = self.focus().and_then(|id| self.panes.get_mut(&id)).filter(|p| p.was == Some(p.id)) {
+            p.was = Some(before);
+        }
+    }
+
+    /// Where a page leaves him that he closes, or that ends in front of him: in the pane that he came to it from, and if
     /// that is gone with the session that opened it.
     pub(super) fn back_from(&self, id: PaneId) -> Option<PaneId> {
         let p = self.panes.get(&id).filter(|_| self.shutting.is_none() && self.popup.is_none() && self.focus() == Some(id))?;

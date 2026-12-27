@@ -23,7 +23,7 @@ kill p2
 say S clear; $PH_BIN view --diff HEAD; $PH_BIN view --diff nothing; $PH_BIN view none.md
 expect S.text~="nothing has changed since HEAD" S.text~="git diff nothing failed" S.text~="no file none.md" popup=
 say S echo more >> code.rs; clear; $PH_BIN view --diff HEAD code.rs
-expect popup= focus=p3 p3.over=S G.screen~="READING  diff-1.diff" G.screen~="code.rs since HEAD"
+expect popup= focus=p3 p3.over=S G.screen~="READING  code-2.diff" G.screen~="code.rs since HEAD"
 kill p3
 say S clear; $PH_BIN view doc.md --tab
 expect tabs=2 G.screen~="q closes" focus=p4
