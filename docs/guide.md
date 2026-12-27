@@ -1,5 +1,6 @@
 # The guide to ph
 
+phactory is the Phantom Factory: a factory of agent sessions that runs in your terminal. The command is `ph`. The phantom is the one session that is always there, and from it you run all the others. It is behind the φ. The mascot is a friendly ghost, the theme of everything built in the factory.
 
 Everything ph does, for looking up. To install it and get through the first session, read the [README](../README.md). What does not work is in [troubleshooting.md](troubleshooting.md), what proves each feature in [`adrs/features.md`](../adrs/features.md).
 

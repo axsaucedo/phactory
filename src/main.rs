@@ -157,12 +157,6 @@ fn main() {
         if let Ok(p) = plug::read(&client::dir(), &arg(0)) {
             fail_exit(&p.run(&a[1..]));
         }
-        // What he had, under names that are gone since 26 December 2026.
-        match arg(0).as_str() {
-            "lead" => fail_exit("ph lead is ph phantom now, or ph p"),
-            "harness" => fail_exit("ph harness is the phantom's other form now: ph phantom wrapper chooses it, ph phantom opens it"),
-            _ => {}
-        }
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
         std::process::exit(2);
     }

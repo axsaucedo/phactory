@@ -21,7 +21,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 ## Names
 
 - **phactory:** the whole, the Phantom Factory. The command is `ph`.
-- **The phantom:** the one session that is always there, from which you run all the others. "The global session", "the lead" and "the harness" in earlier pages all mean the phantom. Today the phantom is Claude Code itself, set up for the job: the name is the codename for that session. A harness of our own may take the name later, and the wrapper on `claude -p` that is built is its first form, one setting away.
+- **The phantom:** the one session that is always there, from which you run all the others. In the design record it is also "the global session", "the lead" or "the harness", and in the names of the code the lead. Today the phantom is Claude Code itself, set up for the job: the name is the codename for that session. A harness of our own may take the name later, and the wrapper on `claude -p` that is built is its first form, one setting away.
 - **The ghost:** the mascot is a friendly ghost, the theme of everything built in the factory. The logo is in [`branding/`](../branding/README.md).
 
 ## Words used here

@@ -2,7 +2,7 @@
 
 ![φactory, the Phantom Factory: a friendly ghost that glides to the right](branding/wordmark/phactory-banner.png)
 
-phactory is the Phantom Factory: a factory of agent sessions that runs in your terminal. The command is `ph`. The phantom is the one session that is always there, and from it you run all the others. It is behind the φ, or behind the ghost once the logo is chosen, and earlier pages also call it the global session, the lead or the harness. The mascot is a friendly ghost, the theme of everything built in the factory.
+phactory is the Phantom Factory: a factory of agent sessions that runs in your terminal. The command is `ph`. The phantom is the one session that is always there, and from it you run all the others. It is behind the φ. The mascot is a friendly ghost, the theme of everything built in the factory.
 
 ph is a terminal multiplexer for people who run many coding agents at once: tabs and splits that show what each agent is doing, and commands that let agents use it too.
 

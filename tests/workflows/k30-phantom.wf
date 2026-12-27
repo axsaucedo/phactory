@@ -1,19 +1,16 @@
 # One setting says which phantom there is (the session behind the φ), and it takes no step to have one: a new ph has Claude Code behind the φ, and
 # puts in place what that needs when it opens it. The owner, 26 December 2026, of the command there was: "this to me sounds
 # like more of a settings flag than something with a lead command", and "It shouldnt be a setup". With off there is none.
-# What was in the folder under its old name comes along, but not the talk, which Claude Code finds only from the old folder.
 ref: decision 14 of the ADRs of round 3, and section a of its second page: "a setting says which one opens"
 term T 140 40
 newtab A
 newtab S /bin/sh
-say S mkdir -p lead; echo '- small commits' > lead/rules.md; echo x > lead/.session; echo made
-expect S.text~="\nmade"
 termkeys T C-a g
 expect@15 focus=phantom tabs=4 phantom.tab=4 phantom.text~="ready"
 termkeys T C-a g
 expect focus=S
-say S clear; ls phantom lead; head -1 phantom/CLAUDE.md; grep -c allow phantom/.claude/settings.json; cat phantom/rules.md; [ $(cat phantom/.session) != x ] && echo new
-expect@5 S.text~="lead: No such file" S.text~="log.md" S.text~="tasks.md" S.text~="# Master Orchestrator Session" S.text~="- small commits" S.text~="\nnew"
+say S clear; ls phantom; head -1 phantom/CLAUDE.md; grep -c allow phantom/.claude/settings.json
+expect@5 S.text~="log.md" S.text~="tasks.md" S.text~="# Master Orchestrator Session"
 # An old text of ph's is written anew when it is opened again, and what he keeps is not.
 say S echo old > phantom/CLAUDE.md; echo mine > phantom/tasks.md; echo ok1
 expect S.text~="\nok1"
@@ -47,9 +44,8 @@ expect@15 G.code=0 focus=phantom phantom.text~="nothing waits for you."
 # To type its command is to choose it, but only while he has chosen none.
 phrun J ls --json
 expect J.out~="\"phantom\":true"
-# The short words, and what is gone: "no alias. just phantom. and short could be ph ph or ph p. similar to how i'd like ph a.
-# as ph attach" (the owner, 26 December 2026). Whoever types an old name hears the new one.
-phrun P p
+# The short words, and no other name: "no alias. just phantom. and short could be ph ph or ph p. similar to how i'd like ph a.
+# as ph attach" (the owner, 26 December 2026).phrun P p
 expect P.code=0 focus=S
 phrun P ph off
 expect P.out~="off: what"
@@ -58,6 +54,4 @@ expect P.out~="ph phantom claude|wrapper|off"
 phrun P help a
 expect P.out~="ph attach"
 phrun P lead
-expect P.code=1 P.err="ph: ph lead is ph phantom now, or ph p\n" P.out=
-phrun P harness
-expect P.code=1 P.err~="ph phantom wrapper chooses it"
+expect P.code=2 P.err~="unknown command \"lead\"" P.out=

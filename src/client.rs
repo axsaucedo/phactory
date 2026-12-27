@@ -321,8 +321,7 @@ pub fn is_pane(w: &str) -> bool {
     w.is_empty() || (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || panes().iter().any(|p| p["pane"] == w)
 }
 
-/// The pane of the phantom, the session behind the φ. It was called the lead until 26 December 2026, when he named it:
-/// "no alias. just phantom". What was kept under the old name is read once, in core/saved.rs and lead.rs. The code has its first name.
+/// The pane of the phantom, the session behind the φ. In the names of the code it is the lead.
 pub const PHANTOM: &str = "phantom";
 
 /// The line that a session leaves itself for after a restart. In a file and not in the request, so that it also comes through

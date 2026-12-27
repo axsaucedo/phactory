@@ -135,9 +135,6 @@ pub struct Settings {
     /// What Tab shows on that page, if he has said. `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     map: String,
-    /// Its name until 26 December 2026: read once, and never written again.
-    #[serde(default, skip_serializing)]
-    lead: String,
     /// `on` or `working`; empty while ph does not keep the Mac awake.
     #[serde(default)]
     awake: String,
@@ -189,12 +186,7 @@ impl Core {
         self.notify.set(&s.notify);
         self.pins = s.pins;
         self.leader = rows::leader(&s.prefix).unwrap_or('a');
-        self.lead.cmd = match s.lead.as_str() {
-            "" => s.phantom,
-            old if old.contains("lead-open") => "claude".into(),
-            old if old.contains("harness") => "wrapper".into(),
-            old => old.replace("-n lead", "-n phantom"),
-        };
+        self.lead.cmd = s.phantom;
         self.lead.wakes = s.wakes;
         self.lead.check = s.check;
         self.lead.model = s.model;
@@ -205,7 +197,7 @@ impl Core {
 
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
@@ -344,13 +336,7 @@ impl Core {
             self.tabs[ti].root.leaves(&mut ids);
             let rs = self.rects(ti);
             for id in ids {
-                let mut sp = s.panes[&id].clone();
-                // The phantom, from a ph that called it the lead.
-                if sp.name == "lead" && let Some(old) = sp.argv.get_mut(1).filter(|a| ["lead-run", "harness"].contains(&a.as_str())) {
-                    *old = if old == "harness" { "phantom-wrapper" } else { "phantom-run" }.into();
-                    sp.name = crate::client::PHANTOM.into();
-                    self.tabs[ti].name = sp.name.clone();
-                }
+                let sp = s.panes[&id].clone();
                 if sp.running {
                     continue; // `begin_auto` starts it again, or not, in a pane of its own
                 }
