@@ -4,6 +4,8 @@
 # 2026-12-26: "when the popup is open if i hit c-a s/i etc i would expect that the preview goes
 # into a pane split", and "if in the popup i run the shortcuts it would open it in the other
 # respective location".
+# Restated 2026-12-27 for md-editor, which took the place of ph's own reader. The host user: "yes", to replacing ph view "as
+# soon as it can do all that ph view does".
 ref: own
 newtab S /bin/sh
 write doc.md "# Plan\n\nFirst we build it.\n\nThen we sell it."
@@ -12,14 +14,14 @@ expect clients=1 tabs=1
 split S h B /bin/sh
 focus S
 phrun V view doc.md
-expect focus=p3 p3.over=S G.screen~="c note"
+expect focus=p3 p3.over=S G.screen~="q closes"
 phbg W wait p3 --state closed
-type p3 "/sell\rcand the"
-expect G.screen~="and the"
+type p3 "/sell\r\rand the"
+expect G.screen~="COMMENT"
 termkeys G C-a s
-expect tab.1.panes=S,p3,B focus=p3 p3.over= S.box=0,1,50,38 p3.box=50,1,50,38 G.screen~="and the" W.code=
+expect tab.1.panes=S,p3,B focus=p3 p3.over= S.box=0,1,50,38 p3.box=50,1,50,38 G.screen~="COMMENT" W.code=
 termkeys G Space r e s t Enter
-expect G.screen~="noted at line 5"
+expect G.screen~="kept in"
 termkeys G q
 expect W.code=0 tab.1.panes=S,B
 say S clear; cat notes/doc-1.txt; echo looked-$((1+1))
@@ -53,12 +55,12 @@ kill p7
 # The pane under it closes: the page has its place in the tab.
 focus S
 phrun V view doc.md
-expect focus=p9 p9.over=S G.screen~="c note"
+expect focus=p9 p9.over=S G.screen~="q closes"
 phbg X wait p9 --state closed
-type p9 "cstill open\r"
-expect G.screen~="noted at line 1"
+type p9 "\rstill open\r"
+expect G.screen~="kept in"
 kill S
-expect tab.1.panes=p9,B focus=p9 p9.over= p9.box=0,1,100,38 X.code= G.screen~="noted at line 1"
+expect tab.1.panes=p9,B focus=p9 p9.over= p9.box=0,1,100,38 X.code= G.screen~="kept in"
 termkeys G q
 expect X.code=0 tab.1.panes=B focus=B
 # And a tab closes with its page.
