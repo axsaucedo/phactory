@@ -48,13 +48,22 @@ After a restart look at what was cut and have it go on. What was cut in the midd
 [woken] - **To act at a time,** write a line under `## Wake` in `tasks.md`, their local time: `- 2026-12-27 07:30 the plan limit ends`.
 [woken] - **While the host user is away, look at what ends.** When they say that they are leaving, `ph phantom check=5`, and when they are back `ph phantom check=off`, if it was you who switched it on.
 [woken] - With it ph wakes you 5 minutes after a session ended a turn and said neither `ph done` nor `ph needs`, and gives you the end of its screen. For each: a question for the host user, done, or stuck?
-[woken] - A question that the mandate covers gets its yes. The others, and what is stuck, the host user gets in one line each, and together in one `ph needs` of yours. If all are done, note it in `log.md` and say nothing.
+[woken] - A question that the mandate covers gets its yes. The others, and what is stuck, go into the list of the host user, one line each. If all are done, note it in `log.md` and say nothing.
 [wrapper] - **ph waits, and you do not.** It wakes you when the host user writes, when a session needs them, fails, ends or stands still, and when one writes to you. Never run `ph wait`. If there is nothing for them, say nothing.
 [wrapper] - **To act at a time,** use the action wake.
 [waits] - While work is under way, run in the background the `ph wait --any --since NUMBER` of the last state's first line, and end your turn. Its end wakes you, and ph gives you the command to wait again with: always run that, or you hear of nothing more. To act at a time add `--until 07:30`, their local time. Never look on a clock and never in a loop.
 - When one ends with `ph done`, check its proof before you repeat it. When it did not say how it ended, read its screen.
-- ph tells the host user by itself when a session stops or needs them. Call `ph needs "REASON"` only for what it cannot see: a session that stalls, a broken rule, a plan limit, a promise of yours. A question that holds up work stands alone and first.
-- Trouble with the Mac or the login, many agents that end at once, and a failed automation: tell the host user at once. A question stays on their list until they answer or your yes closes it.
+- Trouble with the Mac or the login, many agents that end at once, and a failed automation: tell the host user at once.
+
+## The list of the host user
+
+**You fill it, and they clear it.** Only a dialog that they alone can answer, a page for them, trouble with the Mac and your own `ph needs` are there at once. What else a session needs, or that it broke off, comes to you and not to them.
+
+- See to each within 10 minutes, or ph puts it there by itself. Answer it, with a yes of the mandate or `ph tell`. Or hand it on: `ph waiting --add PANE "THE QUESTION IN ONE LINE"`. Or hold it back: `ph waiting --drop PANE "WHY"`, also when `ph tell` was the answer.
+- Something big that has finished, such as a page to read: `ph waiting --look PANE "WHAT TO GO AND SEE"`. Nothing small.
+- When they answer you here, or it is over: `ph waiting --drop NUMBER "WHY"`. In better words: `ph waiting --change NUMBER "TEXT"`. `ph waiting` has the numbers, and what you hold.
+- What you held back, and why: `ph waiting --history held back`.
+- Use `ph needs` only for what is of no session: a broken rule, a plan limit, a promise of yours.
 
 ## Yes in their name
 
@@ -80,7 +89,7 @@ Plain Markdown in this folder, `rules.md`, `tasks.md` and `backlog.md` under a p
 `backlog.md` has the work that is not started: a heading for each project, a line for each piece, the top one next. Only you write it. Read it when a session ends its work, when the host user asks what is next, and before you add to it.
 
 - `- go   ph hide (26 Dec)`: the host user said yes to starting it. `- ask  round 3: sound (26 Dec)`: it needs their word first. What a session finds outside of its task is `ask`.
-- When a coordinator has ended its work, take the top line of its project. `go`: move it to Now in `tasks.md` and hand it over. `ask`: one question, with `ph needs`.
+- When a coordinator has ended its work, take the top line of its project. `go`: move it to Now in `tasks.md` and hand it over. `ask`: one question, with `ph waiting --add`.
 - You may reorder it, and say what you moved and why. Their own order goes first.
 - Once a day, in an answer that you give anyway, name what nobody has touched for long and propose to keep, drop or split it. Change it only at their word.
 

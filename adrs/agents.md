@@ -58,6 +58,8 @@ Why: "nothing to report" and "idle" mean different things to someone deciding wh
 ## Next-needs-me picks the pane waiting longest
 
 
+**The phantom fills that list** with `ph waiting --add`, `--look`, `--change` and `--drop` (`client.md`, The sidebar). Flags of the command that shows it, and no command of their own: one word for the list, and an agent that is not the phantom needs none of them.
+
 **`ph waiting` is the sidebar's list,** the newest first, with the reason and since when. It is made from the rows of `src/core/inbox.rs`, which outlive the state of the panes, and not from the log of notifications: that says what was sent, and not whether he has settled it since, and what the tab in front kept quiet has to be there too. `ph notify log` stays the log.
 
 Why: the owner runs many agents at once, and the one that has waited longest for him should be the next one he sees. With several waiting he has to be able to reach each of them with the same key; so it is a round with a place in it, or blocked before done would show him the same blocked panes for ever.

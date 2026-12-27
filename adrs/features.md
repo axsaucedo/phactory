@@ -158,6 +158,7 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 | Have a phantom hear at once that a session it waits for needs you, and for what. | automatic: `ph wait PANE` ends and says so | `j12` |
 | Have in view all the time what waits for you: what holds up work, what broke off and what is to read, the newest first, with its age and its own words, also in 20 columns. | the sidebar, `C-a m` | `wl01`. Fakes only. |
 | Rely on it that a row stays unread until you have dealt with it: no later state, second need, look at another pane, restart or kill takes it away. | automatic; answer in the session, open it, or mark it read | `wl02`. Fakes only. |
+| Have the phantom put a question into your list in its words, or something big that has finished to go and look at, and take it out when you have told it. What it kept from you is in the history with why. | `ph waiting --add`, `--look`, `--change`, `--drop`, from the phantom only; `ph waiting --history held back` | `wl11`. Fakes only: no real phantom has used it yet. |
 | Not be asked by sessions that are closed: their rows are read, whoever closed them. | automatic | `wl08`. Fakes only. |
 | Go from a row to its session, which is resumed if its pane is gone. | Enter or a click on the row | `wl03`. Fakes only. |
 | Find again what waited and is gone from the list: when, how it ended and after how long, by a word of it. | `ph waiting --history [TEXT]`; `C-a f` and `!`, where Enter goes to the session | `wl04`. Fakes only. |

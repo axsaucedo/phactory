@@ -16,9 +16,10 @@ use crate::auto;
 use crate::clock::{self, Instant};
 use crate::draw::{self, Brush};
 use crate::layout::PaneId;
+use crate::proto::Req;
 use crate::look::{Rgb, mix};
 use crate::vt::{Style, columns};
-use crate::waiting::{self, BROKE, GROUPS, HOLDS, Item, READ};
+use crate::waiting::{self, ASKED, BROKE, GROUPS, HOLDS, Item, READ};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -41,6 +42,9 @@ const OPENED: &str = "opened";
 const HEARS: i64 = 10 * 60;
 /// It may be gone for so long, as in a restart, before what it had becomes rows.
 const GONE: Duration = Duration::from_secs(60);
+/// How the phantom takes a row out, or one that never was there, with why.
+const OUT: &str = "taken out: ";
+const BACK: &str = "held back: ";
 /// How what is no matter for him goes into the history while the phantom runs.
 const TOLD: &str = "told the phantom";
 
@@ -114,12 +118,12 @@ impl Core {
     /// A row more, unless it is there: the same question twice is one, and so are two things to
     /// read in one pane, or two times it broke off. Those keep their age and have the later words.
     fn comes(&mut self, mut new: Item) -> bool {
-        let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS || (&i.kind, &i.says) == (&new.kind, &new.says));
+        let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS || (&i.kind, i.said()) == (&new.kind, new.said()));
         if let Some(i) = self.inbox.open.iter_mut().find(|i| same(i)) {
-            if new.group == HOLDS || i.says == new.says || new.says.is_empty() {
+            if new.group == HOLDS || i.said() == new.says || new.says.is_empty() {
                 return false;
             }
-            i.says = new.says;
+            (i.says, i.own) = (new.says, String::new());
             let i = i.clone();
             self.keep_item(&i);
             return false;
@@ -138,7 +142,7 @@ impl Core {
     /// They are dealt with: read, and dim in their place.
     fn is_read(&mut self, how: &str, which: impl Fn(&Item) -> bool) {
         // What ends a question ends that it stays away. A close does not: its session can be resumed, and say it again.
-        let by_him = [DISMISSED, OPENED].contains(&how);
+        let by_him = [DISMISSED, OPENED].contains(&how) || how.starts_with(OUT) || how.starts_with(BACK);
         for at in 0..self.inbox.read.len() {
             let i = &mut self.inbox.read[at];
             if i.away && !by_him && which(i) && (how != "closed" || i.kind == PAGE || i.session.is_none()) {
@@ -185,7 +189,7 @@ impl Core {
         let read = p.page.is_empty();
         // Its prompt is gone, or another one. When the agent itself is gone nobody has answered.
         if was.0 == "blocked" && was.1 != NEEDS && !matches!(state.as_str(), "none" | "error") {
-            self.is_read("answered", |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE].contains(&i.kind.as_str()) && !(asks && i.says == msg));
+            self.is_read("answered", |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED].contains(&i.kind.as_str()) && !(asks && i.says == msg));
         }
         if read {
             self.is_read("read", |i| i.pane == name && i.kind == PAGE);
@@ -219,8 +223,8 @@ impl Core {
     /// Returns what it still needs.
     pub(super) fn settled(&mut self, id: PaneId, one: Option<&str>) -> String {
         let name = self.name_of(Some(id));
-        self.is_read(if one.is_some() { "settled by a yes" } else { "settled" }, |i| i.pane == name && i.kind == NEEDS && one.is_none_or(|o| i.says == o));
-        self.inbox.open.iter().rfind(|i| i.pane == name && i.run.is_empty() && i.kind == NEEDS).map(|i| i.says.clone()).unwrap_or_default()
+        self.is_read(if one.is_some() { "settled by a yes" } else { "settled" }, |i| i.pane == name && i.kind == NEEDS && one.is_none_or(|o| i.said() == o));
+        self.inbox.open.iter().rfind(|i| i.pane == name && i.run.is_empty() && i.kind == NEEDS).map(|i| i.said().to_string()).unwrap_or_default()
     }
 
     /// The pane goes, and its rows are read, whoever closed it. If its program was killed or failed
@@ -239,6 +243,41 @@ impl Core {
             i.pane.clear();
             i.session = session.clone().or(i.session.take());
         });
+    }
+
+    /// `ph waiting --add`, `--look`, `--change` and `--drop`: the phantom, and nobody else, puts a row there for a pane, says it in other
+    /// words and takes it out, the last two by the number of the row. What a dialog asks is not its to take away.
+    pub(super) fn edit_row(&mut self, r: &Req) -> Result<String, String> {
+        if r.from != PHANTOM || self.lead().is_none() {
+            return Err("only the phantom changes the list, from its own pane".into());
+        }
+        let by_row = r.a > 0;
+        if r.text.is_empty() || by_row != r.pane.is_empty() || r.state != "drop" && by_row != (r.state == "change") {
+            return Err(crate::rows::usage("waiting"));
+        }
+        let (row, says) = (by_row.then_some(r.a as u64), r.text.clone());
+        let its = |i: &Item| i.group != HOLDS || i.kind == ASKED || i.kind == NEEDS && i.run != MAC;
+        let of = |i: &Item| its(i) && row.map_or(i.pane == r.pane, |n| i.n == n);
+        if r.state == "drop" {
+            let which: Vec<(u64, bool)> = self.inbox.open.iter().filter(|i| of(i)).map(|i| (i.n, i.held > 0)).collect();
+            for (n, held) in &which {
+                self.is_read(&format!("{}{says}", if *held { BACK } else { OUT }), |i| i.n == *n);
+            }
+            return if which.is_empty() { Err("nothing is there that the phantom can take out".into()) } else { Ok(String::new()) };
+        }
+        // A question that its session asked stays that question, whatever it is called: the answer to it ends the row.
+        let known = self.inbox.open.iter().rfind(|i| of(i) && (r.state == "change" || r.state == "add" && i.held > 0)).map(|i| i.n);
+        if let Some(n) = known {
+            self.change_items(|i| i.n == n, |i| (i.own, i.says, i.held) = (i.said().into(), says.clone(), 0));
+            self.dirty = true;
+            return Ok(n.to_string());
+        }
+        let p = self.pane_named(&r.pane).filter(|_| r.state != "change").ok_or_else(|| format!("no row {} waits", r.a))?;
+        let (group, kind) = if r.state == "look" { (READ, "") } else { (HOLDS, ASKED) };
+        let new = self.item(p, group, kind, says);
+        self.comes(new);
+        let there = self.inbox.open.iter().rfind(|i| i.pane == r.pane && i.group == group && i.says == r.text);
+        there.map(|i| i.n.to_string()).ok_or("he marked that very row as read, and nobody has answered it since: say it in other words, or leave it".into())
     }
 
     fn change_items(&mut self, which: impl Fn(&Item) -> bool, how: impl Fn(&mut Item)) {
@@ -364,7 +403,7 @@ impl Core {
         all.iter().map(|i| {
             let p = self.pane_named(&i.pane);
             let state = if !i.run.is_empty() { "blocked" } else { p.map_or("gone", |p| self.shown_now(p)) };
-            let mut v = json!({"pane": i.pane, "tab": 0, "group": i.group, "who": i.who, "state": state, "kind": i.kind, "message": i.says, "waiting_since": i.since - ahead});
+            let mut v = json!({"pane": i.pane, "tab": 0, "group": i.group, "who": i.who, "state": state, "kind": i.kind, "message": i.says, "n": i.n, "waiting_since": i.since - ahead});
             if let Some((p, t)) = p.and_then(|p| Some((p, self.tab_of(p.id)?))).filter(|_| i.run.is_empty()) {
                 (v["tab"], v["tab_name"], v["needs"]) = (json!(self.number_of(t)), json!(self.tabs[t].name), json!(p.needs));
             } else {
@@ -379,7 +418,7 @@ impl Core {
 
     /// What the phantom has and he does not see, a line each, for `ph waiting`.
     pub(super) fn held_json(&self) -> Value {
-        self.inbox.open.iter().filter(|i| i.held > 0).map(|i| format!("a row at {} unless it sees to it: {} {}: {}", auto::clock(i.held), i.pane, i.who, i.words())).collect()
+        self.inbox.open.iter().filter(|i| i.held > 0).map(|i| format!("a row at {} unless it sees to it: {} {}: {}  #{}", auto::clock(i.held), i.pane, i.who, i.words(), i.n)).collect()
     }
 
     // ---- the rows of the sidebar ----

@@ -413,6 +413,7 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "row" => self.edit_row(&r).map_or_else(Reply::err, Reply::text),
             // `ph done`: the work of this turn is done, and `text` shows it.
             "done" => match need(target) {
                 Ok(id) => {
