@@ -4,7 +4,7 @@
 # window then stayed, empty, until he closed it. A perl stands in for that socket: it takes the
 # connection and says nothing. It is put in place before the kill, since the window asks at once.
 ref: own
-size 200 40
+size 260 40
 newtab S /bin/sh
 newtab G /bin/sh
 newtab N /bin/sh

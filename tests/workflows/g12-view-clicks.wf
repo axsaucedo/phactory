@@ -4,6 +4,8 @@
 # The owner, 2026-12-25: "when i was clicking on the popup, the clicks were going to the
 # background and they were going behind". Here on ten places of a page of `ph view`,
 # its border and title among them, while he reads, searches and writes a note.
+# Restated 2026-12-27 for md-editor, which took the place of ph's own reader. The host user: "yes", to replacing ph view "as
+# soon as it can do all that ph view does".
 ref: own
 newtab A /bin/sh
 split A h B /bin/sh
@@ -17,25 +19,26 @@ focus A
 say A stty raw -echo; printf '\033[?1002h\033[?1006h'; printf ready-A; cat -v
 expect A.text~="ready-A" side>=30
 phrun V view --full doc.md
-expect popup=p4 G.screen~="c note" G.modes~="pixels=1"
+expect popup=p4 G.screen~="q closes" G.modes~="pixels=1"
 termraw G "\x1b[<0;168;280M\x1b[<0;168;280m\x1b[<0;200;379M\x1b[<0;200;379m\x1b[<0;488;676M\x1b[<0;488;676m\x1b[<0;120;412M\x1b[<0;120;412m\x1b[<0;2120;676M\x1b[<0;2120;676m\x1b[<0;328;115M\x1b[<0;328;115m\x1b[<0;968;115M\x1b[<0;968;115m\x1b[<0;328;1204M\x1b[<0;328;1204m\x1b[<0;968;676M\x1b[<0;968;676m\x1b[<0;1608;511M\x1b[<0;1608;511m"
 expect popup=p4 focus=p4 active=1 side_at= A.text!~="[<" G.screen~=" doc.md "
 termraw G "\x1b[<65;200;346M\x1b[<65;200;346M\x1b[<65;200;346M"
 type p4 "/we"
-expect G.screen~="/ we" G.cursor_visible=true
+expect G.screen~="/we"
 termraw G "\x1b[<0;168;280M\x1b[<0;168;280m\x1b[<0;200;379M\x1b[<0;200;379m\x1b[<0;488;676M\x1b[<0;488;676m\x1b[<0;120;412M\x1b[<0;120;412m\x1b[<0;2120;676M\x1b[<0;2120;676m\x1b[<0;328;115M\x1b[<0;328;115m\x1b[<0;968;115M\x1b[<0;968;115m\x1b[<0;328;1204M\x1b[<0;328;1204m\x1b[<0;968;676M\x1b[<0;968;676m\x1b[<0;1608;511M\x1b[<0;1608;511m"
 expect popup=p4 focus=p4 active=1 side_at= A.text!~="[<"
 type p4 "\r"
-type p4 "cmy words"
-expect G.screen~="note on" G.screen~="my words"
+type p4 "\rmy words"
+expect G.screen~="COMMENT"
 termraw G "\x1b[<0;168;280M\x1b[<0;168;280m\x1b[<0;200;379M\x1b[<0;200;379m\x1b[<0;488;676M\x1b[<0;488;676m\x1b[<0;120;412M\x1b[<0;120;412m\x1b[<0;2120;676M\x1b[<0;2120;676m\x1b[<0;328;115M\x1b[<0;328;115m\x1b[<0;968;115M\x1b[<0;968;115m\x1b[<0;328;1204M\x1b[<0;328;1204m\x1b[<0;968;676M\x1b[<0;968;676m\x1b[<0;1608;511M\x1b[<0;1608;511m"
-expect popup=p4 focus=p4 active=1 side_at= A.text!~="[<" G.screen~="my words"
+expect popup=p4 focus=p4 active=1 side_at= A.text!~="[<" G.screen~="COMMENT"
 type p4 " go on\r"
-expect G.screen~="noted at line"
+expect G.screen~="kept in"
 type p4 "q"
 expect popup= focus=A active=1 A.text!~="[<"
 say B clear; cat notes/doc-1.txt; echo looked-$((1+1))
-expect B.text~=": my words go on\n    > " B.text~="looked-2"
+# A click sets the cursor in what he types, so the words that he goes on with stand where he clicked last.
+expect B.text~="go on" B.text~="my words" B.text~="\n    > " B.text~="looked-2"
 # The same over the box of `ph popup`, for a program that did not ask for the mouse.
 phrun X popup --size 90x92 --title over /bin/sh
 expect popup=p5

@@ -448,6 +448,10 @@ impl Core {
     /// exception: what runs in it ends, as in any other popup. A page over a pane is one to it.
     pub(super) fn escape_closes(&self) -> bool {
         let Some(p) = self.focus().and_then(|id| self.panes.get(&id)).filter(|p| self.popup.is_some() || p.over.is_some()) else { return false };
+        // In a page Escape is a key like others, also before the editor has drawn it: he may be typing already.
+        if p.exit.is_empty() && p.argv.iter().any(|a| a == "--notes") {
+            return false;
+        }
         // Ph's own and an agent have a use for it, or will when they have started.
         if p.exit.is_empty() && self.popup.as_ref().is_some_and(|p| !matches!(p.kind, Kind::Asked | Kind::Quick { agent: false })) {
             return false;

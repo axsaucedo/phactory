@@ -7,6 +7,15 @@ GHOSTTY_VT_SHA256  := b5f38b438b152a9814ecb17b97b8303e61a56533613034f4486af4395d
 GHOSTTY_VT_URL     := https://release.files.ghostty.org/libghostty-vt/$(GHOSTTY_VT_VERSION)/ghostty-vt-$(GHOSTTY_VT_VERSION).xcframework.zip
 GHOSTTY_DIR        := deps/ghostty-vt
 
+# The one place the editor is pinned that shows pages: a project of its own, and the two engines that
+# it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
+EDITOR_AT    := f7a280dcdc25ef5a537d720fbd4cd6b6228fa515
+EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
+VIM_AT       := f7a78973cd47eeaa0cbe5aba9b38025bc9fde000
+VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
+MERMAID_AT   := 6c1dd1eb11f80bf94c7b45e5b3bb5ee117eb0f74
+MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git
+
 PH := target/release/ph
 RUNNER := target/tools/release/runner
 # The test tools are a crate of their own that shares nothing with ph.
@@ -15,10 +24,9 @@ TOOLS := --manifest-path tools/runner/Cargo.toml
 # macOS bindings in it.
 HELPER := --manifest-path helper/Cargo.toml --target-dir target/helper
 APP := target/helper/φactory.app
-# The reader of Markdown, a crate that knows nothing of ph.
-VIEWER := --manifest-path view/Cargo.toml --target-dir target/view
-VIEW := target/view/release/ph-view
-# The engine that places the parts of a Mermaid diagram for it, which is to be a project of its own.
+EDITOR := deps/md-editor/target/release/md-editor
+EDITOR_MAKE = $(MAKE) --no-print-directory -C deps/md-editor VIM=$(CURDIR)/deps/rustvim VIM_AT=$(VIM_AT) MERMAID=$(CURDIR)/deps/micro-mermaid MERMAID_AT=$(MERMAID_AT)
+# The engine that places the parts of a Mermaid diagram. The editor is built from its repository.
 MERMAID := --manifest-path micro-mermaid/Cargo.toml --target-dir target/mermaid
 BASELINE := tools/runner/bench-baseline.json
 DRIVE_BASELINE := tools/runner/drive-baseline.json
@@ -34,10 +42,10 @@ export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 export PH_BIN := $(CURDIR)/$(PH)
 # The tests run the helper without its app, where it can only write to a file.
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
-export PH_VIEW_BIN := $(CURDIR)/$(VIEW)
+export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build view installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update bench-drive bench-drive-update bench-drive-table run clean ffi modgraph skill skill-check kill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update bench-drive bench-drive-update bench-drive-table run clean ffi modgraph skill skill-check kill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -63,12 +71,30 @@ setup: ## Fetch the pinned libghostty-vt into deps/ (checksum verified) and the 
 	cargo fetch --locked
 	cargo fetch --locked $(TOOLS)
 	cargo fetch --locked --manifest-path helper/Cargo.toml
-	cargo fetch --locked --manifest-path view/Cargo.toml
+	@$(MAKE) --no-print-directory editor-source
 
 # A fresh clone has no libghostty-vt yet, and build.rs cannot link without
 # it, so anything that compiles fetches it first (once).
 $(GHOSTTY_DIR)/VERSION:
 	$(MAKE) setup
+
+# Only one commit of each, and nothing at all when that is there. An engine that has moved is compiled
+# anew with all else, since what git unpacks has the date of its commit and cargo goes by dates.
+pinned = [ "$$(git -C deps/$(1) rev-parse HEAD 2>/dev/null)" = $(3) ] || { echo "fetching $(1) $(3)"; \
+	rm -rf deps/$(1) deps/md-editor/tmp deps/md-editor/target && git init -q deps/$(1) && git -C deps/$(1) fetch -q --depth 1 $(2) $(3) && git -C deps/$(1) checkout -q FETCH_HEAD; }
+# One at a time: with -j a fresh clone asks for it twice at once, for the editor and in `make setup`.
+editor-source:
+	@mkdir -p deps && lockf -k deps/editor.lock $(MAKE) --no-print-directory editor-fetch
+
+editor-fetch:
+	@$(call pinned,md-editor,$(EDITOR_FROM),$(EDITOR_AT))
+	@$(call pinned,rustvim,$(VIM_FROM),$(VIM_AT))
+	@$(call pinned,micro-mermaid,$(MERMAID_FROM),$(MERMAID_AT))
+	@[ -e deps/md-editor/tmp/fetched ] || { $(EDITOR_MAKE) $(CURDIR)/deps/md-editor/tmp/engine/Cargo.toml $(CURDIR)/deps/md-editor/tmp/micro-mermaid/Cargo.toml \
+		&& cargo fetch --locked --manifest-path deps/md-editor/Cargo.toml && touch deps/md-editor/tmp/fetched; }
+
+editor: editor-source ## Build md-editor, which shows the pages of ph view and ph edit (deps/md-editor, at the commit pinned above)
+	@$(EDITOR_MAKE) build
 
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
@@ -79,18 +105,18 @@ installable:
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
 
 # The app for notifications goes with it, so that `ph setup` needs no repository.
-install: installable build helper view ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications and ph-view to ~/.local/share/ph
+install: installable build helper editor ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications and md-editor to ~/.local/share/ph
 	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
 	@# changed under a running copy (the daemon), and then every ph command dies at once ("killed").
 	cp $(PH) $(HOME)/.local/bin/ph.new && mv $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
 	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
-	@cp $(VIEW) $(HOME)/.local/share/ph/ph-view.new && mv $(HOME)/.local/share/ph/ph-view.new $(HOME)/.local/share/ph/ph-view
+	@cp $(EDITOR) $(HOME)/.local/share/ph/md-editor.new && mv $(HOME)/.local/share/ph/md-editor.new $(HOME)/.local/share/ph/md-editor
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running until ph restart."
 
 # What ph setup did is taken out by ph setup --undo, which needs ph: so that comes first.
 uninstall: ## Take out what make install put in ~/.local; run ph setup --undo and ph kill-server before it
-	rm -f $(HOME)/.local/bin/ph $(HOME)/.local/share/ph/ph-view
+	rm -f $(HOME)/.local/bin/ph $(HOME)/.local/share/ph/md-editor
 	rm -rf $(HOME)/.local/share/ph/φactory.app
 	@rmdir $(HOME)/.local/share/ph 2>/dev/null || true
 	@echo "$(HOME)/.ph is yours: ph setup --undo said what is in it"
@@ -102,7 +128,7 @@ uninstall: ## Take out what make install put in ~/.local; run ph setup --undo an
 # THEN="run the bench". PH_DIR is said, or in a pane of the staging copy ph would mean that,
 # and what is exported above for the tests is taken back, or setup would take the test's helper
 # for the app.
-CLEAN := env -u PH_SOCK -u PH_BIN -u PH_NOTIFY_HELPER -u PH_VIEW_BIN -u PH_RUNNER_TMP
+CLEAN := env -u PH_SOCK -u PH_BIN -u PH_NOTIFY_HELPER -u PH_EDITOR_BIN -u PH_RUNNER_TMP
 REAL := $(CLEAN) PH_DIR=$(HOME)/.ph $(HOME)/.local/bin/ph
 upgrade: install ## Install, do again what ph setup did, and restart ph: your window stays, tabs and agents come back. THEN="TEXT": the session that runs it is told that afterwards
 	@if [ -f $(HOME)/.ph/setup.conf ]; then $(REAL) setup --again; else echo "ph setup was never told what to do; run it when you like"; fi \
@@ -110,10 +136,10 @@ upgrade: install ## Install, do again what ph setup did, and restart ph: your wi
 	@$(REAL) restart $${THEN:+--then "$$THEN"}
 
 # The staging copy sets itself up, and only in its own folder: ph-dev knows no other.
-dev-reinstall: build view ## Put this build beside ph as ph-dev, with its shader and prompt, and restart the staging copy, whose window stays; ph --dev opens one
+dev-reinstall: build editor ## Put this build beside ph as ph-dev, with its shader, prompt and editor, and restart the staging copy, whose window stays; ph --dev opens one
 	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
 	$(CLEAN) $(HOME)/.local/bin/ph-dev setup --shader --prompt
-	@cp $(VIEW) $(HOME)/.ph-dev/ph-view.new && mv $(HOME)/.ph-dev/ph-view.new $(HOME)/.ph-dev/ph-view
+	@cp $(EDITOR) $(HOME)/.ph-dev/md-editor.new && mv $(HOME)/.ph-dev/md-editor.new $(HOME)/.ph-dev/md-editor
 	@[ ! -d $(HOME)/.ph/logos ] || cp -R $(HOME)/.ph/logos $(HOME)/.ph-dev/
 	@$(CLEAN) $(HOME)/.local/bin/ph-dev restart
 	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
@@ -123,28 +149,24 @@ helper: ## Build φactory.app, which shows the notifications (target/helper), si
 	@helper/bundle.sh target/helper/release/phactory-notify target/helper
 	@echo "ph setup --notify signs and installs it"
 
-view: ## Build ph-view, which draws the pages of ph view (target/view)
-	cargo build --release --locked $(VIEWER)
-
 # The folders in it are those that ph looks in, so that bin and share can be copied to ~/.local.
 # A Rust binary holds the paths of the sources it was built from: the home folder is taken out of them.
 # An archive holds the name of who made it: that is root here.
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 DIST := ph-$(VERSION)-aarch64-apple-darwin
-dist: ## Make the archive of a release in tmp/dist: ph, φactory.app and ph-view, with a checksum
-	RUSTFLAGS="$${RUSTFLAGS:---remap-path-prefix=$(HOME)=~}" $(MAKE) build helper view
+dist: ## Make the archive of a release in tmp/dist: ph, φactory.app and md-editor, with a checksum
+	RUSTFLAGS="$${RUSTFLAGS:---remap-path-prefix=$(HOME)=~}" $(MAKE) build helper editor
 	mkdir -p tmp/dist/$(DIST)/bin tmp/dist/$(DIST)/share/ph
 	cp $(PH) tmp/dist/$(DIST)/bin/
-	cp $(VIEW) tmp/dist/$(DIST)/share/ph/
+	cp $(EDITOR) tmp/dist/$(DIST)/share/ph/
 	ditto $(APP) tmp/dist/$(DIST)/share/ph/φactory.app
 	cp LICENSE NOTICE tmp/dist/$(DIST)/
 	COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname wheel -C tmp/dist -czf tmp/dist/$(DIST).tar.gz $(DIST)
 	cd tmp/dist && shasum -a 256 $(DIST).tar.gz > $(DIST).tar.gz.sha256
 
-tools: ## Build the test runner and the fake programs (target/tools)
+tools: editor ## Build the test runner and the fake programs (target/tools)
 	cargo build --release --locked $(TOOLS) --target-dir target/tools
 	cargo build --release --locked $(HELPER)
-	cargo build --release --locked $(VIEWER)
 
 # How many workflows run at once: see "The suite runs several workflows at once" in
 # adrs/verification.md for how it was chosen. JOBS=1 runs them one after the other.
@@ -154,20 +176,18 @@ empty :=
 space := $(empty) $(empty)
 # What a workflow runs with. One that passed with these very files and has not changed itself is
 # not run again by `make test`: tmp/passed.txt has their checksums.
-INPUTS = $(PH) $(RUNNER) target/tools/release/phfake $(PH_NOTIFY_HELPER) $(VIEW) Makefile $(shell command -v tmux) $(shell command -v fzf)
+INPUTS = $(PH) $(RUNNER) target/tools/release/phfake $(PH_NOTIFY_HELPER) $(EDITOR) Makefile $(shell command -v tmux) $(shell command -v fzf)
 WORKFLOWS = $(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --jobs $(JOBS) --passed tmp/passed.txt --inputs '$(subst $(space),$(comma),$(strip $(INPUTS)))'
 
-# The binding's tests and the pictures of ph-view, only when a file of theirs changed. ph-view has
-# the processors for itself: it gives its terminal half a second to answer, and beside the
-# workflows its tests did not always make it. $(call once,NAME,FILES,COMMAND)
+# The binding's tests and those of the diagram engine, only when a file of theirs changed.
+# $(call once,NAME,FILES,COMMAND)
 once = k=$$({ sysctl -n kern.osversion; find $(2) -type f | sort | xargs shasum -a 256; } | shasum); \
-	if [ -z "$(ALL)$$GOLDEN" ] && [ "$$(cat tmp/passed-$(1) 2>/dev/null)" = "$$k" ]; then echo "$(1): passed before, unchanged"; \
+	if [ -z "$(ALL)" ] && [ "$$(cat tmp/passed-$(1) 2>/dev/null)" = "$$k" ]; then echo "$(1): passed before, unchanged"; \
 	else rm -f tmp/passed-$(1); $(3) && echo "$$k" > tmp/passed-$(1); fi
 
-test: build tools ## Run every workflow in tests/workflows against ph, but for those that passed with this very ph and are unchanged (and the binding's tests, and the pictures of ph-view)
+test: build tools ## Run every workflow in tests/workflows against ph, but for those that passed with this very ph and are unchanged (and the binding's tests)
 	@mkdir -p tmp
 	@$(call once,mermaid,micro-mermaid/src micro-mermaid/tests micro-mermaid/Cargo.toml Makefile $(wildcard rust-toolchain.toml),cargo test --release --locked --quiet $(MERMAID))
-	@$(call once,view,view/src view/tests view/golden view/Cargo.toml view/Cargo.lock micro-mermaid/src Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet $(VIEWER))
 	@($(call once,units,src build.rs Cargo.toml Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet)) > tmp/units.log 2>&1 & units=$$!; \
 	shader=; if [ -n "$(ALL)" ] && [ -x tmp/venv/bin/python ]; then tmp/venv/bin/python tools/shadercheck.py > tmp/shader.log 2>&1 & shader=$$!; fi; \
 	$(WORKFLOWS) --json tmp/test.json $(if $(ALL),--all yes); bad=$$?; \
@@ -187,7 +207,6 @@ lint: build ## Clippy with warnings as errors, the module graph, the skill and n
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
-	cargo clippy --all-targets --locked $(VIEWER) -- -D warnings
 	cargo clippy --all-targets --locked $(MERMAID) -- -D warnings
 	python3 tools/modgraph.py check
 	@$(MAKE) -s skill-check
