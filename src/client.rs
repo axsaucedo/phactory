@@ -3,7 +3,6 @@
 // input it offers, tells the daemon its size, writes what the daemon draws
 // and forwards what is typed. All drawing happens in the daemon.
 use crate::fx;
-use crate::proc;
 use crate::proto::{self, frame};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
