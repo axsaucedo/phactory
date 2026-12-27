@@ -37,6 +37,7 @@ Why: the owner saw a row of his pane one or two columns further right than the o
 
 ## A link that a program prints stays a link
 
+A cell of a pane carries its link (OSC 8, `Cell::link`) into the frame, and `draw::diff` writes it with the cell. So the folder in Claude Code's status line, and what `ls --hyperlink` and `gh` print, is a link in his terminal as it would be without ph. Which click opens it there is Ghostty's to say: shift+cmd+click, since ph has the mouse (`kb/concepts/links.md`). A plain click on a link to a file is ph's own, and opens the file in the reader (below).
 
 - **What ph draws has no link.** Every cell of its own is made without one, so a border, a title, the sidebar or a popup over a pane ends a link, and each row closes its own. What is still to be seen of a link beside a popup, in a pane that is not in front, scrolled back, in copy mode, in a zoomed pane or in the part of a pane that the overview shows, is still a link.
 - **The id is ph's own** (`draw::link`), from the pane and the address: the rows of a wrapped link are one, and two panes that print the same link have two. Two links in one pane to the same address light up together; the library does not say what id the program gave.
@@ -45,6 +46,16 @@ Why: the owner saw a row of his pane one or two columns further right than the o
 - **What it costs.** A row that never had a link costs one question. A window full of links, 294 of them, takes 1.25 ms instead of 0.67 for each row it is scrolled by, and the echo of a key beside them what it did.
 
 `ph attach <pane>` passes a program's bytes on as they are, links too, as all else.
+
+### A click on a link to a file opens it in the reader
+
+A plain left click on a link to a file runs `ph view --split [--line N] FILE` for the pane (`src/core/links.rs`), so which file is shown how is `ph view`'s to say. The owner: "the links from claude dont work, how do we fix this?" Claude Code takes the mouse in fullscreen and shows a file in Finder.
+
+- **What counts.** A `file:` address without a host or with `localhost`, or a path from the folder of the pane's program, `%XX` decoded, that leads to a regular file. `#L10`, `#10` or `:10` at its end is the line, if the whole is not a file's name. A folder, the web, a file that is not there, another host and any other scheme are not ph's.
+- **The release decides.** A press on such a link is held (`Core::held`) and nobody hears of it. If the button comes up on the same cell with nothing between, it was a click, and the program hears nothing at all. With any other report of the mouse the press first goes where it would have gone (`Core::point`), and then that report. So a program that has the mouse gets a drag whole and in order, only its press as late as the first move, and in another pane the drag selects.
+- **The click that brings him to the pane,** from another pane or from the sidebar, does only that. On a link to a file the program does not hear of it either, since Claude Code answers any click there with Finder. Not ph's is a click with shift, alt or ctrl. cmd cannot be told from none, as the mouse protocol has no bit for it.
+- **Two quick clicks open one page** (`CLICK_TIME`), and so do not select the word on such a link.
+- **Only links, no paths in plain text:** a path that is broken over rows or has blanks in it would be a guess.
 
 Why: tmux passes them on, he uses them every day, and only the terminal knows what the machine he sits at can open. Not the program's own id with the pane's before it: the library has no call for it.
 
