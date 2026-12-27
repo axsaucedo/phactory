@@ -82,7 +82,7 @@ expect@10 p3.exit= p3.text~="BOARD-p3"
 write rights.sh "grep -o 'Bash(sh .*board.sh.*)' phantom/.claude/settings.json | sed \"s@$PH_DIR@DIR@\"; echo rights-$1"
 say S clear; sh rights.sh none
 expect S.text~="rights-none" S.text!~="Bash(sh"
-say S clear; $PH_BIN set "panel=sh $PH_DIR/board.sh" >/dev/null; $PH_BIN close phantom; echo set-$((1+1))
+say S clear; $PH_BIN set 'panel=sh '$PH_DIR/board.sh >/dev/null; $PH_BIN close phantom; echo set-$((1+1))
 expect S.text~="set-2"
 expect@15 tab.2.panes~="phantom,p" U.screen~="BOARD-p" phantom.text~="ready"
 say S clear; sh rights.sh all

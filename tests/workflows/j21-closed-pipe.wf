@@ -8,7 +8,7 @@ newtab S /bin/sh
 newtab A fake agent
 newtab B fake agent
 expect A.state=idle B.state=idle
-write t.sh "ph=$PH_BIN\nq() { { sleep 0.2; $ph \"$@\" 2> err; echo $? > code; } | true; [ ! -s err ] && [ \"$(cat code)\" = 0 ] || { echo \"BAD: $* $(cat code)\"; cat err; }; }\nq setup --check; q setup --check --json; q ls; q ls --json; q help; q help new; q new --help; q skill; q look; q keys --json; q auto; q auto --help; q read S; q find; q notify; q tmp list; q waiting; q waiting --json; q awake; q about S x; q needs x; q needs --done; q phantom cmd=true; q phantom cmd=\nn=$($ph wait --any --timeout 0.1 2>&1 | sed 's/.*--since //'); q tell A B hello; $ph send A finish --enter; q wait --any --since $n; q wait --any --since $n --json\n{ sleep 0.2; $ph nosuch 2>&1; echo $? > code; } | true; echo \"error $(cat code)\"\necho end"
+write t.sh "ph=$PH_BIN\nq() { { sleep 0.2; $ph \"$@\" 2> err; echo $? > code; } | true; [ ! -s err ] && [ \"$(cat code)\" = 0 ] || { echo \"BAD: $* $(cat code)\"; cat err; }; }\nq setup --check; q setup --check --json; q ls; q ls --json; q help; q help new; q new --help; q skill; q look; q keys --json; q auto; q auto --help; q read S; q find; q notify; q tmp list; q waiting; q waiting --json; q awake; q about S x; q needs x; q needs --done; q set; q set phantom=/usr/bin/true; q set phantom=\nn=$($ph wait --any --timeout 0.1 2>&1 | sed 's/.*--since //'); q tell A B hello; $ph send A finish --enter; q wait --any --since $n; q wait --any --since $n --json\n{ sleep 0.2; $ph nosuch 2>&1; echo $? > code; } | true; echo \"error $(cat code)\"\necho end"
 say S clear; sh t.sh
 expect@40 S.text~="\nend"
 expect S.text!~="BAD" S.text!~="panic" S.text~="error 1" A.text~="owner: hello" B.text~="owner: hello"

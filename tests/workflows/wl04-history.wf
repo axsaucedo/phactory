@@ -37,7 +37,8 @@ expect T.row.8~="Nothing waits"
 termkeys T Escape
 # By a yes under the mandate, and by the session itself.
 write mandate.md "**Who:** phantom\n\n1. A plan that spends nothing.\n"
-phrun K set phantom=true
+phrun K set phantom=/usr/bin/true
+expect K.code=0
 say D needs a yes for the plan
 expect@5 D.kind=needs
 advance 60000

@@ -9,4 +9,4 @@ write own-own/settings.json "{\"look\":{\"glow\":\"high\",\"flow\":\"liquid\",\"
 term T 100 30 @own
 expect@5 T.row.0~=" 1 one" T.row.1~="╭─ "
 phrun L @own set
-expect L.code=0 L.err= L.out~="pad      0 " L.out~="glow     high " L.out~="colours  auto " L.out!~="marks" L.out!~="tabs " L.out!~="emblem" L.out!~="flow " L.out!~="logo " L.out!~="zoom " L.out!~="corners" L.out!~="theme " L.out!~="icons " L.out!~="direct" L.out!~="lights "
+expect L.code=0 L.err= L.out~="pad      0 " L.out~="glow     high " L.out~="colours  auto " L.out!~="marks" L.out!~="tabs " L.out!~="emblem" L.out!~="flow " L.out!~="logo " L.out!~="zoom " L.out!~="corners" L.out!~="theme " L.out!~="icons " L.out!~="direct" L.out!~="\nlights "

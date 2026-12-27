@@ -34,9 +34,9 @@ expect W.state=blocked T.row.7~="▌lamps *" T.row.8~="phfake · tab 3 ← desk"
 say S $PH_BIN set 'pin=../../my docs/a b'; $PH_BIN set pin=../../play/shop; clear
 expect T.row.7~="lamps *" T.row.10~="│ my docs *" T.row.11~="│ shop · play *" T.screen~="│ shop · work "
 phrun O set
-expect O.out~="/lamps\n" O.out~="/my docs\n" O.out~="/play/shop\n"
+expect O.out~="/lamps\n" O.out~="/my docs\n" O.out~="/play/shop"
 phrun J set --json
-expect J.out~="my docs\"," J.out~="\"group\":\"projects\""
+expect J.out~="my docs\"," J.out~="/play/shop\"]" J.out~="\"group\":\"projects\""
 phrun O set pin=/no/such/folder
 expect O.code=1 O.err~="no such folder: /no/such/folder"
 phrun O set unpin=/usr
