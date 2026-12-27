@@ -673,18 +673,20 @@ fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
         }
         "term" | "samescreen" | "termkeys" | "termraw" | "termpaste" | "termsize" | "termkill" | "termwait" | "termclose" | "phrun" | "phbg" => d.term_step(st),
         "tmuxcopy" => d.tmux_copy(&a1, n2, st.num(3), &st.arg(4), &st.args(5)),
-        // What a client got is dated to the end of a slice, so the last 2 s go in small ones.
+        // The daemon goes from one thing that is due to the next, however far it is sent, so nothing in between is lost or out of
+        // its order. What a client got is dated to the end of a slice, so the last 10 s go in small ones, and the last 2 s in
+        // smaller ones. Before that 10 minutes go at once: each slice is a request that every window answers.
         "advance" => {
             d.ahead.store(n1, Ordering::SeqCst);
-            // At its end the daemon's clock is `n1` further than at its beginning, however long it took: hours are
-            // tens of thousands of slices, and on a busy Mac the time for those had made an age a minute more.
+            // At its end the daemon's clock is `n1` further than at its beginning, however long it took: on a busy Mac
+            // the time for the slices had made an age a minute more.
             let (began, mut sent) = (Instant::now(), 0);
             loop {
                 let left = n1 - sent - began.elapsed().as_millis() as i64;
                 if left <= 0 {
                     return Ok(());
                 }
-                let slice = if left > 2500 { 500 } else { left.min(100) };
+                let slice = if left > 10_500 { (left - 10_000).min(600_000) } else if left > 2500 { 500 } else { left.min(100) };
                 d.advance(slice as u64)?;
                 sent += slice;
             }
