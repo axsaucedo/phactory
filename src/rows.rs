@@ -186,7 +186,8 @@ pub const KEYS: &[KeyRow] = &[
     k("overview p", On::Read, "ph look pin=DIR", "p or * pins the project of what is selected to the top, and again takes it off"),
     k("sidebar", On::Read, "ph waiting", "what waits for you: j k move, C-j C-k go from zone to zone, Enter or l opens that session and marks the row read, or New, Automations, Projects, the overview, Settings, Keys"),
     k("sidebar Tab", On::Read, "ph look side=tabs", "between what waits and the tabs, which stay in their places, the hidden sessions after them; a click on its title too"),
-    k("sidebar Backspace", On::Read, "ph waiting --history", "mark the row as read, x too, and X all of them: it goes dim, stays while there is room, and is under History, in the palette after !. D makes it unread, s snoozes it for 60 minutes"),
+    k("sidebar Backspace", On::Read, "ph waiting", "mark the row as seen, x too, and X all of them: it goes dim and stays where it is. D takes that back, for the selected row or else for the one marked last; s snoozes for 60 minutes"),
+    k("sidebar C-d", On::Read, "ph waiting", "half a page down in the list, to older rows, and C-u up"),
     k("sidebar /", On::Read, "ph press C-a /", "/ or a number searches all panes, in the overview; m moves the pane of the row there, or yours"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
@@ -370,7 +371,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 16] = ["told", "waited", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-panel", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
+pub const HIDDEN: [&str; 15] = ["told", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-panel", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
 
 /// The whole word of a short one.
 pub fn long(word: &str) -> &str {

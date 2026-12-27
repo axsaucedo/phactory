@@ -362,7 +362,7 @@ def icons(d, c, sh):
     for y in range(ROWS):
         w = c.pal[16 + 154 + y // 2] >> 12 * (y % 2) & 0xfff
         if w: at(2, y)
-    out[f"icons: all {n} are there ({least} pixels at least)"] = n == 5 + 7 and least > 20           # the tabs, and search, New, Automations, Projects, History, Settings and Keys
+    out[f"icons: all {n} are there ({least} pixels at least)"] = n == 5 + 6 and least > 20           # the tabs, and search, New, Automations, Projects, Settings and Keys. History, until 27 December 2026
     out[f"icons: all else is as without ({off[left].max()})"] = off[left].max() == 0
     out["icons: with motion=off they stand still"] = np.abs(a - draw(ms=700)).max() == 0
     out["icons: they turn with the colours"] = np.abs(a - draw(turn=20000)).max(axis=2)[CH:, :5 * CW].max() > 20

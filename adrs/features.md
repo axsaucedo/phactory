@@ -138,6 +138,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Start something new, open your automations, a project, the settings or the list of keys from the sidebar, and see there how many automations are late or run now. | the fixed entries of the sidebar: `C-k`, `C-j` and Enter, a click | `o05`, `o06`, `o16` |
 | Press `C-a` and see that ph waits and which key leads where, on the icons and the numbers of the tabs, which light up. | `C-a` | `o17`, and `make shader-check` |
 | Close what an entry of the sidebar opened and be on that entry again. | Escape, or `q` in a view | `o12`. Fakes only. |
+| Scroll down in the list of what waits to all that you have seen, half a page at a time, and search in what is older. | `C-d` and `C-u` in the sidebar, the wheel; `C-a f` and `!` | `wl15`, `wl09`, `sv02`. Fakes only. |
 | Shrink the list to a line for each project or tab, but your own, and expand it again. | `C-a e`, or `e` in the overview | `o23`. Fakes only. |
 | See that a list goes on, and how far. | `↓ 4 more below` at its edge, in the sidebar and the overview; `j`, the wheel, or a click on it | `o22`, `o06`. Fakes only. |
 | Search in the overview as soon as it opens, and move in it with `h j k l` after an arrow. | `C-a w` and type; `/`, a click on its first row, or typing while that is selected; `C-a /` from anywhere; Enter goes to the match, Escape ends it | `o13`, `o21`, `o36`, `k03`. Fakes only. |
@@ -162,6 +163,7 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 | Have a phantom hear at once that a session it waits for needs you, and for what. | automatic: `ph wait PANE` ends and says so | `j12` |
 | Have in view all the time what waits for you: what holds up work, what broke off and what is to read, the newest first, with its age and its own words, also in 20 columns. | the sidebar, `C-a m` | `wl01`. Fakes only. |
 | Rely on it that a row stays unread until you have dealt with it: no later state, second need, look at another pane, restart or kill takes it away. | automatic; answer in the session, open it, or mark it read | `wl02`. Fakes only. |
+| Mark a row as read, a question too: it goes dim in its place and counts no more. Take that back, for the selected row or the one marked last, or mark all. The same question of the same session stays read until it is answered. | Backspace or `x`, `D`, `X`; Enter opens the session and marks it too | `wl05`, `wl07`, `wl14`. Fakes only. |
 | Have the phantom put a question into your list in its words, or something big that has finished to go and look at, and take it out when you have told it. What it kept from you is in the history with why. | `ph waiting --add`, `--look`, `--change`, `--drop`, from the phantom only; `ph waiting --history held back` | `wl11`. Fakes only: no real phantom has used it yet. |
 | Put a row off for an hour: it is dim with the time it comes back, and then unread again. It has a notification then. | `s` on it | `wl06`, `a18`. Fakes only. |
 | Not be asked by sessions that are closed: their rows are read, whoever closed them. | automatic | `wl08`. Fakes only. |

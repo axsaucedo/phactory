@@ -80,6 +80,7 @@ In the overview the panes are by project, whichever tab they are in. A project i
 - **Red:** a session that failed, or ended or was killed while it worked.
 - **Green:** a session that has finished, and you have not looked.
 
+Each row has its age, who it is, and the question in its own words. Three lines of them are there, and the rest when you select the row. Enter or a click brings that session in front of you, and resumes it if its pane is gone. A row that is dealt with goes dim and stays in its place: it is read. That is so once you open it with Enter, when you answer the question or the session settles it, when what broke off goes on, and when the session is closed. A restart changes nothing. It never leaves: the list is its own history, the newest at the top and the older rows further down. `ph waiting`, the counts at the bottom right and `C-a n` have only what is unread.
 
 While the phantom runs, a session that needs something, broke off or is done tells the phantom, and you see only what it puts there, dialogs that ask you, pages for you and trouble with the Mac. What it has not seen to after 10 minutes comes to you by itself. `ph waiting --history held back` says what it kept from you and why.
 
@@ -87,8 +88,10 @@ While the phantom runs, a session that needs something, broke off or is done tel
 |---|---|
 | Enter, `l`, a click | open its session, and mark the row read |
 | Backspace, `x` | mark it read; the same question from the same session stays read until it is answered |
+| `D` | make it unread again; on an unread row, take back the one you marked or snoozed last, since the selection has gone on to the next |
 | `X` | mark all rows read, but not the snoozed ones |
 | `s` | snooze it for 60 minutes: it is dim, with the time it comes back |
+| `C-d`, `C-u` | half a page down to older rows, and up; `j`, `k`, the arrows and the wheel as always |
 
 A question that you mark read is not answered: its session still waits.
 
@@ -105,6 +108,7 @@ What hiding is for: work that you do not watch.
 
 They are in the sidebar's tabs and in the overview under `hidden`, there by project, each worker under the session that opened it, and in the palette with the word `hidden`. Enter there or on its row in the sidebar, or `C-a n`, visits it: it fills the window and stands at the end of the tab row with a dot. To leave, go anywhere else, and it is hidden again. What you open beside it is hidden with it. `C-a b` there, or `ph show p3`, gives it a tab for good. `C-a x` ends it, as everywhere. After a restart it is hidden as before.
 
+The list has all that you have not seen and the last 500 rows that you have. What is older, and what the phantom kept from you, is still to be found, with when it was dealt with, how, and how long it had waited: `ph waiting --history`, or with a word only what has that, `ph waiting --history shop`. In the palette it is after a `!`: `C-a f`, then `!shop`, and Enter goes to that session.
 
 Over the list are the search, New (the quick prompt), Automations and Projects (a project in a new tab), and under it how many sessions you have and how many work and are idle (Enter there opens the overview), Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one. What it opened leads back to it when you close it. After `C-a` the icon of each is the key that does the same, and all that can be pressed shines until you press it. Beside Automations is how many are late and how many run now. `/` or a number searches all panes in the overview.
 
