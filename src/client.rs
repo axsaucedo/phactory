@@ -122,11 +122,9 @@ pub fn check_version() -> Result<(), String> {
     }
 }
 
-/// One request, one reply, on its own connection. `from` says which pane
-/// asked, when the caller runs inside one: such a request never takes the
-/// owner's focus. Empty, the owner asks.
-pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
-    req["from"] = json!(from);
+/// One request, one reply, on its own connection. Which pane asks the daemon finds out itself, by
+/// the process at this end: nothing that is said here counts, so `_from` goes once nobody passes it.
+pub fn call_from(_from: &str, mut req: Value) -> Result<Value, String> {
     req["plugin"] = json!(std::env::var("PH_PLUGIN").unwrap_or_default());
     req["v"] = json!(proto::PROTO);
     if req["op"] != "kill-server" {
@@ -194,7 +192,7 @@ pub fn restart(then: Option<&str>) -> Result<String, String> {
         let path = format!("{}/{THEN}", dir());
         std::fs::write(&path, json!({"pane": my_pane(), "then": t}).to_string()).map_err(|e| format!("cannot write {path}: {e}; ph goes on"))?;
     }
-    let r: Value = serde_json::from_str(&raw(&sock(), &json!({"op": "restart", "from": my_pane(), "v": proto::PROTO}).to_string())).unwrap_or_default();
+    let r: Value = serde_json::from_str(&raw(&sock(), &json!({"op": "restart", "v": proto::PROTO}).to_string())).unwrap_or_default();
     if r["ok"] == true {
         return Ok(format!("ph restarts, and its windows come back by themselves; with none open, type {}", opens()));
     }
@@ -273,7 +271,7 @@ pub fn hook() -> i32 {
         _ => return 0,
     };
     if !nested && !my_pane().is_empty() {
-        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "from": my_pane(), "text": text, "a": behind, "name": who, "data": b64(&question), "v": proto::PROTO}).to_string());
+        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "text": text, "a": behind, "name": who, "data": b64(&question), "v": proto::PROTO}).to_string());
     }
     0
 }

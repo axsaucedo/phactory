@@ -283,6 +283,8 @@ pub struct Core {
     held: Option<links::Held>,
     /// When and where a click on a link last opened a file.
     opened_file: Option<(Instant, (i32, i32))>,
+    /// The `ph view` of each such file, by its pid, and the pane that it asks for (links.rs).
+    pages: Vec<(i32, PaneId)>,
     /// The last left click: when, where, and how many in a row.
     clicks: (Option<Instant>, i32, i32, u8),
     /// The pane whose copied mouse selection stops being painted, and when.
@@ -427,6 +429,7 @@ impl Core {
             drag: None,
             held: None,
             opened_file: None,
+            pages: Vec::new(),
             clicks: (None, 0, 0, 0),
             leave: None,
             tab_title: String::new(),
@@ -578,7 +581,21 @@ impl Core {
         }
     }
 
-    fn handle(&mut self, m: Msg) {
+    /// The pane that a process runs in, by those above it, or nothing: it is outside, or was cut loose
+    /// from its pane, and then it counts as the owner. So do ph's own popups, in which only he asks.
+    fn asker(&self, line: &[i32]) -> String {
+        let of = |pid: &i32| {
+            let page = self.pages.iter().find(|p| p.0 == *pid).map(|p| p.1);
+            page.or(self.panes.values().find(|p| p.pid > 0 && p.pid == *pid).map(|p| p.id))
+        };
+        let own = |id: &PaneId| self.popup.as_ref().is_some_and(|p| p.id == *id && matches!(p.kind, popup::Kind::Own(_)));
+        line.iter().find_map(of).filter(|id| !own(id)).map_or(String::new(), |id| self.name_of(Some(id)))
+    }
+
+    fn handle(&mut self, mut m: Msg) {
+        if let Msg::Req(r, ..) = &mut m {
+            r.from = self.asker(&r.line);
+        }
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
         self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "frames" | "panes" | "redraw" | "read" | "get-buffer" | "wait" | "advance")) && !matches!(m, Msg::ClientIn(..));

@@ -6,6 +6,7 @@ use super::{Core, Msg};
 use crate::clock::Instant;
 use crate::input::MouseEv;
 use crate::layout::PaneId;
+use crate::proc;
 use crate::vt::{Coordinate, Point};
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
@@ -75,9 +76,14 @@ impl Core {
         if Path::new(&h.folder).is_dir() {
             cmd.current_dir(&h.folder);
         }
+        let child = cmd.stdout(Stdio::null()).stderr(Stdio::piped()).spawn();
+        if let Ok(c) = &child {
+            self.pages.retain(|p| proc::start_time(p.0).is_some());
+            self.pages.push((c.id() as i32, h.pane));
+        }
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let why = match cmd.output() {
+            let why = match child.and_then(|c| c.wait_with_output()) {
                 Ok(o) if o.status.success() => return,
                 Ok(o) => String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or_default().to_string(),
                 Err(e) => e.to_string(),

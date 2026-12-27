@@ -14,7 +14,7 @@ pub const MAX_FRAME: usize = 16 << 20;
 /// an upgrade says so instead of misbehaving. Change it whenever requests,
 /// replies or frames change meaning. Daemons from before it say nothing,
 /// which reads as 1.
-pub const PROTO: u32 = 4;
+pub const PROTO: u32 = 5;
 
 /// Why a client and a daemon of different builds will not talk.
 pub fn mismatch(daemon: u32) -> String {
@@ -171,7 +171,11 @@ pub struct Req {
     pub size: String,
     pub at: String,
     pub title: String,
-    /// The pane a command came from (its PH_PANE), empty for the owner.
+    /// The process that asked and those above it (proc::line), as the kernel knows them and not as the request says.
+    #[serde(skip)]
+    pub line: Vec<i32>,
+    /// The pane which that is in (Core::asker), empty for a program outside of every pane, which counts as the owner.
+    #[serde(skip)]
     pub from: String,
     /// The plugin it came from (its PH_PLUGIN), empty for anything else.
     pub plugin: String,

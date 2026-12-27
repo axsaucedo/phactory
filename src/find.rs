@@ -676,7 +676,7 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
 
 /// Open a file in his editor, in a shell of its own in `folder`; or with
 /// `--here` type its name into pane `at`, for the agent or the command there.
-fn open_file(file: &str, folder: &str, place: &str, at: &str) -> Result<(), String> {
+fn open_file(file: &str, folder: &str, place: &str, at: &str) -> Result<String, String> {
     let name = file.strip_prefix(&format!("{folder}/")).unwrap_or(file);
     let plain = name.bytes().all(|b| b.is_ascii_alphanumeric() || b"/._-+,@".contains(&b) || !b.is_ascii());
     let name = if plain { name.into() } else { agents::quoted(name) };
@@ -688,7 +688,7 @@ fn open_file(file: &str, folder: &str, place: &str, at: &str) -> Result<(), Stri
         let pane = client::ask("", json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder}))?;
         (pane, format!("${{VISUAL:-${{EDITOR:-vi}}}} {name}\r"))
     };
-    client::ask("", json!({"op": "send", "pane": pane, "data": client::b64(&text)})).map(|_| ())
+    client::ask("", json!({"op": "send", "pane": pane, "data": client::b64(&text)})).map(|_| pane)
 }
 
 // ---- temporary sessions ----
@@ -1010,10 +1010,8 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
         if id.is_empty() || id.starts_with("note:") {
             return Ok(());
         }
-        if Path::new(&id).is_file() {
-            return open_file(&id, &folder, place(&key), &at);
-        }
-        open_at(&index::load(), &id, place(&key), &at, "").map(|_| ())
+        let pane = if Path::new(&id).is_file() { open_file(&id, &folder, place(&key), &at)? } else { open_at(&index::load(), &id, place(&key), &at, "")? };
+        follow(a, &pane)
     };
     match run() {
         Ok(()) => 0,
@@ -1022,6 +1020,12 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
             1
         }
     }
+}
+
+/// He picked it, so he goes there. In ph's own popup (`--pane`) the daemon knows that it is him, and
+/// in a shell the pane asks, which takes nobody along.
+fn follow(a: &[String], pane: &str) -> Result<(), String> {
+    if a.first().is_some_and(|w| w == "--pane") { Ok(()) } else { client::ask("", json!({"op": "focus", "pane": pane})).map(|_| ()) }
 }
 
 /// fzf over the projects: the key that ended it and the project's folder. The
@@ -1126,7 +1130,7 @@ pub fn project(a: &[String]) -> i32 {
         if key.is_empty() && from.is_none() {
             return Ok(Some(id));
         }
-        open_at(&index::load(), &id, place(&key), from.unwrap_or(&client::my_pane()), "").map(|_| None)
+        open_at(&index::load(), &id, place(&key), from.unwrap_or(&client::my_pane()), "").and_then(|p| follow(a, &p)).map(|_| None)
     };
     match run() {
         Ok(Some(folder)) => {
