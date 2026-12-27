@@ -120,6 +120,8 @@ fn open(e: &Value, panes: &[Value]) -> bool {
         // One that said what it needs and then ended its turn: that was told when it said it.
         "blocked" => e["kind"] != "needs" && p.is_some_and(|p| p["shown"] == "blocked"),
         "needs" if e["pane"] != "" => p.is_none_or(|p| p["needs"] != ""), // a run of an automation may have no pane any more
+        // It wakes only if the agent is gone for good: not one that was started again meanwhile.
+        "quit" => p.is_none_or(|p| p["shown"] == "none"),
         _ => true,
     }
 }
