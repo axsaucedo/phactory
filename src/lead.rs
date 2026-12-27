@@ -236,8 +236,9 @@ fn line(p: &Value) -> String {
     let silent = if p["shown"] == "done" && p["why_done"] == "" { "it did not say how it ended" } else { "" };
     let either = [("yes", text("yes")), ("no", text("no"))].iter().filter(|e| !e.1.is_empty()).map(|(k, t)| format!("{k}: {t}")).collect::<Vec<_>>().join(", ");
     let mut parts = vec![text("about"), text("needs"), either, text("msg"), silent.into()];
+    parts.retain(|t| !t.is_empty());
     parts.dedup(); // a need is the message too, while nothing else is
-    let said = parts.iter().filter(|t| !t.is_empty()).map(|t| t.chars().take(160).collect::<String>()).collect::<Vec<_>>().join(" | ");
+    let said = parts.iter().map(|t| t.chars().take(160).collect::<String>()).collect::<Vec<_>>().join(" | ");
     let folder = p["cwd"].as_str().unwrap_or("");
     // A time and no count of minutes: a line that says nothing new is then the same text as the last time, and is not told again.
     let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs() as i64);
@@ -256,7 +257,7 @@ fn line(p: &Value) -> String {
 fn head(title: &str, since: u64, told: &[&Value]) -> String {
     let wait = if wait::on() { String::new() } else { format!(" To wait from here: ph wait --any --since {since}") };
     let at_work = told.iter().filter(|p| !needs(p) && p["shown"] == "working").count();
-    format!("# {title}, from ph at {} UTC: sessions {}, need him {}, at work {at_work}.{wait}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), told.len(), told.iter().filter(|p| needs(p)).count())
+    format!("# {title}, from ph at {} UTC.{wait} Now: sessions {}, need him {}, at work {at_work}.\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), told.len(), told.iter().filter(|p| needs(p)).count())
 }
 
 fn gone() -> String {
