@@ -16,10 +16,9 @@
 //   phactory-notify click TARGET         what a click on a notification does; TARGET is PANE@SOCK
 //   phactory-notify                      started by macOS for a click
 //
-// Three more things for `post` come in the environment, so that a ph and an app
-// of different versions still understand each other: PH_BANNER_SUBTITLE,
-// PH_BANNER_BUTTON, the words of a button that does what a click does, and
-// PH_BANNER_QUIET, for a change of one that is up, which is not to alert him.
+// Two more things for `post` come in the environment, so that a ph and an app
+// of different versions still understand each other: PH_BANNER_SUBTITLE and
+// PH_BANNER_BUTTON, the words of a button that does what a click does.
 //
 // With PH_NOTIFY_DRY=FILE it writes a line to FILE instead of asking macOS
 // or Ghostty for anything, so that a test shows nothing on the screen.
@@ -84,7 +83,7 @@ fn main() {
 fn dry(line: &str) -> bool {
     let Some(file) = std::env::var_os("PH_NOTIFY_DRY") else { return false };
     let f = std::fs::OpenOptions::new().create(true).append(true).open(file);
-    let more: String = [extra("SUBTITLE"), extra("BUTTON"), extra("QUIET")].iter().filter(|w| !w.is_empty()).map(|w| format!("\t{w}")).collect();
+    let more: String = [extra("SUBTITLE"), extra("BUTTON")].iter().filter(|w| !w.is_empty()).map(|w| format!("\t{w}")).collect();
     // One write for the line, so two of us at once do not mix theirs.
     let _ = f.and_then(|mut f| f.write_all(format!("{line}{more}\n").as_bytes()));
     true
@@ -123,8 +122,7 @@ fn status() -> Result<(bool, String), String> {
 /// Ask, and wait for the owner. The first answer macOS gives can be a "no"
 /// while its question is still on the screen, so the settings decide.
 fn ask() -> Result<(), String> {
-    let quiet = std::env::var_os("PH_NOTIFY_QUIET").is_some(); // no question, no notifications: for trying things out
-    let options = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound | if quiet { UNAuthorizationOptions::Provisional } else { UNAuthorizationOptions(0) };
+    let options = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound;
     let (tx, rx) = channel();
     let answered = RcBlock::new(move |_: Bool, e: *mut NSError| {
         // SAFETY: null, or an error that lives as long as this call.
@@ -173,9 +171,6 @@ fn post(id: &str, target: &str, sound: bool, title: &str, body: &str) -> Result<
     unsafe { c.setUserInfo(info.cast_unchecked()) };
     if sound {
         c.setSound(Some(&UNNotificationSound::defaultSound()));
-    }
-    if !extra("QUIET").is_empty() {
-        c.setInterruptionLevel(UNNotificationInterruptionLevel::Passive);
     }
     let r = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(id), &c, None);
     let (tx, rx) = channel();
