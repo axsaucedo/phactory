@@ -163,11 +163,13 @@ fn open(r: &Asked, argv: Vec<String>, notes: PathBuf, env: std::collections::BTr
         Some(d) => format!("{} since {d}", if r.file.is_empty() { "all files" } else { &r.file }),
         None => r.file.clone(),
     };
+    let cwd = std::env::current_dir().map_or(String::new(), |d| d.display().to_string());
+    // A link has the whole path, which leaves no room for anything beside it.
+    let title = title.strip_prefix(&format!("{cwd}/")).map_or(find::short(&title), String::from);
     let me = client::my_pane();
     // From the daemon, for a click on a link in that pane (core/links.rs).
     let click = std::env::var_os("PH_CLICK").is_some();
     let comments = argv.iter().any(|w| w == "--notes");
-    let cwd = std::env::current_dir().map_or(String::new(), |d| d.display().to_string());
     let pane = client::ask(&me, match r.place {
         "split" => json!({"op": "split", "pane": me, "data": client::b64("h"), "cwd": cwd, "argv": argv, "env": env, "notes": notes, "title": title, "click": click}),
         "tab" => json!({"op": "newtab", "cwd": cwd, "argv": argv, "env": env, "notes": notes, "title": title, "click": click}),

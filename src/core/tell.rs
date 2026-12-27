@@ -54,10 +54,6 @@ impl Tell {
         self.reply.is_none() && self.step == Step::Wait && Instant::now() < self.due
     }
 
-    pub(super) fn of_page(pane: PaneId, text: String, page: Page) -> Tell {
-        Tell { page: Some(page), ..Tell::of_ph(pane, text) }
-    }
-
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
         Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, page: None }
@@ -155,6 +151,11 @@ impl Core {
             p.telling = None;
             std::mem::take(&mut p.later).into_iter().for_each(|b| p.input.send(b));
         }
+    }
+
+    pub(super) fn tell_of_page(&mut self, pane: PaneId, text: String, page: Page) {
+        self.tells.push(Tell { page: Some(page), ..Tell::of_ph(pane, text) });
+        self.go_on_telling();
     }
 
     /// The same for the comments on a page: held for his line or a question for as long as any message, and then his to see to.

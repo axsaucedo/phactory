@@ -4,9 +4,9 @@
 // And where he is when a page is closed. Not here: the comments themselves (notes.rs), and those on the page beside the
 // phantom, which reach it while that stays open (lead/panel.rs).
 use super::pane::Pane;
-use super::tell::Tell;
 use super::{Core, PaneId};
 use crate::clock::{self, Instant};
+use crate::find;
 use crate::notes;
 use crate::proto::Req;
 use crate::waiting::{BROKE, Item};
@@ -68,6 +68,11 @@ impl Page {
         format!("From ph: {closed}. They left {}{open}, in {}\nRead that file and see to each.", many(n), self.file.display())
     }
 
+    /// For him to read.
+    fn path(&self) -> String {
+        find::short(&self.file.to_string_lossy())
+    }
+
     fn settled(&self) {
         let _ = std::fs::remove_file(notes::owed(&self.file));
     }
@@ -110,7 +115,7 @@ impl Core {
         if page.to.is_empty() || page.click && nothing || hears {
             let whose = match (hears, nothing) {
                 (true, false) => format!("{} sent to {}", many(n), self.whom(&page)),
-                (false, false) => format!("{}, in {}", many(n), page.file.display()),
+                (false, false) => format!("{}, in {}", many(n), page.path()),
                 _ => many(0),
             };
             self.said(&page, whose);
@@ -123,8 +128,8 @@ impl Core {
     fn send(&mut self, page: Page) {
         match self.pane_by_name(&page.to) {
             Some(to) => {
-                self.tells.push(Tell::of_page(to, page.message(), page));
-                self.go_on_telling();
+                let text = page.message();
+                self.tell_of_page(to, text, page);
             }
             None => self.undelivered(page, "its pane is closed"),
         }
@@ -168,9 +173,9 @@ impl Core {
             return self.said(&page, many(0));
         }
         let (to, what) = (self.whom(&page), if n == 0 { "an unfinished comment".into() } else { many(n) });
-        self.said(&page, format!("{what} did not reach {to}: {why} · {}", page.file.display()));
+        self.said(&page, format!("{what} did not reach {to}: {why} · {}", page.path()));
         // Of no pane, or it would be read as soon as that goes on with something else.
-        self.comes(Item { group: BROKE.into(), says: format!("{what} on {} did not reach {to}: {why}. Read {}", page.of, page.file.display()), who: to, since: clock::epoch(), ..Default::default() });
+        self.comes(Item { group: BROKE.into(), says: format!("{what} on {} did not reach {to}: {why}. Read {}", page.of, page.path()), who: to, since: clock::epoch(), ..Default::default() });
     }
 
     // ---- after a start ----
