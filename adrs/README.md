@@ -203,4 +203,5 @@ make clean          # remove build output and test leftovers
 | `docs/walkthrough.html` | A guided tour of the code. It is no longer kept in step with it. |
 | `kb/` | What we know about other tools and the protocols around ph. |
 | `.github/copilot-instructions.md` | The rules for agents that work here. `CLAUDE.md` and `AGENTS.md` are links to it. |
+| `docs/public/` | The agents' rules for a published copy of ph. |
 | `build.rs`, `Makefile` | Linking libghostty-vt, and the one place its version and checksum are pinned. |
