@@ -1,7 +1,7 @@
 about = a ghost over the window that says who waits for you
 author = Alejandro Saucedo
 said = Its feed runs all the time. It builds a small window of macOS from its own Swift file with Apple's compiler the first time, looks with lsof and ps for the window of your ph, and floats a ghost over it with the words of who waits for you. It writes only in its own data folder and does not use the network.
-approved = 
+approved = 2026-12-27
 source = https://github.com/axsaucedo/phamiliar
 folder = plugins/phamiliar
 commit = 8aaa4f1ccfef392c1ff830ab64d725d36fd8dbab
