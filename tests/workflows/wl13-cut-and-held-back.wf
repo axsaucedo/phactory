@@ -1,0 +1,36 @@
+# What a restart cut in a turn is held for the phantom like all else that broke off: it can hold one back, with why, and hand another
+# on in its own words. The one that it does nothing about is a row after 10 minutes. So there is one way from the phantom to the list.
+ref: the brief of 2026-12-27, point 5, and "what a restart cut goes on again" of the same day: the two came together
+size 160 40
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+newtab C fake:claude agent --session-id s-c
+newtab S /bin/sh
+phrun P phantom
+expect@15 phantom.state=working
+say phantom finish
+expect phantom.state=done
+phrun O about A round 3
+phrun O about B the bench
+phrun O about C publishing the page
+say A work
+say B work
+say C work
+expect A.state=working B.state=working C.state=working
+restart
+expect@15 A.state=idle B.state=idle C.state=idle
+focus S
+write ph.sh "clear; PH_PANE=phantom $PH_BIN waiting \"$@\"; echo \"$1 code $?\""
+phrun W waiting
+expect W.out="no pane is waiting for you"
+say S sh ph.sh --drop A "it had nothing left to do"
+expect@5 S.text~="drop code 0"
+say S sh ph.sh --add C "It was publishing the page. May it go on?"
+expect@5 S.text~="add code 0"
+phrun W waiting
+expect W.out~="May it go on?" W.out!~="cut by"
+advance 601000
+phrun W waiting
+expect W.out~="May it go on?" W.out~=", was: the bench" W.out!~="round 3"
+phrun H waiting --history held back
+expect H.out~="held back: it had nothing left to do" H.out~=", was: round 3" unhandled=0

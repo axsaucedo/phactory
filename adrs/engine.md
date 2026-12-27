@@ -83,6 +83,11 @@ Each terminal keeps history up to `PH_SCROLLBACK_BYTES` (`Config::scrollback_byt
 
 
 
+## Who is in a turn is on disk while it works
+
+
+Why: written only at the stop, a kill would leave nothing. A database was asked about and is not needed for a file of a few lines.
+
 ## Panes lost to a signal stay in the saved layout for 10 seconds
 
 A shell that ends closes its pane, also when a signal ended it. If it was a signal, nothing is saved for the next `LOST_FOR` (10 s, `Core::unsaved`), counted from the first such shell. So if the daemon dies or is told to stop within that time, all of them come back (`r12`). If it lives on, the layout is saved as it then is. `ph restart` does not wait: he asks for it, and has seen what is gone.

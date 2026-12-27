@@ -1,0 +1,39 @@
+# The phantom does not start after a restart, or does nothing: 10 minutes later each session that was cut and has not gone on is a row
+# in his list, with what it worked on. Before that there is none, since the phantom may be at it.
+ref: the owner, 26 December 2026, of what a restart cut, that checking it and resuming it is the phantom's job, and their ok to "what a restart cut goes on again" on 27 December 2026 (briefs of the phantom)
+size 200 40
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+newtab C fake:claude agent --session-id s-c
+newtab D fake:claude agent --session-id s-d
+newtab S /bin/sh
+phrun R rename-tab 1 apples
+phrun R rename-tab 2 berries
+phrun R rename-tab 3 cherries
+phrun P phantom
+expect@15 phantom.state=working
+say phantom finish
+expect phantom.state=done
+phrun O about A round 3, ends at the tag
+phrun O about B the bench
+say A work
+say B work
+say C work
+expect A.state=working B.state=working C.state=working D.state=idle
+restart
+expect@15 A.state=idle B.state=idle C.state=idle D.state=idle
+phrun W waiting
+expect W.out!~="work was running" W.out!~="cut by"
+advance 590000
+phrun W waiting
+expect W.out!~="work was running" W.out!~="cut by"
+advance 11000
+phrun W waiting
+expect W.out~="cut by a restart of ph at " W.out~=", was: round 3, ends at the tag" W.out~=", was: the bench" W.out~="ph stopped or was killed, work was running" W.out!~="\nD "
+phrun J waiting --json
+expect J.out~="\"group\":\"broke\""
+# It goes on: its row is read.
+say A work
+expect A.state=working
+phrun W waiting
+expect W.out!~="round 3" W.out~="the bench" unhandled=0

@@ -81,6 +81,7 @@ In the overview the panes are by project, whichever tab they are in. A project i
 - **Green:** a session that has finished, and you have not looked.
 
 
+While the phantom runs, a session that needs something, broke off or is done tells the phantom, and you see only what it puts there, dialogs that ask you, pages for you and trouble with the Mac. What it has not seen to after 10 minutes comes to you by itself. `ph waiting --history held back` says what it kept from you and why.
 
 | On a row | |
 |---|---|
@@ -347,6 +348,7 @@ A click brings the Ghostty window with ph to the front, with the pane in it. Wit
 - every pane as a shell (yours if the pane was a shell, else your default shell), in the folder it was last in; if that folder is gone, in your home folder with a note in the pane;
 - in each pane where Claude Code, Codex or Copilot was running, that agent's own session, resumed by typing its resume command into the shell;
 - the colours your terminal reported, so programs that ask get yours.
+
 
 
 When you lose panes, whatever the cause, ph keeps the layout from before as `~/.ph/layout.json.1`, and the four before that as `.2` to `.5`. To go back to one, outside of ph, since this ends everything that runs in it:

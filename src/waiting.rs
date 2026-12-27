@@ -185,10 +185,10 @@ pub fn command(a: &[String], as_json: bool, panes: fn(&Value) -> Vec<Value>) -> 
     if as_json {
         return Ok(json!(all).to_string());
     }
-    let held = s["held"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|h| format!("with the phantom, {h}")).collect::<Vec<_>>();
     let text = |p: &Value, k: &str| p[k].as_str().unwrap_or("").to_string();
     // For what it does with a row, which nobody else can.
     let numbers = client::my_pane() == client::PHANTOM;
+    let held = s["held"].as_array().into_iter().flatten().filter(|_| numbers).filter_map(Value::as_str).map(|h| format!("with the phantom, {h}")).collect::<Vec<_>>();
     let line = |p: &Value| {
         let kind = text(p, "kind").replace("needs", "needs you").replace(ASKED, "needs you");
         let says = [kind, text(p, "message")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(": ");

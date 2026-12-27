@@ -357,6 +357,7 @@ Codex 0.180 asks about hooks it does not know with `state=blocked:kind=permissio
 **The Mac stays awake** with `awake` = `on`, or with `working` while a pane is in the state `working` or has a turn behind it with things that still run. The daemon then holds `caffeinate -dimsu -w <its own pid>`, starts it again within a minute if somebody ends it, and starts `caffeinate -u -t 10` every 60 s, which says that somebody is there: without that the screen saver came and locked the screen. It ends with `off`, when the last agent stops, and with the daemon, also when that is killed (`-w`). ` awake` stands in the status line before the mark of the power, if there is room.
 
 
+
 **A document of tabs and panes** (`ph apply`, `src/apply.rs`) does not come to the daemon as such. The command reads `state` once, plans on a copy of the tabs, and sends `newtab`, `split`, `send`, `move-pane`, `rename-tab` and `move-tab`, one after the other. `from` is the asking pane, or `no pane`, so nobody's focus moves. If a request fails it stops there and says what was done. The document is one object of JSON, and a key that is not named here is an error:
 
 | Key | Meaning |
@@ -396,6 +397,7 @@ Hidden panes (section 8) are under one heading more, `hidden`, in both groupings
 **What waits for the owner** is a list of rows that is kept apart from the state of the panes, so that nothing a pane shows later covers what it asked before. They all stand under one heading, and a row has one of three reasons (`group` in the snapshot), which is its colour:
 
 - `holds`, amber: an agent asks something (state `blocked`), a session said that it needs him (`needs`), a page of `ph view` waits, a run of an automation is unfinished (section 12), or the Mac is in trouble. Two different needs of one pane are two rows. A question leaves when the agent goes on, when he types Enter in that pane at no prompt, or with `needs` without a text; a need for which the lead has said yes leaves by itself, and an earlier one of that pane stands again. A question whose agent or pane has ended was not answered, so it stays. A page leaves when it is closed, a run and the Mac when their own cause is over.
+- `broke`, red: the pane's state is `error`, its agent or its program ended while the state was `working`, another pane closed it then, or ph itself stopped then and nobody has seen to it (section 6, what a stop cut off). It is read when the pane works again.
 
 
 

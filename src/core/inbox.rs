@@ -39,7 +39,7 @@ const ROLL: usize = 100;
 const DISMISSED: &str = "dismissed";
 const OPENED: &str = "opened";
 /// The phantom has so long, in seconds, to see to what it is told. What it did not hear of by then becomes a row by itself.
-const HEARS: i64 = 10 * 60;
+pub(super) const HEARS: i64 = 10 * 60;
 /// It may be gone for so long, as in a restart, before what it had becomes rows.
 const GONE: Duration = Duration::from_secs(60);
 /// How the phantom takes a row out, or one that never was there, with why.
@@ -198,6 +198,9 @@ impl Core {
             self.is_read("went on", |i| i.pane == name && i.group == BROKE);
         }
         new.into_iter().for_each(|i| self.arrives(i));
+        if state == "working" {
+            self.goes_on(id);
+        }
         if (state == "working") != (was.0 == "working") {
             self.save(); // whether it works, for the start after a kill
         }
@@ -289,11 +292,11 @@ impl Core {
         changed.iter().for_each(|i| self.keep_item(i));
     }
 
-    /// ph itself stopped while the agent in this pane worked, which is back and at rest.
-    pub(super) fn broke_off(&mut self, id: PaneId, session: Option<Session>) {
+    /// ph itself stopped while the agent in this pane worked (cut.rs). The phantom has it until `held`, or it is a row at once with 0.
+    pub(super) fn broke_off(&mut self, id: PaneId, session: Option<Session>, says: String, held: i64) {
         let Some(p) = self.panes.get(&id) else { return };
-        let new = self.item(p, BROKE, "", "ph stopped or was killed, work was running".into());
-        self.comes(Item { agent: session.as_ref().map(|s| s.agent.clone()).unwrap_or(new.agent), session, ..new });
+        let new = self.item(p, BROKE, "", says);
+        self.comes(Item { agent: session.as_ref().map(|s| s.agent.clone()).unwrap_or(new.agent), session, held, ..new });
     }
 
     /// After a start: the rows of panes that have not come back.

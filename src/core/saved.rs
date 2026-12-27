@@ -83,8 +83,8 @@ struct SavedPane {
     /// What its session needs him for.
     #[serde(default)]
     needs: String,
-    /// Its agent was at work: if this is read again, that broke off.
-    #[serde(default)]
+    /// Its agent was at work. Since 27 December 2026 that is in a file of its own (cut.rs), and read here only without it.
+    #[serde(default, skip_serializing)]
     worked: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     env: BTreeMap<String, String>,
@@ -226,7 +226,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), worked: p.state == "working" && p.agent.is_some(), running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), worked: false, running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
                 .collect(),
         }
     }
@@ -241,6 +241,7 @@ impl Core {
         if self.unsaved.is_some() {
             return;
         }
+        self.save_working();
         let s = self.saved();
         let Ok(b) = serde_json::to_vec(&s) else { return };
         if b == self.last_saved && self.save_err.is_empty() {
@@ -302,6 +303,7 @@ impl Core {
         let path = self.cfg.state_path.clone();
         let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", "ph starts empty") else { return };
         self.on_disk.0 = s.panes.len();
+        let mut cut = self.were_working(s.panes.values().filter(|p| p.worked).map(|p| (p.name.clone(), p.about.clone())));
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
         self.facts = s.facts.clone();
         self.fx.look = Look::restored(&s.look);
@@ -409,8 +411,8 @@ impl Core {
                     p.needs = sp.needs.clone();
                     self.settle(id);
                 }
-                if sp.worked && sp.feed.is_empty() {
-                    self.broke_off(id, sp.agent.clone());
+                if let Some(c) = cut.iter().position(|c| c.pane == sp.name && sp.feed.is_empty()) {
+                    self.was_cut(cut.swap_remove(c), id, sp.agent.clone());
                 }
             }
         }

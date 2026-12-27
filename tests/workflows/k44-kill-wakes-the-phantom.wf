@@ -1,0 +1,38 @@
+# The same as k43 after ph was killed, with no moment to write anything down: who works is in ~/.ph/working.jsonl all the time. And
+# if ph is killed again before anybody has seen to them, they are still those that were cut.
+ref: the owner, 26 December 2026, of what a restart cut, that checking it and resuming it is the phantom's job, and their ok to "what a restart cut goes on again" on 27 December 2026 (briefs of the phantom)
+size 200 40
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+newtab C fake:claude agent --session-id s-c
+newtab D fake:claude agent --session-id s-d
+newtab S /bin/sh
+phrun R rename-tab 1 apples
+phrun R rename-tab 2 berries
+phrun R rename-tab 3 cherries
+write wait.sh "export PH_PANE=phantom; echo '{\"hook_event_name\":\"'$2'\"}' | $PH_BIN phantom-wait 2> woke$1; echo \"code $?\"; grep ' cut: ' woke$1; echo end"
+write lines.sh "echo \"$(wc -l < working.jsonl | tr -d ' ') lines\""
+phrun P phantom
+expect@15 phantom.state=working
+say phantom finish
+expect phantom.state=done
+phrun O about A round 3, ends at the tag
+phrun O about B the bench
+say A work
+say B work
+say C work
+expect A.state=working B.state=working C.state=working D.state=idle
+crash
+expect@15 A.state=idle B.state=idle C.state=idle D.state=idle
+focus S
+say S clear; sh wait.sh 1 SessionStart
+expect@20 S.text~="code 2\n" S.text~="\nend" S.text~=" A \"apples\" cut: by a restart of ph at " S.text~=", was: round 3, ends at the tag\n" S.text~=" B \"berries\" cut: by a restart of ph at " S.text~=", was: the bench\n" S.text~=" C \"cherries\" cut: by a restart of ph at " S.text!~=" D "
+say A work
+expect A.state=working
+say A finish
+expect A.state=done
+crash
+expect@15 A.state=idle B.state=idle C.state=idle
+say S clear; sh wait.sh 2 SessionStart
+expect@20 S.text~="code 2\n" S.text~="\nend" S.text!~=" A \"apples\" cut" S.text~=" B \"berries\" cut" S.text~=" C \"cherries\" cut"
+expect unhandled=0

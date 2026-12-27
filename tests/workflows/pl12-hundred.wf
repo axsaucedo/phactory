@@ -13,7 +13,8 @@ expect@20 T.row.39~="100 blocked" F.text~="there are 100 rows already"
 phrun J ls --json
 expect J.code=0 J.out~="\"pane\":\"r100\"" J.out!~="r101"
 termkeys T C-a m
-expect T.screen~="more below" side_at=r1
+# 27 December 2026: the newest row is at the top, so the list opens on the last one that came. The owner's brief of that day: "Newest at the top."
+expect T.screen~="more below" side_at=r100
 termkeys T Escape
 focus S
 say S echo go > go

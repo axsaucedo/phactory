@@ -184,8 +184,16 @@ pub fn feed(name: &str) -> Result<(), String> {
 /// `ph restart`: the daemon stops with its layout saved, and each attached client
 /// becomes the ph that is installed now, which starts the new daemon. One from
 /// before there was `restart` can only be stopped.
-pub fn restart() -> Result<String, String> {
+/// With `then`, the session in this pane leaves itself a line, which the next daemon tells it (core/cut.rs).
+pub fn restart(then: Option<&str>) -> Result<String, String> {
+    if then.is_some() && my_pane().is_empty() {
+        return Err("--then is for a session in a pane of ph, which is told the text after the restart".into());
+    }
     let Ok(s) = UnixStream::connect(sock()) else { return Ok("no ph runs; ph starts the one that is installed".into()) };
+    if let Some(t) = then {
+        let path = format!("{}/{THEN}", dir());
+        std::fs::write(&path, json!({"pane": my_pane(), "then": t}).to_string()).map_err(|e| format!("cannot write {path}: {e}; ph goes on"))?;
+    }
     let r: Value = serde_json::from_str(&raw(&sock(), &json!({"op": "restart", "from": my_pane(), "v": proto::PROTO}).to_string())).unwrap_or_default();
     if r["ok"] == true {
         return Ok(format!("ph restarts, and its windows come back by themselves; with none open, type {}", opens()));
@@ -316,6 +324,10 @@ pub fn is_pane(w: &str) -> bool {
 /// The pane of the phantom, the session behind the φ. It was called the lead until 26 December 2026, when he named it:
 /// "no alias. just phantom". What was kept under the old name is read once, in core/saved.rs and lead.rs. The code has its first name.
 pub const PHANTOM: &str = "phantom";
+
+/// The line that a session leaves itself for after a restart. In a file and not in the request, so that it also comes through
+/// one that is done by a ph which does not know it.
+pub const THEN: &str = "then.json";
 
 /// What the phantom may say yes to in the owner's name. Only he writes it.
 pub fn mandate() -> String {
