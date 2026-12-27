@@ -503,7 +503,9 @@ fn flat(d: &Daemon, s: &Snap) -> Keys {
 /// holds. 2 s was too little with five programs waiting for each processor
 /// (a setup script of phfake calls took longer, n03 and others failed).
 /// Speed is the bench's to judge.
-pub const PATIENCE: Duration = Duration::from_secs(5);
+// A step goes on as soon as it is true, so this costs time only where something is wrong. At the low priority of a whole suite the
+// start of one program can take longer than 5 s, which it was.
+pub const PATIENCE: Duration = Duration::from_secs(15);
 
 /// Check the state until nothing is wrong, or say what still is after PATIENCE.
 pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {

@@ -20,7 +20,9 @@ expect J.out~="shop is gone" J.out!~="reader" J.out!~="writer"
 phrun P plugins
 expect P.out~="shop: \n    feed: not connected; rows: open unknown, cart unknown, docs unknown"
 newtab G /bin/sh feed.sh
-sleep 300
+# Once it is there again, which takes longer on a busy Mac.
+say S clear; while $PH_BIN ls | grep -q cart; do sleep 0.1; done; echo it is ba''ck
+expect@15 S.text~="it is back"
 phrun L ls
 expect L.out!~="docs" L.out!~="cart" L.out!~="not open" open.state=unknown
 type G "{\"op\":\"row\",\"pane\":\"open\",\"state\":\"working\",\"argv\":[\"cat\"]}\r"
