@@ -81,7 +81,7 @@ An agent in a pane has the same commands as you. `ph skill` prints a text that s
 ```sh
 ph ls --json                                    # every pane: program, folder, state, what it asks
 ph new --right claude                           # a pane beside this one, running claude; prints its name, such as p7
-ph tell p7 "run the tests and fix what fails"           # a message to the agent, typed and submitted
+ph tell p7 "run the tests and fix what fails"   # a message to the agent, typed and submitted
 ph wait p7 --timeout 600                        # until it is done, blocked or failed
 ph read p7                                      # what is on its screen
 ```
