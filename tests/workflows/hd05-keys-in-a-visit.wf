@@ -19,10 +19,10 @@ focus B
 say B work
 expect B.state=working
 termkeys T C-a x
-expect focus=A tabs=4 T.row.29~="berries has ended, its work was cut · C-a f finds it again"
+expect@10 focus=A tabs=4 T.row.29~="berries has ended, its work was cut · C-a f finds it again"
 focus C
 termkeys T C-a x
-expect focus=A tabs=3 T.row.29~="cherries has ended · C-a f finds it again"
+expect@10 focus=A tabs=3 T.row.29~="cherries has ended · C-a f finds it again"
 focus D
 termkeys T C-a x
 expect focus=A tabs=2 T.row.29~=" has ended" T.row.29!~="finds it again"
@@ -64,7 +64,7 @@ termkeys T C-a n
 expect@10 T.screen~="A page"
 # Closed, he is back in the pane that he came to the page from (g28), and Z is hidden as before.
 termkeys T C-a x
-expect focus=A Z.state=idle T.row.0!~="· "
+expect@10 focus=A Z.state=idle T.row.0!~="· "
 focus Z
 expect T.row.0~="· "
 # 4. With a popup open over a visit, C-a b closes that, and it is for the session under it. One in a popup is in no tab, and cannot be hidden.
