@@ -372,3 +372,47 @@ fn anything_in_any_order() {
     let (y, x) = h.cursor.unwrap();
     assert!(y < 14 && x < 60, "the cursor is at {y}, {x}");
 }
+
+const LINKS: &str = "# Tasks\n\n- [one](tasks/one.md)\n- [two](TWO)\n\n[gone](gone.md)\n";
+
+/// From link to link with the arrows, in with Enter and back with Backspace, to the same place and
+/// link. By a path from the page and by a whole one. The host user, 27 December 2026: "the ability to move
+/// up and down and click links with keyboard shortcuts".
+#[test]
+fn links_by_the_keyboard() {
+    let mut h = open("links");
+    std::fs::create_dir(h.dir.join("tasks")).unwrap();
+    std::fs::write(h.dir.join("tasks/one.md"), "# One\n\n[the overview](../page.md)\n").unwrap();
+    std::fs::write(h.dir.join("two.md"), "# Two\n").unwrap();
+    let more = LINKS.replace("TWO", &h.dir.join("two.md").display().to_string());
+    std::fs::write(h.dir.join("more.md"), more).unwrap();
+    // Enter with no link chosen is nothing.
+    h.does("\r");
+    assert!(h.foot().contains("q close"), "{}", h.foot());
+    h.does("\x1b[B");
+    assert!(h.foot().contains("more.md  Enter opens"), "{}", h.foot());
+    h.does("\r");
+    assert!(h.foot().contains("more.md  Backspace goes back"), "{}", h.foot());
+    h.does("\x1b[B");
+    assert!(h.foot().contains("tasks/one.md  Enter opens"), "{}", h.foot());
+    h.does("\r");
+    assert!(h.foot().contains("one.md  Backspace goes back"), "{}", h.foot());
+    h.does("\x7f");
+    // Back at the same link: the next one is the one after it.
+    h.does("\x1b[B");
+    assert!(h.foot().contains("two.md  Enter opens"), "{}", h.foot());
+    h.does("\r");
+    assert!(h.foot().contains("two.md  Backspace goes back"), "{}", h.foot());
+    h.does("\x7f");
+    h.does("\x1b[B");
+    h.does("\r");
+    assert!(h.foot().contains("gone.md: No such file"), "{}", h.foot());
+    h.does("\x1b[A");
+    assert!(h.foot().contains("two.md  Enter opens"), "{}", h.foot());
+    // The page that began it all, by a way round: it is the same file, and named so in a note.
+    h.does("\x1b[A\r");
+    h.does("\x1b[B\r");
+    assert!(h.foot().contains("page.md  Backspace goes back"), "{}", h.foot());
+    h.does("cround\r");
+    assert!(h.notes().contains("page.md:1: round\n") && !h.notes().contains(".."), "{}", h.notes());
+}

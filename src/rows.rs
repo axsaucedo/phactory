@@ -190,7 +190,7 @@ pub const KEYS: &[KeyRow] = &[
     k("sidebar /", On::Read, "ph press C-a /", "/ or a number searches all panes, in the overview; m moves the pane of the row there, or yours"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
-    k("page", On::Read, "ph view FILE", "Space b a page, / n N search, ] [ headings, click a link, Backspace goes back, drag to copy, c a note, q leave; C-a s, i or c take it to a pane of its own, C-a z gives it the whole window, and again its place"),
+    k("page", On::Read, "ph view FILE", "Space b a page, C-d C-u half of one, j k two rows, Down Up from link to link in view and else two rows, Enter or a click opens a link, Backspace goes back, / n N search, ] [ headings, drag to copy, c a note, q leave; C-a s, i or c take it to a pane of its own, C-a z gives it the whole window, and again its place"),
     k("copy mode", On::Read, "ph copied", "v select, V rows, y copy, / ? search, n N again, q leave"),
 ];
 

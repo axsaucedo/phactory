@@ -12,7 +12,9 @@ mod term;
 use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
 
-const HELP: &str = "ph-view [--line N] [--notes FILE] FILE    read it: space and b, / search, ] and [ headings, drag to copy, q
+const HELP: &str = "ph-view [--line N] [--notes FILE] FILE    read it: space and b a page, ctrl+d and ctrl+u half
+                                         of one, j and k two rows, down and up from link to link, Enter opens it,
+                                         Backspace goes back, / search, ] and [ headings, drag to copy, q
 ph-view --print [--all] [FILE]           print it into the output, as cat does; also from a pipe
   --line N         start at this line of the file
   --notes FILE     c leaves a note on a block; each is added to FILE, with its line and the text it is about, also one

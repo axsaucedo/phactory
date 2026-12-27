@@ -54,10 +54,16 @@ impl Run {
     }
 }
 
+/// A link, and where its words stand: a place for each line and each style of them.
+pub struct Link {
+    pub to: String,
+    pub at: Vec<Rect>,
+}
+
 #[derive(Default)]
 pub struct Map {
     pub runs: Vec<Run>,
-    pub links: Vec<(Rect, String)>,
+    pub links: Vec<Link>,
     /// Places that `#name` leads to, and the headings.
     pub anchors: Vec<(String, f64)>,
     pub headings: Vec<f64>,
@@ -93,8 +99,8 @@ impl Map {
         (a, b)
     }
 
-    pub fn link(&self, x: f64, y: f64) -> Option<&str> {
-        self.links.iter().find(|l| l.0.has(x, y)).map(|l| l.1.as_str())
+    pub fn link(&self, x: f64, y: f64) -> Option<usize> {
+        self.links.iter().position(|l| l.at.iter().any(|r| r.has(x, y)))
     }
 
     /// The parts of each run between two places, in order.
@@ -155,6 +161,12 @@ impl Map {
         }
         out
     }
+}
+
+/// The look of the link that Enter opens: a ground, and a line under it.
+pub fn chosen(r: Rect, theme: &Theme) -> [(Rect, Rgb, f32); 2] {
+    let c = theme.lead[1];
+    [(Rect { x: r.x - 3.0, w: r.w + 6.0, ..r }, c, 0.3), (Rect { x: r.x - 3.0, y: r.y + r.h - 2.0, w: r.w + 6.0, h: 2.0 }, c, 1.0)]
 }
 
 /// Lay a colour over part of a strip, `alpha` of 1. With `UNDER` it goes under the letters,
