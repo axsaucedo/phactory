@@ -5,6 +5,7 @@
 use super::Core;
 use super::feed::short;
 use super::pane::{Pane, Report};
+use crate::state::State;
 use crate::clock::Instant;
 use crate::layout::PaneId;
 use crate::proto;
@@ -20,8 +21,8 @@ pub(super) struct Child {
     id: String,
     /// What the agent calls it; empty for what is no subagent.
     name: String,
-    /// `working`, `blocked` or `idle`.
-    state: String,
+    /// Working, blocked or idle.
+    state: State,
     kind: String,
     question: String,
     /// The question came from a hook, since its own record goes on saying `working`: so
@@ -32,14 +33,14 @@ pub(super) struct Child {
 
 impl Child {
     fn new(id: String) -> Child {
-        Child { id, name: String::new(), state: String::new(), kind: String::new(), question: String::new(), hooked: false, since: SystemTime::now() }
+        Child { id, name: String::new(), state: State::None, kind: String::new(), question: String::new(), hooked: false, since: SystemTime::now() }
     }
 
-    fn turn(&mut self, state: &str, kind: &str, question: &str, hooked: bool) {
+    fn turn(&mut self, state: State, kind: &str, question: &str, hooked: bool) {
         if self.state != state || self.question != question {
             self.since = SystemTime::now();
         }
-        (self.state, self.kind, self.question, self.hooked) = (state.into(), kind.into(), question.into(), hooked);
+        (self.state, self.kind, self.question, self.hooked) = (state, kind.into(), question.into(), hooked);
     }
 
     /// Whether this is what the agent asks for it. Claude Code shows one question at a
@@ -57,25 +58,25 @@ impl Pane {
         for s in said.iter().take(MOST) {
             let mut c = old.iter().position(|o| o.id == s.id).map_or_else(|| Child::new(s.id.clone()), |i| old.swap_remove(i));
             c.name = short(&s.name, 60);
-            c.turn(&s.state, "", &short(&s.question, 300), false);
+            c.turn(State::of(&s.state).unwrap_or_default(), "", &short(&s.question, 300), false);
             self.children.push(c);
         }
     }
 
     /// The agent's own record, before it counts: which questions of its subagents are
     /// answered by it, and whether any can still run.
-    pub(super) fn agent_says(&mut self, state: &str, msg: &str) {
+    pub(super) fn agent_says(&mut self, state: State, msg: &str) {
         let (was, asked, _) = &self.own;
-        if was == "blocked" && (state != "blocked" || msg != asked) {
+        if *was == State::Blocked && (state != State::Blocked || msg != asked) {
             // Another question may be next, and the others wait for theirs.
-            for c in self.children.iter_mut().filter(|c| c.hooked && (state != "blocked" || c.is_asked(asked))) {
-                c.turn("working", "", "", false);
+            for c in self.children.iter_mut().filter(|c| c.hooked && (state != State::Blocked || c.is_asked(asked))) {
+                c.turn(State::Working, "", "", false);
             }
         }
         // A prompt that only the hook told of is over when the agent speaks again.
         self.prompt.clear();
         // Claude Code says `working` as long as anything runs behind it.
-        if matches!(state, "done" | "idle") {
+        if matches!(state, State::Done | State::Idle) {
             self.children.clear();
         }
     }
@@ -86,7 +87,7 @@ impl Core {
     pub(super) fn child_says(&mut self, id: PaneId, r: Report) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         let at = p.children.iter().position(|c| c.id == r.id);
-        if matches!(r.state, "none" | "done" | "error") {
+        if matches!(r.state, State::None | State::Done | State::Error) {
             if let Some(i) = at {
                 p.children.remove(i);
                 p.worker = Some(Instant::now());
@@ -101,7 +102,7 @@ impl Core {
             if !r.title.is_empty() {
                 c.name = r.title.chars().filter(|c| !c.is_control()).collect();
             }
-            c.turn(r.state, r.kind, if r.state == "blocked" { &r.msg } else { "" }, false);
+            c.turn(r.state, r.kind, if r.state == State::Blocked { &r.msg } else { "" }, false);
         }
         self.settle(id);
     }
@@ -111,7 +112,7 @@ impl Core {
     pub(super) fn child_asks(&mut self, id: PaneId, child: &str, question: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         let Some(c) = p.children.iter_mut().find(|c| c.id == child) else { return };
-        c.turn("blocked", "permission", question, true);
+        c.turn(State::Blocked, "permission", question, true);
         self.settle(id);
     }
 
@@ -181,8 +182,8 @@ impl Core {
             _ => return,
         }
         // The end of that turn is no news any more.
-        if p.own.0 == "done" {
-            p.own.0 = "idle".into();
+        if p.own.0 == State::Done {
+            p.own.0 = State::Idle;
         }
         self.settle(id);
         self.save();
@@ -194,39 +195,39 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.count = p.children.iter().filter(|c| !c.name.is_empty()).count();
         let (state, msg, kind) = p.own.clone();
-        let first = p.children.iter().filter(|c| c.state == "blocked").min_by_key(|c| c.since);
+        let first = p.children.iter().filter(|c| c.state == State::Blocked).min_by_key(|c| c.since);
         let of = |name: &str, q: &str| [name, q].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ");
-        let (state, kind, msg) = match (state.as_str(), first) {
-            ("blocked", _) => {
+        let (state, kind, msg) = match (state, first) {
+            (State::Blocked, _) => {
                 let whose = p.children.iter().filter(|c| c.is_asked(&msg)).min_by_key(|c| c.since).map_or("", |c| &c.name);
                 let msg = of(whose, &msg);
                 (state, kind, msg)
             }
             (_, Some(c)) => {
                 let msg = of(&c.name, &c.question);
-                ("blocked".into(), c.kind.clone(), if msg.is_empty() { c.id.clone() } else { msg })
+                (State::Blocked, c.kind.clone(), if msg.is_empty() { c.id.clone() } else { msg })
             }
-            ("working" | "done" | "idle" | "none", None) if !p.prompt.is_empty() => ("blocked".into(), "permission".into(), p.prompt.clone()),
+            (State::Working | State::Done | State::Idle | State::None, None) if !p.prompt.is_empty() => (State::Blocked, "permission".into(), p.prompt.clone()),
             // A page that waits for him is such a need, until it is closed.
-            ("working" | "done" | "idle" | "none", None) if !p.needs.is_empty() || !p.page.is_empty() => {
-                (if state == "working" { state } else { "blocked".into() }, NEEDS.into(), if p.needs.is_empty() { &p.page } else { &p.needs }.clone())
+            (State::Working | State::Done | State::Idle | State::None, None) if !p.needs.is_empty() || !p.page.is_empty() => {
+                (if state == State::Working { state } else { State::Blocked }, NEEDS.into(), if p.needs.is_empty() { &p.page } else { &p.needs }.clone())
             }
             // He has answered something that runs behind it: it waits again, which is no news.
-            ("done", None) if p.state == "blocked" && p.behind > 0 => {
-                p.own.0 = "idle".into();
-                ("idle".into(), kind, msg)
+            (State::Done, None) if p.state == State::Blocked && p.behind > 0 => {
+                p.own.0 = State::Idle;
+                (State::Idle, kind, msg)
             }
-            ("done" | "idle", None) if !p.proof.is_empty() => (state, kind, p.proof.clone()),
+            (State::Done | State::Idle, None) if !p.proof.is_empty() => (state, kind, p.proof.clone()),
             _ => (state, kind, msg),
         };
-        self.show_status(id, &state, &kind, &msg);
+        self.show_status(id, state, &kind, &msg);
     }
 }
 
 /// For its row once that is open: what each is called, how it is, and since when.
-pub(super) fn named(p: &Pane) -> Vec<(String, String, String)> {
+pub(super) fn named(p: &Pane) -> Vec<(String, State, String)> {
     let age = |c: &Child| super::list::span(c.since.elapsed().map_or(0, |d| d.as_secs()));
-    p.children.iter().filter(|c| p.opened && !c.name.is_empty()).map(|c| (c.name.clone(), c.state.clone(), age(c))).collect()
+    p.children.iter().filter(|c| p.opened && !c.name.is_empty()).map(|c| (c.name.clone(), c.state, age(c))).collect()
 }
 
 /// For `ph ls --json`.

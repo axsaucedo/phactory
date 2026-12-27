@@ -5,6 +5,7 @@
 use super::pane::{Fg, Pane, env_of};
 use super::views::id_of;
 use super::{Core, Tab};
+use crate::state::{State, WORDS};
 use crate::clock::{self, Instant};
 use crate::layout::{Node, PaneId};
 use crate::index;
@@ -129,7 +130,7 @@ impl Core {
         let left: Vec<PaneId> = self.panes.values().filter(|p| !f.name.is_empty() && p.feed == f.name && p.exit.is_empty() && p.reporter.is_none()).map(|p| p.id).collect();
         for id in left {
             self.panes.entry(id).and_modify(|p| p.set_children(&[]));
-            self.set_status(id, "unknown", "", &format!("{} is gone", f.name));
+            self.set_status(id, State::Unknown, "", &format!("{} is gone", f.name));
         }
     }
 
@@ -137,9 +138,9 @@ impl Core {
 
     /// A row by its key, which is the pane's name: new, changed, or with the state `closed` gone.
     fn feed_row(&mut self, feed: String, r: &Req) -> Result<(), String> {
-        const STATES: [&str; 7] = ["working", "blocked", "done", "idle", "error", "unknown", "closed"];
-        if r.pane.is_empty() || r.pane != short(&r.pane, 60).trim() || !STATES.contains(&r.state.as_str()) {
-            return Err(format!("a row needs pane, its key of at most 60 characters, and a state: {}", STATES.join(", ")));
+        let state = State::of(&r.state).filter(|s| *s != State::None);
+        if r.pane.is_empty() || r.pane != short(&r.pane, 60).trim() || state.is_none() && r.state != "closed" {
+            return Err(format!("a row needs pane, its key of at most 60 characters, and a state: {WORDS}, closed"));
         }
         // The lead's, one that ph gives itself, one that begins like an option or `+mac`.
         if r.pane == crate::client::PHANTOM || r.pane.starts_with(['-', '+']) || r.pane.strip_prefix('p').is_some_and(|n| n.parse::<u32>().is_ok()) {
@@ -174,7 +175,7 @@ impl Core {
         // Open, its program can say its state itself, and knows better.
         if p.exit.is_empty() && p.reporter.is_none() {
             p.set_children(&r.children);
-            self.set_status(id, &r.state, &short(&r.kind, 20), &short(&r.text, 300));
+            self.set_status(id, state.unwrap_or_default(), &short(&r.kind, 20), &short(&r.text, 300));
         }
         Ok(())
     }
@@ -208,7 +209,7 @@ impl Core {
         }
         let fg = |p: &Pane| p.fg.clone().unwrap_or_else(|| self.fg_info(p));
         let tab = |p: &Pane| self.tab_of(p.id).unwrap_or_default().to_string();
-        let now: BTreeMap<PaneId, [String; 7]> = self.panes.values().map(|p| (p.id, [p.name.clone(), Self::shown(p, &fg(p)).into(), p.kind.clone(), p.msg.clone(), p.called.clone(), tab(p), self.name_of(Some(p.by))])).collect();
+        let now: BTreeMap<PaneId, [String; 7]> = self.panes.values().map(|p| (p.id, [p.name.clone(), Self::shown(p, &fg(p)).word().into(), p.kind.clone(), p.msg.clone(), p.called.clone(), tab(p), self.name_of(Some(p.by))])).collect();
         let front = self.focus().and_then(|id| self.panes.get(&id)).map(|p| (p.id, p.name.clone(), if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() })).unwrap_or_default();
         let waiting = self.waiting_json();
         // By the daemon's clock, or a test that sends it ahead would make each row another one.

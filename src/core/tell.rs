@@ -6,6 +6,7 @@ use super::Core;
 use super::feed::short;
 use super::pane::Pane;
 use super::requests::{REACTS, one_line};
+use crate::state::State;
 use crate::clock::Instant;
 use crate::input::{self, KeyEv};
 use crate::layout::PaneId;
@@ -88,7 +89,7 @@ impl Core {
     /// phantom hears of it as of every end, and so it does for what it started itself.
     pub(super) fn tell_starter(&mut self, id: PaneId, proof: &str) {
         let Some(p) = self.panes.get(&id) else { return };
-        let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != "none" && !self.waits_for(&s.name, id)) else { return };
+        let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != State::None && !self.waits_for(&s.name, id)) else { return };
         let text = format!("From ph: the session in pane {}, which you started, is done: {proof}\nCheck the proof before you go on with it.", p.name);
         self.tells.push(Tell::of_ph(to.id, text));
         self.go_on_telling();
@@ -110,7 +111,7 @@ impl Core {
             let first = (t.held || !t.later()) && !left.iter().any(|l| l.pane == t.pane && (!l.later() || t.held && l.held));
             let answer = if first { self.step(&mut t) } else { None };
             // Refused now, but its agent is there and may take it later.
-            let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != "none" && t.step == Step::Wait);
+            let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != State::None && t.step == Step::Wait);
             match answer {
                 Some(Err(_)) if t.held && agent.is_some() && Instant::now() < t.due => left.push(t),
                 Some(Err(why)) if t.held => {
@@ -173,7 +174,7 @@ impl Core {
                 // Without bracketed paste each line would be a message of its own.
                 let whole = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
                 let text = if whole { t.text.clone() } else { one_line(&t.text) };
-                (t.step, t.due) = (Step::Typed { busy: p.state == "working" }, now + PAUSE);
+                (t.step, t.due) = (Step::Typed { busy: p.state == State::Working }, now + PAUSE);
                 p.input.send(vt::paste(text.as_bytes(), whole));
                 self.panes.entry(t.pane).and_modify(|p| p.telling = Some(now + PAUSE));
             }
@@ -222,7 +223,7 @@ impl Core {
             let asks = [p.kind.as_str(), &p.msg].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ");
             return Some(format!("it asks something ({asks})"));
         }
-        let rest = if held && p.state == "working" { PAUSE } else { HIS };
+        let rest = if held && p.state == State::Working { PAUSE } else { HIS };
         if let Some(t) = p.typed.filter(|t| t.elapsed() < rest) {
             return Some(format!("the owner typed there {} seconds ago", t.elapsed().as_secs()));
         }
@@ -231,8 +232,8 @@ impl Core {
         }
         match self.fg_info(p).agent {
             // It may be at a question, and we would not know. Copilot never says a state.
-            Some(_) if p.own.0 == "none" => Some("its agent has not said its state, and may be asking something".into()),
-            None if p.own.0 == "none" => Some("no agent runs there (ph send types into any program)".into()),
+            Some(_) if p.own.0 == State::None => Some("its agent has not said its state, and may be asking something".into()),
+            None if p.own.0 == State::None => Some("no agent runs there (ph send types into any program)".into()),
             _ => None,
         }
     }
@@ -280,7 +281,7 @@ impl Pane {
         let ctrl = |keys: &str| k.mods.contains(Mods::CTRL) && keys.contains(k.cp);
         // Paste, yank, stash, search, editor and undo (C-_, which a plain terminal sends as C-/). And what
         // stops a turn, or goes up from the box, can give back a message that he sent.
-        let back = ctrl("vysrg_-/") || self.state == "working" && (matches!(k.key, Key::Escape | Key::ArrowUp) || ctrl("c"));
+        let back = ctrl("vysrg_-/") || self.state == State::Working && (matches!(k.key, Key::Escape | Key::ArrowUp) || ctrl("c"));
         self.line = match (k.key, self.line.take()) {
             // After a backslash it is a new line, and in the name of a file (@) it picks one.
             (Key::Enter, l) if k.mods.is_empty() => {

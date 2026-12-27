@@ -31,6 +31,7 @@ mod rows;
 mod screen;
 mod server;
 mod setup;
+mod state;
 mod stream;
 mod tell;
 mod temp;

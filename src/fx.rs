@@ -4,6 +4,7 @@
 // Ghostty hands to a shader as `iPalette`. docs/protocol.md section 10 is the
 // contract, and shader/phactory.glsl reads it. Not here: what is drawn in
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
+use crate::state::State;
 use crate::draw;
 use crate::layout::{PaneId, Rect};
 use crate::look::{COLOURS, COPY, CURSOR, FLOW, GLOW, ICONS, LIGHTS, Look, MOTION, MOVE, PAD, ease};
@@ -110,9 +111,9 @@ pub struct Win {
 pub struct TabAt {
     pub id: PaneId, // the first pane of a tab stands for the tab
     pub at: draw::TabCols,
-    pub state: &'static str,
-    /// The marks at its right end, one per agent pane; "none" for what else stands there.
-    pub marks: Vec<&'static str>,
+    pub state: State,
+    /// The marks at its right end, one per agent pane; `None` for what else stands there.
+    pub marks: Vec<State>,
     /// It has a dot where the others have their number.
     pub hidden: bool,
 }
@@ -120,7 +121,7 @@ pub struct TabAt {
 pub struct PaneAt {
     pub id: PaneId,
     pub bx: Rect,
-    pub state: &'static str,
+    pub state: State,
     pub title: draw::Title,
     pub zoomed: bool,
     /// Something in it is drawn in neon (draw.rs).
@@ -192,7 +193,7 @@ pub struct Scene {
     /// Its marks, and those in titles, are logos: pictures, which stay as they are.
     pub logos: bool,
     /// The state of the lead, behind the logo, while it is open.
-    pub lead: Option<&'static str>,
+    pub lead: Option<State>,
     pub tab: usize,
     pub tabs: Vec<TabAt>,
     /// The first tab in the row. When that changes the row has scrolled: a glide if he
@@ -231,8 +232,8 @@ struct PaneFx {
     new: Rect,
     old: Rect,
     geo: Ev,
-    state: u32,
-    was: u32,
+    state: State,
+    was: State,
     st: Ev,
     title: draw::Title,
     /// Drawn over the others while it moves: it is or was zoomed.
@@ -246,8 +247,8 @@ struct PaneFx {
 struct TabFx {
     new: (i32, i32),
     old: (i32, i32),
-    state: u32,
-    was: u32,
+    state: State,
+    was: State,
     st: Ev,
 }
 
@@ -314,31 +315,25 @@ pub struct Fx {
     settled: bool,
 }
 
-const STATES: [&str; 7] = ["none", "idle", "working", "blocked", "done", "error", "unknown"];
-
-pub fn state_no(s: &str) -> u32 {
-    STATES.iter().position(|x| *x == s).unwrap_or(0) as u32
-}
-
 /// How long a state's arrival is shown. When he has been idle a blocked pane breathes once and not
 /// four times: enough to be noticed from the side, and it ends as bright as it stays.
-fn state_ms(s: u32, idle: bool) -> u32 {
+fn state_ms(s: State, idle: bool) -> u32 {
     match s {
-        3 if idle => 1500,
-        3 => 6000, // blocked breathes for 6 s, then rests bright
-        4 => 1600,
-        5 => 1000,
+        State::Blocked if idle => 1500,
+        State::Blocked => 6000, // it breathes for 6 s, then rests bright
+        State::Done => 1600,
+        State::Error => 1000,
         _ => MOVE,
     }
 }
 
 /// How much of that is fast: the ripple of a blocked pane, the light that runs round a
 /// done one, the two blinks of an error. What comes after needs no more than the colours do.
-fn fast_ms(s: u32) -> u32 {
+fn fast_ms(s: State) -> u32 {
     match s {
-        3 => 700,
-        4 => 1300,
-        5 => 600,
+        State::Blocked => 700,
+        State::Done => 1300,
+        State::Error => 600,
         _ => MOVE,
     }
 }
@@ -662,7 +657,7 @@ impl Fx {
         let back = s.focus && !self.last.focus;
         let mut note = None;
         for q in &s.panes {
-            let sn = state_no(q.state);
+            let sn = q.state;
             if let Some(p) = self.panes.get_mut(&q.id).filter(|p| !p.ghost) {
                 if p.new != q.bx {
                     let cur = rect(p.old, p.new, p.geo.at(now));
@@ -673,10 +668,10 @@ impl Fx {
                 if p.title.note != q.title.note && !still {
                     note = Some((q.id, p.title.note));
                 }
-                if p.state != sn || (back && sn == 3) {
+                if p.state != sn || (back && sn == State::Blocked) {
                     p.was = p.state;
                 }
-                if !still && (p.state != sn || (back && sn == 3)) {
+                if !still && (p.state != sn || (back && sn == State::Blocked)) {
                     p.st = Ev { t: now, dur: state_ms(sn, idle) };
                     news = (news.0.max(p.st.dur), news.1.max(fast_ms(sn)));
                 }
@@ -731,7 +726,7 @@ impl Fx {
         let jump = jump || step;
         let mut next = BTreeMap::new();
         for q in s.tabs.iter().take(MAX_TABS) {
-            let sn = state_no(q.state);
+            let sn = q.state;
             let to = (q.at.from, q.at.to - q.at.from);
             let t = match self.tabs.get(&q.id) {
                 None => {
@@ -744,7 +739,7 @@ impl Fx {
                     if n.state != sn {
                         // A tab shows its most urgent pane. When that calms
                         // down, what is left is not news.
-                        let more = !still && (q.state == "none" || draw::rank(q.state) > draw::rank(STATES[n.state as usize]));
+                        let more = !still && (sn == State::None || sn < n.state);
                         n.st = if more { Ev { t: now, dur: state_ms(sn, idle) } } else { Ev::default() };
                         (n.was, n.state) = (n.state, sn);
                         if more {
@@ -870,21 +865,21 @@ impl Fx {
         w[20] = if rolls { (self.roll * 256.0).round() as i32 as u32 & 0xff_ffff } else if self.tabs_ev.stamp(now) > 0 { pair(self.gone) } else { 0 };
         w[21] = if l.on(FLOW) { (self.flow / 4.0) as u64 as u32 & 0xff_ffff } else { 0 };
         w[22] = two(win.cols as i32, win.rows as i32);
-        w[LEAD_AT] = s.lead.map_or(0, |state| 1 << 5 | ((s.tab == IN_LEAD) as u32) << 4 | state_no(state));
+        w[LEAD_AT] = s.lead.map_or(0, |state| 1 << 5 | ((s.tab == IN_LEAD) as u32) << 4 | state.number());
         for (i, q) in s.tabs.iter().enumerate().take(MAX_TABS) {
             let Some(t) = self.tabs.get(&q.id) else { continue };
             let o = TAB + i * 4;
             (w[o], w[o + 1]) = (pair(t.new), pair(t.old));
-            w[o + 2] = t.st.stamp(now) << 8 | (q.hidden as u32) << 7 | t.state << 4 | t.was;
-            w[o + 3] = q.marks.iter().rev().take(8).enumerate().fold(0, |a, (j, m)| a | state_no(m) << (3 * j)); // from the right end
+            w[o + 2] = t.st.stamp(now) << 8 | (q.hidden as u32) << 7 | t.state.number() << 4 | t.was.number();
+            w[o + 3] = q.marks.iter().rev().take(8).enumerate().fold(0, |a, (j, m)| a | m.number() << (3 * j)); // from the right end
         }
         for (i, (id, p)) in order.iter().enumerate() {
             let o = PANE + i * 6;
             w[o] = two(p.new.x, p.new.y);
             w[o + 1] = size(p.new, p.ghost as u32 | ((**id == SIDE) as u32) << 1 | (p.neon as u32) << 2);
             w[o + 2] = two(p.old.x, p.old.y);
-            w[o + 3] = size(p.old, p.was);
-            w[o + 4] = p.geo.stamp(now) << 8 | p.state << 4 | half(p.title.note);
+            w[o + 3] = size(p.old, p.was.number());
+            w[o + 4] = p.geo.stamp(now) << 8 | p.state.number() << 4 | half(p.title.note);
             w[o + 5] = p.st.stamp(now) << 8 | p.title.label.clamp(0, 255) as u32;
         }
         if icons {

@@ -2,6 +2,7 @@
 // overview, the sidebar and the palette have the same rows. Not here: making
 // them from the panes (core/list.rs), and drawing them there or for fzf
 // (core/list.rs, find.rs).
+use crate::state::State;
 use crate::layout::PaneId;
 use serde::{Deserialize, Serialize};
 
@@ -29,7 +30,7 @@ pub struct Row {
     /// All of that folder's path.
     pub path: String,
     pub temporary: bool,
-    pub state: String,
+    pub state: State,
     pub waits: bool,
     /// What its session is about and where it ends (`ph about`).
     pub about: String,
@@ -40,7 +41,7 @@ pub struct Row {
     /// How many subagents work behind its agent.
     pub children: usize,
     /// They by name, how each is and for how long, once he has opened the row.
-    pub workers: Vec<(String, String, String)>,
+    pub workers: Vec<(String, State, String)>,
 }
 
 impl Row {
@@ -57,7 +58,7 @@ impl Row {
     /// The same, where the project it is in can have the words too.
     pub fn is_in(&self, project: &str, f: &Filter) -> bool {
         let temporary = if self.temporary { "temporary" } else { "" };
-        let all = [self.name.as_str(), &self.tab_name, &self.pane, &self.program, &self.folder, &self.state, &self.about, &self.says, temporary, project].join(" ").to_lowercase();
+        let all = [self.name.as_str(), &self.tab_name, &self.pane, &self.program, &self.folder, self.state.word(), &self.about, &self.says, temporary, project].join(" ").to_lowercase();
         f.fits(&self.agent, &self.path) && f.words.iter().all(|w| all.contains(w.as_str()))
     }
 }

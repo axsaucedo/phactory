@@ -8,6 +8,7 @@ use super::Core;
 use super::keys::tab_key;
 use super::list::{Line, List, wrap};
 use super::popup::{LIST, Shape};
+use crate::state::State;
 use crate::auto::{self, Run};
 use crate::draw::{self, Brush, Grid};
 use crate::input::{self, Ev, KeyEv};
@@ -143,23 +144,23 @@ fn open(a: &Value) -> bool {
 /// differs from one in shape, colour and word.
 fn outcome(o: &str, b: &Brush) -> [(String, Style); 2] {
     let (state, mark) = match o {
-        "ok" => ("done", draw::mark("done", b.ascii)),
-        "failed" => ("error", draw::mark("error", b.ascii)),
-        "blocked-on-owner" => ("blocked", draw::mark("blocked", b.ascii)),
-        "running" => ("working", b.mark("working")),
-        "nothing-to-do" => ("", draw::mark("idle", b.ascii)),
-        _ => ("blocked", if b.ascii { "~" } else { "◌" }), // it was due and was not done
+        "ok" => (State::Done, draw::mark(State::Done, b.ascii)),
+        "failed" => (State::Error, draw::mark(State::Error, b.ascii)),
+        "blocked-on-owner" => (State::Blocked, draw::mark(State::Blocked, b.ascii)),
+        "running" => (State::Working, b.mark(State::Working)),
+        "nothing-to-do" => (State::Idle, draw::mark(State::Idle, b.ascii)),
+        _ => (State::Blocked, if b.ascii { "~" } else { "◌" }), // it was due and was not done
     };
     let dim = draw::fg(draw::DIM);
-    let ink = if state.is_empty() { draw::fg(draw::GREY) } else { b.state(state) };
-    [(format!("{mark} "), ink), (o.into(), if matches!(state, "" | "done") { dim } else { ink })]
+    let ink = if state == State::Idle { draw::fg(draw::GREY) } else { b.state(state) };
+    [(format!("{mark} "), ink), (o.into(), if matches!(state, State::Idle | State::Done) { dim } else { ink })]
 }
 
 /// An agent's logo, or a character for it; a command has the shell's.
 fn sign(agent: &str, b: &Brush) -> (String, Style) {
     match agent {
         "" => ("$ ".into(), draw::fg(draw::DIM)),
-        _ if b.logos() => b.sign(agent, "idle", false),
+        _ if b.logos() => b.sign(agent, State::Idle, false),
         _ => (format!("{:2}", rows::icon(agent, b.ascii)), draw::fg(b.look.theme()[0])),
     }
 }
@@ -227,7 +228,7 @@ impl Core {
     /// colour of the more urgent.
     pub(super) fn auto_counts(&self, w: i32, b: &Brush) -> Vec<(String, Style)> {
         let (late, now) = self.auto_late();
-        let (amber, blue) = (b.state("blocked"), b.state("working"));
+        let (amber, blue) = (b.state(State::Blocked), b.state(State::Working));
         if w < super::list::NARROW {
             return Some(((late + now).to_string(), if late > 0 { amber } else { blue })).filter(|_| late + now > 0).into_iter().collect();
         }
@@ -513,16 +514,16 @@ impl Core {
                     let next = a["next"].as_i64().map(|t| if auto::day(t) == "today" { auto::clock(t) } else { auto::day(t) }).unwrap_or_default();
                     let mut right = Vec::new();
                     match state {
-                        "cannot run" => right.push((state.into(), b.state("error"))),
+                        "cannot run" => right.push((state.into(), b.state(State::Error))),
                         "paused" => right.push((state.into(), grey)),
                         "overdue" => {
                             let l = &a["last"];
                             let since = l["scheduled_at"].as_i64().or(l["start"].as_i64()).unwrap_or(0);
-                            right.push((format!("overdue {}", super::list::span((auto::now() - since).max(0) as u64)), b.state("blocked")));
+                            right.push((format!("overdue {}", super::list::span((auto::now() - since).max(0) as u64)), b.state(State::Blocked)));
                             right.push((format!(" {} {next}", if b.ascii { "-" } else { "·" }), dim));
                         }
                         "unfinished" => {
-                            right.push((state.into(), b.state("blocked")));
+                            right.push((state.into(), b.state(State::Blocked)));
                             right.push((format!(" {} {next}", if b.ascii { "-" } else { "·" }), dim));
                         }
                         _ => right.push((next, dim)),
@@ -609,11 +610,11 @@ impl Core {
             _ => &[("enter", "runs"), ("r", "run now"), ("p", "pause"), ("e", "edit"), ("n", "new")],
         };
         if l.ask.is_some() && l.what == What::Settings {
-            puts(g, 1, r.h - 1, &[("press the new prefix".into(), b.state("blocked")), (": ctrl and a letter. Escape keeps the one there is".into(), draw::fg(draw::DIM))], b, r.w);
+            puts(g, 1, r.h - 1, &[("press the new prefix".into(), b.state(State::Blocked)), (": ctrl and a letter. Escape keeps the one there is".into(), draw::fg(draw::DIM))], b, r.w);
             return;
         }
         if let Some(name) = &l.ask {
-            let ask = [(format!("remove {name}? "), b.state("blocked")), ("y".into(), key_ink(b)), (" yes, any other key no".into(), draw::fg(draw::DIM))];
+            let ask = [(format!("remove {name}? "), b.state(State::Blocked)), ("y".into(), key_ink(b)), (" yes, any other key no".into(), draw::fg(draw::DIM))];
             puts(g, 1, r.h - 1, &ask, b, r.w);
             return;
         }
@@ -644,7 +645,7 @@ impl Core {
         };
         if !text(a, "error").is_empty() {
             for (i, l) in wrap(text(a, "error"), r.w - 9, 3).into_iter().enumerate() {
-                row(if i == 0 { "error" } else { "" }, &[(l, b.state("error"))]);
+                row(if i == 0 { "error" } else { "" }, &[(l, b.state(State::Error))]);
             }
         }
         row("when", &[(text(a, "says").into(), bright)]);

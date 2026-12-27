@@ -81,30 +81,31 @@ flowchart TD
   client --> fx & proc & proto
   clock
   copy --> input & screen & vt
-  core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & stream & temp & told & view & vt & waiting
-  draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
-  find --> agents & client & draw & index & look & plug & proc & rows & temp & told & waiting
-  fx --> auto & clock & draw & layout & look
-  harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & temp & told & vt
+  core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & state & stream & temp & told & view & vt & waiting
+  draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
+  find --> agents & client & draw & index & look & plug & proc & rows & state & temp & told & waiting
+  fx --> auto & clock & draw & layout & look & state
+  harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & state & temp & told & vt
   heavy --> client & proc
   index --> agents & client & temp
   input --> clock & vt
   layout
   lead --> auto & client & notify & rows & temp & told & view
   look
-  marks --> look
+  marks --> look & state
   notes
-  notify --> client & clock & layout
+  notify --> client & clock & layout & state
   pictures --> draw & marks & vt
   plug --> added & client & layout & rows
   proc
   proto
   pty
-  quick --> agents & auto & client & clock & draw & find & input & look & rows & temp & vt
-  rows --> layout
+  quick --> agents & auto & client & clock & draw & find & input & look & rows & state & temp & vt
+  rows --> layout & state
   screen --> vt
   server --> core & proto & pty
   setup --> client & fx & lead & marks & notify & proc & told
+  state
   stream --> layout
   tell --> client & rows
   temp --> agents & client & told
@@ -134,6 +135,7 @@ flowchart TD
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
 - `look`: the settings of `ph look`, and the colours that turn.
 - `fx`: what the shader is told: the numbers it draws from, and the shader itself.
+- `state`: the states of a session, in the order of how much each needs the owner, their words and their numbers in the shader.
 - `marks`: the logos of the agents' tools: the official ones he has and ours, as pictures for the terminal, and the number that says what one shows.
 - `pictures`: the pictures that programs in panes send, their numbers and what they say.
 - `setup`: `ph setup`: everything ph needs outside itself, by flags or by asking, and back.

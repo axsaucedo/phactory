@@ -31,6 +31,7 @@ mod tell;
 mod temp;
 mod views;
 
+use crate::state::State;
 use crate::draw;
 use crate::input::{Decoder, Ev};
 use crate::fx::Fx;
@@ -865,8 +866,8 @@ impl Core {
                     if r.id.is_empty() { self.reported(id, r.state, r.kind, &r.msg) } else { self.child_says(id, r) }
                 }
                 None => {
-                    if self.panes.get(&id).is_some_and(|p| p.state != "none" || !p.children.is_empty()) {
-                        self.set_status(id, "none", "", "");
+                    if self.panes.get(&id).is_some_and(|p| p.state != State::None || !p.children.is_empty()) {
+                        self.set_status(id, State::None, "", "");
                         self.panes.entry(id).and_modify(|p| (p.quit, p.behind) = (true, 0));
                     }
                 }
@@ -1040,7 +1041,7 @@ impl Core {
         self.panel_gone(id);
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
-            if self.panes.get(&id).is_some_and(|p| p.state != "none") {
+            if self.panes.get(&id).is_some_and(|p| p.state != State::None) {
                 self.event(id, "closed", String::new());
             }
             self.item_pane_gone(id);
@@ -1157,7 +1158,7 @@ impl Core {
             p.exit = status;
             p.fg = None;
             p.pid = 0;
-            self.set_status(id, "error", "", "");
+            self.set_status(id, State::Error, "", "");
         }
         self.save();
     }
@@ -1316,22 +1317,22 @@ impl Core {
     /// An agent's own report. Claude Code says `working` for as long as anything
     /// runs behind it, also when it has ended its turn and waits for him; its
     /// hook has told us which it is (`turn_ended`), and holds until the next turn.
-    fn reported(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+    fn reported(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.agent_says(state, msg);
         match (p.behind, state) {
-            (1.., "working") if p.own.0 != "blocked" => {}
+            (1.., State::Working) if p.own.0 != State::Blocked => {}
             // He has answered something that runs behind it: it waits again.
-            (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
-            (_, "blocked") => self.set_status(id, state, kind, msg),
+            (n @ 1.., State::Working) => self.set_status(id, State::Idle, "", &still(n)),
+            (_, State::Blocked) => self.set_status(id, state, kind, msg),
             _ => {
                 // All that ran behind it has ended and no turn came of that: the end of its
                 // work, which nobody was told of when it replied.
-                let over = std::mem::take(&mut p.behind) > 0 && matches!(state, "done" | "idle");
+                let over = std::mem::take(&mut p.behind) > 0 && matches!(state, State::Done | State::Idle);
                 if over {
-                    p.state = "working".into();
+                    p.state = State::Working;
                 }
-                self.set_status(id, if over { "done" } else { state }, kind, msg);
+                self.set_status(id, if over { State::Done } else { state }, kind, msg);
             }
         }
         self.run_turns(id);
@@ -1342,8 +1343,8 @@ impl Core {
     fn turn_ended(&mut self, id: PaneId, behind: usize) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.behind = behind;
-        if behind > 0 && p.own.0 != "blocked" {
-            self.set_status(id, "done", "", &still(behind));
+        if behind > 0 && p.own.0 != State::Blocked {
+            self.set_status(id, State::Done, "", &still(behind));
         }
         self.run_turns(id);
     }
@@ -1352,22 +1353,22 @@ impl Core {
     fn turn_began(&mut self, id: PaneId) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         if std::mem::take(&mut p.behind) > 0 {
-            self.set_status(id, "working", "", "");
+            self.set_status(id, State::Working, "", "");
         }
         self.run_turns(id);
     }
 
     /// The state of the pane's agent itself. None, or an end of its program, is also the
     /// end of what ran behind it.
-    fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+    fn set_status(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
-        if state == "working" && matches!(p.own.0.as_str(), "done" | "idle") {
+        if state == State::Working && matches!(p.own.0, State::Done | State::Idle) {
             p.proof.clear();
         }
-        p.own = (state.into(), msg.into(), kind.into());
+        p.own = (state, msg.into(), kind.into());
         // Its turn has ended, and it takes what was in its box.
-        let yes = if matches!(state, "done" | "idle" | "none") { p.yes.take() } else { None };
-        if state == "none" || p.pid == 0 {
+        let yes = if matches!(state, State::Done | State::Idle | State::None) { p.yes.take() } else { None };
+        if state == State::None || p.pid == 0 {
             p.children.clear();
             if p.feed.is_empty() {
                 (p.called, p.fg) = (String::new(), None);
@@ -1383,7 +1384,7 @@ impl Core {
     }
 
     /// What the pane shows (`Core::settle`), and who is told of it.
-    fn show_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+    fn show_status(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
         let vis = self.visible(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
         if p.state != state || p.kind != kind {
@@ -1395,39 +1396,39 @@ impl Core {
             return;
         }
         // What it needs him for does not wait for the end of its turn, and is no work.
-        self.notify.works(id, if kind == NEEDS { "blocked" } else { state }, if state == "done" { p.behind } else { 0 });
+        self.notify.works(id, if kind == NEEDS { State::Blocked } else { state }, if state == State::Done { p.behind } else { 0 });
         p.msg = msg.into();
         if p.state == state && p.kind == kind {
-            if state == "blocked" || kind == NEEDS {
-                self.turned(id, "blocked");
+            if state == State::Blocked || kind == NEEDS {
+                self.turned(id, State::Blocked);
             }
             self.waits_now(id, (state, kind));
             return;
         }
         if p.state != state {
             p.since = Instant::now();
-            if state == "working" && p.state != "blocked" {
+            if state == State::Working && p.state != State::Blocked {
                 p.began = clock::epoch();
             }
         }
         p.asked = None;
-        let was = std::mem::replace(&mut p.state, state.into());
+        let was = std::mem::replace(&mut p.state, state);
         let was_kind = std::mem::replace(&mut p.kind, kind.into());
         p.learn_due = Some(Instant::now());
         match state {
             _ if kind == NEEDS => p.unseen = false, // it waits since it said so
-            "blocked" => {
+            State::Blocked => {
                 p.waiting = Instant::now();
                 p.unseen = false;
             }
-            "done" | "error" => {
+            State::Done | State::Error => {
                 p.waiting = Instant::now();
                 p.unseen = !vis;
             }
             _ => p.unseen = false,
         }
         let ev = serde_json::json!({"pane": p.name, "state": state, "kind": kind}).to_string();
-        self.waits_now(id, (&was, &was_kind));
+        self.waits_now(id, (was, &was_kind));
         let ef = frame(b'E', ev.as_bytes());
         let mut dropped = Vec::new();
         for s in self.subs.iter().filter(|s| s.pane.is_none()) {
@@ -1436,7 +1437,7 @@ impl Core {
             }
         }
         self.drop_subs(dropped);
-        self.turned(id, &was);
+        self.turned(id, was);
     }
 
     fn mark_seen(&mut self) {

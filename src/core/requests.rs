@@ -8,6 +8,7 @@ use super::popup::Kind;
 use super::render::Client;
 use super::saved::is_shell;
 use super::{Core, Msg};
+use crate::state::{State, WORDS};
 use crate::clock;
 use crate::draw;
 use crate::fx::Win;
@@ -61,8 +62,10 @@ struct Met {
 /// `ph wait`. It says that it works within a moment, unless it had nothing to do.
 pub(super) const REACTS: Duration = Duration::from_secs(3);
 
-/// What `ph wait --state` takes: the states of `ph ls`, and the two ways to go.
-const STATES: [&str; 9] = ["working", "blocked", "done", "idle", "error", "unknown", "none", "quit", "closed"];
+/// Whether `ph wait --state` takes it: a state of `ph ls`, or one of the two ways to go.
+fn waits_for(word: &str) -> bool {
+    State::of(word).is_some() || ["quit", "closed"].contains(&word)
+}
 
 /// Once a minute, or sooner if it is less: a Mac that sleeps stops the clock that waits go by.
 fn look_again(until: i64) -> Instant {
@@ -107,8 +110,8 @@ impl Core {
             let _ = reply.send(Some(Reply::err("say what to wait for: --state done or --text TEXT")));
             return;
         }
-        if let Some(w) = want.iter().find(|w| !STATES.contains(&w.as_str())) {
-            let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {}", STATES.join(", ")))));
+        if let Some(w) = want.iter().find(|w| !waits_for(w)) {
+            let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {WORDS}, none, quit, closed"))));
             return;
         }
         self.waits.push(Wait { from: r.from, panes, want, text: r.text, all: r.all, any: None, deadline, until: 0, reply });
@@ -165,7 +168,7 @@ impl Core {
     }
 
     /// The state that `ph ls` shows.
-    pub(super) fn shown_now(&self, p: &Pane) -> &'static str {
+    pub(super) fn shown_now(&self, p: &Pane) -> State {
         Self::shown(p, &self.fg_info(p))
     }
 
@@ -175,14 +178,15 @@ impl Core {
         let Some(p) = self.panes.get(&id) else { return end("closed") };
         // What runs in the pane matters, and is looked up, only if it has not
         // reported.
-        let shown = match p.state.as_str() {
-            "none" if wants("none") || wants("unknown") => self.shown_now(p),
+        let shown = match p.state {
+            State::None if wants("none") || wants("unknown") => self.shown_now(p),
             _ => Self::shown(p, &Fg::default()),
-        };
-        let old = p.state != "none" && p.asked.is_some_and(|t| t.elapsed() < REACTS);
+        }
+        .word();
+        let old = p.state != State::None && p.asked.is_some_and(|t| t.elapsed() < REACTS);
         // Its session needs the owner: that is `blocked`, also while it works. Who waits for
         // `done` alone hears it when the turn is over, since nothing more comes by itself.
-        if !old && p.kind == NEEDS && (wants("blocked") || (p.state == "blocked" && wants("done"))) {
+        if !old && p.kind == NEEDS && (wants("blocked") || (p.state == State::Blocked && wants("done"))) {
             return Some(Met { state: shown.into(), text: false, ok: wants("blocked"), needs: p.msg.clone() });
         }
         if !old && wants(shown) {
@@ -190,11 +194,11 @@ impl Core {
         }
         // Done stays true once he has seen it, or whoever waits for it would
         // miss it whenever he is watching.
-        if !old && p.state == "done" && wants("done") {
+        if !old && p.state == State::Done && wants("done") {
             return end("done");
         }
         if !w.text.is_empty() && p.text(false).contains(w.text.as_str()) {
-            return Some(Met { state: self.shown_now(p).into(), text: true, ok: true, needs: String::new() });
+            return Some(Met { state: self.shown_now(p).word().into(), text: true, ok: true, needs: String::new() });
         }
         if !p.exit.is_empty() {
             return end("error");
@@ -836,7 +840,7 @@ impl Core {
             "blocked" => 4,
             _ => 0,
         };
-        let of = |p: &Pane, r: Rect, b: Rect, fg: &Fg, shown: &str| {
+        let of = |p: &Pane, r: Rect, b: Rect, fg: &Fg, shown: State| {
             let title = String::from_utf8_lossy(p.term.title().unwrap_or(b"")).into_owned();
             let mut v = json!({
                 "name": p.name, "x": r.x, "y": r.y, "w": r.w, "h": r.h, "box": [b.x, b.y, b.w, b.h], "shell": self.at_shell(p),
@@ -864,17 +868,17 @@ impl Core {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
             let mut mark = "";
-            let mut roll = "none";
+            let mut roll = State::None;
             let mut panes = Vec::new();
             for id in ids {
                 let Some(p) = self.panes.get(&id) else { continue };
                 let r = rs.get(&id).copied().unwrap_or_default();
                 let b = if t.zoom == Some(id) { self.zoom_box(id) } else { bs.get(&id).copied().unwrap_or_default() };
-                let m = if p.state == "blocked" {
+                let m = if p.state == State::Blocked {
                     "blocked"
                 } else if p.unseen {
-                    p.state.as_str()
-                } else if p.state == "working" {
+                    p.state.word()
+                } else if p.state == State::Working {
                     "working"
                 } else {
                     ""
@@ -884,9 +888,7 @@ impl Core {
                 }
                 let fg = self.fg_info(p);
                 let shown = Self::shown(p, &fg);
-                if draw::rank(shown) > draw::rank(roll) {
-                    roll = shown;
-                }
+                roll = roll.min(shown);
                 panes.push(of(p, r, b, &fg, shown));
                 if let Some(q) = self.page_on(id).and_then(|q| self.panes.get(&q)) {
                     let fg = self.fg_info(q);

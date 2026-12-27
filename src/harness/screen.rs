@@ -2,6 +2,7 @@
 // who waits for the owner, the sessions under their projects, and the list. In a narrow pane
 // one above the other. Only drawing: the state is Lead's (harness.rs).
 use super::{Lead, fleet, known};
+use crate::state::State;
 use crate::look::{Rgb, mix};
 use crate::quick::Box as Field;
 use crate::vt::{clusters, columns};
@@ -19,6 +20,11 @@ pub struct Row {
     line: Line,
     pub pane: String,
     on: bool,
+}
+
+/// The state that a word of the snapshot says.
+fn drawn(word: &str) -> State {
+    State::of(word).unwrap_or_default()
 }
 
 fn row(line: Line) -> Row {
@@ -64,7 +70,7 @@ impl Lead {
     /// Who waits, the sessions under their projects, and the list.
     fn fleet_rows(&self, width: usize) -> Vec<Row> {
         let mut out: Vec<Row> = Vec::new();
-        let amber = draw::state_color("blocked");
+        let amber = draw::state_color(State::Blocked);
         let head = |t: &str, c: Rgb| row(vec![(c, true, t.to_string())]);
         let chosen = self.chosen();
         let of = |line: Line, pane: &str| Row { line, pane: pane.into(), on: chosen.as_deref() == Some(pane) };
@@ -78,8 +84,8 @@ impl Lead {
                 out.push(row(vec![(amber, false, "  ".into()), (BRIGHT, false, t)]));
             }
             for p in &waits {
-                let c = draw::state_color(&p.shown);
-                out.push(of(vec![(c, true, format!("  {} ", draw::mark(&p.shown, false))), (BRIGHT, true, p.title.clone()), (FAINT, false, format!("  {}", p.age))], &p.name));
+                let c = draw::state_color(drawn(&p.shown));
+                out.push(of(vec![(c, true, format!("  {} ", draw::mark(drawn(&p.shown), false))), (BRIGHT, true, p.title.clone()), (FAINT, false, format!("  {}", p.age))], &p.name));
                 for t in wrap(&p.why(), width.saturating_sub(4)).into_iter().take(3).filter(|t| !t.is_empty()) {
                     out.push(of(vec![(c, false, format!("    {t}"))], &p.name));
                 }
@@ -98,18 +104,18 @@ impl Lead {
             for p in self.fleet.sessions().filter(|p| p.project == project) {
                 let dead = !self.login && p.shown == "working";
                 let state = if dead { "no login" } else { fleet::says(&p.shown) };
-                let c = if dead { FAINT } else { draw::state_color(&p.shown) };
+                let c = if dead { FAINT } else { draw::state_color(drawn(&p.shown)) };
                 let kids = if p.kids.is_empty() { String::new() } else { format!(" +{}", p.kids.len()) };
                 let right = format!("{state} {}{kids}", p.age);
                 let left = cut(&p.title, width.saturating_sub(right.chars().count() + 6));
                 let gap = width.saturating_sub(columns(&left) as usize + right.chars().count() + 5);
-                out.push(of(vec![(c, true, format!("  {} ", draw::mark(&p.shown, false))), (BRIGHT, false, left), (PLAIN, false, " ".repeat(gap)), (if p.shown == "idle" { FAINT } else { c }, false, right)], &p.name));
+                out.push(of(vec![(c, true, format!("  {} ", draw::mark(drawn(&p.shown), false))), (BRIGHT, false, left), (PLAIN, false, " ".repeat(gap)), (if p.shown == "idle" { FAINT } else { c }, false, right)], &p.name));
                 if !p.about.is_empty() {
                     out.push(of(vec![(PLAIN, false, format!("    {}", cut(&p.about, width.saturating_sub(5))))], &p.name));
                 }
                 if self.open.contains(&p.name) {
                     for [name, state, question] in &p.kids {
-                        out.push(of(vec![(draw::state_color(state), false, format!("      {} ", draw::mark(state, false))), (PLAIN, false, format!("{name}  {question}"))], &p.name));
+                        out.push(of(vec![(draw::state_color(drawn(state)), false, format!("      {} ", draw::mark(drawn(state), false))), (PLAIN, false, format!("{name}  {question}"))], &p.name));
                     }
                 }
             }
@@ -158,14 +164,14 @@ impl Lead {
         for state in ["blocked", "error", "done", "working"] {
             let n = f.count(state);
             if n > 0 {
-                line.push((draw::state_color(state), false, format!("{} {n} {}   ", draw::mark(state, false), fleet::says(state))));
+                line.push((draw::state_color(drawn(state)), false, format!("{} {n} {}   ", draw::mark(drawn(state), false), fleet::says(state))));
             }
         }
         if self.thinking.is_some() {
             line.push((self.colours[1], false, "thinking   ".into()));
         }
         if !self.login {
-            line.push((draw::state_color("error"), true, "no login   ".into()));
+            line.push((draw::state_color(State::Error), true, "no login   ".into()));
         }
         if f.awake {
             line.push((FAINT, false, "awake   ".into()));

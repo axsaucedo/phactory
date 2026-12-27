@@ -4,6 +4,7 @@
 use super::{Core, Dir};
 use super::mac::{Held, caffeinate, let_go};
 use super::views::What;
+use crate::state::State;
 use crate::agents::Session;
 use crate::auto::{self, Auto, Run, Trigger};
 use crate::layout::PaneId;
@@ -123,7 +124,7 @@ impl Core {
         self.auto_due = None;
         let Some(dir) = self.dir() else { return };
         // An agent that never says its state ends its run by what it wrote.
-        for p in self.panes.values_mut().filter(|p| p.state == "none") {
+        for p in self.panes.values_mut().filter(|p| p.state == State::None) {
             if let Some(l) = p.run.as_mut().filter(|l| !l.run.agent.is_empty() && l.over.is_none() && l.has_said(&dir)) {
                 l.over = Some(Instant::now() + SETTLE);
             }
@@ -283,7 +284,7 @@ impl Core {
     fn run_pane(&mut self, dir: &str, a: &Auto, run: &Run, session: Option<&Session>, asked: &str) -> Result<(), String> {
         // The pane of the last run stayed for him to read. Not if he is at it,
         // its agent has gone on, or he has put it somewhere else.
-        let old = self.panes.values().filter(|p| p.auto == a.name && p.run.is_none() && !matches!(p.state.as_str(), "working" | "blocked"));
+        let old = self.panes.values().filter(|p| p.auto == a.name && p.run.is_none() && !matches!(p.state, State::Working | State::Blocked));
         // One with the conversation that goes on goes in any case, or there would be two of it.
         let same = |id: &PaneId| session.is_some_and(|s| self.panes[id].agent.as_ref().is_some_and(|a| a.id == s.id));
         let old: Vec<PaneId> = old.map(|p| p.id).filter(|id| same(id) || Some(*id) != self.focus() && self.tab_of(*id).is_some_and(|t| self.tabs[t].name == TAB)).collect();
@@ -346,7 +347,7 @@ impl Core {
             return Err(format!("{} was a command, which cannot go on where it stopped; {or}", run.run_id));
         }
         let session = auto::session(dir, &run.run_id).filter(|s| !s.transcripts().is_empty()).ok_or(format!("{} has no conversation to go on with; {or}", run.run_id))?;
-        if let Some(p) = self.panes.values().find(|p| p.agent.as_ref().is_some_and(|s| s.id == session.id) && (p.auto != name || matches!(p.state.as_str(), "working" | "blocked"))) {
+        if let Some(p) = self.panes.values().find(|p| p.agent.as_ref().is_some_and(|s| s.id == session.id) && (p.auto != name || matches!(p.state, State::Working | State::Blocked))) {
             return Err(format!("its conversation is open in {}; answer it there", p.name));
         }
         // What it was asked and what it showed stay, under another name.
@@ -374,7 +375,7 @@ impl Core {
     /// that is the run going on, and what comes of it counts.
     fn taken_up(&mut self, id: PaneId) {
         let at = |p: &super::Pane| Some((p.auto.clone(), p.agent.as_ref()?.id.clone(), p.pid));
-        let Some((name, session, pid)) = self.panes.get(&id).filter(|p| !p.auto.is_empty() && p.run.is_none() && p.own.0 == "working").and_then(at) else { return };
+        let Some((name, session, pid)) = self.panes.get(&id).filter(|p| !p.auto.is_empty() && p.run.is_none() && p.own.0 == State::Working).and_then(at) else { return };
         let Some(dir) = self.dir().filter(|_| self.going(&name).is_none()) else { return };
         let Some(mut run) = auto::unfinished(&auto::runs(&dir), &name).last().filter(|r| r.session == session).map(|r| (*r).clone()) else { return };
         run.then(auto::CONTINUED, "in its pane");
@@ -410,10 +411,10 @@ impl Core {
     pub(super) fn run_turns(&mut self, id: PaneId) {
         self.taken_up(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
-        let (state, behind) = (p.own.0.as_str(), p.behind);
+        let (state, behind) = (p.own.0, p.behind);
         let Some(l) = p.run.as_mut().filter(|l| l.exit.is_none()) else { return };
         // Not idle: that is a turn he broke off, to tell it something else.
-        let ended = behind == 0 && matches!(state, "done" | "error");
+        let ended = behind == 0 && matches!(state, State::Done | State::Error);
         l.over = ended.then(|| l.over.unwrap_or(Instant::now() + SETTLE));
     }
 
@@ -429,7 +430,7 @@ impl Core {
     fn run_over(&mut self, id: PaneId) {
         let Some(p) = self.panes.get(&id) else { return };
         let exit = p.run.as_ref().and_then(|l| l.exit.clone());
-        let failed = p.state == "error" && exit.is_none();
+        let failed = p.state == State::Error && exit.is_none();
         let Some(r) = self.end_run(id, exit.as_deref(), if failed { "its agent failed" } else { "" }) else { return };
         // The end of a turn is told by the agent's state. This is for the others.
         let Some(exit) = exit else { return self.save() };
@@ -437,7 +438,7 @@ impl Core {
             self.discard(id);
         } else if let Some(p) = self.panes.get_mut(&id) {
             (p.exit, p.fg) = (exit.clone(), None);
-            self.set_status(id, "error", "", &r.reason);
+            self.set_status(id, State::Error, "", &r.reason);
         }
         self.save();
         // Its pane has gone, or he would not hear of the end of a long command. One that stopped short is a row already.
@@ -495,7 +496,7 @@ impl Core {
     /// What a notification about the end of its agent's turn adds: what the run
     /// said of itself.
     pub(super) fn run_says(&self, p: &super::Pane) -> Option<String> {
-        let l = p.run.as_ref().filter(|_| p.behind == 0 && matches!(p.state.as_str(), "done" | "error"))?;
+        let l = p.run.as_ref().filter(|_| p.behind == 0 && matches!(p.state, State::Done | State::Error))?;
         let (word, rest) = auto::said(&self.dir()?, &l.run.run_id)?;
         Some(says(&word, rest.lines().next().unwrap_or("")))
     }

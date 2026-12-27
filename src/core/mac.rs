@@ -3,6 +3,7 @@
 // (render.rs).
 use super::{Core, Msg};
 use super::pane::Pane;
+use crate::state::State;
 use crate::clock::Instant;
 use crate::{index, proc, pty};
 use std::os::unix::process::CommandExt;
@@ -121,7 +122,7 @@ impl Core {
     /// Hold the Mac awake or let it go, as he has set it.
     pub(super) fn keep_awake(&mut self) {
         // What an agent has left running is its work too, and would not wake a Mac that sleeps.
-        let works = |p: &Pane| p.state == "working" || p.behind > 0;
+        let works = |p: &Pane| p.state == State::Working || p.behind > 0;
         let want = self.shutting.is_none() && (self.awake.mode == "on" || self.awake.mode == "working" && self.panes.values().any(works));
         let was = self.is_awake();
         if !want {

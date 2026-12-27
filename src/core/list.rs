@@ -12,6 +12,7 @@ use super::children::{self, NEEDS};
 use super::render::folder_name;
 use super::views::{What, id_of, rule, rule_ink};
 use super::{Core, Dir};
+use crate::state::State;
 use crate::clock;
 use crate::draw::{self, Brush, Grid};
 use crate::fx;
@@ -223,8 +224,8 @@ pub(super) fn span(secs: u64) -> String {
 }
 
 /// What a pane asks or is doing: its kind of question, and its own words.
-pub(super) fn says(p: &Pane, state: &str) -> String {
-    let words = [if state == "blocked" && p.kind != NEEDS { p.kind.as_str() } else { "" }, p.msg.as_str()];
+pub(super) fn says(p: &Pane, state: State) -> String {
+    let words = [if state == State::Blocked && p.kind != NEEDS { p.kind.as_str() } else { "" }, p.msg.as_str()];
     words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ")
 }
 
@@ -508,7 +509,7 @@ impl Core {
         // As he knows it, whatever program it is: a session is never called `claude`, and a shell only if nobody named it.
         // The name of a tab is that of the one session in it, if somebody gave it, and else a folder's.
         let alone = tab.is_some_and(|t| matches!(self.tabs[t].root, layout::Node::Leaf(_)) && ![&folder, &folder_name(&p.cwd), &folder_name(&p.project)].contains(&&tab_name));
-        let session = !agent.is_empty() || state != "none";
+        let session = !agent.is_empty() || state != State::None;
         let of = |it: bool| if it && session { tab_name.clone() } else { String::new() };
         let name = if self.lead() == Some(p.id) { LEAD.into() } else { [named, p.auto.clone(), if p.feed.is_empty() { String::new() } else { p.called.clone() }, of(alone), p.given().into(), of(true), if session { folder.clone() } else { fg.prog.clone() }].into_iter().find(|n| !n.is_empty()).unwrap_or_default() };
         Row {
@@ -524,11 +525,11 @@ impl Core {
             folder,
             path: fg.cwd,
             temporary: p.temp.is_some(),
-            state: state.into(),
+            state,
             waits,
             about: p.about.clone(),
             says: says(p, state),
-            age: Some(age(p.since)).filter(|a| !matches!(state, "none" | "unknown") && (waits || a != "now")).unwrap_or_default(),
+            age: Some(age(p.since)).filter(|a| !matches!(state, State::None | State::Unknown) && (waits || a != "now")).unwrap_or_default(),
             program: fg.prog,
             children: p.count,
             workers: children::named(p),
@@ -1122,9 +1123,9 @@ impl Core {
     /// The agents there are, by what they do: for the line under what waits.
     fn tally(&self) -> Tally {
         let unknown = Default::default();
-        let all: Vec<&str> = self.panes.values().map(|p| Self::shown(p, p.fg.as_ref().unwrap_or(&unknown))).filter(|s| *s != "none").collect();
-        let of = |s: &str| all.iter().filter(|a| **a == s).count();
-        (all.len(), of("working"), of("idle"), self.panes.keys().filter(|id| self.is_hidden(**id)).count())
+        let all: Vec<State> = self.panes.values().map(|p| Self::shown(p, p.fg.as_ref().unwrap_or(&unknown))).filter(|s| *s != State::None).collect();
+        let of = |s: State| all.iter().filter(|a| **a == s).count();
+        (all.len(), of(State::Working), of(State::Idle), self.panes.keys().filter(|id| self.is_hidden(**id)).count())
     }
 
     /// Whether the shader draws icons in the sidebar. It is told of them where there are few
@@ -1175,8 +1176,8 @@ impl Core {
         let plain = draw::fg;
         let row = |o: &Open, before: String| {
             let r = &o.row;
-            let (wash, state) = (if r.id == at { 2 } else { r.front as u8 }, b.state(&r.state));
-            let sign = if r.state == "none" { ("  ".into(), Style::default()) } else { b.sign(&r.agent, &r.state, false) };
+            let (wash, state) = (if r.id == at { 2 } else { r.front as u8 }, b.state(r.state));
+            let sign = if r.state == State::None { ("  ".into(), Style::default()) } else { b.sign(&r.agent, r.state, false) };
             let ink = if wash > 0 || r.waits { draw::BRIGHT } else { draw::NAME };
             let age = vec![(r.age.clone(), if r.waits { state } else { plain(draw::GREY) })];
             Line { pane: Some(r.id), text: vec![(before, plain(draw::DIM)), sign, (r.name.clone(), Style { bold: true, ..plain(ink) })], right: age, wash, ..Default::default() }
@@ -1334,8 +1335,8 @@ impl Core {
         let folder = if n > room { format!("…{}", folder.chars().skip(n + 1 - room).collect::<String>()) } else { folder };
         draw::put(&mut g, x + 2, 0, &folder, dim, r.w);
         let mut y = 1;
-        if state != "none" {
-            let since = if state == "unknown" { String::new() } else { format!(" · {}", age(p.since)) };
+        if state != State::None {
+            let since = if state == State::Unknown { String::new() } else { format!(" · {}", age(p.since)) };
             let (sign, st) = brush.sign(fg.agent.map_or("", |a| a.1), state, false);
             let x = draw::put(&mut g, right.x, y, &sign, st, r.w);
             draw::put(&mut g, x, y, &format!("{state}{since}"), brush.state(state), r.w);
@@ -1458,7 +1459,7 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
         text.push((if g.pinned { " *".into() } else { String::new() }, plain(lead)));
         let mut right = Vec::new();
         if g.closed {
-            right.extend(g.panes.iter().find(|o| o.row.waits).map(|o| (format!("{} ", draw::mark(&o.row.state, b.ascii)), b.state(&o.row.state))));
+            right.extend(g.panes.iter().find(|o| o.row.waits).map(|o| (format!("{} ", draw::mark(o.row.state, b.ascii)), b.state(o.row.state))));
             right.push((g.panes.len().to_string(), plain(draw::NAME)));
         }
         if !g.panes.is_empty() {
@@ -1516,10 +1517,10 @@ fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line>
     let (lead, plain) = (b.look.theme()[0], |c| draw::fg(c));
     let mut out = Vec::new();
     let wash = if r.id == at { 2 } else { r.front as u8 };
-    let sign = if r.state == "none" { ("  ".into(), Style::default()) } else { b.sign(&r.agent, &r.state, false) };
+    let sign = if r.state == State::None { ("  ".into(), Style::default()) } else { b.sign(&r.agent, r.state, false) };
     let name = plain(if r.front || r.waits || r.id == at { draw::BRIGHT } else { draw::DIM });
     let icon = Some(rows::icon(&r.agent, b.ascii)).filter(|i| !i.is_empty() && !b.logos()).map(|i| format!("{i} ")).unwrap_or_default();
-    let state = b.state(&r.state);
+    let state = b.state(r.state);
     // At the right, where a narrow sidebar cuts nothing.
     let many = match r.children {
         0 => String::new(),
@@ -1541,7 +1542,7 @@ fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line>
     for l in wrap(&r.says, w - 5, if r.waits { 3 } else { 1 }) {
         out.push(Line { pane: Some(r.id), text: vec![(format!("    {l}"), words)], wash, ..Default::default() });
     }
-    for (name, state, age) in r.workers.iter().take(WORKERS) {
+    for &(ref name, state, ref age) in r.workers.iter().take(WORKERS) {
         let text = vec![(format!("    {} ", b.mark(state)), b.state(state)), (name.clone(), plain(draw::DIM))];
         let right = vec![(if age == "now" { String::new() } else { age.clone() }, plain(draw::GREY))];
         out.push(Line { pane: Some(r.id), text, right, wash, ..Default::default() });
