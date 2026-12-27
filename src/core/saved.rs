@@ -376,7 +376,7 @@ impl Core {
                     (sp.argv.clone(), sp.argv.clone(), None)
                 } else {
                     let shell = if sp.plugin.is_empty() && (is_shell(&sp.argv) || sp.argv == self.cfg.default_argv) { sp.argv.clone() } else { self.cfg.default_argv.clone() };
-                    (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
+                    (shell.clone(), shell, sp.agent.as_ref().map(|a| back(a, &sp.argv)).filter(|c| !c.is_empty()))
                 };
                 let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(self.run_env(&sp.auto)).chain(view.iter().flat_map(|v| v.1.clone())).collect();
                 if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, (cwd, &env), size(r)) {
@@ -451,8 +451,19 @@ fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
     let kind = agents::kind(argv[0].rsplit('/').next().unwrap_or_default());
     let known = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default(), name: String::new() });
     let mut out = argv.to_vec();
-    if known.is_none_or(|s| !s.transcripts().is_empty()) {
+    if known.as_ref().is_none_or(|s| !s.transcripts().is_empty()) {
+        // Without its first prompt, which it has had.
+        if let Some(again) = known.and_then(|s| agents::resume_argv(&s.agent, argv, &s.id)) {
+            return Some(again);
+        }
         out[i] = "--resume".into();
     }
     Some(out)
+}
+
+/// What to type to have an agent back that ran in a pane. One that was the pane's own program has its options in the
+/// pane's argv too, which an older ph kept while it left them out of the command.
+fn back(a: &Session, argv: &[String]) -> String {
+    let own = argv.first().and_then(|p| agents::kind(p.rsplit('/').next().unwrap_or(p))) == Some(a.agent.as_str());
+    if own { agents::with_options(&a.back(), &a.agent, argv).0 } else { a.back() }
 }

@@ -131,6 +131,21 @@ A session in which nothing was said has no transcript: Claude Code and Codex wri
 
 Why: typing the command into the owner's own shell resumes the agent through his functions and profiles, exactly as if he had typed it.
 
+
+| | Given again | Not given again |
+|---|---|---|
+| Claude Code | what it may do (`--permission-mode`, `--dangerously-skip-permissions`, `--allowedTools`, `--disallowedTools`, `--tools`, `--restricted`), what it reads (`--settings`, `--setting-sources`, `--add-dir`, `--mcp-config`, `--plugin-dir`, `--system-prompt`), its model and effort, `--name` (with the name it has now) | the first prompt, `--session-id`, `--resume`, `--continue`, `--print`, `--fork-session`; what makes something new or opens a way in (`--worktree`, `--bg`, `--cloud`, `--remote-control`); `--append-system-prompt` and `--append-system-prompt-file` |
+| Codex | `--sandbox`, `--ask-for-approval`, the bypass, `--approve-for-me`, `--model`, `--profile`, `-c`, `--enable`, `--disable`, `--add-dir`, `--search` | the first prompt, `--image`, `--cd` |
+| Copilot | nothing yet | all: it is resumed without options |
+
+- An option that is not in the list is left out, and `daemon.log` names it once, without its value. A list of what to leave out would be shorter, but an option we have never heard of could then do its work twice. A bypass of the permissions is only there if it was in the command line of that session.
+- The text of the level comes from `told::again` as before, once. A text of his own for the end of the system prompt comes back only for an agent that ph started with `--session-id`, whose command line is in the layout.
+- **His rules in `resume.conf` are still the command**, and the options are added to it. One that the rule names itself stays as the rule has it.
+- What he changed while it ran (the mode with Shift+Tab, `/model`) is not in the command line: it comes back as it was started.
+- An agent started with `--session-id X` is resumed without its first prompt too, which it had again before.
+- A run of `ph auto` that goes on has the model that the automation has now, once (`temp::command`).
+- Tried with a stand-in, not with the real agents. The options and what they take are from `claude --help` (2.1.358) and `codex resume --help`.
+
 ## Past sessions are indexed in one plain file
 
 `src/index.rs` keeps `~/.ph/index/sessions.jsonl` (folder 0700, file 0600): one line of JSON per transcript of Claude Code (`projects/<folder>/<id>.jsonl`) and Codex (`sessions/YYYY/MM/DD/rollout-*.jsonl`). A line has the agent, id, folder, project, first and last time, title, every prompt the owner typed (4,000 characters of each), how the last answer began, and how far the transcript was read. Left out are what tools printed (most of the bytes, and it matches every search), the agent's other answers, its thinking, and Claude Code's subagents. Past sessions of Copilot are not in it. The stores are `~/.claude`, `~/.codex`, what `CLAUDE_CONFIG_DIR` and `CODEX_HOME` say, and every folder a command in `resume.conf` sets. They are only read.

@@ -24,6 +24,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Go back to the tabs from before you lost some. ph keeps the last five such layouts. | by hand, `docs/guide.md` | `r13` |
 | Get each agent back in its own conversation, or begun again if nothing was said in it yet. | automatic | `r01`, `r02`, `r04`, `r06`, `r07`, `w07`. Real: Claude Code and Copilot. Codex was resumed for real, but not again since a fix for its second restore. |
 | Get a shell in the right folder where anything else ran. An editor or a build doesn't come back. | automatic | `r01`, `r02`, `r03` |
+| Get an agent back with the permissions, the model and the other options it was started with (Claude Code and Codex). | automatic | `r15`, `r16`. Fakes only. |
 | Resume agents through your own profile or function. | `~/.ph/resume.conf` | `r03`. Fakes only. |
 | Show one pane alone with no chrome, for the terminal's own tabs. It ends when the pane closes. | `ph attach <pane>` | `d15`, `d20`, `f4b`, `f4c` |
 | Get your terminal back as it was, however the client ends. | automatic | `d11`, `l03` |

@@ -100,8 +100,25 @@ pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>) -> Option<
         "copilot" => copilot_id(pid, last).map(|id| (id.clone(), copilot_name(&store, &id)))?,
         _ => return None,
     };
-    let resume = resume_command(conf, kind, &id, &proc::args(pid));
-    Some(Session { agent: kind.into(), id, resume, store, name: name.chars().filter(|c| !c.is_control()).collect() })
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    let mut argv = proc::argv(pid);
+    let last = last.filter(|s| s.agent == kind && s.id == id);
+    // One that he has renamed since comes back with that name, not with the first.
+    if !name.is_empty() && argv.iter().any(|a| a == "-n" || a == "--name" || a.starts_with("--name=")) {
+        argv.extend(["--name".into(), name.clone()]);
+    }
+    let resume = match last {
+        // It ends just now, so it has no command line to read.
+        Some(s) if argv.is_empty() => s.resume.clone(),
+        _ => {
+            let (resume, left) = resume_command(conf, kind, &id, &argv);
+            if last.is_none() && !left.is_empty() {
+                eprintln!("ph: {kind} {id} was started with {}: not repeated when it is resumed", left.join(" "));
+            }
+            resume
+        }
+    };
+    Some(Session { agent: kind.into(), id, resume, store, name })
 }
 
 /// Where an agent keeps its files: what its own environment says (a profile
@@ -202,10 +219,154 @@ fn walk(root: &str, depth: usize) -> Vec<String> {
 
 /// What to type to resume a session: the first line of `resume.conf` for
 /// this agent whose match is `*` or appears in the agent's command line,
-/// else the default. A line is `<agent> <match> <command with {id}>`.
-pub fn resume_command(conf: &str, kind: &str, id: &str, cmdline: &str) -> String {
+/// else the default. A line is `<agent> <match> <command with {id}>`. With the
+/// options it was started with, and the names of those that are left out.
+fn resume_command(conf: &str, kind: &str, id: &str, argv: &[String]) -> (String, Vec<String>) {
+    let cmdline = argv.join(" ");
     let rule = rules(conf, kind).into_iter().find(|(m, _)| m == "*" || cmdline.contains(m.as_str()));
-    rule.map_or(default(kind), |r| r.1).replace("{id}", id)
+    with_options(&rule.map_or(default(kind), |r| r.1).replace("{id}", id), kind, argv)
+}
+
+/// The options of an agent that are given again when it is resumed. Without them it takes the defaults, and one that was
+/// started with tight permissions would come back with loose ones. They are in a list, and not all but a
+/// few, so that an option we have never heard of cannot do its work twice. From `claude --help` (2.1.358) and
+/// `codex resume --help`. Copilot has no list yet: it is resumed without options.
+struct Options {
+    /// Those that take no value.
+    flags: &'static [&'static str],
+    /// One value, and of two the last counts.
+    one: &'static [&'static str],
+    /// One value, and each time it is given adds to the others.
+    each: &'static [&'static str],
+    /// All words up to the next option.
+    many: &'static [&'static str],
+    /// Left out and not worth a line in the log, with their value if they have one: which conversation, a single
+    /// answer, and the text at the end of the system prompt, which told.rs gives anew.
+    quiet: &'static [&'static str],
+    short: &'static [(&'static str, &'static str)],
+}
+
+const CLAUDE: Options = Options {
+    flags: &[
+        // What it may do. A bypass is here because he asked for it: it comes only from the command line of that session.
+        "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--restricted",
+        // What it reads and has at hand.
+        "--bare", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--chrome", "--no-chrome", "--ide", "--brief",
+        "--exclude-dynamic-system-prompt-sections",
+        // What he sees of it.
+        "--verbose", "--ax-screen-reader",
+    ],
+    one: &[
+        "--permission-mode", "--settings", "--setting-sources", "--model", "--fallback-model", "--effort", "--agent", "--agents",
+        "--autocompact", "--system-prompt", "--system-prompt-file", "--system-prompt-snapshot", "--name",
+    ],
+    each: &["--plugin-dir", "--plugin-url"],
+    many: &["--allowedTools", "--disallowedTools", "--tools", "--add-dir", "--mcp-config", "--betas"],
+    quiet: &["--session-id", "--resume", "--continue", "--fork-session", "--from-pr", "--print", "--append-system-prompt", "--append-system-prompt-file"],
+    // Not in it, so left out with a line in the log: what makes something new each time (--worktree, --tmux, --bg,
+    // --cloud, --file), opens a way in from outside (--remote-control), or is for looking for faults (--debug).
+    short: &[("-n", "--name"), ("-r", "--resume"), ("-c", "--continue"), ("-p", "--print"), ("--allowed-tools", "--allowedTools"), ("--disallowed-tools", "--disallowedTools")],
+};
+
+const CODEX: Options = Options {
+    flags: &["--dangerously-bypass-approvals-and-sandbox", "--approve-for-me", "--search", "--oss", "--strict-config", "--no-alt-screen"],
+    one: &["--sandbox", "--ask-for-approval", "--model", "--profile", "--local-provider"],
+    each: &["--config", "--enable", "--disable", "--add-dir"],
+    many: &[],
+    // The folder is the pane's, and the pictures were for the first prompt.
+    quiet: &["--last", "--all", "--cd", "--image"],
+    short: &[("-s", "--sandbox"), ("-a", "--ask-for-approval"), ("-m", "--model"), ("-p", "--profile"), ("-c", "--config"), ("-C", "--cd"), ("-i", "--image")],
+};
+
+/// The longest value that is typed. Longer ones come from a function of his shell, as a whole settings file in JSON, and
+/// it gives them again, since the command is typed into that shell.
+const TYPED: usize = 500;
+
+impl Options {
+    fn of(kind: &str) -> Option<&'static Options> {
+        match kind {
+            "claude" => Some(&CLAUDE),
+            "codex" => Some(&CODEX),
+            _ => None,
+        }
+    }
+
+    /// The long name of an option, also of one written as `--name=value`.
+    fn long<'a>(&self, word: &'a str) -> &'a str {
+        let name = if word.starts_with("--") { word.split('=').next().unwrap_or(word) } else { word };
+        self.short.iter().find(|s| s.0 == name).map_or(name, |s| s.1)
+    }
+
+    /// Those of a command line that are given again, each with its values, and the names of the unknown ones. Words
+    /// that belong to no option are the first prompt.
+    fn again(&self, argv: &[String]) -> (Vec<Vec<String>>, Vec<String>) {
+        let (mut out, mut left): (Vec<Vec<String>>, Vec<String>) = Default::default();
+        let is_option = |a: &String| a.len() > 1 && a.starts_with('-');
+        let mut words = argv.iter().skip(1).take_while(|a| *a != "--").peekable();
+        while let Some(w) = words.next() {
+            if !is_option(w) {
+                continue;
+            }
+            let name = self.long(w);
+            let has = |list: &[&str]| list.contains(&name);
+            let mut option = vec![name.to_string()];
+            if let Some((_, v)) = w.split_once('=').filter(|_| w.starts_with("--")) {
+                option.push(v.into());
+            } else if has(self.many) {
+                option.extend(std::iter::from_fn(|| words.next_if(|a| !is_option(a))).cloned());
+            } else if has(self.one) || has(self.each) || name.starts_with("--append-system-prompt") {
+                option.extend(words.next().cloned());
+            }
+            if has(self.flags) || has(self.one) {
+                out.retain(|o| o[0] != name);
+            } else if has(self.quiet) {
+                continue;
+            } else if !has(self.each) && !has(self.many) {
+                left.push(name.into());
+                continue;
+            }
+            // ph's own text for Codex, which told.rs gives anew.
+            if !out.contains(&option) && !option.iter().any(|v| v.starts_with("developer_instructions")) {
+                out.push(option);
+            }
+        }
+        (out, left)
+    }
+}
+
+/// `line`, which resumes an agent, with the options of the command line it was started with, and the names of those that
+/// are left out. One that the line has already, as in a rule of his, stays as it is there.
+pub fn with_options(line: &str, kind: &str, argv: &[String]) -> (String, Vec<String>) {
+    let Some(known) = Options::of(kind).filter(|_| !line.is_empty()) else { return (line.into(), Vec::new()) };
+    let (options, mut left) = known.again(argv);
+    let mut more = String::new();
+    for o in options {
+        if line.split_whitespace().any(|w| known.long(w) == o[0]) {
+            continue;
+        }
+        // It is typed: a tab or a new line in it would be a key.
+        if o.iter().any(|v| v.len() > TYPED || v.contains(char::is_control)) {
+            left.push(format!("a long {}", o[0]));
+            continue;
+        }
+        o.iter().for_each(|v| more += &format!(" {}", word(v)));
+    }
+    // Before the session, or an option that takes all words up to the next one would take a prompt behind it too.
+    let at = line.find(" --resume").or(line.find(" -r ")).unwrap_or(line.len());
+    (format!("{}{more}{}", &line[..at], &line[at..]), left)
+}
+
+/// The command line of an agent that ph starts itself, which has `--session-id ID`, to resume that session.
+pub fn resume_argv(kind: &str, argv: &[String], id: &str) -> Option<Vec<String>> {
+    let known = Options::of(kind)?;
+    let mut out = vec![argv[0].clone()];
+    out.extend(known.again(argv).0.concat());
+    // Here a text for the system prompt is of who started it, not of ph, whose own is not in a pane's argv.
+    for w in argv.windows(2).filter(|w| w[0].starts_with("--append-system-prompt")) {
+        out.extend_from_slice(if w[0].contains('=') { &w[..1] } else { w });
+    }
+    out.extend(["--resume".into(), id.into()]);
+    Some(out)
 }
 
 /// The same for a session that ph never saw running, so without a command line
@@ -256,6 +417,12 @@ pub fn store_in(command: &str) -> Option<String> {
     let v = v.trim_matches(['"', '\'']);
     let rest = v.strip_prefix("~/").or(v.strip_prefix("$HOME/"));
     Some(rest.map_or(v.to_string(), |r| format!("{}/{r}", std::env::var("HOME").unwrap_or_default())).trim_end_matches('/').to_string())
+}
+
+/// The same, but as it is if no shell would read it in another way.
+fn word(s: &str) -> String {
+    let plain = !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:,@".contains(c));
+    if plain { s.into() } else { quoted(s) }
 }
 
 /// For a shell to read as one word.

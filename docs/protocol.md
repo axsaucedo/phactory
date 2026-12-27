@@ -70,11 +70,13 @@ The daemon contains no fake programs and never special-cases the test ones: pane
 
 
 
+- A pane whose argv contains `--session-id X` (an agent started with an id we chose) is started with that pair replaced by `--resume X`; its saved argv stays the original. Claude Code and Codex get only the options that are given again (below), and not their first prompt. If it is Claude Code and has no transcript for X, because nothing was said in it, it is started as it was, with `--session-id X`.
 - A row of a feed that he has opened (section 13) runs the command that opens it again, and its state is `unknown` until a feed of that name says it.
 - Every other pane comes back as a shell: its own argv if that was a shell (`sh`, `bash`, `zsh`, `fish` and the like) or the default program, else the default program. It starts in the folder its program was last seen in; if that folder no longer exists, in the home folder, with a line in the pane that says so.
 - If an agent session was running in the pane, its resume command is typed into that shell, followed by Enter. If the session has no transcript, there is nothing to resume, and the same command is typed with `--session-id` in place of `--resume`, or for Codex and Copilot without the id at all: the agent begins again in that folder. In a pane with a level, or of a run of `ph auto`, the command asks for the text of it too: `--append-system-prompt "$(ph told)"`, for Codex `-c "$(ph told codex)"`. A line of `resume.conf` that has such an option itself stays as it is.
 
 
+The resume command is the first line of `resume.conf` for that agent whose match is `*` or appears in the agent's command line, else `claude --resume {id}`, `codex resume {id}` or `copilot --resume={id}`. The options that a Claude Code or a Codex was started with are added to it, those of a list in `src/agents.rs` (permissions, tools, model, settings, folders): before `--resume` where the line has that, else at its end. One that the line names itself stays as it is there. An option that is not in the list, and a value longer than 500 bytes or with a control character, is left out and named in the log. Each line is `<agent> <match> <command>`, `{id}` is the session id, and `#` starts a comment:
 
 ```
 claude  some-proxy.example  MY_PROFILE=work claude --resume {id}
