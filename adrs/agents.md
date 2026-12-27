@@ -283,6 +283,7 @@ The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron
 
 **Continued is the same run** (`Core::continue_run`): its conversation, its folder and its line, with what was before in `trail`. So a question and its answer stand together, and the count of runs is right. When he writes in its pane himself that is the same (`Core::taken_up`), or his answer would be work that no record has and no restart resumes. What the run said of itself holds until it says something else, so that a question of his in that pane does not end the matter with `ok`. After he has continued a run, one more cut starts it again by itself.
 
+**Overdue** in `ph auto` is one whose last line is `failed`, `interrupted`, `missed` or `skipped`. That one was missed and runs now, and that a command ended well, are rows of what waits for him (`Core::auto_row`), and a run that could not start is an unfinished one, which is a row too.
 
 **Awake.** `caffeinate -i -w <pid of the run's shell>` for as long as a run goes on. It ends with that shell even if the daemon dies, and ph ends it when the agent's turn is over and the shell stays. It does not keep a Mac awake whose lid is closed.
 
