@@ -193,6 +193,8 @@ pub struct Req {
     pub parent: String,
     /// `popup`, `newtab`, `split`: the file that comes when the pane is closed (notes.rs).
     pub notes: String,
+    /// The same: he opened that page himself, by a click on a link in the pane that asks.
+    pub click: bool,
     /// The client's protocol (PROTO); 0 from clients that do not say.
     pub v: u32,
     /// `ui`: the client's terminal is Ghostty and runs our shader.
