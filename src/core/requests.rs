@@ -281,6 +281,10 @@ impl Core {
                 Err(e) => Reply::err(e),
             },
             "kill" => match need(target) {
+                Ok(id) if self.stays(id) => {
+                    self.anew(id);
+                    Reply::text(format!("{} is started again: it stays open", self.name_of(Some(id))))
+                }
                 Ok(id) => {
                     self.panes.entry(id).and_modify(|p| p.closer = r.from.clone());
                     self.end_notes(id, Some("by ph close"));
@@ -343,6 +347,10 @@ impl Core {
                     Reply::err(self.no_tab())
                 } else {
                     for id in ids {
+                        if self.stays(id) {
+                            self.anew(id);
+                            continue;
+                        }
                         self.panes.entry(id).and_modify(|p| p.closer = r.from.clone());
                         self.end_notes(id, Some("by ph close"));
                         self.discard(id);

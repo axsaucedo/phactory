@@ -24,6 +24,10 @@ const LEAST: i32 = 80;
 /// And the page has so many, or it could not be read.
 const PAGE: i32 = 40;
 
+/// So often in so long either of them may end by itself. Then it stays as it is, with what it said.
+const FALLS: usize = 3;
+const WITHIN: Duration = Duration::from_secs(60);
+
 /// So long it is said why there is no page: he looks for it, and the line at the bottom is not where.
 const SAID: Duration = Duration::from_secs(8);
 
@@ -41,8 +45,10 @@ pub(super) struct Lead {
     pub(super) panel: String,
     /// The command of the second view of that page, which Tab shows. Empty: none.
     pub(super) map: String,
-    /// He has closed that page: it stays away until the phantom or ph next starts, or he asks for it.
-    shut: bool,
+    /// That page while there is no room for it: in no tab, and its program runs on.
+    away: Option<PaneId>,
+    /// When one of the two ended by itself lately, so that ph does not start for ever what cannot run.
+    fell: Vec<(PaneId, Instant)>,
     /// The window or the tabs have changed, so there may be room for that page now.
     pub(super) look: bool,
     /// The columns that the tabs had when that was looked at last.
@@ -146,10 +152,11 @@ impl Core {
     fn open_panel(&mut self) -> Result<(), String> {
         let Some(lead) = self.lead().filter(|id| self.panes[id].argv.get(1).is_some_and(|a| a == "phantom-run")) else { return Ok(()) };
         let Some((ti, dir)) = self.tab_of(lead).zip(self.dir()) else { return Ok(()) };
-        if self.lead.panel == "off" || self.lead.shut || self.panel().is_some() {
+        if self.lead.panel == "off" || self.panel().is_some() {
             return Ok(());
         }
-        if !self.ui.iter().any(|c| c.pictures) {
+        let away = self.lead.away.filter(|id| self.panes.contains_key(id));
+        if away.is_none() && !self.ui.iter().any(|c| c.pictures) {
             // With no window at all it comes with the first one.
             return if self.ui.is_empty() { Ok(()) } else { Err("the page of its tasks needs a window that shows pictures, as Ghostty does (ph phantom panel=off)".into()) };
         }
@@ -160,6 +167,14 @@ impl Core {
             return Err(format!("{short} columns more, and the page of its tasks has room beside it (ph phantom panel=off)"));
         }
         let me = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
+        if let Some(page) = away {
+            self.tabs[ti].root.split(lead, page, layout::Dir::H);
+            self.lead.away = None;
+            self.relayout();
+            self.keep_least(lead);
+            self.relayout();
+            return Ok(());
+        }
         let was = self.view();
         match self.open(Some(lead), layout::Dir::H, "", vec![me, PANEL.into()], &format!("{dir}/phantom"), &[]) {
             Ok(id) => {
@@ -189,14 +204,100 @@ impl Core {
         if !std::mem::take(&mut self.lead.look) || self.shutting.is_some() {
             return;
         }
-        let _ = self.open_panel();
         let wide = self.area().w;
+        if wide != self.lead.wide {
+            self.hide_panel();
+        }
+        let _ = self.open_panel();
         if std::mem::replace(&mut self.lead.wide, wide) != wide
             && let Some(lead) = self.lead()
         {
             self.keep_least(lead);
             self.relayout();
         }
+    }
+
+    /// The window has another width, and the two have no room beside each other now: the page leaves the tab, with its program,
+    /// his place in it and a note that he writes, until there is room again.
+    fn hide_panel(&mut self) {
+        let Some((page, lead)) = self.panel().zip(self.lead()) else { return };
+        let Some(ti) = self.tab_of(lead).filter(|ti| self.tab_of(page) == Some(*ti)) else { return };
+        let mut alone = self.tabs[ti].root.clone();
+        alone.remove(page);
+        let all = layout::tab_boxes(&alone, self.area()).get(&lead).copied().unwrap_or_default();
+        let edge = all.w - layout::inner(all, self.pad()).w;
+        if all.w < LEAST + PAGE + 2 * edge {
+            self.remove_from_layout(page);
+            self.lead.away = Some(page);
+        }
+    }
+
+    /// The phantom or its page, while it is the one that ph starts: neither can be closed, and each is started again when it ends.
+    /// The host user, 27 December 2026: "we need to make sure that neither the phantom session can be quit nor the panel completely
+    /// closed". One that a command of his own opens is not ph's to start again.
+    pub(super) fn stays(&self, id: PaneId) -> bool {
+        self.shutting.is_none() && (self.lead() == Some(id) || self.panel() == Some(id) || self.lead.away == Some(id)) && self.panes[&id].argv.get(1).is_some_and(|a| ["phantom-run", "phantom-wrapper", PANEL].contains(&a.as_str()))
+    }
+
+    /// `C-a x` on one of the two. One that ph has given up is started again.
+    pub(super) fn wont_close(&mut self, id: PaneId) {
+        if !self.panes[&id].exit.is_empty() {
+            return self.anew(id);
+        }
+        let (what, off) = if self.panel() == Some(id) { ("the page of its tasks", "ph phantom panel=off") } else { (LEAD, "ph phantom off") };
+        self.say(what, format!("stays open · {off} turns it off"));
+    }
+
+    /// Start its program again in the same place, in a terminal that is new, as `ph close` asks for it.
+    pub(super) fn anew(&mut self, id: PaneId) {
+        self.lead.fell.retain(|f| f.0 != id);
+        self.again(id);
+    }
+
+    fn again(&mut self, id: PaneId) {
+        self.item_pane_gone(id);
+        let Some(mut p) = self.panes.remove(&id) else { return };
+        if p.exit.is_empty() && p.pid > 0 {
+            pty::kill_group(p.pid, libc::SIGHUP);
+            self.dying.push(super::Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + super::KILL_GRACE, killed: false, stuck: false });
+        }
+        match self.start_pane(id, p.name.clone(), p.argv.clone(), p.argv.clone(), (p.cwd.clone(), &[]), (p.cols, p.rows)) {
+            Ok(()) => {
+                self.panes.entry(id).and_modify(|new| new.explicit = true);
+            }
+            Err(e) => {
+                (p.pid, p.exit) = (0, e);
+                self.panes.insert(id, p);
+            }
+        }
+        self.relayout();
+        self.save();
+    }
+
+    /// Its program has ended, by him, by a fault or by a kill: it is there again at once. The third time in a minute that nobody
+    /// ended it on purpose it is left, with what it said, and with what he can do.
+    pub(super) fn fell(&mut self, id: PaneId, status: &str) {
+        let page = self.panel() == Some(id);
+        let p = &self.panes[&id];
+        if status != "0" || p.typed.is_none() {
+            self.lead.fell.push((id, Instant::now()));
+        } else if page && self.front() == Some(id) && let Some(lead) = self.lead() {
+            self.focus_pane(lead); // he closed it, and what he wants is behind it
+        }
+        self.lead.fell.retain(|f| f.1.elapsed() < WITHIN);
+        self.panes.entry(id).and_modify(|p| p.exit = status.into());
+        if self.lead.fell.iter().filter(|f| f.0 == id).count() < FALLS {
+            return self.again(id);
+        }
+        let off = if page { "ph phantom panel=off" } else { "ph phantom off" };
+        let said = format!("\r\n\x1b[33mph: it ended {FALLS} times in a minute, the last time with {status}, and is not started again by itself.\r\nC-{} x here starts it, {off} turns it off.\x1b[0m\r\n", self.leader);
+        self.panes.entry(id).and_modify(|p| {
+            (p.fg, p.pid) = (None, 0);
+            p.term.vt_write(said.as_bytes());
+            p.stale = true;
+        });
+        self.set_status(id, "error", "", "");
+        self.save();
     }
 
     /// The same as he goes to the phantom, where he looks for it.
@@ -206,16 +307,10 @@ impl Core {
         }
     }
 
-    /// He has closed it, or its program has ended.
-    pub(super) fn panel_gone(&mut self, id: PaneId) {
-        self.lead.shut |= self.panel() == Some(id);
-    }
-
     /// The phantom's pane is about to close, and its page goes with it.
     pub(super) fn close_panel(&mut self) {
-        if let Some(id) = self.panel() {
+        if let Some(id) = self.lead.away.take().or(self.panel()) {
             self.close_pane(id);
-            self.lead.shut = false;
         }
     }
 
@@ -257,7 +352,7 @@ impl Core {
         cmd.env("PH_DIR", &dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
         cmd.stdin(Stdio::null()).stdout(out.try_clone().map_err(failed)?).stderr(out);
         self.lead.starting = Some(cmd.spawn().map_err(failed)?.id() as i32);
-        (self.lead.been, self.lead.shut) = (false, false);
+        self.lead.been = false;
         self.say(LEAD, "starting the phantom".into());
         Ok("starting the phantom".into())
     }
@@ -328,7 +423,6 @@ impl Core {
                 "off" => w.into(),
                 _ => return Err(format!("{words:?} is not a setting of the phantom; it is panel=on or panel=off")),
             };
-            self.lead.shut = false;
             if w == "off" {
                 self.close_panel();
             }

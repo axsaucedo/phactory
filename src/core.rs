@@ -1039,7 +1039,6 @@ impl Core {
         if self.shutting.is_none() && self.lead() == Some(id) {
             self.close_panel();
         }
-        self.panel_gone(id);
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
             if self.panes.get(&id).is_some_and(|p| p.state != "none") {
@@ -1142,6 +1141,9 @@ impl Core {
         }
         let e = serde_json::json!({"pane": self.panes[&id].name, "exit": status});
         self.log(e);
+        if self.stays(id) {
+            return self.fell(id, &status);
+        }
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
@@ -1224,8 +1226,8 @@ impl Core {
         if tab < 0 || tab as usize > self.numbered() {
             return Err(format!("no tab {tab}"));
         }
-        if tab > 0 && self.lead() == Some(id) {
-            return Err("the phantom keeps a tab of its own".into());
+        if self.stays(id) || tab > 0 && self.lead() == Some(id) {
+            return Err("the phantom keeps a tab of its own, with the page of its tasks".into());
         }
         let alone = matches!(self.tabs[src].root, Node::Leaf(_));
         if tab as usize == src + 1 && alone {
