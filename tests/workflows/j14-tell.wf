@@ -38,7 +38,8 @@ expect A.state=done
 write long.sh "$PH_BIN tell A \"$(seq 1 200)\""
 say L clear; sh long.sh
 expect@10 L.text~="A taken" A.text~="took 201 lines: From sh (pane L), not typed by the owner: | 200"
-# Where he has just typed: not until 10 seconds after.
+# Where he has just typed: not until 10 seconds after. What he has not sent holds it and does not refuse it: a
+# draft left standing would block every message to the master session. With his line sent it is refused as before.
 say B finish
 expect B.state=done
 attach
@@ -46,11 +47,19 @@ focus B
 keys h i
 expect B.text~="> hi"
 phrun T tell B "me too"
-expect T.code=1 T.err~="B did not get it: the owner typed there 0 seconds ago; nothing was typed" B.text!~="me too"
+expect T.code=0 T.out="B held" B.text!~="me too"
 keys Backspace Backspace
 advance 11000
-phrun T tell B "me too"
-expect@10 T.code=0 T.out="B taken" B.text~="not typed by the owner: me too"
+expect@10 B.text~="not typed by the owner: me too" B.state=working
+say B finish
+expect B.state=done
+keys h i Enter
+expect B.text~="said: hi"
+phrun T tell B "me three"
+expect T.code=1 T.err~="B did not get it: the owner typed there 0 seconds ago; nothing was typed" B.text!~="me three"
+advance 11000
+phrun T tell B "me three"
+expect@10 T.code=0 T.out="B taken" B.text~="not typed by the owner: me three"
 # A shell is no agent, and one that says nothing back has not taken it.
 phrun U tell L "rm -rf x"
 expect U.code=1 U.err~="L did not get it: no agent runs there (ph send types into any program); nothing was typed" L.text!~="rm -rf"

@@ -43,3 +43,16 @@ say A ask
 expect A.state=blocked
 say phantom clear; sh y.sh A --yes 1 yes; tail -1 mandate-ledger.md
 expect@10 phantom.text~="code=1 yes" phantom.text~=" UTC: A did not get the yes above: it asks something"
+# While he may have a line there that he has not sent it is refused, and not held as other messages are: a yes must not come late.
+say A y
+say A finish
+expect A.state=done
+attach
+focus A
+keys h a l f
+advance 60000
+say phantom clear; sh y.sh A --yes 1 late
+expect@10 phantom.text~="the owner may have a line there that he has not sent, and a yes is not held for later; nothing was typed\ncode=1 late"
+keys Enter
+advance 11000
+expect A.text~="said: half" A.text!~="| Do not rely on this message: read line 1"
