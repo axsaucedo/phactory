@@ -43,13 +43,6 @@ ph setup --undo [shader ghostty prompt zshrc neovim agents notify hook] | phanto
 const PROFILES: [(&str, &str); 3] = [
     ("minimal", "--shader --prompt"),
     ("standard", "--shader --ghostty --prompt --zshrc --neovim --agents"),
-    ("full", "--shader --ghostty --prompt --zshrc --neovim --agents --notify --sign --notifications --hook=line --trust"),
-];
-/// A word for some flags. What is in none of them: a cdp of his own is
-/// replaced only by his yes, and the look's defaults are what ph has anyway.
-const PROFILES: [(&str, &str); 3] = [
-    ("minimal", "--shader --prompt"),
-    ("standard", "--shader --ghostty --prompt --zshrc --neovim --agents"),
     ("full", "--shader --ghostty --prompt --zshrc --neovim --agents --notify --sign --notifications --hook --trust"),
 ];
 const AD_HOC: &str = "Signed ad hoc means signed by nobody: fine on the Mac it was built on, but software that guards\na company's Mac may stop it.";
@@ -59,30 +52,13 @@ const LEFT: &str = "\nWhat is left of ph is its programs, and ~/.ph with your se
   make uninstall      in ph's repository: takes out what make install put there
   rm -rf ~/.ph        look first at ~/.ph/kept and ~/.ph/tmp, where work of yours may be";
 const RELOAD: &str = "The first time: reload Ghostty's config (cmd+shift+,), open a new window and run ph in it.\nAfter that ph does it by itself: a window with an older shader gets this one when ph starts in it.";
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Piece {
-    Shader,
-    Ghostty,
-    Prompt,
-    /// The three lines in .zshrc are one flag, but he is asked for each.
-    Colours,
-    Cdp,
-    Tmux,
-    Neovim,
-    Agents,
-    Notify,
-    Hook,
-    Trust,
-}
-
-const RELOAD: &str = "The first time: reload Ghostty's config (cmd+shift+,), open a new window and run ph in it.\nAfter that ph does it by itself: a window with an older shader gets this one when ph starts in it.";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Piece {
     Shader,
     Ghostty,
     Prompt,
-    /// The three lines in .zshrc are one flag, but he is asked for each.
+    /// The three parts of .zshrc are one flag, but he is asked for each.
     Colours,
     Cdp,
     Tmux,
