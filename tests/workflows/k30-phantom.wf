@@ -2,6 +2,7 @@
 # puts in place what that needs when it opens it. The owner, 26 December 2026, of the command there was: "this to me sounds
 # like more of a settings flag than something with a lead command", and "It shouldnt be a setup". With off there is none.
 ref: decision 14 of the ADRs of round 3, and section a of its second page: "a setting says which one opens"
+ref: the host user, 27 December 2026: "neither the phantom session can be quit nor the panel completely closed", and of the build that had it "it's looking good [...] we can just upgrade to it"
 term T 140 40
 newtab A
 newtab S /bin/sh
@@ -20,9 +21,9 @@ expect@15 focus=phantom phantom.text~="ready"
 termkeys T M-0
 say S clear; cat phantom/CLAUDE.md | head -1; cat phantom/tasks.md
 expect S.text~="# Master Orchestrator Session" S.text~="\nmine"
-kill phantom
-# Off: each way in says how to have it again, and no pane has the place.
+# Off: each way in says how to have it again, and no pane has the place. Only then its pane can be closed.
 phrun G phantom off
+kill phantom
 expect G.code=0 G.out~="off: what your sessions say reaches you"
 termkeys T C-a g
 expect T.row.39~="the phantom is off: ph phantom claude turns it on" tabs=3

@@ -18,10 +18,10 @@ expect S.box=0,1,80,38 B.box=80,1,80,19
 say S "(sleep 0.3; echo ran-on-$((1+1)); touch ran) & $PH_BIN view doc.md"
 expect popup= focus=p4 p4.over=S p4.box=0,1,80,38 p4.size=78x36 S.size=78x36 tab.1.panes=S,p4,B,D
 # It has the title of a page, the others are seen beside it, and nothing of S is seen.
-expect G.row.1~="╭─ doc.md ─" G.row.1~="C-a s i c takes it out" G.screen~="c note" G.screen!~="ran-on" S.text~="ran-on-2"
+expect G.row.1~="╭─ doc.md ─" G.row.1~="C-a s i c takes it out" G.screen~="q closes" G.screen!~="ran-on" S.text~="ran-on-2"
 # Away from it and back, by the keys. The page stays, and what is typed goes where he is.
 termkeys G C-l
-expect focus=B p4.over=S G.screen~=" doc.md " G.screen~="c note" G.row.1~="─ over S ─╮" G.row.1!~="takes it out"
+expect focus=B p4.over=S G.screen~=" doc.md " G.screen~="q closes" G.row.1~="─ over S ─╮" G.row.1!~="takes it out"
 termkeys G e c h o Space h i Enter
 expect B.text~="\nhi\n"
 termkeys G C-j
@@ -35,8 +35,8 @@ termraw G "\x1b[<0;1920;400M\x1b[<0;1920;400m"
 expect focus=B p4.over=S popup=
 termraw G "\x1b[<0;900;700M\x1b[<0;900;700m"
 expect focus=p4
-termkeys G c n o t e Enter
-expect G.screen~="noted at line 5"
+termkeys G Enter n o t e Enter
+expect G.screen~="kept in"
 # The line between two panes is dragged as ever, and both have the new size.
 termraw G "\x1b[<0;1272;700M\x1b[<32;1432;700M\x1b[<0;1432;700m"
 expect p4.size=88x36 S.size=88x36 B.box=90,1,70,19
@@ -60,7 +60,7 @@ expect L.out~="\"over\":\"S\"" L.out!~="\"over\":\"B\""
 # q closes it, S is there as it was, and the notes are there.
 focus p4
 termkeys G q
-expect focus=S tab.1.panes=S,B,D popup= G.screen~="ran-on-2" G.screen!~="c note"
+expect focus=S tab.1.panes=S,B,D popup= G.screen~="ran-on-2" G.screen!~="q closes"
 say S clear; cat notes/doc-1.txt; echo looked-$((1+1))
 expect S.text~="doc.md:5: note\n    > Then we sell it.\nlooked-2"
 # C-a x closes the page and not the pane under it, and so does Escape where it has no use for the key.
@@ -79,7 +79,7 @@ termkeys G Escape
 expect focus=S tab.1.panes=S,B,D
 # After a restart, and after a crash, the page is gone and the pane is back.
 say S clear; $PH_BIN view doc.md
-expect focus=p8 p8.over=S G.screen~="c note"
+expect focus=p8 p8.over=S G.screen~="q closes"
 crash
 expect tab.1.panes=S,B,D focus=S S.text~="$"
 gone p8
@@ -88,6 +88,6 @@ expect clients=2
 say S clear; cat notes/doc-3.txt; echo looked-$((1+2))
 expect S.text~="closed early: ph stopped\nlooked-3"
 say S clear; $PH_BIN view doc.md
-expect focus=p9 p9.over=S H.screen~="c note"
+expect focus=p9 p9.over=S H.screen~="q closes"
 restart
 expect tab.1.panes=S,B,D focus=S S.text~="$"

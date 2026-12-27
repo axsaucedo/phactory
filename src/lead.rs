@@ -14,7 +14,6 @@ use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
 
 const ABOUT: &str = include_str!("lead.md");
 const MANDATE: &str = include_str!("mandate.md");
@@ -181,8 +180,8 @@ pub fn open() -> Result<(), String> {
     client::ask("", json!({"op": "newtab", "cwd": dir(), "name": client::PHANTOM, "argv": [me(), "phantom-run"], "no_focus": true})).map(|_| ())
 }
 
-/// Runs Claude Code in this pane, always in the one conversation of the lead, and once more when
-/// it was killed. When he ends it himself the pane goes with it.
+/// Runs Claude Code in this pane, always in the one conversation of the phantom. However it ends, the daemon runs this again
+/// (core/lead.rs, `fell`).
 pub fn run() -> i32 {
     if let Err(e) = place() {
         eprintln!("ph: {e}");
@@ -194,28 +193,21 @@ pub fn run() -> i32 {
         let _ = fs::write(format!("{d}/.session"), &new);
         new
     });
-    let mut short = 0;
-    loop {
-        // A conversation in which nothing was said is not on the disk, and its id can be used again.
-        let old = fs::metadata(file(".transcript").trim()).is_ok();
-        let began = Instant::now();
-        // An old one is asked nothing: each start of ph and each time he opens it again would put the question in his chat.
-        // The hook still tells it the state, and waits for what needs him.
-        let how: &[&str] = if old { &["--resume", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM] } else { &["--session-id", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM, FIRST] };
-        let ended = Command::new("claude").args(["--model", &model()]).args(how).current_dir(&d).status();
-        let status = match ended {
-            Ok(s) if s.success() => return 0,
-            Ok(s) => s.to_string(),
-            Err(e) => e.to_string(),
-        };
-        short = if began.elapsed() < Duration::from_secs(10) { short + 1 } else { 0 };
-        // What a killed program leaves of the terminal's settings.
-        let _ = Command::new("/bin/stty").arg("sane").status();
-        if short > 1 {
-            eprintln!("\r\nph: the phantom does not start: claude ended with {status}. {}", login(Command::new("claude")).unwrap_or_default());
-            return 1;
-        }
-    }
+    // A conversation in which nothing was said is not on the disk, and its id can be used again.
+    let old = fs::metadata(file(".transcript").trim()).is_ok();
+    // An old one is asked nothing: each start of ph and each time he opens it again would put the question in his chat.
+    // The hook still tells it the state, and waits for what needs him.
+    let how: &[&str] = if old { &["--resume", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM] } else { &["--session-id", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM, FIRST] };
+    let ended = Command::new("claude").args(["--model", &model()]).args(how).current_dir(&d).status();
+    let status = match ended {
+        Ok(s) if s.success() => return 0,
+        Ok(s) => s.to_string(),
+        Err(e) => e.to_string(),
+    };
+    // What a killed program leaves of the terminal's settings.
+    let _ = Command::new("/bin/stty").arg("sane").status();
+    eprintln!("\r\nph: claude ended with {status}. {}", login(Command::new("claude")).unwrap_or_default());
+    1
 }
 
 /// What is wrong with his login, if something is. After a sign-out from the Mac the programs that
