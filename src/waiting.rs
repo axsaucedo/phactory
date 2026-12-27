@@ -7,12 +7,12 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::Write;
 
-/// The groups, in the order they stand in, each with its heading and the one for a narrow list: a session or a run that stops without him, one that
-/// broke off, and what is finished and not looked at.
+/// Why a row is there, what matters most first: a session or a run that stops without him, one that broke off, and what is
+/// to look at. The list has them all under one heading, and the reason is in the colour of a row.
 pub const HOLDS: &str = "holds";
 pub const BROKE: &str = "broke";
 pub const READ: &str = "read";
-pub const GROUPS: [(&str, &str, &str); 3] = [(HOLDS, "HOLDS UP WORK", "HOLDS UP"), (BROKE, "BROKE OFF", "BROKE OFF"), (READ, "TO READ", "TO READ")];
+pub const GROUPS: [&str; 3] = [HOLDS, BROKE, READ];
 
 /// So many rows are kept: some months of them.
 const KEPT: usize = 5000;

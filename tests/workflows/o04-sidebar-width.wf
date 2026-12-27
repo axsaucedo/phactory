@@ -6,6 +6,7 @@
 # Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 # 26 December 2026: the sidebar says which of its two lists it has, what waits or the tabs, and not `overview`. The owner, after his first trial: "that's what the tab can do for toggling".
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: own
 term T 140 40
 split p1 h A /bin/sh
@@ -31,7 +32,7 @@ newtab C fake agent
 say C ask
 tab 1
 focus p1
-expect C.state=blocked T.row.7~="HOLDS UP WORK"
+expect C.state=blocked T.row.7~="NEEDS YOU"
 termraw T "\x1b[<0;10;9M\x1b[<0;10;9m"
 expect focus=C side=34
 say C y

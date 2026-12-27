@@ -6,6 +6,7 @@
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 # 26 December 2026: a row begins with the name of the session, and what holds up work is amber. The owner, after his first trial: "first they are red and shoul dbe yellow. I also dont like that the holds up work is long text instead of starting with the session itself". A shell with a name has its program after that.
 # 26 December 2026: History is a row over that of the sessions, so the list has one row less and C-j comes to it first. The owner, after his first trial: "we should also have the hidden available somehow or history in the sidebar".
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: own
 write now "2026-12-24 15:00"
 term T 140 40
@@ -16,7 +17,7 @@ phrun R rename-tab 2 docs
 tab 1
 say A ask
 termkeys T C-a m
-expect side=34 side_at=A T.row.2~="│ /  search" T.row.3~="│ +  New  " T.row.4~="│ @  Automations  " T.row.5~="│ #  Projects  " T.row.6~="│ ────" T.row.7~="│ HOLDS UP WORK" T.row.8~="▌› docs" T.row.32~="│ ────" T.row.33~="│ !  History " T.row.34~="│ 1 session  " T.row.35~="│ 0 work, 0 idle           C-a w │" T.row.36~="│ =  Settings " T.row.37~="│ ?  Keys " T.row.38~="╰──"
+expect side=34 side_at=A T.row.2~="│ /  search" T.row.3~="│ +  New  " T.row.4~="│ @  Automations  " T.row.5~="│ #  Projects  " T.row.6~="│ ────" T.row.7~="│ NEEDS YOU" T.row.8~="▌› docs" T.row.32~="│ ────" T.row.33~="│ !  History " T.row.34~="│ 1 session  " T.row.35~="│ 0 work, 0 idle           C-a w │" T.row.36~="│ =  Settings " T.row.37~="│ ?  Keys " T.row.38~="╰──"
 expect T.row.4!~="late" T.row.4!~="now"
 # From zone to zone, and no further than the last.
 termkeys T C-k
@@ -98,7 +99,7 @@ phrun L look width=34
 expect side=34 T.row.4~="Automations           1 now │"
 # In a low window the entries scroll with the list, or there would be no room for it.
 termsize T 140 13
-expect T.row.3~="│ +  New" T.row.6~="HOLDS UP WORK"
+expect T.row.3~="│ +  New" T.row.6~="NEEDS YOU"
 termkeys T C-a m C-j j j j
 expect side_at=keys T.screen~="▌?  Keys" T.row.3!~="New"
 termkeys T C-k C-k

@@ -3,6 +3,7 @@
 # when he answers in that session, or when the session or a yes settles it; what broke off when it goes on; what is to
 # read when he opens it. What waits is kept in a file, so neither a crash nor the end of the session loses it.
 # 27 December 2026: the newest is at the top, and what is dealt with stays, dim. The owner: "this is more of a rolling menu, where as soon as i press enter or dismiss in one of those, then it gets marked as red, so it goes dim".
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: the second ADR page of round 3, "What puts a row there and takes it away"
 size 140 40
 newtab S /bin/sh
@@ -21,35 +22,35 @@ say S sh cue.sh A "needs a login for the shop"
 expect@5 A.kind=needs
 advance 61000
 say S sh cue.sh A "needs 3 decisions"
-expect@5 A.msg="3 decisions" T.row.7~="HOLDS UP WORK                2" T.row.9~="3 decisions" T.row.11~="a login for the shop"
+expect@5 A.msg="3 decisions" T.row.7~="NEEDS YOU                    2" T.row.9~="3 decisions" T.row.11~="a login for the shop"
 say S sh cue.sh A ask
-expect@5 A.kind=permission T.row.7~="HOLDS UP WORK                3" T.row.39~="▲ 3 blocked"
+expect@5 A.kind=permission T.row.7~="NEEDS YOU                    3" T.row.39~="▲ 3 blocked"
 say S sh cue.sh A y
-expect A.state=working T.row.7~="HOLDS UP WORK                2" T.row.39~="▲ 2 needs you"
+expect A.state=working T.row.7~="NEEDS YOU                    2" T.row.39~="▲ 2 needs you"
 say S sh cue.sh A finish
-expect A.state=blocked T.row.7~="HOLDS UP WORK                2" T.row.39~="▲ 2 blocked"
+expect A.state=blocked T.row.7~="NEEDS YOU                    2" T.row.39~="▲ 2 blocked"
 # Nor a look, at it or at another one.
 focus A
 focus B
 focus S
-expect T.row.7~="HOLDS UP WORK                2" T.row.11~="3 decisions" T.row.13~="a login for the shop"
+expect T.row.7~="NEEDS YOU                    2" T.row.11~="3 decisions" T.row.13~="a login for the shop"
 # What is finished stays to be read though its session works again. It keeps its age and has the later words.
 say B work
 say B report state=done,msg=the first half
-expect B.state=done T.screen~="TO READ                      1" T.screen~="the first half"
+expect B.state=done T.screen~="NEEDS YOU                    3" T.screen~="the first half"
 advance 120000
 say S sh cue.sh B work
-expect B.state=working T.screen~="TO READ                      1" T.screen~="the first half" T.row.39~="● 1 done"
+expect B.state=working T.screen~="NEEDS YOU                    3" T.screen~="the first half" T.row.39~="● 1 done"
 say S sh cue.sh B "report state=done,msg=all of it"
-expect B.state=done T.screen~="TO READ                      1" T.screen~="│   all of it " T.screen!~="the first half"
+expect B.state=done T.screen~="NEEDS YOU                    3" T.screen~="│   all of it " T.screen!~="the first half"
 # One that fails is there until it goes on.
 say C fail
-expect C.state=error T.screen~="BROKE OFF                    1"
+expect C.state=error T.screen~="NEEDS YOU                    4" T.row.39~="✕ 1 error"
 focus C
 focus S
-expect T.screen~="BROKE OFF                    1"
+expect T.screen~="NEEDS YOU                    4" T.row.39~="✕ 1 error"
 say C work
-expect C.state=working T.screen!~="BROKE OFF"
+expect C.state=working T.screen~="NEEDS YOU                    3" T.row.39!~="error"
 # The agent of a shell is gone while it worked: ph does not know why, and says when.
 newtab D fake sh
 say D agent --session-id s-d
@@ -58,17 +59,17 @@ focus S
 say D work
 expect D.state=working
 say D quit
-expect D.state=none T.screen~="BROKE OFF                    1" T.screen~="ended at " T.screen~=", work was" T.row.39~="✕ 1 error"
+expect D.state=none T.screen~="NEEDS YOU                    4" T.screen~="ended at " T.screen~=", work was" T.row.39~="✕ 1 error"
 # A crash of ph loses none of it, and what worked then has broken off too.
 crash
 term U 140 40
-expect U.row.7~="HOLDS UP WORK                2" U.screen~="a login for the shop" U.screen~="3 decisions" U.screen~="BROKE OFF                    2" U.screen~="ph stopped or was killed" U.screen~="TO READ                      1"
+expect U.row.7~="NEEDS YOU                    5" U.screen~="a login for the shop" U.screen~="3 decisions" U.row.39~="▲ 2 blocked" U.row.39~="✕ 2 error" U.screen~="ph stopped or was killed" U.row.39~="● 1 done"
 # He answers in the session: all that it asked is over. He opens the other one: that is read.
 focus S
 say A go on with both
-expect U.screen!~="HOLDS UP WORK"
+expect U.row.7~="NEEDS YOU                    3" U.row.39!~="blocked"
 focus B
-expect U.screen!~="TO READ"
+expect U.row.7~="NEEDS YOU                    2" U.row.39!~="done"
 focus S
 # Another session closes a pane that asks: the question is read, and not in ph waiting any more. It stayed unread until 27 December 2026,
 # when two of them stood for sessions closed long ago. Point 7 of the brief of that day: "A closed session takes its rows with it", and its change: "A closed session's rows are marked read".
@@ -76,18 +77,18 @@ say C needs a name for it
 expect@5 C.kind=needs
 say S PH_PANE=B $PH_BIN close C
 gone C
-expect U.screen!~="HOLDS UP WORK" U.screen~="a name for it"
+expect U.row.7~="NEEDS YOU                    1" U.row.39!~="blocked" U.screen~="a name for it"
 phrun W waiting
 expect W.out!~="a name for it"
 # Settled by the session itself.
 say S sh cue.sh A "needs one more thing"
-expect@5 U.row.7~="HOLDS UP WORK                1"
+expect@5 U.row.7~="NEEDS YOU                    2"
 say S sh cue.sh A "needs --done"
-expect@5 U.screen!~="HOLDS UP WORK" U.screen~="one more thing" unhandled=0
+expect@5 U.row.7~="NEEDS YOU                    1" U.row.39!~="blocked" U.screen~="one more thing" unhandled=0
 # Its program is killed while it asks: nobody has answered that, so the question stays, and that it ended is a row more.
 newtab K fake:claude agent --session-id s-k
 focus S
 say S sh cue.sh K ask
-expect@5 K.kind=permission U.row.7~="HOLDS UP WORK                1"
+expect@5 K.kind=permission U.row.7~="NEEDS YOU                    2"
 signal K 9
-expect@5 K.state=error U.row.7~="HOLDS UP WORK                1" U.screen~="permission: edit main.go" U.screen~="ended with sig9"
+expect@5 K.state=error U.row.7~="NEEDS YOU                    3" U.screen~="permission: edit main.go" U.screen~="ended with sig9"

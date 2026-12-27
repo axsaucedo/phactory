@@ -2,6 +2,7 @@
 # names it, and C-a n that goes there. In the owner's first trial none of it came, since the stand-in in that demo ran no `ph` at all. His
 # rows said `phfake`, the program, and he looked for `water`. So the sessions here are a shell, and an agent that ph does not know.
 # 27 December 2026: the newest is at the top, and what is dealt with stays, dim. The owner: "this is more of a rolling menu, where as soon as i press enter or dismiss in one of those, then it gets marked as red, so it goes dim".
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: the owner, 2026-12-26, after his first trial: "i ran water and got two, none whihc ewer sound", "I didnt get a banner if you mean notifiaction. c-a N doesnt take me to wter" and "being capital N makes no sense. just make it c-A n"
 size 110 36
 term T 110 36
@@ -15,12 +16,12 @@ expect sound.state=idle mixer.state=idle
 say water "$PH_BIN" needs The water shader needs a 40 MB texture pack. Download it, or not?
 expect@5 water.kind=needs
 advance 3000
-expect@5 T.screen~="│ HOLDS UP       1 │" T.screen~=" water      now │" T.screen~="│  The water       │" T.screen~="│  shader needs a  │" T.screen!~="or not?" T.row.35~="1 blocked" banners.lines=1 banners.last~="post	water	water	" banners.last~="	water · " banners.last~="The water shader needs a 40 MB texture pack."
+expect@5 T.screen~="│ NEEDS YOU      1 │" T.screen~=" water      now │" T.screen~="│  The water       │" T.screen~="│  shader needs a  │" T.screen!~="or not?" T.row.35~="1 blocked" banners.lines=1 banners.last~="post	water	water	" banners.last~="	water · " banners.last~="The water shader needs a 40 MB texture pack."
 say sound work
 say sound finish
 expect sound.state=done
 advance 30000
-expect T.screen~="│ TO READ        1 │" T.screen~="sound      now │" T.screen!~="phfake     now" banners.lines=1
+expect T.screen~="│ NEEDS YOU      2 │" T.screen~="sound      now │" T.screen!~="phfake     now" banners.lines=1
 say mixer work
 say mixer needs Louder?
 expect@5 mixer.kind=needs
@@ -32,10 +33,10 @@ expect focus=water T.row.0~="· water"
 termkeys T C-a n
 expect focus=mixer
 termkeys T C-a N
-expect focus=sound T.screen!~="TO READ"
+expect focus=sound T.screen~="│ NEEDS YOU      2 │" T.row.35!~="done"
 # Settled where it was asked.
 say water "$PH_BIN" needs --done
-expect@5 water.kind= T.screen~="│ HOLDS UP       1 │" T.screen~=" water      "
+expect@5 water.kind= T.screen~="│ NEEDS YOU      1 │" T.screen~=" water      "
 say mixer needs --done
 expect@5 mixer.kind=
 termkeys T C-a n

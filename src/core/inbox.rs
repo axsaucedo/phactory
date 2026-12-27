@@ -250,7 +250,7 @@ impl Core {
 
     // ---- what the lists ask ----
 
-    /// All that is unread, by group and in each the newest first. A run stands for the pane its agent is still in.
+    /// All that is unread, the newest first. A run stands for the pane its agent is still in.
     pub(super) fn waiting(&self) -> Vec<Item> {
         let mut all = self.inbox.open.clone();
         for r in self.auto_needs().iter().filter(|r| r["pane"] != "" && self.inbox.open.iter().any(|i| r["run_id"] == i.run.as_str())) {
@@ -269,7 +269,7 @@ impl Core {
                 i.who = row.name;
             }
         }
-        all.sort_by_key(|i| (GROUPS.iter().position(|g| g.0 == i.group), std::cmp::Reverse((i.since, i.n))));
+        all.sort_by_key(|i| std::cmp::Reverse((i.since, i.n)));
         all
     }
 
@@ -278,14 +278,12 @@ impl Core {
     pub(super) fn rolling(&self, room: i32, w: i32) -> Vec<Item> {
         let mut all = self.waiting();
         all.extend(self.inbox.open.iter().filter(|i| i.snoozed()).cloned());
-        let mut rows: Vec<(String, bool, i32)> = all.iter().map(|i| (i.group.clone(), i.unread(), lines(i, w))).collect();
+        // Over them the heading, or if none is unread two blank lines with what says so between them.
+        let none = 2 + super::list::wrap(NOTHING, w - 2, 2).len() as i32;
+        let mut left = room - if all.iter().any(Item::unread) { 1 } else { none } - all.iter().map(|i| lines(i, w)).sum::<i32>();
         for i in self.inbox.read.iter().rev() {
-            rows.push((i.group.clone(), false, lines(i, w)));
-            // A blank line over each group, a heading over one with an unread row, and with none at all what says so.
-            let of = |g: &str, unread: bool| rows.iter().any(|r| r.0 == g && (r.1 || !unread)) as i32;
-            let heads: i32 = GROUPS.iter().map(|g| of(g.0, false) + of(g.0, true)).sum();
-            let none = if rows.iter().any(|r| r.1) { -1 } else { 1 + super::list::wrap(NOTHING, w - 2, 2).len() as i32 };
-            if none + heads + rows.iter().map(|r| r.2).sum::<i32>() > room {
+            left -= lines(i, w);
+            if left < 0 {
                 break;
             }
             all.push(i.clone());
@@ -300,7 +298,7 @@ impl Core {
 
     /// The same by what matters most: what holds up work, what broke off, what is to read, and in each the oldest.
     pub(super) fn urgency(&self, p: &Pane) -> Option<(usize, i64, u64)> {
-        let group = |i: &Item| GROUPS.iter().position(|g| g.0 == i.group).unwrap_or(GROUPS.len());
+        let group = |i: &Item| GROUPS.iter().position(|g| *g == i.group).unwrap_or(GROUPS.len());
         self.inbox.open.iter().filter(|i| i.pane == p.name && i.unread()).map(|i| (group(i), i.since, i.n)).min()
     }
 
@@ -320,8 +318,7 @@ impl Core {
 
     /// For the snapshot, the newest first.
     pub(super) fn waiting_json(&self) -> Value {
-        let mut all = self.waiting();
-        all.sort_by_key(|i| std::cmp::Reverse((i.since, i.n)));
+        let all = self.waiting();
         // Its clock is ahead of the machine's in a test.
         let ahead = clock::ahead();
         all.iter().map(|i| {
@@ -421,48 +418,41 @@ impl Core {
         }
     }
 
-    /// The groups, each with a heading while something in it is unread, and in each its rows: the logo or the sign, who, for how long, and the words, the
+    /// The heading with how many are unread, and the rows: the logo or the sign, who, for how long, and the words, the
     /// whole of them once it is selected. Made for 20 columns, and roomier in more.
     pub(super) fn item_lines(&self, all: &[Item], at: PaneId, front: &str, w: i32, b: &Brush) -> Vec<Line> {
         let mut out = Vec::new();
-        if !all.iter().any(Item::unread) {
+        let many = all.iter().filter(|i| i.unread()).count();
+        if many > 0 {
+            out.push(Line { head: true, text: b.light(" NEEDS YOU", "blocked"), right: vec![(many.to_string(), Style { bold: true, ..b.state("blocked") })], ..Default::default() });
+        } else {
             let words = super::list::wrap(NOTHING, w - 2, 2).into_iter().map(|l| Line { text: vec![(format!(" {l}"), draw::fg(draw::DIM))], ..Default::default() });
-            out.extend(std::iter::once(Line::default()).chain(words));
+            out.extend(std::iter::once(Line::default()).chain(words).chain((!all.is_empty()).then(Line::default)));
         }
         let narrow = w < super::list::NARROW;
-        for (group, title, short) in GROUPS {
-            let of: Vec<&Item> = all.iter().filter(|i| i.group == group).collect();
-            if of.is_empty() {
-                continue;
-            }
-            if !out.is_empty() {
-                out.push(Line::default());
-            }
-            // Each group has the colour that its state has on a tab: amber waits for him, red broke off, green is done.
-            let state = match group {
+        for i in all {
+            // Its reason has the colour that its state has on a tab: amber waits for him, red broke off, green is done.
+            let holds = i.group == HOLDS;
+            let state = match i.group.as_str() {
                 HOLDS => "blocked",
                 BROKE => "error",
                 _ => "done",
             };
-            let many = of.iter().filter(|i| i.unread()).count();
-            out.extend((many > 0).then(|| Line { head: true, text: b.light(&format!(" {}", if narrow { short } else { title }), state), right: vec![(many.to_string(), Style { bold: true, ..b.state(state) })], ..Default::default() }));
-            for i in of {
-                let id = line_id(i);
-                let dim = !i.unread();
-                let wash = if id == at { 2 } else { (i.pane == front && !front.is_empty() && !dim) as u8 };
-                let sign = if dim { b.sign(&i.agent, "idle", true) } else if b.logos() { b.sign(&i.agent, state, false) } else { (format!("{} ", draw::mark(state, true)), b.state(state)) };
-                let secs = clock::epoch() - i.since;
-                let age = if i.snoozed() { format!("{}{}", if narrow { "" } else { "back " }, auto::clock(i.until)) } else if narrow { super::list::span(secs.max(0) as u64) } else { waiting::long(secs) };
-                // The blank and the sign before the name, and 2 blanks round the age.
-                let who = told_apart(i, all, w - 6 - columns(&age));
-                out.push(Line { pane: Some(id), text: vec![(" ".into(), Style::default()), sign, (who, if dim { draw::fg(draw::DIM) } else { Style { bold: true, ..draw::fg(draw::BRIGHT) } })], right: vec![(age, if dim { draw::fg(draw::GREY) } else if group == HOLDS { draw::fg(warmth(secs)) } else { b.state(state) })], wash, ..Default::default() });
-                let ink = draw::fg(if id == at || group == HOLDS && !dim { draw::BRIGHT } else { draw::DIM });
-                let (indent, most) = (indent(w), if id == at { ALL_WORDS } else { WORDS });
-                // A line that only he sees who asks: at 20 columns each one is taken from the questions.
-                let of = self.pane_named(&i.pane).filter(|p| id == at && self.is_hidden(p.id)).map(|p| self.panes.get(&p.by).map_or("hidden".into(), |by| format!("hidden, of {}", self.row(by).name)));
-                out.extend(of.into_iter().flat_map(|l| super::list::wrap(&l, w - 1 - indent as i32, 2)).map(|l| Line { pane: Some(id), text: vec![(format!("{:indent$}{l}", ""), draw::fg(draw::DIM))], wash, ..Default::default() }));
-                out.extend(super::list::wrap(&i.words(), w - 1 - indent as i32, most).into_iter().map(|l| Line { pane: Some(id), text: vec![(format!("{:indent$}{l}", ""), ink)], wash, ..Default::default() }));
-            }
+            let id = line_id(i);
+            let dim = !i.unread();
+            let wash = if id == at { 2 } else { (i.pane == front && !front.is_empty() && !dim) as u8 };
+            let sign = if dim { b.sign(&i.agent, "idle", true) } else if b.logos() { b.sign(&i.agent, state, false) } else { (format!("{} ", draw::mark(state, true)), b.state(state)) };
+            let secs = clock::epoch() - i.since;
+            let age = if i.snoozed() { format!("{}{}", if narrow { "" } else { "back " }, auto::clock(i.until)) } else if narrow { super::list::span(secs.max(0) as u64) } else { waiting::long(secs) };
+            // The blank and the sign before the name, and 2 blanks round the age.
+            let who = told_apart(i, all, w - 6 - columns(&age));
+            out.push(Line { pane: Some(id), text: vec![(" ".into(), Style::default()), sign, (who, if dim { draw::fg(draw::DIM) } else { Style { bold: true, ..draw::fg(draw::BRIGHT) } })], right: vec![(age, if dim { draw::fg(draw::GREY) } else if holds { draw::fg(warmth(secs)) } else { b.state(state) })], wash, ..Default::default() });
+            let ink = draw::fg(if id == at || holds && !dim { draw::BRIGHT } else { draw::DIM });
+            let (indent, most) = (indent(w), if id == at { ALL_WORDS } else { WORDS });
+            // A line that only he sees who asks: at 20 columns each one is taken from the questions.
+            let of = self.pane_named(&i.pane).filter(|p| id == at && self.is_hidden(p.id)).map(|p| self.panes.get(&p.by).map_or("hidden".into(), |by| format!("hidden, of {}", self.row(by).name)));
+            out.extend(of.into_iter().flat_map(|l| super::list::wrap(&l, w - 1 - indent as i32, 2)).map(|l| Line { pane: Some(id), text: vec![(format!("{:indent$}{l}", ""), draw::fg(draw::DIM))], wash, ..Default::default() }));
+            out.extend(super::list::wrap(&i.words(), w - 1 - indent as i32, most).into_iter().map(|l| Line { pane: Some(id), text: vec![(format!("{:indent$}{l}", ""), ink)], wash, ..Default::default() }));
         }
         out
     }

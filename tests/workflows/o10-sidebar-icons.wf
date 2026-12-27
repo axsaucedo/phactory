@@ -5,6 +5,7 @@
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 # 26 December 2026: a row begins with the name of the session, and what holds up work is amber. The owner, after his first trial: "first they are red and shoul dbe yellow. I also dont like that the holds up work is long text instead of starting with the session itself". A shell with a name has its program after that.
 # 26 December 2026: History is a row over that of the sessions, so the list has one row less and C-j comes to it first. The owner, after his first trial: "we should also have the hidden available somehow or history in the sidebar".
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: own
 term G 140 40 +shader
 term T 140 40
@@ -21,7 +22,7 @@ expect L.code=0 G.fx.icons=on G.fx.icon.2=search G.fx.icon.3=new G.fx.icon.4=aut
 expect G.row.3~="│ +  New" G.row.36~="│ =  Settings" side=34 S.pos=35,2 T.row.3~="│ +  New"
 # What waits has the logo of its tool, in the colour of its group, and no icon.
 say A ask
-expect G.row.7~="HOLDS UP WORK" G.logos.8="claude blocked" G.fx.icon.7=none G.fx.icon.8=none
+expect G.row.7~="NEEDS YOU" G.logos.8="claude blocked" G.fx.icon.7=none G.fx.icon.8=none
 # What is selected is lit, and not what was.
 termkeys G C-a m C-k
 expect side_at=new G.fx.icon.3="new lit" G.fx.icon.4=automations
