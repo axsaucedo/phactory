@@ -213,7 +213,7 @@ impl Core {
             let all = a["unfinished"].as_array()?;
             let r: Run = serde_json::from_value(all.last()?.clone()).ok()?;
             let pane = self.panes.values().find(|p| p.auto == r.name && p.run.is_none() && p.agent.as_ref().is_none_or(|s| s.id == r.session));
-            Some(json!({"name": r.name, "run_id": r.run_id, "needs": r.needs(), "since": r.end, "agent": r.agent, "runs": all.len(), "pane": pane.map_or("", |p| &p.name), "state": pane.map_or("", |p| &p.state)}))
+            Some(json!({"name": r.name, "run_id": r.run_id, "needs": r.needs(), "since": r.end, "agent": r.agent, "runs": all.len(), "pane": pane.map_or("", |p| &p.name), "state": pane.map_or("", |p| p.state.word())}))
         };
         self.autos.list.iter().filter_map(of).collect()
     }
