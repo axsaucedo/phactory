@@ -31,8 +31,6 @@ const SAID: Duration = Duration::from_secs(8);
 pub(super) struct Lead {
     /// One of USE, empty as long as he has chosen none, or a line of his own for /bin/sh. Off: a pane of that name is like any other.
     pub(super) cmd: String,
-    /// `off`: ph does not wake it, and it waits itself (lead/wait.rs). Else empty.
-    pub(super) wakes: String,
     /// Every how many minutes it looks at sessions that ended a turn and did not say how (lead/wait.rs). 0: never.
     pub(super) check: i64,
     /// The model that it starts with, empty for the one of ph (lead::MODEL beside main.rs).
@@ -297,22 +295,12 @@ impl Core {
         }
     }
 
-    /// One of USE, or `cmd=COMMAND`, one of his own, or `wakes=on|off`, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off`, or `map=COMMAND|off`, kept with the other settings.
+    /// One of USE, or `cmd=COMMAND`, one of his own, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off`, or `map=COMMAND|off`, kept with the other settings.
     pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
-        if let Some(w) = words.strip_prefix("wakes=") {
-            let on = match w {
-                "on" => true,
-                "off" => false,
-                _ => return Err(format!("{words:?} is not a setting of the phantom; it is wakes=on or wakes=off")),
-            };
-            self.lead.wakes = if on { String::new() } else { w.into() };
-            self.relayout();
-            return Ok(format!("{words}: {}, from the next time the phantom opens", if on { "ph wakes it for what needs you or stands still" } else { "it waits itself, and each thing that happens is a turn" }));
-        }
         if let Some(w) = words.strip_prefix("check=") {
             self.lead.check = if w == "off" { 0 } else { w.parse().ok().filter(|m| (0..=1440).contains(m)).ok_or_else(|| format!("{words:?} is not a setting of the phantom; it is check=off, or check=5 for every 5 minutes, up to 1440"))? };
             self.relayout();
-            let idle = if self.lead.wakes.is_empty() && self.lead_use() == "claude" { "" } else { ". Only the phantom that is Claude Code and that ph wakes does it: ph phantom claude, ph phantom wakes=on" };
+            let idle = if self.lead_use() == "claude" { "" } else { ". Only the phantom that is Claude Code does it: ph phantom claude" };
             return Ok(if self.lead.check == 0 { format!("{words}: a session that ends a turn and does not say how wakes it not") } else { format!("{words}: {w} min after a session ended a turn and did not say how, ph wakes it to look{idle}") });
         }
         if let Some(m) = words.strip_prefix("model=") {

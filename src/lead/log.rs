@@ -3,7 +3,7 @@
 // and the end of each turn, from where it was read last: so a kill loses nothing, and what was refused is in it too.
 // Not here: his words in log.md, which the phantom reads itself (lead.rs).
 use super::wait::WOKE;
-use super::{FIRST, dir, file, woken};
+use super::{FIRST, dir, file};
 use crate::{client, notify, temp};
 use serde_json::{Value, json};
 use std::fs;
@@ -47,9 +47,18 @@ fn asked(text: &str) -> (&'static str, String) {
     match who(text) {
         // By ph (wait.rs), whose words are the news and then what to do.
         "woke" if text.contains(WOKE) => ("woke", text.split_once(WOKE).map_or("", |t| t.1).split("\n\nSee to").next().unwrap_or("").trim().into()),
-        "woke" => ("woke", woken(text).map(|w| w.0).or_else(said).unwrap_or_default()),
+        "woke" => ("woke", waited(text).or_else(said).unwrap_or_default()),
         kind => (kind, text.into()),
     }
+}
+
+/// What a `ph wait --any` that it ran behind itself told as it ended: Claude Code gives the notice of such a command as if
+/// it were his words, with the file that has what the command printed.
+fn waited(prompt: &str) -> Option<String> {
+    let path = prompt.trim_start().strip_prefix("<task-notification>")?.split_once("<output-file>")?.1.split_once("</output-file>")?.0;
+    let said = fs::read_to_string(path).ok()?;
+    // Its last line is the number to wait from, and Claude Code adds one of its own with the exit code.
+    Some(said.rsplit_once("\nsince ")?.0.into())
 }
 
 /// The lines for one record of the talk.
