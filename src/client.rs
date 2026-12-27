@@ -182,34 +182,17 @@ pub fn feed(name: &str) -> Result<(), String> {
 }
 
 /// `ph restart`: the daemon stops with its layout saved, and each attached client
-/// becomes the ph that is installed now, which starts the new daemon. One from
-/// before there was `restart` can only be stopped.
+/// becomes the ph that is installed now, which starts the new daemon.
 /// With `then`, the session in this pane leaves itself a line, which the next daemon tells it (core/cut.rs).
 pub fn restart(then: Option<&str>) -> Result<String, String> {
     if then.is_some() && my_pane().is_empty() {
         return Err("--then is for a session in a pane of ph, which is told the text after the restart".into());
     }
-    let Ok(s) = UnixStream::connect(sock()) else { return Ok("no ph runs; ph starts the one that is installed".into()) };
-    if let Some(t) = then {
-        let path = format!("{}/{THEN}", dir());
-        std::fs::write(&path, json!({"pane": my_pane(), "then": t}).to_string()).map_err(|e| format!("cannot write {path}: {e}; ph goes on"))?;
+    if UnixStream::connect(sock()).is_err() {
+        return Ok("no ph runs; ph starts the one that is installed".into());
     }
-    let r: Value = serde_json::from_str(&raw(&sock(), &json!({"op": "restart", "from": my_pane(), "v": proto::PROTO}).to_string())).unwrap_or_default();
-    if r["ok"] == true {
-        return Ok(format!("ph restarts, and its windows come back by themselves; with none open, type {}", opens()));
-    }
-    let pid = proto::peer(&s);
-    if pid == 0 || !proc::args(pid).contains(" daemon ") {
-        return Err(format!("the daemon on {} does not know restart, and which process it is cannot be told", sock()));
-    }
-    // Said before: this may be one of its panes, which goes with it.
-    println!("The ph that runs is too old to come back by itself. In 5 seconds it stops, with its tabs kept,\nand you are in the shell it was started from. This once, type there: ph");
-    std::thread::sleep(Duration::from_secs(5));
-    // SAFETY: a signal to the daemon found above.
-    if unsafe { libc::kill(pid, libc::SIGTERM) } != 0 {
-        return Err(format!("cannot stop the daemon, pid {pid}"));
-    }
-    Ok(format!("stopped; type {}", opens()))
+    ask(&my_pane(), json!({"op": "restart", "text": then.unwrap_or_default()}))?;
+    Ok(format!("ph restarts, and its windows come back by themselves; with none open, type {}", opens()))
 }
 
 /// The daemon restarts: become the ph that is on disk now, called as this one
@@ -323,10 +306,6 @@ pub fn is_pane(w: &str) -> bool {
 
 /// The pane of the phantom, the session behind the φ. In the names of the code it is the lead.
 pub const PHANTOM: &str = "phantom";
-
-/// The line that a session leaves itself for after a restart. In a file and not in the request, so that it also comes through
-/// one that is done by a ph which does not know it.
-pub const THEN: &str = "then.json";
 
 /// What the phantom may say yes to in the owner's name. Only he writes it.
 pub fn mandate() -> String {
