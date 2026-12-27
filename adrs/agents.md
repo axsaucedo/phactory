@@ -16,6 +16,7 @@ Claude Code's root record stays `working` while a background command, a monitor 
 
 After a `Stop` with something behind it the pane is `done` (`Core::turn_ended`), its message is `2 things still running`, and `working` is not believed until the next turn begins (`Core::reported`). A pane that asks him something stays `blocked`. Any other report of the agent counts as always. Tab, title, sidebar, logo and `ph ls` follow from the state; there is no state of its own for it, and `ph wait` ends there too. Without the hooks such a pane shows `working`.
 
+The hooks run `ph hook` in the background (`async`), so no turn waits for them. It does nothing outside a pane of ph or for a `claude -p` inside another agent, prints nothing and never fails. `ph setup --notify` adds them to `settings.json`, which it reads and writes as JSON, so all that the file says stays and its layout does not. `--undo notify` takes them out again and gives the old layout back if the file says the same as before (`s10`).
 
 Why hooks: they are documented. The message of the root record changes at that moment, but that is prose of one version; the session file stays `busy` with subagents; the transcript has the count, but would have to be watched. `idle_prompt` is not sent while a subagent runs.
 
