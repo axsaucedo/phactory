@@ -341,6 +341,7 @@ Without the prefix: `C-h` `C-j` `C-k` `C-l` move to the pane left, below, above 
 **The page of its tasks.** Beside a phantom that runs `ph phantom-run` there is a pane that runs `ph phantom-panel`, on the right half, unless `panel=off`. The daemon opens it after any change of the window or the tabs if there is none, the tab has 80 columns for the phantom and 40 for the page, and a window that is there shows pictures. The reply to `panel=on` says what is missing, as the status line does when he goes to the phantom. When the width of the window changes and the phantom's box has no room for both, the page leaves the tab: it is in no tab of `state` while its program runs on, and it is back in the tab once there is room. The phantom has half of the tab, at least 80 columns. It takes no focus, comes back with the layout, and is closed with the phantom's pane.
 
 
+
 The phantom's tab is the last of `tabs`, always, and has no number: no request takes one for it, it is not in the tab bar, and `n`, `C-Tab` and `C-S-Tab` go past it. In `ph ls` it is tab 0, and of its panes the one called `phantom` has `phantom` true, and no other. `move-pane` puts neither the phantom nor its page into another tab.
 
 
