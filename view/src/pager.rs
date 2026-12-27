@@ -447,7 +447,7 @@ impl View {
                 (vec![line(&format!("/ {}", rows[0]), &format!("{part}% "))], Some((0, x + 3)))
             }
             None => {
-                let keys = format!("{}{}space b page  / search  drag copies  {}q close", if self.other.is_some() { "Tab switches  " } else { "" }, if self.doc.map.links.is_empty() { "] [ heading  " } else { "\u{2193} \u{2191} link  Enter opens  " }, if self.notes_file.is_some() { "c note  " } else { "" });
+                let keys = format!("{}{}{}q close  space b page  / search  drag copies", if self.other.is_some() { "Tab switches  " } else { "" }, if self.doc.map.links.is_empty() { "] [ heading  " } else { "\u{2193} \u{2191} link  Enter opens  " }, if self.notes_file.is_some() { "c note  " } else { "" });
                 (vec![line(if self.says.is_empty() { &keys } else { &self.says }, &format!("{part}% "))], None)
             }
         }

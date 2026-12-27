@@ -5,11 +5,13 @@
 // The lead is the pane called `phantom`, unless the setting is off. The command opens it
 // itself, with `ph new -n phantom`, and is over then: so the program can choose its folder and
 // arguments anew each time, or find that the pane is open.
-use super::{Core, Node, PaneId, Rect, Tab, layout};
+use super::{Core, Node, PaneId, Tab, layout};
 use crate::client::PHANTOM as LEAD;
+use crate::clock::Instant;
 use crate::pty;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 const OFF: &str = "the phantom is off: ph phantom claude turns it on";
 /// Claude Code itself (lead.rs beside main.rs), the program of ours (harness.rs), or none. The first is what a new ph has.
@@ -19,6 +21,11 @@ pub(super) const USE: [&str; 3] = ["claude", "wrapper", "off"];
 const PANEL: &str = "phantom-panel";
 /// So many columns the phantom keeps, or no page comes. The host user's phantom, 27 December 2026.
 const LEAST: i32 = 80;
+/// And the page has so many, or it could not be read.
+const PAGE: i32 = 40;
+
+/// So long it is said why there is no page: he looks for it, and the line at the bottom is not where.
+const SAID: Duration = Duration::from_secs(8);
 
 #[derive(Default)]
 pub(super) struct Lead {
@@ -34,6 +41,12 @@ pub(super) struct Lead {
     pub(super) panel: String,
     /// The command of the second view of that page, which Tab shows. Empty: none.
     pub(super) map: String,
+    /// He has closed that page: it stays away until the phantom or ph next starts, or he asks for it.
+    shut: bool,
+    /// The window or the tabs have changed, so there may be room for that page now.
+    pub(super) look: bool,
+    /// The columns that the tabs had when that was looked at last.
+    wide: i32,
     /// The process that runs that line now.
     starting: Option<i32>,
     /// He has been with it since that line began: then the end of the line does not take him there again.
@@ -112,6 +125,9 @@ impl Core {
             },
         };
         self.focus_pane(to);
+        if self.lead() == Some(to) {
+            self.show_panel();
+        }
         Ok(self.name_of(Some(to)))
     }
 
@@ -120,28 +136,82 @@ impl Core {
         self.panes.values().find(|p| p.argv.get(1).is_some_and(|a| a == PANEL)).map(|p| p.id).filter(|id| self.tab_of(*id).is_some())
     }
 
-    /// The page of its tasks on the right half of its tab: when it starts, when ph does, and when he asks for it. Only
-    /// beside Claude Code, only if that keeps `LEAST` columns, and not in a window that shows no pictures, where the page would end at once.
-    pub fn open_panel(&mut self) {
-        let Some(lead) = self.lead().filter(|id| self.panes[id].argv.get(1).is_some_and(|a| a == "phantom-run")) else { return };
-        let Some((ti, dir)) = self.tab_of(lead).zip(self.dir()) else { return };
-        let half = self.tab_boxes(ti).get(&lead).map_or(0, |b| layout::inner(Rect { w: b.w / 2, ..*b }, self.pad()).w);
-        let blind = !self.ui.is_empty() && !self.ui.iter().any(|c| c.pictures);
-        if self.lead.panel == "off" || self.panel().is_some() || half < LEAST || blind {
-            return;
+    /// The page of its tasks at the right of its tab, whenever the phantom that is Claude Code is there, however it came
+    /// to be, unless it is off or he has closed it. The phantom has half of the tab, or `LEAST` columns if that is more, and
+    /// the page the rest. An error says why there is no room for it.
+    fn open_panel(&mut self) -> Result<(), String> {
+        let Some(lead) = self.lead().filter(|id| self.panes[id].argv.get(1).is_some_and(|a| a == "phantom-run")) else { return Ok(()) };
+        let Some((ti, dir)) = self.tab_of(lead).zip(self.dir()) else { return Ok(()) };
+        if self.lead.panel == "off" || self.lead.shut || self.panel().is_some() {
+            return Ok(());
+        }
+        if !self.ui.iter().any(|c| c.pictures) {
+            // With no window at all it comes with the first one.
+            return if self.ui.is_empty() { Ok(()) } else { Err("the page of its tasks needs a window that shows pictures, as Ghostty does (ph phantom panel=off)".into()) };
+        }
+        let Some(all) = self.tab_boxes(ti).get(&lead).copied() else { return Ok(()) };
+        let edge = all.w - layout::inner(all, self.pad()).w;
+        let short = LEAST + PAGE + 2 * edge - all.w;
+        if short > 0 {
+            return Err(format!("{short} columns more, and the page of its tasks has room beside it (ph phantom panel=off)"));
         }
         let me = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
         let was = self.view();
         match self.open(Some(lead), layout::Dir::H, "", vec![me, PANEL.into()], &format!("{dir}/phantom"), &[]) {
-            Ok(id) => self.view_again(was, id),
-            Err(e) => self.say(LEAD, format!("no page of its tasks: {e}")),
+            Ok(id) => {
+                self.keep_least(lead);
+                self.view_again(was, id);
+                Ok(())
+            }
+            Err(e) => Err(format!("no page of its tasks: {e}")),
         }
+    }
+
+    /// Move the line between the two until the phantom has its columns, if the page keeps enough. A page that is there
+    /// stays also where both have too little: he may be writing a note on it.
+    fn keep_least(&mut self, lead: PaneId) {
+        let Some((page, ti)) = self.panel().zip(self.tab_of(lead)).filter(|(p, ti)| self.tab_of(*p) == Some(*ti)) else { return };
+        let boxes = self.tab_boxes(ti);
+        let [has, left] = [lead, page].map(|id| boxes.get(&id).map_or(0, |b| layout::inner(*b, self.pad()).w));
+        let more = LEAST - has;
+        if more > 0 && left - more >= PAGE {
+            self.tabs[ti].root.resize(lead, layout::Dir::H, more, &boxes);
+        }
+    }
+
+    /// After a change of the window or the tabs. Why there is none is said when he goes there. The line between the two is
+    /// moved only when the room has changed, as by the sidebar: where he drags it, it stays.
+    pub(super) fn see_to_panel(&mut self) {
+        if !std::mem::take(&mut self.lead.look) || self.shutting.is_some() {
+            return;
+        }
+        let _ = self.open_panel();
+        let wide = self.area().w;
+        if std::mem::replace(&mut self.lead.wide, wide) != wide
+            && let Some(lead) = self.lead()
+        {
+            self.keep_least(lead);
+            self.relayout();
+        }
+    }
+
+    /// The same as he goes to the phantom, where he looks for it.
+    fn show_panel(&mut self) {
+        if let Err(why) = self.open_panel() {
+            self.notice = Some((LEAD.into(), why, Instant::now() + SAID));
+        }
+    }
+
+    /// He has closed it, or its program has ended.
+    pub(super) fn panel_gone(&mut self, id: PaneId) {
+        self.lead.shut |= self.panel() == Some(id);
     }
 
     /// The phantom's pane is about to close, and its page goes with it.
     pub(super) fn close_panel(&mut self) {
         if let Some(id) = self.panel() {
             self.close_pane(id);
+            self.lead.shut = false;
         }
     }
 
@@ -163,7 +233,7 @@ impl Core {
         cmd.env("PH_DIR", &dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
         cmd.stdin(Stdio::null()).stdout(out.try_clone().map_err(failed)?).stderr(out);
         self.lead.starting = Some(cmd.spawn().map_err(failed)?.id() as i32);
-        self.lead.been = false;
+        (self.lead.been, self.lead.shut) = (false, false);
         self.say(LEAD, "starting the phantom".into());
         Ok("starting the phantom".into())
     }
@@ -176,9 +246,11 @@ impl Core {
         }
         self.lead.starting = None;
         if let Some(id) = self.lead() {
-            self.open_panel();
             if self.lead_tab() != Some(self.cur) && !self.lead.been {
                 self.focus_pane(id);
+            }
+            if self.lead_tab() == Some(self.cur) {
+                self.show_panel();
             }
         } else {
             let said = self.dir().and_then(|d| std::fs::read(format!("{d}/phantom.log")).ok()).unwrap_or_default();
@@ -226,21 +298,21 @@ impl Core {
                 "off" => w.into(),
                 _ => return Err(format!("{words:?} is not a setting of the phantom; it is panel=on or panel=off")),
             };
+            self.lead.shut = false;
             if w == "off" {
                 self.close_panel();
-            } else {
-                self.open_panel();
             }
+            let why = self.open_panel().err();
             self.relayout();
-            let there = if self.panel().is_some() { "the page of its tasks is on the right of its tab" } else { "the page of its tasks comes when the phantom next opens, if it then has 80 columns beside it and the window shows pictures" };
-            return Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { there }));
+            let there = if self.panel().is_some() { "the page of its tasks is on the right of its tab" } else { "the page of its tasks comes as soon as the phantom that is Claude Code is open in a window" };
+            return Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { why.as_deref().unwrap_or(there) }));
         }
         if let Some(m) = words.strip_prefix("map=") {
             self.lead.map = if m.trim() == "off" { String::new() } else { m.trim().into() };
             self.save_settings(); // the page reads it there as it starts
             if self.panel().is_some() {
                 self.close_panel();
-                self.open_panel();
+                let _ = self.open_panel();
             }
             self.relayout();
             return Ok(if self.lead.map.is_empty() { "map=off: Tab shows nothing else on the page beside the phantom".into() } else { format!("{words}: Tab on the page beside the phantom shows it, and its end leads back") });
@@ -249,6 +321,9 @@ impl Core {
         let own = words.strip_prefix("cmd=").map(|c| if c.trim().is_empty() { "off" } else { c.trim() });
         let cmd = one.or(own).ok_or_else(|| format!("{words:?} is not a setting of the phantom; it is {}, or cmd=COMMAND", USE.join(" or ")))?;
         self.stop_starting_lead(); // one that never ends would keep this one from starting
+        if cmd == "off" {
+            self.close_panel(); // it is the phantom's, and that is a pane like any other now
+        }
         self.lead.cmd = cmd.into();
         self.relayout();
         Ok(if cmd == "off" { "off: what your sessions say reaches you as it does without it".into() } else { format!("{cmd}: a click on φ, C-{} g, M-0 or ph phantom opens it", self.leader) })

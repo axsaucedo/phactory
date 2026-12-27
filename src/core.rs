@@ -685,6 +685,7 @@ impl Core {
         for id in due {
             self.learn(id);
         }
+        self.see_to_panel();
         self.end_waits();
         self.go_on_telling();
         if self.unsaved.is_some_and(|t| now >= t) {
@@ -1020,6 +1021,7 @@ impl Core {
         if self.shutting.is_none() && self.lead() == Some(id) {
             self.close_panel();
         }
+        self.panel_gone(id);
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
             if self.panes.get(&id).is_some_and(|p| p.state != "none") {
@@ -1605,6 +1607,7 @@ impl Core {
     }
 
     fn relayout(&mut self) {
+        self.lead.look = true;
         self.order_tabs();
         // Zoom ends when the focus moves off the zoomed pane (a movement
         // key, a split, a close) or it is alone, as tmux unzooms. A page over it

@@ -9,7 +9,7 @@ const PATH: &str = "/Users/somebody/Programming/agentic/phantom-board/.github/ad
 /// All of a page of so many columns by a drag over it, which is what comes between its first and its last letter.
 fn copied(name: &str, page: &str, cols: u16) -> String {
     let mut h = Hand::open(name, page, (cols, 40));
-    h.says("", "space b");
+    h.says("", "q close");
     let end = cols as u32 * 16 - 4;
     h.says(&format!("\x1b[<0;4;4M\x1b[<32;{end};1200M\x1b[<0;{end};1200m"), "copied ");
     h.until(|h| !h.copied.is_empty());
@@ -54,7 +54,7 @@ fn a_cell_of_a_table() {
 #[test]
 fn clicks_on_what_is_broken() {
     let mut h = Hand::open("clicks", &format!("Open {PATH} now.\n"), (48, 40));
-    h.says("", "space b");
+    h.says("", "q close");
     let click = "\x1b[<0;200;60M\x1b[<0;200;60m";
     h.does(&click.repeat(2));
     h.until(|h| h.copied == PATH);

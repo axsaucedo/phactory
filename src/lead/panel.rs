@@ -13,13 +13,16 @@ fn file() -> String {
     format!("{}/page-notes.txt", dir())
 }
 
-/// One each second.
-const LOOKS: u32 = 10;
-
 /// Runs the reader in this pane. After a restart it is there before his window is, and the reader needs to know that pictures
-/// are shown: so it waits for that. When only windows without pictures were there for `LOOKS` looks the pane closes.
+/// are shown: so it waits for that. What keeps the page away stands in its place, and never nothing.
 pub fn show() -> i32 {
-    let Some(viewer) = view::viewer() else { return 0 };
+    let Some(viewer) = view::viewer() else {
+        println!("The page of the phantom's tasks needs ph-view, which is not beside ph: make install puts it there.\nAny line closes this.");
+        let _ = std::io::stdin().read_line(&mut String::new());
+        return 0;
+    };
+    // It may have been taken away since the phantom opened.
+    let _ = crate::lead::notes();
     let mut blind = 0;
     loop {
         let state = client::ask("", json!({"op": "state"})).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).unwrap_or_default();
@@ -27,8 +30,8 @@ pub fn show() -> i32 {
             break;
         }
         blind += state["clients"].as_i64().is_some_and(|n| n > 0) as u32;
-        if blind > LOOKS {
-            return 0;
+        if blind == 3 {
+            println!("The page of the phantom's tasks comes here in a window that shows pictures, as Ghostty does.\nph phantom panel=off takes this away.");
         }
         std::thread::sleep(Duration::from_secs(1));
     }
