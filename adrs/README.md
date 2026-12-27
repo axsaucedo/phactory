@@ -170,12 +170,11 @@ make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak, before a merge
 make bench          # speed against tmux and of driving ph from a program: what the owner expects, and no regression (a minute and a half)
 make shader-check   # the Ghostty shader off screen: it compiles and never hides a pane
-make run            # a daemon on ~/.ph-dev.sock in the foreground; Ctrl-C stops it
 make ffi            # regenerate src/vt/ffi.rs after moving to a new library release
 make clean          # remove build output and test leftovers
 ```
 
-`make` lists all targets. `make start` and `make serve` are aliases of `make run`, `make tests` of `make test`.
+`make` lists all targets. `make tests` is an alias of `make test`.
 
 ## Repo map
 

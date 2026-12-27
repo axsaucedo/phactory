@@ -31,6 +31,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 
 `ph setup` writes its own files there too, and the daemon reads the owner's logos from `~/.ph/logos/` (`adrs/README.md` has the list).
 
+The daemon takes all three as arguments (`ph daemon SOCK STATE [LOG] [restore]`), so tests and development point it elsewhere: the runner puts its sockets in `~/.ph-run-<pid>/`, a folder of its own that it removes when it ends, with the rest in a fresh folder under `tmp/runner`. The runner's `PH_RUNNER_TMP` changes the second.
 
 `ph` and its commands find the daemon at `PH_SOCK`, else `~/.ph/ph.sock`, and keep state in `PH_DIR`, else `~/.ph`. When nothing answers, `ph` or `ph attach` with no pane starts `ph daemon ~/.ph/ph.sock ~/.ph/layout.json ~/.ph/log.jsonl restore` in its own session with no terminal, stdout and stderr to `~/.ph/daemon.log`, so closing the terminal leaves it running.
 
