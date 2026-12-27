@@ -416,3 +416,37 @@ fn links_by_the_keyboard() {
     h.does("cround\r");
     assert!(h.notes().contains("page.md:1: round\n") && !h.notes().contains(".."), "{}", h.notes());
 }
+
+/// Tab runs the other view in place of the page, with the terminal as any program expects it, and the page is back
+/// where it was when that ends. The host user, 27 December 2026: "we can make it tab to switch instead of m".
+#[test]
+fn tab_shows_the_other_view() {
+    let command = "stty -a | grep -o ' icanon'; echo here; read x; echo \"$x\" > said; [ \"$x\" != bad ]";
+    let mut h = Hand::open_with("tab", PAGE, (100, 30), &["--tab", command]);
+    h.look();
+    assert!(h.foot().contains("Tab switches"), "{}", h.foot());
+    h.does("/another\r");
+    for (word, foot) in [("good", "Tab switches"), ("bad", "the second view ended with exit status: 1")] {
+        h.send("\t");
+        h.take(5000, 300);
+        let out = String::from_utf8_lossy(&std::mem::take(&mut h.out)).into_owned();
+        assert!(out.contains("\x1b[?1049l") && out.contains(" icanon\r\nhere"), "{out:?}");
+        h.send(&format!("{word}\n"));
+        h.answer("");
+        h.look();
+        assert_eq!(std::fs::read_to_string(h.dir.join("said")).unwrap(), format!("{word}\n"));
+        assert!(h.foot().contains(foot), "{}", h.foot());
+    }
+    // The search is still where it was, and in a note Tab is no switch.
+    h.does("n");
+    assert!(h.foot().contains("1 of 1"), "{}", h.foot());
+    h.does("c\tthis\r");
+    assert!(h.notes().contains(": this\n    > another thing"), "{}", h.notes());
+}
+
+#[test]
+fn tab_without_another_view() {
+    let mut h = open("no-tab");
+    h.does("\t");
+    assert!(h.foot().contains("Tab has no second view"), "{}", h.foot());
+}

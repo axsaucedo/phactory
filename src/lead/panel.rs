@@ -32,7 +32,8 @@ pub fn show() -> i32 {
         }
         std::thread::sleep(Duration::from_secs(1));
     }
-    let e = Command::new(viewer).args(["--watch", "--theme", &view::theme(), "--notes", &file(), "tasks.md"]).current_dir(dir()).exec();
+    let map = super::wait::settings()["map"].as_str().map(String::from);
+    let e = Command::new(viewer).args(["--watch", "--theme", &view::theme(), "--notes", &file()]).args(map.iter().flat_map(|m| ["--tab", m.as_str()])).arg("tasks.md").current_dir(dir()).exec();
     eprintln!("ph: cannot start the reader: {e}");
     1
 }
