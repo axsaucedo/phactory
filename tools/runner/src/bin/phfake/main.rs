@@ -23,7 +23,7 @@
 //!                   transcript in its store, and works on it. id=S in
 //!                   the prompt is its session id. A prompt can follow what resumes
 //!                   a session too, and --model ID or --name NAME is left out. What ph adds to its system
-//!                   prompt goes to $PH_DIR/told-PANE. After --session-id only words with a space are a prompt:
+//!                   prompt goes to $PH_DIR/told-PANE, and its arguments with | between them to told-args-PANE. After --session-id only words with a space are a prompt:
 //!                   a single word is just there to be seen (n04). As claude it refuses to resume
 //!                   a session without a transcript, as the real one does. One is
 //!                   there from the start, as if something had been said, but for
@@ -943,6 +943,11 @@ fn main() {
         return caffeinate(&argv[1..]);
     }
     let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
+    // All it was started with, for a workflow to read: the pane shows only what was typed.
+    if agent {
+        let of = |n: &str| std::env::var(n).unwrap_or_default();
+        let _ = write_file(&format!("{}/told-args-{}", of("PH_DIR"), of("PH_PANE")), argv[1..].join("|").as_bytes(), 0o600);
+    }
     for option in ["--model", "--name"] {
         if let Some(i) = argv.iter().position(|a| a == option).filter(|_| agent) {
             argv.drain(i..i + 2);
@@ -995,7 +1000,7 @@ fn main() {
     }
     // What comes after the session is a prompt to go on with.
     if let Some(i) = argv.iter().position(|a| a == "--resume" || a == "resume").filter(|_| agent) {
-        f.prompt = argv.get(i + 2).cloned().unwrap_or_default();
+        f.prompt = argv.get(i + 2).filter(|p| !p.starts_with('-')).cloned().unwrap_or_default();
     } else if let Some(i) = argv.iter().position(|a| a == "--session-id").filter(|_| name == "claude") {
         f.prompt = argv.get(i + 2).filter(|p| p.contains(' ')).cloned().unwrap_or_default();
     } else if f.resumed && argv.get(2).is_some_and(|a| a == "-i") {
