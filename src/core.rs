@@ -838,7 +838,7 @@ impl Core {
         p.credit.give(chunks);
         p.output(b, shown, self.ui.iter().any(|c| c.pictures));
         // Only what is on the screen needs a frame. Of the others learn() says after a second whether
-        // their row changes, and what an agent reports makes a frame of its own.
+        // their row changes, and what an agent reports asks for a frame below.
         let front = shown || p.drawn.is_some();
         p.fg_old |= front;
         p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
@@ -847,6 +847,8 @@ impl Core {
             p.shape = n;
         }
         let seen = std::mem::take(&mut p.seen.borrow_mut().status);
+        // What it says of itself is in the lists and their counts, whoever sees the pane.
+        self.dirty |= !seen.is_empty();
         // A bell in any pane rings the owner's terminal, as in tmux.
         self.bell |= std::mem::take(&mut p.seen.borrow_mut().bell);
         self.dirty |= self.bell;
