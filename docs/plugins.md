@@ -132,6 +132,8 @@ It runs in the copy of the plugin's folder with `PH_BIN`, `PH_DIR` and `PH_SOCK`
 ## Plugins of other people
 
 ```sh
+ph plugins find                                         # those on ph's list
+ph plugins add disk                                     # one of them
 ph plugins add https://github.com/someone/todo          # a repository that is a plugin
 ph plugins add https://github.com/someone/tools todo    # a folder of one
 ph plugins update                                       # which have a newer one
@@ -149,6 +151,8 @@ ph plugins remove todo
 `ph plugins remove` ends the feed and deletes the folder. What the plugin saved stays, and ph says where. If somebody had changed the files of one, `remove` and `update` keep them in `plugins-data/NAME/changed-...`.
 
 A folder that you made or copied there yourself has no fingerprints. You change it as you like, and ph never deletes it. To make one that was added your own, delete its file in `.added`.
+
+**The list** is the folder `plugin-list/` in ph's repository, with a file for each plugin that somebody has read, and is built into `ph`. Its README says how to propose one: `ph plugins check ADDRESS [FOLDER]` writes the file, a reader adds one sentence on what the programs really do, and the owner of ph says yes to each. If the files that come are not those, nothing is added. `update` takes the version of the list and nothing newer.
 
 
 ## Check it

@@ -23,7 +23,7 @@ expect S.text~="       0"
 # The page. What another program types there does nothing, and Escape is a no.
 phrun A plugins add net tools/count
 expect A.code=0 A.out~="its page is open"
-expect T.screen~="counts what is open" T.screen~="folder tools/count, commit " T.screen~="Nobody has looked at it for you" T.screen~="It runs as you:"
+expect T.screen~="counts what is open" T.screen~="folder tools/count, commit " T.screen~="nobody has looked at it for you" T.screen~="It runs as you:"
 expect T.screen~="./feed                   all the time, from the start of ph" T.screen~="when you type ph count" T.screen~="C-a t, in a popup, for files cnt" T.screen~="3 files, 10 lines to read"
 phrun L ls --json
 write send.sh "P=$($PH_BIN ls --json | jq -r '.[] | select(.tab_name == \"popup\") | .pane'); $PH_BIN send $P y; echo sent $?; $PH_BIN send $P --key y; echo key $?; PH_PANE=$P $PH_BIN plugins yes .new-1 count; echo page $?"
@@ -33,7 +33,7 @@ expect S.text~="only the keyboard answers there" S.text~="sent 1" S.text~="key 1
 termkeys T r
 expect T.screen~="======== feed ========" T.screen~="exec sleep 1000"
 termkeys T q
-expect T.screen~="Nobody has looked"
+expect T.screen~="nobody has looked"
 termkeys T Escape
 expect popup=
 phrun P plugins
@@ -57,6 +57,12 @@ expect T.screen~="three are open"
 termkeys T Escape
 phrun A plugins add net tools/count
 expect A.code=1 A.err~="there is a plugin count already; ph plugins update count looks for a newer one"
+# A program that is not there is said without the whole PATH, and a word wider than the page does not push its top away.
+write long.sh "cd net && mkdir far && printf 'about = '$(printf 'w%.0s' $(jot 260))'\nrun = no-such-program\n' > far/plugin.conf && git add -A && git -c user.name=a -c user.email=a@b commit -qm far && cd .. && $PH_BIN plugins add net far"
+say S clear; sh long.sh
+expect T.screen~=" far  " T.screen~="run: no program no-such-program on the PATH; install it" T.screen~="add it"
+termkeys T Escape
+expect popup=
 # An agent: the person is asked, and there is no page.
 write other.sh "cd net && cp -R tools/count tools/sums && git add -A && git -c user.name=a -c user.email=a@b commit -qm two && echo agai''n"
 say S clear; sh other.sh
