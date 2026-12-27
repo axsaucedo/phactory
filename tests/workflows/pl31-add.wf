@@ -45,6 +45,9 @@ termkeys T y
 expect T.screen~="count is there. C-a t opens it. ph count runs it."
 termkeys T Enter
 expect popup=
+# The feed says its entry a moment after it is started.
+say S clear; until $PH_BIN plugins | grep -q 'entry: 3 open'; do sleep 0.1; done; echo it sa''ys
+expect@10 S.text~="it says"
 phrun P plugins
 expect P.out~="count: counts what is open\n    from /" P.out~="/net, folder tools/count, commit " P.out~="\n    ph count, C-a t, cnt\n    feed: running; entry: 3 open" P.out!~="problem"
 say S clear; cat ran; ls -A1 plugins; cat plugins/.added/count
