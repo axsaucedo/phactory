@@ -7,6 +7,7 @@
 
 
 
+
 Why: the agent's own report is the only source that is exact and needs nothing installed; a prompt mark is the cheap proof that it has exited.
 
 ## A turn that has ended is his turn, whatever runs behind it
@@ -327,6 +328,7 @@ Why: one small command set that an agent and the owner share is easier to teach 
 
 - **It ends when nothing more can come,** with exit 1: the pane is `closed`, its agent has `quit`, or its program failed (`Core::met`). A timeout says what each pane is doing.
 - **A session that needs him ends it, with the reason,** as `blocked` does, also while that session works on (`needs` in the answer). A wait for `done` alone ends with exit 1 once such a session's turn is over. So a phantom does not sleep through a worker that waits for the owner. ph types nothing into the phantom to tell it.
+- **A message has a sender and arrives, or says why not** (`ph tell`, `src/core/tell.rs`). `ph send` stays the raw way to type. `ph tell` is typed too, for one way with every agent. Claude Code has messages between its own sessions, but Codex cannot use them, and what a program outside of a session has to send, and where, is not documented (looked up on 25 December 2026). The first line says that the owner did not type it, so that no agent takes another's word for his. Between the text and Enter there are 300 ms, since an agent takes what comes together with a paste for a part of it, and the state is looked at again before the Enter. `queued` is what ph can know of a busy agent: whether it has read the message is not in its reports. An agent that is `unknown` gets nothing: it has not reported since it came up, and may stand at a question that no report tells of (whether its folder is trusted, a login), or it is Copilot, which never reports. One that came back from a restart and waits at its prompt has said `idle`, and gets it (`r14`).
 - **A stall is 30 minutes of `working` with no turn ended, no commit and no worker started or finished.** The screen is no measure, since Claude Code's clock runs on over a command that hangs. For a commit ph looks once, when the 30 minutes have passed, at the time of one file of git's in the folder the agent is in (`committed` in `src/core/news.rs`): no clock and no git command. So a commit that another session makes in the same folder counts for both, and one that an agent makes in a worktree it is not in counts for nothing.
 - **The state from before is no answer.** After `ph send` or a key from a command, an agent's state does not count until it has reported another, for at most 3 seconds (`REACTS`). An agent that was done would otherwise end the wait for its next answer at once.
 

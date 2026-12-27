@@ -664,9 +664,10 @@ impl Core {
     }
 
     /// A known agent in the pane's foreground job, recognised by its
-    /// process name: its pid and which agent it is.
+    /// process name: its pid and which agent it is. The oldest one: what an agent starts has
+    /// its name too, for good or until it becomes another program, and macOS lists the newest first.
     fn fg_agent(&self, p: &Pane) -> Option<(i32, &'static str)> {
-        self.fg_job(p).into_iter().find_map(|(pid, n)| agents::kind(&n).map(|k| (pid, k)))
+        self.fg_job(p).into_iter().filter_map(|(pid, n)| agents::kind(&n).map(|k| (pid, k))).min_by_key(|a| (proc::start_time(a.0), a.0))
     }
 
     /// The pane's program has reported a state: remember who that was. Output says not which
