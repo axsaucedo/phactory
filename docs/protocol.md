@@ -280,6 +280,7 @@ Each of `panes`:
 | `cursor` | `x,y` of the cursor in the visible screen, 0-based. |
 | `mode` | Feature 5: `copy` in copy mode, else empty. |
 | `scroll` | Empty while the pane shows its live screen. Scrolled back or in copy mode, `N/M`: the view starts N rows above the live screen, of M rows of history. |
+| `redraw` | Only with `a`=1: `same` if replaying the bytes that redraw the pane into a fresh emulator gives the same cells and cursor, else a short description. |
 
 The runner flattens this into `key=value` pairs, the names the workflows use. For a pane named A: `A.size` (`60x38`), `A.pos` (`0,1`), `A.term`, `A.prog` (the title without `size=`: what size its program was told, not the snapshot's `prog`), `A.over`, `A.tab` (counted from 1), and as they are `A.state`, `A.kind`, `A.unseen`, `A.shown`, `A.msg`, `A.text`, `A.cursor`, `A.pid`, `A.exit`, `A.mode`, `A.scroll`, `A.cwd`, `A.session`, `A.temporary` and, when asked for, `A.redraw`. For tab N: `tab.N.mark`, `tab.N.shown`, `tab.N.name`, `tab.N.zoom` and `tab.N.panes` (names joined with commas). For the window: `tabs` (how many), `active` (1-based), `focus`, `clients`, `looking`, `subs`, `drops`, `unhandled`, `cols` and `rows`. The steps that drive a real client or read the log add keys of their own (the comments at the top of `wf.rs` and `term.rs`).
 

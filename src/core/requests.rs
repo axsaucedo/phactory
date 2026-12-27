@@ -468,10 +468,6 @@ impl Core {
                 self.next_needy();
                 Reply::text(self.name_of(self.front().filter(|f| Some(*f) != was)))
             }
-            "redraw" => match need(target) {
-                Ok(id) => Reply { ok: true, data: screen::redraw(&self.panes[&id].term), ..Default::default() },
-                Err(e) => e,
-            },
             "state" => {
                 self.load_autos();
                 Reply::text(serde_json::to_string(&self.snapshot(r.a == 1)).unwrap_or_default())

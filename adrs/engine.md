@@ -109,5 +109,6 @@ Why: a layout is thrown away on purpose, and his notifications must not go back 
 
 ## The log records commands and state changes, never pane output
 
+With a log path, `Core::log` appends one JSON line per request (except `state`, `frames` and `panes`), key binding, client leaving, pane exit and status change. Typed data is logged as its length only. There is no export to a workflow yet.
 
 Why: a bug the owner hits should be replayable as a workflow without his screen contents or keystrokes leaving the machine.
