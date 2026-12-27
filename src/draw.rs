@@ -106,6 +106,7 @@ pub const NEON_DEEP: Rgb = (55, 13, 77);
 /// program may paint its own selection in it, and then it is the same everywhere:
 /// the shader finds it and draws its look for a selection, and it does not rest with
 /// its row.
+/// A page that is a picture and paints no ground says it with bold cells in that row (md-editor).
 pub const PICKED: Rgb = (50, 34, 77);
 
 fn is_neon(c: StyleColor) -> bool {
@@ -117,7 +118,7 @@ fn is_neon(c: StyleColor) -> bool {
 pub fn sought<const N: usize>(g: &Grid) -> (bool, bool, [u32; N]) {
     let (mut neon, mut chosen, mut rows) = (false, false, [0; N]);
     for (y, r) in g.iter().enumerate() {
-        let (n, p) = r.iter().fold((false, false), |(n, p), c| (n || is_neon(c.st.fg_color) || is_neon(c.st.bg_color), p || c.st.bg_color == rgb(PICKED)));
+        let (n, p) = r.iter().fold((false, false), |(n, p), c| (n || is_neon(c.st.fg_color) || is_neon(c.st.bg_color), p || c.st.bg_color == rgb(PICKED) || c.ch == marks::PLACE && c.st.bold));
         (neon, chosen) = (neon || n, chosen || p);
         if (n || p) && y < N * 24 {
             rows[y / 24] |= 1 << (y % 24);
