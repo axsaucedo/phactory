@@ -9,7 +9,7 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := 58206eef6eb7dacf7800e0ad35f862fc5320d7a5
+EDITOR_AT    := 0a5ca96b499026b61bb7f02ddb12b2c834a15730
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := f7a78973cd47eeaa0cbe5aba9b38025bc9fde000
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
@@ -45,7 +45,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update bench-drive bench-drive-update bench-drive-table run clean ffi modgraph skill skill-check kill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update bench-drive bench-drive-update bench-drive-table run clean ffi modgraph skill skill-check kill-check skill-eval walkthrough start serve tests
 
 # Aliases, so the usual names work too. `install` is not one: here it puts
 # the built ph on your PATH.
@@ -82,8 +82,11 @@ $(GHOSTTY_DIR)/VERSION:
 # anew with all else, since what git unpacks has the date of its commit and cargo goes by dates.
 pinned = [ "$$(git -C deps/$(1) rev-parse HEAD 2>/dev/null)" = $(3) ] || { echo "fetching $(1) $(3)"; \
 	rm -rf deps/$(1) deps/md-editor/tmp deps/md-editor/target && git init -q deps/$(1) && git -C deps/$(1) fetch -q --depth 1 $(2) $(3) && git -C deps/$(1) checkout -q FETCH_HEAD; }
+# One at a time: with -j a fresh clone asks for it twice at once, for the editor and in `make setup`.
 editor-source:
-	@mkdir -p deps
+	@mkdir -p deps && lockf -k deps/editor.lock $(MAKE) --no-print-directory editor-fetch
+
+editor-fetch:
 	@$(call pinned,md-editor,$(EDITOR_FROM),$(EDITOR_AT))
 	@$(call pinned,rustvim,$(VIM_FROM),$(VIM_AT))
 	@$(call pinned,micro-mermaid,$(MERMAID_FROM),$(MERMAID_AT))
