@@ -7,6 +7,7 @@ use crate::page::*;
 use crate::term::{self, In, ROWS, Size, Tty, b64};
 use std::collections::BTreeMap;
 use std::io::{Seek, SeekFrom, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -25,8 +26,8 @@ struct View {
     tty: Tty,
     doc: Md,
     file: PathBuf,
-    /// The page as it was when he opened it: his notes are about that, whatever becomes
-    /// of the file meanwhile.
+    /// The page as it was when he opened it, whatever becomes of the file meanwhile, or with
+    /// `watch` as it is now.
     source: String,
     theme: Theme,
     size: Size,
@@ -52,15 +53,66 @@ struct View {
     hit: usize,
     ask: Option<Ask>,
     /// The blocks with a note, and the file that the notes go to.
-    notes: Vec<(PathBuf, u32)>,
+    notes: Vec<Block>,
     notes_file: Option<PathBuf>,
     /// How far that file is done, and where it ended when we wrote last. Between the two
     /// is the note that he is writing.
     kept: (u64, u64),
     /// What he had typed into notes that he left with Escape.
-    aside: Vec<(PathBuf, u32, String)>,
-    back: Vec<(PathBuf, i64)>,
+    aside: Vec<(Block, String)>,
+    /// The link that Enter opens.
+    chosen: Option<usize>,
+    /// The pages he came from, and where he was.
+    back: Vec<(PathBuf, Place)>,
+    watch: Option<Watch>,
     says: String,
+}
+
+/// What tells one state of a file from another: when it was written, how long it is and which file.
+type Stamp = (std::time::SystemTime, u64, u64);
+
+/// A look at the page's file each half second, which is as often as the reader wakes anyway. Not
+/// kqueue: that stays with the old file when an editor puts a new one in its place, so the folder
+/// would have to be watched too.
+struct Watch {
+    /// As it was at the last look, and when it was drawn.
+    last: Option<Stamp>,
+    drawn: Option<Stamp>,
+    at: Instant,
+}
+
+impl Watch {
+    fn new() -> Watch {
+        Watch { last: None, drawn: None, at: Instant::now() }
+    }
+
+    /// Whether there is something new, and all of it: two looks must see the same. While the file is
+    /// gone or empty somebody is writing it, and the page stays as it was.
+    fn changed(&mut self, file: &Path) -> bool {
+        if self.at.elapsed() < Duration::from_millis(400) {
+            return false;
+        }
+        self.at = Instant::now();
+        let now = std::fs::metadata(file).ok().filter(|m| m.len() > 0).and_then(|m| Some((m.modified().ok()?, m.len(), m.ino())));
+        let whole = now.is_some() && now == std::mem::replace(&mut self.last, now);
+        whole && now != std::mem::replace(&mut self.drawn, now)
+    }
+}
+
+/// A block of a page by its number and its text, since a file that changes gives it another number.
+struct Block {
+    file: PathBuf,
+    block: u32,
+    text: String,
+}
+
+/// Where he is on a page, so that it is found again when the page has changed.
+struct Place {
+    top: i64,
+    /// The lines in view, and how far below its top.
+    lines: Vec<(Vec<char>, f64)>,
+    /// The link that he is at: where it leads, and which of those that lead there.
+    link: Option<(String, usize)>,
 }
 
 /// What he types into.
@@ -72,8 +124,7 @@ struct Ask {
 }
 
 struct About {
-    file: PathBuf,
-    block: u32,
+    at: Block,
     line: u32,
     quote: String,
 }
@@ -84,7 +135,7 @@ const HIGH: usize = 6;
 impl About {
     /// The note in the file: its other lines are set in, as what it is about is.
     fn says(&self, text: &str) -> String {
-        let name = std::env::current_dir().ok().and_then(|d| self.file.strip_prefix(d).ok()).unwrap_or(&self.file);
+        let name = std::env::current_dir().ok().and_then(|d| self.at.file.strip_prefix(d).ok()).unwrap_or(&self.at.file);
         format!("{}:{}: {}\n    > {}\n", name.display(), self.line, text.trim().replace('\n', "\n    "), self.quote.replace('\n', "\n    > "))
     }
 }
@@ -100,9 +151,85 @@ impl View {
         self.doc = open_doc(file, &source, self.theme, self.size)?;
         (self.file, self.source) = (file.into(), source);
         self.forget();
-        (self.sel, self.found, self.pointed) = (None, Vec::new(), None);
+        (self.sel, self.found, self.pointed, self.chosen) = (None, Vec::new(), None, None);
+        self.watch = self.watch.take().map(|_| Watch::new());
+        self.find_blocks();
         self.go(0);
         Ok(())
+    }
+
+    /// The file has changed: the page is laid out anew, and where he was, what he searches and what
+    /// he writes stay.
+    fn reload(&mut self) -> Result<(), String> {
+        let Ok(source) = md::source(&self.file) else { return Ok(()) };
+        if source == self.source {
+            return Ok(());
+        }
+        let high = self.size.cell.1 as f64;
+        let place = self.place(self.chosen);
+        let below = |v: &View, f: &(Spot, Spot)| v.doc.map.runs[f.0.0].at.y - v.top as f64 * high;
+        let hit = self.found.get(self.hit).map(|f| below(self, f));
+        self.doc = open_doc(&self.file, &source, self.theme, self.size)?;
+        self.source = source;
+        self.forget();
+        (self.sel, self.press, self.pointed) = (None, None, None);
+        self.back_to(&place);
+        self.find_blocks();
+        if hit.is_some() || matches!(&self.ask, Some(Ask { note: None, .. })) {
+            self.found = self.doc.map.find(&self.query);
+            // The one he was at is the one that stands where it stood.
+            let far = |f: &(Spot, Spot)| (below(self, f) - hit.unwrap_or(0.0)).abs();
+            self.hit = (0..self.found.len()).min_by(|a, b| far(&self.found[*a]).total_cmp(&far(&self.found[*b]))).unwrap_or(0);
+            self.says = if self.found.is_empty() { "not found".into() } else { self.which_hit() };
+        }
+        Ok(())
+    }
+
+    fn place(&self, link: Option<usize>) -> Place {
+        let high = self.size.cell.1 as f64;
+        let (from, to) = (self.top as f64 * high, (self.top + self.shown()) as f64 * high);
+        let lines = self.doc.map.runs.iter().filter(|r| r.at.y >= from && r.at.y < to).map(|r| (r.text.clone(), r.at.y - from)).collect();
+        let links = &self.doc.map.links;
+        let link = link.and_then(|i| Some((links.get(i)?.to.clone(), links[..i].iter().filter(|l| l.to == links[i].to).count())));
+        Place { top: self.top, lines, link }
+    }
+
+    /// To a place from before. Where most of the lines that were in view are now, not counting any that
+    /// the page has twice: one line may have gone, or moved to another part.
+    fn back_to(&mut self, was: &Place) {
+        let high = self.size.cell.1 as f64;
+        let runs = &self.doc.map.runs;
+        let mut tops = Vec::new();
+        for (text, below) in &was.lines {
+            let mut same = runs.iter().filter(|r| r.text == *text);
+            if let (Some(r), None) = (same.next(), same.next()) {
+                tops.push(((r.at.y - below) / high).round() as i64);
+            }
+        }
+        let most = tops.iter().rev().max_by_key(|t| tops.iter().filter(|o| o == t).count()).copied();
+        // He who is at the top reads what is new there.
+        self.go(if was.top == 0 { 0 } else { most.unwrap_or(was.top) });
+        self.chosen = was.link.as_ref().and_then(|(to, n)| (0..self.doc.map.links.len()).filter(|i| self.doc.map.links[*i].to == *to).nth(*n));
+    }
+
+    /// Find the blocks again that have a note or get one. One whose text is gone has no mark, and its note stays.
+    fn find_blocks(&mut self) {
+        let writes = self.ask.as_mut().and_then(|a| a.note.as_mut());
+        let (writes, line) = writes.map(|a| (&mut a.at, &mut a.line)).unzip();
+        let mut of: Vec<(&mut Block, Option<&mut u32>)> = self.notes.iter_mut().chain(self.aside.iter_mut().map(|a| &mut a.0)).map(|b| (b, None)).collect();
+        of.extend(writes.map(|b| (b, line)));
+        of.retain(|b| b.0.file == self.file);
+        if of.is_empty() {
+            return;
+        }
+        let all = self.doc.map.blocks();
+        for (b, line) in of {
+            let now = all.iter().filter(|n| n.2 == b.text).min_by_key(|n| n.0.abs_diff(b.block));
+            b.block = now.map_or(u32::MAX, |n| n.0);
+            if let Some((line, now)) = line.zip(now) {
+                *line = now.1;
+            }
+        }
     }
 
     /// The window or the letters have another size: the page is laid out anew,
@@ -190,8 +317,8 @@ impl View {
                 all.push(Tint(r.x, r.y, r.w, r.h, c, a));
             }
         };
-        for (_, block) in self.notes.iter().filter(|n| n.0 == self.file) {
-            for r in map.runs.iter().filter(|r| r.block == *block) {
+        for n in self.notes.iter().filter(|n| n.file == self.file) {
+            for r in map.runs.iter().filter(|r| r.block == n.block) {
                 add(r.at, self.theme.lead[2], 0.16);
                 add(Rect { x: r.at.x - 10.0, w: 4.0, ..r.at }, self.theme.lead[2], 1.0);
             }
@@ -199,6 +326,11 @@ impl View {
         for (i, f) in self.found.iter().enumerate() {
             for r in map.rects(f.0, f.1) {
                 add(r, (240, 200, 90), if i == self.hit { 0.55 } else { 0.25 });
+            }
+        }
+        for r in self.chosen.iter().filter_map(|i| map.links.get(*i)).flat_map(|l| &l.at) {
+            for (r, c, a) in chosen(*r, &self.theme) {
+                add(r, c, a);
             }
         }
         if let Some((a, b)) = self.sel {
@@ -313,7 +445,7 @@ impl View {
                 (vec![line(&format!("/ {}", rows[0]), &format!("{part}% "))], Some((0, x + 3)))
             }
             None => {
-                let keys = format!("space b page  / search  ] [ heading  drag copies  {}q close", if self.notes_file.is_some() { "c note  " } else { "" });
+                let keys = format!("{}space b page  / search  drag copies  {}q close", if self.doc.map.links.is_empty() { "] [ heading  " } else { "\u{2193} \u{2191} link  Enter opens  " }, if self.notes_file.is_some() { "c note  " } else { "" });
                 (vec![line(if self.says.is_empty() { &keys } else { &self.says }, &format!("{part}% "))], None)
             }
         }
@@ -360,32 +492,66 @@ impl View {
         self.show_hit();
     }
 
+    fn which_hit(&self) -> String {
+        format!("{} of {}  n next  N previous", self.hit + 1, self.found.len())
+    }
+
     fn show_hit(&mut self) {
         let Some(f) = self.found.get(self.hit) else {
             self.says = "not found".into();
             return;
         };
-        self.says = format!("{} of {}  n next  N previous", self.hit + 1, self.found.len());
+        self.says = self.which_hit();
         let run = f.0.0;
         self.reveal(self.doc.map.runs[run].at.y);
         self.slide(0, Some(run));
     }
 
-    fn follow(&mut self, to: &str) {
+    /// To the next link, or the one before, if that is in view, and else the page moves on. After the
+    /// one he is at, or if that is out of view, from the edge that he comes from.
+    fn step(&mut self, on: bool) {
+        let (from, links) = (self.top as f64 * self.size.cell.1 as f64, &self.doc.map.links);
+        let to = from + (self.shown() * self.size.cell.1 as i64) as f64;
+        let seen = |i: &usize| links[*i].at.first().is_some_and(|r| r.y >= from && r.y + r.h <= to);
+        let next = match (self.chosen.filter(seen), on) {
+            (Some(i), true) => (i + 1..links.len()).find(|i| !links[*i].at.is_empty()).filter(seen),
+            (Some(i), false) => (0..i).rev().find(|i| !links[*i].at.is_empty()).filter(seen),
+            (None, true) => (0..links.len()).find(seen),
+            (None, false) => (0..links.len()).rev().find(seen),
+        };
+        match next {
+            Some(i) => (self.chosen, self.says) = (Some(i), format!("{}  Enter opens", links[i].to)),
+            None => self.go(self.top + if on { 2 } else { -2 }),
+        }
+    }
+
+    /// The link that he is at, while it is in view.
+    fn at_link(&self) -> Option<usize> {
+        let from = self.top as f64 * self.size.cell.1 as f64;
+        let to = from + (self.shown() * self.size.cell.1 as i64) as f64;
+        self.chosen.filter(|i| self.doc.map.links[*i].at.iter().any(|r| r.y + r.h > from && r.y < to))
+    }
+
+    fn follow(&mut self, link: usize) {
+        let to = self.doc.map.links[link].to.clone();
+        let to = to.as_str();
         let (path, name) = to.split_once('#').unwrap_or((to, ""));
         if path.contains("://") || path.starts_with("mailto:") {
             self.outside(to);
             return;
         }
-        let from = (self.file.clone(), self.top);
+        let from = (self.file.clone(), self.place(Some(link)));
         if !path.is_empty() {
             let next = self.file.parent().unwrap_or(Path::new("/")).join(path.replace("%20", " "));
             if !next.extension().is_some_and(|e| ["md", "markdown"].iter().any(|x| e == *x)) {
                 self.outside(&next.to_string_lossy());
                 return;
             }
+            // One name for one file, whatever way leads to it: his notes hang on that.
+            let next = std::fs::canonicalize(&next).unwrap_or(next);
             if let Err(e) = self.load(&next) {
-                self.says = e;
+                // As the link has it: a whole path would leave no room for what is wrong.
+                self.says = e.replace(&*next.to_string_lossy(), path);
                 return;
             }
             self.says = format!("{}  Backspace goes back", next.file_name().unwrap_or_default().to_string_lossy());
@@ -460,7 +626,7 @@ impl View {
             self.says += &format!(" in {}", name.to_string_lossy());
         }
         self.write(&about.says(text), true);
-        self.notes.push((about.file, about.block));
+        self.notes.push(about.at);
         self.sel = None;
     }
 
@@ -480,7 +646,7 @@ impl View {
                 self.write("", false);
                 if !empty {
                     self.says = "not noted: c on the same place has your text again".into();
-                    self.aside.push((about.file, about.block, field.text));
+                    self.aside.push((about.at, field.text));
                 }
             }
             (Did::Leave, None) => {
@@ -564,8 +730,8 @@ impl View {
             }
             return;
         }
-        if let Some(to) = self.doc.map.link(from.0, from.1).map(String::from) {
-            self.follow(&to);
+        if let Some(link) = self.doc.map.link(from.0, from.1) {
+            self.follow(link);
         }
     }
 
@@ -581,13 +747,20 @@ impl View {
         let page = self.shown() - 2;
         match k {
             "q" | "\x03" => return false,
-            "\x1b" => (self.sel, self.found) = (None, Vec::new()),
-            "j" | "\x1b[B" => self.go(self.top + 2),
-            "k" | "\x1b[A" => self.go(self.top - 2),
+            "\x1b" => (self.sel, self.found, self.chosen) = (None, Vec::new(), None),
+            "j" => self.go(self.top + 2),
+            "k" => self.go(self.top - 2),
+            "\x1b[B" => self.step(true),
+            "\x1b[A" => self.step(false),
+            "\r" => {
+                if let Some(link) = self.at_link() {
+                    self.follow(link);
+                }
+            }
             " " | "f" | "\x1b[6~" => self.go(self.top + page),
             "b" | "\x1b[5~" => self.go(self.top - page),
-            "d" => self.go(self.top + page / 2),
-            "u" => self.go(self.top - page / 2),
+            "d" | "\x04" => self.go(self.top + page / 2),
+            "u" | "\x15" => self.go(self.top - page / 2),
             "h" | "\x1b[D" => self.slide(-8, None),
             "l" | "\x1b[C" => self.slide(8, None),
             "g" | "\x1b[H" => self.go(0),
@@ -599,8 +772,9 @@ impl View {
             "c" => match self.about() {
                 Some((i, quote)) => {
                     let (block, line) = (self.doc.map.runs[i].block, self.doc.map.runs[i].line);
-                    let was = self.aside.iter().position(|a| a.0 == self.file && a.1 == block).map(|i| self.aside.remove(i).2);
-                    self.ask = Some(Ask { field: Field::new(was.unwrap_or_default(), true), note: Some(About { file: self.file.clone(), block, line, quote }) });
+                    let was = self.aside.iter().position(|a| a.0.file == self.file && a.0.block == block).map(|i| self.aside.remove(i).1);
+                    let text = self.doc.map.blocks().into_iter().find(|b| b.0 == block).map_or(String::new(), |b| b.2);
+                    self.ask = Some(Ask { field: Field::new(was.unwrap_or_default(), true), note: Some(About { at: Block { file: self.file.clone(), block, text }, line, quote }) });
                     self.press = None;
                     self.typed(Did::Edited);
                 }
@@ -613,11 +787,12 @@ impl View {
                 self.show_hit();
             }
             "\x7f" => {
-                if let Some((f, top)) = self.back.pop() {
+                if let Some((f, place)) = self.back.pop() {
                     if f != self.file && let Err(e) = self.load(&f) {
                         self.says = e;
+                        return true;
                     }
-                    self.go(top);
+                    self.back_to(&place);
                 }
             }
             _ => {}
@@ -633,8 +808,17 @@ extern "C" fn on_signal(s: libc::c_int) {
     if s == libc::SIGWINCH { &RESIZED } else { &STOP }.store(true, Relaxed);
 }
 
-/// Show a page until he closes it. `line` of the source comes into view first.
-pub fn read(mut tty: Tty, file: &Path, source: String, line: u32, notes_file: Option<PathBuf>, theme: Theme, size: Size) -> Result<(), String> {
+/// How to show a page.
+pub struct How {
+    /// The line of the source that comes into view first.
+    pub line: u32,
+    pub notes: Option<PathBuf>,
+    /// Follow the file as it changes.
+    pub watch: bool,
+}
+
+/// Show a page until he closes it.
+pub fn read(mut tty: Tty, file: &Path, source: String, how: How, theme: Theme, size: Size) -> Result<(), String> {
     for s in [libc::SIGWINCH, libc::SIGHUP, libc::SIGTERM] {
         // SAFETY: the handler only sets a flag.
         unsafe { libc::signal(s, on_signal as *const () as libc::sighandler_t) };
@@ -645,10 +829,11 @@ pub fn read(mut tty: Tty, file: &Path, source: String, line: u32, notes_file: Op
     tty.write("\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?1016h\x1b[?2004h\x1b[>1u");
     let mut v = View {
         tty, doc, file: file.into(), source, theme, size, top: 0, strips: BTreeMap::new(), next: 1, tmp, old: Vec::new(), after: String::new(), last: String::new(), sel: None, press: None,
-        clicked: (None, 0), pointed: None, query: String::new(), found: Vec::new(), hit: 0, ask: None, notes: Vec::new(), notes_file, kept: (0, 0), aside: Vec::new(), back: Vec::new(), says: String::new(),
+        clicked: (None, 0), pointed: None, query: String::new(), found: Vec::new(), hit: 0, ask: None, notes: Vec::new(), notes_file: how.notes, kept: (0, 0), aside: Vec::new(), chosen: None, back: Vec::new(), says: String::new(),
+        watch: how.watch.then(Watch::new),
     };
-    if line > 1 {
-        v.go_to_line(line, v.shown() / 3);
+    if how.line > 1 {
+        v.go_to_line(how.line, v.shown() / 3);
     }
     let end = v.run();
     v.forget();
@@ -669,6 +854,11 @@ impl View {
             if RESIZED.swap(false, Relaxed) {
                 let (size, _) = self.tty.ask();
                 self.resize(size)?;
+                self.draw();
+                ahead = true;
+            }
+            if self.watch.as_mut().is_some_and(|w| w.changed(&self.file)) {
+                self.reload()?;
                 self.draw();
                 ahead = true;
             }

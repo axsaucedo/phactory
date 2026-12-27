@@ -345,7 +345,9 @@ def icons(d, c, sh):
     # The colours of two of them, from 0 to 255: of New, at rest, and of the number of the tab in front, with the theme purple
     # and the colours at the start of their turn. The third was the open folder of a project. Since 26 December 2026 the sidebar
     # lists what waits, and no row of ph's has the shader's folder or the corner of a tab any more. In their place is what
-    # stands there now: a group's heading, which is cells, and of which the shader has to leave every pixel as it is.
+    # stands there now: a heading, which is cells, and of which the shader has to leave every pixel as it is. Since 27 December
+    # 2026 there is one, NEEDS YOU, and no groups. The owner that day, of a second one: "later sounds uselss tho. no? Either
+    # it needs me or i've dismissed it."
     exact = (80, 97, 128), (154, 209, 255)
     d.look("icons=on sidebar=on width=34 group=projects colours=off motion=off pad=0"); d.do("focus", pane="a"); c.run(1); im = c.image()
     def draw(icons=1, turn=0, ms=0):
@@ -367,10 +369,10 @@ def icons(d, c, sh):
     tab = (c.pal[40] >> 12) + 1; got = (tuple(a[3 * CH + 10, 2 * CW + 7]), tuple(a[17, tab * CW + 5])); far = max(abs(int(x) - y) for g, w in zip(got, exact) for x, y in zip(g, w))
     out["icons: the exact colours" + ("" if far <= 2 else f" {[tuple(map(int, g)) for g in got]}")] = far <= 2
     text = ["".join(c.screen.buffer[y][x].data[:1] for x in range(34)) for y in range(ROWS)]; raw = np.asarray(im).astype(int)
-    heads = [y for y, t in enumerate(text) if any(h in t for h in ("HOLDS UP", "BROKE OFF", "TO READ"))]
+    heads = [y for y, t in enumerate(text) if "NEEDS YOU" in t]
     moved = max((int(np.abs(a - raw)[y * CH:(y + 1) * CH, CW:20 * CW].max()) for y in heads), default=-1)
     ink = min((int((raw[y * CH:(y + 1) * CH, CW:20 * CW].max(axis=2) > 80).sum()) for y in heads), default=0)
-    out[f"the {len(heads)} headings of what waits stay exactly as their cells ({moved}, {ink} pixels at least)"] = len(heads) >= 1 and moved == 0 and ink > 100
+    out[f"the heading of what waits stays exactly as its cells ({len(heads)} found, {moved}, {ink} pixels at least)"] = len(heads) == 1 and moved == 0 and ink > 100
     # After C-a the signs with such a key are that key, at once and in their own tiles, they and the numbers of the tabs
     # shine; nothing else is touched, and after Escape all is as it was. There was a line round the window too, until the
     # owner, 2026-12-25: "i dont want it to also light all the borders of the window. that's too distracting".

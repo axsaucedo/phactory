@@ -398,6 +398,7 @@ Hidden panes (section 8) are under one heading more, `hidden`, in both groupings
 
 - `holds`, amber: an agent asks something (state `blocked`), a session said that it needs him (`needs`), a page of `ph view` waits, a run of an automation is unfinished (section 12), or the Mac is in trouble. Two different needs of one pane are two rows. A question leaves when the agent goes on, when he types Enter in that pane at no prompt, or with `needs` without a text; a need for which the lead has said yes leaves by itself, and an earlier one of that pane stands again. A question whose agent or pane has ended was not answered, so it stays. A page leaves when it is closed, a run and the Mac when their own cause is over.
 - `broke`, red: the pane's state is `error`, its agent or its program ended while the state was `working`, another pane closed it then, or ph itself stopped then and nobody has seen to it (section 6, what a stop cut off). It is read when the pane works again.
+- `read`, green: the agent was `done` while he was not looking. It keeps its age while the session works on, and has the later words. It is read when he has the pane in front, but not one that he made unread himself. An automation has such a row of no pane too, at once and also while the phantom runs: that it missed its time and runs now, and that its command has ended well, whose pane is gone by then.
 
 
 
@@ -503,6 +504,7 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 Every row that enters the list of what waits for the owner (section 7) has one macOS notification, and nothing else has one. In `mode=log`, the default, ph only writes down that there would have been.
 
 
+**What enters.** A row is new when it comes, when the phantom held it and it becomes a row (it puts it there, 10 minutes are over, or the phantom has gone), and when its snooze ends. It has one notification then, wherever the owner is, also of the tab in front. None: a row that is there already and is said again, or in other words (`ph waiting --change`); one that he made unread himself (`D`); what the phantom holds or holds back; the end of a turn that he sees in the pane he is in, which is no row. The row of an automation's run and that of its pane are one, so they have one. After a restart a row that was there before has none again, also if its session says it once more (`its row was there before ph was restarted` in the log).
 
 **When it is sent.** `holds`: `wait` seconds after it entered. `read`: 2 s after. `broke`: at once. If the row is read or snoozed before that there is none. The end of a turn with work behind it has none yet: the row has it when that work is over. Time worked is the time in `working` since the run began, with that of what runs behind a turn that has ended; a question in the middle does not end the run, and the time it waited does not count.
 

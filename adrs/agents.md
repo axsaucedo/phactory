@@ -71,6 +71,8 @@ Why: the owner runs many agents at once, and the one that has waited longest for
 The owner, 27 December 2026: "any notifications that i get should get banners. no choosing of one vs other. etc." What is worth his attention is decided once, by what becomes a row (`client.md`, The sidebar), and no longer a second time by `notify::decide`. So `Core::comes`, and the end of a snooze or of what the phantom held, tell `notify` of a row (`Core::announce`), and a change of state does not. `docs/protocol.md` section 11 has the details.
 
 - **One per row.** The same row said again has none, nor in other words of the phantom's: it is the same question. One that he made unread himself has none either.
+- **What had one and was no row is a row now** (`Core::auto_row`): that an automation missed its time, and that a command of one has ended well.
+- **Silent after a restart** for every row that was there before. Only one that enters after it has a notification.
 - **A question waits 6 s,** the setting `wait`, and the end of a turn 2 s (`notify::SETTLE`), so that one he deals with at once does not interrupt him.
 
 
