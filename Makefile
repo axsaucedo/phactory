@@ -98,15 +98,16 @@ uninstall: ## Take out what make install put in ~/.local; run ph setup --undo an
 # One command for a new build. What ph setup did is done again first, by the new ph, so
 # the shader, the prompt and the app are of the same build when the windows come back;
 # if that fails nothing has been stopped. The restart is last, since this may run in a
-# pane that goes with it. PH_DIR is said, or in a pane of the staging copy ph would mean that,
+# pane that goes with it: a session says what it goes on with afterwards, make upgrade
+# THEN="run the bench". PH_DIR is said, or in a pane of the staging copy ph would mean that,
 # and what is exported above for the tests is taken back, or setup would take the test's helper
 # for the app.
 CLEAN := env -u PH_SOCK -u PH_BIN -u PH_NOTIFY_HELPER -u PH_VIEW_BIN -u PH_RUNNER_TMP
 REAL := $(CLEAN) PH_DIR=$(HOME)/.ph $(HOME)/.local/bin/ph
-upgrade: install ## Install, do again what ph setup did, and restart ph: your window stays, tabs and agents come back
+upgrade: install ## Install, do again what ph setup did, and restart ph: your window stays, tabs and agents come back. THEN="TEXT": the session that runs it is told that afterwards
 	@if [ -f $(HOME)/.ph/setup.conf ]; then $(REAL) setup --again; else echo "ph setup was never told what to do; run it when you like"; fi \
 		|| { echo "The new ph is installed and the running one goes on. Put right what is said above, then: ph restart"; exit 1; }
-	@$(REAL) restart
+	@$(REAL) restart $${THEN:+--then "$$THEN"}
 
 # The staging copy sets itself up, and only in its own folder: ph-dev knows no other.
 dev-reinstall: build view ## Put this build beside ph as ph-dev, with its shader and prompt, and restart the staging copy, whose window stays; ph --dev opens one

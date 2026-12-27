@@ -472,7 +472,11 @@ fn main() {
         "feed" if a.len() > 1 && arg(1).is_empty() => wrong(), // an unset variable, not a listener
         "feed" => client::feed(&arg(1)).map_or_else(|e| fail(&e), |_| 0),
         "kill-server" => quiet(json!({"op": "kill-server"})),
-        "restart" => say(client::restart()),
+        "restart" => match &a[1..] {
+            [] => say(client::restart(None)),
+            [o, text] if o == "--then" && !text.trim().is_empty() => say(client::restart(Some(text.trim()))),
+            _ => wrong(),
+        },
         "--version" | "version" => {
             println!("ph {}", env!("CARGO_PKG_VERSION"));
             0
@@ -566,6 +570,7 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
     Some(match name {
         "ls" => (0, &["--json", "--screens"]),
         "copied" => (0, &["--json"]),
+        "restart" if std::env::args().any(|w| w == "--then") => (1, &["--then"]),
         "kill-server" | "restart" | "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
         "read" => (usize::MAX, &["--history", "--json"]),

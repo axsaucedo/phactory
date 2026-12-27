@@ -211,6 +211,8 @@ pub struct Pane {
     pub(super) waiting: Instant,
     /// When it came into the state it reports.
     pub(super) since: Instant,
+    /// When its turn began, in seconds of the calendar: a question in it does not begin another.
+    pub(super) began: i64,
     /// What the session in it is about and where it ends, in one line (`ph about`).
     pub(super) about: String,
     /// When a worker of its agent last came or went, or it was found to have committed, and
@@ -582,6 +584,7 @@ impl Core {
                 unseen: false,
                 waiting: Instant::now(),
                 since: Instant::now(),
+                began: 0,
                 about: String::new(),
                 worker: None,
                 stalled: None,

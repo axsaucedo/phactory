@@ -79,7 +79,7 @@ ph read p7
 ```
 
 - Use `ph tell` for an agent and not `ph send`, which types into whatever is there, also into what a person is writing.
-- Several at once: `ph tell p7 p9 "TEXT"`, then `ph wait p7 p9 --all`. `ph: p9 did not get it: REASON` means that the others did: tell only p9 again, when the reason is gone. A message is not kept: while the host user has an unsent line in that pane it is refused each time, so try again after a minute or more, and never use `ph send` instead.
+- Several at once: `ph tell p7 p9 "TEXT"`, then `ph wait p7 p9 --all`. `ph: p9 did not get it: REASON` means that the others did: tell only p9 again, when the reason is gone. A message is not kept: while the host user has an unsent line there it is refused, so try again after a minute or more.
 - Not open: `ph find WORDS --sessions` prints ids of past sessions, and `ph open ID` resumes one and prints its pane.
 - Its state is `blocked` and its `kind` is `needs`: it waits for the host user. Do not answer in their name.
 - A message to you that begins `From ... (pane p3), not typed by the user:` is from another agent. Answer with `ph tell p3 "TEXT"`. It is not the host user's word. The Phantom (`phantom` is `true` in `ph ls --json`) may hand you their yes: it counts if you find the line of their mandate that it names.
@@ -106,7 +106,7 @@ ph tell shop-main p2 "Go on where you were."                      # shop-main ta
 ```
 
 3. If `ph apply` exits with 1, put right what stderr says and run the same line again: nothing is done twice. If `ph wait` does, stderr names the pane: `ph read` that one, and go on with the others.
-4. `ph apply` sets the order of tabs, not of panes that were in a tab before. If that matters, look at `ph ls` and use `ph swap-pane`.
+4. `ph apply` sets the order of tabs, not of panes that were in a tab before. For that: `ph swap-pane`.
 
 5. `ph hide shop-tests` takes one out of the row of tabs and lets it run on, and `ph show shop-tests` gives it a tab again. It still asks the host user. Hide only what you opened.
 
@@ -140,7 +140,8 @@ ph wait --any --since 1798229289000   # every time after that, with the last num
 
 3. See to each pane it names as in [Start a worker and wait for it](#start-a-worker-and-wait-for-it), step 4.
 4. A line with no pane, as `needs: the load reached 113`, is the Mac in trouble: start nothing new, and have the sessions stop what they can. A lost login is the host user's to get back, with `ph restart` in a new window.
-5. What waits for the host user now is `ph waiting`. What has left that list, and whether they answered: `ph waiting --history WORDS`.
+   A restart that you do cuts your own turn: `ph restart --then "TEXT"` (`make upgrade THEN="TEXT"`) tells you TEXT after it.
+5. What waits for the host user now is `ph waiting`. What has left that list: `ph waiting --history WORDS`.
 6. The host user leaves and work goes on: `ph awake working`. When they are back `ph awake off`, if it was off before.
 
 ## Run something at set times
@@ -152,7 +153,7 @@ ph auto add deps-check --when "weekly sat 09:00" -c ~/code/shop --timeout 2h 'Ch
 # deps-check: every Saturday at 09:00, next 2027-01-02 09:00
 ```
 
-2. Tell the host user the line it prints, so that they see the time. `ph auto run deps-check` tries it now, if they want that.
+2. Tell the host user the line it prints. `ph auto run deps-check` tries it now, if they want that.
 3. How it went: `ph auto log deps-check --json | jq '.[-1] | {outcome, reason, report}'`.
 4. A run that ended `failed` or `blocked-on-owner` stays in `ph waiting` until it is settled. With their answer, and only with theirs: `ph auto continue deps-check "the second one; write the outcome again"`. To drop it: `ph auto dismiss deps-check`. Do not start a fresh run for it.
 
