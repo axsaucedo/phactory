@@ -61,8 +61,14 @@ pub fn group(pgid: i32) -> Vec<i32> {
 
 /// A process's whole command line, arguments joined by spaces, or empty.
 pub fn args(pid: i32) -> String {
-    let (argc, all) = args_env(pid);
-    all[..argc.min(all.len())].join(" ")
+    argv(pid).join(" ")
+}
+
+/// The same, word by word.
+pub fn argv(pid: i32) -> Vec<String> {
+    let (argc, mut all) = args_env(pid);
+    all.truncate(argc);
+    all
 }
 
 /// A variable in the environment a process was started with.

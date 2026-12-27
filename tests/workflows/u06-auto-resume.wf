@@ -43,7 +43,7 @@ expect scan.state=working
 say scan finish
 expect@6 auto/runs.jsonl.last~="\"outcome\":\"ok\""
 restart
-expect scan.text~="claude --resume s-1" scan.text~="resumed s-1" scan.shown=idle auto/runs.jsonl.lines=6 tab.2.name=auto
+expect scan.text~="claude --model claude-opus-5-6 --resume s-1" scan.text~="resumed s-1" scan.shown=idle auto/runs.jsonl.lines=6 tab.2.name=auto
 # And makes room for the next run all the same.
 phrun R auto run scan
 expect tab.2.panes=scan scan.state=working auto/runs.jsonl.lines=7

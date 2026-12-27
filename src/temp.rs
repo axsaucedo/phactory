@@ -444,6 +444,11 @@ fn open(s: &Start, cwd: &str, temporary: &str, line: &str) -> Result<String, Str
 /// output of cat inside quotes, which no shell looks into. By its path, because
 /// `cat` may be an alias of his.
 pub fn command(start: &str, agent: &str, model: &str, prompt_file: &str) -> String {
+    // A session that goes on brings the model it was started with: the one of now takes its place.
+    let start = match start.split_once(" --model ").filter(|_| !model.is_empty()) {
+        Some((before, rest)) => before.to_string() + rest.find(' ').map_or("", |i| &rest[i..]),
+        None => start.into(),
+    };
     let model = if model.is_empty() { String::new() } else { format!(" --model {}", agents::quoted(model)) };
     let first = if agent == "copilot" { " -i" } else { "" }; // its first argument is a command
     format!("{start}{model}{first} \"$(/bin/cat {})\"", agents::quoted(prompt_file))
