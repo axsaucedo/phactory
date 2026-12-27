@@ -321,7 +321,7 @@ impl Md {
                 ct.typographic_bounds(&mut up, &mut down, &mut lead);
                 let mut xs: Vec<f64> = chars[c..to].iter().map(|x| ct.offset_for_string_index(x.1, ptr::null_mut())).collect();
                 xs.push(ct.offset_for_string_index(at + len, ptr::null_mut()));
-                out.push(Line { ct, text: chars[c..to].iter().map(|x| if x.0 == '\u{2028}' { ' ' } else { x.0 }).collect(), xs, styles: styles[c..to].to_vec(), up, down });
+                out.push(Line { ct, text: chars[c..to].iter().map(|x| if x.0 == '\u{2028}' { '\n' } else { x.0 }).collect(), xs, styles: styles[c..to].to_vec(), up, down });
                 (at, c) = (at + len, to);
             }
             out
@@ -436,11 +436,13 @@ impl Md {
         for (i, l) in code.trim_end_matches('\n').split('\n').enumerate() {
             self.block += 1;
             self.line = line + fence as u32 + i as u32;
+            // What of it is in the source: a tab is four blanks here.
+            let mut given = if l.is_empty() { vec![NONE] } else { l.chars().flat_map(|c| if c == '\t' { vec!['\t', NONE, NONE, NONE] } else { vec![c] }).collect() }.into_iter();
             let l = if l.is_empty() { " ".into() } else { l.replace('\t', "    ") };
             let text = colours.next(&l).into_iter().map(|(t, ink)| (t, Style { code: true, ink, ..Default::default() })).collect();
             let lines = self.lines(&text, SIZE * self.u, INK, right - x - 2.0 * pad, true);
             // The box is that of the block, so none behind each line.
-            let lines = lines.into_iter().map(|l| Line { styles: vec![Style::default(); l.styles.len()], ..l }).collect();
+            let lines = lines.into_iter().map(|l| Line { styles: vec![Style::default(); l.styles.len()], text: given.by_ref().take(l.text.len()).collect(), ..l }).collect();
             y = self.set(lines, x + pad, y, 19.0 * self.u, false);
         }
         let r = Rect { x, y: top, w: right - x, h: y - top + pad * 0.8 };

@@ -34,10 +34,19 @@ impl Rect {
     }
 }
 
+/// Drawn, and not in the source: what a tab is wide more than one blank, and the blank that an empty line of code has.
+pub const NONE: char = '\0';
+
+/// What is drawn for a letter of a run.
+pub fn drawn(c: char) -> char {
+    if matches!(c, '\n' | '\t' | NONE) { ' ' } else { c }
+}
+
 /// One line of text as it stands on the page.
 #[derive(Default)]
 pub struct Run {
     pub at: Rect,
+    /// Its letters as the source has them, one for each that is drawn: a new line, a tab and `NONE` are drawn as blanks.
     pub text: Vec<char>,
     /// Where each character starts, and where the last one ends.
     pub xs: Vec<f64>,
@@ -45,13 +54,6 @@ pub struct Run {
     pub block: u32,
     /// The line of the source its block starts at, 0 if not known.
     pub line: u32,
-}
-
-impl Run {
-    /// It goes on where another one ends, in the same line: only its style is new.
-    fn beside(&self, other: &Run) -> bool {
-        self.at.y < other.at.y + other.at.h * 0.7 && other.at.y < self.at.y + self.at.h * 0.7
-    }
 }
 
 /// A link, and where its words stand: a place for each line and each style of them.
@@ -125,26 +127,45 @@ impl Map {
         self.parts(a, b).filter(|p| p.2 > p.1).map(|(r, from, to)| Rect { x: r.xs[from], w: r.xs[to] - r.xs[from], ..r.at }).collect()
     }
 
-    /// The text as it reads: lines that were broken to fit are one again, a
-    /// blank line between blocks is one, and cells of a row stand in a row.
+    /// The text as the source has it: lines that were broken to fit are one again, with nothing between them, since
+    /// the blank that a line was broken at is still its last letter. Blocks are a line each, and cells of a row stand in a row.
     pub fn text(&self, a: Spot, b: Spot) -> String {
         let mut out = String::new();
         let mut last: Option<&Run> = None;
         for (r, from, to) in self.parts(a, b) {
             if let Some(l) = last {
                 let row = r.block != l.block && r.at.x > l.at.x + l.at.w && r.at.y < l.at.y + l.at.h;
-                out.push_str(if row { "\t" } else if r.block != l.block { "\n" } else if out.ends_with(' ') || r.beside(l) { "" } else { " " });
+                out.push_str(if row { "\t" } else if r.block != l.block { "\n" } else { "" });
             }
-            out.extend(&r.text[from..to.max(from)]);
+            out.extend(r.text[from..to.max(from)].iter().filter(|c| **c != NONE));
             last = Some(r);
         }
         out.trim_end().to_string()
     }
 
+    /// The word at a place, also where it was broken to fit.
+    pub fn word(&self, (i, c): Spot) -> (Spot, Spot) {
+        let blank = |s: &Spot| self.runs[s.0].text.get(s.1).is_none_or(|c| drawn(*c) == ' ');
+        let block = |j: &usize| self.runs[*j].block == self.runs[i].block;
+        let all: Vec<Spot> = (0..self.runs.len()).filter(block).flat_map(|j| (0..self.runs[j].text.len()).map(move |c| (j, c))).collect();
+        let at = all.iter().position(|s| *s >= (i, c)).unwrap_or(all.len());
+        let from = all[..at].iter().rposition(&blank).map_or(0, |n| n + 1);
+        let to = at + all[at..].iter().position(blank).unwrap_or(all.len() - at);
+        let end = if to > from { all[to - 1] } else { return ((i, c), (i, c)) };
+        (all[from], (end.0, end.1 + 1))
+    }
+
+    /// All of the block that a run is of.
+    pub fn block(&self, i: usize) -> (Spot, Spot) {
+        let of = |r: &Run| r.block == self.runs[i].block;
+        let (a, b) = (self.runs.iter().position(of).unwrap_or(i), self.runs.iter().rposition(of).unwrap_or(i));
+        ((a, 0), (b, self.runs[b].text.len()))
+    }
+
     /// Every place where the words are, whatever the case, also over the end of
     /// a line. Each as its first and last place.
     pub fn find(&self, what: &str) -> Vec<(Spot, Spot)> {
-        let low = |c: char| c.to_lowercase().next().unwrap_or(c);
+        let low = |c: char| drawn(c).to_lowercase().next().unwrap_or(c);
         let what: Vec<char> = what.chars().map(low).collect();
         let mut out = Vec::new();
         let mut i = 0;
@@ -152,10 +173,6 @@ impl Map {
             let n = self.runs[i..].iter().take_while(|r| r.block == self.runs[i].block).count();
             let (mut text, mut at) = (Vec::new(), Vec::new());
             for (j, r) in self.runs[i..i + n].iter().enumerate() {
-                if j > 0 && text.last().is_some_and(|c| *c != ' ') && !r.beside(&self.runs[i + j - 1]) {
-                    text.push(' ');
-                    at.push((i + j, 0));
-                }
                 text.extend(r.text.iter().map(|c| low(*c)));
                 at.extend((0..r.text.len()).map(|c| (i + j, c)));
             }

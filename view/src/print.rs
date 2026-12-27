@@ -4,7 +4,7 @@
 // copying is told what each row says; a terminal ignores that.
 use crate::code::Lines;
 use crate::md::Md;
-use crate::page::{Map, Run, Theme};
+use crate::page::{Map, Run, Theme, drawn};
 use crate::term::{self, ROWS, Size, b64};
 use objc2_core_foundation::*;
 use objc2_core_graphics::*;
@@ -72,7 +72,7 @@ fn words(map: &Map, doc: &[&str], from: usize, rows: usize, high: f64, id: u32) 
         if first && r.line > 1 && doc.get(r.line as usize - 2).is_some_and(|l| l.trim().is_empty()) {
             line.push(BREAK);
         }
-        line.extend(&r.text);
+        line.extend(r.text.iter().map(|c| drawn(*c)));
     }
     // A command longer than 4 KB may not come through: rather nothing than half.
     let data = b64(lines.join("\n"));
