@@ -626,7 +626,7 @@ impl Core {
                 if op == "send" && self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).is_some_and(|p| p.name == r.from) {
                     self.back = None;
                 }
-                let mut entry = (!matches!(op.as_str(), "state" | "frames" | "panes" | "redraw")).then(|| {
+                let mut entry = (!matches!(op.as_str(), "version" | "state" | "frames" | "panes" | "redraw")).then(|| {
                     serde_json::json!({"op": op, "from": r.from, "pane": r.pane, "len": r.data.len(),
                         "argv0": r.argv.first(), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
                 });
@@ -638,7 +638,7 @@ impl Core {
                         Some(Reply::err("internal error"))
                     }
                 };
-                if !matches!(op.as_str(), "state" | "frames" | "panes" | "redraw" | "read" | "get-buffer") {
+                if !matches!(op.as_str(), "version" | "state" | "frames" | "panes" | "redraw" | "read" | "get-buffer") {
                     self.save();
                 }
                 if let Some(e) = entry.as_mut() {
@@ -837,18 +837,23 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.credit.give(chunks);
         p.output(b, shown, self.ui.iter().any(|c| c.pictures));
-        p.fg_old = true;
+        // Only what is on the screen needs a frame. Of the others learn() says after a second whether
+        // their row changes, and what an agent reports makes a frame of its own.
+        let front = shown || p.drawn.is_some();
+        p.fg_old |= front;
         p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
-        self.dirty = true;
+        self.dirty |= front;
         if let Some(n) = cursor_shape(b) {
             p.shape = n;
         }
         let seen = std::mem::take(&mut p.seen.borrow_mut().status);
         // A bell in any pane rings the owner's terminal, as in tmux.
         self.bell |= std::mem::take(&mut p.seen.borrow_mut().bell);
+        self.dirty |= self.bell;
         // And what it puts on the clipboard goes to the owner's.
         if let Some(text) = p.seen.borrow_mut().clip.take() {
             self.clip = Some(text);
+            self.dirty = true;
         }
         let of = frame(b'O', b);
         let mut dropped = Vec::new();
