@@ -125,7 +125,7 @@ docs/plan.md:14: too long, cut this in two
 
 4. Act on each; `>` is the text it is about. Ask before you act on one marked `(unfinished)`. `no notes` does not say that they agree. `closed early: REASON` says that it was not they who closed it.
 
-Code and `ph view --diff HEAD` take comments too. They can edit Markdown: read it again, or open it with `--fixed`.
+Code and `ph view --diff HEAD` take comments too. To have them edit a file: `ph edit`.
 
 ## Lead several sessions
 

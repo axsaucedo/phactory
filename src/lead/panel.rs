@@ -3,7 +3,7 @@
 // a file of the phantom's, which the hook that waits behind its turns looks at (wait.rs), so they arrive while the page is open.
 // Not here: the page itself, which is the editor's.
 use super::dir;
-use crate::{client, view};
+use crate::{client, notes, view};
 use serde_json::json;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
@@ -44,15 +44,7 @@ pub fn show() -> i32 {
 
 /// The comments that are in the file, each with its lines. The editor writes all of them anew each time, in the order of the page.
 fn all() -> Vec<String> {
-    let text = std::fs::read_to_string(file()).unwrap_or_default();
-    let mut all: Vec<String> = Vec::new();
-    for l in text.split_inclusive('\n') {
-        match all.last_mut() {
-            Some(c) if l.starts_with(char::is_whitespace) => c.push_str(l),
-            _ => all.push(l.into()),
-        }
-    }
-    all
+    notes::each(&std::fs::read_to_string(file()).unwrap_or_default())
 }
 
 /// The file and line that a comment is on, his words, and the text that it is about.
@@ -78,8 +70,8 @@ fn fresh(now: &[String], had: &[String]) -> Vec<String> {
 }
 
 /// The new ones, which the phantom then has had. Not one that he is still writing.
-pub fn notes(had: &mut Vec<String>) -> Option<String> {
-    let now: Vec<String> = all().into_iter().filter(|c| !c.lines().next().is_some_and(crate::notes::unfinished)).collect();
+pub fn untold(had: &mut Vec<String>) -> Option<String> {
+    let now: Vec<String> = all().into_iter().filter(|c| !c.lines().next().is_some_and(notes::unfinished)).collect();
     let new = fresh(&now, had).concat();
     *had = now;
     (!new.is_empty()).then_some(new)

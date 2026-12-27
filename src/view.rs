@@ -38,7 +38,6 @@ struct Asked {
     place: &'static str,
     json: bool,
     print: bool,
-    fixed: bool,
     all: bool,
 }
 
@@ -54,7 +53,6 @@ fn asked(a: &[String], command: &str) -> Result<Asked, String> {
             "--full" => r.place = "full",
             "--json" => r.json = true,
             "--diff" if command == "view" => r.diff = Some(value()?),
-            "--fixed" if command == "view" => r.fixed = true,
             "--print" if command == "view" => r.print = true,
             "--all" if command == "view" => r.all = true,
             "-" => {}
@@ -106,9 +104,15 @@ pub fn view(a: &[String]) -> Result<String, String> {
             false => Err(format!("open {} failed", r.file)),
         };
     }
-    let Some(editor) = editor().filter(|_| (r.diff.is_some() || fits(&r.file)) && shows()) else {
+    let blind = !shows();
+    let Some(editor) = editor().filter(|_| (r.diff.is_some() || fits(&r.file)) && !blind) else {
         let argv = reader(&r)?;
-        return open(&r, argv, notes::begin(&client::dir(), name(&r))?, Default::default());
+        let said = open(&r, argv, notes::begin(&client::dir(), name(&r))?, Default::default())?;
+        // Beside what --json prints, which stays what it is.
+        if blind {
+            eprintln!("ph: no window that shows pictures is attached, so it is shown as it is written, without comments");
+        }
+        return Ok(said);
     };
     let changes = r.diff.as_ref().map(|from| diff(from, &r.file)).transpose()?;
     let notes = notes::begin(&client::dir(), name(&r))?;
@@ -120,7 +124,11 @@ pub fn view(a: &[String]) -> Result<String, String> {
         }
         None => r.file.clone(),
     };
-    let argv = page(&editor, Some(if r.fixed { "-M" } else { "-R" }), &notes, r.line, file);
+    // Locked: reading never changes the page, and ph edit is for that.
+    let mut argv = page(&editor, Some("-M"), &notes, r.line, file);
+    if r.diff.is_none() {
+        before(&mut argv, &notes, &r.file)?;
+    }
     open(&r, argv, notes, Default::default())
 }
 
@@ -142,7 +150,8 @@ pub fn edit(a: &[String]) -> Result<String, String> {
         return Err("ph edit needs a window that shows pictures, as Ghostty".into());
     }
     let notes = notes::begin(&client::dir(), &r.file)?;
-    let argv = page(&editor, None, &notes, r.line, r.file.clone());
+    let mut argv = page(&editor, None, &notes, r.line, r.file.clone());
+    before(&mut argv, &notes, &r.file)?;
     open(&r, argv, notes, Default::default())
 }
 
@@ -155,6 +164,14 @@ fn page(editor: &Path, how: Option<&str>, notes: &Path, line: u32, file: String)
     let file = if file.starts_with(['-', '+']) { format!("./{file}") } else { file };
     let at = (line > 0).then(|| format!("+{line}"));
     [editor.display().to_string()].into_iter().chain(how.map(String::from)).chain(["--theme".into(), theme(), "--notes".into(), notes::draft(notes).display().to_string()]).chain(at).chain([file]).collect()
+}
+
+/// What he said of this page before is on it again.
+fn before(argv: &mut Vec<String>, notes: &Path, file: &str) -> Result<(), String> {
+    notes::remember(notes, Path::new(file)).map_err(|e| format!("cannot find the earlier comments: {e}")).inspect_err(|_| notes::forget(notes))?;
+    let at = argv.len() - 1;
+    argv.splice(at..at, ["--sent".into(), notes::sent(notes).display().to_string()]);
+    Ok(())
 }
 
 /// A pane for it, where he asked for one, and what to say of it.

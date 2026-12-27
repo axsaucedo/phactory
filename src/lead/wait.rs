@@ -79,7 +79,7 @@ pub fn begins(since: u64) {
 /// With `me` only if that is still the one that waits, which it then is no more.
 fn noted(me: Option<&str>) -> Option<String> {
     let new = with(|w| {
-        let new = me.is_none_or(|m| w.turn == m).then(|| super::panel::notes(&mut w.had)).flatten();
+        let new = me.is_none_or(|m| w.turn == m).then(|| super::panel::untold(&mut w.had)).flatten();
         if new.is_some() && me.is_some() {
             w.turn.clear();
         }
