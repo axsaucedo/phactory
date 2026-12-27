@@ -38,6 +38,8 @@ termkeys T C-a n
 expect focus=A A.state=blocked T.row.39~="▲ 1 blocked"
 focus S
 say S sh cue.sh finish
+# Not before that end has come: all that follows was right already, and it came in the middle of a later step.
+expect@10 A.text~="> finish\nall done"
 advance 6000
 expect@5 A.state=blocked banners.lines=2 banners.last="clear	A"
 # A letter is no answer, and Enter is. The end from before is no news then.
