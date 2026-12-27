@@ -3,6 +3,7 @@
 # row. What is about all panes opens the overview: / and a number search there, m moves a pane, and so does Enter on the
 # line with the sessions. Tab goes to the tabs and back (sv01), where it did nothing before the owner's first trial on 26 December 2026.
 # 26 December 2026: History is a row over that of the sessions, so the list has one row less and C-j comes to it first. The owner, after his first trial: "we should also have the hidden available somehow or history in the sidebar".
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: the owner, 2026-12-26, of keys for yes and later in the row: "i dont know about this. better if it just opens the session when i go to it"
 size 140 40
 newtab S /bin/sh
@@ -18,18 +19,18 @@ say B finish
 say C fail
 expect@5 A.kind=needs B.state=done C.state=error
 termkeys T C-a m
-expect side=34 side_at=A T.row.8~="▌"
-termkeys T j
-expect side_at=C
+expect side=34 side_at=C T.row.8~="▌"
 termkeys T j
 expect side_at=B
+termkeys T j
+expect side_at=A
 # The end of what waits, and after it the history and the sessions.
 termkeys T j
 expect side_at=history
 termkeys T j
 expect side_at=sessions T.row.34~="▌3 sessions" T.row.35~="▌0 work, 0 idle"
 termkeys T C-k
-expect side_at=A
+expect side_at=C
 termkeys T C-k
 expect side_at=new
 termkeys T C-j C-j j
@@ -39,33 +40,33 @@ expect view=overview list_at=A
 termkeys T Escape
 expect side_at=sessions
 # x takes off what is read and what broke off, and what is selected goes on to the next.
+termkeys T k k k x
+expect side_at=A T.row.39!~="done" B.state=done
 termkeys T k k x
-expect side_at=C T.screen!~="TO READ" B.state=done
-termkeys T x
-expect side_at=A T.screen!~="BROKE OFF" T.row.39!~="error"
+expect side_at=A T.row.7~="NEEDS YOU                    1" T.row.39!~="error"
 # A question too, and D makes it unread again. y and z are no keys. Until 27 December 2026 x left a question where it was. The owner, that
 # day, of a key that dismisses: "ok; but what about backspace, that's more intuitive no?" So Backspace does it, x as before, and C-a x: no pane closes from here.
 termkeys T y z e p
-expect side_at=A A.kind=needs T.row.7~="HOLDS UP WORK                1"
+expect side_at=A A.kind=needs T.row.7~="NEEDS YOU                    1"
 termkeys T x
-expect side_at=A A.kind=needs T.screen!~="HOLDS UP WORK" T.screen~="a login"
+expect side_at=A A.kind=needs T.screen!~="NEEDS YOU" T.screen~="a login"
 termkeys T D
-expect side_at=A T.row.7~="HOLDS UP WORK                1"
+expect side_at=A T.row.7~="NEEDS YOU                    1"
 termkeys T C-a x
-expect side_at=A A.kind=needs tabs=4 T.screen!~="HOLDS UP WORK"
+expect side_at=A A.kind=needs tabs=4 T.screen!~="NEEDS YOU"
 termkeys T D
-expect T.row.7~="HOLDS UP WORK                1"
+expect T.row.7~="NEEDS YOU                    1"
 # Enter opens the session, and marks the row read. The owner, 27 December 2026: "as soon as i press enter or dismiss in one of those, then it gets marked as red".
 termkeys T Enter
-expect side_at= focus=A A.kind=needs T.screen!~="HOLDS UP WORK"
+expect side_at= focus=A A.kind=needs T.screen!~="NEEDS YOU"
 termkeys T o k Enter
 expect A.kind= T.row.8~="Nothing waits for you."
 # A click does what Enter does.
 focus S
 say C work
 say C finish
-expect C.state=done T.row.13~="TO READ                      1"
-termraw T "\x1b[<0;6;15M\x1b[<0;6;15m"
+expect C.state=done T.row.7~="NEEDS YOU                    1"
+termraw T "\x1b[<0;6;10M\x1b[<0;6;10m"
 expect focus=C T.row.8~="Nothing waits"
 # With nothing there, C-a m is at the search.
 focus S
@@ -91,12 +92,12 @@ expect B.state=working
 signal B 9
 gone B
 say S PH_PANE=A $PH_BIN close B
-expect tabs=3 T.screen~="BROKE OFF                    1" T.screen~="killed at "
+expect tabs=3 T.screen~="NEEDS YOU                    1" T.screen~="killed at "
 termkeys T C-a m
 expect side_at~="wl03"
 termkeys T Enter
 expect tabs=4 active=4 side_at=
-expect@8 p5.text~="resumed s-b" T.screen!~="BROKE OFF" T.screen~="killed at "
+expect@8 p5.text~="resumed s-b" T.screen!~="NEEDS YOU" T.screen~="killed at "
 # It goes on, and that is over.
 say p5 work
-expect p5.state=working T.screen!~="BROKE OFF" unhandled=0
+expect p5.state=working T.screen!~="NEEDS YOU" unhandled=0

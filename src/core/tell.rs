@@ -20,6 +20,9 @@ const PAUSE: Duration = Duration::from_millis(300);
 /// when the line he typed is sent. A line that he has not sent keeps it out for as long as it is there.
 const HIS: Duration = Duration::from_secs(10);
 
+/// When a message of ph's own is tried again, if the owner types there or a question is open.
+const AGAIN: Duration = Duration::from_secs(15);
+
 pub(super) struct Tell {
     pane: PaneId,
     text: String,
@@ -28,7 +31,8 @@ pub(super) struct Tell {
     step: Step,
     /// When that step is over.
     due: Instant,
-    reply: SyncSender<Option<Reply>>,
+    /// None for what ph sends itself: it is tried again until it can be typed.
+    reply: Option<SyncSender<Option<Reply>>>,
 }
 
 #[derive(PartialEq)]
@@ -52,23 +56,41 @@ impl Core {
         let who = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty()).map_or("a program outside of ph".into(), |p| format!("{} (pane {})", named(p), p.name));
         let text = format!("From {who}, not typed by the owner:\n{}", r.text.trim());
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
-        self.tells.push(Tell { pane: id, text, yes, step: Step::Wait, due: Instant::now(), reply });
+        self.tells.push(Tell { pane: id, text, yes, step: Step::Wait, due: Instant::now(), reply: Some(reply) });
+        self.go_on_telling();
+    }
+
+    /// `ph done` of a session that another one started: that one is told, unless it waits for it anyway. If it is gone, or no agent, the
+    /// phantom hears of it as of every end, and so it does for what it started itself.
+    pub(super) fn tell_starter(&mut self, id: PaneId, proof: &str) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != "none" && !self.waits_for(&s.name, id)) else { return };
+        let text = format!("From ph: the session in pane {}, which you started, is done: {proof}\nCheck the proof before you go on with it.", p.name);
+        self.tells.push(Tell { pane: to.id, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None });
         self.go_on_telling();
     }
 
     pub(super) fn tell_due(&self) -> Option<Instant> {
         let his = self.panes.values().filter_map(|p| p.telling);
-        self.tells.iter().filter(|t| t.step != Step::Wait).map(|t| t.due).chain(his).min()
+        self.tells.iter().filter(|t| t.step != Step::Wait || t.reply.is_none()).map(|t| t.due).chain(his).min()
     }
 
     /// Each message as far as it can go now, one after another for one pane.
     pub(super) fn go_on_telling(&mut self) {
         let mut left: Vec<Tell> = Vec::new();
         for mut t in std::mem::take(&mut self.tells) {
-            let first = !left.iter().any(|l| l.pane == t.pane);
+            // One that is to be tried again holds nothing up.
+            let later = |t: &Tell| t.reply.is_none() && t.step == Step::Wait && Instant::now() < t.due;
+            let first = !later(&t) && !left.iter().any(|l| l.pane == t.pane && !later(l));
             match if first { self.step(&mut t) } else { None } {
+                Some(Err(_)) if t.reply.is_none() && t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.own.0 != "none") => {
+                    t.due = Instant::now() + AGAIN;
+                    left.push(t);
+                }
                 Some(answer) => {
-                    let _ = t.reply.send(Some(answer.map_or_else(Reply::err, |a| Reply::text(a.into()))));
+                    if let Some(reply) = t.reply {
+                        let _ = reply.send(Some(answer.map_or_else(Reply::err, |a| Reply::text(a.into()))));
+                    }
                 }
                 None => left.push(t),
             }

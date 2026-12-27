@@ -7,12 +7,15 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::Write;
 
-/// The groups, in the order they stand in, each with its heading and the one for a narrow list: a session or a run that stops without him, one that
-/// broke off, and what is finished and not looked at.
+/// Why a row is there, what matters most first: a session or a run that stops without him, one that broke off, and what is
+/// to look at. The list has them all under one heading, and the reason is in the colour of a row.
 pub const HOLDS: &str = "holds";
 pub const BROKE: &str = "broke";
 pub const READ: &str = "read";
-pub const GROUPS: [(&str, &str, &str); 3] = [(HOLDS, "HOLDS UP WORK", "HOLDS UP"), (BROKE, "BROKE OFF", "BROKE OFF"), (READ, "TO READ", "TO READ")];
+pub const GROUPS: [&str; 3] = [HOLDS, BROKE, READ];
+
+/// The kind of a question that the phantom put there itself, of a session that did not ask.
+pub const ASKED: &str = "phantom";
 
 /// So many rows are kept: some months of them.
 const KEPT: usize = 5000;
@@ -27,6 +30,8 @@ pub struct Item {
     pub kind: String,
     /// The question or the reason, in its own words.
     pub says: String,
+    /// The same in the words of its session, once the phantom has put it in others.
+    pub own: String,
     /// The pane it is in, and empty once that is gone.
     pub pane: String,
     pub who: String,
@@ -39,6 +44,8 @@ pub struct Item {
     pub until: i64,
     /// A question that he marked as read, and that nobody has answered: its session may say it again, and it stays read.
     pub away: bool,
+    /// The phantom has it, and until then it is no row. Kept when it is dealt with before: then it never was one, and is only in the history.
+    pub held: i64,
     /// He made it unread again, so that he comes to its pane does not make it read.
     pub kept: bool,
     /// To have the session back when its pane is gone.
@@ -53,8 +60,13 @@ impl Item {
         self.until > clock::epoch()
     }
 
+    /// What its session said, by which it is known when it says it again.
+    pub fn said(&self) -> &str {
+        if self.own.is_empty() { &self.says } else { &self.own }
+    }
+
     pub fn unread(&self) -> bool {
-        self.left == 0 && !self.snoozed()
+        self.left == 0 && self.held == 0 && !self.snoozed()
     }
 
     /// The same question of the same session, which after a resume is in another pane.
@@ -63,11 +75,11 @@ impl Item {
             (Some(a), Some(b)) => a.id == b.id,
             _ => self.pane == o.pane,
         };
-        same && (&self.group, &self.run, &self.kind, &self.says) == (&o.group, &o.run, &o.kind, &o.says)
+        same && (&self.group, &self.run, &self.kind, self.said()) == (&o.group, &o.run, &o.kind, o.said())
     }
 
     pub fn words(&self) -> String {
-        let kind = if matches!(self.kind.as_str(), "needs" | "page") { "" } else { &self.kind };
+        let kind = if matches!(self.kind.as_str(), "needs" | "page" | ASKED) { "" } else { &self.kind };
         [kind, &self.says].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ")
     }
 
@@ -139,7 +151,7 @@ pub fn long(secs: i64) -> String {
     }
 }
 
-/// `ph waiting [--history [TEXT]]`. `panes`: every pane as `ph ls --json` has it.
+/// `ph waiting [--history [TEXT]]`, and what the phantom does with a row. `panes`: every pane as `ph ls --json` has it.
 pub fn command(a: &[String], as_json: bool, panes: fn(&Value) -> Vec<Value>) -> Result<String, String> {
     if a.first().is_some_and(|w| w == "--history") {
         let all = history(&a[1..].iter().filter(|w| *w != "--json").cloned().collect::<Vec<_>>().join(" "));
@@ -148,6 +160,13 @@ pub fn command(a: &[String], as_json: bool, panes: fn(&Value) -> Vec<Value>) -> 
         }
         let line = |i: &Item| format!("{:<34} {:<21} {}", ended(i), i.who, i.words());
         return Ok(if all.is_empty() { "nothing left the list".into() } else { all.iter().map(line).collect::<Vec<_>>().join("\n") });
+    }
+    // The phantom's own (core/inbox.rs): a row more, in other words, or out.
+    if let Some(what) = a.first().and_then(|w| w.strip_prefix("--")).filter(|w| ["add", "look", "change", "drop"].contains(w)) {
+        let [_, of, text @ ..] = a else { return Err(crate::rows::usage("waiting")) };
+        let row = of.parse::<u64>().unwrap_or(0);
+        let of = if row > 0 { String::new() } else { client::pane(of) };
+        return client::ask(&client::my_pane(), json!({"op": "row", "state": what, "pane": of, "a": row, "text": client::one_line(&text.join(" "))}));
     }
     if let Some(w) = a.iter().find(|w| *w != "--json") {
         let why = if w.starts_with('-') { format!("unknown option {w}") } else { format!("{w:?} is one word too many") };
@@ -167,10 +186,14 @@ pub fn command(a: &[String], as_json: bool, panes: fn(&Value) -> Vec<Value>) -> 
         return Ok(json!(all).to_string());
     }
     let text = |p: &Value, k: &str| p[k].as_str().unwrap_or("").to_string();
+    // For what it does with a row, which nobody else can.
+    let numbers = client::my_pane() == client::PHANTOM;
+    let held = s["held"].as_array().into_iter().flatten().filter(|_| numbers).filter_map(Value::as_str).map(|h| format!("with the phantom, {h}")).collect::<Vec<_>>();
     let line = |p: &Value| {
-        let kind = text(p, "kind").replace("needs", "needs you");
+        let kind = text(p, "kind").replace("needs", "needs you").replace(ASKED, "needs you");
         let says = [kind, text(p, "message")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(": ");
-        format!("{:<6} {:<21} {:<8} {:>4}  {says}", text(p, "pane"), text(p, "tab_name"), text(p, "state"), find::age(p["waiting_since"].as_i64().unwrap_or(0)))
+        format!("{:<6} {:<21} {:<8} {:>4}  {says}{}", text(p, "pane"), text(p, "tab_name"), text(p, "state"), find::age(p["waiting_since"].as_i64().unwrap_or(0)), if numbers { format!("  #{}", p["n"]) } else { String::new() })
     };
-    Ok(if all.is_empty() { "no pane is waiting for you".into() } else { all.iter().map(line).collect::<Vec<_>>().join("\n") })
+    let none = all.is_empty().then(|| "no pane is waiting for you".to_string());
+    Ok(none.into_iter().chain(all.iter().map(line)).chain(held).collect::<Vec<_>>().join("\n"))
 }

@@ -18,12 +18,15 @@ tab 3
 expect focus=sound
 termkeys T C-a b
 expect focus=engine T.row.0!~="3 " T.row.35~="sound is hidden · C-a o goes back to it"
-# 2. It works on, finishes, and is found: to read by its name, under hidden in the tabs and in the overview.
+# 2. It works on, finishes, and is found under hidden in the tabs and in the overview. Until 27 December 2026 it also was a row to read. With
+# the phantom there, as here, that is told to the phantom. The owner: "now all notifications should go to the master sessio, except perhaps some ovious ones".
 say sound work
 say sound finish
-expect sound.state=done T.screen~="│ TO READ        1 │" T.screen~="✻ sound      now │" T.screen!~="claude     now"
+expect sound.state=done T.screen~="Nothing waits"
+phrun H waiting --history
+expect H.out~="told the phantom" H.out~="sound " H.out~="finished"
 termkeys T C-a m Tab
-expect T.screen~="│ hidden         1 │" T.screen~="  ✻ sound    now │"
+expect T.screen~="│ hidden         1 │" T.screen~="  ✻ sound  "
 termkeys T Tab Escape
 # Read, it is off the list of what waits, and still under hidden.
 focus sound

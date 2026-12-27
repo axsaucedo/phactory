@@ -74,8 +74,14 @@ A page of `ph view` belongs to the pane it covers, so going back to that pane sh
 
 In the overview the panes are by project, whichever tab they are in. A project is a repository with its worktrees. A shell belongs to the one it was opened in, also after a `cd`, and an agent to the one it was started in, also if you start it by hand; when it quits the pane is with its shell's project again. What was started in none, temporary work too, is under `misc` at the end. Tab changes to the tabs, where each has its own panes under it. Enter or a click on a heading closes it to one line with the number of its panes and the mark of one that waits, and again opens it. `p` pins the project of what is selected: it stays at the top, also with nothing open in it, and then Enter opens a shell there. A `← factory` after a pane's name says that factory's command opened it.
 
+`C-a m` opens the sidebar at the left, which is the list of what waits for you and stays in view. Tab in it, or a click on its title, changes to your tabs: each with its sessions, always in the same place, the logo in the colour of what each one does, and the hidden ones at the end. ph keeps which of the two you had. What waits for you is in one list, the newest first, and the colour says why:
+
+- **Amber:** a session that asks something or said that it needs you, an automation that stopped short, trouble with the Mac.
+- **Red:** a session that failed, or ended or was killed while it worked.
+- **Green:** a session that has finished, and you have not looked.
 
 
+While the phantom runs, a session that needs something, broke off or is done tells the phantom, and you see only what it puts there, dialogs that ask you, pages for you and trouble with the Mac. What it has not seen to after 10 minutes comes to you by itself. `ph waiting --history held back` says what it kept from you and why.
 
 | On a row | |
 |---|---|

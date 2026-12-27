@@ -1,6 +1,7 @@
 # The sidebar has two lists, and Tab goes between them: what waits, and the tabs. In the second each session has one line
 # in a place that does not change, whatever happens in it, since the first one is for news; the hidden sessions are last,
 # under their heading. Which of the two he was in is kept.
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: the owner, 2026-12-26, after his first trial: "I think havin the tabs on the left may stil be worth it, but i dont want it to be moving around when something is ready or etc, as that's what we hae thenotifictions for. so that's what the tab can do for toggling." and "we should also have the hidden available somehow [...] Maybe hidden is in the tabs view"
 size 100 36
 term T 100 36
@@ -39,7 +40,7 @@ expect T.sgr.4.8~="38;2;41;201;121" T.sgr.4.10~="38;2;251;183;41" T.sgr.6.8~="1;
 termkeys T C-a m j j
 expect side_at=engine
 termkeys T Tab
-expect side_at=engine T.row.1~="╭─ waiting ─" T.screen~="│ HOLDS UP       2 │"
+expect side_at=engine T.row.1~="╭─ waiting ─" T.screen~="│ NEEDS YOU      4 │"
 termkeys T Tab j j j
 expect side_at=water T.row.15~="▌  ✻ water"
 termkeys T Enter

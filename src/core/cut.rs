@@ -1,10 +1,11 @@
 // What a stop of ph cut off: which sessions were in a turn is on disk while they work
 // (`working.jsonl`), so that it holds after a crash or a kill too. After the start the
-// phantom is woken once with them (lead/wait.rs), and those that have not gone on in 10
-// minutes become rows of what waits for him. ph itself tells none of them to go on: one may
+// phantom is woken once with them (lead/wait.rs), and has them as all else that broke off
+// (inbox.rs): what has not gone on and what it did not see to in 10 minutes is a row. ph itself tells none of them to go on: one may
 // have been cut in the middle of something public. Only the session that asked for the
 // restart gets the line that it left itself (`ph restart --then`). Not here: what comes
 // back and how (saved.rs), and the rows (inbox.rs).
+use super::inbox::HEARS;
 use super::{Core, PaneId};
 use crate::agents::Session;
 use crate::auto;
@@ -17,8 +18,6 @@ use std::time::Duration;
 
 /// For so long the others wait for one that does not say its state, as Copilot never does.
 const BACK: Duration = Duration::from_secs(30);
-/// So long the phantom has to see to them.
-const SEEN_TO: Duration = Duration::from_secs(10 * 60);
 
 /// A session that is in a turn, or was when ph stopped: a line of the file.
 #[derive(Serialize, Deserialize, Default)]
@@ -48,6 +47,8 @@ pub(super) struct Cuts {
     all: Vec<Cut>,
     start: Option<(Instant, i64)>,
     woke: bool,
+    /// The phantom has them, or they are rows.
+    kept: bool,
     /// The file as it was written last.
     written: Option<String>,
 }
@@ -101,7 +102,7 @@ impl Core {
 
     pub(super) fn cut_due(&self) -> Option<Instant> {
         let start = self.cuts.start.filter(|_| !self.cuts.all.is_empty())?.0;
-        Some(if Instant::now() < start + BACK { start + BACK } else { start + SEEN_TO })
+        Some(if Instant::now() < start + BACK { start + BACK } else { start + Duration::from_secs(HEARS as u64) })
     }
 
     /// Whether its agent can be told something.
@@ -142,11 +143,18 @@ impl Core {
             }
             self.end_waits();
         }
-        if !asked && (self.lead().is_none() || start.elapsed() >= SEEN_TO) {
-            for c in std::mem::take(&mut self.cuts.all) {
-                let says = if c.about.is_empty() { "ph stopped or was killed, work was running".into() } else { format!("cut by a restart of ph at {}, was: {}", auto::clock(at), c.about) };
-                self.broke_off(c.id, c.session, says);
+        let alone = self.lead().is_none();
+        if !asked && !self.cuts.kept {
+            self.cuts.kept = true;
+            let held = if alone { 0 } else { at + HEARS };
+            for (id, session, about) in self.cuts.all.iter().map(|c| (c.id, c.session.clone(), c.about.clone())).collect::<Vec<_>>() {
+                let says = if about.is_empty() { "ph stopped or was killed, work was running".into() } else { format!("cut by a restart of ph at {}, was: {about}", auto::clock(at)) };
+                self.broke_off(id, session, says, held);
             }
+        }
+        // Until then they are cut also for the ph after the next stop.
+        if !asked && (alone || clock::epoch() - at >= HEARS) {
+            self.cuts.all.clear();
         }
         if self.cuts.all.len() < many {
             self.save();

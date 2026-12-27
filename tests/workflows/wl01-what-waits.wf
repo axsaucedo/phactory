@@ -6,6 +6,7 @@
 # 26 December 2026: History is a row over that of the sessions, so the list has one row less and C-j comes to it first. The owner, after his first trial: "we should also have the hidden available somehow or history in the sidebar".
 # 26 December 2026: the sidebar says which of its two lists it has, what waits or the tabs, and not `overview`. The owner, after his first trial: "that's what the tab can do for toggling".
 # 27 December 2026: the newest is at the top, and what is dealt with stays, dim. The owner: "this is more of a rolling menu, where as soon as i press enter or dismiss in one of those, then it gets marked as red, so it goes dim".
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: the owner, 2026-12-26: "i want to have an actual visual thing that i can see clearly what is waiting. because this is what i missed several times today"
 term T 140 40
 expect clients=1 tabs=1
@@ -49,12 +50,12 @@ expect exec.state=done
 advance 1320000
 say other work
 expect other.state=working
-expect T.row.1~="╭─ waiting ─" T.row.7~="│ HOLDS UP WORK                2 │" T.row.8~="kiln-shop               3h24 │" T.row.9~="│   Import what was read, or" T.row.10~="│   finish Lakeside first?" T.row.11~="2D engine               5h12 │" T.row.12~="│   May round 2 start as         │" T.row.13~="│   proposed?  "
-expect T.row.15~="│ BROKE OFF                    1 │" T.row.16~="harness                 3h08 │" T.row.17~="│   killed at " T.row.17~=", work was" T.row.18~="│   running" T.row.20~="│ TO READ                      2 │" T.row.21~="seed-garden              22m │" T.row.22~="│   done. 14 tests pass" T.row.23~="phactory                6h05 │" T.row.24~="│   the guide is ready"
+expect T.row.1~="╭─ waiting ─" T.row.7~="│ NEEDS YOU                    5 │" T.row.8~="seed-garden              22m │" T.row.9~="│   done. 14 tests pass" T.row.10~="harness                 3h08 │" T.row.11~="│   killed at " T.row.11~=", work was" T.row.12~="│   running"
+expect T.row.13~="kiln-shop               3h24 │" T.row.14~="│   Import what was read, or" T.row.15~="│   finish Lakeside first?" T.row.16~="2D engine               5h12 │" T.row.17~="│   May round 2 start as         │" T.row.18~="│   proposed?  " T.row.19~="phactory                6h05 │" T.row.20~="│   the guide is ready"
 expect T.row.34~="│ 6 sessions  " T.row.35~="│ 1 work, 0 idle"
 # The colours are those of the states: amber for what holds up work, red for what broke off, green for what is done, and in a
-# heading the light of that range. The age of a question turns from grey to amber in an hour, and the others have the colour of their state.
-expect T.sgr.2.7~="38;2;251;185;43" T.sgr.14.7~="38;2;255;214;72" T.sgr.4.8~="\x1b[0;1;38;2;230;230;230" T.sgr.2.15~="38;2;255;96;96" T.sgr.29.8~="38;2;251;183;41" T.sgr.29.16~="38;2;255;92;92" T.sgr.29.23~="38;2;41;201;121"
+# heading the light of the first. The age of a question turns from grey to amber in an hour, and the others have the colour of their state.
+expect T.sgr.2.7~="38;2;251;186;44" T.sgr.4.8~="\x1b[0;1;38;2;230;230;230" T.sgr.29.13~="38;2;251;183;41" T.sgr.29.10~="38;2;255;92;92" T.sgr.29.8~="38;2;41;201;121"
 # The count and `ph waiting` are the same rows, the newest first.
 expect T.row.39~="▲ 2 blocked" T.row.39~="✕ 1 error" T.row.39~="● 2 done"
 phrun W waiting --json
@@ -67,8 +68,7 @@ expect@5 S.text~="exec harness jobs engine guide"
 # 3. At 20 columns, too (the owner, 26 December 2026: "look at my currnt sidebar"): short headings and ages, the
 # words in at most 3 lines, and one line for the sessions. The whole of the words is there once the row is selected.
 phrun L look width=20
-expect T.row.7~="│ HOLDS UP       2 │" T.row.8~="kiln-shop   3h │" T.row.9~="│  Import what was │" T.row.11~="│  Lakeside first? │" T.row.12~="2D engine   5h │" T.row.13~="│  May round 2     │" T.row.14~="│  start as        │" T.row.15~="│  proposed?       │" T.row.35~="│ 1 work, 0 idle   │" T.screen!~="6 sessions"
-expect T.row.17~="│ BROKE OFF      1 │" T.row.23~="│ TO READ        2 │" T.row.24~="seed-gard… 22m │" T.row.27~="phactory    6h │"
+expect T.row.7~="│ NEEDS YOU      5 │" T.row.8~="seed-gard… 22m │" T.row.11~="harness     3h │" T.row.15~="kiln-shop   3h │" T.row.16~="│  Import what was │" T.row.18~="│  Lakeside first? │" T.row.19~="2D engine   5h │" T.row.20~="│  May round 2     │" T.row.21~="│  start as        │" T.row.22~="│  proposed?       │" T.row.23~="phactory    6h │" T.row.35~="│ 1 work, 0 idle   │" T.screen!~="6 sessions"
 write cue.sh "PH_PANE=exec $PH_BIN send other \"$*\" --enter"
 say S clear; sh cue.sh needs May I download the four large models tonight, or do you want to pick them one by one tomorrow?
 expect@5 T.screen~="│  May I download  │" T.screen~="│  the four large  │" T.screen~="│  models tonight… │" T.screen!~="tomorrow?  │"
@@ -78,18 +78,18 @@ termkeys T Escape
 # Two whose names begin alike are told apart by their ends.
 phrun R rename-tab 3 agentic-multiplexer-one
 phrun R rename-tab 4 agentic-multiplexer-two
-expect T.row.12~="…lexer-two  3h │" T.row.16~="…lexer-one  5h │"
+expect T.row.19~="…lexer-two  3h │" T.row.23~="…lexer-one  5h │"
 phrun R rename-tab 3 "2D engine"
 phrun R rename-tab 4 kiln-shop
 say S clear; sh cue.sh needs --done
-expect@5 T.row.7~="│ HOLDS UP       2 │"
+expect@5 T.row.7~="│ NEEDS YOU      5 │"
 # 4. Everything is there after a restart and after a kill from outside, with its age. Work that ph itself cut off is a row more.
 # (The clock of the test is that of the machine again, so it goes on by as much.)
 restart
 advance 21900000
 term U 140 40
-expect U.row.7~="│ HOLDS UP       2 │" U.row.12~="  5h │" U.screen~="BROKE OFF      2" U.screen~="TO READ        2"
+expect U.row.7~="│ NEEDS YOU      6 │" U.screen~="2D engine   5h │" U.row.39~="▲ 2 blocked" U.row.39~="✕ 2 error" U.row.39~="● 2 done"
 crash
 advance 21900000
 term V 140 40
-expect V.row.7~="│ HOLDS UP       2 │" V.row.12~="  5h │" V.screen~="BROKE OFF      2" V.screen~="TO READ        2" unhandled=0
+expect V.row.7~="│ NEEDS YOU      6 │" V.screen~="2D engine   5h │" V.row.39~="▲ 2 blocked" V.row.39~="✕ 2 error" V.row.39~="● 2 done" unhandled=0

@@ -46,6 +46,8 @@ Codex and Copilot report no children. Codex's hooks have a subagent's id, but he
 
 - **It can say what a yes and a no would change** (`--yes`, `--no`), since a question that names both is answered faster. Two fields beside the need, optional.
 
+**The end of a worker goes to the session that started it** (`Core::tell_starter`), as a message, since the owner decided on 27 December 2026 that it is not his to read. It begins a turn there, which costs tokens, so one that waits for the worker anyway is not told twice. If the starter is gone the phantom has it, as every end.
+
 **And that its work is done, with what shows it:** `ph done "41 tests pass, committed abc123"` (`Core::says_done`). To ph a finished turn, a question in words and a silent stop looked alike. The proof is the pane's message once the turn is over, so the row, `ph wait --any` and the phantom have it with nothing new to draw, and the next turn takes it away. An end without it is told to the phantom as "it did not say how it ended". Rejected: `ph needs --done "..."`, since that takes a need back, and a state of its own. It is a trial: the owner, 26 December 2026, "let's take it as a trial, and let's actually revisit in a day or two". To count it: lines with `done` in `~/.ph/log.jsonl` against those with `"state":"done"`. The row under TO READ has the proof as its words and is kept in a file, so it is there after a restart until he opens it; the field in `ph ls --json` is not. "Stuck" is `ph needs`.
 
 **A prompt that no record tells of.** Claude Code's sandbox asks about a host without a word in its record, and the pane said `done`. The fourth hook, `Notification`, hears of every prompt, six seconds late, and counts only where the pane does not wait already (`Core::prompts`). No one says when it is over, so any key in the pane ends it, and so does the agent's next record.
@@ -57,6 +59,8 @@ Why: "nothing to report" and "idle" mean different things to someone deciding wh
 
 ## Next-needs-me picks the pane waiting longest
 
+
+**The phantom fills that list** with `ph waiting --add`, `--look`, `--change` and `--drop` (`client.md`, The sidebar). Flags of the command that shows it, and no command of their own: one word for the list, and an agent that is not the phantom needs none of them.
 
 **`ph waiting` is the sidebar's list,** the newest first, with the reason and since when. It is made from the rows of `src/core/inbox.rs`, which outlive the state of the panes, and not from the log of notifications: that says what was sent, and not whether he has settled it since, and what the tab in front kept quiet has to be there too. `ph notify log` stays the log.
 

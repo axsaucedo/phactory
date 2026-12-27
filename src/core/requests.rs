@@ -40,6 +40,8 @@ pub(super) struct Wait {
     pub(super) deadline: Option<Instant>,
     /// A time of day that ends it, or 0. The deadline is then only when to look at the clock again.
     until: i64,
+    /// The pane that waits.
+    from: String,
     reply: SyncSender<Option<Reply>>,
 }
 
@@ -88,7 +90,7 @@ impl Core {
                 let _ = reply.send(Some(stands));
                 return;
             }
-            self.waits.push(Wait { panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { Some(look_again(r.until)) } else { deadline }, until: r.until, reply });
+            self.waits.push(Wait { from: r.from, panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { Some(look_again(r.until)) } else { deadline }, until: r.until, reply });
             return self.end_waits();
         }
         let names = if r.panes.is_empty() { vec![r.pane] } else { r.panes };
@@ -109,8 +111,13 @@ impl Core {
             let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {}", STATES.join(", ")))));
             return;
         }
-        self.waits.push(Wait { panes, want, text: r.text, all: r.all, any: None, deadline, until: 0, reply });
+        self.waits.push(Wait { from: r.from, panes, want, text: r.text, all: r.all, any: None, deadline, until: 0, reply });
         self.end_waits();
+    }
+
+    /// Whether pane `who` waits for pane `id` now, by its name or as for any other.
+    pub(super) fn waits_for(&self, who: &str, id: PaneId) -> bool {
+        self.waits.iter().any(|w| w.from == who && (w.any.is_some() || w.panes.iter().any(|p| p.0 == id)))
     }
 
     pub(super) fn end_waits(&mut self) {
@@ -413,6 +420,7 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "row" => self.edit_row(&r).map_or_else(Reply::err, Reply::text),
             // `ph done`: the work of this turn is done, and `text` shows it.
             "done" => match need(target) {
                 Ok(id) => {
@@ -907,6 +915,7 @@ impl Core {
         // The rows of feeds that he has not gone to.
         s["unopened"] = self.panes.values().filter(|p| p.unopened).map(|p| (p, self.fg_info(p))).map(|(p, fg)| of(p, Rect::default(), Rect::default(), &fg, Self::shown(p, &fg))).collect();
         s["waiting"] = self.waiting_json();
+        s["held"] = self.held_json();
         s["runs"] = json!(self.auto_needs());
         s["since"] = json!(self.latest()); // to wait from here
         if let Some((needs, since)) = self.mac_needs() {

@@ -1,5 +1,6 @@
 # The rows of a session that is closed are read, whoever closed it, also those of a question such as
 # "trust this folder". Enter on such a row still brings the session back.
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: the brief of 2026-12-27, point 7: "A closed session takes its rows with it", and after it: "A closed session's rows are marked read, they do not vanish."
 size 140 40
 newtab S /bin/sh
@@ -10,7 +11,7 @@ term T 140 40
 phrun L look sidebar=on
 focus S
 say A ask
-expect@5 A.kind=permission T.row.7~="HOLDS UP WORK                1"
+expect@5 A.kind=permission T.row.7~="NEEDS YOU                    1"
 say S PH_PANE=B $PH_BIN close A
 gone A
 expect@5 T.row.8~="Nothing waits for you." T.screen~="permission: edit main.go"
@@ -20,5 +21,5 @@ expect@5 C.state=working
 say S PH_PANE=B $PH_BIN close C
 gone C
 expect@5 T.row.8~="Nothing waits for you." T.screen~="closed by B at "
-termkeys T C-a m C-j k Enter
+termkeys T C-a m C-j k k Enter
 expect@8 focus=p5 side_at= p5.text~="resumed s-c" unhandled=0

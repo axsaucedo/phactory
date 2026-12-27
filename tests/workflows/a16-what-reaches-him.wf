@@ -2,6 +2,7 @@
 # in the tab in front of him end, and two in a tab behind, and one says that it needs him
 # and goes on working. He is told of three, and the first two are in the log.
 # 27 December 2026: the newest is at the top, and what is dealt with stays, dim. The owner: "this is more of a rolling menu, where as soon as i press enter or dismiss in one of those, then it gets marked as red, so it goes dim".
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: the design record, the acceptance page of the global session, S6
 size 160 40
 newtab A fake:claude agent
@@ -41,4 +42,4 @@ expect T.screen~="I go on, but I want" E.kind=needs
 focus E
 termkeys T y e s Enter
 focus A
-expect E.state=working E.kind= T.screen~="I go on, but I want" T.screen!~="HOLDS UP WORK"
+expect E.state=working E.kind= T.screen~="I go on, but I want" T.screen~="NEEDS YOU                    3" T.row.39!~="needs you"

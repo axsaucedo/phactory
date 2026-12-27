@@ -11,6 +11,7 @@
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 # 26 December 2026: a row begins with the name of the session, and what holds up work is amber. The owner, after his first trial: "first they are red and shoul dbe yellow. I also dont like that the holds up work is long text instead of starting with the session itself". A shell with a name has its program after that.
 # 26 December 2026: the sidebar says which of its two lists it has, what waits or the tabs, and not `overview`. The owner, after his first trial: "that's what the tab can do for toggling".
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: own
 term T 140 40
 expect clients=1 tabs=1 side=0
@@ -28,7 +29,7 @@ expect side=34 side_at= focus=p1 unhandled=1
 expect T.row.1~="╭─ waiting ─" T.row.8~="│ Nothing waits for you."
 # It says what happens as it happens, also in another tab, and nothing is typed. An agent that only works is no row.
 say B ask
-expect T.row.7~="│ HOLDS UP WORK                1 ││" T.sgr.3.8~="38;2;251;183;41" T.row.8~="docs" T.row.8~=" now ││" T.row.9~="permission: edit main.go"
+expect T.row.7~="│ NEEDS YOU                    1 ││" T.sgr.3.8~="38;2;251;183;41" T.row.8~="docs" T.row.8~=" now ││" T.row.9~="permission: edit main.go"
 say B y
 expect B.state=working T.row.8~="Nothing waits for you."
 say A work

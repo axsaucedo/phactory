@@ -5,6 +5,7 @@
 # --done. While the session goes on working it is shown as working, with the reason.
 # Rewritten on 26 December 2026: the row is in the list of what waits, and a need that he has not answered stays there also when its agent is gone. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: the owner, 2026-12-25, of two sessions that had stopped for him: "why these finish and I am not notified? ... I would've expected to know when I would be expected to do something"
 size 140 40
 newtab S /bin/sh
@@ -21,7 +22,7 @@ write cue.sh "PH_PANE=B $PH_BIN send A \"$*\" --enter"
 # It works, says it, and ends its turn: one notification, with the reason and a button.
 say A work
 say A needs 3 decisions wait for you
-expect@5 A.state=working A.kind=needs A.msg="3 decisions wait for you" T.row.7~="HOLDS UP WORK " T.row.8~="intent-log" T.row.9~="3 decisions wait for you" T.row.39~="▲ 1 needs you" T.row.39!~="blocked"
+expect@5 A.state=working A.kind=needs A.msg="3 decisions wait for you" T.row.7~="NEEDS YOU " T.row.8~="intent-log" T.row.9~="3 decisions wait for you" T.row.39~="▲ 1 needs you" T.row.39!~="blocked"
 # Until 26 December 2026 the status line said "1 blocked" here, while the row said that it works. The primary session
 # decided that day, without the owner: one word everywhere, and ph ls and ph waiting say "needs you" already.
 say S sh cue.sh finish
