@@ -554,8 +554,7 @@ impl Core {
             self.toggle_popup('p', "project", "projects", LIST);
         } else if k.is('m', none) {
             self.toggle_side();
-        } else if k.is('n', none) || k.text == "N" {
-            // `N` was this key until 26 December 2026, and is it for one version more. It is in no list.
+        } else if k.is('n', none) {
             self.next_needy();
         } else if k.is('o', none) || k.text == "O" {
             self.retrace(k.text != "O");

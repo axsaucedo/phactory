@@ -15,9 +15,8 @@ const THERE: Duration = Duration::from_secs(60);
 
 /// How often its health is looked at.
 const LOOK: Duration = Duration::from_secs(60);
-/// The load that he and the phantom are told of. It was 100 until 27 December 2026, when it
-/// woke the phantom at 113 for nothing: "100 sounds like not that many", he said, and the
-/// suite passes at that. The value waits for the research on what the load does to the Mac;
+/// The load that he and the phantom are told of. At 113 the suite
+/// passes: "100 sounds like not that many", he said. The value waits for the research on what the load does to the Mac;
 /// at 264 it was hard to use.
 const BUSY: f64 = 200.0;
 const LOGIN: &str = "ph lost your login: run `ph restart` in a new window";

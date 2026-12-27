@@ -37,7 +37,6 @@ pub fn quick(a: &[String]) -> Result<(String, bool), String> {
             "--no-focus" => no_focus = true,
             "--tab" => place = "--tab",
             "--shell" => shell = true,
-            "--codex" => agent = "codex",
             "--agent" => {
                 let a = value()?;
                 agent = agents::kind(&a).ok_or(format!("{a:?} is not one of {}", agents::ALL.join(", ")))?;

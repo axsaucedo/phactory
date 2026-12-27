@@ -18,7 +18,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
     let words: Vec<&str> = a.iter().map(String::as_str).collect();
     let wrong = || rows::usage("auto");
     match words[..] {
-        [] | ["list"] => {
+        [] => {
             let v = ask(json!({"do": "list"}))?;
             Ok(if as_json { v.to_string() } else { table(&v) })
         }

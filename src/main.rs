@@ -221,13 +221,12 @@ fn main() {
             let mut rest = a[1..].iter().peekable();
             let mut env = serde_json::Map::new();
             let (mut dir, mut name, mut about, mut level, mut as_json, mut split, mut at, mut no_focus, mut hidden) = (".".to_string(), String::new(), String::new(), String::new(), false, "", me.clone(), false, false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--level" | "--env" | "--json" | "--no-focus" | "--hidden" | "--tab" | "--right" | "--below" | "--")) {
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--level" | "--env" | "--json" | "--no-focus" | "--hidden" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
                     "--no-focus" => no_focus = true,
                     "--hidden" => hidden = true,
-                    "--tab" => split = "",
                     "--right" | "--below" => {
                         split = if o == "--right" { "h" } else { "v" };
                         at = rest.next_if(|w| client::is_pane(w)).map_or(at, |p| client::pane(p));

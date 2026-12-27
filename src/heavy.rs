@@ -11,7 +11,7 @@ use std::process::Command;
 use std::time::Duration;
 
 const SLOTS: u64 = 6;
-/// It was 40 until 27 December 2026. The host user that day, when the whole suite had passed at a load of 100: "ok well 100 is clearly not a problem,
+/// The whole suite has passed at a load of 100. The host user, 27 December 2026: "ok well 100 is clearly not a problem,
 /// let's do few more and up the number until we know it is issue".
 const LOAD: u64 = 80;
 /// As often as such a script looks: who looks more often would always be first.

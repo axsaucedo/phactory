@@ -28,12 +28,11 @@ say mixer needs Louder?
 expect@5 mixer.kind=needs
 advance 3000
 expect@5 banners.lines=3 banners.last~="	mixer · claude	" banners.last~="Louder?"
-# To the one that has waited longest, and round. The capital does the same for one version more.
-termkeys T C-a n
+# To the one that has waited longest, and round.termkeys T C-a n
 expect focus=water T.row.0~="· water"
 termkeys T C-a n
 expect focus=mixer
-termkeys T C-a N
+termkeys T C-a n
 expect focus=sound T.screen~="│ NEEDS YOU      2 │" T.row.35!~="done"
 # Settled where it was asked.
 say water "$PH_BIN" needs --done
