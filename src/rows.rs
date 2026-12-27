@@ -191,7 +191,7 @@ pub const KEYS: &[KeyRow] = &[
     k("sidebar /", On::Read, "ph press C-a /", "/ or a number searches all panes, in the overview; m moves the pane of the row there, or yours"),
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph look glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
-    k("page", On::Read, "ph view FILE", "j k from paragraph to paragraph, C-d C-u half a page, C-f C-b a page, Down Up from link to link, Enter comments on where you are or opens the link, Backspace goes back from one, / n N search, ]c [c the next comment, v or drag to select, q closes; in ph edit Vim's keys, and :w saves; C-a s, i or c take it to a pane of its own, C-a z gives it the whole window, and again its place"),
+    k("page", On::Read, "ph view FILE", "j k from paragraph to paragraph, C-d C-u half a page, C-f C-b a page, Tab and S-Tab from link to link and picture, Enter then opens it and everywhere else comments on where you are, Backspace goes back, / n N search, ]c [c the next comment, v or drag to select, q closes; in ph edit Vim's keys, and :w saves; C-a s, i or c take it to a pane of its own, C-a z gives it the whole window, and again its place"),
     k("copy mode", On::Read, "ph copied", "v select, V rows, y copy, / ? search, n N again, q leave"),
 ];
 

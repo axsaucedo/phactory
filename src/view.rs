@@ -129,6 +129,9 @@ pub fn view(a: &[String]) -> Result<String, String> {
     if r.diff.is_none() {
         before(&mut argv, &notes, &r.file)?;
     }
+    if r.diff.is_none() && markdown(&r.file) {
+        argv.splice(1..1, how_to_edit(&r.file));
+    }
     open(&r, argv, notes, Default::default())
 }
 
@@ -164,6 +167,11 @@ fn page(editor: &Path, how: Option<&str>, notes: &Path, line: u32, file: String)
     let file = if file.starts_with(['-', '+']) { format!("./{file}") } else { file };
     let at = (line > 0).then(|| format!("+{line}"));
     [editor.display().to_string()].into_iter().chain(how.map(String::from)).chain(["--theme".into(), theme(), "--notes".into(), notes::draft(notes).display().to_string()]).chain(at).chain([file]).collect()
+}
+
+/// What a page that is only to read says to a key that would change it.
+pub fn how_to_edit(file: &str) -> [String; 2] {
+    ["--edit".into(), format!("ph edit {}", find::short(file))]
 }
 
 /// What he said of this page before is on it again.

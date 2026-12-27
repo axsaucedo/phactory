@@ -22,7 +22,7 @@ focus p3
 type p3 "\rone\r"
 type p3 "/build\r\rtwo\r"
 expect G.screen~="kept in doc-1.txt"
-termkeys G Down Enter
+termkeys G Tab Enter
 expect G.screen~="READING  other.md"
 type p3 "\rbehind the link\r"
 expect G.screen~="kept in doc-1.txt"

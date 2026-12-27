@@ -135,9 +135,11 @@ ph view --print notes.md          # printed here, as cat would; also from a pipe
 ph view notes.md --json           # the pane, and the file that your notes will be in
 ```
 
+In a page `j` and `k` go from paragraph to paragraph, `ctrl+d` and `ctrl+u` half a page as in vim, `ctrl+f` and `ctrl+b` a page, `g` `g` and `G` to the ends. `/` searches, and `n` and `N` go on from there. `Tab` and `Shift+Tab` go to the next and the previous link or picture, `Enter` right after that opens it, and `Backspace` goes back to where you were on the page before. A click opens a link too. (On the page beside the phantom `Tab` is for your map, once there is one, and the down and up arrows go from link to link.) Before an address outside is opened you see where it leads. A picture from outside of the page's folder is shown once you open it in this way. What you drag over is copied. A path or a command that was broken to fit comes out in one piece, and a block of code as the file has it. `q` closes it. The row at the bottom says what `Enter` does where you are.
 
 The page follows its file, within a second of a change, also when an editor puts a new file in its place, and so does each page that a link leads to. The place you read at stays, and so does a comment you are writing.
 
+Reading never changes the page: `dd` and `x` take a comment away and nothing else. `ph edit FILE` is for that: the page stays as it looks, and the keys are Vim's. You type into the cells of a table as it is drawn, and `Tab` goes to the next one. `:w` saves, and `:q` closes. After a crash the next opening asks whether you want what was not saved. It makes the file if it is not there.
 
 A block marked `mermaid` is drawn as a picture if it is a flowchart, a sequence or a state diagram. A table or a diagram that is wider than the page is moved with the left and right arrow keys. Any other block stays as it is written, under a line that says why it was not drawn.
 
