@@ -15,7 +15,8 @@ sleep 300
 say B ask
 expect B.state=blocked
 sleep 300
-write last.sh "$PH_BIN waiting --json | jq -cS 'map({group, kind, message, needs, pane, state, tab, tab_name, who})' > now; grep '\"event\":\"waiting\"' heard.jsonl | tail -1 | jq -cS '.rows | map(del(.waiting_since))' > last; cmp now last && echo sa''me as ph waiting; jq -r 'select(.event == \"waiting\") | .rows | map(.pane) | join(\"+\") | \"rows=\" + .' heard.jsonl; echo e''nd"
+# 27 December 2026: a row has its number too, n, by which the phantom changes it (ph waiting --change N), in both. That came with the one list; no words of the owner are about it.
+write last.sh "$PH_BIN waiting --json | jq -cS 'map({group, kind, message, n, needs, pane, state, tab, tab_name, who})' > now; grep '\"event\":\"waiting\"' heard.jsonl | tail -1 | jq -cS '.rows | map(del(.waiting_since))' > last; cmp now last && echo sa''me as ph waiting; jq -r 'select(.event == \"waiting\") | .rows | map(.pane) | join(\"+\") | \"rows=\" + .' heard.jsonl; echo e''nd"
 say S clear; /bin/sh last.sh
 expect@5 S.text~="same as ph waiting" S.text~="rows=\nrows=A\nrows=B+A\nend"
 say S clear; $PH_BIN waiting --json | jq -c 'map(.waiting_since)' > a; grep waiting_since heard.jsonl | tail -1 | jq -c '.rows | map(.waiting_since)' > b; cmp a b && echo same ti''mes

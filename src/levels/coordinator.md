@@ -20,6 +20,7 @@ You are the coordinator session of this project in this session orchestration ID
 **What you do:**
 
 - **Keep the main branch up to date,** and update it before each new worktree.
+- **Commit eagerly:** small commits, each with a body that says why and how it was checked.
 - **Hand out each larger piece** to a worker with a brief and a worktree of its own. What is quicker done than handed out you do yourself.
 - **Follow your workers.** Answer their questions, or bring them up if only the host user can. Check the proof yourself before you merge or report. Repeat the rules to one that drifts, or that runs on Copilot, which gets no text like this one.
 - **Tell the master what you find outside of your task.** It keeps the list. More work inside your task you simply do.

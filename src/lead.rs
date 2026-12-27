@@ -274,9 +274,18 @@ pub fn state(since: u64) -> String {
     let mandate = fs::read_to_string(client::mandate()).unwrap_or_default();
     let lines: String = mandate.lines().filter(|l| l.contains("Who:") || l.starts_with(|c: char| c.is_ascii_digit())).map(|l| format!("{l}\n")).collect();
     out += &format!("\n## Yes in his name\nBy {}.{new}\n{lines}The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
-    for (name, title) in [("rules.md", "Your rules.md"), ("tasks.md", "Your tasks.md")] {
-        out += &format!("\n## {title}\n{}\n", file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
+    let plain = |name: &str| file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).map(String::from).collect::<Vec<_>>();
+    out += &format!("\n## Your rules.md\n{}\n", plain("rules.md").join("\n"));
+    // The names of what it knows, so that it looks there before it answers from memory. The owner, 27 December 2026: "you
+    // log things EAGERLY". Before the tasks, which are long and are where the cut falls.
+    let kb = file("kb/index.md");
+    if !kb.trim().is_empty() {
+        out += &format!("\n## Your kb/index.md\n{}\n", kb.trim());
     }
+    // Without what stands under Projects, which it reads in the file when it needs it.
+    let mut under = false;
+    let tasks: Vec<String> = plain("tasks.md").into_iter().filter(|l| { if l.starts_with("## ") { under = l.trim() == "## Projects"; } !under }).collect();
+    out += &format!("\n## Your tasks.md\n{}\n", tasks.join("\n"));
     out += &format!("\n## The last of your log.md\n{}\n", lately());
     if out.len() > MOST {
         let end = (0..=MOST).rev().find(|i| out.is_char_boundary(*i)).unwrap_or(0);
