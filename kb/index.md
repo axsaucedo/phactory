@@ -8,7 +8,7 @@ What we know about the tools and protocols around phactory, kept so that we can 
 - **After you read a tool's source or learn something that lasts,** change the page and its "Last read" line in the same pull request. Change its column in the [comparison](projects/comparison.md) too.
 - **A page says what is true and where we saw it.** It is not a history: replace what is out of date. When an item has been dealt with in phactory, say so or remove it.
 - **Keep pages short** and link to the source for detail. Add a page only when there is something to put in it, and list it here.
-- **Write nothing about anyone's machine or setup.**
+- **This repository may become public.** Write nothing about anyone's machine or setup.
 
 To read a tool again, clone it into `./tmp`, start with its changelog since the commit on the page, and then look at its most discussed closed issues.
 
