@@ -398,6 +398,7 @@ Hidden panes (section 8) are under one heading more, `hidden`, in both groupings
 
 - `holds`, amber: an agent asks something (state `blocked`), a session said that it needs him (`needs`), a page of `ph view` waits, a run of an automation is unfinished (section 12), or the Mac is in trouble. Two different needs of one pane are two rows. A question leaves when the agent goes on, when he types Enter in that pane at no prompt, or with `needs` without a text; a need for which the lead has said yes leaves by itself, and an earlier one of that pane stands again. A question whose agent or pane has ended was not answered, so it stays. A page leaves when it is closed, a run and the Mac when their own cause is over.
 - `broke`, red: the pane's state is `error`, its agent or its program ended while the state was `working`, another pane closed it then, or ph itself stopped then and nobody has seen to it (section 6, what a stop cut off). It is read when the pane works again.
+- `read`, green: the agent was `done` while he was not looking. It keeps its age while the session works on, and has the later words. It is read when he has the pane in front, but not one that he made unread himself. An automation has such a row of no pane too, at once and also while the phantom runs: that it missed its time and runs now, and that its command has ended well, whose pane is gone by then.
 
 
 
@@ -500,13 +501,16 @@ A tab past the 16th is drawn in cells, and so is a pane past the 20th in one tab
 
 ## 11. Notifications
 
+Every row that enters the list of what waits for the owner (section 7) has one macOS notification, and nothing else has one. In `mode=log`, the default, ph only writes down that there would have been.
 
 
+**What enters.** A row is new when it comes, when the phantom held it and it becomes a row (it puts it there, 10 minutes are over, or the phantom has gone), and when its snooze ends. It has one notification then, wherever the owner is, also of the tab in front. None: a row that is there already and is said again, or in other words (`ph waiting --change`); one that he made unread himself (`D`); what the phantom holds or holds back; the end of a turn that he sees in the pane he is in, which is no row. The row of an automation's run and that of its pane are one, so they have one. After a restart a row that was there before has none again, also if its session says it once more (`its row was there before ph was restarted` in the log).
 
+**When it is sent.** `holds`: `wait` seconds after it entered. `read`: 2 s after. `broke`: at once. If the row is read or snoozed before that there is none. The end of a turn with work behind it has none yet: the row has it when that work is over. Time worked is the time in `working` since the run began, with that of what runs behind a turn that has ended; a question in the middle does not end the run, and the time it waited does not count.
 
-|---|---|
+**The one exception** is `hook=skip`: what the owner's own Claude Code hook announces, a turn of Claude Code that is done and a prompt of it that is no login, is left to that hook. It is there so that he does not get two for one event. What a session says that it needs, and the phantom's rows, are sent in any case.
 
-
+**The notifications.** One per pane at a time; that of the next row of the pane takes its place. When 3 went up within the last minute and are still up, the next share one, which counts once in `sent` and leads to the pane that has waited longest. A notification is taken away when its row is read or snoozed, when the owner comes to the pane from another pane, tab or window, when he types in it, and, if it says that a session has finished, when something is entered there; but not before it has been up for 5 s (`notify::SHOWN`): macOS can take 4 s before it shows one, and never shows one that is taken away meanwhile. That the pane is in front already takes nothing away. At once it goes when the pane closes, the mode changes, or with `kill-server`. It stays up over a restart of the daemon. Its title is the tab and the agent, and the agent's folder if another pane of the tab has the same agent; its text what the row says, on one line of at most 120 characters. A row whose pane is gone has one too, and a click on it only brings the window.
 
 **The log.** `notify.jsonl` has one line for each decision: `t` (ms), `time` (local), `pane`, `tab`, `agent`, `state`, `kind`, `worked` (seconds), `decision` (`sent`, `log` for one that would have been sent, `nothing`) and `why`; `title` and `body` only for the first two. Nothing is written in `mode=off`.
 

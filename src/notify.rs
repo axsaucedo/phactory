@@ -1,8 +1,8 @@
-// When to interrupt the owner, and the log of every decision. The core says
-// what each agent does; the rule here says whether that is worth a notification. A
+// The notifications: one for every row that enters the list of what waits for him
+// (core/inbox.rs), and nothing else, with the log of every decision. A
 // small app of ours shows it (helper/), because macOS takes notifications only from
 // an app. In notify/cli.rs: `ph notify`. Not
-// here: the marks on tabs and panes, which show every state all the time.
+// here: what is a row, and the marks on tabs and panes, which show every state all the time.
 pub mod cli;
 
 use crate::layout::PaneId;
@@ -32,7 +32,6 @@ const GO: &str = "Go to it";
 /// How the helper is told what an older one does not know, and leaves out.
 const SUBTITLE: &str = "PH_BANNER_SUBTITLE";
 const BUTTON: &str = "PH_BANNER_BUTTON";
-const QUIET: &str = "PH_BANNER_QUIET";
 
 pub struct Setting {
     pub name: &'static str,
@@ -59,7 +58,7 @@ pub const SETTINGS: [Setting; 4] = [
 
 /// Settings there were: one that was saved is ignored, one that is typed says this.
 const GONE: [(&str, &str); 3] = [
-    ("inside", "ph sends a notification wherever you are, but not of the tab in front of you"),
+    ("inside", "ph sends a notification wherever you are, also of the tab in front of you"),
     ("work", "ph tells you of every agent that finishes, however short it worked"),
     ("cap", "there is no limit to the notifications of a day"),
 ];
@@ -123,40 +122,22 @@ pub struct Event {
     pub msg: String,
     /// Its state as the title of its pane shows it: `(°□°) ▲ blocked`.
     pub face: String,
-    /// It has ended its turn and this many things still run behind it.
-    pub behind: usize,
-    /// It is a program that failed and never was an agent.
-    pub stranger: bool,
+    /// How long its agent worked for it.
+    pub worked: Duration,
 }
 
-/// The rule: a reason to send a notification, or (Err) a reason not to. `front`: the
-/// pane is in the tab in front of a window that has the focus, so he sees it there (his
-/// decision of 2026-12-25). Where else he is, in ph or not, is no part of it, nor how long the agent
-/// worked, nor how many there were today (his decisions too). The reasons
-/// are fixed texts, so the log can count them. What only time can tell, a
-/// blocked agent answered within the wait, has been settled before this.
-fn decide(s: &Settings, e: &Event, resumed: bool, front: bool, hidden: bool) -> Result<&'static str, &'static str> {
-    if e.stranger {
-        return Err("not an agent");
-    }
-    if resumed {
-        return Err("has not worked since ph was restarted");
+/// The rule: every row has a notification (his decision of 27 December 2026: "any notifications that i get should get banners"),
+/// wherever he is and whatever it is. A reason (Err) against it is that the row was there before ph was restarted, `old`, and
+/// is only said again, or that a hook of his own tells him of the same. The reasons are fixed texts, so the log can count them. What only time can tell, a row that was dealt with before its
+/// notification was due, has been settled before this.
+fn decide(s: &Settings, e: &Event, old: bool) -> Result<&'static str, &'static str> {
+    if old {
+        return Err("its row was there before ph was restarted");
     }
     // His hook hears Claude Code's permission_prompt, which comes for a
     // question too, and idle_prompt, which comes a minute after the end.
-    if s.is(HOOK, "skip") && e.agent == "claude" && (e.state == "done" || (e.state == "blocked" && !matches!(e.kind.as_str(), "auth" | "needs"))) {
+    if s.is(HOOK, "skip") && e.agent == "claude" && (e.state == "done" || e.state == "blocked") && !matches!(e.kind.as_str(), "auth" | "needs") {
         return Err("your own hook announces it");
-    }
-    if front {
-        return Err("it is in the tab in front of you");
-    }
-    // The end of the work is the news, not a first reply in the middle of it.
-    if e.state == "done" && e.behind > 0 {
-        return Err("replied, and work goes on behind it");
-    }
-    // He put it out of the way: what it needs calls him there, and what is only to read stands in the sidebar.
-    if e.state == "done" && hidden {
-        return Err("it is hidden and only finished: the sidebar has it, to read");
     }
     Ok(match e.state.as_str() {
         "blocked" => "waits for you",
@@ -165,14 +146,18 @@ fn decide(s: &Settings, e: &Event, resumed: bool, front: bool, hidden: bool) -> 
     })
 }
 
-/// What we know of one pane.
+/// How long a pane's agent has worked in this run. A question in the middle is part of the run, but not of the time.
+struct Work {
+    state: String,
+    behind: usize,
+    since: Instant,
+    worked: Duration,
+}
+
+/// What we know of one row.
 struct Watch {
     event: Event,
-    /// Since when it is in this state.
     since: Instant,
-    /// Working time of this run. A question in the middle is part of the run,
-    /// but not of the time.
-    worked: Duration,
     /// When to decide, while it is not settled.
     due: Option<Instant>,
     /// Its notification is up (or would be), and whether that is the shared one.
@@ -180,21 +165,15 @@ struct Watch {
     /// When it was sent, and when it is to go, once something has said so.
     sent: Option<Instant>,
     goes: Option<Instant>,
-    /// It came back with a restart of the daemon and has not worked since:
-    /// what it says now is old news.
-    resumed: bool,
-    /// He was told of the end of its work, and has asked nothing since. An agent that
-    /// wakes itself up ends a turn each time, and those are no news of their own.
-    told: bool,
-    /// He has been at the pane since he was told.
-    came: bool,
-    /// The ends of turns since the one he was told of.
-    more: usize,
+    /// The row was there at the start of ph, and nobody has said it again.
+    old: bool,
+    /// The row has been dealt with: it is forgotten once its notification is gone.
+    read: bool,
 }
 
 impl Watch {
-    fn new() -> Self {
-        Watch { event: Event::default(), since: Instant::now(), worked: Duration::ZERO, due: None, up: None, sent: None, goes: None, resumed: false, told: false, came: false, more: 0 }
+    fn new(event: Event) -> Self {
+        Watch { event, since: Instant::now(), due: None, up: None, sent: None, goes: None, old: false, read: false }
     }
 }
 
@@ -205,8 +184,8 @@ pub struct Saved {
     settings: BTreeMap<String, String>,
     day: String,
     sent: u64,
-    /// The panes whose notifications are up, and which share one.
-    up: Vec<(PaneId, bool)>,
+    /// The rows whose notifications are up, which share one, and under which name.
+    shown: Vec<(u64, bool, String)>,
     click: String,
 }
 
@@ -215,12 +194,14 @@ type Job = (Vec<String>, Vec<(&'static str, String)>);
 
 pub struct Notify {
     settings: Settings,
-    panes: BTreeMap<PaneId, Watch>,
+    /// By the number of the row.
+    rows: BTreeMap<u64, Watch>,
+    work: BTreeMap<PaneId, Work>,
     /// How many notifications today, and which day that is.
     day: String,
     sent: u64,
     /// The notifications of the last minute that are still up, for BURST.
-    recent: Vec<(PaneId, Instant)>,
+    recent: Vec<(u64, Instant)>,
     /// What kept the last click from raising ph's window; empty if nothing did.
     click: String,
     log: String,
@@ -237,162 +218,159 @@ impl Notify {
         let sock = std::path::absolute(sock).map_or(sock.into(), |p| p.to_string_lossy().into_owned());
         let log = dir.as_ref().map(|d| format!("{d}/notify.jsonl")).unwrap_or_default();
         let helper = cli::helper(&dir.unwrap_or_default());
-        Notify { settings: Settings::default(), panes: BTreeMap::new(), day: String::new(), sent: 0, recent: Vec::new(), click: String::new(), log, helper, sock, to_helper: None, helping: None }
+        Notify { settings: Settings::default(), rows: BTreeMap::new(), work: BTreeMap::new(), day: String::new(), sent: 0, recent: Vec::new(), click: String::new(), log, helper, sock, to_helper: None, helping: None }
     }
 
     // ---- what the core tells ----
 
-    /// A pane has a new state, or a blocked one asks something else.
-    pub fn changed(&mut self, id: PaneId, e: Event) {
+    /// The state of a pane, for how long its agent works: what runs behind it after a reply is its work too, and the next
+    /// turn goes on with it.
+    pub fn works(&mut self, id: PaneId, state: &str, behind: usize) {
         let now = Instant::now();
-        let w = self.panes.entry(id).or_insert_with(Watch::new);
-        let was = std::mem::replace(&mut w.event, e);
-        let state = w.event.state.as_str();
-        // What runs behind it after a reply is its work too, and the next turn goes on with it.
-        if was.state == "working" || was.behind > 0 {
+        let w = self.work.entry(id).or_insert_with(|| Work { state: String::new(), behind: 0, since: now, worked: Duration::ZERO });
+        if w.state == "working" || w.behind > 0 {
             w.worked += now - w.since;
         }
-        if state == "working" {
-            w.resumed = false;
-            if was.state != "blocked" && was.behind == 0 {
-                w.worked = Duration::ZERO;
-            }
+        if state == "working" && w.state != "blocked" && w.behind == 0 {
+            w.worked = Duration::ZERO;
         }
-        w.more += (state == "done" && was.state == "working") as usize;
-        w.since = now;
-        let due = w.due.take();
-        let same = was.state == state;
-        w.due = match state {
-            "blocked" => Some(now + Duration::from_secs(self.settings.num(WAIT))),
-            "done" => Some(now + SETTLE),
-            "error" => Some(now),
-            _ => None,
-        };
-        if same && due.is_some() {
-            w.due = due; // it keeps its turn, or one that asks all the time never gets it
-        } else if due.is_some() {
-            self.write(&was, "nothing", if was.state == "blocked" { "answered in time" } else { "went on by itself" }, None, id);
-        }
-        // Only new work makes old news of it: an agent that goes from done to idle
-        // has not been looked at yet. After a restart the one that asked is gone.
-        // Work it began by itself after a reply leaves that reply unread.
-        let w = &self.panes[&id];
-        let by_itself = w.told && matches!(was.state.as_str(), "done" | "idle");
-        let answered = was.state == "blocked" && w.event.state != "blocked";
-        if answered || (w.event.state == "working" && !by_itself) || w.resumed {
-            self.fade(id);
-        }
+        (w.state, w.behind, w.since) = (state.into(), behind, now);
     }
 
-    /// Something was entered in this pane: the next end of a turn answers it.
-    pub fn asked(&mut self, id: PaneId) {
-        if let Some(w) = self.panes.get_mut(&id) {
-            w.told = false;
-            if w.event.state == "done" {
-                (w.event.behind, w.more) = (0, 0); // what it does now is for this
+    pub fn worked(&self, id: PaneId) -> Duration {
+        self.work.get(&id).map_or(Duration::ZERO, |w| w.worked)
+    }
+
+    /// A row is in the list and unread. Each has one notification, also if it is said again.
+    pub fn row(&mut self, n: u64, e: Event) {
+        if self.knows(n) {
+            if let Some(w) = self.rows.get_mut(&n).filter(|w| w.old && w.due.is_none()) {
+                (w.event, w.due) = (e, Some(Instant::now()));
             }
+            return;
         }
+        let wait = match e.state.as_str() {
+            "blocked" => Duration::from_secs(self.settings.num(WAIT)),
+            "done" => SETTLE,
+            _ => Duration::ZERO,
+        };
+        self.rows.insert(n, Watch { due: Some(Instant::now() + wait), ..Watch::new(e) });
+    }
+
+    pub fn knows(&self, n: u64) -> bool {
+        self.rows.get(&n).is_some_and(|w| !w.read)
+    }
+
+    /// It is unread, and has had its notification, or needs none.
+    pub fn known(&mut self, n: u64) {
+        self.rows.insert(n, Watch::new(Event::default()));
+    }
+
+    /// He, or time, has dealt with it, or it is snoozed.
+    pub fn gone(&mut self, n: u64) {
+        let Some(w) = self.rows.get_mut(&n) else { return };
+        w.read = true;
+        if w.due.take().is_some() {
+            let e = w.event.clone();
+            self.write(&e, "nothing", if e.state == "blocked" { "answered in time" } else { "dealt with in time" }, None);
+        }
+        self.fade(n);
+        self.rows.retain(|_, w| !w.read || w.up.is_some());
+    }
+
+    /// The end of a turn with work behind it. Its row has its notification when that is over: the end is the news.
+    pub fn goes_on(&self, e: &Event) {
+        self.write(e, "nothing", "replied, and work goes on behind it", None);
     }
 
     /// The owner came to this pane from elsewhere, or typed in it: what is up has
     /// done its work.
-    pub fn seen(&mut self, id: PaneId) {
-        if let Some(w) = self.panes.get_mut(&id) {
-            w.came = true;
-        }
-        self.fade(id);
+    pub fn seen(&mut self, pane: &str) {
+        self.fade_of(pane, |_| true);
     }
 
-    /// What is up for this pane goes, but not before it was shown.
-    fn fade(&mut self, id: PaneId) {
-        let Some(w) = self.panes.get_mut(&id).filter(|w| w.up.is_some() && w.goes.is_none()) else { return };
+    /// Something was entered there: that it had finished is old.
+    pub fn asked(&mut self, pane: &str) {
+        self.fade_of(pane, |e| e.state == "done");
+    }
+
+    fn fade_of(&mut self, pane: &str, which: fn(&Event) -> bool) {
+        let of: Vec<u64> = self.rows.iter().filter(|(_, w)| w.event.pane == pane && which(&w.event)).map(|(n, _)| *n).collect();
+        of.into_iter().for_each(|n| self.fade(n));
+    }
+
+    /// What is up for this row goes, but not before it was shown.
+    fn fade(&mut self, n: u64) {
+        let Some(w) = self.rows.get_mut(&n).filter(|w| w.up.is_some() && w.goes.is_none()) else { return };
         w.goes = Some(w.sent.map_or_else(Instant::now, |t| t + SHOWN));
     }
 
-    pub fn closed(&mut self, id: PaneId) {
-        if let Some(w) = self.panes.get(&id).filter(|w| w.due.is_some()) {
-            self.write(&w.event, "nothing", "the pane closed", None, id);
+    /// A pane is closed: what is up leads nowhere now, and what is still to come leads only to the window.
+    pub fn closed(&mut self, id: PaneId, pane: &str) {
+        self.work.remove(&id);
+        let of: Vec<u64> = self.rows.iter().filter(|(_, w)| w.event.pane == pane).map(|(n, _)| *n).collect();
+        for n in of {
+            self.take_down(n);
+            self.rows.entry(n).and_modify(|w| w.event.pane = format!("+{n}"));
         }
-        self.take_down(id);
-        self.panes.remove(&id);
+        self.rows.retain(|_, w| !w.read);
     }
 
     /// When something is to be decided next.
     pub fn due(&self) -> Option<Instant> {
-        self.panes.values().flat_map(|w| [w.due, w.goes]).flatten().min()
+        self.rows.values().flat_map(|w| [w.due, w.goes]).flatten().min()
     }
 
-    /// The panes to decide about now.
-    pub fn ripe(&self) -> Vec<PaneId> {
+    /// The rows to decide about now.
+    pub fn ripe(&self) -> Vec<u64> {
         let now = Instant::now();
-        self.panes.iter().filter(|(_, w)| w.due.is_some_and(|t| now >= t)).map(|(id, _)| *id).collect()
+        self.rows.iter().filter(|(_, w)| w.due.is_some_and(|t| now >= t)).map(|(n, _)| *n).collect()
     }
 
     /// Take down what is to go now. Whether anything was.
     pub fn tidy(&mut self) -> bool {
         let now = Instant::now();
-        let go: Vec<PaneId> = self.panes.iter().filter(|(_, w)| w.goes.is_some_and(|t| now >= t)).map(|(id, _)| *id).collect();
-        go.iter().for_each(|id| self.take_down(*id));
+        let go: Vec<u64> = self.rows.iter().filter(|(_, w)| w.goes.is_some_and(|t| now >= t)).map(|(n, _)| *n).collect();
+        go.iter().for_each(|n| self.take_down(*n));
+        self.rows.retain(|_, w| !w.read || w.up.is_some());
         !go.is_empty()
     }
 
-    pub fn judge(&mut self, id: PaneId, front: bool, hidden: bool) {
+    pub fn judge(&mut self, n: u64) {
         let today = local("%Y-%m-%d");
         if today != self.day {
             (self.day, self.sent) = (today, 0);
         }
-        let Some(w) = self.panes.get_mut(&id) else { return };
+        let Some(w) = self.rows.get_mut(&n) else { return };
         w.due = None;
-        let e = w.event.clone();
-        match decide(&self.settings, &e, w.resumed, front, hidden) {
-            Err(why) => self.write(&e, "nothing", why, None, id),
-            // At most one that alerts until he asks again or comes to the pane.
-            Ok(_) if e.state == "done" && w.told && !w.came => self.add(id, &e),
-            Ok(why) => self.send(id, &e, why),
-        }
-    }
-
-    /// Another end of a turn that he did not ask for: the notification that is
-    /// up says so, without alerting him again.
-    fn add(&mut self, id: PaneId, e: &Event) {
-        let on = self.settings.is(MODE, "on");
-        let Some(w) = self.panes.get_mut(&id) else { return };
-        let up = w.up == Some(false) && w.goes.is_none();
-        // In place of one that macOS has not shown yet, he would see neither.
-        if let Some(t) = w.sent.map(|t| t + SHOWN).filter(|t| up && Instant::now() < *t) {
-            w.due = Some(t);
-            return;
-        }
-        let (title, body) = words(e, w.worked, w.more);
-        self.write(e, "nothing", "you were told, and have not asked again", None, id);
-        if up && on {
-            self.run(&["post", &e.pane, &e.pane, &self.sock.clone(), "none", &title, &body], vec![(SUBTITLE, e.face.clone()), (QUIET, "quiet".into())]);
+        let (e, old) = (w.event.clone(), std::mem::take(&mut w.old));
+        match decide(&self.settings, &e, old) {
+            Err(why) => self.write(&e, "nothing", why, None),
+            Ok(why) => self.send(n, &e, why),
         }
     }
 
     // ---- notifications ----
 
-    fn send(&mut self, id: PaneId, e: &Event, why: &str) {
+    fn send(&mut self, n: u64, e: &Event, why: &str) {
         let now = Instant::now();
-        self.recent.retain(|(p, t)| *p != id && now - *t < MINUTE && self.panes.get(p).is_some_and(|w| w.up == Some(false)));
         // A pane that has a notification of its own gets the next in its place.
-        let shared = self.recent.len() >= BURST && self.panes[&id].up != Some(false);
-        let another = shared && self.panes.values().any(|w| w.up == Some(true));
+        let mut own = false;
+        for w in self.rows.iter_mut().filter(|(m, w)| **m != n && w.event.pane == e.pane && w.up == Some(false)).map(|(_, w)| w) {
+            (own, w.up, w.goes) = (true, None, None);
+        }
+        self.recent.retain(|(m, t)| now - *t < MINUTE && self.rows.get(m).is_some_and(|w| w.up == Some(false)));
+        let shared = self.recent.len() >= BURST && !own;
+        let another = shared && self.rows.values().any(|w| w.up == Some(true));
         if !shared {
-            self.recent.push((id, now));
+            self.recent.push((n, now));
         }
         self.sent += !another as u64;
-        if self.panes[&id].up == Some(!shared) {
-            self.take_down(id);
-        }
-        let Some(w) = self.panes.get_mut(&id) else { return };
+        let Some(w) = self.rows.get_mut(&n) else { return };
         (w.up, w.sent, w.goes) = (Some(shared), Some(now), None);
-        if e.state == "done" {
-            (w.told, w.came, w.more) = (true, false, 0);
-        }
-        let (mut title, mut body) = words(e, w.worked, 0);
+        let (mut title, mut body) = words(e);
         let mut first = e.pane.clone();
-        let mut sharing: Vec<&Watch> = self.panes.values().filter(|w| w.up == Some(true)).collect();
+        let mut sharing: Vec<&Watch> = self.rows.values().filter(|w| w.up == Some(true)).collect();
         if shared && sharing.len() > 1 {
             sharing.sort_by_key(|w| w.since);
             first = sharing[0].event.pane.clone(); // a click goes to the one that has waited longest
@@ -401,7 +379,7 @@ impl Notify {
         }
         let sharing = sharing.len();
         let on = self.settings.is(MODE, "on");
-        self.write(e, if on { "sent" } else { "log" }, why, Some((&title, &body)), id);
+        self.write(e, if on { "sent" } else { "log" }, why, Some((&title, &body)));
         if on {
             let sound = self.settings.is(SOUND, "all") || (self.settings.is(SOUND, "blocked") && e.state == "blocked");
             let banner = if shared { SHARED } else { &e.pane };
@@ -414,35 +392,20 @@ impl Notify {
         }
     }
 
-    /// One about a run of an automation that is no state of an agent: it was missed,
-    /// or its command ended. It stays until the next of that automation: `pane`,
-    /// where a click leads, may not be there any more.
-    pub fn tell(&mut self, e: &Event) {
-        let title = one_line(&format!("{} · {}", e.tab, e.agent));
-        let body = one_line(&e.msg);
-        let on = self.settings.is(MODE, "on");
-        self.sent += 1;
-        self.write(e, if on { "sent" } else { "log" }, "a run", Some((&title, &body)), 0);
-        if on {
-            let sound = if self.settings.is(SOUND, "all") { "sound" } else { "none" };
-            self.run(&["post", &format!("+{}", e.tab), &e.pane, &self.sock.clone(), sound, &title, &body], vec![(SUBTITLE, e.face.clone())]);
-        }
-    }
-
-    /// Take a pane's notification away. The shared one goes with the last pane in it.
-    fn take_down(&mut self, id: PaneId) {
-        let Some(w) = self.panes.get_mut(&id) else { return };
+    /// Take a row's notification away. The shared one goes with the last row in it.
+    fn take_down(&mut self, n: u64) {
+        let Some(w) = self.rows.get_mut(&n) else { return };
         w.goes = None;
         let Some(shared) = w.up.take() else { return };
         let banner = if shared { SHARED.into() } else { w.event.pane.clone() };
-        if self.settings.is(MODE, "on") && !(shared && self.panes.values().any(|w| w.up == Some(true))) {
+        if self.settings.is(MODE, "on") && !(shared && self.rows.values().any(|w| w.up == Some(true))) {
             self.run(&["clear", &banner], vec![]);
         }
     }
 
     /// Take every notification away.
     fn clear(&mut self) {
-        let any = self.panes.values_mut().filter_map(|w| w.up.take()).count() > 0;
+        let any = self.rows.values_mut().filter_map(|w| w.up.take()).count() > 0;
         if any && self.settings.is(MODE, "on") {
             self.run(&["clear", "all"], vec![]);
         }
@@ -484,15 +447,14 @@ impl Notify {
 
     /// One line for each decision, with the notification's words only if there is
     /// (or would be) a notification.
-    fn write(&self, e: &Event, decision: &str, why: &str, banner: Option<(&str, &str)>, id: PaneId) {
+    fn write(&self, e: &Event, decision: &str, why: &str, banner: Option<(&str, &str)>) {
         if self.settings.is(MODE, "off") || self.log.is_empty() {
             return;
         }
         let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-        let worked = self.panes.get(&id).map_or(0, |w| w.worked.as_secs());
         let mut v = serde_json::json!({
             "t": ms, "time": local("%Y-%m-%d %H:%M:%S"), "pane": e.pane, "tab": e.tab, "agent": e.agent,
-            "state": e.state, "kind": e.kind, "worked": worked, "decision": decision, "why": why,
+            "state": e.state, "kind": e.kind, "worked": e.worked.as_secs(), "decision": decision, "why": why,
         });
         if let Some((title, body)) = banner {
             (v["title"], v["body"]) = (title.into(), body.into());
@@ -548,20 +510,25 @@ impl Notify {
 
     pub fn saved(&self) -> Saved {
         let on = self.settings.is(MODE, "on");
-        let up = self.panes.iter().filter(|_| on).filter_map(|(id, w)| Some((*id, w.up?))).collect();
-        Saved { settings: self.settings.saved(), day: self.day.clone(), sent: self.sent, up, click: self.click.clone() }
+        let shown = self.rows.iter().filter(|_| on).filter_map(|(n, w)| Some((*n, w.up?, w.event.pane.clone()))).collect();
+        Saved { settings: self.settings.saved(), day: self.day.clone(), sent: self.sent, shown, click: self.click.clone() }
     }
 
-    /// After a restart: the notifications that were up are still there, and every
-    /// pane's agent is only resumed. `panes` are the ids and names.
-    pub fn restore(&mut self, s: Saved, panes: impl Iterator<Item = (PaneId, String)>) {
+    /// After a restart: the notifications that were up are still there, and the rows that `wait` have had theirs.
+    pub fn restore(&mut self, s: Saved, wait: Vec<u64>) {
         for (k, v) in &s.settings {
             let _ = self.settings.change(&format!("{k}={v}")); // one that is gone has its default
         }
         (self.day, self.sent, self.click) = (s.day, s.sent, s.click);
-        let up: BTreeMap<PaneId, bool> = s.up.into_iter().collect();
-        for (id, pane) in panes {
-            self.panes.insert(id, Watch { event: Event { pane, ..Default::default() }, up: up.get(&id).copied(), resumed: true, ..Watch::new() });
+        for n in wait {
+            self.rows.insert(n, Watch { old: true, ..Watch::new(Event::default()) });
+        }
+        for (n, shared, pane) in s.shown {
+            let read = !self.knows(n);
+            self.rows.insert(n, Watch { up: Some(shared), old: !read, read, ..Watch::new(Event { pane, ..Default::default() }) });
+            if read {
+                self.fade(n);
+            }
         }
     }
 }
@@ -570,13 +537,14 @@ impl Notify {
 /// that alone would name two panes.
 fn name(e: &Event) -> String {
     let folder = if e.folder.is_empty() { String::new() } else { format!(" · {}", e.folder) };
-    one_line(&format!("{} · {}{folder}", e.tab, e.agent))
+    let agent = if e.agent.is_empty() { String::new() } else { format!(" · {}", e.agent) };
+    one_line(&format!("{}{agent}{folder}", e.tab))
 }
 
 /// A notification's title and text. The text says all there is: hardly anyone
 /// clicks a notification.
-fn words(e: &Event, worked: Duration, more: usize) -> (String, String) {
-    let worked = match worked.as_secs() {
+fn words(e: &Event) -> (String, String) {
+    let worked = match e.worked.as_secs() {
         s @ 0..60 => format!("{} s", s.max(1)),
         s => format!("{} min", (s + 30) / 60),
     };
@@ -585,15 +553,11 @@ fn words(e: &Event, worked: Duration, more: usize) -> (String, String) {
         ("blocked", "question") => "has a question".into(),
         ("blocked", "auth") => "needs a login".into(),
         ("blocked", _) => "waits for you".into(),
+        ("error", "broke") => "broke off".into(),
         ("error", _) => "failed".into(),
         _ => format!("finished after {worked}"),
     };
     let msg = if e.kind == "needs" { e.msg.clone() } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
-    let msg = match more {
-        0 => msg,
-        1 => format!("{msg}, 1 more reply since"),
-        n => format!("{msg}, {n} more replies since"),
-    };
     (name(e), one_line(&msg))
 }
 
@@ -632,7 +596,9 @@ mod tests {
     /// decision of the owner's, and this table is that decision, every case
     /// and its answer side by side, which 20 workflows would only hide. The
     /// workflows a01 to a06 test the paths around it. Change a line here only
-    /// when he has changed his mind.
+    /// when he has changed his mind. He did on 27 December 2026: "any notifications that i get should get banners.
+    /// no choosing of one vs other. etc." Until then the tab in front, a hidden session that only finished
+    /// and a program that never was an agent had none.
     #[test]
     fn the_rule() {
         let usual = "";
@@ -655,12 +621,8 @@ mod tests {
             let mut s = Settings::default();
             s.change(set).unwrap();
             let e = Event { agent: agent.to_string(), state: state.to_string(), kind: kind.to_string(), ..Default::default() };
-            assert_eq!(decide(&s, &e, false, false, false), *want, "{set} {agent} {state} {kind}");
-            // His word of 26 December 2026, of hidden sessions: "maybe some are just informational. but let's keep aware of too much noise."
-            assert_eq!(decide(&s, &e, false, false, true).is_ok(), want.is_ok() && *state != "done", "hidden: {set} {agent} {state} {kind}");
-            assert!(decide(&s, &e, false, true, false).is_err(), "he looks at it: {agent} {state}");
-            assert!(decide(&s, &e, true, false, false).is_err(), "old news after a restart: {agent} {state}");
-            assert!(decide(&s, &Event { stranger: true, ..e }, false, false, false).is_err(), "not an agent: {state}");
+            assert_eq!(decide(&s, &e, false), *want, "{set} {agent} {state} {kind}");
+            assert!(decide(&s, &e, true).is_err(), "old news after a restart: {agent} {state}");
         }
     }
 }

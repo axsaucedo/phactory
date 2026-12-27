@@ -2,11 +2,9 @@
 // trouble, which is a need as that of a session but of no pane. Not here: what powers it
 // (render.rs).
 use super::{Core, Msg};
-use super::children::NEEDS;
 use super::pane::Pane;
 use crate::clock::Instant;
-use crate::notify::Event;
-use crate::{draw, index, proc, pty};
+use crate::{index, proc, pty};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -21,9 +19,8 @@ const LOOK: Duration = Duration::from_secs(60);
 /// that something goes round it. At 264 the Mac was hard to use, at 500 he was signed out.
 const BUSY: f64 = 100.0;
 const LOGIN: &str = "ph lost your login: run `ph restart` in a new window";
-/// To what decides about notifications, which knows panes by their number: none has this one,
-/// nor 0, which is what it writes for a run.
-pub(super) const NO_PANE: (u32, &str) = (u32::MAX, "+mac");
+/// The name of its notification, which is of no pane.
+pub(super) const NO_PANE: &str = "+mac";
 
 /// A process of ours, by its pid and start time.
 pub(super) type Held = (i32, u64);
@@ -86,10 +83,6 @@ impl Core {
                     return;
                 }
                 self.health.needs = None;
-                // Also at the first look, for a notification from before a restart of ph.
-                if was.is_some() || self.health.fine == 1 {
-                    self.tell_mac("", "working", "");
-                }
             }
             Some((what, says)) => {
                 self.health.fine = 0;
@@ -98,8 +91,6 @@ impl Core {
                 }
                 self.log(serde_json::json!({"mac": what, "load": load}));
                 self.mac_event(says.clone());
-                self.tell_mac(what, "working", "");
-                self.tell_mac(what, "blocked", &says);
                 self.health.needs = Some((what, says, index::now()));
             }
         }
@@ -107,9 +98,9 @@ impl Core {
         self.dirty = true;
     }
 
-    fn tell_mac(&mut self, what: &str, state: &str, msg: &str) {
-        let (id, pane) = NO_PANE;
-        self.notify.changed(id, Event { pane: pane.into(), tab: "the Mac".into(), agent: what.into(), state: state.into(), kind: if msg.is_empty() { "" } else { NEEDS }.into(), msg: msg.into(), face: draw::label(state), ..Default::default() });
+    /// What is wrong, by one word, and in words.
+    pub(super) fn mac_trouble(&self) -> Option<(&'static str, &str)> {
+        self.health.needs.as_ref().map(|n| (n.0, n.1.as_str()))
     }
 
     /// What the Mac needs him for, and since when.

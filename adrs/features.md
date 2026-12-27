@@ -51,6 +51,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Put the tabs in another order, or close one with all its panes. | `ph move-tab`, `ph close-tab`; a tab by its number, its name or `last` | `f2b`, `j05`, `j29` |
 | Have a whole window opened and arranged in one call, such as 15 sessions after a crash: what is missing is opened, what is elsewhere is moved, nothing is closed, and doing it twice does nothing. | `ph apply FILE`, with `--dry` to see it first; mostly for agents | `j27`, `j28`. Fakes only. |
 | Hide a session: it leaves the tab row and runs on. Find it in the overview under `hidden`, by project and under the session that opened it, or in the palette; visit it, and it is hidden again once you leave; or give it a tab for good. | `C-a b`, `ph hide`, `ph new --hidden`; Enter on its row, `C-a n`, `ph focus`; `C-a b` again, `ph show` | `hd01`, `hd02`, `hd05`, `hd06`. Fakes only; the tab of a visit looked at once off screen through the shader, not in Ghostty. Owner: to review. |
+| Rely on a hidden session: it asks in the sidebar and the counts as any other, it is announced when it holds up work, broke off or finished, and it is hidden again after a restart or a kill. | automatic; `"hidden": true` in `ph apply` | `hd03`, `hd04`, `hd07`. Fakes only. |
 | Name a tab yourself. Type over the old name, or press Tab to edit it. | `C-a ,`, `ph rename-tab <tab> <name>` | `t01`. Owner: works. |
 | See which program is in front in each pane, on its border. | automatic | `d19` |
 | Know which tab is in front from the window title, and hear a bell from any pane. | automatic | `d18` |
@@ -155,12 +156,14 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Be told when the work has ended, and not at a first reply while subagents or commands still run. The turns an agent starts by itself after that are the same row, with no notification of their own. A question always alerts. | `ph setup --notify` | `a11`. Real: not yet. |
 | Click a notification, or its button, and be at the pane, also after a restart and with a list open. The Ghostty window that has ph comes to the front. | click it; macOS asks once whether φactory may control Ghostty | `a04`, `a09`, `a10`, by running what the click runs. Real: on 23 December a click led to the right pane, and the wrong Ghostty window stayed in front. That was changed, and no click since is recorded. |
 | Not be flooded. There is one per pane, the ones after 3 in a minute share one, and none is for old news after a restart. | automatic | `a03`, `a04` |
 | Have a phantom hear at once that a session it waits for needs you, and for what. | automatic: `ph wait PANE` ends and says so | `j12` |
 | Have in view all the time what waits for you: what holds up work, what broke off and what is to read, the newest first, with its age and its own words, also in 20 columns. | the sidebar, `C-a m` | `wl01`. Fakes only. |
 | Rely on it that a row stays unread until you have dealt with it: no later state, second need, look at another pane, restart or kill takes it away. | automatic; answer in the session, open it, or mark it read | `wl02`. Fakes only. |
 | Have the phantom put a question into your list in its words, or something big that has finished to go and look at, and take it out when you have told it. What it kept from you is in the history with why. | `ph waiting --add`, `--look`, `--change`, `--drop`, from the phantom only; `ph waiting --history held back` | `wl11`. Fakes only: no real phantom has used it yet. |
+| Put a row off for an hour: it is dim with the time it comes back, and then unread again. It has a notification then. | `s` on it | `wl06`, `a18`. Fakes only. |
 | Not be asked by sessions that are closed: their rows are read, whoever closed them. | automatic | `wl08`. Fakes only. |
 | Go from a row to its session, which is resumed if its pane is gone. | Enter or a click on the row | `wl03`. Fakes only. |
 | Find again what waited and is gone from the list: when, how it ended and after how long, by a word of it. | `ph waiting --history [TEXT]`; `C-a f` and `!`, where Enter goes to the session | `wl04`. Fakes only. |

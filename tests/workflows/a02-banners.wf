@@ -2,6 +2,7 @@
 # wherever he is but at its pane, and to take it away once the agent goes on or
 # he comes to the pane. A
 # second question takes the place of the first. Under its title a notification has the face and the mark of the pane, and a question has a button.
+# 27 December 2026: every row of the list has a notification, and nothing else has one, wherever he is. The owner: "any notifications that i get should get banners. no choosing of one vs other. etc."
 ref: own
 size 120 40
 newtab S /bin/sh
@@ -45,28 +46,28 @@ focus A
 advance 5500
 expect@8 banners.lines=9 banners.last="clear	A"
 # Blocked again while he looks away. He looks before the wait is over, and sees it
-# there: no notification (his decision of 25 December 2026, a07).
+# there. From 25 to 27 December 2026 that had no notification.
 focus S
 say A y
 say A ask
 focus A
 advance 3000
-expect@5 notify.jsonl.last~="it is in the tab in front of you" banners.lines=9
+expect@5 notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=10 banners.last~="post	A	A	"
 say A y
 # What is up goes when its pane closes, and when notifications are switched off.
 termraw T "\x1b[O"
 say A fail
-expect banners.lines=10 banners.last~="none	shop · claude	failed" banners.last~="	(×_×) ✕ error" banners.last!~="Go to it"
+expect banners.lines=11 banners.last~="none	shop · claude	failed" banners.last~="	(×_×) ✕ error" banners.last!~="Go to it"
 kill A
-expect@8 banners.lines=11 banners.last="clear	A"
+expect@8 banners.lines=12 banners.last="clear	A"
 newtab B fake:codex agent
 say B fail
-expect banners.lines=12
+expect banners.lines=13
 phrun N notify mode=log
-expect@8 banners.lines=13 banners.last="clear	all"
+expect@8 banners.lines=14 banners.last="clear	all"
 # What runs in a popup has its notification too, when he is not in the window that has it
 # in front.
 phrun N notify mode=on
 expect looking=false
 phrun U popup /bin/sh -c "sleep 1; printf '\\033]7501;state=error\\033\\\\'; cat"
-expect@5 notify.jsonl.last~="\"tab\":\"popup\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=14 banners.last~="popup"
+expect@5 notify.jsonl.last~="\"tab\":\"popup\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=15 banners.last~="popup"

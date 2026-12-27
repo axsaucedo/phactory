@@ -14,6 +14,7 @@ use crate::client::PHANTOM;
 use crate::agents::Session;
 use crate::auto;
 use crate::clock::{self, Instant};
+use crate::notify::Event;
 use crate::draw::{self, Brush};
 use crate::layout::PaneId;
 use crate::proto::Req;
@@ -86,6 +87,64 @@ impl Core {
         }
     }
 
+    /// A row that is in his list and unread has its notification, and that once (notify.rs).
+    fn announce(&mut self, i: &Item) {
+        // A run and the end of its agent's turn are one row in the list, whichever is there first.
+        let runs = self.auto_needs();
+        let twin = |r: &serde_json::Value| self.inbox.open.iter().any(|o| o.n != i.n && self.notify.knows(o.n) && if i.run.is_empty() { r["pane"] == i.pane.as_str() && r["run_id"] == o.run.as_str() } else { r["run_id"] == i.run.as_str() && r["pane"] == o.pane.as_str() });
+        let again = self.notify.knows(i.n);
+        if !i.unread() {
+            return;
+        }
+        if !again && runs.iter().filter(|r| r["pane"] != "").any(twin) {
+            return self.notify.known(i.n);
+        }
+        let state = match i.group.as_str() {
+            HOLDS => "blocked",
+            BROKE => "error",
+            _ => "done",
+        };
+        let mut e = Event { pane: format!("+{}", i.n), tab: i.who.clone(), agent: i.agent.clone(), state: state.into(), kind: i.kind.clone(), msg: i.says.clone(), face: draw::label(state), ..Default::default() };
+        // What a session said, or the phantom of it, is all there is to say, and so is a page that waits.
+        if [PAGE, ASKED].contains(&e.kind.as_str()) {
+            e.kind = NEEDS.into();
+        }
+        if let Some(r) = runs.iter().find(|r| r["run_id"] == i.run.as_str() && !i.run.is_empty()) {
+            e.agent = r["agent"].as_str().filter(|a| !a.is_empty()).unwrap_or("command").into();
+        }
+        if let Some((what, says)) = self.mac_trouble().filter(|_| i.run == MAC) {
+            (e.pane, e.agent, e.msg) = (super::mac::NO_PANE.into(), what.into(), says.into());
+        }
+        if let Some(p) = self.panes.values().find(|p| p.name == i.pane && !i.pane.is_empty()) {
+            let id = p.id;
+            // A run is known by its automation: they are all in one tab. A hidden session is known by its name, since its tab is nowhere to be seen.
+            e.tab = if p.unopened { p.feed.clone() } else if self.is_hidden(id) { self.called(id) } else if p.auto.is_empty() { self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone()) } else { p.auto.clone() };
+            let fg = self.fg_info(p);
+            // Two of the same agent in one tab are told apart by their folders, as
+            // the titles of their panes do it.
+            let twin = |t: &super::Tab| self.panes.values().any(|q| q.id != id && t.root.contains(q.id) && self.fg_info(q).prog == fg.prog);
+            e.folder = self.tab_of(id).filter(|t| twin(&self.tabs[*t])).map(|_| super::folder_name(&fg.cwd)).unwrap_or_default();
+            (e.pane, e.agent, e.worked) = (p.name.clone(), fg.prog, self.notify.worked(id));
+            // Without words of its own the row has some of ph's, which the notification says better.
+            let bare = ["finished", "ended with an error"].contains(&i.says.as_str());
+            if state == p.state && (bare || i.says == p.msg) {
+                e.msg = self.run_says(p).unwrap_or(if bare { String::new() } else { e.msg });
+            } else if state == "done" {
+                e.kind = NEEDS.into(); // the phantom's words
+            }
+            if state == "done" && p.behind > 0 {
+                return self.notify.goes_on(&e);
+            }
+        }
+        if state == "done" && i.pane.is_empty() {
+            e.kind = NEEDS.into(); // its words are all there is to say
+        }
+        if state == "error" && self.panes.values().all(|p| p.name != i.pane || p.state != "error") {
+            e.kind = "broke".into();
+        }
+        self.notify.row(i.n, e);
+    }
+
     /// Whether the phantom hears what the sessions say: it is there, and an agent runs in it.
     fn phantom_hears(&self) -> bool {
         self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.exit.is_empty() && !matches!(p.own.0.as_str(), "none" | "error"))
@@ -118,14 +177,17 @@ impl Core {
     /// A row more, unless it is there: the same question twice is one, and so are two things to
     /// read in one pane, or two times it broke off. Those keep their age and have the later words.
     fn comes(&mut self, mut new: Item) -> bool {
-        let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS || (&i.kind, i.said()) == (&new.kind, new.said()));
+        let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS && !new.pane.is_empty() || (&i.who, &i.kind, i.said()) == (&new.who, &new.kind, new.said()));
         if let Some(i) = self.inbox.open.iter_mut().find(|i| same(i)) {
-            if new.group == HOLDS || i.said() == new.says || new.says.is_empty() {
-                return false;
+            let more = !(new.group == HOLDS || i.said() == new.says || new.says.is_empty());
+            if more {
+                (i.says, i.own) = (new.says, String::new());
             }
-            (i.says, i.own) = (new.says, String::new());
             let i = i.clone();
-            self.keep_item(&i);
+            if more {
+                self.keep_item(&i);
+            }
+            self.announce(&i);
             return false;
         }
         if self.inbox.read.iter().any(|i| i.away && i.repeats(&new)) {
@@ -134,9 +196,26 @@ impl Core {
         self.inbox.last += 1;
         new.n = self.inbox.last;
         self.keep_item(&new);
+        self.announce(&new);
         self.inbox.open.push(new);
         self.dirty = true;
         true
+    }
+
+    /// The rows that are new in the list, whichever way they came.
+    fn announce_all(&mut self) {
+        self.inbox.open.clone().iter().filter(|i| !self.notify.knows(i.n)).collect::<Vec<_>>().into_iter().for_each(|i| self.announce(i));
+    }
+
+    /// The rows he has had a notification of, at a start of ph.
+    pub(super) fn announced(&self) -> Vec<u64> {
+        self.inbox.open.iter().filter(|i| i.unread()).map(|i| i.n).collect()
+    }
+
+    /// What an automation has to say that is of no pane: it missed its time, or its command has ended. His at once, also while the
+    /// phantom runs, which hears of neither.
+    pub(super) fn auto_row(&mut self, r: &auto::Run, says: String) {
+        self.comes(Item { group: READ.into(), says, who: r.name.clone(), agent: r.agent.clone(), since: clock::epoch(), ..Default::default() });
     }
 
     /// They are dealt with: read, and dim in their place.
@@ -153,6 +232,7 @@ impl Core {
         for mut i in self.inbox.open.extract_if(.., |i| which(i)).collect::<Vec<_>>() {
             (i.left, i.how, i.until, i.kept) = (clock::epoch(), how.into(), 0, false);
             i.away = by_him && i.group == HOLDS;
+            self.notify.gone(i.n);
             self.keep_item(&i);
             self.inbox.read.push(i);
             self.inbox.roll();
@@ -272,6 +352,8 @@ impl Core {
         let known = self.inbox.open.iter().rfind(|i| of(i) && (r.state == "change" || r.state == "add" && i.held > 0)).map(|i| i.n);
         if let Some(n) = known {
             self.change_items(|i| i.n == n, |i| (i.own, i.says, i.held) = (i.said().into(), says.clone(), 0));
+            // One that he has already keeps its one notification, whatever it is called now.
+            self.announce_all();
             self.dirty = true;
             return Ok(n.to_string());
         }
@@ -451,6 +533,10 @@ impl Core {
         if !i.run.is_empty() {
             return self.go_on_with(&i.who, &i.run);
         }
+        if i.session.is_none() && i.group == READ {
+            self.is_read(OPENED, |o| o.n == i.n);
+            return self.say(&i.who, i.says.clone());
+        }
         let Some(s) = &i.session else { return self.say(&i.who, "its pane is gone, and no session is known to resume: Backspace marks it read".into()) };
         let there = self.panes.values().find(|p| p.agent.as_ref().is_some_and(|a| a.id == s.id)).map(|p| p.id);
         let place = self.place_of(&s.id);
@@ -482,12 +568,14 @@ impl Core {
     pub(super) fn undo_read(&mut self, i: &Item) {
         self.inbox.open.extend(self.inbox.read.extract_if(.., |o| o.n == i.n));
         self.change_items(|o| o.n == i.n, |o| (o.left, o.how, o.until, o.away, o.kept) = (0, String::new(), 0, false, true));
+        self.notify.known(i.n); // by his own hand
         self.dirty = true;
     }
 
     /// `s`: not now.
     pub(super) fn snooze(&mut self, i: &Item) {
         self.change_items(|o| o.n == i.n && o.left == 0, |o| o.until = clock::epoch() + SNOOZE);
+        self.notify.gone(i.n);
         self.dirty = true;
     }
 
@@ -506,6 +594,7 @@ impl Core {
         let over = |i: &Item| i.left == 0 && (i.until > 0 && !i.snoozed() || i.held > 0 && (gone || i.held <= clock::epoch()));
         if self.inbox.open.iter().any(over) {
             self.change_items(over, |i| (i.until, i.held) = (0, 0));
+            self.announce_all();
             self.dirty = true;
         }
     }

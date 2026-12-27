@@ -67,15 +67,23 @@ Why: "nothing to report" and "idle" mean different things to someone deciding wh
 
 Why: the owner runs many agents at once, and the one that has waited longest for him should be the next one he sees. With several waiting he has to be able to reach each of them with the same key; so it is a round with a place in it, or blocked before done would show him the same blocked panes for ever.
 
+## Every row of the list has a notification, and nothing else has one
+
+The owner, 27 December 2026: "any notifications that i get should get banners. no choosing of one vs other. etc." What is worth his attention is decided once, by what becomes a row (`client.md`, The sidebar), and no longer a second time by `notify::decide`. So `Core::comes`, and the end of a snooze or of what the phantom held, tell `notify` of a row (`Core::announce`), and a change of state does not. `docs/protocol.md` section 11 has the details.
+
+- **One per row.** The same row said again has none, nor in other words of the phantom's: it is the same question. One that he made unread himself has none either.
+- **What had one and was no row is a row now** (`Core::auto_row`): that an automation missed its time, and that a command of one has ended well.
+- **Silent after a restart** for every row that was there before. Only one that enters after it has a notification.
+- **A question waits 6 s,** the setting `wait`, and the end of a turn 2 s (`notify::SETTLE`), so that one he deals with at once does not interrupt him.
 
 
+**It goes when it is settled:** its row is read or snoozed, he comes to the pane from elsewhere (`Core::came_to`) or types in it, or has given the agent new work. Never in its first 5 seconds (`notify::SHOWN`), because macOS thinks for up to 4 before it shows one, and never shows one that was cleared meanwhile. Being in the pane already does not take it away. When the pane closes, the mode changes or with `ph kill-server` it goes at once.
 
+**Many at once share one.** Three notifications from the last minute can be up side by side; the rows after them share one, which counts once and leads to the one that has waited longest.
 
+The core also tells `notify` when an agent works, for the time that a notification says, that he came to a pane or typed in it, and that it closed. That time is only its working time, not the time it waited for an answer.
 
-
-
-
-
+Why: one place decides what reaches him. Two rules, one for the list and one for notifications, had drifted apart: a row without a notification, and a notification of what the phantom was seeing to.
 
 ## Notifications begin as a log
 
@@ -276,6 +284,7 @@ The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron
 
 **Continued is the same run** (`Core::continue_run`): its conversation, its folder and its line, with what was before in `trail`. So a question and its answer stand together, and the count of runs is right. When he writes in its pane himself that is the same (`Core::taken_up`), or his answer would be work that no record has and no restart resumes. What the run said of itself holds until it says something else, so that a question of his in that pane does not end the matter with `ok`. After he has continued a run, one more cut starts it again by itself.
 
+**Overdue** in `ph auto` is one whose last line is `failed`, `interrupted`, `missed` or `skipped`. That one was missed and runs now, and that a command ended well, are rows of what waits for him (`Core::auto_row`), and a run that could not start is an unfinished one, which is a row too.
 
 **Awake.** `caffeinate -i -w <pid of the run's shell>` for as long as a run goes on. It ends with that shell even if the daemon dies, and ph ends it when the agent's turn is over and the shell stays. It does not keep a Mac awake whose lid is closed.
 

@@ -1,7 +1,6 @@
 // The layout file: what is saved, when it is written, and starting everything
 // again from it. Not here: how a pane starts (pane.rs) and how an agent's
 // session is found (agents.rs).
-use super::mac::NO_PANE;
 use super::render::folder_name;
 use super::temp::Temp;
 use super::{Core, Tab, size};
@@ -416,7 +415,7 @@ impl Core {
                 }
             }
         }
-        self.notify.restore(s.notify, self.panes.values().map(|p| (p.id, p.name.clone())).chain([(NO_PANE.0, NO_PANE.1.into())]));
+        self.notify.restore(s.notify, self.announced());
         // Panes that failed to start, and those of runs, leave the layout.
         let gone: Vec<PaneId> = used.into_iter().filter(|i| !self.panes.contains_key(i)).collect();
         for id in gone {
