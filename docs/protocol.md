@@ -394,6 +394,7 @@ Hidden panes (section 8) are under one heading more, `hidden`, in both groupings
 
 
 
+
 **The tabs** in the sidebar: the phantom, then every tab by its number, then the hidden panes under `hidden` with how many, a pane that another hidden one opened two columns further in. A pane has one line, whatever happens in it: the logo in the colour of its state, its name, and since when; a tab with several panes has a line with its number and name over them. The order is that of the tabs and the splits, so nothing moves when one begins to wait. Enter goes to the pane, and `x` does nothing.
 
 **What a session is called** in these lists, in the overview and in `who`: the name he gave it in its agent (`/rename`), the automation it runs, the name somebody gave its tab if it is alone there, the `name` it was opened with, its tab's, its folder's. The program only for a shell that nobody named.

@@ -77,6 +77,15 @@ In the overview the panes are by project, whichever tab they are in. A project i
 
 
 
+| On a row | |
+|---|---|
+| Enter, `l`, a click | open its session, and mark the row read |
+| Backspace, `x` | mark it read; the same question from the same session stays read until it is answered |
+| `X` | mark all rows read, but not the snoozed ones |
+| `s` | snooze it for 60 minutes: it is dim, with the time it comes back |
+
+A question that you mark read is not answered: its session still waits.
+
 ### Hidden sessions
 
 
