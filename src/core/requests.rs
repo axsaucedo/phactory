@@ -528,6 +528,11 @@ impl Core {
             "feed" => return self.begin_feed(&r, conn),
             // `ph plugins`: how their feeds are; with a name it is started again.
             "plugins" if r.name.is_empty() => Reply::text(self.feeds_json().to_string()),
+            "plugins" if r.text == "yes" => self.may_add(&r).map_or_else(Reply::err, |()| Reply::ok()),
+            "plugins" if r.text == "stop" => {
+                self.stop_feed(&r.name);
+                Reply::ok()
+            }
             "plugins" => self.restart_feed(&r.name).map_or_else(|e| Reply::err(format!("{}: {e}", r.name)), Reply::text),
             "ui" => {
                 let Some((sid, sock)) = conn else { return Some(Reply::err("ui needs a connection")) };
@@ -740,6 +745,9 @@ impl Core {
         }
         if p.unopened {
             return Reply::err(p.not_open());
+        }
+        if p.adds() {
+            return Reply::err("only the keyboard answers there: it asks the person about a plugin");
         }
         p.quit = false; // it may start another agent
         p.asked = Some(Instant::now());

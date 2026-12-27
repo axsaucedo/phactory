@@ -129,6 +129,28 @@ P=$("$PH_BIN" ls --json | jq -r '.[] | select(.tab_name == "popup") | .pane')
 
 It runs in the copy of the plugin's folder with `PH_BIN`, `PH_DIR` and `PH_SOCK` of that other ph, and no input. It stands for the person, so it has no `PH_PLUGIN` and may open what a plugin may not. After 120 seconds it has failed. The rest is as always: the person's home folder, their files and their network are the real ones, so give the plugin made-up data, best in `$PH_DIR/plugins-data/NAME/`, and let a test change nothing outside of `$PH_DIR`. If `ph plugins` has a problem with the plugin, its test does not begin. When a test fails, what the feed wrote to its errors is shown.
 
+## Plugins of other people
+
+```sh
+ph plugins add https://github.com/someone/todo          # a repository that is a plugin
+ph plugins add https://github.com/someone/tools todo    # a folder of one
+ph plugins update                                       # which have a newer one
+ph plugins update todo                                  # what changed, and y takes it
+ph plugins remove todo
+```
+
+
+**One that was added is what they said yes to, or it is off.** ph keeps a fingerprint of each of its files in `~/.ph/plugins/.added/NAME` and looks at them each time the plugin is used. If a file is another, is new or is gone, its command, its key, its files and its feed do not start and say so, until `ph plugins update NAME` has shown the change and got a `y`. A feed that runs at that moment goes on until it ends. So:
+
+- Write what the plugin keeps to `$PH_DIR/plugins-data/NAME/`, and never into its own folder.
+- A plugin in Python leaves no `__pycache__` there, since ph sets `PYTHONDONTWRITEBYTECODE` for it.
+- Links and built programs: ph takes no plugin with a symbolic link in it, and the page says of a built program that nobody can read it. At most 20 MB.
+
+`ph plugins remove` ends the feed and deletes the folder. What the plugin saved stays, and ph says where. If somebody had changed the files of one, `remove` and `update` keep them in `plugins-data/NAME/changed-...`.
+
+A folder that you made or copied there yourself has no fingerprints. You change it as you like, and ph never deletes it. To make one that was added your own, delete its file in `.added`.
+
+
 ## Check it
 
 ```sh

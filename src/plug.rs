@@ -2,7 +2,7 @@
 // `ph NAME` runs, what a key opens and which files it is for. The files are read each time and nothing
 // is kept, so a change counts at once. To list plugins runs nothing of them. Not here: opening a
 // view (core/popup.rs) and a file (view.rs).
-use crate::{client, layout, rows};
+use crate::{added, client, layout, rows};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -21,6 +21,8 @@ const BESIDE: &str = "d=$1; shift; \"$@\" < /dev/null > \"$d/daemon.log\" 2>&1 &
 pub struct Plugin {
     pub name: String,
     pub dir: PathBuf,
+    /// Why nothing of it runs, for one that was added and is not what he said yes to (added.rs).
+    off: String,
     lines: Vec<(String, String)>,
 }
 
@@ -52,7 +54,7 @@ pub fn read(ph_dir: &str, name: &str) -> Result<Plugin, String> {
     }
     let text = std::fs::read_to_string(&conf).map_err(|e| format!("cannot read {}: {e}", conf.display()))?;
     let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
-    Ok(Plugin { name: name.into(), dir, lines: lines.map(|l| l.split_once('=').unwrap_or((l, ""))).map(|(k, v)| (k.trim().into(), v.trim().replace(char::is_control, " "))).collect() })
+    Ok(Plugin { name: name.into(), off: added::off(ph_dir, name, &dir), dir, lines: lines.map(|l| l.split_once('=').unwrap_or((l, ""))).map(|(k, v)| (k.trim().into(), v.trim().replace(char::is_control, " "))).collect() })
 }
 
 /// Whether ph has a command of this name, which no plugin can take.
@@ -73,6 +75,9 @@ impl Plugin {
     }
 
     fn argv_on(&self, key: &str, path: &str) -> Result<Vec<String>, String> {
+        if !self.off.is_empty() {
+            return Err(self.off.clone());
+        }
         let mut argv: Vec<String> = self.get(key).split_whitespace().map(|w| w.strip_prefix("./").map_or(w.into(), |f| self.dir.join(f).display().to_string())).collect();
         let Some(program) = argv.first_mut() else { return Err(format!("no line {key} = COMMAND in {}/plugin.conf", self.dir.display())) };
         use std::os::unix::fs::PermissionsExt;
@@ -121,7 +126,10 @@ impl Plugin {
 
     /// What keeps a part of it from working, and what to do about it. `path` is the PATH of the ph
     /// that runs, where a key and a feed look.
-    fn problems(&self, all: &[Plugin], path: Option<&str>) -> Vec<String> {
+    pub fn problems(&self, all: &[Plugin], path: Option<&str>) -> Vec<String> {
+        if !self.off.is_empty() {
+            return vec![self.off.clone()];
+        }
         let mut out: Vec<String> = self.lines.iter().filter(|l| !LINES.contains(&l.0.as_str())).map(|l| format!("the line {:?} is ignored: ph knows {}", l.0, LINES.join(", "))).collect();
         for key in LINES {
             let said: Vec<_> = self.lines.iter().filter(|l| l.0 == key).collect();
@@ -147,8 +155,9 @@ impl Plugin {
     }
 
     /// What its programs know beside the variables of any pane.
-    pub fn env(&self) -> [(&'static str, String); 2] {
-        [("PH_PLUGIN", self.name.clone()), ("PH_BIN", std::env::current_exe().unwrap_or_default().display().to_string())]
+    pub fn env(&self) -> [(&'static str, String); 3] {
+        // Python would write its __pycache__ into the folder, and then the plugin is not what he said yes to.
+        [("PH_PLUGIN", self.name.clone()), ("PH_BIN", std::env::current_exe().unwrap_or_default().display().to_string()), ("PYTHONDONTWRITEBYTECODE", "1".into())]
     }
 
     /// `ph NAME ARGS`: its program takes the place of this one. Only comes back with why not.
@@ -219,15 +228,16 @@ pub fn list(as_json: bool) -> String {
     // Without a ph that runs there is no feed either.
     let now: Value = client::ask("", json!({"op": "plugins"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let of = |name: &String| {
-        let p = read(&dir, name).unwrap_or_else(|e| Plugin { name: name.clone(), dir: PathBuf::new(), lines: vec![(String::new(), e)] });
+        let p = read(&dir, name).unwrap_or_else(|e| Plugin { name: name.clone(), dir: PathBuf::new(), off: String::new(), lines: vec![(String::new(), e)] });
         let problems = if p.dir.as_os_str().is_empty() { vec![p.get("").to_string()] } else { p.problems(&all, now["path"].as_str()) };
         let command = if p.get("run").is_empty() || owned(name) { String::new() } else { format!("ph {name}") };
         let key = p.key(&all).ok().filter(|k| !k.is_empty()).map_or(String::new(), |k| format!("C-a {k}"));
         let opens: Vec<String> = p.opens().collect();
         let (f, text) = (&now["feeds"][name], |v: &Value| v.as_str().unwrap_or_default().to_string());
         let feed = if f["feed"].is_null() && !p.get("feed").is_empty() { "not started".into() } else { text(&f["feed"]) };
+        let from = added::record(&dir, name).map_or(String::new(), |r| r.from());
         if as_json {
-            return rows::keyed(&json!({"name": name, "about": p.get("about"), "folder": format!("{dir}/plugins/{name}"), "command": command, "key": key, "opens": opens, "feed": feed, "again": f["again"] == true, "entry": f["entry"], "status": f["status"], "refused": f["refused"], "rows": f["rows"], "problems": problems}).to_string(), leader);
+            return rows::keyed(&json!({"name": name, "about": p.get("about"), "folder": format!("{dir}/plugins/{name}"), "from": from, "off": p.off, "command": command, "key": key, "opens": opens, "feed": feed, "again": f["again"] == true, "entry": f["entry"], "status": f["status"], "refused": f["refused"], "rows": f["rows"], "problems": problems}).to_string(), leader);
         }
         let has: Vec<String> = [command, key, opens.join(" ")].into_iter().filter(|h| !h.is_empty()).collect();
         let rows: Vec<String> = f["rows"].as_array().into_iter().flatten().map(|r| format!("{} {}", text(&r["pane"]), text(&r["state"]))).collect();
@@ -236,7 +246,8 @@ pub fn list(as_json: bool) -> String {
         let (log, refused) = (format!("; its errors are in {dir}/plugins-data/{name}/feed.log"), text(&f["refused"]));
         let refused = if refused.is_empty() { refused } else { format!("refused last: {refused}{log}") };
         let again = if p.get("feed").is_empty() || feed == "running" { String::new() } else { format!("ph plugins restart {name} starts it{}", if feed.starts_with("ended") { log.clone() } else { String::new() }) + if f["again"] == true { "; ph starts it once more, a minute after it ended" } else { "" } };
-        let lines = [format!("{name}: {}", p.get("about")), has.join(", "), shows.join("; "), refused, again].into_iter().chain(problems.iter().map(|e| format!("problem: {e}")));
+        let from = if from.is_empty() { from } else { format!("from {from}") };
+        let lines = [format!("{name}: {}", p.get("about")), from, has.join(", "), shows.join("; "), refused, again].into_iter().chain(problems.iter().map(|e| format!("problem: {e}")));
         rows::keyed(&lines.filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n    "), leader)
     };
     let others = now["feeds"].as_object().into_iter().flatten().map(|f| f.0.clone()); // of no plugin
