@@ -34,6 +34,8 @@
 //!                   that has only just started.
 //!                   A line that begins with "From ", as ph tell sends it, begins a turn, or
 //!                   waits for the end of the one that goes on: "took N lines: FIRST | LAST".
+//!                   With a file "helper" in PH_DIR an agent runs a program of its own name beside
+//!                   it, in its own job, for as many ms as the file says, and only then reports.
 //!                   With --paste it asks for bracketed paste, and a paste is one line.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
@@ -404,6 +406,12 @@ impl FakeProg {
         match self.kind.as_str() {
             "agent" => {
                 self.agent = true;
+                let ms = std::fs::read_to_string(format!("{}/helper", std::env::var("PH_DIR").unwrap_or_default())).unwrap_or_default();
+                if !ms.is_empty() {
+                    let quiet = std::process::Stdio::null;
+                    let helper = Command::new(std::env::current_exe().expect("own path")).args(["helper", ms.trim()]).stdin(quiet()).stdout(quiet()).spawn();
+                    std::thread::spawn(move || helper.map(|mut h| h.wait()));
+                }
                 // a resumed Codex appends to its old rollout
                 if !(self.resumed && my_name() == "codex") {
                     write_session(&self.session, &self.prompt);
@@ -926,6 +934,9 @@ fn main() {
     }
     if argv.get(1).is_some_and(|a| a == "ghostty") {
         return ghostty(&argv[2..]);
+    }
+    if argv.get(1).is_some_and(|a| a == "helper") {
+        return sleep_ms(argv.get(2).map_or(0, |ms| atoi(ms)) as _);
     }
     let name = my_name();
     if name == "caffeinate" {

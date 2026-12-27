@@ -130,6 +130,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | See how many subagents work behind a Claude Code session, and be told when one of them waits for a permission, and which. | `+3` on its row; the rest is automatic after `ph setup --notify` (`ph setup --again` if you had it) | `b01`, `b02`, `b03`. Fakes only, with the records of a real one. |
 | See which subagents work behind a session and how each is, under its row. | Space on the row, or a click on its `+3`, in the overview; again to close | `b04`. Fakes only. |
 | Let an agent see the subagents of another one: name, state, question, since when. | `children` in `ph ls --json`; `ph wait` ends when one asks | `b01`, `b02`. Fakes only. |
+| Trust it: an agent that said nothing is unknown and never idle, a shell has no logo, and one that died isn't "working" any more. A program of your own that reports how it is counts as an agent does, also when an agent it started has left. | automatic | `d06`, `d16`, `w08`, `j03`, `j10`, `r14`. Fakes only. |
 | Know how many agents are blocked, failed, or done and not looked at, across all tabs. | the right of the bottom row | `l13`, `d06` |
 | See who waits, what each one asks and since when, beside the end of its screen, and go there. | `C-a w`, then Enter; `/` to search | `o01`, `o18`, `l23`. Fakes only. Owner: keep it. |
 | Have the same list in view all the time. | `C-a m` opens it and closes it from inside; `C-h` and `C-l` go in and out | `o02`, `o03`, `k03`, `l23`. Fakes only. Owner: keep it. |
