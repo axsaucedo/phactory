@@ -53,8 +53,8 @@ struct Wake {
     /// The panes that ended a turn since it looked at such last, and when the first of them did. A new start keeps them.
     turns: Vec<String>,
     first: i64,
-    /// How much it has of the notes on the page of its tasks.
-    noted: usize,
+    /// The comments on the page of its tasks that it has had, as they stood there.
+    had: Vec<String>,
 }
 
 fn with<T>(f: impl FnOnce(&mut Wake) -> T) -> std::io::Result<T> {
@@ -79,16 +79,18 @@ pub fn begins(since: u64) {
 /// With `me` only if that is still the one that waits, which it then is no more.
 fn noted(me: Option<&str>) -> Option<String> {
     let new = with(|w| {
-        let new = me.is_none_or(|m| w.turn == m).then(|| super::panel::notes(w.noted)).flatten();
-        new.map(|(text, end)| {
-            w.noted = end;
-            if me.is_some() {
-                w.turn.clear();
-            }
-            text
-        })
+        let new = me.is_none_or(|m| w.turn == m).then(|| super::panel::untold(&mut w.had)).flatten();
+        if new.is_some() && me.is_some() {
+            w.turn.clear();
+        }
+        new
     });
     new.ok().flatten().inspect(|text| super::he_said(text))
+}
+
+/// The page is about to open. What the phantom has had is done with, and does not stand there again.
+pub fn clear_had() {
+    let _ = with(|w| super::panel::take_out(&mut w.had));
 }
 
 /// What has ended since it was told last, once: for his next words.
