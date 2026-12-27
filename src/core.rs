@@ -220,6 +220,8 @@ pub struct Core {
     /// Until when nothing is saved, since panes were lost to a signal (LOST_FOR).
     unsaved: Option<Instant>,
     last_settings: Vec<u8>,
+    /// A start has put them in place. Before that they are ph's own and not his, and are not written.
+    settled: bool,
     save_err: String,
     shutting: Option<Instant>,
     /// It stops to be started again (`ph restart`).
@@ -369,6 +371,7 @@ impl Core {
             on_disk: (0, None),
             unsaved: None,
             last_settings: Vec::new(),
+            settled: false,
             save_err: String::new(),
             shutting: None,
             restarting: false,
