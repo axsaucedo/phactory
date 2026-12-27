@@ -25,6 +25,7 @@ What made single workflows fail once in a while, and how each is written now: an
 
 ## What passed before and is unchanged is not run again
 
+`make test` leaves out a workflow that passed with this very ph, and says how many it left out. `tmp/passed.txt` has a line for each that passed: the checksum of its text, of everything it runs with (`INPUTS` in the `Makefile`: ph, the runner, the fakes, the helper, md-editor, the `Makefile`, tmux and fzf) and the build of macOS. Any change to ph is another checksum, so all of them run; a change to one workflow runs that one. A workflow that fails is taken out, and nothing is kept of a run during which one of those files changed. The binding's tests run beside the workflows, left out by the same rule, over their sources.
 
 `make test-all` asks nobody what passed before and runs everything. It is the check before a merge.
 
@@ -64,6 +65,7 @@ Why: one language keeps the project easier to hold in mind, and separate code me
 
 ## Workflows only, with two documented exceptions
 
+There are no unit tests of one function or module, except where something must be pinned as a design decision, with the reason in a comment above it. `terminal_life` at the end of `src/vt.rs` is one: the binding's ownership rules cannot be seen through the socket, and breaking one is memory corruption that a workflow could pass by luck. `the_rule` at the end of `src/notify.rs` is the other: the owner's rule for notifications as one table, which twenty workflows would only hide. How a page of `ph view` looks is tested in md-editor, with pictures, and not here: ph pins a commit of it that passed. The engine for diagrams has tests of its own (`micro-mermaid/tests/`), since it is a crate of its own: what must hold for every layout, on random diagrams too, and what it passes over and what it refuses. A new feature arrives with workflows that fail before it and pass after, and a workflow is never weakened or deleted to make it pass.
 
 Why: tests of internals freeze the design and pass while the tool is broken. The exceptions are a rule whose failure is invisible from outside, and one that is a table and best read as such.
 

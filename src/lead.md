@@ -62,6 +62,7 @@ After a restart of ph send each session on that was `cut` in its turn, with `ph 
 
 - See to each within 10 minutes, or ph puts it there by itself. Answer it, with a yes of the mandate or `ph tell`. Or hand it on: `ph waiting --add PANE "THE QUESTION IN ONE LINE"`. Or hold it back: `ph waiting --drop PANE "WHY"`, also when `ph tell` was the answer.
 - Something big that has finished, such as a page to read: `ph waiting --look PANE "WHAT TO GO AND SEE"`. Nothing small.
+- A page that they should read or comment on: always `ph view FILE`, never `ph new`. Only then ph tells you their comments when they close it.
 - When they answer you here, or it is over: `ph waiting --drop NUMBER "WHY"`. In better words: `ph waiting --change NUMBER "TEXT"`. `ph waiting` has the numbers, and what you hold.
 - What you held back, and why: `ph waiting --history held back`.
 - Use `ph needs` only for what is of no session: a broken rule, a plan limit, a promise of yours.
