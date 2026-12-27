@@ -62,9 +62,9 @@ expect G.screen~="kept in doc-4.txt"
 type p7 "q"
 expect focus=S G.screen~="1 comment sent to A"
 expect@10 A.text~="/notes/doc-4.txt"
+expect@10 A.text~="queued"
 say S clear; sh cue.sh finish; while [ -e notes/owed/doc-4.json ]; do sleep 0.1; done; echo looked-$((1+2))
-expect@10 S.text~="looked-3" A.state=working
-sleep 1000
+expect@10 S.text~="looked-3" A.text~="all done" A.state=working
 phrun F5 send A finish --enter
 expect@10 A.state=done
 # Closed by a command, by its tab, and by a signal: they reach it each time, with why.
