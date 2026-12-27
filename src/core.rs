@@ -7,9 +7,8 @@
 // client or a program: pane input goes through a per-pane writer thread, and
 // stream output through a per-client queue with a byte budget.
 //
-// The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs, feed.rs,
-// children.rs, pane.rs, keys.rs, lead.rs, list.rs, mac.rs, news.rs, popup.rs, render.rs, requests.rs, saved.rs, tell.rs, temp.rs, views.rs. Same struct, same thread; they
-// are only separate files. Here: the struct, the loop, opening, closing and
+// The rest of `impl Core` is in src/core/, one file per kind of work: the modules
+// below. Same struct, same thread; they are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
 mod children;
@@ -1163,9 +1162,6 @@ impl Core {
         self.save();
     }
 
-    /// Move a pane next to the active pane of tab `tab` (1-based), or into a
-    /// new tab at the end when `tab` is 0. It leaves its tree as if closed;
-    /// its program, screen and process stay; it is focused.
     /// A pane changes places with the next pane of its tab, or the one before
     /// (tmux's swap-pane -D and -U, `C-a }` and `C-a {`), going round at the ends.
     /// The pane is the same, with its program and its focus; both are told their
@@ -1218,6 +1214,9 @@ impl Core {
         Ok(names[k])
     }
 
+    /// Move a pane next to the active pane of tab `tab` (1-based), or into a
+    /// new tab at the end when `tab` is 0. It leaves its tree as if closed;
+    /// its program, screen and process stay; it is focused.
     fn move_pane(&mut self, id: PaneId, tab: i64, dir: Dir) -> Result<(), String> {
         let src = self.tab_of(id).ok_or("pane not in a tab")?;
         if tab < 0 || tab as usize > self.numbered() {

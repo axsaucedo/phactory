@@ -203,7 +203,7 @@ impl Core {
                     if !p.at_prompt() {
                         p.line = None;
                     }
-                    p.his(paste(&text, bracketed));
+                    p.his(vt::paste(&text, bracketed));
                 }
                 _ => self.unhandled += 1,
             }
@@ -899,8 +899,4 @@ fn mouse_bytes(sgr: bool, b: u32, x: i32, y: i32, press: bool) -> Vec<u8> {
     let b = if press { b } else { (b & !3) | 3 };
     let c = |v: i32| (32 + v + 1).clamp(33, 255) as u8;
     vec![0x1b, b'[', b'M', (32 + b).min(255) as u8, c(x), c(y)]
-}
-
-fn paste(text: &[u8], bracketed: bool) -> Vec<u8> {
-    vt::paste(text, bracketed)
 }
