@@ -146,7 +146,7 @@ fn main() {
     }
     let arg = |i: usize| a.get(i).cloned().unwrap_or_default();
     let flag = |f: &str| a.iter().any(|x| x == f);
-    if arg(0) == "look" {
+    if ["look", "set"].contains(&arg(0).as_str()) {
         client::mend_palette();
     }
     // What is not in the table of commands is not run, so none can be added
