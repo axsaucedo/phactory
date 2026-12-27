@@ -94,6 +94,7 @@ A question that you mark read is not answered: its session still waits.
 
 ### Hidden sessions
 
+A session that you need not see can go out of the tab row: `C-a b` hides the tab in front, `ph hide p3` a session. It runs on, and it still asks: its row is in the sidebar and in the counts like any other, with a notification, also when it has only finished. The sidebar says at the bottom how many are hidden.
 
 What hiding is for: work that you do not watch.
 
@@ -304,6 +305,7 @@ session: 2 tabs, 3 panes (attached)
 
 ## Notifications when an agent needs you
 
+ph can show a macOS notification for every row that enters the list of what waits for you, and for nothing else: also for the tab in front of you, and once more when a snooze ends. While the phantom runs, that is what it puts there and what only you can answer. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
@@ -313,6 +315,7 @@ ph notify log            # the last 7 days: what would have been sent, and why t
 2026-12-22  2 would have been sent: 1 blocked, 0 failed, 1 finished
   10:14  shop · claude: asks for permission: edit main.go
   11:52  api · codex: finished after 14 min
+  not sent: 6 blocked, answered in time; 2 done, dealt with in time
 ```
 
 To have them for real, once:

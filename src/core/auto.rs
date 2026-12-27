@@ -7,8 +7,7 @@ use super::views::What;
 use crate::agents::Session;
 use crate::auto::{self, Auto, Run, Trigger};
 use crate::layout::PaneId;
-use crate::notify::Event;
-use crate::{draw, pty, temp};
+use crate::{pty, temp};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use crate::clock::Instant;
@@ -86,8 +85,6 @@ impl Core {
             self.record(&dir, &r);
             if let Some(a) = again {
                 let _ = self.start_run(&dir, a, r.trigger, r.scheduled_at, Some(&r.run_id));
-            } else {
-                self.tell_run(&r, "", &r.needs());
             }
         }
         self.auto_due = Some(Instant::now());
@@ -107,9 +104,7 @@ impl Core {
         let late: Vec<(PaneId, u64)> = self.panes.values().filter_map(|p| Some((p.id, p.run.as_ref()?.deadline.filter(|d| now >= d.0)?.1))).collect();
         for (id, limit) in late {
             let why = format!("it was over its time limit of {}", if limit % 60 == 0 { format!("{} min", limit / 60) } else { format!("{limit} s") });
-            if let Some(r) = self.end_run(id, None, &why) {
-                self.tell_run(&r, "", &r.reason);
-            }
+            self.end_run(id, None, &why);
             self.discard(id);
             self.save();
         }
@@ -189,13 +184,8 @@ impl Core {
             Err(e) => {
                 let r = line(last, "failed", e);
                 self.record(dir, &r);
-                self.tell_run(&r, "", e);
             }
             Ok(a) => {
-                if missed > 0 {
-                    let text = format!("missed {}, runs now", if missed == 1 { "once".into() } else { format!("{missed} times") });
-                    self.tell_run(&line(last, auto::MISSED, ""), name, &text);
-                }
                 let _ = self.start_run(dir, a.clone(), Trigger::Clock, Some(last), None);
             }
         }
@@ -251,7 +241,6 @@ impl Core {
             Err(e) => {
                 auto::end(dir, &mut run, None, &format!("cannot run its skip-if: {e}"));
                 self.record(dir, &run);
-                self.tell_run(&run, "", &run.reason);
                 Err(run.reason)
             }
         }
@@ -282,7 +271,6 @@ impl Core {
         if let Err(e) = self.run_pane(&dir, &a, &run, session.as_ref(), asked) {
             auto::end(&dir, &mut run, None, &e);
             self.record(&dir, &run);
-            self.tell_run(&run, "", &e);
         }
         if let Err(e) = auto::keep(&dir, &run, asked, session.as_ref()) {
             eprintln!("ph: {e}");
@@ -449,10 +437,6 @@ impl Core {
             self.set_status(id, "error", "", &r.reason);
         }
         self.save();
-        if (r.agent.is_empty() || exit == "0") && r.outcome != "nothing-to-do" {
-            let text = if r.outcome == "ok" { "finished".into() } else { says(&r.outcome, &r.reason) };
-            self.tell_run(&r, &r.name, &text);
-        }
     }
 
     /// The run in a pane is over, whatever becomes of the pane. `why` is for one
@@ -507,13 +491,6 @@ impl Core {
         let l = p.run.as_ref().filter(|_| p.behind == 0 && matches!(p.state.as_str(), "done" | "error"))?;
         let (word, rest) = auto::said(&self.dir()?, &l.run.run_id)?;
         Some(says(&word, rest.lines().next().unwrap_or("")))
-    }
-
-    /// A notification about a run that no state of an agent gives.
-    fn tell_run(&mut self, r: &Run, pane: &str, text: &str) {
-        let state = if r.bad() || r.outcome == "blocked-on-owner" { "error" } else { "done" };
-        let agent = if r.agent.is_empty() { "command" } else { &r.agent };
-        self.notify.tell(&Event { pane: pane.into(), tab: r.name.clone(), agent: agent.into(), state: state.into(), msg: text.into(), face: draw::label(state), ..Default::default() });
     }
 
     // ---- requests ----

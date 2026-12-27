@@ -5,6 +5,7 @@
 # never in front of him: "yes".
 # Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# 27 December 2026: every row of the list has a notification, and nothing else has one, wherever he is. The owner: "any notifications that i get should get banners. no choosing of one vs other. etc."
 ref: own
 newtab S /bin/sh
 newtab A fake:claude agent
@@ -59,7 +60,7 @@ termkeys G q
 expect W.code=0 focus=A tab.2.panes=A,B,p5 A.shown=idle A.kind= A.msg= B.state=blocked
 # That its turn has ended is no news now: he looks at it.
 advance 3000
-expect banners.lines=2
+expect banners.lines=4 banners.last="clear	B"
 focus S
 say S clear; cat notes/doc-1.txt; echo looked-$((1+1))
 expect S.text~="doc.md:1: good\n    > Plan\nlooked-2"

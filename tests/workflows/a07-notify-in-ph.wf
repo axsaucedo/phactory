@@ -1,13 +1,11 @@
 # Whether a notification is sent depends on notifications being on, not on whether he is
 # in ph (his rule of 23 December): an agent that finishes in another tab while he is
-# attached, with the window in front, has one. Only what is in the tab in front of that
-# window has none, and no sound, for any kind of news: "Quiet for the pane you are in",
-# approved on 25 December 2026 ("yes let's explore 1-6"), when 46 of 57 notifications in
-# one afternoon had come from where he sat. It is still in the log. As soon as he is in
-# another app or tab it is as before. The setting `inside` that held it back is gone:
+# attached, with the window in front, has one. From 25 to 27 December 2026 what was in the tab in front of that
+# window had none. Now it has: only the end of a turn that he sees in the pane he is in has none, since that is no row. The setting `inside` that held it back is gone:
 # typed, ph says so, and one an older version saved is ignored.
 # Unless he has said otherwise, what needs him makes a sound and the rest does not. A
 # settings file that says `none` goes on doing so.
+# 27 December 2026: every row of the list has a notification, and nothing else has one, wherever he is. The owner: "any notifications that i get should get banners. no choosing of one vs other. etc."
 ref: own
 size 120 40
 newtab S /bin/sh
@@ -26,54 +24,52 @@ expect@8 looking=true focus=A banners.lines=2 banners.last="clear	A"
 say A work
 say A finish
 advance 3000
-expect@5 notify.jsonl.lines=2 notify.jsonl.last~="\"decision\":\"nothing\"" notify.jsonl.last~="it is in the tab in front of you"
+expect notify.jsonl.lines=1 banners.lines=2
 say A fail
-expect notify.jsonl.lines=3 notify.jsonl.last~="\"state\":\"error\"" notify.jsonl.last~="it is in the tab in front of you"
+expect notify.jsonl.lines=2 notify.jsonl.last~="\"state\":\"error\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=3
 say A work
 phrun N notify wait=1 sound=all
 say A ask
 advance 2000
-expect@5 notify.jsonl.lines=4 notify.jsonl.last~="\"state\":\"blocked\"" notify.jsonl.last~="it is in the tab in front of you" banners.lines=2
+expect@5 notify.jsonl.lines=3 notify.jsonl.last~="\"state\":\"blocked\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=4
 # Another app is in front now, and A is still the pane with the focus in ph's window.
 termraw T "\x1b[O"
 expect looking=false focus=A
 say A fail
-expect banners.lines=3 banners.last~="	failed" notify.jsonl.last~="\"decision\":\"sent\""
+expect banners.lines=5 banners.last~="	failed" notify.jsonl.last~="\"decision\":\"sent\""
 termraw T "\x1b[I"
 advance 5500
-expect@8 looking=true banners.lines=4 banners.last="clear	A"
-# Two agents side by side in the tab in front end: no notification, both in the log. The
-# same two in a tab behind: one each. (D2 of the features page of the global session, 25
-# December 2026: he sees all panes of that tab.)
+expect@8 looking=true banners.lines=6 banners.last="clear	A"
+# Two agents side by side in the tab in front end: the one beside him has one, and the one he is in is no row. The
+# same two in a tab behind: one each, but not again for a row that is there already.
 split A h B fake:claude agent
-expect focus=B banners.lines=4 notify.jsonl.lines=5
+expect focus=B banners.lines=6 notify.jsonl.lines=4
 say A work
 say A finish
 advance 3000
-expect@5 notify.jsonl.lines=6 notify.jsonl.last~="\"pane\":\"A\"" notify.jsonl.last~="it is in the tab in front of you"
+expect@5 notify.jsonl.lines=5 notify.jsonl.last~="\"pane\":\"A\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=7
 say B work
 say B finish
 advance 3000
-expect@5 notify.jsonl.lines=7 notify.jsonl.last~="\"pane\":\"B\"" notify.jsonl.last~="it is in the tab in front of you" banners.lines=4
+expect notify.jsonl.lines=5 banners.lines=7
 focus S
 say A work
 say A finish
 advance 3000
-expect@5 banners.lines=5 banners.last~="post	A	A	" banners.last~="	sound	"
+expect notify.jsonl.lines=5
 say B work
 say B finish
 advance 3000
-expect@5 banners.lines=6 banners.last~="post	B	B	"
+expect@5 banners.last~="post	B	B	" banners.last~="	sound	" notify.jsonl.lines=6
 # He comes to the tab, and one pane hides the other: that one he does not see.
 focus B
 termkeys T C-a z
 expect tab.2.zoom=B
 advance 5500
-expect@8 banners.lines=7 banners.last="clear	B"
+expect@8 banners.lines=10 banners.last="clear	B"
 say A work
-expect@8 banners.lines=8 banners.last="clear	A"
 say A fail
-expect banners.lines=9 banners.last~="post	A	A	" banners.last~="	failed"
+expect banners.lines=11 banners.last~="post	A	A	" banners.last~="	failed"
 phrun G notify inside=on
 expect G.code=1 G.err~="the setting inside is gone" G.err~="wherever you are"
 # A daemon of its own, whose saved settings are then given the old one.

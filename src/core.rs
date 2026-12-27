@@ -38,7 +38,7 @@ use crate::look::Look;
 use crate::marks::Logos;
 use crate::notes;
 use crate::layout::{self, Dir, Node, PaneId, Rect};
-use crate::notify::{self, Notify};
+use crate::notify::Notify;
 use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
 use crate::vt::Mode;
@@ -702,7 +702,7 @@ impl Core {
         let ripe = self.notify.ripe();
         if self.notify.tidy() | !ripe.is_empty() {
             for id in ripe {
-                self.notify.judge(id, self.sees(id), self.is_hidden(id));
+                self.notify.judge(id);
             }
             self.save(); // which notifications are up
         }
@@ -1018,11 +1018,11 @@ impl Core {
     fn close_pane(&mut self, id: PaneId) {
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
-            self.notify.closed(id);
             if self.panes.get(&id).is_some_and(|p| p.state != "none") {
                 self.event(id, "closed", String::new());
             }
             self.item_pane_gone(id);
+            self.notify.closed(id, &self.name_of(Some(id)));
             self.end_run(id, None, "its pane was closed");
         } else {
             self.keep_log(id);
@@ -1291,33 +1291,6 @@ impl Core {
         self.clients > 0 && self.term_focus && self.list.is_none() && self.focus() == Some(id)
     }
 
-    /// He has this pane before him, with the focus or beside the one that has it: none is
-    /// announced (notify.rs). What is over it hides it: a popup, a zoomed pane, a page, but for
-    /// the news that this page waits.
-    fn sees(&self, id: PaneId) -> bool {
-        let at = self.under(id);
-        let hidden = self.page_on(id).is_some() && self.panes.get(&id).is_none_or(|p| p.page.is_empty() || p.msg != p.page);
-        let beside = self.popup.is_none() && !hidden && self.tabs.get(self.cur).is_some_and(|t| t.zoom.map_or(t.root.contains(at), |z| z == at));
-        self.focus().is_some_and(|f| beside && self.visible(f)) || self.visible(id)
-    }
-
-    /// Say what a pane's agent wants now to what decides about notifications.
-    fn tell_notify(&mut self, id: PaneId, stranger: bool) {
-        let Some(p) = self.panes.get(&id) else { return };
-        // A run is known by its automation: they are all in one tab. A hidden session is known by its name, since its tab is nowhere to be seen.
-        let tab = if p.unopened { p.feed.clone() } else if self.is_hidden(id) { self.called(id) } else if p.auto.is_empty() { self.tab_of(id).map_or("popup".into(), |t| self.tabs[t].name.clone()) } else { p.auto.clone() };
-        let msg = self.run_says(p).unwrap_or(p.msg.clone());
-        let fg = self.fg_info(p);
-        // Two of the same agent in one tab are told apart by their folders, as
-        // the titles of their panes do it.
-        let twin = |t: &Tab| self.panes.values().any(|q| q.id != id && t.root.contains(q.id) && self.fg_info(q).prog == fg.prog);
-        let folder = self.tab_of(id).filter(|t| twin(&self.tabs[*t])).map(|_| folder_name(&fg.cwd)).unwrap_or_default();
-        // What it needs him for does not wait for the end of its turn.
-        let state = if p.kind == NEEDS { "blocked" } else { p.state.as_str() };
-        let e = notify::Event { pane: p.name.clone(), tab, agent: fg.prog, folder, state: state.into(), kind: p.kind.clone(), msg, face: draw::label(state), behind: if p.state == "done" { p.behind } else { 0 }, stranger };
-        self.notify.changed(id, e);
-    }
-
     /// An agent's own report. Claude Code says `working` for as long as anything
     /// runs behind it, also when it has ended its turn and waits for him; its
     /// hook has told us which it is (`turn_ended`), and holds until the next turn.
@@ -1399,19 +1372,16 @@ impl Core {
         if p.state == state && p.kind == kind && p.msg == msg {
             return;
         }
-        // He was told of that already, while it still worked.
-        let same = kind == NEEDS && p.kind == kind && p.msg == msg;
+        // What it needs him for does not wait for the end of its turn, and is no work.
+        self.notify.works(id, if kind == NEEDS { "blocked" } else { state }, if state == "done" { p.behind } else { 0 });
         p.msg = msg.into();
         if p.state == state && p.kind == kind {
             if state == "blocked" || kind == NEEDS {
-                self.tell_notify(id, false); // it asks something else
                 self.turned(id, "blocked");
             }
             self.waits_now(id, (state, kind));
             return;
         }
-        // Its program failed, and no agent was ever seen in it.
-        let stranger = !p.exit.is_empty() && p.state == "none" && p.agent.is_none();
         if p.state != state {
             p.since = Instant::now();
             if state == "working" && p.state != "blocked" {
@@ -1444,9 +1414,6 @@ impl Core {
             }
         }
         self.drop_subs(dropped);
-        if !same {
-            self.tell_notify(id, stranger);
-        }
         self.turned(id, &was);
     }
 
@@ -1458,8 +1425,8 @@ impl Core {
             p.unseen = false;
             self.opened_item(id);
             if self.came_to.replace(id) != Some(id) {
-                self.notify.seen(id);
-                self.notify.seen(self.under(id)); // that a page waits there
+                self.notify.seen(&self.name_of(Some(id)));
+                self.notify.seen(&self.name_of(Some(self.under(id)))); // that a page waits there
                 self.widen(id);
             }
         }

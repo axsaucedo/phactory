@@ -6,9 +6,9 @@
 # things still running", and the end was silent. He approved the change ("yes let's
 # explore 1-6", of which 3 is "the end of the work is what alerts, not the first reply"),
 # after a worker's end 10 minutes later had reached nobody.
-# The turns that an agent starts by itself after that are none: they change the one that
-# is up, without a sound, so there is at most one that alerts him until he asks again. A
-# question always is one. Once he has been at the pane, an end is news again.
+# The turns that an agent starts by itself after that are the same row, so there is one until he has been at the pane. A
+# question always is one.
+# 27 December 2026: every row of the list has a notification, and nothing else has one, wherever he is. The owner: "any notifications that i get should get banners. no choosing of one vs other. etc."
 ref: the owner, 2026-12-24: "messages are being delivered but i dont get any notifications", and "careful with turn ended"
 size 120 40
 newtab S /bin/sh
@@ -64,10 +64,10 @@ say A y
 expect A.state=idle
 advance 5500
 expect@8 banners.lines=6 banners.last="clear	A"
-# Turns that it starts by itself, with nothing behind them: one alert, and quiet changes.
+# Turns that it starts by itself, with nothing behind them: one, and no more for the others.
 say B task 0 0 0 gap=2800
-expect@20 banners.last~="2 more replies since" banners.last~="	none	" banners.last~="quiet"
-expect notify.jsonl.last~="you were told, and have not asked again" B.state=done
+sleep 8000
+expect banners.lines=7 banners.last~="post	B	B	" banners.last!~="quiet" B.state=done
 # The first of them is read afterwards: the next comes half a second after it.
 write posts.sh "awk -F'\t' -v p=$1 '$1 == \"post\" && $2 == p { print $2, $5, ($0 ~ /quiet/ ? \"quiet\" : \"alerts\"), $7 }' banners"
 say S clear; sh posts.sh B | head -1
@@ -79,7 +79,7 @@ say C task 0 0 gap=5000
 expect@8 notify.jsonl.last~="\"pane\":\"C\"" notify.jsonl.last~="\"decision\":\"sent\""
 focus C
 focus S
-expect@20 banners.lines=11 notify.jsonl.last~="\"pane\":\"C\"" notify.jsonl.last~="\"why\":\"finished\"" banners.last~="post	C	C	" banners.last~="	sound	" banners.last!~="quiet"
+expect@20 banners.lines=10 notify.jsonl.last~="\"pane\":\"C\"" notify.jsonl.last~="\"why\":\"finished\"" banners.last~="post	C	C	" banners.last~="	sound	" banners.last!~="quiet"
 say S clear; sh posts.sh C | grep -c sound.alerts.finished
 expect S.text~="2\nsh"
 phrun M notify

@@ -169,7 +169,7 @@ impl Core {
     /// Enter, and by nobody else, but not by the Enter that answers another question there.
     pub(super) fn typed_in(&mut self, id: PaneId, enter: bool, he: bool) {
         if enter {
-            self.notify.asked(id);
+            self.notify.asked(&self.name_of(Some(id)));
         }
         if enter && he && self.panes.get(&id).is_some_and(|p| !p.at_prompt()) {
             self.answers(id);

@@ -182,7 +182,7 @@ impl Core {
             }
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
-            self.notify.seen(p.id);
+            self.notify.seen(&p.name);
             let (id, mut enter) = (p.id, false);
             (p.quit, p.keyed) = (false, true);
             p.typed = Some(Instant::now());
@@ -208,6 +208,9 @@ impl Core {
                 _ => self.unhandled += 1,
             }
             self.typed_in(id, enter, true);
+            if !self.visible(id) {
+                self.opened_item(id); // he is there, though his window has not said so
+            }
             passed += !held as usize;
         }
         self.come_back();
