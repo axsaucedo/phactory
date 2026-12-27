@@ -2,6 +2,7 @@
 # a trial the phantom was off and was turned on with `ph set phantom=claude`, and no page came and nothing said why: the window
 # `ph phantom claude`, and no page came and nothing said why: half of the 135 columns that were left is 67, and the
 ref: the host user, 27 December 2026: "panel doesnt work", "i dont see it"
+ref: the host user, 27 December 2026: "neither the phantom session can be quit nor the panel completely closed", and of the build that had it "it's looking good [...] we can just upgrade to it"
 newtab S /bin/sh
 term T 169 51 +shader
 expect clients=1 tabs=1
@@ -12,11 +13,13 @@ phrun P phantom claude
 expect P.code=0
 termkeys T C-a g
 expect@15 focus=phantom tab.2.panes~="phantom,p" phantom.size~="80x"
-expect@10 T.screen~="c note"
+expect@10 T.screen~="q closes"
 # With the sidebar away both have half, and with it back the phantom keeps its 80. Where he moves the line, it stays.
 phrun P look sidebar=off
+phrun P phantom off
 kill phantom
 expect@10 tabs=1
+phrun P phantom claude
 termkeys T C-a g
 expect@15 focus=phantom tab.2.panes~="phantom,p" phantom.size~="83x"
 phrun P look sidebar=on
@@ -24,9 +27,11 @@ expect phantom.size~="80x"
 phrun P resize phantom left 10
 expect P.code=0 phantom.size~="70x"
 # A window that is too narrow says what is missing, each time he goes to the phantom, and has it once there is room.
+phrun P phantom off
 kill phantom
 expect@10 tabs=1
 termsize T 140 51
+phrun P phantom claude
 termkeys T C-a g
 expect@15 focus=phantom tab.2.panes=phantom T.screen~="18 columns more, and the page of its tasks has room beside it"
 termkeys T C-a g
@@ -38,23 +43,24 @@ expect focus=phantom T.screen~="18 columns more"
 phrun P phantom panel=on
 expect P.code=0 P.out~="panel=on: 18 columns more"
 phrun P look sidebar=off
-expect@10 tab.2.panes~="phantom,p" phantom.size~="80x" focus=phantom T.screen~="c note"
-# He closes it: it stays away, whatever the window does.
-expect@10 T.screen~="c note"
+expect@10 tab.2.panes~="phantom,p" phantom.size~="80x" focus=phantom T.screen~="q closes"
+# He closes it: it is there again, and he is with the phantom.
+expect@10 T.screen~="q closes"
 termkeys T C-l q
+expect@10 tab.2.panes~="phantom,p" focus=phantom T.screen~="q closes"
+# When the window becomes narrow the page is hidden, and a note that he writes there is not lost: it is back with it.
+termsize T 169 51
+termkeys T C-l
+expect@10 T.screen~="q closes"
+termkeys T Enter h a l f
+expect@10 T.screen~="COMMENT"
+termsize T 100 40
 expect@10 tab.2.panes=phantom focus=phantom
 termsize T 169 51
-sleep 500
-expect tab.2.panes=phantom
-# A page that is there stays when the window becomes narrow: a note that he writes there is not lost.
-phrun P phantom panel=on
-expect tab.2.panes~="phantom,p"
-termsize T 100 40
-sleep 500
-expect tab.2.panes~="phantom,p"
+expect@10 tab.2.panes~="phantom,p" T.screen~="COMMENT"
 # With no file to show, there is one again after a start of ph.
 say S rm phantom/tasks.md; echo gone-$((1+1))
 expect S.text~="gone-2"
 restart
 term U 169 51 +shader
-expect@20 U.screen~="c note" tab.2.panes~="phantom,p"
+expect@20 U.screen~="q closes" tab.2.panes~="phantom,p"

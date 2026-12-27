@@ -107,7 +107,7 @@ impl Core {
     }
 
     /// Whether its agent can be told something.
-    fn is_back(&self, id: PaneId) -> bool {
+    pub(super) fn is_back(&self, id: PaneId) -> bool {
         self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != State::None)
     }
 

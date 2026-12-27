@@ -182,7 +182,7 @@ impl Core {
 
     /// A row more, unless it is there: the same question twice is one, and so are two things to
     /// read in one pane, or two times it broke off. Those keep their age and have the later words.
-    fn comes(&mut self, mut new: Item) -> bool {
+    pub(super) fn comes(&mut self, mut new: Item) -> bool {
         let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS && !new.pane.is_empty() || (&i.who, &i.kind, i.said()) == (&new.who, &new.kind, new.said()));
         if let Some(i) = self.inbox.open.iter_mut().find(|i| same(i)) {
             let more = !(new.group == HOLDS || i.said() == new.says || new.says.is_empty());
@@ -225,7 +225,7 @@ impl Core {
     }
 
     /// They are dealt with: read, and dim in their place, for good.
-    fn is_read(&mut self, how: &str, which: impl Fn(&Item) -> bool) {
+    pub(super) fn is_read(&mut self, how: &str, which: impl Fn(&Item) -> bool) {
         // What ends a question ends that it stays away. A close does not: its session can be resumed, and say it again.
         let by_him = [DISMISSED, OPENED].contains(&how) || how.starts_with(OUT) || how.starts_with(BACK);
         for at in 0..self.inbox.read.len() {

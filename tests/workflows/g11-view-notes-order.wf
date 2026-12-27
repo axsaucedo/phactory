@@ -4,7 +4,7 @@
 ref: own
 newtab S /bin/sh
 write doc.md "# Plan\n\nFirst we build it."
-write order.sh "i=0; early=0; right=0\nwhile [ $i -lt 20 ]; do\n  i=$((i+1))\n  set -- $($PH_BIN view doc.md --tab)\n  ( $PH_BIN wait $1 --state closed --timeout 10 > /dev/null; if [ -e $2 ]; then cat $2 > got-$i; else echo early > got-$i; fi ) &\n  $PH_BIN wait $1 --text 'q close' --timeout 10 > /dev/null\n  if [ $((i%2)) = 0 ]; then $PH_BIN close $1; else $PH_BIN send $1 q; fi\n  wait\ndone\ncat got-* | sort | uniq -c\necho ended-$((1+1))"
+write order.sh "i=0; early=0; right=0\nwhile [ $i -lt 20 ]; do\n  i=$((i+1))\n  set -- $($PH_BIN view doc.md --tab)\n  ( $PH_BIN wait $1 --state closed --timeout 10 > /dev/null; if [ -e $2 ]; then cat $2 > got-$i; else echo early > got-$i; fi ) &\n  $PH_BIN wait $1 --text 'q closes' --timeout 10 > /dev/null\n  if [ $((i%2)) = 0 ]; then $PH_BIN close $1; else $PH_BIN send $1 q; fi\n  wait\ndone\ncat got-* | sort | uniq -c\necho ended-$((1+1))"
 term G 120 40 +shader
 expect clients=1 tabs=1
 say S clear; . ./order.sh

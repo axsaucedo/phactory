@@ -477,6 +477,8 @@ impl Core {
             if (k.cp != 'c' && at.is_none()) || self.open(at, dir, "", Vec::new(), &here, &[]).is_err() {
                 self.unhandled += 1;
             }
+        } else if k.is('x', none) && let Some(id) = f.filter(|id| self.stays(*id)) {
+            self.wont_close(id);
         } else if k.is('x', none) && let Some(id) = f {
             // Easy to press where he only means to go: what has ended is said.
             let ends = self.panes.get(&id).filter(|p| self.is_hidden(id) && self.front() == Some(id) && p.temp.is_none());

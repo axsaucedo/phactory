@@ -123,6 +123,11 @@ impl Core {
         self.waits.iter().any(|w| w.from == who && (w.any.is_some() || w.panes.iter().any(|p| p.0 == id)))
     }
 
+    /// Whether pane `who` waits for this very pane, and so hears that it is closed.
+    pub(super) fn waits_for_end(&self, who: &str, id: PaneId) -> bool {
+        self.waits.iter().any(|w| w.from == who && w.panes.iter().any(|p| p.0 == id))
+    }
+
     pub(super) fn end_waits(&mut self) {
         self.find_stalled();
         let mut waits = std::mem::take(&mut self.waits);
@@ -285,6 +290,10 @@ impl Core {
                 Err(e) => Reply::err(e),
             },
             "kill" => match need(target) {
+                Ok(id) if self.stays(id) => {
+                    self.anew(id);
+                    Reply::text(format!("{} is started again: it stays open", self.name_of(Some(id))))
+                }
                 Ok(id) => {
                     self.panes.entry(id).and_modify(|p| p.closer = r.from.clone());
                     self.end_notes(id, Some("by ph close"));
