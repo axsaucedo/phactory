@@ -6,6 +6,8 @@
 # Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 # 27 December 2026: every row of the list has a notification, and nothing else has one, wherever he is. The owner: "any notifications that i get should get banners. no choosing of one vs other. etc."
+# Restated 2026-12-27 for md-editor, which took the place of ph's own reader. The host user: "yes", to replacing ph view "as
+# soon as it can do all that ph view does".
 ref: own
 newtab S /bin/sh
 newtab A fake:claude agent
@@ -56,8 +58,10 @@ termkeys G M-1
 expect focus=S A.state=blocked W.code= p4.over=A
 termkeys G C-a n
 expect focus=p4
+# He is back where he was when it opened. The host user, 27 December 2026, who landed in the tab of another session and
+# asked there where their comments were. Before that he stayed with the agent.
 termkeys G q
-expect W.code=0 focus=A tab.2.panes=A,B,p5 A.shown=idle A.kind= A.msg= B.state=blocked
+expect W.code=0 focus=S tab.2.panes=A,B,p5 A.shown=idle A.kind= A.msg= B.state=blocked
 # That its turn has ended is no news now: he looks at it.
 advance 3000
 expect banners.lines=4 banners.last="clear	B"

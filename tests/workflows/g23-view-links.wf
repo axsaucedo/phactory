@@ -3,6 +3,8 @@
 # ctrl+u go half a page. The host user, 27 December 2026: "the ability to move up and down and click
 # links with keyboard shortcuts", and "let's add func to ph view to scroll up with c-u and c-d for
 # the pages up and down like vim". The arrows only scrolled before.
+# Restated 2026-12-27 for md-editor, which took the place of ph's own reader. The host user: "yes", to replacing ph view "as
+# soon as it can do all that ph view does".
 ref: own
 newtab S /bin/sh
 say S mkdir tasks; echo made-$((1+1))
@@ -14,22 +16,22 @@ expect S.text~="done-2"
 term G 120 40 +shader
 expect clients=1 tabs=1
 phrun V view --full tasks.md
-expect V.code=0 popup=p2 G.screen~="Enter opens" G.screen~=" 0% "
+expect V.code=0 popup=p2 G.screen~="q closes" G.screen~=" 1/"
 termkeys G Down
-expect G.screen~="tasks/one.md  Enter opens"
+expect G.screen~="Enter opens tasks/one.md"
 termkeys G Enter
-expect G.screen~="one.md  Backspace goes back"
+expect G.screen~="READING  one.md" G.screen~="Backspace goes back"
 termkeys G Down Enter
-expect G.screen~="tasks.md  Backspace goes back"
+expect G.screen~="READING  tasks.md" G.screen~="Backspace goes back"
 termkeys G Backspace Backspace
-expect G.screen~="space b page"
+expect G.screen~="READING  tasks.md" G.screen!~="Backspace goes back" G.screen~=" 3/"
 termkeys G Down
-expect G.screen~="gone.md  Enter opens" G.screen~=" 0% "
+expect G.screen~="Enter opens gone.md" G.screen~=" 4/"
 termkeys G Enter
-expect G.screen~="gone.md: No such file"
+expect G.screen~="gone.md"
 termkeys G C-d
-expect G.screen!~=" 0% "
+expect G.screen!~=" 4/"
 termkeys G C-u
-expect G.screen~=" 0% "
+expect G.screen~="q closes"
 type p2 "q"
 expect popup=

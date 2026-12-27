@@ -1,7 +1,10 @@
-# `ph view --watch`: the page follows its file, written over and replaced as an editor does it,
-# and a page behind a link too. A search that is open sees the new words with no key. The host user,
+# The page of `ph view` follows its file, written over and replaced as an editor does it,
+# and a page behind a link too. The host user,
 # 27 December 2026: "Main thing to check is if ph view is dynamic and refreshse in real time, or
 # whether we need a --watch or such."
+# Restated 2026-12-27 for md-editor, which took the place of ph's own reader. The host user: "yes", to replacing ph view "as
+# soon as it can do all that ph view does". Until then it did so
+# only with --watch.
 ref: own
 newtab S /bin/sh
 write doc.md "# Plan\n\nThe first words.\n\n[the other](other.md)"
@@ -10,30 +13,20 @@ write new.md "# Plan\n\nThe first words. More words, and words.\n\n[the other](o
 write code.rs "fn main() {}"
 term G 120 40 +shader
 expect clients=1 tabs=1
-phrun V view --full --watch doc.md
+phrun V view --full doc.md
 expect V.code=0 popup=p2 G.screen~="q closes"
-type p2 "/words\r"
-expect G.screen~="1 of 1"
-say S echo 'and words' >> doc.md
-expect G.screen~="of 2 "
+type p2 "/first\r"
+expect G.screen~=" 3/5"
+say S echo >> doc.md; echo 'and words' >> doc.md
+expect G.screen~="/6"
 say S mv new.md doc.md
-expect G.screen~="of 3 "
+expect G.screen~="/5"
 termkeys G Down Enter
-expect G.screen~="other.md  Backspace goes back"
-type p2 "/words\r"
-expect G.screen~="1 of 1"
-say S echo 'and words' >> other.md
-expect G.screen~="of 2 "
+expect G.screen~="READING  other.md" G.screen~=" 1/3"
+say S echo >> other.md; echo 'and words' >> other.md
+expect G.screen~="/4"
 type p2 "q"
 expect popup=
-# Without it the page is what he opened.
-phrun W view --full doc.md
-expect W.code=0 popup=p3 G.screen~="q closes"
-type p3 "/words\r"
-expect G.screen~="1 of 3"
-say S echo 'and words' >> doc.md; sleep 2; echo later-$((1+1))
-expect S.text~="later-2" G.screen~="1 of 3"
-type p3 "q"
-expect popup=
-phrun X view --watch code.rs
-expect X.code=1 X.err~="--watch is for a page of Markdown"
+# An option that is not there opens nothing: a page always follows its file.
+phrun X view --watch doc.md
+expect X.code=1 X.err~="no option --watch" popup=

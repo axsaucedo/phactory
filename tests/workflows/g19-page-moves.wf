@@ -4,6 +4,8 @@
 # 2026-12-26: "when the popup is open if i hit c-a s/i etc i would expect that the preview goes
 # into a pane split", and "if in the popup i run the shortcuts it would open it in the other
 # respective location".
+# Restated 2026-12-27 for md-editor, which took the place of ph's own reader. The host user: "yes", to replacing ph view "as
+# soon as it can do all that ph view does".
 ref: own
 newtab S /bin/sh
 write doc.md "# Plan\n\nFirst we build it.\n\nThen we sell it."
@@ -15,9 +17,9 @@ phrun V view doc.md
 expect focus=p3 p3.over=S G.screen~="q closes"
 phbg W wait p3 --state closed
 type p3 "/sell\r\rand the"
-expect G.screen~="and the"
+expect G.screen~="Enter keeps it"
 termkeys G C-a s
-expect tab.1.panes=S,p3,B focus=p3 p3.over= S.box=0,1,50,38 p3.box=50,1,50,38 G.screen~="and the" W.code=
+expect tab.1.panes=S,p3,B focus=p3 p3.over= S.box=0,1,50,38 p3.box=50,1,50,38 G.screen~="Enter keeps it" W.code=
 termkeys G Space r e s t Enter
 expect G.screen~="kept in"
 termkeys G q

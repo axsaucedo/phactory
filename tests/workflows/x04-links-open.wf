@@ -6,6 +6,8 @@
 # that, and the program does not hear of it either: Claude Code would show the file in Finder.
 # The program is cat -v, which shows what it is sent, so a click is ^[[<0;COLUMN;ROWM and ...m.
 # The owner, 27 December 2026: "the links from claude dont work, how do we fix this?"
+# Restated 2026-12-27 for md-editor, which took the place of ph's own reader. The host user: "yes", to replacing ph view "as
+# soon as it can do all that ph view does".
 ref: own
 write doc.md "# The plan\n\nFirst we build it."
 write "a b.txt" "it has a blank in its name"
@@ -27,15 +29,15 @@ kill p3
 expect focus=M tab.2.panes=M
 # At a line, by # and by : and with a name from the pane's folder, and a blank as %20.
 termraw G "\x1b[<0;3;4M\x1b[<0;3;4m"
-expect tab.2.panes=M,p4 focus=p4 p4.text~="line 50." p4.text!~="line 5."
+expect tab.2.panes=M,p4 focus=p4 G.screen~="READING  code.txt" G.screen~=" 50/90"
 kill p4
 expect focus=M
 termraw G "\x1b[<0;3;5M\x1b[<0;3;5m"
-expect tab.2.panes=M,p5 focus=p5 p5.text~="line 70." p5.text!~="line 5."
+expect tab.2.panes=M,p5 focus=p5 G.screen~=" 70/90"
 kill p5
 expect focus=M
 termraw G "\x1b[<0;3;6M\x1b[<0;3;6m"
-expect tab.2.panes=M,p6 focus=p6 p6.text~="it has a blank in its name"
+expect tab.2.panes=M,p6 focus=p6 G.screen~="READING  a b.txt"
 kill p6
 expect focus=M M.text!~="[<0;2;3M" M.text!~="[<0;2;4M"
 # What is no file goes to the program.
