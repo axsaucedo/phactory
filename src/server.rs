@@ -117,6 +117,7 @@ pub fn run(a: Args) -> i32 {
     }
     core.check_items();
     core.apply_settings(kept);
+    core.open_panel();
     core.index();
     core.drop_held();
     core.end_left_notes();

@@ -130,6 +130,9 @@ pub struct Settings {
     /// The model of the phantom, empty for the one of ph. `ph phantom-run` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     model: String,
+    /// `off` if no page of its tasks stands beside the phantom, else empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    panel: String,
     /// Its name until 26 December 2026: read once, and never written again.
     #[serde(default, skip_serializing)]
     lead: String,
@@ -193,12 +196,13 @@ impl Core {
         self.lead.wakes = s.wakes;
         self.lead.check = s.check;
         self.lead.model = s.model;
+        self.lead.panel = s.panel;
         self.awake.mode = s.awake;
     }
 
     fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), check: self.lead.check, model: self.lead.model.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), wakes: self.lead.wakes.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
@@ -437,7 +441,7 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 /// was started if we know that it has no transcript. None for anything else.
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
     // The lead's own program finds its conversation by itself (lead.rs, harness.rs).
-    if argv.get(1).is_some_and(|a| a == "phantom-run" || a == "phantom-wrapper") {
+    if argv.get(1).is_some_and(|a| ["phantom-run", "phantom-wrapper", "phantom-panel"].contains(&a.as_str())) {
         return Some(argv.to_vec());
     }
     let i = argv.iter().position(|a| a == "--session-id")?;

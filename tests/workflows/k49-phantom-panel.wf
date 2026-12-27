@@ -1,0 +1,64 @@
+# The page of its tasks stands on the right half of the phantom's tab, with nobody asking for it: it opens with the phantom,
+# follows tasks.md, comes back after a restart, closes with the phantom, and never takes the focus. Notes left on it are the
+# phantom's at once, while the page stays open, as his words. `ph phantom panel=off` turns it off. It does not come where the
+# phantom would have fewer than 80 columns.
+ref: the host user, 27 December 2026: "ok let's see if we should also make it such that we have it viewed as a ph view that gets updated instead", "it should be on by default."
+newtab S /bin/sh
+term T 200 45 +shader
+expect clients=1 tabs=1
+termkeys T C-a g
+expect@15 tabs=2 focus=phantom tab.2.panes=phantom,p3 phantom.text~="How do things stand?"
+expect@10 T.screen~="c note" phantom.size~="9"
+# It follows the file.
+type p3 "/a new task"
+expect T.screen~="/ a new task"
+type p3 "\r"
+expect T.screen~="not found"
+type p3 "/a new task"
+say S printf '# Tasks\n\n## Now\n\n- a new task\n' > phantom/tasks.md; sleep 2; echo wrote-$((1+1))
+expect@10 S.text~="wrote-2"
+type p3 "\r"
+expect T.screen~="1 of 1"
+# A note reaches what waits behind the phantom's turn, and not before he has ended it.
+phbg W phantom-wait
+type p3 "cdo this first"
+expect T.screen~="note on \"a new task\""
+sleep 6000
+expect W.code=
+type p3 "\r"
+expect@15 W.code=2 W.err~="ph woke you: The host user left notes on the page of your tasks." W.err~="tasks.md:5: do this first\n    > a new task\n" W.err!~="unfinished"
+expect tab.2.panes=phantom,p3 T.screen~="noted at line 5"
+say S clear; grep -c 'he said: tasks.md:5: do this first' phantom/log.md; echo logged-$((1+1))
+expect S.text~="1\nlogged-2"
+# Once: the next one has only what is new. With no hook that waits, it comes with his next words.
+type p3 "cand this\r"
+expect T.screen~="noted at line 5"
+write hook.sh "jq -nc '{hook_event_name:\"UserPromptSubmit\",prompt:\"hello\"}' | $PH_BIN phantom-state --hook > state; grep -c '^tasks.md:5: do this first' state; grep -c '^tasks.md:5: and this' state; echo hooked"
+say S clear; sh hook.sh; sh hook.sh
+expect@10 S.text~="0\n1\nhooked\n0\n0\nhooked"
+# After a restart it is there before a window is, and waits for one.
+restart
+expect tab.2.panes=phantom,p3 focus=phantom
+term U 200 45 +shader
+expect@20 U.screen~="c note" tab.2.panes=phantom,p3 focus=phantom
+# He closes it, and it comes with the next start of the phantom. It ends with the phantom.
+type p3 "q"
+expect tab.2.panes=phantom tabs=2
+phrun P phantom panel=on
+expect P.code=0 P.out~="panel=on: the page of its tasks is on the right" tab.2.panes~="phantom,p" focus=phantom
+kill phantom
+expect@10 tabs=1
+termkeys U C-a g
+expect@15 focus=phantom tab.2.panes~="phantom,p"
+phrun P phantom panel=off
+expect P.code=0 tab.2.panes=phantom
+kill phantom
+expect@10 tabs=1
+termkeys U C-a g
+expect@15 focus=phantom tab.2.panes=phantom
+phrun P phantom panel=maybe
+expect P.code=1 P.err~="panel=on or panel=off"
+# Not where it would leave the phantom too little.
+termsize U 150 45
+phrun P phantom panel=on
+expect P.code=0 P.out~="comes when the phantom next opens" tab.2.panes=phantom

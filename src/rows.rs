@@ -338,6 +338,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "phantom wakes=on|off", "what it is now", "", "what begins a turn of the phantom that is Claude Code. on, what a new ph has: ph waits behind it, and wakes it only for what needs you or stands still; what has merely ended it hears with that or with your next words. off: it runs ph wait --any itself, and each thing that happens is a turn in its talk. It counts from the next time that the phantom opens (ph close phantom, then C-a g). Also in C-a S"),
     c(PERSON, "phantom check=off|MINUTES", "what it is now", "", "for a night without you: so many minutes after a session ended a turn and said neither ph done nor ph needs, ph wakes the phantom with the last 15 lines of its screen, and of all others that did, to find a question that was asked only in words. Nothing ended, no turn. off is what a new ph has. It counts at once, for Claude Code with wakes=on. Also in C-a S"),
     c(PERSON, "phantom model=ID", "what it is now", "", "the model that the phantom starts with, in both its forms, by its whole id: claude-opus-5-6 is what a new ph has, whatever your own default is. It counts from the next time that the phantom starts (ph close phantom, then C-a g)"),
+    c(PERSON, "phantom panel=on|off", "what it is now", "", "the page of its tasks (tasks.md in ~/.ph/phantom) on the right half of the phantom's tab. on, what a new ph has: it comes with the phantom that is Claude Code and goes with it, follows the file, and the notes left there with c reach the phantom at once. q closes it until the phantom next opens or ph is started again. It does not come where the phantom would have fewer than 80 columns, or in a window without pictures"),
     c(PERSON, "phantom log [WORD...] [--since 7d]", "one a line, the latest last", r#"one a line: {"t":"2026-12-26T16:08:16.501Z","kind":"told","pane":"shop","text":"..."}"#, "what the phantom saw and did: he (what you typed), woke, message (from a session), ran, read, wrote, told, yes (with the line of your mandate), refused, failed, said. WORDs pick the lines that have them all, a kind among them: ph phantom log yes"),
     c(PERSON, "p", "the same", "", "short for ph phantom, with all its words"),
     c(PERSON, "ph", "the same", "", "the same as ph p"),
@@ -368,7 +369,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 15] = ["told", "waited", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
+pub const HIDDEN: [&str; 16] = ["told", "waited", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-panel", "phantom-run", "phantom-state", "phantom-wait", "phantom-wrapper"];
 
 /// The whole word of a short one.
 pub fn long(word: &str) -> &str {
