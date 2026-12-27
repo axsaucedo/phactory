@@ -29,7 +29,7 @@ class Daemon:
         self.dir = ROOT / "tmp/shader-check"; self.dir.mkdir(parents=True, exist_ok=True); (self.dir / "now").unlink(missing_ok=True)
         for f in ("settings.json", "waiting.jsonl"): (self.dir / f).unlink(missing_ok=True)       # of a run that broke off: with its sidebar open nearly all failed
         env = {k: v for k, v in os.environ.items() if not k.startswith(("PH_", "TMUX"))}
-        self.p = subprocess.Popen([PH, "daemon", self.sock, self.dir / "layout.json"], env={**env, "PH_DEFAULT_CMD": f"{FAKE} sh", "PH_POWER_FILE": str(self.dir / "power"), "PH_NOW_FILE": str(self.dir / "now")}, cwd=self.dir, stderr=subprocess.DEVNULL)
+        self.p = subprocess.Popen([PH, "daemon", self.sock, self.dir / "layout.json"], env={**env, "PH_NO_PHANTOM": "1", "PH_DEFAULT_CMD": f"{FAKE} sh", "PH_POWER_FILE": str(self.dir / "power"), "PH_NOW_FILE": str(self.dir / "now")}, cwd=self.dir, stderr=subprocess.DEVNULL)
         self.power("mains")
         while not os.path.exists(self.sock): time.sleep(0.01)
     def power(self, on): (self.dir / "power").write_text(on)
