@@ -1,10 +1,11 @@
 // What a stop of ph cut off: which sessions were in a turn is on disk while they work
 // (`working.jsonl`), so that it holds after a crash or a kill too. After the start the
 // phantom is woken once with them (lead/wait.rs), and has them as all else that broke off
-// (inbox.rs): what has not gone on and what it did not see to in 10 minutes is a row. ph itself tells none of them to go on: one may
-// have been cut in the middle of something public. Only the session that asked for the
-// restart gets the line that it left itself (`ph restart --then`). Not here: what comes
-// back and how (saved.rs), and the rows (inbox.rs).
+// (inbox.rs): what has not gone on and what it did not see to in 10 minutes is a row. ph tells each of them to go on itself, once
+// it is back, a few at a time and the phantom first (the owner, 27 December 2026: "each one that was cut is told to go on"). The
+// text asks it to look first at what its last step did, since it may have been cut in the middle of something public. The session
+// that asked for the restart gets the line that it left itself instead (`ph restart --then`). The phantom hears only of those that
+// ph could not tell. Not here: what comes back and how (saved.rs), and the rows (inbox.rs).
 use super::inbox::HEARS;
 use super::{Core, PaneId};
 use crate::agents::Session;
@@ -18,6 +19,10 @@ use std::time::Duration;
 
 /// For so long the others wait for one that does not say its state, as Copilot never does.
 const BACK: Duration = Duration::from_secs(30);
+
+/// So many are sent on at once. Each pays for its whole conversation when it goes on, and all of them in one second are a
+/// load of their own. The next one is told when one of these has ended its turn.
+const AT_ONCE: usize = 4;
 
 /// A session that is in a turn, or was when ph stopped: a line of the file.
 #[derive(Serialize, Deserialize, Default)]
@@ -37,8 +42,12 @@ pub(super) struct Cut {
     /// It was told that, and what came of it is not known yet.
     #[serde(skip)]
     answer: Option<Receiver<Option<Reply>>>,
-    #[serde(skip)]
+    /// ph has told it its line, or to go on. In the file: before the stop, and it had not begun a turn since.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     told: bool,
+    /// Told before the stop already. Nobody is told twice for one turn: it is the phantom's, or a row.
+    #[serde(skip)]
+    twice: bool,
 }
 
 #[derive(Default)]
@@ -51,6 +60,8 @@ pub(super) struct Cuts {
     kept: bool,
     /// The file as it was written last.
     written: Option<String>,
+    /// Those that ph has sent on since the start, and whether each has begun its turn.
+    going: Vec<(PaneId, bool)>,
 }
 
 impl Core {
@@ -61,12 +72,13 @@ impl Core {
             Ok(t) => t.lines().filter_map(|l| serde_json::from_str(l).ok()).collect(),
             Err(_) => old.map(|(pane, about)| Cut { pane, about, ..Default::default() }).collect(),
         };
+        all.iter_mut().for_each(|c| c.twice = c.told);
         let path = format!("{dir}/{THEN}");
         let left = std::fs::read(&path).ok().and_then(|t| serde_json::from_slice::<Cut>(&t).ok());
         let _ = std::fs::remove_file(&path);
         if let Some(t) = left {
             match all.iter_mut().find(|c| c.pane == t.pane) {
-                Some(c) => c.then = t.then,
+                Some(c) => (c.then, c.told, c.twice) = (t.then, false, false),
                 None => all.push(t),
             }
         }
@@ -98,6 +110,12 @@ impl Core {
     /// It begins a turn, so nobody has to send it on. One that has not had its own line yet still gets that.
     pub(super) fn goes_on(&mut self, id: PaneId) {
         self.cuts.all.retain(|c| c.id != id || !c.then.is_empty() && !c.told);
+        self.cuts.going.iter_mut().filter(|g| g.0 == id).for_each(|g| g.1 = true);
+    }
+
+    /// How many of those that ph sent on are at it: told and not begun yet, or in the turn that this began.
+    fn going(&self) -> usize {
+        self.cuts.going.iter().filter(|(id, began)| self.panes.get(id).is_some_and(|p| !began || p.state == "working")).count()
     }
 
     pub(super) fn cut_due(&self) -> Option<Instant> {
@@ -119,7 +137,14 @@ impl Core {
         let (start, at) = *self.cuts.start.get_or_insert_with(|| (Instant::now(), clock::epoch()));
         let late = start.elapsed() >= BACK;
         let mut all = std::mem::take(&mut self.cuts.all);
+        all.sort_by_key(|c| c.pane != PHANTOM);
         all.retain_mut(|c| {
+            // To go on: only one that says it is back can take it, and one that never does is the phantom's.
+            if c.then.is_empty() && !c.told && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.going() < AT_ONCE {
+                c.told = true;
+                self.cuts.going.push((c.id, false));
+                self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.", auto::clock(at)));
+            }
             if !c.then.is_empty() && !c.told && (late || self.is_back(c.id)) {
                 let (tx, rx) = sync_channel(1);
                 (c.told, c.answer) = (true, Some(rx));
@@ -134,20 +159,28 @@ impl Core {
         });
         self.cuts.all = all;
         let c = &self.cuts.all;
-        let asked = c.iter().any(|c| c.answer.is_some() || !c.then.is_empty() && !c.told);
+        // Also one that is back and waits for its turn to be sent on.
+        let asked = c.iter().any(|c| c.answer.is_some() || !c.told && (!c.then.is_empty() || self.panes.contains_key(&c.id) && self.is_back(c.id)));
+        // What ph has sent on is not the phantom's to send on too.
+        let its = |c: &&Cut| !c.told || c.twice || !c.then.is_empty();
         let hears = self.waits.iter().any(|w| w.any.as_ref().is_some_and(|a| a.from == PHANTOM));
         if hears && !self.cuts.woke && !asked && (late || c.iter().all(|c| self.is_back(c.id))) {
             self.cuts.woke = true;
-            for (id, how) in c.iter().map(|c| (c.id, c.how(at))).collect::<Vec<_>>() {
+            let its: Vec<_> = c.iter().filter(its).map(|c| (c.id, c.how(at))).collect();
+            let any = !its.is_empty();
+            for (id, how) in its {
                 self.event(id, "cut", how);
             }
-            self.end_waits();
+            if any {
+                self.end_waits();
+            }
         }
         let alone = self.lead().is_none();
         if !asked && !self.cuts.kept {
             self.cuts.kept = true;
-            let held = if alone { 0 } else { at + HEARS };
-            for (id, session, about) in self.cuts.all.iter().map(|c| (c.id, c.session.clone(), c.about.clone())).collect::<Vec<_>>() {
+            for (id, session, about, sent) in self.cuts.all.iter().map(|c| (c.id, c.session.clone(), c.about.clone(), !its(&c))).collect::<Vec<_>>() {
+                // One that ph sent on has its 10 minutes to begin, also without a phantom.
+                let held = if alone && !sent { 0 } else { at + HEARS };
                 let says = if about.is_empty() { "ph stopped or was killed, work was running".into() } else { format!("cut by a restart of ph at {}, was: {about}", auto::clock(at)) };
                 self.broke_off(id, session, says, held);
             }
