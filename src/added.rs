@@ -206,7 +206,13 @@ fn fetch(ph_dir: &str, name: &str, source: &str, folder: &str, commit: &str) -> 
     let failed = |e: std::io::Error| format!("cannot write in {}: {e}", stage.0);
     fs::create_dir_all(&got).and_then(|_| fs::create_dir_all(&to)).map_err(failed)?;
     git(&got, &["init", "-q", "--template="])?;
-    git(&got, &["fetch", "-q", "--depth", "1", "--no-tags", "--", source, if commit.is_empty() { "HEAD" } else { commit }])?;
+    // Only the files of the folder and those at the top, with the licence, come over the network: of ph's own repository
+    // that is 5 seconds and not 39.
+    git(&got, &["remote", "add", "--", "origin", source])?;
+    if !folder.is_empty() {
+        git(&got, &["sparse-checkout", "set", "--cone", "--", folder])?;
+    }
+    git(&got, &["fetch", "-q", "--depth", "1", "--no-tags", "--filter=blob:none", "origin", if commit.is_empty() { "HEAD" } else { commit }])?;
     git(&got, &["checkout", "-q", "FETCH_HEAD"])?;
     let commit = git(&got, &["rev-parse", "HEAD"])?;
     fs::remove_dir_all(got.join(".git")).map_err(failed)?;
@@ -447,7 +453,9 @@ fn about(dir: &str, new: &Plugin, r: &Record, old: Option<&Record>, diff: Option
         out.extend((look.len() > 5).then(|| format!("  and {} lines more", look.len() - 5)));
     }
     let others: Vec<Plugin> = plug::all(dir).into_iter().filter(|p| p.name != *name).collect();
-    let wrong = new.problems(&others, None);
+    // The whole PATH would fill the page.
+    let brief = |w: String| w.split_once(" on the PATH (").map_or(w.clone(), |w| format!("{} on the PATH; install it, or the plugin cannot use it", w.0));
+    let wrong: Vec<String> = new.problems(&others, None).into_iter().map(brief).collect();
     if !wrong.is_empty() {
         out.extend([String::new(), format!("{RED}As it is, this does not work:{PLAIN}")]);
         out.extend(wrong.iter().map(|w| format!("  {}", plain(&w.replace(&format!("{}/", new.dir.display()), "./")))));
@@ -588,7 +596,13 @@ fn wrap(l: &str, cols: usize) -> Vec<String> {
     };
     let indent = " ".repeat(l.len() - l.trim_start().len());
     let (mut out, mut line) = (Vec::new(), String::new());
-    for w in l.split_inclusive(' ') {
+    for mut w in l.split_inclusive(' ') {
+        // One word that is wider than the page, such as a path. It has no colours in it.
+        while let Some((i, _)) = w.char_indices().nth(cols).filter(|_| !w.contains('\x1b')) {
+            out.extend((!line.trim().is_empty()).then(|| std::mem::take(&mut line)));
+            out.push(w[..i].into());
+            w = &w[i..];
+        }
         if wide(&line) + wide(w.trim_end()) > cols && !line.trim().is_empty() {
             out.push(std::mem::replace(&mut line, indent.clone()));
         }

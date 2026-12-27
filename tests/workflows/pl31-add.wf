@@ -57,6 +57,12 @@ expect T.screen~="three are open"
 termkeys T Escape
 phrun A plugins add net tools/count
 expect A.code=1 A.err~="there is a plugin count already; ph plugins update count looks for a newer one"
+# A program that is not there is said without the whole PATH, and a word wider than the page does not push its top away.
+write long.sh "cd net && mkdir far && printf 'about = '$(printf 'w%.0s' $(jot 260))'\nrun = no-such-program\n' > far/plugin.conf && git add -A && git -c user.name=a -c user.email=a@b commit -qm far && cd .. && $PH_BIN plugins add net far"
+say S clear; sh long.sh
+expect T.screen~=" far  " T.screen~="run: no program no-such-program on the PATH; install it" T.screen~="add it"
+termkeys T Escape
+expect popup=
 # An agent: the person is asked, and there is no page.
 write other.sh "cd net && cp -R tools/count tools/sums && git add -A && git -c user.name=a -c user.email=a@b commit -qm two && echo agai''n"
 say S clear; sh other.sh
