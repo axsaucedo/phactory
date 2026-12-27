@@ -312,6 +312,7 @@ A left press on the border between two panes grabs the divider and a drag moves 
 
 Why: the owner wants a selection to copy and nothing else, as in a plain terminal, not tmux's copy mode; and a selection must never run across a pane border into a neighbour. A mark that ends by itself needs no key and cannot be left behind, which is simpler than one that lasts until the next key.
 
+**In pixels, for a program that asks** (mode 1016). A page with real type needs to know which letter was clicked, and a cell is about one wide. While such a program is in front the terminals that show pictures are asked for pixels (`Client::pixels`), ph divides them by its cells, and the program gets them from the corner of its pane. Not always, so that nothing else depends on it. Elsewhere the program gets the middle of the cell.
 
 ## A popup is an ordinary pane that floats
 

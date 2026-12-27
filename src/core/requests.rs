@@ -539,10 +539,6 @@ impl Core {
                 sub.push(&frame(b'J', &ok));
                 if let Some(id) = pane {
                     sub.push(&frame(b'R', &screen::redraw(&self.panes[&id].term)));
-                } else if r.cols > 2 && r.rows > 4 && r.cols <= 1000 && r.rows <= 1000 {
-                    self.ui_cols = r.cols as u16;
-                    self.ui_rows = r.rows as u16;
-                    self.relayout();
                 }
                 self.logos = marks::Logos::read(&self.dir().unwrap_or_default()); // he may have put them there since
                 let dec = Decoder::new(r.kitty);
@@ -553,7 +549,7 @@ impl Core {
                 let cell = (facts.cell_w, facts.cell_h);
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
                 self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), pixels: false, hover: false, win, facts, sent: Vec::new(), drew: None });
-                self.take_facts(sid);
+                self.take_window(sid);
                 self.clients += 1;
                 // Tabs of runs that began before he came are not a place for him.
                 if pane.is_none() && (0..self.tabs.len()).all(|t| self.of_runs(t)) {

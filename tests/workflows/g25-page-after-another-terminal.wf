@@ -16,9 +16,13 @@ expect popup=p2 G.screen~="q close" G.programs.size=1696x264
 # The page is drawn for tmux while that is the one that came last.
 term M 120 40 +tmux
 expect clients=2 G.programs.size=848x136
-# In Ghostty the mouse is right also then: a pixel there is one of its own cells.
+# He comes back to Ghostty with tmux still there: Ghostty says so, and the page is drawn for it.
+termraw G "\x1b[I"
+expect G.programs.size=1696x264
 termraw G "\x1b[<0;176;322M\x1b[<32;300;322M\x1b[<32;1800;322M\x1b[<0;1800;322m"
 expect G.screen~="copied 4" G.clip="The first words are here, and more of them."
+termkeys M Escape
+expect G.programs.size=848x136
 termkeys M C-a d
 expect clients=1 G.programs.size=1696x264
 termkeys G Escape

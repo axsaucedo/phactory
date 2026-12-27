@@ -25,6 +25,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Get each agent back in its own conversation, or begun again if nothing was said in it yet. | automatic | `r01`, `r02`, `r04`, `r06`, `r07`, `w07`. Real: Claude Code and Copilot. Codex was resumed for real, but not again since a fix for its second restore. |
 | Get a shell in the right folder where anything else ran. An editor or a build doesn't come back. | automatic | `r01`, `r02`, `r03` |
 | Resume agents through your own profile or function. | `~/.ph/resume.conf` | `r03`. Fakes only. |
+| Attach from 2 windows at once. Both show the same tab. The layout has the size of the window in use: the one that came, changed, or got a key, a click or the focus last, and when it leaves the one used before it, at once. The other shows its part of it. | `ph` in each | `d04`, `d35`, `g25`, `l12`, `l30` |
 | Show one pane alone with no chrome, for the terminal's own tabs. It ends when the pane closes. | `ph attach <pane>` | `d15`, `d20`, `f4b`, `f4c` |
 | Get your terminal back as it was, however the client ends. | automatic | `d11`, `l03` |
 | Start afresh on purpose. Your settings and automations stay, and a run that was going on ends for good. | `ph kill-server` | `d17`, `v02`, `u09` |

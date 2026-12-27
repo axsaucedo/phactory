@@ -192,6 +192,8 @@ pub struct Core {
     health: mac::Health,
     ui_cols: u16,
     ui_rows: u16,
+    /// The client in use, whose window that size is, and whose terminal the facts are of.
+    in_use: Option<u64>,
     clients: i64,
     subs: Vec<Sub>,
     feeds: Vec<feed::Feed>,
@@ -341,6 +343,7 @@ impl Core {
             health: Default::default(),
             ui_cols: 120,
             ui_rows: 40,
+            in_use: None,
             clients: 0,
             subs: Vec::new(),
             feeds: Vec::new(),
@@ -582,10 +585,9 @@ impl Core {
                         (c.facts.cell_w, c.facts.cell_h) = c.win.cell;
                     }
                     c.prev.clear();
-                    self.take_facts(id);
                 }
                 self.log(serde_json::json!({"op": r.op, "cols": r.cols, "rows": r.rows}));
-                let _ = self.request(*r, None);
+                self.take_window(id);
                 self.save();
             }
             Msg::Feed(id, r, done) => {
@@ -779,16 +781,16 @@ impl Core {
         let cell = (c.win.cell.0.max(1) as i32, c.win.cell.1.max(1) as i32);
         for m in evs.iter_mut().filter(|_| c.pixels).filter_map(|e| if let Ev::Mouse(m) = e { Some(m) } else { None }) {
             let at = (m.x + 1, m.y + 1); // pixels count from 0, cells from 1
-            // The program gets them as pixels of the cell that it knows, which is another terminal's
-            // while that is the one in use.
-            let of = |v: i32, own: i32, known: u32| if known > 0 { (v as i64 * known as i64).div_euclid(own as i64) as i32 } else { v };
-            let px = (of(at.0, cell.0, self.facts.cell_w), of(at.1, cell.1, self.facts.cell_h));
-            (m.px, m.x, m.y) = (Some(px), at.0.div_euclid(cell.0), at.1.div_euclid(cell.1));
+            (m.px, m.x, m.y) = (Some(at), at.0.div_euclid(cell.0), at.1.div_euclid(cell.1));
         }
         // Leaving the window is not doing something in it.
         if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
             c.used = Instant::now();
             self.fx.act();
+            // Before what he does is done: the mouse is counted in the cells of this window.
+            if self.in_use != Some(id) {
+                self.take_window(id);
+            }
         }
         (self.from, self.typist) = (Some(id), Some(id));
         // The wheel only moves a view, and what is kept has none. To look costs a tenth of its step.
@@ -1679,17 +1681,29 @@ impl Core {
             self.ui.remove(i).sub.close();
             self.clients = (self.clients - 1).max(0);
             self.came_to.take_if(|_| self.clients == 0);
-            if let Some(c) = self.ui.iter().filter(|c| c.pane.is_none()).max_by_key(|c| c.used).map(|c| c.sub.id) {
-                self.take_facts(c);
+            if self.in_use.take_if(|c| *c == id).is_some()
+                && let Some(c) = self.ui.iter().filter(|c| c.pane.is_none()).max_by_key(|c| c.used).map(|c| c.sub.id)
+            {
+                self.take_window(c);
             }
         }
     }
 
-    /// The terminal of this client is the one in use: every pane has its colours and the size of its
-    /// cells from now on. What it did not say stays as it was.
-    fn take_facts(&mut self, id: u64) {
-        let Some(c) = self.ui.iter().find(|c| c.sub.id == id && !c.facts.is_empty()) else { return };
-        let mut f = c.facts.clone();
+    /// This client is the one in use: it came, its window changed, he does something in it, or the
+    /// one that was has left. The layout has the size of its window from now on, and every pane the
+    /// colours of its terminal and the size of its cells. What that did not say stays as it was. A
+    /// client on one pane has no say.
+    fn take_window(&mut self, id: u64) {
+        let Some(c) = self.ui.iter().find(|c| c.sub.id == id && c.pane.is_none()) else { return };
+        let (cols, rows, mut f) = (c.win.cols, c.win.rows, c.facts.clone());
+        (self.in_use, self.dirty) = (Some(id), true);
+        if cols > 2 && rows > 4 && (cols, rows) != (self.ui_cols, self.ui_rows) {
+            (self.ui_cols, self.ui_rows) = (cols, rows);
+            self.relayout();
+        }
+        if f.is_empty() {
+            return;
+        }
         if f.cell_w == 0 || f.cell_h == 0 {
             (f.cell_w, f.cell_h) = (self.facts.cell_w, self.facts.cell_h);
         }
