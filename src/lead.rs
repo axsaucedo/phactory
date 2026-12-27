@@ -225,13 +225,13 @@ pub fn run() -> i32 {
 /// What is wrong with his login, if something is. After a sign-out from the Mac the programs that
 /// ph had started are in no session of his any more: they have no name for him and no keychain.
 pub fn login(mut claude: Command) -> Option<String> {
-    let cure = "He has to run `ph restart` in a new terminal window. Until then sessions may look busy and cannot work.";
+    let cure = "The host user has to run `ph restart` in a new terminal window. Until then sessions may look busy and cannot work.";
     let say = |c: &str, a: &[&str]| Command::new(c).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned()));
     if say("/usr/bin/id", &["-un"]).is_ok_and(|(_, name)| name.trim().parse::<u32>().is_ok()) {
-        return Some(format!("ph has lost his login, as after a sign-out from the Mac. {cure}"));
+        return Some(format!("ph has lost the login of the host user, as after a sign-out from the Mac. {cure}"));
     }
     match claude.args(["auth", "status"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned())) {
-        Ok((ok, text)) if !ok || text.replace(' ', "").contains("\"loggedIn\":false") => Some(format!("Claude Code is not logged in. If the owner was signed out of the Mac: {cure} Otherwise he logs in with `claude auth login`.")),
+        Ok((ok, text)) if !ok || text.replace(' ', "").contains("\"loggedIn\":false") => Some(format!("Claude Code is not logged in. If the host user was signed out of the Mac: {cure} Otherwise they log in with `claude auth login`.")),
         _ => None,
     }
 }
@@ -270,11 +270,11 @@ pub fn state(since: u64) -> String {
     // Named and shown here: it looked for them in its own folder, and said that there was no yes.
     let ledger = fs::read_to_string(client::ledger()).unwrap_or_default();
     let yes: Vec<&str> = ledger.lines().filter(|l| !l.trim().is_empty()).collect();
-    let new = if fs::read_to_string(client::mandate()).is_ok_and(|t| t == here(MANDATE)) { " It is still as ph wrote it: tell him once that it is there for him to change." } else { "" };
+    let new = if fs::read_to_string(client::mandate()).is_ok_and(|t| t == here(MANDATE)) { " It is still as ph wrote it: tell the host user once that it is there for them to change." } else { "" };
     // With its lines, or it reads the file before each yes, which is a step more.
     let mandate = fs::read_to_string(client::mandate()).unwrap_or_default();
     let lines: String = mandate.lines().filter(|l| l.contains("Who:") || l.starts_with(|c: char| c.is_ascii_digit())).map(|l| format!("{l}\n")).collect();
-    out += &format!("\n## Yes in his name\nBy {}.{new}\n{lines}The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
+    out += &format!("\n## Yes in the name of the host user\nBy {}.{new}\n{lines}The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes[yes.len().saturating_sub(5)..].join("\n") });
     let plain = |name: &str| file(name).lines().filter(|l| !l.starts_with("# ") && !l.trim().is_empty()).map(String::from).collect::<Vec<_>>();
     out += &format!("\n## Your rules.md\n{}\n", plain("rules.md").join("\n"));
     // The names of what it knows, so that it looks there before it answers from memory. The owner, 27 December 2026: "you
@@ -359,7 +359,7 @@ fn listed(look: bool) -> String {
     let (mut out, mut panes) = (String::new(), panes());
     panes.sort_by_key(|p| p["waiting_since"].as_i64().unwrap_or(i64::MAX)); // the longest wait first
     let needs = |p: &&Value| p["shown"] == "blocked" || p["needs"].as_str().is_some_and(|n| !n.is_empty());
-    for (title, of) in [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle"), ("An agent that has not said its state", "unknown"), ("A shell or another program", "none")] {
+    for (title, of) in [("Needs the host user (blocked, or it ran ph needs)", ""), ("At work (working)", "working"), ("Stopped, and the host user may not have seen it (done)", "done"), ("Ended with an error (error)", "error"), ("At rest (idle)", "idle"), ("An agent that has not said its state (unknown)", "unknown"), ("A shell or another program (none)", "none")] {
         if !look && ["unknown", "none"].contains(&of) {
             continue;
         }
@@ -414,7 +414,7 @@ fn note(given: &Value) {
 
 /// Both forms do it, so that the other one knows it after a change.
 pub fn he_said(what: &str) {
-    let line = format!("- {} UTC, he said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(what));
+    let line = format!("- {} UTC, the host user said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(what));
     let _ = fs::OpenOptions::new().create(true).append(true).open(format!("{}/log.md", dir())).and_then(|mut f| f.write_all(line.as_bytes()));
 }
 

@@ -20,7 +20,7 @@ expect@10 S.text~="hooks [2000000,2000000,2000000]\n1\n0\n0\nend"
 # What stood when it was told how things stand is no news.
 say A ask
 expect A.state=blocked
-say S clear; sh hook.sh SessionStart '' one; grep -c 'Needs him' one; grep -c 'ph wait --any' one
+say S clear; sh hook.sh SessionStart '' one; grep -c 'Needs the host user' one; grep -c 'ph wait --any' one
 expect@10 S.text~="1\n0\n"
 say A y
 say B work
@@ -40,7 +40,7 @@ sleep 5500
 expect W.code=
 # The need wakes it, and brings what has ended.
 say A needs 4 downloads
-expect@15 W.code=2 W.out= W.err~="ph woke you: this needs the owner or stands still.\n- " W.err~=" A \"shop\" needs: 4 downloads\n\nEnded meanwhile, which needs no turn of its own:\n- " W.err~=" B \"docs\" done"
+expect@15 W.code=2 W.out= W.err~="ph woke you: this needs the host user or stands still.\n- " W.err~=" A \"shop\" needs: 4 downloads\n\nEnded meanwhile, which needs no turn of its own:\n- " W.err~=" B \"docs\" done"
 expect W.err!~="blocked"
 # Two at once are one turn, and what was told is not told again.
 say B work

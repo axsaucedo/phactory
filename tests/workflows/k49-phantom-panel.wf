@@ -28,7 +28,7 @@ expect W.code=
 type p3 "\r"
 expect@15 W.code=2 W.err~="ph woke you: The host user left notes on the page of your tasks." W.err~="tasks.md:5: do this first\n    > a new task\n" W.err!~="unfinished"
 expect tab.2.panes=phantom,p3 T.screen~="noted at line 5"
-say S clear; grep -c 'he said: tasks.md:5: do this first' phantom/log.md; echo logged-$((1+1))
+say S clear; grep -c 'the host user said: tasks.md:5: do this first' phantom/log.md; echo logged-$((1+1))
 expect S.text~="1\nlogged-2"
 # Once: the next one has only what is new. With no hook that waits, it comes with his next words.
 type p3 "cand this\r"

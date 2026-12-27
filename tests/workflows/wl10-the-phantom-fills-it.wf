@@ -29,7 +29,7 @@ say S clear; PH_PANE=phantom $PH_BIN waiting
 expect@5 S.text~="with the phantom, a row at " S.text~=" unless it sees to it: A " S.text~="4 downloads"
 say S clear
 phrun W phantom-state
-expect W.out~="## Needs him\n- A " W.out~=", waits 0 min"
+expect W.out~="## Needs the host user (blocked, or it ran ph needs)\n- A " W.out~=", waits 0 min"
 # Done, and broken off.
 say B work
 say B report state=done,msg=the guide is ready
