@@ -90,7 +90,7 @@ flowchart TD
   index --> agents & client & temp
   input --> clock & vt
   layout
-  lead --> auto & client & notify & rows & temp & told & view
+  lead --> auto & client & notes & notify & rows & temp & told & view
   look
   marks --> look
   notes
@@ -145,7 +145,7 @@ flowchart TD
 - `proto`: the frames, requests and replies on the socket, and the protocol version.
 - `pty`: a pane's program on its own pty: start, resize, signal, reap.
 - `proc`: what a process is: name, folder, command line, environment, start time, group. Also what powers the machine.
-- `view`: `ph view`: which program shows a file, and where.
+- `view`: `ph view` and `ph edit`: which program shows a file, and where.
 - `notes`: the file that his notes on a page come in, which is there once the page is closed.
 - `waiting`: the file of what waits for him, and `ph waiting`. What puts a row there is in `core`.
 - `vt`: our binding to Ghostty's emulator, with the raw declarations in `vt/ffi.rs`.
@@ -155,13 +155,13 @@ flowchart TD
 ```sh
 make setup          # fetch the pinned libghostty-vt into deps/ (checksum verified) and the crates
 make build          # target/release/ph
-make install        # copy ph to ~/.local/bin, and the app for notifications and ph-view to ~/.local/share/ph
+make install        # copy ph to ~/.local/bin, and the app for notifications and md-editor to ~/.local/share/ph
 make uninstall      # take those out again
 make upgrade        # install, ph setup --again, ph restart: only he runs it
 make dev-reinstall  # this build as the staging copy, which ph --dev opens: only he runs it
-make test           # every workflow in tests/workflows, plus the 2 unit tests, the pictures of ph-view and the tests of micro-mermaid
+make test           # every workflow in tests/workflows, plus the 2 unit tests and the tests of micro-mermaid
 make test-quick ONLY=q  # only the workflows whose names start with q
-make view           # ph-view, which draws the pages of ph view
+make editor         # md-editor, which shows the pages of ph view and ph edit, at the commit that the Makefile pins
 make helper         # φactory.app, which shows the notifications; ph setup --notify signs and installs it
 make lint           # clippy with warnings as errors, the module graph above against src/, and the skill file against ph skill
 make modgraph       # write that graph again after a change to who uses whom
@@ -190,8 +190,8 @@ make clean          # remove build output and test leftovers
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |
 | `helper/` | φactory.app, which shows the notifications: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
-| `view/` | `ph-view`, which draws Markdown as a page: a Rust crate of its own that knows nothing of ph (`make view`). `golden/` has the pictures its tests compare with. |
-| `micro-mermaid/` | The engine that places the parts of a Mermaid diagram for `ph-view`: a Rust crate with no dependencies, which is to be a project of its own. `draw/` is a tool that draws a file as `ph-view` does and looks for faults. |
+| `micro-mermaid/` | The engine that places the parts of a Mermaid diagram: a Rust crate with no dependencies. md-editor is built from its own repository of the same name. |
+| `deps/` | Not in git: Ghostty's library, and md-editor with the two engines that it is built from, as the top of the `Makefile` pins them. |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `shader/phactory.glsl` | The Ghostty shader that draws light and motion over the chrome. The binary carries it; `ph setup --shader` writes it out as 2 files, and `--ghostty` has Ghostty load them. |
 | `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, written out by `ph setup --prompt`. |
