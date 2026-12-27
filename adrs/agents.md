@@ -94,6 +94,7 @@ Why: he can look at a few of his own days and set the rule before it interrupts 
 ## One notification per event, also with a hook of his own
 
 
+Why: exactly one of the two must tell him, and a setting of ph does that without a change of his script. What it costs: a click on his notification does not lead to the pane. Who wants that puts `[ -n "$PH_PANE" ] && exit 0` near the top of the script himself.
 
 ## An app of our own shows the notifications, once per notification
 
