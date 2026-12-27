@@ -387,33 +387,24 @@ fn links_by_the_keyboard() {
     let more = LINKS.replace("TWO", &h.dir.join("two.md").display().to_string());
     std::fs::write(h.dir.join("more.md"), more).unwrap();
     // Enter with no link chosen is nothing.
-    h.does("\r");
-    assert!(h.foot().contains("q close"), "{}", h.foot());
-    h.does("\x1b[B");
-    assert!(h.foot().contains("more.md  Enter opens"), "{}", h.foot());
-    h.does("\r");
-    assert!(h.foot().contains("more.md  Backspace goes back"), "{}", h.foot());
-    h.does("\x1b[B");
-    assert!(h.foot().contains("tasks/one.md  Enter opens"), "{}", h.foot());
-    h.does("\r");
-    assert!(h.foot().contains("one.md  Backspace goes back"), "{}", h.foot());
+    h.says("\r", "q close");
+    h.says("\x1b[B", "more.md  Enter opens");
+    h.says("\r", "more.md  Backspace goes back");
+    h.says("\x1b[B", "tasks/one.md  Enter opens");
+    h.says("\r", "one.md  Backspace goes back");
     h.does("\x7f");
     // Back at the same link: the next one is the one after it.
-    h.does("\x1b[B");
-    assert!(h.foot().contains("two.md  Enter opens"), "{}", h.foot());
-    h.does("\r");
-    assert!(h.foot().contains("two.md  Backspace goes back"), "{}", h.foot());
+    h.says("\x1b[B", "two.md  Enter opens");
+    h.says("\r", "two.md  Backspace goes back");
     h.does("\x7f");
     h.does("\x1b[B");
-    h.does("\r");
-    assert!(h.foot().contains("gone.md: No such file"), "{}", h.foot());
-    h.does("\x1b[A");
-    assert!(h.foot().contains("two.md  Enter opens"), "{}", h.foot());
+    h.says("\r", "gone.md: No such file");
+    h.says("\x1b[A", "two.md  Enter opens");
     // The page that began it all, by a way round: it is the same file, and named so in a note.
     h.does("\x1b[A\r");
-    h.does("\x1b[B\r");
-    assert!(h.foot().contains("page.md  Backspace goes back"), "{}", h.foot());
+    h.says("\x1b[B\r", "page.md  Backspace goes back");
     h.does("cround\r");
+    h.until(|h| h.notes().contains(": round\n"));
     assert!(h.notes().contains("page.md:1: round\n") && !h.notes().contains(".."), "{}", h.notes());
 }
 
@@ -423,30 +414,32 @@ fn links_by_the_keyboard() {
 fn tab_shows_the_other_view() {
     let command = "stty -a | grep -o ' icanon'; echo here; read x; echo \"$x\" > said; [ \"$x\" != bad ]";
     let mut h = Hand::open_with("tab", PAGE, (100, 30), &["--tab", command]);
-    h.look();
-    assert!(h.foot().contains("Tab switches"), "{}", h.foot());
-    h.does("/another\r");
+    h.says("", "Tab switches");
+    h.says("/another\r", "1 of 1");
     for (word, foot) in [("good", "Tab switches"), ("bad", "the second view ended with exit status: 1")] {
         h.send("\t");
-        h.take(5000, 300);
+        for _ in 0..100 {
+            if h.out.windows(6).any(|w| w == b"here\r\n") {
+                break;
+            }
+            h.take(200, 0);
+        }
         let out = String::from_utf8_lossy(&std::mem::take(&mut h.out)).into_owned();
         assert!(out.contains("\x1b[?1049l") && out.contains(" icanon\r\nhere"), "{out:?}");
         h.send(&format!("{word}\n"));
         h.answer("");
-        h.look();
+        h.says("", foot);
         assert_eq!(std::fs::read_to_string(h.dir.join("said")).unwrap(), format!("{word}\n"));
-        assert!(h.foot().contains(foot), "{}", h.foot());
     }
     // The search is still where it was, and in a note Tab is no switch.
-    h.does("n");
-    assert!(h.foot().contains("1 of 1"), "{}", h.foot());
+    h.says("n", "1 of 1");
     h.does("c\tthis\r");
+    h.until(|h| h.notes().contains("this\n") && !h.notes().contains("(unfinished)"));
     assert!(h.notes().contains(": this\n    > another thing"), "{}", h.notes());
 }
 
 #[test]
 fn tab_without_another_view() {
     let mut h = open("no-tab");
-    h.does("\t");
-    assert!(h.foot().contains("Tab has no second view"), "{}", h.foot());
+    h.says("\t", "Tab has no second view");
 }

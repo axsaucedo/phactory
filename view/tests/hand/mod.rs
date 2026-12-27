@@ -156,8 +156,15 @@ impl Hand {
         self.rows[from + 1..].iter().map(|r| r.trim()).collect()
     }
 
+    /// Empty as long as nothing has been drawn.
     pub fn foot(&self) -> &str {
-        self.rows.last().unwrap()
+        self.rows.last().map_or("", |r| r)
+    }
+
+    /// Send this, and wait until the foot says so.
+    pub fn says(&mut self, s: &str, foot: &str) {
+        self.does(s);
+        self.until(|h| h.foot().contains(foot));
     }
 
     pub fn notes(&self) -> String {
