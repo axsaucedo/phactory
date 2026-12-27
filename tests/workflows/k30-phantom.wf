@@ -33,8 +33,8 @@ restart
 term U 140 40
 phrun G phantom
 expect G.code=1 G.err~="is off" tabs=3
-phrun G phantom codex
-expect G.code=1 G.err~="it is claude or wrapper or off"
+phrun G set phantom=codex
+expect G.code=1 G.err~="phantom is claude or wrapper or off"
 # In the settings too, and there the wrapper is the next.
 termkeys U C-a S
 termkeys U / p h a n
