@@ -44,9 +44,10 @@ expect B.state=working
 # A dialog is his, and so is the Mac, and what the phantom says that it needs.
 say B ask
 expect@5 B.kind=permission T.row.7~="NEEDS YOU                    1" T.row.9~="permission: edit main.go"
-write load 113
+# Above the limit of 200 (mac4).
+write load 213
 advance 61000
-expect@5 T.row.7~="NEEDS YOU                    2" T.screen~="the load reached 113"
+expect@5 T.row.7~="NEEDS YOU                    2" T.screen~="the load reached 213"
 say phantom needs May round 2 start?
 expect@5 phantom.kind=needs T.row.7~="NEEDS YOU                    3" T.screen~="May round 2 start?" T.screen!~="4 downloads"
 # It did not see to the question of A in 10 minutes. The age is that of the question. A restart of ph changes nothing in that.
