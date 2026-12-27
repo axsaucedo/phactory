@@ -12,7 +12,7 @@ use crate::layout::{self, PaneId};
 use crate::look;
 use crate::marks::Mark;
 use crate::pictures;
-use crate::proto::frame;
+use crate::proto::{Facts, frame};
 use crate::rows;
 use crate::stream::Sub;
 use crate::vt::Mode;
@@ -81,6 +81,8 @@ pub(super) struct Client {
     pub(super) hover: bool,
     /// Its own window, and the numbers last sent to it for the shader.
     pub(super) win: fx::Win,
+    /// What its terminal said about itself, for when it is the one in use again.
+    pub(super) facts: Facts,
     pub(super) sent: Vec<u32>,
     /// When it last got a frame.
     pub(super) drew: Option<Instant>,

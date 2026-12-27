@@ -379,13 +379,15 @@ extern "C" fn on_signal(sig: libc::c_int) {
     unsafe { libc::write(fd, (&b as *const u8).cast(), 1) };
 }
 
-/// The window in cells, and a cell in pixels (0 if the terminal does not say).
-fn size() -> (u16, u16, u16, u16) {
+/// The window in cells, and a cell in pixels (0 if the terminal does not say). The window may have some
+/// pixels over, so a cell that `was` and still fits is that one yet, and not one a pixel larger.
+fn size(was: (u32, u32)) -> (u16, u16, u32, u32) {
     // SAFETY: winsize is plain data; TIOCGWINSZ fills it.
     let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
     unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut ws) };
     let (cols, rows) = (ws.ws_col.max(1), ws.ws_row.max(1));
-    (cols, rows, ws.ws_xpixel / cols, ws.ws_ypixel / rows)
+    let cell = |px: u16, n: u16, was: u32| if was > 0 && px as u32 / was == n as u32 { was } else { (px / n) as u32 };
+    (cols, rows, cell(ws.ws_xpixel, cols, was.0), cell(ws.ws_ypixel, rows, was.1))
 }
 
 /// The device of this terminal, `/dev/ttys016`, empty if it has none.
@@ -589,7 +591,8 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
     let _ = out.write_all(format!("{SETUP}{keys}").as_bytes());
     let _ = out.flush();
 
-    let (cols, rows, ..) = size();
+    let cell = (facts.cell_w, facts.cell_h);
+    let (cols, rows, ..) = size(cell);
     let ascii = std::env::var("PH_ASCII").is_ok_and(|v| v == "1")
         || ["LC_ALL", "LC_CTYPE", "LANG"]
             .iter()
@@ -601,7 +604,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));
     }
-    let why = pump(&mut s, fds[0]);
+    let why = pump(&mut s, fds[0], cell);
     restore();
     match why {
         Ok(msg) => {
@@ -627,7 +630,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
 const DETACHED: &str = "[detached]";
 
 /// Copy bytes both ways until the daemon closes (a detach) or a signal.
-fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
+fn pump(s: &mut UnixStream, sig_r: i32, mut cell: (u32, u32)) -> Result<String, String> {
     let mut inb: Vec<u8> = Vec::new();
     let mut out = std::io::stdout();
     let mut first = true;
@@ -648,7 +651,10 @@ fn pump(s: &mut UnixStream, sig_r: i32) -> Result<String, String> {
             let n = unsafe { libc::read(sig_r, b.as_mut_ptr().cast(), b.len()) };
             for &sig in &b[..n.max(0) as usize] {
                 if sig as i32 == libc::SIGWINCH {
-                    let (cols, rows, cell_w, cell_h) = size();
+                    let (cols, rows, cell_w, cell_h) = size(cell);
+                    if cell_w > 0 && cell_h > 0 {
+                        cell = (cell_w, cell_h);
+                    }
                     let r = serde_json::json!({"op": "ui-size", "cols": cols, "rows": rows, "cell_w": cell_w, "cell_h": cell_h});
                     let _ = s.write_all(&frame(b'J', r.to_string().as_bytes()));
                 } else {

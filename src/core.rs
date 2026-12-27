@@ -579,8 +579,10 @@ impl Core {
                     (c.win.cols, c.win.rows) = (r.cols.clamp(1, 1000) as u16, r.rows.clamp(1, 1000) as u16);
                     if r.cell_w > 0 && r.cell_h > 0 {
                         c.win.cell = (r.cell_w, r.cell_h);
+                        (c.facts.cell_w, c.facts.cell_h) = c.win.cell;
                     }
                     c.prev.clear();
+                    self.take_facts(id);
                 }
                 self.log(serde_json::json!({"op": r.op, "cols": r.cols, "rows": r.rows}));
                 let _ = self.request(*r, None);
@@ -777,7 +779,11 @@ impl Core {
         let cell = (c.win.cell.0.max(1) as i32, c.win.cell.1.max(1) as i32);
         for m in evs.iter_mut().filter(|_| c.pixels).filter_map(|e| if let Ev::Mouse(m) = e { Some(m) } else { None }) {
             let at = (m.x + 1, m.y + 1); // pixels count from 0, cells from 1
-            (m.px, m.x, m.y) = (Some(at), at.0.div_euclid(cell.0), at.1.div_euclid(cell.1));
+            // The program gets them as pixels of the cell that it knows, which is another terminal's
+            // while that is the one in use.
+            let of = |v: i32, own: i32, known: u32| if known > 0 { (v as i64 * known as i64).div_euclid(own as i64) as i32 } else { v };
+            let px = (of(at.0, cell.0, self.facts.cell_w), of(at.1, cell.1, self.facts.cell_h));
+            (m.px, m.x, m.y) = (Some(px), at.0.div_euclid(cell.0), at.1.div_euclid(cell.1));
         }
         // Leaving the window is not doing something in it.
         if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
@@ -1628,7 +1634,7 @@ impl Core {
                     let (cw, ch) = (self.facts.cell_w, self.facts.cell_h);
                     let _ = p.term.resize(w, h, if cw > 0 { cw } else { 8 }, if ch > 0 { ch } else { 16 });
                     p.keep_view();
-                    pty::resize(p.master.as_raw_fd(), w, h);
+                    pty::resize(p.master.as_raw_fd(), w, h, (cw, ch));
                     if cw > 0 && ch > 0 {
                         p.seen.borrow_mut().size = Some((w, h, cw, ch));
                     }
@@ -1673,6 +1679,25 @@ impl Core {
             self.ui.remove(i).sub.close();
             self.clients = (self.clients - 1).max(0);
             self.came_to.take_if(|_| self.clients == 0);
+            if let Some(c) = self.ui.iter().filter(|c| c.pane.is_none()).max_by_key(|c| c.used).map(|c| c.sub.id) {
+                self.take_facts(c);
+            }
+        }
+    }
+
+    /// The terminal of this client is the one in use: every pane has its colours and the size of its
+    /// cells from now on. What it did not say stays as it was.
+    fn take_facts(&mut self, id: u64) {
+        let Some(c) = self.ui.iter().find(|c| c.sub.id == id && !c.facts.is_empty()) else { return };
+        let mut f = c.facts.clone();
+        if f.cell_w == 0 || f.cell_h == 0 {
+            (f.cell_w, f.cell_h) = (self.facts.cell_w, self.facts.cell_h);
+        }
+        if f != self.facts {
+            self.facts = f;
+            for id in self.panes.keys().copied().collect::<Vec<_>>() {
+                self.apply_facts(id);
+            }
         }
     }
 }
