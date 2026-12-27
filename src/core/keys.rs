@@ -18,10 +18,10 @@ use std::time::Duration;
 /// Cells a resize key moves a divider, and how long it repeats.
 const RESIZE_STEP: i32 = 5;
 const REPEAT_TIME: Duration = Duration::from_millis(600);
-/// Two clicks closer than this, on the same cell, are a double click.
 /// So many columns of the fingers' way scroll the tab row by one tab.
 const TAB_TURN: i32 = 6;
-const CLICK_TIME: Duration = Duration::from_millis(400);
+/// Two clicks closer than this, on the same cell, are a double click.
+pub(super) const CLICK_TIME: Duration = Duration::from_millis(400);
 /// How long a selection is still shown after it was copied.
 const FLASH: Duration = Duration::from_millis(look::COPY as u64);
 
@@ -573,7 +573,8 @@ impl Core {
     /// A click focuses the pane (or picks the tab) under the pointer; the
     /// wheel goes to the pane under the pointer, not the focused one. A pane
     /// gets mouse events only if its program asked for them.
-    fn mouse(&mut self, m: input::MouseEv) {
+    /// `links`: a press on a link to a file is held, and may turn out to be a click on it.
+    pub(super) fn point(&mut self, m: input::MouseEv, links: bool) {
         let (wheel, motion) = (m.b & 64 != 0, m.b & 32 != 0);
         let click = m.press && !wheel && !motion;
         let left = m.b & 3 == 0 && !wheel;
@@ -610,6 +611,8 @@ impl Core {
             return;
         }
         let listed = self.list.is_some();
+        // A click on a link that brings him to its pane does only that.
+        let mut here = self.side_keys.is_none();
         if click {
             self.side_keys = None; // to a pane or a tab
         }
@@ -680,17 +683,22 @@ impl Core {
             }
         }
         if click && Some(id) != self.focus() {
+            here = false;
             self.focus_pane(id);
         }
         let r = layout::inner(bx, self.pad());
         if r.w < 1 || r.h < 1 {
             return; // squeezed to nothing by a small window: no cell to point at
         }
+        let inside = m.x >= r.x && m.y >= r.y && m.x < r.x + r.w && m.y < r.y + r.h;
+        if links && click && m.b == 0 && inside && self.hold(m, id, (m.x - r.x) as u16, (m.y - r.y) as u16, here) {
+            return;
+        }
         // A left press in a pane whose program did not ask for the mouse:
         // one starts a selection if it drags, two select a word and three a
         // row, copied at once, as tmux's.
         let tracking = self.panes.get(&id).is_some_and(|p| p.term.mouse_tracking().unwrap_or(false));
-        if click && left && !tracking && m.x >= r.x && m.y >= r.y && m.x < r.x + r.w && m.y < r.y + r.h {
+        if click && left && !tracking && inside {
             let now = Instant::now();
             let again = self.clicks.0.is_some_and(|t| now - t < CLICK_TIME) && (self.clicks.1, self.clicks.2) == (m.x, m.y);
             let n = if again { (self.clicks.3 % 3) + 1 } else { 1 };

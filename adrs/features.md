@@ -243,6 +243,8 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | What you can do, and why | How | Proof |
 |---|---|---|
 | See pictures that a program shows in its pane, and scroll them with the rest. Only from programs that place them by characters (the kitty protocol with `U=1`). | automatic, in Ghostty | `g01`, `g02`, `g03`. Real: Ghostty, with our own reader only. |
+| Click a file that your agent names in its answer, and read it beside the pane, at the line it names. | a click on the link, in the pane you are in | `x04`. Real: Claude Code 2.1.358 in a stand-in for Ghostty, by script: a file, one with a line, a folder, a web address, a drag, and the click that comes back. Owner: not tried yet. |
+| Open any other link that a program prints: the folder in your agent's status line, what `ls --hyperlink` or `gh` shows. Your terminal opens it, and ph only passes it on. | shift+cmd+click in Ghostty, which asks first for `vscode:` links | `x01`, `x02`, `x03`. The click itself: read in Ghostty's source, not tried. |
 | Have an agent open a page for you without being interrupted: it waits over the agent's own pane, and the agent's row says so until you close it. | the agent runs `ph view FILE`; `C-a n` goes there | `g17`. Fakes only. |
 | Move the page you read out of the popup, beside the pane or into a tab of its own, or give it the whole window. It stays where you were, with your notes. | `C-a s`, `C-a i`, `C-a c`, `C-a !`; `C-a z` and again back | `g14`. Fakes only. |
 | Print a page into the output, as `cat` would. It scrolls away and comes back, and what you copy from it is its text. | `ph view --print FILE`, or into it from a pipe | `g07`. Real: Ghostty. |
