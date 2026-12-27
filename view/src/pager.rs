@@ -59,7 +59,10 @@ struct View {
     kept: (u64, u64),
     /// What he had typed into notes that he left with Escape.
     aside: Vec<(PathBuf, u32, String)>,
-    back: Vec<(PathBuf, i64)>,
+    /// The link that Enter opens.
+    chosen: Option<usize>,
+    /// The pages he came from: the first row in view, and the link he followed.
+    back: Vec<(PathBuf, i64, usize)>,
     says: String,
 }
 
@@ -100,7 +103,7 @@ impl View {
         self.doc = open_doc(file, &source, self.theme, self.size)?;
         (self.file, self.source) = (file.into(), source);
         self.forget();
-        (self.sel, self.found, self.pointed) = (None, Vec::new(), None);
+        (self.sel, self.found, self.pointed, self.chosen) = (None, Vec::new(), None, None);
         self.go(0);
         Ok(())
     }
@@ -199,6 +202,11 @@ impl View {
         for (i, f) in self.found.iter().enumerate() {
             for r in map.rects(f.0, f.1) {
                 add(r, (240, 200, 90), if i == self.hit { 0.55 } else { 0.25 });
+            }
+        }
+        for r in self.chosen.iter().filter_map(|i| map.links.get(*i)).flat_map(|l| &l.at) {
+            for (r, c, a) in chosen(*r, &self.theme) {
+                add(r, c, a);
             }
         }
         if let Some((a, b)) = self.sel {
@@ -313,7 +321,7 @@ impl View {
                 (vec![line(&format!("/ {}", rows[0]), &format!("{part}% "))], Some((0, x + 3)))
             }
             None => {
-                let keys = format!("space b page  / search  ] [ heading  drag copies  {}q close", if self.notes_file.is_some() { "c note  " } else { "" });
+                let keys = format!("{}space b page  / search  drag copies  {}q close", if self.doc.map.links.is_empty() { "] [ heading  " } else { "\u{2193} \u{2191} link  Enter opens  " }, if self.notes_file.is_some() { "c note  " } else { "" });
                 (vec![line(if self.says.is_empty() { &keys } else { &self.says }, &format!("{part}% "))], None)
             }
         }
@@ -371,21 +379,51 @@ impl View {
         self.slide(0, Some(run));
     }
 
-    fn follow(&mut self, to: &str) {
+    /// To the next link, or the one before, if that is in view, and else the page moves on. After the
+    /// one he is at, or if that is out of view, from the edge that he comes from.
+    fn step(&mut self, on: bool) {
+        let (from, links) = (self.top as f64 * self.size.cell.1 as f64, &self.doc.map.links);
+        let to = from + (self.shown() * self.size.cell.1 as i64) as f64;
+        let seen = |i: &usize| links[*i].at.first().is_some_and(|r| r.y >= from && r.y + r.h <= to);
+        let next = match (self.chosen.filter(seen), on) {
+            (Some(i), true) => (i + 1..links.len()).find(|i| !links[*i].at.is_empty()).filter(seen),
+            (Some(i), false) => (0..i).rev().find(|i| !links[*i].at.is_empty()).filter(seen),
+            (None, true) => (0..links.len()).find(seen),
+            (None, false) => (0..links.len()).rev().find(seen),
+        };
+        match next {
+            Some(i) => (self.chosen, self.says) = (Some(i), format!("{}  Enter opens", links[i].to)),
+            None => self.go(self.top + if on { 2 } else { -2 }),
+        }
+    }
+
+    /// The link that he is at, while it is in view.
+    fn at_link(&self) -> Option<usize> {
+        let from = self.top as f64 * self.size.cell.1 as f64;
+        let to = from + (self.shown() * self.size.cell.1 as i64) as f64;
+        self.chosen.filter(|i| self.doc.map.links[*i].at.iter().any(|r| r.y + r.h > from && r.y < to))
+    }
+
+    fn follow(&mut self, link: usize) {
+        let to = self.doc.map.links[link].to.clone();
+        let to = to.as_str();
         let (path, name) = to.split_once('#').unwrap_or((to, ""));
         if path.contains("://") || path.starts_with("mailto:") {
             self.outside(to);
             return;
         }
-        let from = (self.file.clone(), self.top);
+        let from = (self.file.clone(), self.top, link);
         if !path.is_empty() {
             let next = self.file.parent().unwrap_or(Path::new("/")).join(path.replace("%20", " "));
             if !next.extension().is_some_and(|e| ["md", "markdown"].iter().any(|x| e == *x)) {
                 self.outside(&next.to_string_lossy());
                 return;
             }
+            // One name for one file, whatever way leads to it: his notes hang on that.
+            let next = std::fs::canonicalize(&next).unwrap_or(next);
             if let Err(e) = self.load(&next) {
-                self.says = e;
+                // As the link has it: a whole path would leave no room for what is wrong.
+                self.says = e.replace(&*next.to_string_lossy(), path);
                 return;
             }
             self.says = format!("{}  Backspace goes back", next.file_name().unwrap_or_default().to_string_lossy());
@@ -564,8 +602,8 @@ impl View {
             }
             return;
         }
-        if let Some(to) = self.doc.map.link(from.0, from.1).map(String::from) {
-            self.follow(&to);
+        if let Some(link) = self.doc.map.link(from.0, from.1) {
+            self.follow(link);
         }
     }
 
@@ -581,13 +619,20 @@ impl View {
         let page = self.shown() - 2;
         match k {
             "q" | "\x03" => return false,
-            "\x1b" => (self.sel, self.found) = (None, Vec::new()),
-            "j" | "\x1b[B" => self.go(self.top + 2),
-            "k" | "\x1b[A" => self.go(self.top - 2),
+            "\x1b" => (self.sel, self.found, self.chosen) = (None, Vec::new(), None),
+            "j" => self.go(self.top + 2),
+            "k" => self.go(self.top - 2),
+            "\x1b[B" => self.step(true),
+            "\x1b[A" => self.step(false),
+            "\r" => {
+                if let Some(link) = self.at_link() {
+                    self.follow(link);
+                }
+            }
             " " | "f" | "\x1b[6~" => self.go(self.top + page),
             "b" | "\x1b[5~" => self.go(self.top - page),
-            "d" => self.go(self.top + page / 2),
-            "u" => self.go(self.top - page / 2),
+            "d" | "\x04" => self.go(self.top + page / 2),
+            "u" | "\x15" => self.go(self.top - page / 2),
             "h" | "\x1b[D" => self.slide(-8, None),
             "l" | "\x1b[C" => self.slide(8, None),
             "g" | "\x1b[H" => self.go(0),
@@ -613,11 +658,14 @@ impl View {
                 self.show_hit();
             }
             "\x7f" => {
-                if let Some((f, top)) = self.back.pop() {
+                if let Some((f, top, link)) = self.back.pop() {
                     if f != self.file && let Err(e) = self.load(&f) {
                         self.says = e;
+                        return true;
                     }
                     self.go(top);
+                    // The file may have changed, and have fewer.
+                    self.chosen = Some(link).filter(|i| *i < self.doc.map.links.len());
                 }
             }
             _ => {}
@@ -645,7 +693,7 @@ pub fn read(mut tty: Tty, file: &Path, source: String, line: u32, notes_file: Op
     tty.write("\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?1016h\x1b[?2004h\x1b[>1u");
     let mut v = View {
         tty, doc, file: file.into(), source, theme, size, top: 0, strips: BTreeMap::new(), next: 1, tmp, old: Vec::new(), after: String::new(), last: String::new(), sel: None, press: None,
-        clicked: (None, 0), pointed: None, query: String::new(), found: Vec::new(), hit: 0, ask: None, notes: Vec::new(), notes_file, kept: (0, 0), aside: Vec::new(), back: Vec::new(), says: String::new(),
+        clicked: (None, 0), pointed: None, query: String::new(), found: Vec::new(), hit: 0, ask: None, notes: Vec::new(), notes_file, kept: (0, 0), aside: Vec::new(), chosen: None, back: Vec::new(), says: String::new(),
     };
     if line > 1 {
         v.go_to_line(line, v.shown() / 3);

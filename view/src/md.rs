@@ -111,7 +111,7 @@ impl Md {
                     Tag::Emphasis => st.italic = true,
                     Tag::Strikethrough => st.strike = true,
                     Tag::Link { dest_url, .. } => {
-                        self.map.links.push((Rect::default(), dest_url.to_string()));
+                        self.map.links.push(Link { to: dest_url.to_string(), at: Vec::new() });
                         st.link = Some(self.map.links.len() - 1);
                     }
                     Tag::Image { dest_url, .. } => image = Some((dest_url.to_string(), text.len())),
@@ -352,8 +352,7 @@ impl Md {
                     self.frame(r, LINE, 5.0 * self.u);
                 }
                 if let Some(link) = st.link {
-                    let to = self.map.links[link].1.clone();
-                    self.map.links.push((r, to));
+                    self.map.links[link].at.push(r);
                     self.fill(Rect { y: base + 3.0 * self.u, h: self.u.max(1.0) / 2.0, ..r }, self.theme.lead[1], 0.0);
                 }
                 if st.strike {

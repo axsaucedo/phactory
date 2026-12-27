@@ -119,3 +119,33 @@ fn a_step_is_small() {
     r.swipe("uuuuuuuuuuuuu uuuuuuuuuuuu");
     assert_eq!((r.top, r.swipe("u u u u u")), (0, vec![0]));
 }
+
+/// Half a page, as in vim, in the bytes with and without kitty keys. The host user, 27 December 2026: "let's
+/// add func to ph view to scroll up with c-u and c-d for the pages up and down like vim".
+#[test]
+fn half_a_page() {
+    let mut r = Reader::open("half");
+    for (keys, top) in [("\x04", 23), ("\x1b[100;5u", 46), ("\x15", 23), ("\x1b[117;5u", 0), ("\x15", 0)] {
+        r.hand.send(keys);
+        r.look();
+        assert_eq!(r.top, top, "{keys:?}");
+    }
+}
+
+/// Down and Up go to a link that is in view, and move the page two rows when none is. `j` and `k` always move it.
+#[test]
+fn arrows_go_to_links_and_else_scroll() {
+    let page: String = (1..60).map(|i| format!("Words of part {i}.\n\n{}", if i == 2 || i == 50 { "[a link](#x)\n\n" } else { "" })).collect();
+    let mut r = Reader { hand: Hand::open("arrows", &page, (170, 50)), at: BTreeMap::new(), top: 0, bytes: 0 };
+    r.look();
+    let top = |r: &mut Reader, keys: &str| {
+        r.hand.send(keys);
+        r.look();
+        r.top
+    };
+    assert_eq!(top(&mut r, "\x1b[B"), 0, "to the link");
+    assert_eq!(top(&mut r, "\x1b[B"), 2, "no other is in view");
+    assert_eq!(top(&mut r, "\x1b[A"), 0);
+    assert_eq!(top(&mut r, "j"), 2);
+    assert_eq!(top(&mut r, "k"), 0);
+}
