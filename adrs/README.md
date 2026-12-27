@@ -183,6 +183,7 @@ make clean          # remove build output and test leftovers
 | `src/` | The `ph` crate: daemon, client and commands in one binary. `main.rs` the commands, `server.rs` the socket, `core.rs` and `src/core/` the core thread, `vt.rs` and `src/vt/ffi.rs` the binding. |
 | `README.md`, `docs/guide.md`, `docs/troubleshooting.md` | For whoever uses ph: the first 10 minutes, everything to look up, and what to do when something does not work. |
 | `CONTRIBUTING.md` | How to build, test and send a change. |
+| `docs/agents-support.md` | What works with Claude Code, Codex and Copilot, and whether that was tried or only read. |
 | `docs/plugins.md`, `plugins/` | How to write a plugin, and three that are only a `plugin.conf`. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |

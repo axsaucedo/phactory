@@ -1,7 +1,9 @@
-# Once a minute ph looks whether the Mac is in trouble: a load above 100, or a login that is gone, as after the sign-out of
+# Once a minute ph looks whether the Mac is in trouble: a load above 200, or a login that is gone, as after a
 # sign-out. It says so as a session says that it needs him, but of no pane: in the status line, on the φ, in `ph waiting`,
 # with a notification, and to `ph wait --any`, also to the phantom's own. It is over by itself. Here the load is a number
 # in a file and the login one that says `gone` (PH_LOAD_FILE, PH_LOGIN_FILE); no test has seen a real sign-out.
+# The limit was 100 until 27 December 2026. It told of a load at which all worked, so it is 200 until the research says what to watch;
+# the numbers here went up by 100 with it.
 ref: the design record, the features page of the global session, G4
 size 140 30
 write load 40.0
@@ -15,7 +17,7 @@ expect clients=1 phantom.state=idle T.sgr.1.0!~="38;2;251;183;41"
 phrun W waiting
 expect W.out="no pane is waiting for you"
 # A load that is high, but not that high, is no news.
-write load 99.0
+write load 199.0
 advance 61000
 phrun W waiting
 expect W.out="no pane is waiting for you"
@@ -25,36 +27,36 @@ write any.sh "$PH_BIN wait --any"
 say phantom work
 say S clear; PH_PANE=phantom sh any.sh
 sleep 300
-write load 113.4
+write load 213.4
 advance 61000
-expect A.code=0 A.out~="needs: the load reached 113: stop some of the work, or macOS may sign you out\nsince " J.out~="\"pane\":\"\"" J.out~="\"why\":\"needs\""
-expect S.text~="needs: the load reached 113" T.row.29~=" the load reached 113: stop some of the work" T.sgr.1.0~="38;2;251;183;41"
+expect A.code=0 A.out~="needs: the load reached 213: stop some of the work, or macOS may sign you out\nsince " J.out~="\"pane\":\"\"" J.out~="\"why\":\"needs\""
+expect S.text~="needs: the load reached 213" T.row.29~=" the load reached 213: stop some of the work" T.sgr.1.0~="38;2;251;183;41"
 phrun W waiting
-expect W.out~="the Mac" W.out~="needs you: the load reached 113"
+expect W.out~="the Mac" W.out~="needs you: the load reached 213"
 phrun W waiting --json
-expect W.out~="\"message\":\"the load reached 113"
+expect W.out~="\"message\":\"the load reached 213"
 phrun W ls
-expect W.out~="\nthe load reached 113"
+expect W.out~="\nthe load reached 213"
 advance 3000
-expect banners.lines=1 banners.last~="post	+mac	+mac	" banners.last~="	sound	the Mac · load	the load reached 113"
+expect banners.lines=1 banners.last~="post	+mac	+mac	" banners.last~="	sound	the Mac · load	the load reached 213"
 # (A look is not in the core's own thread, so the next number waits for it.)
 # It goes on: that is no news, nor is one quieter minute. Two are its end.
-write load 180
+write load 280
 phrun W wait --any
-expect W.code=0 W.out~="still needs: the load reached 113"
+expect W.code=0 W.out~="still needs: the load reached 213"
 phbg A wait --any --timeout 2 --since W.since
 advance 61000
 sleep 150
-write load 90
+write load 190
 advance 61000
 sleep 150
-write load 101
+write load 201
 advance 61000
 sleep 150
-write load 90
+write load 190
 advance 61000
 sleep 150
-expect T.row.29~="the load reached 113" banners.lines=1
+expect T.row.29~="the load reached 213" banners.lines=1
 advance 61000
 expect T.row.29!~="the load" banners.last="clear	+mac" T.sgr.1.0!~="38;2;251;183;41"
 expect A.code=1 A.err~="nothing happened"
