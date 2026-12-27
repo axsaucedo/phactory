@@ -144,6 +144,7 @@ impl Core {
         let e = serde_json::json!({"pane": p.name, "done": proof});
         self.log(e);
         self.needs(id, "");
+        self.tell_starter(id, proof);
     }
 
     /// The lead has said yes in his name and the agent has it, so its session does not need him
