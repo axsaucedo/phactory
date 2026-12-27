@@ -10,16 +10,18 @@ Everything `ph` needs outside itself is set up by one command. It can ask, or ta
 
 ```sh
 ph setup            # asks for each piece, and shows the exact file and lines before you say yes
+ph setup standard   # no questions: a profile, minimal, standard or full
 ph setup --again    # once more what you chose before: for after an upgrade
 ph setup --check    # how each piece stands, what it would change and what does it; changes nothing
 ```
 
-|---|---|
+`ph help setup` says what each profile does, and the table in [the README](../README.md#set-up-the-rest-if-you-want-it) what each piece changes. `ph setup --check` shows it with your own files and lines.
 
 What you answered, or the last profile you named, is kept as a few flags in `~/.ph/setup.conf`, which is yours to change. `ph setup --again` (or `ph setup mine`) does exactly that once more. A profile never takes the place of answers of your own. When something is missing that ph can see when you attach, the status line says so for 10 seconds.
 
 A profile is only a name for flags. You can use those too, alone or after a profile (`ph setup full --ad-hoc`); the last one wins. A flag does its piece once: run again, it changes nothing.
 
+Three flags have parts: `--zshrc-prompt`, `--zshrc-cdp` and `--zshrc-tmux` are one piece of `--zshrc` each. `--notify` takes `--sign` (with your Apple Development identity) or `--ad-hoc` (without), and `--notifications` switches them on: see [Notifications](#notifications-when-an-agent-needs-you). `--all` signs nothing and switches nothing on unless you say so.
 
 
 `ph setup --undo` takes everything out again and leaves your files as they were, byte for byte; `ph setup --undo zshrc neovim` only those. The copies go too, except beside a file that you have changed yourself since. What Claude Code trusts is its own to forget. To take ph off your Mac altogether, see [the README](../README.md#leave-it-or-remove-it).
