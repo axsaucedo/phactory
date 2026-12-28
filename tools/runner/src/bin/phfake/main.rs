@@ -49,8 +49,10 @@
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
-//!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same.
-//!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`.
+//!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same,
+//!                   but in a window like Ghostty's: heavy TEXT.
+//!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`;
+//!                   trust help has a row below the frame.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -486,8 +488,8 @@ impl FakeProg {
         }
         if let Some(mut keys) = self.dialog.take() {
             keys.extend_from_slice(b);
-            // Enter, or what follows C-x, ends it.
-            if keys.last() != Some(&b'\r') && !(keys.len() > 1 && keys[keys.len() - 2] == 0x18) {
+            // Enter, a lone Escape, or what follows C-x, ends it.
+            if keys.last() != Some(&b'\r') && b != b"\x1b" && !(keys.len() > 1 && keys[keys.len() - 2] == 0x18) {
                 self.dialog = Some(keys);
                 return (Vec::new(), false);
             }
@@ -669,8 +671,14 @@ impl FakeProg {
             }
             // As 2.1.357 was recorded: a space that does not break after the mark.
             _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
+            // Copilot in a window whose colours it knows, seen in one that answers as Ghostty does.
+            _ if w.first() == Some(&"heavy") => format!("╻{0}\r\n┃ {1}\r\n╹{2}\r\n", "▄".repeat(40), w[1..].join(" "), "▀".repeat(40)),
             // As Copilot 1.0.130 was recorded on 28 December 2026.
-            "trust" => format!("╭{0}╮\r\n│ Confirm folder trust{1}│\r\n│ ❯ 1. Yes{2}│\r\n│   3. No (Esc){3}│\r\n╰{0}╯\r\n ? help\r\n", "─".repeat(40), " ".repeat(19), " ".repeat(31), " ".repeat(26)),
+            "trust" | "trust help" => {
+                let rows = ["Confirm folder trust", "Do you trust the files in this folder?", "❯ 1. Yes", "  2. Yes, and remember this folder for future sessions", "  3. No (Esc)", "↑/↓ to navigate · enter to select · esc to cancel"];
+                let rows: String = rows.iter().map(|r| format!("│ {r:<68} │\r\n")).collect();
+                format!("╭{0}╮\r\n{rows}╰{0}╯{1}", "─".repeat(70), if line == "trust" { "" } else { "\r\n ? help\r\n" })
+            }
             // `permit [ID] TOOL {JSON}`: as Claude Code 2.1.358 asks, seen with the real one on 27 December 2026: its dialog is there
             // at once, while the hook still runs, and what answers first counts. It does not end the hook when its dialog is
             // answered. A subagent that runs behind it shows no dialog.
@@ -1143,7 +1151,9 @@ fn floor() {
         // yes@ID and no@ID: the same with an id.
         let (word, given) = word.split_once('@').filter(|w| ["yes", "no"].contains(&w.0)).unwrap_or((word, ""));
         let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
-        let q = asks()[0].clone();
+        // `yes PANE` is for the question of that pane, else for the first.
+        let all = asks();
+        let q = all.as_array().and_then(|a| a.iter().find(|q| q["pane"] == why)).unwrap_or(&all[0]).clone();
         if word == "late" {
             std::thread::sleep(Duration::from_secs(2));
         }

@@ -86,7 +86,7 @@ flowchart TD
   client --> fx & permit & proto & server
   clock
   copy --> input & screen & vt
-  core --> agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & temp & told & view & vt & waiting
+  core --> added & agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & temp & told & view & vt & waiting
   disk
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
   ended
@@ -217,6 +217,7 @@ make clean          # remove build output and test leftovers
 | `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |
 | `skills/ph/` | The skill that says how to do a job in ph, written by `make skill`. |
 | `tools/lead-eval/` | What the phantom must pass (`acceptance.md` of the phantom), with the real Claude Code in a ph of its own and a scripted model, so it costs nothing: `python3 tools/lead-eval/accept.py`. |
+| `tools/agents-real/` | The questions of the real Codex, Copilot and Claude Code on cards, in a ph of its own with a scripted model (`make agents-real`; no login, no cost). |
 | `tools/skill-eval/` | Small tasks for a model that has only that skill, in a ph of its own (`make skill-eval`; it costs tokens). |
 | `kb/` | What we know about other tools and the protocols around ph. |
 | `.github/copilot-instructions.md` | The rules for agents that work here. `CLAUDE.md` and `AGENTS.md` are links to it. |

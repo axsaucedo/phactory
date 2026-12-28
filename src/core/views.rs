@@ -75,13 +75,10 @@ pub(super) struct Autos {
 const PREFIX: &str = "prefix";
 /// The way to the list of keys, at the end of the settings.
 const ALL_KEYS: &str = "all keys";
-const PLUGINS: &str = "Plugins";
-/// Where the columns of the settings begin: the value and what it does.
+/// Where the columns of the settings begin: the value, or the button of a plugin, and what it does. What one can choose stands at the
+/// left, and at the right is only text.
 const VALUE: i32 = 17;
 const DOES: i32 = 33;
-/// The columns of the command at the right, and from which width it is there.
-const RUNS: i32 = 27;
-const WIDE: i32 = 100;
 
 impl Set {
     /// It has no next value: Enter waits for what he types.
@@ -103,23 +100,13 @@ impl Set {
 
     /// The command that does the same.
     fn runs(&self) -> String {
-        match self.group {
-            PLUGINS if self.value == Is::New.word() => format!("ph plugins add {}", self.name),
-            PLUGINS if self.value == Is::Changed.word() => format!("ph plugins update {}", self.name),
-            PLUGINS => String::new(), // only a key here does it
-            _ if self.name == ALL_KEYS => "ph keys".into(),
-            _ => format!("ph set {}", self.next(1)),
-        }
+        if self.name == ALL_KEYS { "ph keys".into() } else { format!("ph set {}", self.next(1)) }
     }
+}
 
-    /// What stands for its row: a plugin can have the name of a setting, and one of his own that of one that comes with ph.
-    fn id(&self) -> PaneId {
-        match self.group {
-            PLUGINS if self.value == Is::Ships.word() => id_of(&format!("shipped {}", self.name)),
-            PLUGINS => id_of(&format!("plugin {}", self.name)),
-            _ => id_of(&self.name),
-        }
-    }
+/// What stands for the row of a plugin, which can have the name of a setting, and one of his own that of one that comes with ph.
+fn row_id(p: &plug::Row) -> PaneId {
+    id_of(&format!("{} {}", if p.is == Is::Ships { "shipped" } else { "plugin" }, p.name))
 }
 
 /// What stands for a line of a view where a list has the numbers of panes. Not its
@@ -270,7 +257,7 @@ impl Core {
         self.load_autos();
         let first = || self.autos.list.iter().find(|a| late(a)).map_or("", |a| text(a, "name"));
         // The settings begin where he was last.
-        let at = if name.is_empty() && what == What::Settings { self.set_at } else { id_of(if name.is_empty() { first() } else { name }) };
+        let at = if name.is_empty() && what == What::Settings { if self.set_at == 0 { id_of(self.settings()[0].name) } else { self.set_at } } else { id_of(if name.is_empty() { first() } else { name }) };
         self.list = Some(List { what, at, ..Default::default() });
     }
 
@@ -280,7 +267,7 @@ impl Core {
             What::Panes => super::list::entry_name(id).or_else(|| self.item_at(id).map(|i| if i.pane.is_empty() { i.who } else { i.pane })).or_else(|| self.panes.get(&id).map(|p| p.name.clone())).or_else(|| self.heading_name(id)),
             What::Autos => self.auto_at(id).map(|a| text(a, "name").into()),
             What::Runs(n) => self.run_at(n, id).map(run_key),
-            What::Settings => self.setting_at(id).map(|s| s.name.into_owned()),
+            What::Settings => self.plugin_at(id).map(|p| p.name.clone()).or_else(|| self.setting_at(id).map(|s| s.name.into())),
         }
     }
 
@@ -292,19 +279,18 @@ impl Core {
         self.runs_of(name).find(|r| id_of(&run_key(r)) == id)
     }
 
-    /// What `ph set` lists, with the plugins among it, and at the end the way to the keys.
+    /// What `ph set` lists, and at the end the way to the keys.
     fn setting_rows(&self) -> Vec<Set> {
-        let keys = Set { group: "Keys", name: ALL_KEYS.into(), what: "the list of them, to look one up or press it".into(), choices: &[], or: "", value: String::new() };
-        let plugins = self.plugins.iter().map(|p| Set { group: PLUGINS, name: p.name.clone().into(), what: p.what.clone().into(), choices: if [Is::On, Is::Off].contains(&p.is) { &["on", "off"] } else { &[] }, or: "", value: p.is.word().into() });
-        let mut all: Vec<Set> = self.settings().into_iter().chain([keys]).collect();
-        // Before what one sets once and leaves.
-        let at = all.iter().rposition(|s| s.group == "Layout").map_or(0, |i| i + 1);
-        all.splice(at..at, plugins);
-        all
+        let keys = Set { group: "Keys", name: ALL_KEYS, what: "the list of them, to look one up or press it", choices: &[], or: "", value: String::new() };
+        self.settings().into_iter().chain([keys]).collect()
+    }
+
+    fn plugin_at(&self, id: PaneId) -> Option<&plug::Row> {
+        self.plugins.iter().find(|p| row_id(p) == id)
     }
 
     fn setting_at(&self, id: PaneId) -> Option<Set> {
-        self.setting_rows().into_iter().find(|s| s.id() == id)
+        self.setting_rows().into_iter().find(|s| id_of(s.name) == id)
     }
 
     /// The next value of a setting (1) or the one before (-1), as its command does it.
@@ -313,45 +299,45 @@ impl Core {
         if s.name == ALL_KEYS {
             return self.toggle_popup('?', "keys", "keys", LIST);
         }
-        if s.group == PLUGINS {
-            return self.turn_plugin(&s.name, &s.value);
-        }
         if s.typed() {
-            let now = if [PREFIX, "map"].contains(&&*s.name) { String::new() } else { s.value };
-            return self.list.iter_mut().for_each(|l| (l.ask, l.value) = (Some(s.name.to_string()), now.clone()));
+            let now = if [PREFIX, "map"].contains(&s.name) { String::new() } else { s.value };
+            return self.list.iter_mut().for_each(|l| (l.ask, l.value) = (Some(s.name.into()), now.clone()));
         }
         self.set_here(&s.next(by));
     }
 
-    /// Enter on a plugin: on or off, or the page that asks whether to add it or to take what has changed. No request does this. On
-    /// needs a key of the host user's own, as the y on that page does: it starts a program that runs as them.
-    fn turn_plugin(&mut self, name: &str, now: &str) {
-        let (Some(is), Some(dir)) = (self.plugins.iter().find(|p| p.name == name && p.is.word() == now).map(|p| p.is), self.dir()) else { return };
-        let done = match is {
-            Is::New | Is::Changed => {
+    /// The button of a plugin (`Is::button`), or one of the keys beside it. No request does this. To turn one on needs a key of the
+    /// host user's own, as the y on the page of one that is new does: it starts a program that runs as them.
+    fn press_button(&mut self, id: PaneId, button: &str) {
+        let (Some(name), Some(dir)) = (self.plugin_at(id).map(|p| p.name.clone()), self.dir()) else { return };
+        let feed = plug::read(&dir, &name).is_ok_and(|p| !p.get("feed").is_empty());
+        let done = match button {
+            "Install" | "Update" => {
+                self.not_come.remove(&name);
                 self.close_popup();
-                let argv = [super::popup::ph(), "plugins".into(), "yes".into(), String::new(), name.into()].to_vec();
+                let argv = [super::popup::ph(), "plugins".into(), "yes".into(), String::new(), name.clone()].to_vec();
                 self.open_popup(argv, &dir, &format!("plugin {name}"), Shape { size: (80, 90), at: (50, 50) }, &[]).map(|_| ())
             }
-            Is::Ships => Err("it comes with ph and stays on; a plugin of your own that opens the same files goes before it".into()),
-            Is::Broken => Err("it cannot be used as it is; its row says why".into()),
-            Is::Off if !self.hand => Err(self.not_his().into()),
-            Is::On | Is::Off => plug::sleep(&dir, name, is == Is::On),
-        };
-        let feed = plug::read(&dir, name).is_ok_and(|p| !p.get("feed").is_empty());
-        let done = done.and_then(|()| match is {
-            Is::On => {
-                self.stop_feed(name);
-                Ok(())
+            "Turn on" if !self.hand => Err(self.not_his().into()),
+            "Turn on" => plug::sleep(&dir, &name, false).and_then(|()| if feed { self.restart_feed(&name).map(|_| ()) } else { Ok(()) }),
+            _ => {
+                self.stop_feed(&name);
+                if button == "Remove" { crate::added::gone(&dir, &name).map(|said| self.say("plugins", said.lines().next().unwrap_or_default().into())) } else { plug::sleep(&dir, &name, true) }
             }
-            Is::Off if feed => self.restart_feed(name).map(|_| ()),
-            _ => Ok(()),
-        });
-        self.log(json!({"op": "plugin", "name": name, "was": is.word(), "ok": done.is_ok(), "from": format!("client {}", self.from.unwrap_or(0))}));
+        };
+        self.log(json!({"op": "plugin", "name": name, "button": button, "ok": done.is_ok(), "from": format!("client {}", self.from.unwrap_or(0))}));
         self.plugins = plug::known(&dir);
         if let Err(e) = done {
-            self.say(name, e);
+            self.say(&name, e);
         }
+    }
+
+    /// p in the settings: to the plugins, and back to where he was.
+    fn visit_plugins(&mut self, id: PaneId) {
+        let (first, here, setting) = (self.plugins.first().map(row_id), self.plugin_at(id).is_some(), id_of(self.settings()[0].name));
+        let Some(l) = &mut self.list else { return };
+        l.filter.clear();
+        (l.at, l.back) = if here { (if l.back == 0 { setting } else { l.back }, 0) } else { (first.unwrap_or(id), id) };
     }
 
     /// The key he pressed for it. One that is nothing with ctrl says how it should be.
@@ -382,6 +368,12 @@ impl Core {
         }
         if !l.typing && id > 0 {
             l.at = id; // the first a filter left stays selected when that goes
+        }
+        if !std::mem::take(&mut l.remove).is_empty() {
+            if k.text == "y" {
+                self.press_button(id, "Remove");
+            }
+            return true;
         }
         if let Some(name) = l.ask.take() {
             if name == PREFIX && l.what == What::Settings {
@@ -440,6 +432,7 @@ impl Core {
         }
         if let Some(l) = &mut self.list {
             (l.at, l.ask) = (id, None);
+            l.remove.clear();
         }
     }
 
@@ -462,13 +455,26 @@ impl Core {
                     }
                 }
             }
-            Some(What::Settings) => self.turn(id, 1),
+            Some(What::Settings) => match self.plugin_at(id).map(|p| p.is) {
+                Some(is) if is.button().is_empty() => self.say("plugins", if is == Is::Ships { "it comes with ph and stays on; a plugin of your own that opens the same files goes before it" } else { "it cannot be used as it is; its row says why" }.into()),
+                Some(is) => self.press_button(id, is.button()),
+                None => self.turn(id, 1),
+            },
             _ => {}
         }
     }
 
     fn view_letter(&mut self, id: PaneId, key: &str) {
         match self.list.as_ref().map(|l| l.what.clone()) {
+            Some(What::Settings) => match (key, self.plugin_at(id)) {
+                ("p", _) => self.visit_plugins(id),
+                ("u", Some(p)) if p.newer && p.is != Is::Changed => self.press_button(id, "Update"),
+                ("x", Some(p)) if p.added => {
+                    let name = p.name.clone();
+                    self.list.iter_mut().for_each(|l| l.remove = name.clone());
+                }
+                _ => {}
+            },
             Some(What::Autos) if key == "n" => self.toggle_popup('n', "auto add", "new automation", self.quick_shape()),
             Some(What::Runs(n)) if key == "o" => {
                 if let Some(r) = self.run_at(&n, id).cloned() {
@@ -595,21 +601,29 @@ impl Core {
                 }
             }
             What::Settings => {
+                let head = |group: &str| Line { text: vec![(format!(" {group}"), Style { bold: true, ..draw::fg(look::THEME[0]) })], ..Default::default() };
                 let mut group = "";
-                for s in self.setting_rows().iter().filter(|s| has(&[s.group, &s.name, &s.what, &s.value].join(" "))) {
+                for p in self.plugins.iter().filter(|p| has(&["Plugins", &p.name, &p.what, p.is.word(), p.is.button()].join(" "))) {
+                    if group.is_empty() {
+                        group = "Plugins";
+                        out.push(head(group));
+                    }
+                    self.plugin_lines(p, row_id(p) == sel, w, b, &mut out);
+                }
+                for s in self.setting_rows().iter().filter(|s| has(&[s.group, s.name, s.what, &s.value].join(" "))) {
                     if s.group != group {
                         if !group.is_empty() {
                             out.push(Line::default());
                         }
                         group = s.group;
-                        out.push(Line { text: vec![(format!(" {group}"), Style { bold: true, ..draw::fg(look::THEME[0]) })], ..Default::default() });
+                        out.push(head(group));
                     }
-                    let id = s.id();
+                    let id = id_of(s.name);
                     let on = id == sel;
                     let (ink, more) = if on { (bright, bright) } else { (name_ink, dim) };
                     let of = |w: i32| w.max(0) as usize;
-                    let does = if w >= WIDE { w - RUNS - DOES } else { w - DOES - 1 };
-                    let mut text = vec![(format!("   {:<n$}", draw::cut(&s.name, VALUE - 6, b.ascii), n = of(VALUE - 5)), ink)];
+                    let does = w - DOES - 1;
+                    let mut text = vec![(format!("   {:<n$}", s.name, n = of(VALUE - 5)), ink)];
                     let room = of(DOES - VALUE - 2);
                     let value = draw::cut(&s.value, room as i32, b.ascii);
                     if on && !s.value.is_empty() {
@@ -618,20 +632,15 @@ impl Core {
                     } else {
                         text.push((format!("  {value:<n$}", n = room + 2), bright));
                     }
-                    text.push((format!("{:<n$}", draw::cut(&s.what, does - 1, b.ascii), n = of(does)), more));
-                    if w >= WIDE {
-                        text.push((s.runs(), if on { bright } else { grey }));
-                    }
+                    text.push((format!("{:<n$}", draw::cut(s.what, does - 1, b.ascii), n = of(does)), more));
                     let line = |text| Line { pane: Some(id), text, wash: wash(id), ..Default::default() };
                     out.push(line(text));
                     if on {
-                        let mut text = vec![(" ".repeat(of(DOES)), dim)];
+                        let mut text = vec![(" ".repeat(of(VALUE)), dim)];
                         for c in s.choices.iter().chain(Some(&s.or).filter(|o| !o.is_empty())) {
                             text.extend([(c.to_string(), if *c == s.value { Style { bold: true, ..bright } } else { dim }), ("   ".into(), dim)]);
                         }
-                        if w < WIDE {
-                            text.push((s.runs(), grey));
-                        }
+                        text.push((if s.runs().is_empty() { String::new() } else { format!("in a shell: {}", s.runs()) }, grey));
                         if text.len() > 1 {
                             out.push(line(text));
                         }
@@ -642,21 +651,42 @@ impl Core {
         out
     }
 
+    /// A plugin: its button, or how it stands if it has none, and what it does. Below it why it did not come.
+    fn plugin_lines(&self, p: &plug::Row, on: bool, w: i32, b: &Brush, out: &mut Vec<Line>) {
+        let (bright, dim) = (draw::fg(draw::BRIGHT), draw::fg(draw::DIM));
+        let pad = |s: &str, n: i32| format!("{:<n$}", draw::cut(s, n - 1, b.ascii), n = n.max(1) as usize);
+        let press = match p.is.button() {
+            "" => (p.is.word().to_string(), dim),
+            button => (format!("[ {button} ]"), if on { key_ink() } else { bright }),
+        };
+        let line = |text| Line { pane: Some(row_id(p)), text, wash: if on { 2 } else { 0 }, ..Default::default() };
+        out.push(line(vec![(format!("   {}", pad(&p.name, VALUE - 3)), if on { bright } else { draw::fg(draw::NAME) }), (pad(&press.0, DOES - VALUE), press.1), (pad(&p.what, w - DOES - 1), if on { bright } else { dim })]));
+        let why = self.not_come.get(&p.name).filter(|_| p.is != Is::Ships).map_or("", |e| e);
+        out.extend(wrap(why, w - DOES - 1, 3).into_iter().map(|l| line(vec![(" ".repeat(DOES as usize), dim), (l, b.state(State::Error))])));
+    }
+
     /// What the columns of the settings are, beside the filter.
     pub(super) fn view_head(&self, g: &mut Grid, r: Rect) {
         let grey = draw::fg(draw::GREY);
-        draw::put(g, VALUE, 0, "now", grey, r.w);
-        draw::put(g, DOES, 0, "what it does", grey, r.w);
-        if r.w >= WIDE {
-            draw::put(g, r.w - RUNS, 0, "what Enter runs", grey, r.w);
+        // Over the button of a plugin there is nothing to say.
+        if self.list_at().and_then(|id| self.plugin_at(id)).is_none() {
+            draw::put(g, VALUE, 0, "now", grey, r.w);
         }
+        draw::put(g, DOES, 0, "what it does", grey, r.w);
     }
 
     /// The last row of the list: its keys, or what it asks.
     pub(super) fn view_foot(&self, g: &mut Grid, l: &List, r: Rect, b: &Brush) {
         let keys: &[(&str, &str)] = match &l.what {
             _ if l.typing => &[("enter", "keep it"), ("esc", "show all")],
-            What::Settings => &[("enter", "the next value"), ("left right", "back and on"), ("j k", "move"), ("/", "filter"), ("esc", "close")],
+            What::Settings if !l.remove.is_empty() => &[],
+            What::Settings => match self.list_at().and_then(|id| self.plugin_at(id)) {
+                Some(p) => {
+                    let all = [("enter", p.is.button()), ("u", if p.newer && p.is != Is::Changed { "Update" } else { "" }), ("x", if p.added { "Remove" } else { "" }), ("p", "back to the settings"), ("j k", "move"), ("/", "filter"), ("esc", "close")];
+                    return foot(g, 1, r.h - 1, &all.into_iter().filter(|k| !k.1.is_empty()).collect::<Vec<_>>(), r.w);
+                }
+                None => &[("enter", "the next value"), ("left right", "back and on"), ("p", "plugins"), ("j k", "move"), ("/", "filter"), ("esc", "close")],
+            },
             What::Runs(_) => &[("enter", "read it"), ("o", "go on with it"), ("esc", "back")],
             _ => &[("enter", "runs"), ("r", "run now"), ("p", "pause"), ("e", "edit"), ("n", "new")],
         };
@@ -669,7 +699,7 @@ impl Core {
             puts(g, 1, r.h - 1, &[("press the new prefix".into(), b.state(State::Blocked)), (": ctrl and a letter. Escape keeps the one there is".into(), draw::fg(draw::DIM))], b, r.w);
             return;
         }
-        if let Some(name) = &l.ask {
+        if let Some(name) = l.ask.as_ref().or(Some(&l.remove).filter(|n| !n.is_empty())) {
             let ask = [(format!("remove {name}? "), b.state(State::Blocked)), ("y".into(), key_ink()), (" yes, any other key no".into(), draw::fg(draw::DIM))];
             puts(g, 1, r.h - 1, &ask, b, r.w);
             return;

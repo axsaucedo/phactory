@@ -71,7 +71,7 @@ fn signs(rows: &[String], end: impl Fn(&str, &str) -> Sign) -> Vec<Sign> {
 }
 
 /// The call in the question that stood on the screen, and so on the card: what is below "Claude says", in a frame of its own. A row
-/// that goes on with the one above is one blank further in. None if Claude Code itself has cut it: then nobody knows what it is.
+/// that goes on with the one above is one blank further in. One that Claude Code itself has cut never gets here (dialog.rs).
 fn asked(text: &str) -> Option<Vec<Sign>> {
     let rows: Vec<&str> = text.lines().collect();
     let says = rows.iter().position(|r| r.starts_with("│ Claude says:"))?;
@@ -93,7 +93,7 @@ fn asked(text: &str) -> Option<Vec<Sign>> {
             call.push(s);
         }
     }
-    (!call.is_empty() && !call.iter().any(|s| matches!(s, Sign::Letter('…')))).then_some(call)
+    (!call.is_empty()).then_some(call)
 }
 
 /// Whether what the list has shown so far is this call, letter by letter: None if it is another one, and else whether that is all of
@@ -192,7 +192,7 @@ impl Core {
             self.permits.dialogs.retain(|d| d.code != r.name);
             return Ok(format!("{name} has the no"));
         }
-        let call = asked(text).ok_or("Claude Code has cut the command on this card, or a line of it ends in a \\, so ph cannot tell that it is the same one; nothing was pressed")?;
+        let call = asked(text).ok_or("ph cannot read the command on this card to the letter, or a line of it ends in a \\, so it cannot tell that it is the same one; nothing was pressed")?;
         if self.permits.visit.is_some() {
             return Err("ph is at another blocked action just now; nothing was pressed".into());
         }

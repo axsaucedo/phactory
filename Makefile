@@ -45,7 +45,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean list-check ffi modgraph skill skill-check kill-check skill-eval tests
+.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean list-check ffi modgraph skill skill-check kill-check skill-eval agents-real tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -232,6 +232,11 @@ skill: ## Write skills/ph/SKILL.md again from src/skill.md
 # the skill or of what a command says. KIND=tmux or KIND=lines, TASKS="tests three": see the script.
 skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with only ph skill to go by (needs claude, logged in)
 	python3 tools/skill-eval/eval.py run $(or $(KIND),ph) $(TASKS)
+
+# The real programs with a scripted model, in a ph of its own: no login and no cost. After a change of what ph knows of their questions,
+# and after a new version of one of them. AGENTS="codex copilot" runs only those.
+agents-real: build tools ## Try the cards for the questions of the real Codex, Copilot and Claude Code, as far as they are installed
+	PH=target/release/ph python3 tools/agents-real/run.py $(AGENTS)
 
 # A target of its own, so that a workflow can run it on a file that is out of date.
 skill-check:
