@@ -716,7 +716,10 @@ impl Core {
         let text = screen::screen_text(&p.term);
         // The last such mark, near the end and with no frame after it: what stands higher up may be old, or come from a file.
         let mut after = text.trim_end().lines().rev().take_while(|r| !r.starts_with(['╭', '│', '╰'])).take(8);
-        !after.any(|r| r.starts_with('❯')) && self.fg_agent(p).is_some_and(|a| a.1 == "copilot")
+        // In a window whose colours it knows, as Ghostty's, the line stands in a box of heavy strokes and has no mark.
+        let mut below = "";
+        let line = after.any(|r| r.starts_with('❯') || std::mem::replace(&mut below, r).starts_with('╹') && r.starts_with('┃'));
+        !line && self.fg_agent(p).is_some_and(|a| a.1 == "copilot")
     }
 
     /// A known agent in the pane's foreground job, recognised by its

@@ -63,6 +63,13 @@ class Rig(World):
         self.env.update(PH_TERMINAL=program(os.getpid()), PATH=self.env['PATH'] + (':' + os.path.dirname(node) if node else ''), CLAUDE_CONFIG_DIR=str(self.dir / 'config'), CODEX_HOME=str(self.codex), COPILOT_HOME=str(self.copilot))
 
     def __enter__(self):
+        try: self.begin()
+        except BaseException:
+            self.__exit__(True)
+            raise
+        return self
+
+    def begin(self):
         app = self.home / 'target/helper/φactory.app/Contents'; (app / 'MacOS').mkdir(parents=True)
         shutil.copy(ROOT / 'target/helper/release/phactory-notify', app / 'MacOS'); (app / 'Info.plist').write_text('<plist>1</plist>')
         if not os.environ.get('WITHOUT_HOOK'):
@@ -73,10 +80,9 @@ class Rig(World):
         self.ph('phantom'); until(lambda: self.pane('phantom'), 30, 'the pane of the phantom')
         self.shows('phantom', 'Yes, I trust'); self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
         before = {p['pane'] for p in self.rows()}
-        self.ph('phantom', 'panel=exec %s floor' % (ROOT / 'target/tools/release/phfake'))
+        self.ph('phantom', 'panel=exec %s floor' % (ROOT / 'target/tools/release/phfake')); self.ph('focus', 'phantom')
         self.floor = until(lambda: next(iter({p['pane'] for p in self.rows()} - before), None), 20, 'the Floor')
         self.shows(self.floor, 'FLOOR')
-        return self
 
     def __exit__(self, failed, *_):
         try: super().__exit__(True)
@@ -92,16 +98,21 @@ class Rig(World):
             if not failed: shutil.rmtree(accept.PLACE, ignore_errors=True)
 
     def person(self):
-        """A window at which somebody types: this Python stands for the terminal app."""
+        """A window at which somebody types: this Python stands for the terminal app, and answers as Ghostty does, since the Floor stands only
+        in a window that shows pictures."""
         pid, self.keys = pty.fork()
         if pid == 0:
-            os.chdir(self.home); os.execve(accept.PH, [accept.PH, 'attach'], {**self.env, 'TERM': 'xterm-256color'})
-        fcntl.ioctl(self.keys, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 170, 0, 0)); os.kill(pid, signal.SIGWINCH)
+            os.chdir(self.home); os.execve(accept.PH, [accept.PH, 'attach'], {**self.env, 'TERM': 'xterm-ghostty', 'TERM_PROGRAM': 'ghostty'})
+        fcntl.ioctl(self.keys, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 200, 3200, 1650)); os.kill(pid, signal.SIGWINCH)
+        answers = {b'\x1b[>q': b'\x1bP>|ghostty 1.4.0\x1b\\', b'\x1b[?u': b'\x1b[?0u', b'\x1b]10;?': b'\x1b]10;rgb:c0c0/c0c0/c0c0\x1b\\', b'\x1b]11;?': b'\x1b]11;rgb:1010/2020/3030\x1b\\', b'\x1b]12;?': b'\x1b]12;rgb:ffff/cccc/0000\x1b\\',
+                   b'\x1b]4;1;?': b'\x1b]4;1;rgb:d6d6/3232/3232\x1b\\', b'\x1b[16t': b'\x1b[6;33;16t', b'\x1b[c': b'\x1b[?62;22c'}
         def read(fd):
             while True:
-                try:
-                    if not os.read(fd, 65536): return
+                try: b = os.read(fd, 65536)
                 except OSError: return
+                if not b: return
+                for q, a in answers.items():
+                    if q in b: os.write(fd, a)
         threading.Thread(target=read, args=(self.keys,), daemon=True).start()
         time.sleep(1.5)
 
@@ -193,7 +204,7 @@ def main():
                 t = time.time()
                 try: line(); print('  ok    %-8s %4.1f s' % (line.__name__, time.time() - t), flush=True)
                 except Exception as e:
-                    bad += 1; print('  FAIL  %-8s %s' % (line.__name__, e), flush=True)
+                    bad += 1; print('  FAIL  %-8s %s' % (line.__name__, str(e)[:300]), flush=True)
                     for p in rig.rows():
                         if p['program'] == name: print('        %s %s %s %s' % (p['pane'], p['state'], p['kind'], p['message'])); print('\n'.join('        | ' + l[:160] for l in rig.screen(p['pane']).splitlines() if l.strip())[-3000:])
                     print('        cards: %s\n        Floor: %s' % ({k: q['text'][:200] for k, q in rig.cards().items()}, rig.screen(rig.floor)[-300:]), flush=True)
