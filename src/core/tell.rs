@@ -98,6 +98,44 @@ impl Core {
         self.go_on_telling();
     }
 
+    /// The request `enter`: the host user's answer on a card of the Phactory Floor, for the session in a pane. It goes in as their own
+    /// line, since it is one: the card showed it, and their key there sent it. With `ready` it only says that ph can do this.
+    pub(super) fn enter(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
+        if r.text == "ready" {
+            let _ = reply.send(Some(self.from_floor(&r).map_or_else(Reply::err, |_| Reply::ok())));
+            return;
+        }
+        match self.line_of_card(&r) {
+            // As a yes: never held for later, and what the session needed them for is over once it is taken.
+            Ok((id, text)) => {
+                let needs = self.panes.get(&id).map(|p| p.needs.clone());
+                self.tells.push(Tell { yes: needs, reply: Some(reply), ..Tell::of_ph(id, text) });
+                self.go_on_telling();
+            }
+            Err(e) => _ = reply.send(Some(Reply::err(format!("{e}; nothing was typed")))),
+        }
+    }
+
+    /// Where the answer goes and all that is typed, once it is sure that it can be, that a key of theirs sent it, and that the ledger has it.
+    fn line_of_card(&self, r: &Req) -> Result<(PaneId, String), String> {
+        self.by_their_key(r)?;
+        let id = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()).ok_or(format!("no such pane {}", r.pane))?;
+        let said = std::str::from_utf8(&r.data).map_err(|_| "the answer is no text")?;
+        // A paste could be left by the one, and a line that begins with the other is a command of the agent and no answer.
+        if said.trim() != said || said.is_empty() || said.contains(|c: char| c.is_control() && c != '\n') || said.starts_with(['/', '!', '#', '&']) {
+            return Err("the answer is empty, begins with / ! # or &, or has signs that do not show".into());
+        }
+        if !["yes", "no"].contains(&r.text.as_str()) || r.name.is_empty() || !r.name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+            return Err("it needs yes or no, and the name of its card".into());
+        }
+        if let Some(why) = self.keeps_out(&self.panes[&id], false) {
+            return Err(why);
+        }
+        let card = if r.name == r.pane { "the card of this session".into() } else { format!("card {}", r.name) };
+        self.ledger(&format!("{}, {} on {card} of the Phactory Floor (\"{}\"), by keys from a terminal window, typed there: {}", r.pane, r.text, one_line(&r.title), serde_json::json!(said)))?;
+        Ok((id, format!("{said}\n(Given by the host user with their own key on {card} of the Phactory Floor.)")))
+    }
+
     /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session
     /// that gets it looks there, and counts a yes without a line in it for nothing.
     fn allowed(&self, r: &Req, to: PaneId, from: Option<PaneId>) -> Result<String, String> {

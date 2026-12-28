@@ -1,0 +1,135 @@
+// The dialogs that an agent shows on its own screen, for a card of the Phactory Floor: what the dialog says, whole, and the keys
+// that its yes and its no are. The host user, 28 December 2026: "i want to be able to JUST PRESS YES and when i send this card, then
+// the multiplexer would press WHATEVER IS NEEDED". A dialog that is not known for sure, or that does not fit on its screen, has no
+// card: then only its tab can answer. Not here: the questions that Claude Code hands to ph itself (permit.rs).
+use super::Core;
+use crate::clock::{self, Instant};
+use crate::input;
+use crate::layout::PaneId;
+use crate::proto::Req;
+use crate::screen::screen_text;
+use crate::state::State;
+use serde_json::{Value, json};
+use std::time::Duration;
+
+/// How often the screens are looked at, while a Floor stands there that can answer.
+const LOOK: Duration = Duration::from_secs(1);
+
+pub(super) struct Dialog {
+    code: String,
+    pane: PaneId,
+    shown: Shown,
+    since: i64,
+}
+
+#[derive(PartialEq, Clone)]
+struct Shown {
+    text: String,
+    yes: Vec<&'static str>,
+    /// None if no key says no: then the session is told so.
+    no: Vec<&'static str>,
+}
+
+/// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with numbered answers of which the one that is
+/// marked goes with Enter; or its question after a block of auto mode, which names its keys.
+fn dialog(screen: &str) -> Option<Shown> {
+    let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let rule = |r: &&str| r.trim_start().starts_with("───");
+    if let Some(at) = rows.iter().rposition(|r| r.contains("Run anyway?")) {
+        let end = at + rows[at..].iter().take(8).position(|r| r.contains("ctrl+x o"))?;
+        let start = rows[..at].iter().rposition(|r| r.trim().is_empty() || rule(r)).map_or(0, |i| i + 1);
+        return Some(Shown { text: rows[start..=end].join("\n"), yes: vec!["C-x", "o"], no: Vec::new() });
+    }
+    // An answer: whether it is the marked one, and its words.
+    let answer = |r: &str| {
+        let r = r.trim_start_matches([' ', '│']);
+        let (marked, r) = r.strip_prefix('❯').map_or((false, r), |r| (true, r));
+        let (n, words) = r.trim_start().split_once(". ")?;
+        (n.len() == 1 && n.as_bytes()[0].is_ascii_digit()).then(|| (marked, words.trim().to_string()))
+    };
+    let last = rows.iter().rposition(|r| answer(r).is_some())?;
+    let first = last + 1 - rows[..=last].iter().rev().take_while(|r| answer(r).is_some()).count();
+    let all: Vec<(bool, String)> = rows[first..=last].iter().filter_map(|r| answer(r)).collect();
+    let marked = all.iter().position(|a| a.0)?;
+    let start = rows[..first].iter().rposition(rule)? + 1;
+    // Never one that says yes to more than this: "Yes, and don't ask again".
+    let yes = all.iter().position(|a| a.1 == "Yes" || a.1.starts_with("Yes, I trust"))?;
+    let no = all.iter().position(|a| a.1 == "No" || a.1.starts_with("No,"))?;
+    let to = |i: usize| std::iter::repeat_n(if i < marked { "Up" } else { "Down" }, i.abs_diff(marked)).chain(["Enter"]).collect();
+    // The seconds of a countdown are no other question.
+    let still = |r: &&&str| !r.contains("automatically block this request in");
+    let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
+    Some(Shown { text: rows[start..=end].iter().filter(still).copied().collect::<Vec<_>>().join("\n").trim_matches('\n').into(), yes: to(yes), no: to(no) })
+}
+
+impl Core {
+    /// Whether the screens are to be looked at again, and when next.
+    pub(super) fn dialogs_due(&self) -> Option<Instant> {
+        self.board_answers().then(|| self.permits.looked.map_or_else(Instant::now, |t| t + LOOK))
+    }
+
+    /// Which dialogs stand on the screens of agents that do not work. One that has changed is another one, with a code of its own.
+    pub(super) fn look_for_dialogs(&mut self) {
+        if !self.board_answers() {
+            self.permits.dialogs.clear();
+            return;
+        }
+        if self.permits.looked.is_some_and(|t| t.elapsed() < LOOK) {
+            return;
+        }
+        self.permits.looked = Some(Instant::now());
+        let asked = |id: PaneId| self.permits.holds(id);
+        let now: Vec<(PaneId, Shown)> = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && !asked(p.id)).filter(|p| self.fg_info(p).agent.is_some()).filter_map(|p| Some((p.id, dialog(&screen_text(&p.term))?, p.at_prompt()))).filter(|(_, d, asks)| *asks || d.no.is_empty()).map(|(id, d, _)| (id, d)).collect();
+        let mut was = std::mem::take(&mut self.permits.dialogs);
+        for (pane, shown) in now {
+            let d = match was.iter().position(|d| d.pane == pane && d.shown == shown) {
+                Some(i) => was.remove(i),
+                None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch() },
+            };
+            self.permits.dialogs.push(d);
+        }
+    }
+
+    pub(super) fn dialogs_for_floor(&self) -> Vec<Value> {
+        let of = |d: &Dialog| {
+            let p = &self.panes[&d.pane];
+            json!({"code": d.code, "kind": "dialog", "pane": p.name, "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": keys(&d.shown.yes), "no": keys(&d.shown.no), "since": d.since})
+        };
+        self.permits.dialogs.iter().filter(|d| self.panes.contains_key(&d.pane)).map(of).collect()
+    }
+
+    /// The host user's answer to one: the keys that this dialog has for it, if it still stands there as the card showed it.
+    pub(super) fn answer_dialog(&mut self, r: &Req) -> Result<String, String> {
+        let gone = || format!("no question {} waits here: it was answered, or it has changed; nothing was answered", r.name);
+        let d = self.permits.dialogs.iter().find(|d| d.code == r.name).ok_or_else(gone)?;
+        let (id, shown) = (d.pane, d.shown.clone());
+        let p = self.panes.get(&id).ok_or_else(gone)?;
+        // As it is now, and not at the last look.
+        if dialog(&screen_text(&p.term)).as_ref() != Some(&shown) {
+            self.permits.looked = None;
+            return Err(gone());
+        }
+        if r.data != shown.text.as_bytes() || !["yes", "no"].contains(&r.text.as_str()) {
+            return Err("the card does not say letter by letter what is asked; nothing was answered".into());
+        }
+        let name = p.name.clone();
+        let press = if r.text == "yes" { &shown.yes } else { &shown.no };
+        if press.is_empty() {
+            return Err(format!("this question names no key for {}; send {name} your words instead", r.text));
+        }
+        self.ledger(&format!("{name} showed a question ({}), {} on its card of the Phactory Floor, by keys from a terminal window, {} pressed there: {}", r.name, r.text, keys(press), json!(shown.text)))?;
+        for k in press.iter().filter_map(|k| input::named_key(k)) {
+            let sent = self.type_into(id, false, true, |p| input::encode_for(&p.term, &k));
+            if !sent.ok {
+                return Err(sent.err);
+            }
+        }
+        self.permits.dialogs.retain(|d| d.code != r.name);
+        self.log(json!({"pane": name, "permit": r.name, "answer": r.text}));
+        Ok(format!("{name} has the {}", r.text))
+    }
+}
+
+fn keys(k: &[&str]) -> String {
+    k.join(" ")
+}

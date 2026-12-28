@@ -1,0 +1,81 @@
+# A dialog on the screen of a session comes to the Phactory Floor whole, and a yes there presses the key that this dialog has for
+# yes: never the one that allows more than this once. If it has changed since, nothing is pressed. The dialogs are drawn as Claude
+# Code 2.1.358 draws them, by a stand-in.
+ref: the host user, 28 December 2026: "this means pressing ctrl+x o, or responding with 'yes' or actually setting the permsissions."
+size 200 45
+newtab S /bin/sh
+newtab A fake:claude agent
+write floor.sh "exec $PH_FAKE floor"
+write asks.sh "jq -r '.[] | .kind + \" \" + .pane + \" yes=\" + .yes + \" no=\" + .no + \": \" + .text' phantom/asks.json; echo listed-$((1+1))"
+write perm "────────────────────────────────────────────────────────────\n Bash command\n\n   gh workflow run nightly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
+write other "────────────────────────────────────────────────────────────\n Bash command\n\n   gh workflow run weekly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
+write trust "────────────────────────────────────────────────────────────\n Accessing workspace:\n\n /work/shop\n\n ❯ 1. No, exit\n   2. Yes, I trust this folder\n\n Enter to confirm\n"
+write many "────────────────────────────────────────────────────────────\n Which colour?\n\n ❯ 1. Red\n   2. Blue\n\n Enter to select\n"
+write any "⏺ I stopped there.\n\n Blocked by auto mode: Run anyway?\n   git push origin main\n ctrl+x o once · ctrl+x y always\n\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
+term T 200 45 +shader
+expect clients=1 A.state=idle
+phrun P phantom "panel=exec sh $PH_DIR/floor.sh"
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+# A permission that is none of the five acts.
+say A dialog perm
+expect@5 A.state=blocked
+sleep 300
+advance 1500
+say S clear; sh asks.sh
+expect@5 S.text~="dialog A yes=Enter no=Down Down Enter:  Bash command" S.text~="gh workflow run nightly" S.text~="Esc to cancel" S.text~="listed-2"
+type p4 "yes\r"
+expect@5 A.text~="pressed \"\\r\"" p4.text~="A has the yes" mandate-ledger.md.lines=1 mandate-ledger.md.last~="yes on its card of the Phactory Floor, by keys from a terminal window, Enter pressed there"
+say A finish
+# No, and a question that has changed since the card was read.
+say A dialog perm
+expect@5 A.state=blocked
+sleep 300
+advance 1500
+sleep 300
+type p4 "late\r"
+sleep 500
+say S clear; cp other perm; echo changed-$((1+1))
+expect@10 S.text~="changed-2" p4.text~="it has changed; nothing was answered" A.text!~="pressed"
+advance 1500
+sleep 300
+type p4 "no\r"
+expect@5 A.text~="pressed \"" A.text~="[B" mandate-ledger.md.lines=2 mandate-ledger.md.last~="weekly"
+say A finish
+# Whether a folder is trusted: its first answer is no.
+say A dialog trust
+expect@5 A.state=blocked
+sleep 300
+advance 1500
+say S clear; sh asks.sh
+expect@5 S.text~="dialog A yes=Down Enter no=Enter:  Accessing workspace:" S.text~="/work/shop"
+type p4 "yes\r"
+expect@5 A.text~="pressed \"" A.text~="[B" mandate-ledger.md.lines=3
+say A finish
+# After a block of auto mode, which names its keys: once, and never always.
+say A dialog any
+expect@5 A.state=done
+sleep 300
+advance 1500
+say S clear; sh asks.sh
+expect@5 S.text~="dialog A yes=C-x o no=:  Blocked by auto mode: Run anyway?" S.text~="git push origin main"
+type p4 "no\r"
+expect@5 p4.text~="names no key for no; send A your words instead" A.text!~="pressed"
+type p4 "yes\r"
+expect@5 A.text~="pressed \"\\x18o\"" mandate-ledger.md.lines=4
+say A finish
+# One without a yes, and one that only stands in a session's talk, are none.
+say A dialog many
+expect@5 A.state=blocked
+sleep 300
+advance 1500
+say S clear; sh asks.sh
+expect@5 S.text~="listed-2" S.text!~="dialog A"
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+say S clear; cat other
+sleep 300
+advance 1500
+say S clear; sh asks.sh
+expect@5 S.text~="listed-2" S.text!~="dialog"
