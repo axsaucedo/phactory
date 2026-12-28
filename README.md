@@ -51,7 +51,7 @@ The first `make install` runs `make setup`, which downloads three things: libgho
 ## Your first session
 
 1. In a Ghostty window, not inside tmux, go to a project and type `ph`. You see a card of the phantom, the session that looks after all your others. No model runs yet.
-2. Press Enter to start it. It is Claude Code on your own plan, on Opus, and it asks once whether you trust `~/.ph/phantom`, where it keeps its notes. Then it says who it is, names projects that you worked in lately, and offers to look after one. Press `n` instead to use ph without it: `ph phantom claude` brings it back.
+2. Press Enter to start it. It is Claude Code on your own plan, on Opus, and it asks once whether you trust `~/.ph/phantom`, where it keeps its notes. "No" is marked there: go down to "Yes, I trust this folder", since without it the phantom may do nothing. Then it says who it is, names projects that you worked in lately, and offers to look after one. Press `n` instead to use ph without it: `ph phantom claude` brings it back.
 3. Tell it what you want done, in your own words. It starts a session in that project, in a tab of its own, and tells you what needs you. "From now on, small commits" becomes a rule in its notes.
 4. Press `C-a 1` (ctrl+a, then 1). That is the tab with your shell, named after the folder. `C-a g` goes to the phantom, and from it back to where you were.
 5. Press `C-a s` there. There is a second pane at the right, in the same folder. Start an agent in it as you always do, for example `claude`. The title of the pane and the tab say how it is.
@@ -130,7 +130,7 @@ ph setup --notify --ad-hoc --notifications
 It keeps plain Markdown in `~/.ph/phantom`: your rules, its tasks, the backlog and what it learned. They start empty, and an upgrade of ph never writes over them. ph keeps a history of them on this Mac. To have a backup, make an empty **private** repository and give ph its address:
 
 ```sh
-ph phantom backup=git@github.com:YOU/phantom-notes.git    # from now on
+ph phantom backup=git@github.com:YOU/phantom-notes.git    # now, and from then on
 ph phantom restore git@github.com:YOU/phantom-notes.git   # on a new Mac, before you use the phantom there
 ```
 
@@ -142,13 +142,13 @@ ph itself sends nothing over the network but the notes of the phantom, and those
 
 ## Leave it, or remove it
 
-To leave for now, press `C-a d` or close the window. `ph kill-server` ends every pane and the daemon, and forgets the layout.
+To leave for now, press `C-a d` or close the window. `ph kill-server` ends every pane and the daemon, and forgets the layout. While an agent is open it refuses, and `ph kill-server --force` does it.
 
 To remove it, in this order, since the first two need `ph`:
 
 ```sh
 ph setup --undo     # your own files as they were, and the copies gone
-ph kill-server      # ends every pane
+ph kill-server      # ends every pane; with --force also while an agent is open
 make uninstall      # in this folder: takes out what make install put in ~/.local
 rm -rf ~/.ph        # settings, logs, index, and temporary work: look in ~/.ph/kept and ~/.ph/tmp first
 ```

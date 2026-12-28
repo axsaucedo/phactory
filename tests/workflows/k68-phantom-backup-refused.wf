@@ -23,13 +23,13 @@ expect@10 S.text~="git@example.org:me/notes.git can be read by anybody, without 
 say S clear; sh as.sh A
 expect@10 S.text~="only the host user changes the settings of the phantom" S.text~="code 1"
 # Nobody can without a login: it is sent, until somebody makes it public.
-say S clear; echo 128 > code; echo "fatal: could not read Username for 'https://example.org': terminal prompts disabled" > says; $PH_BIN phantom backup=git@example.org:me/notes.git; sh turn.sh '2026-12-28 09:00' one; sh until.sh pushed cat pushes; sh until.sh 1 jq .sent phantom.git/ph.json; ls phantom/.post
+say S clear; echo 128 > code; echo "fatal: could not read Username for 'https://example.org': terminal prompts disabled" > says; echo '2026-12-28 08:55' > clock; $PH_BIN phantom backup=git@example.org:me/notes.git; sh turn.sh '2026-12-28 09:00' one; sh until.sh pushed cat pushes; sh until.sh 1 jq .sent phantom.git/ph.json; ls phantom/.post
 expect@15 S.text~="at most every 10 minutes\ngot pushed\ngot 1\n" S.text~="No such file"
 say S clear; echo 0 > code; sh turn.sh '2026-12-28 09:20' two; sh until.sh true jq .told phantom.git/ph.json; sleep 1; sh turn.sh '2026-12-28 09:21' three; sleep 1; cat pushes; jq -r .text phantom/.post | grep -c 'can be read by anybody'
 expect@20 S.text~="got true\npushed\n1\n"
 # No answer: it goes on, and that is said once.
-say S clear; rm phantom/.post; echo 128 > code; echo "fatal: unable to access: Could not resolve host: example.org" > says; sh turn.sh '2026-12-28 09:40' four; sh until.sh 4 jq .sent phantom.git/ph.json; sleep 1; sh turn.sh '2026-12-28 09:55' five; sh until.sh 5 jq .sent phantom.git/ph.json; jq -r .text phantom/.post | grep -c 'did not say whether a stranger can read it'
-expect@20 S.text~="got 4\ngot 5\n1\n"
+say S clear; rm phantom/.post; echo 128 > code; echo "fatal: unable to access: Could not resolve host: example.org" > says; sh turn.sh '2026-12-28 09:40' four; sh until.sh 5 jq .sent phantom.git/ph.json; sleep 1; sh turn.sh '2026-12-28 09:55' five; sh until.sh 6 jq .sent phantom.git/ph.json; jq -r .text phantom/.post | grep -c 'did not say whether a stranger can read it'
+expect@20 S.text~="got 5\ngot 6\n1\n"
 # The turn is over before a slow network is.
 say S clear; touch slow; rm pushes; sh turn.sh '2026-12-28 10:10' six; ls pushes; sh until.sh pushed cat pushes
 expect@20 S.text~="No such file or directory\ngot pushed\n"

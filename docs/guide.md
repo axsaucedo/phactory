@@ -85,7 +85,7 @@ A page of `ph view` belongs to the pane it covers, so going back to that pane sh
 ## The phantom
 
 The phantom is one session that is always there: ph starts it with itself. `C-a g`, `M-0` or a click on the φ goes to it, and from it back to where you were. `ph phantom` does the same. It has no number and no place in the tab row; the φ is white while it is open and has the colour of its state when it waits for you.
-It is Claude Code in `~/.ph/phantom`, which ph sets up by itself. The first time a card stands there and nothing runs: `Enter` starts the phantom, on your own plan, and `n` turns it off (`ph phantom claude` brings it back). Claude Code then asks once whether you trust that folder. It starts on Opus 5.6, whatever your own default is; `ph phantom model=ID` names another. ph wakes it only for what needs you or stands still, and what has merely ended it hears with your next words.
+It is Claude Code in `~/.ph/phantom`, which ph sets up by itself. The first time a card stands there and nothing runs: `Enter` starts the phantom, on your own plan, and `n` turns it off (`ph phantom claude` brings it back). Claude Code then asks once whether you trust that folder: go down to "Yes, I trust this folder", since "No" is marked, and with it the phantom may not run ph. It starts on Opus 5.6, whatever your own default is; `ph phantom model=ID` names another. ph wakes it only for what needs you or stands still, and what has merely ended it hears with your next words.
 
 Neither it nor the page beside it can be closed: `C-a x` says so, and when Claude Code ends, by `/exit`, `Ctrl-C` twice or a crash, ph starts it again at once in the same talk. A line that you had not sent and an answer that was being written are lost with it. If it fails three times in a minute ph stops, the pane says why, and `C-a x` there tries again. `ph close phantom` starts it anew.
 
@@ -104,7 +104,7 @@ git --git-dir ~/.ph/phantom.git log --stat main
 git --git-dir ~/.ph/phantom.git show main~1:rules.md > ~/.ph/phantom/rules.md
 ```
 
-**A backup.** Make an empty private repository, then `ph phantom backup=ADDRESS`, for example `git@github.com:YOU/phantom-notes.git`. git needs a login for it that does not ask, such as an ssh key. ph sends the history there at the end of its turns, at most every 10 minutes. Before each time it asks whether a stranger can read the address, and then sends nothing and tells the phantom. `ph phantom backup=off` ends it.
+**A backup.** Make an empty private repository, then `ph phantom backup=ADDRESS`, for example `git@github.com:YOU/phantom-notes.git`. git needs a login for it that does not ask, such as an ssh key. ph sends the history there at once, and then at the end of its turns, at most every 10 minutes. Before each time it asks whether a stranger can read the address, and then sends nothing and tells the phantom. `ph phantom backup=off` ends it.
 
 **On a new Mac:** `ph phantom restore ADDRESS`, before the phantom there has notes of its own. Its rules, tasks and knowledge come back. What it may approve for you, `~/.ph/mandate.md`, does not: that you give anew on each Mac.
 
@@ -231,7 +231,7 @@ A temporary session says `temporary` on its border, and `ph ls`, `ph find` and t
 
 If the daemon was stopped with `ph kill-server`, the folders of what was open are left behind. `ph tmp list` shows them, `ph keep <session>` still keeps one, and `ph tmp clean` discards those older than a week (`--older-than 1d`).
 
-**Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. `ph setup --trust` settles that once for every folder below `~/.ph`.
+**Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. `ph setup --trust` settles that once for every folder below `~/.ph` but the phantom's, which has rights of its own to agree to.
 
 ## Automations
 
@@ -420,7 +420,7 @@ What does not come back: any other program that was running (an editor, a build,
 When you lose panes, whatever the cause, ph keeps the layout from before as `~/.ph/layout.json.1`, and the four before that as `.2` to `.5`. To go back to one, outside of ph, since this ends everything that runs in it:
 
 ```sh
-ph kill-server
+ph kill-server --force
 cp ~/.ph/layout.json.1 ~/.ph/layout.json
 ph
 ```

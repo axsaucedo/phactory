@@ -485,7 +485,7 @@ impl Core {
             }
             self.lead.backup = if to == "off" { String::new() } else { to.into() };
             self.relayout();
-            return Ok(if to == "off" { "backup=off: the history of its notes stays on this Mac".into() } else { format!("{words}: ph sends the history of its notes there at the end of its turns, at most every 10 minutes") });
+            return Ok(if to == "off" { "backup=off: the history of its notes stays on this Mac".into() } else { format!("{words}: ph sends the history of its notes there now, and then at the end of its turns, at most every 10 minutes") });
         }
         if let Some(from) = words.strip_prefix("restore ") {
             // Only whether they may: the command itself brings the notes.

@@ -164,7 +164,7 @@ fn own() -> bool {
     fs::symlink_metadata(format!("{}/.git", dir())).is_ok()
 }
 
-/// At the end of a turn, which waits for no network: another program sends (`send`).
+/// At the end of a turn, and when an address is given. It waits for no network: another program sends (`send`).
 pub fn save() {
     if own() || fs::create_dir_all(repo()).is_err() {
         return;
@@ -420,7 +420,10 @@ pub fn command(text: &str) -> Result<String, String> {
     if known == Some(true) {
         return Err(format!("{to} can be read by anybody, without a login, so ph sends no notes there. Make that repository private, or name another. Nothing was changed"));
     }
-    ask().map(|said| said + if known.is_none() { "\nIts server did not say whether a stranger can read it. Look whether that repository is private." } else { "" })
+    let said = ask()?;
+    // At once and not only after the next turn: who has just asked for a backup takes it for one.
+    save();
+    Ok(said + if known.is_none() { "\nIts server did not say whether a stranger can read it. Look whether that repository is private." } else { "" })
 }
 
 /// Only what is on the list and an ordinary file comes out of what is there, and only into notes that nobody has used. The
@@ -434,7 +437,10 @@ fn restore(from: &str) -> Result<String, String> {
         return Err(refuse(name));
     }
     begin()?;
-    far(&["fetch", "--quiet", "--no-tags", "--", from, &format!("+{MAIN}:{CAME}")], true, 300).map_err(|e| format!("nothing came from {from}, and nothing was changed. git says: {}", last(&e)))?;
+    far(&["fetch", "--quiet", "--no-tags", "--", from, &format!("+{MAIN}:{CAME}")], true, 300).map_err(|e| {
+        let empty = e.contains("couldn't find remote ref");
+        if empty { format!("{from} is empty: no notes of a phantom were ever sent there. Nothing was changed") } else { format!("nothing came from {from}, and nothing was changed. git says: {}", last(&e)) }
+    })?;
     let list = git(&["ls-tree", "-r", "-z", CAME], b"")?;
     let all: Vec<&str> = list.split(|b| *b == 0).filter(|l| !l.is_empty()).map(|l| std::str::from_utf8(l).unwrap_or("")).collect();
     let mut notes = Vec::new();
