@@ -506,7 +506,7 @@ A pane is known by its session, else by its name. A tab is the one with that nam
 
 **Links.** A link that a program prints (`ESC ] 8 ; PARAMS ; URI ESC \`) goes to every whole-screen client over the cells that show it, with an `id` of ph's own, the same for one address in one pane. It is dropped, and its text stays, if the URI has a control character (below 0x20, 0x7f to 0x9f), is not UTF-8, or is over 2000 bytes once what is not ASCII is written as `%XX`.
 
-A left press without a modifier on a link to a regular file (`file:` with no host or `localhost`, or a path from the folder of the pane's program) is held. If the next report is the release on that cell, the daemon runs `ph view --split --line N FILE` with the pane's `PH_PANE`, and takes it for that pane, and the program is sent neither; if the press gave the pane the focus, nothing is run. Before any other report the press is dealt with as one that is on no link.
+A left press without a modifier on a link to a regular file or a folder (`file:` with no host or `localhost`, `vscode://file/`, or a path from the folder of the pane's program) is held; to a folder only if `nvim` is on the daemon's `PATH`. If the next report is the release on that cell, the daemon runs `ph view --split --line N FILE` with the pane's `PH_PANE`, and takes it for that pane, or for a folder opens a pane with `nvim .` in it beside that one, and the program is sent neither; if the press gave the pane the focus, nothing is run. Before any other report the press is dealt with as one that is on no link.
 
 ## 7. Streams
 
