@@ -557,6 +557,13 @@ impl Core {
             // `ph plugins`: how their feeds are; with a name it is started again.
             "plugins" if r.name.is_empty() => Reply::text(self.feeds_json().to_string()),
             "plugins" if r.text == "yes" => self.may_add(&r).map_or_else(Reply::err, |()| Reply::ok()),
+            "plugins" if r.text == "failed" => {
+                let git = r.argv.join(" ");
+                self.log(serde_json::json!({"op": "plugin", "name": r.name, "git": git}));
+                let here = crate::added::record(&self.dir().unwrap_or_default(), &r.name).is_some();
+                self.not_come.insert(r.name.clone(), crate::added::why_not(&r.name, &git, here));
+                Reply::ok()
+            }
             "plugins" if r.text == "stop" => {
                 self.stop_feed(&r.name);
                 Reply::ok()

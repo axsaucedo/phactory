@@ -391,7 +391,7 @@ A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. `docs/plugins.md` 
 | Find plugins that somebody has read and the owner said yes to, and get exactly the version that was read. | `ph plugins find [WORDS]`, `ph plugins add NAME` | `pl35` |
 | Have a plugin off as soon as a file of it is not what you said yes to, whoever starts it. | automatic, for one that was added | `pl32` |
 | See what changed before you take a newer one. | `ph plugins update [NAME]` | `pl33` |
-| See which plugins there are, what each does and which can be added, switch one off that stays installed, and on again. | the settings, `C-a S`, then `/plugins` and Enter | `y07` |
+| See which plugins there are, what each does and which can be added, and install, turn off, turn on, update or remove one by a button. One that does not come says why in a sentence. | the settings, `C-a S`, then `p` and Enter | `y07`, `y09` |
 | Take a plugin away, and keep what it saved. | `ph plugins remove NAME` | `pl34` |
 | See an agent that ph does not know by the name it gives itself. | OSC 7501, `app` | `pl15` |
 | Not be caught by a plugin that opens its popup again and again: it may move you once each time you typed in it. | automatic | `pl05` |
