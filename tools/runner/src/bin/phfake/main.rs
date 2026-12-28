@@ -44,6 +44,8 @@
 //!                   it, in its own job, for as many ms as the file says, and only then reports.
 //!                   With --paste it asks for bracketed paste, and a paste is one line. C-c and C-u
 //!                   empty its line then, C-w takes out a word, and C-x takes the key after it for a command.
+//!                   With a file "late" in PH_DIR it says so many ms after such a line that it works.
+//!                   With a file "asks-at-paste" in PH_DIR it asks something right after the next paste, once.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
@@ -500,8 +502,14 @@ impl FakeProg {
             if self.pastes && (c == 0x1b || !self.held.is_empty()) {
                 self.held.push(c);
                 if (self.held.len() == 2 && !b"[O".contains(&c)) || (self.held.len() > 2 && !c.is_ascii_digit()) {
-                    self.pasting = self.held == b"\x1b[200~";
+                    let was = std::mem::replace(&mut self.pasting, self.held == b"\x1b[200~");
                     self.held.clear();
+                    // A question that opens between a message and its Enter: what was pasted stays in the box.
+                    let asks = std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("asks-at-paste");
+                    if was && !self.pasting && std::fs::remove_file(asks).is_ok() {
+                        self.dialog = Some(Vec::new());
+                        echo.extend_from_slice((osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + "Allow edit? ").as_bytes());
+                    }
                 }
                 continue;
             }
@@ -632,7 +640,16 @@ impl FakeProg {
             }
             _ if line.starts_with("From ") || line.contains(GIVEN) => {
                 self.busy = true;
-                took(line)
+                // On a busy Mac it takes a while until the agent says that it works.
+                let late = std::fs::read_to_string(format!("{}/late", std::env::var("PH_DIR").unwrap_or_default())).unwrap_or_default();
+                if late.is_empty() {
+                    return (took(line), false);
+                }
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(atoi(late.trim()) as u64));
+                    out(osc7501("working", ""));
+                });
+                took(line).replace(&osc7501("working", ""), "")
             }
             "finish" if !self.queue.is_empty() => {
                 self.busy = true;
