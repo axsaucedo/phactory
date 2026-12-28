@@ -92,7 +92,7 @@
 //!                   ph takes it for loginwindow where PH_LOGINWINDOW is the path of this program.
 //!   phfake floor    stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
-//!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID: with that id), enter-ready, send@ID TEXT, an answer for the
+//!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), enter-ready, send@ID TEXT, an answer for the
 //!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
 //!                   starts). It prints what ph says.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
@@ -1128,7 +1128,7 @@ fn floor() {
         }
         if word == "enter" || word.starts_with("enter@") {
             let w: Vec<&str> = why.splitn(4, ' ').collect();
-            println!("entered: {}", request(&serde_json::json!({"op": "enter", "id": word.strip_prefix("enter@").unwrap_or(""), "pane": w[0], "name": w[1], "text": w[2], "title": "New work", "data": b64_encode(w[3].as_bytes())})));
+            println!("entered: {}", request(&serde_json::json!({"op": "enter", "id": word.split('@').nth(1).unwrap_or(""), "session": word.split('@').nth(2).unwrap_or(""), "pane": w[0], "name": w[1], "text": w[2], "title": "New work", "data": b64_encode(w[3].as_bytes())})));
             continue;
         }
         if let Some(id) = word.strip_prefix("send@") {

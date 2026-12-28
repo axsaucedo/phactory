@@ -123,3 +123,17 @@ phrun E floor --is x
 expect E.code=1 E.err~="it is ph floor [--id ID]"
 phrun F floor --id x
 expect F.code=1 F.err~="only the program beside the phantom sends an answer"
+# 7. A card of a session goes to no other one that has its pane's name by now.
+newtab B fake:claude agent --session-id one-1
+expect@10 B.state=idle B.session=one-1
+type p5 "enter@h1@one-1 B j7w yes yes, delete\r"
+expect@10 p5.text~="entered: taken" B.text~="yes, delete"
+kill B
+gone B
+newtab B fake:claude agent --session-id two-2
+expect@10 B.state=idle B.session=two-2
+type p5 "enter@h2@one-1 B j7w yes yes, delete\r"
+expect@5 p5.text~="another session than the one that asked is in pane B now"
+expect B.text!~="yes, delete" B.state=idle
+type p5 "enter@h3@two-2 B j7w yes yes, delete\r"
+expect@10 B.text~="yes, delete" B.state=working

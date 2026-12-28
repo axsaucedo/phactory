@@ -148,9 +148,14 @@ impl Core {
     }
 
     /// Where the answer goes and all that is typed, once it is sure that it can be, that a key of theirs sent it, and that the ledger has it.
-    fn line_of_card(&self, r: &Req) -> Result<(PaneId, String), String> {
+    fn line_of_card(&mut self, r: &Req) -> Result<(PaneId, String), String> {
         self.by_their_key(r)?;
         let id = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()).ok_or(format!("no such pane {}", r.pane))?;
+        // The name of a pane that is closed can be that of another one now.
+        self.learn(id);
+        if !r.session.is_empty() && self.panes[&id].session() != r.session {
+            return Err(format!("another session than the one that asked is in pane {} now", r.pane));
+        }
         let said = std::str::from_utf8(&r.data).map_err(|_| "the answer is no text")?;
         // A paste could be left by the one, and a line that begins with the other is a command of the agent and no answer.
         if said.trim() != said || said.is_empty() || said.contains(|c: char| c.is_control() && c != '\n') || said.starts_with(['/', '!', '#', '&']) {

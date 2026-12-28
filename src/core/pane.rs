@@ -434,6 +434,11 @@ impl Pane {
     }
 
     /// Its screen as text, or all it has kept, with what pictures say in their place.
+    /// The id of the agent session in it, or empty.
+    pub(super) fn session(&self) -> &str {
+        self.agent.as_ref().map_or("", |a| &a.id)
+    }
+
     pub(super) fn text(&self, history: bool) -> String {
         let text = if history { screen::history_text(&self.term) } else { screen::screen_text(&self.term) };
         let all = self.term.total_rows().unwrap_or(1).max(1) as u32;
