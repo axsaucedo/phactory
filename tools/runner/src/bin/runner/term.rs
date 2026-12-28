@@ -810,7 +810,7 @@ impl Term {
 }
 
 /// Give the emulator `b` and read the line that it answers with.
-fn ask(c: &mut std::process::Child, b: &[u8]) -> Result<Vec<u8>, String> {
+pub fn ask(c: &mut std::process::Child, b: &[u8]) -> Result<Vec<u8>, String> {
     let (Some(to), Some(from)) = (&mut c.stdin, &mut c.stdout) else { return Err("no pipes".into()) };
     to.write_all(&[&(b.len() as u32).to_be_bytes(), b].concat()).map_err(|e| e.to_string())?;
     let (mut line, mut buf) = (Vec::new(), vec![0; 64 << 10]);
