@@ -160,11 +160,16 @@ impl Core {
         Some(d)
     }
 
-    /// Copilot asks whether to trust a folder and says `idle`: the pane waits for them all the same.
+    /// Copilot asks whether to trust a folder and says `idle`: the pane waits for them all the same, for as long as the question is there.
     pub(super) fn copilot_asks(&mut self, id: PaneId) {
-        let trust = |p: &Pane| p.state != State::Working && !p.at_prompt() && of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).is_some_and(|d| !d.ends);
-        if self.panes.get(&id).is_some_and(trust) {
-            self.prompts(id, "trust this folder");
+        const TRUST: &str = "trust this folder";
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).is_some_and(|d| !d.ends);
+        if asks {
+            self.prompts(id, TRUST);
+        } else if p.prompt == TRUST {
+            p.prompt.clear();
+            self.settle(id);
         }
     }
 

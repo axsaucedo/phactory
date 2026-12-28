@@ -27,7 +27,7 @@ expect@10 E.code=0 E.out="C taken" C.text~="not typed by the host user: hello"
 # An older mark higher up is not its line, nor is one in a frame, also with a row of help below that.
 say C finish
 expect C.state=done
-say C trust
+say C trust help
 expect C.text~="❯" C.text~="? help"
 advance 11000
 phrun F tell C "again"
