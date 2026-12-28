@@ -14,7 +14,7 @@ phactory is the Phantom Factory: a factory of agent sessions that runs in your t
 
 ## These files and the design record
 
-The design record is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and name a file of the record (`research/...`, `learnings/...`, an ADR by its number) where the reasoning or the measurements behind a choice are. Where a numbered ADR and these files differ, these files are right: ADR-003 still plans permissions for agents, for example, and the owner decided against them (`agents.md`).
+The design record is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and name a file of the record (`research/...`, `learnings/...`, an ADR by its number) where the reasoning or the measurements behind a choice are. Where a numbered ADR and these files differ, these files are right.
 
 [`kb/`](../kb/index.md) holds what we know about other tools and the protocols around phactory: read the matching page before building something they already have.
 
@@ -40,7 +40,8 @@ The design record is how the decisions were reached: research rounds, spikes, th
 | `ph`, or `ph attach` with no pane | The client in the owner's terminal: starts the daemon if nothing answers on the socket, then attaches. |
 | `ph ls`, `ph new`, `ph send`, ... | One request each, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
 | `ph index` | Now and then, started by the daemon: brings the index of sessions up to date and ends. |
-| `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended. |
+| `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended, or that a prompt waits. With `--hold`, for a permission, it waits until that is answered, a day at most. |
+| `ph phantom-run`, `ph phantom-panel`, `ph phantom-wait` | The phantom's pane, the page beside it, and the wait behind each of its turns, which wakes it. |
 | `φactory.app` | For a moment, started by the daemon for each notification, and by macOS when one is clicked. |
 | Pane programs | Each on its own pty as a session leader, started by the daemon. The palette and the pickers are `fzf` in a popup. |
 | `ph-dev daemon` | Only for the staging copy: the same daemon from another build, with everything in `~/.ph-dev/`. |
@@ -51,8 +52,12 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | In `~/.ph/` | What it is |
 |---|---|
 | `ph.sock`, `ph.sock.lock` | The socket, and the lock of the one daemon that owns it. |
+| `mandate.md`, `mandate-ledger.md` | What the phantom may say yes to in his name, which only he writes, and a line for each yes, his own on a card too. |
+| `phantom/`, `phantom.log` | The phantom's folder: its page, settings, notes and log, and the messages that wait for it. What the command that opens it printed. |
+| `plugins/`, `plugins-data/` | The plugins, with the fingerprints of those that were added in `plugins/.added/`, and what they keep. |
+| `notes/` | His comments on pages, a file for each opening, kept for 30 days. |
 | `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.1` to `.5` are the ones from before panes were lost. |
-| `settings.json` | What he set with `ph look`, `ph notify` and `ph keys prefix=C-b`. `ph kill-server` leaves it. |
+| `settings.json` | What he set with `ph look`, `ph notify`, `ph awake`, `ph phantom` and `ph keys prefix=C-b`. `ph kill-server` leaves it. |
 | `working.jsonl` | Which sessions are in a turn, for after a stop of any kind, and the line that the one that restarts ph left itself. |
 | `waiting.jsonl` | What waits for him and what waited: a line for each time that a row comes, changes or leaves. |
 | `log.jsonl`, `notify.jsonl`, `daemon.log` | Every request and change of state, every decision about a notification, and the daemon's stderr. |
@@ -118,14 +123,19 @@ flowchart TD
 <!-- /modgraph -->
 
 - `main`: the `ph` commands and their output.
+- `added`: plugins of somebody else: fetching one, the page that shows it, and the fingerprints of what he said yes to.
 - `apply`: `ph apply`: a document of tabs and panes, planned on a copy and then sent.
 - `client`: the pipe between the owner's terminal and the daemon, starting the daemon, and how every command sends a request.
 - `server`: the socket, its connections and their limits, and the stop signals.
 - `core`: every pane, tab and client, on one thread, and everything that changes them.
 - `agents`: which agent session runs in a process, and the command that resumes it.
+- `clock`: what time it is, which a test can move.
 - `copy`: copy mode's cursor, selection, search and vi keys.
 - `auto`: automations: the file that declares one, its schedule, the record of its runs, and `ph auto`. Starting a run is in `core`.
 - `find`: `ph find`, `ph show`, `ph open`, and the palette and the pickers of projects and folders, which are fzf over them.
+- `heavy`: `ph heavy`: a build or a test suite waits for its turn and runs at low priority.
+- `permit`: the hook that holds a permission until it is answered on the Phactory Floor, and which acts those are.
+- `plug`: what a plugin's `plugin.conf` says, `ph plugins`, and its test.
 - `told`: what an agent that ph starts gets at the end of its system prompt: the text of its level, who started it and its brief.
 - `quick`: the box of the quick prompt and the quick shell, and `ph quick`.
 - `tell`: `ph tell` for several panes, all at the same time. The typing is in `core`.
@@ -187,8 +197,9 @@ make clean          # remove build output and test leftovers
 | `src/` | The `ph` crate: daemon, client and commands in one binary. `main.rs` the commands, `server.rs` the socket, `core.rs` and `src/core/` the core thread, `vt.rs` and `src/vt/ffi.rs` the binding. |
 | `README.md`, `docs/guide.md`, `docs/troubleshooting.md` | For whoever uses ph: the first 10 minutes, everything to look up, and what to do when something does not work. |
 | `CONTRIBUTING.md` | How to build, test and send a change. |
+| `docs/security.md` | For who reviews ph: who may do what, how it is known who asks, and what ph does not protect against. |
 | `docs/agents-support.md` | What works with Claude Code, Codex and Copilot, and whether that was tried or only read. |
-| `docs/plugins.md`, `plugins/` | How to write a plugin, and three that are only a `plugin.conf`. |
+| `docs/plugins.md`, `plugins/` | How to write a plugin, and four to copy from. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |
