@@ -460,7 +460,7 @@ impl Pane {
     /// for whatever it asks next.
     pub(super) fn hears(&self) -> Result<(), String> {
         let waits = pty::unread(self.master.as_raw_fd()) > 0;
-        if waits { Err(format!("{} hangs: it has not read the keys that were typed there before, and they still wait; nothing was pressed", self.name)) } else { Ok(()) }
+        if waits { Err(format!("{} has not read the keys that were typed there before, and they still wait; nothing was pressed. Try it again in a moment", self.name)) } else { Ok(()) }
     }
 
     /// Why nothing types here but the keyboard of the host user: a question is open, which any key could answer, or it is a
