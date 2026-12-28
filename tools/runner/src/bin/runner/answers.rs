@@ -864,7 +864,7 @@ pub fn run_broken(cmd: &str, only: &str) -> Result<(Value, usize, usize), String
         for part in words.split("/show ") {
             let how = s.steps(part);
             s.rest(300)?;
-            println!("==== {part} {how:?}\n{}", s.eyes.shot.rows.iter().map(|r| r.trim_end()).filter(|r| r.trim_matches(['│', ' ']) != "" && !r.contains('\u{10eeee}')).collect::<Vec<_>>().join("\n"));
+            println!("==== {part} {how:?}\n{}", s.eyes.shot.rows.iter().map(|r| r.trim_end()).filter(|r| !r.trim_matches(['│', ' ']).is_empty() && !r.contains('\u{10eeee}')).collect::<Vec<_>>().join("\n"));
         }
         return Ok((json!(null), 1, 0));
     }
