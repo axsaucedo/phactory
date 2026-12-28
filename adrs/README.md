@@ -56,7 +56,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | `phantom/`, `phantom.log` | The phantom's folder: its page, settings, notes and log, and the messages that wait for it. What the command that opens it printed. |
 | `plugins/`, `plugins-data/` | The plugins, with the fingerprints of those that were added in `plugins/.added/`, and what they keep. |
 | `notes/` | His comments on pages, a file for each opening, kept for 30 days. |
-| `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.1` to `.5` are the ones from before panes were lost. |
+| `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.good` is the last one that is known to be on the disk whole. `layout.json.1` to `.5` are the ones from before panes were lost. |
 | `settings.json` | What he set with `ph look`, `ph notify`, `ph awake`, `ph phantom` and `ph keys prefix=C-b`. `ph kill-server` leaves it. |
 | `working.jsonl` | Which sessions are in a turn, for after a stop of any kind, and the line that the one that restarts ph left itself. |
 | `waiting.jsonl` | What waits for him and what waited: a line for each time that a row comes, changes or leaves. |
@@ -83,12 +83,13 @@ flowchart TD
   agents --> proc
   apply --> client & find
   auto --> agents & client & quick & rows
-  client --> fx & permit & proto
+  client --> fx & permit & proto & server
   clock
   copy --> input & screen & vt
-  core --> agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & state & stream & temp & told & view & vt & waiting
+  core --> agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & temp & told & view & vt & waiting
   disk
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
+  ended
   find --> agents & client & draw & index & look & plug & proc & rows & state & temp & told & waiting
   fx --> auto & clock & draw & layout & look & state
   heavy --> client & proc
@@ -109,7 +110,7 @@ flowchart TD
   quick --> agents & auto & client & clock & draw & find & input & look & rows & state & temp & vt
   rows --> layout & state
   screen --> vt
-  server --> core & proc & proto & pty
+  server --> core & ended & proc & proto & pty
   setup --> client & fx & lead & marks & notify & permit & proc & told
   state
   stream --> layout

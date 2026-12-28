@@ -182,6 +182,12 @@ impl Core {
         self.go_on_telling();
     }
 
+    /// A message of ph's own, which is tried again until it can be typed.
+    pub(super) fn tell_of_ph(&mut self, id: PaneId, text: String) {
+        self.tells.push(Tell::of_ph(id, text));
+        self.go_on_telling();
+    }
+
     pub(super) fn tell_due(&self) -> Option<Instant> {
         let his = self.panes.values().filter_map(|p| p.telling);
         // A held one goes on by the time since his keys.

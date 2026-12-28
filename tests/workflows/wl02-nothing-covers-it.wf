@@ -9,7 +9,9 @@ size 140 40
 newtab S /bin/sh
 newtab A fake:claude agent --session-id s-a
 newtab B fake:claude agent --session-id s-b
-newtab C fake:claude agent --session-id s-c
+newtab C /bin/sh
+say C claude --session-id lost-c
+expect@10 C.state=idle
 term T 140 40
 phrun L look sidebar=on
 phrun R rename-tab 2 parser
@@ -61,10 +63,11 @@ say D work
 expect D.state=working
 say D quit
 expect D.state=none T.screen~="NEEDS YOU                    4" T.screen~="ended at " T.screen~=", work was" T.row.39~="✕ 1 error"
-# A crash of ph loses none of it, and what worked then has broken off too.
+# A crash of ph loses none of it, and what worked then and ph cannot send on (r17), since its conversation cannot be resumed, has broken off too.
 crash
 term U 140 40
-expect U.row.7~="NEEDS YOU                    5" U.screen~="a login for the shop" U.screen~="3 decisions" U.row.39~="▲ 2 blocked" U.row.39~="✕ 2 error" U.screen~="ph stopped or was killed" U.row.39~="● 1 done"
+advance 31000
+expect@10 U.row.7~="NEEDS YOU                    5" U.screen~="a login for the shop" U.screen~="3 decisions" U.row.39~="▲ 2 blocked" U.row.39~="✕ 2 error" U.screen~="ph stopped or was killed" U.row.39~="● 1 done"
 # He answers in the session: all that it asked is over. He opens the other one: that is read.
 focus S
 say A go on with both
@@ -74,6 +77,9 @@ expect U.row.7~="NEEDS YOU                    2" U.row.39!~="done"
 focus S
 # Another session closes a pane that asks: the question is read, and not in ph waiting any more. It stayed unread until 27 December 2026,
 # when two of them stood for sessions closed long ago. Point 7 of the brief of that day: "A closed session takes its rows with it", and its change: "A closed session's rows are marked read".
+# Its own could not be resumed, so this is another one.
+say C claude --session-id later-c
+expect@10 C.state=idle
 say C needs a name for it
 expect@5 C.kind=needs
 phrun U level C worker --under B

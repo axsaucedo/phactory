@@ -149,7 +149,7 @@ pub struct Daemon {
     /// How far, in ms, the step before this one sent the daemon's clock ahead.
     pub ahead: AtomicI64,
     proc: Mutex<Option<Arc<Proc>>>,
-    conns: Mutex<Vec<BufReader<Conn>>>,
+    pub conns: Mutex<Vec<BufReader<Conn>>>,
     pub pids: Mutex<BTreeMap<String, i32>>,
     /// When each of those processes started, as first seen, so a pid that
     /// went to another program meanwhile is told apart (see close).
@@ -503,7 +503,7 @@ pub fn flood_lines(s: &str) -> Flood {
 
 // ---- looking at processes from outside ----
 
-fn output(prog: &str, args: &[&str]) -> String {
+pub fn output(prog: &str, args: &[&str]) -> String {
     Command::new(prog).args(args).output().map_or(String::new(), |o| lossy(&o.stdout))
 }
 
