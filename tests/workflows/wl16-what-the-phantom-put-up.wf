@@ -1,0 +1,14 @@
+# The session of A stands at a dialog and is killed: nobody can answer that any more, and the phantom takes it out.
+say A yes
+say A ask
+expect@5 A.kind=permission T.screen~="edit main.go"
+say S sh ph.sh --drop A "too early"
+expect@5 S.text~="--drop code 1"
+say A selfkill 9
+gone A
+expect@5 T.screen~="edit main.go"
+write last.sh "n=$($PH_FAKE as phantom $PH_BIN waiting --json | jq '.[] | select(.kind == \"permission\") | .n'); clear; $PH_FAKE as phantom $PH_BIN waiting --drop $n \"its session was killed\"; echo \"dead one code $?\""
+say S sh last.sh
+expect@5 S.text~="dead one code 0"
+phrun H waiting --history killed
+expect H.out~="its session was killed" H.out~="edit main.go" unhandled=0
