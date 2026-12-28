@@ -202,7 +202,6 @@ make clean          # remove build output and test leftovers
 | `skills/ph/` | The skill that says how to do a job in ph, written by `make skill`. |
 | `tools/lead-eval/` | What the phantom must pass (`acceptance.md` of the phantom), with the real Claude Code in a ph of its own and a scripted model, so it costs nothing: `python3 tools/lead-eval/accept.py`. |
 | `tools/skill-eval/` | Small tasks for a model that has only that skill, in a ph of its own (`make skill-eval`; it costs tokens). |
-| `docs/walkthrough.html` | A guided tour of the code. It is no longer kept in step with it. |
 | `kb/` | What we know about other tools and the protocols around ph. |
 | `.github/copilot-instructions.md` | The rules for agents that work here. `CLAUDE.md` and `AGENTS.md` are links to it. |
 | `build.rs`, `Makefile` | Linking libghostty-vt, and the one place its version and checksum are pinned. |
