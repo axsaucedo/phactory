@@ -103,7 +103,7 @@ class Rig(World):
         pid, self.keys = pty.fork()
         if pid == 0:
             os.chdir(self.home); os.execve(accept.PH, [accept.PH, 'attach'], {**self.env, 'TERM': 'xterm-ghostty', 'TERM_PROGRAM': 'ghostty'})
-        fcntl.ioctl(self.keys, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 200, 3200, 1650)); os.kill(pid, signal.SIGWINCH)
+        fcntl.ioctl(self.keys, termios.TIOCSWINSZ, struct.pack('HHHH', 28, 200, 3200, 924)); os.kill(pid, signal.SIGWINCH)
         answers = {b'\x1b[>q': b'\x1bP>|ghostty 1.4.0\x1b\\', b'\x1b[?u': b'\x1b[?0u', b'\x1b]10;?': b'\x1b]10;rgb:c0c0/c0c0/c0c0\x1b\\', b'\x1b]11;?': b'\x1b]11;rgb:1010/2020/3030\x1b\\', b'\x1b]12;?': b'\x1b]12;rgb:ffff/cccc/0000\x1b\\',
                    b'\x1b]4;1;?': b'\x1b]4;1;rgb:d6d6/3232/3232\x1b\\', b'\x1b[16t': b'\x1b[6;33;16t', b'\x1b[c': b'\x1b[?62;22c'}
         def read(fd):
@@ -125,7 +125,9 @@ class Rig(World):
         return {q['pane']: q for q in json.loads(f.read_text())} if f.exists() else {}
 
     def card(self, pane, has, seconds=30):
-        return until(lambda: (q := self.cards().get(pane)) and has in q['text'] and q, seconds, 'a card of %s with %r' % (pane, has[:60]))
+        # Without what breaks its rows: what fits on the screen is shown as it stands there.
+        bare = lambda s: re.sub('[\\s│]', '', s)
+        return until(lambda: (q := self.cards().get(pane)) and bare(has) in bare(q['text']) and q, seconds, 'a card of %s with %r' % (pane, has[:60]))
 
     def answer(self, word, pane):
         self.press(self.floor, '%s %s\r' % (word, pane))
@@ -135,7 +137,13 @@ class Rig(World):
     def ask(self, pane, command):
         """The person types it, once the last turn is over."""
         until(lambda: self.pane(pane)['state'] in ('idle', 'done'), 60, pane + ' at rest'); time.sleep(0.5)
-        self.ph('send', pane, 'RUN: %s :END' % command); time.sleep(1); self.ph('send', pane, '--key', 'Enter')
+        self.ph('send', pane, 'RUN: %s :END' % command); time.sleep(1)
+        # What follows a long text at once is a part of it for some.
+        for _ in range(4):
+            self.ph('send', pane, '--key', 'Enter')
+            try: return until(lambda: self.pane(pane)['state'] not in ('idle', 'done'), 4, 'its turn')
+            except AssertionError: pass
+        raise AssertionError('%s did not begin a turn' % pane)
 
 class Agent:
     def __init__(self, rig, name): self.rig, self.name = rig, name
@@ -167,7 +175,7 @@ class Agent:
             until(lambda: r.pane(a)['state'] in ('idle', 'done'), 30, 'the end of the turn'); assert not (self.at / 'no.txt').exists(), 'it ran after a no'
         def changed():
             r.ask(a, 'touch first.txt'); old = r.card(a, 'touch first.txt')
-            r.press(a, '\x1b'); until(lambda: r.pane(a)['state'] in ('idle', 'done'), 30, 'the end of the turn')
+            r.press(a, '\x1b[27u'); until(lambda: r.pane(a)['state'] in ('idle', 'done'), 30, 'the end of the turn')
             r.ask(a, 'touch second.txt'); new = r.card(a, 'touch second.txt')
             assert old['code'] != new['code'], 'the same code for another question'
             time.sleep(1.5); assert not (self.at / 'second.txt').exists(), 'it ran unasked'
@@ -208,7 +216,7 @@ def main():
                     for p in rig.rows():
                         if p['program'] == name: print('        %s %s %s %s' % (p['pane'], p['state'], p['kind'], p['message'])); print('\n'.join('        | ' + l[:160] for l in rig.screen(p['pane']).splitlines() if l.strip())[-3000:])
                     print('        cards: %s\n        Floor: %s' % ({k: q['text'][:200] for k, q in rig.cards().items()}, rig.screen(rig.floor)[-300:]), flush=True)
-                    if line.__name__ == 'trust': break
+                    break  # what comes after would stand on it
     print('all passed' if not bad else '%d failed' % bad)
     return bool(bad)
 
