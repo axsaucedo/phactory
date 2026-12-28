@@ -84,6 +84,7 @@ It names the step, says what was expected and what was found, shows the steps th
 
 ## 2. The workflow catalogue
 
+Written before the harness, from a list of what tmux does and the ADR-001 first-version list. "Ref" says whether tmux does the same thing and can serve as an outside reference (**tmux**), or whether only our stated expectation judges it (**own**). "Built" marks the 12 implemented here plus the 3 hold-outs; the rest need features the spike code does not have yet (popup, sessions, copy mode).
 
 | # | Story: steps, and the state that must hold | Ref | Built |
 |---|---|---|---|

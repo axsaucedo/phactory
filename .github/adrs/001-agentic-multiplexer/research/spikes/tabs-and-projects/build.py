@@ -47,6 +47,7 @@ S = {
     'The same as today, and every tab comes back in its project. The project is saved with the tab.',
     'Projects, tabs and panes, which project is in front, and that <code>M-3</code> means another tab in each project.',
     '<b>Large.</b> Kept: panes, splits, headings. Changed: a tab gets a project and each project a tab in front; the tab row, <code>M-1..9</code>, <code>C-a n</code> and <code>p</code>; the saved layout, with a step for the old one; the numbers for the shader. Every command that takes a tab by its number (<code>focus --tab</code>, <code>close-tab</code>, <code>move-tab</code>, <code>rename-tab</code>, <code>move-pane</code>) needs to know of which project, and so does the protocol. <code>ph new</code> needs a rule for which project it opens in. Removed: the switch. 124 of the 223 workflows check tab numbers or counts.',
+    'It is the model of tmux with several sessions. Whoever keeps everything in one session would find the tabs spread over several rows of tabs.',
     f'{R["3"][1]} rows, and 3 tab rows with 1 tab each.',
     f'{R["3"][2]} rows, and each tab row stays short. This is where it begins to pay.',
     f'{R["3"][3]} rows. The 12 tabs are in the tab row of one project, where {gone3} of them does not fit either. Your other tabs are not pushed away.']),
@@ -137,6 +138,7 @@ CMP = [
     ['Rows, 11 opened by one', *[str(R[k][3]) for k in '123'], f'{R["4"][3]} by project, {R["4t"][3]} by tab']]
 TOOLS_HEAD = ['Tool', 'Its levels', 'Closest to', 'What it gave up']
 TOOLS = [
+    ['tmux', 'session, window, pane', '3, but a session is not tied to a folder', 'What waits in another session is out of sight.'],
     ['Zellij', 'session, tab, pane', '3, with a server for each session', 'One view of everything. Its sessions have to ask each other who needs you.'],
     ['herdr', 'session, workspace, tab, pane', '3, with workspaces in a sidebar', 'Simple words. A workspace is called a space on the screen, and its panes can be in any folder.'],
     ['cmux', 'window, workspace, pane, surface', '1. A row of its sidebar is a place with splits, like our tab', 'Projects. It has no list of them, only groups you can make of workspaces.'],
