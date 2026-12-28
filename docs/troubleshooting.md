@@ -152,7 +152,7 @@ printf '\e]104\e\\'
 
 Only keys from a window of a terminal app that ph knows answer a session's question or a card on the Phactory Floor. The status line says why one did not.
 
-- **In iTerm2** no key counts for now: ph cannot tell there who types. All else works. Answer in a Ghostty or Terminal window: `ph` opens the same tabs there.
+- **In iTerm2** no key counts for now: ph cannot tell there who types, and says so in the status line at your first key. All else works. Answer in a Ghostty or Terminal window: `ph` opens the same tabs there.
 - **"macOS has not said yet" or "could not say":** press it again in a moment. On a busy Mac it takes seconds until macOS has said who signed the app.
 - **Through tmux, ssh or a program that types** none counts.
 
