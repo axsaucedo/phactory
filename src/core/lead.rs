@@ -45,6 +45,9 @@ pub(super) struct Lead {
     pub(super) panel: String,
     /// The command of the second view of that page, which Tab shows. Empty: none.
     pub(super) map: String,
+    /// The answers that they typed on the Phactory Floor and that the phantom has not had yet. Only here: what stands in a file any
+    /// program can write, also the line in the ledger. A restart of ph forgets them, and they are then said to be not proven.
+    typed: Vec<String>,
     /// That page while there is no room for it: in no tab, and its program runs on.
     away: Option<PaneId>,
     /// When one of the two ended by itself lately, so that ph does not start for ever what cannot run.
@@ -149,7 +152,7 @@ impl Core {
     /// An answer of the host user, from the program that stands there in place of that page: it goes to the phantom, and into the
     /// ledger if ph has seen a key of theirs there just now. The host user, 28 December 2026: "If i say yes in a card that is askin for
     /// permissions, THIS IS THE PROTECTION". That program sends it by one of its own, on a Mac that may be busy, so not 5 seconds.
-    pub(super) fn floor(&self, r: &Req) -> Result<String, String> {
+    pub(super) fn floor(&mut self, r: &Req) -> Result<String, String> {
         let page = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name);
         let page = page.ok_or("only the program beside the phantom sends an answer of the host user; nothing was sent")?;
         let text = r.text.trim_end();
@@ -158,12 +161,23 @@ impl Core {
         }
         let typed = page.just_keyed(30);
         if typed {
-            self.ledger(&crate::lead::typed(text))?;
+            self.ledger(&format!("the host user answered on the Phactory Floor, by keys from a terminal window: {}", serde_json::json!(text)))?;
+            self.lead.typed.push(text.into());
         }
         let path = format!("{}/phantom/page-comments.txt", self.dir().ok_or("ph has no folder for it")?);
         let add = |mut f: std::fs::File| std::io::Write::write_all(&mut f, format!("{text}\n").as_bytes());
         std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(add).map_err(|e| format!("cannot write {path}: {e}"))?;
         Ok(if typed { "typed" } else { "not typed" }.into())
+    }
+
+    /// Whether they typed this answer, which the phantom is about to be told of. Each counts once: the same words again, written into
+    /// the file by a program, are not theirs.
+    pub(super) fn was_typed(&mut self, r: &Req) -> Result<String, String> {
+        if r.claims || !r.from.is_empty() && self.lead() != self.pane_by_name(&r.from) {
+            return Err("only the phantom asks for that".into());
+        }
+        let at = self.lead.typed.iter().position(|t| t == r.text.trim_end());
+        Ok(at.map(|i| self.lead.typed.remove(i)).map_or(String::new(), |_| "typed".into()))
     }
 
     /// The page of its tasks at the right of its tab, whenever the phantom that is Claude Code is there, however it came

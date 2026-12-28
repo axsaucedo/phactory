@@ -85,8 +85,8 @@ fn noted(me: Option<&str>) -> Option<String> {
         super::he_said(&new.concat());
         return Some(format!("{NOTED}\n{}", new.concat()));
     }
-    let ledger = fs::read_to_string(client::ledger()).unwrap_or_default();
-    let (typed, rest): (Vec<String>, Vec<String>) = new.into_iter().partition(|m| ledger.lines().any(|l| l.ends_with(&super::typed(m))));
+    // The daemon knows it, and no file does.
+    let (typed, rest): (Vec<String>, Vec<String>) = new.into_iter().partition(|m| client::ask(json!({"op": "typed", "text": m})).is_ok_and(|t| t == "typed"));
     let mut parts = Vec::new();
     if !typed.is_empty() {
         super::he_said(&typed.concat());

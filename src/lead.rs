@@ -416,12 +416,6 @@ fn note(given: &Value) {
     he_said(said);
 }
 
-/// What the ledger says of an answer on the Phactory Floor that they typed. ph knows no more than that keys came from a window of a
-/// terminal app. The whole message is in it, on one line, and by that it is found again.
-pub fn typed(message: &str) -> String {
-    format!("the host user answered on the Phactory Floor, by keys from a terminal window: {}", json!(message.trim_end()))
-}
-
 /// A line of log.md for what he said, with the time.
 fn he_said(what: &str) {
     let line = format!("- {} UTC, the host user said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(what));
