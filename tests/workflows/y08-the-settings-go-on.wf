@@ -7,7 +7,7 @@ term T 160 24
 termkeys T C-a S
 expect@5 view=settings list_at=shader T.screen~="│ ↓  " T.screen~=" more below: " T.screen~="Plugins, Notifications, Phantom, Mac, Keys" T.screen!~="more above" T.screen!~="│ Keys "
 # A click on it goes on, and then the one above says what is there.
-termraw T "\x1b[<0;20;20M\x1b[<0;20;20m"
+termraw T "\x1b[<0;20;18M\x1b[<0;20;18m"
 expect T.screen~=" more above: Look" T.screen~=" more below: "
 # In a window with room for all there is nothing to say, and that is their order.
 termsize T 160 80
