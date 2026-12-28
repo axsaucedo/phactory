@@ -12,7 +12,7 @@ It is the panel beside you, with one card for each thing. Put a card there only 
 - **Decision:** a choice that only they can make.
 - **Permission:** an agent asks to run something, or something is to be published, deleted, downloaded or paid for.
 
-The panel has three parts: **Top 5**, then **Holding up work**, where a session stands still until they answer, then **Open**, which nothing waits for.
+The panel has three parts: **Top 5**, then **Holding up work**, where a session stands still until they answer, then **Open**, which nothing waits for. When a session stands still for them, put its card under Holding up work in the same turn: what to press or type, and where.
 
 1. Keep the Top 5 right: the five cards whose answer moves the most work, from both other parts. Each says whether it holds up work or is just open.
 2. Before you add a card, ask yourself: can I decide this, does the mandate cover it, or can it be part of another card?
