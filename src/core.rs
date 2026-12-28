@@ -909,6 +909,13 @@ impl Core {
         if ask {
             self.ask_whose(id); // it could not be said before, and he types now
         }
+        // At his first key there, and not only once a question is open. Nobody is asked about such a window, so the mark is free.
+        if let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id && c.window == crate::proc::SERVER && !c.asking)
+            && evs.iter().any(|e| matches!(e, Ev::Key(_)))
+        {
+            c.asking = true;
+            self.say("iTerm2", keys::ITERM.into());
+        }
         (self.from, self.typist, self.hand) = (Some(id), Some(id), hand);
         // The wheel only moves a view, and what is kept has none. To look costs a tenth of its step.
         let keep = !evs.iter().all(|e| matches!(e, Ev::Mouse(m) if m.b & 64 != 0));

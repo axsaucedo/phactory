@@ -747,6 +747,10 @@ impl Core {
             "restart" if !r.text.is_empty() && !self.leave_line(&r.from, &r.text) => Reply::err("cannot write working.jsonl, which keeps the text of --then; ph goes on"),
             "restart" => {
                 (self.unsaved, self.worked) = (None, None); // he asks for it, and has seen what is gone
+                // Also in the last second, which ph has not looked at yet.
+                for id in self.panes.values().filter(|p| p.learn_due.is_some()).map(|p| p.id).collect::<Vec<_>>() {
+                    self.learn(id);
+                }
                 self.save();
                 self.restarting = true;
                 self.handle(Msg::Shutdown);

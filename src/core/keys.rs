@@ -18,7 +18,7 @@ use std::time::Duration;
 
 /// Why a key does not reach a question that is open.
 const ASKING: &str = "macOS has not said yet who signed the app of this window; press it again in a moment";
-const ITERM: &str = "keys in iTerm2 answer no question for now, since ph cannot tell who types there; answer it in Ghostty or in Terminal";
+pub(super) const ITERM: &str = "keys in iTerm2 answer no question for now, since ph cannot tell who types there; answer it in Ghostty or in Terminal";
 const NO_WINDOW: &str = "a question is answered only by keys from a window of a terminal app that ph knows, not through ph press, tmux, ssh or a program that types";
 
 /// Cells a resize key moves a divider, and how long it repeats.
