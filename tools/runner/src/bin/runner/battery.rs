@@ -937,6 +937,7 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
         s.tabs.iter().flat_map(|t| t.panes.iter().map(move |p| (p, t.hidden)))
     }
     let bare = |t: &str| t.split_whitespace().collect::<String>();
+    let times = |t: &str| t.matches("took1lines:Fromph:phstopped").count() + t.matches("queued").count();
     let kept = |s: &Snap| panes(s).map(|(p, hidden)| format!("{} {} hidden={hidden} level={}", p.name, p.session, p.level)).collect::<Vec<_>>();
     let rests = |s: &Snap| panes(s).filter(|(p, _)| !matches!(p.state.as_str(), "idle" | "done")).map(|(p, _)| format!("{} is {:?}", p.name, p.state)).collect::<Vec<_>>();
     if let Err(bad) = settle(d, |s| rests(s)) {
@@ -967,6 +968,7 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
         let at = r.intn(3000) as u64;
         let what = format!("round {i}, {victim} after {at} ms");
         let before = d.snap().unwrap_or_default();
+        let old: BTreeMap<String, usize> = panes(&before).map(|(p, _)| (p.name.clone(), times(&bare(&p.text)))).collect();
         let mut unread = Vec::new();
         let mut dead = |d: &Daemon| {
             d.proc().end();
@@ -1037,7 +1039,8 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
             no_row = 0;
             for (pane, _) in panes(s) {
                 let (n, text) = (&pane.name, bare(&pane.text));
-                let told = text.matches("took1lines:Fromph:phstopped").count() + text.matches("queued").count();
+                // Nothing starts again when only the windows go, so what a pane was told before is still there.
+                let told = if victim == "windows" { times(&text).saturating_sub(old.get(n).copied().unwrap_or(0)) } else { times(&text) };
                 if victim != "windows" {
                     if !text.contains(&bare(&format!("resumed {}", id(n)))) {
                         if text.contains("Resumethisconversation?") && !answered {
