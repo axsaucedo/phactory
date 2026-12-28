@@ -63,6 +63,8 @@ pub(super) struct Inbox {
     marked: Vec<u64>,
     /// How often a row has come, changed or been read.
     changed: Cell<u64>,
+    /// How the last writing of a row went, until `save` has seen to it.
+    pub(super) wrote: Cell<Option<std::io::Result<()>>>,
     /// Since when the phantom does not hear, while it has something.
     deaf: Option<Instant>,
     /// It has heard since this start of ph.
@@ -94,7 +96,7 @@ impl Core {
     fn keep_item(&self, i: &Item) {
         self.inbox.changed.set(self.inbox.changed.get() + 1);
         if let Some(dir) = self.dir() {
-            waiting::write(&dir, i);
+            self.inbox.wrote.set(Some(waiting::write(&dir, i)));
         }
     }
 
@@ -275,7 +277,7 @@ impl Core {
         let new = new.map(|(group, kind, says)| self.item(p, group, kind, says));
         let read = p.page.is_empty();
         // Its prompt is gone, or another one. Also when the agent itself is gone: nobody waits there for an answer, and the row led
-        // to an empty shell for two hours (the host user, 28 December 2026: "i clicke d that and nothing is urrning there").
+        // to an empty shell for two hours (The host user decided it on 28 December 2026).
         if was.0 == State::Blocked && was.1 != NEEDS && state != State::Error {
             self.is_read(if state == State::None { "ended" } else { "answered" }, |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && !(asks && i.says == msg));
         }
