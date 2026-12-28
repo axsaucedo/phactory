@@ -21,7 +21,7 @@ const MANDATE: &str = include_str!("mandate.md");
 const NOTES: [(&str, &str); 4] = [
     ("rules.md", "# Standing rules\n\nWhat you decided for good. All of it goes into every brief.\n"),
     ("tasks.md", "# Tasks\n\n## Projects\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n"),
-    ("backlog.md", "<!-- Work that is not started, a heading for each project and a line for each piece of work. The top one is next. -->\n<!-- `- go   WHAT. Ends at WHERE`: you said yes to starting it. `- ask  WHAT`: it needs your word first. -->\n<!-- Only the phantom writes here: tell it `later: ...` or `sound before the sidebar`, or leave notes in ph view. -->\n"),
+    ("backlog.md", "<!-- Ideas and possible work that nobody has decided on: a heading for each project, a line for each. Nothing here starts without your yes. -->\n<!-- Only the phantom writes here: tell it `later: ...` or `sound before the sidebar`, or leave notes in ph view. -->\n"),
     ("log.md", "# Log\n\nWhat you said (written by ph) and what happened, a line each, in UTC.\n"),
 ];
 /// What it is asked when its talk begins, so that its first words are how things stand. Never again in that talk.
@@ -83,8 +83,8 @@ fn rights() -> Value {
     // What the host user has beside it in place of its tasks (`panel=`) it may also fill: these three words and nothing more of
     // that program, and only if the command is a path and plain words, since a sign of the shell would mean more in a rule.
     let plain = |c: char| c.is_ascii_alphanumeric() || "/._- ".contains(c);
-    let board = panel::other().filter(|p| p.chars().all(plain)).into_iter().flat_map(|p| ["add *", "end *", "ls"].map(|w| format!("Bash({p} {w})")));
-    let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]).chain(board);
+    let floor = panel::other().filter(|p| p.chars().all(plain)).into_iter().flat_map(|p| ["add *", "end *", "ls"].map(|w| format!("Bash({p} {w})")));
+    let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]).chain(floor);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
     let deny = ["Edit(log.jsonl)", "ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
