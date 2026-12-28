@@ -364,6 +364,7 @@ fn main() {
         "keys" => find::finder(&a[1..], "?"),
         "phantom" if arg(1) == "log" => say(lead::log::print(&a[2..])),
         "files" if a.len() > 1 => say(files(&client::pane(&arg(1)), &arg(2))),
+        "phantom" if arg(1) == "restore" || arg(1).starts_with("backup=") && arg(1) != "backup=off" => say(lead::keep::command(&a[1..].join(" "))),
         "phantom" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(json!({"op": "phantom", "text": a[1..].join(" ")})), false, ""),
         "awake" => told(client::ask(json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
         "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
@@ -447,6 +448,10 @@ fn main() {
         "run-block" => say(view::run_block()),
         "floor" => say(lead::panel::send()),
         "phantom-wait" => lead::wait::hook(),
+        "phantom-send" => {
+            lead::keep::send();
+            0
+        }
         "phantom-state" => {
             lead::tell(flag("--hook"));
             0

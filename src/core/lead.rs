@@ -45,6 +45,8 @@ pub(super) struct Lead {
     pub(super) panel: String,
     /// The command of the second view of that page, which Tab shows. Empty: none.
     pub(super) map: String,
+    /// Where the history of its notes is sent (lead/keep.rs). Empty: nowhere.
+    pub(super) backup: String,
     /// The answers that they typed on the Phactory Floor and that the phantom has not had yet. Only here: what stands in a file any
     /// program can write, also the line in the ledger. A restart of ph forgets them, and they are then said to be not proven.
     typed: Vec<String>,
@@ -435,7 +437,7 @@ impl Core {
         }
     }
 
-    /// One of USE, or `cmd=COMMAND`, one of his own, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off|COMMAND`, or `map=COMMAND|off`, kept with the other settings.
+    /// One of USE, or `cmd=COMMAND`, one of his own, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off|COMMAND`, or `map=COMMAND|off`, or `backup=ADDRESS|off`, kept with the other settings.
     pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
         if let Some(w) = words.strip_prefix("check=") {
             self.lead.check = if w == "off" { 0 } else { w.parse().ok().filter(|m| (0..=1440).contains(m)).ok_or_else(|| format!("{words:?} is not a setting of the phantom; it is check=off, or check=5 for every 5 minutes, up to 1440"))? };
@@ -474,6 +476,18 @@ impl Core {
             }
             self.relayout();
             return Ok(if self.lead.map.is_empty() { "map=off: Tab shows nothing else on the page beside the phantom".into() } else { format!("{words}: Tab on the page beside the phantom shows it, and its end leads back") });
+        }
+        if let Some(to) = words.strip_prefix("backup=").map(str::trim) {
+            if to != "off" {
+                crate::lead::keep::address(to)?;
+            }
+            self.lead.backup = if to == "off" { String::new() } else { to.into() };
+            self.relayout();
+            return Ok(if to == "off" { "backup=off: the history of its notes stays on this Mac".into() } else { format!("{words}: ph sends the history of its notes there at the end of its turns, at most every 10 minutes") });
+        }
+        if let Some(from) = words.strip_prefix("restore ") {
+            // Only whether they may: the command itself brings the notes.
+            return crate::lead::keep::address(from.trim()).map(|_| String::new());
         }
         let one = USE.into_iter().find(|w| *w == words);
         let own = words.strip_prefix("cmd=").map(|c| if c.trim().is_empty() { "off" } else { c.trim() });

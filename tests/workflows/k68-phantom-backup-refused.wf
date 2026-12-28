@@ -1,0 +1,35 @@
+# What a stranger can read gets no notes: ph asks without any login of the person, when the address is set and before each sending. An
+# address with a password is refused, and stands in no file of ph's. Only the host user sets one. The turn never waits for the network.
+# A stand-in for git answers here for all that is not on this Mac, since no test uses the network.
+ref: the host user, 27 December 2026, said yes to the plan for the phantom of other people, if it holds up no opening of ph.
+size 400 50
+newtab S /bin/sh
+newtab A fake:claude agent
+expect A.state=idle
+write turn.sh "echo \"$1\" > clock; echo \"- $2\" >> phantom/rules.md; echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-state --hook"
+# Until a command says that, or 10 seconds are over.
+write until.sh "want=$1; shift; i=0; while [ $i -lt 100 ]; do got=$(\"$@\" 2>&1); [ \"$got\" = \"$want\" ] && break; sleep 0.1; i=$((i+1)); done; echo \"got $got\""
+write as.sh "$PH_FAKE as $1 $PH_BIN phantom backup=/x/y.git; echo \"code $?\""
+write git.sh "#!/bin/sh\ncase \"$*\" in\n*ls-remote*) echo \"$* HOME=$HOME settings=$GIT_CONFIG_GLOBAL\" >> $PH_DIR/asked; cat $PH_DIR/says >&2; exit $(cat $PH_DIR/code);;\n*push*example.org*) [ -f $PH_DIR/slow ] && sleep 3; $REAL --git-dir=$PH_DIR/phantom.git push -q $PH_DIR/there.git refs/heads/main; echo pushed >> $PH_DIR/pushes; exit 0;;\nesac\nexec $REAL \"$@\"\n"
+say S mkdir bin; cp git.sh bin/git; chmod +x bin/git; export REAL=$(command -v git) PATH=$PWD/bin:$PATH PH_NOW_FILE=$PWD/clock; $PH_BIN setup --phantom > /dev/null; git init -q --bare there.git; touch pushes; echo made
+expect@10 S.text~="\nmade"
+write words.sh "p=blue; for a in https://me:$p'42fish'@example.org/n.git https://$p'42fish'@example.org/n.git me:$p'42fish'@example.org:n.git ssh://me:$p'42fish'@example.org/n.git 'https://example.org/n.git?token='$p'42fish' 'ext::sh -c x' http://example.org/n.git ../n.git -x; do $PH_BIN phantom backup=\"$a\" 2>&1; done"
+say S clear; sh words.sh > out; grep -c 'has a name or a password in it' out; grep -c 'an address is https' out; cat out settings.json *.jsonl phantom.git/* 2>/dev/null | grep -c 42fish; ls asked
+expect@15 S.text~="5\n4\n0\n" S.text~="asked: No such file"
+# A stranger can read it.
+say S clear; echo 0 > code; echo > says; $PH_BIN phantom backup=git@example.org:me/notes.git; jq -r .backup settings.json; cat asked
+expect@10 S.text~="git@example.org:me/notes.git can be read by anybody, without a login" S.text~="\nnull\n" S.text~="ls-remote --quiet -- https://example.org/me/notes.git HEAD HOME=" S.text~="/phantom.git settings=/dev/null"
+# A session may not.
+say S clear; sh as.sh A
+expect@10 S.text~="only the host user changes the settings of the phantom" S.text~="code 1"
+# Nobody can without a login: it is sent, until somebody makes it public.
+say S clear; echo 128 > code; echo "fatal: could not read Username for 'https://example.org': terminal prompts disabled" > says; $PH_BIN phantom backup=git@example.org:me/notes.git; sh turn.sh '2026-12-28 09:00' one; sh until.sh pushed cat pushes; sh until.sh 1 jq .sent phantom.git/ph.json; ls phantom/.post
+expect@15 S.text~="at most every 10 minutes\ngot pushed\ngot 1\n" S.text~="No such file"
+say S clear; echo 0 > code; sh turn.sh '2026-12-28 09:20' two; sh until.sh true jq .told phantom.git/ph.json; sleep 1; sh turn.sh '2026-12-28 09:21' three; sleep 1; cat pushes; jq -r .text phantom/.post | grep -c 'can be read by anybody'
+expect@20 S.text~="got true\npushed\n1\n"
+# No answer: it goes on, and that is said once.
+say S clear; rm phantom/.post; echo 128 > code; echo "fatal: unable to access: Could not resolve host: example.org" > says; sh turn.sh '2026-12-28 09:40' four; sh until.sh 4 jq .sent phantom.git/ph.json; sleep 1; sh turn.sh '2026-12-28 09:55' five; sh until.sh 5 jq .sent phantom.git/ph.json; jq -r .text phantom/.post | grep -c 'did not say whether a stranger can read it'
+expect@20 S.text~="got 4\ngot 5\n1\n"
+# The turn is over before a slow network is.
+say S clear; touch slow; rm pushes; sh turn.sh '2026-12-28 10:10' six; ls pushes; sh until.sh pushed cat pushes
+expect@20 S.text~="No such file or directory\ngot pushed\n"

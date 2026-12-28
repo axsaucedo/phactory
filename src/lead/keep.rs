@@ -2,7 +2,9 @@
 // turn, in ~/.ph/phantom.git: outside of the phantom's folder, which the phantom writes itself and could otherwise change
 // what git runs. What goes in is a short list of names, and never a file with a line that looks like a secret. No scanner
 // finds each secret, so the list does most of the work. The simpler way, git in that folder, was not taken for that reason.
-use super::dir;
+// With `ph phantom backup=ADDRESS` it is sent to a repository of the person's, and `ph phantom restore ADDRESS` brings the
+// notes back from there. Not here: making that repository, and a history of anything but these notes.
+use super::{NOTES, dir, wait::settings};
 use crate::{auto, client};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -11,12 +13,18 @@ use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{ErrorKind, Read, Seek, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// All that ever leaves the phantom's folder. Not log.md, which has the words of the host user, nor the briefs and the talk.
 const LISTED: [&str; 5] = ["rules.md", "tasks.md", "tasks/", "backlog.md", "kb/"];
 const BIGGEST: u64 = 1_000_000;
 const MAIN: &str = "refs/heads/main";
+/// Seconds between two sendings, unless the last one failed.
+const PAUSE: i64 = 600;
+/// So long sending may fail before the phantom hears of it: a Mac is without a network now and then.
+const DAY: i64 = 24 * 3600;
 
 fn repo() -> String {
     format!("{}/phantom.git", client::dir())
@@ -28,25 +36,29 @@ fn listed(name: &str) -> bool {
     ours && name.ends_with(".md") && !name.contains(char::is_control) && name.split('/').all(|part| !part.is_empty() && !part.starts_with('.'))
 }
 
-/// The notes on that list as they are now: ordinary text files, and no link on the way to one, nor a second name of a file
-/// that lies elsewhere.
-fn notes() -> BTreeMap<String, Vec<u8>> {
+/// All that is there under those names but folders, and where a link leads is not looked at.
+fn there() -> Vec<(String, fs::Metadata)> {
     let mut left: Vec<String> = LISTED.iter().map(|l| l.trim_end_matches('/').into()).collect();
-    let mut found = BTreeMap::new();
+    let mut found = Vec::new();
     while let Some(name) = left.pop() {
         let path = format!("{}/{name}", dir());
-        let Ok(m) = fs::symlink_metadata(&path) else { continue };
-        if m.is_dir() {
-            left.extend(fs::read_dir(&path).into_iter().flatten().flatten().filter_map(|e| Some(format!("{name}/{}", e.file_name().to_str()?))));
-        } else if m.is_file() && m.nlink() == 1 && m.len() < BIGGEST && listed(&name) {
-            let mut text = Vec::new();
-            let read = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(&path).and_then(|mut f| f.read_to_end(&mut text));
-            if read.is_ok() && !text.contains(&0) {
-                found.insert(name, text);
-            }
+        match fs::symlink_metadata(&path) {
+            Ok(m) if m.is_dir() => left.extend(fs::read_dir(&path).into_iter().flatten().flatten().filter_map(|e| Some(format!("{name}/{}", e.file_name().to_str()?)))),
+            Ok(m) => found.push((name, m)),
+            Err(_) => {}
         }
     }
     found
+}
+
+/// The notes on that list as they are now: ordinary text files, and no second name of a file that lies elsewhere.
+fn notes() -> BTreeMap<String, Vec<u8>> {
+    let fine = there().into_iter().filter(|(name, m)| m.is_file() && m.nlink() == 1 && m.len() < BIGGEST && listed(name));
+    fine.filter_map(|(name, _)| {
+        let mut text = Vec::new();
+        fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(format!("{}/{name}", dir())).ok()?.read_to_end(&mut text).ok()?;
+        (!text.contains(&0)).then_some((name, text))
+    }).collect()
 }
 
 /// `ph.json` in that repository, so that who deletes the history begins anew in all.
@@ -59,6 +71,16 @@ struct Kept {
     held: BTreeMap<String, usize>,
     /// It was told that git fails.
     broken: bool,
+    /// How many commits there are, and how many of them had arrived at the address when it was sent to last.
+    commits: u64,
+    sent: u64,
+    /// That address, when sending began last, and since when it fails, or 0.
+    to: String,
+    tried: i64,
+    failing: i64,
+    /// The phantom was told that it fails, and that the server did not say whether a stranger can read it.
+    told: bool,
+    unproven: bool,
 }
 
 fn with<T>(f: impl FnOnce(&mut Kept) -> T) -> std::io::Result<T> {
@@ -74,24 +96,58 @@ fn with<T>(f: impl FnOnce(&mut Kept) -> T) -> std::io::Result<T> {
     Ok(r)
 }
 
-/// git on that repository, with nothing of the person's: no settings, so no hook, no signature and no address of theirs.
-fn git(args: &[&str], input: &[u8]) -> Result<Vec<u8>, String> {
-    let mut cmd = Command::new("git");
+/// No settings of the person's: so no hook, no signature, no address of theirs and no login.
+fn plain(cmd: &mut Command) {
     std::env::vars_os().filter(|(k, _)| k.to_string_lossy().starts_with("GIT_")).for_each(|(k, _)| {
         cmd.env_remove(k);
     });
     cmd.env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null");
+}
+
+/// git on that repository, on this Mac alone.
+fn git(args: &[&str], input: &[u8]) -> Result<Vec<u8>, String> {
+    let mut cmd = Command::new("git");
+    plain(&mut cmd);
     cmd.arg(format!("--git-dir={}", repo())).args(args).current_dir(repo()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-    let run = || {
-        let mut child = cmd.spawn()?;
+    let run = cmd.spawn().and_then(|mut child| {
         // One that ends early says so with its status.
         let _ = child.stdin.take().map(|mut i| i.write_all(input));
         child.wait_with_output()
-    };
+    });
     // Not what git says: that can quote a note.
-    let failed = || format!("git {} failed", args[0]);
-    let mut run = run;
-    run().ok().filter(|o| o.status.success()).map(|o| o.stdout).ok_or_else(failed)
+    run.ok().filter(|o| o.status.success()).map(|o| o.stdout).ok_or_else(|| format!("git {} failed", args[0]))
+}
+
+/// git over the network, for `secs` at most, and what it said last if it failed. It never asks: with `login` the person's own
+/// settings and keys answer, and without, nothing of theirs does, also not `~/.netrc`.
+fn far(args: &[&str], login: bool, secs: u64) -> Result<(), String> {
+    let mut cmd = Command::new("git");
+    if !login {
+        plain(&mut cmd);
+        cmd.env("HOME", repo()).env("XDG_CONFIG_HOME", repo());
+    }
+    cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_ASKPASS", "/usr/bin/false").env("SSH_ASKPASS_REQUIRE", "never").env("LC_ALL", "C");
+    cmd.arg(format!("--git-dir={}", repo())).args(args).current_dir(repo()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    // SAFETY: setsid is async-signal-safe. Without a terminal ssh cannot ask in the pane of the phantom.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        })
+    };
+    let mut child = cmd.spawn().map_err(|e| format!("git cannot be started: {e}"))?;
+    let end = Instant::now() + Duration::from_secs(secs);
+    while matches!(child.try_wait(), Ok(None)) {
+        if Instant::now() > end {
+            crate::pty::kill_group(child.id() as i32, libc::SIGKILL);
+            let _ = child.wait();
+            return Err(format!("timed out after {secs} seconds"));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    if out.status.success() { Ok(()) } else { Err(said) }
 }
 
 /// Hands the phantom a line of ph's, with its next turn (wait.rs, `post`).
@@ -103,18 +159,36 @@ fn post(text: &str) {
     });
 }
 
-/// At the end of a turn. A folder with a git of its own is its owner's to look after.
+/// A folder with a git of its own is its owner's to look after.
+fn own() -> bool {
+    fs::symlink_metadata(format!("{}/.git", dir())).is_ok()
+}
+
+/// At the end of a turn, which waits for no network: another program sends (`send`).
 pub fn save() {
-    if fs::symlink_metadata(format!("{}/.git", dir())).is_ok() || fs::create_dir_all(repo()).is_err() {
+    if own() || fs::create_dir_all(repo()).is_err() {
         return;
     }
-    let _ = with(|k| {
+    let to = address_now();
+    let due = with(|k| {
         let failed = commit(k).is_err();
         if failed && !k.broken {
             post(&format!("The history of your notes in {} was not saved, since git failed there. ph tries again at the end of each turn.", repo()));
         }
         k.broken = failed;
+        if k.to != to {
+            (k.to, k.sent, k.tried, k.failing, k.told, k.unproven) = (to.clone(), 0, 0, 0, false, false);
+        }
+        let due = !to.is_empty() && k.commits > k.sent && (k.failing > 0 || !(0..PAUSE).contains(&(auto::now() - k.tried)));
+        if due {
+            k.tried = auto::now();
+        }
+        due
     });
+    if due.unwrap_or(false) {
+        // In a group of its own, so that it outlives the hook.
+        let _ = Command::new(super::me()).arg("phantom-send").process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    }
 }
 
 fn commit(k: &mut Kept) -> Result<(), String> {
@@ -155,17 +229,28 @@ fn commit(k: &mut Kept) -> Result<(), String> {
     if names.is_empty() {
         return Ok(());
     }
-    if !fs::exists(format!("{}/HEAD", repo())).unwrap_or(false) {
-        git(&["init", "--bare", "--quiet", "--template=", "--initial-branch=main"], b"")?;
-    }
+    begin()?;
     let said = title(&names, &now);
-    let from = if git(&["rev-parse", "--verify", "--quiet", MAIN], b"").is_ok() { format!("from {MAIN}^0\n") } else { String::new() };
+    let mut from = if git(&["rev-parse", "--verify", "--quiet", MAIN], b"").is_ok() { format!("from {MAIN}^0\n") } else { String::new() };
+    if k.files.is_empty() {
+        // What was there before is not known, as after a restore: from now on only what ph lets in.
+        from += "deleteall\n";
+    }
     let head = format!("commit {MAIN}\ncommitter ph <ph@localhost> {} +0000\ndata {}\n{said}\n{from}", auto::now(), said.len());
     // It takes the files from here and never looks at a folder, so no .gitattributes has a say in it. And it is one process.
     git(&["fast-import", "--quiet", "--date-format=raw"], &[head.as_bytes(), &changes].concat())?;
     k.files = files;
+    k.commits += 1;
     let _ = git(&["gc", "--auto", "--quiet"], b"");
     Ok(())
+}
+
+fn begin() -> Result<(), String> {
+    if fs::exists(format!("{}/HEAD", repo())).unwrap_or(false) {
+        return Ok(());
+    }
+    fs::create_dir_all(repo()).map_err(|e| format!("cannot make {}: {e}", repo()))?;
+    git(&["init", "--bare", "--quiet", "--template=", "--initial-branch=main"], b"").map(|_| ())
 }
 
 /// The first line of a commit: what is new in kb/log.md, else the names.
@@ -216,4 +301,170 @@ fn named(line: &str) -> bool {
         let holds = value.len() >= 6 && value.contains(|c: char| c.is_ascii_digit()) && value.contains(|c: char| c.is_ascii_alphabetic());
         holds && !value.contains("://") && !value.ends_with(".md") && low[..before].split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).rev().take(7).any(word)
     })
+}
+
+/// Where the history may go to and come from. An address with a password is not repeated in the answer, nor kept anywhere.
+pub fn address(to: &str) -> Result<(), String> {
+    const HOW: &str = "an address is https://HOST/PATH, git@HOST:PATH, ssh://git@HOST/PATH, or the whole path of a repository on this Mac";
+    let word = Err("that address has a name or a password in it, and ph keeps none: leave it out, and git takes the login that it knows for that server".to_string());
+    if to.contains(char::is_control) {
+        return Err(HOW.into());
+    }
+    if to.starts_with('/') || to.starts_with("file:///") {
+        return Ok(());
+    }
+    if password(to) {
+        return word;
+    }
+    if let Some(rest) = to.strip_prefix("https://") {
+        let host = rest.split('/').next().unwrap_or("");
+        return if host.contains('@') || named(to) { word } else if host.is_empty() || to.contains(' ') { Err(HOW.into()) } else { Ok(()) };
+    }
+    let (host, path) = to.strip_prefix("ssh://").map_or_else(|| to.split_once(':'), |rest| rest.split_once('/')).unwrap_or_default();
+    // git@HOST:PATH has no second @, and NAME:PASSWORD@HOST:PATH has it behind the colon.
+    if !to.starts_with("ssh://") && path.contains('@') {
+        return word;
+    }
+    let fine = host.starts_with(|c: char| c.is_ascii_alphanumeric()) && !host.contains('/') && !path.is_empty() && !path.starts_with(':') && !to.contains(' ') && (to.starts_with("ssh://") || !to.contains("://"));
+    if fine { Ok(()) } else { Err(HOW.into()) }
+}
+
+/// The address as a stranger would open it. None for a folder on this Mac.
+fn web(to: &str) -> Option<String> {
+    if to.starts_with('/') || to.starts_with("file://") {
+        return None;
+    }
+    if to.starts_with("https://") {
+        return Some(to.into());
+    }
+    let (host, path) = to.strip_prefix("ssh://").map_or_else(|| to.split_once(':'), |rest| rest.split_once('/'))?;
+    let host = host.rsplit('@').next()?.split(':').next()?;
+    Some(format!("https://{host}/{}", path.trim_start_matches('/')))
+}
+
+/// Whether a stranger can read it, asked without any login. None: its server gave no answer that says so.
+fn public(to: &str) -> Option<bool> {
+    let Some(web) = web(to) else { return Some(false) };
+    match far(&["ls-remote", "--quiet", "--", &web, "HEAD"], false, 30) {
+        Ok(()) => Some(true),
+        Err(e) => ["could not read Username", "Authentication failed", "not found", "error: 401", "error: 403", "error: 404"].iter().any(|w| e.contains(w)).then_some(false),
+    }
+}
+
+/// What `ph phantom backup=ADDRESS` set, or nothing.
+fn address_now() -> String {
+    settings()["backup"].as_str().unwrap_or("").into()
+}
+
+/// `ph phantom-send`: one at a time, and what it finds out is kept for the end of the next turn.
+pub fn send() {
+    let Ok(one) = fs::File::create(format!("{}/ph.send", repo())) else { return };
+    if one.try_lock().is_err() {
+        return;
+    }
+    let to = address_now();
+    let Ok(commits) = with(|k| k.commits) else { return };
+    if to.is_empty() {
+        return;
+    }
+    // Asked each time, since a repository can be made public later.
+    let known = public(&to);
+    let went = if known == Some(true) { Err(String::new()) } else { far(&["push", "--quiet", "--", &to, &format!("{MAIN}:{MAIN}")], true, 300) };
+    let _ = with(|k| {
+        if k.to != to {
+            return;
+        }
+        let Err(why) = went else {
+            (k.sent, k.failing, k.told) = (commits, 0, false);
+            if known.is_none() && !std::mem::replace(&mut k.unproven, true) {
+                post(&format!("ph sent the history of your notes to {to}, but its server did not say whether a stranger can read it. Tell the host user, who can look whether that repository is private."));
+            }
+            return;
+        };
+        if k.failing == 0 {
+            k.failing = auto::now();
+        }
+        if !k.told && known == Some(true) {
+            k.told = true;
+            post(&format!("ph sends the history of your notes no more: {to} can be read by anybody, without a login. Tell the host user, who can make that repository private, or run `ph phantom backup=off`."));
+        } else if !k.told && auto::now() - k.failing >= DAY {
+            k.told = true;
+            post(&format!("The history of your notes has not reached {to} for a day. ph tries again at the end of each turn. git says: {}. Tell the host user.", last(&why)));
+        }
+    });
+}
+
+/// The line of git's that says why. One that looks like a secret is not handed on.
+fn last(said: &str) -> String {
+    let line = said.lines().rev().find(|l| ["fatal:", "error:", "! ["].iter().any(|w| l.contains(w))).or(said.lines().last()).unwrap_or("nothing");
+    if secret(line) { "nothing that ph can repeat".into() } else { client::one_line(line).chars().take(300).collect() }
+}
+
+/// `ph phantom backup=ADDRESS` and `ph phantom restore ADDRESS`. The daemon says whether who asks may, and keeps the address.
+pub fn command(text: &str) -> Result<String, String> {
+    let ask = || client::ask(json!({"op": "phantom", "text": text}));
+    if own() {
+        return Err(format!("{} has a git of its own, which ph leaves alone: it keeps no history of it and restores nothing into it", dir()));
+    }
+    if let Some(from) = text.strip_prefix("restore") {
+        // Looked at here first, so that a password goes into no request.
+        address(from.trim())?;
+        client::ensure_daemon()?;
+        ask()?;
+        return restore(from.trim());
+    }
+    let to = text.trim_start_matches("backup=").trim();
+    address(to)?;
+    fs::create_dir_all(repo()).map_err(|e| format!("cannot make {}: {e}", repo()))?;
+    let known = public(to);
+    if known == Some(true) {
+        return Err(format!("{to} can be read by anybody, without a login, so ph sends no notes there. Make that repository private, or name another. Nothing was changed"));
+    }
+    ask().map(|said| said + if known.is_none() { "\nIts server did not say whether a stranger can read it. Look whether that repository is private." } else { "" })
+}
+
+/// Only what is on the list and an ordinary file comes out of what is there, and only into notes that nobody has used. The
+/// history goes on from the one that came, so that the next sending fits onto it.
+fn restore(from: &str) -> Result<String, String> {
+    const CAME: &str = "refs/ph/came";
+    let as_made = |name: &str| NOTES.iter().any(|(n, text)| *n == name && fs::read_to_string(format!("{}/{name}", dir())).is_ok_and(|t| t == *text));
+    let used = || there().into_iter().filter(|(name, _)| !name.contains("/.")).find(|(name, m)| !m.is_file() || !as_made(name)).map(|(name, _)| name);
+    let refuse = |name: String| format!("{}/{name} is not as ph made it: notes are only brought back into a folder that nobody has used. Nothing was changed", dir());
+    if let Some(name) = used() {
+        return Err(refuse(name));
+    }
+    begin()?;
+    far(&["fetch", "--quiet", "--no-tags", "--", from, &format!("+{MAIN}:{CAME}")], true, 300).map_err(|e| format!("nothing came from {from}, and nothing was changed. git says: {}", last(&e)))?;
+    let list = git(&["ls-tree", "-r", "-z", CAME], b"")?;
+    let all: Vec<&str> = list.split(|b| *b == 0).filter(|l| !l.is_empty()).map(|l| std::str::from_utf8(l).unwrap_or("")).collect();
+    let mut notes = Vec::new();
+    for (what, name) in all.iter().filter_map(|l| l.split_once('\t')).filter(|(what, name)| what.starts_with("100") && listed(name)) {
+        let text = git(&["cat-file", "blob", what.rsplit(' ').next().unwrap_or("")], b"")?;
+        if (text.len() as u64) < BIGGEST {
+            notes.push((name, text));
+        }
+    }
+    if notes.is_empty() {
+        return Err(format!("there are no notes of a phantom in {from}. Nothing was changed"));
+    }
+    with(|k| {
+        // Again, since a turn of the phantom may have ended meanwhile.
+        if let Some(name) = used() {
+            return Err(refuse(name));
+        }
+        for (name, text) in &notes {
+            let path = format!("{}/{name}", dir());
+            let folder = path.rsplit_once('/').map_or("", |p| p.0);
+            fs::create_dir_all(folder).and_then(|_| fs::write(&path, text)).map_err(|e| format!("cannot write {path}: {e}"))?;
+        }
+        // The history of this Mac until now stays as a branch.
+        let _ = git(&["update-ref", "refs/ph/before", MAIN], b"");
+        git(&["update-ref", MAIN, CAME], b"")?;
+        k.files.clear();
+        Ok(())
+    }).map_err(|e| format!("cannot write in {}: {e}", repo()))??;
+    let names: String = notes.iter().map(|(name, _)| format!("  {name}\n")).collect();
+    let left = all.len() - notes.len();
+    let out = if left > 0 { format!("{left} more there are no notes of a phantom, and stay out.\n") } else { String::new() };
+    Ok(format!("brought {} into {}:\n{names}{out}What the phantom may approve does not come back: that is {}.\nIt reads the notes at its next start: ph close phantom starts it anew. To send them there from now on: ph phantom backup={from}", if notes.len() == 1 { "1 note".into() } else { format!("{} notes", notes.len()) }, dir(), client::mandate()))
 }

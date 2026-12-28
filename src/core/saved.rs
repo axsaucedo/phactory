@@ -136,6 +136,9 @@ pub struct Settings {
     /// What Tab shows on that page, if he has said. `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     map: String,
+    /// Where the history of the phantom's notes is sent, if they gave an address. `ph phantom-send` reads it here too.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    backup: String,
     /// `on` or `working`; empty while ph does not keep the Mac awake.
     #[serde(default)]
     awake: String,
@@ -193,12 +196,13 @@ impl Core {
         self.lead.model = s.model;
         self.lead.panel = s.panel;
         self.lead.map = s.map;
+        self.lead.backup = s.backup;
         self.awake.mode = s.awake;
     }
 
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path().filter(|_| self.settled) else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), backup: self.lead.backup.clone(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
