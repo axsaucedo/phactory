@@ -1,5 +1,6 @@
 # Engine
 
+Scope: `src/server.rs`, `src/core.rs` (the loop, opening, closing and moving panes, layout), `src/core/pane.rs`, `src/core/popup.rs`, `src/core/list.rs`, `src/core/requests.rs`, `src/core/saved.rs`, `src/core/cut.rs`, `src/core/news.rs`, `src/core/tell.rs`, `src/core/temp.rs`, `src/core/auto.rs`, `src/core/asks.rs`, `src/proto.rs`, `src/stream.rs`, `src/pty.rs`, `src/proc.rs`, `src/layout.rs`, `src/screen.rs`, `src/vt.rs`, `src/vt/ffi.rs`, `build.rs`, the library pin in `Makefile`, and `docs/protocol.md`.
 
 The engine is one background daemon that owns every pane's program, its pty and its screen, so closing a window loses nothing and a restart brings the layout back. It has to stay up for weeks with twenty or more panes, never block on a slow program or client, and survive malformed input from either side. The reasoning is in ADR-002 of the design record.
 
@@ -50,6 +51,7 @@ Why: the battery's fuzzers and the workflows can drive any daemon through it, an
 
 ## The daemon starts with a small, clean environment
 
+`client::ensure_daemon` passes on only what `daemon_keeps` names: who the owner is (`HOME`, `USER`, `LOGNAME`, `SHELL`), `PATH`, `TMPDIR`, the locale, `SSH_AUTH_SOCK`, `TERM_PROGRAM` and its version, and `PH_*` but `PH_PANE`, `PH_SHADER` and `PH_PLUGIN`, which are about one pane, one window and one plugin. A pane's login shell sets the rest again. A program opened by name (`ph new claude`) gets this short list and nothing from the shell that asked for it. A daemon started by hand with `ph daemon` keeps the environment it is given. Where an agent keeps its session files is read from the agent's own environment first (`agents::folder`), since the daemon no longer has it. At start the daemon raises its open-file limit to 10,240 (`pty::raise_file_limit`): it needs three per pane and macOS gives 256. Programs in panes get the limit the daemon was started with.
 
 Why: every pane inherits the daemon's environment for as long as it lives, so a daemon first started from an agent's pane would give that agent's variables to all of them. A list of what to keep cannot miss a new variable, as a list of what to remove does. `PATH` is taken as it is, so an addition of the agent's to it still comes along; reading a clean one would mean running his shell at every start.
 
@@ -57,6 +59,7 @@ Why: every pane inherits the daemon's environment for as long as it lives, so a 
 
 `server::serve` takes the pid at the other end (`proto::peer`) and the processes above it (`proc::line`), and `Core::who_asks` (`src/core/asks.rs`) finds the pane whose program is among them. The last entry of the line is the first process of the session, which finds a pane also when a parent on the way has ended. All that needs the asker reads `Req::from`, which only `Core::handle` sets. What each may do is in `agents.md`.
 
+Why: `PH_PANE` is a word that any program can set, and with it one could speak as the phantom. There is no switch that turns it off, also not for the tests: `phfake as PANE COMMAND` has the program in a pane run the command as its own child.
 
 A command that leads to no pane because its parents have ended may still say which pane it is of (`Req::says`, `Req::claims`). That gives it less than to say nothing: it tells, reads and waits. Claude Code gives each tool call a session of its own, so `nohup` in one is such a command, and without this it would count as the owner by accident.
 
