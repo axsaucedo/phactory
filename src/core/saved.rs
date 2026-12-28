@@ -23,6 +23,8 @@ use std::time::Duration;
 
 /// So many layouts from before panes were lost are kept.
 const KEPT: usize = 5;
+/// How long the status line says that something cannot be saved.
+const SAID: Duration = Duration::from_secs(8);
 
 #[derive(Serialize, Deserialize, Default)]
 struct Saved {
@@ -128,7 +130,7 @@ struct Settings {
     /// The model of the phantom, empty for the one of ph. `ph phantom-run` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     model: String,
-    /// `off` if no page of its tasks stands beside the phantom, or the command of what does in its place. `ph phantom-panel` reads it here too.
+    /// `off` if no page of its tasks stands beside the phantom, or what does in its place: `floor`, or a command. `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     panel: String,
     /// What Tab shows on that page, if he has said. `ph phantom-panel` reads it here too.
@@ -197,9 +199,41 @@ impl Core {
             return;
         }
         let tmp = format!("{path}.tmp");
-        if std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &path)).is_ok() {
-            self.last_settings = b;
-            disk::soon(&path);
+        match std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &path)) {
+            Ok(()) => {
+                self.last_settings = b;
+                self.unwritten.remove(&path);
+                disk::soon(&path);
+            }
+            Err(e) => self.cannot_save(&path, "what you set", &e),
+        }
+    }
+
+    /// Whenever something happens: how the last row of what waits was written, which a program can bring about too.
+    pub(super) fn see_to_rows(&mut self) {
+        if let (Some(wrote), Some(dir)) = (self.inbox.wrote.take(), self.dir()) {
+            let path = crate::waiting::path(&dir);
+            match wrote {
+                Ok(()) => _ = self.unwritten.remove(&path),
+                Err(e) => self.cannot_save(&path, "what is new or marked in the list of what waits", &e),
+            }
+        }
+    }
+
+    /// A file that is written anew with each change cannot be. He is told once for each cause, and the settings and the layout,
+    /// which are in one folder, mostly have the same one. With no window there is nobody to tell yet.
+    fn cannot_save(&mut self, path: &str, what: &str, e: &std::io::Error) {
+        let why = e.to_string();
+        if self.ui.is_empty() || self.unwritten.get(path) == Some(&why) {
+            return;
+        }
+        // The rows are only written when one changes, so that they could not be says nothing of now.
+        let known = self.unwritten.iter().any(|(p, w)| *w == why && !p.ends_with(".jsonl"));
+        self.unwritten.insert(path.into(), why);
+        if !known {
+            eprintln!("ph: cannot write {path}: {e}");
+            self.notice = Some(("not saved".into(), format!("cannot write {}: {e}. ph goes on, but {what} is gone after a restart", crate::find::short(path)), Instant::now() + SAID));
+            self.dirty = true;
         }
     }
 
@@ -251,6 +285,7 @@ impl Core {
                     eprintln!("ph: saving state works again");
                 }
                 self.save_err.clear();
+                self.unwritten.remove(&self.cfg.state_path);
                 let was = std::mem::replace(&mut self.last_saved, b);
                 if !was.is_empty() {
                     self.before.keep(&self.cfg.state_path, was);
@@ -263,6 +298,7 @@ impl Core {
                     eprintln!("ph: {msg}");
                 }
                 self.save_err = msg;
+                self.cannot_save(&self.cfg.state_path.clone(), "the tabs and panes that are new since then", &e);
             }
         }
     }

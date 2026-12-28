@@ -865,7 +865,8 @@ fn fzf(args: &[&str]) -> Result<Command, String> {
         dark(c[0]), hex(c[1]), hex(c[1]), hex(c[0]), hex(c[1]), hex(c[2]), hex(c[2]), hex(look::mix((40, 36, 60), c[0], 0.4)), hex(c[0])
     );
     let mut cmd = Command::new("fzf");
-    cmd.env("FZF_DEFAULT_OPTS", "").env_remove("FZF_DEFAULT_OPTS_FILE");
+    // After an Escape it waits 100 ms for the rest of a key, so the list stood there for that long. ph hands over each key whole.
+    cmd.env("FZF_DEFAULT_OPTS", "").env_remove("FZF_DEFAULT_OPTS_FILE").env("ESCDELAY", "10");
     cmd.args(["--ansi", "--layout=reverse", "--info=inline-right", "--pointer=▌", "--delimiter=\t", "--with-nth=2..", "--with-shell=/bin/sh -c", "--color", &colours]);
     cmd.args(["--preview-window=right,50%,border-left,wrap,<100(down,50%,border-top,wrap)"]).args(args);
     Ok(cmd)

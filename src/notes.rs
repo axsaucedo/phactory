@@ -13,6 +13,8 @@ use std::time::{Duration, SystemTime};
 /// All there is in the file if he closed the page and wrote nothing. Agents look for
 /// this very line.
 const NONE: &str = "no notes";
+/// Begins the last line if it was not he who closed the page.
+const EARLY: &str = "closed early: ";
 /// How long an answer is kept: long enough for an agent that is resumed weeks later.
 const KEPT: Duration = Duration::from_secs(30 * 24 * 3600);
 
@@ -38,7 +40,7 @@ pub fn owed(file: &Path) -> PathBuf {
 pub fn left_owed(dir: &str) -> Vec<(PathBuf, Vec<u8>)> {
     let dir = Path::new(dir).join("notes");
     let all = fs::read_dir(dir.join("owed")).into_iter().flatten().flatten().map(|e| (dir.join(e.file_name()).with_extension("txt"), e.path()));
-    all.filter(|(file, owed)| file.exists() || fs::remove_file(owed).is_err()).filter_map(|(file, owed)| Some((file, fs::read(owed).ok()?))).collect()
+    all.filter(|(file, owed)| file.exists() || draft(file).exists() || fs::remove_file(owed).is_err()).filter_map(|(file, owed)| Some((file, fs::read(owed).ok()?))).collect()
 }
 
 /// What begins a comment, `plan.md:12: `: the page, and then the line and his words. The lines that ph writes have none.
@@ -98,11 +100,12 @@ pub fn unfinished(line: &str) -> bool {
     begins(line).is_some_and(|b| b.1.split_once(": ").is_some_and(|l| l.1.starts_with("(unfinished) ")))
 }
 
-/// How many comments are in an answer, how many that he had not ended, and why it was closed early, or nothing.
-pub fn count(file: &Path) -> (usize, usize, String) {
-    let text = fs::read_to_string(file).unwrap_or_default();
+/// How many comments are in an answer, how many that he had not ended, and why it was closed early, or nothing. A file that
+/// cannot be read is an error: it says nothing of how many there are.
+pub fn count(file: &Path) -> std::io::Result<(usize, usize, String)> {
+    let text = String::from_utf8_lossy(&fs::read(file)?).into_owned();
     let (open, done): (Vec<&str>, Vec<&str>) = text.lines().filter(|l| !l.starts_with(' ') && begins(l).is_some()).partition(|l| unfinished(l));
-    (done.len(), open.len(), text.lines().last().and_then(|l| l.strip_prefix("closed early: ")).unwrap_or("").into())
+    Ok((done.len(), open.len(), text.lines().last().and_then(|l| l.strip_prefix(EARLY)).unwrap_or("").into()))
 }
 
 /// A name for the answer about `of` that no other opening has or had: `plan-1.txt`.
@@ -134,19 +137,28 @@ pub fn forget(file: &Path) {
 }
 
 /// The page is closed: by him, or `early`, for a reason that is said. The file comes
-/// by a rename, so nobody reads half of it.
-pub fn end(file: &Path, early: Option<&str>) {
+/// by a rename, so nobody reads half of it. If that fails the draft has all that he wrote, and this can be tried again.
+pub fn end(file: &Path, early: Option<&str>) -> std::io::Result<()> {
     let from = draft(file);
+    let text = fs::read(&from)?;
     [diff(file), sent(file)].iter().for_each(|f| _ = fs::remove_file(f));
+    // The try before this one may have got as far as its last line.
+    let ended = String::from_utf8_lossy(&text).lines().last().is_some_and(|l| l == NONE || l.starts_with(EARLY));
     let line = match early {
-        Some(why) => format!("closed early: {why}\n"),
-        None if fs::metadata(&from).is_ok_and(|m| m.len() > 0) => String::new(),
-        None => format!("{NONE}\n"),
+        _ if ended => String::new(),
+        Some(why) => format!("{EARLY}{why}\n"),
+        None if text.is_empty() => format!("{NONE}\n"),
+        None => String::new(),
     };
-    let done = fs::File::options().create(true).append(true).open(&from).and_then(|mut f| f.write_all(line.as_bytes())).and_then(|_| fs::rename(&from, file));
-    if let Err(e) = done {
-        eprintln!("ph: cannot write {}: {e}", file.display());
+    if !line.is_empty() {
+        fs::File::options().append(true).open(&from)?.write_all(line.as_bytes())?;
     }
+    fs::rename(&from, file)
+}
+
+/// Whether he had closed the page himself, and only its file could not be written.
+fn he_closed(file: &Path) -> bool {
+    fs::read(owed(file)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).is_some_and(|o| o["closed"] == true)
 }
 
 /// The pages that were open when the last daemon died: nobody else ends them.
@@ -155,7 +167,11 @@ pub fn end_left(dir: &str) {
     for e in fs::read_dir(dir.join("open")).into_iter().flatten().flatten() {
         let file = dir.join(e.file_name());
         // One that wrote once more after the end: the answer was given. And what a killed editor left of a save.
-        if file.exists() || e.file_name().to_string_lossy().starts_with('.') { forget(&file) } else { end(&file, Some("ph stopped")) }
+        if file.exists() || e.file_name().to_string_lossy().starts_with('.') {
+            forget(&file);
+        } else if let Err(e) = end(&file, Some("ph stopped").filter(|_| !he_closed(&file))) {
+            eprintln!("ph: cannot write {}: {e}", file.display());
+        }
     }
 }
 

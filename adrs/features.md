@@ -87,7 +87,8 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Find the phantom there when ph starts, with its agent, without opening it. | automatic; `ph set phantom=off` | `k52`, and the real Claude Code with no login, in a terminal of a script. |
 | Not lose the phantom or its page by a key: neither can be closed, what ends is there again in the same talk, and the page is hidden while the window is too narrow. | automatic; `ph close phantom` starts it anew; `ph set phantom=off`, `ph set panel=off` | `k55`. The real Claude Code, 27 December 2026: `/exit`, `Ctrl-C` twice, `Ctrl-D` twice, killed at rest and in a turn, `ph close`, `ph restart`. |
 | Change between that page and a map of your sessions. | `Tab` on the page, once `ph set map=COMMAND` has said what shows the map | `k50`, with a stand-in for the map. The real one was not tried. |
-| Have a program of your own, such as the Phactory Floor, beside the phantom in place of its tasks: always there, and what you send on it reaches the phantom at once. | `ph set panel=COMMAND`, with the path of the program; `panel=on` brings the tasks back | `k56`, with a stand-in for the board. No real one was tried yet. |
+| Have the Phactory Floor beside the phantom in place of its tasks: cards with what waits for your answer, your accepted work, and a permission that you give or refuse by a key. It comes with ph, and nothing else can take its name. | `ph set panel=floor`, also in `C-a S`; `panel=on` brings the tasks back | `k69`, with a stand-in for the Floor. The real Floor and the real Claude Code, 28 December 2026, in a ph of their own: a forced push to a made-up repository waited on the card, a yes ran it and a no did not. From a terminal that ph does not know, the yes was refused. Not tried by the owner yet. |
+| Have a program of your own there: always there, and what you send on it reaches the phantom at once. | `ph set panel=COMMAND`, with the path of the program | `k56`, with a stand-in for the board. |
 | See on the Phactory Floor what became of each answer: ph has it, the phantom has read it or works on something else with so many before yours, a session has it or why not. An answer that is sent again arrives once. | the Floor shows it, from `PH_ANSWERS` | `k59`, with a stand-in for the Floor. The real one was not tried with it yet. |
 | Have it always on Opus 5.6, whatever your own default model is, also after a restart. | automatic; `ph set model=ID` for another, from its next start | `k42`. Fakes only. |
 | Bring back a note that the phantom spoiled, as it was at the end of any turn before. A file with a line that looks like a secret stays out, and the phantom is told which line. | automatic; `git --git-dir ~/.ph/phantom.git log -p -- rules.md` shows each version, and `git --git-dir ~/.ph/phantom.git show main~1:rules.md` prints the one before the last | `k65`, `k66`. |
@@ -288,6 +289,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Have a page follow its file: a list that an agent keeps is always the newest, and where you read and the comment you write stay. | automatic in `ph view FILE` | `g24`, with the real `md-editor` in a stand-in for Ghostty. |
 | See the Mermaid diagrams of a page as pictures: flowcharts, sequences and states. Comment on one. One that is too wide moves with the arrow keys, and one that is not drawn is its source with the reason above it. | automatic in `ph view FILE`; left and right arrow | `g22`, with the real `md-editor` in a stand-in for Ghostty. How it looks is tested in md-editor. |
 | Comment on any page you read, also one that an agent opened for you, on code and on a diff. When you close it, a file in `~/.ph/notes` has each comment with its line and the text it is about, or says `no notes`, and that is how the agent knows you are done. | `Enter` in the page, whoever opened it. `ph view FILE` prints where the file will be | `g05`, `g10`, `g11`, `g27`. Fakes only. |
+| Lose no comment when ph cannot write: you and the session read where your words are, and it gets them once ph can write again. | automatic in `ph view FILE` | `g38`. Fakes and the real `md-editor`. |
 | Open a page again and see what you said of it before, in green. Who opened it gets only what is new. | automatic in `ph view FILE` and `ph edit FILE` | `g30`. Fakes only. |
 | Have pages of Markdown shown by a plugin that comes with ph, so that a newer editor is there at the next page, without a restart. | automatic in `ph view FILE`; your own plugin with `opens = md` goes before it | `g34` with stand-ins, and the workflows above with the real one. |
 | Write a long comment, over several lines, and edit it as any text: by words, to the ends, with a paste. Escape by mistake does not lose it, nor does closing the page. | in a comment: `alt+Backspace`, `ctrl+w`, `alt+Left`, `Home`, `alt+Enter` for a new line, `Enter` keeps it | `g12`, `g13`. |
@@ -308,6 +310,8 @@ In Ghostty a shader draws lines, light and motion. In any other terminal plain c
 | Keep ph cheap when you have several windows. Only the one you are in moves, and the others update at most 4 times a second. | automatic | `l30`, `l32`. Real: measured in test windows of the owner's size. |
 | Let every light rest when you are idle: a minute after your last key, on battery after 5 s. What waits for you stays lit, news still flashes, and the first key wakes it all. The mark at the bottom right says which power it is. | automatic; `ph set colours=always` never rests, `active` rests after 5 s, `off` stops the turning | `l05`, `l20`, `l24`, `l41`, `l42`. Owner: works, when it was the colours on battery alone. |
 | Get the new shader after an upgrade in the windows you have, with no key to press. | `ph restart`, or `ph` in the window; Ghostty 1.2 or later | `l33`. Real: Ghostty 1.4.0, twice. |
+| Know that a key arrived when it has nothing to do: no pane there, no such tab, nothing to zoom, no key of ph. | automatic, on the status line | `k60`. Fakes only. |
+| Read it when what you set, or your tabs, cannot be saved: one sentence for each cause. | automatic, on the status line | `v05`. Fakes only. |
 | Set the glow, and whether anything moves. Your settings outlive a restart and `ph kill-server`. | `ph set glow=high motion=off` | `l06`, `l08`, `l18`, `v02` |
 | Have more room round the text, or every row for your programs, which is the default. | `ph set pad=0`, `1` or `2` | `l17` |
 | See where the cursor went by a smear, and sparks as you type. | automatic | `l25`, `make shader-check`. Owner: picked. |
@@ -374,11 +378,11 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | Teach an agent how to do a job in ph: run something beside it, start and ask others, open many, show you a file, lead several, work at set times. It loads it when it needs it, and `ph help` has every command. | `ph skill`, `ph skill JOB` | `s01`, `j07`, `j08`. Real: a Sonnet with only the draft of this text did 8 small tasks right, 12 of 12 runs. |
 | Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
-| Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |
+| Look back at what was asked and what changed, with nothing you typed in it. Each day before today is a packed file of its own. | `~/.ph/log.jsonl`, `gunzip -c ~/.ph/log-2026-12-28.jsonl.gz` | `d14`, `d42` |
 
 ## Plugins
 
-A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. `docs/plugins.md` says how to write one. ph's `plugins/` has four, for `wtt`, `phootprint`, `e3d` and agent sessions without a pane.
+A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. Two come with ph: the editor of `ph view`, and [the Phactory Floor](#the-phantom). `docs/plugins.md` says how to write one. ph's `plugins/` has five, for `wtt`, `phootprint`, `e3d`, the viewer of past sessions of `phossil`, and agent sessions without a pane.
 
 | What you can do, and why | How | Proof |
 |---|---|---|
@@ -406,7 +410,7 @@ A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. `docs/plugins.md` 
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Leave, and find the Mac awake and its screen unlocked, always or only while an agent works. The bottom right says `awake` while it is. | `ph awake on`, `working`, `off`; `ph awake` says which | `mac1`, `mac2`, with a fake in place of `caffeinate`. Not tried for a night. |
-| Let many sessions build and test without the Mac going down. What has to wait for its turn says so. | automatic: `ph heavy COMMAND`, which the skill tells agents to use for builds and tests, and not for a bench | `mac3`, `mac6`, with a load that is only a number. Not tried with a night of real builds. |
+| Let many sessions build and test without the Mac going down. What has to wait for its turn says so. | automatic: `ph heavy COMMAND`, which the skill tells agents to use for builds and tests, and not for a bench | `mac3`, `mac6`, `mac7`, `mac9`, with a load that is only a number. Not tried with a night of real builds. |
 | Be told when the Mac is overloaded, before it signs you out, and when it has: `ph lost your login: run ph restart in a new window`. The phantom hears it too. | automatic: the status line, the φ, `ph waiting`, a notification, `ph wait --any` | `mac4`, with a load and a login that are words in a file. **Never tried with a login that is really gone.** |
 
 ## Speed

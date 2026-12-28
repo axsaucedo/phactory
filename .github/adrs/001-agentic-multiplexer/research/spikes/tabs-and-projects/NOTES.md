@@ -41,6 +41,7 @@ The tab row shows only the project in front, with its name before the tabs. The 
 - **After a restart:** The same as today, and every tab comes back in its project. The project is saved with the tab.
 - **To keep in your head:** Projects, tabs and panes, which project is in front, and that `M-3` means another tab in each project.
 - **What it takes to build:** **Large.** Kept: panes, splits, headings. Changed: a tab gets a project and each project a tab in front; the tab row, `M-1..9`, `C-a n` and `p`; the saved layout, with a step for the old one; the numbers for the shader. Every command that takes a tab by its number (`focus --tab`, `close-tab`, `move-tab`, `rename-tab`, `move-pane`) needs to know of which project, and so does the protocol. `ph new` needs a rule for which project it opens in. Removed: the switch. 124 of the 223 workflows check tab numbers or counts.
+- **Against tmux habits:** It is the model of tmux with several sessions. Whoever keeps everything in one session would find the tabs spread over several rows of tabs.
 - **3 projects:** 20 rows, and 3 tab rows with 1 tab each.
 - **10 projects:** 69 rows, and each tab row stays short. This is where it begins to pay.
 - **One agent opens 11:** 25 rows. The 12 tabs are in the tab row of one project, where 1 of them does not fit either. Your other tabs are not pushed away.
@@ -89,6 +90,7 @@ I drew no fifth. After drawing the four I looked at 3 more, and none is simpler 
 
 | Tool | Its levels | Closest to | What it gave up |
 |---|---|---|---|
+| tmux | session, window, pane | 3, but a session is not tied to a folder | What waits in another session is out of sight. |
 | Zellij | session, tab, pane | 3, with a server for each session | One view of everything. Its sessions have to ask each other who needs you. |
 | herdr | session, workspace, tab, pane | 3, with workspaces in a sidebar | Simple words. A workspace is called a space on the screen, and its panes can be in any folder. |
 | cmux | window, workspace, pane, surface | 1. A row of its sidebar is a place with splits, like our tab | Projects. It has no list of them, only groups you can make of workspaces. |

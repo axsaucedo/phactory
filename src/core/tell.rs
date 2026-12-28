@@ -29,6 +29,10 @@ const HIS: Duration = Duration::from_secs(10);
 /// When a message of ph's own is tried again, if the owner types there or a question is open.
 const AGAIN: Duration = Duration::from_secs(15);
 
+/// How long an agent may take to say that its turn has begun. On a busy Mac 3 s were too few: a sender heard that its message did not
+/// arrive, though it had, and sent it twice.
+const SLOW: Duration = Duration::from_secs(15);
+
 /// How long a message is held for his line. Then its sender hears that it did not arrive.
 const HELD: Duration = Duration::from_secs(30 * 60);
 
@@ -80,8 +84,8 @@ fn no_sender(text: &str) -> String {
 #[derive(PartialEq)]
 enum Step {
     Wait,
-    /// The text is there, and Enter follows. The agent worked then, or not.
-    Typed { busy: bool },
+    /// The text is there, and Enter follows.
+    Typed,
     /// Until its agent says that it began.
     Sent,
 }
@@ -250,7 +254,8 @@ impl Core {
                 Some(Err(why)) if t.held => {
                     let (pane, text) = (self.name_of(Some(t.pane)), one_line(t.text.split_once('\n').map_or("", |t| t.1)));
                     let pane = if pane.is_empty() { "a pane".into() } else { format!("pane {pane}") };
-                    left.extend(t.from.map(|from| Tell::of_ph(from, format!("From ph: your message to {pane} did not arrive, and is given up: {why}. It began: {}", short(&text, 80)))));
+                    let came = if t.step == Step::Sent { "may have arrived; look before you send it again" } else { "did not arrive, and is given up" };
+                    left.extend(t.from.map(|from| Tell::of_ph(from, format!("From ph: your message to {pane} {came}: {why}. It began: {}", short(&text, 80)))));
                 }
                 Some(Err(_)) if t.reply.is_none() && agent.is_some() => {
                     t.due = Instant::now() + AGAIN;
@@ -267,6 +272,13 @@ impl Core {
                     left.push(t);
                 }
                 Some(answer) => {
+                    // One of ph's own that a question caught between its text and its Enter: nobody waits for it, so the phantom hears of it.
+                    if let Err(why) = &answer && t.reply.is_none() && t.id.is_empty() && t.step == Step::Typed && self.lead() != Some(t.pane) {
+                        let of = short(&one_line(&t.text), 200);
+                        let text = format!("From ph: a message of mine stands in the box of pane {} and is not sent: {why}. It says: {of}", self.name_of(Some(t.pane)));
+                        eprintln!("ph: {text}");
+                        left.extend(self.lead().map(|lead| Tell::of_ph(lead, text)));
+                    }
                     self.answer_entered(&t.id, answer.as_ref().map(|_| ()).map_err(String::as_str), t.step != Step::Wait);
                     if let Err(why) = &answer && t.yes.is_some() {
                         let pane = self.name_of(Some(t.pane));
@@ -288,6 +300,12 @@ impl Core {
             p.telling = None;
             std::mem::take(&mut p.later).into_iter().for_each(|b| p.input.send(b));
         }
+    }
+
+    /// A message of ph's own, tried again until it can be typed.
+    pub(super) fn tell_from_ph(&mut self, pane: PaneId, text: String) {
+        self.tells.push(Tell::of_ph(pane, text));
+        self.go_on_telling();
     }
 
     pub(super) fn tell_of_page(&mut self, pane: PaneId, text: String, page: Page) {
@@ -354,15 +372,17 @@ impl Core {
                 // Without bracketed paste each line would be a message of its own.
                 let whole = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
                 let text = if whole { t.text.clone() } else { one_line(&t.text) };
-                (t.step, t.due) = (Step::Typed { busy: p.state == State::Working }, now + PAUSE);
+                (t.step, t.due) = (Step::Typed, now + PAUSE);
                 p.input.send(vt::paste(text.as_bytes(), whole));
                 self.panes.entry(t.pane).and_modify(|p| p.telling = Some(now + PAUSE));
             }
-            Step::Typed { .. } if over && (p.at_prompt() || self.no_line(t.pane)) => {
+            Step::Typed if over && (p.at_prompt() || self.no_line(t.pane)) => {
                 self.panes.entry(t.pane).and_modify(|p| p.line = None); // the next message would be joined to it
                 return Some(Err("it asked something just now; the text was typed, but not submitted".into()));
             }
-            Step::Typed { busy } if over => {
+            Step::Typed if over => {
+                // As it is at the Enter: a turn may have begun since the text was typed, and then no other is reported for this one.
+                let busy = p.state == State::Working;
                 let enter = input::named_key("Enter")?;
                 let sent = self.type_into(t.pane, false, false, |p| input::encode_for(&p.term, &enter));
                 if !sent.ok {
@@ -377,7 +397,8 @@ impl Core {
                     }
                     return Some(Ok("queued"));
                 }
-                (t.step, t.due) = (Step::Sent, Instant::now() + REACTS);
+                // Where nobody waits for the answer there is time for an agent on a busy Mac.
+                (t.step, t.due) = (Step::Sent, Instant::now() + if t.reply.is_some() { REACTS } else { SLOW });
             }
             // It has said another state since.
             Step::Sent if p.asked.is_none() => {

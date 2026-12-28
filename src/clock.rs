@@ -49,6 +49,18 @@ pub fn millis() -> i64 {
     (real + Duration::from_micros(AHEAD.load(Relaxed))).as_millis() as i64
 }
 
+/// The day of a time in seconds since 1970, in UTC: `2026-12-28`.
+pub fn day(at: i64) -> String {
+    let mut buf = [0u8; 16];
+    // SAFETY: gmtime_r fills a tm we own, and strftime writes at most the size it is given.
+    let n = unsafe {
+        let (t, mut tm) = (at as libc::time_t, std::mem::zeroed());
+        libc::gmtime_r(&t, &mut tm);
+        libc::strftime(buf.as_mut_ptr().cast(), buf.len(), c"%Y-%m-%d".as_ptr(), &tm)
+    };
+    String::from_utf8_lossy(&buf[..n]).into_owned()
+}
+
 /// By how many seconds that differs from the machine's. Two clocks read one after the other can differ by one more.
 pub fn ahead() -> i64 {
     Duration::from_micros(AHEAD.load(Relaxed)).as_secs() as i64

@@ -30,6 +30,16 @@ The daemon is there and says nothing for 10 seconds: something holds it, such as
 
 **Fix:** `ph kill-server`, which ends every pane and forgets the tabs, then put the mended file in its place and type `ph`. Or leave it, and set what you want again with `ph set`.
 
+## "cannot write", with "not saved" before it
+
+ph cannot write into its folder: the disk is full, or `~/.ph` belongs to somebody else or is not writable. What runs goes on. What you set, and tabs that are new, are gone after a restart of ph, until it can write again. It says so once for each cause.
+
+**Fix:** `ls -ld ~/.ph` and `df -h ~` show which it is. Nothing needs to be started again.
+
+## "the comments cannot be written to"
+
+You closed a page, and ph could not put your comments where the session looks for them. They are not lost: the message has the path of the file in `~/.ph/notes/open/` that they are in. ph tries again every 10 seconds, also after a restart, and tells the session when they are in their place.
+
 ## "the running ph daemon is from another build"
 
 You installed a new ph, and the daemon of the older one still runs.

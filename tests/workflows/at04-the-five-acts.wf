@@ -5,7 +5,8 @@ write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent
-write held.sh "jq -r '.[].asks' phantom/asks.json; echo held-$((1+1))"
+# It is written a moment after the state, longer on a busy Mac.
+write held.sh "i=0; until [ -n \"$(jq -r '.[].asks' phantom/asks.json)\" ] || [ $i -gt 40 ]; do sleep .1; i=$((i+1)); done; jq -r '.[].asks' phantom/asks.json; echo held-$((1+1))"
 term T 200 45 +shader
 expect clients=1 A.state=idle
 write floor.sh "exec $PH_FAKE floor"
