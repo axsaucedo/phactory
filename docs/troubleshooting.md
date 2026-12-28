@@ -20,6 +20,10 @@ The daemon was killed or crashed, and the programs in its panes ended with it. `
 
 "the connection to the daemon has ended, and it did not answer" comes when ph cannot tell what became of it: something still takes connections on its socket, but said nothing for 2 seconds. Type `ph` there too.
 
+## "ph does not answer"
+
+The daemon is there and says nothing for 10 seconds: something holds it, such as a stop signal or a disk that hangs. Count what the command was to do as not done, and a `ph done` or `ph needs` as not recorded; the daemon may still do it once it goes on, so look with `ph ls` before you run it again. If it says so each time, `~/.ph/daemon.log` may say why.
+
 ## "could not be read and is kept as"
 
 `~/.ph/layout.json` or `~/.ph/settings.json` was damaged, or edited with a slip. ph went on without it and put the old file beside it, under the name in the message.

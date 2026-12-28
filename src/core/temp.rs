@@ -149,6 +149,11 @@ impl Core {
         let gone = self.panes.get_mut(&id).and_then(|p| Some((p.temp.take()?, p.pid)));
         self.close_pane(id);
         let Some(((t, pid), dir)) = gone.zip(self.dir()) else { return };
+        // Another pane works in there, as a worker that its session started: its folder must not go from under it.
+        // It stays then as one that was left behind, and ph tmp clean sees to it.
+        if let Some(who) = self.works_in(&temp::folder(&dir, &t.key)) {
+            return self.say(t.name(), format!("not discarded, {who} works in its folder"));
+        }
         // Hidden at once.
         self.note(&dir, |notes| t.seen.iter().for_each(|s| notes.entry(s.id.clone()).or_default().discarded = true));
         self.say("discarded", format!("{}, held for a day: ph tmp restore brings it back", t.name()));
@@ -164,6 +169,13 @@ impl Core {
                 eprintln!("ph: {e}");
             }
         });
+    }
+
+    /// A pane that has its folder in this one.
+    fn works_in(&self, folder: &str) -> Option<String> {
+        let real = std::fs::canonicalize(folder).ok()?;
+        let inside = |d: &str| std::path::Path::new(d).starts_with(folder) || std::path::Path::new(d).starts_with(&real);
+        self.panes.values().find(|p| inside(&p.cwd) || inside(&p.here) || inside(&self.fg_info(p).cwd)).map(|p| p.name.clone())
     }
 
     /// Keep a temporary pane: its session gets a name, and its folder moves to

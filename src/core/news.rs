@@ -141,7 +141,7 @@ impl Core {
     pub(super) fn any_news(&self, a: &Any) -> Option<Reply> {
         let of = |e: &Event| serde_json::json!({"pane": e.pane, "why": e.why, "kind": e.kind, "message": e.message});
         let mut events: Vec<_> = self.news.events.iter().filter(|e| e.number > a.since && e.pane != a.from && (e.by.is_empty() || e.by != a.from)).map(of).collect();
-        if a.since < self.news.first {
+        if a.since < self.news.first || a.since > self.news.last {
             events.insert(0, serde_json::json!({"pane": "", "why": "unknown", "kind": "", "message": "ph was restarted since that number, or too much has happened: look at ph ls"}));
         }
         (!events.is_empty()).then(|| Reply::text(serde_json::json!({"since": self.news.last, "events": events}).to_string()))

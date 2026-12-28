@@ -34,6 +34,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Start afresh on purpose. Your settings and automations stay, and a run that was going on ends for good. | `ph kill-server` | `d17`, `v02`, `u09` |
 | Never lose live panes to a second daemon, or a saved layout or your settings to a build that can't read them or to a slip while editing. | automatic; the first window and `~/.ph/daemon.log` say where such a file is kept | `f7`, `f8`, `d33`, `r05`, `r09` |
 | Know that the daemon died, and don't take that for having left it running. | the window says it, or within 2 s that it did not answer, and `ph` exits with 1 | `r08`, `r10` |
+| Have no agent stand still when the daemon hangs: each command gives up after 10 s and says to count it as not recorded. | automatic | `r36`, with a stand-in for the daemon that hangs. |
 | Put a new build in the place of the one that runs and stay in your window: tabs, splits and folders come back, agents are resumed. Other programs and the scrollback go. | `make upgrade`, or `ph restart` alone | `d30`, `d31`, `d32`. Real: Ghostty, from 2 builds, that of 24 December and a later one. |
 | Be told when the running daemon is from another build, so that nothing behaves oddly. | automatic | No workflow. Owner: met it on 24 December, and the message was right. |
 | Read the chrome without UTF-8. A sign says each state there. | `PH_ASCII=1`, or a locale that isn't UTF-8 | `d06` |
@@ -177,6 +178,7 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 | Rely on it that a row stays unread until you have dealt with it: no later state, second need, look at another pane, restart or kill takes it away. | automatic; answer in the session, open it, or mark it read | `wl02`. Fakes only. |
 | Mark a row as read, a question too: it goes dim in its place and counts no more. Take that back, for the selected row or the one marked last, or mark all. The same question of the same session stays read until it is answered. | Backspace or `x`, `D`, `X`; Enter opens the session and marks it too | `wl05`, `wl07`, `wl14`. Fakes only. |
 | Have the phantom put a question into your list in its words, or something big that has finished to go and look at, and take it out when you have told it. What it kept from you is in the history with why. | `ph waiting --add`, `--look`, `--change`, `--drop`, from the phantom only; `ph waiting --history held back` | `wl11`. Fakes only: no real phantom has used it yet. |
+| Have a worker's end told to the session that started it, and not to you. | automatic: `ph done` in the worker | `wl12`, `j42`. Fakes only. |
 | Put a row off for an hour: it is dim with the time it comes back, and then unread again. It has a notification then. | `s` on it | `wl06`, `a18`. Fakes only. |
 | Not be asked by sessions that are closed: their rows are read, whoever closed them. | automatic | `wl08`. Fakes only. |
 | Go from a row to its session, which is resumed if its pane is gone. | Enter or a click on the row | `wl03`. Fakes only. |
@@ -218,6 +220,7 @@ One box finds everything. The first character you type says what it lists: nothi
 | Have your prompt reach the agent as you wrote it, whatever quotes, dollars and lines it has. Your own `claude` function picks the profile. | automatic | `q01`. Real: Claude Code and Codex, against a stand-in for their servers. Copilot: fakes only. |
 | See which sessions are throwaways, also after a restart. | the pane's border, `ph ls`, `ph find --temporary` | `q04` |
 | Throw one away by closing it. It is in no list any more, ours or the agent's. | `C-a x`, a click outside the popup, `ph close` | `q06`. Real: Claude Code and Codex, in folders of their own. |
+| Close it while another pane works in its folder, and lose nothing: the folder stays, and the status line says who is in it. | automatic; `ph tmp clean` when that one has gone | `q12` |
 | Undo that for 24 hours. | `ph tmp restore` | `q06`, `q07`. Real: as above, both resumed. |
 | Keep a good one: it gets a name and a folder while it works, and you find it later. | `C-o` in the popup, `C-a K` in a pane, `ph keep` | `q05`. Real: the folder of a running Claude Code and of a running Codex moved, and both went on. |
 | See what is temporary, left behind or still held, and clean up. | `ph tmp list`, `ph tmp clean` | `q07` |
@@ -232,6 +235,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Watch a run and type in it, or not notice it at all: it takes neither your keys nor your screen. | the tab `auto` | `u02`, `u08`. Fakes only. |
 | See at a glance what ran, how it went, what is next and what is overdue. | `ph auto`, `ph auto log NAME` | `u02`, `u03`, `u04` |
 | Look through them all in one place: run, pause and remove with a key, go to a run that goes on, read what one did, and go on where its agent stopped. | `C-a a`, or `>automations` in the palette | `y01`, `y02`. Fakes only. |
+| Read what a run did, and find its report and its numbers. | `ph auto log NAME RUN`, `~/.ph/auto/runs/` | `u02`, `u03`, `u13` |
 | Tell "nothing to do" from "failed", and wake no agent for nothing. | the job writes `$PH_RUN_DIR/outcome`; `--skip-if CMD` | `u03`, `u04` |
 | Close the Mac when you like. What was due meanwhile runs once when it is awake, and you are told. | automatic | `u05`, with a clock that jumps. |
 | Restart ph in the middle of a run. The agent goes on where it was. | automatic; `--resume no` | `u06`. Fakes only. |
