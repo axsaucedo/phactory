@@ -56,12 +56,13 @@ expect@5 A.state=blocked
 type p4 "enter A j7w yes yes\r"
 expect@5 p4.text~="it asks something" mandate-ledger.md.lines=3
 # A session that has ended waits for nobody.
-newtab B fake:sh sh
-say B agent
+newtab B /bin/sh
+say B claude --session-id two-2
 expect@5 B.state=idle
 say B needs a yes
 expect@5 B.kind=needs
 say B quit
-expect@10 B.state!=blocked
+expect@5 B.text~="bye"
+sleep 1000
 say S clear; sh need.sh B
 expect@5 S.text~="kind=." S.text~="looked-2"
