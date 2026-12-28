@@ -281,6 +281,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Take ph out altogether. | `ph setup --undo`, `ph kill-server`, `make uninstall`, `rm -rf ~/.ph` | `s11`, with a throwaway home |
 | Do the same again after an upgrade, without a question. | `ph setup --again` | `s05` |
 | See what is set up, or take a piece out and have your file back as it was. | `ph setup --check`, `ph setup --undo [PIECE]` | `s02`, `s09`, `s10`, `s11` |
+| Have what ph adds to your `.zshrc` at its end, under a comment that names it, and be told what to put round a line that starts tmux. | automatic | `s02`, `s07`, with a throwaway home |
 | Have every session say what it works on, how it ended and when it needs you, and ask before what could end them all: standing rules in what Claude Code, Codex and Copilot read at every start. | `ph setup --agents` | `s09`. Real: 3 of 3 Sonnets with rules 1 to 4 ended as told and used `ph needs`, before rule 4 had its words of today. Codex and Copilot: not yet. |
 | Give each agent that ph starts the text of its level in its system prompt: master (the phantom), coordinator or worker. | `ph new --level coordinator\|worker`; by itself from who starts it | `j31`. Claude Code and Codex; Copilot has no such option. |
 | Give a session that is there already its level and the session it works under, and see both. They stay over a restart and when the session is opened again. | `ph level`; `ph ls`, `ph ls --json` | `j33`. Fakes only. Claude Code keeps a conversation's old text until it is compacted. |
