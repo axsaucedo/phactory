@@ -43,7 +43,8 @@ expect H.text~="\nall-taken"
 write load 39.9
 newtab U /bin/sh
 say U w=went; $PH_BIN heavy echo $w-on
-expect@5 U.text~="ph heavy: waiting, the 3 places at this load are taken"
+# Who comes later waits for its turn (mac9), and that a place is missing is said in mac7.
+expect@5 U.text~="ph heavy: waiting, others came before it"
 expect S.text!~="went-on" S.text!~="places"
 say H rm hold
 expect@25 S.text~="went-on" U.text~="went-on" S.text!~="places"

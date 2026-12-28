@@ -28,12 +28,31 @@ write why.sh "rm -f said; sh jobs.sh 1 $1; cat said"
 write load "121 90 1"
 say S clear; sh why.sh load
 expect@10 S.text~="load: 0" S.text~="ph heavy: waiting, the load is 121, above 120"
+# Each goes before the next one comes, or that would say only that others came before it (mac9).
+write went.sh "until [ $(grep -c j ran) = 1 ]; do sleep 0.2; done; rm hold.$1; wait; echo $1 we''nt"
+write load "30 50 1"
+say S clear; sh went.sh load
+expect@25 S.text~="load went"
 write load "30 39 1"
-say S sh end.sh load 0; sh why.sh idle
+say S clear; sh why.sh idle
 expect@10 S.text~="idle: 0" S.text~="waiting, 39% of the processor is idle, and it takes 40%"
+write load "30 50 1"
+say S clear; sh went.sh idle
+expect@25 S.text~="idle went"
 write load "30 90 4"
-say S sh end.sh idle 0; sh why.sh memory
+say S clear; sh why.sh memory
 expect@10 S.text~="memory: 0" S.text~="waiting, macOS calls its memory critical"
 write load "30 50 1"
-say S clear; until [ $(grep -c j ran) = 3 ]; do sleep 0.2; done; rm -f hold.*; echo three we''nt
-expect@25 S.text~="three went"
+say S clear; sh went.sh memory
+expect@25 S.text~="memory went"
+# A file calm beside the places holds more back while somebody works at the Mac: here nothing above a load of 50, and one at a time.
+write heavy/calm "50 1"
+write load "60 50 1"
+say S clear; sh why.sh calm
+expect@10 S.text~="calm: 0" S.text~="waiting, the load is 60, above 50"
+write load "30 50 1"
+say S clear; sh went.sh calm; sh jobs.sh 2 one
+expect@25 S.text~="calm went" S.text~="one: 1"
+write away.sh "rm heavy/calm hold.one; wait; echo a''way"
+say S clear; sh away.sh
+expect@5 S.text~="away"
