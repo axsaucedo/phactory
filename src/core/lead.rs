@@ -459,12 +459,3 @@ impl Core {
         }
     }
 }
-
-/// A setting that is on as long as it is empty.
-fn off(name: &str, w: &str) -> Result<String, String> {
-    match w {
-        "on" => Ok(String::new()),
-        "off" => Ok(w.into()),
-        _ => Err(format!("{name} is on or off")),
-    }
-}
