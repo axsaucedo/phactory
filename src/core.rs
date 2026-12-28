@@ -247,6 +247,10 @@ pub struct Core {
     from: Option<u64>,
     /// The one that typed last, for a key picked in the palette.
     typist: Option<u64>,
+    /// What is handled now are keys of the host user: from a client in a window of a terminal app. Not what `ph press` or the
+    /// request `input` do in their place. `dec_hand` is the same of what that request sent last.
+    hand: bool,
+    dec_hand: bool,
     /// Resize keys repeat without the prefix until this time, as tmux's -r.
     repeat: Option<Instant>,
     /// Columns each tab spans on row 0, for clicks.
@@ -387,6 +391,8 @@ impl Core {
             drawn: None,
             from: None,
             typist: None,
+            hand: false,
+            dec_hand: false,
             repeat: None,
             tab_spans: Vec::new(),
             logo: 0,
@@ -583,7 +589,7 @@ impl Core {
     fn guard(&mut self, what: &str, f: impl FnOnce(&mut Self)) {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self))).is_err() {
             eprintln!("ph: internal error handling {what}; it was dropped, the daemon goes on");
-            self.from = None;
+            (self.from, self.hand) = (None, false);
         }
     }
 
@@ -788,7 +794,9 @@ impl Core {
         self.see_to_cut();
         self.see_to_owed();
         let evs = self.dec.flush_stale(now);
+        self.hand = self.dec_hand;
         self.input_events(evs);
+        self.hand = false;
         let ids: Vec<u64> = self.ui.iter().filter(|c| c.dec.due().is_some_and(|t| now >= t)).map(|c| c.sub.id).collect();
         for id in ids {
             self.client_input(id, |d| d.flush_stale(now));
@@ -801,6 +809,7 @@ impl Core {
         let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
         let mut evs = decode(&mut c.dec);
+        let hand = c.hand;
         let cell = (c.win.cell.0.max(1) as i32, c.win.cell.1.max(1) as i32);
         for m in evs.iter_mut().filter(|_| c.pixels).filter_map(|e| if let Ev::Mouse(m) = e { Some(m) } else { None }) {
             let at = (m.x + 1, m.y + 1); // pixels count from 0, cells from 1
@@ -815,11 +824,11 @@ impl Core {
                 self.take_window(id);
             }
         }
-        (self.from, self.typist) = (Some(id), Some(id));
+        (self.from, self.typist, self.hand) = (Some(id), Some(id), hand);
         // The wheel only moves a view, and what is kept has none. To look costs a tenth of its step.
         let keep = !evs.iter().all(|e| matches!(e, Ev::Mouse(m) if m.b & 64 != 0));
         let ours = self.input_events(evs);
-        self.from = None;
+        (self.from, self.hand) = (None, false);
         self.dirty |= self.watched() != watched; // what moves goes on in the other window
         if ours {
             self.dirty = true;
@@ -1361,7 +1370,8 @@ impl Core {
     /// The agent begins a turn, whoever asked for it.
     fn turn_began(&mut self, id: PaneId) {
         let Some(p) = self.panes.get_mut(&id) else { return };
-        if std::mem::take(&mut p.behind) > 0 {
+        // No turn begins while a question is open, whoever says so.
+        if std::mem::take(&mut p.behind) > 0 && p.own.0 != State::Blocked {
             self.set_status(id, State::Working, "", "");
         }
         self.run_turns(id);

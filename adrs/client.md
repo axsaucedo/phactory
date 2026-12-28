@@ -350,6 +350,15 @@ Why: as in tmux, editors and agents can react to focus, and "seen" must mean he 
 - **An arrangement that changes nothing is left out,** or the key would seem dead: two panes side by side are columns already. So is one that would make a box under 12 by 4 cells; the command says so instead.
 - A zoom ends first. The two trees are saved, so all of it holds over a restart.
 
+## A block for a shell on a page runs with one key
+
+`r` on a block marked `sh`, `bash`, `zsh` or `shell` runs it, in a shell beside the page (`view::run_block`). The editor hands the block to `ph run-block` (`--run`) and knows nothing else. The daemon says whether it was the host user's key on that page (`Core::run_block` in `src/core/comments.rs`, `Pane::just_keyed`), and writes the line in the ledger.
+
+- **Seen to run,** in an ordinary pane that stays, and not in the page. The keys stay with the page.
+- **What does not show is refused:** a block with control characters, or ones that turn the order of letters, is not run. They would say yes to something else than they read.
+- **No click.** Nothing on the page is a button, and a click that only places the cursor must not run a command.
+- **A page is not trusted for being shown.** A session wrote it. They see the whole block before the key, and that is all the guard there is.
+
 ## A scrolled-back view is held on a tracked cell
 
 The wheel over a pane whose program did not ask for the mouse scrolls its history one row for each report, because Ghostty sends one report for every row the fingers moved; over one that did, the wheel goes to the program, and on an alternate screen with alternate scroll each report becomes one arrow key. Sideways reports, which every swipe has a few of, only go to programs that asked for the mouse. A view that is not live is held on a tracked cell of its first row (`Pane::hold`, `vt::Tracked`), so new output, a trimmed scrollback or a resize do not move what the owner reads. This is a view and not a mode. Wheeling to the bottom returns to live, Escape returns to live without reaching the program, and any other key or a paste goes to the program and returns to live, `q` too; switching to or from the alternate screen ends the hold. The border says how far back the view is and that Escape returns. `C-a PageUp` enters copy mode a page up; plain PageUp goes to the program.

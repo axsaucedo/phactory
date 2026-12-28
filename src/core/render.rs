@@ -58,6 +58,8 @@ pub(super) struct Client {
     /// Its terminal device if that is Ghostty, else empty, and when he last did
     /// something in it or came to it: a click raises the last one.
     pub(super) tty: String,
+    /// It is in a window of a terminal app, so its keys are the host user's (proc::in_window).
+    pub(super) hand: bool,
     pub(super) used: Instant,
     pub(super) dec: Decoder,
     pub(super) ascii: bool,

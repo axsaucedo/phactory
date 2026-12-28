@@ -36,7 +36,8 @@ say S sh cue.sh B ask
 expect@5 B.kind=permission U.row.7~="NEEDS YOU                    2"
 termkeys U C-a m X Escape
 expect U.row.8~="Nothing waits for you."
-say S PH_PANE=A $PH_BIN send B y --enter
+# Only their keyboard answers it (at01).
+say B y
 expect@5 B.state=working
 say S sh cue.sh B ask
 expect@5 B.kind=permission U.row.7~="NEEDS YOU                    1" U.row.9~="permission: edit main.go" unhandled=0

@@ -18,7 +18,7 @@ expect W.code=0 W.out=done
 # The same with an answer to a question.
 say A ask
 expect A.state=blocked
-phrun S send A what
+say A what
 phbg X wait A --timeout 20
 advance 700
 expect X.code=

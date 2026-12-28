@@ -7,6 +7,7 @@
 // rows are drawn in (list.rs).
 use super::children::NEEDS;
 use super::list::Line;
+use super::news::HANGS;
 use super::pane::Pane;
 use super::views::id_of;
 use super::{Core, Dir};
@@ -159,7 +160,7 @@ impl Core {
     /// Something new. While the phantom runs it is told of all but what only he can see to (a dialog, a page for him, the Mac and
     /// what the phantom itself needs), and decides what becomes a row. Without it each is a row at once.
     fn arrives(&mut self, mut i: Item) {
-        let his = i.group == HOLDS && i.kind != NEEDS || i.run == MAC || i.pane == PHANTOM && i.group != READ;
+        let his = i.group == HOLDS && ![NEEDS, HANGS].contains(&i.kind.as_str()) || i.run == MAC || i.pane == PHANTOM && i.group != READ;
         if his || !self.phantom_hears() {
             self.comes(i);
         } else if i.group == READ {
@@ -275,7 +276,10 @@ impl Core {
         let read = p.page.is_empty();
         // Its prompt is gone, or another one. When the agent itself is gone nobody has answered.
         if was.0 == State::Blocked && was.1 != NEEDS && !matches!(state, State::None | State::Error) {
-            self.is_read("answered", |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED].contains(&i.kind.as_str()) && !(asks && i.says == msg));
+            self.is_read("answered", |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && !(asks && i.says == msg));
+        }
+        if state != State::Working {
+            self.is_read("went on", |i| i.pane == name && i.kind == HANGS);
         }
         if read {
             self.is_read("read", |i| i.pane == name && i.kind == PAGE);
@@ -289,6 +293,32 @@ impl Core {
         }
         if (state == State::Working) != (was.0 == State::Working) {
             self.save(); // whether it works, for the start after a kill
+        }
+    }
+
+    /// Once a minute, with the look at the Mac: a session that seems to hang has a row, which goes when it goes on. A
+    /// stall that is told only to who waits for it is seen by nobody else. The phantom
+    /// has the row first, as it has what a session needs.
+    pub(super) fn find_hanging(&mut self) {
+        if self.shutting.is_some() {
+            return;
+        }
+        let ids: Vec<PaneId> = self.panes.keys().copied().collect();
+        for id in ids {
+            let found = self.hangs(id);
+            let Some(p) = self.panes.get(&id) else { continue };
+            let name = p.name.clone();
+            match found {
+                None => self.is_read("went on", |i| i.pane == name && i.kind == HANGS),
+                Some((news, says)) if !self.inbox.open.iter().any(|i| i.pane == name && i.kind == HANGS) => {
+                    let new = self.item(p, HOLDS, HANGS, says.clone());
+                    self.arrives(new);
+                    if news {
+                        self.tell_hanging(id, says);
+                    }
+                }
+                Some(_) => {}
+            }
         }
     }
 
