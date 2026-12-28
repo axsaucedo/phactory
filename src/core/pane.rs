@@ -296,6 +296,8 @@ pub struct Pane {
     pub(super) line: Option<String>,
     /// His last key there was C-x, which begins a command of two keys.
     pub(super) chord: bool,
+    /// They have just answered the question of a block there (dialog.rs).
+    pub(super) unblocked: bool,
     /// Until then a message is being typed there, and what he types waits in `later`.
     pub(super) telling: Option<Instant>,
     pub(super) later: Vec<Vec<u8>>,
@@ -656,6 +658,7 @@ impl Core {
                 typed: None,
                 line: Some(String::new()),
                 chord: false,
+                unblocked: false,
                 telling: None,
                 later: Vec::new(),
                 fg: None,
