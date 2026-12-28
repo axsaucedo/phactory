@@ -1,0 +1,76 @@
+# A session that seems to hang has a row, and loses it when it goes on. A stall that is told only to who
+# waits for it is seen by nobody else. Three things count, all looked at once a minute with the
+# look at the Mac: one command of the turn that runs for 10 minutes, a wait of 15 minutes in `ph heavy`, which is named as
+# what it is and not as hanging, and a turn of 30 minutes in which nothing moved. The stand-in starts a command as Claude
+# Code does, in a job of its own (`spawn`). The age of a process is by the clock of the test, so it grows with `advance`.
+ref: the design record 005-asks, step 5 of the proposal
+size 120 40
+# The folder of the test is in ph's own repository, where a commit of this minute would count as a step (j19).
+write .git "none"
+newtab S /bin/sh
+newtab A fake agent
+expect A.state=idle
+say A work
+expect A.state=working
+say A spawn sleep 90
+phbg V wait --any
+# Nine minutes are none.
+advance 541000
+sleep 300
+phrun W waiting
+expect W.out="no pane is waiting for you" V.code=
+# Ten are: the row names the command, and who waits for all hears it once, as a stall. ph looks once a minute, so it can take
+# one more minute until it is seen, here and below.
+advance 61000
+sleep 300
+advance 61000
+sleep 300
+phrun W waiting
+expect W.out~="sleep 90 runs since "
+expect V.code=0 V.out~="A stalled: sleep 90 runs since "
+phbg X wait --any --timeout 2 --since V.since
+advance 61000
+sleep 300
+expect@5 X.code=1 X.err~="nothing happened"
+# The command ends: with the next look the row is gone, though the turn goes on.
+say S kill $(cat spawned.pid); w=ended; echo $w-it
+expect S.text~="ended-it"
+advance 61000
+sleep 300
+phrun W waiting
+expect W.out="no pane is waiting for you" A.state=working
+# It waits in `ph heavy` for a calm Mac. That is not hanging, and for 15 minutes it is nothing at all.
+write load 85
+say A spawn "$PH_BIN" heavy true
+advance 61000
+sleep 300
+phrun W waiting
+expect W.out="no pane is waiting for you"
+advance 840000
+sleep 300
+advance 61000
+sleep 300
+phrun W waiting
+expect W.out~="waits in ph heavy since " W.out~=" for a calm Mac or a free slot: true"
+# The Mac is calm again, the command runs and ends, and the row goes. A subagent comes and goes, which is a step: the turn
+# counts anew from there.
+write load 5
+sleep 11000
+say A report state=working,id=a1,title=docs
+say A report state=clear,id=a1
+advance 61000
+sleep 300
+phrun W waiting
+expect W.out="no pane is waiting for you"
+# A turn in which nothing moves for 30 minutes, with no command at all.
+advance 1801000
+sleep 300
+advance 61000
+sleep 300
+phrun W waiting
+expect W.out~="works since " W.out~=" with no turn ended, no commit and no worker started or finished"
+# It ends its turn: the row goes at once, not a minute later.
+say A finish
+expect A.state=done
+phrun W waiting
+expect W.out!~="works since "
