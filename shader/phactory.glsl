@@ -203,34 +203,70 @@ vec3 selected(vec3 c, vec2 s, float lit) {
 const vec3 PICKED = vec3(50.0, 34.0, 77.0) / 255.0, PICKED_P3 = vec3(48.0, 35.0, 74.0) / 255.0;
 bool isPick(vec3 c) { return min(inkOf(abs(c - PICKED)), inkOf(abs(c - PICKED_P3))) < 1.6 / 255.0; }
 bool isDark(vec3 c) { return inkOf(c) < 0.27; }                       // neither that ground nor a letter on it; a page's lines are 0.25
-// Whether that ground is on both sides of a pixel of a letter. The strokes of a large heading are 10 pixels wide.
+// Whether that ground is on both sides of a pixel of a letter along a line, as it is across a stroke. The ones of a large title
+// are 14 pixels wide, and the gap between two letters is 3: so each second pixel is looked at. Where an n has its shoulder only
+// a line that leans gets out on both sides.
 bool between(vec2 s, vec2 d) {
     for (int side = 0; side < 2; side++) {
         bool found = false;
-        for (int i = 1; i < 7 && !found; i++) found = isPick(src(s + d * float(i * (i + 3) / 2)));   // 2 5 9 14 20 27
+        for (int i = 1; i < 15 && !found; i++) found = isPick(src(s + d * float(i * 2)));
         if (!found) return false;
         d = -d;
     }
     return true;
 }
-// How far it is from s along d to where the selection ends, seen from inside; ROUND_ if that is further.
+// How much letter is in a pixel of one. A letter has any colour, and a title goes through several: so by the brightest place of
+// its stroke, and not by white. A dim word stays dim.
+float letterIn(vec3 c, vec2 s) {
+    float most = inkOf(c);
+    for (int i = 0; i < 8; i++) most = max(most, inkOf(src(s + (i < 4 ? 2.0 : 4.0) * vec2(ivec2(i & 1, 1 - (i & 1)) * ((i & 2) - 1)))));
+    return clamp((inkOf(c) - PICKED.b) / (clamp(most, 0.66, 0.90) - PICKED.b), 0.0, 1.0);
+}
+// Whether this is the cursor that a page draws, a block in the third colour with a dark letter on it: by that colour, and by its
+// height, which is that of the selection. No letter's is.
+vec2 neonBy(vec3 v, vec3 k);
+vec3 inP3(vec3 c) {
+    c = pow((c + 0.055) / 1.055, vec3(2.4));
+    c = vec3(0.8225 * c.r + 0.1774 * c.g, 0.0332 * c.r + 0.9669 * c.g, 0.0171 * c.r + 0.0724 * c.g + 0.9108 * c.b);
+    return pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055;
+}
+bool isThird(vec3 c) { return max(neonBy(c - PAPER, C3).y, neonBy(c - PAPER, inP3(C3)).y) > 0.5; }
+bool block(vec3 c, vec2 s) {
+    if (!isThird(c)) return false;
+    vec2 d = vec2(0.0, 1.0);
+    for (int side = 0; side < 2; side++) {
+        float i = 1.0;                                       // over it there is only a hair of the ground
+        while (i < 160.0 && !isPick(src(s + d * i))) i++;
+        if (!isDark(src(s + d * (i + 7.0)))) return false;
+        d = -d;
+    }
+    return true;
+}
+// How far it is from s along d to where the selection ends, seen from inside; ROUND_ if that is further. The dark letter on the
+// cursor is no end: behind it the block goes on.
 float endOf(vec2 s, vec2 d) {
     if (isPick(src(s + d * ROUND_))) return ROUND_;
-    for (float i = 1.0; i <= ROUND_; i++) if (isDark(src(s + d * i))) return i - 0.5;
+    for (float i = 1.0; i <= ROUND_; i++) if (isDark(src(s + d * i))) {
+        float far = i + 1.0;
+        while (far < 48.0 && isDark(src(s + d * far))) far++;
+        return isThird(src(s + d * (far + 1.0))) ? ROUND_ : i - 0.5;
+    }
     return ROUND_;
 }
 // And from outside to where it begins; 99 if that is too far for its light.
 float startOf(vec2 s, vec2 d) {
-    if (!isPick(src(s + d * SHED)) && !isPick(src(s + d * (SHED * 0.5)))) return 99.0;
+    vec3 far = src(s + d * SHED);
+    if (!isPick(far) && !isThird(far) && !isPick(src(s + d * (SHED * 0.5)))) return 99.0;
     for (float i = 1.0; i <= SHED; i++) if (isPick(src(s + d * i))) return i - 0.5;
     return 99.0;
 }
 // c with the same look on it, in the second file: only the code for it made every picture dearer in the first, by 0.04 ms.
 // By then what moves, fades or lies under a popup has another colour, and is the flat purple for as long.
 vec3 theirs(vec3 c, vec2 s, float lit) {
-    if (isPick(c) || (!isDark(c) && (between(s, vec2(1.0, 0.0)) || between(s, vec2(0.0, 1.0))))) {
+    if (block(c, s)) return c;
+    if (isPick(c) || (!isDark(c) && (between(s, vec2(1.0, 0.0)) || between(s, vec2(0.0, 1.0)) || between(s, vec2(0.7, 0.7)) || between(s, vec2(0.7, -0.7))))) {
         vec2 to = vec2(min(endOf(s, vec2(1.0, 0.0)), endOf(s, vec2(-1.0, 0.0))), min(endOf(s, vec2(0.0, 1.0)), endOf(s, vec2(0.0, -1.0))));
-        return chosen(PAPER, clamp((inkOf(c) - PICKED.b) / (0.9 - PICKED.b), 0.0, 1.0), s, corner(to), lit);
+        return chosen(PAPER, isPick(c) ? 0.0 : letterIn(c, s), s, corner(to), lit);
     }
     float d = 99.0;
     for (int i = 0; i < 8; i++) {
