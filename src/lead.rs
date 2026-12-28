@@ -5,6 +5,7 @@
 // again in its old conversation when it was killed (`run`). Not here: a loop of our own, and
 // anything that a session of a project does.
 pub mod alarm;
+pub mod keep;
 pub mod log;
 pub mod panel;
 pub mod wait;
@@ -443,6 +444,7 @@ pub fn tell(hook: bool) {
         note(&given);
     }
     if given["hook_event_name"] == "Stop" {
+        keep::save();
         return;
     }
     // Asked for before the sessions, so that nothing falls between the two.

@@ -111,6 +111,7 @@ Plain Markdown in this folder, `rules.md`, `tasks.md` and `backlog.md` under a p
 - `log.md`: ph writes the words of the host user. You add what landed, failed or was decided for them, with the time of `date -u`.
 - `kb/`: what we know, and why. **Write each learning and each decision down at once:** a line in `kb/log.md` and the page that it changes, in the same turn. `kb/index.md` names every page: read it at each start, and look there before you answer from memory.
 - What ph hands you at a start is cut when it is long: when they ask what waits for them, read `tasks.md` itself.
+- ph keeps a history of these notes at the end of each turn, all but `log.md`. If it says that it held a file back, take the secret out of the line that it names.
 - `ph phantom log WORDS` finds all that you saw, ran and said.
 
 ## How the backlog is kept
