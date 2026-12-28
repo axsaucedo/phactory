@@ -11,7 +11,7 @@ For whoever reviews ph or wants to know what it guards. The decisions behind it 
 | **You** | a request from outside of every pane, or from a shell pane that no session opened and in which no agent runs | everything |
 | **The phantom** | its pane, named `phantom` | reach every session, and say yes in your name only for a line of your mandate |
 | **A coordinator, a worker** | their pane | the same as each other: type into, close, hide and describe what they started and what that started |
-| **A plugin** | its folder in `~/.ph/plugins` | everything, as a program outside of the panes |
+| **A plugin** | its folder in `~/.ph/plugins` | everything: its feed runs outside of the panes and so counts as you |
 
 Every session may read every pane, read ph's paste buffer, open tabs, splits and popups, change the focus and the look, add automations, restart ph and send a message to any agent. Only you stop ph, attach a window, press keys in one, or change the phantom's settings.
 
@@ -24,7 +24,7 @@ Every session may read every pane, read ph's paste buffer, open tabs, splits and
 ## Messages between sessions
 
 - `ph tell` reaches any agent. The first line, which ph writes, names the sender and says `not typed by the host user` ([src/core/tell.rs](../src/core/tell.rs)). A message is typed when the agent is ready, queued when it works, and held for at most 30 minutes while a line of yours stands there unsent. For the phantom it may come through a hook instead.
-- Nothing but your keyboard types into a pane that shows a question, or into a page of yours.
+- Nothing but your keyboard, or your answer on a card (below), types into a pane that shows a question. Into a page of yours only your keyboard types.
 - A key counts as yours if it came through a `ph` window that runs in a window of a known terminal app. That says which program sent it, and not who sat there.
 
 ## Permissions
