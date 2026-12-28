@@ -191,6 +191,7 @@ pub fn flatten(s: &Snap) -> Keys {
     set("subs".into(), s.subs.to_string());
     set("unhandled".into(), s.unhandled.to_string());
     set("drops".into(), s.drops.to_string());
+    set("forced".into(), s.forced.to_string());
     set("active".into(), String::new());
     set("cols".into(), s.cols.to_string());
     set("rows".into(), s.rows.to_string());

@@ -117,6 +117,7 @@ pub struct Snap {
     pub subs: i64,
     pub drops: i64,
     pub unhandled: i64,
+    pub forced: i64,
     pub tabs: Vec<STab>,
     pub side: i64,               // the columns of the sidebar, left of the panes
     pub side_at: Option<String>, // the pane selected in it while it has the keys
