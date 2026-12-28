@@ -38,3 +38,6 @@ termkeys U Enter
 expect@30 phantom.text~="We have not met. In at most 8 lines" phantom.text!~="Enter  start it"
 restart
 expect@15 phantom.text~="ready" phantom.text!~="Enter  start it"
+# On the card that pane may turn the phantom off, since only the host user types there. Its agent may not.
+say S clear; $PH_FAKE as phantom $PH_BIN phantom off; echo "code $?"
+expect S.text~="only the host user changes the settings of the phantom" S.text~="code 1" phantom.text~="ready"
