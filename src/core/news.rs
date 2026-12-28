@@ -48,6 +48,11 @@ fn below(pid: i32, under: bool, job: &[i32], all: &mut Vec<Below>) {
         if at >= MANY {
             return;
         }
+        // git starts its watcher of files by itself beside any command, and it stays for good: no session waits for it. Many
+        // options can stand before its name, and a shell can stand above it with the same words.
+        if proc::argv(c).iter().any(|a| a == "fsmonitor--daemon") {
+            continue;
+        }
         let heavy = proc::name(c).starts_with("ph") && proc::argv(c).get(1).is_some_and(|a| a == "heavy");
         all.push(Below { pid: c, start: (start / 1_000_000) as i64, counts: !job.contains(&c), heavy, under, leaf: true });
         below(c, under || heavy, job, all);
@@ -136,7 +141,7 @@ impl Core {
     pub(super) fn any_news(&self, a: &Any) -> Option<Reply> {
         let of = |e: &Event| serde_json::json!({"pane": e.pane, "why": e.why, "kind": e.kind, "message": e.message});
         let mut events: Vec<_> = self.news.events.iter().filter(|e| e.number > a.since && e.pane != a.from && (e.by.is_empty() || e.by != a.from)).map(of).collect();
-        if a.since < self.news.first {
+        if a.since < self.news.first || a.since > self.news.last {
             events.insert(0, serde_json::json!({"pane": "", "why": "unknown", "kind": "", "message": "ph was restarted since that number, or too much has happened: look at ph ls"}));
         }
         (!events.is_empty()).then(|| Reply::text(serde_json::json!({"since": self.news.last, "events": events}).to_string()))

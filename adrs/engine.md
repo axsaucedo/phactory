@@ -1,5 +1,6 @@
 # Engine
 
+Scope: `src/server.rs`, `src/core.rs` (the loop, opening, closing and moving panes, layout), `src/core/pane.rs`, `src/core/popup.rs`, `src/core/list.rs`, `src/core/requests.rs`, `src/core/saved.rs`, `src/core/cut.rs`, `src/core/news.rs`, `src/core/tell.rs`, `src/core/temp.rs`, `src/core/auto.rs`, `src/core/asks.rs`, `src/proto.rs`, `src/stream.rs`, `src/pty.rs`, `src/proc.rs`, `src/layout.rs`, `src/screen.rs`, `src/vt.rs`, `src/vt/ffi.rs`, `build.rs`, the library pin in `Makefile`, and `docs/protocol.md`.
 
 The engine is one background daemon that owns every pane's program, its pty and its screen, so closing a window loses nothing and a restart brings the layout back. It has to stay up for weeks with twenty or more panes, never block on a slow program or client, and survive malformed input from either side. The reasoning is in ADR-002 of the design record.
 
@@ -7,6 +8,7 @@ The engine is one background daemon that owns every pane's program, its pty and 
 
 `ph daemon` (`server::run`) holds every pane. The client, the `ph` commands and the tests are all clients of its Unix socket and hold nothing about panes or the layout. A few commands write files of their own in `~/.ph` (the index of sessions, the notes on them, what `ph setup` was told). One daemon runs per user, at `~/.ph/ph.sock` unless `PH_SOCK` says otherwise, and `ph` with no arguments starts it in the background when nothing answers (`client::ensure_daemon`).
 
+Only one daemon at a time may act for a socket: `server::lock` takes `flock` on `<socket>.lock` before anything else and holds it until the process ends, however it ends. Only its holder removes the socket and ends the programs a dead daemon left (`Core::kill_orphans`). It ends only those that nobody owns, whose parent is launchd: a program of a daemon that lives is that one's child, and a copy of its layout names it too. And only from a layout that names this ph's own socket (`sock`): what another ph left when it died is for that one to end (`f9`). A daemon that finds the lock held leaves with an error: at once if another one answers on the socket, else after `LOCK_WAIT` (2 s), or after `STOP_WAIT` (30 s) while the lock file says `stopping`, which a daemon writes there as the first thing of its stop. The lock file stays behind; removing it would let two daemons hold different files of the same name.
 
 Why: the owner closes windows and reboots; the panes and agents must not care. A failed connection does not prove that a daemon is dead, and taking it for dead would end his live panes.
 
@@ -45,11 +47,17 @@ Why: with two answerers a program gets two replies or the wrong one; the owner's
 
 ## Length-framed JSON over a Unix socket, with `docs/protocol.md` as the contract
 
+Every message is a frame of one type byte, a 4-byte big-endian length and a payload (`proto::frame`, `proto::read_frame`). Requests and replies are JSON in `J` frames, one request per connection, except `subscribe` and `ui`, which turn the connection into a stream. `docs/protocol.md` is the contract: what the daemon does that a client, an agent or a test can see. It changes in the same commit as the behaviour. Bad input gets an error reply or a closed connection, never a crash: frames are capped at `proto::MAX_FRAME` (16 MiB), a connection has `REQUEST_DEADLINE` (5 s) to send its request, and at most `MAX_CONNS` (512) are served at once, of which one too many is told so (`server.rs`). The socket is mode 0600 and `~/.ph` 0700.
+
+**A wait goes with its client.** A thread reads the connection of a `ph wait` while its answer is awaited, and its end takes the wait out (`Msg::SubGone`). Agents have their commands killed all the time, and a wait that stayed would say of a session that it hears of its worker when nobody does. One with no time of its own ends after 24 hours (`LONGEST`).
+
+**No command waits for good for a daemon that is silent** (`client::request`, `client::limit`). One that is held takes connections and says nothing, and then every agent would stand still in the middle of its turn. A command gives the daemon 10 s for its answer, `ph tell` 60 s, since a message is typed and waits for those before it, and what ends ph 30 s for its programs. A permission waits for the host user and has no limit. `ph wait` has its own time; after each 5 s of silence it asks on a connection of its own whether the daemon is there, and gives up only if not. Then a command says that it is to be counted as not recorded, and not that nothing was done: a daemon that goes on still finds the request. 10 s and not 5, since a Mac with builds for all sessions makes a sound daemon slow.
 
 Why: the battery's fuzzers and the workflows can drive any daemon through it, and plain JSON keeps every client trivial.
 
 ## The daemon starts with a small, clean environment
 
+`client::ensure_daemon` passes on only what `daemon_keeps` names: who the owner is (`HOME`, `USER`, `LOGNAME`, `SHELL`), `PATH`, `TMPDIR`, the locale, `SSH_AUTH_SOCK`, `TERM_PROGRAM` and its version, and `PH_*` but `PH_PANE`, `PH_SHADER` and `PH_PLUGIN`, which are about one pane, one window and one plugin. A pane's login shell sets the rest again. A program opened by name (`ph new claude`) gets this short list and nothing from the shell that asked for it. A daemon started by hand with `ph daemon` keeps the environment it is given. Where an agent keeps its session files is read from the agent's own environment first (`agents::folder`), since the daemon no longer has it. At start the daemon raises its open-file limit to 10,240 (`pty::raise_file_limit`): it needs three per pane and macOS gives 256. Programs in panes get the limit the daemon was started with.
 
 Why: every pane inherits the daemon's environment for as long as it lives, so a daemon first started from an agent's pane would give that agent's variables to all of them. A list of what to keep cannot miss a new variable, as a list of what to remove does. `PATH` is taken as it is, so an addition of the agent's to it still comes along; reading a clean one would mean running his shell at every start.
 
@@ -57,6 +65,7 @@ Why: every pane inherits the daemon's environment for as long as it lives, so a 
 
 `server::serve` takes the pid at the other end (`proto::peer`) and the processes above it (`proc::line`), and `Core::who_asks` (`src/core/asks.rs`) finds the pane whose program is among them. The last entry of the line is the first process of the session, which finds a pane also when a parent on the way has ended. All that needs the asker reads `Req::from`, which only `Core::handle` sets. What each may do is in `agents.md`.
 
+Why: `PH_PANE` is a word that any program can set, and with it one could speak as the phantom. There is no switch that turns it off, also not for the tests: `phfake as PANE COMMAND` has the program in a pane run the command as its own child.
 
 A command that leads to no pane because its parents have ended may still say which pane it is of (`Req::says`, `Req::claims`). That gives it less than to say nothing: it tells, reads and waits. Claude Code gives each tool call a session of its own, so `nohup` in one is such a command, and without this it would count as the owner by accident.
 
@@ -69,12 +78,23 @@ Why: after an upgrade the old daemon keeps running, and must not act on a reques
 
 ## A restart is a stop and a start, and the windows stay
 
+`ph restart` (`client::restart`, the request `restart`) puts the installed `ph` in the place of the one that runs. The daemon saves the layout, closes its panes as on SIGTERM and draws no more, so the windows keep their last picture. Its socket goes first, so that who comes now starts the next daemon, which waits for the lock of this one, longer since its file says that it is stopping (`STOP_WAIT`), and a request that still comes is refused and not answered as done (`r33`). Last of all it sends each client an `X` frame (`Core::send_restart`) and exits. A client that gets it gives the terminal back and calls exec on its own path (`client::become_new`): same process, same window, same `PH_DIR` and `PH_SOCK`, new build. It attaches like any `ph`, so the first one starts the daemon and the others find it, and one that cannot attach says why and ends; nothing tries again. Nothing is handed over: agents are resumed and shells come back in their folders, other programs and the scrollback are gone, as after any stop.
 
 `client::ensure_daemon` forks twice, so the daemon is launchd's child and not the client's.
 
 `make upgrade` is the whole of it: `make install`, `ph setup --again` by the new `ph`, then `ph restart`. The setup comes before anything stops and needs no daemon, so if it fails the running ph goes on. The restart is last because the command may run in a pane that ends with it.
 
 Why: an upgrade must be one command after which he is where he was. A client that lives on through restarts would keep each dead daemon as a zombie. Keeping the programs too (`ph reload`) was built and not taken, see `learnings/not-taken/` in the design record.
+
+## ph comes back by itself when the app it was started from is quit
+
+When an app ends, macOS (`loginwindow`) sends one SIGTERM to every program that was started from inside it, also to those that have cut themselves loose: quitting Ghostty reaches the daemon and each agent. `src/ended.rs` takes SIGTERM with a handler that says who sent it. If that is loginwindow, by the path of its program, the daemon stops as for `ph restart` and executes itself again (`src/core/again.rs`): same process, same talks, and those that were in a turn are told to go on (`agents.md`). No window opens. Anybody else's SIGTERM ends it, also one whose sender is gone by then.
+
+- **Not while the Mac logs out, restarts or shuts down,** when loginwindow quits the apps too. It posts notifications then; the daemon registers for them at its start, which costs no wake-up, and looks when the signal comes. That they come before the signal is taken from their names and was not tried. If it is wrong, ph waits 1.5 s before it starts anything, and what the shutdown then ends comes back like after a crash.
+- **Every program of its panes is ended and reaped first** (`r30`). The pid stays, so one that lived on would be its child and no orphan, which `Core::kill_orphans` leaves alone, and a talk would run twice. As after `ph restart`, a job in a shell that ignores the hangup is not found.
+- **What comes back is what was there 3 s before the signal** (`again::Before`). The agents have the same signal, and one that ends sooner than ph hears of its own would be written out of the layout and of `working.jsonl`.
+
+Why: the host user, 28 December 2026, to "ph comes back by itself": "yes". Rejected for now: launchd as the parent of the daemon, which nothing ends with a window, since macOS then asks again for each folder that he once allowed Ghostty. Tried on that day with a small program and two windows of our own: after its Ghostty is gone the program answers for itself, and it, itself executed again, and its children, also of another program, are still allowed Documents, Desktop and Downloads, at once and 60 s later. A program that never was Ghostty's would be asked. Not tried: reading a real file there, and longer.
 
 ## Each tab is a binary split tree, and every pane has a whole box
 
@@ -94,6 +114,7 @@ Each terminal keeps history up to `PH_SCROLLBACK_BYTES` (`Config::scrollback_byt
 
 ## The layout is saved after every change and restored on start
 
+`Core::save` writes the layout file atomically (a temporary file, then a rename) after any request or input that may change it, and skips the write when nothing changed. A failed save is said once on stderr and shown as `save_error` in the snapshot. On every start, with `restore` or without, `server::run` first kills the programs left by a daemon that died (`Core::kill_orphans`, matched by pid and start time), before it listens. With `restore`, `Core::restore` then rebuilds tabs, splits, names, focus, zoom, the window size and the terminal facts, and starts each pane again: an agent launched with `--session-id X` as itself with `--resume X` and its options but not its first prompt (or as it was launched, if nothing was said in it yet), everything else as a shell in the folder its program was last seen in (the home folder, with a note in the pane, if that folder is gone). An agent session found in a pane is resumed by typing its resume command, which has the options it was started with, into that shell (`agents.md`). Other programs and scrollback do not come back. A layout file it cannot read is renamed to `<file>.unreadable-<seconds>`, and said on stderr and on the status line of the first window. The daemon then takes `layout.json.good`, a copy that `disk.rs` makes of each layout and gives that name once it is forced to the disk (`r34`), and starts empty only if that cannot be read either (`r05`); `settings.json` is treated the same (`Core::read_or_set_aside`). A popup does not come back. `ph kill-server` removes the layout file on purpose; SIGTERM or a crash keeps it. Once a stop has begun nothing is saved, so one that is cut short keeps the layout too (`r11`).
 
 **What ph keeps reaches the disk within about a second** (`src/disk.rs`): the layout, the settings, who is at work and what waits. A rename keeps a file whole when ph dies, but what macOS still holds in memory is gone when the Mac loses its power. Forcing each write on the daemon's thread was measured on 27 December 2026: 13 to 15 ms in the median and 492 ms at worst, 3.1 s in a busy minute. So a thread does it, for all files that were written since the last time, once a second at most, and sleeps while nothing changes. The owner: yes to once a second, on a thread. What it does not cover: the last second.
 

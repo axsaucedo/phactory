@@ -48,6 +48,8 @@ pub(super) struct Tell {
     held: bool,
     /// It is about the comments on this page (comments.rs).
     page: Option<Page>,
+    /// For the phantom too it is typed if it can be: it is to go on after a stop of ph, and no session's message.
+    typed: bool,
 }
 
 impl Tell {
@@ -58,7 +60,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, page: None }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, page: None, typed: false }
     }
 }
 
@@ -96,6 +98,44 @@ impl Core {
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
         self.tells.push(Tell { yes, reply: Some(reply), from, ..Tell::of_ph(id, text) });
         self.go_on_telling();
+    }
+
+    /// The request `enter`: the host user's answer on a card of the Phactory Floor, for the session in a pane. It goes in as their own
+    /// line, since it is one: the card showed it, and their key there sent it. With `ready` it only says that ph can do this.
+    pub(super) fn enter(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
+        if r.text == "ready" {
+            let _ = reply.send(Some(self.floor_of(&r).map_or_else(Reply::err, |_| Reply::ok())));
+            return;
+        }
+        match self.line_of_card(&r) {
+            // As a yes: never held for later, and what the session needed them for is over once it is taken.
+            Ok((id, text)) => {
+                let needs = self.panes.get(&id).map(|p| p.needs.clone());
+                self.tells.push(Tell { yes: needs, reply: Some(reply), ..Tell::of_ph(id, text) });
+                self.go_on_telling();
+            }
+            Err(e) => _ = reply.send(Some(Reply::err(format!("{e}; nothing was typed")))),
+        }
+    }
+
+    /// Where the answer goes and all that is typed, once it is sure that it can be, that a key of theirs sent it, and that the ledger has it.
+    fn line_of_card(&self, r: &Req) -> Result<(PaneId, String), String> {
+        self.by_their_key(r)?;
+        let id = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()).ok_or(format!("no such pane {}", r.pane))?;
+        let said = std::str::from_utf8(&r.data).map_err(|_| "the answer is no text")?;
+        // A paste could be left by the one, and a line that begins with the other is a command of the agent and no answer.
+        if said.trim() != said || said.is_empty() || said.contains(|c: char| c.is_control() && c != '\n') || said.starts_with(['/', '!', '#', '&']) {
+            return Err("the answer is empty, begins with / ! # or &, or has signs that do not show".into());
+        }
+        if !["yes", "no"].contains(&r.text.as_str()) || r.name.is_empty() || !r.name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+            return Err("it needs yes or no, and the name of its card".into());
+        }
+        if let Some(why) = self.keeps_out(&self.panes[&id], false) {
+            return Err(why);
+        }
+        let card = if r.name == r.pane { "the card of this session".into() } else { format!("card {}", r.name) };
+        self.ledger(&format!("{}, {} on {card} of the Phactory Floor (\"{}\"), by keys from a terminal window, typed there: {}", r.pane, r.text, one_line(&r.title), serde_json::json!(said)))?;
+        Ok((id, format!("{said}\n(Given by the host user with their own key on {card} of the Phactory Floor.)")))
     }
 
     /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session
@@ -144,6 +184,12 @@ impl Core {
         self.go_on_telling();
     }
 
+    /// A message of ph's own, which is tried again until it can be typed.
+    pub(super) fn tell_of_ph(&mut self, id: PaneId, text: String) {
+        self.tells.push(Tell { typed: true, ..Tell::of_ph(id, text) });
+        self.go_on_telling();
+    }
+
     pub(super) fn tell_due(&self) -> Option<Instant> {
         let his = self.panes.values().filter_map(|p| p.telling);
         // A held one goes on by the time since his keys.
@@ -182,6 +228,8 @@ impl Core {
                         let _ = reply.send(Some(Reply::text("held".into())));
                     }
                     (t.held, t.due) = (true, Instant::now() + HELD);
+                    let (pane, from) = (self.name_of(Some(t.pane)), self.name_of(t.from));
+                    self.log(serde_json::json!({"op": "tell", "by": "held", "pane": pane, "from": from}));
                     left.push(t);
                 }
                 Some(answer) => {
@@ -257,7 +305,14 @@ impl Core {
             // Enter was sent there just now, and what follows at once would be joined to that line.
             Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
             Step::Wait => {
-                if let Some(why) = self.keeps_out(p, t.held) {
+                let why = self.keeps_out(p, t.held);
+                // The host user's comments on a page are their own words. Those and ph's word to go on are typed there if they can be.
+                if t.yes.is_none() && (t.page.is_none() && !t.typed || why.is_some()) && self.by_hook(p) && self.post(&t.text) {
+                    let (pane, from) = (p.name.clone(), self.name_of(t.from));
+                    self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
+                    return Some(Ok("taken"));
+                }
+                if let Some(why) = why {
                     let late = if t.yes.is_some() && p.unsent() { ", and a yes is not held for later" } else { "" };
                     return Some(Err(format!("{why}{late}; nothing was typed")));
                 }
@@ -268,7 +323,7 @@ impl Core {
                 p.input.send(vt::paste(text.as_bytes(), whole));
                 self.panes.entry(t.pane).and_modify(|p| p.telling = Some(now + PAUSE));
             }
-            Step::Typed { .. } if over && p.at_prompt() => {
+            Step::Typed { .. } if over && (p.at_prompt() || self.no_line(t.pane)) => {
                 self.panes.entry(t.pane).and_modify(|p| p.line = None); // the next message would be joined to it
                 return Some(Err("it asked something just now; the text was typed, but not submitted".into()));
             }
@@ -300,9 +355,29 @@ impl Core {
         None
     }
 
+    /// The phantom that is Claude Code has a hook that waits behind each turn (lead/wait.rs), and that hands over what sessions tell it, so
+    /// that only the host user's words stand in their chat. Not at a question or in a pane that is not ready: that is told to the sender as for any other pane.
+    fn by_hook(&self, p: &Pane) -> bool {
+        let ready = p.exit.is_empty() && !p.unopened && !p.at_prompt() && p.own.0 != State::None;
+        ready && self.lead() == Some(p.id) && self.fg_info(p).agent.is_some_and(|a| a.1 == "claude")
+    }
+
+    /// Puts a message where that hook finds it. A file, so that a restart loses none.
+    fn post(&self, text: &str) -> bool {
+        use std::io::Write;
+        let Some(dir) = self.dir() else { return false };
+        let line = format!("{}\n", serde_json::json!({"t": crate::clock::epoch(), "text": text}));
+        let put = || {
+            let mut f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/{PHANTOM}/.post"))?;
+            f.lock()?;
+            f.write_all(line.as_bytes())
+        };
+        put().map_err(|e: std::io::Error| eprintln!("ph: a message for the phantom: {e}")).is_ok()
+    }
+
     /// Why nothing may be typed in a pane now. One that was `held` for his line goes right after it, once a
     /// turn goes on. An Enter that began none may have opened a menu, and then it waits as any other.
-    fn keeps_out(&self, p: &Pane, held: bool) -> Option<String> {
+    pub(super) fn keeps_out(&self, p: &Pane, held: bool) -> Option<String> {
         if !p.exit.is_empty() {
             return Some("its program has ended".into());
         }
@@ -313,6 +388,9 @@ impl Core {
             let asks = [p.kind.as_str(), &p.msg].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ");
             return Some(format!("it asks something ({asks})"));
         }
+        if self.no_line(p.id) {
+            return Some("the line to type in is not on its screen, so it may be asking the host user something".into());
+        }
         let rest = if held && p.state == State::Working { PAUSE } else { HIS };
         if let Some(t) = p.typed.filter(|t| t.elapsed() < rest) {
             return Some(format!("the host user typed there {} seconds ago", t.elapsed().as_secs()));
@@ -321,7 +399,7 @@ impl Core {
             return Some("the host user may have a line there that they have not sent".into());
         }
         match self.fg_info(p).agent {
-            // It may be at a question, and we would not know. Copilot never says a state.
+            // It may be at a question, and we would not know.
             Some(_) if p.own.0 == State::None => Some("its agent has not said its state, and may be asking something".into()),
             None if p.own.0 == State::None => Some("no agent runs there (ph send types into any program)".into()),
             _ => None,
@@ -362,6 +440,8 @@ impl Pane {
         let plain = k.mods.is_empty() || k.mods == Mods::SHIFT;
         // The letter after C-x names a command of Claude Code.
         if std::mem::replace(&mut self.chord, k.is('x', Mods::CTRL)) && plain && !k.text.is_empty() {
+            // Claude Code's own question after a block has its answer.
+            self.unblocked |= ["o", "d", "y"].contains(&k.text.as_str());
             return;
         }
         // S-Tab changes the mode of an agent, C-o shows more of its talk.

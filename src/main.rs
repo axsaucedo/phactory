@@ -10,6 +10,7 @@ mod copy;
 mod core;
 mod disk;
 mod draw;
+mod ended;
 mod find;
 mod fx;
 mod heavy;
@@ -22,6 +23,7 @@ mod marks;
 mod notes;
 mod notify;
 mod pictures;
+mod permit;
 mod plug;
 mod proc;
 mod proto;
@@ -371,7 +373,7 @@ fn main() {
             Ok((pane, json)) => told(Ok(pane), json, "pane"),
             Err(e) => fail(&e),
         },
-        "hook" => client::hook(),
+        "hook" => client::hook(arg(1) == "--hold"),
         "index" => say(find::index()),
         "move" => match direction(&arg(1)) {
             Some(d) => quiet(json!({"op": "move-focus", "pane": a.get(2).map_or(me, |p| client::pane(p)), "dir": d})),
@@ -555,6 +557,7 @@ fn folder(dir: &str) -> String {
 /// `ph files`: what is in the folder that a pane works in, and what git says of it. Only names, and only there: with it the
 /// phantom, which may run nothing but ph, sees whether what a session calls done is in its project.
 fn files(pane: &str, sub: &str) -> Result<String, String> {
+    client::check_daemon()?;
     let cwd = client::panes().into_iter().find(|p| p["pane"] == pane).and_then(|p| p["folder"].as_str().map(String::from)).ok_or_else(|| format!("no such pane {pane}"))?;
     let top = std::fs::canonicalize(&cwd).map_err(|e| format!("cannot read {cwd}: {e}"))?;
     let dir = std::fs::canonicalize(top.join(sub)).map_err(|_| format!("{sub} is not in {cwd}"))?;

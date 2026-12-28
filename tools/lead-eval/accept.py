@@ -132,7 +132,7 @@ exec %s --model claude-opus-5-6 "$@"
         path = '%s:%s:/usr/bin:/bin:/usr/sbin:/sbin' % (bin, os.path.dirname(REAL))
         (self.home / '.zshrc').write_text('export PATH=%s\n' % path)
         self.sock = '%s/.ph-lead-eval-%d.sock' % (pathlib.Path.home(), os.getpid())
-        self.env = {'PATH': path, 'HOME': str(self.home), 'LANG': 'en_US.UTF-8', 'SHELL': '/bin/zsh', 'USER': 'test', 'LOGNAME': 'test', 'PH_DIR': str(self.ph_dir), 'PH_SOCK': self.sock, 'PH_NO_PHANTOM': '1',
+        self.env = {'PATH': path, 'HOME': str(self.home), 'LANG': 'en_US.UTF-8', 'SHELL': '/bin/zsh', 'USER': 'test', 'LOGNAME': 'test', 'PH_DIR': str(self.ph_dir), 'PH_SOCK': self.sock, 'PH_NO_PHANTOM': '1', 'PH_TERMINAL': os.path.realpath(shutil.which('tmux') or ''),
                     'PH_NOTIFY_DRY': str(self.dir / 'banners'), 'PH_CAFFEINATE': str(bin / 'caffeinate')}
 
     def __enter__(self):
@@ -198,10 +198,21 @@ exec %s --model claude-opus-5-6 "$@"
         until(lambda: text in self.screen(name), seconds, '%r in %s' % (text, name))
 
     def trust(self, name):
+        """By keys in a window, as only the keyboard answers it: a tmux of our own, which counts as the terminal app (PH_TERMINAL)."""
         self.shows(name, 'Yes, I trust')
-        time.sleep(0.5)
-        self.ph('send', name, '--key', 'Down', '--key', 'Enter')
-        until(lambda: 'Yes, I trust' not in self.screen(name), 30, 'his yes')
+        hand = lambda *a: subprocess.run([shutil.which('tmux'), '-S', str(self.dir / 'hand'), '-f', '/dev/null', *a], env=self.env, cwd=self.home, capture_output=True, text=True, timeout=20)
+        front = self.front()
+        try:
+            hand('new-session', '-d', '-x', '160', '-y', '45', PH, 'attach')
+            until(lambda: 'φ' in hand('capture-pane', '-p').stdout, 20, 'ph on the terminal')
+            self.ph('focus', name)
+            time.sleep(0.5)
+            hand('send-keys', 'Down', 'Enter')
+            until(lambda: 'Yes, I trust' not in self.screen(name), 30, 'his yes')
+            if front:
+                self.ph('focus', front)
+        finally:
+            hand('kill-server')
 
     def open(self, first='STATE'):
         self.ph('phantom')

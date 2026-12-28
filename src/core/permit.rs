@@ -1,0 +1,211 @@
+// The permission questions that Claude Code has handed to ph (permit.rs beside main.rs), and whose answer to one counts: that of
+// the Phactory Floor, right after a key of the host user on it. Not that of a session, and not a line in the
+// phantom's chat, since what is typed there can be typed by a program. Each question has a code of its own.
+use super::Core;
+use super::dialog::Dialog;
+use super::recent::Visit;
+use crate::clock::Instant;
+use crate::layout::PaneId;
+use crate::proto::{Reply, Req};
+use crate::{clock, proc};
+use serde_json::{Value, json};
+use std::hash::{Hash, Hasher};
+use std::sync::mpsc::SyncSender;
+use std::time::Duration;
+
+/// More at once go to their own panes: each holds a connection.
+const MOST: usize = 50;
+/// So many codes are not used again: an old one may still be on the Floor.
+const SPENT: usize = 120;
+/// How often it is looked whether those who asked are still there.
+const LOOK: Duration = Duration::from_secs(2);
+
+struct Ask {
+    code: String,
+    pane: PaneId,
+    /// The subagent that asks, if one does.
+    child: String,
+    words: String,
+    /// What the agent says of its command, in its own words.
+    says: String,
+    text: String,
+    since: i64,
+    /// The hook that waits, by its pid and when that began.
+    hook: (i32, Option<u64>),
+    reply: SyncSender<Option<Reply>>,
+}
+
+#[derive(Default)]
+pub(super) struct Permits {
+    asks: Vec<Ask>,
+    spent: Vec<String>,
+    count: u64,
+    /// The program of the Floor that said it can answer: its pane, and the pid that this runs.
+    board: Option<(PaneId, i32)>,
+    /// What the file for the Floor says.
+    wrote: String,
+    /// The dialogs on the screens of agents, and when they were looked for (dialog.rs).
+    pub(super) dialogs: Vec<Dialog>,
+    pub(super) looked: Option<Instant>,
+    /// The list of blocked actions that ph has open in a pane, for a yes (recent.rs).
+    pub(super) visit: Option<Visit>,
+}
+
+impl Permits {
+    /// A key went to the pane, or its agent's turn is over: whatever it asked may have its answer there, and Claude Code does not
+    /// end the hook then. Without its reply that ends with no word.
+    pub(super) fn over(&mut self, id: PaneId) {
+        self.asks.retain(|a| a.pane != id);
+    }
+
+    /// The agent goes on from what it asked last. A long question is cut in its report. In other words than ours it is not known.
+    pub(super) fn went_on(&mut self, id: PaneId, asked: &str) {
+        let start = asked.trim_end_matches(['\u{2026}', '.']);
+        self.asks.retain(|a| a.pane != id || start.is_empty() || !a.words.starts_with(start));
+    }
+
+    pub(super) fn due(&self) -> Option<Instant> {
+        (!self.asks.is_empty()).then(|| Instant::now() + LOOK)
+    }
+
+    pub(super) fn holds(&self, id: PaneId) -> bool {
+        self.asks.iter().any(|a| a.pane == id)
+    }
+
+    /// A letter and a number, which stand for this question only.
+    pub(super) fn code(&mut self, what: &str) -> String {
+        const LETTERS: &[u8] = b"abcdefghjkmnpqrstuvwxyz";
+        loop {
+            self.count += 1;
+            let mut h = std::hash::DefaultHasher::new();
+            (self.count, what).hash(&mut h);
+            let n = h.finish() as usize;
+            let code = format!("{}{}", LETTERS[n % LETTERS.len()] as char, 2 + n / LETTERS.len() % 8);
+            if !self.spent.contains(&code) {
+                self.spent.push(code.clone());
+                let over = self.spent.len().saturating_sub(SPENT);
+                self.spent.drain(..over);
+                return code;
+            }
+        }
+    }
+}
+
+impl Core {
+    /// `ph hook --hold`: the agent in a pane, or its subagent `name`, asks for a permission.
+    pub(super) fn permit(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
+        let Some(p) = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()).and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name) else {
+            // No session may ask in the name of another.
+            let _ = reply.send(Some(Reply::err("no such pane, or the question does not come from it")));
+            return;
+        };
+        let id = p.id;
+        let child = p.children.iter().find(|c| c.id == r.name && !r.name.is_empty()).map(|c| (c.id.clone(), c.name.clone()));
+        let words = String::from_utf8_lossy(&r.data).into_owned();
+        if let Some((c, _)) = &child {
+            self.child_asks(id, c, &words);
+        }
+        if r.text.is_empty() || !self.board_answers() || self.sees(id) || self.permits.asks.len() >= MOST {
+            let _ = reply.send(Some(Reply::ok()));
+            return;
+        }
+        let (child, name) = child.unwrap_or_default();
+        let text = if name.is_empty() { r.text } else { format!("asked by its subagent: {name}\n{}", r.text) };
+        let code = self.permits.code(&text);
+        // Never the command: log.jsonl has no arguments, which may hold a password. What they allowed stands in the ledger.
+        self.log(json!({"pane": r.pane, "permit": code}));
+        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, since: clock::epoch(), hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply });
+        self.see_to_permits();
+    }
+
+    /// A Floor stands beside the phantom that has said it can answer, and it is still the same program.
+    pub(super) fn board_answers(&self) -> bool {
+        self.permits.board.is_some_and(|(id, pid)| self.panel() == Some(id) && self.panes.get(&id).is_some_and(|p| p.pid == pid && p.exit.is_empty()))
+    }
+
+    /// They look at the pane, where its own dialog is.
+    fn sees(&self, id: PaneId) -> bool {
+        self.visible(id) || self.ui.iter().any(|c| c.pane == Some(id))
+    }
+
+    /// Lets go of what cannot wait here any longer: they have come to its pane, the Floor is gone, or the hook or the pane is. Its
+    /// own dialog stands there. And writes what is left for the Floor.
+    pub(super) fn see_to_permits(&mut self) {
+        let answers = self.board_answers();
+        for a in std::mem::take(&mut self.permits.asks) {
+            let gone = !self.panes.contains_key(&a.pane) || a.hook.1.is_none() || proc::start_time(a.hook.0) != a.hook.1;
+            if gone || !answers || self.sees(a.pane) {
+                let _ = a.reply.send(Some(Reply::ok()));
+                if gone {
+                    self.child_heard(a.pane, &a.child, &a.words);
+                }
+            } else {
+                self.permits.asks.push(a);
+            }
+        }
+        self.look_for_dialogs();
+        if self.permits.board.is_none() {
+            return;
+        }
+        let of = |a: &Ask| {
+            let p = &self.panes[&a.pane];
+            json!({"code": a.code, "kind": "permission", "pane": p.name, "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "says": a.says, "text": a.text, "since": a.since})
+        };
+        let all = Value::from(self.permits.asks.iter().map(of).chain(self.dialogs_for_floor()).collect::<Vec<_>>()).to_string();
+        if let Some(dir) = self.dir().filter(|_| all != self.permits.wrote) {
+            // Whole or not at all: the Floor reads it whenever it changes.
+            let (file, tmp) = (format!("{dir}/phantom/asks.json"), format!("{dir}/phantom/asks.json.tmp"));
+            match std::fs::write(&tmp, &all).and_then(|()| std::fs::rename(&tmp, &file)) {
+                Ok(()) => self.permits.wrote = all,
+                Err(e) => eprintln!("ph: cannot write {file}: {e}"),
+            }
+        }
+    }
+
+    /// The program of the Phactory Floor, if it is that which asks: its pane and its pid. Not one that it starts, either, since only
+    /// its own process has the card and the key.
+    pub(super) fn floor_of(&self, r: &Req) -> Result<(PaneId, i32), String> {
+        let floor = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name && r.line.first() == Some(&p.pid));
+        floor.map(|p| (p.id, p.pid)).ok_or("only the program of the Phactory Floor itself answers a question; nothing was answered".into())
+    }
+
+    /// The same, right after a key or a click of the host user there.
+    pub(super) fn by_their_key(&self, r: &Req) -> Result<(), String> {
+        let (id, _) = self.floor_of(r)?;
+        if !self.panes[&id].just_keyed(5) {
+            return Err("ph has seen no key of the host user on the Phactory Floor just now; nothing was answered".into());
+        }
+        Ok(())
+    }
+
+    /// The request `answer`.
+    pub(super) fn answer(&mut self, r: &Req) -> Result<String, String> {
+        let board = self.floor_of(r)?;
+        if r.text == "ready" {
+            self.permits.board = Some(board);
+            self.permits.wrote.clear();
+            self.see_to_permits();
+            return Ok(String::new());
+        }
+        self.by_their_key(r)?;
+        let Some(i) = self.permits.asks.iter().position(|a| a.code == r.name) else {
+            let said = self.answer_dialog(r);
+            self.see_to_permits();
+            return said;
+        };
+        let (a, word) = (&self.permits.asks[i], &r.text);
+        if !["yes", "no"].contains(&word.as_str()) || r.data != a.text.as_bytes() {
+            return Err("the card does not say letter by letter what is asked; nothing was answered".into());
+        }
+        let name = self.name_of(Some(a.pane));
+        let why = if r.title.is_empty() { String::new() } else { format!(" ({})", r.title) };
+        // First the ledger, and no more than ph knows: that keys came from a window of a terminal app, and not who pressed them.
+        self.ledger(&format!("{name} asked for a permission ({}), {word}{why} on its card of the Phactory Floor, by keys from a terminal window: {}", a.code, json!(a.text)))?;
+        let a = self.permits.asks.remove(i);
+        let _ = a.reply.send(Some(Reply::text(if r.title.is_empty() { word.clone() } else { format!("{word}\n{}", r.title) })));
+        self.child_heard(a.pane, &a.child, &a.words);
+        self.log(json!({"pane": name, "permit": a.code, "answer": word}));
+        self.see_to_permits();
+        Ok(format!("{name} has the {word}"))
+    }
+}

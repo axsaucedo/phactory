@@ -41,7 +41,7 @@ mkdir -p ~/.local/bin
 make install
 ```
 
-The first `make install` runs `make setup`, which downloads two things: libghostty-vt 1.1.0, the library of Ghostty that ph reads terminal output with, from `release.files.ghostty.org`, with its checksum verified; and the Rust crates that the lock files name, from crates.io. Then it builds, and puts this on your Mac and nothing else:
+The first `make install` runs `make setup`, which downloads three things: libghostty-vt 1.1.0, the library of Ghostty that ph reads terminal output with, from `release.files.ghostty.org`, with its checksum verified; the source of `md-editor` and of two engines that it is built from, from GitHub, each at the commit that the `Makefile` names; and the Rust crates that the lock files name, from crates.io. Then it builds, and puts this on your Mac and nothing else:
 
 | Where | What |
 |---|---|
@@ -90,7 +90,7 @@ ph read p7                                      # what is on its screen
 
 `ph setup --agents` adds a few standing rules to what Claude Code, Codex and Copilot CLI read when they start: in ph they say what they work on, how it ended and when they need you, and run `ph skill` when a job needs it.
 
-**ph sees which pane asks.** An agent can read every pane and send a message to every agent. It can type into and close only what it started, and only the phantom can say yes for you. What you answer yourself beside the phantom is marked as typed by you, and what a program sends there is not. This guards against mistakes and misled agents. It is no wall: every program in a pane runs as you, and one that sets out to get round this can. What an agent may do on your Mac is up to its own settings, as in any terminal.
+**ph sees which pane asks.** An agent can read every pane and send a message to every agent. It can type into and close only what it started, and only the phantom can say yes for you. What you answer yourself beside the phantom is marked as typed by you, and what a program sends there is not. This guards against mistakes and misled agents. It is no wall: every program in a pane runs as you, and one that sets out to get round this can. What an agent may do on your Mac is up to its own settings, as in any terminal. [docs/security.md](docs/security.md) says who may do what, and what ph does not protect against.
 
 ## Set up the rest, if you want it
 
@@ -102,8 +102,8 @@ ph works without this. `ph setup` adds the look, notifications and more. It chan
 | `--ghostty`: the look, with light and motion | 1 line in your Ghostty config. It also gives ctrl+tab and ctrl+shift+tab to ph, in every window of that Ghostty |
 | `--zshrc`: a prompt in ph's colours (powerlevel10k only), `cdp` to go to a project | 2 lines at the end of your `.zshrc`. If a line there starts tmux, it says what to put round it, so that a pane does not |
 | `--neovim`: `C-h/j/k/l` leave Neovim at its edge | 1 file of its own, `after/plugin/ph.lua` in your Neovim config |
-| `--agents`: tell your agents about ph | 5 marked rules in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, for the agents you have |
-| `--notify`: a macOS notification when an agent needs you | `φactory.app` in `~/.ph`, and 4 hooks in `~/.claude/settings.json`. macOS asks you whether to allow it |
+| `--agents`: tell your agents about ph | the standing rules, between two marks, in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, for the agents you have |
+| `--notify`: a macOS notification when an agent needs you | `φactory.app` in `~/.ph`, and in `~/.claude/settings.json` 4 hooks, and 12 rules by which Claude Code asks before it publishes, deletes a repository, releases or force-pushes. macOS asks you whether to allow it |
 | `--hook`: only if a Claude Code hook of yours shows notifications too | a setting of ph, `ph set hook=skip`: your hook tells you, and ph does not as well |
 | `--trust`: no question about trust at each quick prompt | what Claude Code notes itself, once you have said yes to it |
 
@@ -125,7 +125,7 @@ ph setup --notify --ad-hoc --notifications
 
 ## What stays on your Mac
 
-ph itself sends nothing over the network. In `~/.ph`, which only you can read, it keeps its layout, settings and logs, and an index of your past Claude Code and Codex sessions, made from the files those agents keep. The index has the prompts you typed. You can delete `~/.ph/index` at any time, and ph makes it again.
+ph itself sends nothing over the network. It fetches something only when you say `ph plugins add`, `update` or `check`, and then with `git` from the address of that plugin. In `~/.ph`, which only you can read, it keeps its layout, settings and logs, and an index of your past Claude Code and Codex sessions, made from the files those agents keep. The index has the prompts you typed. You can delete `~/.ph/index` at any time, and ph makes it again.
 
 ## Leave it, or remove it
 

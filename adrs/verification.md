@@ -71,6 +71,7 @@ Why: tests of internals freeze the design and pass while the tool is broken. The
 
 ## The battery abuses a daemon before every merge
 
+`make battery` runs seven parts (`ALL_PARTS` in `tools/runner/src/bin/runner/battery.rs`), each against its own daemon (an eighth, `crash`, runs only as `make crash`: 22 fake agents, a random victim at a random moment, and after each kill every pane back, each cut turn told to go on exactly once, nothing left over and the layout readable): a soak of 22 panes over 8 tabs with agents cycling states for ten minutes, churn of 320 panes and a thousand clients opened and closed, faults (killed programs, stalled and half-open clients, an unwritable state file, a second daemon on a live socket), protocol fuzzing, hostile program output, input fuzzing and a restart loop. Each part passes or fails on a rule written next to it, and a watchdog kills a daemon that grows past 3 GB. One run opens several hundred panes. A run told to repeat (`--for-seconds`) starts no new round after 2,000 (`MAX_OPENS`), and churn ends the run when the program of a closed pane is still there after 10 s (`MUST_END`). `make battery-quick` is the same with a one-minute soak and a tenth of the iterations, for use while developing.
 
 
 ## The speed bench compares us with tmux, in the same run

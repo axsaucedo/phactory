@@ -20,6 +20,8 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Start working with one command, with nothing to set up first. | `ph` | `d10`, `d01`. Real: Ghostty. |
 | Leave and come back with everything still running, so closing a window loses nothing. | `C-a d` or close the window, then `ph` | `d04`, `d10`, `d21`, `w06`. Real: Ghostty. Owner: works. |
 | Get your tabs, splits, zoom and focus back after a crash or a reboot. | `ph` | `w07`, `r02`, `f2c`, `z01`, `r11`. Real: the daemon killed. |
+| Quit Ghostty with ph open, and lose only the turns that ran: ph comes back by itself without a window, each agent in its own conversation, and those that were in a turn are told to go on. Not when the Mac shuts down or somebody ends ph. | automatic; `ph` opens a window again | `r30`. Fakes only: not tried with a real Ghostty. |
+| Lose at most about a second of that when the Mac loses its power. | by itself | `r18`: that it is forced, and how often. `r34`: a layout that is empty or cut short. Nobody: a real power cut. |
 | Get them all back also when something outside of ph ended your shells first and then ph, or when a stop was cut short. | automatic | `r12`, `r11`. Not tried for real. |
 | Go back to the tabs from before you lost some. ph keeps the last five such layouts. | by hand, `docs/guide.md` | `r13` |
 | Get each agent back in its own conversation, or begun again if nothing was said in it yet. | automatic | `r01`, `r02`, `r04`, `r06`, `r07`, `w07`. Real: Claude Code and Copilot. Codex was resumed for real, but not again since a fix for its second restore. |
@@ -32,6 +34,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Start afresh on purpose. Your settings and automations stay, and a run that was going on ends for good. | `ph kill-server` | `d17`, `v02`, `u09` |
 | Never lose live panes to a second daemon, or a saved layout or your settings to a build that can't read them or to a slip while editing. | automatic; the first window and `~/.ph/daemon.log` say where such a file is kept | `f7`, `f8`, `d33`, `r05`, `r09` |
 | Know that the daemon died, and don't take that for having left it running. | the window says it, or within 2 s that it did not answer, and `ph` exits with 1 | `r08`, `r10` |
+| Have no agent stand still when the daemon hangs: each command gives up after 10 s and says to count it as not recorded. | automatic | `r36`, with a stand-in for the daemon that hangs. |
 | Put a new build in the place of the one that runs and stay in your window: tabs, splits and folders come back, agents are resumed. Other programs and the scrollback go. | `make upgrade`, or `ph restart` alone | `d30`, `d31`, `d32`. Real: Ghostty, from 2 builds, that of 24 December and a later one. |
 | Be told when the running daemon is from another build, so that nothing behaves oddly. | automatic | No workflow. Owner: met it on 24 December, and the message was right. |
 | Read the chrome without UTF-8. A sign says each state there. | `PH_ASCII=1`, or a locale that isn't UTF-8 | `d06` |
@@ -75,6 +78,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Make that session Claude Code itself, which runs your others: it starts them with a brief, follows them, and says how things stand when its talk begins. It knows that after a restart, a kill and a compaction too, and then says nothing until you ask or something needs you, and it names a lost login. It keeps your rules, tasks and a log in Markdown, and writes nothing outside of its folder. | nothing to set up: ph does it when you open it the first time. `ph set phantom=claude` or `off` chooses, also in `C-a S`. Its folder is `~/.ph/phantom`; `ph setup --undo phantom` leaves the notes | `k20`, `k30`, `k31`, `k41`; the real Claude Code with a scripted model in `tools/lead-eval`. Real, seen by a worker that built neither, with stand-ins as sessions: Sonnet passed L2, L4, L5, L6, L7, L8 and L11 of the acceptance page. After its last change only L8 was run again, and passed. Not seen with Sonnet: L1 and L3 (Haiku passed both before the mend). With no real model: L9, L10, L12, L13, V1 and V2. A whole night: not yet. |
 | Ask it what is running and hear what is true: it reads the screens and looks into the folders, so it finds what is stuck, dead, or called done with nothing to show. It says yes at once to what your mandate covers. | ask it | Real, Sonnet, made-up sessions: 12 of them in 4 projects, 16 of 16 on a checklist (15.5 read strictly), scored by the agent that built it. Not on your real sessions. |
 | Read your talk with it, and not its alarms: it says something by itself only when a session needs you, failed or stands still, several at once in one answer. What has merely ended it knows when you ask. Or have it woken at a time. | automatic. A time: say when, or a line under `## Wake` in its `tasks.md` | `k35`, `k37`; the real Claude Code with a scripted model, also after Escape (`L20`). Real, Sonnet, one morning of 10 events: 2 turns of its own. A whole day: not yet. |
+| Restart or upgrade ph, or have it crash, and what was cut goes on: ph tells each session that was in a turn to look at its last step and go on, four at a time. The phantom is woken once with those that ph could not tell. What has not gone on in 10 minutes is a row in your list. | automatic | `r17`, `k43`, `k44`, `k46`, `k47`. Fakes only. |
 | Have the session that restarts ph go on by itself afterwards. | `ph restart --then "TEXT"`, `make upgrade THEN="TEXT"` | `k45`. Fakes only; `make upgrade` with a text was not run. |
 | See what it works on beside your talk with it: its list of tasks, always the newest, with a page for each task that you go into and back out of. A note you leave on it reaches the phantom while the page stays open. | automatic on the right of its tab, from 124 columns on beside the sidebar; arrows, `Enter`, `Backspace`, `q` to the phantom; `ph set panel=off`, also in `C-a S` | `k49`, `k53`. Fakes and the real `md-editor` in a stand-in for Ghostty: the real Claude Code has not been woken by a note. Owner: it did not come in his window; mended on 27 December, not tried by the owner yet. |
 | Change between that page and a map of your sessions. | `Tab` on the page, once `ph set map=COMMAND` has said what shows the map | `k50`, with a stand-in for the map. The real one was not tried. |
@@ -127,6 +131,7 @@ An editor or fzf in a popup has its own use for Escape, so there Escape goes to 
 | Search the history. | `/`, `?`, `n`, `N` in copy mode | `c02`, `c03` |
 | Paste what you copied anywhere on your Mac. | automatic on copy | `c05`. Real: Ghostty and the macOS clipboard. |
 | Have what an editor or an agent copies on your clipboard too. A program can't read your clipboard. | automatic | `c06`. Owner: a yank in Neovim arrives. |
+| Use the mouse inside programs that ask for it. | click, drag, wheel | `d08`, `m01`, `h02`, `m05` by pixels, `m07` with no button down. Fakes only. |
 
 ## See what your agents do
 
@@ -139,6 +144,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Read what a blocked agent asks without going there. | the pane's title, or `ph ls` | `d06`. Fakes only. |
 | Tell states apart by more than colour. On the tabs the colour is all there is. | the title of a pane has a face and the word, the counts at the bottom right a shape and the word | `d06` |
 | Not miss a finished agent. Done stays marked until you have really looked. | automatic | `d07`, `w01` |
+| See that Claude Code has replied and waits for you, although its subagents or background commands still run. | `ph setup --notify`, which adds 4 hooks to Claude Code's settings, and the 12 rules by which it asks before the five acts | `a11`, `s10`. Fakes only. |
 | See that a session needs you, and for what ("3 decisions wait for you"), until you have answered: looking at it does not end it. Also from one that goes on working. | automatic: the session runs `ph needs REASON`, which the skill tells it to | `a12`, `a13`. Fakes only. |
 | See how a session's work ended, with what shows it: "41 tests pass, committed abc123". A trial, to be looked at again. | automatic: the session runs `ph done PROOF`, which the skill tells it to | `k33`. Fakes only. |
 | Know what your yes and your no would change. | automatic: `ph needs REASON --yes TEXT --no TEXT`; for now in `ph ls --json` and in what the phantom is told, not yet on the row | `k33`. Fakes only. |
@@ -188,6 +194,7 @@ A macOS notification when an agent waits for you, failed or finished. ph starts 
 | Mark a row as read, a question too: it goes dim in its place and counts no more. Take that back, for the selected row or the one marked last, or mark all. The same question of the same session stays read until it is answered. | Backspace or `x`, `D`, `X`; Enter opens the session and marks it too | `wl05`, `wl07`, `wl14`. Fakes only. |
 | Have only what is yours in the list while the phantom runs: dialogs, pages for you, the Mac and what the phantom needs. The rest goes to the phantom, and is a row after 10 minutes if it did not see to it, or when it has gone. | automatic; `ph set phantom=off` for all of it | `wl10`. Fakes only. |
 | Have the phantom put a question into your list in its words, or something big that has finished to go and look at, and take it out when you have told it. What it kept from you is in the history with why. | `ph waiting --add`, `--look`, `--change`, `--drop`, from the phantom only; `ph waiting --history held back` | `wl11`. Fakes only: no real phantom has used it yet. |
+| Have a worker's end told to the session that started it, and not to you. | automatic: `ph done` in the worker | `wl12`, `j42`. Fakes only. |
 | Put a row off for an hour: it is dim with the time it comes back, and then unread again. It has a notification then. | `s` on it | `wl06`, `a18`. Fakes only. |
 | Not be asked by sessions that are closed: their rows are read, whoever closed them. | automatic | `wl08`. Fakes only. |
 | Go from a row to its session, which is resumed if its pane is gone. | Enter or a click on the row | `wl03`. Fakes only. |
@@ -230,6 +237,7 @@ One box finds everything. The first character you type says what it lists: nothi
 | Have your prompt reach the agent as you wrote it, whatever quotes, dollars and lines it has. Your own `claude` function picks the profile. | automatic | `q01`. Real: Claude Code and Codex, against a stand-in for their servers. Copilot: fakes only. |
 | See which sessions are throwaways, also after a restart. | the pane's border, `ph ls`, `ph find --temporary` | `q04` |
 | Throw one away by closing it. It is in no list any more, ours or the agent's. | `C-a x`, a click outside the popup, `ph close` | `q06`. Real: Claude Code and Codex, in folders of their own. |
+| Close it while another pane works in its folder, and lose nothing: the folder stays, and the status line says who is in it. | automatic; `ph tmp clean` when that one has gone | `q12` |
 | Undo that for 24 hours. | `ph tmp restore` | `q06`, `q07`. Real: as above, both resumed. |
 | Keep a good one: it gets a name and a folder while it works, and you find it later. | `C-o` in the popup, `C-a K` in a pane, `ph keep` | `q05`. Real: the folder of a running Claude Code and of a running Codex moved, and both went on. |
 | See what is temporary, left behind or still held, and clean up. | `ph tmp list`, `ph tmp clean` | `q07` |
@@ -244,6 +252,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Watch a run and type in it, or not notice it at all: it takes neither your keys nor your screen. | the tab `auto` | `u02`, `u08`. Fakes only. |
 | See at a glance what ran, how it went, what is next and what is overdue. | `ph auto`, `ph auto log NAME` | `u02`, `u03`, `u04` |
 | Look through them all in one place: run, pause and remove with a key, go to a run that goes on, read what one did, and go on where its agent stopped. | `C-a a`, or `>automations` in the palette | `y01`, `y02`. Fakes only. |
+| Read what a run did, and find its report and its numbers. | `ph auto log NAME RUN`, `~/.ph/auto/runs/` | `u02`, `u03`, `u13` |
 | Tell "nothing to do" from "failed", and wake no agent for nothing. | the job writes `$PH_RUN_DIR/outcome`; `--skip-if CMD` | `u03`, `u04` |
 | Close the Mac when you like. What was due meanwhile runs once when it is awake, and you are told. | automatic | `u05`, with a clock that jumps. |
 | Restart ph in the middle of a run. The agent goes on where it was. | automatic; `--resume no` | `u06`. Fakes only. |
@@ -324,6 +333,8 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | See the session as tabs that hold panes, or as a flat list for an agent, which also says what each pane was opened with and how a program that failed ended. | `ph ls`, `ph ls --json` | `d22`, `d09`, `f1a` |
 | Start something in a new tab, or right of or below any pane. From inside a pane it doesn't take your focus or your zoom, nor from a script anywhere else with `--no-focus`. | `ph new [--right [PANE] \| --below [PANE]] [--no-focus] [CMD]` | `d09`, `d17`, `d26`, `j01`, `s01` |
 | Give a program variables that it has again after a restart. They are saved in plain text. | `ph new --env NAME=VALUE CMD`, `ph popup` too | `pl02` |
+| Say yes or no on a card of the Phactory Floor before a session makes something public, deletes a repository, releases or force-pushes: the very command, where it goes, what the session works on, and with a no your words. | `ph setup --notify` once; then open the card, `y` or `n`, and `o` | `at02`, `at03`, `at04`, `s10`, with a stand-in for the Floor and for Claude Code. |
+| Answer any session that waits from its card on the Phactory Floor: your words go in as your own line, and a dialog there, also "Run anyway?" after a block, later too, and "trust this folder", gets the key it asks for. Claude Code and Codex. | Open the card, `y` or `n`, and `o` | `at05` to `at08`, with stand-ins for the Floor and the agents. Real: what `adrs/agents.md` says. |
 | Say yes on a card of the Phactory Floor, and have it count for everything the card asks, also publishing, pushing, deleting and spending. What a program sends there is marked as not yours. | `y` and `o` on the Floor; `~/.ph/mandate-ledger.md` has each | `k56`, `k57`, with a stand-in for the Floor. |
 | Run a command that stands on a page, with one key, and see it run beside the page. | `r` on a block for a shell in `ph view` | `g33`, with the real `md-editor`. |
 | Type into a pane, and press keys in it. | `ph send <pane> [TEXT] [--key KEY] [--enter]`; several: `ph send p3,p4 TEXT` | `d09`, `j06`, `j29`, `s01`. Real: the first send to Codex typed the text but didn't submit it. |
@@ -332,8 +343,10 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | See that a session seems to hang, with the command it is stuck on, or that it only waits for a calm Mac. The row goes when it goes on. | automatic, in the list and `ph waiting` | `j38` to `j41`. Fakes only. |
 | Lead many sessions and be woken when one stops, asks, needs you, fails, closes or stalls, with nothing lost between two waits. The first wait says at once what stood before it, once. | `ph wait --any [--since NUMBER] [--stall SECS]` | `j11`, `j13`, `j16`, `j17`, `j19`, `j25`. Fakes only. |
 | Be woken at a time too: when a plan limit ends, or in the morning. | `ph wait --any --until 07:30`; when something else ends the wait first, its answer says the time again | `j24`. A Mac that really slept was not tried. |
+| Send a message to agents that says who sent it, is submitted, and never answers an open question or lands in what you type, also when you stopped in the middle of a line: it is held until you send that, and arrives after it as a message of its own. After 30 minutes it is given up and the sender is told. A restart of ph loses what is held. The phantom that is Claude Code gets it without a word typed into your chat, and in spite of a line of yours, which stays as it is: a question, stuck or done at once, mere progress with its next turn, or after 15 minutes. It answers taken, queued, held or why not. A session that asked for you (`ph needs`) gets it too, and still waits for you. Several get it at the same time. | `ph tell <pane>... TEXT` | `j14`, `j17`, `j18`, `j26`, `j32`, `j34`, `j35`, `k58`, `r14`. Fakes only: the pause before Enter was not tried with a real agent. That a draft stays while the phantom is woken was. |
 | Check that what a session calls done is there: the names in its folder, what is not committed, the last commits. | `ph files <pane> [FOLDER]` | `k33` |
 | See afterwards what was allowed in your name: when, who asked and for what, the answer, and under which line of your mandate. One yes is one line; a second says only that it did not arrive. It is never held for later. Only the phantom can say it, if your mandate names it, and under a line that is there. A program in another pane that says it is the phantom is refused. | `ph tell <pane> --yes LINE TEXT`; `~/.ph/mandate-ledger.md` | `j15`, `j18`, `j36`. Fakes only. |
+| Know that a session types into and closes only what it started, or what that started, and that no other says for it that it is done or needs you. The phantom may reach all, and no session can open a pane of that name. Attaching, ph's keys, `kill-server` and the settings of the phantom are yours alone. It is a guard against mistakes and misled agents, and no wall. | automatic; `ph level` puts a session under another | `j37`. Fakes only. |
 | Not find a session under "waits for you" that has had its yes in your name. | automatic; the line of the yes in the ledger says what it was for | `j23`. Fakes only. |
 | Ask an agent something and get that answer, and not the one from before. | `ph send`, then `ph wait` | `j09`. Fakes only. |
 | Read a pane, with its history if you want it, or what was copied last. | `ph read <pane>... [--history]`, `ph copied` | `d09`, `j06`, `j29`. History: `f3a`, through the socket and not the command. |
@@ -354,9 +367,11 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 
 ## Plugins
 
+A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. `docs/plugins.md` says how to write one. ph's `plugins/` has four, for `wtt`, `phootprint`, `e3d` and agent sessions without a pane.
 
 | What you can do, and why | How | Proof |
 |---|---|---|
+| Give ph a command of your own, in any language, that runs where you are. | `run` in `plugin.conf`, then `ph NAME ARGS` | `pl01`. Real: `wtt`, `phootprint`, `e3d`. |
 | Open a program with a key, about the folder you are in: in a popup, or beside the pane or in a tab, where it is there once. | `view`, `key` and `place`, then `C-a KEY` | `pl03`, `pl04`. Real: worktrees and disk, in each place. |
 | Open a kind of file with a program of your choice, in place of ph's own way too. | `opens`, then `ph view FILE` | `pl06`. Real: models, whose picture reached a stand-in for Ghostty. |
 | Keep a plugin's view open for good: after a restart of ph it runs again in its place. | automatic, with `place` other than `popup` | `pl04` |

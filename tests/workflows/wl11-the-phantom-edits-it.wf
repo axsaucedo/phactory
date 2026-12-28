@@ -67,3 +67,10 @@ say S sh ph.sh --drop B "no"
 expect@5 S.text~="nothing is there that the phantom can take out\n--drop code 1" T.row.7~="NEEDS YOU                    1"
 say S sh ph.sh --change 99 "no"
 expect@5 S.text~="no row 99 waits\n--change code 1" unhandled=0
+# A bare number is a pane here too, where no row can be meant.
+newtab p90 fake:claude agent
+expect p90.state=idle
+say S sh ph.sh --add 90 "Which of the two?"
+expect@5 S.text~="--add code 0" T.screen~="Which of the two?"
+say S sh ph.sh --look 90 "The page is there"
+expect@5 S.text~="--look code 0" T.screen~="The page is there"

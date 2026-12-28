@@ -8,6 +8,7 @@
 # 27 December 2026: the newest is at the top, and what is dealt with stays, dim. The owner: "this is more of a rolling menu, where as soon as i press enter or dismiss in one of those, then it gets marked as red, so it goes dim".
 # 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 # 27 December 2026: no entry History any more, so the list has one row more and C-j comes to the sessions first. The owner, after his trial: "the notification list should no longer have a history. [...] The history is just going down."
+ref: the owner, 27 December 2026, in the phantom's brief six-rpis.md: "each one that was cut is told to go on", and their "yes." to the plan in .github/adrs/005-crash/README.md
 ref: the owner, 2026-12-26: "i want to have an actual visual thing that i can see clearly what is waiting. because this is what i missed several times today"
 term T 140 40
 expect clients=1 tabs=1
@@ -22,7 +23,7 @@ newtab engine fake:claude agent --session-id s-engine
 newtab jobs fake:claude agent --session-id s-jobs
 newtab harness fake:claude agent --session-id s-harness
 newtab exec fake:claude agent --session-id s-exec
-newtab other fake:claude agent --session-id s-other
+newtab other fake:claude agent --session-id lost-other
 phrun R rename-tab 2 phactory
 phrun R rename-tab 3 "2D engine"
 phrun R rename-tab 4 kiln-shop
@@ -84,7 +85,8 @@ phrun R rename-tab 3 "2D engine"
 phrun R rename-tab 4 kiln-shop
 say S clear; sh cue.sh needs --done
 expect@5 T.row.7~="│ NEEDS YOU      5 │"
-# 4. Everything is there after a restart and after a kill from outside, with its age. Work that ph itself cut off is a row more.
+# 4. Everything is there after a restart and after a kill from outside, with its age. Work that ph itself cut off is a row more,
+# if ph could not tell the session to go on: since 27 December 2026 it does that itself (r17), and the talk of this one cannot be resumed.
 # (The clock of the test is that of the machine again, so it goes on by as much.)
 restart
 advance 21900000

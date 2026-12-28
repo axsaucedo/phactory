@@ -222,8 +222,6 @@ float letterIn(vec3 c, vec2 s) {
     for (int i = 0; i < 8; i++) most = max(most, inkOf(src(s + (i < 4 ? 2.0 : 4.0) * vec2(ivec2(i & 1, 1 - (i & 1)) * ((i & 2) - 1)))));
     return clamp((inkOf(c) - PICKED.b) / (clamp(most, 0.66, 0.90) - PICKED.b), 0.0, 1.0);
 }
-// Whether this is the cursor that a page draws, a block in the third colour with a dark letter on it: by that colour, and by its
-// height, which is that of the selection. No letter's is.
 vec2 neonBy(vec3 v, vec3 k);
 vec3 inP3(vec3 c) {
     c = pow((c + 0.055) / 1.055, vec3(2.4));
@@ -231,16 +229,31 @@ vec3 inP3(vec3 c) {
     return pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055;
 }
 bool isThird(vec3 c) { return max(neonBy(c - PAPER, C3).y, neonBy(c - PAPER, inP3(C3)).y) > 0.5; }
+// Whether this is the cursor that a page draws, a block in the third colour with a dark letter on it. That letter tells it from
+// one of a title in that colour, in which nothing is dark: on a line through the block there is dark with the third colour on
+// both sides of it. The block may be lower than the selection, as in a title of two rows. A blank under it has no letter, but it
+// is so narrow that all of it is taken for one, and is in one colour too.
 bool block(vec3 c, vec2 s) {
     if (!isThird(c)) return false;
-    vec2 d = vec2(0.0, 1.0);
-    for (int side = 0; side < 2; side++) {
-        float i = 1.0;                                       // over it there is only a hair of the ground
-        while (i < 160.0 && !isPick(src(s + d * i))) i++;
-        if (!isDark(src(s + d * (i + 7.0)))) return false;
-        d = -d;
+    float up = 1.0, down = 1.0;                              // over it and under it is a hair of the ground
+    while (up < 160.0 && !isPick(src(s - vec2(0.0, up)))) up++;
+    while (down < 160.0 && !isPick(src(s + vec2(0.0, down)))) down++;
+    for (int row = 0; row < 8; row++) {
+        vec2 at = vec2(s.x, s.y - up + (up + down) * (0.30 + 0.07 * float(row)));
+        bool own = isDark(src(at)), both = true;
+        for (int side = 0; side < 2; side++) {
+            bool dark = own, closed = false;
+            for (float i = 1.0; i < 90.0 && !closed; i += i < 24.0 ? 1.0 : 2.0) {
+                vec3 v = src(at + vec2(side == 0 ? i : -i, 0.0));
+                if (isPick(v)) break;
+                if (isDark(v)) dark = true; else if (dark && isThird(v)) closed = true;
+            }
+            if (closed && !own) return true;
+            both = both && closed;
+        }
+        if (own && both) return true;
     }
-    return true;
+    return false;
 }
 // How far it is from s along d to where the selection ends, seen from inside; ROUND_ if that is further. The dark letter on the
 // cursor is no end: behind it the block goes on.

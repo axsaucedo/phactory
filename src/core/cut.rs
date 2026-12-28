@@ -1,10 +1,11 @@
 // What a stop of ph cut off: which sessions were in a turn is on disk while they work
 // (`working.jsonl`), so that it holds after a crash or a kill too. After the start the
 // phantom is woken once with them (lead/wait.rs), and has them as all else that broke off
-// (inbox.rs): what has not gone on and what it did not see to in 10 minutes is a row. ph itself tells none of them to go on: one may
-// have been cut in the middle of something public. Only the session that asked for the
-// restart gets the line that it left itself (`ph restart --then`). Not here: what comes
-// back and how (saved.rs), and the rows (inbox.rs).
+// (inbox.rs): what has not gone on and what it did not see to in 10 minutes is a row. ph tells each of them to go on itself, once
+// it is back, a few at a time and the phantom first (the owner, 27 December 2026: "each one that was cut is told to go on"). The
+// text asks it to look first at what its last step did, since it may have been cut in the middle of something public. The session
+// that asked for the restart gets the line that it left itself instead (`ph restart --then`). The phantom hears only of those that
+// ph could not tell. Not here: what comes back and how (saved.rs), and the rows (inbox.rs).
 use super::inbox::HEARS;
 use super::{Core, PaneId};
 use crate::state::State;
@@ -19,6 +20,19 @@ use std::time::Duration;
 
 /// For so long the others wait for one that does not say its state, as Copilot never does.
 const BACK: Duration = Duration::from_secs(30);
+
+/// What a session shows that is there and has said nothing by then. Claude Code asks before it resumes a long or an old
+/// conversation, and no hook tells of it.
+pub(super) const ASKS: &str = "not back yet, it may ask whether to resume the conversation";
+
+/// So many are sent on at once. Each pays for its whole conversation when it goes on, and all of them in one second are a
+/// load of their own. The next one is told `APART` after these, and not when one of
+/// them has ended its turn, which can be an hour away.
+const AT_ONCE: usize = 4;
+const APART: Duration = Duration::from_secs(20);
+
+/// While somebody works the file of who does is touched so often, so that its time says when ph died. The text has minutes.
+const STAMP: Duration = Duration::from_secs(10);
 
 /// A session that is in a turn, or was when ph stopped: a line of the file.
 #[derive(Serialize, Deserialize, Default)]
@@ -38,8 +52,21 @@ pub(super) struct Cut {
     /// It was told that, and what came of it is not known yet.
     #[serde(skip)]
     answer: Option<Receiver<Option<Reply>>>,
-    #[serde(skip)]
+    /// ph has told it its line, or to go on. In the file: before the stop, and it had not begun a turn since.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     told: bool,
+    /// Told before the stop already. Nobody is told twice for one turn: it is the phantom's, or a row.
+    #[serde(skip)]
+    twice: bool,
+    /// The agent that was at such a question. Once that is answered ph tells it, however late.
+    #[serde(skip)]
+    asks: Option<i32>,
+    /// The phantom was woken with it.
+    #[serde(skip)]
+    heard: bool,
+    /// It is written down as what broke off, and is a row from then on (seconds since 1970, 0: at once).
+    #[serde(skip)]
+    held: Option<i64>,
 }
 
 #[derive(Default)]
@@ -47,21 +74,33 @@ pub(super) struct Cuts {
     /// Those that have not gone on since the start.
     all: Vec<Cut>,
     start: Option<(Instant, i64)>,
-    woke: bool,
-    /// The phantom has them, or they are rows.
-    kept: bool,
+    /// When ph stopped, by the time of the file. 0: not known.
+    stopped: i64,
+    stamped: Option<Instant>,
+    /// Those that came back with an agent that had said its state before, until it is seen whether it does again.
+    back: Vec<PaneId>,
     /// Who restarts ph, and the line it leaves itself.
     then: Option<(String, String)>,
     /// The file as it was written last.
     written: Option<String>,
+    /// When ph has sent one on since the start.
+    going: Vec<Instant>,
 }
 
 impl Core {
     /// Those that were in a turn when ph stopped.
-    pub(super) fn were_working(&self) -> Vec<Cut> {
+    pub(super) fn were_working(&mut self) -> Vec<Cut> {
         let Some(dir) = self.dir() else { return Vec::new() };
+        let time = std::fs::metadata(format!("{dir}/working.jsonl")).and_then(|m| m.modified()).ok();
+        self.cuts.stopped = time.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
         let text = std::fs::read_to_string(format!("{dir}/working.jsonl")).unwrap_or_default();
-        text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+        let mut all: Vec<Cut> = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        for c in &mut all {
+            // A line that it left itself is given again: what came of it before the stop is not known.
+            c.twice = c.told && c.then.is_empty();
+            c.told = c.twice;
+        }
+        all
     }
 
     /// The session in `pane` restarts ph and is to be told `then` afterwards. False if that cannot be kept.
@@ -92,7 +131,11 @@ impl Core {
         }
         // Those that nobody has seen to yet are still cut if ph stops again.
         let left = self.cuts.all.iter().filter(|c| !now.iter().any(|n| n.pane == c.pane));
-        let text: String = left.chain(&now).filter_map(|c| serde_json::to_string(c).ok()).map(|l| l + "\n").collect();
+        // And those whose program a signal has just ended: what did that may end ph next.
+        let ended = |c: &Cut| self.worked.is_some() && self.panes.values().any(|p| p.name == c.pane && p.exit.starts_with("sig"));
+        let before = self.cuts.written.iter().flat_map(|t| t.lines()).filter_map(|l| serde_json::from_str(l).ok());
+        let gone: Vec<Cut> = before.filter(|c: &Cut| ended(c) && !now.iter().chain(&self.cuts.all).any(|n| n.pane == c.pane)).collect();
+        let text: String = left.chain(&gone).chain(&now).filter_map(|c| serde_json::to_string(c).ok()).map(|l| l + "\n").collect();
         if self.cuts.written.as_ref() == Some(&text) {
             return true;
         }
@@ -100,10 +143,24 @@ impl Core {
         let tmp = format!("{path}.tmp");
         let kept = std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &path)).is_ok();
         if kept {
-            self.cuts.written = Some(text);
+            if let Some(was) = self.cuts.written.replace(text) {
+                self.before.keep(&path, was.into_bytes());
+            }
+            self.cuts.stamped = Some(Instant::now()); // a file just written has the time
             crate::disk::soon(&path);
         }
         kept
+    }
+
+    pub(super) fn stamp_due(&self) -> Option<Instant> {
+        let works = self.shutting.is_none() && self.cuts.written.as_ref().is_some_and(|t| !t.is_empty());
+        self.cuts.stamped.filter(|_| works).map(|t| t + STAMP)
+    }
+
+    pub(super) fn stamp(&mut self) {
+        self.cuts.stamped = Some(Instant::now());
+        let file = self.dir().and_then(|d| std::fs::File::options().append(true).open(format!("{d}/working.jsonl")).ok());
+        let _ = file.map(|f| f.set_modified(std::time::SystemTime::now()));
     }
 
     /// It begins a turn, so nobody has to send it on. One that has not had its own line yet still gets that.
@@ -111,27 +168,59 @@ impl Core {
         self.cuts.all.retain(|c| c.id != id || !c.then.is_empty() && !c.told);
     }
 
+    /// While as many as may be were sent on just now: when the next one can be.
+    fn place_due(&self) -> Option<Instant> {
+        let first = self.cuts.going.iter().rev().nth(AT_ONCE - 1)?;
+        Some(*first + APART).filter(|t| Instant::now() < *t)
+    }
+
     pub(super) fn cut_due(&self) -> Option<Instant> {
-        let start = self.cuts.start.filter(|_| !self.cuts.all.is_empty())?.0;
-        Some(if Instant::now() < start + BACK { start + BACK } else { start + Duration::from_secs(HEARS as u64) })
+        let back = self.cuts.start.filter(|_| !self.cuts.all.is_empty() || !self.cuts.back.is_empty())?.0 + BACK;
+        let held = self.cuts.all.iter().filter_map(|c| c.held).min().map(|h| Instant::now() + Duration::from_secs((h - clock::epoch()).max(0) as u64));
+        self.place_due().into_iter().chain(if Instant::now() < back { Some(back) } else { held }).min()
+    }
+
+    /// The agent in front there.
+    fn agent_in(&self, id: PaneId) -> Option<i32> {
+        self.panes.get(&id).and_then(|p| self.fg_info(p).agent).map(|a| a.0)
+    }
+
+    /// Its pane is back, and its agent told of itself before.
+    pub(super) fn comes_back(&mut self, id: PaneId) {
+        self.cuts.back.push(id);
     }
 
     /// Whether its agent can be told something.
     pub(super) fn is_back(&self, id: PaneId) -> bool {
-        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != State::None)
+        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != State::None) && !self.no_line(id)
     }
 
     /// At the start, and whenever something happens for as long as one of them has not gone on.
     pub fn see_to_cut(&mut self) {
-        if self.cuts.all.is_empty() || self.shutting.is_some() {
+        if self.cuts.all.is_empty() && self.cuts.back.is_empty() || self.shutting.is_some() {
             return;
         }
-        let many = self.cuts.all.len();
         let (start, at) = *self.cuts.start.get_or_insert_with(|| (Instant::now(), clock::epoch()));
+        let died = if self.cuts.stopped > 0 { self.cuts.stopped } else { at };
         let late = start.elapsed() >= BACK;
         let mut all = std::mem::take(&mut self.cuts.all);
+        for id in if late { std::mem::take(&mut self.cuts.back) } else { Vec::new() } {
+            if let Some(pid) = self.agent_in(id).filter(|_| !self.is_back(id)) {
+                all.iter_mut().filter(|c| c.id == id).for_each(|c| c.asks = Some(pid));
+                self.prompts(id, ASKS);
+            }
+        }
+        all.iter_mut().filter(|c| c.asks.is_some() && c.asks != self.agent_in(c.id)).for_each(|c| c.asks = None);
+        let before = (all.len(), all.iter().filter(|c| c.told).count());
+        all.sort_by_key(|c| c.pane != PHANTOM);
         all.retain_mut(|c| {
-            if !c.then.is_empty() && !c.told && (late || self.is_back(c.id)) {
+            // To go on: only one that says it is back can take it, and one that never does is the phantom's.
+            if c.then.is_empty() && !c.told && (c.asks.is_some() || !c.heard && c.held.is_none()) && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.place_due().is_none() {
+                c.told = true;
+                self.cuts.going.push(Instant::now());
+                self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.", auto::clock(died)));
+            }
+            if !c.then.is_empty() && !c.told && (late && c.asks.is_none() || self.is_back(c.id)) {
                 let (tx, rx) = sync_channel(1);
                 (c.told, c.answer) = (true, Some(rx));
                 self.tell(Req { pane: c.pane.clone(), from: c.pane.clone(), text: format!("Before the restart of ph you left yourself this line (ph restart --then): {}", c.then), ..Default::default() }, tx);
@@ -143,31 +232,37 @@ impl Core {
             }
             self.panes.contains_key(&c.id)
         });
-        self.cuts.all = all;
-        let c = &self.cuts.all;
-        let asked = c.iter().any(|c| c.answer.is_some() || !c.then.is_empty() && !c.told);
+        // Those that ph could not tell are the phantom's, all of them in one turn of it, and rows if it does nothing or is not there.
+        let all_back = all.iter().all(|c| self.is_back(c.id));
         let hears = self.waits.iter().any(|w| w.any.as_ref().is_some_and(|a| a.from == PHANTOM));
-        if hears && !self.cuts.woke && !asked && (late || c.iter().all(|c| self.is_back(c.id))) {
-            self.cuts.woke = true;
-            for (id, how) in c.iter().map(|c| (c.id, c.how(at))).collect::<Vec<_>>() {
-                self.event(id, "cut", how);
+        let alone = self.lead().is_none();
+        let mut woken = false;
+        for c in &mut all {
+            let back = self.is_back(c.id);
+            if c.answer.is_some() || !c.told && (c.asks.is_some() || !c.heard && (back || !late)) {
+                continue; // it is not back yet, asks something first, or waits for its turn
             }
+            let sent = c.told && !c.twice && c.then.is_empty();
+            if hears && !sent && !c.heard && (late || all_back) {
+                (c.heard, woken) = (true, true);
+                self.event(c.id, "cut", c.how(died));
+            }
+            if c.held.is_none() {
+                // One that ph sent on has 10 minutes to begin, also without a phantom.
+                let held = if sent { clock::epoch() + HEARS } else if alone { 0 } else { at + HEARS };
+                c.held = Some(held);
+                let says = if c.about.is_empty() { "ph stopped or was killed, work was running".into() } else { format!("cut by a restart of ph at {}, was: {}", auto::clock(died), c.about) };
+                self.broke_off(c.id, c.session.clone(), says, held);
+            }
+        }
+        // Until it is a row it is cut also for the ph after the next stop.
+        all.retain(|c| c.held.is_none_or(|h| h > clock::epoch()));
+        let changed = before != (all.len(), all.iter().filter(|c| c.told).count());
+        self.cuts.all = all;
+        if woken {
             self.end_waits();
         }
-        let alone = self.lead().is_none();
-        if !asked && !self.cuts.kept {
-            self.cuts.kept = true;
-            let held = if alone { 0 } else { at + HEARS };
-            for (id, session, about) in self.cuts.all.iter().map(|c| (c.id, c.session.clone(), c.about.clone())).collect::<Vec<_>>() {
-                let says = if about.is_empty() { "ph stopped or was killed, work was running".into() } else { format!("cut by a restart of ph at {}, was: {about}", auto::clock(at)) };
-                self.broke_off(id, session, says, held);
-            }
-        }
-        // Until then they are cut also for the ph after the next stop.
-        if !asked && (alone || clock::epoch() - at >= HEARS) {
-            self.cuts.all.clear();
-        }
-        if self.cuts.all.len() < many {
+        if changed {
             self.save();
         }
     }

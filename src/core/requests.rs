@@ -38,11 +38,13 @@ pub(super) struct Wait {
     all: bool,
     /// For no pane by name, but for the next thing that happens to any other.
     pub(super) any: Option<Any>,
-    pub(super) deadline: Option<Instant>,
+    pub(super) deadline: Instant,
     /// A time of day that ends it, or 0. The deadline is then only when to look at the clock again.
     until: i64,
     /// The pane that waits.
     from: String,
+    /// The connection it came on: the wait goes with it.
+    pub(super) conn: u64,
     reply: SyncSender<Option<Reply>>,
 }
 
@@ -62,6 +64,9 @@ struct Met {
 /// `ph wait`. It says that it works within a moment, unless it had nothing to do.
 pub(super) const REACTS: Duration = Duration::from_secs(3);
 
+/// A wait that names no time ends after this one: nobody sits for a day at a command.
+const LONGEST: Duration = Duration::from_secs(86400);
+
 /// Whether `ph wait --state` takes it: a state of `ph ls`, or one of the two ways to go.
 fn waits_for(word: &str) -> bool {
     State::of(word).is_some() || ["quit", "closed"].contains(&word)
@@ -80,8 +85,8 @@ pub(super) fn one_line(s: &str) -> String {
 impl Core {
     /// `ph wait`: reply now if a pane (or all of them) is already in one of the
     /// states, else when it reports one, closes, or the timeout passes.
-    pub(super) fn wait(&mut self, mut r: Req, reply: SyncSender<Option<Reply>>) {
-        let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
+    pub(super) fn wait(&mut self, mut r: Req, conn: u64, reply: SyncSender<Option<Reply>>) {
+        let deadline = Instant::now() + if r.timeout_ms > 0 { Duration::from_millis(r.timeout_ms as u64) } else { LONGEST };
         if r.any {
             // Events of the asking pane are left out, and those of the Mac have no pane either.
             if r.from.is_empty() {
@@ -93,7 +98,7 @@ impl Core {
                 let _ = reply.send(Some(stands));
                 return;
             }
-            self.waits.push(Wait { from: r.from, panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { Some(look_again(r.until)) } else { deadline }, until: r.until, reply });
+            self.waits.push(Wait { from: r.from, panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { look_again(r.until) } else { deadline }, until: r.until, conn, reply });
             return self.end_waits();
         }
         let names = if r.panes.is_empty() { vec![r.pane] } else { r.panes };
@@ -114,7 +119,7 @@ impl Core {
             let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {WORDS}, none, quit, closed"))));
             return;
         }
-        self.waits.push(Wait { from: r.from, panes, want, text: r.text, all: r.all, any: None, deadline, until: 0, reply });
+        self.waits.push(Wait { from: r.from, panes, want, text: r.text, all: r.all, any: None, deadline, until: 0, conn, reply });
         self.end_waits();
     }
 
@@ -138,12 +143,12 @@ impl Core {
                 }
             }
             let over = |p: &(PaneId, String, Option<Met>)| p.2.is_some();
-            let late = w.deadline.is_some_and(|d| Instant::now() >= d);
+            let late = Instant::now() >= w.deadline;
             let rep = if let Some(a) = &w.any {
                 match self.any_news(a) {
                     Some(r) => r,
                     None if late && w.until > crate::auto::now() => {
-                        w.deadline = Some(look_again(w.until));
+                        w.deadline = look_again(w.until);
                         return true;
                     }
                     None if late && w.until > 0 => Reply::text(serde_json::json!({"since": self.latest(), "events": [{"pane": "", "why": "time", "kind": "", "message": crate::auto::clock(w.until)}]}).to_string()),
@@ -726,7 +731,7 @@ impl Core {
             // Stop as on SIGTERM, and have the attached clients come back. `text`: what `from` is told then.
             "restart" if !r.text.is_empty() && !self.leave_line(&r.from, &r.text) => Reply::err("cannot write working.jsonl, which keeps the text of --then; ph goes on"),
             "restart" => {
-                self.unsaved = None; // he asks for it, and has seen what is gone
+                (self.unsaved, self.worked) = (None, None); // he asks for it, and has seen what is gone
                 self.save();
                 self.restarting = true;
                 self.handle(Msg::Shutdown);
@@ -743,6 +748,7 @@ impl Core {
 
     /// Send bytes to a pane's program, as if they were typed: by `he`, or by another pane. `hand`: it is the keyboard itself.
     pub(super) fn type_into(&mut self, id: PaneId, he: bool, hand: bool, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
+        let no_line = !hand && self.no_line(id);
         let Some(p) = self.panes.get_mut(&id) else { return Reply::err("no pane") };
         if !p.exit.is_empty() {
             return Reply::err(format!("the program in {} has ended ({}); nothing reads what is typed", p.name, p.exit));
@@ -755,6 +761,9 @@ impl Core {
         }
         if !hand && let Some(why) = p.keyboard_only() {
             return Reply::err(why);
+        }
+        if no_line {
+            return Reply::err(format!("{} has no line to type in on its screen, so it may be asking the host user something, and only their keyboard types there", p.name));
         }
         p.quit = false; // it may start another agent
         p.hand = if hand { Some(Instant::now()) } else { p.hand };

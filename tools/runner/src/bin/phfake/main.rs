@@ -17,6 +17,8 @@
 //!                   report K=V,K=V... prints any OSC 7501 record, msg and title in
 //!                   plain words; asks ID COMMAND runs the hook of a subagent's permission,
 //!                   prompts TEXT that of a prompt that no record tells of, and
+//!                   permit [ID] TOOL {JSON} asks for a permission with the hook that waits
+//!                   for the answer, and prints what that says.
 //!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
@@ -28,6 +30,9 @@
 //!                   a session without a transcript, as the real one does. One is
 //!                   there from the start, as if something had been said, but for
 //!                   an id that starts with "unsaid": that waits for a first line.
+//!                   One that starts with "lost" cannot be resumed as claude all the same.
+//!                   Resumed as claude with an id that starts with "dialog", it asks first whether
+//!                   to resume, and says no state until a line is entered.
 //!                   As copilot it refuses the same (--resume=S, --session-id=S),
 //!                   and an id whose folder is there without a word in it;
 //!                   with the id "unseen" it leaves no files at all, like one
@@ -38,7 +43,12 @@
 //!                   it, in its own job, for as many ms as the file says, and only then reports.
 //!                   With --paste it asks for bracketed paste, and a paste is one line. C-c and C-u
 //!                   empty its line then, C-w takes out a word, and C-x takes the key after it for a command.
-//!                   box TEXT draws the input box of Claude Code with that in it.
+//!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
+//!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
+//!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
+//!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go.
+//!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same.
+//!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -76,6 +86,13 @@
 //!                   without input, as an agent does with a tool call. Here comes what it printed and how it ended.
 //!                   ph takes a command for the pane that it runs in, whatever it says, so a workflow
 //!                   speaks as an agent in this way.
+//!   phfake loginwindow PID...
+//!                   not for a pane: sends each SIGTERM, as macOS does to all that was started from an app when that ends.
+//!                   ph takes it for loginwindow where PH_LOGINWINDOW is the path of this program.
+//!   phfake floor    stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
+//!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
+//!                   enter PANE CARD yes|no TEXT, the answer on a card for that session, enter-ready, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
+//!                   starts). It prints what ph says.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
 //!                   that agent (./claude, ./codex, or $STORE), as it would keep
@@ -179,6 +196,10 @@ struct FakeProg {
     pasting: bool,
     /// C-x came, and the next key names a command.
     chord: bool,
+    /// The keys pressed in the dialog that is shown.
+    dialog: Option<Vec<u8>>,
+    /// The list of blocked actions that is shown: the marked row, and what r was pressed on.
+    blocked: Option<(usize, Vec<String>)>,
     /// It works, and what was sent to it meanwhile.
     busy: bool,
     queue: Vec<String>,
@@ -362,6 +383,24 @@ fn hook(event: &str) {
     let _ = child.wait();
 }
 
+/// That hook for a question of which only the row is looked at: nobody waits for what it says.
+fn ask_hook(event: &str) {
+    let event = event.to_string();
+    std::thread::spawn(move || permit(&event, ""));
+}
+
+/// The hook that Claude Code waits for: what it printed, and then what comes of it.
+fn permit(event: &str, about: &str) -> String {
+    let child = Command::new("/bin/sh").args(["-c", "[ -z \"$PH_PANE\" ] || \"$PH_BIN\" hook --hold || true"]).env("CLAUDE_CODE_ENTRYPOINT", "cli").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+    let Ok(mut child) = child else { return "no hook\r\n".into() };
+    let _ = child.stdin.take().map(|mut i| i.write_all(event.as_bytes()));
+    let said = child.wait_with_output().map(|o| lossy(&o.stdout)).unwrap_or_default();
+    if said.trim().is_empty() {
+        return format!("no word from it: {about}\r\n");
+    }
+    osc7501("working", "") + &format!("hook: {}\r\n", said.trim())
+}
+
 const PROMPT: &str = "\x1b]133;A\x07$ ";
 
 impl FakeProg {
@@ -423,6 +462,28 @@ impl FakeProg {
             "keys" | "query" | "mouse" => return (format!("got {}\r\n", quote(b).trim_matches('"')).into(), false),
             "hupless" | "soak" | "hostile" | "scribble" | "tui" => return (Vec::new(), false),
             _ => {}
+        }
+        if let Some((mut at, mut again)) = self.blocked.take() {
+            let rows = recent().unwrap_or_default();
+            match b {
+                b"\x1b[B" => at = (at + 1).min(rows.len().saturating_sub(1)),
+                b"\x1b[A" => at = at.saturating_sub(1),
+                b"r" => again.extend(rows.get(at).map(|r| r.1.clone())),
+                b"\x1b" => return (format!("\x1b[2J\x1b[Hlet go: [{}]\r\n> ", again.join("; ")).into(), false),
+                _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
+            }
+            self.blocked = Some((at, again));
+            return (blocked_list(&rows, at).into(), false);
+        }
+        if let Some(mut keys) = self.dialog.take() {
+            keys.extend_from_slice(b);
+            // Enter, or what follows C-x, ends it.
+            if keys.last() != Some(&b'\r') && !(keys.len() > 1 && keys[keys.len() - 2] == 0x18) {
+                self.dialog = Some(keys);
+                return (Vec::new(), false);
+            }
+            SHOWN.store(0, Ordering::SeqCst);
+            return ((osc7501("working", "") + &format!("\x1b[2J\x1b[Hpressed {}\r\n", quote(&keys))).into(), false);
         }
         let mut echo = Vec::new();
         if self.held == b"\x1b" {
@@ -536,11 +597,33 @@ impl FakeProg {
         }
         let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
         let s = match line {
-            _ if line.starts_with("From ") && self.busy => {
+            "/permissions" if recent().is_some() => {
+                self.blocked = Some((0, Vec::new()));
+                blocked_list(&recent().unwrap_or_default(), 0)
+            }
+            _ if line.starts_with("dialog ") => {
+                let (file, screen) = (line[7..].to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
+                let mut was = std::fs::read_to_string(&file).unwrap_or_default();
+                let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } + &screen(&was);
+                self.dialog = Some(Vec::new());
+                SHOWN.store(1, Ordering::SeqCst);
+                std::thread::spawn(move || {
+                    while SHOWN.load(Ordering::SeqCst) == 1 {
+                        std::thread::sleep(Duration::from_millis(100));
+                        let now = std::fs::read_to_string(&file).unwrap_or_default();
+                        if now != was {
+                            out(screen(&now));
+                            was = now;
+                        }
+                    }
+                });
+                first
+            }
+            _ if self.busy && (line.starts_with("From ") || line.contains(GIVEN)) => {
                 self.queue.push(line.into());
                 "queued\r\n".into()
             }
-            _ if line.starts_with("From ") => {
+            _ if line.starts_with("From ") || line.contains(GIVEN) => {
                 self.busy = true;
                 took(line)
             }
@@ -563,7 +646,7 @@ impl FakeProg {
             }
             // As Claude Code 2.1.358 was recorded, with the subagent's id and type but not its name.
             _ if w.len() > 2 && w[0] == "asks" => {
-                hook(&format!(r#"{{"hook_event_name":"PermissionRequest","agent_id":"{}","agent_type":"general-purpose","tool_name":"Bash","tool_input":{{"command":{}}}}}"#, w[1], quote(w[2..].join(" ").as_bytes())));
+                ask_hook(&format!(r#"{{"hook_event_name":"PermissionRequest","agent_id":"{}","agent_type":"general-purpose","tool_name":"Bash","tool_input":{{"command":{}}}}}"#, w[1], quote(w[2..].join(" ").as_bytes())));
                 String::new()
             }
             _ if line.starts_with("prompts ") => {
@@ -572,6 +655,22 @@ impl FakeProg {
             }
             // As 2.1.357 was recorded: a space that does not break after the mark.
             _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
+            // As Copilot 1.0.130 was recorded on 28 December 2026.
+            "trust" => format!("╭{0}╮\r\n│ Confirm folder trust{1}│\r\n│ ❯ 1. Yes{2}│\r\n│   3. No (Esc){3}│\r\n╰{0}╯\r\n ? help\r\n", "─".repeat(40), " ".repeat(19), " ".repeat(31), " ".repeat(26)),
+            // `permit [ID] TOOL {JSON}`: as Claude Code 2.1.358 asks, seen with the real one on 27 December 2026: its dialog is there
+            // at once, while the hook still runs, and what answers first counts. It does not end the hook when its dialog is
+            // answered. A subagent that runs behind it shows no dialog.
+            _ if line.starts_with("permit ") => {
+                let input = line.find('{').map_or("{}", |i| &line[i..]);
+                let head: Vec<&str> = line[7..].split('{').next().unwrap_or("").split_whitespace().collect();
+                let (tool, child) = (head.last().copied().unwrap_or("Bash").to_string(), if head.len() > 1 { format!(r#""agent_id":"{}","#, head[0]) } else { String::new() });
+                let event = format!(r#"{{"hook_event_name":"PermissionRequest",{child}"cwd":"/work/shop","tool_name":"{tool}","tool_input":{input},"permission_suggestions":[{{"type":"addRules"}}]}}"#);
+                let v: serde_json::Value = serde_json::from_str(input).unwrap_or_default();
+                let about = format!("approve {tool}: {}", v["command"].as_str().or(v["file_path"].as_str()).unwrap_or("").lines().next().unwrap_or(""));
+                let words = about.clone();
+                std::thread::spawn(move || out(permit(&event, &about)));
+                if child.is_empty() { format!("\x1b]7501;state=blocked:kind=permission:msg={}\x1b\\its own dialog? [y/n] ", b64_encode(words.as_bytes())) } else { osc7501("working", "") + "asking\r\n" }
+            }
             _ if line.starts_with("needs ") => {
                 let bin = std::env::var("PH_BIN").unwrap_or_default();
                 match Command::new(bin).args(&w).output() {
@@ -971,7 +1070,76 @@ fn run_asked() {
     }
 }
 
+fn recent() -> Option<Vec<(String, String)>> {
+    let file = std::fs::read(format!("{}/recent", std::env::var("PH_DIR").unwrap_or_default()));
+    file.ok().and_then(|b| serde_json::from_slice(&b).ok())
+}
+
+/// As Claude Code 2.1.358 draws it, seen on 28 December 2026.
+fn blocked_list(rows: &[(String, String)], at: usize) -> String {
+    let tabs = "\x1b[2J\x1b[H  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace\n\n";
+    let Some((_, call)) = rows.get(at) else { return format!("{tabs}  Nothing was blocked recently.\n\n  esc to close\n").replace('\n', "\r\n") };
+    let all: String = rows.iter().enumerate().map(|(i, r)| format!("  {} {}. ✘ {}  Auto mode: [Destructive or Unwanted Actions]\n", if i == at { "❯" } else { " " }, i + 1, r.0)).collect();
+    let (line, call) = ("╌".repeat(60), call.lines().map(|l| format!("   │ {l}\n")).collect::<String>());
+    format!("{tabs}  Commands auto mode recently blocked. Approving adds no rule.\n\n{all}\n  {line}\n{call}  {line}\n\n  ↑/↓ to navigate · r to retry · enter to approve · esc to close\n").replace('\n', "\r\n")
+}
+
+/// In what the host user answers on a card.
+const GIVEN: &str = "(Given by the host user";
+
+/// 1 while a dialog is shown.
+static SHOWN: AtomicI32 = AtomicI32::new(0);
+
+/// One request to ph from this very process, as docs/protocol.md has it.
+fn request(req: &serde_json::Value) -> String {
+    let ask = || -> std::io::Result<Vec<u8>> {
+        let mut s = std::os::unix::net::UnixStream::connect(std::env::var("PH_SOCK").unwrap_or_default())?;
+        let b = req.to_string();
+        s.write_all(&[b"J", &(b.len() as u32).to_be_bytes()[..], b.as_bytes()].concat())?;
+        let mut got = Vec::new();
+        s.read_to_end(&mut got)?;
+        Ok(got)
+    };
+    let v: serde_json::Value = ask().ok().and_then(|g| serde_json::from_slice(g.get(5..)?).ok()).unwrap_or_default();
+    format!("{}{}", v["text"].as_str().unwrap_or(""), v["err"].as_str().unwrap_or(""))
+}
+
+fn floor() {
+    if !std::path::Path::new("mute").exists() {
+        request(&serde_json::json!({"op": "answer", "text": "ready"}));
+    }
+    println!("FLOOR");
+    for line in std::io::stdin().lines().map_while(Result::ok) {
+        let (word, why) = line.split_once(' ').unwrap_or((&line, ""));
+        let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
+        let q = asks()[0].clone();
+        if word == "late" {
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        let text = q["text"].as_str().unwrap_or("").to_string() + if word == "wrong" { " " } else { "" };
+        let req = serde_json::json!({"op": "answer", "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" { "no" } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
+        if word == "enter-ready" {
+            println!("enter-ready: {:?}", request(&serde_json::json!({"op": "enter", "text": "ready"})));
+            continue;
+        }
+        if word == "enter" {
+            let w: Vec<&str> = why.splitn(4, ' ').collect();
+            println!("entered: {}", request(&serde_json::json!({"op": "enter", "pane": w[0], "name": w[1], "text": w[2], "title": "New work", "data": b64_encode(w[3].as_bytes())})));
+            continue;
+        }
+        if word == "child" {
+            let o = Command::new(std::env::var("PH_BIN").unwrap_or_default()).args(["do", &std::env::var("PH_SOCK").unwrap_or_default(), &req.to_string()]).output();
+            println!("child: {}", o.map(|o| lossy(&o.stdout) + &lossy(&o.stderr)).unwrap_or_default());
+        } else {
+            println!("{word}: {}", request(&req));
+        }
+    }
+}
+
 fn main() {
+    if std::env::args().nth(1).is_some_and(|a| a == "floor") {
+        return floor();
+    }
     let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     if let Some(a0) = argv.first_mut() {
         // Only the battery's copy has that folder (run_fake).
@@ -983,6 +1151,13 @@ fn main() {
     }
     if argv.get(1).is_some_and(|a| a == "ghostty") {
         return ghostty(&argv[2..]);
+    }
+    if argv.get(1).is_some_and(|a| a == "loginwindow") {
+        for pid in &argv[2..] {
+            // SAFETY: a signal to a process that the workflow started.
+            unsafe { libc::kill(atoi(pid) as i32, libc::SIGTERM) };
+        }
+        return sleep_ms(1000); // whom the signal is from can only be seen while it is there
     }
     if argv.get(1).is_some_and(|a| a == "helper") {
         return sleep_ms(argv.get(2).map_or(0, |ms| atoi(ms)) as _);
@@ -1060,7 +1235,7 @@ fn main() {
     }
     if name == "claude" && argv.iter().any(|a| a == "--resume") {
         let store = std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_default();
-        if !store.is_empty() && !has_transcript(&store, &f.session) {
+        if !store.is_empty() && (f.session.starts_with("lost") || !has_transcript(&store, &f.session)) {
             println!("No conversation found with session ID: {}", f.session);
             std::process::exit(1);
         }
@@ -1078,6 +1253,12 @@ fn main() {
             libc::signal(libc::SIGHUP, libc::SIG_IGN);
             libc::signal(libc::SIGTERM, libc::SIG_IGN);
         }
+    }
+    // As Claude Code does with a long or an old conversation: no hook has run yet, so ph hears of no state.
+    if name == "claude" && f.session.starts_with("dialog") && argv.iter().any(|a| a == "--resume") {
+        out("Resume this conversation?\r\n  1. From a summary\r\n  2. All of it\r\n  3. Don't ask again\r\n");
+        let mut key = [0u8; 1];
+        while key[0] != b'\r' && matches!(std::io::stdin().read(&mut key), Ok(n) if n > 0) {}
     }
     let hello = f.start(&argv);
     out(hello);

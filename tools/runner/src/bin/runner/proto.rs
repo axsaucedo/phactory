@@ -46,6 +46,10 @@ pub struct Req<'a> {
     pub dir: &'a str, // move-pane
     #[serde(skip_serializing_if = "str::is_empty")]
     pub text: &'a str, // look
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub panes: Vec<String>, // hide, level
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub level: &'a str, // level
 }
 
 /// A request with only its op set: `Req { pane: "A", ..op("kill") }`.
@@ -90,6 +94,7 @@ pub struct SPane {
     pub msg: String,
     pub children: Vec<serde_json::Value>,
     pub session: String,
+    pub level: String,
     #[serde(default)]
     pub temporary: String,
 }
@@ -103,6 +108,7 @@ pub struct STab {
     pub name: String,
     pub zoom: String, // the pane floating over the tab
     pub full: bool,   // over the sidebar too
+    pub hidden: bool,
     pub panes: Vec<SPane>,
 }
 
@@ -124,6 +130,7 @@ pub struct Snap {
     pub side_at: Option<String>, // the pane selected in it while it has the keys
     pub list_at: Option<String>, // the same in the overview's popup
     pub view: Option<String>,    // which list that popup has
+    pub waiting: Vec<serde_json::Value>, // the rows of what waits for the owner
     pub popup: Option<SPane>, // floats over the tab in front, in no tab
 }
 

@@ -34,20 +34,20 @@ For every job:
    - where it works: a worktree of its own, from a main that you brought up to date;
    - what it must not do: merge, push, download, spend, touch the host user's settings, and whether it may start sessions;
    - how it reports: `ph done` with the proof as its last command, `ph needs` at once when it is stuck or has a question.
-3. Start them all in one call, hidden, and wait once:
+3. Start them all in one call, hidden, and wait once. Name the model, since the host user's own default can change at any time:
 
 ```sh
 git worktree add -q .github/worktrees/login -b fix/login origin/main
-ph new --hidden -n login -c .github/worktrees/login --about "slow login test, ends at tests green" claude "Read your brief at $PWD/tmp/login.md and follow it."
-ph new --hidden -n docs -c "$PWD" --about "stale pages in docs, ends at a list" claude "Read your brief at $PWD/tmp/docs.md and follow it."
+ph new --hidden -n login -c .github/worktrees/login --about "slow login test, ends at tests green" claude --model claude-opus-5-6 "Read your brief at $PWD/tmp/login.md and follow it."
+ph new --hidden -n docs -c "$PWD" --about "stale pages in docs, ends at a list" claude --model claude-opus-5-6 "Read your brief at $PWD/tmp/docs.md and follow it."
 ph wait login docs --timeout 600     # the first that ends: login done. With --all every one, a line for each
 ph read login docs                   # each after a line: --- login
 ```
 
-   If your shell tool can run in the background, run `ph wait` there and end your turn: its end wakes you. If `ph read` shows that Claude Code asks whether to trust the folder, that is the host user's to answer: `ph needs "Do you trust FOLDER? login waits for it"`.
+   If your shell tool can run in the background, run `ph wait` there and end your turn: its end wakes you. If `ph read` shows that Claude Code asks whether to trust the folder, that is the host user's to answer, in its pane or on its card of the Phactory Floor: `ph needs "Do you trust FOLDER? login waits for it"`.
 4. Go by what `ph wait` printed:
    - `login done` is only what it says. Check the commit, run the test, read the diff. If it does not hold, `ph tell login "That test still fails: ..."` and wait again. If it does not hold the second time, it is stuck.
-   - `login blocked`: `ph read login` shows what it asks. Only the host user's keyboard answers it, and `ph send` into it is refused. They see in their list that it waits. If they need to know what each answer changes, tell them, and wait again: `ph needs "May login rename the table?" --yes "it renames it and runs the tests" --no "it keeps both names"`.
+   - `login blocked`: `ph read login` shows what it asks. Only the host user answers it, by their keyboard there or on its card of the Phactory Floor, and `ph send` into it is refused. They see in their list that it waits. If they need to know what each answer changes, tell them, and wait again: `ph needs "May login rename the table?" --yes "it renames it and runs the tests" --no "it keeps both names"`.
    - `ph: the agent in login has quit`: report its last words, from `ph read login`.
 5. `ph close login docs` once you have what you need, unless the host user wants them open.
 

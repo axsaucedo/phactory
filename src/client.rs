@@ -3,6 +3,8 @@
 // input it offers, tells the daemon its size, writes what the daemon draws
 // and forwards what is typed. All drawing happens in the daemon.
 use crate::fx;
+use crate::permit;
+use crate::server;
 use crate::proto::{self, frame};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -82,24 +84,71 @@ pub fn ensure_daemon() -> Result<(), String> {
         });
     }
     cmd.spawn().and_then(|mut c| c.wait()).map_err(|e| format!("cannot start the daemon: {e}"))?;
-    let until = Instant::now() + Duration::from_secs(5);
+    // Longer while the one before is stopping: that may take its time, and the new one waits for it.
+    let own = Duration::from_secs(5);
+    let last = Instant::now() + server::STOP_WAIT + own;
+    let mut until = Instant::now() + own;
     while Instant::now() < until {
         if UnixStream::connect(&sock).is_ok() {
             return Ok(());
+        }
+        if server::stopping(&sock) {
+            until = last.min(Instant::now() + own);
         }
         std::thread::sleep(Duration::from_millis(10));
     }
     Err(format!("the daemon did not answer on {sock}; see {d}/daemon.log"))
 }
 
-/// One request on its own connection: the reply's JSON, or empty if no
-/// daemon answers.
-pub fn raw(sock: &str, req: &str) -> String {
-    let Ok(mut s) = UnixStream::connect(sock) else { return String::new() };
-    let _ = s.write_all(&frame(b'J', req.as_bytes()));
+/// How long the daemon may be silent about something that it answers at once, also on a busy Mac. One that is held (by a signal, by a
+/// disk that hangs) still takes connections, and a command would sit there for good.
+const ANSWERS: Duration = Duration::from_secs(10);
+
+/// A wait has its own time, which the daemon keeps. After so much silence it is asked whether it is there at all.
+const LOOK: Duration = Duration::from_secs(5);
+
+/// How long a request may take. A message is typed into an agent, which takes seconds, and those before it for the same pane come
+/// first. An answer may have to look into a list of the agent's. A permission waits for the host user, and what ends ph for its programs.
+fn limit(op: &str) -> Option<Duration> {
+    match op {
+        "permit" | "advance" => None,
+        "tell" | "enter" | "answer" => Some(Duration::from_secs(60)),
+        "kill-server" | "restart" => Some(server::STOP_WAIT),
+        _ => Some(ANSWERS),
+    }
+}
+
+/// One request on its own connection: the reply's JSON, or empty if no daemon is there. An error if there is one and it says nothing
+/// for as long as this request may take.
+fn request(sock: &str, req: &str, op: &str) -> std::io::Result<String> {
+    let late = |e: &std::io::Error| matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut);
+    let Ok(mut s) = UnixStream::connect(sock) else { return Ok(String::new()) };
+    let wait = op == "wait";
+    let time = if wait { Some(LOOK) } else { limit(op) };
+    // macOS refuses this on a connection that is closed already, which then answers at once.
+    let _ = s.set_read_timeout(time).and(s.set_write_timeout(time));
+    s.write_all(&frame(b'J', req.as_bytes())).or_else(|e| if late(&e) { Err(e) } else { Ok(()) })?;
     let mut out = Vec::new();
-    let _ = s.read_to_end(&mut out);
-    if out.len() >= 5 { String::from_utf8_lossy(&out[5..]).into_owned() } else { String::new() }
+    while let Err(e) = s.read_to_end(&mut out) {
+        match late(&e) {
+            true if wait && proto::answers(sock, ANSWERS) => {}
+            true => return Err(e),
+            false => break,
+        }
+    }
+    Ok(if out.len() >= 5 { String::from_utf8_lossy(&out[5..]).into_owned() } else { String::new() })
+}
+
+/// The same, also empty if the daemon says nothing.
+pub fn raw(sock: &str, req: &str) -> String {
+    let v: Value = serde_json::from_str(req).unwrap_or_default();
+    request(sock, req, v["op"].as_str().unwrap_or("")).unwrap_or_default()
+}
+
+/// The daemon is there and says nothing: nobody knows what came of it, or will once it goes on.
+fn silent(op: &str) -> String {
+    let look = if op == "tell" { "ph read shows whether it was typed" } else { "look with ph ls before you run it again" };
+    format!("ph does not answer: count this as NOT RECORDED, though ph may still do it once it goes on; {look}; {}/daemon.log may say why", dir())
 }
 
 /// Do what ends the daemon, and come back when it has ended, or what is typed next would meet it on its way out. Its programs have
@@ -135,7 +184,8 @@ pub fn call(mut req: Value) -> Result<Value, String> {
     req["says"] = json!(says());
     req["plugin"] = json!(std::env::var("PH_PLUGIN").unwrap_or_default());
     req["v"] = json!(proto::PROTO);
-    let reply = raw(&sock(), &req.to_string());
+    let op = req["op"].as_str().unwrap_or("");
+    let reply = request(&sock(), &req.to_string(), op).map_err(|_| silent(op))?;
     serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { no_daemon() } else { reply })
 }
 
@@ -225,40 +275,41 @@ pub fn one_line(s: &str) -> String {
 /// (setup.rs puts it in its settings), with the event as JSON on stdin. It says
 /// nothing and never fails: a word of ours would reach the agent, and an error
 /// him. After 2 s it gives up.
-pub fn hook() -> i32 {
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(2));
-        std::process::exit(0);
-    });
+pub fn hook(hold: bool) -> i32 {
+    if !hold {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(2));
+            std::process::exit(0);
+        });
+    }
     // A `claude -p` that an agent runs has the pane and the hooks of its parent.
     let nested = std::env::var("CLAUDE_CODE_ENTRYPOINT").is_ok_and(|e| e != "cli");
     let mut said = Vec::new();
     let _ = std::io::stdin().read_to_end(&mut said);
     let e: Value = serde_json::from_slice(&said).unwrap_or_default();
-    let (mut behind, mut who, mut question) = (0, "", String::new());
-    let text = match (e["hook_event_name"].as_str(), e["agent_id"].as_str()) {
-        (Some("UserPromptSubmit"), _) => "began",
-        (Some("Stop"), _) => {
+    // The one that Claude Code waits for (permit.rs).
+    if hold {
+        if !nested && !my_pane().is_empty() && e["hook_event_name"] == "PermissionRequest" {
+            permit::hold(&e);
+        }
+        return 0;
+    }
+    let (mut behind, mut question) = (0, String::new());
+    let text = match e["hook_event_name"].as_str() {
+        Some("UserPromptSubmit") => "began",
+        Some("Stop") => {
             behind = e["background_tasks"].as_array().map_or(0, Vec::len);
             "ended"
         }
-        // Of a subagent: the agent reports its own. In the words of its record, by which
-        // the two are known to be one question.
-        (Some("PermissionRequest"), Some(id)) => {
-            let what = ["command", "file_path"].iter().find_map(|k| e["tool_input"][k].as_str()).map_or(String::new(), |w| format!(": {w}"));
-            who = id;
-            question = one_line(&format!("approve {}{what}", e["tool_name"].as_str().unwrap_or("a tool")));
-            "asks"
-        }
         // Not every prompt is in its record: that of its sandbox about a host is not.
-        (Some("Notification"), _) if e["notification_type"] == "permission_prompt" => {
+        Some("Notification") if e["notification_type"] == "permission_prompt" => {
             question = one_line(e["message"].as_str().unwrap_or("a prompt waits for you"));
             "asks"
         }
         _ => return 0,
     };
     if !nested && !my_pane().is_empty() {
-        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "text": text, "a": behind, "name": who, "data": b64(&question), "says": says(), "v": proto::PROTO}).to_string());
+        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "text": text, "a": behind, "data": b64(&question), "says": says(), "v": proto::PROTO}).to_string());
     }
     0
 }

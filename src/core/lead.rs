@@ -145,7 +145,7 @@ impl Core {
     }
 
     /// The page of its tasks, wherever he has put it.
-    fn panel(&self) -> Option<PaneId> {
+    pub(super) fn panel(&self) -> Option<PaneId> {
         self.panes.values().find(|p| p.argv.get(1).is_some_and(|a| a == PANEL)).map(|p| p.id).filter(|id| self.tab_of(*id).is_some())
     }
 

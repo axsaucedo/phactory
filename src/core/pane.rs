@@ -253,6 +253,8 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
+    /// An agent has said its state here, so that one that says none is noticed after a restart (cut.rs).
+    pub(super) spoke: bool,
     /// A page of `ph view`: the document, the file of its comments and whose they are (comments.rs).
     pub(super) notes: Option<super::comments::Page>,
     /// The pane that he first came to this page from, and the page itself until he has.
@@ -294,6 +296,8 @@ pub struct Pane {
     pub(super) line: Option<String>,
     /// His last key there was C-x, which begins a command of two keys.
     pub(super) chord: bool,
+    /// They have just answered the question of a block there (dialog.rs).
+    pub(super) unblocked: bool,
     /// Until then a message is being typed there, and what he types waits in `later`.
     pub(super) telling: Option<Instant>,
     pub(super) later: Vec<Vec<u8>>,
@@ -635,6 +639,7 @@ impl Core {
                 here: String::new(),
                 agent: None,
                 resuming: false,
+                spoke: false,
                 temp: None,
                 notes: None,
                 was: None,
@@ -653,6 +658,7 @@ impl Core {
                 typed: None,
                 line: Some(String::new()),
                 chord: false,
+                unblocked: false,
                 telling: None,
                 later: Vec::new(),
                 fg: None,
@@ -697,6 +703,17 @@ impl Core {
     pub(super) fn fg_job(&self, p: &Pane) -> Vec<(i32, String)> {
         let Some(pg) = (p.pid > 0).then(|| pty::foreground(p.master.as_raw_fd())).flatten() else { return Vec::new() };
         proc::group(pg).into_iter().map(|pid| (pid, proc::name(pid))).collect()
+    }
+
+    /// It is Copilot, and the line to type in is not on its screen. Copilot (1.0.130) reports `idle` from its start on, also while it
+    /// still draws and while it asks something in a frame, so its state alone does not say that text may go in. The screen is
+    /// looked at first: which program is in front is asked of macOS.
+    pub(super) fn no_line(&self, id: PaneId) -> bool {
+        let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty() && !p.unopened) else { return false };
+        let text = screen::screen_text(&p.term);
+        // The last such mark, near the end and with no frame after it: what stands higher up may be old, or come from a file.
+        let mut after = text.trim_end().lines().rev().take_while(|r| !r.starts_with(['╭', '│', '╰'])).take(8);
+        !after.any(|r| r.starts_with('❯')) && self.fg_agent(p).is_some_and(|a| a.1 == "copilot")
     }
 
     /// A known agent in the pane's foreground job, recognised by its
@@ -766,11 +783,16 @@ impl Core {
             if left && !runs {
                 p.line = Some(String::new()); // its box went with it
             }
+            // Nobody waits there for an answer any more: a row for it would lead to an empty shell.
+            let gone = left && !runs && !p.needs.is_empty();
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
             (p.fg, p.fg_old) = (Some(fg), false);
             self.place_agent(id);
+            if gone {
+                self.needs(id, "");
+            }
             let Some(p) = self.panes.get_mut(&id) else { return };
             let id_of = |a: &Option<agents::Session>| a.as_ref().map(|a| a.id.clone());
             let new = agent.is_some() && id_of(&agent) != id_of(&p.agent);

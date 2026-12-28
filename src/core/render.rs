@@ -219,7 +219,8 @@ impl Core {
                 frames[kind] = Some(self.compose(ascii, shader));
             }
             let Some((g, c)) = &frames[kind] else { continue };
-            let title = format!("ph · {}", self.tab_title);
+            // A tab can have the name of a folder, and that any character.
+            let title = draw::plain(&format!("ph · {}", self.tab_title));
             let (lead, held) = (look::THEME[0], self.held().is_some());
             let cl = &mut self.ui[i];
             let fitted;
@@ -262,11 +263,13 @@ impl Core {
                 cl.pixels = fine;
                 bytes.extend_from_slice(if fine { b"\x1b[?1016h" } else { b"\x1b[?1016l\x1b[?1006h" });
             }
-            // While he picks a tab for a pane it says where the pointer is. Without that it is as
-            // it was, by the clicks and drags of 1002, which the end of 1003 ends too.
-            if held != cl.hover {
-                cl.hover = held;
-                bytes.extend_from_slice(if held { b"\x1b[?1003h" } else { b"\x1b[?1003l\x1b[?1002h" });
+            // Where the pointer is with no button down it says only while he picks a tab for a pane,
+            // or a program in front asks for it. Without that it is as it was, by the clicks and
+            // drags of 1002, which the end of 1003 ends too.
+            let hover = held || self.panes.values().any(|p| p.drawn.is_some() && p.term.mode(Mode::MOUSE_ANY).unwrap_or(false));
+            if hover != cl.hover {
+                cl.hover = hover;
+                bytes.extend_from_slice(if hover { b"\x1b[?1003h" } else { b"\x1b[?1003l\x1b[?1002h" });
             }
             // The window title names the tab in front; ST, not BEL, ends it.
             if cl.title != title {
