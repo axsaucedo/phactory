@@ -6,6 +6,8 @@ use crate::{agents, client};
 use std::path::Path;
 
 pub const RULES: &str = include_str!("rules.md");
+/// How the first line of a message ends that no person typed: the skill teaches it, and the log of the phantom goes by it.
+pub const NOT_TYPED: &str = "not typed by the host user:";
 /// The variable of a pane that says which session opened it, also for an agent that takes no such text.
 pub const STARTED_BY: &str = "PH_STARTED_BY";
 

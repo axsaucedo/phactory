@@ -36,5 +36,5 @@ say S work
 expect S.state=working
 say S quit
 expect@5 S.state=none S.shown=none
-expect@15 W.code=2 W.err~="ph woke you: this needs the owner or stands still.\n- " W.err~=" S \"" W.err~="\" quit\n" W.err!~=" X " W.err!~=" Y "
+expect@15 W.code=2 W.err~="ph woke you: this needs the host user or stands still.\n- " W.err~=" S \"" W.err~="\" quit\n" W.err!~=" X " W.err!~=" Y "
 expect unhandled=0

@@ -23,7 +23,7 @@ advance 2000
 expect@5 banners.lines=1
 # It has stopped for him: taken, and he is still needed, now and when that turn has ended. He is not told again.
 phrun T tell A "he knows"
-expect T.code=0 T.out="A taken" A.text~="From a program outside of ph, not typed by the owner: | he knows"
+expect T.code=0 T.out="A taken" A.text~="From a program outside of ph, not typed by the host user: | he knows"
 expect A.state=working A.kind=needs A.msg="4 downloads"
 # It works: queued, as for any other.
 phrun T tell A "go on with the tests"
@@ -38,7 +38,7 @@ expect banners.lines=1
 # step said so. The primary session's decision of that day overturns it: a session that has its yes waits for nobody.
 # It is one line in the ledger (j23).
 say phantom sh yes.sh A go1
-expect@10 phantom.text~="A taken\ncode=0 go1\n       1" A.text~="Yes, under line 2 of the owner's mandate"
+expect@10 phantom.text~="A taken\ncode=0 go1\n       1" A.text~="Yes, under line 2 of the host user's mandate"
 expect A.state=working A.kind= A.msg=
 say A needs 4 downloads
 expect@5 A.state=working A.kind=needs

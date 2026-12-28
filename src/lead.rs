@@ -206,13 +206,13 @@ pub fn run() -> i32 {
 /// What is wrong with his login, if something is. After a sign-out from the Mac the programs that
 /// ph had started are in no session of his any more: they have no name for him and no keychain.
 fn login(mut claude: Command) -> Option<String> {
-    let cure = "He has to run `ph restart` in a new terminal window. Until then sessions may look busy and cannot work.";
+    let cure = "The host user has to run `ph restart` in a new terminal window. Until then sessions may look busy and cannot work.";
     let say = |c: &str, a: &[&str]| Command::new(c).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned()));
     if say("/usr/bin/id", &["-un"]).is_ok_and(|(_, name)| name.trim().parse::<u32>().is_ok()) {
-        return Some(format!("ph has lost his login, as after a sign-out from the Mac. {cure}"));
+        return Some(format!("ph has lost the login of the host user, as after a sign-out from the Mac. {cure}"));
     }
     match claude.args(["auth", "status"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned())) {
-        Ok((ok, text)) if !ok || text.replace(' ', "").contains("\"loggedIn\":false") => Some(format!("Claude Code is not logged in. If the owner was signed out of the Mac: {cure} Otherwise he logs in with `claude auth login`.")),
+        Ok((ok, text)) if !ok || text.replace(' ', "").contains("\"loggedIn\":false") => Some(format!("Claude Code is not logged in. If the host user was signed out of the Mac: {cure} Otherwise they log in with `claude auth login`.")),
         _ => None,
     }
 }
@@ -245,7 +245,7 @@ fn line(p: &Value) -> String {
 /// The first line of all that it is told: the time and the numbers.
 fn head(title: &str, told: &[&Value]) -> String {
     let at_work = told.iter().filter(|p| !needs(p) && p["shown"] == "working").count();
-    format!("# {title}, from ph at {} UTC. Now: sessions {}, need him {}, at work {at_work}.\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), told.len(), told.iter().filter(|p| needs(p)).count())
+    format!("# {title}, from ph at {} UTC. Now: sessions {}, need the host user {}, at work {at_work}.\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), told.len(), told.iter().filter(|p| needs(p)).count())
 }
 
 fn gone() -> String {
@@ -278,11 +278,11 @@ pub fn state() -> String {
     out += &format!("\n## Your rules.md\n{}\n", plain("rules.md").join("\n"));
     // Named and shown here: it looked for them in its own folder, and said that there was no yes.
     let yes = yes();
-    let new = if fs::read_to_string(client::mandate()).is_ok_and(|t| t == here(MANDATE)) { " It is still as ph wrote it: tell him once that it is there for him to change." } else { "" };
+    let new = if fs::read_to_string(client::mandate()).is_ok_and(|t| t == here(MANDATE)) { " It is still as ph wrote it: tell the host user once that it is there for them to change." } else { "" };
     // With its lines, or it reads the file before each yes, which is a step more.
     let mandate = fs::read_to_string(client::mandate()).unwrap_or_default();
     let lines: String = mandate.lines().filter(|l| l.contains("Who:") || l.starts_with(|c: char| c.is_ascii_digit())).map(|l| format!("{l}\n")).collect();
-    out += &format!("\n## Yes in his name\nBy {}.{new}\n{lines}The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes.join("\n") });
+    out += &format!("\n## Yes in the name of the host user\nBy {}.{new}\n{lines}The last ones in {}:\n{}\n", client::mandate(), client::ledger(), if yes.is_empty() { "none so far".into() } else { yes.join("\n") });
     // The names of what it knows, so that it looks there before it answers from memory. The owner, 27 December 2026: "you
     // log things EAGERLY". Before the tasks, which are long.
     let kb = file("kb/index.md");
@@ -320,11 +320,11 @@ fn told(panes: &[Value]) -> Vec<&Value> {
 fn facts(panes: &[Value]) -> Vec<(String, String)> {
     let title = |p: &Value| GROUPS.iter().find(|(_, of)| if of.is_empty() { needs(p) } else { p["shown"] == *of }).map_or("", |g| g.0);
     let sessions = told(panes).into_iter().map(|p| (p["name"].as_str().unwrap_or("").to_string(), format!("{}: {}", title(p), line(p).trim_start_matches("- ").trim_end())));
-    sessions.chain(yes().into_iter().map(|l| (String::new(), format!("Yes in his name: {l}")))).collect()
+    sessions.chain(yes().into_iter().map(|l| (String::new(), format!("Yes in the name of the host user: {l}")))).collect()
 }
 
 /// The titles under which the sessions stand, and the state that each is for. The first is for all that need him.
-const GROUPS: [(&str, &str); 7] = [("Needs him", ""), ("At work", "working"), ("Stopped, and he may not have seen it", "done"), ("Ended with an error", "error"), ("At rest", "idle"), ("An agent that has not said its state", "unknown"), ("A shell or another program", "none")];
+const GROUPS: [(&str, &str); 7] = [("Needs the host user", ""), ("At work (working)", "working"), ("Stopped, and the host user may not have seen it (done)", "done"), ("Ended with an error (error)", "error"), ("At rest (idle)", "idle"), ("An agent that has not said its state (unknown)", "unknown"), ("A shell or another program (none)", "none")];
 
 fn needs(p: &Value) -> bool {
     p["shown"] == "blocked" || p["needs"].as_str().is_some_and(|n| !n.is_empty())
@@ -414,7 +414,7 @@ fn note(given: &Value) {
 
 /// A line of log.md for what he said, with the time.
 fn he_said(what: &str) {
-    let line = format!("- {} UTC, he said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(what));
+    let line = format!("- {} UTC, the host user said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(what));
     let _ = fs::OpenOptions::new().create(true).append(true).open(format!("{}/log.md", dir())).and_then(|mut f| f.write_all(line.as_bytes()));
 }
 

@@ -371,7 +371,7 @@ impl Core {
         let new = self.item(p, group, kind, says);
         self.comes(new);
         let there = self.inbox.open.iter().rfind(|i| i.pane == r.pane && i.group == group && i.says == r.text);
-        there.map(|i| i.n.to_string()).ok_or("he marked that very row as read, and nobody has answered it since: say it in other words, or leave it".into())
+        there.map(|i| i.n.to_string()).ok_or("the host user marked that very row as read, and nobody has answered it since: say it in other words, or leave it".into())
     }
 
     fn change_items(&mut self, which: impl Fn(&Item) -> bool, how: impl Fn(&mut Item)) {
