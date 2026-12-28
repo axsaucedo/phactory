@@ -20,7 +20,7 @@ phrun L set group=tabs sidebar=on width=30
 phrun N set mode=on wait=2 sound=blocked
 focus S
 # As the agent in A runs it.
-write view.sh "PH_PANE=$1 $PH_BIN view doc.md"
+write view.sh "$PH_FAKE as $1 $PH_BIN view doc.md"
 say A work
 expect A.state=working
 say S clear; sh view.sh A

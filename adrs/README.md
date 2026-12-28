@@ -81,7 +81,8 @@ flowchart TD
   client --> fx & proto
   clock
   copy --> input & screen & vt
-  core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & state & stream & temp & told & view & vt & waiting
+  core --> agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & state & stream & temp & told & view & vt & waiting
+  disk
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
   find --> agents & client & draw & index & look & plug & proc & rows & state & temp & told & waiting
   fx --> auto & clock & draw & layout & look & state
@@ -102,7 +103,7 @@ flowchart TD
   quick --> agents & auto & client & clock & draw & find & input & look & rows & state & temp & vt
   rows --> layout & state
   screen --> vt
-  server --> core & proto & pty
+  server --> core & proc & proto & pty
   setup --> client & fx & lead & marks & notify & proc & told
   state
   stream --> layout
@@ -111,7 +112,7 @@ flowchart TD
   told --> agents & client
   view --> client & find & look & notes & plug & rows
   vt
-  waiting --> agents & auto & client & clock & find & rows
+  waiting --> agents & auto & client & clock & disk & find & rows
 ```
 <!-- /modgraph -->
 
@@ -145,6 +146,7 @@ flowchart TD
 - `screen`: a terminal as text, as redraw bytes, or as a dump to compare.
 - `proto`: the frames, requests and replies on the socket, and the protocol version.
 - `pty`: a pane's program on its own pty: start, resize, signal, reap.
+- `disk`: what ph keeps, forced to the disk by a thread of its own.
 - `proc`: what a process is: name, folder, command line, environment, start time, group. Also what powers the machine.
 - `view`: `ph view` and `ph edit`: which program shows a file, and where.
 - `notes`: the file that his notes on a page come in, which is there once the page is closed.

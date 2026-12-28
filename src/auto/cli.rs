@@ -64,7 +64,7 @@ fn boxed(at: Option<&&str>, was: Option<Value>) -> Result<String, String> {
 }
 
 fn ask(what: Value) -> Result<Value, String> {
-    let t = client::ask(&client::my_pane(), json!({"op": "auto", "text": what.to_string()}))?;
+    let t = client::ask(json!({"op": "auto", "text": what.to_string()}))?;
     serde_json::from_str(&t).map_err(|e| e.to_string())
 }
 
@@ -189,7 +189,7 @@ fn one(name: &str, run: &str) -> Result<String, String> {
     let r = runs(&client::dir()).into_iter().rfind(|r| r.name == name && !run.is_empty() && r.run_id == run).ok_or(format!("{name} has no run {run:?}; ph auto log {name} lists them"))?;
     let pane = ask(json!({"do": "list"})).ok().filter(|_| r.going()).and_then(|v| v.as_array()?.iter().find(|a| a["name"] == name)?["pane"].as_str().map(String::from));
     if let Some(p) = pane {
-        return client::ask(&client::my_pane(), json!({"op": "read", "pane": p, "history": true}));
+        return client::ask(json!({"op": "read", "pane": p, "history": true}));
     }
     Ok(std::fs::read_to_string(&r.log).map_err(|e| format!("cannot read {}: {e}", r.log))?.trim_end().into())
 }

@@ -131,7 +131,7 @@ fn silent(p: &Value) -> bool {
 /// Those sessions, each with the end of its screen.
 fn screens(of: &[&Value]) -> String {
     let one = |p: &&Value| {
-        let text = client::ask("", json!({"op": "read", "pane": p["name"]})).unwrap_or_default();
+        let text = client::ask(json!({"op": "read", "pane": p["name"]})).unwrap_or_default();
         let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.is_empty()).collect();
         let last = lines[lines.len().saturating_sub(15)..].join("\n    ");
         let over = last.chars().count().saturating_sub(SCREENS / of.len());
@@ -162,7 +162,7 @@ pub fn hook() -> i32 {
     if since == 0 || given["hook_event_name"] == "SessionStart" {
         since = snapshot()["since"].as_u64().unwrap_or(0);
     }
-    let ask = |since: u64, ms: i64| client::ask(&client::my_pane(), json!({"op": "wait", "any": true, "since": since, "stall_ms": 1_800_000, "timeout_ms": ms}));
+    let ask = |since: u64, ms: i64| client::ask(json!({"op": "wait", "any": true, "since": since, "stall_ms": 1_800_000, "timeout_ms": ms}));
     loop {
         let check = settings()["check"].as_i64().unwrap_or(0) * 60;
         let Ok(Some(due)) = with(|w| {

@@ -71,6 +71,11 @@
 //!                   printed passed on, and Ghostty's name when it is asked. Each
 //!                   SIGUSR2 adds a line to the file "reloads", as Ghostty reads its
 //!                   config again.
+//!   phfake as PANE COMMAND [ARG...]
+//!                   not for a pane: the fake program in PANE runs COMMAND as a child of its own, in this folder and
+//!                   without input, as an agent does with a tool call. Here comes what it printed and how it ended.
+//!                   ph takes a command for the pane that it runs in, whatever it says, so a workflow
+//!                   speaks as an agent in this way.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
 //!                   that agent (./claude, ./codex, or $STORE), as it would keep
@@ -900,6 +905,57 @@ fn caffeinate(args: &[String]) {
     }
 }
 
+/// Where `phfake as` leaves its commands for the program in a pane, a folder each.
+fn asked(pane: &str) -> std::path::PathBuf {
+    std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("as").join(pane)
+}
+
+fn say_as(a: &[String]) -> ! {
+    let to = asked(&a[0]);
+    let [new, dir, done] = ["new", "go", "done"].map(|n| to.join(format!("{n}-{}", std::process::id())));
+    std::fs::create_dir_all(&new).expect("a folder for the command");
+    let here = std::env::current_dir().unwrap_or_default().display().to_string();
+    std::fs::write(new.join("argv"), [&[here][..], &a[1..]].concat().join("\0")).expect("the command");
+    std::fs::rename(&new, &dir).expect("the command");
+    for i in 0.. {
+        if let Ok(code) = std::fs::read_to_string(done.join("code")) {
+            let _ = std::io::stdout().write_all(&std::fs::read(done.join("out")).unwrap_or_default());
+            let _ = std::io::stderr().write_all(&std::fs::read(done.join("err")).unwrap_or_default());
+            let _ = std::fs::remove_dir_all(&done);
+            std::process::exit(atoi(&code) as i32);
+        }
+        if i == 1000 && dir.exists() {
+            eprintln!("phfake as: nothing in pane {} takes a command", a[0]);
+            std::process::exit(1);
+        }
+        sleep_ms(10);
+    }
+    unreachable!()
+}
+
+/// The other end: runs what is left for the pane that this program is in.
+fn run_asked() {
+    let to = asked(&std::env::var("PH_PANE").unwrap_or_default());
+    loop {
+        for e in std::fs::read_dir(&to).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("go-")) {
+            let [mine, done] = ["run-", "done-"].map(|n| to.join(e.file_name().to_string_lossy().replace("go-", n)));
+            // Only one gets it, if an agent runs in a line shell.
+            if std::fs::rename(e.path(), &mine).is_err() {
+                continue;
+            }
+            let argv = std::fs::read_to_string(mine.join("argv")).unwrap_or_default();
+            let w: Vec<String> = argv.split('\0').map(String::from).collect();
+            std::thread::spawn(move || {
+                let file = |n: &str| File::create(mine.join(n)).expect("a file for its output");
+                let r = Command::new(&w[1]).args(&w[2..]).current_dir(&w[0]).stdin(Stdio::null()).stdout(file("out")).stderr(file("err")).status();
+                let _ = std::fs::write(mine.join("code"), r.map_or(127, |s| s.code().unwrap_or(1)).to_string());
+                let _ = std::fs::rename(&mine, &done);
+            });
+        }
+        sleep_ms(100);
+    }
+}
+
 fn main() {
     let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     if let Some(a0) = argv.first_mut() {
@@ -915,6 +971,9 @@ fn main() {
     }
     if argv.get(1).is_some_and(|a| a == "helper") {
         return sleep_ms(argv.get(2).map_or(0, |ms| atoi(ms)) as _);
+    }
+    if argv.get(1).is_some_and(|a| a == "as") && argv.len() > 3 {
+        say_as(&argv[2..]);
     }
     let name = my_name();
     if name == "caffeinate" {
@@ -992,6 +1051,7 @@ fn main() {
         }
     }
     raw_mode();
+    std::thread::spawn(run_asked);
     let (tx, rx) = sync_channel(0);
     // Listen for size changes before reading the size, or a change between
     // the two is lost and the title keeps the old size for ever.

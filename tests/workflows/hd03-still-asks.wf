@@ -10,7 +10,7 @@ term T 88 36
 phrun L set sidebar=on width=20
 phrun N set mode=on wait=2 sound=blocked
 newtab boss fake:claude agent --session-id s-boss
-write new.sh "for n in ends asks needs fails dies tab; do PH_PANE=boss $PH_BIN new -n $n claude agent --session-id s-$n; done; echo re''ady"
+write new.sh "for n in ends asks needs fails dies tab; do $PH_FAKE as boss $PH_BIN new -n $n claude agent --session-id s-$n; done; echo re''ady"
 newtab S /bin/sh
 say S clear; sh new.sh
 expect@20 S.text~="ready" ends.state=idle asks.state=idle needs.state=idle fails.state=idle dies.state=idle tab.state=idle

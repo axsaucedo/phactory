@@ -79,7 +79,7 @@ impl Core {
             }
             let (name, t) = (self.tab_name_of(*id), &mut self.tabs[ti]);
             t.active = t.root.remove(*id).filter(|_| t.active == *id).unwrap_or(t.active);
-            self.tabs.push(Tab { root: Node::Leaf(*id), active: *id, name, zoom: None, arranged: None, hidden: true });
+            self.tabs.push(Tab { root: Node::Leaf(*id), active: *id, name, zoom: None, full: false, arranged: None, hidden: true });
         }
         self.relayout();
         // The phantom has a key, so he is there only if no tab is left.

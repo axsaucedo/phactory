@@ -40,19 +40,19 @@ pub fn run(a: &[String]) -> Result<String, String> {
 
 /// The daemon's answer to `notify`: the mode, how many today, where the log is.
 fn how() -> Result<Value, String> {
-    serde_json::from_str(&client::ask(&client::my_pane(), json!({"op": "notify"}))?).map_err(|e| e.to_string())
+    serde_json::from_str(&client::ask(json!({"op": "notify"}))?).map_err(|e| e.to_string())
 }
 
 /// Change a setting, in a daemon that is started if there is none.
 pub fn change(word: &str) -> Result<(), String> {
     client::ensure_daemon()?;
-    client::ask(&client::my_pane(), json!({"op": "set", "argv": [word]})).map(|_| ())
+    client::ask(json!({"op": "set", "argv": [word]})).map(|_| ())
 }
 
 /// One setting: from the daemon, else from the file.
 pub fn setting(name: &str) -> String {
     let read = |t: String| serde_json::from_str::<Value>(&t).ok();
-    let now = client::ask("", json!({"op": "set", "a": 1})).ok().and_then(read);
+    let now = client::ask(json!({"op": "set", "a": 1})).ok().and_then(read);
     let left = || std::fs::read_to_string(format!("{}/settings.json", client::dir())).ok().and_then(read).map(|v| v["notify"].clone());
     let default = SETTINGS.iter().find(|s| s.name == name).map_or("", |s| s.default);
     now.or_else(left).unwrap_or_default()[name].as_str().unwrap_or(default).into()

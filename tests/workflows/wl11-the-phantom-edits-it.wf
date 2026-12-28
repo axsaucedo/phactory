@@ -12,7 +12,7 @@ phrun L set sidebar=on
 phrun K phantom
 expect@10 phantom.state=idle
 focus S
-write ph.sh "clear; PH_PANE=phantom $PH_BIN waiting \"$@\"; echo \"$1 code $?\""
+write ph.sh "clear; $PH_FAKE as phantom $PH_BIN waiting \"$@\"; echo \"$1 code $?\""
 write cue.sh "to=$1; shift; PH_PANE=B $PH_BIN send $to \"$*\" --enter"
 # Nobody else.
 phrun N waiting --add A "may it go on?"

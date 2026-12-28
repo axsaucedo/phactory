@@ -27,6 +27,7 @@ For real use there is one daemon per user, with everything in one folder, `~/.ph
 | Notes on sessions | `~/.ph/sessions.json` (0600) | What no transcript says, by session id: `temporary` (its key), `discarded`, `name` and `folder` (when it was kept), `parent` (the session it was started from), `level` and `under` (those of the pane it ran in, as for the op `level`). Written by the daemon and by `ph keep` and `ph tmp restore`, under `sessions.lock`. One that cannot be read is left alone. |
 | Temporary work | `~/.ph/tmp/` (0700) | `<key>/`, the folder of a temporary session, where key is the day and the first words of its prompt; `<key>.prompt`, the prompt; or a link to where a kept folder went. |
 | Discarded work | `~/.ph/held/` (0700) | `<key>/`, for 24 hours: `held.json` (its sessions, when, and where each record was), `files` (its folder) and `0`, `1`, ... (what the agents kept of its sessions). |
+| Mandate | `~/.ph/mandate.md` | What the owner lets the one who leads say yes to, in numbered lines (`2. Short runs ...`), and in a line that begins with `**Who:**` who may: the word `phantom` anywhere on it means the phantom. If there is none, `ph setup` with a profile or with its questions, and the first start of the phantom, write a short one (`src/mandate.md`) and an empty ledger, and say so. ph never changes one that exists; `ph setup --undo` takes it out only if he never touched it and the ledger is empty. The daemon reads it at each `tell` with `yes`. |
 | Automations | `~/.ph/auto/` (0700) | Section 12. Only the daemon writes there, and the runs their own folders. |
 | Kept work | `~/.ph/kept/` (0700) | `<name>/`, folders of temporary sessions that were kept. |
 
@@ -36,6 +37,7 @@ The daemon takes all three as arguments (`ph daemon SOCK STATE [LOG] [restore]`)
 
 `ph` and its commands find the daemon at `PH_SOCK`, else `~/.ph/ph.sock`, and keep state in `PH_DIR`, else `~/.ph`. When nothing answers, `ph` or `ph attach` with no pane starts `ph daemon ~/.ph/ph.sock ~/.ph/layout.json ~/.ph/log.jsonl restore` in its own session with no terminal, stdout and stderr to `~/.ph/daemon.log`, so closing the terminal leaves it running.
 
+**The log.** One JSON line per request (except `state`, `frames` and `panes`), per key binding, per client leaving, per pane exit and per status change, each with `t` in milliseconds. A request line has `op`, `from` (the asking pane, as the daemon finds it, section 3; empty for the owner), `pane`, `len` (bytes of `data`: what was typed is never written, only its length), `argv0` and `argc` (not the arguments), `cwd`, `ok` and `layout` (pane names per tab and the focus after it). A key line has `op` = `key`, `prefix` (`C-a` or empty), `key`, `mods` and `from` (which client). A status line has `pane`, `state`, `kind`. A session that says it is done (`ph done`) has a line with `pane` and `done`, its words. Pane output is never written. There is no export yet.
 
 ## 1. Starting and stopping
 
@@ -156,11 +158,33 @@ Request fields (all optional except `op`):
 | `level` | string | `newtab`, `split`: `coordinator` or `worker`, what the agent in the new pane is told in its system prompt. Empty: `coordinator` if the phantom asks and gives a `name`, `worker` if another agent asks, none otherwise. Any other word is an error. `level` (the op): that of the `panes`, or `none` |
 | `under` | string | `level`: the pane that the `panes` work under. Empty: `phantom` for `coordinator`, an error for `worker` |
 | `session` | string | `newtab`, `split`: the agent session that is resumed there. The pane then has the level that was noted of it, or none, in place of `level` |
+| `says` | string | the asking program's `PH_PANE`. It counts only if the daemon finds no pane itself (below) |
+| `no_focus` | bool | `newtab`, `split`, `move-pane`: leave what the owner looks at as it is, as for a request with `from`. For a program that works for him outside of any pane (`ph new --no-focus`, `ph quick --no-focus`, `ph apply`) |
 | `env` | object | `newtab`, `split`, `popup`, `page`: variables for the program, by name. Saved with a pane in a tab, in plain text, and given again after a restart. Names that begin with `PH_` are refused, but for `PH_PLUGIN` and `PH_BIN`, which `ph` sends for a plugin's view |
 | `plugin` | string | the asking program's `PH_PLUGIN` (the `ph` commands send it), empty for all others. `popup`, `page`, `quick`, `focus`, `tab`, `move-focus`, `next-needy`, `press`, `zoom`, `phantom`, `move-pane`, `move-tab`, `layout` and `hide` with it are refused unless the owner has typed in the pane `from` since the last of them that was done, and it has the focus. So are `newtab` and `split` with `notes`, since `ph view` asks for the focus after them. `newtab` and `split` with it leave the focus where it is |
+| `v` | int | the client's protocol version (5 now); a daemon refuses any other but 0 (not said), except for `kill-server` and `restart` |
 
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
 
+Reply: `{"ok":true|false, "v":5, "err":"...", "id":N, "text":"...", "data":"base64"}`. `ok` and `v`, the daemon's protocol version, are always present.
+
+**Who asks.** The daemon finds the pane itself (`proc::line`, `src/core/asks.rs`), and what follows calls it `from`. A field `from` in a request is ignored. It takes the pid at the other end of the connection and goes up its parents until one is the program of a pane. If a parent on the way has ended, the first process of the session (`getsid`) counts too, so a background job of a shell is still of its pane. A popup of ph's own is the owner, who alone types there, and the `ph view` that a click on a link starts is of the pane with the link.
+
+
+**Who may what.** The owner may do everything, and so may a plain shell of a pane, if no session opened the pane (a known agent, or the phantom), it has no `PH_STARTED_BY`, and no known agent is in front in it or among the processes above the one that asks. For any other pane:
+
+| Requests | Who |
+|---|---|
+| `send`, `key`, `level` | what opened the pane, one above that, the phantom. In `level` `under` may name only the asker or one below it |
+| `about`, `kill`, `kill-tab` (all its panes), `keep`, `hide`, `show` | the same, and the pane itself |
+| `needs`, `done`, `hook` | the pane itself |
+| `tell` with `yes`, `row`, `phantom` with `check=` | the phantom |
+| `kill-server`, `attach`, `ui`, `input`, `press`, `phantom` with any other text | nobody: the owner's alone |
+| all others, `restart` among them | anyone |
+
+"Above" goes by `parent` in the snapshot: what opened the pane, or what `level` put it under. What opened it since the daemon started counts too, for a session that is resumed under the one it had before. A pane whose parent is closed has nobody above it but the phantom, until `level` says who.
+
+`from` is also for the log, for `parent` in section 4, for the first line of a `tell`, and so that a pane that asks does not move what the owner looks at. A request with `plugin` is refused if it is not from that plugin's pane (`plugin`, above).
 
 **Versions.** The `ph` commands and the client say theirs with each request (`v`), and a daemon that speaks another refuses it with a message that says what to do. `kill-server` and `restart` always go through, so an old daemon can be stopped or replaced. A request without `v` is not checked. Raise the version whenever a request, reply or frame changes meaning.
 
@@ -178,6 +202,7 @@ Request fields (all optional except `op`):
 | `focus` | Focus `pane` and make its tab active. With `from` empty (the owner, or his click on a notification) he gets to see it too: the overview closes, the keys leave the sidebar, and a popup of ph's own closes. A popup he runs something in stays, and the status line says that the pane is under it. | ok, `text` = the terminal device of the Ghostty window that shows the pane, where he was last; empty if none does |
 | `tab` | `a` > 0: make tab `a` (1-based) active. Else `b` = +1 or -1: next or previous, wrapping. An error if there is no such tab. | `text` = the pane now in front |
 | `kill-tab` | Close every pane of tab `tab`, each as `kill` does. An error if there is no such tab. | ok |
+| `zoom` | `pane` floats over nearly all of its tab (`state` = `on`), has the whole window, over the sidebar too (`full`), goes back (`off`), or the other of `on` and `off` (empty). It becomes the one in front in its tab, and the tab in front stays. With a page over it (section 8) the box is all beside the sidebar. An error if it is alone in its tab with no page over it and not `full`, or is the popup, unless that is a page of `ph view`: then the popup has that place, or its own size again. | ok |
 | `ui-size` | The attached client's window is `cols` x `rows`, and it is the one in use (section 7). Ignored unless cols > 2 and rows > 4, and from a client on one pane. Every pane is re-laid out and its program told its new size. Sizes above 1000 x 1000 may be refused with an error. | ok |
 | `rename-tab` | Name tab `tab` (1-based) `name`, without its control characters. Empty: the folder the tab's first pane is in now. An error if there is no such tab. | ok |
 | `resize-pane` | Move the nearest divider of `pane`; `data` = one byte `L`, `R`, `U` or `D`; `a` = cells. An error if there is no divider that way. | ok |
@@ -199,6 +224,7 @@ Request fields (all optional except `op`):
 | `kill-server` | Remove the layout file and stop as on SIGTERM. What he has set (`settings.json`) stays. | ok The command `ph kill-server` refuses while an agent is open, unless it is given `--force`; the staging copy is not guarded, and the request itself neither. The reply comes before the end: `ph kill-server` waits until the process is gone, 10 s at most, so that what is typed next meets no daemon on its way out. |
 | `set` | All that the owner can set, kept in `settings.json`, for every client at once. `argv` = `NAME=VALUE` in each: change those (`pin=/path` and `unpin=/path` pin a project or no more). A wrong word of the look or of the notifications, or a name that is none, changes nothing; the others (`phantom`, `check`, `model`, `panel`, `map`, `awake`, `prefix`, `pin`) are done one after the other and end at the first that cannot be. `phantom` is `claude` or `off`, or a command, which has a blank or a `/` in it. `mode=on` is an error while the app that shows notifications is not there. `prefix` is ctrl and a letter, not `i` and `m`, which many terminals send as Tab and Enter, nor `h` to `l`, which move without the prefix. | `text` = what each does, a line for each. Without `argv` every setting by group, with its value and what it takes, and the pins; with `a` = 1 as JSON: each name and its value, and `pins`, a list |
 | `look` | How ph is drawn. | `text` = when the lights rest, and who draws now |
+| `row` | `ph waiting --add`, `--look`, `--change`, `--drop`: the phantom (`from`) changes the list of section 7. `state` = that word, `pane` = whose row, or `a` = the number of a row (`n` in `waiting`), `text` = its words, or for `drop` why. With `pane`, `drop` takes out what that session said, and names what the phantom has put up for it, which goes by its number. `add` takes the newest question that is held of that pane and says it in these words, or makes one of `kind` `phantom`; `look` makes one of the group `read`; `change` needs `a`; `drop` marks read all that there is of the pane or that one row, never a prompt, a page or the Mac. | `text` = the number of the row, empty for `drop`. An error from any other pane |
 | `needs` | `ph needs`: the session in `pane` needs the owner for `text`, one line; with an empty `text` it does not any more (section 6). `yes` and `no` = what each answer would change, both optional | ok |
 | `done` | `ph done`: the session in `pane` says that its work is done, and `text`, one line, shows it. It is the message of the pane once the turn has ended (`done` or `idle`), and so of the event that a `wait` with `any` gets, until its next turn begins. What it needed the owner for is over. The pane that started it (`parent` in section 4) gets it as a message, typed as `tell` types: not if an agent does not run there, if it is the phantom, which has the event, or if it waits for this pane now (`wait`). If it cannot be typed, it is tried again every 15 s; that is not kept over a restart. A trial since 26 December 2026. | ok |
 | `clicked` | Sent by the app after a click with such a window: `text` = empty if Ghostty brought it to the front, `refused` if macOS does not let the app control Ghostty, else what Ghostty said. Kept with the layout, for `ph notify`. | ok |
@@ -241,6 +267,7 @@ The window:
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
+| `forced` | How many times since its start ph has forced what it keeps to the disk: once a second at most, and only after a change. |
 | `save_error` | Only while the layout cannot be saved: why. |
 | `unopened` | The rows of feeds that he has not opened (section 13), each with the keys of a pane below. They are in none of `tabs` either. |
 | `stuck` | Only while a program of a closed pane does not end, also by SIGKILL (section 6): the pids. `ph ls --json`, a list of panes only, has it in each of them. |
@@ -254,6 +281,7 @@ Each of `tabs`:
 | `shown` | Its most urgent drawn state (blocked, error, done, working, unknown, idle, none in that order). |
 | `mark` | Its attention mark: the worst of its panes, ranked `blocked` > `error` > `done` > `working` > empty. A pane's mark is `blocked` if blocked, its state if it is done or error and unseen, `working` if working, else empty. |
 | `zoom` | The name of the zoomed pane (`C-a z`), else empty. |
+| `full` | It has the whole window, over the sidebar too (`C-a Z`). |
 | `phantom` | Whether it is the phantom's (section 5), which is then the last. |
 | `hidden` | Whether it is hidden (section 8). Those come after all that have a number. |
 | `panes` | Its panes. A page that stands over one of them (section 8) follows it here, and counts for none of the keys above. |
@@ -331,6 +359,8 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 | `}` / `{` | `swap-pane`: the focused pane changes places with the next pane of its tab, or the one before (section 9) |
 | `e` | the overview opens if it is not there; if a heading of its list is open, but for that of the pane in front (or of what is selected), all those close and that one opens; else all open. In the overview `e` alone does it |
 | `b` | hide the tab in front (section 8): he is then in the tab he was in before, and with the phantom only if no tab is left. A hidden one that he visits gets its tab again and stays in front |
+| `z` | zoom: the focused pane floats over its tab in a box of 94 by 92 percent of the panes' place, in the middle, drawn as a popup is. Its program is told the size. Again, the layout as it was. The tab shows a `Z` after its name. The other panes keep their sizes. Zoom ends when the focus moves to another pane of the tab (a movement key, `C-a n`, a split, a close), as tmux's `select-pane` unzooms, and with a click beside it, which does nothing else. Escape goes to the program. It is saved with the layout and comes back after a restart. The sidebar stays. |
+| `Z` | full screen: the focused pane, or the page over it, has the whole window, over the sidebar too, also when it is alone in its tab. Again, or on the way to the sidebar, the layout as it was. All else as for `z` |
 | `,` | rename the tab, on the status line. The name it has is shown dimmed with the cursor before it. Typing or a paste starts a new name in its place, Tab takes the old one to be edited with the cursor after it, Enter accepts (with nothing typed the name stays), Escape cancels. `C-u` empties, and an empty name takes the folder the tab's first pane is in now. No key reaches a pane meanwhile. |
 | `[` | feature 5: copy mode where the view is |
 | `PageUp` | copy mode, a page up |
@@ -412,6 +442,7 @@ A pane is known by its session, else by its name. A tab is the one with that nam
 
 **Links.** A link that a program prints (`ESC ] 8 ; PARAMS ; URI ESC \`) goes to every whole-screen client over the cells that show it, with an `id` of ph's own, the same for one address in one pane. It is dropped, and its text stays, if the URI has a control character (below 0x20, 0x7f to 0x9f), is not UTF-8, or is over 2000 bytes once what is not ASCII is written as `%XX`.
 
+A left press without a modifier on a link to a regular file (`file:` with no host or `localhost`, or a path from the folder of the pane's program) is held. If the next report is the release on that cell, the daemon runs `ph view --split --line N FILE` with the pane's `PH_PANE`, and takes it for that pane, and the program is sent neither; if the press gave the pane the focus, nothing is run. Before any other report the press is dealt with as one that is on no link.
 
 ## 7. Streams
 

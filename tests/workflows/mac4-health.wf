@@ -25,7 +25,7 @@ phbg A wait --any
 phbg J wait --any --json
 write any.sh "$PH_BIN wait --any"
 say phantom work
-say S clear; PH_PANE=phantom sh any.sh
+say S clear; $PH_FAKE as phantom sh any.sh
 sleep 300
 write load 213.4
 advance 61000

@@ -5,6 +5,8 @@
 # over the tab".
 # Rewritten on 26 December 2026: with no pane in the sidebar, C-a m is on the first row that waits, or on the search when none does. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
+# Restated 28 December 2026: C-a z leaves the sidebar where it is, and C-a Z is the full screen. The host user, 27 December 2026: "yes", to "the
+# sidebar always stays, for panes and pages alike, and full screen gets a key of its own".
 ref: own
 newtab S /bin/sh
 write doc.md "# Plan\n\nFirst we build it."
@@ -52,11 +54,11 @@ expect focus=S
 termkeys G C-h
 expect side_at=B
 termkeys G C-l C-l
-expect focus=p5 tab.1.zoom=B p5.box=0,1,123,38
+expect focus=p5 tab.1.zoom=B p5.box=30,1,93,38
 termkeys G C-a m
-expect tab.1.zoom= side_at=B
+expect tab.1.zoom=B side_at=B
 termkeys G Escape
-expect side_at= focus=p5 tab.1.zoom=B p5.box=0,1,123,38
+expect side_at= focus=p5 tab.1.zoom=B p5.box=30,1,93,38
 # He is back in the pane that he first came to it from (g28).
 termkeys G q
 expect focus=S tab.1.zoom= tab.1.panes=S,B B.state=none

@@ -36,7 +36,7 @@ expect@5 Y.session=his-1 told-YY~="You are the coordinator session of this proje
 term T 140 40
 termkeys T C-a g
 expect@15 phantom.text~="ready" told-phantom~="You are the master session (aka the Phantom)" told-phantom~="# Important: Global Instructions for Master Orchestrator Session"
-say S clear; PH_PANE=phantom $PH_BIN new -n shop claude; PH_PANE=phantom $PH_BIN new -n look --level worker claude
+say S clear; $PH_FAKE as phantom $PH_BIN new -n shop claude; $PH_FAKE as phantom $PH_BIN new -n look --level worker claude
 expect@5 told-shop~="You are the coordinator session of this project" told-shop~="Your master is the Phantom" told-look~="You are a worker session" told-look~="Your master is the Phantom"
 # A text of the caller's own stays, and an agent's own command gets none.
 phrun N new -n Z claude --append-system-prompt MINE

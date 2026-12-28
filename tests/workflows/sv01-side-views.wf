@@ -11,7 +11,7 @@ newtab boss fake:claude agent --session-id s-boss
 newtab engine fake:claude agent --session-id s-engine
 split engine h shell /bin/sh
 newtab docs /bin/sh
-write new.sh "for n in water sound; do PH_PANE=boss $PH_BIN new --hidden -n $n claude agent --session-id s-$n; done; PH_PANE=water $PH_BIN new --hidden -n helper claude agent --session-id s-helper; echo re''ady"
+write new.sh "for n in water sound; do $PH_FAKE as boss $PH_BIN new --hidden -n $n claude agent --session-id s-$n; done; $PH_FAKE as water $PH_BIN new --hidden -n helper claude agent --session-id s-helper; echo re''ady"
 newtab S /bin/sh
 say S clear; sh new.sh
 expect@20 S.text~="ready" water.state=idle sound.state=idle helper.state=idle boss.state=idle engine.state=idle

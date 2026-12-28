@@ -108,8 +108,9 @@ pub fn write(dir: &str, i: &Item) {
     let line = serde_json::to_string(i).unwrap_or_default();
     // It begins with a newline, or a line that was cut short would take this one with it.
     let done = std::fs::OpenOptions::new().create(true).append(true).open(path(dir)).and_then(|mut f| f.write_all(format!("\n{line}").as_bytes()));
-    if let Err(e) = done {
-        eprintln!("ph: cannot keep what waits in {}: {e}", path(dir));
+    match done {
+        Ok(()) => crate::disk::soon(&path(dir)),
+        Err(e) => eprintln!("ph: cannot keep what waits in {}: {e}", path(dir)),
     }
 }
 
@@ -166,13 +167,13 @@ pub fn command(a: &[String], as_json: bool, panes: fn(&Value) -> Vec<Value>) -> 
         let [_, of, text @ ..] = a else { return Err(crate::rows::usage("waiting")) };
         let row = of.parse::<u64>().unwrap_or(0);
         let of = if row > 0 { String::new() } else { client::pane(of) };
-        return client::ask(&client::my_pane(), json!({"op": "row", "state": what, "pane": of, "a": row, "text": client::one_line(&text.join(" "))}));
+        return client::ask(json!({"op": "row", "state": what, "pane": of, "a": row, "text": client::one_line(&text.join(" "))}));
     }
     if let Some(w) = a.iter().find(|w| *w != "--json") {
         let why = if w.starts_with('-') { format!("unknown option {w}") } else { format!("{w:?} is one word too many") };
         return Err(format!("{why}; {}", crate::rows::usage("waiting")));
     }
-    let s: Value = serde_json::from_str(&client::ask(&client::my_pane(), json!({"op": "state"}))?).unwrap_or_default();
+    let s: Value = serde_json::from_str(&client::ask(json!({"op": "state"}))?).unwrap_or_default();
     let mut all = s["waiting"].as_array().cloned().unwrap_or_default();
     // What `ph ls` has of the pane, and over that what waits in it.
     let panes = panes(&s);

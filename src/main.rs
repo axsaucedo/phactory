@@ -8,6 +8,7 @@ mod client;
 mod clock;
 mod copy;
 mod core;
+mod disk;
 mod draw;
 mod find;
 mod fx;
@@ -276,7 +277,7 @@ fn main() {
         }
         "level" if a.len() == 3 || a.len() == 5 && a[3] == "--under" => {
             let panes: Vec<String> = arg(1).split(',').map(client::pane).collect();
-            say(client::ask(&me, json!({"op": "level", "panes": panes, "level": a[2], "under": a.get(4).map(|p| client::pane(p)).unwrap_or_default()})))
+            say(client::ask(json!({"op": "level", "panes": panes, "level": a[2], "under": a.get(4).map(|p| client::pane(p)).unwrap_or_default()})))
         }
         "send" if a.len() > 2 => {
             let (mut words, mut keys) = (Vec::new(), Vec::new());
@@ -306,11 +307,11 @@ fn main() {
         "tell" if a.len() > 2 => tell::tell(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().filter(|w| !w.starts_with("--")).map(|p| client::pane(p)).collect::<Vec<_>>().as_slice() {
             [] => wrong(),
-            [p] => told(client::ask(&me, json!({"op": "read", "pane": p, "history": flag("--history")})), json, "text"),
+            [p] => told(client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})), json, "text"),
             all if (1..all.len()).any(|i| all[..i].contains(&all[i])) => fail(&format!("a pane named twice is one word too many; {}", rows::usage("read"))),
             // All that can be read is, and what can't is said.
             all => {
-                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, client::ask(&me, json!({"op": "read", "pane": p, "history": flag("--history")})))).partition(|r| r.1.is_ok());
+                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})))).partition(|r| r.1.is_ok());
                 let read = read.into_iter().map(|(p, t)| (p, t.unwrap_or_default()));
                 if json {
                     println!("{}", read.map(|(p, t)| json!({"pane": p, "text": t})).collect::<Value>());
@@ -342,7 +343,7 @@ fn main() {
             true => fail("ph done is for a session in a pane of ph, and this is none"),
             _ => quiet(json!({"op": "done", "pane": me, "text": client::one_line(a[1..].join(" ").trim())})),
         },
-        "copied" => told(client::ask("", json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
+        "copied" => told(client::ask(json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
         "wait" if a.len() > 1 => wait(&a[1..]),
         "find" => find::find(&a[1..]),
         // The words of `ph find` are never the names of panes.
@@ -360,8 +361,8 @@ fn main() {
         "keys" if !arg(1).contains('=') => find::finder(&a[1..], "?"),
         "phantom" if arg(1) == "log" => say(lead::log::print(&a[2..])),
         "files" if a.len() > 1 => say(files(&client::pane(&arg(1)), &arg(2))),
-        "phantom" if a.len() < 2 => told(client::ask(&me, json!({"op": "phantom"})), false, ""),
-        "awake" => told(client::ask(&me, json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
+        "phantom" if a.len() < 2 => told(client::ask(json!({"op": "phantom"})), false, ""),
+        "awake" => told(client::ask(json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
         "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(&a[1..]),
@@ -377,7 +378,7 @@ fn main() {
             None => wrong(),
         },
         "focus" if a.len() > 1 => {
-            let ask = |r: Value| client::ask(&me, r);
+            let ask = |r: Value| client::ask(r);
             let to = match (arg(1).as_str(), arg(2).as_str()) {
                 ("--waiting", _) => ask(json!({"op": "next-needy"})).and_then(|p| if p.is_empty() { Err("no other pane is waiting".into()) } else { Ok(p) }),
                 ("--tab", "next") => ask(json!({"op": "tab", "b": 1})),
@@ -390,14 +391,14 @@ fn main() {
             };
             told(to, json, "pane")
         }
-        "zoom" if a.len() > 1 => quiet(json!({"op": "zoom", "pane": client::pane(&arg(1)), "state": if flag("--off") { "off" } else { "on" }})),
+        "zoom" if a.len() > 1 => quiet(json!({"op": "zoom", "pane": client::pane(&arg(1)), "state": if flag("--off") { "off" } else if flag("--full") { "full" } else { "on" }})),
         "resize" => match (direction(&arg(2)), a.get(3).map_or(Ok(5), |n| n.parse::<u16>())) {
             (Some(d), Ok(n)) => quiet(json!({"op": "resize-pane", "pane": client::pane(&arg(1)), "data": client::b64(d), "a": n})),
             _ => wrong(),
         },
         "swap-pane" if a.len() > 1 => quiet(json!({"op": "swap-pane", "pane": client::pane(&arg(1)), "dir": if flag("--back") { "back" } else { "" }})),
         "move-pane" if a.len() > 1 => match a[2..].iter().find(|w| !w.starts_with("--")).map_or(Some(0), |t| tab(t)) {
-            Some(tab) => told(client::ask(&me, json!({"op": "move-pane", "pane": client::pane(&arg(1)), "tab": tab, "dir": if flag("--below") { "v" } else { "h" }})), json, "tab"),
+            Some(tab) => told(client::ask(json!({"op": "move-pane", "pane": client::pane(&arg(1)), "tab": tab, "dir": if flag("--below") { "v" } else { "h" }})), json, "tab"),
             None => wrong(),
         },
         "move-tab" => match (tab(&arg(1)), tab(&arg(2))) {
@@ -405,7 +406,7 @@ fn main() {
             _ => wrong(),
         },
         "layout" => match tab(&arg(1)) {
-            Some(tab) => told(client::ask(&me, json!({"op": "layout", "tab": tab, "text": without_json(&a[2..]).join(" ")})), json, "layout"),
+            Some(tab) => told(client::ask(json!({"op": "layout", "tab": tab, "text": without_json(&a[2..]).join(" ")})), json, "layout"),
             None => wrong(),
         },
         "close-tab" => match tab(&arg(1)) {
@@ -413,7 +414,7 @@ fn main() {
             None => wrong(),
         },
         "plugins" if arg(1) == "restart" && (a.len() != 3 || arg(2).is_empty()) => wrong(),
-        "plugins" if arg(1) == "restart" => say(client::ask(&client::my_pane(), json!({"op": "plugins", "name": arg(2)}))),
+        "plugins" if arg(1) == "restart" => say(client::ask(json!({"op": "plugins", "name": arg(2)}))),
         "plugins" if arg(1) == "test" && (a.len() != 3 || arg(2).is_empty()) => wrong(),
         "plugins" if arg(1) == "test" => say(plug::test(&arg(2))),
         "plugins" if ["add", "remove", "check"].contains(&arg(1).as_str()) && arg(2).is_empty() || arg(1) == "remove" && a.len() > 3 || arg(1) == "update" && a.len() > 3 || ["add", "check"].contains(&arg(1).as_str()) && a.len() > 4 => wrong(),
@@ -445,8 +446,8 @@ fn main() {
             lead::tell(flag("--hook"));
             0
         }
-        "set" => say(find::pins(&without_json(&a[1..])).and_then(|w| client::ask(&me, json!({"op": "set", "argv": w, "a": json as i64}))).map(|t| t.trim_end().into())),
-        "look" if a.len() < 2 => say(client::ask("", json!({"op": "look"}))),
+        "set" => say(find::pins(&without_json(&a[1..])).and_then(|w| client::ask(json!({"op": "set", "argv": w, "a": json as i64}))).map(|t| t.trim_end().into())),
+        "look" if a.len() < 2 => say(client::ask(json!({"op": "look"}))),
         "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => {
             // All of them are looked at before the first is closed.
@@ -521,7 +522,7 @@ fn tab(word: &str) -> Option<usize> {
     if word.is_empty() || word.parse::<u16>().is_ok() {
         return word.parse().ok();
     }
-    let state: Value = client::ask(&client::my_pane(), json!({"op": "state"})).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())).unwrap_or_else(|e| fail_exit(&e));
+    let state: Value = client::ask(json!({"op": "state"})).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())).unwrap_or_else(|e| fail_exit(&e));
     let tabs: Vec<&Value> = state["tabs"].as_array().into_iter().flatten().filter(|t| t["phantom"] != true && t["hidden"] != true).collect();
     match (1..=tabs.len()).filter(|n| tabs[n - 1]["name"] == word).collect::<Vec<_>>().as_slice() {
         [n] => Some(*n),
@@ -580,7 +581,7 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
         "hide" => (usize::MAX, &[]),
         "read" => (usize::MAX, &["--history", "--json"]),
         "apply" => (1, &["--dry"]),
-        "zoom" => (1, &["--off"]),
+        "zoom" => (1, &["--off", "--full"]),
         "swap-pane" => (1, &["--back"]),
         "close-tab" => (1, &[]),
         "move-pane" => (2, &["--below", "--json"]),
@@ -655,7 +656,7 @@ fn wait(a: &[String]) -> i32 {
     if state.is_empty() && text.is_empty() {
         state = "done,blocked,error".into();
     }
-    let r = match client::ask(&client::my_pane(), json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "timeout_ms": (secs * 1000.0) as i64})) {
+    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "timeout_ms": (secs * 1000.0) as i64})) {
         Ok(r) => r,
         Err(e) => return fail(&e),
     };
@@ -687,7 +688,7 @@ fn wait(a: &[String]) -> i32 {
 /// time has its day, since 07:30 is tomorrow's once it is over.
 fn wait_any(req: Value, as_json: bool) -> i32 {
     let (until, stall) = (req["until"].as_i64().unwrap_or(0), req["stall_ms"].as_i64().unwrap_or(0));
-    say(client::ask(&client::my_pane(), req).map(|r| {
+    say(client::ask(req).map(|r| {
         let v: Value = serde_json::from_str(&r).unwrap_or_default();
         if as_json {
             return r;
@@ -723,7 +724,7 @@ fn opened(r: Result<Value, String>, as_json: bool) -> i32 {
 
 /// One request from here, which may be a pane.
 fn call(req: Value) -> Result<Value, String> {
-    client::call_from(&client::my_pane(), req)
+    client::call(req)
 }
 
 /// Print a reply: JSON as it is, or the text `f` makes of it. Errors go to

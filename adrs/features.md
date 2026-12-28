@@ -95,6 +95,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Give one pane nearly the whole tab for a moment. It floats over the others, so you see where the rest is. | `C-a z`, `ph zoom` | `z01` to `z03`, `j05`. Owner: floating is the one to keep. |
+| Give a pane or a page the whole window, over the sidebar too, and put it back. | `C-a Z`, `ph zoom --full` | `z04`, `g18` |
 | Run something for a moment without a tab or a split, in a pane that floats and leaves everything under it as it was. | `ph popup [CMD]`; Escape, `C-a x` or a click outside closes it | `p01` to `p05`. Owner: fine as it is. |
 
 An editor or fzf in a popup has its own use for Escape, so there Escape goes to the program.
@@ -262,6 +263,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Click a file that your agent names in its answer, and read it beside the pane, at the line it names. | a click on the link, in the pane you are in | `x04`. Real: Claude Code 2.1.358 in a stand-in for Ghostty, by script: a file, one with a line, a folder, a web address, a drag, and the click that comes back. Owner: not tried yet. |
 | Open any other link that a program prints: the folder in your agent's status line, what `ls --hyperlink` or `gh` shows. Your terminal opens it, and ph only passes it on. | shift+cmd+click in Ghostty, which asks first for `vscode:` links | `x01`, `x02`, `x03`. The click itself: read in Ghostty's source, not tried. |
 | Read a page without losing sight of the rest: it opens over the pane you are in and covers only that. You move to your other panes and back while it stays, and the pane under it runs on. | `ph view FILE`; `C-a s`, `i` or `c` make it a pane or a tab, `q` closes it | `g16`, `g19`, `g21`. Fakes and the real `md-editor` in a stand-in for Ghostty; the owner has not seen it yet. |
+| Read the page on all beside the sidebar for a moment, and put it back. Over a pane that is too narrow to read in it has that as soon as you are in it. | `C-a z` on it, `ph zoom` | `g18`, `g20`. Fakes and the real `md-editor` in a stand-in for Ghostty. |
 | Have an agent open a page for you without being interrupted: it waits over the agent's own pane, and the agent's row says so until you close it. | the agent runs `ph view FILE`; `C-a n` goes there | `g17`. Fakes only. |
 | Read a Markdown file as a page: real type, tables, code in colour, pictures beside it. Search, select with the mouse, go half a page as in vim, go from link to link, into a page and back out, all by the keyboard. A path or a command that was broken to fit is copied in one piece. | `ph view FILE`; `--split`, `--tab`, `--full`, `--line N`; `j` `k`, `ctrl+d`, `ctrl+u`; `Tab`, `Shift+Tab`, `Enter`, `Backspace` | `g04`, `g08`, `g23`, with the real `md-editor` in a stand-in for Ghostty. How it looks is tested in md-editor. Not tried by the owner in ph yet. |
 | Edit a Markdown file as the finished page, with Vim's keys: titles stay large and tables stay tables while you type. | `ph edit FILE`; `:w` saves, `:q` closes | `g26`, with the real `md-editor` in a stand-in for Ghostty. Not tried by the owner in ph yet. |
@@ -315,6 +317,7 @@ In Ghostty a shader draws lines, light and motion. In any other terminal plain c
 
 ## Commands, for you and for agents
 
+The same commands work for you and for an agent in a pane, on any pane. Everything a key or the mouse does has a command. A session types into, closes, hides and ranks only what it started, and a plugin may move you only after you typed in it ([plugins](#plugins)).
 
 | What you or an agent can do, and why | How | Proof |
 |---|---|---|
@@ -327,6 +330,7 @@ In Ghostty a shader draws lines, light and motion. In any other terminal plain c
 | Lead many sessions and be woken when one stops, asks, needs you, fails, closes or stalls, with nothing lost between two waits. The first wait says at once what stood before it, once. | `ph wait --any [--since NUMBER] [--stall SECS]` | `j11`, `j13`, `j16`, `j17`, `j19`, `j25`. Fakes only. |
 | Be woken at a time too: when a plan limit ends, or in the morning. | `ph wait --any --until 07:30`; when something else ends the wait first, its answer says the time again | `j24`. A Mac that really slept was not tried. |
 | Check that what a session calls done is there: the names in its folder, what is not committed, the last commits. | `ph files <pane> [FOLDER]` | `k33` |
+| See afterwards what was allowed in your name: when, who asked and for what, the answer, and under which line of your mandate. One yes is one line; a second says only that it did not arrive. It is never held for later. Only the phantom can say it, if your mandate names it, and under a line that is there. A program in another pane that says it is the phantom is refused. | `ph tell <pane> --yes LINE TEXT`; `~/.ph/mandate-ledger.md` | `j15`, `j18`, `j36`. Fakes only. |
 | Not find a session under "waits for you" that has had its yes in your name. | automatic; the line of the yes in the ledger says what it was for | `j23`. Fakes only. |
 | Ask an agent something and get that answer, and not the one from before. | `ph send`, then `ph wait` | `j09`. Fakes only. |
 | Read a pane, with its history if you want it, or what was copied last. | `ph read <pane>... [--history]`, `ph copied` | `d09`, `j06`, `j29`. History: `f3a`, through the socket and not the command. |

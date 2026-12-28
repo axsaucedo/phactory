@@ -211,7 +211,7 @@ impl Box {
             set.retain(|k, v| was[k] != *v);
         }
         let r = json!({"do": if p.was.is_some() { "edit" } else { "add" }, "name": name, "set": set, "show": true});
-        client::ask(&client::my_pane(), json!({"op": "auto", "text": r.to_string()})).map(|_| ())
+        client::ask(json!({"op": "auto", "text": r.to_string()})).map(|_| ())
     }
 
     fn run(&mut self) -> Result<String, String> {

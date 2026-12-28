@@ -2,6 +2,7 @@
 // one request per connection with a deadline and a size limit, hand it to the
 // core, write the reply. A subscribe connection becomes a stream.
 use crate::core::{Config, Core, Msg, OWED};
+use crate::proc;
 use crate::proto::{self, ReadErr, Reply, Req};
 use crate::pty;
 use std::io::Read;
@@ -66,7 +67,7 @@ pub fn run(a: Args) -> i32 {
         }
         let _ = std::fs::remove_file(&a.sock);
     }
-    Core::kill_orphans(&a.state);
+    Core::kill_orphans(&a.state, &a.sock);
     let listener = match UnixListener::bind(&a.sock) {
         Ok(l) => l,
         Err(e) => {
@@ -196,13 +197,14 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
     if kind != b'J' {
         return reply(&mut s, Reply::err(format!("frame type {:?} is not J", kind as char)));
     }
-    let req: Req = match serde_json::from_slice(&payload) {
+    let mut req: Req = match serde_json::from_slice(&payload) {
         Ok(r) => r,
         Err(e) => return reply(&mut s, Reply::err(format!("bad request: {e}"))),
     };
     if req.v != 0 && req.v != proto::PROTO && !matches!(req.op.as_str(), "kill-server" | "restart") {
         return reply(&mut s, Reply::err(proto::mismatch(req.v)));
     }
+    req.line = proc::line(proto::peer(&s));
     let is_ui = req.op == "ui";
     let is_feed = req.op == "feed";
     let is_sub = req.op == "subscribe" || is_ui || is_feed;

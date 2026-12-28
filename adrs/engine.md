@@ -53,8 +53,17 @@ Why: the battery's fuzzers and the workflows can drive any daemon through it, an
 
 Why: every pane inherits the daemon's environment for as long as it lives, so a daemon first started from an agent's pane would give that agent's variables to all of them. A list of what to keep cannot miss a new variable, as a list of what to remove does. `PATH` is taken as it is, so an addition of the agent's to it still comes along; reading a clean one would mean running his shell at every start.
 
+## The daemon finds out itself which pane asks
+
+`server::serve` takes the pid at the other end (`proto::peer`) and the processes above it (`proc::line`), and `Core::who_asks` (`src/core/asks.rs`) finds the pane whose program is among them. The last entry of the line is the first process of the session, which finds a pane also when a parent on the way has ended. All that needs the asker reads `Req::from`, which only `Core::handle` sets. What each may do is in `agents.md`.
+
+
+A command that leads to no pane because its parents have ended may still say which pane it is of (`Req::says`, `Req::claims`). That gives it less than to say nothing: it tells, reads and waits. Claude Code gives each tool call a session of its own, so `nohup` in one is such a command, and without this it would count as the owner by accident.
+
+
 ## The daemon checks the protocol version of each request
 
+`proto::PROTO` (5) is the protocol a build speaks. The client and the `ph` commands send it with each request, and a daemon that speaks another refuses it with a clear message (`server.rs`, `proto::mismatch`). `kill-server` and `restart` always go through, so an old daemon can be stopped or replaced. What says no version is not checked: `ph do`, which sends a raw request, and the app of the notifications, whose click may come after an upgrade. Raise `PROTO` whenever a request, reply or frame changes meaning.
 
 Why: after an upgrade the old daemon keeps running, and must not act on a request that it would misread.
 
@@ -85,6 +94,8 @@ Each terminal keeps history up to `PH_SCROLLBACK_BYTES` (`Config::scrollback_byt
 
 ## The layout is saved after every change and restored on start
 
+
+**What ph keeps reaches the disk within about a second** (`src/disk.rs`): the layout, the settings, who is at work and what waits. A rename keeps a file whole when ph dies, but what macOS still holds in memory is gone when the Mac loses its power. Forcing each write on the daemon's thread was measured on 27 December 2026: 13 to 15 ms in the median and 492 ms at worst, 3.1 s in a busy minute. So a thread does it, for all files that were written since the last time, once a second at most, and sleeps while nothing changes. The owner: yes to once a second, on a thread. What it does not cover: the last second.
 
 
 ## Who is in a turn is on disk while it works

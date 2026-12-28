@@ -46,7 +46,9 @@ impl Core {
         // One that is resumed is still of the pane it worked under.
         let under = self.panes.get(&id).and_then(|p| p.env.get(told::STARTED_BY)).filter(|_| !r.session.is_empty());
         let by = under.and_then(|n| named(n)).or(named(&r.parent)).or(named(&r.from)).unwrap_or(0);
+        let opener = self.panes.values().find(|p| p.name == r.from && (p.name == crate::client::PHANTOM || self.fg_info(p).agent.is_some())).map_or(0, |p| p.id);
         let Some(p) = self.panes.get_mut(&id) else { return };
+        p.opener = opener;
         (p.parent, p.by, p.about) = (parent, by, super::requests::one_line(&r.about));
         if own {
             let t = Temp { key: r.temporary.clone(), ..Default::default() };
