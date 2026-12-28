@@ -64,6 +64,19 @@ impl Tell {
     }
 }
 
+/// What a session writes, with `> ` before each line that reads as the line of a sender: "From" and then the name of ph, the phantom,
+/// a pane or the host user, and not "from now on". Only the first line of a message says
+/// who sent it, and ph writes that one.
+fn no_sender(text: &str) -> String {
+    let lines = text.replace("\r\n", "\n").replace(['\r', '\x0b', '\x0c', '\u{85}', '\u{2028}', '\u{2029}'], "\n");
+    let sender = |l: &str| {
+        let l = l.to_lowercase();
+        let words: Vec<&str> = l.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        words.first() == Some(&"from") && (["ph", "phantom", "the"].contains(words.get(1).unwrap_or(&"")) || ["pane", "typed"].iter().any(|w| words.contains(w)))
+    };
+    lines.split('\n').map(|l| if sender(l) { format!("> {l}") } else { l.into() }).collect::<Vec<String>>().join("\n")
+}
+
 #[derive(PartialEq)]
 enum Step {
     Wait,
@@ -80,7 +93,7 @@ impl Core {
             return;
         };
         // In a shell the program in front is this very ph.
-        let program = |p: &Pane| self.fg_info(p).agent.map_or_else(|| p.argv.first().and_then(|a| a.rsplit('/').next()).unwrap_or("a program").to_string(), |a| a.1.into());
+        let program = |p: &Pane| self.fg_info(p).agent.map_or_else(|| p.argv.first().and_then(|a| a.rsplit('/').next()).map_or("a program".into(), |a| a.replace(|c: char| !c.is_alphanumeric() && !"-_.".contains(c), "_")), |a| a.1.into());
         let named = |p: &Pane| if self.lead() == Some(p.id) { "the phantom".into() } else { program(p) };
         let from = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty());
         let says = if r.claims { "a program that says it is " } else { "" };
@@ -94,7 +107,7 @@ impl Core {
                 return;
             }
         };
-        let text = format!("From {who}, {}\n{said}", crate::told::NOT_TYPED);
+        let text = format!("From {who}, {}\n{}", crate::told::NOT_TYPED, no_sender(&said));
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
         self.tells.push(Tell { yes, reply: Some(reply), from, ..Tell::of_ph(id, text) });
         self.go_on_telling();
