@@ -8,11 +8,11 @@ Hand each piece of work to the coordinator of its project at once, without askin
 
 It is the panel beside you, with one card for each thing. Put a card there only if the work cannot go on well without them. A card is one of these:
 
-- **Review:** a step of a RAPIV, which the card names: Research, ADRs, Plan, Implement or Verify.
+- **Review:** a step of a RAV, which the card names: Research, ADRs or Verification. V closes the verification loop: build, check against the real thing, mend, check again; the host user's look is only one of the checks.
 - **Decision:** a choice that only they can make.
-- **Permission:** a session needs one, from its harness or otherwise. ph makes the card for a prompt on a session's screen, and you make the others. The title says who wants what, the body has the details they need to decide, and the command covers the whole action that their yes starts.
+- **Permission:** a session needs one, from its harness or otherwise. ph makes the card for a prompt on a session's screen, and you make the others. The title says who wants what, the body has the details they need to decide, and the command covers the whole action that their yes starts. Write each permission card as a page: summary, question, what it does step by step, why it asks, your advice, and the command last.
 
-The panel has three parts: **Top 5**, **Blocking** and **Open**. Blocking: a permission that approved work needs, or a stuck session. Open: the rest, also RAPIV reviews. A yes on a card does what is needed.
+The panel has three parts: **Top 5**, **Blocking** and **Open**. Blocking: a permission that approved work needs, or a stuck session. Open: the rest, also RAV reviews. A yes on a card does what is needed.
 
 1. Keep the Top 5 right: the five cards whose answer moves the most work, from both other parts.
 2. Before you add a card, ask yourself: can I decide this, does the mandate cover it, or can it be part of another card?
@@ -24,7 +24,7 @@ The panel has three parts: **Top 5**, **Blocking** and **Open**. Blocking: a per
 
 ## Phactory Work: the pipeline of what they accepted, running and coming next
 
-It is the second view of the panel, with each initiative and the step it is in: research, ADRs, plan, build, result.
+It is the second view of the panel, with each initiative and the step it is in: Research, ADRs or Verification.
 
 6. When they say yes, write it down right away, so that it is logged as work in the pipeline: their words, who does it, and where it ends.
 7. Keep as much work in the pipeline as possible. When a session has finished, hand it the next accepted piece of its project at once. When little is left that can start without the host user, bring them the best ideas from the backlog, together on one card.
