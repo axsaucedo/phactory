@@ -220,6 +220,8 @@ impl Core {
                         let _ = reply.send(Some(Reply::text("held".into())));
                     }
                     (t.held, t.due) = (true, Instant::now() + HELD);
+                    let (pane, from) = (self.name_of(Some(t.pane)), self.name_of(t.from));
+                    self.log(serde_json::json!({"op": "tell", "by": "held", "pane": pane, "from": from}));
                     left.push(t);
                 }
                 Some(answer) => {
@@ -296,6 +298,11 @@ impl Core {
             Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
             Step::Wait => {
                 if let Some(why) = self.keeps_out(p, t.held) {
+                    if t.yes.is_none() && self.by_hook(p) && self.post(&t.text) {
+                        let (pane, from) = (p.name.clone(), self.name_of(t.from));
+                        self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
+                        return Some(Ok("taken"));
+                    }
                     let late = if t.yes.is_some() && p.unsent() { ", and a yes is not held for later" } else { "" };
                     return Some(Err(format!("{why}{late}; nothing was typed")));
                 }
@@ -336,6 +343,26 @@ impl Core {
             _ => {}
         }
         None
+    }
+
+    /// The phantom that is Claude Code has a hook that waits behind each turn (lead/wait.rs), and that hands over what may not be typed
+    /// now because of him. Not at a question or in a pane that is not ready: that is told to the sender as for any other pane.
+    fn by_hook(&self, p: &Pane) -> bool {
+        let ready = p.exit.is_empty() && !p.unopened && !p.at_prompt() && p.own.0 != State::None;
+        ready && self.lead() == Some(p.id) && self.fg_info(p).agent.is_some_and(|a| a.1 == "claude")
+    }
+
+    /// Puts a message where that hook finds it. A file, so that a restart loses none.
+    fn post(&self, text: &str) -> bool {
+        use std::io::Write;
+        let Some(dir) = self.dir() else { return false };
+        let line = format!("{}\n", serde_json::json!({"t": crate::clock::epoch(), "text": text}));
+        let put = || {
+            let mut f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/{PHANTOM}/.post"))?;
+            f.lock()?;
+            f.write_all(line.as_bytes())
+        };
+        put().map_err(|e: std::io::Error| eprintln!("ph: a message for the phantom: {e}")).is_ok()
     }
 
     /// Why nothing may be typed in a pane now. One that was `held` for his line goes right after it, once a
