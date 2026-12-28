@@ -35,9 +35,9 @@ say sound finish
 say water needs Download the texture pack?
 expect@5 engine.state=blocked boss.state=done sound.state=done water.kind=needs
 expect T.row.7~="│ 1   home  " T.row.8~="│ 2 ✻ boss     now │" T.row.9~="│ 3 game  " T.row.10~="│   ✻ engine   now │" T.row.11~="│     shell  " T.row.12~="│ 4   docs  " T.row.14~="│ hidden         3 │" T.row.15~="│   ✻ water    now │" T.row.16~="│     ✻ helper  " T.row.17~="│   ✻ sound    now │" T.row.18~="│                  │"
-# The number of each tab is lit: on a ground in the colour of what a session there is at, of the theme without one, the strongest in front.
+# The number of each tab has the colour of what a session there is at, or of the theme. With the shader it is a lit tile, as in the tab row.
 # The list stays compact, and the numbers of the tabs are lit.
-expect T.sgr.2.7~="48;2;168;112;255" T.sgr.2.8~="48;2;13;67;40" T.sgr.2.9~="48;2;83;61;13" T.sgr.2.12~="48;2;56;37;85"
+expect T.sgr.2.7~="38;2;168;112;255" T.sgr.2.8~="38;2;41;201;121" T.sgr.2.9~="38;2;251;183;41" T.sgr.2.12~="38;2;168;112;255"
 expect T.sgr.4.8~="38;2;41;201;121" T.sgr.4.10~="38;2;251;183;41" T.sgr.6.8~="1;38;2;230;230;230"
 # 3. The one that is selected stays selected in the other list. Enter goes there, to a hidden one too.
 termkeys T C-a m j j
