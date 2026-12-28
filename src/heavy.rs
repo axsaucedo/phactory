@@ -110,7 +110,7 @@ fn calm(dir: &str) -> Option<(u64, usize, u64, String)> {
 /// `22:47Z` as the second of its day.
 fn clock(w: &str) -> Option<u64> {
     let (h, m) = w.strip_suffix('Z')?.split_once(':')?;
-    let two = |n: &str, most: u64| n.parse().ok().filter(|v| n.len() == 2 && *v < most);
+    let two = |n: &str, most: u64| n.parse::<u64>().ok().filter(|v| n.len() == 2 && *v < most);
     Some(two(h, 24)? * 3600 + two(m, 60)? * 60)
 }
 
