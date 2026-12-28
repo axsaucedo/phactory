@@ -34,6 +34,8 @@ expect W.out~="cut by a restart of ph at " W.out~=", was: round 3" W.out~="a log
 # Once it has been there, a minute without it is enough: then it has gone.
 say phantom claude --session-id phantom-2
 expect@15 phantom.state=idle
+say A claude --session-id later-a
+expect@10 A.state=idle
 say A needs a name
 expect@5 A.kind=needs
 kill phantom

@@ -76,6 +76,9 @@ expect U.row.7~="NEEDS YOU                    2" U.row.39!~="done"
 focus S
 # Another session closes a pane that asks: the question is read, and not in ph waiting any more. It stayed unread until 27 December 2026,
 # when two of them stood for sessions closed long ago. Point 7 of the brief of that day: "A closed session takes its rows with it", and its change: "A closed session's rows are marked read".
+# Its own could not be resumed, so this is another one.
+say C claude --session-id later-c
+expect@10 C.state=idle
 say C needs a name for it
 expect@5 C.kind=needs
 phrun U level C worker --under B
