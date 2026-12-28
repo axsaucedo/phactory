@@ -3,7 +3,6 @@
 // input it offers, tells the daemon its size, writes what the daemon draws
 // and forwards what is typed. All drawing happens in the daemon.
 use crate::fx;
-use crate::proc;
 use crate::proto::{self, frame};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -103,42 +102,46 @@ pub fn raw(sock: &str, req: &str) -> String {
     if out.len() >= 5 { String::from_utf8_lossy(&out[5..]).into_owned() } else { String::new() }
 }
 
+/// Do what ends the daemon, and come back when it has ended, or what is typed next would meet it on its way out. Its programs have
+/// a while to end, and one that never does must not hold this for ever.
+pub fn ending(stop: impl FnOnce() -> i32) -> i32 {
+    let pid = UnixStream::connect(sock()).map_or(0, |s| proto::peer(&s));
+    let code = stop();
+    let until = Instant::now() + Duration::from_secs(10);
+    // SAFETY: signal 0 only asks whether the process is there.
+    while code == 0 && pid > 0 && unsafe { libc::kill(pid, 0) } == 0 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    code
+}
+
 fn no_daemon() -> String {
     format!("no daemon on {}; type {} to start one", sock(), opens())
 }
 
-/// Ask the daemon which protocol it speaks before asking it anything else,
-/// so a daemon from an older build (which cannot check) never runs a
-/// request it would misread. Those answer "unknown op" with no version.
-pub fn check_version() -> Result<(), String> {
-    let r = raw(&sock(), &serde_json::json!({"op": "version", "v": proto::PROTO}).to_string());
-    if r.is_empty() {
-        return Err(no_daemon());
-    }
-    let v: serde_json::Value = serde_json::from_str(&r).unwrap_or_default();
-    match v["v"].as_u64().unwrap_or(1) as u32 {
-        p if p == proto::PROTO => Ok(()),
-        p => Err(proto::mismatch(p)),
-    }
+/// Whether a daemon runs that speaks as we do, for a command that changes files before it asks for anything.
+pub fn check_daemon() -> Result<(), String> {
+    ask(json!({"op": "version"})).map(drop)
 }
 
-/// One request, one reply, on its own connection. `from` says which pane
-/// asked, when the caller runs inside one: such a request never takes the
-/// owner's focus. Empty, the owner asks.
-pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
-    req["from"] = json!(from);
+/// The pane that this process says it is of. Not to the staging copy, whose panes have the same names.
+fn says() -> String {
+    if std::env::var_os("PH_SOCK").is_some() { my_pane() } else { String::new() }
+}
+
+/// One request, one reply, on its own connection. Which pane asks the daemon finds out itself, by the process at this end;
+/// what is said here counts only when it finds none, and gives less than to say nothing.
+pub fn call(mut req: Value) -> Result<Value, String> {
+    req["says"] = json!(says());
     req["plugin"] = json!(std::env::var("PH_PLUGIN").unwrap_or_default());
     req["v"] = json!(proto::PROTO);
-    if req["op"] != "kill-server" {
-        check_version()?;
-    }
     let reply = raw(&sock(), &req.to_string());
     serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { no_daemon() } else { reply })
 }
 
 /// The same for a request whose answer is its text, usually a pane's name.
-pub fn ask(from: &str, req: Value) -> Result<String, String> {
-    match call_from(from, req)? {
+pub fn ask(req: Value) -> Result<String, String> {
+    match call(req)? {
         v if v["ok"] == true => Ok(v["text"].as_str().unwrap_or("").to_string()),
         v => Err(v["err"].as_str().unwrap_or("failed").to_string()),
     }
@@ -148,9 +151,8 @@ pub fn ask(from: &str, req: Value) -> Result<String, String> {
 /// a line of the output. The end of the input ends it, but not one without a name that never said anything: it listens.
 pub fn feed(name: &str) -> Result<(), String> {
     let mut said = !name.is_empty();
-    check_version()?;
     let gone = |e: std::io::Error| e.to_string();
-    let mut s = UnixStream::connect(sock()).map_err(gone)?;
+    let mut s = UnixStream::connect(sock()).map_err(|_| no_daemon())?;
     proto::write_json(&mut s, &json!({"op": "feed", "name": name, "v": proto::PROTO})).map_err(gone)?;
     let first = proto::read_frame(&mut s, Instant::now() + Duration::from_secs(5)).map_err(|_| "no answer from the daemon")?.1;
     let first: Value = serde_json::from_slice(&first).unwrap_or_default();
@@ -182,34 +184,17 @@ pub fn feed(name: &str) -> Result<(), String> {
 }
 
 /// `ph restart`: the daemon stops with its layout saved, and each attached client
-/// becomes the ph that is installed now, which starts the new daemon. One from
-/// before there was `restart` can only be stopped.
+/// becomes the ph that is installed now, which starts the new daemon.
 /// With `then`, the session in this pane leaves itself a line, which the next daemon tells it (core/cut.rs).
 pub fn restart(then: Option<&str>) -> Result<String, String> {
     if then.is_some() && my_pane().is_empty() {
         return Err("--then is for a session in a pane of ph, which is told the text after the restart".into());
     }
-    let Ok(s) = UnixStream::connect(sock()) else { return Ok("no ph runs; ph starts the one that is installed".into()) };
-    if let Some(t) = then {
-        let path = format!("{}/{THEN}", dir());
-        std::fs::write(&path, json!({"pane": my_pane(), "then": t}).to_string()).map_err(|e| format!("cannot write {path}: {e}; ph goes on"))?;
+    if UnixStream::connect(sock()).is_err() {
+        return Ok("no ph runs; ph starts the one that is installed".into());
     }
-    let r: Value = serde_json::from_str(&raw(&sock(), &json!({"op": "restart", "from": my_pane(), "v": proto::PROTO}).to_string())).unwrap_or_default();
-    if r["ok"] == true {
-        return Ok(format!("ph restarts, and its windows come back by themselves; with none open, type {}", opens()));
-    }
-    let pid = proto::peer(&s);
-    if pid == 0 || !proc::args(pid).contains(" daemon ") {
-        return Err(format!("the daemon on {} does not know restart, and which process it is cannot be told", sock()));
-    }
-    // Said before: this may be one of its panes, which goes with it.
-    println!("The ph that runs is too old to come back by itself. In 5 seconds it stops, with its tabs kept,\nand you are in the shell it was started from. This once, type there: ph");
-    std::thread::sleep(Duration::from_secs(5));
-    // SAFETY: a signal to the daemon found above.
-    if unsafe { libc::kill(pid, libc::SIGTERM) } != 0 {
-        return Err(format!("cannot stop the daemon, pid {pid}"));
-    }
-    Ok(format!("stopped; type {}", opens()))
+    ask(json!({"op": "restart", "text": then.unwrap_or_default()}))?;
+    Ok(format!("ph restarts, and its windows come back by themselves; with none open, type {}", opens()))
 }
 
 /// The daemon restarts: become the ph that is on disk now, called as this one
@@ -273,14 +258,14 @@ pub fn hook() -> i32 {
         _ => return 0,
     };
     if !nested && !my_pane().is_empty() {
-        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "from": my_pane(), "text": text, "a": behind, "name": who, "data": b64(&question), "v": proto::PROTO}).to_string());
+        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "text": text, "a": behind, "name": who, "data": b64(&question), "says": says(), "v": proto::PROTO}).to_string());
     }
     0
 }
 
 /// The letter of ph's prefix.
 pub fn leader() -> char {
-    ask("", json!({"op": "keys"})).ok().and_then(|k| k.strip_prefix("C-")?.chars().next()).unwrap_or('a')
+    ask(json!({"op": "keys"})).ok().and_then(|k| k.strip_prefix("C-")?.chars().next()).unwrap_or('a')
 }
 
 /// Bytes in a request.
@@ -321,13 +306,8 @@ pub fn is_pane(w: &str) -> bool {
     w.is_empty() || (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || panes().iter().any(|p| p["pane"] == w)
 }
 
-/// The pane of the phantom, the session behind the φ. It was called the lead until 26 December 2026, when he named it:
-/// "no alias. just phantom". What was kept under the old name is read once, in core/saved.rs and lead.rs. The code has its first name.
+/// The pane of the phantom, the session behind the φ. In the names of the code it is the lead.
 pub const PHANTOM: &str = "phantom";
-
-/// The line that a session leaves itself for after a restart. In a file and not in the request, so that it also comes through
-/// one that is done by a ph which does not know it.
-pub const THEN: &str = "then.json";
 
 /// What the phantom may say yes to in the owner's name. Only he writes it.
 pub fn mandate() -> String {
@@ -534,10 +514,6 @@ fn find_reply(b: &[u8], f: u8) -> Option<(usize, usize)> {
 /// first, given whether this window has the shader of another ph. Returns the
 /// exit code.
 pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'static str)>) -> i32 {
-    if let Err(e) = check_version() {
-        eprintln!("ph: {e}");
-        return 1;
-    }
     let sock = sock();
     let mut s = match UnixStream::connect(&sock) {
         Ok(s) => s,
@@ -697,10 +673,6 @@ fn pump(s: &mut UnixStream, sig_r: i32, mut cell: (u32, u32)) -> Result<String, 
                         let v: serde_json::Value = serde_json::from_slice(payload).unwrap_or_default();
                         if v["ok"] != true {
                             return Err(v["err"].as_str().unwrap_or("the daemon refused").to_string());
-                        }
-                        let theirs = v["v"].as_u64().unwrap_or(1) as u32;
-                        if theirs != proto::PROTO {
-                            return Err(proto::mismatch(theirs));
                         }
                     }
                     _ => {}

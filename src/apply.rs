@@ -50,11 +50,14 @@ pub fn apply(a: &[String]) -> Result<String, String> {
     let mut doc: Doc = serde_json::from_str(&text.map_err(|e| format!("cannot read {file}: {e}"))?).map_err(|e| format!("{file} is not a document for ph apply: {e}"))?;
     check(&mut doc)?;
     // Whoever asks, what he looks at stays: 15 tabs would else come to the front one after the other.
-    let me = Some(client::my_pane()).filter(|p| !p.is_empty()).unwrap_or("no pane".into());
-    let steps = plan(&mut doc, &serde_json::from_str(&client::ask(&me, json!({"op": "state"}))?).map_err(|e| e.to_string())?)?;
+    let ask = |mut r: Value| {
+        r["no_focus"] = true.into();
+        client::ask(r).map(drop)
+    };
+    let steps = plan(&mut doc, &serde_json::from_str(&client::ask(json!({"op": "state"}))?).map_err(|e| e.to_string())?)?;
     let mut did = Vec::new();
     for (said, requests) in steps {
-        if let Err(e) = requests.into_iter().filter(|_| !dry).try_for_each(|r| client::ask(&me, r).map(drop)) {
+        if let Err(e) = requests.into_iter().filter(|_| !dry).try_for_each(ask) {
             println!("{}", Value::Array(did));
             return Err(format!("{e}, at {said}; what is printed was done, and the same document goes on from there"));
         }

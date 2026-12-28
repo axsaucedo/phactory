@@ -5,7 +5,7 @@
 # panes must be the same after it.
 #
 #   num   a bare number is the pane of that number, here one that is not there
-#   none  ph needs and ph lead take no pane, and an empty word is not their default
+#   none  ph needs and ph phantom take no pane, and an empty word is not their default
 ref: own
 size 160 50
 newtab S /bin/sh

@@ -847,7 +847,7 @@ impl Daemon {
         let mut cmd = Command::new(ph_bin());
         for (k, _) in std::env::vars_os() {
             let n = k.to_string_lossy();
-            if (n.starts_with("PH_") && n != "PH_VIEW_BIN") || n.starts_with("TMUX") || n.starts_with("LC_") {
+            if (n.starts_with("PH_") && n != "PH_EDITOR_BIN") || n.starts_with("TMUX") || n.starts_with("LC_") {
                 cmd.env_remove(&k);
             }
         }
@@ -1175,7 +1175,7 @@ impl Daemon {
         }
         let owns = self.owns.lock().unwrap().clone();
         for (target, o) in owns {
-            let _ = self.run_ph("cleanup", &[target, "kill-server".into()], true);
+            let _ = self.run_ph("cleanup", &[target, "kill-server".into(), "--force".into()], true);
             let _ = std::fs::remove_file(format!("{}.lock", o.sock));
             let _ = std::fs::remove_file(o.sock);
         }

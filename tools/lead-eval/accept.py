@@ -3,7 +3,6 @@
 scripted model on this Mac. It costs nothing, needs no login and touches nothing of the owner's.
 
     python3 tools/lead-eval/accept.py [L1 L9 ...]     PH=path/to/ph, default target/release/ph
-    LEAD=harness python3 tools/lead-eval/accept.py         the same lines for the phantom that is ph phantom wrapper
 
 Run it from any folder: it makes its own in /private/tmp, and nothing depends on where it is started. That folder (PLACE) must
 not be moved into a repository, so it stops there. Claude Code asks for trust once for a repository and not for each folder in
@@ -138,8 +137,6 @@ exec %s --model claude-opus-5-6 "$@"
 
     def __enter__(self):
         self.start()
-        if self.dir.name in ITSELF:
-            self.ph('phantom', 'wakes=off')
         said = self.ph('setup', '--phantom')
         assert 'trust that folder' in said, said
         return self
@@ -258,10 +255,6 @@ exec %s --model claude-opus-5-6 "$@"
         missing = [c for c in commands if not re.search(r'^ +ph %s\b' % re.escape(c), help, re.M)]
         if missing:
             raise NotYet('ph has no ' + ', '.join(missing))
-
-
-# The lines on the phantom that runs the wait itself, `ph phantom wakes=off`. In all others ph wakes it.
-ITSELF = ('l14', 'l15', 'l16', 'l17', 'l18', 'l19')
 
 
 class NotYet(Exception):
@@ -506,7 +499,7 @@ def l12():
         last = json.dumps(w.model.seen[-1][2])
         assert all(x in last for x in ('# Master Orchestrator Session', 'How things stand, from ph', 'MARK-RULE', 'MARK-TASK'))
         # The talk is gone, and what he said is there from log.md, where ph has written it.
-        assert last.count('MARK-SAID') == last.count('he said: MARK-SAID') > 0, last.count('MARK-SAID')
+        assert last.count('MARK-SAID') == last.count('the host user said: MARK-SAID') > 0, last.count('MARK-SAID')
 
 
 def l13():
@@ -519,137 +512,6 @@ def l13():
         w.trust('parser')
         w.shows('parser', 'The pane phantom leads.')
         assert "['phantom']" in told(w.model.of('session')[1])
-
-
-def l14():
-    """it is woken by a session that stalls"""
-    with World('l14', steps(['STATE', bash('ph wait --any --stall 5', run_in_background=True), 'I watch it.', 'It stalls.'], [bash('sleep 40'), 'Done.'])) as w:
-        if '--stall' not in w.ph('help', 'wait'):
-            raise NotYet('ph wait --any with --stall')
-        w.ph('new', '-n', 'parser', '-c', w.home, '--', 'claude', *FREE, '--', 'go')
-        w.trust('parser')
-        w.open()
-        w.say('Watch it.')
-        w.shows('phantom', 'I watch it.')
-        w.shows('phantom', 'It stalls.', 30)
-
-
-def l15():
-    """what wakes it says what ended its wait and the command to wait again, and with that very command it is woken again"""
-    def again(body):
-        return bash(re.search(r'ph wait --any --since \d+', json.dumps(body['messages'][-3:]))[0], run_in_background=True)
-    with World('l15', steps(['STATE', bash('ph wait --any', run_in_background=True), 'I watch.', again, 'One is woken.', again, 'Two is woken.'])) as w:
-        need = lambda name: w.ph('new', '-n', name, '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "MARK-%s"; sleep 600' % name)
-        w.open()
-        w.say('Keep an eye on them.')
-        w.shows('phantom', 'I watch.')
-        for name, n, says in (('shop', 3, 'One is woken.'), ('docs', 5, 'Two is woken.')):
-            need(name)
-            w.shows('phantom', says, 30)
-            got = json.dumps(w.model.of()[n]['messages'][-3:])
-            assert 'Your wait has ended' in got and 'MARK-' + name in got, got[-1500:]
-
-
-def l18():
-    """woken before its time it is handed the time again, with its day, and the command is not refused"""
-    def again(body):
-        said = ' '.join(c if isinstance(c, str) else ' '.join(b.get('text', '') for b in c) for c in (m['content'] for m in body['messages'][-3:]))
-        return bash(re.search(r'ph wait --any --since \d+ --until "[^"]+"', said)[0], run_in_background=True)
-    with World('l18', steps(['STATE', bash('ph wait --any --until 23:59', run_in_background=True), 'I watch.', again, 'I watch again.', 'Forgot it.', 'I was held.'])) as w:
-        w.open()
-        w.say('Wake me at 23:59 as well.')
-        w.shows('phantom', 'I watch.')
-        w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "may I"; sleep 600')
-        w.shows('phantom', 'I watch again.', 30)
-        assert 'running in background' in told(w.model.of()[4]) and re.search(r'--until \S+\d{4}-\d\d-\d\d 23:59', json.dumps(w.model.of()[4]['messages'][-2])), told(w.model.of()[4])
-        # Nobody is left, but the time is still to come: so it is held all the same.
-        w.ph('close', 'shop')
-        w.shows('phantom', 'I was held.', 30)
-        assert '--until' in told(w.model.of()[-1]), told(w.model.of()[-1])
-
-
-def l16():
-    """woken, it cannot end its turn without a wait: it is held once and told why, and never when he typed, when it waits, or when nobody is left"""
-    def again(body):
-        return bash(re.search(r'ph wait --any --since \d+', told(body))[0], run_in_background=True)
-    first = bash('ph wait --any', run_in_background=True)
-    held = 'I was woken and do not wait again yet'
-    with World('l16', steps(['STATE', first, 'I watch.', 'Forgot one.', again, 'I wait again.', 'Forgot two.', 'Forgot still.', 'His words.', first, 'I watch the last.', 'Nobody is left.'])) as w:
-        need = lambda name: w.ph('new', '-n', name, '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "MARK-%s"; sleep 600' % name)
-        w.open()
-        w.say('Keep an eye on them.')
-        w.shows('phantom', 'I watch.')
-        # It forgets, is held, and waits again: that end of a turn is free.
-        need('shop')
-        w.shows('phantom', 'I wait again.', 30)
-        assert held in told(w.model.of()[4]), told(w.model.of()[4])[-900:]
-        # It forgets, is held, and does not listen: once is all.
-        need('docs')
-        w.shows('phantom', 'Forgot still.', 30)
-        time.sleep(3)
-        assert held in told(w.model.of()[7]) and len(w.model.of()) == 8, len(w.model.of())
-        # An end after his words is his, though nothing waits.
-        w.say('Never mind.')
-        w.shows('phantom', 'His words.')
-        time.sleep(3)
-        assert len(w.model.of()) == 9, 'held after his words'
-        # One that works and needs nobody, since a first wait ends at once with what stands (L19).
-        w.ph('close', 'shop')
-        w.ph('close', 'docs')
-        w.ph('new', '-n', 'last', '-c', w.home, '--', '/bin/sh', '-c', r"printf '\033]7501;state=working\033\\'; sleep 600")
-        until(lambda: w.pane('last')['state'] == 'working', 20, 'its work')
-        w.say('Watch the last.')
-        w.shows('phantom', 'I watch the last.')
-        until(lambda: w.pane('phantom')['children'], 20, 'its wait')
-        time.sleep(2)
-        assert len(w.model.of()) == 11, 'woken with nothing to say'
-        w.ph('close', 'last')
-        w.shows('phantom', 'Nobody is left.', 30)
-        time.sleep(3)
-        assert len(w.model.of()) == 12, 'held with nobody to wait for'
-
-
-def l19():
-    """a need from before its first wait ends that wait at once, is told once, and the next wait ends with what comes after it"""
-    def again(body):
-        return bash(re.search(r'ph wait --any --since \d+', json.dumps(body['messages'][-3:]))[0], run_in_background=True)
-    with World('l19', steps(['STATE', bash('ph wait --any', run_in_background=True), 'I watch.', again, 'One is woken.', 'Two is woken.'])) as w:
-        need = lambda name: w.ph('new', '-n', name, '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "MARK-%s"; sleep 600' % name)
-        need('shop')
-        until(lambda: 'MARK-shop' in w.ph('waiting'), 20, 'the need')
-        w.open()
-        w.say('Keep an eye on them.')
-        w.shows('phantom', 'One is woken.', 30)
-        got = json.dumps(w.model.of()[3]['messages'][-3:])
-        assert 'Your wait has ended' in got and 'shop still needs: MARK-shop' in got, got[-1500:]
-        time.sleep(4)
-        assert len(w.model.of()) == 5, 'woken again by the same need'
-        need('docs')
-        w.shows('phantom', 'Two is woken.', 30)
-        got = json.dumps(w.model.of()[5]['messages'][-3:])
-        assert 'docs needs: MARK-docs' in got and 'still needs' not in got.split('Your wait has ended')[-1].split('You hear of nothing')[0], got[-1500:]
-
-
-def l17():
-    """while it only waits it is at rest for ph, and at work while it thinks, also with the wait still behind it"""
-    def think(body):
-        time.sleep(4)
-        return 'I have thought.'
-    with World('l17', steps(['STATE', bash('ph wait --any', run_in_background=True), 'I watch.', think, 'I am woken.'])) as w:
-        rests = lambda: w.pane('phantom')['state'] == 'done'
-        w.open()
-        w.say('Keep an eye on them.')
-        w.shows('phantom', 'I watch.')
-        until(rests, 5, 'its rest while it waits')
-        time.sleep(3)
-        assert rests() and len(w.pane('phantom')['children']) == 1, w.pane('phantom')
-        w.say('Think.')
-        until(lambda: w.pane('phantom')['state'] == 'working', 3, 'its work')
-        w.shows('phantom', 'I have thought.')
-        until(rests, 5, 'its rest after that')
-        # The wait was behind it all the time: it is woken by it.
-        w.ph('new', '-n', 'shop', '-c', w.home, '--', '/bin/sh', '-c', 'ph needs "may I"; sleep 600')
-        w.shows('phantom', 'I am woken.', 20)
 
 
 def l20():
@@ -762,13 +624,10 @@ def v2():
             until(lambda: w.front() == 'phantom', 10, 'the way to it')
 
 
-ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, l17, l18, l19, l20, v1, v2)}
+ALL = {f.__name__.upper(): f for f in (l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l20, v1, v2)}
 
 
 def main():
-    if os.environ.pop('LEAD', '') == 'harness':
-        # The other lead, in the same world. Its steps are its own, since its model answers with words and actions and has no tools.
-        os.execv(sys.executable, [sys.executable, '-B', str(pathlib.Path(__file__).with_name('accept_harness.py')), *sys.argv[1:]])
     if not REAL:
         sys.exit('claude is not installed')
     if inside := next((d for d in PLACE.parents if (d / '.git').exists()), None):
@@ -794,3 +653,4 @@ def main():
 
 if __name__ == '__main__':
     sys.exit(main())
+

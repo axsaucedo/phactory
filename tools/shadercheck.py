@@ -299,6 +299,15 @@ def picks(d, c, sh):
     y, x = row * CH - 9, CW * 9 + 5; im[y:y + 52, x:x + 250] = np.maximum(big, (50, 34, 77)); o = draw(im, [*pal[:218], *[0xffffff] * 6, *pal[224:]])
     left_over = int(((np.abs(o - (50, 34, 77)).max(axis=2) < 3)[y:y + 52, x:x + 250]).sum()); out[f"a selection in a program's picture: all of its ground is found ({left_over} pixels are not)"] = left_over < 30
     out["a selection in a program's picture: a line round it, and nothing far from it"] = np.median(o[y + 1, x + 8:x + 240].max(axis=1)) > 200 and np.median(o[y + 8:y + 40, x + 1].max(axis=1)) > 200 and (o[y - 7:y - 6, x:x + 250] == (11, 9, 18)).all()
+    # A page of md-editor, as it hands it out: a large title in a gradient, selected, with its cursor on the G, and a line of text.
+    page = np.asarray(Image.open(ROOT / "tools/selected-title.png").convert("RGB")).astype(int)[:, :880]; im = raw.copy(); y, x = CH * 3, CW * 3; im[y - 20:y + page.shape[0] + 20, x - 20:x + page.shape[1] + 20] = (11, 9, 18)
+    spot = np.s_[y:y + page.shape[0], x:x + page.shape[1]]; im[spot] = page; seen = [*pal[:218], *[0xffffff] * 6, *pal[224:]]
+    pink = (page == (255, 94, 135)).all(axis=2); block = pink.copy(); block[:, 170:] = False; well = page.max(axis=2) > 185; full = np.logical_and.reduce([np.roll(well, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1)]) & ~block & (abs(np.arange(page.shape[1]) - 500) < 340) & (np.arange(page.shape[0])[:, None] < 128)
+    for space, conv in (("", lambda a: a.astype("uint8")), (" in P3", p3)):
+        o = draw(conv(im), seen)[spot]; stays = np.abs(o - conv(im)[spot].astype(int)).max(axis=2)[block]
+        out[f"the cursor on a selected title and line{space} stays as the page drew it ({int((stays > 3).sum())} pixels of {block.sum()} do not)"] = (stays > 3).sum() == 0
+        spots = int((o[full].min(axis=1) < 190).sum()); out[f"a selected title in a gradient{space} is white all through, with no specks ({spots} pixels of {full.sum()} are not)"] = spots == 0
+    side = o[24:36, 156:164].max(); out[f"the line round a selected title does not go down beside its cursor ({side})"] = side < 200
     # ph's own over the same words: moved up to that row in the numbers, it is the same picture.
     c.type(b"\x1b[<0;%d;%dM\x1b[<32;%d;%dM" % (left + 1, own + 1, left + wide, own + 1)); c.run(0.6); mine = np.asarray(c.image()).astype(int); p = list(c.pal); o = draw(mine, p)
     up = (own - row) * CH; mine[row * CH:(row + 1) * CH, left * CW:(left + wide) * CW] = mine[own * CH:(own + 1) * CH, left * CW:(left + wide) * CW]; p[248], p[249] = p[248] - (own - row), p[249] - (own - row); p[39] &= ~8

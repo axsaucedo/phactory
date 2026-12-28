@@ -8,6 +8,7 @@ use super::Core;
 use super::keys::tab_key;
 use super::list::{Line, List, wrap};
 use super::popup::{LIST, Shape};
+use crate::state::State;
 use crate::auto::{self, Run};
 use crate::draw::{self, Brush, Grid};
 use crate::input::{self, Ev, KeyEv};
@@ -143,23 +144,23 @@ fn open(a: &Value) -> bool {
 /// differs from one in shape, colour and word.
 fn outcome(o: &str, b: &Brush) -> [(String, Style); 2] {
     let (state, mark) = match o {
-        "ok" => ("done", draw::mark("done", b.ascii)),
-        "failed" => ("error", draw::mark("error", b.ascii)),
-        "blocked-on-owner" => ("blocked", draw::mark("blocked", b.ascii)),
-        "running" => ("working", b.mark("working")),
-        "nothing-to-do" => ("", draw::mark("idle", b.ascii)),
-        _ => ("blocked", if b.ascii { "~" } else { "◌" }), // it was due and was not done
+        "ok" => (State::Done, draw::mark(State::Done, b.ascii)),
+        "failed" => (State::Error, draw::mark(State::Error, b.ascii)),
+        "blocked-on-owner" => (State::Blocked, draw::mark(State::Blocked, b.ascii)),
+        "running" => (State::Working, b.mark(State::Working)),
+        "nothing-to-do" => (State::Idle, draw::mark(State::Idle, b.ascii)),
+        _ => (State::Blocked, if b.ascii { "~" } else { "◌" }), // it was due and was not done
     };
     let dim = draw::fg(draw::DIM);
-    let ink = if state.is_empty() { draw::fg(draw::GREY) } else { b.state(state) };
-    [(format!("{mark} "), ink), (o.into(), if matches!(state, "" | "done") { dim } else { ink })]
+    let ink = if state == State::Idle { draw::fg(draw::GREY) } else { b.state(state) };
+    [(format!("{mark} "), ink), (o.into(), if matches!(state, State::Idle | State::Done) { dim } else { ink })]
 }
 
 /// An agent's logo, or a character for it; a command has the shell's.
 fn sign(agent: &str, b: &Brush) -> (String, Style) {
     match agent {
         "" => ("$ ".into(), draw::fg(draw::DIM)),
-        _ if b.logos() => b.sign(agent, "idle", false),
+        _ if b.logos() => b.sign(agent, State::Idle, false),
         _ => (format!("{:2}", rows::icon(agent, b.ascii)), draw::fg(b.look.theme()[0])),
     }
 }
@@ -212,7 +213,7 @@ impl Core {
             let all = a["unfinished"].as_array()?;
             let r: Run = serde_json::from_value(all.last()?.clone()).ok()?;
             let pane = self.panes.values().find(|p| p.auto == r.name && p.run.is_none() && p.agent.as_ref().is_none_or(|s| s.id == r.session));
-            Some(json!({"name": r.name, "run_id": r.run_id, "needs": r.needs(), "since": r.end, "agent": r.agent, "runs": all.len(), "pane": pane.map_or("", |p| &p.name), "state": pane.map_or("", |p| &p.state)}))
+            Some(json!({"name": r.name, "run_id": r.run_id, "needs": r.needs(), "since": r.end, "agent": r.agent, "runs": all.len(), "pane": pane.map_or("", |p| &p.name), "state": pane.map_or("", |p| p.state.word())}))
         };
         self.autos.list.iter().filter_map(of).collect()
     }
@@ -227,7 +228,7 @@ impl Core {
     /// colour of the more urgent.
     pub(super) fn auto_counts(&self, w: i32, b: &Brush) -> Vec<(String, Style)> {
         let (late, now) = self.auto_late();
-        let (amber, blue) = (b.state("blocked"), b.state("working"));
+        let (amber, blue) = (b.state(State::Blocked), b.state(State::Working));
         if w < super::list::NARROW {
             return Some(((late + now).to_string(), if late > 0 { amber } else { blue })).filter(|_| late + now > 0).into_iter().collect();
         }
@@ -281,12 +282,11 @@ impl Core {
         let now = self.notify.settings();
         let told = notify::SETTINGS.iter().map(|s| Set { group: "Notifications", command: "notify", name: s.name, what: s.what, choices: s.choices, value: now.get(s.name).cloned().unwrap_or_default() });
         let keys = Set { group: "Keys", command: "keys", name: ALL_KEYS, what: "the list of them, to look one up or press it", choices: &[], value: String::new() };
-        let phantom = Set { group: "Phantom", command: "phantom", name: "phantom", what: "Claude Code itself, ph's own program round it, or none", choices: &super::lead::USE, value: self.lead_use().into() };
-        let wakes = Set { group: "Phantom", command: "phantom", name: "wakes", what: "ph wakes it for what needs you, or it waits itself", choices: &["on", "off"], value: if self.lead.wakes.is_empty() { "on".into() } else { "off".into() } };
+        let phantom = Set { group: "Phantom", command: "phantom", name: "phantom", what: "Claude Code itself, or none", choices: &super::lead::USE, value: self.lead_use().into() };
         let check = Set { group: "Phantom", command: "phantom", name: "check", what: "minutes until it looks at a session that ended and did not say how", choices: &["off", "5", "15", "30"], value: if self.lead.check == 0 { "off".into() } else { self.lead.check.to_string() } };
-        let panel = Set { group: "Phantom", command: "phantom", name: "panel", what: "the page of its tasks on the right of its tab", choices: &["on", "off"], value: if self.lead.panel.is_empty() { "on".into() } else { "off".into() } };
+        let panel = Set { group: "Phantom", command: "phantom", name: "panel", what: "the page of its tasks on the right of its tab", choices: &["on", "off"], value: if self.lead.panel.is_empty() { "on".into() } else { self.lead.panel.clone() } };
         let prefix = Set { group: "Keys", command: "keys", name: PREFIX, what: "the key before ph's own; Enter, then press the new one", choices: &[], value: format!("C-{}", self.leader) };
-        let mut all: Vec<Set> = look.chain(told).chain([phantom, wakes, check, panel, prefix, keys]).collect();
+        let mut all: Vec<Set> = look.chain(told).chain([phantom, check, panel, prefix, keys]).collect();
         all.sort_by_key(|s| ["Look", "Layout", "Notifications", "Phantom", "Keys"].iter().position(|g| *g == s.group));
         all
     }
@@ -513,16 +513,16 @@ impl Core {
                     let next = a["next"].as_i64().map(|t| if auto::day(t) == "today" { auto::clock(t) } else { auto::day(t) }).unwrap_or_default();
                     let mut right = Vec::new();
                     match state {
-                        "cannot run" => right.push((state.into(), b.state("error"))),
+                        "cannot run" => right.push((state.into(), b.state(State::Error))),
                         "paused" => right.push((state.into(), grey)),
                         "overdue" => {
                             let l = &a["last"];
                             let since = l["scheduled_at"].as_i64().or(l["start"].as_i64()).unwrap_or(0);
-                            right.push((format!("overdue {}", super::list::span((auto::now() - since).max(0) as u64)), b.state("blocked")));
+                            right.push((format!("overdue {}", super::list::span((auto::now() - since).max(0) as u64)), b.state(State::Blocked)));
                             right.push((format!(" {} {next}", if b.ascii { "-" } else { "·" }), dim));
                         }
                         "unfinished" => {
-                            right.push((state.into(), b.state("blocked")));
+                            right.push((state.into(), b.state(State::Blocked)));
                             right.push((format!(" {} {next}", if b.ascii { "-" } else { "·" }), dim));
                         }
                         _ => right.push((next, dim)),
@@ -609,11 +609,11 @@ impl Core {
             _ => &[("enter", "runs"), ("r", "run now"), ("p", "pause"), ("e", "edit"), ("n", "new")],
         };
         if l.ask.is_some() && l.what == What::Settings {
-            puts(g, 1, r.h - 1, &[("press the new prefix".into(), b.state("blocked")), (": ctrl and a letter. Escape keeps the one there is".into(), draw::fg(draw::DIM))], b, r.w);
+            puts(g, 1, r.h - 1, &[("press the new prefix".into(), b.state(State::Blocked)), (": ctrl and a letter. Escape keeps the one there is".into(), draw::fg(draw::DIM))], b, r.w);
             return;
         }
         if let Some(name) = &l.ask {
-            let ask = [(format!("remove {name}? "), b.state("blocked")), ("y".into(), key_ink(b)), (" yes, any other key no".into(), draw::fg(draw::DIM))];
+            let ask = [(format!("remove {name}? "), b.state(State::Blocked)), ("y".into(), key_ink(b)), (" yes, any other key no".into(), draw::fg(draw::DIM))];
             puts(g, 1, r.h - 1, &ask, b, r.w);
             return;
         }
@@ -644,7 +644,7 @@ impl Core {
         };
         if !text(a, "error").is_empty() {
             for (i, l) in wrap(text(a, "error"), r.w - 9, 3).into_iter().enumerate() {
-                row(if i == 0 { "error" } else { "" }, &[(l, b.state("error"))]);
+                row(if i == 0 { "error" } else { "" }, &[(l, b.state(State::Error))]);
             }
         }
         row("when", &[(text(a, "says").into(), bright)]);

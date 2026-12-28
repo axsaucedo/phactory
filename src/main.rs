@@ -11,7 +11,6 @@ mod core;
 mod draw;
 mod find;
 mod fx;
-mod harness;
 mod heavy;
 mod index;
 mod input;
@@ -31,6 +30,7 @@ mod rows;
 mod screen;
 mod server;
 mod setup;
+mod state;
 mod stream;
 mod tell;
 mod temp;
@@ -43,14 +43,14 @@ use serde_json::{Value, json};
 
 /// Round the commands (rows::COMMANDS) in `ph help`.
 const HELP: [&str; 2] = [
-    "φactory (ph): tabs and panes for agents, in your terminal.",
+    "φactory (ph): tabs and panes for agents, in your terminal.
+ph help COMMAND is one in full: all its forms and options, and what it prints.",
     "Panes are named p1, p2, ... (a bare number works too). Inside a pane,
 PH_PANE is its own name. Keys: C-a is the prefix; C-a d detaches.
-A command that fails says why on one line, and exits with 1 (2: no such command).
+A command that fails says why on one line, and exits with 1 or 2.
 State lives in ~/.ph (PH_DIR); the socket is ~/.ph/ph.sock (PH_SOCK).
-ph --dev opens the staging copy, the build from make dev-reinstall, in a Ghostty window of
-its own, with its own shader and prompt. It lives in ~/.ph-dev, beside this one.
-ph --dev COMMAND ... is that command for the staging copy, here (ph --dev ls).",
+ph --dev opens the staging copy (make dev-reinstall), which lives in ~/.ph-dev;
+ph --dev COMMAND ... is that command for it.",
 ];
 
 /// The staging copy: `ph --dev` is the build that `make dev-reinstall` put beside
@@ -157,12 +157,6 @@ fn main() {
         if let Ok(p) = plug::read(&client::dir(), &arg(0)) {
             fail_exit(&p.run(&a[1..]));
         }
-        // What he had, under names that are gone since 26 December 2026.
-        match arg(0).as_str() {
-            "lead" => fail_exit("ph lead is ph phantom now, or ph p"),
-            "harness" => fail_exit("ph harness is the phantom's other form now: ph phantom wrapper chooses it, ph phantom opens it"),
-            _ => {}
-        }
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
         std::process::exit(2);
     }
@@ -227,13 +221,12 @@ fn main() {
             let mut rest = a[1..].iter().peekable();
             let mut env = serde_json::Map::new();
             let (mut dir, mut name, mut about, mut level, mut as_json, mut split, mut at, mut no_focus, mut hidden) = (".".to_string(), String::new(), String::new(), String::new(), false, "", me.clone(), false, false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--level" | "--env" | "--json" | "--no-focus" | "--hidden" | "--tab" | "--right" | "--below" | "--")) {
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--level" | "--env" | "--json" | "--no-focus" | "--hidden" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
                     "--no-focus" => no_focus = true,
                     "--hidden" => hidden = true,
-                    "--tab" => split = "",
                     "--right" | "--below" => {
                         split = if o == "--right" { "h" } else { "v" };
                         at = rest.next_if(|w| client::is_pane(w)).map_or(at, |p| client::pane(p));
@@ -283,7 +276,7 @@ fn main() {
         }
         "level" if a.len() == 3 || a.len() == 5 && a[3] == "--under" => {
             let panes: Vec<String> = arg(1).split(',').map(client::pane).collect();
-            say(client::ask(&me, json!({"op": "level", "panes": panes, "level": a[2], "under": a.get(4).map(|p| client::pane(p)).unwrap_or_default()})))
+            say(client::ask(json!({"op": "level", "panes": panes, "level": a[2], "under": a.get(4).map(|p| client::pane(p)).unwrap_or_default()})))
         }
         "send" if a.len() > 2 => {
             let (mut words, mut keys) = (Vec::new(), Vec::new());
@@ -313,11 +306,11 @@ fn main() {
         "tell" if a.len() > 2 => tell::tell(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().filter(|w| !w.starts_with("--")).map(|p| client::pane(p)).collect::<Vec<_>>().as_slice() {
             [] => wrong(),
-            [p] => told(client::ask(&me, json!({"op": "read", "pane": p, "history": flag("--history")})), json, "text"),
+            [p] => told(client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})), json, "text"),
             all if (1..all.len()).any(|i| all[..i].contains(&all[i])) => fail(&format!("a pane named twice is one word too many; {}", rows::usage("read"))),
             // All that can be read is, and what can't is said.
             all => {
-                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, client::ask(&me, json!({"op": "read", "pane": p, "history": flag("--history")})))).partition(|r| r.1.is_ok());
+                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})))).partition(|r| r.1.is_ok());
                 let read = read.into_iter().map(|(p, t)| (p, t.unwrap_or_default()));
                 if json {
                     println!("{}", read.map(|(p, t)| json!({"pane": p, "text": t})).collect::<Value>());
@@ -349,7 +342,7 @@ fn main() {
             true => fail("ph done is for a session in a pane of ph, and this is none"),
             _ => quiet(json!({"op": "done", "pane": me, "text": client::one_line(a[1..].join(" ").trim())})),
         },
-        "copied" => told(client::ask("", json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
+        "copied" => told(client::ask(json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
         "wait" if a.len() > 1 => wait(&a[1..]),
         "find" => find::find(&a[1..]),
         // The words of `ph find` are never the names of panes.
@@ -357,7 +350,7 @@ fn main() {
         "show" if a.len() > 1 => say(find::show(&a[1..])),
         "open" if a.len() > 1 => told(find::open(&without_json(&a[1..])), json, "pane"),
         "finder" => find::finder(&a[1..], ""),
-        "keys" if arg(1).contains('=') => say(client::ask("", json!({"op": "keys", "text": a[1..].join(" ")}))),
+        "keys" if arg(1).contains('=') => say(client::ask(json!({"op": "keys", "text": a[1..].join(" ")}))),
         "keys" if json => {
             let leader = client::leader();
             let said = |key: &str, does: &str, command: &str| json!({"key": rows::keyed(key, leader), "does": rows::keyed(does, leader), "command": rows::keyed(command, leader)});
@@ -368,8 +361,8 @@ fn main() {
         "keys" => find::finder(&a[1..], "?"),
         "phantom" if arg(1) == "log" => say(lead::log::print(&a[2..])),
         "files" if a.len() > 1 => say(files(&client::pane(&arg(1)), &arg(2))),
-        "phantom" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(&me, json!({"op": "phantom", "text": a[1..].join(" ")})), false, ""),
-        "awake" => told(client::ask(&me, json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
+        "phantom" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(json!({"op": "phantom", "text": a[1..].join(" ")})), false, ""),
+        "awake" => told(client::ask(json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
         "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(&a[1..]),
@@ -378,10 +371,6 @@ fn main() {
             Ok((pane, json)) => told(Ok(pane), json, "pane"),
             Err(e) => fail(&e),
         },
-        "phantom-wrapper" => match harness::run(&a[1..]) {
-            Ok(t) if t.is_empty() => 0,
-            r => say(r),
-        },
         "hook" => client::hook(),
         "index" => say(find::index()),
         "move" => match direction(&arg(1)) {
@@ -389,7 +378,7 @@ fn main() {
             None => wrong(),
         },
         "focus" if a.len() > 1 => {
-            let ask = |r: Value| client::ask(&me, r);
+            let ask = |r: Value| client::ask(r);
             let to = match (arg(1).as_str(), arg(2).as_str()) {
                 ("--waiting", _) => ask(json!({"op": "next-needy"})).and_then(|p| if p.is_empty() { Err("no other pane is waiting".into()) } else { Ok(p) }),
                 ("--tab", "next") => ask(json!({"op": "tab", "b": 1})),
@@ -409,7 +398,7 @@ fn main() {
         },
         "swap-pane" if a.len() > 1 => quiet(json!({"op": "swap-pane", "pane": client::pane(&arg(1)), "dir": if flag("--back") { "back" } else { "" }})),
         "move-pane" if a.len() > 1 => match a[2..].iter().find(|w| !w.starts_with("--")).map_or(Some(0), |t| tab(t)) {
-            Some(tab) => told(client::ask(&me, json!({"op": "move-pane", "pane": client::pane(&arg(1)), "tab": tab, "dir": if flag("--below") { "v" } else { "h" }})), json, "tab"),
+            Some(tab) => told(client::ask(json!({"op": "move-pane", "pane": client::pane(&arg(1)), "tab": tab, "dir": if flag("--below") { "v" } else { "h" }})), json, "tab"),
             None => wrong(),
         },
         "move-tab" => match (tab(&arg(1)), tab(&arg(2))) {
@@ -417,7 +406,7 @@ fn main() {
             _ => wrong(),
         },
         "layout" => match tab(&arg(1)) {
-            Some(tab) => told(client::ask(&me, json!({"op": "layout", "tab": tab, "text": without_json(&a[2..]).join(" ")})), json, "layout"),
+            Some(tab) => told(client::ask(json!({"op": "layout", "tab": tab, "text": without_json(&a[2..]).join(" ")})), json, "layout"),
             None => wrong(),
         },
         "close-tab" => match tab(&arg(1)) {
@@ -425,7 +414,7 @@ fn main() {
             None => wrong(),
         },
         "plugins" if arg(1) == "restart" && (a.len() != 3 || arg(2).is_empty()) => wrong(),
-        "plugins" if arg(1) == "restart" => say(client::ask(&client::my_pane(), json!({"op": "plugins", "name": arg(2)}))),
+        "plugins" if arg(1) == "restart" => say(client::ask(json!({"op": "plugins", "name": arg(2)}))),
         "plugins" if arg(1) == "test" && (a.len() != 3 || arg(2).is_empty()) => wrong(),
         "plugins" if arg(1) == "test" => say(plug::test(&arg(2))),
         "plugins" if ["add", "remove", "check"].contains(&arg(1).as_str()) && arg(2).is_empty() || arg(1) == "remove" && a.len() > 3 || arg(1) == "update" && a.len() > 3 || ["add", "check"].contains(&arg(1).as_str()) && a.len() > 4 => wrong(),
@@ -459,10 +448,9 @@ fn main() {
         }
         "look" => match find::pins(&without_json(&a[1..])) {
             Err(e) => fail(&e),
-            Ok((text, pins)) if json => say(client::ask("", json!({"op": "look", "text": text, "argv": pins, "a": 1}))),
+            Ok((text, pins)) if json => say(client::ask(json!({"op": "look", "text": text, "argv": pins, "a": 1}))),
             Ok((text, pins)) => done(call(json!({"op": "look", "text": text, "argv": pins})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
         },
-        "notify" if arg(1) == "install" => setup::notify_install(a.get(2)),
         "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => {
             // All of them are looked at before the first is closed.
@@ -472,6 +460,7 @@ fn main() {
         "auto" => say(auto::cli::run(&a[1..])),
         "keep" => say(find::keep(&a[1..])),
         "view" => say(view::view(&a[1..])),
+        "edit" => say(view::edit(&a[1..])),
         "tmp" => match (arg(1).as_str(), &a[a.len().min(2)..]) {
             ("" | "list", rest) => say(find::tmp_list(rest)),
             ("restore", rest) => told(find::tmp_restore(&without_json(rest)), json, "pane"),
@@ -480,7 +469,14 @@ fn main() {
         },
         "feed" if a.len() > 1 && arg(1).is_empty() => wrong(), // an unset variable, not a listener
         "feed" => client::feed(&arg(1)).map_or_else(|e| fail(&e), |_| 0),
-        "kill-server" => quiet(json!({"op": "kill-server"})),
+        "kill-server" => {
+            // A slip in a script reaches the ph of the host user easily, as PH_SOCK of its pane names that one.
+            let agents = if arg(1) == "--force" || client::staging() { 0 } else { client::panes().iter().filter(|p| p["state"] != "none").count() };
+            if agents > 0 {
+                fail_exit(&format!("{agents} agent{} in the ph of {}, and this ends them all. ph kill-server --force does it", if agents == 1 { " is open" } else { "s are open" }, client::dir()));
+            }
+            client::ending(|| quiet(json!({"op": "kill-server"})))
+        }
         "restart" => match &a[1..] {
             [] => say(client::restart(None)),
             [o, text] if o == "--then" && !text.trim().is_empty() => say(client::restart(Some(text.trim()))),
@@ -490,10 +486,13 @@ fn main() {
             println!("ph {}", env!("CARGO_PKG_VERSION"));
             0
         }
-        "--skill" | "skill" => {
-            print!("{}", rows::skill());
-            0
-        }
+        "--skill" | "skill" => match rows::skill(&arg(1)) {
+            Ok(t) => {
+                print!("{t}");
+                0
+            }
+            Err(e) => fail(&e),
+        },
         "-h" | "--help" | "help" if a.len() > 1 => match rows::help(&arg(1)) {
             t if t.is_empty() => match plug::read(&client::dir(), &arg(1)) {
                 Ok(p) => say(Ok(p.help(&plug::all(&client::dir())))),
@@ -508,7 +507,7 @@ fn main() {
             }
         },
         "-h" | "--help" | "help" => {
-            println!("{}{}", rows::keyed(&format!("{}\n\n{}\n{}", HELP[0], rows::help(""), HELP[1]), client::leader()), plug::help());
+            println!("{}{}", rows::keyed(&format!("{}\n\n{}{}", HELP[0], rows::help(""), HELP[1]), client::leader()), plug::help());
             0
         }
         // In the table, but without the arguments it needs.
@@ -526,7 +525,7 @@ fn tab(word: &str) -> Option<usize> {
     if word.is_empty() || word.parse::<u16>().is_ok() {
         return word.parse().ok();
     }
-    let state: Value = client::ask(&client::my_pane(), json!({"op": "state"})).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())).unwrap_or_else(|e| fail_exit(&e));
+    let state: Value = client::ask(json!({"op": "state"})).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())).unwrap_or_else(|e| fail_exit(&e));
     let tabs: Vec<&Value> = state["tabs"].as_array().into_iter().flatten().filter(|t| t["phantom"] != true && t["hidden"] != true).collect();
     match (1..=tabs.len()).filter(|n| tabs[n - 1]["name"] == word).collect::<Vec<_>>().as_slice() {
         [n] => Some(*n),
@@ -580,7 +579,8 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
         "ls" => (0, &["--json", "--screens"]),
         "copied" => (0, &["--json"]),
         "restart" if std::env::args().any(|w| w == "--then") => (1, &["--then"]),
-        "kill-server" | "restart" | "version" => (0, &[]),
+        "kill-server" => (0, &["--force"]),
+        "restart" | "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
         "read" => (usize::MAX, &["--history", "--json"]),
         "apply" => (1, &["--dry"]),
@@ -659,7 +659,7 @@ fn wait(a: &[String]) -> i32 {
     if state.is_empty() && text.is_empty() {
         state = "done,blocked,error".into();
     }
-    let r = match client::ask(&client::my_pane(), json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "timeout_ms": (secs * 1000.0) as i64})) {
+    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "timeout_ms": (secs * 1000.0) as i64})) {
         Ok(r) => r,
         Err(e) => return fail(&e),
     };
@@ -671,14 +671,14 @@ fn wait(a: &[String]) -> i32 {
         let name = m["pane"].as_str().unwrap_or("");
         let got = if m["text"] == true { &text } else { m["state"].as_str().unwrap_or("") };
         if !as_json {
-            let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the owner: {n}"));
+            let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the host user: {n}"));
             println!("{}{got}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
         }
         if m["ok"] != true {
             code = fail(&match got {
                 "closed" => format!("{name} was closed"),
                 "quit" => format!("the agent in {name} has quit"),
-                "blocked" => format!("{name} waits for the owner and is not done"),
+                "blocked" => format!("{name} waits for the host user and is not done"),
                 _ => format!("the program in {name} failed; ph read {name} shows why"),
             });
         }
@@ -691,7 +691,7 @@ fn wait(a: &[String]) -> i32 {
 /// time has its day, since 07:30 is tomorrow's once it is over.
 fn wait_any(req: Value, as_json: bool) -> i32 {
     let (until, stall) = (req["until"].as_i64().unwrap_or(0), req["stall_ms"].as_i64().unwrap_or(0));
-    say(client::ask(&client::my_pane(), req).map(|r| {
+    say(client::ask(req).map(|r| {
         let v: Value = serde_json::from_str(&r).unwrap_or_default();
         if as_json {
             return r;
@@ -727,7 +727,7 @@ fn opened(r: Result<Value, String>, as_json: bool) -> i32 {
 
 /// One request from here, which may be a pane.
 fn call(req: Value) -> Result<Value, String> {
-    client::call_from(&client::my_pane(), req)
+    client::call(req)
 }
 
 /// Print a reply: JSON as it is, or the text `f` makes of it. Errors go to

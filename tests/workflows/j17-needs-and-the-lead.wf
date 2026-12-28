@@ -25,7 +25,7 @@ phbg X wait --any --since W.since
 sleep 300
 say S sh cue.sh finish
 # It takes what was queued, and stops after that.
-expect@5 A.text~="not typed by the owner: go on" A.state=working A.kind=needs
+expect@5 A.text~="not typed by the host user: go on" A.state=working A.kind=needs
 say S sh cue.sh finish
 expect@5 A.state=blocked X.code=0 X.out~="A blocked: needs: 4 downloads\nsince "
 phrun T tell A "go on"
@@ -41,4 +41,4 @@ write tell.sh "$PH_BIN tell B 'small commits'"
 say B finish
 expect B.state=done
 say phantom sh tell.sh
-expect@10 phantom.text~="B taken" B.text~="From the phantom (pane phantom), not typed by the owner: small commits"
+expect@10 phantom.text~="B taken" B.text~="From the phantom (pane phantom), not typed by the host user: small commits"

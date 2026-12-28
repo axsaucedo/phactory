@@ -286,11 +286,11 @@ fn bring(name: &str, source: &str, folder: &str, said: &str) -> Result<String, S
 fn show(stage: Stage, name: &str, asks: &str) -> Result<String, String> {
     let me = client::my_pane();
     if client::panes().iter().any(|p| p["pane"] == me.as_str() && !["", "none"].contains(&p["state"].as_str().unwrap_or(""))) {
-        client::ask(&me, json!({"op": "needs", "pane": me, "text": client::one_line(asks.trim())}))?;
+        client::ask(json!({"op": "needs", "pane": me, "text": client::one_line(asks.trim())}))?;
         return Err("only the person can say yes to a plugin. They see now that you ask, and the command shows them its page in a shell".into());
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?.display().to_string();
-    client::ask(&me, json!({"op": "popup", "cwd": client::dir(), "title": format!("plugin {name}"), "size": "80x90", "argv": [exe, "plugins", "yes", stage.0, name]}))?;
+    client::ask(json!({"op": "popup", "cwd": client::dir(), "title": format!("plugin {name}"), "size": "80x90", "argv": [exe, "plugins", "yes", stage.0, name]}))?;
     std::mem::forget(stage); // it is the page's now
     Ok(format!("{name}: its page is open, and y there takes it"))
 }
@@ -329,7 +329,7 @@ pub fn remove(name: &str) -> Result<String, String> {
         return Err(if !name.is_empty() && Path::new(&folder).is_dir() { format!("{name} was not added from anywhere, so this may be the only copy; delete {folder} yourself") } else { format!("there is no plugin {name}") });
     }
     // Without a ph that runs there is no feed to end.
-    let _ = client::ask("", json!({"op": "plugins", "name": name, "text": "stop"}));
+    let _ = client::ask(json!({"op": "plugins", "name": name, "text": "stop"}));
     let kept = away(&dir, name)?;
     fs::remove_file(path(&dir, name)).map_err(|e| e.to_string())?;
     let data = format!("{dir}/plugins-data/{name}");
@@ -391,7 +391,7 @@ pub fn page(stage: &str, name: &str) -> Result<String, String> {
 /// The yes. The record is there before the files, so whatever stops this between the two leaves it off and never unlooked at.
 fn take(dir: &str, new: &Plugin, r: &Record, update: bool) -> Result<String, String> {
     let (name, folder) = (&new.name, format!("{dir}/plugins/{}", new.name));
-    client::ask(&client::my_pane(), json!({"op": "plugins", "name": name, "text": "yes"}))?;
+    client::ask(json!({"op": "plugins", "name": name, "text": "yes"}))?;
     if !update && Path::new(&folder).exists() {
         return Err(format!("there is a plugin {name} by now"));
     }
@@ -399,7 +399,7 @@ fn take(dir: &str, new: &Plugin, r: &Record, update: bool) -> Result<String, Str
     fs::create_dir_all(format!("{dir}/plugins/.added")).and_then(|_| fs::write(path(dir, name), r.text())).and_then(|_| fs::rename(&new.dir, &folder)).map_err(|e| e.to_string())?;
     let p = plug::read(dir, name)?;
     let all = plug::all(dir);
-    let feed = client::ask("", if p.get("feed").is_empty() { json!({"op": "plugins", "name": name, "text": "stop"}) } else { json!({"op": "plugins", "name": name}) });
+    let feed = client::ask(if p.get("feed").is_empty() { json!({"op": "plugins", "name": name, "text": "stop"}) } else { json!({"op": "plugins", "name": name}) });
     let key = p.key(&all).ok().filter(|k| !k.is_empty()).map(|k| format!(" C-{} {k} opens it.", client::leader()));
     let run = (!p.get("run").is_empty()).then(|| format!(" ph {name} runs it."));
     let feed = feed.err().map(|e| format!(" Its feed did not start: {}", plain(&e)));
@@ -513,7 +513,7 @@ pub fn check(address: &str, folder: &str) -> Result<String, String> {
     if !look.is_empty() {
         eprintln!("Look at:\n  {}", look.join("\n  "));
     }
-    eprintln!("Read its {} files, write in said what its programs do, and leave approved to the owner. Its own test, once it is read: ph plugins test\n", files(&p.dir).len());
+    eprintln!("Read its {} files, write in said what its programs do, and leave approved to the host user. Its own test, once it is read: ph plugins test\n", files(&p.dir).len());
     Ok(format!("about = {}\nauthor = \nsaid = \napproved = \n{}", p.get("about"), r.text().trim_end()))
 }
 

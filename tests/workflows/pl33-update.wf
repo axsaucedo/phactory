@@ -41,6 +41,9 @@ expect T.screen~="net is there."
 termkeys T Enter
 phrun N net
 expect N.out="two"
+# Its new feed is there a moment after the update has said so.
+say S clear; until $PH_BIN plugins | grep -q 'entry: new one'; do sleep 0.1; done; echo it sa''ys
+expect@5 S.text~="it says"
 phrun P plugins
 expect P.out~="entry: new one"
 # Changed on this Mac: shown, put right, and what was changed is kept.

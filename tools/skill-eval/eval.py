@@ -217,7 +217,7 @@ class Box:
                 to = ["split-window", "-h", "-t", names[beside]] if beside else ["new-window"]
                 names[name] = self.mux(*to, "-d", "-P", "-F", "#{pane_id}", *([command] if command else ["/bin/sh"]))
             else:
-                r = self.ph({"op": "split" if beside else "newtab", "pane": names.get(beside, ""), "argv": argv, "cwd": str(work), "from": "p1" if his else "", "parent": "p1" if his else ""})
+                r = self.ph({"op": "split" if beside else "newtab", "pane": names.get(beside, ""), "argv": argv, "cwd": str(work), "no_focus": bool(his), "parent": "p1" if his else ""})
                 names[name] = r["text"]
         if not self.tmux:
             self.ph({"op": "focus", "pane": "p1"})

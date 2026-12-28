@@ -2,7 +2,6 @@
 # the command that Enter runs. Enter and right take the next value, left the one before,
 # and the change is there at once, as with the command. / filters.
 ref: own
-# 5 rows more than until 26 December 2026: with `ph phantom wakes=` and `ph look side=` there are two settings more, and the last ones had no room.
 term T 160 49
 expect clients=1 tabs=1 p1.size=158x45
 termkeys T C-a S

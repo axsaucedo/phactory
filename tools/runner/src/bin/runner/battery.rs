@@ -640,7 +640,7 @@ fn keep_request(d: &Daemon, p: &mut Part, i: usize, what: &str, b: &[u8]) {
 fn odd_request(i: usize, r: &mut Rng) -> (String, Vec<u8>) {
     let long = "o".repeat(5000);
     let ops = [
-        "newtab", "split", "kill", "focus", "tab", "ui-size", "resize-pane", "input", "send", "key", "attach", "detach", "next-needy", "redraw",
+        "newtab", "split", "kill", "focus", "tab", "ui-size", "resize-pane", "input", "send", "key", "attach", "detach", "next-needy",
         "state", "subscribe", "read", "move-pane", "move-tab", "get-buffer", "", "\0", &long,
     ];
     let bytes = |r: &Req| serde_json::to_vec(r).unwrap_or_default();

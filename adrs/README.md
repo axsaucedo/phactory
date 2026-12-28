@@ -21,7 +21,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 ## Names
 
 - **phactory:** the whole, the Phantom Factory. The command is `ph`.
-- **The phantom:** the one session that is always there, from which you run all the others. "The global session", "the lead" and "the harness" in earlier pages all mean the phantom. Today the phantom is Claude Code itself, set up for the job: the name is the codename for that session. A harness of our own may take the name later, and the wrapper on `claude -p` that is built is its first form, one setting away.
+- **The phantom:** the one session that is always there, from which you run all the others. In the design record it is also "the global session", "the lead" or "the harness", and in the names of the code the lead. Today the phantom is Claude Code itself, set up for the job: the name is the codename for that session.
 - **The ghost:** the mascot is a friendly ghost, the theme of everything built in the factory. The logo is in [`branding/`](../branding/README.md).
 
 ## Words used here
@@ -38,7 +38,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 |---|---|
 | `ph daemon SOCK STATE [LOG] [restore]` | One per user. Owns every pane's program, pty and screen. For real use it is started by `ph` with `~/.ph/ph.sock`, `~/.ph/layout.json`, `~/.ph/log.jsonl` and `restore`, in its own session with no terminal, and writes stderr to `~/.ph/daemon.log`. |
 | `ph`, or `ph attach` with no pane | The client in the owner's terminal: starts the daemon if nothing answers on the socket, then attaches. |
-| `ph ls`, `ph new`, `ph send`, ... | One request each, after asking the daemon for its version, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
+| `ph ls`, `ph new`, `ph send`, ... | One request each, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
 | `ph index` | Now and then, started by the daemon: brings the index of sessions up to date and ends. |
 | `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended. |
 | `φactory.app` | For a moment, started by the daemon for each notification, and by macOS when one is clicked. |
@@ -53,7 +53,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | `ph.sock`, `ph.sock.lock` | The socket, and the lock of the one daemon that owns it. |
 | `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.1` to `.5` are the ones from before panes were lost. |
 | `settings.json` | What he set with `ph look`, `ph notify` and `ph keys prefix=C-b`. `ph kill-server` leaves it. |
-| `working.jsonl`, `then.json` | Which sessions are in a turn, for after a stop of any kind, and the line that the one that restarts ph left itself. |
+| `working.jsonl` | Which sessions are in a turn, for after a stop of any kind, and the line that the one that restarts ph left itself. |
 | `waiting.jsonl` | What waits for him and what waited: a line for each time that a row comes, changes or leaves. |
 | `log.jsonl`, `notify.jsonl`, `daemon.log` | Every request and change of state, every decision about a notification, and the daemon's stderr. |
 | `sessions.json`, `tmp/`, `held/`, `kept/` | Temporary work: notes on sessions, their folders, what was discarded less than a day ago, and what was kept. |
@@ -73,38 +73,38 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> added & apply & auto & client & find & harness & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & told & view & waiting
+  main --> added & apply & auto & client & find & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & told & view & waiting
   added --> client & index & plug & quick
   agents --> proc
   apply --> client & find
   auto --> agents & client & quick & rows
-  client --> fx & proc & proto
+  client --> fx & proto
   clock
   copy --> input & screen & vt
-  core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & stream & temp & told & view & vt & waiting
-  draw --> fx & layout & look & marks & pictures & pty & rows & screen & vt
-  find --> agents & client & draw & index & look & plug & proc & rows & temp & told & waiting
-  fx --> auto & clock & draw & layout & look
-  harness --> agents & auto & client & clock & draw & find & input & lead & look & proc & pty & quick & temp & told & vt
+  core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & state & stream & temp & told & view & vt & waiting
+  draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
+  find --> agents & client & draw & index & look & plug & proc & rows & state & temp & told & waiting
+  fx --> auto & clock & draw & layout & look & state
   heavy --> client & proc
   index --> agents & client & temp
   input --> clock & vt
   layout
-  lead --> auto & client & notify & rows & temp & told & view
+  lead --> auto & client & notes & notify & rows & temp & told & view
   look
-  marks --> look
+  marks --> look & state
   notes
-  notify --> client & clock & layout
+  notify --> client & clock & layout & state
   pictures --> draw & marks & vt
   plug --> added & client & layout & rows
   proc
   proto
   pty
-  quick --> agents & auto & client & clock & draw & find & input & look & rows & temp & vt
-  rows --> layout
+  quick --> agents & auto & client & clock & draw & find & input & look & rows & state & temp & vt
+  rows --> layout & state
   screen --> vt
-  server --> core & proto & pty
+  server --> core & proc & proto & pty
   setup --> client & fx & lead & marks & notify & proc & told
+  state
   stream --> layout
   tell --> client & rows
   temp --> agents & client & told
@@ -134,6 +134,7 @@ flowchart TD
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
 - `look`: the settings of `ph look`, and the colours that turn.
 - `fx`: what the shader is told: the numbers it draws from, and the shader itself.
+- `state`: the states of a session, in the order of how much each needs the owner, their words and their numbers in the shader.
 - `marks`: the logos of the agents' tools: the official ones he has and ours, as pictures for the terminal, and the number that says what one shows.
 - `pictures`: the pictures that programs in panes send, their numbers and what they say.
 - `setup`: `ph setup`: everything ph needs outside itself, by flags or by asking, and back.
@@ -145,7 +146,7 @@ flowchart TD
 - `proto`: the frames, requests and replies on the socket, and the protocol version.
 - `pty`: a pane's program on its own pty: start, resize, signal, reap.
 - `proc`: what a process is: name, folder, command line, environment, start time, group. Also what powers the machine.
-- `view`: `ph view`: which program shows a file, and where.
+- `view`: `ph view` and `ph edit`: which program shows a file, and where.
 - `notes`: the file that his notes on a page come in, which is there once the page is closed.
 - `waiting`: the file of what waits for him, and `ph waiting`. What puts a row there is in `core`.
 - `vt`: our binding to Ghostty's emulator, with the raw declarations in `vt/ffi.rs`.
@@ -155,13 +156,13 @@ flowchart TD
 ```sh
 make setup          # fetch the pinned libghostty-vt into deps/ (checksum verified) and the crates
 make build          # target/release/ph
-make install        # copy ph to ~/.local/bin, and the app for notifications and ph-view to ~/.local/share/ph
+make install        # copy ph to ~/.local/bin, and the app for notifications and md-editor to ~/.local/share/ph
 make uninstall      # take those out again
 make upgrade        # install, ph setup --again, ph restart: only he runs it
 make dev-reinstall  # this build as the staging copy, which ph --dev opens: only he runs it
-make test           # every workflow in tests/workflows, plus the 2 unit tests, the pictures of ph-view and the tests of micro-mermaid
+make test           # every workflow in tests/workflows, plus the 2 unit tests and the tests of micro-mermaid
 make test-quick ONLY=q  # only the workflows whose names start with q
-make view           # ph-view, which draws the pages of ph view
+make editor         # md-editor, which shows the pages of ph view and ph edit, at the commit that the Makefile pins
 make helper         # φactory.app, which shows the notifications; ph setup --notify signs and installs it
 make lint           # clippy with warnings as errors, the module graph above against src/, and the skill file against ph skill
 make modgraph       # write that graph again after a change to who uses whom
@@ -170,12 +171,11 @@ make battery-quick  # a shortened robustness battery, a couple of minutes
 make battery        # the full battery with the 10-minute soak, before a merge
 make bench          # speed against tmux and of driving ph from a program: what the owner expects, and no regression (a minute and a half)
 make shader-check   # the Ghostty shader off screen: it compiles and never hides a pane
-make run            # a daemon on ~/.ph-dev.sock in the foreground; Ctrl-C stops it
 make ffi            # regenerate src/vt/ffi.rs after moving to a new library release
 make clean          # remove build output and test leftovers
 ```
 
-`make` lists all targets. `make start` and `make serve` are aliases of `make run`, `make tests` of `make test`.
+`make` lists all targets. `make tests` is an alias of `make test`.
 
 ## Repo map
 
@@ -190,8 +190,8 @@ make clean          # remove build output and test leftovers
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |
 | `helper/` | φactory.app, which shows the notifications: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
-| `view/` | `ph-view`, which draws Markdown as a page: a Rust crate of its own that knows nothing of ph (`make view`). `golden/` has the pictures its tests compare with. |
-| `micro-mermaid/` | The engine that places the parts of a Mermaid diagram for `ph-view`: a Rust crate with no dependencies, which is to be a project of its own. `draw/` is a tool that draws a file as `ph-view` does and looks for faults. |
+| `micro-mermaid/` | The engine that places the parts of a Mermaid diagram: a Rust crate with no dependencies. md-editor is built from its own repository of the same name. |
+| `deps/` | Not in git: Ghostty's library, and md-editor with the two engines that it is built from, as the top of the `Makefile` pins them. |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `shader/phactory.glsl` | The Ghostty shader that draws light and motion over the chrome. The binary carries it; `ph setup --shader` writes it out as 2 files, and `--ghostty` has Ghostty load them. |
 | `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, written out by `ph setup --prompt`. |
@@ -202,7 +202,6 @@ make clean          # remove build output and test leftovers
 | `skills/ph/` | The skill that says how to do a job in ph, written by `make skill`. |
 | `tools/lead-eval/` | What the phantom must pass (`acceptance.md` of the phantom), with the real Claude Code in a ph of its own and a scripted model, so it costs nothing: `python3 tools/lead-eval/accept.py`. |
 | `tools/skill-eval/` | Small tasks for a model that has only that skill, in a ph of its own (`make skill-eval`; it costs tokens). |
-| `docs/walkthrough.html` | A guided tour of the code. It is no longer kept in step with it. |
 | `kb/` | What we know about other tools and the protocols around ph. |
 | `.github/copilot-instructions.md` | The rules for agents that work here. `CLAUDE.md` and `AGENTS.md` are links to it. |
 | `build.rs`, `Makefile` | Linking libghostty-vt, and the one place its version and checksum are pinned. |

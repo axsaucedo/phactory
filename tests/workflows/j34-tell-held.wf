@@ -8,7 +8,7 @@ newtab A fake agent --paste
 newtab B fake agent
 newtab L /bin/sh
 expect A.state=idle B.state=idle
-write b.sh "PH_PANE=B $PH_BIN tell A \"$1\"; echo \"$1\""
+write b.sh "$PH_FAKE as B $PH_BIN tell A \"$1\"; echo \"$1\""
 attach
 focus A
 # Half a line: two messages are held, and nothing is typed, however long it stands.
@@ -22,9 +22,9 @@ advance 60000
 expect A.text!~="first" A.text!~="second" A.text!~="queued" A.state=idle
 # He ends it: his line alone, then both, each its own, though he typed just now. The agent is in a turn, so they are in its box.
 keys r k Enter
-expect@10 A.text~="> work\nworking...\nFrom a program outside of ph, not typed by the owner:first\nqueued\nFrom a program outside of ph, not typed by the owner:second\nqueued"
+expect@10 A.text~="> work\nworking...\nFrom a program outside of ph, not typed by the host user:first\nqueued\nFrom a program outside of ph, not typed by the host user:second\nqueued"
 say A finish
-expect A.text~="outside of ph, not typed by the owner: | first\ntook 2 lines: From a program outside of ph, not typed by the owner: | second" A.state=working
+expect A.text~="outside of ph, not typed by the host user: | first\ntook 2 lines: From a program outside of ph, not typed by the host user: | second" A.state=working
 say A finish
 expect A.state=done
 # An Enter that begins no turn, as one that opens a menu, and ph cannot know: then as every message, 10 seconds after his last key.
@@ -48,7 +48,7 @@ expect A.state=blocked
 advance 60000
 expect A.state=blocked A.text!~="fourth"
 keys y Enter
-expect@10 A.text~="approved\nFrom a program outside of ph, not typed by the owner:fourth\nqueued"
+expect@10 A.text~="approved\nFrom a program outside of ph, not typed by the host user:fourth\nqueued"
 say A finish
 expect A.text~="| fourth" A.state=working
 say A finish
@@ -60,7 +60,7 @@ expect@10 L.text~="A held"
 advance 1700000
 expect B.state=idle A.text!~="bench"
 advance 200000
-expect@10 B.state=working B.text~="> From ph: your message to pane A did not arrive, and is given up: the owner may have a line there that he has not sent; nothing was typed. It began: the bench is through"
+expect@10 B.state=working B.text~="> From ph: your message to pane A did not arrive, and is given up: the host user may have a line there that they have not sent; nothing was typed. It began: the bench is through"
 keys Enter
 expect A.text~="said: half\n"
 advance 60000

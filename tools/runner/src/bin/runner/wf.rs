@@ -17,7 +17,7 @@
 //   readlog                  read the daemon's log into keys log and log.lines
 //                            (banners, notify.jsonl, awake and auto/runs.jsonl need no step:
 //                            every expect that names them reads what the helper was told and what was decided;
-//                            mind.log, mind.calls, mandate-ledger.md and the phantom's phantom/rules.md, told-PANE and
+//                            mandate-ledger.md and the phantom's phantom/rules.md, told-PANE and
 //                            phantom/tasks.md are read the same way;
 //                            .lines and .last are how many lines and the last of them)
 //   restart                  stop the daemon with SIGTERM and start it with restore. The
@@ -172,6 +172,13 @@ pub fn quote_max(s: &str, n: usize) -> String {
     quote(s.chars().take(n).collect::<String>().as_bytes())
 }
 
+/// The text of a pane without a line that the /bin/sh of macOS puts there now and then, before the program that it starts has
+/// begun: "sh: child setpgid (52178 to 52178): Operation not permitted". It says nothing of ph, and comes more often on a busy Mac.
+fn said(text: &str) -> String {
+    let noise = |l: &str| l.starts_with("sh: child setpgid (") && l.trim_end().ends_with("): Operation not permitted");
+    if text.lines().any(noise) { text.split_inclusive('\n').filter(|l| !noise(l)).collect() } else { text.into() }
+}
+
 /// Turn a snapshot into KEY=VALUE pairs, keyed by pane name.
 pub fn flatten(s: &Snap) -> Keys {
     let mut m = Keys::new();
@@ -206,7 +213,7 @@ pub fn flatten(s: &Snap) -> Keys {
         key("state", p.state.clone());
         key("kind", p.kind.clone());
         key("unseen", p.unseen.to_string());
-        key("text", p.text.clone());
+        key("text", said(&p.text));
         key("cursor", p.cursor.clone());
         key("tab", n.to_string());
         key("exit", p.exit.clone());
@@ -496,7 +503,9 @@ fn flat(d: &Daemon, s: &Snap) -> Keys {
 /// holds. 2 s was too little with five programs waiting for each processor
 /// (a setup script of phfake calls took longer, n03 and others failed).
 /// Speed is the bench's to judge.
-pub const PATIENCE: Duration = Duration::from_secs(5);
+// A step goes on as soon as it is true, so this costs time only where something is wrong. At the low priority of a whole suite the
+// start of one program can take longer than 5 s, which it was.
+pub const PATIENCE: Duration = Duration::from_secs(15);
 
 /// Check the state until nothing is wrong, or say what still is after PATIENCE.
 pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
@@ -718,7 +727,7 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);
         d.term_keys(&st.text, &mut m);
-        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl", "mind.log", "mind.calls", "mandate-ledger.md", "phantom/rules.md", "phantom/tasks.md"].into_iter().filter(|f| st.text.contains(f)) {
+        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl", "mandate-ledger.md", "phantom/rules.md", "phantom/tasks.md"].into_iter().filter(|f| st.text.contains(f)) {
             let text = lossy(&std::fs::read(format!("{}/{file}", d.dir)).unwrap_or_default());
             m.insert(format!("{file}.lines"), text.matches('\n').count().to_string());
             m.insert(format!("{file}.last"), text.lines().last().unwrap_or_default().to_string());
@@ -771,7 +780,12 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
 pub fn same_layout(a: &Snap, b: &Snap) -> Vec<String> {
     let layout = |s: &Snap| {
         let mut out = Vec::new();
+        let phantom = |s: &Snap| s.tabs.iter().position(|t| t.panes.iter().any(|p| p.name == "phantom"));
         for (i, t) in s.tabs.iter().enumerate() {
+            // ph opens the phantom by itself at a start, in a tab at the end, and that may be quicker than this look.
+            if phantom(s) == Some(i) && phantom(a).is_none() {
+                continue;
+            }
             // A page over a pane does not come back.
             for p in t.panes.iter().filter(|p| p.over.is_empty()) {
                 // One that a page had the whole window over has its place again.

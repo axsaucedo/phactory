@@ -30,7 +30,7 @@ termkeys T C-a s
 expect popup= tab.2.panes=S,p4 p4.cwd~="/shop/paint-the-door"
 say S cd ..
 phrun A quick "fix the lamp id=tmp-1"
-phrun B quick --codex "fix the fan id=tmp-2"
+phrun B quick --agent codex "fix the fan id=tmp-2"
 expect@5 p7.session=tmp-1 p8.session~="tmp-20000" tabs=4 tab.3.name=fix-the-lamp-id-tmp-1
 focus p7
 say S sh put.sh lamp note.txt

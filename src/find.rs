@@ -4,6 +4,7 @@
 // knows nothing of where that is: the place it opens in (`C-a f`) is the core's
 // business. Not here: what is known of the sessions and how (index.rs), and what
 // a row shows of a pane (rows.rs).
+use crate::state::State;
 use crate::agents;
 use crate::client;
 use crate::draw;
@@ -211,7 +212,7 @@ impl Paint {
         self.0.map_or(s.into(), |t| format!("\x1b[38;2;{};{};{}m{s}\x1b[0m", t[i].0, t[i].1, t[i].2))
     }
     /// A logo in the colour of a state, as the characters that ph reads as one.
-    fn logo(&self, agent: &str, state: &str) -> String {
+    fn logo(&self, agent: &str, state: State) -> String {
         let m = draw::tool_mark(agent, state);
         let (r, g, b) = m.number();
         format!("\x1b[38;2;{r};{g};{b}m{}\x1b[0m", m.text())
@@ -258,7 +259,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             let found_there = if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) };
             let line = if q.theme.is_some() {
                 // For the palette: what it is called, and all else after that.
-                format!(" {}{title} {mark}{}{found_there}", paint.logo(&s.agent, "none"), paint.dim(&format!(" {} · {}", base(&s.project), age(s.changed))))
+                format!(" {}{title} {mark}{}{found_there}", paint.logo(&s.agent, State::None), paint.dim(&format!(" {} · {}", base(&s.project), age(s.changed))))
             } else {
                 format!("{:>4} {:<6} {:<18} {mark}{title}{found_there}", age(s.changed), s.agent, one_line(base(&s.project), 18))
             };
@@ -392,7 +393,7 @@ fn palette(q: &Query) -> Vec<Hit> {
                 // Where it is open now, or else its session, to resume.
                 let open = panes.iter().find(|p| if session.is_empty() { p["pane"] == i.pane.as_str() } else { p["session"] == session });
                 let id = open.and_then(|p| p["pane"].as_str()).map(|p| format!("pane:{p}")).unwrap_or(if session.is_empty() { "note:".into() } else { session.into() });
-                hit(id, format!(" {}{}  {}  {}", paint.logo(&i.agent, "none"), paint.theme(1, &one_line(&i.who, 30)), one_line(&i.words(), 80), paint.dim(&waiting::ended(&i))))
+                hit(id, format!(" {}{}  {}  {}", paint.logo(&i.agent, State::None), paint.theme(1, &one_line(&i.who, 30)), one_line(&i.words(), 80), paint.dim(&waiting::ended(&i))))
             };
             waiting::history(&typed[1..]).into_iter().map(row).collect()
         }
@@ -423,7 +424,7 @@ fn palette(q: &Query) -> Vec<Hit> {
                 let temporary = if r.temporary { paint.theme(2, " [temporary]") } else { String::new() };
                 let many = if r.children > 0 { format!("+{}", r.children) } else { String::new() };
                 let more: Vec<&str> = [&r.folder, &tab, &r.says, &many, &r.age].into_iter().map(String::as_str).filter(|m| !m.is_empty() && *m != r.name).collect();
-                let first = if r.state == "none" { "   ".into() } else { format!(" {}", paint.logo(&r.agent, &r.state)) };
+                let first = if r.state == State::None { "   ".into() } else { format!(" {}", paint.logo(&r.agent, r.state)) };
                 format!("{first}{}{temporary}  {}", paint.theme(1, &one_line(&r.name, 60)), paint.dim(&one_line(&more.join(" · "), 120)))
             };
             let live: Vec<Hit> = live.iter().map(|r| hit(format!("pane:{}", r.pane), row(r))).collect();
@@ -488,7 +489,7 @@ pub fn show(a: &[String]) -> Result<String, String> {
     if let Some(pane) = id.strip_prefix("pane:") {
         let r = client::panes().iter().find(|p| p["pane"] == pane).and_then(|p| serde_json::from_value::<Row>(p["row"].clone()).ok()).unwrap_or_default();
         let head = format!("{}\n{} {}\n{}", paint.theme(0, &r.name), r.program, paint.dim(&format!("{} {}", r.state, r.age)), r.says);
-        return Ok(format!("{}\n\n{}", head.trim_end(), client::ask("", json!({"op": "read", "pane": pane}))?.trim_end()));
+        return Ok(format!("{}\n\n{}", head.trim_end(), client::ask(json!({"op": "read", "pane": pane}))?.trim_end()));
     }
     if Path::new(id).is_file() {
         use std::io::Read;
@@ -631,7 +632,6 @@ pub fn back(ids: &[&str]) -> Result<Vec<(String, String)>, String> {
 /// is the pane that asks, or empty for the owner, who is taken there. Returns
 /// the name of the pane it is in.
 fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result<String, String> {
-    let ask = |req: Value| client::ask(from, req);
     let (mut temporary, mut resumes) = (String::new(), "");
     let (folder, command) = if id.starts_with('/') {
         if !Path::new(id).is_dir() {
@@ -645,7 +645,7 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
         if let Some(p) = live.panes.get(id).and_then(|p| p["pane"].as_str()) {
             // An agent that asks learns where it is; only he is taken there.
             if from.is_empty() {
-                ask(json!({"op": "focus", "pane": p}))?;
+                client::ask(json!({"op": "focus", "pane": p}))?;
             }
             return Ok(p.into());
         }
@@ -664,19 +664,19 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
     } else {
         let split = if place == "--below" { "v" } else { "h" };
         let op = if place == "--tab" { "newtab" } else { "split" };
-        (ask(json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder, "temporary": temporary, "session": resumes, "parent": if id.starts_with('/') { from } else { "" }}))?, command)
+        (client::ask(json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder, "temporary": temporary, "session": resumes, "parent": if id.starts_with('/') { from } else { "" }}))?, command)
     };
     // Typed into his own shell, as after a restart, so his functions and
     // profiles are there.
     if !typed.is_empty() {
-        ask(json!({"op": "send", "pane": pane, "data": client::b64(&format!("{typed}\r"))}))?;
+        client::ask(json!({"op": "send", "pane": pane, "data": client::b64(&format!("{typed}\r"))}))?;
     }
     Ok(pane)
 }
 
 /// Open a file in his editor, in a shell of its own in `folder`; or with
 /// `--here` type its name into pane `at`, for the agent or the command there.
-fn open_file(file: &str, folder: &str, place: &str, at: &str) -> Result<(), String> {
+fn open_file(file: &str, folder: &str, place: &str, at: &str) -> Result<String, String> {
     let name = file.strip_prefix(&format!("{folder}/")).unwrap_or(file);
     let plain = name.bytes().all(|b| b.is_ascii_alphanumeric() || b"/._-+,@".contains(&b) || !b.is_ascii());
     let name = if plain { name.into() } else { agents::quoted(name) };
@@ -685,10 +685,10 @@ fn open_file(file: &str, folder: &str, place: &str, at: &str) -> Result<(), Stri
     } else {
         let split = if place == "--below" { "v" } else { "h" };
         let op = if place == "--tab" { "newtab" } else { "split" };
-        let pane = client::ask("", json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder}))?;
+        let pane = client::ask(json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder}))?;
         (pane, format!("${{VISUAL:-${{EDITOR:-vi}}}} {name}\r"))
     };
-    client::ask("", json!({"op": "send", "pane": pane, "data": client::b64(&text)})).map(|_| ())
+    client::ask(json!({"op": "send", "pane": pane, "data": client::b64(&text)})).map(|_| pane)
 }
 
 // ---- temporary sessions ----
@@ -722,7 +722,7 @@ pub fn keep(a: &[String]) -> Result<String, String> {
     };
     let kept = |folder: &str, more: &str| if json { json!({"folder": folder}).to_string() } else { format!("kept in {}{more}", short(folder)) };
     if let Some(p) = panes.iter().find(is).filter(|p| p["temporary"].is_string() || p["session"] != target.as_str()) {
-        let folder = client::ask(&me, json!({"op": "keep", "pane": p["pane"], "name": name, "cwd": to}))?;
+        let folder = client::ask(json!({"op": "keep", "pane": p["pane"], "name": name, "cwd": to}))?;
         let more = if p["session"].is_null() {
             ""
         } else if p["program"] == "claude" {
@@ -809,16 +809,15 @@ pub fn tmp_list(a: &[String]) -> Result<String, String> {
 /// `ph tmp restore [NAME]`: what was discarded is back in a new tab, the latest
 /// if he does not say which. Returns the name of the pane.
 pub fn tmp_restore(a: &[String]) -> Result<String, String> {
-    client::check_version()?;
+    client::check_daemon()?;
     let dir = client::dir();
     let is = |h: &temp::Held| a.first().is_none_or(|n| *n == h.key || n == temp::name(&h.key) || h.sessions.iter().any(|s| s.id == *n));
     let h = temp::all_held(&dir).into_iter().find(is).ok_or("nothing like that is held; ph tmp list shows what is")?;
     temp::unhold(&dir, &h)?;
-    let me = client::my_pane();
-    let pane = client::ask(&me, json!({"op": "newtab", "cwd": temp::folder(&dir, &h.key), "temporary": h.key, "session": h.sessions.last().map_or("", |s| &s.id)}))?;
+    let pane = client::ask(json!({"op": "newtab", "cwd": temp::folder(&dir, &h.key), "temporary": h.key, "session": h.sessions.last().map_or("", |s| &s.id)}))?;
     if let Some(s) = h.sessions.last() {
         let has = temp::notes(&dir).get(&s.id).is_some_and(|n| !n.level.is_empty());
-        client::ask(&me, json!({"op": "send", "pane": pane, "data": client::b64(&(crate::told::again(s.back(), &s.agent, has) + "\r"))}))?;
+        client::ask(json!({"op": "send", "pane": pane, "data": client::b64(&(crate::told::again(s.back(), &s.agent, has) + "\r"))}))?;
     }
     Ok(pane)
 }
@@ -844,7 +843,7 @@ pub fn tmp_clean(a: &[String], json: bool) -> Result<String, String> {
     };
     let age = span(older).ok_or(format!("{older:?} is not an age like 7d, 12h or 30m"))?;
     // Without a daemon nobody can say what the next start brings back.
-    client::check_version()?;
+    client::check_daemon()?;
     let dir = client::dir();
     let old: Vec<Left> = left()?.into_iter().filter(|l| l.pane.is_empty() && index::now() - l.changed >= age).collect();
     let index = index::load();
@@ -867,7 +866,7 @@ pub fn theme() -> String {
 
 /// What a setting of `ph look` is, if a daemon says.
 fn setting(name: &str) -> Option<String> {
-    let v = client::call_from("", json!({"op": "look"})).ok()?;
+    let v = client::call(json!({"op": "look"})).ok()?;
     v["text"].as_str()?.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(' ')?.split_whitespace().next().map(String::from))
 }
 
@@ -1002,18 +1001,16 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
             }
         }
         if let Some(pane) = id.strip_prefix("pane:") {
-            return client::ask("", json!({"op": "focus", "pane": pane})).map(|_| ());
+            return client::ask(json!({"op": "focus", "pane": pane})).map(|_| ());
         }
         if let Some(key) = id.strip_prefix("key:") {
-            return client::ask("", json!({"op": "press", "data": client::b64(key)})).map(|_| ());
+            return client::ask(json!({"op": "press", "data": client::b64(key)})).map(|_| ());
         }
         if id.is_empty() || id.starts_with("note:") {
             return Ok(());
         }
-        if Path::new(&id).is_file() {
-            return open_file(&id, &folder, place(&key), &at);
-        }
-        open_at(&index::load(), &id, place(&key), &at, "").map(|_| ())
+        let pane = if Path::new(&id).is_file() { open_file(&id, &folder, place(&key), &at)? } else { open_at(&index::load(), &id, place(&key), &at, "")? };
+        follow(a, &pane)
     };
     match run() {
         Ok(()) => 0,
@@ -1022,6 +1019,12 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
             1
         }
     }
+}
+
+/// He picked it, so he goes there. In ph's own popup (`--pane`) the daemon knows that it is him, and
+/// in a shell the pane asks, which takes nobody along.
+fn follow(a: &[String], pane: &str) -> Result<(), String> {
+    if a.first().is_some_and(|w| w == "--pane") { Ok(()) } else { client::ask(json!({"op": "focus", "pane": pane})).map(|_| ()) }
 }
 
 /// fzf over the projects: the key that ended it and the project's folder. The
@@ -1107,7 +1110,7 @@ pub fn pick_folder(at: &str, first: (&str, &str), args: &[&str]) -> Result<Optio
 pub fn move_to(a: &[String]) -> Result<String, String> {
     let (at, under) = (a.get(1).cloned().unwrap_or_default(), a.last().cloned().unwrap_or_default());
     if let Some(to) = pick_folder(&under, ("kept", "~/.ph/kept, in no project"), &[])? {
-        client::ask("", json!({"op": "keep", "pane": at, "cwd": to}))?;
+        client::ask(json!({"op": "keep", "pane": at, "cwd": to}))?;
     }
     Ok(String::new())
 }
@@ -1126,7 +1129,7 @@ pub fn project(a: &[String]) -> i32 {
         if key.is_empty() && from.is_none() {
             return Ok(Some(id));
         }
-        open_at(&index::load(), &id, place(&key), from.unwrap_or(&client::my_pane()), "").map(|_| None)
+        open_at(&index::load(), &id, place(&key), from.unwrap_or(&client::my_pane()), "").and_then(|p| follow(a, &p)).map(|_| None)
     };
     match run() {
         Ok(Some(folder)) => {

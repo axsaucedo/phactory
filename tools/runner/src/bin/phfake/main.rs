@@ -71,12 +71,11 @@
 //!                   printed passed on, and Ghostty's name when it is asked. Each
 //!                   SIGUSR2 adds a line to the file "reloads", as Ghostty reads its
 //!                   config again.
-//!   phfake mind ...  not for a pane: stands in for `claude -p` when ph harness thinks (PH_LEAD_MIND).
-//!                   Its answers are the lines of the file "mind" in PH_DIR, a JSON object each
-//!                   with say and actions, one for each call; after "slow " it takes 3 s, and
-//!                   with none left it says nothing. What it was asked goes to "mind.log", its
-//!                   options to "mind.calls", a line for each call. With a file "logged-out"
-//!                   it fails as claude does without a login, and so does `auth status`.
+//!   phfake as PANE COMMAND [ARG...]
+//!                   not for a pane: the fake program in PANE runs COMMAND as a child of its own, in this folder and
+//!                   without input, as an agent does with a tool call. Here comes what it printed and how it ended.
+//!                   ph takes a command for the pane that it runs in, whatever it says, so a workflow
+//!                   speaks as an agent in this way.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
 //!                   that agent (./claude, ./codex, or $STORE), as it would keep
@@ -319,41 +318,6 @@ fn transcript(a: &[String], store: &str) {
     f.write_all(text.as_bytes()).expect("written");
 }
 
-/// See `mind` at the top. The answers have the shape of a real one (claude 2.1.358).
-fn mind(a: &[String]) {
-    let dir = std::env::var("PH_DIR").unwrap_or_default();
-    let out = std::path::Path::new(&format!("{dir}/logged-out")).exists();
-    if a.first().is_some_and(|a| a == "auth") {
-        println!("{{\"loggedIn\": {}}}", !out);
-        std::process::exit(out as i32);
-    }
-    let add = |name: &str, text: &str| {
-        let f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/{name}"));
-        let _ = f.and_then(|mut f| f.write_all(text.as_bytes()));
-    };
-    let mut asked = String::new();
-    let _ = std::io::stdin().read_to_string(&mut asked);
-    let long = |i: usize| i > 0 && ["--system-prompt", "--json-schema"].contains(&a[i - 1].as_str());
-    add("mind.calls", &((0..a.len()).filter(|i| !long(*i)).map(|i| if a[i].is_empty() { "''" } else { &a[i] }).collect::<Vec<_>>().join(" ") + "\n"));
-    add("mind.log", &format!("===== asked\n{asked}"));
-    if out {
-        println!(r#"{{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}}"#);
-        std::process::exit(1);
-    }
-    let script = std::fs::read_to_string(format!("{dir}/mind")).unwrap_or_default();
-    let (first, rest) = script.split_once('\n').unwrap_or((&script, ""));
-    let _ = std::fs::write(format!("{dir}/mind"), rest);
-    if first.starts_with("slow ") {
-        sleep_ms(3000);
-    }
-    let mut answer = first.trim_start_matches("slow ").trim();
-    // `ran COMMAND | {...}`: it ran that with its shell before it answered.
-    if let Some((command, rest)) = answer.strip_prefix("ran ").and_then(|r| r.split_once(" | ")) {
-        println!(r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","name":"Bash","input":{{"command":"{command}"}}}}]}}}}"#);
-        answer = rest;
-    }
-    println!(r#"{{"type":"result","is_error":false,"structured_output":{}}}"#, if answer.is_empty() { r#"{"say":"","actions":[]}"# } else { answer });
-}
 
 fn osc7501(state: &str, kind: &str) -> String {
     let kind = if kind.is_empty() { String::new() } else { format!(":kind={kind}") };
@@ -941,6 +905,57 @@ fn caffeinate(args: &[String]) {
     }
 }
 
+/// Where `phfake as` leaves its commands for the program in a pane, a folder each.
+fn asked(pane: &str) -> std::path::PathBuf {
+    std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("as").join(pane)
+}
+
+fn say_as(a: &[String]) -> ! {
+    let to = asked(&a[0]);
+    let [new, dir, done] = ["new", "go", "done"].map(|n| to.join(format!("{n}-{}", std::process::id())));
+    std::fs::create_dir_all(&new).expect("a folder for the command");
+    let here = std::env::current_dir().unwrap_or_default().display().to_string();
+    std::fs::write(new.join("argv"), [&[here][..], &a[1..]].concat().join("\0")).expect("the command");
+    std::fs::rename(&new, &dir).expect("the command");
+    for i in 0.. {
+        if let Ok(code) = std::fs::read_to_string(done.join("code")) {
+            let _ = std::io::stdout().write_all(&std::fs::read(done.join("out")).unwrap_or_default());
+            let _ = std::io::stderr().write_all(&std::fs::read(done.join("err")).unwrap_or_default());
+            let _ = std::fs::remove_dir_all(&done);
+            std::process::exit(atoi(&code) as i32);
+        }
+        if i == 1000 && dir.exists() {
+            eprintln!("phfake as: nothing in pane {} takes a command", a[0]);
+            std::process::exit(1);
+        }
+        sleep_ms(10);
+    }
+    unreachable!()
+}
+
+/// The other end: runs what is left for the pane that this program is in.
+fn run_asked() {
+    let to = asked(&std::env::var("PH_PANE").unwrap_or_default());
+    loop {
+        for e in std::fs::read_dir(&to).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("go-")) {
+            let [mine, done] = ["run-", "done-"].map(|n| to.join(e.file_name().to_string_lossy().replace("go-", n)));
+            // Only one gets it, if an agent runs in a line shell.
+            if std::fs::rename(e.path(), &mine).is_err() {
+                continue;
+            }
+            let argv = std::fs::read_to_string(mine.join("argv")).unwrap_or_default();
+            let w: Vec<String> = argv.split('\0').map(String::from).collect();
+            std::thread::spawn(move || {
+                let file = |n: &str| File::create(mine.join(n)).expect("a file for its output");
+                let r = Command::new(&w[1]).args(&w[2..]).current_dir(&w[0]).stdin(Stdio::null()).stdout(file("out")).stderr(file("err")).status();
+                let _ = std::fs::write(mine.join("code"), r.map_or(127, |s| s.code().unwrap_or(1)).to_string());
+                let _ = std::fs::rename(&mine, &done);
+            });
+        }
+        sleep_ms(100);
+    }
+}
+
 fn main() {
     let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     if let Some(a0) = argv.first_mut() {
@@ -951,14 +966,14 @@ fn main() {
     if argv.get(1).is_some_and(|a| a == "transcript") {
         return transcript(&argv[2..], &std::env::var("STORE").unwrap_or(argv.get(2).cloned().unwrap_or_default()));
     }
-    if argv.get(1).is_some_and(|a| a == "mind") {
-        return mind(&argv[2..]);
-    }
     if argv.get(1).is_some_and(|a| a == "ghostty") {
         return ghostty(&argv[2..]);
     }
     if argv.get(1).is_some_and(|a| a == "helper") {
         return sleep_ms(argv.get(2).map_or(0, |ms| atoi(ms)) as _);
+    }
+    if argv.get(1).is_some_and(|a| a == "as") && argv.len() > 3 {
+        say_as(&argv[2..]);
     }
     let name = my_name();
     if name == "caffeinate" {
@@ -1036,6 +1051,7 @@ fn main() {
         }
     }
     raw_mode();
+    std::thread::spawn(run_asked);
     let (tx, rx) = sync_channel(0);
     // Listen for size changes before reading the size, or a change between
     // the two is lost and the title keeps the old size for ever.

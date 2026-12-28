@@ -1,8 +1,13 @@
-# The links of a page of `ph view` by the keyboard: Down and Up go from one to the next while
-# one is in view, Enter opens it, Backspace goes back to the same place and link. And ctrl+d and
+# The links of a page of `ph view` by the keyboard: Tab and Shift+Tab go from one to the next,
+# and Enter opens the one he has just gone to, Backspace goes back to the same place and link. And ctrl+d and
 # ctrl+u go half a page. The host user, 27 December 2026: "the ability to move up and down and click
 # links with keyboard shortcuts", and "let's add func to ph view to scroll up with c-u and c-d for
-# the pages up and down like vim". The arrows only scrolled before.
+# the pages up and down like vim".
+# Restated 2026-12-27 for md-editor, which took the place of ph's own reader. The host user: "yes", to replacing ph view "as
+# soon as it can do all that ph view does".
+# Since the trial of 27 December 2026 it is Tab, and Enter everywhere else is a comment: "I'd like to be ale to also move from link
+# to link with somethign like l, maybe back with L", and "Here we have a conflict between hitting enter to leave a comment and to
+# go to the link".
 ref: own
 newtab S /bin/sh
 say S mkdir tasks; echo made-$((1+1))
@@ -14,22 +19,24 @@ expect S.text~="done-2"
 term G 120 40 +shader
 expect clients=1 tabs=1
 phrun V view --full tasks.md
-expect V.code=0 popup=p2 G.screen~="Enter opens" G.screen~=" 0% "
-termkeys G Down
-expect G.screen~="tasks/one.md  Enter opens"
+expect V.code=0 popup=p2 G.screen~="q closes" G.screen~=" 1/"
+termkeys G Tab Tab
+expect G.screen~="Enter opens gone.md"
+termkeys G S-Tab
+expect G.screen~="Enter opens tasks/one.md"
 termkeys G Enter
-expect G.screen~="one.md  Backspace goes back"
-termkeys G Down Enter
-expect G.screen~="tasks.md  Backspace goes back"
+expect G.screen~="READING  one.md" G.screen~="Backspace goes back"
+termkeys G Tab Enter
+expect G.screen~="READING  tasks.md" G.screen~="Backspace goes back"
 termkeys G Backspace Backspace
-expect G.screen~="space b page"
-termkeys G Down
-expect G.screen~="gone.md  Enter opens" G.screen~=" 0% "
+expect G.screen~="READING  tasks.md" G.screen!~="Backspace goes back" G.screen~=" 3/"
+termkeys G Tab
+expect G.screen~="Enter opens gone.md" G.screen~=" 4/"
 termkeys G Enter
-expect G.screen~="gone.md: No such file"
+expect G.screen~="gone.md"
 termkeys G C-d
-expect G.screen!~=" 0% "
+expect G.screen!~=" 4/"
 termkeys G C-u
-expect G.screen~=" 0% "
+expect G.screen~="q closes"
 type p2 "q"
 expect popup=

@@ -32,9 +32,9 @@ expect@10 T.code=0 T.out="A held"
 expect A.text!~="and me"
 # He has sent it: now the message is queued, and is one of its own.
 keys Enter
-expect@10 A.text~="said: wait\n> From a program outside of ph, not typed by the owner:and me\nqueued"
+expect@10 A.text~="said: wait\n> From a program outside of ph, not typed by the host user:and me\nqueued"
 say A finish
-expect A.text~="took 2 lines: From a program outside of ph, not typed by the owner: | and me" A.state=working
+expect A.text~="took 2 lines: From a program outside of ph, not typed by the host user: | and me" A.state=working
 say A finish
 expect A.state=done
 # Taken back letter by letter it is empty, and ph knows it.

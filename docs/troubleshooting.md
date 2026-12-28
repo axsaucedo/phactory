@@ -32,8 +32,6 @@ You installed a new ph, and the daemon of the older one still runs.
 
 **Fix:** `ph restart`. Your window stays, tabs, splits and folders come back and agents are resumed. Other programs in the panes end, so save your work in editors first. `make upgrade` does this step for you.
 
-If the older one cannot do that, it says so, stops after 5 seconds and keeps the tabs. Then type `ph`.
-
 An older daemon that still understands the new commands says nothing. If something new is missing after an upgrade, `ph restart` is the first thing to try.
 
 ## ph has no light, only plain lines

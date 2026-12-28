@@ -31,7 +31,7 @@ make bench              # speed against tmux and of driving ph from a program, a
 make shader-check       # after a change of the shader; it installs Python packages in tmp/venv
 ```
 
-The tests also need `python3`, `git`, `zsh`, `fzf` and `tmux`. They run their own daemons and never use yours. The pictures of `ph-view` are drawn with the fonts of macOS, so they may differ on another version of it: if only those fail, say so in the pull request.
+The tests also need `python3`, `git`, `zsh`, `fzf` and `tmux`. They run their own daemons and never use yours.
 
 **Tests are workflows.** A test is a text file in `tests/workflows/`: steps against the real `ph`, with stand-ins for agents and editors, and what must be true after each. The steps are listed at the top of `tools/runner/src/bin/runner/wf.rs`. There are no unit tests of single functions, with a few exceptions that [`adrs/verification.md`](adrs/verification.md) explains.
 

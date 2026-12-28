@@ -9,16 +9,14 @@ use std::time::{Duration, Instant};
 
 pub const MAX_FRAME: usize = 16 << 20;
 
-/// The protocol a ph binary speaks. A client and a daemon that disagree
-/// refuse to talk (except kill-server and restart), so an old daemon left running after
-/// an upgrade says so instead of misbehaving. Change it whenever requests,
-/// replies or frames change meaning. Daemons from before it say nothing,
-/// which reads as 1.
-pub const PROTO: u32 = 4;
+/// The protocol a ph binary speaks. A daemon refuses a request that names another
+/// (except kill-server and restart), so one left running after an upgrade says so
+/// instead of misbehaving. Change it whenever requests, replies or frames change meaning.
+pub const PROTO: u32 = 5;
 
-/// Why a client and a daemon of different builds will not talk.
-pub fn mismatch(daemon: u32) -> String {
-    format!("the running ph daemon is from another build (protocol {daemon}, this ph speaks {PROTO}). `ph restart` starts this one in its place; the layout is kept.")
+/// Why this daemon will not talk to a client of another build.
+pub fn mismatch(client: u32) -> String {
+    format!("the running ph daemon is from another build (protocol {PROTO}, this ph speaks {client}). `ph restart` starts this one in its place; the layout is kept.")
 }
 
 pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -171,11 +169,20 @@ pub struct Req {
     pub size: String,
     pub at: String,
     pub title: String,
-    /// The pane a command came from (its PH_PANE), empty for the owner.
+    /// The process that asked and those above it (proc::line), as the kernel knows them and not as the request says.
+    #[serde(skip)]
+    pub line: Vec<i32>,
+    /// The pane which that is in (core/asks.rs), empty for a program outside of every pane, which counts as the host user.
+    #[serde(skip)]
     pub from: String,
+    /// What the asker says of itself, its PH_PANE. It counts only if nothing leads to a pane, `claims` is set then, and it gives
+    /// less than to say nothing.
+    pub says: String,
+    #[serde(skip)]
+    pub claims: bool,
     /// The plugin it came from (its PH_PLUGIN), empty for anything else.
     pub plugin: String,
-    /// `newtab`, `split`: he stays where he is, as if a pane had asked.
+    /// `newtab`, `split`, `move-pane`: he stays where he is, as if a pane had asked.
     pub no_focus: bool,
     /// Of a new session: `coordinator` or `worker`, or empty for what the one that starts it makes it (told.rs).
     /// `level`: one of these or `none`, for the `panes`, and the pane they work `under`.
@@ -193,6 +200,8 @@ pub struct Req {
     pub parent: String,
     /// `popup`, `newtab`, `split`: the file that comes when the pane is closed (notes.rs).
     pub notes: String,
+    /// The same: he opened that page himself, by a click on a link in the pane that asks.
+    pub click: bool,
     /// The client's protocol (PROTO); 0 from clients that do not say.
     pub v: u32,
     /// `ui`: the client's terminal is Ghostty and runs our shader.
