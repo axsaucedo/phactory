@@ -64,7 +64,7 @@ impl Core {
             // Whoever has that name counts as the phantom from then on. The real one is started by the daemon, outside of every pane.
             "newtab" | "split" if r.name == PHANTOM => return if theirs() { Ok(()) } else { Err(format!("a session cannot open a pane called {PHANTOM}, and pane {} asks: ph phantom starts it", r.from)) },
             "set" if self.settings().iter().any(|s| s.group == "Phantom" && !(lead && s.name == "check") && r.argv.iter().any(|w| w.split('=').next() == Some(&*s.name))) => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
-            "hook" | "needs" | "done" if target != Some(me) => return if theirs() { Ok(()) } else { Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from)) },
+            "hook" | "needs" | "done" | "then" if target != Some(me) => return if theirs() { Ok(()) } else { Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from)) },
             "send" | "key" => target.filter(|id| !under(*id)),
             "about" | "kill" | "keep" => target.filter(|id| *id != me && !under(*id)),
             "kill-tab" => self.tab_panes(r.tab).into_iter().find(|id| *id != me && !under(*id)),

@@ -121,6 +121,7 @@ Each terminal keeps history up to `PH_SCROLLBACK_BYTES` (`Config::scrollback_byt
 
 ## Who is in a turn is on disk while it works
 
+`Core::save_working` writes `working.jsonl` beside the layout, a line for each session in a turn: its pane, what it is about, since when. It is written with each save of the layout and by the same rules, so it says after a crash or a kill what it says after a restart. A session that left itself a line for after a restart (`ph then`, or `ph restart --then` for the one that asks for it) has it there too (`Core::leave_line`). What is done with it is in `agents.md`.
 
 Why: written only at the stop, a kill would leave nothing. A database was asked about and is not needed for a file of a few lines.
 

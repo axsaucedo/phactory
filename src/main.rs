@@ -345,6 +345,10 @@ fn main() {
             true => fail("ph done is for a session in a pane of ph, and this is none"),
             _ => quiet(json!({"op": "done", "pane": me, "text": client::one_line(a[1..].join(" ").trim())})),
         },
+        "then" if a.len() > 1 => match me.is_empty() {
+            true => fail("ph then is for a session in a pane of ph, which is told the text after the next restart, and this is none"),
+            _ => quiet(json!({"op": "then", "pane": me, "text": client::one_line(a[1..].join(" ").trim())})),
+        },
         "copied" => told(client::ask(json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
         "wait" if a.len() > 1 => wait(&a[1..]),
         "find" => find::find(&a[1..]),
