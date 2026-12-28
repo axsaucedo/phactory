@@ -121,14 +121,18 @@ fn no_daemon() -> String {
 
 /// Whether a daemon runs that speaks as we do, for a command that changes files before it asks for anything.
 pub fn check_daemon() -> Result<(), String> {
-    ask("", json!({"op": "version"})).map(drop)
+    ask(json!({"op": "version"})).map(drop)
 }
 
-/// One request, one reply, on its own connection. `from` says which pane
-/// asked, when the caller runs inside one: such a request never takes the
-/// owner's focus. Empty, the owner asks.
-pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
-    req["from"] = json!(from);
+/// The pane that this process says it is of. Not to the staging copy, whose panes have the same names.
+fn says() -> String {
+    if std::env::var_os("PH_SOCK").is_some() { my_pane() } else { String::new() }
+}
+
+/// One request, one reply, on its own connection. Which pane asks the daemon finds out itself, by the process at this end;
+/// what is said here counts only when it finds none, and gives less than to say nothing.
+pub fn call(mut req: Value) -> Result<Value, String> {
+    req["says"] = json!(says());
     req["plugin"] = json!(std::env::var("PH_PLUGIN").unwrap_or_default());
     req["v"] = json!(proto::PROTO);
     let reply = raw(&sock(), &req.to_string());
@@ -136,8 +140,8 @@ pub fn call_from(from: &str, mut req: Value) -> Result<Value, String> {
 }
 
 /// The same for a request whose answer is its text, usually a pane's name.
-pub fn ask(from: &str, req: Value) -> Result<String, String> {
-    match call_from(from, req)? {
+pub fn ask(req: Value) -> Result<String, String> {
+    match call(req)? {
         v if v["ok"] == true => Ok(v["text"].as_str().unwrap_or("").to_string()),
         v => Err(v["err"].as_str().unwrap_or("failed").to_string()),
     }
@@ -189,7 +193,7 @@ pub fn restart(then: Option<&str>) -> Result<String, String> {
     if UnixStream::connect(sock()).is_err() {
         return Ok("no ph runs; ph starts the one that is installed".into());
     }
-    ask(&my_pane(), json!({"op": "restart", "text": then.unwrap_or_default()}))?;
+    ask(json!({"op": "restart", "text": then.unwrap_or_default()}))?;
     Ok(format!("ph restarts, and its windows come back by themselves; with none open, type {}", opens()))
 }
 
@@ -254,14 +258,14 @@ pub fn hook() -> i32 {
         _ => return 0,
     };
     if !nested && !my_pane().is_empty() {
-        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "from": my_pane(), "text": text, "a": behind, "name": who, "data": b64(&question), "v": proto::PROTO}).to_string());
+        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "text": text, "a": behind, "name": who, "data": b64(&question), "says": says(), "v": proto::PROTO}).to_string());
     }
     0
 }
 
 /// The letter of ph's prefix.
 pub fn leader() -> char {
-    ask("", json!({"op": "keys"})).ok().and_then(|k| k.strip_prefix("C-")?.chars().next()).unwrap_or('a')
+    ask(json!({"op": "keys"})).ok().and_then(|k| k.strip_prefix("C-")?.chars().next()).unwrap_or('a')
 }
 
 /// Bytes in a request.

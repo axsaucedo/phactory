@@ -153,7 +153,7 @@ fn place() -> Result<String, String> {
 pub fn setup() -> Result<String, String> {
     let said = place()?;
     client::ensure_daemon()?;
-    let how = client::ask("", json!({"op": "phantom", "text": "claude"})).map_err(|e| format!("{said}{e}"))?;
+    let how = client::ask(json!({"op": "phantom", "text": "claude"})).map_err(|e| format!("{said}{e}"))?;
     Ok(format!("{said}{how}\nClaude Code asks once whether you trust that folder.\n"))
 }
 
@@ -167,14 +167,14 @@ pub fn undo() -> Result<String, String> {
         }
     }
     let _ = fs::remove_dir(format!("{d}/.claude"));
-    client::ask("", json!({"op": "phantom", "text": "off"}))?;
+    client::ask(json!({"op": "phantom", "text": "off"}))?;
     Ok(if said.is_empty() { "nothing to take out\n".into() } else { format!("{said}ph has no phantom now. Your notes stay in {d}\n") })
 }
 
 /// The command that ph runs for φ: a pane called `phantom`, with `run` in it.
 pub fn open() -> Result<(), String> {
     notes()?;
-    client::ask("", json!({"op": "newtab", "cwd": dir(), "name": client::PHANTOM, "argv": [me(), "phantom-run"], "no_focus": true})).map(|_| ())
+    client::ask(json!({"op": "newtab", "cwd": dir(), "name": client::PHANTOM, "argv": [me(), "phantom-run"], "no_focus": true})).map(|_| ())
 }
 
 /// Runs Claude Code in this pane, always in the one conversation of the phantom. However it ends, the daemon runs this again
@@ -335,7 +335,7 @@ fn needs(p: &Value) -> bool {
 }
 
 fn snapshot() -> Value {
-    client::ask("", json!({"op": "state"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    client::ask(json!({"op": "state"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
 /// All panes but the lead's.

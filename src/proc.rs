@@ -30,6 +30,17 @@ pub fn parent(pid: i32) -> i32 {
     if n == size { info.pbsi_ppid as i32 } else { 0 }
 }
 
+/// A process and those above it, the nearest first, up to this one or launchd, and then the
+/// first process of the session that the last of them is in: that one's id stays also after a
+/// parent on the way has ended.
+pub fn line(pid: i32) -> Vec<i32> {
+    let me = std::process::id() as i32;
+    let mut all: Vec<i32> = std::iter::successors(Some(pid), |p| Some(parent(*p))).take_while(|p| *p > 1 && *p != me).take(64).collect();
+    // SAFETY: getsid only asks, and says -1 of a process that is gone.
+    all.extend(all.last().map(|p| unsafe { libc::getsid(*p) }));
+    all
+}
+
 /// The program that shows the terminal we run in: what started the first
 /// process of our session, which is often `login` with the shell under it. In a
 /// pane that is ph and in tmux it is tmux, never the terminal further out.

@@ -9,7 +9,7 @@ newtab S /bin/sh
 phrun R rename-tab 1 apples
 phrun R rename-tab 2 berries
 phrun R rename-tab 3 cherries
-write wait.sh "export PH_PANE=phantom; echo '{\"hook_event_name\":\"'$2'\"}' | $PH_BIN phantom-wait 2> woke$1; echo \"code $?\"; grep ' cut: ' woke$1; echo end"
+write wait.sh "echo '{\"hook_event_name\":\"'$2'\"}' | $PH_BIN phantom-wait 2> woke$1; echo \"code $?\"; grep ' cut: ' woke$1; echo end"
 write lines.sh "echo \"$(wc -l < working.jsonl | tr -d ' ') lines\""
 phrun P phantom
 expect@15 phantom.state=working
@@ -33,7 +33,7 @@ say S sh lines.sh
 expect S.text~="\n0 lines"
 restart
 expect@15 A.state=idle B.state=idle C.state=idle D.state=idle
-say S clear; sh wait.sh 1 SessionStart
+say S clear; $PH_FAKE as phantom sh wait.sh 1 SessionStart
 sleep 7000
 expect S.text!~="code"
 advance 601000

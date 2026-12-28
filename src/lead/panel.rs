@@ -33,7 +33,7 @@ pub fn show() -> i32 {
     super::wait::clear_had();
     let mut blind = 0;
     loop {
-        let state = client::ask("", json!({"op": "state"})).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).unwrap_or_default();
+        let state = client::ask(json!({"op": "state"})).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).unwrap_or_default();
         if state["pictures"] == true {
             break;
         }

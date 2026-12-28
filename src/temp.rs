@@ -425,14 +425,14 @@ fn open(s: &Start, cwd: &str, temporary: &str, line: &str) -> Result<String, Str
     let parent = if s.from.is_empty() { s.at } else { s.from };
     let (op, data) = match s.place {
         // In one request, because the box that asks is gone after it.
-        "--popup" => return client::ask(s.from, json!({"op": "quick", "text": s.agent, "data": client::b64(line), "cwd": cwd, "temporary": temporary, "parent": parent})),
+        "--popup" => return client::ask(json!({"op": "quick", "text": s.agent, "data": client::b64(line), "cwd": cwd, "temporary": temporary, "parent": parent})),
         "--tab" => ("newtab", ""),
         "--below" => ("split", "v"),
         _ => ("split", "h"),
     };
-    let pane = client::ask(s.from, json!({"op": op, "pane": if op == "split" { s.at } else { "" }, "data": client::b64(data), "cwd": cwd, "name": s.name, "temporary": temporary, "parent": parent, "no_focus": s.no_focus}))?;
+    let pane = client::ask(json!({"op": op, "pane": if op == "split" { s.at } else { "" }, "data": client::b64(data), "cwd": cwd, "name": s.name, "temporary": temporary, "parent": parent, "no_focus": s.no_focus}))?;
     if !line.is_empty() {
-        client::ask(s.from, json!({"op": "send", "pane": pane, "data": client::b64(line)}))?;
+        client::ask(json!({"op": "send", "pane": pane, "data": client::b64(line)}))?;
     }
     Ok(pane)
 }
