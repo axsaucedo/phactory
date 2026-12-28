@@ -102,7 +102,7 @@ impl Core {
     /// line, since it is one: the card showed it, and their key there sent it. With `ready` it only says that ph can do this.
     pub(super) fn enter(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
         if r.text == "ready" {
-            let _ = reply.send(Some(self.from_floor(&r).map_or_else(Reply::err, |_| Reply::ok())));
+            let _ = reply.send(Some(self.floor_of(&r).map_or_else(Reply::err, |_| Reply::ok())));
             return;
         }
         match self.line_of_card(&r) {

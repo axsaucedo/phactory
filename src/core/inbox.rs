@@ -274,9 +274,10 @@ impl Core {
         };
         let new = new.map(|(group, kind, says)| self.item(p, group, kind, says));
         let read = p.page.is_empty();
-        // Its prompt is gone, or another one. When the agent itself is gone nobody has answered.
-        if was.0 == State::Blocked && was.1 != NEEDS && !matches!(state, State::None | State::Error) {
-            self.is_read("answered", |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && !(asks && i.says == msg));
+        // Its prompt is gone, or another one. Also when the agent itself is gone: nobody waits there for an answer, and the row led
+        // to an empty shell for two hours (the host user, 28 December 2026: "i clicke d that and nothing is urrning there").
+        if was.0 == State::Blocked && was.1 != NEEDS && state != State::Error {
+            self.is_read(if state == State::None { "ended" } else { "answered" }, |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && !(asks && i.says == msg));
         }
         if state != State::Working {
             self.is_read("went on", |i| i.pane == name && i.kind == HANGS);
