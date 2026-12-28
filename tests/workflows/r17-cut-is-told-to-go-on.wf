@@ -1,7 +1,8 @@
 # Each session that a stop of ph cut in the middle of a turn is told by ph itself to go on, once it is back: no phantom has to be there
-# and awake for it. Four at a time, since each pays for its whole conversation when it goes on, and the next ones 20 seconds after
-# those. Restated 28 December 2026: until then the next one was told when one of the four had ended its turn, so a fifth one
-# could stand still while four worked on, and the phantom did not hear of it. One that rested is told nothing. Nobody is told twice. Until 27 December 2026 only the phantom sent them on.
+# and awake for it. Four at a time, since each pays for its whole conversation when it goes on, and the next ones 10 seconds after
+# those. Restated 28 December 2026: until then the next one was told when one of the four had ended its turn, and that day a fifth one
+# stood still while four worked on, and the phantom did not hear of it. One that rested is told nothing. Nobody is told twice. Until 27 December 2026 only the phantom sent them on, and in
+# the night of 26 December it did not.
 ref: the owner, 27 December 2026, in the phantom's brief six-rpis.md: "each one that was cut is told to go on", and their "yes." to the plan in .github/adrs/005-crash/README.md, with "4 at a time and the phantom first"; and the phantom on 28 December 2026, on the one that stood still: "Find out why with ph's own records [...] and mend it with the next version, with a test"
 size 200 40
 newtab A fake:claude agent --session-id s-a
@@ -29,7 +30,7 @@ expect E.state=idle F.state=idle
 expect A.text~="took 1 lines: From ph: ph stopped at " A.text~="First look at what your last step did" D.text~="took 1 lines: From ph: ph stopped at "
 expect E.text!~="From ph" F.text!~="From ph" G.text!~="From ph"
 # The next ones, though none of the four has ended its turn.
-advance 21000
+advance 11000
 expect@20 E.state=working F.state=working E.text~="took 1 lines: From ph: ph stopped at " F.text~="took 1 lines: From ph: ph stopped at "
 expect A.state=working B.state=working C.state=working D.state=working
 # Not a second time, however long it works.

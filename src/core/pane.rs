@@ -311,6 +311,8 @@ pub struct Pane {
     /// The agent last seen in it, by its process, and the project that one was started in.
     /// While it runs the pane is in that (`Core::project_of`).
     pub(super) agent_project: (i32, String),
+    /// It is the page beside the phantom, which ph itself opened there (`Core::open_panel`).
+    pub(super) floor: bool,
     /// The plugin whose key opened it.
     pub(super) plugin: String,
     /// He has typed in it, and no plugin has used that yet (`Core::may_move`).
@@ -457,7 +459,7 @@ impl Pane {
             let asks = if self.msg.is_empty() { &self.kind } else { &self.msg };
             return Some(format!("{} asks the host user something, and only their keyboard answers there: {asks}", self.name));
         }
-        let page = self.notes.is_some() || self.argv.get(1).is_some_and(|a| a == super::lead::PANEL);
+        let page = self.notes.is_some() || self.floor;
         page.then(|| format!("{} is a page of the host user, and only their keyboard types there", self.name))
     }
 
@@ -665,6 +667,7 @@ impl Core {
                 fg_old: false,
                 project,
                 agent_project: Default::default(),
+                floor: false,
                 plugin: String::new(),
                 keyed: false,
                 feed: String::new(),
@@ -711,8 +714,9 @@ impl Core {
     pub(super) fn no_line(&self, id: PaneId) -> bool {
         let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty() && !p.unopened) else { return false };
         let text = screen::screen_text(&p.term);
-        let framed = text.lines().rfind(|r| !r.trim().is_empty()).is_some_and(|r| r.starts_with('╰'));
-        (framed || !text.lines().any(|r| r.starts_with('❯'))) && self.fg_agent(p).is_some_and(|a| a.1 == "copilot")
+        // The last such mark, near the end and with no frame after it: what stands higher up may be old, or come from a file.
+        let mut after = text.trim_end().lines().rev().take_while(|r| !r.starts_with(['╭', '│', '╰'])).take(8);
+        !after.any(|r| r.starts_with('❯')) && self.fg_agent(p).is_some_and(|a| a.1 == "copilot")
     }
 
     /// A known agent in the pane's foreground job, recognised by its

@@ -27,6 +27,13 @@ pub struct MouseEv {
     pub press: bool,
 }
 
+impl MouseEv {
+    /// The pointer moved with no button down.
+    pub fn hovers(&self) -> bool {
+        self.b & 99 == 35
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyEv {
     pub key: Key,

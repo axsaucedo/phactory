@@ -356,6 +356,17 @@ impl Core {
             eprintln!("ph: {e}");
         }
         self.cur = s.cur.min(self.tabs.len().saturating_sub(1));
+        // The page beside the phantom: the file says only where it stood, and ph opens its own program there. Any session can write
+        // into that file, so nothing in it says which pane is that page.
+        let page = vec![std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned()), super::lead::PANEL.to_string()];
+        let of = |t: &Tab| {
+            let mut ids = Vec::new();
+            t.root.leaves(&mut ids);
+            ids
+        };
+        let lead = self.tabs.iter().map(of).find(|ids| ids.iter().any(|i| s.panes[i].name == crate::client::PHANTOM)).unwrap_or_default();
+        let beside = lead.iter().copied().find(|i| s.panes[i].argv.get(1) == page.get(1));
+        let floor = beside.or_else(|| self.tabs.iter().flat_map(of).find(|i| !lead.is_empty() && s.panes[i].argv == page));
         for ti in 0..self.tabs.len() {
             let mut ids = Vec::new();
             self.tabs[ti].root.leaves(&mut ids);
@@ -365,6 +376,7 @@ impl Core {
                 if sp.running {
                     continue; // `begin_auto` starts it again, or not, in a pane of its own
                 }
+                let sp = if floor == Some(id) { SavedPane { argv: page.clone(), cwd: format!("{}/phantom", self.dir().unwrap_or_default()), env: BTreeMap::new(), agent: None, plugin: String::new(), feed: String::new(), explicit: true, ..sp } } else { sp };
                 let r = rs.get(&id).copied().unwrap_or_default();
                 // A folder that is gone: the home folder, and say so in the pane.
                 let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
@@ -375,7 +387,7 @@ impl Core {
                 // if it was one), with the agent session that ran in it, if
                 // any, resumed by typing its resume command.
                 // One in which nothing was said yet is begun again instead.
-                let resumed = resume_argv(&sp.argv, sp.agent.as_ref());
+                let resumed = if floor == Some(id) { Some(page.clone()) } else { resume_argv(&sp.argv, sp.agent.as_ref()) };
                 // A plugin's view runs again, as its manifest says now. Without that it is a shell.
                 let view = dir.as_ref().and_then(|d| plug::read(d, &sp.plugin).ok()).and_then(|p| Some((p.argv("view").ok()?, p.env())));
                 let (argv, run, typed) = if let Some((view, _)) = &view {
@@ -400,6 +412,7 @@ impl Core {
                 p.plugin = if view.is_some() { sp.plugin.clone() } else { String::new() };
                 // Without its folder there is nothing to discard.
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
+                p.floor = floor == Some(id);
                 p.parent = sp.parent.clone();
                 p.about = sp.about.clone();
                 p.by = sp.by;
@@ -456,7 +469,7 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 /// was started if we know that it has no transcript. None for anything else.
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
     // The lead's own program finds its conversation by itself (lead.rs).
-    if argv.get(1).is_some_and(|a| ["phantom-run", "phantom-panel"].contains(&a.as_str())) {
+    if argv.get(1).is_some_and(|a| a == "phantom-run") {
         return Some(argv.to_vec());
     }
     let i = argv.iter().position(|a| a == "--session-id")?;

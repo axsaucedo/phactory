@@ -566,6 +566,7 @@ fn folder(dir: &str) -> String {
 /// `ph files`: what is in the folder that a pane works in, and what git says of it. Only names, and only there: with it the
 /// phantom, which may run nothing but ph, sees whether what a session calls done is in its project.
 fn files(pane: &str, sub: &str) -> Result<String, String> {
+    client::check_daemon()?;
     let cwd = client::panes().into_iter().find(|p| p["pane"] == pane).and_then(|p| p["folder"].as_str().map(String::from)).ok_or_else(|| format!("no such pane {pane}"))?;
     let top = std::fs::canonicalize(&cwd).map_err(|e| format!("cannot read {cwd}: {e}"))?;
     let dir = std::fs::canonicalize(top.join(sub)).map_err(|_| format!("{sub} is not in {cwd}"))?;

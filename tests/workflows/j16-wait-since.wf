@@ -24,3 +24,6 @@ say L go
 expect L.text~="two: A done\ntwo: B failed" L.text~="code=1"
 phrun R wait --any --since 5 --timeout 5
 expect R.code=0 R.out~="unknown: ph was restarted since that number, or too much has happened: look at ph ls"
+# Nor does it know one that is still to come: a wait with it would sit through all that happens before.
+phrun R wait --any --since 9999999999999 --timeout 5
+expect R.code=0 R.out~="unknown: ph was restarted since that number, or too much has happened: look at ph ls"

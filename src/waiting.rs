@@ -165,7 +165,8 @@ pub fn command(a: &[String], as_json: bool, panes: fn(&Value) -> Vec<Value>) -> 
     // The phantom's own (core/inbox.rs): a row more, in other words, or out.
     if let Some(what) = a.first().and_then(|w| w.strip_prefix("--")).filter(|w| ["add", "look", "change", "drop"].contains(w)) {
         let [_, of, text @ ..] = a else { return Err(crate::rows::usage("waiting")) };
-        let row = of.parse::<u64>().unwrap_or(0);
+        // A row is there to be changed or taken out. What is added is for a pane, and 3 is p3 as everywhere.
+        let row = if ["change", "drop"].contains(&what) { of.parse::<u64>().unwrap_or(0) } else { 0 };
         let of = if row > 0 { String::new() } else { client::pane(of) };
         return client::ask(json!({"op": "row", "state": what, "pane": of, "a": row, "text": client::one_line(&text.join(" "))}));
     }

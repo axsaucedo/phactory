@@ -12,8 +12,8 @@ expect A.state=idle B.state=idle
 write two.sh "$PH_BIN tell A B 'small commits\nfrom now on'"
 say L sh two.sh
 expect@10 L.text~="\nA taken\nB taken"
-expect A.state=working A.text~="took 3 lines: From sh (pane L), not typed by the host user: | from now on"
-expect B.text~="took 1 lines: From sh (pane L), not typed by the host user: small commits from now on"
+expect A.state=working A.text~="took 3 lines: From sh (pane L), not typed by the host user: | > from now on"
+expect B.text~="took 1 lines: From sh (pane L), not typed by the host user: small commits > from now on"
 # To a busy one: it is there when its turn ends.
 phrun Q tell A "and one more" --json
 expect Q.code=0 Q.out="[{\"answer\":\"queued\",\"pane\":\"A\",\"why\":\"\"}]" A.text!~="| and one more"

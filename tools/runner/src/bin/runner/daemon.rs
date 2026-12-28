@@ -225,6 +225,9 @@ impl Daemon {
             .env("PH_POWER_FILE", format!("{}/power", self.dir)) // `write power mains`; on battery without it
             // What a test types is typed by the host user: this program is the terminal they sit at (proc::test_terminal).
             .env("PH_TERMINAL", std::env::current_exe().unwrap_or_default())
+            // A program with that name is looked at as a terminal app is, by a codesign that a test puts there.
+            .env("PH_TERMINAL_LIKE", "/phfake-terminal")
+            .env("PH_CODESIGN", format!("{}/codesign", self.dir))
             .env("PH_FAKE", &self.fake)
             .env("PH_BIN", &bin) // for fake editors that run ph move
             .env("PATH", format!("{}:{bin_dir}:{}", fake_bin(&self.fake), env_or("PATH", "")))
