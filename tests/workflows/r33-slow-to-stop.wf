@@ -13,6 +13,9 @@ write slow.sh ". ./env.sh; $PH_BIN new -n H claude hupless >/dev/null; $PH_BIN w
 write late.pl "use IO::Socket::UNIX; my ($sock, $p) = @ARGV; my $s = IO::Socket::UNIX->new(Peer => $sock) or die; kill 'TERM', $p; select(undef, undef, undef, 0.01) while -e $sock; my $r = '{\"op\":\"newtab\",\"name\":\"Y\"}'; print $s 'J' . pack('N', length $r) . $r; $s->flush; read $s, my $h, 5; local $/; print <$s>, qq(\\n)"
 say N . ./own.sh; $PH_BIN; echo "code $?"
 expect@10 N.text~="φactory"
+# Out of it first: a window that is still there when ph is held takes what is typed next.
+type N "\x01d"
+expect@5 N.text~="[detached]"
 say G clear; sh slow.sh
 expect@20 G.text~="\nheld"
 expect G.text~="no daemon on " G.text~="new 1"
