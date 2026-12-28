@@ -482,7 +482,7 @@ impl Core {
 
     // ---- the loop ----
 
-    pub fn run(mut self, rx: Receiver<Msg>, sock_path: &str) {
+    pub fn run(mut self, rx: Receiver<Msg>) {
         loop {
             // Sleep until a message comes, or until something is due: a
             // SIGKILL after a grace period, a lone ESC or an unfinished
@@ -539,7 +539,6 @@ impl Core {
                 for d in &self.dying {
                     pty::kill_group(d.pid, libc::SIGKILL);
                 }
-                let _ = std::fs::remove_file(sock_path);
                 if self.restarting {
                     self.send_restart();
                 }
@@ -574,7 +573,7 @@ impl Core {
     }
 
     /// Tell the attached clients to start again, as the last thing: the socket is
-    /// gone, so none finds this daemon once more. A client that does not read
+    /// gone since the stop began, so none finds this daemon once more. A client that does not read
     /// is not waited for.
     fn send_restart(&self) {
         let f = frame(b'X', std::env::var("PATH").unwrap_or_default().as_bytes());
@@ -598,6 +597,11 @@ impl Core {
     }
 
     fn handle(&mut self, mut m: Msg) {
+        // What would be done now is gone in a moment, so nobody is told that it was.
+        if self.shutting.is_some() && let Msg::Req(_, _, reply) = &m {
+            let _ = reply.send(Some(Reply::err("ph is stopping, and did nothing; try again in a moment")));
+            return;
+        }
         let own = if let Msg::Req(r, ..) = &mut m { self.who_asks(r) } else { false };
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
@@ -684,6 +688,8 @@ impl Core {
             Msg::Shutdown => {
                 if self.shutting.is_none() {
                     self.shutting = Some(Instant::now());
+                    // First of all: who comes now starts the next daemon, which waits for this one, and does not end with it.
+                    let _ = std::fs::remove_file(&self.cfg.sock_path);
                     self.stop_starting_lead();
                     let ids: Vec<PaneId> = self.panes.keys().copied().collect();
                     for id in ids {

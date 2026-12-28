@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 
 /// A connection that has not sent a whole request by then is closed.
 const REQUEST_DEADLINE: Duration = Duration::from_secs(5);
-/// How long a new daemon waits for one that is stopping.
-const LOCK_WAIT: Duration = Duration::from_secs(2);
+/// How long a new daemon waits for one that is stopping. On a busy Mac that takes seconds, and nobody tries again.
+pub const LOCK_WAIT: Duration = Duration::from_secs(30);
 /// Connections being served at once; more are closed at once.
 const MAX_CONNS: usize = 512;
 
@@ -138,8 +138,15 @@ pub fn run(a: Args) -> i32 {
     std::thread::spawn(move || accept_loop(listener, ltx));
     eprintln!("ph: daemon pid {} on {}", std::process::id(), a.sock);
     drop(tx);
-    core.run(rx, &a.sock);
+    core.run(rx);
     0
+}
+
+/// Whether a daemon has the lock: one that starts, one that runs or one that stops.
+pub fn held(sock: &str) -> bool {
+    let Ok(f) = std::fs::File::open(format!("{sock}.lock")) else { return false };
+    // SAFETY: flock(2) on a file we own, let go at once with it.
+    unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) != 0 }
 }
 
 /// Take the lock beside the socket. Everything after it (removing the socket,

@@ -3,6 +3,7 @@
 // input it offers, tells the daemon its size, writes what the daemon draws
 // and forwards what is typed. All drawing happens in the daemon.
 use crate::fx;
+use crate::server;
 use crate::proto::{self, frame};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -82,8 +83,9 @@ pub fn ensure_daemon() -> Result<(), String> {
         });
     }
     cmd.spawn().and_then(|mut c| c.wait()).map_err(|e| format!("cannot start the daemon: {e}"))?;
-    let until = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < until {
+    // Longer while a daemon is there: the one before may take its time to end, and the new one waits for it.
+    let begun = Instant::now();
+    while begun.elapsed() < Duration::from_secs(5) || begun.elapsed() < server::LOCK_WAIT + Duration::from_secs(5) && server::held(&sock) {
         if UnixStream::connect(&sock).is_ok() {
             return Ok(());
         }

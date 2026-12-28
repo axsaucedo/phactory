@@ -11,9 +11,8 @@ use std::time::Duration;
 /// The agents get the same signal, and some end before ph has its own: then the layout and who is in a turn are written
 /// without them. So what is taken is as it was so long before. What he did in that time is lost.
 const BEFORE: Duration = Duration::from_secs(3);
-/// So long ph waits before it starts everything, in case the Mac shuts down after all and stops it for good. Shorter
-/// than a new daemon waits for this one (LOCK_WAIT in server.rs).
-const QUIET: Duration = Duration::from_millis(1500);
+/// So long ph waits before it starts everything, in case the Mac shuts down after all and stops it for good.
+const QUIET: Duration = Duration::from_secs(3);
 /// For so long it waits for programs that have had SIGKILL.
 const GONE: Duration = Duration::from_secs(5);
 
