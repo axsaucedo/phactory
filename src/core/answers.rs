@@ -79,8 +79,8 @@ struct Watch {
     until: Instant,
     /// The session has said since that it works.
     went: bool,
-    /// The host user has entered something in its tab before that, so it may work for that.
-    hand: bool,
+    /// Something else was entered there before that, by the host user or another session, so it may work for that.
+    other: bool,
 }
 
 impl Answer {
@@ -167,9 +167,9 @@ impl Answers {
         self.answers.iter().find(|a| a.id == id && !id.is_empty()).map(|a| a.pane.clone())
     }
 
-    /// Enter, by the keyboard, in that pane.
-    pub(super) fn by_hand(&mut self, pane: PaneId) {
-        self.watched.iter_mut().filter(|w| w.pane == pane && !w.went).for_each(|w| w.hand = true);
+    /// Enter in that pane, which is not the answer: that was pressed before it is watched.
+    pub(super) fn also_entered(&mut self, pane: PaneId) {
+        self.watched.iter_mut().filter(|w| w.pane == pane && !w.went).for_each(|w| w.other = true);
     }
 
     /// The agent in that pane says that it works.
@@ -235,7 +235,7 @@ impl Core {
 
     /// The keys of their answer were pressed in that pane. Now ph looks what comes of it.
     pub(super) fn answer_pressed(&mut self, id: &str, pane: PaneId, effect: Effect) {
-        self.answers.watched.push(Watch { id: id.into(), pane, effect, until: Instant::now() + LIMIT, went: false, hand: false });
+        self.answers.watched.push(Watch { id: id.into(), pane, effect, until: Instant::now() + LIMIT, went: false, other: false });
         if let Some(a) = self.answers.answers.iter_mut().find(|a| a.id == id && !id.is_empty()) {
             a.is(PRESSED, "");
             self.answers_changed();
@@ -256,12 +256,12 @@ impl Core {
             let blocked = self.panes.get(&w.pane).filter(|p| p.exit.is_empty()).map(|p| p.own.0 == State::Blocked);
             let came = match &w.effect {
                 // The same words on the screen after the session has worked are another question.
-                Effect::Left(code) => w.went || self.permits.dialogs.iter().find(|d| d.code == *code).is_none_or(|d| d.left.is_some_and(|t| t.elapsed() >= LEFT)),
+                Effect::Left(code) => w.went || self.permits.dialogs.iter().find(|d| d.code == *code).is_none_or(|d| d.left.is_some_and(|t| t.elapsed() >= LEFT || Instant::now() >= w.until)),
                 Effect::GoesOn(_) => w.went,
                 Effect::Taken { hook, child } => (hook.1.is_none() || proc::start_time(hook.0) != hook.1) && (*child || blocked != Some(true)),
             };
-            // It works, and nobody can tell whether for their yes or for what they entered there themselves.
-            let open = w.hand && came && matches!(w.effect, Effect::GoesOn(_));
+            // It works, and nobody can tell whether for their yes or for what else was entered there.
+            let open = w.other && came && matches!(w.effect, Effect::GoesOn(_));
             let why = match &w.effect {
                 _ if blocked.is_none() => "its session ended before anything came of it",
                 _ if open => "the keys were pressed, but something was entered in its tab too, and its session may go on for that",

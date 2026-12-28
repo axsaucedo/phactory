@@ -98,6 +98,27 @@ advance 1500
 say S clear; sh see.sh; sh asks.sh; sh told.sh
 expect@5 S.text~="told-2"
 expect S.text~="b1 not known the keys were pressed, but something was entered in its tab too"
+# The same if another session enters a line there.
+say A finish
+expect@5 A.state=done
+say S clear; sh put.sh ask
+expect@5 S.text~="put-ask-2"
+write stays ""
+say A dialog now
+sleep 300
+advance 1500
+type p4 "yes@b2\r"
+expect@5 p4.text~="A has the yes"
+say S clear; sh put.sh went
+expect@5 S.text~="put-went-2"
+say S clear; rm stays; echo gone-$((1+1))
+expect@5 S.text~="gone-2"
+say A hello
+expect@5 A.state=working
+advance 1500
+say S clear; sh see.sh; sh asks.sh; sh told.sh
+expect@5 S.text~="told-2"
+expect S.text~="b2 not known the keys were pressed, but something was entered in its tab too"
 # The phantom works for longer than ten minutes and rests without having read an answer: it is told.
 type p4 "send@p1 Light the lamp: yes\r"
 expect@5 p4.text~="sent p1: typed"
