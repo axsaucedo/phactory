@@ -1,5 +1,5 @@
 // The permission questions that Claude Code has handed to ph (permit.rs beside main.rs), and whose answer to one counts: that of
-// the board beside the phantom, right after a key of the host user on it. Not that of a session, and not a line in the
+// the Phactory Floor, right after a key of the host user on it. Not that of a session, and not a line in the
 // phantom's chat, since what is typed there can be typed by a program. Each question has a code of its own.
 use super::Core;
 use crate::clock::Instant;
@@ -13,7 +13,7 @@ use std::time::Duration;
 
 /// More at once go to their own panes: each holds a connection.
 const MOST: usize = 50;
-/// So many codes are not used again: an old one may still be on the board.
+/// So many codes are not used again: an old one may still be on the Floor.
 const SPENT: usize = 120;
 /// How often it is looked whether those who asked are still there.
 const LOOK: Duration = Duration::from_secs(2);
@@ -36,9 +36,9 @@ pub(super) struct Permits {
     asks: Vec<Ask>,
     spent: Vec<String>,
     count: u64,
-    /// The program of the board that said it can answer: its pane, and the pid that this runs.
+    /// The program of the Floor that said it can answer: its pane, and the pid that this runs.
     board: Option<(PaneId, i32)>,
-    /// What the file for the board says.
+    /// What the file for the Floor says.
     wrote: String,
 }
 
@@ -105,7 +105,7 @@ impl Core {
         self.see_to_permits();
     }
 
-    /// A board stands beside the phantom that has said it can answer, and it is still the same program.
+    /// A Floor stands beside the phantom that has said it can answer, and it is still the same program.
     fn board_answers(&self) -> bool {
         self.permits.board.is_some_and(|(id, pid)| self.panel() == Some(id) && self.panes.get(&id).is_some_and(|p| p.pid == pid && p.exit.is_empty()))
     }
@@ -115,8 +115,8 @@ impl Core {
         self.visible(id) || self.ui.iter().any(|c| c.pane == Some(id))
     }
 
-    /// Lets go of what cannot wait here any longer: they have come to its pane, the board is gone, or the hook or the pane is. Its
-    /// own dialog stands there. And writes what is left for the board.
+    /// Lets go of what cannot wait here any longer: they have come to its pane, the Floor is gone, or the hook or the pane is. Its
+    /// own dialog stands there. And writes what is left for the Floor.
     pub(super) fn see_to_permits(&mut self) {
         let answers = self.board_answers();
         for a in std::mem::take(&mut self.permits.asks) {
@@ -139,7 +139,7 @@ impl Core {
         };
         let all = Value::from(self.permits.asks.iter().map(of).collect::<Vec<_>>()).to_string();
         if let Some(dir) = self.dir().filter(|_| all != self.permits.wrote) {
-            // Whole or not at all: the board reads it whenever it changes.
+            // Whole or not at all: the Floor reads it whenever it changes.
             let (file, tmp) = (format!("{dir}/phantom/asks.json"), format!("{dir}/phantom/asks.json.tmp"));
             match std::fs::write(&tmp, &all).and_then(|()| std::fs::rename(&tmp, &file)) {
                 Ok(()) => self.permits.wrote = all,
