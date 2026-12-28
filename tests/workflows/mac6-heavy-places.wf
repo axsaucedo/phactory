@@ -1,0 +1,39 @@
+# How many heavy commands run at once on the whole Mac goes by its load: three below 40, two below 80, else one, and none above 120.
+# None begins while less than 40% of the processor is idle, or while macOS calls its memory critical. Whole suites are in mac7.
+# What the Mac says is in a file here: the load, how much is idle, and the level of the memory. The jobs only wait.
+ref: the coordinator of ph, 28 December 2026, after several suites and builds had begun within minutes and the load went far too high
+size 150 40
+newtab S /bin/sh
+write job.sh "echo $1 >> ran; while [ -e hold.$2 ]; do sleep 0.1; done; [ -z \"$HEAVY_SUITE\" ] || echo leaks >> ran"
+# jobs.sh NUMBER HOLD SUITE
+write jobs.sh "touch hold.$2; : > ran; i=0; while [ $i -lt $1 ]; do i=$((i+1)); HEAVY_SUITE=$3 $PH_BIN heavy sh job.sh j $2 2>> said & done; sleep 1.5; echo \"$2: $(grep -c j ran)\""
+write end.sh "rm -f hold.$1; wait; until [ $(grep -c j ran) = $2 ]; do sleep 0.2; done; sleep 0.3; echo ended $1"
+write load "30 50 1"
+say S clear; sh jobs.sh 4 calm
+expect@10 S.text~="calm: 3"
+say S sh end.sh calm 4
+expect@25 S.text~="ended calm"
+write load "60 50 1"
+say S clear; sh jobs.sh 3 busy
+expect@10 S.text~="busy: 2"
+say S sh end.sh busy 3
+expect@25 S.text~="ended busy"
+write load "100 50 2"
+say S clear; sh jobs.sh 2 high
+expect@10 S.text~="high: 1"
+say S sh end.sh high 2
+expect@25 S.text~="ended high"
+# Nothing begins: too high, too little idle, too little memory. It says why, and goes on when that is over.
+write why.sh "rm -f said; sh jobs.sh 1 $1; cat said"
+write load "121 90 1"
+say S clear; sh why.sh load
+expect@10 S.text~="load: 0" S.text~="ph heavy: waiting, the load is 121, above 120"
+write load "30 39 1"
+say S sh end.sh load 0; sh why.sh idle
+expect@10 S.text~="idle: 0" S.text~="waiting, 39% of the processor is idle, and it takes 40%"
+write load "30 90 4"
+say S sh end.sh idle 0; sh why.sh memory
+expect@10 S.text~="memory: 0" S.text~="waiting, macOS calls its memory critical"
+write load "30 50 1"
+say S clear; until [ $(grep -c j ran) = 3 ]; do sleep 0.2; done; rm -f hold.*; echo three we''nt
+expect@25 S.text~="three went"
