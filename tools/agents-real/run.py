@@ -143,7 +143,7 @@ class Agent:
     def open(self, pane):
         r, folder = self.rig, self.rig.dir / 'work' / pane
         folder.mkdir(parents=True); subprocess.run(['git', 'init', '-q', folder], check=True)
-        r.ph('new', '--hidden', '-n', pane, '-c', folder, '--', self.name)
+        r.ph('new', '-n', pane, '-c', folder, '--', self.name)
         card = r.card(pane, str(folder) if self.name != 'copilot' else 'Do you trust the files in this folder?', 60)
         assert r.pane(pane)['state'] == 'blocked', 'the pane does not wait for the host user'
         said = r.run('tell', pane, 'hello')
