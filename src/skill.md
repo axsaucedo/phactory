@@ -34,12 +34,12 @@ For every job:
    - where it works: a worktree of its own, from a main that you brought up to date;
    - what it must not do: merge, push, download, spend, touch the host user's settings, and whether it may start sessions;
    - how it reports: `ph done` with the proof as its last command, `ph needs` at once when it is stuck or has a question.
-3. Start them all in one call, hidden, and wait once:
+3. Start them all in one call, hidden, and wait once. Name the model, since the host user's own default can change at any time:
 
 ```sh
 git worktree add -q .github/worktrees/login -b fix/login origin/main
-ph new --hidden -n login -c .github/worktrees/login --about "slow login test, ends at tests green" claude "Read your brief at $PWD/tmp/login.md and follow it."
-ph new --hidden -n docs -c "$PWD" --about "stale pages in docs, ends at a list" claude "Read your brief at $PWD/tmp/docs.md and follow it."
+ph new --hidden -n login -c .github/worktrees/login --about "slow login test, ends at tests green" claude --model claude-opus-5-6 "Read your brief at $PWD/tmp/login.md and follow it."
+ph new --hidden -n docs -c "$PWD" --about "stale pages in docs, ends at a list" claude --model claude-opus-5-6 "Read your brief at $PWD/tmp/docs.md and follow it."
 ph wait login docs --timeout 600     # the first that ends: login done. With --all every one, a line for each
 ph read login docs                   # each after a line: --- login
 ```

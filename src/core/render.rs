@@ -219,7 +219,8 @@ impl Core {
                 frames[kind] = Some(self.compose(ascii, shader));
             }
             let Some((g, c)) = &frames[kind] else { continue };
-            let title = format!("ph · {}", self.tab_title);
+            // A tab can have the name of a folder, and that any character.
+            let title = draw::plain(&format!("ph · {}", self.tab_title));
             let (lead, held) = (self.fx.look.theme()[0], self.held().is_some());
             let cl = &mut self.ui[i];
             let fitted;

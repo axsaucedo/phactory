@@ -26,8 +26,10 @@ const BACK: Duration = Duration::from_secs(30);
 pub(super) const ASKS: &str = "not back yet, it may ask whether to resume the conversation";
 
 /// So many are sent on at once. Each pays for its whole conversation when it goes on, and all of them in one second are a
-/// load of their own. The next one is told when one of these has ended its turn.
+/// load of their own. The next one is told `APART` after these, and not when one of
+/// them has ended its turn, which can be an hour away.
 const AT_ONCE: usize = 4;
+const APART: Duration = Duration::from_secs(20);
 
 /// While somebody works the file of who does is touched so often, so that its time says when ph died. The text has minutes.
 const STAMP: Duration = Duration::from_secs(10);
@@ -81,8 +83,8 @@ pub(super) struct Cuts {
     then: Option<(String, String)>,
     /// The file as it was written last.
     written: Option<String>,
-    /// Those that ph has sent on since the start, and whether each has begun its turn.
-    going: Vec<(PaneId, bool)>,
+    /// When ph has sent one on since the start.
+    going: Vec<Instant>,
 }
 
 impl Core {
@@ -164,22 +166,18 @@ impl Core {
     /// It begins a turn, so nobody has to send it on. One that has not had its own line yet still gets that.
     pub(super) fn goes_on(&mut self, id: PaneId) {
         self.cuts.all.retain(|c| c.id != id || !c.then.is_empty() && !c.told);
-        self.cuts.going.iter_mut().filter(|g| g.0 == id).for_each(|g| g.1 = true);
     }
 
-    /// How many of those that ph sent on are at it: told and not begun yet, or in the turn that this began.
-    fn at_it(&self) -> usize {
-        self.cuts.going.iter().filter(|(id, began)| self.panes.get(id).is_some_and(|p| !began || p.state == State::Working)).count()
+    /// While as many as may be were sent on just now: when the next one can be.
+    fn place_due(&self) -> Option<Instant> {
+        let first = self.cuts.going.iter().rev().nth(AT_ONCE - 1)?;
+        Some(*first + APART).filter(|t| Instant::now() < *t)
     }
 
     pub(super) fn cut_due(&self) -> Option<Instant> {
         let back = self.cuts.start.filter(|_| !self.cuts.all.is_empty() || !self.cuts.back.is_empty())?.0 + BACK;
-        if Instant::now() < back {
-            return Some(back);
-        }
-        // Nothing for one that waits for its turn to be told: that comes when another ends its turn.
-        let held = self.cuts.all.iter().filter_map(|c| c.held).min()?;
-        Some(Instant::now() + Duration::from_secs((held - clock::epoch()).max(0) as u64))
+        let held = self.cuts.all.iter().filter_map(|c| c.held).min().map(|h| Instant::now() + Duration::from_secs((h - clock::epoch()).max(0) as u64));
+        self.place_due().into_iter().chain(if Instant::now() < back { Some(back) } else { held }).min()
     }
 
     /// The agent in front there.
@@ -194,7 +192,7 @@ impl Core {
 
     /// Whether its agent can be told something.
     pub(super) fn is_back(&self, id: PaneId) -> bool {
-        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != State::None)
+        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != State::None) && !self.no_line(id)
     }
 
     /// At the start, and whenever something happens for as long as one of them has not gone on.
@@ -217,9 +215,9 @@ impl Core {
         all.sort_by_key(|c| c.pane != PHANTOM);
         all.retain_mut(|c| {
             // To go on: only one that says it is back can take it, and one that never does is the phantom's.
-            if c.then.is_empty() && !c.told && (c.asks.is_some() || !c.heard && c.held.is_none()) && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.at_it() < AT_ONCE {
+            if c.then.is_empty() && !c.told && (c.asks.is_some() || !c.heard && c.held.is_none()) && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.place_due().is_none() {
                 c.told = true;
-                self.cuts.going.push((c.id, false));
+                self.cuts.going.push(Instant::now());
                 self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.", auto::clock(died)));
             }
             if !c.then.is_empty() && !c.told && (late && c.asks.is_none() || self.is_back(c.id)) {

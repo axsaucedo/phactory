@@ -26,6 +26,7 @@ The hooks run `ph hook` in the background (`async`), so no turn waits for them. 
 
 Why hooks: they are documented. The message of the root record changes at that moment, but that is prose of one version; the session file stays `busy` with subagents; the transcript has the count, but would have to be watched. `idle_prompt` is not sent while a subagent runs.
 
+Codex reports `done` at the end of a turn also with a terminal or a subagent running behind it, so it has no such gap. Copilot reports too, since a version between 1.0.130 and 1.0.130-6: idle, working, and blocked for a permission or a question.
 
 Not covered: a turn he breaks off with Escape while something runs behind it shows `working`, since `Stop` does not run then; he is at the pane.
 
@@ -65,6 +66,7 @@ Left open on purpose, and nothing here stands in the way: opening a subagent (a 
 ## Only the host user's keyboard answers a question
 
 
+
 Why: a spike with the real Claude Code that day ran two commands without them. One was `ph send p7 --key Enter` from another pane, the other a window that a program had opened for itself and typed the yes into.
 
 - **The kernel says who a client is,** and not the client: the pid at the other end, and its parents up to a terminal app. What was cut loose from its parent, runs below ph, or sits on a terminal that a program made (`script`, tmux) is not the keyboard.
@@ -93,11 +95,15 @@ Tested with stand-ins (`at02` to `at04`, `s10`). On 28 December the real Claude 
 - **Words for a session** (the request `enter`, `src/core/tell.rs`): the text on the card goes into the pane as their own line, and a sentence behind it says that it was given by their key on that card, so that the session and Claude Code's check read what is true. It goes by the way of a yes under the mandate: never held for later, never into a question or a half written line, and what the session needed them for is over once it is taken. If it cannot go in, nothing is typed, and the card keeps it.
 - **A dialog on the screen** (`src/core/dialog.rs`): read from the pane, whole, with the key that it has for yes and for no. The keys are pressed only if the dialog still stands there letter by letter as the card showed it. Yes is never the answer that allows more than this once.
 - **Which dialogs:** permission dialogs with a plain Yes, "trust this folder", and "Run anyway?", which Claude Code shows after a block of its auto mode once the turn has ended: only as the frame directly above its input box, since a session may quote one. Any other, or one that does not fit on its screen, has no card: a guess would press the wrong key. The words are those of Claude Code 2.1.358, and with a version that draws them otherwise there is no card, and not a wrong one.
+- **A block whose question has left the screen** (`src/core/recent.rs`), since the session went on, keeps its card. A yes opens Claude Code's own list, `/permissions` with "Recently blocked", right after their key, looks for the very call that the card showed, to the letter, presses `r` there and closes it. That lets Claude try it once more, with no rule, and its check looks at it again. If the call is not there, is cut, the session works or a line of theirs stands there, nothing is pressed. "Always allow" is never touched. The card goes when they answered in the tab, or the session has ended; ph does not know if the session has done the same thing since in another way, and Claude decides whether it tries again.
+- **Codex asks in the same way** (as 0.180.0 draws it): whether a folder is trusted, and whether a command may run. Yes is "Yes, proceed", never "don't ask again"; its no is Escape, which cancels the command, or leaves the folder untrusted with the session at Codex's list of agents. Where a dialog has only a yes that is remembered, as both agents have for trust, the entry says so (`lasting`). Its questions for edits and for the network were not seen yet and have no card. Copilot, by our notes, does not say that it asks, so it has neither a row nor a card.
 - **Rejected: a flag of Claude Code's that hands its questions on.** `--permission-prompt-tool` works only without a window, and the permission relay of `--channels` is a preview that an organization has to turn on. Neither is documented to answer a block of auto mode.
 
 - **A row for a question goes with its agent.** After "Trust this folder?" Claude Code says nothing for a moment, and the row stayed for good, also after a no, and led to an empty shell.
 
 Tested with stand-ins (`at05`, `at06`). On 28 December with the real Claude Code and the real Floor: a yes and a no went in as the user's own line, a text that had changed and a half written line kept everything out, "Trust this folder?" had its card within a second and yes and no did what they say, and "Run anyway?" had its card a second after it stood there and a no on it pressed `ctrl+x d`. The yes was not pressed there: to overrule the real check is for the host user's own key, also in a trial. After "No, exit" the pane says `ended with 1`, since Claude Code ends so. The look once a second costs nothing that shows: 0.04 to 0.06 s of CPU in 30 s with 28 panes and a Floor, 0.04 to 0.05 s without it.
+
+Later on the same day (`at07`, `at08`): with the real Claude Code the card stayed when the question had gone, and ph opened its list, found the call and closed it again, with a ph that leaves out only the `r`. With the real Codex and the real Floor trust and a command were answered with yes and no, 10 of 10, and no rule was left.
 
 ## One state per pane, and what the owner sees of it
 

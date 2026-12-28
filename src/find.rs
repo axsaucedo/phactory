@@ -177,7 +177,7 @@ fn title(s: &Session) -> String {
 }
 
 fn one_line(s: &str, max: usize) -> String {
-    let t: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let t = draw::plain(&s.split_whitespace().collect::<Vec<_>>().join(" "));
     if t.chars().count() > max { t.chars().take(max - 1).chain(['…']).collect() } else { t }
 }
 
@@ -209,6 +209,7 @@ impl Paint {
         }))
     }
     fn theme(&self, i: usize, s: &str) -> String {
+        let s = &draw::plain(s);
         self.0.map_or(s.into(), |t| format!("\x1b[38;2;{};{};{}m{s}\x1b[0m", t[i].0, t[i].1, t[i].2))
     }
     /// A logo in the colour of a state, as the characters that ph reads as one.
@@ -259,7 +260,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             let found_there = if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) };
             let line = if q.theme.is_some() {
                 // For the palette: what it is called, and all else after that.
-                format!(" {}{title} {mark}{}{found_there}", paint.logo(&s.agent, State::None), paint.dim(&format!(" {} · {}", base(&s.project), age(s.changed))))
+                format!(" {}{title} {mark}{}{found_there}", paint.logo(&s.agent, State::None), paint.dim(&format!(" {} · {}", one_line(base(&s.project), 60), age(s.changed))))
             } else {
                 format!("{:>4} {:<6} {:<18} {mark}{title}{found_there}", age(s.changed), s.agent, one_line(base(&s.project), 18))
             };
@@ -332,7 +333,7 @@ fn projects(index: &Index, live: &Live) -> BTreeMap<String, (i64, usize)> {
 /// A path as he would write it, with `~` for his home folder.
 pub fn short(path: &str) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
-    path.strip_prefix(&home).filter(|r| !home.is_empty() && r.starts_with('/')).map_or(path.into(), |r| format!("~{r}"))
+    draw::plain(&path.strip_prefix(&home).filter(|r| !home.is_empty() && r.starts_with('/')).map_or(path.into(), |r| format!("~{r}")))
 }
 
 /// `ph index`: only bring the index up to date, out of the way of everything
@@ -361,7 +362,7 @@ pub fn find(a: &[String]) -> i32 {
     let text = if q.json {
         Value::Array(hits.into_iter().map(|h| h.json).collect()).to_string()
     } else {
-        hits.iter().map(|h| format!("{}\t{}", h.id, h.line)).collect::<Vec<_>>().join("\n")
+        hits.iter().map(|h| format!("{}\t{}", draw::plain(&h.id), h.line)).collect::<Vec<_>>().join("\n")
     };
     if !text.is_empty() {
         let _ = writeln!(std::io::stdout(), "{text}"); // fzf stops reading when he types on
@@ -403,7 +404,7 @@ fn palette(q: &Query) -> Vec<Hit> {
                 Some((d, name)) => format!(" {}{name}", paint.dim(&format!("{d}/"))),
                 None => format!(" {f}"),
             };
-            files(&folder, typed[1..].trim()).iter().map(|f| hit(format!("{folder}/{f}"), line(f))).collect()
+            files(&folder, typed[1..].trim()).iter().map(|f| hit(format!("{folder}/{f}"), line(&draw::plain(f)))).collect()
         }
         _ => {
             let filter = Filter::new(typed);
@@ -601,8 +602,7 @@ pub fn open(a: &[String]) -> Result<String, String> {
 /// The folder of session `id`, and what to type there to have it back.
 fn resumed(index: &Index, live: &Live, id: &str) -> Result<(String, String), String> {
     let s = session(index, id)?;
-    // It is typed into a shell, and comes from the name of a file.
-    if !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+    if !agents::is_id(id) {
         return Err(format!("not the id of a session: {id:?}"));
     }
     // Two agents that write one transcript lose what the other wrote.

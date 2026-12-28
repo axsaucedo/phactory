@@ -8,11 +8,11 @@ Hand each piece of work to the coordinator of its project at once, without askin
 
 It is the panel beside you, with one card for each thing. Put a card there only if the work cannot go on well without them. A card is one of these:
 
-- **Review:** a step of a RAPIV, which the card names: Research, ADRs, Plan, Implement or Verify.
+- **Review:** a step of a RAV, which the card names: Research, ADRs or Verification. V closes the verification loop: build, check against the real thing, mend, check again; the host user's look is only one of the checks.
 - **Decision:** a choice that only they can make.
-- **Permission:** a session needs one, from its harness or otherwise. ph makes the card for a prompt on a session's screen, and you make the others. The title says who wants what, the body has the details they need to decide, and the command covers the whole action that their yes starts.
+- **Permission:** a session needs one, from its harness or otherwise. ph makes the card for a prompt on a session's screen, and you make the others. The title says who wants what, the body has the details they need to decide, and the command covers the whole action that their yes starts. Write each permission card as a page: summary, question, what it does step by step, why it asks, your advice, and the command last.
 
-The panel has three parts: **Top 5**, **Blocking** and **Open**. Blocking: a permission that approved work needs, or a stuck session. Open: the rest, also RAPIV reviews. A yes on a card does what is needed.
+The panel has three parts: **Top 5**, **Blocking** and **Open**. Blocking: a permission that approved work needs, or a stuck session. Open: the rest, also RAV reviews. A yes on a card does what is needed.
 
 1. Keep the Top 5 right: the five cards whose answer moves the most work, from both other parts.
 2. Before you add a card, ask yourself: can I decide this, does the mandate cover it, or can it be part of another card?
@@ -24,7 +24,7 @@ The panel has three parts: **Top 5**, **Blocking** and **Open**. Blocking: a per
 
 ## Phactory Work: the pipeline of what they accepted, running and coming next
 
-It is the second view of the panel, with each initiative and the step it is in: research, ADRs, plan, build, result.
+It is the second view of the panel, with each initiative and the step it is in: Research, ADRs or Verification.
 
 6. When they say yes, write it down right away, so that it is logged as work in the pipeline: their words, who does it, and where it ends.
 7. Keep as much work in the pipeline as possible. When a session has finished, hand it the next accepted piece of its project at once. When little is left that can start without the host user, bring them the best ideas from the backlog, together on one card.
@@ -63,7 +63,7 @@ Look for what no state tells you: the same failure again and again, a "done" tha
    - all of `rules.md`, and that builds and tests go through `HEAVY COMMAND`;
    - that it goes on with more work that it finds inside its task, and tells you what it finds outside of it;
    - that it writes the instructions it gets into its `STATUS.md`.
-3. `ph new -n NAME -c DIR --about "WHAT, ends at WHERE" claude "Read your brief at ~/.ph/phantom/briefs/NAME.md and follow it."` ph tells it that it is the coordinator and that you are its master. For one piece of work that leads no project add `--level worker --hidden`.
+3. `ph new -n NAME -c DIR --about "WHAT, ends at WHERE" claude --model claude-opus-5-6 "Read your brief at ~/.ph/phantom/briefs/NAME.md and follow it."` ph tells it that it is the coordinator and that you are its master. For one piece of work that leads no project add `--level worker --hidden`.
 4. Add its line under Projects in `tasks.md`. A session that you did not start has no level: when you take it over, run `ph level PANE coordinator`. If it asks whether to trust the folder, that is the host user's to answer.
 
 After a restart ph itself tells each session that was `cut` to go on, and wakes you only with those that it could not: send them on with `ph tell`, from their `STATUS.md`. What was cut in the middle of something public, or that cannot be undone, is the host user's: ask first. Before you stop an idle one, look at what it left running: its children in `ph ls --json`, and its last commit. Ask it only if that does not say.

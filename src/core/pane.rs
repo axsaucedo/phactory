@@ -296,6 +296,8 @@ pub struct Pane {
     pub(super) line: Option<String>,
     /// His last key there was C-x, which begins a command of two keys.
     pub(super) chord: bool,
+    /// They have just answered the question of a block there (dialog.rs).
+    pub(super) unblocked: bool,
     /// Until then a message is being typed there, and what he types waits in `later`.
     pub(super) telling: Option<Instant>,
     pub(super) later: Vec<Vec<u8>>,
@@ -656,6 +658,7 @@ impl Core {
                 typed: None,
                 line: Some(String::new()),
                 chord: false,
+                unblocked: false,
                 telling: None,
                 later: Vec::new(),
                 fg: None,
@@ -700,6 +703,16 @@ impl Core {
     pub(super) fn fg_job(&self, p: &Pane) -> Vec<(i32, String)> {
         let Some(pg) = (p.pid > 0).then(|| pty::foreground(p.master.as_raw_fd())).flatten() else { return Vec::new() };
         proc::group(pg).into_iter().map(|pid| (pid, proc::name(pid))).collect()
+    }
+
+    /// It is Copilot, and the line to type in is not on its screen. Copilot (1.0.130) reports `idle` from its start on, also while it
+    /// still draws and while it asks something in a frame, so its state alone does not say that text may go in. The screen is
+    /// looked at first: which program is in front is asked of macOS.
+    pub(super) fn no_line(&self, id: PaneId) -> bool {
+        let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty() && !p.unopened) else { return false };
+        let text = screen::screen_text(&p.term);
+        let framed = text.lines().rfind(|r| !r.trim().is_empty()).is_some_and(|r| r.starts_with('╰'));
+        (framed || !text.lines().any(|r| r.starts_with('❯'))) && self.fg_agent(p).is_some_and(|a| a.1 == "copilot")
     }
 
     /// A known agent in the pane's foreground job, recognised by its

@@ -132,6 +132,7 @@ impl Core {
             }
             let over = only.is_none() && self.popup.is_some();
             let escape = only.is_none() && matches!(&e, Ev::Key(k) if k.key == Key::Escape && k.mods.is_empty()) && self.escape_closes();
+            let no_line = !self.hand && only.or(self.focus()).is_some_and(|id| self.no_line(id));
             let Some(p) = only.or(self.focus()).and_then(|id| self.panes.get_mut(&id)) else {
                 self.unhandled += 1;
                 continue;
@@ -184,7 +185,7 @@ impl Core {
             if !p.exit.is_empty() {
                 continue; // an ended pane takes no input
             }
-            if !self.hand && (p.at_prompt() || p.adds()) {
+            if !self.hand && (p.at_prompt() || p.adds() || no_line) {
                 self.say("not typed", NO_WINDOW.into());
                 continue;
             }
@@ -274,8 +275,9 @@ impl Core {
 
     /// A key as the program in `pane` (or the focused one) expects it.
     fn type_key(&mut self, pane: Option<PaneId>, k: &KeyEv) {
-        let hand = self.hand;
-        if let Some(p) = pane.or(self.focus()).and_then(|id| self.panes.get_mut(&id)).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt())) {
+        let (hand, id) = (self.hand, pane.or(self.focus()));
+        let no_line = !hand && id.is_some_and(|id| self.no_line(id));
+        if let Some(p) = id.and_then(|id| self.panes.get_mut(&id)).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt() && !no_line)) {
             p.his_key(k);
             p.his(input::encode_for(&p.term, k));
         }
@@ -754,7 +756,8 @@ impl Core {
             return;
         }
         let hand = self.hand;
-        let Some(p) = self.panes.get_mut(&id).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt())) else { return };
+        let no_line = !hand && self.no_line(id);
+        let Some(p) = self.panes.get_mut(&id).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt() && !no_line)) else { return };
         // A click, and not that the pointer passes over it.
         if hand && !motion && !wheel {
             p.hand = Some(Instant::now());
