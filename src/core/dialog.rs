@@ -118,7 +118,7 @@ fn of_copilot(rows: &[&str]) -> Option<Shown> {
 /// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with its answers, mostly numbered, of which the
 /// one that is marked goes with Enter; or its question after a block of auto mode, which names its keys. Or one of Codex or Copilot.
 fn dialog(screen: &str) -> Option<Shown> {
-    // What does not show, or turns the direction of the text, is written out: the card says all that a yes is for.
+    // ph's terminal drops signs that do not show or turn the direction of the text (at14). Should it keep one, it is written out.
     read(screen).map(|d| Shown { text: plain(&d.text), ..d })
 }
 
