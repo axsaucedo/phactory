@@ -236,6 +236,8 @@ pub struct Core {
     worked: Option<Instant>,
     last_settings: Vec<u8>,
     save_err: String,
+    /// The files of ph's own that cannot be written, each with why, once he was told (saved.rs).
+    unwritten: BTreeMap<String, String>,
     shutting: Option<Instant>,
     /// It stops to be started again (`ph restart`).
     restarting: bool,
@@ -405,6 +407,7 @@ impl Core {
             worked: None,
             last_settings: Vec::new(),
             save_err: String::new(),
+            unwritten: BTreeMap::new(),
             shutting: None,
             again: false,
             before: Default::default(),
@@ -859,6 +862,7 @@ impl Core {
         self.end_snoozes();
         self.see_to_cut();
         self.see_to_owed();
+        self.see_to_rows();
         let evs = self.dec.flush_stale(now);
         self.hand = self.dec_hand;
         self.input_events(evs);

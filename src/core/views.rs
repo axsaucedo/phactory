@@ -659,9 +659,8 @@ impl Core {
             "" => (p.is.word().to_string(), dim),
             button => (format!("[ {button} ]"), if on { key_ink() } else { bright }),
         };
-        let what = if p.is == Is::Changed { format!("off, since its files have changed. {}", p.what) } else { p.what.clone() };
         let line = |text| Line { pane: Some(row_id(p)), text, wash: if on { 2 } else { 0 }, ..Default::default() };
-        out.push(line(vec![(format!("   {}", pad(&p.name, VALUE - 3)), if on { bright } else { draw::fg(draw::NAME) }), (pad(&press.0, DOES - VALUE), press.1), (pad(&what, w - DOES - 1), if on { bright } else { dim })]));
+        out.push(line(vec![(format!("   {}", pad(&p.name, VALUE - 3)), if on { bright } else { draw::fg(draw::NAME) }), (pad(&press.0, DOES - VALUE), press.1), (pad(&p.what, w - DOES - 1), if on { bright } else { dim })]));
         let why = self.not_come.get(&p.name).filter(|_| p.is != Is::Ships).map_or("", |e| e);
         out.extend(wrap(why, w - DOES - 1, 3).into_iter().map(|l| line(vec![(" ".repeat(DOES as usize), dim), (l, b.state(State::Error))])));
     }

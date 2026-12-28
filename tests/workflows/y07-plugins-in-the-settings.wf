@@ -86,7 +86,7 @@ expect N.code=0 N.out="one"
 say S clear; echo 'echo more' >> plugins/count/run; echo chan''ged
 expect S.text~="changed"
 termkeys U C-a S
-expect list_at=count U.screen~="count         [ Update ]  off, since its files have changed." U.screen~="enter Update  x Remove"
+expect list_at=count U.screen~="count         [ Update ]      off, since it is not what you said yes to" U.screen~="enter Update  x Remove"
 termkeys U Enter
 expect@20 U.screen~="Changed on this Mac after your yes, so it is off:" U.screen~="-echo more" U.screen~="take it"
 termkeys U Escape
