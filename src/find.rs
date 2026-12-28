@@ -362,7 +362,7 @@ pub fn find(a: &[String]) -> i32 {
     let text = if q.json {
         Value::Array(hits.into_iter().map(|h| h.json).collect()).to_string()
     } else {
-        hits.iter().map(|h| format!("{}\t{}", h.id, h.line)).collect::<Vec<_>>().join("\n")
+        hits.iter().map(|h| format!("{}\t{}", draw::plain(&h.id), h.line)).collect::<Vec<_>>().join("\n")
     };
     if !text.is_empty() {
         let _ = writeln!(std::io::stdout(), "{text}"); // fzf stops reading when he types on

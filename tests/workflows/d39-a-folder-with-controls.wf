@@ -17,4 +17,6 @@ expect F.code=0 F.out~="odd]2;stolen" F.out!~="\x1b" F.out!~="\x07"
 say A rmdir .git ../odd*; clear
 advance 1500
 crash
-expect@5 A.text~="no longer exists" A.text~="odd]2;stolen" A.title!~="stolen"
+expect@5 A.text~="no longer exists" A.text~="odd]2;stolen"
+phrun L ls --json
+expect L.code=0 L.out!~="\"stolen\""

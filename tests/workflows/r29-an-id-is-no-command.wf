@@ -18,6 +18,6 @@ expect A.session= B.session= C.session=
 crash
 expect@5 D.text~="resumed S4"
 sleep 500
-say A cd; clear; ls -R . | grep ran- ; echo looked
-expect@5 A.text~="looked" A.text!~="ran-c"
+say A clear; ls | grep -c ran- ; echo looked-$((1+1))
+expect@5 A.text~="0\nlooked-2"
 expect A.text!~="touch" B.text!~="touch" C.text!~="touch"
