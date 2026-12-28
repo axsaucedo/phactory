@@ -587,7 +587,7 @@ fn pressed_since(out: &[u8], keyed: usize) -> String {
 }
 
 /// The kind of terminal a client runs in, for what it answers.
-fn answer_as(m: &File, q: &[u8], kind: &str) {
+pub fn answer_as(m: &File, q: &[u8], kind: &str) {
     let name = match kind {
         "+shader" | "+killed" | "+oldshader" | "+ghostty" => "ghostty 1.4.0",
         "+tmux" => "tmux 3.4",

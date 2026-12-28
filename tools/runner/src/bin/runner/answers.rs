@@ -13,7 +13,7 @@
 // The words of a step, with _ for a blank: a key (C-a, Enter, x), 'TEXT to type, @TEXT a click on it,
 // ~TEXT wait until it is on the screen, !TEXT until it is gone, $ARGS a ph command, +N wait N ms.
 use crate::daemon::{Daemon, new_sock};
-use crate::term::{answer, ask, ph_bin, ready, spawn_in_pty, write_all};
+use crate::term::{answer_as, ask, ph_bin, ready, spawn_in_pty, write_all};
 use crate::wf::outer_key;
 use crate::{bench, chosen, fake_path, make_temp};
 use ph_tools::{mkdir_all, write_file};
@@ -368,7 +368,8 @@ impl Scene {
         ready(&self.pty, libc::POLLIN, ms);
         let Ok(n) = self.pty.read(&mut buf) else { return false };
         let at = Instant::now();
-        answer(&self.pty, &buf[..n]);
+        // One that shows pictures, or no page has its editor, and without the shader: all is in the cells then.
+        answer_as(&self.pty, &buf[..n], "+ghostty");
         if n > 0 {
             self.came.push((at, buf[..n].to_vec()));
         }
@@ -617,7 +618,7 @@ pub fn run_answers(cmd: &str, only: &str, n: usize) -> Result<(Value, usize, usi
 
 // ---- with the way broken ----
 
-const CASES: &[&str] = &["held", "unwritable", "gone", "works", "programs", "restart"];
+const CASES: &[&str] = &["held", "yes", "unwritable", "gone", "works", "programs", "restart"];
 
 impl Scene {
     /// What changes on the screen in the next ms, with when. For a person to read, and so is all that follows.
@@ -667,6 +668,18 @@ impl Scene {
         Ok(json!({"case": case, "what": what, "seen": self.watch(t, ms)?}))
     }
 
+    fn ph_of(&mut self, args: &[&str]) -> Result<(), String> {
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        let o = self.d.ph_command(self.of, &args).env_remove("PH_PANE").current_dir(&self.d.dir).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
+        if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).into()) }
+    }
+
+    /// The agent shows its dialog.
+    fn asks(&mut self, who: &str) -> Result<(), String> {
+        self.ph_of(&["send", who, "dialog perm", "--enter"])?;
+        self.rest(600)
+    }
+
     /// A command, with what it says and how long it took.
     fn says(&mut self, case: &str, env: &[(&str, &str)], args: &str) -> Result<Value, String> {
         let args: Vec<String> = args.split(' ').map(String::from).collect();
@@ -696,14 +709,49 @@ fn broken(cmd: &str, case: &str) -> Result<Vec<Value>, String> {
     let dir = s.d.dir.clone();
     match case {
         "held" => {
+            out.push(s.held("a comment is kept, and the page closed", "$focus_a1 $view_doc.md ~First_we_build Enter +50 'good", &["Enter", "q"])?);
             out.push(s.held("words typed to a shell", "$focus_home", &["'held_words"])?);
             out.push(s.held("C-a w", "C-u", &["C-a", "w"])?);
             out.push(s.held("a setting, Right", "Escape C-a S", &["Right"])?);
-            out.push(s.held("a comment is kept, and the page closed", "Left Escape $focus_a1 $view_doc.md ~First_we_build Enter +50 'good", &["Enter", "q"])?);
-            out.push(s.held("a click on a tab", "$focus_home", &["@b1"])?);
+            out.push(s.held("a click on a tab", "Left Escape $focus_home", &["@3_answers"])?);
             s.signal(libc::SIGSTOP);
             out.push(s.says("held", &[], "ls")?);
             s.signal(libc::SIGCONT);
+        }
+        // A dialog of Claude Code's: its own key in its pane, and a yes on a card of the Phactory Floor, by the stand-in for that.
+        "yes" => {
+            let line = "─".repeat(60);
+            let perm = format!("{line}\n Bash command\n\n   gh workflow run nightly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n");
+            write_file(&format!("{dir}/perm"), perm.as_bytes(), 0o644).map_err(|e| e.to_string())?;
+            write_file(&format!("{dir}/floor.sh"), b"exec $PH_FAKE floor\n", 0o755).map_err(|e| e.to_string())?;
+            s.asks("b1")?;
+            out.push(s.told(case, "Enter in the pane of the dialog", "$focus_b1", &["Enter"], 1500)?);
+            s.asks("a1")?;
+            out.push(s.held("Enter in the pane of the dialog", "$focus_a1", &["Enter"])?);
+            s.ph_of(&["phantom", &format!("panel=exec sh {dir}/floor.sh")])?;
+            s.steps("$focus_home C-a g +2500 C-l +300")?;
+            out.push(json!({"case": case, "what": "the Floor stands", "screen": s.eyes.shot.rows.iter().filter(|r| r.contains("FLOOR")).collect::<Vec<_>>()}));
+            for how in ["as it should be", "held", "the ledger cannot be written", "the session is gone"] {
+                s.asks("d1")?;
+                s.quiet_for(1800);
+                let ledger = format!("{dir}/mandate-ledger.md");
+                let r = match how {
+                    "held" => s.held("yes on a card", "", &["'yes", "Enter"]),
+                    "the ledger cannot be written" => {
+                        mode(&ledger, 0o400);
+                        let r = s.told(case, how, "", &["'yes", "Enter"], 2500);
+                        mode(&ledger, 0o600);
+                        out.push(r?);
+                        s.told(case, "yes again, once it can be written", "", &["'yes", "Enter"], 2500)
+                    }
+                    "the session is gone" => {
+                        s.ph("close d1")?;
+                        s.told(case, how, "", &["'yes", "Enter"], 2500)
+                    }
+                    _ => s.told(case, how, "", &["'yes", "Enter"], 2500),
+                };
+                out.push(r?);
+            }
         }
         "unwritable" => {
             s.steps("$focus_home")?;
@@ -786,9 +834,10 @@ pub fn run_broken(cmd: &str, only: &str) -> Result<(Value, usize, usize), String
             Ok(of) => all.extend(of),
             Err(e) => all.push(json!({"case": case, "error": e})),
         }
-    }
-    for r in &all {
-        println!("{}", serde_json::to_string(r).unwrap_or_default());
+        // As each ends, so that a run which is cut has left what it found.
+        for r in all.iter().filter(|r| r["case"] == *case) {
+            println!("{}", serde_json::to_string(r).unwrap_or_default());
+        }
     }
     let failed = all.iter().filter(|r| !r["error"].is_null()).count();
     Ok((json!(all), all.len() - failed, failed))
