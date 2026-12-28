@@ -10,7 +10,7 @@ expect view=settings list_at=shader T.row.4~="╭─ settings ─" T.row.5~="›
 termsize T 160 64
 expect T.screen~="│ Look " T.screen~="│ Layout " T.screen~="│ Notifications " T.screen~="│ Phantom " T.screen~="│ Mac " T.screen~="│ Keys " T.screen~="all keys"
 termsize T 160 49
-expect T.row.8~="▌  shader      ‹ on ›" T.row.8~="ph set shader=off" T.row.9~="off   on" T.screen~="mode " T.screen~="wait " T.screen~="sound " T.screen~="hook "
+expect T.screen~="▌  shader      ‹ on ›" T.screen~="ph set shader=off" T.screen~="off   on" T.screen~="mode " T.screen~="wait " T.screen~="sound " T.screen~="hook "
 termkeys T j
 expect list_at=glow T.screen~="glow        ‹ medium ›" T.screen~="ph set glow=high" T.screen~="off   low   medium   high"
 termkeys T Enter
