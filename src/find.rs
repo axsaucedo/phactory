@@ -489,7 +489,7 @@ pub fn show(a: &[String]) -> Result<String, String> {
     if let Some(pane) = id.strip_prefix("pane:") {
         let r = client::panes().iter().find(|p| p["pane"] == pane).and_then(|p| serde_json::from_value::<Row>(p["row"].clone()).ok()).unwrap_or_default();
         let head = format!("{}\n{} {}\n{}", paint.theme(0, &r.name), r.program, paint.dim(&format!("{} {}", r.state, r.age)), r.says);
-        return Ok(format!("{}\n\n{}", head.trim_end(), client::ask("", json!({"op": "read", "pane": pane}))?.trim_end()));
+        return Ok(format!("{}\n\n{}", head.trim_end(), client::ask(json!({"op": "read", "pane": pane}))?.trim_end()));
     }
     if Path::new(id).is_file() {
         use std::io::Read;
@@ -632,7 +632,6 @@ pub fn back(ids: &[&str]) -> Result<Vec<(String, String)>, String> {
 /// is the pane that asks, or empty for the owner, who is taken there. Returns
 /// the name of the pane it is in.
 fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result<String, String> {
-    let ask = |req: Value| client::ask(from, req);
     let (mut temporary, mut resumes) = (String::new(), "");
     let (folder, command) = if id.starts_with('/') {
         if !Path::new(id).is_dir() {
@@ -646,7 +645,7 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
         if let Some(p) = live.panes.get(id).and_then(|p| p["pane"].as_str()) {
             // An agent that asks learns where it is; only he is taken there.
             if from.is_empty() {
-                ask(json!({"op": "focus", "pane": p}))?;
+                client::ask(json!({"op": "focus", "pane": p}))?;
             }
             return Ok(p.into());
         }
@@ -665,12 +664,12 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
     } else {
         let split = if place == "--below" { "v" } else { "h" };
         let op = if place == "--tab" { "newtab" } else { "split" };
-        (ask(json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder, "temporary": temporary, "session": resumes, "parent": if id.starts_with('/') { from } else { "" }}))?, command)
+        (client::ask(json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder, "temporary": temporary, "session": resumes, "parent": if id.starts_with('/') { from } else { "" }}))?, command)
     };
     // Typed into his own shell, as after a restart, so his functions and
     // profiles are there.
     if !typed.is_empty() {
-        ask(json!({"op": "send", "pane": pane, "data": client::b64(&format!("{typed}\r"))}))?;
+        client::ask(json!({"op": "send", "pane": pane, "data": client::b64(&format!("{typed}\r"))}))?;
     }
     Ok(pane)
 }
@@ -686,10 +685,10 @@ fn open_file(file: &str, folder: &str, place: &str, at: &str) -> Result<String, 
     } else {
         let split = if place == "--below" { "v" } else { "h" };
         let op = if place == "--tab" { "newtab" } else { "split" };
-        let pane = client::ask("", json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder}))?;
+        let pane = client::ask(json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder}))?;
         (pane, format!("${{VISUAL:-${{EDITOR:-vi}}}} {name}\r"))
     };
-    client::ask("", json!({"op": "send", "pane": pane, "data": client::b64(&text)})).map(|_| pane)
+    client::ask(json!({"op": "send", "pane": pane, "data": client::b64(&text)})).map(|_| pane)
 }
 
 // ---- temporary sessions ----
@@ -723,7 +722,7 @@ pub fn keep(a: &[String]) -> Result<String, String> {
     };
     let kept = |folder: &str, more: &str| if json { json!({"folder": folder}).to_string() } else { format!("kept in {}{more}", short(folder)) };
     if let Some(p) = panes.iter().find(is).filter(|p| p["temporary"].is_string() || p["session"] != target.as_str()) {
-        let folder = client::ask(&me, json!({"op": "keep", "pane": p["pane"], "name": name, "cwd": to}))?;
+        let folder = client::ask(json!({"op": "keep", "pane": p["pane"], "name": name, "cwd": to}))?;
         let more = if p["session"].is_null() {
             ""
         } else if p["program"] == "claude" {
@@ -815,11 +814,10 @@ pub fn tmp_restore(a: &[String]) -> Result<String, String> {
     let is = |h: &temp::Held| a.first().is_none_or(|n| *n == h.key || n == temp::name(&h.key) || h.sessions.iter().any(|s| s.id == *n));
     let h = temp::all_held(&dir).into_iter().find(is).ok_or("nothing like that is held; ph tmp list shows what is")?;
     temp::unhold(&dir, &h)?;
-    let me = client::my_pane();
-    let pane = client::ask(&me, json!({"op": "newtab", "cwd": temp::folder(&dir, &h.key), "temporary": h.key, "session": h.sessions.last().map_or("", |s| &s.id)}))?;
+    let pane = client::ask(json!({"op": "newtab", "cwd": temp::folder(&dir, &h.key), "temporary": h.key, "session": h.sessions.last().map_or("", |s| &s.id)}))?;
     if let Some(s) = h.sessions.last() {
         let has = temp::notes(&dir).get(&s.id).is_some_and(|n| !n.level.is_empty());
-        client::ask(&me, json!({"op": "send", "pane": pane, "data": client::b64(&(crate::told::again(s.back(), &s.agent, has) + "\r"))}))?;
+        client::ask(json!({"op": "send", "pane": pane, "data": client::b64(&(crate::told::again(s.back(), &s.agent, has) + "\r"))}))?;
     }
     Ok(pane)
 }
@@ -868,7 +866,7 @@ pub fn theme() -> String {
 
 /// What a setting of `ph look` is, if a daemon says.
 fn setting(name: &str) -> Option<String> {
-    let v = client::call_from("", json!({"op": "look"})).ok()?;
+    let v = client::call(json!({"op": "look"})).ok()?;
     v["text"].as_str()?.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(' ')?.split_whitespace().next().map(String::from))
 }
 
@@ -1003,10 +1001,10 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
             }
         }
         if let Some(pane) = id.strip_prefix("pane:") {
-            return client::ask("", json!({"op": "focus", "pane": pane})).map(|_| ());
+            return client::ask(json!({"op": "focus", "pane": pane})).map(|_| ());
         }
         if let Some(key) = id.strip_prefix("key:") {
-            return client::ask("", json!({"op": "press", "data": client::b64(key)})).map(|_| ());
+            return client::ask(json!({"op": "press", "data": client::b64(key)})).map(|_| ());
         }
         if id.is_empty() || id.starts_with("note:") {
             return Ok(());
@@ -1026,7 +1024,7 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
 /// He picked it, so he goes there. In ph's own popup (`--pane`) the daemon knows that it is him, and
 /// in a shell the pane asks, which takes nobody along.
 fn follow(a: &[String], pane: &str) -> Result<(), String> {
-    if a.first().is_some_and(|w| w == "--pane") { Ok(()) } else { client::ask("", json!({"op": "focus", "pane": pane})).map(|_| ()) }
+    if a.first().is_some_and(|w| w == "--pane") { Ok(()) } else { client::ask(json!({"op": "focus", "pane": pane})).map(|_| ()) }
 }
 
 /// fzf over the projects: the key that ended it and the project's folder. The
@@ -1112,7 +1110,7 @@ pub fn pick_folder(at: &str, first: (&str, &str), args: &[&str]) -> Result<Optio
 pub fn move_to(a: &[String]) -> Result<String, String> {
     let (at, under) = (a.get(1).cloned().unwrap_or_default(), a.last().cloned().unwrap_or_default());
     if let Some(to) = pick_folder(&under, ("kept", "~/.ph/kept, in no project"), &[])? {
-        client::ask("", json!({"op": "keep", "pane": at, "cwd": to}))?;
+        client::ask(json!({"op": "keep", "pane": at, "cwd": to}))?;
     }
     Ok(String::new())
 }

@@ -10,6 +10,7 @@
 // The rest of `impl Core` is in src/core/, one file per kind of work: the modules
 // below. Same struct, same thread; they are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
+mod asks;
 mod auto;
 mod children;
 mod comments;
@@ -585,21 +586,8 @@ impl Core {
         }
     }
 
-    /// The pane that a process runs in, by those above it, or nothing: it is outside, or was cut loose
-    /// from its pane, and then it counts as the owner. So do ph's own popups, in which only he asks.
-    fn asker(&self, line: &[i32]) -> String {
-        let of = |pid: &i32| {
-            let page = self.pages.iter().find(|p| p.0 == *pid).map(|p| p.1);
-            page.or(self.panes.values().find(|p| p.pid > 0 && p.pid == *pid).map(|p| p.id))
-        };
-        let own = |id: &PaneId| self.popup.as_ref().is_some_and(|p| p.id == *id && matches!(p.kind, popup::Kind::Own(_)));
-        line.iter().find_map(of).filter(|id| !own(id)).map_or(String::new(), |id| self.name_of(Some(id)))
-    }
-
     fn handle(&mut self, mut m: Msg) {
-        if let Msg::Req(r, ..) = &mut m {
-            r.from = self.asker(&r.line);
-        }
+        let own = if let Msg::Req(r, ..) = &mut m { self.who_asks(r) } else { false };
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
         self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "frames" | "panes" | "read" | "get-buffer" | "wait" | "advance")) && !matches!(m, Msg::ClientIn(..));
@@ -638,7 +626,7 @@ impl Core {
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
                 // The project he picked goes to the pane in front, which stays that.
-                if op == "send" && self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).is_some_and(|p| p.name == r.from) {
+                if op == "send" && own {
                     self.back = None;
                 }
                 let mut entry = (!matches!(op.as_str(), "version" | "state" | "frames" | "panes")).then(|| {

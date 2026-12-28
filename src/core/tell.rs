@@ -81,7 +81,8 @@ impl Core {
         let program = |p: &Pane| self.fg_info(p).agent.map_or_else(|| p.argv.first().and_then(|a| a.rsplit('/').next()).unwrap_or("a program").to_string(), |a| a.1.into());
         let named = |p: &Pane| if self.lead() == Some(p.id) { "the phantom".into() } else { program(p) };
         let from = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty());
-        let who = from.map_or("a program outside of ph".into(), |p| format!("{} (pane {})", named(p), p.name));
+        let says = if r.claims { "a program that says it is " } else { "" };
+        let who = from.map_or("a program outside of ph".into(), |p| format!("{says}{} (pane {})", named(p), p.name));
         let from = from.map(|p| p.id);
         let said = if r.yes.is_empty() { Ok(r.text.trim().into()) } else { self.allowed(&r, id, from) };
         let said = match said {
@@ -100,7 +101,7 @@ impl Core {
     /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session
     /// that gets it looks there, and counts a yes without a line in it for nothing.
     fn allowed(&self, r: &Req, to: PaneId, from: Option<PaneId>) -> Result<String, String> {
-        if from.is_none() || from != self.lead() {
+        if r.claims || from.is_none() || from != self.lead() {
             return Err("only the phantom says yes in the host user's name, from its own pane".into());
         }
         let one = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");

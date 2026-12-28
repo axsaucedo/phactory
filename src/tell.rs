@@ -15,7 +15,6 @@ pub fn tell(a: &[String]) -> i32 {
     };
     // All of them are looked at before the first gets it.
     let panes: Vec<String> = panes.iter().map(|p| client::pane(p)).collect();
-    let me = client::my_pane();
     let wrong = match yes {
         Some(_) if panes.len() > 1 => "a yes is for one pane, the one that asked",
         // To the daemon an empty line is no yes.
@@ -29,7 +28,7 @@ pub fn tell(a: &[String]) -> i32 {
     // Said at the end: whoever reads it may have stopped, which ends ph, and the others are to get it too.
     let (mut all, mut said, mut errors) = (Vec::new(), String::new(), String::new());
     // To all of them at once, since each takes the pause before its Enter and its agent's time to begin.
-    let ask = |pane: &String| client::ask(&me, json!({"op": "tell", "pane": pane, "text": text, "yes": yes.unwrap_or("")}));
+    let ask = |pane: &String| client::ask(json!({"op": "tell", "pane": pane, "text": text, "yes": yes.unwrap_or("")}));
     let answers: Vec<_> = std::thread::scope(|s| {
         let asked: Vec<_> = panes.iter().map(|p| s.spawn(|| ask(p))).collect();
         asked.into_iter().map(|a| a.join().unwrap_or_else(|_| Err("ph failed".into()))).collect()

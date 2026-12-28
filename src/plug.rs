@@ -226,7 +226,7 @@ pub fn list(as_json: bool) -> String {
     let (dir, leader) = (client::dir(), client::leader());
     let all = all(&dir);
     // Without a ph that runs there is no feed either.
-    let now: Value = client::ask("", json!({"op": "plugins"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let now: Value = client::ask(json!({"op": "plugins"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let of = |name: &String| {
         let p = read(&dir, name).unwrap_or_else(|e| Plugin { name: name.clone(), dir: PathBuf::new(), off: String::new(), lines: vec![(String::new(), e)] });
         let problems = if p.dir.as_os_str().is_empty() { vec![p.get("").to_string()] } else { p.problems(&all, now["path"].as_str()) };
