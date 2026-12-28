@@ -403,6 +403,8 @@ The phantom's tab is the last of `tabs`, always, and has no number: no request t
 
 **The mouse in pixels.** While a pane on screen has mode 1016, a client with `pictures` is sent `ESC [ ? 1016 h`, and its mouse reports are read as pixels of the window. The program gets pixels from the corner of its pane, or the middle of the cell from any other client.
 
+**The pointer with no button down.** While a pane on screen has mode 1003, every client is sent `ESC [ ? 1003 h`, and `ESC [ ? 1003 l ESC [ ? 1002 h` when none has it any more. Only the pane under the pointer gets the movement, and only with mode 1003. When the pointer leaves it, a pane that has mode 1016 too gets `ESC [ < 288 ; 0 ; 0 M` once: 256 says that it left, as in kitty, and the place means nothing. It comes with the next movement elsewhere in the window: a terminal does not say that the pointer left the window.
+
 A pasted block goes to a program with bracketed paste on as one bracketed block; to a program without it as the plain text with line ends as `\r`.
 
 ## 6. Panes, programs and status

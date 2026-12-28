@@ -302,6 +302,8 @@ pub struct Core {
     drag: Option<Drag>,
     /// A press on a link to a file, until it is known whether it is a click.
     held: Option<links::Held>,
+    /// The pane that was last told where the pointer is with no button down.
+    hovered: Option<PaneId>,
     /// When and where a click on a link last opened a file.
     opened_file: Option<(Instant, (i32, i32))>,
     /// The `ph view` of each such file, by its pid, and the pane that it asks for (links.rs).
@@ -457,6 +459,7 @@ impl Core {
             clip: None,
             drag: None,
             held: None,
+            hovered: None,
             opened_file: None,
             pages: Vec::new(),
             clicks: (None, 0, 0, 0),
@@ -851,6 +854,9 @@ impl Core {
             (m.px, m.x, m.y) = (Some(at), at.0.div_euclid(cell.0), at.1.div_euclid(cell.1));
         }
         // Leaving the window is not doing something in it.
+        // Nor is that the pointer passes over it, on its way to another.
+        let other = self.in_use != Some(id);
+        evs.retain(|e| !(other && matches!(e, Ev::Mouse(m) if m.hovers())));
         if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
             c.used = Instant::now();
             self.fx.act();
