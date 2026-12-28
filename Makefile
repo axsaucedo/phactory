@@ -15,8 +15,8 @@ VIM_AT       := f44fed1c8a649e25dbd9d636266ee642d18f3975
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
 MERMAID_AT   := 6c1dd1eb11f80bf94c7b45e5b3bb5ee117eb0f74
 MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git
-# The Phactory Floor, a plugin that comes with ph. It is built with the editor above. Who cannot read its repository gets ph without it.
-FLOOR_AT     := 81e64238addd81b39b77577a6d197f571b31ae03
+# The Phactory Floor, a plugin that comes with ph. It is built with the editor above. Where its repository cannot be read, ph is built without it.
+FLOOR_AT     := cecb918b0eb77b947b00989a87a7f51e53130150
 FLOOR_FROM   ?= https://github.com/axsaucedo/phactory-floor.git
 FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py
 
@@ -100,14 +100,14 @@ editor-fetch:
 editor: editor-source ## Build md-editor, which shows the pages of ph view and ph edit (deps/md-editor, at the commit pinned above)
 	@$(EDITOR_MAKE) build
 
-# No question for a login, and no error without one. What an older pin built goes first. bin/board finds the rest where its own
+# No question for a login, and no error without one. What an older pin built goes only once the new one is there. bin/board finds the rest where its own
 # repository has it, so that is how it lies in shipped/floor.
 floor: editor-source ## Build the Phactory Floor into shipped/floor, for ph phantom panel=floor, if its repository can be read (FLOOR_FROM=PATH takes a checkout)
-	@rm -rf $(FLOOR_BUILT)
 	@if (export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true; $(call pinned,phactory-floor,$(FLOOR_FROM),$(FLOOR_AT))) 2>/dev/null; then \
-		set -e; mkdir -p deps/phactory-floor/deps shipped/floor/target/release; ln -sfn ../../md-editor deps/phactory-floor/deps/md-editor; \
+		set -e; mkdir -p deps/phactory-floor/deps; ln -sfn ../../md-editor deps/phactory-floor/deps/md-editor; \
 		cargo build --release --locked --manifest-path deps/phactory-floor/Cargo.toml --target-dir deps/phactory-floor/target; \
-		cd deps/phactory-floor; cp -R bin store.py work.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; \
+		rm -rf $(FLOOR_BUILT); mkdir -p shipped/floor/target/release; cd deps/phactory-floor; cp -R bin store.py work.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; \
+	elif [ -x shipped/floor/bin/board ]; then echo "The Phactory Floor stays the one that was built here before: $(FLOOR_FROM) cannot be read from here."; \
 	else echo "The Phactory Floor is left out: $(FLOOR_FROM) cannot be read from here. All else is built, and ph works without it."; fi
 
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
@@ -172,6 +172,7 @@ VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 DIST := ph-$(VERSION)-aarch64-apple-darwin
 dist: ## Make the archive of a release in tmp/dist: ph, φactory.app, md-editor and the Phactory Floor, with a checksum
 	RUSTFLAGS="$${RUSTFLAGS:---remap-path-prefix=$(HOME)=~}" $(MAKE) build helper editor floor
+	rm -rf tmp/dist/$(DIST)
 	mkdir -p tmp/dist/$(DIST)/bin tmp/dist/$(DIST)/share/ph
 	cp $(PH) tmp/dist/$(DIST)/bin/
 	cp $(EDITOR) tmp/dist/$(DIST)/share/ph/

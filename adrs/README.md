@@ -103,7 +103,7 @@ flowchart TD
   notify --> client & clock & layout & state
   permit --> client
   pictures --> draw & marks & vt
-  plug --> added & client & layout & rows
+  plug --> added & agents & client & layout & rows
   proc
   proto
   pty

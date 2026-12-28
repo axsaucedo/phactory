@@ -81,9 +81,9 @@ fn settings() -> String {
 fn rights() -> Value {
     let me = me();
     // What the host user has beside it in place of its tasks (`panel=`) it may also fill: these three words and nothing more of
-    // that program, and only if the command is a path and plain words, since a sign of the shell would mean more in a rule.
-    let plain = |c: char| c.is_ascii_alphanumeric() || "/._- ".contains(c);
-    let floor = panel::other().filter(|p| p.chars().all(plain)).into_iter().flat_map(|p| ["add *", "end *", "ls"].map(|w| format!("Bash({p} {w})")));
+    // that program, and only if the command is a path and plain words, in quotes or not, since a sign of the shell would mean more in a rule.
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._- '".contains(c);
+    let floor = panel::other().filter(|p| p.contains('/') && p.chars().all(plain)).into_iter().flat_map(|p| ["add *", "end *", "ls"].map(|w| format!("Bash({p} {w})")));
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]).chain(floor);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));

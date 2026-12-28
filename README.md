@@ -41,7 +41,7 @@ mkdir -p ~/.local/bin
 make install
 ```
 
-The first `make install` runs `make setup`, which downloads three things: libghostty-vt 1.1.0, the library of Ghostty that ph reads terminal output with, from `release.files.ghostty.org`, with its checksum verified; the source of `md-editor` and of two engines that it is built from, from GitHub, each at the commit that the `Makefile` names; and the Rust crates that the lock files name, from crates.io. It also looks for the Phactory Floor, a plugin that comes with ph. Without access to its repository, `make install` says that it is left out, and all else works. Then it builds, and puts this on your Mac and nothing else:
+The first `make install` runs `make setup`, which downloads what ph is built from: libghostty-vt 1.1.0, the library of Ghostty that ph reads terminal output with, from `release.files.ghostty.org`, with its checksum verified; the source of `md-editor`, of two engines that it is built from and of the Phactory Floor, a plugin that comes with ph, from GitHub, each at the commit that the `Makefile` names; and the Rust crates that the lock files name, from crates.io. Then it builds, and puts this on your Mac and nothing else:
 
 | Where | What |
 |---|---|

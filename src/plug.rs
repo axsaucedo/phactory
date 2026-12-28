@@ -2,7 +2,7 @@
 // `ph NAME` runs, what a key opens and which files it is for. The files are read each time and nothing
 // is kept, so a change counts at once. To list plugins runs nothing of them. Not here: opening a
 // view (core/popup.rs) and a file (view.rs).
-use crate::{added, client, layout, rows};
+use crate::{added, agents, client, layout, rows};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -220,11 +220,13 @@ pub fn opener(ph_dir: &str, file: &str) -> Option<Plugin> {
     all(ph_dir).into_iter().find(|p| p.opens().any(|k| k == kind))
 }
 
-/// Where those are that come with ph: beside md-editor, in the staging copy's folder for that one.
+/// Where those are that come with ph: beside md-editor, in the staging copy's folder for that one. The tests have theirs in ph's folder too, and
+/// `PH_SHIPPED` says so. In the ph of the host user, which heeds no such variable (proc::real), that folder never counts: any session can make it.
 fn shipped() -> Option<PathBuf> {
     let home = std::env::var("HOME").unwrap_or_default();
     let tests = std::env::var_os("PH_SHIPPED").map(PathBuf::from);
-    [PathBuf::from(client::dir()).join("shipped")].into_iter().chain(tests).chain([PathBuf::from(home).join(".local/share/ph/shipped")]).find(|d| d.is_dir())
+    let beside = (client::staging() || tests.is_some()).then(|| PathBuf::from(client::dir()).join("shipped"));
+    beside.into_iter().chain(tests).chain([PathBuf::from(home).join(".local/share/ph/shipped")]).find(|d| d.is_dir())
 }
 
 /// The one of those that shows a file, where no plugin of the host user's does.
@@ -239,7 +241,8 @@ pub fn ours(file: &str) -> Option<Plugin> {
 pub fn floor() -> Result<String, String> {
     let dir = shipped().ok_or("no folder of plugins is beside it".to_string());
     let argv = dir.and_then(|d| load(d.join("floor"), "floor")).and_then(|p| p.argv("view"));
-    argv.map(|a| a.join(" ")).map_err(|e| format!("the Phactory Floor did not come with this ph: {e}. make install in ph's repository puts it there, if it can fetch the Floor's; ph phantom panel=on shows the page of tasks"))
+    let word = |w: &String| if w.contains(' ') { agents::quoted(w) } else { w.clone() };
+    argv.map(|a| a.iter().map(word).collect::<Vec<_>>().join(" ")).map_err(|e| format!("the Phactory Floor did not come with this ph: {e}. make install in ph's repository puts it there, if it can fetch the Floor's; ph phantom panel=on shows the page of tasks"))
 }
 
 /// The keys that plugins have, as `rows::KEYS` has those of ph: the key and what it does.
