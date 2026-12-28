@@ -278,12 +278,14 @@ impl Core {
     }
 
     /// Programs left running by a daemon that died without closing them:
-    /// recognised by pid and start time from the state file, and killed.
+    /// recognised by pid and start time from the state file, and killed. Only those that nobody owns: a pane's program is a child of
+    /// its daemon, and goes to launchd (1) when that dies. A copy of the layout of a ph that runs names programs that live, and
+    /// a daemon on such a copy killed them all on 28 December 2026.
     pub fn kill_orphans(state_path: &str) {
         let Ok(b) = std::fs::read(state_path) else { return };
         let Ok(s) = serde_json::from_slice::<Saved>(&b) else { return };
         for (pid, start) in s.panes.values().map(|p| (p.pid, p.start)).chain(s.popup) {
-            if pid > 0 && start != 0 && proc::start_time(pid) == Some(start) {
+            if pid > 0 && start != 0 && proc::start_time(pid) == Some(start) && proc::parent(pid) == 1 {
                 pty::kill_group(pid, libc::SIGKILL);
                 // SAFETY: kill(2) of one pid, in case it left its group.
                 unsafe { libc::kill(pid, libc::SIGKILL) };
