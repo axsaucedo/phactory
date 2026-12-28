@@ -76,7 +76,7 @@ expect@5 S.text~="in ~/.claude/settings.json, so ph cannot tell" S.text~="do it?
 type S "y\r"
 expect@5 S.text~="now: ~/n.sh shows a notification too" S.text~="would run ph set hook=skip" S.text~="do it? [y/N]"
 type S "y\r"
-expect@5 S.text~="  set ph set hook=skip" S.text~="--hook" S.text~="remember it"
+expect@5 S.text~="  ran ph set hook=skip" S.text~="--hook" S.text~="remember it"
 type S "\r"
 expect@5 S.text~="remembered in"
 # In brackets, or sh can say something between the two (n05).
