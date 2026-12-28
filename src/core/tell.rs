@@ -48,6 +48,8 @@ pub(super) struct Tell {
     held: bool,
     /// It is about the comments on this page (comments.rs).
     page: Option<Page>,
+    /// For the phantom too it is typed if it can be: it is to go on after a stop of ph, and no session's message.
+    typed: bool,
 }
 
 impl Tell {
@@ -58,7 +60,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, page: None }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, page: None, typed: false }
     }
 }
 
@@ -182,6 +184,12 @@ impl Core {
         self.go_on_telling();
     }
 
+    /// A message of ph's own, which is tried again until it can be typed.
+    pub(super) fn tell_of_ph(&mut self, id: PaneId, text: String) {
+        self.tells.push(Tell { typed: true, ..Tell::of_ph(id, text) });
+        self.go_on_telling();
+    }
+
     pub(super) fn tell_due(&self) -> Option<Instant> {
         let his = self.panes.values().filter_map(|p| p.telling);
         // A held one goes on by the time since his keys.
@@ -297,12 +305,14 @@ impl Core {
             // Enter was sent there just now, and what follows at once would be joined to that line.
             Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
             Step::Wait => {
-                if let Some(why) = self.keeps_out(p, t.held) {
-                    if t.yes.is_none() && self.by_hook(p) && self.post(&t.text) {
-                        let (pane, from) = (p.name.clone(), self.name_of(t.from));
-                        self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
-                        return Some(Ok("taken"));
-                    }
+                let why = self.keeps_out(p, t.held);
+                // The host user's comments on a page are their own words. Those and ph's word to go on are typed there if they can be.
+                if t.yes.is_none() && (t.page.is_none() && !t.typed || why.is_some()) && self.by_hook(p) && self.post(&t.text) {
+                    let (pane, from) = (p.name.clone(), self.name_of(t.from));
+                    self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
+                    return Some(Ok("taken"));
+                }
+                if let Some(why) = why {
                     let late = if t.yes.is_some() && p.unsent() { ", and a yes is not held for later" } else { "" };
                     return Some(Err(format!("{why}{late}; nothing was typed")));
                 }
@@ -345,8 +355,8 @@ impl Core {
         None
     }
 
-    /// The phantom that is Claude Code has a hook that waits behind each turn (lead/wait.rs), and that hands over what may not be typed
-    /// now because of him. Not at a question or in a pane that is not ready: that is told to the sender as for any other pane.
+    /// The phantom that is Claude Code has a hook that waits behind each turn (lead/wait.rs), and that hands over what sessions tell it, so
+    /// that only the host user's words stand in their chat. Not at a question or in a pane that is not ready: that is told to the sender as for any other pane.
     fn by_hook(&self, p: &Pane) -> bool {
         let ready = p.exit.is_empty() && !p.unopened && !p.at_prompt() && p.own.0 != State::None;
         ready && self.lead() == Some(p.id) && self.fg_info(p).agent.is_some_and(|a| a.1 == "claude")

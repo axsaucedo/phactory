@@ -25,6 +25,8 @@ struct Ask {
     /// The subagent that asks, if one does.
     child: String,
     words: String,
+    /// What the agent says of its command, in its own words.
+    says: String,
     text: String,
     since: i64,
     /// The hook that waits, by its pid and when that began.
@@ -109,7 +111,7 @@ impl Core {
         let code = self.permits.code(&text);
         // Never the command: log.jsonl has no arguments, which may hold a password. What they allowed stands in the ledger.
         self.log(json!({"pane": r.pane, "permit": code}));
-        self.permits.asks.push(Ask { code, pane: id, child, words, text, since: clock::epoch(), hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply });
+        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, since: clock::epoch(), hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply });
         self.see_to_permits();
     }
 
@@ -144,7 +146,7 @@ impl Core {
         }
         let of = |a: &Ask| {
             let p = &self.panes[&a.pane];
-            json!({"code": a.code, "kind": "permission", "pane": p.name, "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "text": a.text, "since": a.since})
+            json!({"code": a.code, "kind": "permission", "pane": p.name, "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "says": a.says, "text": a.text, "since": a.since})
         };
         let all = Value::from(self.permits.asks.iter().map(of).chain(self.dialogs_for_floor()).collect::<Vec<_>>()).to_string();
         if let Some(dir) = self.dir().filter(|_| all != self.permits.wrote) {

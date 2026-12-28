@@ -253,6 +253,8 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
+    /// An agent has said its state here, so that one that says none is noticed after a restart (cut.rs).
+    pub(super) spoke: bool,
     /// A page of `ph view`: the document, the file of its comments and whose they are (comments.rs).
     pub(super) notes: Option<super::comments::Page>,
     /// The pane that he first came to this page from, and the page itself until he has.
@@ -635,6 +637,7 @@ impl Core {
                 here: String::new(),
                 agent: None,
                 resuming: false,
+                spoke: false,
                 temp: None,
                 notes: None,
                 was: None,

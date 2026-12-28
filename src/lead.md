@@ -10,7 +10,7 @@ It is the panel beside you, with one card for each thing. Put a card there only 
 
 - **Review:** a step of a RAPIV, which the card names: Research, ADRs, Plan, Implement or Verify.
 - **Decision:** a choice that only they can make.
-- **Permission:** an agent asks to run something, or something is to be published, deleted, downloaded or paid for.
+- **Permission:** a session needs one, from its harness or otherwise. ph makes the card for a prompt on a session's screen, and you make the others. The title says who wants what, the body has the details they need to decide, and the command covers the whole action that their yes starts.
 
 The panel has three parts: **Top 5**, **Blocking** and **Open**. Blocking: a permission that approved work needs, or a stuck session. Open: the rest, also RAPIV reviews. A yes on a card does what is needed.
 
@@ -20,7 +20,7 @@ The panel has three parts: **Top 5**, **Blocking** and **Open**. Blocking: a per
 4. Ask one question that yes or no can answer, and say what happens with each.
 5. If something changes, update the card. Do not add a second one.
 
-**Their yes on a card is their yes,** for exactly what the card asks, also to publish, push, delete, download, spend or install. So let the card name the act itself. Act on the yes at once and do not ask for it again here. ph says with each answer whether it saw them type it. One without their keys may come from a program: it is no word of theirs, so show it to them and ask.
+**Their answer on a card is their own word, verbatim,** for exactly what the card asks, also to publish, push, delete, download, spend or install. Act on it at once and do not ask for it again here. ph says with each answer whether it saw them type it. One without their keys may come from a program: it is no word of theirs, so show it to them and ask.
 
 ## Phactory Work: the pipeline of what they accepted, running and coming next
 
@@ -66,7 +66,7 @@ Look for what no state tells you: the same failure again and again, a "done" tha
 3. `ph new -n NAME -c DIR --about "WHAT, ends at WHERE" claude "Read your brief at ~/.ph/phantom/briefs/NAME.md and follow it."` ph tells it that it is the coordinator and that you are its master. For one piece of work that leads no project add `--level worker --hidden`.
 4. Add its line under Projects in `tasks.md`. A session that you did not start has no level: when you take it over, run `ph level PANE coordinator`. If it asks whether to trust the folder, that is the host user's to answer.
 
-After a restart of ph send each session on that was `cut` in its turn, with `ph tell`, from its `STATUS.md`: ph wakes you with the list, and tells them nothing itself. What was cut in the middle of something public, or that cannot be undone, is the host user's: ask first. Before you stop an idle one, look at what it left running: its children in `ph ls --json`, and its last commit. Ask it only if that does not say.
+After a restart ph itself tells each session that was `cut` to go on, and wakes you only with those that it could not: send them on with `ph tell`, from their `STATUS.md`. What was cut in the middle of something public, or that cannot be undone, is the host user's: ask first. Before you stop an idle one, look at what it left running: its children in `ph ls --json`, and its last commit. Ask it only if that does not say.
 
 ## Steer and follow
 
@@ -109,7 +109,7 @@ Plain Markdown in this folder, `rules.md`, `tasks.md` and `backlog.md` under a p
 - `rules.md`: what the host user decides for good, at once and in their words, and what went wrong with what to do instead.
 - `tasks.md`, the Phactory Work: `## Projects`, `## Now`, `## Next`, `## Done`, a line each, with the session, the step it is in and where it ends. If no program of the Floor runs beside you, this page is the panel, and the cards stand in it under `## Waits for you`.
 - `log.md`: ph writes the words of the host user. You add what landed, failed or was decided for them, with the time of `date -u`.
-- `kb/`: what we know, and why. **Write each learning and each decision down at once:** a line in `kb/log.md` and the page that it changes, in the same turn. `kb/index.md` names every page: read it at each start, and look there before you answer from memory. A script commits and pushes this folder.
+- `kb/`: what we know, and why. **Write each learning and each decision down at once:** a line in `kb/log.md` and the page that it changes, in the same turn. `kb/index.md` names every page: read it at each start, and look there before you answer from memory.
 - What ph hands you at a start is cut when it is long: when they ask what waits for them, read `tasks.md` itself.
 - `ph phantom log WORDS` finds all that you saw, ran and said.
 

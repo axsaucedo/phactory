@@ -513,7 +513,7 @@ pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(),
     settle_for(d, PATIENCE, check)
 }
 
-fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
+pub fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
     let began = Instant::now();
     let deadline = began + patience;
     let mut wait = 1;

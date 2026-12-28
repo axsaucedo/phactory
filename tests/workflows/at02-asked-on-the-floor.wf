@@ -9,7 +9,7 @@ newtab A fake:claude agent
 write repo.sh "git init -q r; cd r; git config user.email a@b.c; git config user.name a; git commit -q --allow-empty -m 'the first lantern'; git remote add origin https://me:made-up-token@example.com/shop.git; git remote add other https://example.com/other.git; echo made-$((1+1))"
 say S sh repo.sh
 expect@10 S.text~="made-2"
-write asks.sh "jq -r '.[] | \"held by \" + .pane + \": \" + .text' phantom/asks.json; echo listed-$((1+1))"
+write asks.sh "jq -r '.[] | \"held by \" + .pane + \": \" + .text, \"it says: \" + .says' phantom/asks.json; echo listed-$((1+1))"
 write steal.sh "q=$(jq -c '{op: \"answer\", name: .[0].code, text: \"yes\", data: (.[0].text | @base64)}' phantom/asks.json); $PH_BIN do $PH_SOCK \"$q\"; $PH_FAKE as A $PH_BIN do $PH_SOCK \"$q\"; PH_PANE=p4 $PH_BIN do $PH_SOCK \"$q\"; $PH_BIN do $PH_SOCK '{\"op\":\"answer\",\"text\":\"ready\"}'; $PH_BIN answer x yes; echo stolen-$((1+1))"
 term T 200 45 +shader
 expect clients=1 A.state=idle
@@ -25,7 +25,7 @@ say S clear; sh ask.sh 1
 expect@5 A.state=blocked A.kind=permission A.text~="its own dialog?"
 sleep 1000
 say S clear; sh asks.sh
-expect@5 S.text~="held by A: tool: Bash" S.text~="folder: /work/shop" S.text~="u{200b}" S.text~="target: https://example.com/shop.git" S.text~="the first lantern" S.text!~="made-up-token" S.text~="listed-2"
+expect@5 S.text~="held by A: tool: Bash" S.text~="folder: /work/shop" S.text~="u{200b}" S.text~="target: https://example.com/shop.git" S.text~="the first lantern" S.text~="it says: Put it right" S.text!~="made-up-token" S.text~="listed-2"
 # It stays for as long as they need.
 advance 3600000
 expect A.state=blocked A.text!~="hook:"

@@ -48,6 +48,9 @@ expect@10 S.text~="B about code 0"
 phrun J ls --json
 expect J.out~="round 3"
 # The host user's alone.
+# Nor does it take the name of the phantom, which would be more than all of this.
+say S sh as.sh B new -n phantom /bin/sh
+expect@10 S.text~="a session cannot open a pane called phantom, and pane B asks" S.text~="B new code 1"
 say S sh as.sh B kill-server --force
 expect@10 S.text~="only the host user may do that, and pane B asks" S.text~="B kill-server code 1"
 say S sh as.sh B press "\"C-a x\""

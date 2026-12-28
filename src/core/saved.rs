@@ -64,6 +64,9 @@ struct SavedPane {
     start: u64,
     #[serde(default)]
     agent: Option<Session>,
+    /// It has said its state.
+    #[serde(default)]
+    spoke: bool,
     #[serde(default)]
     temp: Option<Temp>,
     #[serde(default)]
@@ -224,7 +227,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
                 .collect(),
         }
     }
@@ -254,7 +257,10 @@ impl Core {
                     eprintln!("ph: saving state works again");
                 }
                 self.save_err.clear();
-                self.last_saved = b;
+                let was = std::mem::replace(&mut self.last_saved, b);
+                if !was.is_empty() {
+                    self.before.keep(&self.cfg.state_path, was);
+                }
                 disk::soon(&self.cfg.state_path);
             }
             Err(e) => {
@@ -290,8 +296,9 @@ impl Core {
     /// its daemon, and goes to launchd (1) when that dies. A copy of the layout of a ph that runs names programs that live, and
     /// a daemon on such a copy killed them all on 28 December 2026.
     pub fn kill_orphans(state_path: &str, sock: &str) {
-        let Ok(b) = std::fs::read(state_path) else { return };
-        let Ok(s) = serde_json::from_slice::<Saved>(&b) else { return };
+        let of = |path: &str| std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<Saved>(&b).ok());
+        let good = || std::path::Path::new(state_path).exists().then(|| of(&format!("{state_path}{}", disk::GOOD))).flatten();
+        let Some(s) = of(state_path).or_else(good) else { return };
         if s.sock != sock {
             return;
         }
@@ -312,7 +319,10 @@ impl Core {
 
     pub fn restore(&mut self) {
         let path = self.cfg.state_path.clone();
-        let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", "ph starts empty") else { return };
+        // Only for one that cannot be read. One that is not there was forgotten on purpose.
+        let good = std::path::Path::new(&path).exists().then(|| std::fs::read(format!("{path}{}", disk::GOOD)).ok()).flatten().and_then(|b| serde_json::from_slice::<Saved>(&b).ok());
+        let then = if good.is_some() { "the last one that was whole is taken, from about a second before" } else { "ph starts empty" };
+        let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", then).or(good) else { return };
         self.on_disk.0 = s.panes.len();
         let mut cut = self.were_working();
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
@@ -410,6 +420,10 @@ impl Core {
                 } else if view.is_none() && sp.agent.is_some() && !sp.needs.is_empty() {
                     p.needs = sp.needs.clone();
                     self.settle(id);
+                }
+                if let Some(p) = self.panes.get_mut(&id).filter(|_| sp.spoke) {
+                    p.spoke = true;
+                    self.comes_back(id);
                 }
                 if let Some(c) = cut.iter().position(|c| c.pane == sp.name && sp.feed.is_empty()) {
                     self.was_cut(cut.swap_remove(c), id, sp.agent.clone());

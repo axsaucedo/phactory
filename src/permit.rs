@@ -81,7 +81,9 @@ pub fn hold(e: &Value) {
     let (me, text) = (client::my_pane(), whole(e));
     // Without the text the daemon hears of the question, for a subagent's row, and does not hold it.
     let text = if text.len() > MOST || !e["tool_input"]["command"].as_str().is_some_and(acts) { String::new() } else { text };
-    let ask = json!({"op": "permit", "pane": me, "name": e["agent_id"].as_str().unwrap_or(""), "data": client::b64(&words(e)), "text": text});
+    // What the agent says of its command, for the title of the card. It is a word of the agent's and may be wrong: `text` is what counts.
+    let says = client::plain(&e["tool_input"]["description"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ")).chars().take(200).collect::<String>();
+    let ask = json!({"op": "permit", "pane": me, "title": says, "name": e["agent_id"].as_str().unwrap_or(""), "data": client::b64(&words(e)), "text": text});
     let said = client::ask(ask).unwrap_or_default();
     let (word, why) = said.split_once('\n').unwrap_or((&said, ""));
     let decision = match word {
