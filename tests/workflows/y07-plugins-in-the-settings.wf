@@ -13,7 +13,7 @@ say S clear; until $PH_BIN plugins | grep -q 'feed: running'; do sleep 0.1; done
 expect@10 S.text~="it runs"
 # They are above the settings. p goes to them from the row where one is, and back to it.
 termkeys T C-a S
-expect view=settings list_at=shader T.screen~="│ Plugins " T.screen~="│ Look " T.screen~="p plugins"
+expect view=settings list_at=shader T.screen~="│ Plugins " T.screen~="│ Look " T.screen~="p plugins" T.screen~="what Enter runs"
 termkeys T j p
 expect list_at=mine T.screen~="enter Turn off  p back to the settings"
 termkeys T p
@@ -21,7 +21,7 @@ expect list_at=glow
 termkeys T p Escape C-a S p
 expect list_at=shader
 termkeys T / p l u g i n s
-expect view=settings T.screen~="│ Plugins " T.screen~="count         not installed" T.screen~="[ Install ]" T.screen~="editor        comes with ph" T.screen~="your plugin mine goes before it" T.screen~="▌  mine          on " T.screen~="says hello" T.screen~="[ Turn off ]" T.screen~="odd           broken" T.screen~="there is no file" T.screen!~="shader " T.screen!~="x Remove"
+expect view=settings T.screen~="│ Plugins " T.screen~="count         not installed" T.screen~="[ Install ]" T.screen~="editor        comes with ph" T.screen~="your plugin mine goes before it" T.screen~="▌  mine          on " T.screen~="says hello" T.screen~="[ Turn off ]" T.screen~="odd           broken" T.screen~="there is no file" T.screen!~="shader " T.screen!~="x Remove" T.screen!~="what Enter runs"
 # Off: its command, its key and its feed say so or are gone, its folder is as it was, and what comes with ph opens the page again.
 termkeys T Escape
 termkeys T / m i n e Enter

@@ -687,7 +687,8 @@ impl Core {
         let grey = draw::fg(draw::GREY);
         draw::put(g, VALUE, 0, "now", grey, r.w);
         draw::put(g, DOES, 0, "what it does", grey, r.w);
-        if r.w >= WIDE {
+        // On a plugin Enter presses its button, which says what it does.
+        if r.w >= WIDE && self.list_at().and_then(|id| self.plugin_at(id)).is_none() {
             draw::put(g, r.w - RUNS, 0, "what Enter runs", grey, r.w);
         }
     }
