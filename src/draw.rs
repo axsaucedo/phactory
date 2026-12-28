@@ -136,13 +136,14 @@ fn near_neon(r: u8, g: u8, b: u8) -> bool {
     })
 }
 
-/// A program's colour that is nearly neon gets more green, which no neon has.
+/// A program's colour that is nearly neon gets more green, which no neon has. And the line round the pane in front
+/// is told from all else by its colour, also when a ph runs in a pane: one that is the same is a little less green.
 fn sanitise(c: StyleColor) -> StyleColor {
     let StyleColor::Rgb(r, g, b) = c else { return c };
     if near_neon(r, g, b) && !is_neon(c) {
         return StyleColor::Rgb(r, g + 10 + b / 8, b);
     }
-    c
+    if (r, g, b) == K_ACTIVE { StyleColor::Rgb(r, g - 3, b) } else { c }
 }
 
 /// A longer link is left out: Ghostty drops a sequence over 2 KiB whole, and then
