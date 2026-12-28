@@ -41,8 +41,12 @@ impl Sub for Instant {
 
 /// The seconds of the calendar by that time, for what is kept in a file.
 pub fn epoch() -> i64 {
+    millis() / 1000
+}
+
+pub fn millis() -> i64 {
     let real = time::SystemTime::now().duration_since(time::UNIX_EPOCH).unwrap_or_default();
-    (real + Duration::from_micros(AHEAD.load(Relaxed))).as_secs() as i64
+    (real + Duration::from_micros(AHEAD.load(Relaxed))).as_millis() as i64
 }
 
 /// By how many seconds that differs from the machine's. Two clocks read one after the other can differ by one more.

@@ -129,6 +129,8 @@ pub(super) struct List {
     /// He types in its filter, and a question that waits for a yes.
     pub(super) typing: bool,
     pub(super) ask: Option<String>,
+    /// What he has typed for the setting that `ask` names.
+    pub(super) value: String,
     /// Where he was when he began to search.
     pub(super) from: PaneId,
     /// The pane that he moves to another tab, which he picks here.
@@ -493,8 +495,7 @@ impl Core {
     /// Tab in the overview: by project or by tab.
     fn flip(&mut self) {
         let to = if self.by_tab() { "group=projects" } else { "group=tabs" };
-        self.log(serde_json::json!({"op": "look", "text": to, "from": format!("client {}", self.from.unwrap_or(0))}));
-        let _ = self.change_look(to);
+        self.set_here(to);
     }
 
     /// What a list shows of a pane.
@@ -614,8 +615,7 @@ impl Core {
         let was = self.list_at().filter(|_| self.list.is_none());
         let pane = was.and_then(|at| self.item_at(at).map_or(Some(at), |i| self.panes.values().find(|p| p.name == i.pane).map(|p| p.id)));
         let to = if self.side_tabs() { "side=waiting" } else { "side=tabs" };
-        self.log(serde_json::json!({"op": "look", "text": to, "from": format!("client {}", self.from.unwrap_or(0))}));
-        let _ = self.change_look(to);
+        self.set_here(to);
         let at = pane.filter(|id| self.panes.contains_key(id)).map(|id| if self.side_tabs() { id } else { self.item_line(Some(id)) });
         let at = [at.unwrap_or(0), self.side_front(), was.unwrap_or(0)].into_iter().find(|at| *at != 0).unwrap_or(0);
         self.side_keys.iter_mut().for_each(|l| l.at = at);
@@ -913,18 +913,18 @@ impl Core {
     }
 
     /// The list while he moves a pane: that one says so, and a new tab is at the end.
-    fn held_lines(&self, lines: &mut Vec<Line>, at: PaneId, b: &Brush) {
+    fn held_lines(&self, lines: &mut Vec<Line>, at: PaneId) {
         let Some(h) = self.held() else { return };
         for l in lines.iter_mut().filter(|l| l.pane == Some(h.pane)) {
             l.wash = 1;
         }
         if let Some(l) = lines.iter_mut().find(|l| l.pane == Some(h.pane)) {
-            l.right = vec![("moving".into(), Style { bold: true, ..draw::fg(look::bright(b.look.theme()[0])) })];
+            l.right = vec![("moving".into(), Style { bold: true, ..draw::fg(look::bright(look::THEME[0])) })];
         }
         if self.places(h.pane).contains(&NEW_TAB) {
             let on = at == NEW_TAB;
             lines.push(Line::default());
-            lines.push(Line { pane: Some(NEW_TAB), head: true, text: vec![(" +  new tab".into(), Style { bold: true, ..draw::fg(if on { draw::BRIGHT } else { draw::DIM }) })], wash: if on { 2 } else { 0 }, icon: fx::Icon { which: ICONS[0], lit: on }, ..Default::default() });
+            lines.push(Line { pane: Some(NEW_TAB), head: true, text: vec![(" +  new tab".into(), Style { bold: true, ..draw::fg(if on { draw::BRIGHT } else { draw::DIM }) })], wash: if on { 2 } else { 0 }, icon: fx::Icon { which: ICONS[0], lit: on, ..Default::default() }, ..Default::default() });
         }
     }
 
@@ -1116,7 +1116,7 @@ impl Core {
             return self.view_lines(l, at, w, b);
         }
         let mut lines = group_lines(&self.groups(&self.side_panes(), &l.filter), at, self.by_tab(), !l.filter.is_empty(), w, b);
-        self.held_lines(&mut lines, at, b);
+        self.held_lines(&mut lines, at);
         lines
     }
 
@@ -1131,11 +1131,11 @@ impl Core {
     /// Whether the shader draws icons in the sidebar. It is told of them where there are few
     /// panes in the tab, the sidebar one of them.
     fn side_icons(&self, b: &Brush) -> bool {
-        b.shader && b.look.on(look::ICONS) && self.tabs.get(self.cur).is_some_and(|_| self.boxes(self.cur).len() < fx::ICON_PANES)
+        b.shader && self.tabs.get(self.cur).is_some_and(|_| self.boxes(self.cur).len() < fx::ICON_PANES)
     }
 
     fn side_zones(&self, items: &[Item], (all, work, idle, hidden): Tally, at: PaneId, r: Rect, b: &Brush) -> Zones {
-        let (plain, lead) = (draw::fg(draw::NAME), draw::fg(b.look.theme()[0]));
+        let (plain, lead) = (draw::fg(draw::NAME), draw::fg(look::THEME[0]));
         let ink_of = |on: bool| if on { draw::fg(draw::BRIGHT) } else { plain };
         let line = |i: usize| {
             let (on, name) = (entry_id(i) == at, ENTRIES[i].1);
@@ -1155,7 +1155,7 @@ impl Core {
             let sign_ink = if press.is_some() && self.side_icons(b) { draw::fg((255, 255, 255)) } else if on { ink_of(true) } else { lead };
             let ink = ink_of(on);
             let right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
-            vec![Line { pane, text: vec![(format!(" {sign} "), sign_ink), (format!(" {name}"), ink)], right, wash, icon: fx::Icon { which, lit: on || press.is_some() }, ..Default::default() }]
+            vec![Line { pane, text: vec![(format!(" {sign} "), sign_ink), (format!(" {name}"), ink)], right, wash, icon: fx::Icon { which, lit: on || press.is_some(), ..Default::default() }, ..Default::default() }]
         };
         let some = |from: usize, to: usize| (from..to).flat_map(line).collect::<Vec<_>>();
         let body = if self.side_tabs() { self.tab_lines(at, b) } else { self.item_lines(items, at, &self.name_of(self.front()), r.w, b) };
@@ -1174,20 +1174,26 @@ impl Core {
     /// is for news. The owner, 26 December 2026: "i dont want it to be moving around when something is ready". The hidden ones are last.
     fn tab_lines(&self, at: PaneId, b: &Brush) -> Vec<Line> {
         let plain = draw::fg;
-        let row = |o: &Open, before: String| {
+        let row = |o: &Open, before: Vec<(String, Style)>| {
             let r = &o.row;
             let (wash, state) = (if r.id == at { 2 } else { r.front as u8 }, b.state(r.state));
             let sign = if r.state == State::None { ("  ".into(), Style::default()) } else { b.sign(&r.agent, r.state, false) };
             let ink = if wash > 0 || r.waits { draw::BRIGHT } else { draw::NAME };
             let age = vec![(r.age.clone(), if r.waits { state } else { plain(draw::GREY) })];
-            Line { pane: Some(r.id), text: vec![(before, plain(draw::DIM)), sign, (r.name.clone(), Style { bold: true, ..plain(ink) })], right: age, wash, ..Default::default() }
+            Line { pane: Some(r.id), text: [before, vec![sign, (r.name.clone(), Style { bold: true, ..plain(ink) })]].concat(), right: age, wash, ..Default::default() }
         };
+        let indent = |n: usize| vec![(" ".repeat(n), Style::default())];
         let all = self.side_panes();
         let (mut out, mut hidden) = (Vec::new(), Vec::new());
         let lead = self.lead_tab();
         for ti in lead.into_iter().chain((0..self.tabs.len()).filter(|t| Some(*t) != lead)) {
             let of: Vec<&Open> = all.iter().filter(|o| o.row.tab == ti).collect();
             let sign = if Some(ti) == lead { if b.ascii { "0" } else { "φ" }.into() } else { (ti + 1).to_string() };
+            // In the colour of what a session there is at, else in that of the theme.
+            let state = [State::Blocked, State::Error, State::Working, State::Done].into_iter().find(|s| of.iter().any(|o| o.row.state == *s)).unwrap_or(State::None);
+            let tile = vec![b.tile(&sign, state), (" ".into(), Style::default())];
+            // The shader has the digits. A number of two, and the φ, stay letters.
+            let icon = if Some(ti) != lead && ti < 9 { fx::Icon { which: ti as u32 + 1, lit: true, state: state.number() } } else { fx::Icon::default() };
             if self.tabs[ti].hidden {
                 hidden.extend(of.into_iter().cloned());
             } else if let [one] = of[..] {
@@ -1195,17 +1201,17 @@ impl Core {
                 if one.row.name == one.row.program {
                     one.row.name = one.row.tab_name.clone(); // a shell is known by its tab
                 }
-                out.push(row(&one, format!("{sign:>2} ")));
+                out.push(Line { icon, ..row(&one, tile) });
             } else {
-                out.push(Line { head: true, text: vec![(format!("{sign:>2} {}", self.tabs[ti].name), plain(draw::DIM))], ..Default::default() });
-                out.extend(of.into_iter().map(|o| row(o, "   ".into())));
+                out.push(Line { head: true, text: [tile, vec![(self.tabs[ti].name.clone(), plain(draw::DIM))]].concat(), icon, ..Default::default() });
+                out.extend(of.into_iter().map(|o| row(o, indent(3))));
             }
         }
         if !hidden.is_empty() {
             self.as_tree(&mut hidden);
             out.push(Line::default());
             out.push(Line { head: true, text: vec![(format!(" {HIDDEN}"), Style { bold: true, ..plain(draw::DIM) })], right: vec![(hidden.len().to_string(), plain(draw::DIM))], ..Default::default() });
-            out.extend(hidden.iter().map(|o| row(o, " ".repeat(3 + 2 * o.depth.min(3)))));
+            out.extend(hidden.iter().map(|o| row(o, indent(3 + 2 * o.depth.min(3)))));
         }
         out
     }
@@ -1247,7 +1253,7 @@ impl Core {
             }
             let rules = [(&zones.head, zones.head.len() as i32 + 1), (&zones.foot, r.h - zones.foot.len() as i32 - 1)];
             for (_, y) in rules.into_iter().filter(|(l, _)| !l.is_empty()) {
-                draw::put(&mut g, 1, y, &rule(r.w - 2, brush), rule_ink(brush), r.w - 1);
+                draw::put(&mut g, 1, y, &rule(r.w - 2, brush), rule_ink(), r.w - 1);
             }
             let row = lit(seen.iter().copied(), shown).map(|(y, h)| fx::RowAt { y: r.y + y, h, w: r.w, popup: false, strong: at > 0 });
             let mut icons = vec![0; (r.y + r.h).max(0) as usize];
@@ -1283,7 +1289,7 @@ impl Core {
         let mut g = draw::grid(r.w.max(0) as u16, r.h.max(0) as u16);
         let Some(l) = &self.list else { return (g, None, None) };
         let (left, right) = split(Rect { x: 0, y: 0, ..r }, &l.what);
-        let (lead, dim) = (brush.look.theme()[0], draw::fg(draw::DIM));
+        let (lead, dim) = (look::THEME[0], draw::fg(draw::DIM));
         let view = l.what != What::Panes;
         let at = self.list_at();
         let end = if view { filter_line(&mut g, &l.filter, if l.typing { "type to filter" } else { "/ to filter" }, left.w, brush) } else { 4 + columns(&l.filter) };
@@ -1363,7 +1369,7 @@ fn search_line(typed: Option<&String>, at: PaneId, prefix: bool) -> Line {
     let (text, ink) = typed.filter(|t| !t.is_empty()).map_or((SEARCH_WORD, draw::GREY), |t| (t, draw::BRIGHT));
     let sign = draw::fg(if on || press.is_some() || at == SEARCH { draw::BRIGHT } else { draw::GREY });
     let which = press.map_or(SEARCH_ICON, letter_icon);
-    Line { pane: Some(SEARCH), text: vec![(" / ".into(), sign), (format!(" {text}"), draw::fg(ink))], wash: if at == SEARCH { 2 } else { 0 }, icon: fx::Icon { which, lit: on || at == SEARCH || press.is_some() }, ..Default::default() }
+    Line { pane: Some(SEARCH), text: vec![(" / ".into(), sign), (format!(" {text}"), draw::fg(ink))], wash: if at == SEARCH { 2 } else { 0 }, icon: fx::Icon { which, lit: on || at == SEARCH || press.is_some(), ..Default::default() }, ..Default::default() }
 }
 
 /// The number of the icon that is this key.
@@ -1373,7 +1379,7 @@ fn letter_icon(c: char) -> u32 {
 
 /// The line at the top of a view, to type in; the column of the cursor.
 fn filter_line(g: &mut Grid, typed: &str, hint: &str, w: i32, b: &Brush) -> i32 {
-    let x = draw::put(g, 1, 0, if b.ascii { "> " } else { "› " }, Style { bold: true, ..draw::fg(b.look.theme()[0]) }, w);
+    let x = draw::put(g, 1, 0, if b.ascii { "> " } else { "› " }, Style { bold: true, ..draw::fg(look::THEME[0]) }, w);
     if !typed.is_empty() {
         return draw::put(g, x, 0, typed, draw::fg(draw::BRIGHT), w);
     }
@@ -1443,7 +1449,7 @@ fn mark_more(lines: &mut [Line], h: usize, top: usize, b: &Brush) {
 /// closed. Then it says how many there are, and has the mark of the first that waits.
 /// At its right a sign says whether it is open.
 fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, b: &Brush) -> Vec<Line> {
-    let (lead, plain) = (b.look.theme()[0], |c| draw::fg(c));
+    let (lead, plain) = (look::THEME[0], |c| draw::fg(c));
     let dot = if b.ascii { " - " } else { " · " };
     let mut out: Vec<Line> = Vec::new();
     for (i, g) in groups.iter().enumerate() {
@@ -1514,7 +1520,7 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
 
 /// A pane's lines. `more` is said after its name.
 fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
-    let (lead, plain) = (b.look.theme()[0], |c| draw::fg(c));
+    let (lead, plain) = (look::THEME[0], |c| draw::fg(c));
     let mut out = Vec::new();
     let wash = if r.id == at { 2 } else { r.front as u8 };
     let sign = if r.state == State::None { ("  ".into(), Style::default()) } else { b.sign(&r.agent, r.state, false) };
@@ -1590,7 +1596,7 @@ impl Line {
     }
 
     fn draw(&self, g: &mut Grid, y: i32, x: i32, w: i32, b: &Brush) {
-        let lead = b.look.theme()[0];
+        let lead = look::THEME[0];
         let right: i32 = self.right.iter().map(|r| columns(&r.0)).sum();
         let end = x + w - if right == 0 { 1 } else { right + 2 };
         let mut at = x;

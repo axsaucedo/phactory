@@ -12,8 +12,10 @@ newtab S /bin/sh
 newtab A fake:claude agent
 term T 120 40
 focus S
-phrun N notify mode=on
-expect N.code=0 N.out!~="\ninside" N.out~="sound    blocked"
+phrun N set mode=on
+expect N.code=0
+phrun N set
+expect N.out!~="\ninside" N.out~="sound    blocked"
 say A work
 say A finish
 advance 3000
@@ -28,7 +30,7 @@ expect notify.jsonl.lines=1 banners.lines=2
 say A fail
 expect notify.jsonl.lines=2 notify.jsonl.last~="\"state\":\"error\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=3
 say A work
-phrun N notify wait=1 sound=all
+phrun N set wait=1 sound=all
 say A ask
 advance 2000
 expect@5 notify.jsonl.lines=3 notify.jsonl.last~="\"state\":\"blocked\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=4
@@ -71,7 +73,7 @@ say A work
 say A fail
 expect banners.lines=11 banners.last~="post	A	A	" banners.last~="	failed"
 # A daemon of its own, whose saved settings are then given three that it does not know.
-write old.sh "export PH_SOCK=$PH_RUN_DIR/old-$$.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh\nstart() { $PH_BIN daemon $PH_SOCK own/layout.json restore > d.txt 2>&1 & d=$!; while ! $PH_BIN ls > ls.txt 2>&1; do sleep 0.1; done; }\nmkdir own; start; $PH_BIN notify wait=7 sound=none > set.txt\nwhile ! grep -q '\"wait\":\"7\"' own/layout.json 2>/dev/null; do sleep 0.1; done; kill -9 $d; wait\nsed -i '' 's/\"settings\": *{/&\"inside\":\"on\",\"work\":\"120\",\"cap\":\"1\",/' own/layout.json; grep -q '\"inside\":\"on\"' own/layout.json && echo saved: ok\nstart; $PH_BIN notify > now.txt && grep -q '^wait *7' now.txt && grep -q '^sound *none' now.txt && ! grep -q -E '^(inside|work|cap)' now.txt && ! grep -q 'the setting' d.txt && echo kept: ok\n$PH_BIN kill-server; wait; rm -f $PH_SOCK*; echo end"
+write old.sh "export PH_SOCK=$PH_RUN_DIR/old-$$.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh\nstart() { $PH_BIN daemon $PH_SOCK own/layout.json restore > d.txt 2>&1 & d=$!; while ! $PH_BIN ls > ls.txt 2>&1; do sleep 0.1; done; }\nmkdir own; start; $PH_BIN set wait=7 sound=none > set.txt\nwhile ! grep -q '\"wait\":\"7\"' own/settings.json 2>/dev/null; do sleep 0.1; done; kill -9 $d; wait\nsed -i '' 's/\"notify\": *{/&\"inside\":\"on\",\"work\":\"120\",\"cap\":\"1\",/' own/settings.json; grep -q '\"inside\":\"on\"' own/settings.json && echo saved: ok\nstart; $PH_BIN set > now.txt && grep -q '^wait *7' now.txt && grep -q '^sound *none' now.txt && ! grep -q -E '^(inside|work|cap)' now.txt && ! grep -q 'the setting' d.txt && echo kept: ok\n$PH_BIN kill-server; wait; rm -f $PH_SOCK*; echo end"
 say S clear; sh old.sh
 expect@20 S.text~="\nend"
 expect S.text~="saved: ok" S.text~="kept: ok"

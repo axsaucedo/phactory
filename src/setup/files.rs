@@ -16,7 +16,7 @@ pub enum Change {
     /// A file of his, and what it is to say.
     His(String, String),
     Delete(String),
-    /// A setting of `ph notify`.
+    /// A setting, as `ph set` takes it.
     Set(&'static str),
 }
 use Change::*;
@@ -148,7 +148,7 @@ fn shown(c: &Change, would: bool) -> (String, String) {
     let (file, text) = match c {
         Ours(f, _) => return (format!("{} {}", if would { "write" } else { "wrote" }, short(f)), String::new()),
         Delete(f) => return (format!("{} {}", if would { "delete" } else { "deleted" }, short(f)), String::new()),
-        Set(s) => return (format!("set ph notify {s}"), String::new()),
+        Set(s) => return (format!("{} ph set {s}", if would { "run" } else { "ran" }), String::new()),
         His(f, t) => (f, t),
     };
     let old = read(file).unwrap_or_default();

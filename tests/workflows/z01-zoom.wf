@@ -6,7 +6,7 @@
 ref: tmux
 term T 120 30
 expect clients=1 tabs=1
-phrun K look zoom=fill
+phrun K set zoom=fill
 expect K.code=1 K.err~="no setting \"zoom\""
 termkeys T C-a s
 termkeys T C-a i

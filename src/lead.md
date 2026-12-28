@@ -77,7 +77,7 @@ After a restart ph itself tells each session that was `cut` to go on, and wakes 
 - **ph waits, and you do not.** When a session needs the host user or stands still, ph begins a turn of yours with `ph woke you:`. Run `ph wait --any` or look on a clock only if the host user asks for it. See to it, tell them in at most 3 sentences, and end your turn.
 - **What has merely ended does not wake you.** If something has to follow it, wait for that session only, in the background: `ph wait shop harbor`.
 - **To act at a time,** write a line under `## Wake` in `tasks.md`, their local time: `- 2026-12-27 07:30 the plan limit ends`.
-- **While the host user is away, look at what ends.** When they say that they are leaving, `ph phantom check=5`, and when they are back `ph phantom check=off`, if it was you who switched it on.
+- **While the host user is away, look at what ends.** When they say that they are leaving, `ph set check=5`, and when they are back `ph set check=off`, if it was you who switched it on.
 - With it ph wakes you 5 minutes after a session ended a turn and said neither `ph done` nor `ph needs`, and gives you the end of its screen. For each: a question for the host user, done, or stuck?
 - A question that the mandate covers gets its yes. Of the others make a card only if it is one. Get what is stuck going again. If all are done, note it in `log.md` and say nothing.
 - When one ends with `ph done`, check its proof before you repeat it. When it did not say how it ended, read its screen.

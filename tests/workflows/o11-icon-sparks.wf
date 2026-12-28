@@ -13,7 +13,7 @@ newtab M /bin/sh
 say M mkdir -p shop/.git; cd shop; $PH_BIN new -n S /bin/sh; exit
 expect@5 tab.2.panes=S tabs=2
 phrun R rename-tab 2 desk
-say S $PH_BIN new -n A $PH_FAKE agent; $PH_BIN look colours=off sidebar=on; echo rea''dy
+say S $PH_BIN new -n A $PH_FAKE agent; $PH_BIN set colours=off sidebar=on; echo rea''dy
 expect@5 S.text~="ready" tabs=3 A.state=idle side=34 G.fx.since.pressed=none
 # An entry, by a click. It opens the quick prompt over the sidebar, and the sparks are there all the same.
 termraw G "\x1b[<0;8;4M\x1b[<0;8;4m"
@@ -52,19 +52,11 @@ expect active=2 G.fx.since.pressed=none
 tab 1
 termkeys G q
 expect G.fx.pick=none
-# motion=off ends them, and so does cursor=plain, which is the setting for sparks. Without an icon there are none.
-phrun L look motion=off
+# motion=off ends them.
+phrun L set motion=off
 termraw G "\x1b[<0;38;1M\x1b[<0;38;1m"
 expect active=2 G.fx.since.pressed=none
-phrun L look motion=on cursor=plain
-termraw G "\x1b[<0;8;37M\x1b[<0;8;37m"
-expect view=settings G.fx.since.pressed=none
-termkeys G Escape Escape
-phrun L look cursor=sparks icons=off
-termraw G "\x1b[<0;8;37M\x1b[<0;8;37m"
-expect view=settings G.fx.since.pressed=none
-termkeys G Escape Escape
-phrun L look icons=on
+phrun L set motion=on
 termraw G "\x1b[<0;8;37M\x1b[<0;8;37m"
 expect view=settings G.fx.since.pressed~="2,36"
 expect unhandled=0

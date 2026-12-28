@@ -24,7 +24,7 @@ write power mains
 termraw G "\x1b[O\x1b[I"
 expect T.row.29~=" plugged in lights rest a minute after your last key" T.row.29~="  ▲ 1 blocked   ϟ" G.fx.power=255
 # With colours set by hand the power changes nothing about them.
-phrun L look colours=active
+phrun L set colours=active
 expect@4 T.row.29!~="plugged in"
 write power battery
 termraw G "\x1b[O\x1b[I"

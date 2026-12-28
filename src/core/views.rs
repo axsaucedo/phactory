@@ -14,8 +14,10 @@ use crate::draw::{self, Brush, Grid};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{PaneId, Rect};
 use crate::look::{self, mix};
+use super::settings::Set;
 use crate::vt::{Key, Mods, Style, columns};
-use crate::{find, notify, rows, view};
+use crate::plug::{self, Is};
+use crate::{find, rows, view};
 use serde_json::{Value, json};
 use std::hash::{Hash, Hasher};
 
@@ -64,21 +66,11 @@ pub(super) struct Autos {
     pub(super) read: bool,
 }
 
-/// A setting, whichever command has it.
-struct Set {
-    group: &'static str,
-    command: &'static str,
-    name: &'static str,
-    what: &'static str,
-    /// Empty for a number.
-    choices: &'static [&'static str],
-    value: String,
-}
-
 /// Not one of a few choices: Enter waits for the key.
 const PREFIX: &str = "prefix";
 /// The way to the list of keys, at the end of the settings.
 const ALL_KEYS: &str = "all keys";
+const PLUGINS: &str = "Plugins";
 /// Where the columns of the settings begin: the value and what it does.
 const VALUE: i32 = 17;
 const DOES: i32 = 33;
@@ -87,21 +79,41 @@ const RUNS: i32 = 27;
 const WIDE: i32 = 100;
 
 impl Set {
-    /// What Enter runs, or with -1 the key to the left: the next choice or the one
+    /// It has no next value: Enter waits for what he types.
+    fn typed(&self) -> bool {
+        self.choices.is_empty() && self.value.parse::<i64>().is_err()
+    }
+
+    /// What Enter sets, or with -1 the key to the left: the next choice or the one
     /// before, round, or a number one more or less.
-    fn runs(&self, by: i64) -> String {
-        if self.name == ALL_KEYS {
-            return "ph keys".into();
-        }
-        if self.name == PREFIX {
-            return format!("ph keys prefix={}", self.value);
-        }
+    fn next(&self, by: i64) -> String {
         let next = match self.choices.iter().position(|c| *c == self.value) {
+            _ if self.typed() => self.value.clone(),
             Some(i) => self.choices[(i as i64 + by).rem_euclid(self.choices.len() as i64) as usize].to_string(),
-            None => (self.value.parse::<i64>().unwrap_or(0) + by).max(0).to_string(),
+            // One of his own, by the command: a number goes on from there, and a command gives way to the first choice.
+            None => self.value.parse::<i64>().map_or_else(|_| self.choices[0].into(), |n| (n + by).max(0).to_string()),
         };
-        // Its command is its name.
-        if self.command == self.name { format!("ph {} {next}", self.name) } else { format!("ph {} {}={next}", self.command, self.name) }
+        format!("{}={next}", self.name)
+    }
+
+    /// The command that does the same.
+    fn runs(&self) -> String {
+        match self.group {
+            PLUGINS if self.value == Is::New.word() => format!("ph plugins add {}", self.name),
+            PLUGINS if self.value == Is::Changed.word() => format!("ph plugins update {}", self.name),
+            PLUGINS => String::new(), // only a key here does it
+            _ if self.name == ALL_KEYS => "ph keys".into(),
+            _ => format!("ph set {}", self.next(1)),
+        }
+    }
+
+    /// What stands for its row: a plugin can have the name of a setting, and one of his own that of one that comes with ph.
+    fn id(&self) -> PaneId {
+        match self.group {
+            PLUGINS if self.value == Is::Ships.word() => id_of(&format!("shipped {}", self.name)),
+            PLUGINS => id_of(&format!("plugin {}", self.name)),
+            _ => id_of(&self.name),
+        }
     }
 }
 
@@ -161,7 +173,7 @@ fn sign(agent: &str, b: &Brush) -> (String, Style) {
     match agent {
         "" => ("$ ".into(), draw::fg(draw::DIM)),
         _ if b.logos() => b.sign(agent, State::Idle, false),
-        _ => (format!("{:2}", rows::icon(agent, b.ascii)), draw::fg(b.look.theme()[0])),
+        _ => (format!("{:2}", rows::icon(agent, b.ascii)), draw::fg(look::THEME[0])),
     }
 }
 
@@ -246,11 +258,14 @@ impl Core {
         if open || self.front().is_none() {
             return;
         }
+        if what == What::Settings {
+            self.plugins = plug::known(&self.dir().unwrap_or_default()); // the files are read once, since each is checked
+        }
         self.autos.read = false; // he may have changed a file himself
         self.load_autos();
-        // The settings begin with the first.
         let first = || self.autos.list.iter().find(|a| late(a)).map_or("", |a| text(a, "name"));
-        let at = id_of(if name.is_empty() { first() } else { name });
+        // The settings begin where he was last. The host user decided it on 28 December 2026.
+        let at = if name.is_empty() && what == What::Settings { self.set_at } else { id_of(if name.is_empty() { first() } else { name }) };
         self.list = Some(List { what, at, ..Default::default() });
     }
 
@@ -260,7 +275,7 @@ impl Core {
             What::Panes => super::list::entry_name(id).or_else(|| self.item_at(id).map(|i| if i.pane.is_empty() { i.who } else { i.pane })).or_else(|| self.panes.get(&id).map(|p| p.name.clone())).or_else(|| self.heading_name(id)),
             What::Autos => self.auto_at(id).map(|a| text(a, "name").into()),
             What::Runs(n) => self.run_at(n, id).map(run_key),
-            What::Settings => self.setting_at(id).map(|s| s.name.into()),
+            What::Settings => self.setting_at(id).map(|s| s.name.into_owned()),
         }
     }
 
@@ -272,27 +287,15 @@ impl Core {
         self.runs_of(name).find(|r| id_of(&run_key(r)) == id)
     }
 
-    /// All that can be set, from the two tables that `ph look` and `ph notify` print.
-    fn settings(&self) -> Vec<Set> {
-        let group = |name: &str| match name {
-            "sidebar" | "width" | "group" | "pad" => "Layout",
-            _ => "Look",
-        };
-        let look = look::SETTINGS.iter().enumerate().map(|(i, s)| Set { group: group(s.name), command: "look", name: s.name, what: s.what, choices: s.choices, value: self.fx.look.value(i) });
-        let now = self.notify.settings();
-        let told = notify::SETTINGS.iter().map(|s| Set { group: "Notifications", command: "notify", name: s.name, what: s.what, choices: s.choices, value: now.get(s.name).cloned().unwrap_or_default() });
-        let keys = Set { group: "Keys", command: "keys", name: ALL_KEYS, what: "the list of them, to look one up or press it", choices: &[], value: String::new() };
-        let phantom = Set { group: "Phantom", command: "phantom", name: "phantom", what: "Claude Code itself, or none", choices: &super::lead::USE, value: self.lead_use().into() };
-        let check = Set { group: "Phantom", command: "phantom", name: "check", what: "minutes until it looks at a session that ended and did not say how", choices: &["off", "5", "15", "30"], value: if self.lead.check == 0 { "off".into() } else { self.lead.check.to_string() } };
-        let panel = Set { group: "Phantom", command: "phantom", name: "panel", what: "the page of its tasks on the right of its tab", choices: &["on", "off"], value: if self.lead.panel.is_empty() { "on".into() } else { self.lead.panel.clone() } };
-        let prefix = Set { group: "Keys", command: "keys", name: PREFIX, what: "the key before ph's own; Enter, then press the new one", choices: &[], value: format!("C-{}", self.leader) };
-        let mut all: Vec<Set> = look.chain(told).chain([phantom, check, panel, prefix, keys]).collect();
-        all.sort_by_key(|s| ["Look", "Layout", "Notifications", "Phantom", "Keys"].iter().position(|g| *g == s.group));
-        all
+    /// What `ph set` lists, then the plugins, and at the end the way to the keys.
+    fn setting_rows(&self) -> Vec<Set> {
+        let keys = Set { group: "Keys", name: ALL_KEYS.into(), what: "the list of them, to look one up or press it".into(), choices: &[], or: "", value: String::new() };
+        let plugins = self.plugins.iter().map(|p| Set { group: PLUGINS, name: p.name.clone().into(), what: p.what.clone().into(), choices: if [Is::On, Is::Off].contains(&p.is) { &["on", "off"] } else { &[] }, or: "", value: p.is.word().into() });
+        self.settings().into_iter().chain([keys]).chain(plugins).collect()
     }
 
     fn setting_at(&self, id: PaneId) -> Option<Set> {
-        self.settings().into_iter().find(|s| id_of(s.name) == id)
+        self.setting_rows().into_iter().find(|s| s.id() == id)
     }
 
     /// The next value of a setting (1) or the one before (-1), as its command does it.
@@ -301,29 +304,50 @@ impl Core {
         if s.name == ALL_KEYS {
             return self.toggle_popup('?', "keys", "keys", LIST);
         }
-        if s.name == PREFIX {
-            return self.list.iter_mut().for_each(|l| l.ask = Some(PREFIX.into()));
+        if s.group == PLUGINS {
+            return self.turn_plugin(&s.name, &s.value);
         }
-        let runs = s.runs(by);
-        self.log(json!({"op": s.command, "text": runs, "from": format!("client {}", self.from.unwrap_or(0))}));
-        let words = runs.rsplit(' ').next().unwrap_or("");
-        let done = match s.command {
-            "look" => self.change_look(words),
-            "phantom" => self.change_lead(words).map(|_| ()),
-            _ => self.notify.request(words).map(|_| ()),
+        if s.typed() {
+            let now = if [PREFIX, "map"].contains(&&*s.name) { String::new() } else { s.value };
+            return self.list.iter_mut().for_each(|l| (l.ask, l.value) = (Some(s.name.to_string()), now.clone()));
+        }
+        self.set_here(&s.next(by));
+    }
+
+    /// Enter on a plugin: on or off, or the page that asks whether to add it or to take what has changed. No request does this. On
+    /// needs a key of the host user's own, as the y on that page does: it starts a program that runs as them.
+    fn turn_plugin(&mut self, name: &str, now: &str) {
+        let (Some(is), Some(dir)) = (self.plugins.iter().find(|p| p.name == name && p.is.word() == now).map(|p| p.is), self.dir()) else { return };
+        let done = match is {
+            Is::New | Is::Changed => {
+                self.close_popup();
+                let argv = [super::popup::ph(), "plugins".into(), "yes".into(), String::new(), name.into()].to_vec();
+                self.open_popup(argv, &dir, &format!("plugin {name}"), Shape { size: (80, 90), at: (50, 50) }, &[]).map(|_| ())
+            }
+            Is::Ships => Err("it comes with ph and stays on; a plugin of your own that opens the same files goes before it".into()),
+            Is::Broken => Err("it cannot be used as it is; its row says why".into()),
+            Is::Off if !self.hand => Err(self.not_his().into()),
+            Is::On | Is::Off => plug::sleep(&dir, name, is == Is::On),
         };
+        let feed = plug::read(&dir, name).is_ok_and(|p| !p.get("feed").is_empty());
+        let done = done.and_then(|()| match is {
+            Is::On => {
+                self.stop_feed(name);
+                Ok(())
+            }
+            Is::Off if feed => self.restart_feed(name).map(|_| ()),
+            _ => Ok(()),
+        });
+        self.log(json!({"op": "plugin", "name": name, "was": is.word(), "ok": done.is_ok(), "from": format!("client {}", self.from.unwrap_or(0))}));
+        self.plugins = plug::known(&dir);
         if let Err(e) = done {
-            self.say(&runs, e);
+            self.say(name, e);
         }
     }
 
     /// The key he pressed for it. One that is nothing with ctrl says how it should be.
     fn set_prefix(&mut self, k: &KeyEv) {
-        let runs = format!("prefix={}{}", if k.mods == Mods::CTRL { "C-" } else { "" }, if k.key == Key::Tab { 'i' } else { k.cp });
-        self.log(json!({"op": "keys", "text": runs, "from": format!("client {}", self.from.unwrap_or(0))}));
-        if let Err(e) = self.change_keys(&runs) {
-            self.say("prefix", e);
-        }
+        self.set_here(&format!("prefix={}{}", if k.mods == Mods::CTRL { "C-" } else { "" }, if k.key == Key::Tab { 'i' } else { k.cp }));
     }
 
     // ---- keys and clicks ----
@@ -335,6 +359,10 @@ impl Core {
         let k = match e {
             Ev::Paste(b) if l.typing => {
                 l.filter.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control()));
+                return true;
+            }
+            Ev::Paste(b) if l.what == What::Settings && l.ask.as_ref().is_some_and(|a| a != PREFIX) => {
+                l.value.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control()));
                 return true;
             }
             Ev::Key(k) => k,
@@ -350,6 +378,20 @@ impl Core {
             if name == PREFIX && l.what == What::Settings {
                 if k.key != Key::Escape {
                     self.set_prefix(k);
+                }
+                return true;
+            }
+            if l.what == What::Settings {
+                match k.key {
+                    Key::Escape => {}
+                    Key::Enter => {
+                        let word = format!("{name}={}", l.value.trim());
+                        self.set_here(&word);
+                    }
+                    _ => {
+                        input::edit_line(&mut l.value, k);
+                        l.ask = Some(name);
+                    }
                 }
                 return true;
             }
@@ -545,40 +587,41 @@ impl Core {
             }
             What::Settings => {
                 let mut group = "";
-                for s in self.settings().iter().filter(|s| has(&[s.group, s.name, s.what, &s.value].join(" "))) {
+                for s in self.setting_rows().iter().filter(|s| has(&[s.group, &s.name, &s.what, &s.value].join(" "))) {
                     if s.group != group {
                         if !group.is_empty() {
                             out.push(Line::default());
                         }
                         group = s.group;
-                        out.push(Line { text: vec![(format!(" {group}"), Style { bold: true, ..draw::fg(b.look.theme()[0]) })], ..Default::default() });
+                        out.push(Line { text: vec![(format!(" {group}"), Style { bold: true, ..draw::fg(look::THEME[0]) })], ..Default::default() });
                     }
-                    let id = id_of(s.name);
+                    let id = s.id();
                     let on = id == sel;
                     let (ink, more) = if on { (bright, bright) } else { (name_ink, dim) };
                     let of = |w: i32| w.max(0) as usize;
                     let does = if w >= WIDE { w - RUNS - DOES } else { w - DOES - 1 };
-                    let mut text = vec![(format!("   {:<n$}", s.name, n = of(VALUE - 5)), ink)];
+                    let mut text = vec![(format!("   {:<n$}", draw::cut(&s.name, VALUE - 6, b.ascii), n = of(VALUE - 5)), ink)];
                     let room = of(DOES - VALUE - 2);
+                    let value = draw::cut(&s.value, room as i32, b.ascii);
                     if on && !s.value.is_empty() {
                         let [open, close] = if b.ascii { ["< ", " >"] } else { ["‹ ", " ›"] };
-                        text.extend([(open.into(), key_ink(b)), (s.value.clone(), Style { bold: true, ..bright }), (format!("{close:<n$}", n = room.saturating_sub(s.value.len()) + 2), key_ink(b))]);
+                        text.extend([(open.into(), key_ink()), (value.to_string(), Style { bold: true, ..bright }), (format!("{close:<n$}", n = room.saturating_sub(value.chars().count()) + 2), key_ink())]);
                     } else {
-                        text.push((format!("  {:<n$}", s.value, n = room + 2), bright));
+                        text.push((format!("  {value:<n$}", n = room + 2), bright));
                     }
-                    text.push((format!("{:<n$}", draw::cut(s.what, does - 1, b.ascii), n = of(does)), more));
+                    text.push((format!("{:<n$}", draw::cut(&s.what, does - 1, b.ascii), n = of(does)), more));
                     if w >= WIDE {
-                        text.push((s.runs(1), if on { bright } else { grey }));
+                        text.push((s.runs(), if on { bright } else { grey }));
                     }
                     let line = |text| Line { pane: Some(id), text, wash: wash(id), ..Default::default() };
                     out.push(line(text));
                     if on {
                         let mut text = vec![(" ".repeat(of(DOES)), dim)];
-                        for c in s.choices {
+                        for c in s.choices.iter().chain(Some(&s.or).filter(|o| !o.is_empty())) {
                             text.extend([(c.to_string(), if *c == s.value { Style { bold: true, ..bright } } else { dim }), ("   ".into(), dim)]);
                         }
                         if w < WIDE {
-                            text.push((s.runs(1), grey));
+                            text.push((s.runs(), grey));
                         }
                         if text.len() > 1 {
                             out.push(line(text));
@@ -608,16 +651,21 @@ impl Core {
             What::Runs(_) => &[("enter", "read it"), ("o", "go on with it"), ("esc", "back")],
             _ => &[("enter", "runs"), ("r", "run now"), ("p", "pause"), ("e", "edit"), ("n", "new")],
         };
+        if let Some(name) = l.ask.as_ref().filter(|a| l.what == What::Settings && *a != PREFIX) {
+            let ask = [(format!("{name}: "), b.state(State::Blocked)), (format!("{}{}", l.value, if b.ascii { "_" } else { "▏" }), Style::default()), ("  enter sets it, esc leaves it".into(), draw::fg(draw::DIM))];
+            puts(g, 1, r.h - 1, &ask, b, r.w);
+            return;
+        }
         if l.ask.is_some() && l.what == What::Settings {
             puts(g, 1, r.h - 1, &[("press the new prefix".into(), b.state(State::Blocked)), (": ctrl and a letter. Escape keeps the one there is".into(), draw::fg(draw::DIM))], b, r.w);
             return;
         }
         if let Some(name) = &l.ask {
-            let ask = [(format!("remove {name}? "), b.state(State::Blocked)), ("y".into(), key_ink(b)), (" yes, any other key no".into(), draw::fg(draw::DIM))];
+            let ask = [(format!("remove {name}? "), b.state(State::Blocked)), ("y".into(), key_ink()), (" yes, any other key no".into(), draw::fg(draw::DIM))];
             puts(g, 1, r.h - 1, &ask, b, r.w);
             return;
         }
-        foot(g, 1, r.h - 1, keys, b, r.w);
+        foot(g, 1, r.h - 1, keys, r.w);
     }
 
     // ---- what is beside it ----
@@ -686,7 +734,7 @@ impl Core {
             ("d", "remove it", format!("ph auto rm {name}")),
         ];
         for (k, what, command) in &does {
-            draw::put(g, r.x, y, k, key_ink(b), end);
+            draw::put(g, r.x, y, k, key_ink(), end);
             draw::put(g, r.x + 7, y, what, bright, end);
             draw::put(g, r.x + 23, y, &draw::cut(command, r.w - 23, b.ascii), grey, end);
             y += 1;
@@ -694,7 +742,7 @@ impl Core {
         let Some(of) = now.as_ref().or(last.as_ref()).filter(|l| !l.run_id.is_empty()) else { return };
         if y + 4 <= r.h {
             draw::put(g, r.x, y + 1, if now.is_some() { "what it shows now" } else { "the end of the last run" }, grey, end);
-            draw::put(g, r.x, y + 2, &rule(r.w - 1, b), rule_ink(b), end);
+            draw::put(g, r.x, y + 2, &rule(r.w - 1, b), rule_ink(), end);
             self.end_of(g, of, Rect { y: y + 3, h: r.h - y - 3, ..r });
         }
     }
@@ -720,7 +768,7 @@ impl Core {
         self.end_of(g, run, Rect { y: y + 1, h: r.h - y - 3, ..r });
         let what = if self.pane_of(&run.run_id).is_some() { [" goes to its pane".to_string(), String::new()] } else { [" reads it: ".into(), format!("ph view {}", find::short(&run.log))] };
         let [says, command] = what;
-        puts(g, r.x, r.h - 1, &[("enter".into(), key_ink(b)), (says, dim), (command, grey)], b, end);
+        puts(g, r.x, r.h - 1, &[("enter".into(), key_ink()), (says, dim), (command, grey)], b, end);
     }
 
     /// The last lines of a run: of its log, or of its pane while it goes on.
@@ -734,12 +782,12 @@ impl Core {
     }
 }
 
-fn key_ink(b: &Brush) -> Style {
-    Style { bold: true, ..draw::fg(look::bright(b.look.theme()[2])) }
+fn key_ink() -> Style {
+    Style { bold: true, ..draw::fg(look::bright(look::THEME[2])) }
 }
 
-pub(super) fn rule_ink(b: &Brush) -> Style {
-    draw::fg(mix((0, 0, 0), b.look.theme()[0], 0.35))
+pub(super) fn rule_ink() -> Style {
+    draw::fg(mix((0, 0, 0), look::THEME[0], 0.35))
 }
 
 pub(super) fn rule(w: i32, b: &Brush) -> String {
@@ -747,13 +795,13 @@ pub(super) fn rule(w: i32, b: &Brush) -> String {
 }
 
 /// Keys and what they do, as many as fit.
-fn foot(g: &mut Grid, x: i32, y: i32, keys: &[(&str, &str)], b: &Brush, end: i32) {
+fn foot(g: &mut Grid, x: i32, y: i32, keys: &[(&str, &str)], end: i32) {
     let mut x = x;
     for (k, what) in keys {
         if x + columns(k) + 1 + columns(what) > end {
             return;
         }
-        x = draw::put(g, x, y, k, key_ink(b), end);
+        x = draw::put(g, x, y, k, key_ink(), end);
         x = draw::put(g, x + 1, y, what, draw::fg(draw::DIM), end) + 2;
     }
 }

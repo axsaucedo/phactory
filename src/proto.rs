@@ -195,10 +195,12 @@ pub struct Req {
     /// `level`: one of these or `none`, for the `panes`, and the pane they work `under`.
     pub level: String,
     pub under: String,
-    /// `newtab`, `split`: the session that is resumed there, which has the level that it had.
+    /// `newtab`, `split`: the session that is resumed there, which has the level that it had. `enter`: the one that asked.
     pub session: String,
     /// `newtab`, `split`, `popup`: variables for its program, beside those of the daemon.
     pub env: std::collections::BTreeMap<String, String>,
+    /// `floor`, `enter`: what the Phactory Floor calls this answer (core/answers.rs), or empty.
+    pub id: String,
     /// `wait`: text that ends the wait once it is on the pane's screen.
     pub text: String,
     /// `newtab`, `split`: the key of a temporary pane (temp.rs), and the pane

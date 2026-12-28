@@ -67,14 +67,14 @@ expect looking=false
 termraw G "\x1b[I"
 expect looking=true G.fx.level=255 G.quiet<=300
 # With the turning off the light of an agent at work rests like the others.
-phrun L look colours=off
+phrun L set colours=off
 expect G.quiet<=300
 write now "2026-12-26 09:04"
 # What waits for him said so again as he came back, for its 6 s.
 advance 7500
 expect@12 G.quiet>=900
 # And for who wants none of it, it never rests.
-phrun L look colours=always
+phrun L set colours=always
 expect G.fx.level=255 G.quiet<=300
 write now "2026-12-26 19:00"
 advance 1500

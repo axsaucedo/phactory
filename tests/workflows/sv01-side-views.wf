@@ -5,7 +5,7 @@
 ref: the owner, 2026-12-26, after his first trial: "I think havin the tabs on the left may stil be worth it, but i dont want it to be moving around when something is ready or etc, as that's what we hae thenotifictions for. so that's what the tab can do for toggling." and "we should also have the hidden available somehow [...] Maybe hidden is in the tabs view"
 size 100 36
 term T 100 36
-phrun L look sidebar=on width=20
+phrun L set sidebar=on width=20
 phrun R rename-tab 1 home
 newtab boss fake:claude agent --session-id s-boss
 newtab engine fake:claude agent --session-id s-engine
@@ -35,6 +35,9 @@ say sound finish
 say water needs Download the texture pack?
 expect@5 engine.state=blocked boss.state=done sound.state=done water.kind=needs
 expect T.row.7~="│ 1   home  " T.row.8~="│ 2 ✻ boss     now │" T.row.9~="│ 3 game  " T.row.10~="│   ✻ engine   now │" T.row.11~="│     shell  " T.row.12~="│ 4   docs  " T.row.14~="│ hidden         3 │" T.row.15~="│   ✻ water    now │" T.row.16~="│     ✻ helper  " T.row.17~="│   ✻ sound    now │" T.row.18~="│                  │"
+# The number of each tab has the colour of what a session there is at, or of the theme. With the shader it is a lit tile, as in the tab row.
+# The host user decided it on 28 December 2026.
+expect T.sgr.2.7~="38;2;168;112;255" T.sgr.2.8~="38;2;41;201;121" T.sgr.2.9~="38;2;251;183;41" T.sgr.2.12~="38;2;168;112;255"
 expect T.sgr.4.8~="38;2;41;201;121" T.sgr.4.10~="38;2;251;183;41" T.sgr.6.8~="1;38;2;230;230;230"
 # 3. The one that is selected stays selected in the other list. Enter goes there, to a hidden one too.
 termkeys T C-a m j j
@@ -59,12 +62,12 @@ termkeys T Escape
 crash
 term U 100 36
 expect U.row.1~="╭─ tabs ─" U.row.8~="│ 2 ✻ boss "
-phrun L look side=waiting
+phrun L set side=waiting
 expect L.code=0 U.row.1~="╭─ waiting ─"
 # A click on its title does what Tab does, and where there is room it says where Tab leads.
 termraw U "\x1b[<0;6;2M\x1b[<0;6;2m"
 expect U.row.1~="╭─ tabs ─"
-phrun L look width=30
+phrun L set width=30
 termkeys U C-a m
 expect U.row.1~="╭─ tabs ────── Tab: waiting ─╮"
 termkeys U Escape

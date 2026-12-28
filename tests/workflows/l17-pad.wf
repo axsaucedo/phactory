@@ -8,13 +8,13 @@ ref: own
 term G 120 40 +shader
 term T 120 40
 expect clients=2 tabs=1 G.fx.style~="pad=0 " p1.box=0,1,120,38 p1.size=118x36 T.row.1~="╭─" T.row.2~="│$" T.row.38~="╰──"
-phrun L look pad=1
-expect L.code=0 L.out~="pad      1 " p1.box=0,1,120,38 p1.size=116x35 G.fx.style~="pad=1 "
+phrun L set pad=1
+expect L.code=0 L.out="pad=1" p1.box=0,1,120,38 p1.size=116x35 G.fx.style~="pad=1 "
 expect T.row.1~="╭─ phfake" T.row.2~="│  " T.row.37~="│  " T.row.38~="╰──"
 expect T.row.3~="│ $" G.fx.pane.1=0,1,120,38
-phrun L look pad=0
-expect L.code=0 L.out~="pad      0 " p1.box=0,1,120,38 p1.size=118x36 T.row.1~="╭─" T.row.2~="│$" T.row.38~="╰──"
-phrun L look pad=2
+phrun L set pad=0
+expect L.code=0 L.out="pad=0" p1.box=0,1,120,38 p1.size=118x36 T.row.1~="╭─" T.row.2~="│$" T.row.38~="╰──"
+phrun L set pad=2
 expect p1.box=0,1,120,38 p1.size=116x34 p1.prog=116x34 T.row.3~="│ $" T.row.38~="╰──" G.fx.style~="pad=2 "
 # 3 by 2: every program is told the size it has at each level.
 split p1 h B
@@ -23,11 +23,11 @@ split p1 v D
 split B v E
 split C v F
 expect p1.box=0,1,60,19 p1.size=56x15 B.box=60,1,30,19 B.size=26x15 F.box=90,20,30,19 F.size=26x15 F.prog=26x15
-phrun L look pad=1
+phrun L set pad=1
 expect p1.size=56x16 B.size=26x16 F.size=26x16 F.prog=26x16
-phrun L look pad=0
+phrun L set pad=0
 expect p1.box=0,1,60,19 p1.size=58x17 B.size=28x17 F.box=90,20,30,19 F.size=28x17 F.prog=28x17
-phrun L look pad=1
+phrun L set pad=1
 # A click on the padding of a pane belongs to that pane, one in the row under
 # the tab bar to the pane there and not to the tab, and a divider is still
 # where the lines are.
@@ -54,7 +54,7 @@ termkeys T C-a z
 expect C.box=4,3,112,34 C.prog=108x31
 termkeys T C-a z
 # Kept with the layout.
-phrun L look pad=2
+phrun L set pad=2
 restart
 expect C.box~=",1," C.size~="x15"
 # A pane too small keeps its cells.

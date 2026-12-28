@@ -4,7 +4,7 @@
 # One that was cut loose from its pane and names none is said to come from a program outside of ph.
 ref: the owner, 27 December 2026, 'yes on the other stuff' to "the daemon itself finds out which pane asks, and the yes and the ledger are checked there"
 size 200 40
-phrun K phantom cmd=true
+phrun K set phantom=true
 newtab phantom /bin/sh
 newtab S /bin/sh
 newtab A fake agent --paste

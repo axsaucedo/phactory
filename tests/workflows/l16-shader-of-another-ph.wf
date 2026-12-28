@@ -11,7 +11,8 @@ samescreen O T
 expect O.row.29~="shader this window has that of another ph; run ph setup"
 phrun L look
 expect L.code=0 L.out~="now: cells draw it: this window has the shader of another ph" L.out~="Run ph setup --shader, reload Ghostty's config (cmd+shift+,) and open a new window"
-phrun L look glow=high
+phrun L set glow=high
+phrun L look
 expect L.code=0 O.fx.set=0 L.out~="the shader of another ph"
 term G 100 30 +shader
 expect G.fx=on O.fx=off O.fx.set=0

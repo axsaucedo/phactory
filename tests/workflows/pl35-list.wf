@@ -23,7 +23,7 @@ say S clear; sh yes.sh
 expect S.text~="count: counts\n    by somebody, looked at on 2026-12-27: It prints one word and writes nothing.\nph plugins add NAME shows one, and asks\nno plugin on the list has \"bread\"" S.text~="approved"
 # The commit of the list, and not the newest one.
 say S clear; $PH_BIN plugins add count
-expect T.screen~="On the list since 2026-12-27. What its programs do:" T.screen~="It prints one word and writes nothing." T.screen!~="Look at" T.screen!~="Not on the list"
+expect T.screen~="On the list since 2026-12-27. What its programs do:" T.screen~="It prints one word and writes nothing." T.screen!~="Look at" T.screen!~="Not on the list" T.screen~="add it"
 termkeys T y
 expect T.screen~="count is there"
 termkeys T Enter
@@ -35,7 +35,7 @@ expect S.text~="count: nothing new\ncount: counts (you have it)"
 say S clear; mv plugins/.list kept; echo a''way
 expect S.text~="away"
 phrun U plugins update count
-expect U.code=0 T.screen~="+echo newer" T.screen~="Not on the list: nobody has looked at it for you" T.screen~="run:3: true || curl http://example.com"
+expect U.code=0 T.screen~="+echo newer" T.screen~="Not on the list: nobody has looked at it for you" T.screen~="run:3: true || curl http://example.com" T.screen~="take it"
 termkeys T Escape
 expect popup=
 # What comes is not what was looked at.

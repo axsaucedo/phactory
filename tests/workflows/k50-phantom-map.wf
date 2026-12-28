@@ -11,7 +11,7 @@ expect@10 T.screen~="q closes" T.screen!~="Tab switches"
 type p3 "\t"
 expect T.screen~="READING  tasks.md" T.screen!~="the map is here"
 # The open page begins anew with it, and he stays where he is.
-phrun M phantom "map=sh $PH_DIR/map.sh"
+phrun M set "map=sh $PH_DIR/map.sh"
 expect M.code=0 M.out~="Tab on the page beside the phantom shows it" tab.2.panes=phantom,p4 focus=phantom
 expect@10 T.screen~="Tab switches"
 type p4 "G"
@@ -29,6 +29,6 @@ type p4 "\t"
 expect U.screen~="the map is here"
 type p4 "\r"
 expect U.screen~="Tab switches"
-phrun M phantom map=off
+phrun M set map=off
 expect M.code=0 M.out~="map=off" tab.2.panes=phantom,p5
 expect@10 U.screen~="q closes" U.screen!~="Tab switches"

@@ -10,7 +10,7 @@ ref: own
 term T 160 40
 expect clients=1 tabs=1
 phrun R rename-tab 1 shop
-phrun L look group=tabs
+phrun L set group=tabs
 newtab A /bin/sh
 phrun R rename-tab 2 lamps
 say A claude --session-id live-1

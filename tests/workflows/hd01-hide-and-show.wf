@@ -54,7 +54,7 @@ expect T.row.29~="it is the last tab, and something has to be in front of you" f
 phrun H hide p1
 expect H.code=1 H.err~="it is the last tab"
 # With the phantom open that is what is in front then, and it has no tab to hide itself.
-phrun L phantom "cmd=ph new -n phantom --no-focus -- $PH_FAKE agent"
+phrun L set "phantom=ph new -n phantom --no-focus -- $PH_FAKE agent"
 termkeys T M-0
 expect focus=phantom
 phrun H hide phantom

@@ -12,7 +12,7 @@ newtab M /bin/sh
 say M mkdir -p shop/.git docs/.git; cd shop; $PH_BIN new -n S /bin/sh; exit
 expect@5 tab.2.panes=S tabs=2
 phrun R rename-tab 2 desk
-say S $PH_BIN new -n A $PH_FAKE agent; $PH_BIN new -n D -c ../docs $PH_FAKE agent; $PH_BIN new -n U -c /usr /bin/sh; $PH_BIN look pin=../docs; clear
+say S $PH_BIN new -n A $PH_FAKE agent; $PH_BIN new -n D -c ../docs $PH_FAKE agent; $PH_BIN new -n U -c /usr /bin/sh; $PH_BIN set pin=../docs; clear
 expect@5 tabs=5 A.state=idle D.state=idle
 tab 2
 termkeys T C-a w
