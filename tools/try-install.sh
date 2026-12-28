@@ -21,10 +21,10 @@ is() { what=$1; shift; echo "== $what" >> "$log"; if "$@" >> "$log" 2>&1; then e
 make_there() { case $HOME in "$real"/.ph-stranger-[0-9]*) make -j1 -C "$ph" "$@" > "$home/said" 2>&1; code=$?; cat "$home/said"; return $code ;; *) echo "HOME is $HOME: not run"; return 1 ;; esac; }
 install() { make_there install ${FLOOR_FROM:+"FLOOR_FROM=$FLOOR_FROM"} ${FLOOR_AT:+"FLOOR_AT=$FLOOR_AT"}; }
 # Without a network, and with a pin that has moved since.
-offline() { (export https_proxy=http://127.0.0.1:9 http_proxy=http://127.0.0.1:9; make_there install FLOOR_AT=0000000000000000000000000000000000000000) && [ "$(grep -c 'cannot be fetched' "$home/said")" = 1 ] && ! grep -q 'fatal' "$home/said" && [ "$(sum)" = "$had" ]; }
+offline() { (unset FLOOR_FROM; export https_proxy=http://127.0.0.1:9 http_proxy=http://127.0.0.1:9; make_there install FLOOR_AT=0000000000000000000000000000000000000000) && [ "$(grep -c 'cannot be fetched from https' "$home/said")" = 1 ] && ! grep -q 'fatal' "$home/said" && [ "$(sum)" = "$had" ]; }
 sum() { find "$floor" -type f -exec shasum {} + | sort; }
 workflow() { PH_BIN=$home/.local/bin/ph PH_RUNNER_TMP=$home/tmp "$ph/target/tools/release/runner" run --daemon-cmd "$home/.local/bin/ph daemon {sock} {state} {log} {restore}" --workflows "$ph/tools/try-install" --only "$1" --all yes; }
-fetched() { [ "$(git -C "$ph/deps/phactory-floor" rev-parse HEAD)" = "$(sed -n 's/^FLOOR_AT *:= *//p' "$ph/Makefile")" ] || [ -n "${FLOOR_AT:-}" ]; }
+fetched() { [ -x "$floor/target/release/board" ] && [ "$(git -C "$ph/deps/phactory-floor" rev-parse HEAD)" = "${FLOOR_AT:-$(sed -n 's/^FLOOR_AT *:= *//p' "$ph/Makefile")}" ]; }
 # The ph of that home, by its own folder, as a person has it: there no variable of a test counts.
 own() {
     mkdir -p -m 700 "$home/.ph" && { ph daemon "$home/.ph/ph.sock" "$home/.ph/layout.json" "$home/.ph/log.jsonl" & } && d=$!
@@ -33,16 +33,16 @@ own() {
 }
 clean() { ! sed "s|$home||g" "$home"/seen-* | grep -n "$real/"; }
 gone() { grep -q '/.ph is yours' "$home/said" && [ ! -e "$put" ] && [ "$(ls -A "$home/.local/bin")" = phactory-metrics ] && [ -d "$home/.ph" ]; }
-other() {
+other() (
     cd "$ph/deps/phactory-floor" && sed -i '' '/^name = "phactory-floor"/,/^version/s/0\.1\.0/9.9.9/' Cargo.toml Cargo.lock && cargo build --release --quiet --target-dir target &&
-        cp -R "$floor" "$home/floor-2" && cp target/release/board "$home/floor-2/target/release/board"; code=$?; git checkout -q Cargo.toml Cargo.lock; return $code
-}
+        cp -R "$floor" "$home/floor-2" && cp target/release/board "$home/floor-2/target/release/board"; code=$?; git checkout -q Cargo.toml Cargo.lock; exit $code
+)
 
 is "a clone of what is committed here" git clone -q "$here" "$ph"
 mkdir -p "$ph/deps" && cp -R "$here/deps/ghostty-vt" "$ph/deps/" || exit 1
 is "make install, with no login" install
-is "the Floor is the one of the pin, and is in place" sh -c "[ -x '$floor/bin/board' ] && [ -x '$floor/target/release/board' ]"
-is "${FLOOR_AT:+(not from the pin: FLOOR_AT) }the commit in deps is the one of the Makefile" fetched
+is "the Floor is in place, at ${FLOOR_AT:-the pin}" fetched
+had=$(sum)
 is "the tools of the tests" make_there tools
 [ $bad = 0 ] || { echo "The rest needs these: $log"; exit 1; }
 echo 0.1.0 > "$home/build"
@@ -56,7 +56,6 @@ is "s opens the metrics, and without them it opens nothing and the Floor goes on
 is "a yes with a comment is at the phantom once, and the Floor says that it has it" workflow 3-answer
 is "another build of the Floor" other
 is "it is there when the Floor is opened anew, and ph is the same process" workflow 4-another-build
-had=$(sum)
 is "make install without a network, with a pin that has moved: one sentence, and the Floor stays" offline
 rm -rf "$ph/deps/phactory-floor" "$ph"/shipped/floor/bin "$ph"/shipped/floor/target "$ph"/shipped/floor/*.py
 is "the same from a clone that never had the Floor" offline
