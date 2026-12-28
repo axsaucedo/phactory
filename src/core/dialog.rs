@@ -38,11 +38,13 @@ struct Shown {
     ends: bool,
     /// The agent has cut the command, so not all that a yes would be for stands here: there is no yes then, but in its tab.
     cut: bool,
+    /// Claude Code has blocked it, and asks after the turn. The action can still be let through once the question has gone (recent.rs).
+    block: bool,
 }
 
 impl Default for Shown {
     fn default() -> Shown {
-        Shown { text: String::new(), yes: Vec::new(), no: vec!["Escape"], lasting: false, ends: false, cut: false }
+        Shown { text: String::new(), yes: Vec::new(), no: vec!["Escape"], lasting: false, ends: false, cut: false, block: false }
     }
 }
 
@@ -54,7 +56,8 @@ fn blocked(rows: &[&str]) -> Option<Shown> {
     let end = (0..input - 1).rev().find(|i| !rows[*i].is_empty()).filter(|i| rows[*i].starts_with('╰') && rows[*i].contains("ctrl+x o once"))?;
     let at = (0..end).rev().find(|i| !rows[*i].starts_with('│')).filter(|i| rows[*i].starts_with("╭ Run anyway?"))?;
     let no = if rows[end].contains("ctrl+x d deny") { vec!["C-x", "d"] } else { Vec::new() };
-    Some(Shown { text: rows[at..=end].join("\n"), yes: vec!["C-x", "o"], no, ..Default::default() })
+    let cut = rows[at..=end].iter().any(|r| r.contains('…'));
+    Some(Shown { text: rows[at..=end].join("\n"), yes: if cut { Vec::new() } else { vec!["C-x", "o"] }, no, cut, block: true, ..Default::default() })
 }
 
 /// The numbered answers at the end of a screen, from the first to the last: the row where they begin, whether each is the marked one,
@@ -111,7 +114,7 @@ fn of_copilot(rows: &[&str]) -> Option<Shown> {
     }
     let (first, all) = numbered(&inner, 3)?;
     let yes = choose(&all, all.iter().position(|a| a.1 == "Yes")?)?;
-    let cut = inner[..first].iter().any(|r| r.contains('…') || r.contains(" more line") && r.trim_start().starts_with(['↓', '↑']));
+    let cut = inner[..first].iter().any(|r| r.contains('…') || r.trim_start().starts_with(['↓', '↑']));
     Some(Shown { text: inner.join("\n"), yes: if cut { Vec::new() } else { yes }, ends: !trust, cut, ..Default::default() })
 }
 
@@ -142,7 +145,8 @@ fn read(screen: &str) -> Option<Shown> {
     let still = |r: &&&str| !r.contains("automatically block this request in");
     let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
     let text = rows[start..=end].iter().filter(still).copied().collect::<Vec<_>>().join("\n").trim_matches('\n').into();
-    Some(Shown { text, yes: choose(&all, yes)?, no: choose(&all, no)?, lasting: lasting.is_some(), ..Default::default() })
+    let cut = rows[start..first].iter().any(|r| r.contains('…'));
+    Some(Shown { text, yes: if cut { Vec::new() } else { choose(&all, yes)? }, no: choose(&all, no)?, lasting: lasting.is_some(), cut, ..Default::default() })
 }
 
 impl Core {
@@ -176,7 +180,7 @@ impl Core {
         self.permits.looked = Some(Instant::now());
         let asked = |id: PaneId| self.permits.holds(id);
         // The screen first: which program is in front is asked of macOS, and most panes at rest show no dialog.
-        let shown = |p: &Pane| dialog(&screen_text(&p.term)).filter(|d| p.at_prompt() || d.yes[0] == "C-x");
+        let shown = |p: &Pane| dialog(&screen_text(&p.term)).filter(|d| p.at_prompt() || d.block);
         let rest = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && (p.own.0 != State::None || p.at_prompt()) && !asked(p.id));
         let now: Vec<(PaneId, Shown)> = rest.filter_map(|p| Some((p, shown(p)?))).filter(|(p, _)| self.fg_info(p).agent.is_some()).map(|(p, d)| (p.id, d)).collect();
         let mut was = std::mem::take(&mut self.permits.dialogs);
@@ -188,7 +192,7 @@ impl Core {
             self.permits.dialogs.push(d);
         }
         // What was blocked can still be let through when its question has gone, unless they answered that in its tab.
-        for d in was.into_iter().filter(|d| d.shown.yes[0] == "C-x") {
+        for d in was.into_iter().filter(|d| d.shown.block) {
             let stands = |p: &Pane| p.exit.is_empty() && (d.gone || !p.unblocked) && self.fg_info(p).agent.is_some();
             if self.panes.get(&d.pane).is_some_and(stands) {
                 self.permits.dialogs.push(Dialog { gone: true, ..d });
@@ -200,8 +204,8 @@ impl Core {
     pub(super) fn dialogs_for_floor(&self) -> Vec<Value> {
         let of = |d: &Dialog| {
             let p = &self.panes[&d.pane];
-            let (yes, no) = if d.gone { ("/permissions r".into(), "nothing".into()) } else { (keys(&d.shown.yes), keys(&d.shown.no)) };
-            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "lasting": d.shown.lasting, "ends": d.shown.ends, "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.cut || d.shown.text.contains('…'), "since": d.since})
+            let (yes, no) = if d.gone { (if d.shown.cut { String::new() } else { "/permissions r".into() }, "nothing".into()) } else { (keys(&d.shown.yes), keys(&d.shown.no)) };
+            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "lasting": d.shown.lasting, "ends": d.shown.ends, "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.cut, "since": d.since})
         };
         self.permits.dialogs.iter().filter(|d| self.panes.contains_key(&d.pane)).map(of).collect()
     }
@@ -226,7 +230,11 @@ impl Core {
         let name = p.name.clone();
         let press = if r.text == "yes" { &shown.yes } else { &shown.no };
         if shown.cut && r.text == "yes" {
-            let agent = if self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot") { "Copilot" } else { "Codex" };
+            let agent = match self.fg_info(p).agent.map_or("", |a| a.1) {
+                "codex" => "Codex",
+                "copilot" => "Copilot",
+                _ => "Claude Code",
+            };
             return Err(format!("this command is longer than what {agent} shows; read it whole in its tab, {name}, and say yes there. Nothing was answered"));
         }
         if press.is_empty() {
