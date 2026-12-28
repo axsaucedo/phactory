@@ -48,7 +48,8 @@
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go.
-//!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same.
+//!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same,
+//!                   but in a window like Ghostty's: heavy TEXT.
 //!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`;
 //!                   trust help has a row below the frame.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
@@ -659,6 +660,8 @@ impl FakeProg {
             }
             // As 2.1.357 was recorded: a space that does not break after the mark.
             _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
+            // Copilot in a window whose colours it knows, seen in one that answers as Ghostty does.
+            _ if w.first() == Some(&"heavy") => format!("╻{0}\r\n┃ {1}\r\n╹{2}\r\n", "▄".repeat(40), w[1..].join(" "), "▀".repeat(40)),
             // As Copilot 1.0.130 was recorded on 28 December 2026.
             "trust" | "trust help" => {
                 let rows = ["Confirm folder trust", "Do you trust the files in this folder?", "❯ 1. Yes", "  2. Yes, and remember this folder for future sessions", "  3. No (Esc)", "↑/↓ to navigate · enter to select · esc to cancel"];
