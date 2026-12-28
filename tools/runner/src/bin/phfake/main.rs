@@ -47,7 +47,8 @@
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
-//!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go.
+//!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
+//!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
 //!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same.
 //!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
@@ -474,7 +475,10 @@ impl FakeProg {
                 b"\x1b[B" => (at, page) = ((at + 1).min(rows.len().saturating_sub(1)), 0),
                 b"\x1b[A" => at = at.saturating_sub(1),
                 b"r" => again.extend(rows.get(at).map(|r| r.1.clone())),
-                b"\x1b" => return (format!("\x1b[2J\x1b[Hlet go: [{}]\r\n> ", again.join("; ")).into(), false),
+                b"\x1b" => {
+                    let goes_on = !again.is_empty() && !in_dir("stays");
+                    return ((if goes_on { osc7501("working", "") } else { String::new() } + &format!("\x1b[2J\x1b[Hlet go: [{}]\r\n> ", again.join("; "))).into(), false);
+                }
                 _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
             }
             self.blocked = Some((at, again, page));
@@ -485,6 +489,11 @@ impl FakeProg {
             // Enter, or what follows C-x, ends it.
             if keys.last() != Some(&b'\r') && !(keys.len() > 1 && keys[keys.len() - 2] == 0x18) {
                 self.dialog = Some(keys);
+                return (Vec::new(), false);
+            }
+            // One that does not hear its keys.
+            if in_dir("stays") {
+                self.dialog = Some(Vec::new());
                 return (Vec::new(), false);
             }
             SHOWN.store(0, Ordering::SeqCst);
@@ -1075,6 +1084,10 @@ fn run_asked() {
     }
 }
 
+fn in_dir(file: &str) -> bool {
+    std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join(file).exists()
+}
+
 fn recent() -> Option<Vec<(String, String)>> {
     let file = std::fs::read(format!("{}/recent", std::env::var("PH_DIR").unwrap_or_default()));
     file.ok().and_then(|b| serde_json::from_slice(&b).ok())
@@ -1127,13 +1140,15 @@ fn floor() {
     println!("FLOOR");
     for line in std::io::stdin().lines().map_while(Result::ok) {
         let (word, why) = line.split_once(' ').unwrap_or((&line, ""));
+        // yes@ID and no@ID: the same with an id.
+        let (word, given) = word.split_once('@').filter(|w| ["yes", "no"].contains(&w.0)).unwrap_or((word, ""));
         let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
         let q = asks()[0].clone();
         if word == "late" {
             std::thread::sleep(Duration::from_secs(2));
         }
         let text = q["text"].as_str().unwrap_or("").to_string() + if word == "wrong" { " " } else { "" };
-        let req = serde_json::json!({"op": "answer", "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" { "no" } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
+        let req = serde_json::json!({"op": "answer", "id": given, "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" { "no" } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
         if word == "enter-ready" {
             println!("enter-ready: {:?}", request(&serde_json::json!({"op": "enter", "text": "ready"})));
             continue;

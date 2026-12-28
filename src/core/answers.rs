@@ -232,6 +232,14 @@ impl Core {
         }
     }
 
+    /// It needed no key in the session.
+    pub(super) fn answer_over(&mut self, id: &str) {
+        if let Some(a) = self.answers.answers.iter_mut().find(|a| a.id == id && a.state == ARRIVED) {
+            a.is(DONE, "nothing was to be pressed");
+            self.answers_changed();
+        }
+    }
+
     /// Whether something has come of the answers that went in, and of those that wait for the phantom.
     pub(super) fn see_to_effects(&mut self) {
         for w in std::mem::take(&mut self.answers.watched) {
@@ -260,10 +268,15 @@ impl Core {
                     self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| (d.given, d.failed) = (false, why.into()));
                 }
             }
-            let state = if came { DONE } else { NO_EFFECT };
-            self.log(serde_json::json!({"pane": self.name_of(Some(w.pane)), "answer": w.id, "effect": state, "why": if came { "" } else { why }}));
+            let seen = match &w.effect {
+                Effect::Left(_) => "the question has left its screen",
+                Effect::GoesOn(_) => "its session goes on",
+                Effect::Taken { .. } => "Claude Code has taken it",
+            };
+            let (state, why) = if came { (DONE, seen) } else { (NO_EFFECT, why) };
+            self.log(serde_json::json!({"pane": self.name_of(Some(w.pane)), "answer": w.id, "effect": state, "why": why}));
             if let Some(a) = self.answers.answers.iter_mut().find(|a| a.id == w.id && !w.id.is_empty()) {
-                a.is(state, if came { "" } else { why });
+                a.is(state, why);
                 self.answers.wrote = false;
             }
         }

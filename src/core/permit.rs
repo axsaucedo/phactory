@@ -190,8 +190,11 @@ impl Core {
             return Ok(before);
         }
         let said = self.answer_once(r);
-        if let Err(why) = &said {
-            self.answer_entered(&r.id, Err(why), false);
+        match &said {
+            Err(why) => self.answer_entered(&r.id, Err(why), false),
+            // Nothing was to be pressed for it.
+            Ok(_) if self.permits.visit.as_ref().is_none_or(|v| v.id != r.id) => self.answer_over(&r.id),
+            Ok(_) => {}
         }
         said
     }

@@ -28,7 +28,7 @@ const PAUSE: Duration = Duration::from_millis(300);
 pub(super) struct Visit {
     code: String,
     /// What the Floor calls their answer (answers.rs).
-    id: String,
+    pub(super) id: String,
     pane: PaneId,
     /// The call, as the card has it.
     call: Vec<Sign>,
