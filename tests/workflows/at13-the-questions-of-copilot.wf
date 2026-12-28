@@ -29,4 +29,4 @@ advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="dialog C lasting=false ends=true yes=Enter no=Escape: " S.text~="touch made.txt" S.text!~="awaiting approval" S.text~="listed-2"
 type p4 "no\r"
-expect@5 C.text~="pressed \"\\u{1b}\"" mandate-ledger.md.lines=2
+expect@5 C.text~="pressed \"\\x1b\"" mandate-ledger.md.lines=2
