@@ -232,7 +232,9 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
     let is_ui = req.op == "ui";
     if is_ui || matches!(req.op.as_str(), "input" | "send" | "key") {
         let pid = req.line.first().copied().unwrap_or(0);
-        req.hand = proc::test_terminal(pid) || is_ui && proc::in_window(pid, std::process::id() as i32);
+        let window = if is_ui { proc::window(pid, std::process::id() as i32).unwrap_or(0) } else { 0 };
+        req.hand = proc::test_terminal(pid) || proc::test_terminal(window);
+        req.window = if req.hand { 0 } else { window };
     }
     let is_feed = req.op == "feed";
     let is_wait = req.op == "wait";

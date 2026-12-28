@@ -2,6 +2,11 @@
 // a group; at what powers the machine, and how busy it is. Straight on libc and read-only; starting, signalling and reaping a
 // pane's program is in pty.rs.
 
+use std::io::Read;
+use std::os::fd::AsRawFd;
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
 /// Start time of a process in microseconds since the epoch, or None if it
 /// does not exist. Used to recognise our own orphans after a crash without
 /// trusting a pid that may have been reused.
@@ -53,30 +58,81 @@ pub fn test_terminal(pid: i32) -> bool {
     std::env::var("PH_TERMINAL").is_ok_and(|t| !t.is_empty() && t == path(pid))
 }
 
-/// Whether this is a terminal app, by the file it was started from.
-fn is_terminal(pid: i32) -> bool {
-    let path = path(pid);
-    let apps = ["Ghostty", "iTerm", "WezTerm", "kitty", "Alacritty", "Warp"];
-    let app = path.strip_prefix("/Applications/").and_then(|p| p.split_once(".app/")).is_some_and(|(a, _)| apps.contains(&a));
-    app || path.starts_with("/System/Applications/Utilities/Terminal.app/") || path.contains("/Library/Application Support/iTerm2/iTermServer-") || test_terminal(pid)
+/// The terminal apps: what the path of the program has in it, so that no others are looked at further, the name that it is signed
+/// with, and the team that signs it. Without a team it is anyone whom Apple has made a developer. Apple itself signs its own.
+const TERMINALS: [(&str, &str, &str); 8] = [
+    ("/Ghostty.app/", "com.mitchellh.ghostty", "24VZTF6M5V"),
+    ("/iTerm.app/", "com.googlecode.iterm2", "H7V7XYVQ7D"),
+    ("/iTermServer", "iTermServer", "H7V7XYVQ7D"),
+    ("/Terminal.app/", "com.apple.Terminal", "Apple"),
+    ("/kitty.app/", "net.kovidgoyal.kitty", ""),
+    ("/WezTerm.app/", "com.github.wez.wezterm", ""),
+    ("/Warp.app/", "dev.warp.Warp-Stable", ""),
+    ("/Alacritty.app/", "org.alacritty", ""),
+];
+
+/// How long macOS may take to say who signed a program: on a busy Mac seconds.
+const SAYS: Duration = Duration::from_secs(20);
+
+/// The terminal app that a program calls itself by its path, which proves nothing yet. The tests have one with a name of its own.
+fn terminal_app(path: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
+    let test = std::env::var("PH_TERMINAL_LIKE").is_ok_and(|t| !t.is_empty() && path.ends_with(&t));
+    TERMINALS.iter().find(|t| path.contains(t.0)).or(test.then_some(&TERMINALS[0]))
 }
 
-/// Whether a client runs in a window of a terminal app, by its parents, and in that window itself: not below a pane of
-/// `daemon`, not left by a parent that has gone, and not on a terminal that a program in between made (script, tmux), which
-/// could type there. It is no proof of a person: a program that runs as them can have the app itself type.
-pub fn in_window(client: i32, daemon: i32) -> bool {
+/// Whether the program that runs as `at` is that terminal app, by who signed it. Its path says nothing, since any program can choose
+/// one, and the folder of the app is not asked: with an icon of one's own on it that is no more as it was signed, and the program is.
+/// macOS's own codesign looks at the running process. None if it could not say.
+pub fn signed(at: i32) -> Option<bool> {
+    let began = start_time(at)?;
+    let (_, name, team) = terminal_app(&path(at))?;
+    let by = match *team {
+        "Apple" => "anchor apple".into(),
+        "" => "anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists".into(),
+        team => format!("anchor apple generic and certificate leaf[subject.OU] = \"{team}\""),
+    };
+    let codesign = std::env::var("PH_CODESIGN").unwrap_or("/usr/bin/codesign".into());
+    // Its result comes as a word in its output, and not as that of a child: the daemon collects all of those that end (pty::reap).
+    let (of, pid) = (format!("={by} and identifier \"{name}\""), at.to_string());
+    let mut c = Command::new("/bin/sh").args(["-c", r#""$@" > /dev/null 2>&1; echo $?"#, "sh", &codesign, "--verify", "-R", &of, &pid]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut said = c.stdout.take()?;
+    let mut fd = libc::pollfd { fd: said.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    // SAFETY: one pollfd of ours, for as long as macOS may take.
+    if unsafe { libc::poll(&mut fd, 1, SAYS.as_millis() as i32) } <= 0 {
+        let _ = c.kill(); // it has not ended, so the number is still its own
+        return None;
+    }
+    let mut code = String::new();
+    said.read_to_string(&mut code).ok()?;
+    // 3 is codesign's word for a program that is signed by somebody else, or by nobody it knows. And still the same process, not
+    // another one that has its number now.
+    match code.trim() {
+        _ if start_time(at) != Some(began) => Some(false),
+        "0" => Some(true),
+        "3" => Some(false),
+        _ => None,
+    }
+}
+
+/// The program that a client's window belongs to, by its parents, if it calls itself a terminal app (`signed` says whether it is) and
+/// the client is in that window itself: not below a pane of `daemon`, not left by a parent that has gone, and not on a terminal that a
+/// program in between made (script, tmux), which could type there.
+pub fn window(client: i32, daemon: i32) -> Option<i32> {
     let at = tty(client);
     let mut pid = client;
     for _ in 0..100 {
-        if pid <= 1 || pid == daemon || tty(pid).is_some_and(|t| Some(t) != at) && !is_terminal(pid) {
-            return false;
+        if pid <= 1 || pid == daemon {
+            return None;
         }
-        if is_terminal(pid) {
-            return pid != client;
+        if test_terminal(pid) || terminal_app(&path(pid)).is_some() {
+            return (pid != client).then_some(pid);
+        }
+        if tty(pid).is_some_and(|t| Some(t) != at) {
+            return None;
         }
         pid = parent(pid);
     }
-    false
+    None
 }
 
 /// A process and those above it, the nearest first, up to this one or launchd, and then the

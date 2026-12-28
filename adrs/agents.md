@@ -65,12 +65,14 @@ Left open on purpose, and nothing here stands in the way: opening a subagent (a 
 
 ## Only the host user's keyboard answers a question
 
+While a session's dialog is open (`Pane::at_prompt`), ph types nothing into its pane but keys from a window of a terminal app (`Pane::keyboard_only`, `Core::hand`, `proc::window`, `proc::signed`). `ph send` is refused with the reason, also from the pane itself and from the session that started it. No session presses keys in another's open question.
 
 **Copilot is typed to at its line** (`Core::no_line`, `at09`). It reports `idle` from its start on, also while it draws and while it asks something in a frame. So a message, `ph send` and ph's own word to go on enter it only while the line to type in is on its screen: `❯` at the left edge in the last 8 rows, with no frame after it. The keyboard of the host user types there at any time. Rejected: to know its questions by their words, since it says `idle` 2 seconds before the first one is drawn. If a later version draws its line otherwise, nothing is typed, and the sender is told why. Codex says `blocked` with its questions, and nothing before.
 
 Why: a spike with the real Claude Code that day ran two commands without them. One was `ph send p7 --key Enter` from another pane, the other a window that a program had opened for itself and typed the yes into.
 
 - **The kernel says who a client is,** and not the client: the pid at the other end, and its parents up to a terminal app. What was cut loose from its parent, runs below ph, or sits on a terminal that a program made (`script`, tmux) is not the keyboard.
+- **It is never refused without a word.** The question takes a tenth of a second, seconds on a busy Mac, so it runs beside the window that opens (`Core::ask_whose`). A key before the answer, or when macOS could not say, does nothing in a session's question, the status line says why, and ph asks again at that key. The log has a line for each window. The result is read from the output of `codesign`, since the daemon collects every child that ends and its exit code could be lost.
 - **The price:** inside tmux or ssh, and in a terminal app that ph does not know, a question can be seen and not answered. The status line says why. The list is in `is_terminal`.
 - **A coordinator no longer answers its worker's dialog.** The skill had taught that.
 - All attacks that were tried are in `at01`, with stand-ins for the agent.

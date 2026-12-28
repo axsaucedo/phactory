@@ -17,6 +17,7 @@ use crate::clock::Instant;
 use std::time::Duration;
 
 /// Why a key does not reach a question that is open.
+const ASKING: &str = "macOS has not said yet who signed the app of this window; press it again in a moment";
 const NO_WINDOW: &str = "a question is answered only by keys from a window of a terminal app that ph knows, not through ph press, tmux, ssh or a program that types";
 
 /// Cells a resize key moves a divider, and how long it repeats.
@@ -200,7 +201,8 @@ impl Core {
                 continue; // an ended pane takes no input
             }
             if !self.hand && (p.at_prompt() || p.adds() || no_line) {
-                self.say("not typed", NO_WINDOW.into());
+                let open = self.from.is_some_and(|id| self.ui.iter().any(|c| c.sub.id == id && c.window > 0));
+                self.say("not typed", if open { ASKING } else { NO_WINDOW }.into());
                 continue;
             }
             // ADR-003: typing from the owner's own client may go anywhere.
