@@ -12,7 +12,7 @@ newtab S /bin/sh
 phrun R rename-tab 1 apples
 phrun R rename-tab 2 berries
 phrun R rename-tab 3 cherries
-write wait.sh "export PH_PANE=phantom; echo '{\"hook_event_name\":\"'$2'\"}' | $PH_BIN phantom-wait 2> woke$1; echo \"code $?\"; grep ' cut: ' woke$1; echo end"
+write wait.sh "echo '{\"hook_event_name\":\"'$2'\"}' | $PH_BIN phantom-wait 2> woke$1; echo \"code $?\"; grep ' cut: ' woke$1; echo end"
 write lines.sh "echo \"$(wc -l < working.jsonl | tr -d ' ') lines\""
 phrun P phantom
 expect@15 phantom.state=working
@@ -29,12 +29,12 @@ expect S.text~="\n3 lines"
 restart
 expect@15 A.state=idle B.state=idle C.state=idle D.state=idle
 focus S
-say S clear; sh wait.sh 1 SessionStart
+say S clear; $PH_FAKE as phantom sh wait.sh 1 SessionStart
 expect@20 S.text~="code 2\n" S.text~="\nend" S.text~=" A \"apples\" cut: by a restart of ph at " S.text~=", was: round 3, ends at the tag\n" S.text~=" B \"berries\" cut: by a restart of ph at " S.text~=", was: the bench\n" S.text~=" C \"cherries\" cut: by a restart of ph at " S.text!~=" D "
 # Once: the next wait hears nothing of it, and those that go on are no rows for him either.
 phrun N tell A B C "go on"
 expect N.code=0 A.state=working B.state=working C.state=working
-say S clear; sh wait.sh 2 Stop
+say S clear; $PH_FAKE as phantom sh wait.sh 2 Stop
 advance 601000
 sleep 6000
 expect S.text!~="code"

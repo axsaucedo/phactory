@@ -9,7 +9,13 @@ ref: own, after the walk-through of hidden sessions that the owner agreed to on 
 size 140 44
 term T 140 44
 newtab S /bin/sh
-write set.sh "for d in shop engine; do mkdir -p $d/.git; done; n() { PH_PANE=$3 $PH_BIN new --hidden -n $1 -c $2 claude agent --session-id s-$1 >/dev/null; }\nn water engine; n shopper shop; $PH_BIN new -n main -c engine claude agent --session-id s-main; n mixer engine main; n helper shop mixer; n strings engine main; $PH_BIN hide main; $PH_BIN new -n loose -c / --hidden /bin/sh; echo re''ady"
+write dirs.sh "for d in shop engine; do mkdir -p $d/.git; done; echo ma''de"
+say S clear; sh dirs.sh
+expect S.text~="made"
+# These two he starts himself, from outside, so no session started them.
+phrun R new --hidden -n water -c engine claude agent --session-id s-water
+phrun R new --hidden -n shopper -c shop claude agent --session-id s-shopper
+write set.sh "n() { $PH_FAKE as $3 $PH_BIN new --hidden -n $1 -c $2 claude agent --session-id s-$1 >/dev/null; }\n$PH_BIN new -n main -c engine claude agent --session-id s-main; n mixer engine main; n helper shop mixer; n strings engine main; $PH_BIN hide main; $PH_BIN new -n loose -c / --hidden /bin/sh; echo re''ady"
 say S clear; sh set.sh
 expect@20 S.text~="ready" strings.state=idle main.state=idle helper.state=idle
 say water rename water

@@ -12,7 +12,7 @@ pub const MAX_FRAME: usize = 16 << 20;
 /// The protocol a ph binary speaks. A daemon refuses a request that names another
 /// (except kill-server and restart), so one left running after an upgrade says so
 /// instead of misbehaving. Change it whenever requests, replies or frames change meaning.
-pub const PROTO: u32 = 4;
+pub const PROTO: u32 = 5;
 
 /// Why this daemon will not talk to a client of another build.
 pub fn mismatch(client: u32) -> String {
@@ -169,11 +169,20 @@ pub struct Req {
     pub size: String,
     pub at: String,
     pub title: String,
-    /// The pane a command came from (its PH_PANE), empty for the owner.
+    /// The process that asked and those above it (proc::line), as the kernel knows them and not as the request says.
+    #[serde(skip)]
+    pub line: Vec<i32>,
+    /// The pane which that is in (core/asks.rs), empty for a program outside of every pane, which counts as the host user.
+    #[serde(skip)]
     pub from: String,
+    /// What the asker says of itself, its PH_PANE. It counts only if nothing leads to a pane, `claims` is set then, and it gives
+    /// less than to say nothing.
+    pub says: String,
+    #[serde(skip)]
+    pub claims: bool,
     /// The plugin it came from (its PH_PLUGIN), empty for anything else.
     pub plugin: String,
-    /// `newtab`, `split`: he stays where he is, as if a pane had asked.
+    /// `newtab`, `split`, `move-pane`: he stays where he is, as if a pane had asked.
     pub no_focus: bool,
     /// Of a new session: `coordinator` or `worker`, or empty for what the one that starts it makes it (told.rs).
     /// `level`: one of these or `none`, for the `panes`, and the pane they work `under`.

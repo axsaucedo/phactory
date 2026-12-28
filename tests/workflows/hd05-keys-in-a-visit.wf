@@ -47,7 +47,7 @@ expect Z.size=48x26
 tab 2
 # 3. A page over a hidden session waits there: its row says so, and he visits the page.
 write read.md "# A page\n\nto read\n"
-write view.sh "PH_PANE=Z $PH_BIN view read.md > notes.path; echo op''ened"
+write view.sh "$PH_FAKE as Z $PH_BIN view read.md > notes.path; echo op''ened"
 newtab S /bin/sh
 say S clear; sh view.sh
 expect@10 S.text~="opened" Z.kind=needs

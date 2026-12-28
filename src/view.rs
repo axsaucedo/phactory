@@ -195,14 +195,14 @@ fn open(r: &Asked, argv: Vec<String>, notes: PathBuf, env: std::collections::BTr
     // From the daemon, for a click on a link in that pane (core/links.rs).
     let click = std::env::var_os("PH_CLICK").is_some();
     let comments = argv.iter().any(|w| w == "--notes");
-    let pane = client::ask(&me, match r.place {
+    let pane = client::ask(match r.place {
         "split" => json!({"op": "split", "pane": me, "data": client::b64("h"), "cwd": cwd, "argv": argv, "env": env, "notes": notes, "title": title, "click": click}),
         "tab" => json!({"op": "newtab", "cwd": cwd, "argv": argv, "env": env, "notes": notes, "title": title, "click": click}),
         _ => json!({"op": if r.place == "full" { "popup" } else { "page" }, "pane": if r.place == "full" { "" } else { &me }, "cwd": cwd, "size": "90x92", "title": title, "argv": argv, "env": env, "notes": notes, "click": click}),
     })
     .inspect_err(|_| notes::forget(&notes))?;
     if ["split", "tab"].contains(&r.place) {
-        client::ask(&me, json!({"op": "focus", "pane": pane}))?;
+        client::ask(json!({"op": "focus", "pane": pane}))?;
     }
     if r.json {
         return Ok(json!({"pane": pane, "notes": notes}).to_string());
@@ -213,7 +213,7 @@ fn open(r: &Asked, argv: Vec<String>, notes: PathBuf, env: std::collections::BTr
 
 /// Whether a window is there that shows pictures.
 fn shows() -> bool {
-    let state = client::ask("", json!({"op": "state"})).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let state = client::ask(json!({"op": "state"})).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
     state.is_some_and(|s| s["pictures"] == true)
 }
 
