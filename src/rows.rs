@@ -481,4 +481,3 @@ pub fn skill(job: &str) -> Result<String, String> {
     let steps = steps.ok_or_else(|| format!("no job {job:?}; it is one of {}", jobs.iter().map(|j| j.0).collect::<Vec<_>>().join(", ")))?;
     Ok(format!("{}\n## {}\n", text.split("\n## ").next().unwrap_or(""), steps.trim_end()))
 }
-

@@ -396,4 +396,3 @@ Why: an agent that waits for ever, or that reads an old answer as the new one, i
 Not a skill folder: Codex since 0.176 lists only the name and place of a skill, not its description, and in other people's measurements a skill alone was often not opened. Not the whole text: it would be in every session, also outside ph, and out of date after an upgrade. Not a hook at the start of a session: each tool has another format, and it is one more thing to run. Not an MCP server: every one of these agents has a shell. What other tools do is in [kb/concepts/telling-agents.md](../kb/concepts/telling-agents.md).
 
 **Models test the text.** `make skill-eval` gives a Sonnet twelve small tasks in a ph of its own with nothing but the skill, or only that paragraph, or tmux and no text. It costs tokens, so a person runs it. The results are in the design record, `research/agent-skill-eval.md`.
-
