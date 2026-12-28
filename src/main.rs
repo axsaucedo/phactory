@@ -448,7 +448,7 @@ fn main() {
         "phantom-run" => lead::run(),
         "phantom-panel" => lead::panel::show(),
         "run-block" => say(view::run_block()),
-        "floor" => say(lead::panel::send()),
+        "floor" => say(lead::panel::send(&a[1..])),
         "phantom-wait" => lead::wait::hook(),
         "phantom-state" => {
             lead::tell(flag("--hook"));

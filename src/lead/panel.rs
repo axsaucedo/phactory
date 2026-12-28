@@ -46,7 +46,7 @@ pub fn show() -> i32 {
     let map = super::wait::settings()["map"].as_str().map(String::from);
     if let Some(command) = other {
         let me = std::env::current_exe().unwrap_or_default();
-        let e = Command::new("/bin/sh").args(["-c", &command]).envs([("PH_BIN", me.display().to_string()), ("PH_SOCK", client::sock()), ("PH_PANE", client::my_pane()), ("PH_THEME", view::theme()), ("PH_GRAPH", map.unwrap_or_default()), ("PH_NOTES", file()), ("PH_ASKS", format!("{}/asks.json", dir()))]).current_dir(dir()).exec();
+        let e = Command::new("/bin/sh").args(["-c", &command]).envs([("PH_BIN", me.display().to_string()), ("PH_SOCK", client::sock()), ("PH_PANE", client::my_pane()), ("PH_THEME", view::theme()), ("PH_GRAPH", map.unwrap_or_default()), ("PH_NOTES", file()), ("PH_ASKS", format!("{}/asks.json", dir())), ("PH_ANSWERS", format!("{}/answers.json", dir()))]).current_dir(dir()).exec();
         eprintln!("ph: cannot start {command}: {e}");
         return 1;
     }
@@ -55,11 +55,16 @@ pub fn show() -> i32 {
     1
 }
 
-/// `ph floor`, which the program there runs with an answer of the host user on its input. Whether it was they who typed it the
+/// `ph floor [--id ID]`, which the program there runs with an answer of the host user on its input. Whether it was they who typed it the
 /// daemon says, and nobody here.
-pub fn send() -> Result<String, String> {
+pub fn send(args: &[String]) -> Result<String, String> {
+    let id = match args {
+        [] => "",
+        [o, id] if o == "--id" && !id.is_empty() => id,
+        _ => return Err("it is ph floor [--id ID], with the answer on its input; nothing was sent".into()),
+    };
     let text = std::io::read_to_string(std::io::stdin()).map_err(|e| format!("cannot read the answer: {e}"))?;
-    client::ask(json!({"op": "floor", "text": text}))
+    client::ask(json!({"op": "floor", "text": text, "id": id}))
 }
 
 /// The comments that are in the file, each with its lines. The editor writes all of them anew each time, in the order of the page.
@@ -101,7 +106,9 @@ pub fn untold(had: &mut Vec<String>) -> Option<Vec<String>> {
 
 /// Leave only those in the file that the phantom has not had.
 pub fn take_out(had: &mut Vec<String>) {
-    if let Err(e) = std::fs::write(file(), fresh(&all(), had).concat()) {
+    // Whole or not at all, or a stop in the middle would lose those that it has not had.
+    let tmp = format!("{}.tmp", file());
+    if let Err(e) = std::fs::write(&tmp, fresh(&all(), had).concat()).and_then(|()| std::fs::rename(&tmp, file())) {
         eprintln!("ph: cannot write {}: {e}", file());
     }
     had.clear();

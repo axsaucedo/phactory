@@ -49,7 +49,7 @@ pub(super) struct Lead {
     /// program can write, also the line in the ledger. A restart of ph forgets them, and they are then said to be not proven.
     typed: Vec<String>,
     /// That page while there is no room for it: in no tab, and its program runs on.
-    away: Option<PaneId>,
+    pub(super) away: Option<PaneId>,
     /// When one of the two ended by itself lately, so that ph does not start for ever what cannot run.
     fell: Vec<(PaneId, Instant)>,
     /// The window or the tabs have changed, so there may be room for that page now.
@@ -161,23 +161,40 @@ impl Core {
             return Err("an answer is one message: its first line is not set in, and all others are; nothing was sent".into());
         }
         let typed = page.just_keyed(30);
+        if let Some(before) = self.answer_comes(r, "", text).map_err(|e| format!("{e}; nothing was sent"))? {
+            return Ok(before);
+        }
+        let sent = self.send_answer(text, typed);
+        self.answer_sent(sent.is_ok());
+        sent.map_err(|e| format!("{e}; nothing was sent"))?;
         if typed {
-            self.ledger(&format!("the host user answered on the Phactory Floor, by keys from a terminal window: {}", serde_json::json!(text)))?;
             self.lead.typed.push(text.into());
         }
-        let path = format!("{}/phantom/page-comments.txt", self.dir().ok_or("ph has no folder for it")?);
-        let add = |mut f: std::fs::File| std::io::Write::write_all(&mut f, format!("{text}\n").as_bytes());
-        std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(add).map_err(|e| format!("cannot write {path}: {e}"))?;
         Ok(if typed { "typed" } else { "not typed" }.into())
     }
 
-    /// Whether they typed this answer, which the phantom is about to be told of. Each counts once: the same words again, written into
+    fn send_answer(&self, text: &str, typed: bool) -> Result<(), String> {
+        if typed {
+            self.ledger(&format!("the host user answered on the Phactory Floor, by keys from a terminal window: {}", serde_json::json!(text)))?;
+        }
+        let path = format!("{}/phantom/page-comments.txt", self.dir().ok_or("ph has no folder for it")?);
+        let add = |mut f: std::fs::File| {
+            let was = f.metadata()?.len();
+            // Half of it would reach the phantom as an answer.
+            std::io::Write::write_all(&mut f, format!("{text}\n").as_bytes()).inspect_err(|_| _ = f.set_len(was))
+        };
+        std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(add).map_err(|e| format!("cannot write {path}: {e}"))
+    }
+
+    /// Whether they typed this answer, which the phantom's hook is putting into its turn now. Each counts once: the same words again, written into
     /// the file by a program, are not theirs.
     pub(super) fn was_typed(&mut self, r: &Req) -> Result<String, String> {
         if r.claims || !r.from.is_empty() && self.lead() != self.pane_by_name(&r.from) {
             return Err("only the phantom asks for that".into());
         }
-        let at = self.lead.typed.iter().position(|t| t == r.text.trim_end());
+        let text = r.text.trim_end();
+        let at = self.lead.typed.iter().position(|t| t == text);
+        self.answer_read(text, at.is_some());
         Ok(at.map(|i| self.lead.typed.remove(i)).map_or(String::new(), |_| "typed".into()))
     }
 

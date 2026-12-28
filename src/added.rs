@@ -151,10 +151,6 @@ fn files(dir: &Path) -> Vec<String> {
 
 /// A line for each file, its SHA-256 and its name, as shasum prints them.
 fn prints(dir: &Path) -> BTreeSet<String> {
-    unsafe extern "C" {
-        // Of libSystem, which every program of a Mac has, so no crate is needed for it.
-        fn CC_SHA256(data: *const u8, len: u32, md: *mut u8) -> *mut u8;
-    }
     let print = |f: String| {
         let p = dir.join(&f);
         // Where a link leads is what it is, and not what is there. A pipe would hold us.
@@ -163,10 +159,7 @@ fn prints(dir: &Path) -> BTreeSet<String> {
             Ok(m) if m.is_file() => fs::read(&p).unwrap_or_default(),
             _ => Vec::new(),
         };
-        let mut md = [0u8; 32];
-        // SAFETY: it reads len bytes of data, which lives until then, and writes the 32 of md.
-        unsafe { CC_SHA256(data.as_ptr(), data.len() as u32, md.as_mut_ptr()) };
-        format!("{}  {}", md.iter().map(|b| format!("{b:02x}")).collect::<String>(), plain(&f))
+        format!("{}  {}", plug::sha256(&data), plain(&f))
     };
     files(dir).into_iter().map(print).collect()
 }

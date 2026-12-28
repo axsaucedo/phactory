@@ -92,7 +92,8 @@
 //!                   ph takes it for loginwindow where PH_LOGINWINDOW is the path of this program.
 //!   phfake floor    stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
-//!                   enter PANE CARD yes|no TEXT, the answer on a card for that session, enter-ready, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
+//!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), enter-ready, send@ID TEXT, an answer for the
+//!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
 //!                   starts). It prints what ph says.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
@@ -1125,9 +1126,24 @@ fn floor() {
             println!("enter-ready: {:?}", request(&serde_json::json!({"op": "enter", "text": "ready"})));
             continue;
         }
-        if word == "enter" {
+        if word == "enter" || word.starts_with("enter@") {
             let w: Vec<&str> = why.splitn(4, ' ').collect();
-            println!("entered: {}", request(&serde_json::json!({"op": "enter", "pane": w[0], "name": w[1], "text": w[2], "title": "New work", "data": b64_encode(w[3].as_bytes())})));
+            println!("entered: {}", request(&serde_json::json!({"op": "enter", "id": word.split('@').nth(1).unwrap_or(""), "session": word.split('@').nth(2).unwrap_or(""), "pane": w[0], "name": w[1], "text": w[2], "title": "New work", "data": b64_encode(w[3].as_bytes())})));
+            continue;
+        }
+        if let Some(id) = word.strip_prefix("send@") {
+            let ms = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+            let began = ms();
+            let said = request(&serde_json::json!({"op": "floor", "id": id, "text": why}));
+            let file: serde_json::Value = std::fs::read(std::env::var("PH_ANSWERS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            let state = file["answers"].as_array().into_iter().flatten().find(|a| a["id"] == id).map_or("not there".into(), |a| a["state"].as_str().unwrap_or("").to_string());
+            let _ = std::fs::OpenOptions::new().create(true).append(true).open("sent").and_then(|mut f| writeln!(f, "{id} {began}"));
+            println!("sent {id}: {said}, in the file: {state}");
+            continue;
+        }
+        if let Some(id) = word.strip_prefix("run@") {
+            let o = Command::new("/bin/sh").args(["-c", "printf %s \"$1\" | \"$PH_BIN\" floor --id \"$0\" 2>&1", id, why]).output();
+            println!("ran {id}: {}", o.map(|o| lossy(&o.stdout)).unwrap_or_default());
             continue;
         }
         if word == "child" {
