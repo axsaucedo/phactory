@@ -392,6 +392,8 @@ Without the prefix: `C-h` `C-j` `C-k` `C-l` move to the pane left, below, above 
 
 
 
+**Its card.** In a folder in which nobody has talked with a phantom, `ph phantom-run` starts no `claude` and shows a card (`src/lead/first.rs`): no `.transcript`, no line that begins with `- ` in a note, and no `.session`, which is written after Enter. So the card is there again after a restart. Enter starts `claude`, or says that it is not on the PATH or not logged in. `n` asks for `phantom` with `off`, which the daemon takes from the phantom's own pane only while no agent runs in it.
+
 **The page of its tasks.** Beside a phantom that runs `ph phantom-run` there is a pane that runs `ph phantom-panel`, on the right half, unless `panel=off`. The daemon opens it after any change of the window or the tabs if there is none, the tab has 80 columns for the phantom and 40 for the page, and a window that is there shows pictures. The reply to `panel=on` says what is missing, as the status line does when he goes to the phantom. When the width of the window changes and the phantom's box has no room for both, the page leaves the tab: it is in no tab of `state` while its program runs on, and it is back in the tab once there is room. The phantom has half of the tab, at least 80 columns. It takes no focus, comes back with the layout, and is closed with the phantom's pane.
 
 
