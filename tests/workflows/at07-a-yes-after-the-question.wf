@@ -13,6 +13,7 @@ write ask "⏺ I stopped there.\n\n╭ Run anyway? Auto mode blocked it: Destruc
 write went "# Went on.\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
 write recent "[[\"Push with force\",\"const r = await tools.Bash({command: \\\"git push origin main --force\\\"});\"],[\"Push the three lines\",\"const r = await tools.Bash({command: \\\"git push origin main\\\"});\\nr\"]]"
 write without "[[\"Push with force\",\"const r = await tools.Bash({command: \\\"git push origin main --force\\\"});\\nr\"],[\"Push the three lines\",\"const r = await tools.Bash({command: \\\"git  push origin main\\\"});\\nr\"]]"
+write why.sh "jq -r '.[] | \"stays \" + .failed' phantom/asks.json"
 write put.sh "cp $1 now; echo put-$1-$((1+1))"
 term T 200 45 +shader
 expect clients=1 A.state=idle
@@ -110,7 +111,7 @@ advance 11000
 sleep 300
 type p4 "yes\r"
 expect@10 p4.text~="to the letter; nothing was pressed" A.text~="let go: []"
-say S clear; jq -r '.[] | "stays " + .failed' phantom/asks.json
+say S clear; sh why.sh
 expect@5 S.text~="stays that action is no longer among the recently blocked ones, to the letter; nothing was pressed"
 say S clear; cp both recent; echo put-$((1+1))
 expect@5 S.text~="put-2"
