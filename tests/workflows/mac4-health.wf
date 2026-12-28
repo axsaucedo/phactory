@@ -29,7 +29,7 @@ say S clear; $PH_FAKE as phantom sh any.sh
 sleep 300
 write load 213.4
 advance 61000
-expect A.code=0 A.out~="needs: the load reached 213: stop some of the work, or macOS may sign you out\nsince " J.out~="\"pane\":\"\"" J.out~="\"why\":\"needs\""
+expect A.code=0 A.out~="needs: the load reached 213: stop some of the work, or everything here gets slow\nsince " J.out~="\"pane\":\"\"" J.out~="\"why\":\"needs\""
 expect S.text~="needs: the load reached 213" T.row.29~=" the load reached 213: stop some of the work" T.sgr.1.0~="38;2;251;183;41"
 phrun W waiting
 expect W.out~="the Mac" W.out~="needs you: the load reached 213"
