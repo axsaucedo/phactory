@@ -1,6 +1,6 @@
 # Verification
 
-Scope: `tests/workflows/`, `tools/runner/src/bin/runner`, `tools/runner/src/bin/phfake`, `tools/shadercheck.py`, the `test`, `test-quick`, `lint`, `battery`, `battery-quick`, `bench`, `bench-update`, `bench-drive` and `shader-check` targets in `Makefile`, and the two unit tests, at the end of `src/vt.rs` and of `src/notify.rs`. `make skill-eval` (a model that has only the skill, `agents.md`) is a check of its own.
+Scope: `tests/workflows/`, `tools/runner/src/bin/runner`, `tools/runner/src/bin/phfake`, `tools/shadercheck.py`, the `test`, `test-quick`, `lint`, `battery`, `battery-quick`, `bench`, `bench-update`, `bench-drive`, `answers`, `answers-broken` and `shader-check` targets in `Makefile`, and the two unit tests, at the end of `src/vt.rs` and of `src/notify.rs`. `make skill-eval` (a model that has only the skill, `agents.md`) is a check of its own.
 
 We know phactory works by driving the real `ph` binary the way the owner and his agents do and checking what it does and how its state changes across many steps, then by abusing it for minutes with the battery. The runner talks to the daemon only through its socket and looks at it only from outside. The reasoning is in ADR-002 ("How we know it is right") in the design record, and in its `research/spikes/verification.md`.
 
@@ -92,6 +92,14 @@ All of it is in `make bench` and not a chosen part. The counts have no noise at 
 
 **Never at low priority.** Both benches first time a few waits of 8 ms and stop with one line, and exit code 2, if those are stretched (`low_priority` in `bench.rs`). Under `ph heavy` or `taskpolicy -c utility` a wait of 8 ms takes about 40, which is ph's shortest time between two frames and not in tmux, so ph looks slow and is not (`004-publish/echo-2.md` in the design record; `mac5`).
 
+
+## Every action answers within 100 ms
+
+`make answers` (`tools/runner/src/bin/runner/answers.rs`) plays each key, click, setting and page in the real client with 30 panes, sidebar off and on, and times it from the byte that the terminal sends to the first frame that shows something new. A median over 100 ms is red, and so is an action that shows nothing at all: a key with nothing to do says so on the status line. A frame counts only when it is neither the screen before the prefix nor the one after it, since that the prefix goes out is no answer. It runs by hand, after a change of what the keys do or of how a frame is made: 3 rounds take about 20 minutes. It is timed at normal priority, as the benches are, and the load stands beside each row.
+
+`make answers-broken` does the same with ph held for 5 seconds, with files that cannot be written, with a session that is gone and with programs that do not start. It prints what was on the screen and when, for a person to read, and judges nothing. What must hold of that has workflows (`g29`, `g38`, `k60`, `v05`).
+
+Why: the bench times a few things that are done all day, and was green while ten keys showed nothing and failures were not said. Silence cannot be seen in an average.
 
 ## What the owner expects of our speed
 

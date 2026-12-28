@@ -1,12 +1,13 @@
 // Does ph answer at once? Every action of the host user is played in the real client, with 30 panes, and
 // timed as their terminal sees it: from the byte that it sends to the first frame that shows something new,
 // and to the last one that changes a word. Over LIMIT is red, and so is an action that shows nothing at all
-// (adrs/verification.md).
+// (adrs/verification.md). A sentence that stands already is no change either, so what only says something
+// waits until that has gone.
 //
 // While C-a waits for its key the screen says so. That this goes out is no answer to the key, so a frame counts
 // only when it is neither the screen before C-a nor the one after it.
 //
-//   runner answers --daemon-cmd 'CMD' [--only GROUP,'WHAT*'] [--repeat 20] [--json FILE]
+//   runner answers --daemon-cmd 'CMD' [--only GROUP,'WHAT*'] [--repeat 3] [--json FILE]
 //   runner answers-broken --daemon-cmd 'CMD' [--only NAME] [--json FILE]    the same with the way broken: what
 //                                  is on the screen, and when, while ph is held, a file cannot be written, ...
 //
@@ -94,18 +95,18 @@ const ACTS: &[Act] = &[
     a("keys", "C-a C-a", "$focus_long C-a", "C-a", "", "Backspace"),
     a("keys", "C-a g", "C-a", "g", "", "+300 $focus_home"),
     a("idle", "C-a K, no temporary session", "C-a", "K", "only a temporary", "!only_a_temporary"),
-    a("idle", "C-a q, a key that ph has not", "C-a", "q", "", ""),
-    a("idle", "C-a z, alone in its tab", "C-a", "z", "", ""),
-    a("idle", "C-a }, alone in its tab", "C-a", "}", "", ""),
+    a("idle", "C-a q, a key that ph has not", "C-a", "q", "", "+2100"),
+    a("idle", "C-a z, alone in its tab", "C-a", "z", "", "+2100"),
+    a("idle", "C-a }, alone in its tab", "C-a", "}", "", "+2100"),
     a("idle", "C-a =, alone in its tab", "C-a", "=", "", "+2100"),
     a("idle", "C-a !, alone in its tab", "C-a", "!", "", "!of_its_own_already"),
-    a("idle", "C-a 9, no such tab", "C-a", "9", "", ""),
-    a("idle", "M-9, no such tab", "", "M-9", "", ""),
-    a("idle", "C-l, no pane there", "", "C-l", "", "$focus_home"),
-    a("idle", "C-j, no pane there", "", "C-j", "", ""),
-    a("idle", "C-Backslash, never moved", "", "C-backslash", "", ""),
-    a("idle", "C-a h, no edge to move", "C-a", "h", "", "+700 $set_width=48"),
-    a("idle", "C-a s, no room", "$focus_n1 C-a", "s", "", ""),
+    a("idle", "C-a 9, no such tab", "C-a", "9", "", "+2100"),
+    a("idle", "M-9, no such tab", "", "M-9", "", "+2100"),
+    a("idle", "C-l, no pane there", "", "C-l", "", "+2100 $focus_home"),
+    a("idle", "C-j, no pane there", "", "C-j", "", "+2100"),
+    a("idle", "C-Backslash, never moved", "", "C-backslash", "", "+2100"),
+    a("idle", "C-a h, no edge to move", "C-a", "h", "", "+2100 $set_width=48"),
+    a("idle", "C-a s, no room", "$focus_n1 C-a s C-a s C-a s C-a s C-a s +2100 C-a", "s", "too small to split", "+2100"),
     a("idle", "C-a O, nothing ahead", "C-a", "O", "", "+2100"),
     a("overview", "a letter of the search", "C-a w", "b", "", "Escape Escape C-a w Escape"),
     a("overview", "a search that finds nothing", "C-a w 'zzq", "z", "", "Escape Escape C-a w Escape"),
@@ -131,7 +132,7 @@ const ACTS: &[Act] = &[
     a("quick", "C-o, the folder", "C-a Space +300", "C-o", "", "Escape +50 Escape +50"),
     a("quick", "Enter, an agent starts", "C-a Space +300 'one", "Enter", "", "+400 C-a x +100"),
     a("quick", "Enter, a shell starts", "C-a Space +300 Tab +100 'pwd", "Enter", "", "+300 C-a x +100"),
-    a("settings", "j", "C-a S", "j", "", "Escape"),
+    a("settings", "j", "C-a S k", "j", "", "Escape"),
     a("settings", "a filter", "C-a S /", "w", "", "Escape Escape"),
     a("settings", "a click on a row", "C-a S", "@wait", "", "Escape"),
     a("autos", "j", "C-a a", "j", "", "Escape"),
@@ -148,7 +149,7 @@ const ACTS: &[Act] = &[
     a("mouse", "a click on φ", "", "@φ", "", "+300 $focus_home"),
     a("mouse", "the wheel in a pane", "$focus_long", "%64:line", "", "%65:line"),
     a("mouse", "a double click on a word", "$focus_long", "@@line", "", "+400"),
-    a("mouse", "the edge of a pane", "$focus_a1", "^a2", "", ""),
+    a("mouse", "the edge of a pane", "$focus_a1", "^a2", "", "$resize_a1_right_5"),
     a("mouse", "a click on a link to a file", "$focus_link", "@doc.md", "Enter comments", "q +100"),
     a("side", "j", "C-a m", "j", "", "Escape"),
     a("side", "C-j, the next zone", "C-a m", "C-j", "", "Escape"),
@@ -294,7 +295,7 @@ fn since(t: Instant, from: Instant) -> f64 {
 
 impl Scene {
     /// 30 panes: a shell alone, tabs of agents beside each other, one with a pane too narrow to split, a
-    /// long text, a link, and the rest hidden, as on the host user's screen. Some agents wait for them.
+    /// long text, a link, and the rest hidden. Some agents wait for an answer.
     fn new(cmd: &str, of: &'static str) -> Result<Scene, String> {
         let (dir, fake) = (make_temp("answers-"), fake_path());
         let d = Daemon::new(&format!("env -u PH_NOW_FILE PH_SCROLLBACK_BYTES=50331648 {cmd}"), new_sock(), &dir, &fake, Duration::from_secs(5));
@@ -460,6 +461,11 @@ impl Scene {
             }
             // Back from the next value of a setting: some ask for words, and a plugin opens a page.
             "<" => {
+                // One that cannot be turned only says so, and the same sentence again would be no change.
+                if self.eyes.shot.has("it comes with ph") {
+                    self.quiet_for(2100);
+                    return Ok(Vec::new());
+                }
                 let shot = &self.eyes.shot;
                 let undo = if !shot.has("what it does") { "Escape Escape C-a S" } else if shot.has("esc leaves it") || shot.has("press the new prefix") { "Escape" } else { "Left" };
                 self.steps(undo)?;

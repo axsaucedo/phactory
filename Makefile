@@ -45,7 +45,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean list-check ffi modgraph skill skill-check kill-check skill-eval agents-real tests
+.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table answers answers-broken clean list-check ffi modgraph skill skill-check kill-check skill-eval agents-real tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -284,6 +284,15 @@ bench-drive-update: build tools ## Rewrite the baseline of bench-drive; the comm
 bench-drive-table: build tools ## The same jobs in three ways with 5, 15 and 30 panes (or PANES=15), to see where the time goes; judges nothing (6 minutes)
 	@mkdir -p tmp
 	$(RUNNER) drive-table --daemon-cmd '$(DAEMON_CMD)' --panes $(or $(PANES),5$(comma)15$(comma)30) --json tmp/bench-drive-table.json
+
+# Not in `bench`: it takes too long. ONLY=side,palette or a few words of a row; ROUNDS=10 for numbers to compare.
+answers: build tools ## Whether each key, click and page shows something within 100 ms, with 30 panes; not through ph heavy (ROUNDS=3, about 20 minutes; ONLY=side,palette)
+	@mkdir -p tmp
+	$(RUNNER) answers --daemon-cmd '$(DAEMON_CMD)' --repeat $(or $(ROUNDS),3) --only '$(ONLY)' --json tmp/answers.json
+
+answers-broken: build tools ## What is seen when ph is held, a file cannot be written, or a session or program is gone: to read, it judges nothing (4 minutes)
+	@mkdir -p tmp
+	$(RUNNER) answers-broken --daemon-cmd '$(DAEMON_CMD)' --only '$(ONLY)' --json tmp/answers-broken.json
 
 list-check: ## Fetch every plugin of plugin-list/ as a stranger would, and compare its files with its entry; it needs the network, and make dist begins with it
 	@tools/list-check.sh

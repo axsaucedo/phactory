@@ -9,7 +9,8 @@
 //!   runner drive --daemon-cmd 'CMD' --baseline FILE [--json FILE]          driving ph from a program (drive.rs)
 //!   runner drive-update --daemon-cmd 'CMD' --baseline FILE                 write its baseline
 //!   runner drive-table --daemon-cmd 'CMD' [--panes 5,15,30]                its long table, which judges nothing
-//!   runner answers --daemon-cmd 'CMD' [--only GROUP] [--repeat 20] [--json FILE]  how soon each action shows something (answers.rs)
+//!   runner answers --daemon-cmd 'CMD' [--only GROUP] [--repeat 3] [--json FILE]  how soon each action shows something (answers.rs)
+//!   runner answers-broken --daemon-cmd 'CMD' [--only CASE] [--json FILE]     what is said when something fails, to read; judges nothing
 //!   runner one --daemon-cmd 'CMD' --workflows DIR --only NAME --json FILE  one workflow; what `run` starts for each
 //!
 //! --passed is where `run` keeps what each workflow last passed with: the workflow and every
@@ -198,7 +199,7 @@ fn main() {
                 finish(1);
             }
         },
-        "answers" => match answers::run_answers(&cmd, &only, if repeat == 1 { 20 } else { repeat }) {
+        "answers" => match answers::run_answers(&cmd, &only, repeat) {
             Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
             Err(e) => {
                 eprintln!("answers: {e}");
