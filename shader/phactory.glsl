@@ -497,7 +497,7 @@ vec3 piece(vec3 col, vec2 p, float left, float base, float ridge) {
 // ---- icons ----------------------------------------------------------------------------------------------------
 // The signs of the sidebar and the numbers of the tabs, drawn over their cells. Every glyph is lines round 0, 0 in
 // a box from -1 to 1 that it fills evenly to both sides, so that it is in the middle of its cap.
-// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 13 history, 14 the switch, 15 settings, 16 keys, 17 search, 18 a pin, 20 the space bar.
+// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 15 settings, 16 keys, 17 search, 20 the space bar.
 // g and v: which, and where in that box. px: how many pixels 1 is.
 float sdIcon(int g, vec2 v, float px) {
     #define L(a, b, c, d) sdSeg(v, vec2(a, b), vec2(c, d))
@@ -520,11 +520,8 @@ float sdIcon(int g, vec2 v, float px) {
         return min(O(0., 0., .58), sdSeg(length(v) * vec2(cos(a), sin(a)), vec2(.66, 0.), vec2(1., 0.)));
     }
     if (g == 16) return min(min(A(0., -.48, .52, 282.5, 102.5), L(.471, -.26, .12, .10)), min(L(.12, .10, 0., .38), L(0., .98, 0., 1.)));
-    if (g == 13) return min(min(A(0., 0., 1., 20., 145.), min(L(-1.12, -.88, -.97, -.26), L(-.97, -.26, -.36, -.42))), min(L(0., -.55, 0., .04), L(0., .04, .42, .30)));   // a clock that goes back
-    if (g == 14) return max(sdSeg(v, vec2(-.50, 0.), vec2(.50, 0.)) - .46, .52 - length(v - vec2(-.50, 0.)));   // a pill, its knob at one end
     if (g == 17) return min(O(-.24, -.24, .76), L(.30, .30, 1., 1.));
     if (g == 20) return min(L(-1., .42, 1., .42), min(L(-1., -.42, -1., .42), L(1., -.42, 1., .42)));
-    if (g == 18) return min(min(L(-.42, -1., .42, -1.), L(0., 0., 0., 1.)), min(L(-.70, 0., .70, 0.), max(abs(v.x) - .20, abs(v.y + .5) - .5)));
     return min(min(L(-1., .76, -1., -.76), L(-1., -.76, -.28, -.76)), min(min(L(-.28, -.76, .04, -.42), L(.04, -.42, 1., -.42)), min(L(1., -.42, 1., .76), L(1., .76, -1., .76))));
 }
 float ia(float d, float w) { return 1.0 - smoothstep(w - BLUR, w + BLUR, d); }
@@ -549,59 +546,13 @@ vec3 tile(vec3 col, vec2 p, vec2 at, float lit, float on) {
 float letterAt(vec2 v, vec2 mid) {
     return abs(v.x) < CELL.x * 0.5 ? clamp(inkOf(src(floor(mid + v) + 0.5) - PAPER) / max(SHADE, 0.1), 0.0, 1.0) : 0.0;
 }
-// An icon with its upper left corner at `at`: a hole in a soft tile. A pin is alone.
+// An icon with its upper left corner at `at`: a hole in a soft tile.
 vec3 icon(vec3 col, vec2 p, vec2 at, int g, float lit) {
     float S = capSize(), u = S / 23.0;
     vec2 v = p - at - S * 0.5;
     if (max(abs(v.x), abs(v.y)) > S * 0.5 + (HOT ? 12.0 : 3.0)) return col;
-    bool pin = g == 18;
-    float w = max((pin ? 2.6 : 2.4) * u, 1.6), r = ((pin ? 18.0 : 14.0) * u - w) * 0.5, on = ia(sdIcon(g, v / r, r) * r - w * 0.5, 0.0);
-    return pin ? mix(col, mix(iconInk(p, lit), vec3(1.0), 0.15) * iconDim(lit), on) : tile(col, p, at, lit, on);
-}
-// The folder of a project's heading. Open, its front leans out of it. In a box of 23 by 23.
-vec3 folder(vec3 col, vec2 p, vec2 at, bool open, float lit) {
-    float u = capSize() / 23.0, dim = iconDim(lit), back = 1e3, front;
-    vec2 v = (p - at) / u;
-    if (min(v.x, v.y) < -3.0 || max(v.x, v.y) > 26.0) return col;
-    if (open) {
-        back = min(sdRound(v, vec4(0.0, 4.5, 18.5, 20.0), 2.5), sdRound(v, vec4(0.0, 1.5, 9.5, 9.0), 2.0));
-        front = sdRound(v + vec2((v.y - 14.9) * 0.28, 0.0), vec4(2.4, 8.4, 21.0, 21.4), 2.2) * 0.96;
-    } else front = min(sdRound(v, vec4(0.5, 5.0, 22.5, 21.4), 2.5), sdRound(v, vec4(0.5, 1.8, 10.5, 10.0), 2.0));
-    vec3 c = tileInk(iconInk(p, lit), v.y / 23.0, lit) * dim;
-    col = mix(col, c * 0.55, ia(back * u, 0.0) * (1.0 - ia((front - 1.3) * u, 0.0)));
-    return mix(col, c, ia(front * u, 0.0));
-}
-
-// The heading of a tab, with its number, up to 99, or more for none. Three forms, and HEADING says which is drawn: 1 a tab of
-// ph's own, narrow and without feet, whose number is a hole in it when it is open; 2 a corner, only a line on top and one at
-// the right, with room for a larger number; 3 the number on a tile, as an entry has its sign.
-const int HEADING = 2;
-// How far v, from the middle of a number, is from its strokes. r: half its height.
-float sdNumber(vec2 v, int n, float r, float u) {
-    vec2 d = v / r, two = vec2(0.80, 0.0);
-    if (n > 99) return 1e3;
-    if (n < 10) return sdIcon(n, d, r * u) * r;
-    if (n < 20) d.x += 0.15;                                         // a 1 leaves room at its left
-    return min(sdIcon(n / 10, d + two, r * u), n % 10 == 0 ? abs(sdRound(d - two, vec4(-0.52, -1.0, 0.52, 1.0), 0.52)) : sdIcon(n % 10, d - two, r * u)) * r;
-}
-vec3 tabIcon(vec3 col, vec2 p, vec2 at, bool open, int n, float lit) {
-    float u = capSize() / 23.0, far = HOT ? 12.0 : 3.0, dim = iconDim(lit);
-    vec2 v = (p - at) / u;
-    if (min(v.x, v.y) < -far || max(v.x, v.y) > 23.0 + far) return col;
-    vec3 c = tileInk(iconInk(p, lit), v.y / 23.0, lit) * dim;
-    if (HEADING == 2) {                                              // open its lines are lit, closed they are dim
-        float line = min(sdRound(v, vec4(1.0, 1.0, 22.0, 3.0), 0.0), sdRound(v, vec4(20.0, 1.0, 22.0, 22.0), 0.0));
-        float digit = sdNumber(v - vec2(10.0, 13.2), n, n > 9 ? 5.4 : 6.6, u) - 1.25;
-        if (HOT) col = aura(col, p, at, min(line, digit) * u);
-        col = mix(col, c * (open ? 1.0 : 0.45), ia(line * u, 0.0));
-        return mix(col, mix(iconInk(p, lit), vec3(1.0), 0.70) * dim, ia(digit * u, 0.0));
-    }
-    float body = HEADING == 1 ? max(sdRound(v, vec4(4.0, 1.4, 19.0, 40.0), 4.6), v.y - 21.8) : sdRound(v, vec4(0.0, 0.0, 23.0, 23.0), 6.2);
-    float in_ = HEADING == 1 ? max(sdRound(v, vec4(5.7, 3.1, 17.3, 40.0), 3.0), v.y - 20.1) : body + 1.7;
-    float digit = ia((sdNumber(v - vec2(11.5, HEADING == 1 ? 12.2 : 11.5), n, HEADING == 3 ? 5.8 : n > 9 ? 4.0 : 5.0, u) - (n > 9 && HEADING == 1 ? 0.80 : 1.0)) * u, 0.0);
-    if (HOT) col = aura(col, p, at, body * u);
-    float on = open ? ia(body * u, 0.0) * (1.0 - digit) : max(ia(max(body, -in_) * u, 0.0), digit);
-    return mix(col, c, on);
+    float w = max(2.4 * u, 1.6), r = (14.0 * u - w) * 0.5;
+    return tile(col, p, at, lit, ia(sdIcon(g, v / r, r) * r - w * 0.5, 0.0));
 }
 
 vec3 tabBar(vec3 raw, vec2 p, int nTabs) {
@@ -842,26 +793,14 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
 // made every picture a fifth dearer. The characters under an icon are what everyone else sees, and give way to
 // what is in the blank cell beside them. text: where the sidebar's cells are; w: the 12 bits of its row.
 vec3 sideIcons(vec3 col, vec2 p, vec4 text, int row, int w) {
-    int kind = (w >> 1) & 7, n = w >> 4, pin = kind > 1 && n >= 128 ? n - 128 : -1;                // 1 an entry, 2 and 3 a folder closed and open
+    int g = 10 + ((w >> 4) & 15);
     float x = floor((p.x - text.x) / CELL.x), lit = float(w & 1), left = text.x + CELL.x;
-    float y = ORG.y + float(row) * CELL.y + floor(CELL.y * MARKY) - floor(capSize() * 0.5);
+    vec2 at = vec2(left + floor(CELL.x * 0.25), ORG.y + float(row) * CELL.y + floor(CELL.y * MARKY) - floor(capSize() * 0.5));
     if (x == 1.0 || x == 2.0) col = src(vec2(text.x + CELL.x * 0.6, p.y));
-    if (kind == 1) {
-        int g = 10 + (n & 15);
-        HOT = WAITS && g >= 18;
-        vec2 at = vec2(left + floor(CELL.x * 0.25), y);
-        // After C-a: the letter that is in the cell, moved to the middle of the tile. Where that is was measured in Ghostty; a tall one is higher.
-        if (g == 18 || g == 19) return tile(col, p, at, lit, letterAt(p - at - capSize() * 0.5, vec2(left + CELL.x * 0.5, ORG.y + (float(row) + (g == 18 ? 0.59 : 0.49)) * CELL.y)));
-        return icon(col, p, at, g, lit);
-    }
-    if (pin >= 0) {
-        float at = text.x + float(pin) * CELL.x;
-        if (int(x) == pin) col = src(vec2(at - CELL.x * 0.4, p.y));
-        col = icon(col, p, vec2(at + floor(CELL.x * 0.25), y), 18, lit);
-    }
-    HOT = WAITS && n > 0 && n < 10;
-    if (n > 0 && pin < 0) return tabIcon(col, p, vec2(left + 1.0, y), kind == 3, n, lit);
-    return folder(col, p, vec2(left + 1.0, y), kind == 3, lit);
+    HOT = WAITS && g >= 18;
+    // After C-a: the letter that is in the cell, moved to the middle of the tile. Where that is was measured in Ghostty; a tall one is higher.
+    if (g == 18 || g == 19) return tile(col, p, at, lit, letterAt(p - at - capSize() * 0.5, vec2(left + CELL.x * 0.5, ORG.y + (float(row) + (g == 18 ? 0.59 : 0.49)) * CELL.y)));
+    return icon(col, p, at, g, lit);
 }
 
 // ---- the cursor -------------------------------------------------------------------------------------------------

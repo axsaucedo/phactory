@@ -58,6 +58,7 @@ Codex and Copilot report no children. Codex's hooks have a subagent's id, but he
 
 ## One state per pane, and what the owner sees of it
 
+A pane's state is one of none, idle, working, blocked, done or error. What is drawn and listed is `Core::shown`: a done becomes idle once the owner has seen it, an agent with no report yet is `unknown`, and a pane with no report and no known agent (a shell, an editor) is `none`, drawn with no logo and no mark. Unknown is never shown as idle. A done or error that arrives while the owner is not looking at the pane is `unseen` until he is (`Core::visible`, `Core::mark_seen`). A tab shows the most urgent of its panes in the order of `State` (`src/state.rs`): blocked, error, done, working, unknown, idle.
 
 Why: "nothing to report" and "idle" mean different things to someone deciding where to look, and a shell is not a problem to flag.
 

@@ -16,6 +16,8 @@ use std::sync::{Arc, Condvar, Mutex};
 
 /// A socket that polls as writable takes at least this much (SO_SNDLOWAT).
 const ROOM: usize = 2048;
+/// How many bytes a client may leave unread before it is closed.
+const BUDGET: usize = 8 << 20;
 
 #[derive(Default)]
 struct Q {
@@ -31,11 +33,10 @@ pub struct Sub {
     pub pane: Option<PaneId>,
     q: Arc<(Mutex<Q>, Condvar)>,
     sock: UnixStream,
-    budget: usize,
     max_frames: usize,
 }
 
-pub fn start(id: u64, pane: Option<PaneId>, sock: UnixStream, budget: usize, max_frames: usize) -> Option<Sub> {
+pub fn start(id: u64, pane: Option<PaneId>, sock: UnixStream, max_frames: usize) -> Option<Sub> {
     let q = Arc::new((Mutex::new(Q::default()), Condvar::new()));
     let mut w = sock.try_clone().ok()?;
     let _ = w.set_write_timeout(None);
@@ -67,7 +68,7 @@ pub fn start(id: u64, pane: Option<PaneId>, sock: UnixStream, budget: usize, max
             let _ = w.shutdown(Shutdown::Both);
         })
         .ok()?;
-    Some(Sub { id, pane, q, sock, budget, max_frames })
+    Some(Sub { id, pane, q, sock, max_frames })
 }
 
 impl Sub {
@@ -76,7 +77,7 @@ impl Sub {
     pub fn push(&self, f: &[u8]) -> bool {
         let (m, cv) = &*self.q;
         let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
-        if g.closed || g.bytes + f.len() > self.budget || g.frames.len() >= self.max_frames {
+        if g.closed || g.bytes + f.len() > BUDGET || g.frames.len() >= self.max_frames {
             return false;
         }
         // Nothing unwritten means the writer sleeps, and it cannot wake up

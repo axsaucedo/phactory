@@ -5,6 +5,7 @@ use super::Core;
 use super::keys::Drag;
 use super::list;
 use super::pane::{Fg, Pane};
+use crate::state::State;
 use crate::draw::{self, Brush, Cursor, Grid};
 use crate::fx::{self, SIDE};
 use crate::input::Decoder;
@@ -140,19 +141,13 @@ impl Core {
     // ---- drawing ----
 
     /// The state the owner sees for a pane (ADR-003). Done becomes idle
-    /// once seen. With no report, a known agent is "unknown" (never idle)
-    /// and anything else, a shell or an editor, is "none": no mark at all.
-    pub(super) fn shown(p: &Pane, fg: &Fg) -> &'static str {
-        match p.state.as_str() {
-            "blocked" => "blocked",
-            "error" => "error",
-            "working" => "working",
-            "idle" => "idle",
-            "unknown" => "unknown",
-            "done" if p.unseen => "done",
-            "done" => "idle",
-            _ if fg.agent.is_some() => "unknown",
-            _ => "none",
+    /// once seen. With no report, a known agent is unknown (never idle)
+    /// and anything else, a shell or an editor, is none: no mark at all.
+    pub(super) fn shown(p: &Pane, fg: &Fg) -> State {
+        match p.state {
+            State::Done if !p.unseen => State::Idle,
+            State::None if fg.agent.is_some() => State::Unknown,
+            state => state,
         }
     }
 
@@ -497,32 +492,32 @@ impl Core {
         let mut top = draw::grid(cols, 1);
         let mut tabs = Vec::new();
         let unknown = Fg::default(); // never drawn: render() looked every pane up
-        let mut counts = [("blocked", 0), (draw::NEEDS_YOU, 0), ("error", 0), ("done", 0), ("working", 0)];
+        let mut counts = [(State::Blocked, "blocked", 0), (State::Blocked, draw::NEEDS_YOU, 0), (State::Error, "error", 0), (State::Done, "done", 0)];
+        let mut working = 0;
         for (ti, t) in self.tabs.iter().enumerate() {
             let mut ids = Vec::new();
             t.root.leaves(&mut ids);
             let fgs = ids.iter().filter_map(|id| self.panes.get(id)).map(|p| (p, p.fg.as_ref().unwrap_or(&unknown)));
-            let marks: Vec<draw::Agent> = fgs.map(|(p, fg)| (Self::shown(p, fg), agent_of(fg))).filter(|m| m.0 != "none").collect();
-            counts[4].1 += marks.iter().filter(|m| m.0 == "working").count();
+            let marks: Vec<draw::Agent> = fgs.map(|(p, fg)| (Self::shown(p, fg), agent_of(fg))).filter(|m| m.0 != State::None).collect();
+            working += marks.iter().filter(|m| m.0 == State::Working).count();
             let (marks, more) = if brush.logos() { draw::few(marks) } else { (marks, 0) };
             let name = if t.hidden && ti == self.cur { self.called(t.active) } else { t.name.clone() };
             tabs.push(draw::TabView { more, name, marks, active: ti == self.cur, zoom: t.zoom.is_some(), hidden: t.hidden });
         }
-        counts[4].1 += self.panes.values().filter(|p| p.unopened && Self::shown(p, &unknown) == "working").count();
+        working += self.panes.values().filter(|p| p.unopened && Self::shown(p, &unknown) == State::Working).count();
         // The rows of the sidebar and of `ph waiting`, one by one: what waits is counted nowhere else.
         for i in self.waiting() {
             let what = self.counted_as(&i);
-            counts.iter_mut().filter(|c| c.0 == what).for_each(|c| c.1 += 1);
+            counts.iter_mut().filter(|c| c.1 == what).for_each(|c| c.2 += 1);
         }
         self.tab_title = tabs.iter().find(|t| t.active).map(|t| t.name.clone()).unwrap_or_default();
         // The φ is the lead's tab. It calls him as well while the lead needs him and works on,
         // and when the Mac does, which is the lead's to see to.
-        let needs = self.mac_needs().is_some() || self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.state == "working" && p.waits());
-        let lead = self.lead_tab().and_then(|_| tabs.pop()).map(|t| (if needs { "blocked" } else { draw::roll(&t) }, t.active));
+        let needs = self.mac_needs().is_some() || self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.state == State::Working && p.waits());
+        let lead = self.lead_tab().and_then(|_| tabs.pop()).map(|t| (if needs { State::Blocked } else { draw::roll(&t) }, t.active));
         // Of the hidden ones only that in front is in the row.
         tabs.truncate(self.numbered() + tabs.get(self.cur).is_some_and(|t| t.hidden) as usize);
         let cur = self.cur.min(tabs.len());
-        let [counts @ .., (_, working)] = counts;
         self.working = working > 0;
         // The tab in front comes into view when another one is, or the row is another one.
         let now = (cur, tabs.len(), cols);
@@ -533,12 +528,12 @@ impl Core {
         self.logo = bar.logo;
         let in_lead = lead.is_some_and(|l| l.1);
         let dragging = matches!(self.drag, Some(Drag::Border { .. } | Drag::Side { .. }));
-        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].1 + counts[1].1], tab: if in_lead { fx::IN_LEAD } else { cur }, lead: lead.map(|l| l.0), row_from: bar.seen.0, rolled: self.row.rolled, ..Default::default() };
+        let mut scene = fx::Scene { cols, rows, focus: self.term_focus, prefix: self.prefix, dragging, logo: bar.logo, apart: bar.apart, logos: brush.logos(), agents: [working, counts[0].2 + counts[1].2], tab: if in_lead { fx::IN_LEAD } else { cur }, lead: lead.map(|l| l.0), row_from: bar.seen.0, rolled: self.row.rolled, ..Default::default() };
         for ((t, v), at) in self.tabs.iter().zip(&tabs).zip(&bar.tabs) {
             let state = draw::roll(v);
             // The two columns of `+3` have the place of one logo or of two.
             let more = if v.more == 0 { 0 } else if bar.apart { 1 } else { 2 };
-            let mut marks: Vec<_> = v.marks.iter().map(|m| m.0).chain(std::iter::repeat_n("none", more)).collect();
+            let mut marks: Vec<_> = v.marks.iter().map(|m| m.0).chain(std::iter::repeat_n(State::None, more)).collect();
             // Scrolled out it stands where the mark at that side is, which has no logos.
             if !(bar.seen.0..bar.seen.1).contains(&scene.tabs.len()) {
                 marks.clear();
@@ -571,14 +566,14 @@ impl Core {
         let mut prompt: Option<(String, String)> = None;
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
-        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: "none", agent: "", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
+        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: State::None, agent: "", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
         if let Some((bx, cells, row, icons)) = self.side_cells(&brush) {
             (scene.row, scene.icons) = (row, icons);
             let focused = focus == Some(SIDE);
             let (prog, mode) = self.side_title();
             views.push(draw::PaneView { prog, mode, ..named(bx, focused, lit(SIDE)) });
             contents.push(cells);
-            ids.push((SIDE, bx, "none", false, false));
+            ids.push((SIDE, bx, State::None, false, false));
             if focused {
                 scene.active = SIDE;
             }
@@ -670,7 +665,7 @@ impl Core {
             scene.row = row;
             cursor = Cursor { x: r.x + x.unwrap_or(0), y: r.y, visible: x.is_some(), shape: 6 };
             let title = self.list.as_ref().map(|l| l.what.title(ascii)).unwrap_or_default();
-            above.push((((0, bx, "none", false, false), draw::PaneView { prog: title, ..named(bx, true, 1.0) }), cells));
+            above.push((((0, bx, State::None, false, false), draw::PaneView { prog: title, ..named(bx, true, 1.0) }), cells));
         }
         let kind = kind(ascii, shader);
         let panes = draw::panes(self.kept[kind].take(), (cols, rows), brush, views, contents);
@@ -685,7 +680,7 @@ impl Core {
             // The shader draws one floating box. Under a popup a zoomed pane
             // is to it a pane that covers others.
             if i + 1 == n {
-                scene.popup = Some(fx::PopupAt { id, bx, title, zoomed, works: state == "working" });
+                scene.popup = Some(fx::PopupAt { id, bx, title, zoomed, works: state == State::Working });
             } else {
                 scene.panes.push(fx::PaneAt { id, bx, state, title, zoomed, neon });
             }

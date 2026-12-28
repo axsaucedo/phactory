@@ -222,7 +222,6 @@ impl Daemon {
             .args(&words[1..])
             .env("PH_DEFAULT_CMD", format!("{} sh", self.fake))
             .env("PH_SCROLLBACK_BYTES", "4194304")
-            .env("PH_CLIENT_BUFFER", "8388608")
             .env("PH_POWER_FILE", format!("{}/power", self.dir)) // `write power mains`; on battery without it
             .env("PH_FAKE", &self.fake)
             .env("PH_BIN", &bin) // for fake editors that run ph move

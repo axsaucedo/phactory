@@ -32,7 +32,6 @@ BASELINE := tools/runner/bench-baseline.json
 DRIVE_BASELINE := tools/runner/drive-baseline.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 SKILL := skills/ph/SKILL.md
-DEV_SOCK := $(HOME)/.ph-dev.sock
 
 # Each runner puts its sockets in a folder of its own, ~/.ph-run-<pid>, which it
 # removes when it ends, also on a signal (macOS caps socket paths at 104 bytes,
@@ -45,11 +44,10 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update bench-drive bench-drive-update bench-drive-table run clean ffi modgraph skill skill-check kill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update bench-drive bench-drive-update bench-drive-table clean ffi modgraph skill skill-check kill-check skill-eval walkthrough tests
 
-# Aliases, so the usual names work too. `install` is not one: here it puts
-# the built ph on your PATH.
-start serve: run
+# The usual name works too. `install` is not an alias: here it puts the built ph
+# on your PATH.
 tests: test
 
 help: ## Show the targets
@@ -276,12 +274,6 @@ bench-drive-table: build tools ## The same jobs in three ways with 5, 15 and 30 
 	@mkdir -p tmp
 	$(RUNNER) drive-table --daemon-cmd '$(DAEMON_CMD)' --panes $(or $(PANES),5$(comma)15$(comma)30) --json tmp/bench-drive-table.json
 
-run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops it)
-	@mkdir -p tmp/dev
-	@echo "ph daemon on $(DEV_SOCK), state and log in tmp/dev. Stop it with Ctrl-C."
-	@echo "Try: $(PH) do $(DEV_SOCK) '{\"op\":\"newtab\"}'  and  $(PH) do $(DEV_SOCK) '{\"op\":\"state\"}'"
-	PH_NO_PHANTOM=1 $(PH) daemon $(DEV_SOCK) tmp/dev/state.json tmp/dev/ph.log restore
-
 ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; read the diff)
 	tools/gen-ffi.sh
 
@@ -289,7 +281,7 @@ ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; 
 # only a name that ends in digits, so nothing else in the home can match.
 clean: ## Remove build output and test leftovers (keeps deps/), and the socket folders of runs that died
 	cargo clean
-	rm -rf tmp/runner tmp/dev
+	rm -rf tmp/runner
 	@for pid in $$(ls -a $(HOME) | sed -n 's/^\.ph-run-\([0-9][0-9]*\)$$/\1/p'); do \
 		kill -0 $$pid 2>/dev/null || { rm -r -f "$(HOME)/.ph-run-$$pid"; echo "removed ~/.ph-run-$$pid, of a run that died"; }; \
 	done

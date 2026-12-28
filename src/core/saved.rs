@@ -3,6 +3,7 @@
 // session is found (agents.rs).
 use super::temp::Temp;
 use super::{Core, Tab, size};
+use crate::state::State;
 use crate::agents::{self, Session};
 use crate::layout::PaneId;
 use crate::look::Look;
@@ -386,7 +387,7 @@ impl Core {
                 }
                 (p.feed, p.called) = (sp.feed.clone(), sp.called.clone());
                 if !sp.feed.is_empty() {
-                    self.set_status(id, "unknown", "", &format!("{} is gone", sp.feed));
+                    self.set_status(id, State::Unknown, "", &format!("{} is gone", sp.feed));
                 } else if view.is_none() && sp.agent.is_some() && !sp.needs.is_empty() {
                     p.needs = sp.needs.clone();
                     self.settle(id);

@@ -7,15 +7,13 @@
 // shader the same cells go out without the tiles behind tabs and the status
 // line, since the shader draws those (fx.rs says where they are).
 //
-// The chrome colours are reserved "key" colours. Pane colours that land near
-// a key are nudged off it, so program output never looks like chrome.
-//
 // A state is the colour of the logo of the agent's tool (marks.rs). In the tab
 // bar that colour is all that says it: the owner chose so (2026-12-23), to see at
 // one glance who is in a tab and how each of them is. Titles have the word and
 // the face too. A terminal that shows no pictures has a character for the tool in
 // that colour, and one without Unicode, which has none for a tool, a sign for each
 // state.
+use crate::state::State;
 use crate::fx;
 use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, Look, Rgb, bright, cycle, mix};
@@ -30,16 +28,13 @@ use std::rc::Rc;
 pub const K_ACTIVE: (u8, u8, u8) = (43, 183, 253);
 pub const K_BLOCKED: (u8, u8, u8) = (251, 183, 41);
 pub const K_DONE: (u8, u8, u8) = (41, 201, 121);
-pub const K_POPUP: (u8, u8, u8) = (197, 141, 251);
-const KEYS: [(u8, u8, u8); 4] = [K_ACTIVE, K_BLOCKED, K_DONE, K_POPUP];
 pub const GREY: (u8, u8, u8) = (88, 88, 92);
 /// A tab that is not in front.
 const NUMBER: Rgb = (112, 112, 120);
 pub const NAME: Rgb = (176, 176, 186);
 pub const DIM: (u8, u8, u8) = (150, 150, 150);
 pub const BRIGHT: (u8, u8, u8) = (230, 230, 230);
-/// A pane that is not live (scrolled back, in copy mode): tmux's yellow,
-/// kept off the reserved keys so a shader never takes it for "blocked".
+/// A pane that is not live (scrolled back, in copy mode): tmux's yellow.
 pub const MODE: (u8, u8, u8) = (240, 200, 90);
 
 /// A window has thousands of these, so they are small and copying one takes no
@@ -141,19 +136,14 @@ fn near_neon(r: u8, g: u8, b: u8) -> bool {
     })
 }
 
-/// A program colour within 2 steps of a key moves 3 steps away from it, and
-/// one that is nearly neon gets more green, which no neon has.
+/// A program's colour that is nearly neon gets more green, which no neon has. And the line round the pane in front
+/// is told from all else by its colour, also when a ph runs in a pane: one that is the same is a little less green.
 fn sanitise(c: StyleColor) -> StyleColor {
     let StyleColor::Rgb(r, g, b) = c else { return c };
     if near_neon(r, g, b) && !is_neon(c) {
         return StyleColor::Rgb(r, g + 10 + b / 8, b);
     }
-    let near = |k: &(u8, u8, u8)| r.abs_diff(k.0) <= 2 && g.abs_diff(k.1) <= 2 && b.abs_diff(k.2) <= 2;
-    if !KEYS.iter().any(near) {
-        return c;
-    }
-    let n = |v: u8| if v < 128 { v + 3 } else { v - 3 };
-    StyleColor::Rgb(n(r), n(g), n(b))
+    if (r, g, b) == K_ACTIVE { StyleColor::Rgb(r, g - 3, b) } else { c }
 }
 
 /// A longer link is left out: Ghostty drops a sequence over 2 KiB whole, and then
@@ -251,7 +241,7 @@ pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pic
     d.cursor = (t.cursor_x().unwrap_or(0), t.cursor_y().unwrap_or(0), t.cursor_visible().unwrap_or(true));
 }
 
-/// Search matches in copy mode: tmux's cyan, off the reserved keys.
+/// Search matches in copy mode: tmux's cyan.
 const MATCH: (u8, u8, u8) = (90, 190, 210);
 
 /// Colour columns a..=b of row `dy` of the pane at `r` as a selection or a
@@ -395,92 +385,84 @@ fn ended(g: &mut Grid, cells: &Grid, r: Rect, exit: &str, leader: char) {
     let text = cells.iter().rposition(|row| row.iter().any(|c| !c.blank()));
     let y = text.map_or(0, |y| y as i32 + 1).min(r.h - 1);
     let line = format!("{:<w$}", format!("{how}, C-{leader} x closes"), w = r.w.max(0) as usize);
-    put(g, r.x, r.y + y, &line, Style { bold: true, ..fg(state_color("error")) }, r.x + r.w);
+    put(g, r.x, r.y + y, &line, Style { bold: true, ..fg(state_color(State::Error)) }, r.x + r.w);
 }
 
 // ---- states ----
 
-/// The six states of ADR-003 plus "none", a shell at its prompt.
-pub const STATES: [&str; 7] = ["blocked", "error", "done", "working", "unknown", "idle", "none"];
-
 /// A state's colour with the light of its own range in it, at `k` of the way:
 /// amber to gold, green to mint, red to coral. The shader's turn within it.
-fn state_hue(st: &str, k: f32) -> Rgb {
+fn state_hue(st: State, k: f32) -> Rgb {
     let to = match st {
-        "blocked" => (255, 214, 72),
-        "done" => (108, 255, 158),
-        "error" => (255, 128, 128),
+        State::Blocked => (255, 214, 72),
+        State::Done => (108, 255, 158),
+        State::Error => (255, 128, 128),
         _ => return state_color(st),
     };
     mix(state_color(st), to, k)
 }
 
-/// How urgent a state is on a tab: blocked first, never unknown as idle.
-pub fn rank(st: &str) -> usize {
-    STATES.len() - STATES.iter().position(|s| *s == st).unwrap_or(STATES.len() - 1)
-}
-
-pub fn state_color(st: &str) -> (u8, u8, u8) {
+pub fn state_color(st: State) -> (u8, u8, u8) {
     match st {
-        "working" => (79, 163, 255),
-        "blocked" => K_BLOCKED,
-        "done" => K_DONE,
-        "idle" => (138, 138, 138),
-        "error" => (255, 92, 92),
-        "unknown" => (180, 140, 255),
-        _ => (108, 108, 108),
+        State::Working => (79, 163, 255),
+        State::Blocked => K_BLOCKED,
+        State::Done => K_DONE,
+        State::Idle => (138, 138, 138),
+        State::Error => (255, 92, 92),
+        State::Unknown => (180, 140, 255),
+        State::None => (108, 108, 108),
     }
 }
 
 /// The mark for a state (`Brush::mark` turns the one for working).
-pub fn mark(st: &str, ascii: bool) -> &'static str {
+pub fn mark(st: State, ascii: bool) -> &'static str {
     match (st, ascii) {
-        ("working", false) => "◐",
-        ("blocked", false) => "▲",
-        ("done", false) => "●",
-        ("idle", false) => "○",
-        ("error", false) => "✕",
-        ("unknown", _) => "?",
+        (State::Working, false) => "◐",
+        (State::Blocked, false) => "▲",
+        (State::Done, false) => "●",
+        (State::Idle, false) => "○",
+        (State::Error, false) => "✕",
+        (State::Unknown, _) => "?",
         (_, false) => "·",
-        ("working", true) => "*",
-        ("blocked", true) => "!",
-        ("done", true) => "+",
-        ("idle", true) => "o",
-        ("error", true) => "x",
+        (State::Working, true) => "*",
+        (State::Blocked, true) => "!",
+        (State::Done, true) => "+",
+        (State::Idle, true) => "o",
+        (State::Error, true) => "x",
         (_, true) => ".",
     }
 }
 
 /// The face on the pane border, one per state.
-pub fn face(st: &str, ascii: bool) -> &'static str {
+pub fn face(st: State, ascii: bool) -> &'static str {
     match (st, ascii) {
-        ("working", false) => "(•ᴗ•)",
-        ("blocked", false) => "(°□°)",
-        ("done", false) => "(^ᴗ^)",
-        ("idle", false) => "(-ᴗ-)",
-        ("error", false) => "(×_×)",
-        ("unknown", false) => "(•_•)?",
+        (State::Working, false) => "(•ᴗ•)",
+        (State::Blocked, false) => "(°□°)",
+        (State::Done, false) => "(^ᴗ^)",
+        (State::Idle, false) => "(-ᴗ-)",
+        (State::Error, false) => "(×_×)",
+        (State::Unknown, false) => "(•_•)?",
         (_, false) => "(•ᴗ•)",
-        ("working", true) => "(o.o)",
-        ("blocked", true) => "(O_O)",
-        ("done", true) => "(^.^)",
-        ("idle", true) => "(-.-)",
-        ("error", true) => "(x_x)",
-        ("unknown", true) => "(o_o)?",
+        (State::Working, true) => "(o.o)",
+        (State::Blocked, true) => "(O_O)",
+        (State::Done, true) => "(^.^)",
+        (State::Idle, true) => "(-.-)",
+        (State::Error, true) => "(x_x)",
+        (State::Unknown, true) => "(o_o)?",
         (_, true) => "(o.o)",
     }
 }
 
 /// A state in words, as the title of a pane has it.
-pub fn label(st: &str) -> String {
+pub fn label(st: State) -> String {
     format!("{} {} {st}", face(st, false), mark(st, false))
 }
 
 // ---- logos ----
 
 /// The logo that says a state.
-pub fn tool_mark(agent: &str, state: &str) -> Mark {
-    Mark { tool: marks::of(agent), state: STATES.iter().position(|s| *s == state).unwrap_or(STATES.len() - 1), turn: 0, wide: true, rest: false, under: false }
+pub fn tool_mark(agent: &str, state: State) -> Mark {
+    Mark { tool: marks::of(agent), state, turn: 0, wide: true, rest: false, under: false }
 }
 
 /// The logo that a cell is part of.
@@ -497,9 +479,8 @@ pub fn is_logo(c: &Cell) -> bool {
 
 /// Its colour. A grey logo is lighter than a grey word: it has less to show.
 pub fn logo_ink(m: Mark) -> Rgb {
-    let state = STATES[m.state];
     let light = [1.0, 0.8, 0.6][m.turn] * if m.rest { 0.72 } else { 1.0 } * if m.under { 0.45 } else { 1.0 };
-    mix((0, 0, 0), if state == "idle" { (150, 150, 162) } else { state_color(state) }, light)
+    mix((0, 0, 0), if m.state == State::Idle { (150, 150, 162) } else { state_color(m.state) }, light)
 }
 
 /// A cell of a logo for a terminal that shows no pictures: a character for the
@@ -514,13 +495,13 @@ fn logo_char(c: &Cell, m: Mark) -> Cell {
 const MOST: usize = 6;
 
 /// An agent in a tab: its state and its tool.
-pub type Agent = (&'static str, &'static str);
+pub type Agent = (State, &'static str);
 
 /// Of many agents in a tab those that need the owner most, in the order of the
 /// panes, and how many more there are.
 pub fn few(all: Vec<Agent>) -> (Vec<Agent>, usize) {
     let mut at: Vec<usize> = (0..all.len()).collect();
-    at.sort_by_key(|i| std::cmp::Reverse(rank(all[*i].0)));
+    at.sort_by_key(|i| all[*i].0);
     at.truncate(MOST);
     at.sort();
     (at.iter().map(|i| all[*i]).collect(), all.len() - at.len())
@@ -550,7 +531,7 @@ pub struct PaneView {
     pub lit: f32,
     /// How much the neon in it shines, 0 to 1: a pane at rest has it dimmer.
     pub awake: f32,
-    pub state: &'static str,
+    pub state: State,
     /// Which agent runs in it, or "".
     pub agent: &'static str,
     pub prog: String,
@@ -710,36 +691,36 @@ impl Brush {
     }
 
     /// What says an agent's state in a title or a list, and the blank after it.
-    pub fn sign(&self, agent: &str, state: &str, rest: bool) -> (String, Style) {
+    pub fn sign(&self, agent: &str, state: State, rest: bool) -> (String, Style) {
         if self.logos() { self.tool_mark(Mark { rest, ..tool_mark(agent, state) }) } else { (format!("{} ", self.mark(state)), self.state(state)) }
     }
 
     /// In cells the logo of a working agent gets darker and lighter.
     fn tool_mark(&self, m: Mark) -> (String, Style) {
-        let turn = if STATES[m.state] == "working" { [0, 1, 2, 1][self.spin % 4] } else { 0 };
+        let turn = if m.state == State::Working { [0, 1, 2, 1][self.spin % 4] } else { 0 };
         (m.text(), fg(Mark { turn, ..m }.number()))
     }
 
     /// The sign for a state, where there are no logos and for how a run went. In cells
     /// the one for working turns; with the shader it stands still, since the shader moves.
-    pub fn mark(&self, st: &str) -> &'static str {
+    pub fn mark(&self, st: State) -> &'static str {
         match (st, self.ascii) {
-            ("working", false) => ["◐", "◓", "◑", "◒"][self.spin % 4],
-            ("working", true) => ["*", "/", "-", "\\"][self.spin % 4],
+            (State::Working, false) => ["◐", "◓", "◑", "◒"][self.spin % 4],
+            (State::Working, true) => ["*", "/", "-", "\\"][self.spin % 4],
             _ => mark(st, self.ascii),
         }
     }
 
     /// The colour of a state's letters. The shader gives those that need the
     /// owner their hues, and needs them at full brightness for that.
-    pub fn state(&self, st: &str) -> Style {
-        let hues = self.shader && matches!(st, "blocked" | "error" | "done");
+    pub fn state(&self, st: State) -> Style {
+        let hues = self.shader && st.news();
         fg(if hues { bright(state_color(st)) } else { state_color(st) })
     }
 
     /// Letters in the colours of a state, from the one end of its range to the other, as the line
     /// round a pane that waits has them.
-    pub fn light(&self, text: &str, st: &str) -> Vec<(String, Style)> {
+    pub fn light(&self, text: &str, st: State) -> Vec<(String, Style)> {
         let n = text.chars().count().max(2) as f32 - 1.0;
         text.chars().enumerate().map(|(i, c)| (c.to_string(), Style { bold: true, ..fg(state_hue(st, i as f32 / n)) })).collect()
     }
@@ -841,8 +822,8 @@ fn tab_name(t: &TabView, most: usize, ascii: bool) -> String {
 }
 
 /// The state of a tab: that of its agent who needs him most.
-pub fn roll(t: &TabView) -> &'static str {
-    t.marks.iter().map(|m| m.0).max_by_key(|s| rank(s)).unwrap_or("none")
+pub fn roll(t: &TabView) -> State {
+    t.marks.iter().map(|m| m.0).min().unwrap_or_default()
 }
 
 /// Row 0: the logo, whole if the tabs leave room for that, then each tab's number
@@ -854,7 +835,7 @@ pub fn roll(t: &TabView) -> &'static str {
 /// do not all fit, the row begins with the tab `first`, and has the tab `show` in it.
 /// The logo is the way in to the `lead`, if he has one: white once it is open, in the colour of its
 /// state while that waits for him behind it. With it, whether it is in front.
-pub fn tab_bar(g: &mut Grid, tabs: &[TabView], lead: Option<(&'static str, bool)>, waits: bool, (first, show): (usize, Option<usize>), b: &Brush) -> Bar {
+pub fn tab_bar(g: &mut Grid, tabs: &[TabView], lead: Option<(State, bool)>, waits: bool, (first, show): (usize, Option<usize>), b: &Brush) -> Bar {
     let w = g.first().map_or(0, |r| r.len()) as i32;
     let mut out = Vec::new();
     let mut lit = Vec::new();
@@ -865,7 +846,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], lead: Option<(&'static str, bool)
     // Too many tabs for the row: their names give way, all to the same length, and then the row scrolls.
     let most = (NAME_LEAST..=NAME_MOST).rev().find(|n| need(apart, *n) + columns(logo) <= w).unwrap_or(NAME_LEAST);
     let hue = b.look.theme()[0];
-    let asks = lead.filter(|(state, front)| !front && matches!(*state, "blocked" | "error" | "done")).map(|l| l.0);
+    let asks = lead.filter(|(state, front)| !front && state.news()).map(|l| l.0);
     let open = asks.map(|s| b.state(s)).or(lead.map(|_| fg(BRIGHT)));
     let mut x = put(g, 0, 0, logo, open.unwrap_or(fg(if b.shader { bright(hue) } else { mix((0, 0, 0), hue, 0.8) })), w);
     let logo = x;
@@ -879,8 +860,8 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], lead: Option<(&'static str, bool)
     let (first, end) = window(&widths, w - logo, first, show);
     // How many are further on at an end, in the colour of the one there that needs him most.
     let more = |g: &mut Grid, lit: &mut Vec<_>, hidden: &[TabView], x: i32, text: String| {
-        let state = hidden.iter().filter(|t| !t.active).map(roll).max_by_key(|s| rank(s)).unwrap_or("none");
-        let news = matches!(state, "blocked" | "error" | "done");
+        let state = hidden.iter().filter(|t| !t.active).map(roll).min().unwrap_or_default();
+        let news = state.news();
         let to = put(g, x, 0, &text, if news { b.state(state) } else { fg(NUMBER) }, w);
         if news && !b.shader {
             lit.push(((x, to), state));
@@ -894,7 +875,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], lead: Option<(&'static str, bool)
     }
     for (i, t) in tabs.iter().enumerate().take(end).skip(first) {
         let roll = roll(t);
-        let news = matches!(roll, "blocked" | "error" | "done");
+        let news = roll.news();
         let base = fg(if t.active { BRIGHT } else { DIM });
         let from = x;
         x = put(g, x, 0, " ", base, w);
@@ -912,7 +893,7 @@ pub fn tab_bar(g: &mut Grid, tabs: &[TabView], lead: Option<(&'static str, bool)
         if !t.marks.is_empty() {
             x = put(g, x, 0, " ", base, w);
         }
-        for (i, (state, agent)) in t.marks.iter().enumerate() {
+        for (i, &(state, agent)) in t.marks.iter().enumerate() {
             if b.logos() {
                 let (text, st) = b.tool_mark(Mark { wide: apart, ..tool_mark(agent, state) });
                 x = put(g, x, 0, &text, st, w);
@@ -988,7 +969,7 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
         return Title::default();
     }
     let ascii = brush.ascii;
-    let news = matches!(p.state, "blocked" | "error" | "done");
+    let news = p.state.news();
     let line = fg(if news && !p.focused { state_color(p.state) } else { GREY });
     let [tl, tr, bl, br, h, v] = if ascii { ["+", "+", "+", "+", "-", "|"] } else { ["╭", "╮", "╰", "╯", "─", "│"] };
     let right = b.x + b.w;
@@ -1003,7 +984,7 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
         dye(g, b, |line, u| mix(line, state_hue(p.state, 1.0), u));
     }
     if p.lit > 0.0 {
-        // The line round the pane in front: the reserved active colour at the
+        // The line round the pane in front: the active blue at the
         // corners, and the theme's leading one between them.
         let own = brush.look.theme()[0];
         dye(g, b, |line, u| mix(line, mix(K_ACTIVE, own, u.sqrt()), p.lit));
@@ -1015,12 +996,12 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
     let sep = if ascii { " - " } else { " · " };
     // A pane with no agent (a shell, an editor) has no face and no mark.
     let mut x = put(g, b.x + 2, b.y, " ", text, end);
-    if p.state != "none" {
+    if p.state != State::None {
         x = put(g, x, b.y, face(p.state, ascii), st, end);
         x = put(g, x, b.y, " ", st, end);
         let (sign, own) = brush.sign(p.agent, p.state, p.awake < 0.5);
         x = put(g, x, b.y, &sign, own, end);
-        x = put(g, x, b.y, p.state, st, end);
+        x = put(g, x, b.y, p.state.word(), st, end);
         x = put(g, x, b.y, sep, text, end);
     }
     let n0 = x;
@@ -1137,20 +1118,19 @@ const AWAKE: &str = " awake";
 /// ph keeps it so. The left is
 /// only for what he is asked or told for a moment, on caps. What has no
 /// cap is an alarm, cut if it is too long. Returns where the segments are and the cursor's column in the question.
-pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], (mains, awake): (Option<bool>, bool), prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
+pub fn status_line(g: &mut Grid, counts: &[(State, &'static str, usize)], (mains, awake): (Option<bool>, bool), prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
     let w = g[y as usize].len() as i32;
     let lead = b.look.theme()[0];
     let key_bg = mix((16, 16, 20), lead, 0.18);
-    let tint = |st: &str| mix((0, 0, 0), state_color(st), 0.25);
-    let state = |st: &'static str| if st == NEEDS_YOU { "blocked" } else { st };
-    let needs: Vec<(&'static str, String)> = counts.iter().filter(|c| c.1 > 0).map(|(st, n)| (*st, format!(" {} {n} {st} ", mark(state(st), b.ascii)))).collect();
+    let tint = |st: State| mix((0, 0, 0), state_color(st), 0.25);
+    let needs: Vec<(State, bool, String)> = counts.iter().filter(|c| c.2 > 0).map(|(st, word, n)| (*st, *word == NEEDS_YOU, format!(" {} {n} {word} ", mark(*st, b.ascii)))).collect();
     let power = match (mains, b.ascii) {
         (None, _) => "",
         (Some(on), false) => if on { " ϟ " } else { " ▯ " },
         (Some(on), true) => if on { " ac " } else { " bat " },
     };
-    let full = needs.iter().map(|(_, t)| columns(t) + 1).sum::<i32>() + 6 * prefix as i32;
+    let full = needs.iter().map(|(_, _, t)| columns(t) + 1).sum::<i32>() + 6 * prefix as i32;
     let end = w - columns(power);
     let power = if full <= end { power } else { "" };
     let awake = if awake && full + AWAKE.len() as i32 <= end { AWAKE } else { "" };
@@ -1171,10 +1151,10 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], (mains, awake
     if prefix {
         x = seg(g, x, &format!(" C-{} ", b.leader), Style { bold: true, ..fg(if b.shader { BRIGHT } else { (20, 20, 24) }) }, PREFIX, 6, lead) + 1;
     }
-    for (st, text) in &needs {
-        let kind = fx::state_no(state(st));
-        let slot = if *st == NEEDS_YOU { NEEDS } else { fx::MAX_SEGS + 2 - kind as usize };
-        x = seg(g, x, text, b.state(state(st)), slot, kind, tint(state(st))) + 1;
+    for (st, works, text) in &needs {
+        let kind = st.number();
+        let slot = if *works { NEEDS } else { fx::MAX_SEGS + 2 - kind as usize };
+        x = seg(g, x, text, b.state(*st), slot, kind, tint(*st)) + 1;
     }
     let (mut x, mut cursor, mut key) = (0, 0, 0);
     if let Some(a) = ask {
@@ -1186,8 +1166,8 @@ pub fn status_line(g: &mut Grid, counts: &[(&'static str, usize)], (mains, awake
     for (k, d) in says {
         if k.is_empty() {
             // With the mark of an error, as the shader draws one there for this kind.
-            let text = format!(" {} {} ", mark("error", b.ascii), cut(d, right - 5, b.ascii));
-            seg(g, x, &text, b.state("error"), key, fx::state_no("error"), tint("error"));
+            let text = format!(" {} {} ", mark(State::Error, b.ascii), cut(d, right - 5, b.ascii));
+            seg(g, x, &text, b.state(State::Error), key, State::Error.number(), tint(State::Error));
             break;
         }
         // Alone it is something said just now: the start of it is better than nothing.

@@ -6,6 +6,7 @@ use super::children::NEEDS;
 use super::pane::Pane;
 use super::requests::Wait;
 use super::Core;
+use crate::state::State;
 use crate::clock::Instant;
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
@@ -70,13 +71,13 @@ impl Core {
     }
 
     /// A pane goes from state `was` to the one it is in now.
-    pub(super) fn turned(&mut self, id: PaneId, was: &str) {
+    pub(super) fn turned(&mut self, id: PaneId, was: State) {
         let Some(p) = self.panes.get(&id) else { return };
-        let why = match (was, p.state.as_str()) {
-            (_, "blocked") => "blocked",
-            (_, "error") => "failed",
-            (_, "done") | ("working", "idle") => "done",
-            ("working" | "blocked", "none") => "quit",
+        let why = match (was, p.state) {
+            (_, State::Blocked) => "blocked",
+            (_, State::Error) => "failed",
+            (_, State::Done) | (State::Working, State::Idle) => "done",
+            (State::Working | State::Blocked, State::None) => "quit",
             _ => return,
         };
         self.event(id, why, p.msg.clone());
@@ -105,11 +106,11 @@ impl Core {
             if !p.needs.is_empty() {
                 events.push(of(&p.name, NEEDS, "", &p.needs));
             }
-            match p.state.as_str() {
-                "blocked" if p.kind != NEEDS => events.push(of(&p.name, "blocked", &p.kind, &p.msg)),
-                "error" => events.push(of(&p.name, "failed", &p.kind, &p.msg)),
+            match p.state {
+                State::Blocked if p.kind != NEEDS => events.push(of(&p.name, "blocked", &p.kind, &p.msg)),
+                State::Error => events.push(of(&p.name, "failed", &p.kind, &p.msg)),
                 // One that nobody was told of yet is news, and found by the wait itself.
-                "working" if p.stalled == Some(progress(p)) && progress(p).elapsed() >= a.stall => events.push(of(&p.name, "stalled", "", &stuck_for(p))),
+                State::Working if p.stalled == Some(progress(p)) && progress(p).elapsed() >= a.stall => events.push(of(&p.name, "stalled", "", &stuck_for(p))),
                 _ => {}
             }
         }
@@ -179,5 +180,5 @@ fn stuck_for(p: &Pane) -> String {
 
 /// The same for one that works and was not told to have stalled since.
 fn stands(p: &Pane) -> Option<Instant> {
-    (p.state == "working" && p.stalled != Some(progress(p))).then(|| progress(p))
+    (p.state == State::Working && p.stalled != Some(progress(p))).then(|| progress(p))
 }

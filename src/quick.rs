@@ -3,6 +3,7 @@
 // in; what it starts takes its place in the popup. With two more lines it makes an
 // automation, or changes one (`n` and `e` in C-a a). Not here: starting it
 // (temp.rs) and the popup (core/popup.rs).
+use crate::state::State;
 use crate::agents;
 use crate::client;
 use crate::find;
@@ -493,7 +494,7 @@ impl Box {
         if let Some(p) = &self.plan {
             let when = p.lines[0].1.trim();
             let (ink, says) = match auto::when::When::new(when) {
-                Ok(w) => (draw::state_color("done"), w.preview(auto::now())),
+                Ok(w) => (draw::state_color(State::Done), w.preview(auto::now())),
                 _ if when.is_empty() => (faint, "hourly, daily 07:00, weekly sat 09:00, or five fields of cron".into()),
                 Err(e) => (faint, e),
             };

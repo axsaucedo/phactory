@@ -7,6 +7,7 @@
 // back and how (saved.rs), and the rows (inbox.rs).
 use super::inbox::HEARS;
 use super::{Core, PaneId};
+use crate::state::State;
 use crate::agents::Session;
 use crate::auto;
 use crate::client::PHANTOM;
@@ -81,7 +82,7 @@ impl Core {
     /// With each save of the layout, and by the same rules: not once a stop has begun, nor just after panes were killed.
     /// Whether the file is as it should be.
     pub(super) fn save_working(&mut self) -> bool {
-        let works = self.panes.values().filter(|p| p.state == "working" && p.agent.is_some() && p.feed.is_empty() && self.tab_of(p.id).is_some());
+        let works = self.panes.values().filter(|p| p.state == State::Working && p.agent.is_some() && p.feed.is_empty() && self.tab_of(p.id).is_some());
         let mut now: Vec<Cut> = works.map(|p| Cut { pane: p.name.clone(), about: p.about.clone(), since: p.began, ..Default::default() }).collect();
         if let Some((pane, then)) = &self.cuts.then {
             match now.iter_mut().find(|c| c.pane == *pane) {
@@ -116,7 +117,7 @@ impl Core {
 
     /// Whether its agent can be told something.
     pub(super) fn is_back(&self, id: PaneId) -> bool {
-        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != "none")
+        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != State::None)
     }
 
     /// At the start, and whenever something happens for as long as one of them has not gone on.

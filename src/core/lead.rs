@@ -6,6 +6,7 @@
 // itself, with `ph new -n phantom`, and is over then: so the program can choose its folder and
 // arguments anew each time, or find that the pane is open.
 use super::{Core, Node, PaneId, Tab, layout};
+use crate::state::State;
 use crate::client::PHANTOM as LEAD;
 use crate::clock::Instant;
 use crate::pty;
@@ -285,7 +286,7 @@ impl Core {
             (p.fg, p.pid, p.stale) = (None, 0, true);
             p.term.vt_write(said.as_bytes());
         });
-        self.set_status(id, "error", "", "");
+        self.set_status(id, State::Error, "", "");
         self.save();
     }
 
