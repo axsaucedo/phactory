@@ -133,9 +133,11 @@ fn read(screen: &str) -> Option<Shown> {
     if let Some(shown) = blocked(&rows).or_else(|| of_codex(&rows)).or_else(|| of_copilot(&rows)) {
         return Some(shown);
     }
-    // Those of "Trust this folder?" have no numbers.
+    // Those of "Trust this folder?" have no numbers. They count only as the last thing on the screen, over its own last row: a command
+    // that quotes them above numbered answers would turn the keys round.
     let trust = |r: &str| ["No, exit", "Yes, I trust this folder"].into_iter().find(|w| r.trim_start_matches([' ', '❯']) == *w).map(|w| (r.trim_start().starts_with('❯'), w.to_string()));
-    let lasting = rows.iter().rposition(|r| trust(r).is_some());
+    let mut ends = (0..rows.len()).rev().filter(|i| !rows[*i].is_empty());
+    let lasting = ends.next().filter(|i| rows[*i].trim() == "enter to confirm · esc to cancel").and_then(|_| ends.next()).filter(|i| trust(rows[*i]).is_some());
     let (first, all) = match lasting {
         Some(last) if last > 0 => (last - 1, rows[last - 1..=last].iter().map(|r| trust(r)).collect::<Option<Vec<_>>>()?),
         _ => numbered(&rows, 3)?,
