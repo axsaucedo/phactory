@@ -692,6 +692,7 @@ impl Core {
                 if self.shutting.is_none() {
                     self.shutting = Some(Instant::now());
                     // First of all: who comes now starts the next daemon, which waits for this one, and does not end with it.
+                    crate::server::stops(&self.cfg.sock_path);
                     let _ = std::fs::remove_file(&self.cfg.sock_path);
                     self.stop_starting_lead();
                     let ids: Vec<PaneId> = self.panes.keys().copied().collect();

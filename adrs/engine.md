@@ -7,6 +7,7 @@ The engine is one background daemon that owns every pane's program, its pty and 
 
 `ph daemon` (`server::run`) holds every pane. The client, the `ph` commands and the tests are all clients of its Unix socket and hold nothing about panes or the layout. A few commands write files of their own in `~/.ph` (the index of sessions, the notes on them, what `ph setup` was told). One daemon runs per user, at `~/.ph/ph.sock` unless `PH_SOCK` says otherwise, and `ph` with no arguments starts it in the background when nothing answers (`client::ensure_daemon`).
 
+Only one daemon at a time may act for a socket: `server::lock` takes `flock` on `<socket>.lock` before anything else and holds it until the process ends, however it ends. Only its holder removes the socket and ends the programs a dead daemon left (`Core::kill_orphans`). It ends only those that nobody owns, whose parent is launchd: a program of a daemon that lives is that one's child, and a copy of its layout names it too. And only from a layout that names this ph's own socket (`sock`): what another ph left when it died is for that one to end (`f9`). A daemon that finds the lock held leaves with an error: at once if another one answers on the socket, else after `LOCK_WAIT` (2 s), or after `STOP_WAIT` (30 s) while the lock file says `stopping`, which a daemon writes there as the first thing of its stop. The lock file stays behind; removing it would let two daemons hold different files of the same name.
 
 Why: the owner closes windows and reboots; the panes and agents must not care. A failed connection does not prove that a daemon is dead, and taking it for dead would end his live panes.
 
@@ -69,6 +70,7 @@ Why: after an upgrade the old daemon keeps running, and must not act on a reques
 
 ## A restart is a stop and a start, and the windows stay
 
+`ph restart` (`client::restart`, the request `restart`) puts the installed `ph` in the place of the one that runs. The daemon saves the layout, closes its panes as on SIGTERM and draws no more, so the windows keep their last picture. Its socket goes first, so that who comes now starts the next daemon, which waits for the lock of this one, longer since its file says that it is stopping (`STOP_WAIT`), and a request that still comes is refused and not answered as done (`r33`). Last of all it sends each client an `X` frame (`Core::send_restart`) and exits. A client that gets it gives the terminal back and calls exec on its own path (`client::become_new`): same process, same window, same `PH_DIR` and `PH_SOCK`, new build. It attaches like any `ph`, so the first one starts the daemon and the others find it, and one that cannot attach says why and ends; nothing tries again. Nothing is handed over: agents are resumed and shells come back in their folders, other programs and the scrollback are gone, as after any stop.
 
 `client::ensure_daemon` forks twice, so the daemon is launchd's child and not the client's.
 

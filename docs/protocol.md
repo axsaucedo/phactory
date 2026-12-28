@@ -76,6 +76,7 @@ Environment the runner sets for the daemon:
 
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.
 
+**Socket file.** On start the daemon takes a lock (`flock`) on `{sock}.lock`, a file it makes with mode 0600, holds until it ends and leaves behind. If another daemon holds it and answers on the socket, it exits at once; if that one does not answer, it waits up to 2 s for it to stop, and up to 30 s if the lock file has a word in it. A daemon that stops first writes `stopping` there and removes its socket, and answers what still comes on an open connection with an error, "ph is stopping, and did nothing". A client that starts a daemon waits 5 s for its answer, and up to 35 s while that word is there. The next daemon empties the file. Then it exits with a non-zero code and touches nothing: not the socket, not the state, not the programs. With the lock, if `{sock}` exists and nothing answers on it, it removes it and listens. If another daemon answers on it, it exits with a non-zero code and leaves it alone. The battery checks this.
 
 
 - A pane whose argv contains `--session-id X` (an agent started with an id we chose) is started with that pair replaced by `--resume X`; its saved argv stays the original. Claude Code and Codex get only the options that are given again (below), and not their first prompt. If it is Claude Code and has no transcript for X, because nothing was said in it, it is started as it was, with `--session-id X`.

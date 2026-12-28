@@ -17,8 +17,10 @@ use std::time::{Duration, Instant};
 
 /// A connection that has not sent a whole request by then is closed.
 const REQUEST_DEADLINE: Duration = Duration::from_secs(5);
-/// How long a new daemon waits for one that is stopping. On a busy Mac that takes seconds, and nobody tries again.
-pub const LOCK_WAIT: Duration = Duration::from_secs(30);
+/// How long a new daemon waits for another one that has the lock and does not answer.
+const LOCK_WAIT: Duration = Duration::from_secs(2);
+/// And for one that says it is stopping. On a busy Mac that takes seconds, and nobody tries again.
+pub const STOP_WAIT: Duration = Duration::from_secs(30);
 /// Connections being served at once; more are closed at once.
 const MAX_CONNS: usize = 512;
 
@@ -142,11 +144,14 @@ pub fn run(a: Args) -> i32 {
     0
 }
 
-/// Whether a daemon has the lock: one that starts, one that runs or one that stops.
-pub fn held(sock: &str) -> bool {
-    let Ok(f) = std::fs::File::open(format!("{sock}.lock")) else { return false };
-    // SAFETY: flock(2) on a file we own, let go at once with it.
-    unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) != 0 }
+/// The daemon says in its lock file that it is stopping. Whoever has the lock next empties it.
+pub fn stops(sock: &str) {
+    let _ = std::fs::write(format!("{sock}.lock"), "stopping");
+}
+
+/// Whether the daemon that had the lock last was stopping, and no other has it yet.
+pub fn stopping(sock: &str) -> bool {
+    std::fs::metadata(format!("{sock}.lock")).is_ok_and(|m| m.len() > 0)
 }
 
 /// Take the lock beside the socket. Everything after it (removing the socket,
@@ -158,17 +163,18 @@ pub fn held(sock: &str) -> bool {
 fn lock(sock: &str) -> Result<std::fs::File, String> {
     let path = format!("{sock}.lock");
     let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(&path).map_err(|e| format!("cannot open {path}: {e}"))?;
-    let until = Instant::now() + LOCK_WAIT;
+    let begun = Instant::now();
     // SAFETY: flock(2) on a file we own; the lock goes with the last copy of
     // the descriptor, which no program keeps (it is close-on-exec).
     while unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         // Two windows that come back from a restart each start a daemon. The one
         // too many must not wait here and take over when the other is stopped.
-        if proto::answers(sock, Duration::from_millis(200)) || Instant::now() > until {
+        if proto::answers(sock, Duration::from_millis(200)) || begun.elapsed() > if stopping(sock) { STOP_WAIT } else { LOCK_WAIT } {
             return Err(format!("another daemon holds {path}; leaving it alone"));
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+    let _ = f.set_len(0);
     Ok(f)
 }
 
