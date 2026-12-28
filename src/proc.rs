@@ -322,7 +322,7 @@ pub fn login() -> bool {
 }
 
 /// For the tests PH_LOAD_FILE names a file with what the Mac would say: the load, and after it how much of the processor is idle and
-/// the level of the memory and a time (patience), where a test needs them. What is not there is what a machine cannot tell. None without that variable.
+/// the level of the memory, where a test needs them. What is not there is what a machine cannot tell. None without that variable.
 fn told(n: usize) -> Option<Option<f64>> {
     let f = std::env::var_os("PH_LOAD_FILE")?;
     Some(std::fs::read_to_string(f).ok().and_then(|t| t.split_whitespace().nth(n)?.parse().ok()))
@@ -347,11 +347,6 @@ pub fn pressure() -> Option<u64> {
     // SAFETY: sysctlbyname writes at most len bytes into level, which has that many.
     let r = unsafe { libc::sysctlbyname(c"kern.memorystatus_vm_pressure_level".as_ptr(), (&mut level as *mut i32).cast(), &mut len, std::ptr::null_mut(), 0) };
     (r == 0).then_some(level as u64)
-}
-
-/// For the tests: after how many seconds a whole suite waits no longer behind small commands (heavy.rs).
-pub fn patience() -> Option<std::time::Duration> {
-    told(3)?.map(std::time::Duration::from_secs_f64)
 }
 
 /// The load of the last minute, if it can be told.

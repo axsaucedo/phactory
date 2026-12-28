@@ -12,7 +12,7 @@ use std::fs::{DirEntry, File};
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::Command;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Above this load nothing begins.
 const MOST: u64 = 120;
@@ -24,9 +24,6 @@ const IDLE: u64 = 40;
 const CRITICAL: u64 = 4;
 /// As often as such a script looks: who looks more often would always be first.
 const AGAIN: Duration = Duration::from_secs(8);
-
-/// After so long a whole suite queues for the first place and then for the second, or small commands would always be before it.
-const PATIENCE: Duration = Duration::from_secs(600);
 
 /// So often one looks whether it is its turn, which costs nothing.
 const TURN: Duration = Duration::from_secs(2);
@@ -42,34 +39,28 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     let number = |name: &str, usual: u64| set(name).map_or(Ok(usual), |v| v.parse().map(|n: u64| n.min(usual)).map_err(|_| format!("{name} is {v:?} and not a number")));
     let (most, slots) = (number("HEAVY_LOAD", MOST)?, number("HEAVY_SLOTS", u64::MAX)? as usize);
     let dir = set("HEAVY_DIR").unwrap_or_else(|| format!("{}/heavy", client::dir()));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot make {dir}: {e}"))?;
+    std::fs::create_dir_all(format!("{dir}/next")).map_err(|e| format!("cannot make {dir}/next: {e}"))?;
     // A whole suite starts hundreds of programs by itself. Those of ph are known by their name.
     let suite = set("HEAVY_SUITE").is_some() || cmd.iter().any(|w| ["test-all", "battery", "crash"].contains(&w.as_str()));
     let want = if suite { 2 } else { 1 };
     let mut said = false;
-    let one = if suite { Some(lock(&dir, "suite.lock", "another whole suite runs or waits", &mut said)?) } else { None };
-    // Who came first looks for a place, and the others wait for their turn. Not who waits for more than they do, a suite or one with
-    // a limit of its own: all behind it would wait for that too.
-    let ticket = if suite || most < MOST || slots < PLACES[0].1 { None } else { Some(Ticket::take(&dir)?) };
-    let began = Instant::now();
-    let patience = proc::patience().unwrap_or(PATIENCE);
+    let one = if suite { Some(only(&dir, &mut said)?) } else { None };
+    let ticket = Ticket::new(&dir);
     // Held until the command has ended. The command itself does not get them, or a server
     // that it leaves behind would keep the place.
     let _held = loop {
-        if suite && began.elapsed() >= patience {
-            break (one, queue(&dir, most)?);
-        }
         let load = proc::load().unwrap_or(0.0) as u64;
-        let (calm, few) = calm(&dir).unwrap_or((MOST, usize::MAX));
+        let (calm, few, idle) = calm(&dir).unwrap_or((MOST, usize::MAX, IDLE));
         let places = PLACES.iter().find(|p| load < p.0).map_or(1, |p| p.1).min(slots.max(want)).min(few);
-        let turn = ticket.as_ref().is_none_or(Ticket::is_first);
-        let why = match if turn { no_room(load, most.min(calm), suite) } else { Some("others came before it".into()) } {
-            None => {
-                if let Some(held) = free(&dir, places, want)? {
-                    break (one, held);
-                }
-                format!("{} at this load {} taken", if places == 1 { "the one place".into() } else { format!("the {places} places") }, if places == 1 { "is" } else { "are" })
-            }
+        // Everybody waits for those who came before. But who waits for more than those behind it would, a suite for a lower load or for
+        // two places where there is one, and one with a limit of its own, does not hold them up meanwhile.
+        let turn = ticket.is_first(places >= want && most == MOST && slots >= PLACES[0].1);
+        let why = if turn { no_room(load, most.min(calm), idle, suite) } else { Some("others came before it".into()) };
+        let why = match why {
+            None => match free(&dir, places, want)? {
+                Some(held) => break (one, held),
+                None => format!("{} at this load {} taken", if places == 1 { "the one place".into() } else { format!("the {places} places") }, if places == 1 { "is" } else { "are" }),
+            },
             Some(why) => why,
         };
         if !said {
@@ -89,15 +80,15 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
 }
 
 /// While the host user works at the Mac a file `calm` beside the places can hold more back: `50 1` is no start above a load of 50, and
-/// one at a time. It is read at each look, so it counts at once, and so does that it is gone.
-fn calm(dir: &str) -> Option<(u64, usize)> {
+/// one at a time; a third number is how much of the processor has to be idle. It is read at each look, so it counts at once, and so does that it is gone.
+fn calm(dir: &str) -> Option<(u64, usize, u64)> {
     let text = std::fs::read_to_string(format!("{dir}/calm")).ok()?;
     let mut n = text.split_whitespace();
-    Some((n.next()?.parse().ok()?, n.next()?.parse().ok()?))
+    Some((n.next()?.parse().ok()?, n.next()?.parse().ok()?, n.next().and_then(|n| n.parse().ok()).unwrap_or(IDLE)))
 }
 
 /// Why nothing may begin now, if so. A Mac that cannot tell holds nothing back.
-fn no_room(load: u64, most: u64, suite: bool) -> Option<String> {
+fn no_room(load: u64, most: u64, least: u64, suite: bool) -> Option<String> {
     let below = PLACES[1].0;
     if load > most {
         return Some(format!("the load is {load}, above {most}"));
@@ -107,8 +98,8 @@ fn no_room(load: u64, most: u64, suite: bool) -> Option<String> {
     }
     // This one takes two seconds, so it comes after what is known at once.
     let idle = proc::idle().unwrap_or(100);
-    if idle < IDLE {
-        return Some(format!("{idle}% of the processor is idle, and it takes {IDLE}%"));
+    if idle < least {
+        return Some(format!("{idle}% of the processor is idle, and it takes {least}%"));
     }
     proc::pressure().filter(|p| *p >= CRITICAL).map(|_| "macOS calls its memory critical".into())
 }
@@ -122,21 +113,20 @@ fn open(path: &str) -> Result<File, String> {
 struct Ticket(PathBuf);
 
 impl Ticket {
-    fn take(dir: &str) -> Result<Ticket, String> {
-        let next = format!("{dir}/next");
-        std::fs::create_dir_all(&next).map_err(|e| format!("cannot make {next}: {e}"))?;
+    fn new(dir: &str) -> Ticket {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        Ok(Ticket(format!("{next}/{now}.{}", std::process::id()).into()))
+        Ticket(format!("{dir}/next/{now}.{}", std::process::id()).into())
     }
 
-    /// Whether nobody came before it who still waits. A folder that cannot be read holds nobody back.
-    fn is_first(&self) -> bool {
-        let _ = std::fs::write(&self.0, "");
+    /// Whether nobody came before it who still waits. The others see it if it is `shown`, and by its name since when it waits. A
+    /// folder that cannot be read holds nobody back.
+    fn is_first(&self, shown: bool) -> bool {
+        let _ = if shown { std::fs::write(&self.0, "") } else { std::fs::remove_file(&self.0) };
         let Some(all) = self.0.parent().and_then(|d| std::fs::read_dir(d).ok()) else { return true };
-        let age = |e: &DirEntry| e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).unwrap_or_default();
-        let all: Vec<DirEntry> = all.flatten().collect();
-        all.iter().filter(|e| age(e) > OLD).for_each(|e| _ = std::fs::remove_file(e.path()));
-        !all.iter().any(|e| e.path() < self.0 && age(e) < STALE)
+        let age = |e: DirEntry| Some((e.path(), e.metadata().ok()?.modified().ok()?.elapsed().unwrap_or_default()));
+        let all: Vec<(PathBuf, Duration)> = all.flatten().filter_map(age).collect();
+        all.iter().filter(|t| t.1 > OLD).for_each(|t| _ = std::fs::remove_file(&t.0));
+        !all.iter().any(|t| t.0 < self.0 && t.1 < STALE)
     }
 }
 
@@ -146,12 +136,12 @@ impl Drop for Ticket {
     }
 }
 
-/// A lock that one has at a time, however long it takes to get it.
-fn lock(dir: &str, name: &str, why: &str, said: &mut bool) -> Result<File, String> {
-    let path = format!("{dir}/{name}");
+/// There is one whole suite at a time.
+fn only(dir: &str, said: &mut bool) -> Result<File, String> {
+    let path = format!("{dir}/suite.lock");
     let f = open(&path)?;
     if f.try_lock().is_err() {
-        eprintln!("ph heavy: waiting, {why}");
+        eprintln!("ph heavy: waiting, another whole suite runs or waits");
         *said = true;
         f.lock().map_err(|e| format!("cannot lock {path}: {e}"))?;
     }
@@ -171,20 +161,4 @@ fn free(dir: &str, places: usize, want: usize) -> Result<Option<Vec<File>>, Stri
         }
     }
     Ok(None)
-}
-
-/// The first two places, however long it takes to get them, and then a load at which a whole suite may begin: it falls while they are
-/// held and nobody else begins. In this order, as the script takes them, or two could each wait for what the other has.
-fn queue(dir: &str, most: u64) -> Result<Vec<File>, String> {
-    let mut held = Vec::new();
-    for n in 1..=2 {
-        let path = format!("{dir}/slot.{n}");
-        let f = open(&path)?;
-        f.lock().map_err(|e| format!("cannot lock {path}: {e}"))?;
-        held.push(f);
-    }
-    while proc::load().is_some_and(|l| l as u64 >= PLACES[1].0 || l as u64 > most) {
-        std::thread::sleep(AGAIN);
-    }
-    Ok(held)
 }

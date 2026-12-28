@@ -34,7 +34,8 @@ expect S.text~="plain/.ph/heavy/slot.1\nlocks/slot.1\nother/heavy/slot.1"
 # The load is too high: it says so once and waits. Then the script has all three places that there are at a low load.
 # 28 December 2026: nothing begins above 120, and there are three places and no longer six; until then it was a load of 80 (mac6).
 write load 125.2
-write hold.sh "touch hold; for i in 1 2 3; do lockf -k -s -t 0 heavy/slot.$i sh -c 'while [ -e hold ]; do sleep 0.1; done' & done; sleep 0.3; echo all-taken"
+# It waits for a minute at most, or a test that fails would leave it waiting for ever.
+write hold.sh "touch hold; for i in 1 2 3; do lockf -k -s -t 0 heavy/slot.$i sh -c 'n=0; while [ -e hold ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done' & done; sleep 0.3; echo all-taken"
 say S clear; w=went; $PH_BIN heavy echo $w-on
 expect@5 S.text~="ph heavy: waiting, the load is 125, above 120"
 newtab H /bin/sh
