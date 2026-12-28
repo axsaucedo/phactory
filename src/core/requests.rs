@@ -438,6 +438,7 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "answer" => self.answer(&r).map_or_else(Reply::err, Reply::text),
             "floor" => self.floor(&r).map_or_else(Reply::err, Reply::text),
             "typed" => self.was_typed(&r).map_or_else(Reply::err, Reply::text),
             "run" => self.run_block(&r).map_or_else(Reply::err, Reply::text),

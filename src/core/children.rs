@@ -18,9 +18,9 @@ pub(super) const NEEDS: &str = "needs";
 const MOST: usize = 256;
 
 pub(super) struct Child {
-    id: String,
+    pub(super) id: String,
     /// What the agent calls it; empty for what is no subagent.
-    name: String,
+    pub(super) name: String,
     /// Working, blocked or idle.
     state: State,
     kind: String,
@@ -116,6 +116,14 @@ impl Core {
         self.settle(id);
     }
 
+    /// A question of a subagent's that ph held is over (permit.rs).
+    pub(super) fn child_heard(&mut self, id: PaneId, child: &str, question: &str) {
+        if let Some(c) = self.panes.get_mut(&id).and_then(|p| p.children.iter_mut().find(|c| c.id == child && c.hooked && c.question == question)) {
+            c.turn(State::Working, "", "", false);
+        }
+        self.settle(id);
+    }
+
     /// Its session needs him (`ph needs`), for as long as it takes; without a reason it does
     /// not any more.
     pub(super) fn needs(&mut self, id: PaneId, reason: &str) {
@@ -175,6 +183,7 @@ impl Core {
         if enter && he && self.panes.get(&id).is_some_and(|p| !p.at_prompt()) {
             self.answers(id);
         }
+        self.permits.over(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
         match p.kind.as_str() {
             "permission" if !p.prompt.is_empty() => p.prompt.clear(),

@@ -93,9 +93,23 @@ fn copy_of(path: &str) -> String {
     format!("{path}.before-ph")
 }
 
+/// A copy of a file of his as it is now, with the date in its name, so that no older one is written over. It is read again
+/// and compared.
+fn dated_copy(path: &str) -> Result<String, String> {
+    let e = |e: std::io::Error| format!("not changed: cannot make a copy of {} first: {e}", short(path));
+    let now = std::process::Command::new("date").arg("+%Y-%m-%d-%H%M%S").output().map_err(e)?;
+    let base = format!("{path}.before-ph-{}", String::from_utf8_lossy(&now.stdout).trim());
+    let copy = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") }).find(|c| fs::symlink_metadata(c).is_err()).unwrap_or(base);
+    fs::copy(path, &copy).map_err(e)?;
+    if fs::read(path).map_err(e)? != fs::read(&copy).map_err(e)? {
+        return Err(format!("not changed: the copy {} is not the same as {}", short(&copy), short(path)));
+    }
+    Ok(copy)
+}
+
 /// Change a file of his. The first time a copy of it is made, and never written over.
 /// Says where that is. None of a file that has something of ph in it already: that is not
-/// as it was before, and ph may have made it.
+/// as it was before, and ph may have made it. But the settings of an agent get a copy each time: they decide what it may do.
 fn change(path: &str, text: &str) -> Result<String, String> {
     let copy = copy_of(path);
     let had = fs::symlink_metadata(&copy).is_ok();
@@ -107,8 +121,12 @@ fn change(path: &str, text: &str) -> Result<String, String> {
             format!("not changed: cannot make a copy of {} first: {e}", short(path))
         })?;
     }
+    let dated = if !first && path.ends_with("settings.json") && fs::metadata(path).is_ok() { Some(dated_copy(path)?) } else { None };
     write(path, text)?;
     let locked = if fs::metadata(path).is_ok_and(|m| m.permissions().readonly()) { "it is read-only, and was changed all the same\n" } else { "" };
+    if let Some(copy) = dated {
+        return Ok(format!("{locked}a copy of it as it was: {}\n\n", short(&copy)));
+    }
     Ok(locked.to_string() + &match (first, had) {
         (true, _) => format!("a copy of it as it was: {}\n\n", short(&copy)),
         // From an earlier piece, an earlier setup or himself: ph cannot tell what is in it.

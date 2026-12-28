@@ -17,6 +17,8 @@
 //!                   report K=V,K=V... prints any OSC 7501 record, msg and title in
 //!                   plain words; asks ID COMMAND runs the hook of a subagent's permission,
 //!                   prompts TEXT that of a prompt that no record tells of, and
+//!                   permit [ID] TOOL {JSON} asks for a permission with the hook that waits
+//!                   for the answer, and prints what that says.
 //!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
@@ -76,6 +78,10 @@
 //!                   without input, as an agent does with a tool call. Here comes what it printed and how it ended.
 //!                   ph takes a command for the pane that it runs in, whatever it says, so a workflow
 //!                   speaks as an agent in this way.
+//!   phfake floor    stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
+//!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
+//!                   no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
+//!                   starts). It prints what ph says.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
 //!                   that agent (./claude, ./codex, or $STORE), as it would keep
@@ -362,6 +368,24 @@ fn hook(event: &str) {
     let _ = child.wait();
 }
 
+/// That hook for a question of which only the row is looked at: nobody waits for what it says.
+fn ask_hook(event: &str) {
+    let event = event.to_string();
+    std::thread::spawn(move || permit(&event, ""));
+}
+
+/// The hook that Claude Code waits for: what it printed, and then what comes of it.
+fn permit(event: &str, about: &str) -> String {
+    let child = Command::new("/bin/sh").args(["-c", "[ -z \"$PH_PANE\" ] || \"$PH_BIN\" hook --hold || true"]).env("CLAUDE_CODE_ENTRYPOINT", "cli").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+    let Ok(mut child) = child else { return "no hook\r\n".into() };
+    let _ = child.stdin.take().map(|mut i| i.write_all(event.as_bytes()));
+    let said = child.wait_with_output().map(|o| lossy(&o.stdout)).unwrap_or_default();
+    if said.trim().is_empty() {
+        return format!("no word from it: {about}\r\n");
+    }
+    osc7501("working", "") + &format!("hook: {}\r\n", said.trim())
+}
+
 const PROMPT: &str = "\x1b]133;A\x07$ ";
 
 impl FakeProg {
@@ -563,7 +587,7 @@ impl FakeProg {
             }
             // As Claude Code 2.1.358 was recorded, with the subagent's id and type but not its name.
             _ if w.len() > 2 && w[0] == "asks" => {
-                hook(&format!(r#"{{"hook_event_name":"PermissionRequest","agent_id":"{}","agent_type":"general-purpose","tool_name":"Bash","tool_input":{{"command":{}}}}}"#, w[1], quote(w[2..].join(" ").as_bytes())));
+                ask_hook(&format!(r#"{{"hook_event_name":"PermissionRequest","agent_id":"{}","agent_type":"general-purpose","tool_name":"Bash","tool_input":{{"command":{}}}}}"#, w[1], quote(w[2..].join(" ").as_bytes())));
                 String::new()
             }
             _ if line.starts_with("prompts ") => {
@@ -572,6 +596,20 @@ impl FakeProg {
             }
             // As 2.1.357 was recorded: a space that does not break after the mark.
             _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
+            // `permit [ID] TOOL {JSON}`: as Claude Code 2.1.358 asks, seen with the real one on 27 December 2026: its dialog is there
+            // at once, while the hook still runs, and what answers first counts. It does not end the hook when its dialog is
+            // answered. A subagent that runs behind it shows no dialog.
+            _ if line.starts_with("permit ") => {
+                let input = line.find('{').map_or("{}", |i| &line[i..]);
+                let head: Vec<&str> = line[7..].split('{').next().unwrap_or("").split_whitespace().collect();
+                let (tool, child) = (head.last().copied().unwrap_or("Bash").to_string(), if head.len() > 1 { format!(r#""agent_id":"{}","#, head[0]) } else { String::new() });
+                let event = format!(r#"{{"hook_event_name":"PermissionRequest",{child}"cwd":"/work/shop","tool_name":"{tool}","tool_input":{input},"permission_suggestions":[{{"type":"addRules"}}]}}"#);
+                let v: serde_json::Value = serde_json::from_str(input).unwrap_or_default();
+                let about = format!("approve {tool}: {}", v["command"].as_str().or(v["file_path"].as_str()).unwrap_or("").lines().next().unwrap_or(""));
+                let words = about.clone();
+                std::thread::spawn(move || out(permit(&event, &about)));
+                if child.is_empty() { format!("\x1b]7501;state=blocked:kind=permission:msg={}\x1b\\its own dialog? [y/n] ", b64_encode(words.as_bytes())) } else { osc7501("working", "") + "asking\r\n" }
+            }
             _ if line.starts_with("needs ") => {
                 let bin = std::env::var("PH_BIN").unwrap_or_default();
                 match Command::new(bin).args(&w).output() {
@@ -971,7 +1009,47 @@ fn run_asked() {
     }
 }
 
+/// One request to ph from this very process, as docs/protocol.md has it.
+fn request(req: &serde_json::Value) -> String {
+    let ask = || -> std::io::Result<Vec<u8>> {
+        let mut s = std::os::unix::net::UnixStream::connect(std::env::var("PH_SOCK").unwrap_or_default())?;
+        let b = req.to_string();
+        s.write_all(&[b"J", &(b.len() as u32).to_be_bytes()[..], b.as_bytes()].concat())?;
+        let mut got = Vec::new();
+        s.read_to_end(&mut got)?;
+        Ok(got)
+    };
+    let v: serde_json::Value = ask().ok().and_then(|g| serde_json::from_slice(g.get(5..)?).ok()).unwrap_or_default();
+    format!("{}{}", v["text"].as_str().unwrap_or(""), v["err"].as_str().unwrap_or(""))
+}
+
+fn floor() {
+    if !std::path::Path::new("mute").exists() {
+        request(&serde_json::json!({"op": "answer", "text": "ready"}));
+    }
+    println!("FLOOR");
+    for line in std::io::stdin().lines().map_while(Result::ok) {
+        let (word, why) = line.split_once(' ').unwrap_or((&line, ""));
+        let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
+        let q = asks()[0].clone();
+        if word == "late" {
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        let text = q["text"].as_str().unwrap_or("").to_string() + if word == "wrong" { " " } else { "" };
+        let req = serde_json::json!({"op": "answer", "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" { "no" } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
+        if word == "child" {
+            let o = Command::new(std::env::var("PH_BIN").unwrap_or_default()).args(["do", &std::env::var("PH_SOCK").unwrap_or_default(), &req.to_string()]).output();
+            println!("child: {}", o.map(|o| lossy(&o.stdout) + &lossy(&o.stderr)).unwrap_or_default());
+        } else {
+            println!("{word}: {}", request(&req));
+        }
+    }
+}
+
 fn main() {
+    if std::env::args().nth(1).is_some_and(|a| a == "floor") {
+        return floor();
+    }
     let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     if let Some(a0) = argv.first_mut() {
         // Only the battery's copy has that folder (run_fake).
