@@ -588,7 +588,7 @@ impl Core {
     fn guard(&mut self, what: &str, f: impl FnOnce(&mut Self)) {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self))).is_err() {
             eprintln!("ph: internal error handling {what}; it was dropped, the daemon goes on");
-            self.from = None;
+            (self.from, self.hand) = (None, false);
         }
     }
 
