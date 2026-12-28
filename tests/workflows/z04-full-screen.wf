@@ -17,24 +17,25 @@ expect tab.1.zoom=A A.size=120x32 G.screen~="Automations"
 termkeys G C-a Z
 expect tab.1.zoom=A A.box=0,1,160,38
 restart
+term H 160 40 +shader
 expect tab.1.zoom=A A.box=0,1,160,38
 phrun Z zoom A
 expect Z.code=0 tab.1.zoom=A A.size=120x32
 phrun Z zoom A --full
 expect Z.code=0 A.box=0,1,160,38
 # To the sidebar, and to another pane: it is over.
-termkeys G C-a m
-expect tab.1.zoom= A.box=30,1,65,38 G.screen~="Automations"
-termkeys G Escape
+termkeys H C-a m
+expect tab.1.zoom= A.box=30,1,65,38 H.screen~="Automations"
+termkeys H Escape
 expect side_at= focus=A
-termkeys G C-a Z
+termkeys H C-a Z
 expect tab.1.zoom=A
-termkeys G C-l
+termkeys H C-l
 expect focus=B tab.1.zoom=
 # alone in its tab
 kill B
 expect A.box=30,1,130,38
-termkeys G C-a Z
-expect tab.1.zoom=A A.box=0,1,160,38 G.screen!~="Automations"
-termkeys G C-a Z
+termkeys H C-a Z
+expect tab.1.zoom=A A.box=0,1,160,38 H.screen!~="Automations"
+termkeys H C-a Z
 expect tab.1.zoom= A.box=30,1,130,38

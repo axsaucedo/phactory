@@ -826,7 +826,7 @@ impl Core {
         let ti = self.tab_of(id).ok_or("the popup cannot be zoomed")?;
         let page = self.page_on(id);
         let t = &mut self.tabs[ti];
-        if matches!(t.root, layout::Node::Leaf(_)) && page.is_none() && to != "full" {
+        if matches!(t.root, layout::Node::Leaf(_)) && page.is_none() && t.zoom != Some(id) && to != "full" {
             return Err("it is alone in its tab, and has all of it".into());
         }
         let on = if to.is_empty() { t.zoom != Some(id) } else { to != "off" };
