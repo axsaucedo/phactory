@@ -16,6 +16,7 @@ use crate::rows;
 use crate::temp;
 use serde::{Deserialize, Serialize};
 use crate::clock::Instant;
+use crate::disk;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -200,6 +201,7 @@ impl Core {
         let tmp = format!("{path}.tmp");
         if std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &path)).is_ok() {
             self.last_settings = b;
+            disk::soon(&path);
         }
     }
 
@@ -253,6 +255,7 @@ impl Core {
                 }
                 self.save_err.clear();
                 self.last_saved = b;
+                disk::soon(&self.cfg.state_path);
             }
             Err(e) => {
                 let msg = format!("cannot save state to {}: {e}", self.cfg.state_path);

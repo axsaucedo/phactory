@@ -257,6 +257,7 @@ The window:
 | `subs` | Open stream connections. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
+| `forced` | How many times since its start ph has forced what it keeps to the disk: once a second at most, and only after a change. |
 | `save_error` | Only while the layout cannot be saved: why. |
 | `unopened` | The rows of feeds that he has not opened (section 13), each with the keys of a pane below. They are in none of `tabs` either. |
 | `stuck` | Only while a program of a closed pane does not end, also by SIGKILL (section 6): the pids. `ph ls --json`, a list of panes only, has it in each of them. |

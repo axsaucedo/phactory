@@ -8,6 +8,7 @@ mod client;
 mod clock;
 mod copy;
 mod core;
+mod disk;
 mod draw;
 mod find;
 mod fx;

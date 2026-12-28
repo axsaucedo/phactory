@@ -939,6 +939,7 @@ impl Core {
         if !stuck.is_empty() {
             s["stuck"] = json!(stuck);
         }
+        s["forced"] = json!(crate::disk::FORCED.load(std::sync::atomic::Ordering::Relaxed));
         if !self.save_err.is_empty() {
             s["save_error"] = json!(self.save_err);
         }

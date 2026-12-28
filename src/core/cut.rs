@@ -101,6 +101,7 @@ impl Core {
         let kept = std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &path)).is_ok();
         if kept {
             self.cuts.written = Some(text);
+            crate::disk::soon(&path);
         }
         kept
     }
