@@ -143,7 +143,7 @@ const ACTS: &[Act] = &[
     a("autos", "d y, a yes", "$auto_add_a0_--when_hourly_--cmd_true C-a a d ~remove_a0", "y", "!remove_a0", "Escape"),
     a("autos", "Enter, its runs", "C-a a", "Enter", "", "Escape Escape"),
     a("autos", "Enter on a run", "C-a a Enter", "Enter", "", "+300 q +50 Escape Escape"),
-    a("mouse", "a click on a tab", "", "@3_answers", "", "M-1"),
+    a("mouse", "a click on a tab", "", "@_3_", "", "M-1"),
     a("mouse", "a click on a pane", "$focus_a1", "@a2", "", ""),
     a("mouse", "a click on φ", "", "@φ", "", "+300 $focus_home"),
     a("mouse", "the wheel in a pane", "$focus_long", "%64:line", "", "%65:line"),
@@ -554,11 +554,12 @@ fn middle(v: &mut [f64]) -> (f64, f64) {
 fn settings(s: &mut Scene, n: usize, all: &mut Vec<Value>) -> Result<(), String> {
     s.steps(&format!("C-a S {}", "k ".repeat(60)))?;
     let name = |s: &Scene| s.eyes.shot.rows.iter().find(|r| r.contains('‹')).map(|r| r.split('‹').next().unwrap_or("").replace(['│', '┃'], " ").split_whitespace().last().unwrap_or("").to_string());
-    let mut seen = Vec::new();
+    let (mut seen, mut none) = (Vec::new(), 0);
     for _ in 0..60 {
         let Some(n0) = name(s) else {
             s.steps("j")?;
-            if seen.len() > 5 { break } else { continue }
+            none += 1; // the way to the keys has no value, and is no setting
+            if none > 3 { break } else { continue }
         };
         if seen.contains(&n0) {
             break;
@@ -641,7 +642,9 @@ impl Scene {
         for (at, shot) in self.look()? {
             if shot.rows != was.rows {
                 let news = shot.news(&was);
-                out.push(json!([since(at, from).round(), news.iter().take(3).map(|r| r.chars().take(180).collect::<String>()).collect::<Vec<_>>()]));
+                // The first rows, and the last, where ph says what went wrong.
+                let last = news.len().saturating_sub(1).max(3);
+                out.push(json!([since(at, from).round(), news.iter().take(3).chain(news.get(last)).map(|r| r.chars().take(180).collect::<String>()).collect::<Vec<_>>()]));
                 was = shot;
             }
         }
@@ -715,9 +718,8 @@ fn mode(path: &str, mode: u32) {
     let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
 }
 
-fn broken(cmd: &str, case: &str) -> Result<Vec<Value>, String> {
+fn broken(cmd: &str, case: &str, out: &mut Vec<Value>) -> Result<(), String> {
     let mut s = Scene::new(cmd, if case == "restart" { "@r" } else { "" })?;
-    let mut out = Vec::new();
     let dir = s.d.dir.clone();
     match case {
         "held" => {
@@ -725,7 +727,7 @@ fn broken(cmd: &str, case: &str) -> Result<Vec<Value>, String> {
             out.push(s.held("words typed to a shell", "$focus_home", &["'held_words"])?);
             out.push(s.held("C-a w", "C-u", &["C-a", "w"])?);
             out.push(s.held("a setting, Right", "Escape C-a S", &["Right"])?);
-            out.push(s.held("a click on a tab", "Left Escape $focus_home", &["@3_answers"])?);
+            out.push(s.held("a click on a tab", "Left Escape $focus_home", &["@_3_"])?);
             s.signal(libc::SIGSTOP);
             out.push(s.says("held", &[], "ls")?);
             s.signal(libc::SIGCONT);
@@ -766,16 +768,17 @@ fn broken(cmd: &str, case: &str) -> Result<Vec<Value>, String> {
             }
         }
         "unwritable" => {
-            s.steps("$focus_home")?;
+            s.steps("$focus_b1 $view_doc.md ~Enter_comments Enter +50 'good")?;
             let all = ["", "/auto", "/notes", "/phantom"].map(|d| format!("{dir}{d}"));
             all.iter().rev().for_each(|d| mode(d, 0o500));
-            out.push(s.told(case, "a setting, Right", "C-a S", &["Right"], 2500)?);
+            out.push(s.told(case, "a comment is kept, and the page closed", "", &["Enter", "q"], 4000)?);
+            out.push(s.says(case, &[], "waiting")?);
+            out.push(s.told(case, "a setting, Right", "$focus_home C-a S", &["Right"], 2500)?);
             out.push(s.told(case, "C-a c, the layout is not saved", "Left Escape", &["C-a", "c"], 2500)?);
             out.push(s.told(case, "p, pause an automation", "C-a x C-a a", &["p"], 2500)?);
             out.push(s.told(case, "x, a row is marked as seen", "Escape $set_sidebar=on C-a m", &["x"], 2500)?);
             out.push(s.says(case, &[], "view doc.md")?);
-            let _ = s.steps("Enter +50 'good");
-            out.push(s.told(case, "a comment is kept, and the page closed", "", &["Enter", "q"], 4000)?);
+            out.push(json!({"case": case, "what": "what the notes folder has", "files": std::process::Command::new("/usr/bin/find").arg(format!("{dir}/notes")).output().map(|o| String::from_utf8_lossy(&o.stdout).replace(&dir, "")).unwrap_or_default()}));
             all.iter().for_each(|d| mode(d, 0o700));
         }
         "gone" | "works" => {
@@ -804,9 +807,14 @@ fn broken(cmd: &str, case: &str) -> Result<Vec<Value>, String> {
             write_file(&format!("{dir}/ends"), b"#!/bin/sh\nexit 3\n", 0o755).map_err(|e| e.to_string())?;
             write_file(&format!("{dir}/hangs"), b"#!/bin/sh\nexec sleep 60\n", 0o755).map_err(|e| e.to_string())?;
             for p in ["/nowhere/md-editor".into(), format!("{dir}/ends"), format!("{dir}/hangs")] {
-                out.push(s.says(case, &[("PH_EDITOR_BIN", &p)], "view doc.md")?);
-                out.push(s.told(case, "then Escape, and q", "", &["Escape", "q"], 1000)?);
-                s.steps("C-a x $focus_home")?;
+                s.steps("$focus_a1")?;
+                let r = s.says(case, &[("PH_EDITOR_BIN", &p)], "view doc.md")?;
+                let pane = r["says"].as_str().and_then(|t| t.lines().next()).unwrap_or("none").to_string();
+                out.push(json!({"with": p.replace(&dir, ""), "view": r}));
+                out.push(s.told(case, "then q", "", &["q"], 1000)?);
+                out.push(s.told(case, "then Escape", "", &["Escape"], 1000)?);
+                let _ = s.ph(&format!("close {pane}"));
+                s.steps("$focus_home")?;
             }
             out.push(s.told(case, "a plugin whose program is not there", "", &["C-a", "u"], 2500)?);
             out.push(s.told(case, "a plugin that draws nothing for 2 s", "", &["C-a", "y"], 3000)?);
@@ -816,17 +824,23 @@ fn broken(cmd: &str, case: &str) -> Result<Vec<Value>, String> {
         _ => {
             for _ in 0..5 {
                 let before = s.ph("ls --json")?.matches("\"pane\":").count();
-                let seen = s.says(case, &[], "restart")?;
-                s.quiet(1000);
-                let t = Instant::now();
-                let rest = s.watch(t, 3000)?;
+                s.rest(500)?;
+                let (t, c) = (Instant::now(), s.start("restart")?);
+                s.commands.push(c);
+                s.quiet_for(5000);
+                let first = |s: &Scene, what: &str| s.came.iter().find(|c| find(&c.1, what).is_some()).map(|c| since(c.0, t).round());
+                let marks = json!({"first byte": s.came.first().map(|c| since(c.0, t).round()), "the old screen goes": first(&s, "\x1b[?1049l"), "restarting": first(&s, "ph: restarting"), "the new one asks": first(&s, "\x1b[?1049h"), "last byte": s.came.last().map(|c| since(c.0, t).round())});
+                let whole = s.look()?.into_iter().find(|(at, shot)| since(*at, t) > 20.0 && shot.has("φ") && shot.has("$")).map(|(at, _)| since(at, t).round());
+                for mut c in s.commands.drain(..) {
+                    let _ = c.wait();
+                }
                 let after = s.ph("ls --json")?.matches("\"pane\":").count();
-                out.push(json!({"case": case, "panes": [before, after], "said": seen, "later": rest}));
+                out.push(json!({"case": case, "panes": [before, after], "ms": marks, "whole again": whole}));
             }
             let _ = s.ph("kill-server --force");
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 pub fn run_broken(cmd: &str, only: &str) -> Result<(Value, usize, usize), String> {
@@ -843,9 +857,8 @@ pub fn run_broken(cmd: &str, only: &str) -> Result<(Value, usize, usize), String
     }
     for case in CASES.iter().filter(|c| chosen(only, c)) {
         let from = all.len();
-        match broken(cmd, case) {
-            Ok(of) => all.extend(of),
-            Err(e) => all.push(json!({"case": case, "error": e})),
+        if let Err(e) = broken(cmd, case, &mut all) {
+            all.push(json!({"case": case, "error": e}));
         }
         // As each ends, so that a run which is cut has left what it found.
         for r in &all[from..] {
