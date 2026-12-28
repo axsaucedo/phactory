@@ -304,6 +304,7 @@ In Ghostty a shader draws lines, light and motion. In any other terminal plain c
 | Have a complete look where there is no shader. | automatic, or `ph set shader=off` | `l02`, `l08`, `l15`, `d06` |
 | Let every light rest when you are idle: a minute after your last key, on battery after 5 s. What waits for you stays lit, news still flashes, and the first key wakes it all. The mark at the bottom right says which power it is. | automatic; `ph set colours=always` never rests, `active` rests after 5 s, `off` stops the turning | `l05`, `l20`, `l24`, `l41`, `l42`. Owner: works, when it was the colours on battery alone. |
 | Get the new shader after an upgrade in the windows you have, with no key to press. | `ph restart`, or `ph` in the window; Ghostty 1.2 or later | `l33`. Real: Ghostty 1.4.0, twice. |
+| Know that a key arrived when it has nothing to do: no pane there, no such tab, nothing to zoom, no key of ph. | automatic, on the status line | `k60`. Fakes only. |
 | Read it when what you set, or your tabs, cannot be saved: one sentence for each cause. | automatic, on the status line | `v05`. Fakes only. |
 | Set the glow, and whether anything moves. Your settings outlive a restart and `ph kill-server`. | `ph set glow=high motion=off` | `l06`, `l08`, `l18`, `v02` |
 | Have more room round the text, or every row for your programs, which is the default. | `ph set pad=0`, `1` or `2` | `l17` |
