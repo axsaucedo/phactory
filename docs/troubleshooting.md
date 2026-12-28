@@ -118,7 +118,7 @@ In Neovim they move between its splits and stop at its edge. `ph setup --neovim`
 
 **Check:** `echo $TMUX` in the shell where you typed `ph`. If it prints something, ph runs inside tmux, which does not pass shift+enter on.
 
-**Fix:** leave with `C-a d`, and type `ph` in a Ghostty window without tmux. If your `.zshrc` attaches to tmux by itself, `ph setup --zshrc-tmux` keeps it from doing that inside ph's panes.
+**Fix:** leave with `C-a d`, and type `ph` in a Ghostty window without tmux. If your `.zshrc` attaches to tmux by itself, `ph setup --zshrc-tmux` shows the line and what to put round it, so that it does not in ph's panes.
 
 ## An agent is unknown
 
