@@ -308,6 +308,12 @@ def picks(d, c, sh):
         out[f"the cursor on a selected title and line{space} stays as the page drew it ({int((stays > 3).sum())} pixels of {block.sum()} do not)"] = (stays > 3).sum() == 0
         spots = int((o[full].min(axis=1) < 190).sum()); out[f"a selected title in a gradient{space} is white all through, with no specks ({spots} pixels of {full.sum()} are not)"] = spots == 0
     side = o[24:36, 156:164].max(); out[f"the line round a selected title does not go down beside its cursor ({side})"] = side < 200
+    # A title of two rows, where the cursor on the W is not as high as the selection: its corners were taken for letters (28 December 2026).
+    page = np.asarray(Image.open(ROOT / "tools/selected-title-2.png").convert("RGB")).astype(int)[:, :880]; im = raw.copy(); im[y - 20:y + page.shape[0] + 20, x - 20:x + page.shape[1] + 20] = (11, 9, 18)
+    spot = np.s_[y:y + page.shape[0], x:x + page.shape[1]]; im[spot] = page; block = (page == (255, 94, 135)).all(axis=2); block[139:] = False; block[:, 174:] = False
+    for space, conv in (("", lambda a: a.astype("uint8")), (" in P3", p3)):
+        stays = np.abs(draw(conv(im), seen)[spot] - conv(im)[spot].astype(int)).max(axis=2)[block]
+        out[f"the cursor on a selected title of two rows{space} stays as the page drew it ({int((stays > 3).sum())} pixels of {block.sum()} do not)"] = (stays > 3).sum() == 0
     # ph's own over the same words: moved up to that row in the numbers, it is the same picture.
     c.type(b"\x1b[<0;%d;%dM\x1b[<32;%d;%dM" % (left + 1, own + 1, left + wide, own + 1)); c.run(0.6); mine = np.asarray(c.image()).astype(int); p = list(c.pal); o = draw(mine, p)
     up = (own - row) * CH; mine[row * CH:(row + 1) * CH, left * CW:(left + wide) * CW] = mine[own * CH:(own + 1) * CH, left * CW:(left + wide) * CW]; p[248], p[249] = p[248] - (own - row), p[249] - (own - row); p[39] &= ~8
