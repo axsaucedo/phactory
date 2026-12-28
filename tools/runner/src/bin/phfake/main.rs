@@ -78,6 +78,9 @@
 //!                   without input, as an agent does with a tool call. Here comes what it printed and how it ended.
 //!                   ph takes a command for the pane that it runs in, whatever it says, so a workflow
 //!                   speaks as an agent in this way.
+//!   phfake loginwindow PID...
+//!                   not for a pane: sends each SIGTERM, as macOS does to all that was started from an app when that ends.
+//!                   ph takes it for loginwindow where PH_LOGINWINDOW is the path of this program.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
 //!                   that agent (./claude, ./codex, or $STORE), as it would keep
@@ -970,6 +973,13 @@ fn main() {
     }
     if argv.get(1).is_some_and(|a| a == "ghostty") {
         return ghostty(&argv[2..]);
+    }
+    if argv.get(1).is_some_and(|a| a == "loginwindow") {
+        for pid in &argv[2..] {
+            // SAFETY: a signal to a process that the workflow started.
+            unsafe { libc::kill(atoi(pid) as i32, libc::SIGTERM) };
+        }
+        return sleep_ms(1000); // whom the signal is from can only be seen while it is there
     }
     if argv.get(1).is_some_and(|a| a == "helper") {
         return sleep_ms(argv.get(2).map_or(0, |ms| atoi(ms)) as _);

@@ -83,6 +83,7 @@ flowchart TD
   copy --> input & screen & vt
   core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & state & stream & temp & told & view & vt & waiting
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
+  ended
   find --> agents & client & draw & index & look & plug & proc & rows & state & temp & told & waiting
   fx --> auto & clock & draw & layout & look & state
   heavy --> client & proc
@@ -102,7 +103,7 @@ flowchart TD
   quick --> agents & auto & client & clock & draw & find & input & look & rows & state & temp & vt
   rows --> layout & state
   screen --> vt
-  server --> core & proc & proto & pty
+  server --> core & ended & proc & proto & pty
   setup --> client & fx & lead & marks & notify & proc & told
   state
   stream --> layout

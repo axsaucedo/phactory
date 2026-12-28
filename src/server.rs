@@ -1,6 +1,7 @@
 // The socket side: refuse to replace a live daemon, accept connections, read
 // one request per connection with a deadline and a size limit, hand it to the
 // core, write the reply. A subscribe connection becomes a stream.
+use crate::ended;
 use crate::core::{Config, Core, Msg, OWED};
 use crate::proc;
 use crate::proto::{self, ReadErr, Reply, Req};
@@ -30,7 +31,7 @@ pub struct Args {
 
 pub fn run(a: Args) -> i32 {
     // Block the stop signals and SIGCHLD before any thread exists, so only the
-    // signal thread below sees them. A child inherits the mask, so pty::spawn
+    // two signal threads below see them. A child inherits the mask, so pty::spawn
     // clears it for pane programs.
     // SAFETY: sigset_t is plain data, filled by sigemptyset/sigaddset.
     let mut set: libc::sigset_t = unsafe { std::mem::zeroed() };
@@ -46,6 +47,8 @@ pub fn run(a: Args) -> i32 {
         libc::signal(libc::SIGCHLD, never as *const () as libc::sighandler_t);
         libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
     }
+    ended::listen();
+    let leaving = ended::Leaving::watch();
 
     pty::raise_file_limit();
     // Held until this process ends, however it ends.
@@ -79,7 +82,12 @@ pub fn run(a: Args) -> i32 {
 
     let (tx, rx) = std::sync::mpsc::channel::<Msg>();
     let stx = tx.clone();
+    std::thread::spawn(move || while stx.send(if ended::wait(&set, &leaving) { Msg::AppEnded } else { Msg::Shutdown }).is_ok() {});
+    let stx = tx.clone();
     std::thread::spawn(move || {
+        // SIGTERM is for the thread above.
+        // SAFETY: a copy of the set, which we own.
+        unsafe { libc::sigdelset(&mut set, libc::SIGTERM) };
         let mut sig = 0;
         // SAFETY: sigwait on the set blocked above, with a valid out-pointer.
         while unsafe { libc::sigwait(&set, &mut sig) } == 0 {

@@ -252,7 +252,10 @@ impl Core {
                     eprintln!("ph: saving state works again");
                 }
                 self.save_err.clear();
-                self.last_saved = b;
+                let was = std::mem::replace(&mut self.last_saved, b);
+                if !was.is_empty() {
+                    self.before.keep(&self.cfg.state_path, was);
+                }
             }
             Err(e) => {
                 let msg = format!("cannot save state to {}: {e}", self.cfg.state_path);

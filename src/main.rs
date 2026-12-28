@@ -9,6 +9,7 @@ mod clock;
 mod copy;
 mod core;
 mod draw;
+mod ended;
 mod find;
 mod fx;
 mod heavy;

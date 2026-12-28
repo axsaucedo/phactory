@@ -388,6 +388,8 @@ A click brings the Ghostty window with ph to the front, with the pane in it. Wit
 - in each pane where Claude Code, Codex or Copilot was running, that agent's own session, resumed by typing its resume command into the shell;
 - the colours your terminal reported, so programs that ask get yours.
 
+If you quit Ghostty itself, macOS also ends what was started from it, ph and your agents too. ph then comes back by itself within a few seconds, without a window: type `ph` in a new one. Shut the Mac down and it stays off until you type `ph`.
+
 
 
 When you lose panes, whatever the cause, ph keeps the layout from before as `~/.ph/layout.json.1`, and the four before that as `.2` to `.5`. To go back to one, outside of ph, since this ends everything that runs in it:

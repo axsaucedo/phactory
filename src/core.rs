@@ -10,6 +10,7 @@
 // The rest of `impl Core` is in src/core/, one file per kind of work: the modules
 // below. Same struct, same thread; they are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
+mod again;
 mod asks;
 mod auto;
 mod children;
@@ -118,6 +119,8 @@ pub enum Msg {
     /// Something for the status line, from a thread that did a thing for him: what, and why.
     Say(&'static str, String),
     Shutdown,
+    /// The same signal, since the app that ph was started from has ended.
+    AppEnded,
 }
 
 /// Where he has been, as Vim's jump list: `C-a o` goes back in it and `C-a O` forward. Each
@@ -225,6 +228,9 @@ pub struct Core {
     shutting: Option<Instant>,
     /// It stops to be started again (`ph restart`).
     restarting: bool,
+    /// And starts itself again (again.rs).
+    again: bool,
+    before: again::Before,
     buffer: String,
     ui: Vec<Client>,
     /// Whether the client's own terminal window has focus (focus events).
@@ -375,6 +381,8 @@ impl Core {
             settled: false,
             save_err: String::new(),
             shutting: None,
+            again: false,
+            before: Default::default(),
             restarting: false,
             buffer: String::new(),
             ui: Vec::new(),
@@ -540,6 +548,9 @@ impl Core {
                 while OWED.load(Ordering::SeqCst) > 0 && Instant::now() < until {
                     std::thread::sleep(Duration::from_millis(1));
                 }
+                if self.again {
+                    self.begin_again(&rx);
+                }
                 eprintln!("ph: stopped");
                 std::process::exit(0);
             }
@@ -680,6 +691,7 @@ impl Core {
                     }
                 }
             }
+            Msg::AppEnded => self.app_ended(),
             Msg::Mac(load, login) => self.mac_is(load, login),
             Msg::Say(what, why) => self.say(what, why),
             Msg::PtyOut(..) => {}
