@@ -44,7 +44,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean ffi modgraph skill skill-check kill-check skill-eval tests
+.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean ffi modgraph skill skill-check kill-check skill-eval film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -277,6 +277,10 @@ bench-drive-table: build tools ## The same jobs in three ways with 5, 15 and 30 
 
 ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; read the diff)
 	tools/gen-ffi.sh
+
+# Everything in it is made up, and it runs in tmp/film: the running ph is not touched.
+film: build tools ## Draw docs/film.svg, the film of the README, from a real ph with stand-in agents (tools/film.py)
+	python3 tools/film.py
 
 # A run's socket folder goes only once its runner is gone (kill -0 fails), and
 # only a name that ends in digits, so nothing else in the home can match.
