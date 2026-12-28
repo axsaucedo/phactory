@@ -11,7 +11,7 @@ termkeys T Escape
 termkeys T C-a S
 expect@5 view=settings list_at=width
 termkeys T j
-expect list_at!=width
+expect list_at!~="width"
 termkeys T k C-a S
 expect view=
 termkeys T C-a S

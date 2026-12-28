@@ -348,7 +348,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "project", "its folder", "", "pick a project with fzf"),
     c(PERSON, "set [NAME=VALUE ...]", "every setting, or what each word changes", r#"{"glow":"medium","mode":"log","pins":["/path"]}"#, "every setting by group, with its value and what it takes. glow=high and the like change it, at once and kept for next time. C-a S is the same as a list to go through. The look, notifications, the phantom, awake, and prefix=C-b, the key before most of ph's own: ctrl and a letter, but for h i j k l m. A value with blanks is one word: ph set map='COMMAND'"),
     c(PERSON, "set pin=DIR | unpin=DIR", "the same", "", "the project that DIR is in stays at the top of the overview, also with nothing open in it; or no more"),
-    c(PERSON, "set panel=on|off|COMMAND", "what it is now", "", "what stands on the right half of the phantom's tab: the page of its tasks, nothing, or a program of yours, such as a board. COMMAND has the program's path in it. sh -c runs it in ~/.ph/phantom with PH_BIN, PH_SOCK, PH_PANE, PH_THEME (ph's three colours, as rrggbb), PH_GRAPH (the command of map=, which is the program's to run) and PH_NOTES: what it adds to that file, each message with its further lines set in by four blanks, reaches the phantom at once as your words. It is started again when it ends"),
+    c(PERSON, "set panel=on|off|COMMAND", "what it is now", "", "what stands on the right half of the phantom's tab: the page of its tasks, nothing, or a program of yours, such as a board. COMMAND has the program's path in it. sh -c runs it in ~/.ph/phantom with PH_BIN, PH_SOCK, PH_PANE, PH_THEME (ph's three colours, as rrggbb), PH_GRAPH (the command of map=, which is the program's to run). It gives each answer of yours to ph floor on its input, one message with its further lines set in by four blanks: that reaches the phantom at once as your own word, if ph saw you type there, and else as what a program sent. It is started again when it ends"),
     c(PERSON, "look", "who draws it", "", "how ph is drawn now, by Ghostty's shader or in cells. And why, and when the lights rest"),
     c(PERSON, "notify", "how they stand", r#"{"mode":"log","sent":3,"log":"/path","click":""}"#, "notifications: whether they are sent, how many today, the log and the app. There is one for each new row of what waits for you (ph waiting). ph set mode=on sends them; mode=log, the default, only writes them down; mode=off does neither"),
     c(PERSON, "notify log [--since 7d]", "one a line", "a list of them", "what was sent or would have been, and what not and why"),
@@ -377,7 +377,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 15] = ["told", "run-block", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-panel", "phantom-run", "phantom-state", "phantom-wait"];
+pub const HIDDEN: [&str; 16] = ["told", "floor", "run-block", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-panel", "phantom-run", "phantom-state", "phantom-wait"];
 
 /// The whole word of a short one.
 pub fn long(word: &str) -> &str {
