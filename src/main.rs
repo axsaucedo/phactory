@@ -481,7 +481,7 @@ fn main() {
         },
         "feed" if a.len() > 1 && arg(1).is_empty() => wrong(), // an unset variable, not a listener
         "feed" => client::feed(&arg(1)).map_or_else(|e| fail(&e), |_| 0),
-        "kill-server" => quiet(json!({"op": "kill-server"})),
+        "kill-server" => client::ending(|| quiet(json!({"op": "kill-server"}))),
         "restart" => match &a[1..] {
             [] => say(client::restart(None)),
             [o, text] if o == "--then" && !text.trim().is_empty() => say(client::restart(Some(text.trim()))),

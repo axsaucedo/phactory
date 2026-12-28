@@ -103,6 +103,19 @@ pub fn raw(sock: &str, req: &str) -> String {
     if out.len() >= 5 { String::from_utf8_lossy(&out[5..]).into_owned() } else { String::new() }
 }
 
+/// Do what ends the daemon, and come back when it has ended, or what is typed next would meet it on its way out. Its programs have
+/// a while to end, and one that never does must not hold this for ever.
+pub fn ending(stop: impl FnOnce() -> i32) -> i32 {
+    let pid = UnixStream::connect(sock()).map_or(0, |s| proto::peer(&s));
+    let code = stop();
+    let until = Instant::now() + Duration::from_secs(10);
+    // SAFETY: signal 0 only asks whether the process is there.
+    while code == 0 && pid > 0 && unsafe { libc::kill(pid, 0) } == 0 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    code
+}
+
 fn no_daemon() -> String {
     format!("no daemon on {}; type {} to start one", sock(), opens())
 }
