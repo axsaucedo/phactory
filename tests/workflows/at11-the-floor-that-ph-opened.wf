@@ -13,7 +13,7 @@ expect@10 F.text~="only the program of the Phactory Floor itself answers a quest
 newtab G /bin/sh phantom-panel
 expect@10 G.text~="only the program beside the phantom sends an answer of the host user; nothing was sent" G.text~="said-2"
 # The real one comes, and a question goes there.
-phrun P phantom "panel=exec sh $PH_DIR/phantom-panel"
+phrun P set "panel=exec sh $PH_DIR/phantom-panel"
 expect P.code=0
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR" tab.5.panes~="phantom,"
