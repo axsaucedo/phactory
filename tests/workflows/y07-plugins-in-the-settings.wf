@@ -13,7 +13,7 @@ say S clear; until $PH_BIN plugins | grep -q 'feed: running'; do sleep 0.1; done
 expect@10 S.text~="it runs"
 # They are above the settings. p goes to them from the row where one is, and back to it.
 termkeys T C-a S
-expect view=settings list_at=shader T.screen~="│ Plugins " T.screen~="│ Look " T.screen~="p plugins" T.screen~="what Enter runs"
+expect view=settings list_at=shader T.screen~="│ Plugins " T.screen~="│ Look " T.screen~="p plugins" T.row.5~="now"
 termkeys T j p
 expect list_at=mine T.screen~="enter Turn off  p back to the settings"
 termkeys T p
@@ -21,13 +21,13 @@ expect list_at=glow
 termkeys T p Escape C-a S p
 expect list_at=shader
 termkeys T / p l u g i n s
-expect view=settings T.screen~="│ Plugins " T.screen~="count         not installed" T.screen~="[ Install ]" T.screen~="editor        comes with ph" T.screen~="your plugin mine goes before it" T.screen~="▌  mine          on " T.screen~="says hello" T.screen~="[ Turn off ]" T.screen~="odd           broken" T.screen~="there is no file" T.screen!~="shader " T.screen!~="x Remove" T.screen!~="what Enter runs"
+expect view=settings T.screen~="│ Plugins " T.screen~="count         [ Install ]" T.screen~="editor        comes with ph" T.screen~="your plugin mine goes before it" T.screen~="▌  mine          [ Turn off ]" T.screen~="says hello" T.screen~="[ Turn off ]" T.screen~="odd           broken" T.screen~="there is no file" T.screen!~="shader " T.screen!~="x Remove" T.row.5!~="now"
 # Off: its command, its key and its feed say so or are gone, its folder is as it was, and what comes with ph opens the page again.
 termkeys T Escape
 termkeys T / m i n e Enter
-expect list_at=mine T.screen~="mine          on  "
+expect list_at=mine T.screen~="mine          [ Turn off ]"
 termkeys T Enter
-expect list_at=mine T.screen~="mine          off "
+expect list_at=mine T.screen~="mine          [ Turn on ]"
 termkeys T Escape
 termkeys T / e d i t o r Enter
 expect list_at=editor T.screen~="a page of Markdown"
@@ -52,17 +52,17 @@ expect P.out~="problem: off, as you turned it off" P.out~="feed: not started"
 term U 160 49
 termkeys U C-a S
 termkeys U / m i n e Enter
-expect list_at=mine U.screen~="mine          off "
+expect list_at=mine U.screen~="mine          [ Turn on ]"
 phrun K press Enter
-expect K.code=1 list_at=mine U.screen~="mine          off "
+expect K.code=1 list_at=mine U.screen~="mine          [ Turn on ]"
 write types.sh "$PH_BIN do $PH_SOCK '{\"op\":\"input\",\"data\":\"DQ==\",\"hand\":true}'"
 say S sh types.sh
 expect@5 U.screen~="only by keys from a window of a terminal app"
-expect list_at=mine U.screen~="mine          off "
+expect list_at=mine U.screen~="mine          [ Turn on ]"
 phrun K set mine=on
 expect K.code=1 K.err~="no setting"
 termkeys U Enter
-expect U.screen~="mine          on  "
+expect U.screen~="mine          [ Turn off ]"
 termkeys U Escape Escape
 phrun N mine
 expect N.code=0 N.out="hello"
@@ -86,7 +86,7 @@ expect N.code=0 N.out="one"
 say S clear; echo 'echo more' >> plugins/count/run; echo chan''ged
 expect S.text~="changed"
 termkeys U C-a S
-expect list_at=count U.screen~="count         changed" U.screen~="[ Update ]" U.screen~="enter Update  x Remove"
+expect list_at=count U.screen~="count         [ Update ]  off, since its files have changed." U.screen~="enter Update  x Remove"
 termkeys U Enter
 expect@20 U.screen~="Changed on this Mac after your yes, so it is off:" U.screen~="-echo more" U.screen~="take it"
 termkeys U Escape
@@ -96,7 +96,7 @@ write bad.sh "$PH_BIN plugins remove count; sed -i '' 's/^[0-9a-f]\\{6\\}/000000
 say S clear; sh bad.sh
 expect S.text~="spoiled"
 termkeys U C-a S
-expect list_at=count U.screen~="count         not installed"
+expect list_at=count U.screen~="count         [ Install ]"
 termkeys U Enter
 expect@20 U.screen~="Nothing was changed: what came is not what was looked at for the list"
 termkeys U Enter

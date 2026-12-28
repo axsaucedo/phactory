@@ -148,18 +148,18 @@ It runs in the copy of the plugin's folder with `PH_BIN`, `PH_DIR` and `PH_SOCK`
 
 ## See them, and turn one on or off
 
-The settings, C-a S, begin with the plugins. `p` goes to them from any setting, and back. Each has a row with how it stands, what it does and one button, which Enter presses:
+The settings, C-a S, begin with the plugins. `p` goes to them from any setting, and back. Each has a row with one button beside its name, which Enter presses, and then what it does. One without a button says how it stands there:
 
-| It says | It is | The button |
-|---|---|---|
-| `on` | installed | `Turn off` |
-| `off` | installed, and nothing of it runs | `Turn on` |
-| `not installed` | on ph's list | `Install`: fetches it and opens the page of `ph plugins add`, where `y` adds it |
-| `changed` | off, since its files are not what the person said yes to | `Update`: opens the page of `ph plugins update` |
-| `broken` | a folder whose `plugin.conf` cannot be read; the row says why | |
-| `comes with ph` | part of ph, as the editor. One of the person's own that opens the same files goes before it, and the row says so | |
+| Beside the name | It is |
+|---|---|
+| `[ Turn off ]` | on |
+| `[ Turn on ]` | off, and nothing of it runs |
+| `[ Install ]` | on ph's list, and not installed. The button fetches it and opens the page of `ph plugins add`, where `y` adds it |
+| `[ Update ]` | off, since its files are not what the person said yes to. The button opens the page of `ph plugins update` |
+| `broken` | a folder whose `plugin.conf` cannot be read; the row says why |
+| `comes with ph` | part of ph, as the editor. One of the person's own that opens the same files goes before it, and the row says so |
 
-On the row where one is, two keys can stand beside the button: `x` removes a plugin that was added, after a `y`, and keeps what it saved; `u` updates one of which ph's list has another version. A plugin that the person wrote has no `x`: its folder may be the only copy.
+For the row where one is, two more keys can stand in the last line: `x` removes a plugin that was added, after a `y`, and keeps what it saved; `u` updates one of which ph's list has another version. A plugin that the person wrote has no `x`: its folder may be the only copy.
 
 If a plugin does not come, its row says why, and what one can do, until the next try. What git said of it is in `~/.ph/log.jsonl`.
 

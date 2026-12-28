@@ -23,7 +23,7 @@ write newer.sh "cd net; echo 'echo two' >> count/run; sh ../commit; cd ..; $PH_B
 say S clear; sh newer.sh
 expect@10 S.text~="list-2"
 termkeys T C-a S
-expect list_at=count T.screen~="count         on " T.screen~="[ Turn off ]  u Update  x Remove" T.screen~="enter Turn off  u Update  x Remove"
+expect list_at=count T.screen~="count         [ Turn off ]" T.screen~="enter Turn off  u Update  x Remove"
 termkeys T u
 expect@20 T.screen~="+echo two" T.screen~="take it"
 termkeys T y
@@ -33,13 +33,13 @@ phrun N count
 expect N.out="one\ntwo"
 # Remove asks, and any other key is a no. The one that was written by hand has no such key.
 termkeys T C-a S
-expect list_at=count T.screen~="[ Turn off ]  x Remove" T.screen!~="u Update"
+expect list_at=count T.screen~="enter Turn off  x Remove" T.screen!~="u Update"
 termkeys T x
 expect T.screen~="remove count? y yes, any other key no"
 termkeys T n
-expect T.screen~="count         on " T.screen!~="remove count?"
+expect T.screen~="count         [ Turn off ]" T.screen!~="remove count?"
 termkeys T x y
-expect T.screen~="count         not installed" T.screen~="[ Install ]"
+expect T.screen~="count         [ Install ]"
 termkeys T / m i n e Enter x
 expect list_at=mine T.screen!~="remove mine?"
 termkeys T Escape Escape

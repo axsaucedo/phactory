@@ -75,14 +75,10 @@ pub(super) struct Autos {
 const PREFIX: &str = "prefix";
 /// The way to the list of keys, at the end of the settings.
 const ALL_KEYS: &str = "all keys";
-/// Where the columns of the settings begin: the value and what it does.
+/// Where the columns of the settings begin: the value, or the button of a plugin, and what it does. What one can choose stands at the
+/// left, and at the right is only text.
 const VALUE: i32 = 17;
 const DOES: i32 = 33;
-/// The columns of the command at the right, and from which width it is there.
-const RUNS: i32 = 27;
-/// Those of the button of a plugin and of the keys beside it.
-const PRESS: i32 = 36;
-const WIDE: i32 = 100;
 
 impl Set {
     /// It has no next value: Enter waits for what he types.
@@ -626,7 +622,7 @@ impl Core {
                     let on = id == sel;
                     let (ink, more) = if on { (bright, bright) } else { (name_ink, dim) };
                     let of = |w: i32| w.max(0) as usize;
-                    let does = if w >= WIDE { w - RUNS - DOES } else { w - DOES - 1 };
+                    let does = w - DOES - 1;
                     let mut text = vec![(format!("   {:<n$}", s.name, n = of(VALUE - 5)), ink)];
                     let room = of(DOES - VALUE - 2);
                     let value = draw::cut(&s.value, room as i32, b.ascii);
@@ -637,19 +633,14 @@ impl Core {
                         text.push((format!("  {value:<n$}", n = room + 2), bright));
                     }
                     text.push((format!("{:<n$}", draw::cut(s.what, does - 1, b.ascii), n = of(does)), more));
-                    if w >= WIDE {
-                        text.push((s.runs(), if on { bright } else { grey }));
-                    }
                     let line = |text| Line { pane: Some(id), text, wash: wash(id), ..Default::default() };
                     out.push(line(text));
                     if on {
-                        let mut text = vec![(" ".repeat(of(DOES)), dim)];
+                        let mut text = vec![(" ".repeat(of(VALUE)), dim)];
                         for c in s.choices.iter().chain(Some(&s.or).filter(|o| !o.is_empty())) {
                             text.extend([(c.to_string(), if *c == s.value { Style { bold: true, ..bright } } else { dim }), ("   ".into(), dim)]);
                         }
-                        if w < WIDE {
-                            text.push((s.runs(), grey));
-                        }
+                        text.push((if s.runs().is_empty() { String::new() } else { format!("in a shell: {}", s.runs()) }, grey));
                         if text.len() > 1 {
                             out.push(line(text));
                         }
@@ -660,37 +651,29 @@ impl Core {
         out
     }
 
-    /// A plugin: how it stands, what it does and its button; where he is also the keys beside that. Below it why it did not come.
+    /// A plugin: its button, or how it stands if it has none, and what it does. Below it why it did not come.
     fn plugin_lines(&self, p: &plug::Row, on: bool, w: i32, b: &Brush, out: &mut Vec<Line>) {
         let (bright, dim) = (draw::fg(draw::BRIGHT), draw::fg(draw::DIM));
-        let does = if w >= WIDE { w - PRESS - DOES } else { w - DOES - 1 };
         let pad = |s: &str, n: i32| format!("{:<n$}", draw::cut(s, n - 1, b.ascii), n = n.max(1) as usize);
-        let button = if p.is.button().is_empty() { vec![] } else { vec![(format!("[ {} ]", p.is.button()), if on { key_ink() } else { dim })] };
-        let keys = [("u", "Update", p.newer && p.is != Is::Changed), ("x", "Remove", p.added)].into_iter().filter(|k| on && k.2);
-        let press: Vec<(String, Style)> = button.into_iter().chain(keys.flat_map(|k| [(format!("  {} ", k.0), key_ink()), (k.1.to_string(), dim)])).collect();
+        let press = match p.is.button() {
+            "" => (p.is.word().to_string(), dim),
+            button => (format!("[ {button} ]"), if on { key_ink() } else { bright }),
+        };
+        let what = if p.is == Is::Changed { format!("off, since its files have changed. {}", p.what) } else { p.what.clone() };
         let line = |text| Line { pane: Some(row_id(p)), text, wash: if on { 2 } else { 0 }, ..Default::default() };
-        let mut text = vec![(format!("   {}", pad(&p.name, VALUE - 3)), if on { bright } else { draw::fg(draw::NAME) }), (pad(p.is.word(), DOES - VALUE), bright), (pad(&p.what, does), if on { bright } else { dim })];
-        let under = |text: Vec<(String, Style)>| line([vec![(" ".repeat(DOES as usize), dim)], text].concat());
-        if w >= WIDE {
-            text.extend(press);
-            out.push(line(text));
-        } else {
-            out.push(line(text));
-            out.extend((on && !press.is_empty()).then(|| under(press)));
-        }
+        out.push(line(vec![(format!("   {}", pad(&p.name, VALUE - 3)), if on { bright } else { draw::fg(draw::NAME) }), (pad(&press.0, DOES - VALUE), press.1), (pad(&what, w - DOES - 1), if on { bright } else { dim })]));
         let why = self.not_come.get(&p.name).filter(|_| p.is != Is::Ships).map_or("", |e| e);
-        out.extend(wrap(why, w - DOES - 1, 3).into_iter().map(|l| under(vec![(l, b.state(State::Error))])));
+        out.extend(wrap(why, w - DOES - 1, 3).into_iter().map(|l| line(vec![(" ".repeat(DOES as usize), dim), (l, b.state(State::Error))])));
     }
 
     /// What the columns of the settings are, beside the filter.
     pub(super) fn view_head(&self, g: &mut Grid, r: Rect) {
         let grey = draw::fg(draw::GREY);
-        draw::put(g, VALUE, 0, "now", grey, r.w);
-        draw::put(g, DOES, 0, "what it does", grey, r.w);
-        // On a plugin Enter presses its button, which says what it does.
-        if r.w >= WIDE && self.list_at().and_then(|id| self.plugin_at(id)).is_none() {
-            draw::put(g, r.w - RUNS, 0, "what Enter runs", grey, r.w);
+        // Over the button of a plugin there is nothing to say.
+        if self.list_at().and_then(|id| self.plugin_at(id)).is_none() {
+            draw::put(g, VALUE, 0, "now", grey, r.w);
         }
+        draw::put(g, DOES, 0, "what it does", grey, r.w);
     }
 
     /// The last row of the list: its keys, or what it asks.
