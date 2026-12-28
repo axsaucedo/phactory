@@ -17,12 +17,15 @@ use std::process::{Command, Stdio};
 
 const ABOUT: &str = include_str!("lead.md");
 const MANDATE: &str = include_str!("mandate.md");
-/// His notes, and what is in them at first: three files, as he decided on 26 December 2026, and that day the backlog.
-const NOTES: [(&str, &str); 4] = [
+/// His notes, and what is in them at first: three files, as he decided on 26 December 2026, that day the backlog, and then what it
+/// knows, since its page has it read that at each start.
+const NOTES: [(&str, &str); 6] = [
     ("rules.md", "# Standing rules\n\nWhat you decided for good. All of it goes into every brief.\n"),
     ("tasks.md", "# Tasks\n\n## Projects\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n"),
     ("backlog.md", "<!-- Ideas and possible work that nobody has decided on: a heading for each project, a line for each. Nothing here starts without your yes. -->\n<!-- Only the phantom writes here: tell it `later: ...` or `sound before the sidebar`, or leave notes in ph view. -->\n"),
     ("log.md", "# Log\n\nWhat you said (written by ph) and what happened, a line each, in UTC.\n"),
+    ("kb/index.md", "# Knowledge base\n\nWhat we know, and why. A page says what is true now, with its date and source. Each page has a line below.\n\n## Decisions\n\n## Learnings\n\n## Projects\n"),
+    ("kb/log.md", "# Log\n\nEach learning and each decision, a line each, with the time in UTC and the source.\n"),
 ];
 /// What it is asked when its talk begins, so that its first words are how things stand. Never again in that talk.
 const FIRST: &str = "How do things stand?";
@@ -101,7 +104,7 @@ fn put(name: &str, text: &str, ours: bool) -> Result<String, String> {
 
 /// His notes. What is there stays.
 pub fn notes() -> Result<String, String> {
-    fs::create_dir_all(dir()).map_err(|e| format!("cannot make {}: {e}", dir()))?;
+    fs::create_dir_all(format!("{}/kb", dir())).map_err(|e| format!("cannot make {}/kb: {e}", dir()))?;
     NOTES.iter().map(|(name, text)| put(name, text, false)).collect()
 }
 
