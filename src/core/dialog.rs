@@ -26,6 +26,8 @@ pub(super) struct Dialog {
     pub(super) gone: bool,
     /// Their answer was pressed, and ph looks what comes of it (answers.rs). Meanwhile it waits for nobody and has no card.
     pub(super) given: bool,
+    /// Since when it is not on the screen, after their answer was pressed.
+    pub(super) left: Option<Instant>,
     /// Why nothing came of their last answer to it, for its card.
     pub(super) failed: String,
 }
@@ -120,9 +122,9 @@ impl Core {
         self.looks().then(|| self.permits.looked.map_or_else(Instant::now, |t| t + LOOK))
     }
 
-    /// With a Floor that can answer, and until something has come of what was answered there.
+    /// With a Floor that can answer, and until something has come of what was answered there. Why nothing did outlasts a Floor that is closed.
     fn looks(&self) -> bool {
-        self.board_answers() || self.permits.dialogs.iter().any(|d| d.given)
+        self.board_answers() || self.permits.dialogs.iter().any(|d| d.given || !d.failed.is_empty())
     }
 
     /// Which dialogs stand on the screens of agents that do not work. One that has changed is another one, with a code of its own.
@@ -142,17 +144,21 @@ impl Core {
         let now: Vec<(PaneId, Shown)> = rest.filter_map(|p| Some((p, shown(p)?))).filter(|(p, _)| self.fg_info(p).agent.is_some()).map(|(p, d)| (p.id, d)).collect();
         let mut was = std::mem::take(&mut self.permits.dialogs);
         for (pane, shown) in now {
-            let d = match was.iter().position(|d| d.pane == pane && d.shown == shown) {
-                Some(i) => Dialog { gone: false, ..was.remove(i) },
-                None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch(), gone: false, given: false, failed: String::new() },
+            // After their key the same words in other rows are the same question still: its pane has another width.
+            let words = |s: &Shown| s.text.split_whitespace().collect::<String>();
+            let d = match was.iter().position(|d| d.pane == pane && (d.shown == shown || d.given && words(&d.shown) == words(&shown))) {
+                Some(i) => Dialog { gone: false, left: None, shown, ..was.remove(i) },
+                None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch(), gone: false, given: false, left: None, failed: String::new() },
             };
             self.permits.dialogs.push(d);
         }
         // What was blocked can still be let through when its question has gone, unless they answered that in its tab.
-        for d in was.into_iter().filter(|d| d.shown.yes[0] == "C-x") {
+        // And one that was answered stays until something has come of that. While ph holds a question of the same pane, nobody has looked.
+        for mut d in was.into_iter().filter(|d| d.given || d.shown.yes[0] == "C-x") {
+            d.left = d.left.or_else(|| (d.given && !self.permits.holds(d.pane)).then(Instant::now));
             let stands = |p: &Pane| p.exit.is_empty() && (d.gone || d.given || !p.unblocked) && self.fg_info(p).agent.is_some();
             if self.panes.get(&d.pane).is_some_and(stands) {
-                self.permits.dialogs.push(Dialog { gone: true, ..d });
+                self.permits.dialogs.push(Dialog { gone: d.shown.yes[0] == "C-x", ..d });
             }
         }
         self.panes.values_mut().for_each(|p| p.unblocked = false);
@@ -184,6 +190,7 @@ impl Core {
         if r.data != shown.text.as_bytes() || !["yes", "no"].contains(&r.text.as_str()) {
             return Err("the card does not say letter by letter what is asked; nothing was answered".into());
         }
+        p.hears()?;
         let name = p.name.clone();
         let press = if r.text == "yes" { &shown.yes } else { &shown.no };
         if press.is_empty() {

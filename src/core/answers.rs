@@ -21,6 +21,8 @@ const KEPT: usize = 50;
 const AGAIN: Duration = Duration::from_secs(1);
 /// So long after their key something has come of it, or it is said that nothing has. With a look and a line for the phantom it is a minute at most.
 const LIMIT: Duration = Duration::from_secs(40);
+/// A question is over once it has been off its screen for so long. Another screen can hide it for a moment.
+const LEFT: Duration = Duration::from_secs(4);
 /// What went wrong longer ago than this, before a restart, is no news for the phantom.
 const NEWS: i64 = 10 * 60 * 1000;
 
@@ -77,6 +79,8 @@ struct Watch {
     until: Instant,
     /// The session has said since that it works.
     went: bool,
+    /// The host user has entered something in its tab before that, so it may work for that.
+    hand: bool,
 }
 
 impl Answer {
@@ -143,6 +147,7 @@ impl Answers {
         // One that did not come into the phantom's file was never sent, and the Floor sends it again.
         all.answers.retain(|a| a.state != SENDING || stand(&dir, &a.sum) > a.stood);
         for a in &mut all.answers {
+            a.told |= a.wrong() && clock::millis() - a.arrived >= NEWS;
             if a.state == SENDING {
                 a.is(ARRIVED, "");
             } else if a.state == ARRIVED && !a.pane.is_empty() {
@@ -160,6 +165,11 @@ impl Answers {
 
     pub(super) fn pane_of(&self, id: &str) -> Option<String> {
         self.answers.iter().find(|a| a.id == id && !id.is_empty()).map(|a| a.pane.clone())
+    }
+
+    /// Enter, by the keyboard, in that pane.
+    pub(super) fn by_hand(&mut self, pane: PaneId) {
+        self.watched.iter_mut().filter(|w| w.pane == pane && !w.went).for_each(|w| w.hand = true);
     }
 
     /// The agent in that pane says that it works.
@@ -225,7 +235,7 @@ impl Core {
 
     /// The keys of their answer were pressed in that pane. Now ph looks what comes of it.
     pub(super) fn answer_pressed(&mut self, id: &str, pane: PaneId, effect: Effect) {
-        self.answers.watched.push(Watch { id: id.into(), pane, effect, until: Instant::now() + LIMIT, went: false });
+        self.answers.watched.push(Watch { id: id.into(), pane, effect, until: Instant::now() + LIMIT, went: false, hand: false });
         if let Some(a) = self.answers.answers.iter_mut().find(|a| a.id == id && !id.is_empty()) {
             a.is(PRESSED, "");
             self.answers_changed();
@@ -246,12 +256,16 @@ impl Core {
             let blocked = self.panes.get(&w.pane).filter(|p| p.exit.is_empty()).map(|p| p.own.0 == State::Blocked);
             let came = match &w.effect {
                 // The same words on the screen after the session has worked are another question.
-                Effect::Left(code) => w.went || !self.permits.dialogs.iter().any(|d| d.code == *code && !d.gone),
+                Effect::Left(code) => w.went || self.permits.dialogs.iter().find(|d| d.code == *code).is_none_or(|d| d.left.is_some_and(|t| t.elapsed() >= LEFT)),
                 Effect::GoesOn(_) => w.went,
                 Effect::Taken { hook, child } => (hook.1.is_none() || proc::start_time(hook.0) != hook.1) && (*child || blocked != Some(true)),
             };
+            // It works, and nobody can tell whether for their yes or for what they entered there themselves.
+            let open = w.hand && came && matches!(w.effect, Effect::GoesOn(_));
             let why = match &w.effect {
                 _ if blocked.is_none() => "its session ended before anything came of it",
+                _ if open => "the keys were pressed, but something was entered in its tab too, and its session may go on for that",
+                _ if self.panes[&w.pane].hears().is_err() => "the keys were pressed, but its program hangs and has not read them, so they still wait there",
                 Effect::Left(_) => "the keys were pressed, and the question still stands on its screen",
                 Effect::GoesOn(_) => "the keys were pressed, and its session has not gone on",
                 Effect::Taken { .. } => "Claude Code has it, and its session still asks",
@@ -262,7 +276,7 @@ impl Core {
                 continue;
             }
             if let Effect::Left(code) | Effect::GoesOn(code) = &w.effect {
-                if came || blocked.is_none() {
+                if came && !open || blocked.is_none() {
                     self.permits.dialogs.retain(|d| d.code != *code);
                 } else {
                     self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| (d.given, d.failed) = (false, why.into()));
@@ -273,7 +287,7 @@ impl Core {
                 Effect::GoesOn(_) => "its session goes on",
                 Effect::Taken { .. } => "Claude Code has taken it",
             };
-            let (state, why) = if came { (DONE, seen) } else { (NO_EFFECT, why) };
+            let (state, why) = if open { (NOT_KNOWN, why) } else if came { (DONE, seen) } else { (NO_EFFECT, why) };
             self.log(serde_json::json!({"pane": self.name_of(Some(w.pane)), "answer": w.id, "effect": state, "why": why}));
             if let Some(a) = self.answers.answers.iter_mut().find(|a| a.id == w.id && !w.id.is_empty()) {
                 a.is(state, why);
@@ -305,9 +319,9 @@ impl Core {
             if a.wrong() && !a.told && age >= limit {
                 a.told = true;
                 self.answers.wrote = false;
-                if !mended && age < NEWS {
+                if !mended {
                     let to = if a.pane.is_empty() { "you".into() } else { format!("the session in pane {}", a.pane) };
-                    news.push(format!("From ph, not typed by the host user:\nAn answer that they gave on the Phactory Floor to {to} is stuck ({}): {}. Its card says so too. ph does not press or send it again, and only they answer it once more. See what holds it up, and tell them in one line.", a.state, a.why));
+                    news.push(format!("From ph, not typed by the host user:\nAn answer that they gave on the Phactory Floor to {to} is stuck ({}): {}. ph does not press or send it again, and only they answer it once more. See what holds it up, and tell them in one line.", a.state, a.why));
                 }
             }
         }

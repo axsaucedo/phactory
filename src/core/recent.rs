@@ -199,6 +199,7 @@ impl Core {
         if p.state == State::Working {
             return Err(format!("{name} works; once it is at rest your yes can go in; nothing was pressed"));
         }
+        p.hears()?;
         if let Some(why) = self.keeps_out(p, false) {
             return Err(format!("{why}; nothing was pressed"));
         }

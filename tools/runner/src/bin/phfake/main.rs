@@ -1335,8 +1335,12 @@ fn main() {
         _ => {}
     }
     std::thread::spawn(move || {
-        let mut b = [0u8; 4096];
+        // As large as the buffer of stdin, so nothing stays behind in that.
+        let mut b = [0u8; 8192];
         loop {
+            // As the agents do: a read that waits would take the first key also while this program is stopped.
+            // SAFETY: one pollfd on the stack.
+            unsafe { libc::poll(&mut libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 }, 1, -1) };
             let e = match std::io::stdin().read(&mut b) {
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Ok(n) if n > 0 => Event::Input(b[..n].to_vec()),
