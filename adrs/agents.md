@@ -289,6 +289,9 @@ Why a file of its own: the index can be deleted and is made again from the trans
 
 However it goes, by a key, a click outside the popup, `ph close` or its program ending, `Core::discard` notes its sessions as discarded and, when its programs have ended, `temp::hold` renames its folder and what the agents kept of its sessions (`agents::Session::records`) into `~/.ph/held/<key>/`. So no finder shows it, ours or the agent's own. `ph tmp restore` puts all of it back where it was and resumes the session. After `temp::HELD`, 24 hours, it is deleted. The daemon looks when it starts and every hour (`Core::drop_held`), on a thread of its own.
 
+**Not while another pane works in it** (`Core::works_in`), as a worker that the session started there or a shell: its folder would go from under it, and its work a day later. Then nothing is moved or noted, the status line names that pane, and once it has gone too the folder is one that was left behind, for `ph tmp clean`. The mark does not go over to the other pane: what it runs next would become temporary with it, and be deleted.
+
+Nothing is asked, since nothing is lost at once. What the daemon had in the quick prompt's popup when it stopped is discarded in the same way at the next start. `ph tmp list` shows what was left behind, by `ph kill-server` or in this way, and `ph tmp clean` discards what of it is older than a week.
 
 This is the one place where ph touches what an agent keeps of its sessions, and only files that are of that one session: Claude Code's `<id>.jsonl` and the folder of that name, Codex's rollout, Copilot's `session-state/<id>`. Lines about it in files the agents share between sessions stay (Codex's and Copilot's databases, Claude Code's `history.jsonl`). Only folders directly in `~/.ph/tmp` are ever moved.
 
