@@ -297,12 +297,14 @@ impl Core {
             // Enter was sent there just now, and what follows at once would be joined to that line.
             Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
             Step::Wait => {
-                if let Some(why) = self.keeps_out(p, t.held) {
-                    if t.yes.is_none() && self.by_hook(p) && self.post(&t.text) {
-                        let (pane, from) = (p.name.clone(), self.name_of(t.from));
-                        self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
-                        return Some(Ok("taken"));
-                    }
+                let why = self.keeps_out(p, t.held);
+                // The host user's comments on a page are their own words, and are typed there if they can be.
+                if t.yes.is_none() && (t.page.is_none() || why.is_some()) && self.by_hook(p) && self.post(&t.text) {
+                    let (pane, from) = (p.name.clone(), self.name_of(t.from));
+                    self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
+                    return Some(Ok("taken"));
+                }
+                if let Some(why) = why {
                     let late = if t.yes.is_some() && p.unsent() { ", and a yes is not held for later" } else { "" };
                     return Some(Err(format!("{why}{late}; nothing was typed")));
                 }
@@ -345,8 +347,8 @@ impl Core {
         None
     }
 
-    /// The phantom that is Claude Code has a hook that waits behind each turn (lead/wait.rs), and that hands over what may not be typed
-    /// now because of him. Not at a question or in a pane that is not ready: that is told to the sender as for any other pane.
+    /// The phantom that is Claude Code has a hook that waits behind each turn (lead/wait.rs), and that hands over what sessions tell it, so
+    /// that only the host user's words stand in their chat. Not at a question or in a pane that is not ready: that is told to the sender as for any other pane.
     fn by_hook(&self, p: &Pane) -> bool {
         let ready = p.exit.is_empty() && !p.unopened && !p.at_prompt() && p.own.0 != State::None;
         ready && self.lead() == Some(p.id) && self.fg_info(p).agent.is_some_and(|a| a.1 == "claude")
