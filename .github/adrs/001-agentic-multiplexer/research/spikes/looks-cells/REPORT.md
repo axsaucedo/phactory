@@ -25,6 +25,7 @@ Run these from a terminal in the worktree's `.github/adrs/001-agentic-multiplexe
 | `./show.sh side` | Sidebar slides in, finder scales in over a dimmed screen | `px-side.mp4` |
 | `./show.sh over` | All tabs shrink to live thumbnails and you pick one | `px-over.mp4` |
 | `./show.sh scroll` | Scrollback moving by the pixel, not by the row | `px-scroll.mp4` |
+| `./show-ph.sh` | **The real `ph`**, patched, with your keys. Only the line and the active tab are pictures here. It has its own daemon and never touches `~/.ph`. `C-a d` leaves | |
 
 Add `cells` to see the same scene without pictures, for example `./show.sh panes cells` (clips `cells-*.mp4`). `./show.sh all` plays everything.
 
