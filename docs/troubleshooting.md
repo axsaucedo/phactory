@@ -22,7 +22,7 @@ The daemon was killed or crashed, and the programs in its panes ended with it. `
 
 ## "ph does not answer"
 
-The daemon is there and says nothing for 5 seconds: something holds it, such as a stop signal or a disk that hangs. What the command was to do was not done, and a `ph done` or `ph needs` is not recorded. Run it again. If it says so each time, `~/.ph/daemon.log` may say why. "ph took this and then did not answer" means that nobody knows: look with `ph ls` first.
+The daemon is there and says nothing for 10 seconds: something holds it, such as a stop signal or a disk that hangs. Count what the command was to do as not done, and a `ph done` or `ph needs` as not recorded; the daemon may still do it once it goes on, so look with `ph ls` before you run it again. If it says so each time, `~/.ph/daemon.log` may say why.
 
 ## "could not be read and is kept as"
 
