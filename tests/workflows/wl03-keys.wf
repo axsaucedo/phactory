@@ -92,6 +92,7 @@ say B work
 expect B.state=working
 signal B 9
 gone B
+phrun U level B worker --under A
 say S $PH_FAKE as A $PH_BIN close B
 expect tabs=3 T.screen~="NEEDS YOU                    1" T.screen~="killed at "
 termkeys T C-a m

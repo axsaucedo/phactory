@@ -12,12 +12,14 @@ phrun L look sidebar=on
 focus S
 say A ask
 expect@5 A.kind=permission T.row.7~="NEEDS YOU                    1"
+phrun U level A worker --under B
 say S $PH_FAKE as B $PH_BIN close A
 gone A
 expect@5 T.row.8~="Nothing waits for you." T.screen~="permission: edit main.go"
 # One that worked: it is written down who closed it, and nothing waits.
 say C work
 expect@5 C.state=working
+phrun U level C worker --under B
 say S $PH_FAKE as B $PH_BIN close C
 gone C
 expect@5 T.row.8~="Nothing waits for you." T.screen~="closed by B at "
