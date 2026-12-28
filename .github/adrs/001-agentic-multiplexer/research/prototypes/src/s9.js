@@ -32,6 +32,7 @@ function initPicks() {
   const host = document.getElementById("picks");
   host.innerHTML = PICKS.map(p => `<div class="pick" data-p="${p.id}"><div class="q">${esc(p.title)}<small><a href="#${p.scene}">replay the scene</a></small></div><div>` +
     p.qs.map(q => `<div style="margin-bottom:4px"><span style="color:var(--muted);font-size:13px;margin-right:8px">${esc(q.q)}:</span>` +
+      q.opts.map((o, i) => `<label><input type="radio" name="pk-${p.id}-${q.id}" value="${i}" ${pstate[p.id + "." + q.id] === i ? "checked" : ""}>${esc(o)}${i === q.rec ? ' <span style="color:var(--accent);font-size:11px">sea.</span>' : ""}</label>`).join("") + `</div>`).join("") +
     `<textarea placeholder="Comment (optional): why, what's missing, what you'd change" data-c="${p.id}">${esc(pstate[p.id + ".comment"] || "")}</textarea></div></div>`).join("");
   host.querySelectorAll("input[type=radio]").forEach(r => r.onchange = () => { const [, pid, qid] = r.name.split("-"); pstate[pid + "." + qid] = +r.value; save(); updatePicks(); });
   host.querySelectorAll("textarea").forEach(t => t.oninput = () => { pstate[t.dataset.c + ".comment"] = t.value; save(); updatePicks(); });

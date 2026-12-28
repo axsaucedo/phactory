@@ -89,7 +89,7 @@ impl Item {
     }
 }
 
-fn path(dir: &str) -> String {
+pub fn path(dir: &str) -> String {
     format!("{dir}/waiting.jsonl")
 }
 
@@ -104,14 +104,11 @@ pub fn read(dir: &str) -> Vec<Item> {
 }
 
 /// A row as it is now, at the end of the file: written at once, so that no kill loses it.
-pub fn write(dir: &str, i: &Item) {
+pub fn write(dir: &str, i: &Item) -> std::io::Result<()> {
     let line = serde_json::to_string(i).unwrap_or_default();
     // It begins with a newline, or a line that was cut short would take this one with it.
     let done = std::fs::OpenOptions::new().create(true).append(true).open(path(dir)).and_then(|mut f| f.write_all(format!("\n{line}").as_bytes()));
-    match done {
-        Ok(()) => crate::disk::soon(&path(dir)),
-        Err(e) => eprintln!("ph: cannot keep what waits in {}: {e}", path(dir)),
-    }
+    done.inspect(|()| crate::disk::soon(&path(dir)))
 }
 
 /// At a start of ph: all of it, and if that has grown long the file without its oldest rows.

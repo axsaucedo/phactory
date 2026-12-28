@@ -48,8 +48,10 @@
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go.
-//!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same.
-//!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`.
+//!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same,
+//!                   but in a window like Ghostty's: heavy TEXT.
+//!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`;
+//!                   trust help has a row below the frame.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -201,7 +203,7 @@ struct FakeProg {
     /// The keys pressed in the dialog that is shown.
     dialog: Option<Vec<u8>>,
     /// The list of blocked actions that is shown: the marked row, and what r was pressed on.
-    blocked: Option<(usize, Vec<String>)>,
+    blocked: Option<(usize, Vec<String>, usize)>,
     /// It works, and what was sent to it meanwhile.
     busy: bool,
     queue: Vec<String>,
@@ -467,22 +469,23 @@ impl FakeProg {
             "hupless" | "soak" | "hostile" | "scribble" | "tui" => return (Vec::new(), false),
             _ => {}
         }
-        if let Some((mut at, mut again)) = self.blocked.take() {
+        if let Some((mut at, mut again, mut page)) = self.blocked.take() {
             let rows = recent().unwrap_or_default();
             match b {
-                b"\x1b[B" => at = (at + 1).min(rows.len().saturating_sub(1)),
+                b"\x0f" => page += 1,
+                b"\x1b[B" => (at, page) = ((at + 1).min(rows.len().saturating_sub(1)), 0),
                 b"\x1b[A" => at = at.saturating_sub(1),
                 b"r" => again.extend(rows.get(at).map(|r| r.1.clone())),
                 b"\x1b" => return (format!("\x1b[2J\x1b[Hlet go: [{}]\r\n> ", again.join("; ")).into(), false),
                 _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
             }
-            self.blocked = Some((at, again));
-            return (blocked_list(&rows, at).into(), false);
+            self.blocked = Some((at, again, page));
+            return (blocked_list(&rows, at, page).into(), false);
         }
         if let Some(mut keys) = self.dialog.take() {
             keys.extend_from_slice(b);
-            // Enter, or what follows C-x, ends it.
-            if keys.last() != Some(&b'\r') && !(keys.len() > 1 && keys[keys.len() - 2] == 0x18) {
+            // Enter, a lone Escape, or what follows C-x, ends it.
+            if keys.last() != Some(&b'\r') && b != b"\x1b" && !(keys.len() > 1 && keys[keys.len() - 2] == 0x18) {
                 self.dialog = Some(keys);
                 return (Vec::new(), false);
             }
@@ -602,8 +605,8 @@ impl FakeProg {
         let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
         let s = match line {
             "/permissions" if recent().is_some() => {
-                self.blocked = Some((0, Vec::new()));
-                blocked_list(&recent().unwrap_or_default(), 0)
+                self.blocked = Some((0, Vec::new(), 0));
+                blocked_list(&recent().unwrap_or_default(), 0, 0)
             }
             _ if line.starts_with("dialog ") => {
                 let (file, screen) = (line[7..].to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
@@ -659,8 +662,14 @@ impl FakeProg {
             }
             // As 2.1.357 was recorded: a space that does not break after the mark.
             _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
+            // Copilot in a window whose colours it knows, seen in one that answers as Ghostty does.
+            _ if w.first() == Some(&"heavy") => format!("╻{0}\r\n┃ {1}\r\n╹{2}\r\n", "▄".repeat(40), w[1..].join(" "), "▀".repeat(40)),
             // As Copilot 1.0.130 was recorded on 28 December 2026.
-            "trust" => format!("╭{0}╮\r\n│ Confirm folder trust{1}│\r\n│ ❯ 1. Yes{2}│\r\n│   3. No (Esc){3}│\r\n╰{0}╯\r\n ? help\r\n", "─".repeat(40), " ".repeat(19), " ".repeat(31), " ".repeat(26)),
+            "trust" | "trust help" => {
+                let rows = ["Confirm folder trust", "Do you trust the files in this folder?", "❯ 1. Yes", "  2. Yes, and remember this folder for future sessions", "  3. No (Esc)", "↑/↓ to navigate · enter to select · esc to cancel"];
+                let rows: String = rows.iter().map(|r| format!("│ {r:<68} │\r\n")).collect();
+                format!("╭{0}╮\r\n{rows}╰{0}╯{1}", "─".repeat(70), if line == "trust" { "" } else { "\r\n ? help\r\n" })
+            }
             // `permit [ID] TOOL {JSON}`: as Claude Code 2.1.358 asks, seen with the real one on 27 December 2026: its dialog is there
             // at once, while the hook still runs, and what answers first counts. It does not end the hook when its dialog is
             // answered. A subagent that runs behind it shows no dialog.
@@ -1079,12 +1088,23 @@ fn recent() -> Option<Vec<(String, String)>> {
     file.ok().and_then(|b| serde_json::from_slice(&b).ok())
 }
 
-/// As Claude Code 2.1.358 draws it, seen on 28 December 2026.
-fn blocked_list(rows: &[(String, String)], at: usize) -> String {
+/// As Claude Code 2.1.358 draws it, seen on 28 December 2026: seven rows of a call, and with ctrl+o the next ones, the last seven, and the first again.
+fn blocked_list(rows: &[(String, String)], at: usize, page: usize) -> String {
     let tabs = "\x1b[2J\x1b[H  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace\n\n";
     let Some((_, call)) = rows.get(at) else { return format!("{tabs}  Nothing was blocked recently.\n\n  esc to close\n").replace('\n', "\r\n") };
     let all: String = rows.iter().enumerate().map(|(i, r)| format!("  {} {}. ✘ {}  Auto mode: [Destructive or Unwanted Actions]\n", if i == at { "❯" } else { " " }, i + 1, r.0)).collect();
-    let (line, call) = ("╌".repeat(60), call.lines().map(|l| format!("   │ {l}\n")).collect::<String>());
+    // A row of a call ends one before the line does.
+    let wide = call.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+    let (line, call) = ("╌".repeat(60.max(wide + 4)), call.lines().map(|l| format!("   │ {l}\n")).collect::<Vec<_>>());
+    let last = call.len().saturating_sub(7);
+    let above = (page % (last.div_ceil(7) + 1) * 7).min(last);
+    let cut = match (above, last - above) {
+        (0, 0) => String::new(),
+        (0, more) => format!("   … +{more} lines (ctrl+o to see more)\n"),
+        (_, 0) => format!("   … +{above} lines above (ctrl+o to see the first lines)\n"),
+        (_, more) => format!("   … +{more} lines, +{above} above (ctrl+o to see more)\n"),
+    };
+    let call = call[above..].iter().take(7).cloned().collect::<String>() + &cut;
     format!("{tabs}  Commands auto mode recently blocked. Approving adds no rule.\n\n{all}\n  {line}\n{call}  {line}\n\n  ↑/↓ to navigate · r to retry · enter to approve · esc to close\n").replace('\n', "\r\n")
 }
 
@@ -1116,7 +1136,9 @@ fn floor() {
     for line in std::io::stdin().lines().map_while(Result::ok) {
         let (word, why) = line.split_once(' ').unwrap_or((&line, ""));
         let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
-        let q = asks()[0].clone();
+        // `yes PANE` is for the question of that pane, else for the first.
+        let all = asks();
+        let q = all.as_array().and_then(|a| a.iter().find(|q| q["pane"] == why)).unwrap_or(&all[0]).clone();
         if word == "late" {
             std::thread::sleep(Duration::from_secs(2));
         }

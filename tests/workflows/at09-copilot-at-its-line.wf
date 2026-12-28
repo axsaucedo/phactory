@@ -27,13 +27,19 @@ expect@10 E.code=0 E.out="C taken" C.text~="not typed by the host user: hello"
 # An older mark higher up is not its line, nor is one in a frame, also with a row of help below that.
 say C finish
 expect C.state=done
-say C trust
+say C trust help
 expect C.text~="❯" C.text~="? help"
 advance 11000
 phrun F tell C "again"
 expect F.code=1 F.err~="C did not get it: the line to type in is not on its screen" C.text!~="again"
 phrun H send C --key Enter
 expect H.code=1 H.err~="only their keyboard types there"
+# In a window like Ghostty's its line stands in a box of heavy strokes, with no mark.
+say C heavy
+expect C.text~="┃"
+advance 11000
+phrun K tell C "once more"
+expect@10 K.code=0 K.out="C taken" C.text~="not typed by the host user: once more"
 # In a turn when ph stops: ph sends it on once its line is there, and not before.
 newtab G /bin/sh
 say G copilot --session-id=said-9

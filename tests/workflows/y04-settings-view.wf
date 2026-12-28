@@ -1,13 +1,16 @@
 # C-a S lists every setting in the overview's popup, by group: its value, what it does and
-# the command that Enter runs. Enter and right take the next value, left the one before,
+# under the marked one its choices and the command that Enter runs. Enter and right take the next value, left the one before,
 # and the change is there at once, as with the command. / filters.
 ref: own
 term T 160 49
 expect clients=1 tabs=1 p1.size=158x45
 termkeys T C-a S
-expect view=settings list_at=shader T.row.4~="╭─ settings ─" T.row.5~="› / to filter   now" T.row.5~="what Enter runs"
+expect view=settings list_at=shader T.row.4~="╭─ settings ─" T.row.5~="› / to filter   now" T.row.5~="what it does"
+# All of them are in view in a higher window (y08 has a lower one).
+termsize T 160 64
 expect T.screen~="│ Look " T.screen~="│ Layout " T.screen~="│ Notifications " T.screen~="│ Phantom " T.screen~="│ Mac " T.screen~="│ Keys " T.screen~="all keys"
-expect T.row.8~="▌  shader      ‹ on ›" T.row.8~="ph set shader=off" T.row.9~="off   on" T.screen~="mode " T.screen~="wait " T.screen~="sound " T.screen~="hook "
+termsize T 160 49
+expect T.screen~="▌  shader      ‹ on ›" T.screen~="ph set shader=off" T.screen~="off   on" T.screen~="mode " T.screen~="wait " T.screen~="sound " T.screen~="hook "
 termkeys T j
 expect list_at=glow T.screen~="glow        ‹ medium ›" T.screen~="ph set glow=high" T.screen~="off   low   medium   high"
 termkeys T Enter
@@ -50,9 +53,9 @@ termraw T "\x1b[<0;40;9M\x1b[<0;40;9m"
 expect T.screen~="pad         ‹ 1 ›" p1.pos~=",3"
 termkeys T Left Escape
 expect T.screen~="pad         ‹ 0 ›"
-# Narrow, the command is under the selected row.
+# Narrow, it is the same.
 termsize T 80 30
-expect T.screen~="0   1   2   ph set pad=1" T.screen!~="what Enter runs"
+expect T.screen~="0   1   2   in a shell: ph set pad=1"
 termsize T 160 44
 # One that is no choice and no number is typed: Enter begins, Enter ends, and Escape leaves it as it was.
 termkeys T / m a p Enter

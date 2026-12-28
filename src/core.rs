@@ -236,6 +236,8 @@ pub struct Core {
     worked: Option<Instant>,
     last_settings: Vec<u8>,
     save_err: String,
+    /// The files of ph's own that cannot be written, each with why, once he was told (saved.rs).
+    unwritten: BTreeMap<String, String>,
     shutting: Option<Instant>,
     /// It stops to be started again (`ph restart`).
     restarting: bool,
@@ -350,6 +352,8 @@ pub struct Core {
     set_at: PaneId,
     /// The plugins as the settings showed them when they were opened.
     plugins: Vec<crate::plug::Row>,
+    /// Why one did not come the last time that it was fetched, for its row there.
+    not_come: BTreeMap<String, String>,
     side_keys: Option<List>,
     /// The entry of the sidebar that opened what floats now, and the pane that was in
     /// front: closed, that leads back to the entry (`Core::come_back`).
@@ -403,6 +407,7 @@ impl Core {
             worked: None,
             last_settings: Vec::new(),
             save_err: String::new(),
+            unwritten: BTreeMap::new(),
             shutting: None,
             again: false,
             before: Default::default(),
@@ -456,6 +461,7 @@ impl Core {
             list: None,
             set_at: 0,
             plugins: Vec::new(),
+            not_come: BTreeMap::new(),
             side_keys: None,
             back: None,
             side: Side::default(),
@@ -856,6 +862,7 @@ impl Core {
         self.end_snoozes();
         self.see_to_cut();
         self.see_to_owed();
+        self.see_to_rows();
         let evs = self.dec.flush_stale(now);
         self.hand = self.dec_hand;
         self.input_events(evs);

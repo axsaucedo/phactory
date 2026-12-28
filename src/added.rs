@@ -91,6 +91,11 @@ pub fn listed_ones(ph_dir: &str) -> Vec<(String, String)> {
     list(ph_dir).into_iter().map(|(name, r)| (name, r.about)).collect()
 }
 
+/// Whether the list has another version of one that was added than the one that is here.
+pub fn is_newer(ph_dir: &str, name: &str) -> bool {
+    record(ph_dir, name).is_some_and(|r| list(ph_dir).iter().any(|e| e.0 == name && e.1.same(&r) && e.1.prints != r.prints))
+}
+
 /// `ph plugins find [WORDS]`: those on the list that have all the words.
 pub fn find(words: &[String]) -> String {
     let dir = client::dir();
@@ -178,7 +183,20 @@ fn git(at: &Path, args: &[&str]) -> Result<String, String> {
     c.env("GIT_TERMINAL_PROMPT", "0").env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_INDEX_FILE").stdin(Stdio::null());
     let o = c.output().map_err(|e| format!("cannot run git: {e}"))?;
     let said = String::from_utf8_lossy(&o.stderr);
-    if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).trim().into()) } else { Err(format!("git {}: {}", args[0], plain(said.trim().lines().last().unwrap_or("it failed")))) }
+    if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).trim().into()) } else { Err(format!("git {}: {}", args[0], plain(&said.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("; ")))) }
+}
+
+/// What he can do when a plugin does not come, and not what git says of it, which is in the log.
+pub fn why_not(name: &str, git: &str, here: bool) -> String {
+    let has = |words: &[&str]| words.iter().any(|w| git.contains(w));
+    let why = if has(&["not our ref", "unadvertised object", "couldn't find remote ref"]) {
+        "the version that ph's list names is no longer in its repository. A newer ph brings a newer list."
+    } else if has(&["resolve host", "Failed to connect", "Couldn't connect", "unable to access", "timed out", "Connection refused", "Network is unreachable"]) {
+        if git.contains("github.com") { "GitHub cannot be reached from here." } else { "its address cannot be reached from here." }
+    } else {
+        "its repository cannot be read. What git says of it is in the log of ph, ~/.ph/log.jsonl."
+    };
+    format!("{name} cannot be {}: {why}", if here { "updated" } else { "installed" })
 }
 
 /// A folder like ph's own with only the new files in it, which is looked at and then taken or deleted.
@@ -213,7 +231,11 @@ fn fetch(ph_dir: &str, name: &str, source: &str, folder: &str, commit: &str) -> 
     if !folder.is_empty() {
         git(&got, &["sparse-checkout", "set", "--cone", "--", folder])?;
     }
-    git(&got, &["fetch", "-q", "--depth", "1", "--no-tags", "--filter=blob:none", "origin", if commit.is_empty() { "HEAD" } else { commit }])?;
+    git(&got, &["fetch", "-q", "--depth", "1", "--no-tags", "--filter=blob:none", "origin", if commit.is_empty() { "HEAD" } else { commit }]).map_err(|e| {
+        // The settings show it on its row, and the log has all of it. Without a ph that runs there is neither.
+        let _ = client::ask(json!({"op": "plugins", "name": name, "text": "failed", "argv": [e]}));
+        why_not(name, &e, record(ph_dir, name).is_some())
+    })?;
     git(&got, &["checkout", "-q", "FETCH_HEAD"])?;
     let commit = git(&got, &["rev-parse", "HEAD"])?;
     fs::remove_dir_all(got.join(".git")).map_err(failed)?;
@@ -338,9 +360,14 @@ pub fn remove(name: &str) -> Result<String, String> {
     }
     // Without a ph that runs there is no feed to end.
     let _ = client::ask(json!({"op": "plugins", "name": name, "text": "stop"}));
-    let kept = away(&dir, name)?;
-    fs::remove_file(path(&dir, name)).map_err(|e| e.to_string())?;
-    plug::sleep(&dir, name, false)?;
+    gone(&dir, name)
+}
+
+/// The files of one that was added, once its feed has ended.
+pub fn gone(dir: &str, name: &str) -> Result<String, String> {
+    let kept = away(dir, name)?;
+    fs::remove_file(path(dir, name)).map_err(|e| e.to_string())?;
+    plug::sleep(dir, name, false)?;
     let data = format!("{dir}/plugins-data/{name}");
     let left = if Path::new(&data).exists() { format!("\nWhat it had saved is still there: {data}") } else { String::new() };
     Ok(format!("{name} is gone{kept}{left}"))

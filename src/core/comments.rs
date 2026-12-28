@@ -19,6 +19,8 @@ use std::time::Duration;
 const SAID: Duration = Duration::from_secs(8);
 /// After a start a session has so long to come back before it counts as gone.
 const BACK: Duration = Duration::from_secs(30);
+/// When it is tried again to write comments that could not be written.
+const AGAIN: Duration = Duration::from_secs(10);
 
 /// A page and the session that is to have the comments on it.
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -30,15 +32,23 @@ pub(super) struct Page {
     to: String,
     /// He opened it himself, by a click on a link in that pane: the session hears only of comments.
     click: bool,
+    /// He has closed it himself.
+    closed: bool,
     /// Where the comments are once the page is closed.
     #[serde(skip)]
     file: PathBuf,
+    /// How many are in it, as `notes::count` says.
+    #[serde(skip)]
+    has: (usize, usize, String),
+    /// That file could not be written, and everybody was told so: the next try.
+    #[serde(skip)]
+    again: Option<Instant>,
     /// He has seen that they were sent, or that they are held.
     #[serde(skip)]
     said: bool,
 }
 
-/// Those of the last ph, until their sessions are back.
+/// Those of the last ph, until their sessions are back, and those whose comments are not written yet.
 #[derive(Default)]
 pub(super) struct Owed {
     all: Vec<Page>,
@@ -56,8 +66,8 @@ fn many(n: usize) -> String {
 impl Page {
     /// In the words of the session that opened it.
     fn message(&self) -> String {
-        let (n, open, early) = notes::count(&self.file);
-        let closed = match (early.as_str(), self.click) {
+        let (n, open, early) = (self.has.0, self.has.1, self.has.2.as_str());
+        let closed = match (early, self.click) {
             ("", true) => format!("the host user has closed {}, which they opened by a click on a link in your pane", self.of),
             ("", false) => format!("the host user has closed {}, which you opened for them", self.of),
             (why, _) => format!("{} was closed early, and not by the host user on the page itself: {why}", self.of),
@@ -96,7 +106,7 @@ impl Core {
     pub(super) fn page_opened(&mut self, id: PaneId, r: &Req) {
         let from = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty());
         let to = from.filter(|p| self.has_agent(p)).map_or(String::new(), |p| p.name.clone());
-        let page = Page { of: r.title.clone(), to, click: r.click, file: PathBuf::from(&r.notes), said: false };
+        let page = Page { of: r.title.clone(), to, click: r.click, file: PathBuf::from(&r.notes), ..Default::default() };
         if !page.to.is_empty()
             && let Err(e) = std::fs::write(notes::owed(&page.file), serde_json::to_vec(&page).unwrap_or_default())
         {
@@ -112,18 +122,34 @@ impl Core {
     /// If the pane is a page of `ph view`, its comments are there from now on, and go to its session. Always before
     /// anybody hears that it is closed, or whoever waits for that reads too early.
     pub(super) fn end_notes(&mut self, id: PaneId, early: Option<&str>) {
-        let Some(page) = self.panes.get_mut(&id).and_then(|p| p.notes.take()) else { return };
-        notes::end(&page.file, early);
+        let Some(mut page) = self.panes.get_mut(&id).and_then(|p| p.notes.take()) else { return };
+        page.closed = early.is_none();
+        let ended = notes::end(&page.file, early);
         // Else the next ph sees to it.
         if self.shutting.is_some() {
             return;
         }
         let itself = self.panes.get(&id).is_some_and(|p| p.closer == page.to);
-        let (n, open, _) = notes::count(&page.file);
-        let nothing = n + open == 0;
+        let waits = self.waits_for_end(&page.to, id);
+        self.page_over(page, ended, itself, waits);
+    }
+
+    /// Its comments are written, or they are not: what is known of how many there are is only what is in that file.
+    /// `itself`: the session closed it. `waits`: it waits for the end of that pane.
+    fn page_over(&mut self, mut page: Page, ended: std::io::Result<()>, itself: bool, waits: bool) {
+        page.has = match ended.and_then(|()| notes::count(&page.file)) {
+            Ok(has) => has,
+            Err(e) => return self.not_written(page, &e),
+        };
+        if page.again.is_some() {
+            let draft = find::short(&notes::draft(&page.file).to_string_lossy());
+            self.is_read("written", |i| i.group == BROKE && i.says.ends_with(&draft));
+        }
+        let n = page.has.0;
+        let nothing = n + page.has.1 == 0;
         let to = self.pane_by_name(&page.to).filter(|_| !page.to.is_empty());
         // It has the file's name, and hears of the end from its wait or from its own command.
-        let hears = to.is_some() && (nothing && itself || self.waits_for_end(&page.to, id));
+        let hears = to.is_some() && (nothing && itself || waits);
         if page.to.is_empty() || page.click && nothing || hears {
             let whose = match (hears, nothing) {
                 (true, false) => format!("{} sent to {}", many(n), self.whom(&page)),
@@ -135,6 +161,31 @@ impl Core {
             return;
         }
         self.send(page);
+    }
+
+    /// The file of the comments cannot be written. They are in the draft, which stays; he and the session are told once where,
+    /// and it is tried again until it is written, by the next ph too.
+    fn not_written(&mut self, mut page: Page, e: &std::io::Error) {
+        let draft = notes::draft(&page.file);
+        let gone = e.kind() == std::io::ErrorKind::NotFound && !draft.exists();
+        if page.again.is_none() {
+            let (at, file) = (find::short(&draft.to_string_lossy()), page.path());
+            let says = if gone { format!("the comments are not there: {e} · {file}") } else { format!("the comments cannot be written to {file}: {e}. They are in {at}") };
+            eprintln!("ph: {}: {says}", page.of);
+            self.said(&page, says.clone());
+            self.comes(Item { group: BROKE.into(), says: format!("{}: {says}", page.of), who: if page.to.is_empty() { "ph view".into() } else { self.whom(&page) }, since: clock::epoch(), ..Default::default() });
+            if let Some(to) = self.pane_by_name(&page.to).filter(|_| !page.to.is_empty()) {
+                let more = if gone { "How many there were is not known." } else { "How many there are is not said here: read them there. ph tries again, and tells you when they are in their place." };
+                self.tell_from_ph(to, format!("From ph: {} is closed, and {says}\n{more}", page.of));
+            }
+        }
+        if gone {
+            return page.settled();
+        }
+        page.again = Some(Instant::now() + AGAIN);
+        // Also for one that he opened from a shell: the next ph then knows that he had closed it.
+        let _ = std::fs::write(notes::owed(&page.file), serde_json::to_vec(&page).unwrap_or_default());
+        self.owed.all.push(page);
     }
 
     fn send(&mut self, page: Page) {
@@ -163,7 +214,7 @@ impl Core {
         if std::mem::replace(&mut page.said, true) {
             return;
         }
-        let (n, _, _) = notes::count(&page.file);
+        let n = page.has.0;
         let to = self.whom(page);
         self.said(page, match held {
             _ if n == 0 => many(0),
@@ -180,7 +231,7 @@ impl Core {
     /// Nobody has them: he is told, and a row in his list says where they are.
     pub(super) fn undelivered(&mut self, page: Page, why: &str) {
         page.settled();
-        let (n, open, _) = notes::count(&page.file);
+        let (n, open) = (page.has.0, page.has.1);
         if n + open == 0 {
             return self.said(&page, many(0));
         }
@@ -202,7 +253,8 @@ impl Core {
     }
 
     pub(super) fn owed_due(&self) -> Option<Instant> {
-        self.owed.start.filter(|_| !self.owed.all.is_empty()).map(|s| s + BACK)
+        let start = self.owed.start.map(|s| s + BACK);
+        self.owed.all.iter().filter_map(|p| p.again.or(start)).min()
     }
 
     /// Whenever something happens for as long as one is owed: to each session once it is back.
@@ -210,11 +262,15 @@ impl Core {
         if self.owed.all.is_empty() || self.shutting.is_some() {
             return;
         }
-        let late = self.owed_due().is_some_and(|d| Instant::now() >= d);
-        let (now, later) = std::mem::take(&mut self.owed.all).into_iter().partition(|p| late || self.pane_by_name(&p.to).is_none_or(|id| self.is_back(id)));
+        let now = Instant::now();
+        let late = self.owed.start.is_some_and(|s| now >= s + BACK);
+        let all = std::mem::take(&mut self.owed.all);
+        let is_due = |p: &Page| p.again.map_or_else(|| late || self.pane_by_name(&p.to).is_none_or(|id| self.is_back(id)), |t| now >= t);
+        let (now, later): (Vec<Page>, _) = all.into_iter().partition(is_due);
         self.owed.all = later;
         for page in now {
-            self.send(page);
+            let ended = if page.file.exists() { Ok(()) } else { notes::end(&page.file, None) };
+            self.page_over(page, ended, false, false);
         }
     }
 
