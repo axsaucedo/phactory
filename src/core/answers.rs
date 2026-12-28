@@ -94,7 +94,12 @@ impl Answers {
                 eprintln!("ph: cannot read {path}: {e}");
                 Answers::default()
             }),
-            Err(_) => Answers::default(),
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    eprintln!("ph: cannot read {path}: {e}");
+                }
+                Answers::default()
+            }
         };
         all.phantom = Phantom::default();
         // One that did not come into the phantom's file was never sent, and the Floor sends it again.
