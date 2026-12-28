@@ -1,5 +1,6 @@
 # The ghost as a plugin
 
+A small ghost floats over the panes of ph. When a session waits for you it says who and what in a speech bubble, and you can drag it out of the way. You named it a use case for plugins on 2026-12-26 (your words).
 
 **It is a plugin now, by a detour.** Its session wrote it the same evening: it brings a macOS window of its own and lays that over Ghostty. The line for the list of plugins:
 

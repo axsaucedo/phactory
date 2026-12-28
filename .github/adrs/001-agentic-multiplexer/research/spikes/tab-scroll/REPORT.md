@@ -150,6 +150,9 @@ sh -c 'trap : INT; s=$(stty -g); stty -icanon -echo; printf "\033[?1000h\033[?10
 At 169 columns with 15 tabs, one agent each (`>` stands for its logo). Copied from a run, blanks shortened.
 
 ```
+at rest  φ   1 garden >   2 lantern >   3 sea >   4 factory >   5 phactory > ...   11 notes >           4›
+scrolled φ  ‹2    3 sea >   4 factory >   5 phactory > ...   12 phactory >   13 lantern >               2›
+blocked  φ   1 garden >   2 lantern >   3 sea > ...   11 notes >                                       [4›]  amber: one of the 4 waits
 at its end φ  ‹4    5 phactory >   6 phactory > ...   14 deploy >   15 phactory >
 ```
 

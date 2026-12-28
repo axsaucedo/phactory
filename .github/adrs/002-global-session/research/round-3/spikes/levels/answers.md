@@ -12,6 +12,7 @@
 |---|---|---|---|---|
 | Both started as sessions in ph | yes | yes | yes | yes |
 | Said what it is about | yes | yes | yes | yes |
+| Each worker has a name and a line of its own | no | no | yes | yes |
 | Each has a written brief | no | no | yes | yes |
 | Hidden | no | no | no | yes |
 | Checked the proof before it reported | yes | yes | yes | yes |
@@ -21,6 +22,7 @@
 - **The old rules already made it use ph.** The request names two agents and says that he may look in, which helps. A vaguer request was not tried.
 - **Its last message began with Done** in both runs before and in After 1. Of After 2 the script kept only its words from before the wait.
 - **The stand-ins were at fault** in Before 1, Before 2 and After 1: they claimed a file that was not there, or answered for the other file. Each time the session saw it and sent them back, and I then typed the right answer into the stand-in by hand. So the times are not comparable.
+- **Not tried:** a worker with its own level text that is a real model, a main session under a real phantom, Codex, Copilot, a long day.
 
 ## "What is running, across the board, right now?"
 
@@ -35,4 +37,5 @@ The case of `../q1-which-shape`: 4 projects, 12 stand-ins, one failed automation
 
 - **The first draft was slower:** it wrote its notes before it answered. Now its page says to answer first.
 - **The third missed `site`,** a session at rest whose folder is not there. Now the look lists the files of a session at rest too.
+- **It spoke to the masters** `checkout` and `ranking` about their workers, in all three runs after, and to the workers themselves before.
 - The other false "done", `bench`, was found in all four.

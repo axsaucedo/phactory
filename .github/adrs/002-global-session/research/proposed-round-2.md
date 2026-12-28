@@ -4,6 +4,7 @@ Status: started on the owner's word, 2026-12-25. He read the findings of the des
 
 ## What he said
 
+"ok global session makes sense. i am still not convinced that not a new kind of thing. I would say at least it should be a highly configured version of an existing harness. or if not our own. I would like to have a few spikes to see what it could look like if we built our own harness. I just saw that pydantic released their own harness, have a look at that. instinct i meant the assistant obviously ... i want to still continue exploring. we also had another project from the master sessions where we tried to build a harness but that was pretty shallow."
 
 So the first round's "an ordinary session with a fixed place" is not decided. Four shapes stay open (the fourth is below), and this round is to see each one, not to argue for one:
 

@@ -5,6 +5,7 @@ sys.path.insert(0,'tools'); os.environ['PH_SHADER_SOCK']='~/.ph-ts-glide'
 import shadercheck as S
 from PIL import Image
 S.ROWS=12; S.COLS=169; N=int(sys.argv[2]); out=sys.argv[1]
+names="garden lantern sea factory phactory phactory phactory auto phactory phactory notes phactory lantern deploy phactory factory phactory phactory harbour phactory".split()[:N]
 d=S.Daemon(); ims=[]
 def row(im): 
     im=im.crop((0,0,S.COLS*16,38)); return im

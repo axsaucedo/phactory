@@ -5,6 +5,7 @@
 
 ```
 $ ph reopen
+  lantern          ~/Programming/lantern    claude  "Voice rules"
   p1               ~/notes                  a shell
   ...
 ph reopen --all opens them, ph reopen NAME... only some.
