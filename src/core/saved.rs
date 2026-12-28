@@ -205,6 +205,17 @@ impl Core {
         }
     }
 
+    /// Whenever something happens: how the last row of what waits was written, which a program can bring about too.
+    pub(super) fn see_to_rows(&mut self) {
+        if let (Some(wrote), Some(dir)) = (self.inbox.wrote.take(), self.dir()) {
+            let path = crate::waiting::path(&dir);
+            match wrote {
+                Ok(()) => _ = self.unwritten.remove(&path),
+                Err(e) => self.cannot_save(&path, "what is new or marked in the list of what waits", &e),
+            }
+        }
+    }
+
     /// A file that is written anew with each change cannot be. He is told once for each cause, and the settings and the layout,
     /// which are in one folder, mostly have the same one. With no window there is nobody to tell yet.
     fn cannot_save(&mut self, path: &str, what: &str, e: &std::io::Error) {
@@ -212,7 +223,8 @@ impl Core {
         if self.ui.is_empty() || self.unwritten.get(path) == Some(&why) {
             return;
         }
-        let known = self.unwritten.values().any(|w| *w == why);
+        // The rows are only written when one changes, so that they could not be says nothing of now.
+        let known = self.unwritten.iter().any(|(p, w)| *w == why && !p.ends_with(".jsonl"));
         self.unwritten.insert(path.into(), why);
         if !known {
             eprintln!("ph: cannot write {path}: {e}");

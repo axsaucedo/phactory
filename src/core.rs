@@ -859,6 +859,7 @@ impl Core {
         self.end_snoozes();
         self.see_to_cut();
         self.see_to_owed();
+        self.see_to_rows();
         let evs = self.dec.flush_stale(now);
         self.hand = self.dec_hand;
         self.input_events(evs);
