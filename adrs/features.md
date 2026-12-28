@@ -37,6 +37,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Have no agent stand still when the daemon hangs: each command gives up after 10 s and says to count it as not recorded. | automatic | `r36`, with a stand-in for the daemon that hangs. |
 | Put a new build in the place of the one that runs and stay in your window: tabs, splits and folders come back, agents are resumed. Other programs and the scrollback go. | `make upgrade`, or `ph restart` alone | `d30`, `d31`, `d32`. Real: Ghostty, from 2 builds, that of 24 December and a later one. |
 | Be told when the running daemon is from another build, so that nothing behaves oddly. | automatic | No workflow. Owner: met it on 24 December, and the message was right. |
+| Use iTerm2, or a terminal without the kitty keyboard protocol. | `ph` | `i02`, `k05` and `l02` cover parts, with a test terminal. No try in iTerm2 is recorded. Its keys answer no question for now, and ph says so at the first one (`at12`). |
 | Read the chrome without UTF-8. A sign says each state there. | `PH_ASCII=1`, or a locale that isn't UTF-8 | `d06` |
 
 ## Tabs and panes
