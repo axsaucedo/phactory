@@ -300,10 +300,12 @@ impl Core {
             }
             // They may have answered once more by then, and that went in.
             let mended = !a.pane.is_empty() && rest.iter().any(|b| b.pane == a.pane && [ENTERED, DONE].contains(&b.state.as_str()));
-            if a.wrong() && !a.told && now - a.arrived >= limit {
+            // What a stop of ph left open is news since this ph began.
+            let age = now - if a.state == NOT_KNOWN { a.since } else { a.arrived };
+            if a.wrong() && !a.told && age >= limit {
                 a.told = true;
                 self.answers.wrote = false;
-                if !mended && now - a.arrived < NEWS {
+                if !mended && age < NEWS {
                     let to = if a.pane.is_empty() { "you".into() } else { format!("the session in pane {}", a.pane) };
                     news.push(format!("From ph, not typed by the host user:\nAn answer that they gave on the Phactory Floor to {to} is stuck ({}): {}. Its card says so too. ph does not press or send it again, and only they answer it once more. See what holds it up, and tell them in one line.", a.state, a.why));
                 }
