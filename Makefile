@@ -234,7 +234,7 @@ skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with 
 
 # The real programs with a scripted model, in a ph of its own: no login and no cost. After a change of what ph knows of their questions,
 # and after a new version of one of them. AGENTS="codex copilot" runs only those.
-agents-real: build tools helper ## Try the cards for the questions of the real Codex, Copilot and Claude Code, as far as they are installed
+agents-real: build tools ## Try the cards for the questions of the real Codex, Copilot and Claude Code, as far as they are installed
 	PH=target/release/ph python3 tools/agents-real/run.py $(AGENTS)
 
 # A target of its own, so that a workflow can run it on a file that is out of date.

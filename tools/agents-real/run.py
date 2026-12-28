@@ -3,10 +3,10 @@
 scripted model: no login, no cost, nothing of the host user's. An agent counts as supported when all of its lines pass; which version
 that was stands in docs/agents-support.md.
 
-    make agents-real [AGENTS="codex copilot claude"]        WITHOUT_HOOK=1 leaves out what ph setup writes: then `long` has to fail
+    make agents-real [AGENTS="codex copilot claude"]
 
-It answers the questions of these throwaway sessions itself, by keys at a window of its own: whether a made-up folder and the hook of
-ph are trusted, and whether `touch` may run. That a real model follows what it is told is not shown here. Standard library only."""
+It answers the questions of these throwaway sessions itself, by keys at a window of its own: whether a made-up folder is trusted, and
+whether `touch` may run. That a real model follows what it is told is not shown here. Standard library only."""
 import ctypes, fcntl, http.server, json, os, pathlib, pty, re, shutil, signal, struct, subprocess, sys, termios, threading, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/lead-eval'))
@@ -71,11 +71,6 @@ class Rig(World):
         return self
 
     def begin(self):
-        app = self.home / 'target/helper/φactory.app/Contents'; (app / 'MacOS').mkdir(parents=True)
-        shutil.copy(ROOT / 'target/helper/release/phactory-notify', app / 'MacOS'); (app / 'Info.plist').write_text('<plist>1</plist>')
-        if not os.environ.get('WITHOUT_HOOK'):
-            r = subprocess.run([accept.PH, 'setup', '--notify', '--ad-hoc'], env={k: v for k, v in self.env.items() if k not in ('PH_DIR', 'PH_SOCK')}, cwd=self.home, stdin=subprocess.DEVNULL, capture_output=True, text=True)
-            assert r.returncode == 0 and (self.codex / 'hooks.json').exists() and (self.copilot / 'hooks/ph.json').exists(), r.stdout + r.stderr
         self.start()
         self.person()
         self.ph('phantom'); until(lambda: self.pane('phantom'), 30, 'the pane of the phantom')
@@ -152,8 +147,6 @@ class Agent:
         said = r.run('tell', pane, 'hello')
         assert said.returncode and 'did not get it' in said.stderr, 'a message went into the question: ' + said.stdout + said.stderr
         r.answer('yes', pane)
-        if self.name == 'codex' and not os.environ.get('WITHOUT_HOOK') and not getattr(self, 'known', False):
-            r.shows(pane, 'Hooks need review'); time.sleep(0.5); r.press(pane, '\x1b[B', '\r'); self.known = True
         until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 60, 'the end of the question about the folder')
         return folder
 
@@ -176,14 +169,17 @@ class Agent:
             time.sleep(1.5); assert not (self.at / 'second.txt').exists(), 'it ran unasked'
             r.answer('yes', a); until((self.at / 'second.txt').exists, 15, 'the file'); assert not (self.at / 'first.txt').exists(), 'the first one ran'
         def long():
-            command = 'touch ' + ' '.join('file%d-abcdefghijklmnopqrstuvwxyz.txt' % i for i in range(130)) + ' the-end.txt'
-            r.ask(a, command); r.card(a, command); r.answer('yes', a); until((self.at / 'the-end.txt').exists, 20, 'the last file')
+            r.ask(a, 'touch ' + ' '.join('file%d-abcdefghijklmnopqrstuvwxyz.txt' % i for i in range(130)) + ' the-end.txt')
+            q = r.card(a, 'touch file0-')
+            assert q['cut'] and not q['yes'], 'the card of a command that is cut has a yes'
+            r.press(r.floor, 'yes %s\r' % a); r.shows(r.floor, 'read it whole in its tab', 15)
+            time.sleep(1.5); assert not (self.at / 'the-end.txt').exists() and r.pane(a)['state'] == 'blocked', 'the yes was not refused'
+            r.answer('no', a); until(lambda: r.pane(a)['state'] in ('idle', 'done'), 30, 'the end of the turn')
         def two():
             other = self.open(b)
-            many = lambda w: 'touch ' + ' '.join('%s%d-abcdefghijklmnopqrstuvwxyz.txt' % (w, i) for i in range(130)) + ' %s-end.txt' % w
-            r.ask(a, many('one')); r.ask(b, many('two'))
-            r.card(a, many('one')); r.card(b, many('two'))
-            r.answer('yes', b); until((other / 'two-end.txt').exists, 20, 'the file of the second'); assert not (self.at / 'one-end.txt').exists(), 'the first ran too'
+            r.ask(a, 'touch one.txt'); r.ask(b, 'touch two.txt')
+            r.card(a, 'touch one.txt'); r.card(b, 'touch two.txt')
+            r.answer('yes', b); until((other / 'two.txt').exists, 20, 'the file of the second'); assert not (self.at / 'one.txt').exists(), 'the first ran too'
             r.answer('no', a)
         def restart():
             r.ask(a, 'touch again.txt'); r.card(a, 'touch again.txt')

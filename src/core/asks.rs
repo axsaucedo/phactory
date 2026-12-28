@@ -9,7 +9,7 @@ use crate::proto::Req;
 use crate::told::STARTED_BY;
 
 /// What one that only says which pane it is of may still do, beside `tell` and `wait`: it reads, and tells of its agent's turn.
-const CLAIMED: [&str; 9] = ["version", "state", "panes", "read", "get-buffer", "keys", "subscribe", "hook", "brings"];
+const CLAIMED: [&str; 8] = ["version", "state", "panes", "read", "get-buffer", "keys", "subscribe", "hook"];
 
 impl Core {
     /// Fill in who asks: the pane that the process runs in, by those above it. Says whether it is a popup of ph's

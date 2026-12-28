@@ -432,7 +432,6 @@ impl Core {
                 }
                 Err(e) => e,
             },
-            "brings" => self.brings(&r),
             // `ph needs`: its session needs him for `text`, or with none does not any more.
             "needs" => match need(target) {
                 Ok(id) => {

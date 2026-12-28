@@ -121,7 +121,7 @@ fn change(path: &str, text: &str) -> Result<String, String> {
             format!("not changed: cannot make a copy of {} first: {e}", short(path))
         })?;
     }
-    let dated = if !first && ["settings.json", "hooks.json"].iter().any(|f| path.ends_with(f)) && fs::metadata(path).is_ok() { Some(dated_copy(path)?) } else { None };
+    let dated = if !first && path.ends_with("settings.json") && fs::metadata(path).is_ok() { Some(dated_copy(path)?) } else { None };
     write(path, text)?;
     let locked = if fs::metadata(path).is_ok_and(|m| m.permissions().readonly()) { "it is read-only, and was changed all the same\n" } else { "" };
     if let Some(copy) = dated {
