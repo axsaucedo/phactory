@@ -47,7 +47,7 @@ ph read login docs                   # each after a line: --- login
    If your shell tool can run in the background, run `ph wait` there and end your turn: its end wakes you. If `ph read` shows that Claude Code asks whether to trust the folder, that is the host user's to answer: `ph needs "Do you trust FOLDER? login waits for it"`.
 4. Go by what `ph wait` printed:
    - `login done` is only what it says. Check the commit, run the test, read the diff. If it does not hold, `ph tell login "That test still fails: ..."` and wait again. If it does not hold the second time, it is stuck.
-   - `login blocked`: `ph read login` shows what it asks. Within your task, answer it (`ph send login y --enter`, or the keys of its menu) and wait again. If only the host user can, tell them what each answer changes: `ph needs "May login rename the table?" --yes "it renames it and runs the tests" --no "it keeps both names"`.
+   - `login blocked`: `ph read login` shows what it asks. Only the host user's keyboard answers it, and `ph send` into it is refused. They see in their list that it waits. If they need to know what each answer changes, tell them, and wait again: `ph needs "May login rename the table?" --yes "it renames it and runs the tests" --no "it keeps both names"`.
    - `ph: the agent in login has quit`: report its last words, from `ph read login`.
 5. `ph close login docs` once you have what you need, unless the host user wants them open.
 

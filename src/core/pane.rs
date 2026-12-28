@@ -259,6 +259,8 @@ pub struct Pane {
     pub(super) notes: Option<super::comments::Page>,
     /// The pane that he first came to this page from, and the page itself until he has.
     pub(super) was: Option<PaneId>,
+    /// When a key of the host user's own keyboard went to it last (`Core::hand`).
+    pub(super) hand: Option<Instant>,
     /// It stands over a pane and is in no tree of a tab (popup.rs).
     pub(super) over: Option<super::popup::Over>,
     /// What to say while a page stands over this one that came when he was elsewhere: `read plan.md`.
@@ -445,6 +447,24 @@ impl Pane {
         self.argv.get(1..3).is_some_and(|a| a == ["plugins", "yes"])
     }
 
+    /// Why nothing types here but the keyboard of the host user: a question is open, which any key could answer, or it is a
+    /// page of theirs. The host user, 27 December 2026, on whether a session may press keys in another's open question: it may
+    /// not.
+    pub(super) fn keyboard_only(&self) -> Option<String> {
+        if self.at_prompt() {
+            let asks = if self.msg.is_empty() { &self.kind } else { &self.msg };
+            return Some(format!("{} asks the host user something, and only their keyboard answers there: {asks}", self.name));
+        }
+        let page = self.notes.is_some() || self.argv.get(1).is_some_and(|a| a == super::lead::PANEL);
+        page.then(|| format!("{} is a page of the host user, and only their keyboard types there", self.name))
+    }
+
+    /// Their keyboard sent a key or a click here just now, so what the page here asks for is what they want. The page starts a
+    /// program for it, on a Mac that may be busy.
+    pub(super) fn just_keyed(&self) -> bool {
+        self.hand.is_some_and(|t| t.elapsed() <= Duration::from_secs(5))
+    }
+
     /// Why nothing can be typed in a row.
     pub(super) fn not_open(&self) -> String {
         format!("{} is not open; ph focus {} opens it", self.name, self.name)
@@ -623,6 +643,7 @@ impl Core {
                 was: None,
                 over: None,
                 page: String::new(),
+                hand: None,
                 parent: String::new(),
                 auto: String::new(),
                 run: None,

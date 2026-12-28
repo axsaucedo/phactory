@@ -443,6 +443,7 @@ fn main() {
         "phantom-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
         "phantom-run" => lead::run(),
         "phantom-panel" => lead::panel::show(),
+        "run-block" => say(view::run_block()),
         "phantom-wait" => lead::wait::hook(),
         "phantom-state" => {
             lead::tell(flag("--hook"));

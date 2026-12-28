@@ -27,7 +27,8 @@ say S sh cue.sh A "needs 3 decisions"
 expect@5 A.msg="3 decisions" T.row.7~="NEEDS YOU                    2" T.row.9~="3 decisions" T.row.11~="a login for the shop"
 say S sh cue.sh A ask
 expect@5 A.kind=permission T.row.7~="NEEDS YOU                    3" T.row.39~="▲ 3 blocked"
-say S sh cue.sh A y
+# Only their keyboard answers a question (at01), and that Enter does not end a need.
+say A y
 expect A.state=working T.row.7~="NEEDS YOU                    2" T.row.39~="▲ 2 needs you"
 say S sh cue.sh A finish
 expect A.state=blocked T.row.7~="NEEDS YOU                    2" T.row.39~="▲ 2 blocked"

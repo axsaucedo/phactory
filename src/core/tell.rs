@@ -120,7 +120,7 @@ impl Core {
     }
 
     /// One more line in the ledger, with the time of the clock, in UTC.
-    fn ledger(&self, what: &str) -> Result<(), String> {
+    pub(super) fn ledger(&self, what: &str) -> Result<(), String> {
         use std::io::Write;
         let path = format!("{}/mandate-ledger.md", self.dir().unwrap_or_default());
         let mut buf = [0u8; 32];
@@ -280,7 +280,7 @@ impl Core {
             }
             Step::Typed { busy } if over => {
                 let enter = input::named_key("Enter")?;
-                let sent = self.type_into(t.pane, false, |p| input::encode_for(&p.term, &enter));
+                let sent = self.type_into(t.pane, false, false, |p| input::encode_for(&p.term, &enter));
                 if !sent.ok {
                     return Some(Err(sent.err));
                 }

@@ -131,8 +131,29 @@ pub fn view(a: &[String]) -> Result<String, String> {
     }
     if r.diff.is_none() && markdown(&r.file) {
         argv.splice(1..1, how_to_edit(&r.file));
+        // What `r` on a block for a shell runs. The daemon says whether it was the host user's key.
+        let me = std::env::current_exe().map_err(|e| e.to_string())?;
+        argv.splice(1..1, ["--run".into(), format!("{} run-block", crate::agents::quoted(&me.to_string_lossy()))]);
     }
     open(&r, argv, notes, Default::default())
+}
+
+/// `ph run-block`, which the editor of a page runs: the commands on its input go into a shell beside the page, where they are
+/// seen to run. Only after a key of the host user on that page, which the daemon knows and nobody here (core/comments.rs).
+pub fn run_block() -> Result<String, String> {
+    let mut block = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut block).map_err(|e| format!("cannot read the commands: {e}"))?;
+    if client::plain(&block) != block || block.contains('\t') {
+        return Err("not run: there are signs in it that do not show on the page. Copy it and look".into());
+    }
+    if block.lines().any(|l| l.len() > 1000) {
+        return Err("not run: a line of it is too long for a new shell".into());
+    }
+    let me = client::my_pane();
+    let to: Value = serde_json::from_str(&client::ask(json!({"op": "run", "text": block}))?).unwrap_or_default();
+    let (at, cwd) = (to["at"].as_str().unwrap_or(""), to["cwd"].as_str().unwrap_or(""));
+    let pane = crate::temp::start(&crate::temp::Start { agent: "", name: "", prompt: &block, project: Some(cwd), place: "--right", at, from: &me, no_focus: true })?;
+    Ok(format!("it runs in {pane}, beside this page"))
 }
 
 pub fn edit(a: &[String]) -> Result<String, String> {
