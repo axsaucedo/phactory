@@ -49,6 +49,12 @@ pub(super) struct Cut {
     /// Told before the stop already. Nobody is told twice for one turn: it is the phantom's, or a row.
     #[serde(skip)]
     twice: bool,
+    /// The phantom was woken with it.
+    #[serde(skip)]
+    heard: bool,
+    /// It is written down as what broke off, and is a row from then on (seconds since 1970, 0: at once).
+    #[serde(skip)]
+    held: Option<i64>,
 }
 
 #[derive(Default)]
@@ -56,9 +62,6 @@ pub(super) struct Cuts {
     /// Those that have not gone on since the start.
     all: Vec<Cut>,
     start: Option<(Instant, i64)>,
-    woke: bool,
-    /// The phantom has them, or they are rows.
-    kept: bool,
     /// Who restarts ph, and the line it leaves itself.
     then: Option<(String, String)>,
     /// The file as it was written last.
@@ -134,8 +137,13 @@ impl Core {
     }
 
     pub(super) fn cut_due(&self) -> Option<Instant> {
-        let start = self.cuts.start.filter(|_| !self.cuts.all.is_empty())?.0;
-        Some(if Instant::now() < start + BACK { start + BACK } else { start + Duration::from_secs(HEARS as u64) })
+        let back = self.cuts.start.filter(|_| !self.cuts.all.is_empty())?.0 + BACK;
+        if Instant::now() < back {
+            return Some(back);
+        }
+        // Nothing for one that waits for its turn to be told: that comes when another ends its turn.
+        let held = self.cuts.all.iter().filter_map(|c| c.held).min()?;
+        Some(Instant::now() + Duration::from_secs((held - clock::epoch()).max(0) as u64))
     }
 
     /// Whether its agent can be told something.
@@ -148,14 +156,14 @@ impl Core {
         if self.cuts.all.is_empty() || self.shutting.is_some() {
             return;
         }
-        let many = self.cuts.all.len();
         let (start, at) = *self.cuts.start.get_or_insert_with(|| (Instant::now(), clock::epoch()));
         let late = start.elapsed() >= BACK;
         let mut all = std::mem::take(&mut self.cuts.all);
+        let before = (all.len(), all.iter().filter(|c| c.told).count());
         all.sort_by_key(|c| c.pane != PHANTOM);
         all.retain_mut(|c| {
             // To go on: only one that says it is back can take it, and one that never does is the phantom's.
-            if c.then.is_empty() && !c.told && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.at_it() < AT_ONCE {
+            if c.then.is_empty() && !c.told && !c.heard && c.held.is_none() && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.at_it() < AT_ONCE {
                 c.told = true;
                 self.cuts.going.push((c.id, false));
                 self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.", auto::clock(at)));
@@ -172,39 +180,37 @@ impl Core {
             }
             self.panes.contains_key(&c.id)
         });
-        self.cuts.all = all;
-        let c = &self.cuts.all;
-        // Also one that is back and waits for its turn to be sent on.
-        let asked = c.iter().any(|c| c.answer.is_some() || !c.told && (!c.then.is_empty() || self.panes.contains_key(&c.id) && self.is_back(c.id)));
-        // What ph has sent on is not the phantom's to send on too.
-        let its = |c: &&Cut| !c.told || c.twice || !c.then.is_empty();
+        // Those that ph could not tell are the phantom's, all of them in one turn of it, and rows if it does nothing or is not there.
+        let all_back = all.iter().all(|c| self.is_back(c.id));
         let hears = self.waits.iter().any(|w| w.any.as_ref().is_some_and(|a| a.from == PHANTOM));
-        if hears && !self.cuts.woke && !asked && (late || c.iter().all(|c| self.is_back(c.id))) {
-            self.cuts.woke = true;
-            let its: Vec<_> = c.iter().filter(its).map(|c| (c.id, c.how(at))).collect();
-            let any = !its.is_empty();
-            for (id, how) in its {
-                self.event(id, "cut", how);
-            }
-            if any {
-                self.end_waits();
-            }
-        }
         let alone = self.lead().is_none();
-        if !asked && !self.cuts.kept {
-            self.cuts.kept = true;
-            for (id, session, about, sent) in self.cuts.all.iter().map(|c| (c.id, c.session.clone(), c.about.clone(), !its(&c))).collect::<Vec<_>>() {
-                // One that ph sent on has its 10 minutes to begin, also without a phantom.
-                let held = if alone && !sent { 0 } else { at + HEARS };
-                let says = if about.is_empty() { "ph stopped or was killed, work was running".into() } else { format!("cut by a restart of ph at {}, was: {about}", auto::clock(at)) };
-                self.broke_off(id, session, says, held);
+        let mut woken = false;
+        for c in &mut all {
+            let back = self.is_back(c.id);
+            if c.answer.is_some() || !c.told && !c.heard && (back || !late) {
+                continue; // it is not back yet, or waits for its turn
+            }
+            let sent = c.told && !c.twice && c.then.is_empty();
+            if hears && !sent && !c.heard && (late || all_back) {
+                (c.heard, woken) = (true, true);
+                self.event(c.id, "cut", c.how(at));
+            }
+            if c.held.is_none() {
+                // One that ph sent on has 10 minutes to begin, also without a phantom.
+                let held = if sent { clock::epoch() + HEARS } else if alone { 0 } else { at + HEARS };
+                c.held = Some(held);
+                let says = if c.about.is_empty() { "ph stopped or was killed, work was running".into() } else { format!("cut by a restart of ph at {}, was: {}", auto::clock(at), c.about) };
+                self.broke_off(c.id, c.session.clone(), says, held);
             }
         }
-        // Until then they are cut also for the ph after the next stop.
-        if !asked && (alone || clock::epoch() - at >= HEARS) {
-            self.cuts.all.clear();
+        // Until it is a row it is cut also for the ph after the next stop.
+        all.retain(|c| c.held.is_none_or(|h| h > clock::epoch()));
+        let changed = before != (all.len(), all.iter().filter(|c| c.told).count());
+        self.cuts.all = all;
+        if woken {
+            self.end_waits();
         }
-        if self.cuts.all.len() < many {
+        if changed {
             self.save();
         }
     }
