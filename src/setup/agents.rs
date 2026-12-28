@@ -135,6 +135,12 @@ fn tell_of(event: &str) -> Value {
     v
 }
 
+/// The rules by which Claude Code asks before the acts that come to the Phactory Floor. Without them its own check decides alone,
+/// and the hook is never asked.
+fn ask_rules() -> Vec<Value> {
+    permit::ACTS.iter().map(|a| json!(format!("Bash({a})"))).collect()
+}
+
 /// Claude Code's settings, if he has Claude Code and this is the real ph.
 pub fn settings() -> Option<String> {
     let dir = folder("CLAUDE_CONFIG_DIR", format!("{}/.claude", home()));
@@ -152,9 +158,10 @@ fn parsed(file: &str, text: &str) -> Result<Value, String> {
         return Ok(json!({}));
     }
     let v: Value = serde_json::from_str(text).map_err(|e| format!("{} is no JSON: {e}", told(file)))?;
-    let odd = v.get("hooks").is_some_and(|h| !h.is_object() || TURNS.iter().any(|e| h.get(e).is_some_and(|g| !g.is_array())));
+    let odd = v.get("hooks").is_some_and(|h| !h.is_object() || TURNS.iter().any(|e| h.get(e).is_some_and(|g| !g.is_array())))
+        || v.get("permissions").is_some_and(|p| !p.is_object() || p.get("ask").is_some_and(|a| !a.is_array()));
     if !v.is_object() || odd {
-        return Err(format!("the hooks in {} are not laid out as Claude Code has them", told(file)));
+        return Err(format!("the hooks or permissions in {} are not laid out as Claude Code has them", told(file)));
     }
     Ok(v)
 }
@@ -166,10 +173,12 @@ pub fn hooks() -> Result<(Vec<Change>, String), String> {
     let text = read(&file)?;
     let mut v = parsed(&file, &text)?;
     let missing: Vec<&str> = TURNS.into_iter().filter(|e| !v["hooks"][e].as_array().is_some_and(|l| l.iter().any(|h| is_ours(h) && h["hooks"][0]["command"] == tell_of(e)["hooks"][0]["command"]))).collect();
+    let unasked: Vec<Value> = ask_rules().into_iter().filter(|r| !v["permissions"]["ask"].as_array().is_some_and(|a| a.contains(r))).collect();
     let what = match missing[..] {
-        [] => return Ok(Default::default()),
+        [] if unasked.is_empty() => return Ok(Default::default()),
+        [] => "that something is about to go public, be deleted, released or force-pushed",
         ["Notification"] => "that a prompt of Claude Code's sandbox waits for you",
-        ["PermissionRequest"] => "what Claude Code asks a permission for, to have it answered on the board",
+        ["PermissionRequest"] => "what Claude Code asks a permission for, to have it answered on the Phactory Floor",
         ["PermissionRequest", ..] => "which subagent of Claude Code waits for you",
         _ => "that Claude Code waits for you while something runs behind it",
     };
@@ -184,7 +193,13 @@ pub fn hooks() -> Result<(Vec<Change>, String), String> {
             None => v["hooks"][e] = json!([ours]),
         }
     }
-    Ok((his(&file, &text, format!("{v:#}\n")).into_iter().collect(), format!("no hook of ph in {}, so ph cannot tell {what}", told(&file))))
+    if !unasked.is_empty() {
+        match v["permissions"]["ask"].as_array_mut() {
+            Some(l) => l.extend(unasked),
+            None => v["permissions"]["ask"] = json!(unasked),
+        }
+    }
+    Ok((his(&file, &text, format!("{v:#}\n")).into_iter().collect(), format!("not all that ph needs is in {}, so ph cannot tell {what}", told(&file))))
 }
 
 pub fn no_hooks() -> Result<Vec<Change>, String> {
@@ -202,6 +217,19 @@ pub fn no_hooks() -> Result<Vec<Change>, String> {
         });
         if all.is_empty() && v != was {
             v.as_object_mut().map(|o| o.remove("hooks"));
+        }
+    }
+    let ours = ask_rules();
+    if let Some(p) = v.get_mut("permissions").and_then(Value::as_object_mut) {
+        let had = p.get("ask").and_then(Value::as_array).map_or(0, Vec::len);
+        if let Some(l) = p.get_mut("ask").and_then(Value::as_array_mut) {
+            l.retain(|r| !ours.contains(r));
+        }
+        if had > 0 && p["ask"] == json!([]) {
+            p.remove("ask");
+            if p.is_empty() {
+                v.as_object_mut().map(|o| o.remove("permissions"));
+            }
         }
     }
     Ok(if v == was { Vec::new() } else { his(&file, &text, format!("{v:#}\n")).into_iter().collect() })

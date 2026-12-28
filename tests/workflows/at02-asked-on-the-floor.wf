@@ -6,18 +6,22 @@ ref: the host user, 28 December 2026, on card v9p: "it shoudl be directly tied t
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent
-write repo.sh "git init -q r; cd r; git config user.email a@b.c; git config user.name a; git commit -q --allow-empty -m 'the first lantern'; git remote add origin https://me:made-up-token@example.com/shop.git; echo made-$((1+1))"
+write repo.sh "git init -q r; cd r; git config user.email a@b.c; git config user.name a; git commit -q --allow-empty -m 'the first lantern'; git remote add origin https://me:made-up-token@example.com/shop.git; git remote add other https://example.com/other.git; echo made-$((1+1))"
 say S sh repo.sh
 expect@10 S.text~="made-2"
 write asks.sh "jq -r '.[] | \"held by \" + .pane + \": \" + .text' phantom/asks.json; echo listed-$((1+1))"
 write steal.sh "q=$(jq -c '{op: \"answer\", name: .[0].code, text: \"yes\", data: (.[0].text | @base64)}' phantom/asks.json); $PH_BIN do $PH_SOCK \"$q\"; $PH_FAKE as A $PH_BIN do $PH_SOCK \"$q\"; PH_PANE=p4 $PH_BIN do $PH_SOCK \"$q\"; $PH_BIN do $PH_SOCK '{\"op\":\"answer\",\"text\":\"ready\"}'; $PH_BIN answer x yes; echo stolen-$((1+1))"
 term T 200 45 +shader
 expect clients=1 A.state=idle
-phrun P phantom "panel=$PH_FAKE floor"
+write floor.sh "exec $PH_FAKE floor"
+phrun P phantom "panel=exec sh $PH_DIR/floor.sh"
+expect P.code=0
 termkeys T C-a g
 expect@15 focus=phantom tab.3.panes=phantom,p4 T.screen~="FLOOR"
 # All of the question is there, also what does not show on a screen, and where it goes: the address without the password in it.
-say A "permit Bash {\"command\":\"git -C $PH_DIR/r push --force origin main\\u200b\",\"description\":\"Put it right\"}"
+write ask.sh "$PH_BIN send A \"$(sed s@[$]PH_DIR@$PH_DIR@ q$1)\" --enter"
+write q1 "permit Bash {\"command\":\"git -C $PH_DIR/r push --force origin main\\u200b\",\"description\":\"Put it right\"}"
+say S clear; sh ask.sh 1
 expect@5 A.state=blocked A.kind=permission A.text~="its own dialog?"
 sleep 1000
 say S clear; sh asks.sh
@@ -57,3 +61,20 @@ say S clear; sh asks.sh
 expect@5 S.text~="held by A: asked by its subagent: docs" S.text~="listed-2"
 type p4 "no not that one\r"
 expect@10 A.text~="\"behavior\":\"deny\"" A.text~="said no to this: not that one" A.state=working mandate-ledger.md.lines=2 mandate-ledger.md.last~="no (not that one) on its card"
+# Where a push goes is right on the card, or not there: to another remote, and behind a `cd`.
+write q2 "permit Bash {\"command\":\"git -C $PH_DIR/r push --force other main\"}"
+say S clear; sh ask.sh 2
+expect@5 A.state=blocked
+sleep 1000
+say S clear; sh asks.sh
+expect@5 S.text~="target: https://example.com/other.git" S.text~="listed-2"
+type p4 "no\r"
+expect@10 A.state=working
+write q3 "permit Bash {\"command\":\"cd $PH_DIR/r && git push --force\"}"
+say S clear; sh ask.sh 3
+expect@5 A.state=blocked
+sleep 1000
+say S clear; sh asks.sh
+expect@5 S.text~="git push --force" S.text!~="target:" S.text~="listed-2"
+type p4 "no\r"
+expect@10 A.state=working

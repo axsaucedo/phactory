@@ -25,19 +25,30 @@ fn acts(command: &str) -> bool {
     ACTS.iter().any(|a| has(a))
 }
 
-/// Where a command of git's or gh's goes: the address of the repository it is run in, without a password in it, and the commit there.
+/// Where a push goes, without a password in the address, and the commit in its folder. Only of a plain `git push` or
+/// `git -C FOLDER push`: of any other command, such as one behind `cd`, it says nothing, since a wrong target is worse than none.
 fn target(e: &Value) -> String {
     let command = e["tool_input"]["command"].as_str().unwrap_or("");
-    let cwd = e["cwd"].as_str().unwrap_or(".");
-    let words: Vec<&str> = command.split_whitespace().collect();
-    let at = words.windows(2).find(|w| w[0] == "-C").map_or(cwd.into(), |w| std::path::Path::new(cwd).join(w[1].trim_matches(['"', '\''])));
+    let cwd = std::path::Path::new(e["cwd"].as_str().unwrap_or("."));
+    let plain = |w: &str| w.trim_matches(['"', '\'']).to_string();
+    let words: Vec<String> = if command.contains(['&', '|', ';', '$', '`', '\n', '\\', '<', '>', '(']) { Vec::new() } else { command.split_whitespace().map(plain).collect() };
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let (at, rest) = match words[..] {
+        ["git", "push", ref rest @ ..] => (cwd.to_path_buf(), rest),
+        ["git", "-C", folder, "push", ref rest @ ..] => (cwd.join(folder), rest),
+        _ => return String::new(),
+    };
     let git = |a: &[&str]| std::process::Command::new("git").arg("-C").arg(&at).args(a).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty());
     let bare = |url: String| match url.split_once("://") {
         Some((kind, rest)) => format!("{kind}://{}", rest.rsplit_once('@').map_or(rest, |r| r.1)),
         None => url,
     };
-    let to = git(&["remote", "get-url", "--push", "origin"]).map(|u| format!("\ntarget: {}", bare(u))).unwrap_or_default();
-    to + &git(&["log", "-1", "--format=%h %s (%D)"]).map(|c| format!("\ncommit: {c}")).unwrap_or_default()
+    // Options with a word of their own would be taken for the remote: then it says nothing.
+    let odd = rest.iter().any(|w| ["-o", "--push-option", "--receive-pack", "--exec", "--repo"].iter().any(|o| w.starts_with(o)));
+    let usual = || git(&["symbolic-ref", "HEAD"]).and_then(|b| git(&["for-each-ref", "--format=%(push:remotename)", &b])).unwrap_or("origin".into());
+    let remote = rest.iter().find(|w| !w.starts_with('-')).map_or_else(usual, |w| w.to_string());
+    let to = git(&["remote", "get-url", "--push", &remote]).filter(|_| !odd).map(|u| format!("\ntarget: {}", bare(u))).unwrap_or_default();
+    to + &git(&["log", "-1", "--format=%h %s (%D)"]).map(|c| format!("\ncommit there now: {c}")).unwrap_or_default()
 }
 
 /// The question in the words of the agent's own record, by which the two are known to be one.
