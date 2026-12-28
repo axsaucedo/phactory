@@ -257,6 +257,8 @@ pub struct Pane {
     pub(super) notes: Option<super::comments::Page>,
     /// The pane that he first came to this page from, and the page itself until he has.
     pub(super) was: Option<PaneId>,
+    /// When a key of the host user's own keyboard went to it last (`Core::hand`).
+    pub(super) hand: Option<Instant>,
     /// It stands over a pane and is in no tree of a tab (popup.rs).
     pub(super) over: Option<super::popup::Over>,
     /// What to say while a page stands over this one that came when he was elsewhere: `read plan.md`.
@@ -455,6 +457,12 @@ impl Pane {
         page.then(|| format!("{} is a page of the host user, and only their keyboard types there", self.name))
     }
 
+    /// Their keyboard sent a key or a click here just now, so what the page here asks for is what they want. The page starts a
+    /// program for it, on a Mac that may be busy.
+    pub(super) fn just_keyed(&self) -> bool {
+        self.hand.is_some_and(|t| t.elapsed() <= Duration::from_secs(5))
+    }
+
     /// Why nothing can be typed in a row.
     pub(super) fn not_open(&self) -> String {
         format!("{} is not open; ph focus {} opens it", self.name, self.name)
@@ -632,6 +640,7 @@ impl Core {
                 was: None,
                 over: None,
                 page: String::new(),
+                hand: None,
                 parent: String::new(),
                 auto: String::new(),
                 run: None,
