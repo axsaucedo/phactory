@@ -54,6 +54,20 @@ impl Core {
         // and C-a C-a are bound there.
         let only = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).and_then(|c| c.pane);
         for e in evs {
+            // A program in front asked where the pointer is. To him that is no act: it does not
+            // end C-a or a resize, and no frame nor layout is due for it.
+            if let Ev::Mouse(m) = &e
+                && m.hovers()
+                && self.held().is_none()
+            {
+                if only.is_none() {
+                    let was = self.hovered.take();
+                    self.mouse(*m);
+                    self.left(was.filter(|_| was != self.hovered));
+                }
+                passed += 1;
+                continue;
+            }
             self.note_place(); // the last one may have moved him, and one read has many
             self.come_back(); // the last one may have closed what floated
             if only.is_none() && matches!(e, Ev::Key(_) | Ev::Paste(_)) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Note) {
@@ -587,6 +601,16 @@ impl Core {
         }
     }
 
+    /// The pointer is no longer over this pane. Only kitty has a report for that, for a program
+    /// that counts in pixels: 288, and the place in it means nothing.
+    fn left(&self, id: Option<PaneId>) {
+        if let Some(p) = id.and_then(|id| self.panes.get(&id)).filter(|p| p.exit.is_empty())
+            && [Mode::MOUSE_ANY, Mode::MOUSE_PIXELS].iter().all(|m| p.term.mode(*m).unwrap_or(false))
+        {
+            p.input.send(b"\x1b[<288;0;0M".to_vec());
+        }
+    }
+
     /// A click focuses the pane (or picks the tab) under the pointer; the
     /// wheel goes to the pane under the pointer, not the focused one. A pane
     /// gets mouse events only if its program asked for them.
@@ -765,8 +789,14 @@ impl Core {
         let t = &p.term;
         if t.mouse_tracking().unwrap_or(false) {
             let any = t.mode(Mode::MOUSE_ANY).unwrap_or(false);
-            if motion && !(any || t.mode(Mode::MOUSE_BUTTON).unwrap_or(false)) {
-                return;
+            if motion && !(any || !m.hovers() && t.mode(Mode::MOUSE_BUTTON).unwrap_or(false)) {
+                return; // it was another pane that asked for the moves with no button down
+            }
+            if m.hovers() {
+                if !inside {
+                    return; // on its border it has left
+                }
+                self.hovered = Some(id);
             }
             let (x, y) = ((m.x - r.x).clamp(0, r.w - 1), (m.y - r.y).clamp(0, r.h - 1));
             let cell = (self.facts.cell_w as i32, self.facts.cell_h as i32);

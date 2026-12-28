@@ -124,6 +124,7 @@ An editor or fzf in a popup has its own use for Escape, so there Escape goes to 
 | Search the history. | `/`, `?`, `n`, `N` in copy mode | `c02`, `c03` |
 | Paste what you copied anywhere on your Mac. | automatic on copy | `c05`. Real: Ghostty and the macOS clipboard. |
 | Have what an editor or an agent copies on your clipboard too. A program can't read your clipboard. | automatic | `c06`. Owner: a yank in Neovim arrives. |
+| Use the mouse inside programs that ask for it. | click, drag, wheel | `d08`, `m01`, `h02`, `m05` by pixels, `m07` with no button down. Fakes only. |
 
 ## See what your agents do
 
