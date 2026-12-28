@@ -53,6 +53,28 @@ fn path(pid: i32) -> String {
     String::from_utf8_lossy(&buf[..n.max(0) as usize]).into_owned()
 }
 
+/// The ph of the host user, by its socket, heeds none of the three variables with which a test puts its own program in the place of a
+/// terminal app or of codesign: it may have been started by a program that has them. Before any thread is there.
+pub fn real(sock: &str) {
+    let own = std::fs::canonicalize(std::path::Path::new(sock).parent().unwrap_or(std::path::Path::new("/")));
+    let homes = [home(), std::env::var("HOME").ok()];
+    if homes.iter().flatten().any(|h| [".ph", ".ph-dev"].iter().any(|d| own.as_ref().ok() == std::fs::canonicalize(format!("{h}/{d}")).ok().as_ref())) {
+        for v in ["PH_TERMINAL", "PH_TERMINAL_LIKE", "PH_CODESIGN"] {
+            // SAFETY: no other thread is there yet.
+            unsafe { std::env::remove_var(v) };
+        }
+    }
+}
+
+/// The home folder that macOS has for this user, whatever HOME says.
+fn home() -> Option<String> {
+    // SAFETY: getpwuid gives a pointer that is good until the next call, or null, and no other thread is there yet.
+    unsafe {
+        let p = libc::getpwuid(libc::getuid());
+        (!p.is_null()).then(|| std::ffi::CStr::from_ptr((*p).pw_dir).to_string_lossy().into_owned())
+    }
+}
+
 /// The program that the tests type with, which stands for a terminal app: PH_TERMINAL has its path.
 pub fn test_terminal(pid: i32) -> bool {
     std::env::var("PH_TERMINAL").is_ok_and(|t| !t.is_empty() && t == path(pid))

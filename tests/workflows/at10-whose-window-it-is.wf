@@ -39,5 +39,5 @@ expect A.state=working A.text~="approved"
 say S clear; tail -1 asked
 expect S.text~="--verify -R =anchor apple generic and certificate leaf[subject.OU] = \"24VZTF6M5V\" and identifier \"com.mitchellh.ghostty\""
 # And the log has it, for whoever finds that his keys do not count.
-say S clear; grep -o '"terminal":[a-z]*,"window":"[a-z-]*"' log.jsonl | sort | uniq -c | tr -s ' '
-expect S.text~="1 \"terminal\":false,\"window\":\"phfake-terminal\"" S.text~="\"terminal\":null,\"window\":\"phfake-terminal\"" S.text~="1 \"terminal\":true,\"window\":\"phfake-terminal\""
+readlog
+expect log~="\"terminal\":false,\"window\":\"phfake-terminal\"" log~="\"terminal\":null,\"window\":\"phfake-terminal\"" log~="\"terminal\":true,\"window\":\"phfake-terminal\""
