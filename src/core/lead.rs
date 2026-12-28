@@ -40,7 +40,7 @@ pub(super) struct Lead {
     pub(super) check: i64,
     /// The model that it starts with, empty for the one of ph (lead::MODEL beside main.rs).
     pub(super) model: String,
-    /// `off`: no page of its tasks beside it (lead/panel.rs). Else empty.
+    /// `off`: no page of its tasks beside it (lead/panel.rs). Empty: that page. Else the command of what he has there in its place.
     pub(super) panel: String,
     /// The command of the second view of that page, which Tab shows. Empty: none.
     pub(super) map: String,
@@ -417,14 +417,20 @@ impl Core {
                 Ok(format!("{words}: from the next time the phantom starts: ph close phantom starts it anew, in the same talk"))
             }
             "panel" => {
-                self.lead.panel = off(name, w)?;
-                if w == "off" {
+                let w = w.trim();
+                if !["on", "off"].contains(&w) && !w.contains('/') {
+                    return Err("panel is on or off, or a command with the path of its program".into());
+                }
+                let was = std::mem::replace(&mut self.lead.panel, if w == "on" { String::new() } else { w.into() });
+                self.save_settings(); // what stands there reads it as it starts
+                if self.lead.panel != was {
                     self.close_panel();
                 }
                 let why = self.open_panel().err();
                 self.relayout();
-                let there = if self.panel().is_some() { "the page of its tasks is on the right of its tab" } else { "the page of its tasks comes as soon as the phantom that is Claude Code is open in a window" };
-                Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { why.as_deref().unwrap_or(there) }))
+                let what = if self.lead.panel.is_empty() { "the page of its tasks" } else { "your program" };
+                let there = if self.panel().is_some() { format!("{what} is on the right of its tab") } else { format!("{what} comes as soon as the phantom that is Claude Code is open in a window") };
+                Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { why.as_deref().unwrap_or(&there) }))
             }
             "map" => {
                 self.lead.map = if w.trim() == "off" { String::new() } else { w.trim().into() };

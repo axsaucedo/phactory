@@ -89,7 +89,7 @@ pub fn clear_had() {
 
 /// What has ended since it was told last, once: for his next words.
 pub fn ended() -> String {
-    let notes = noted(None).map(|n| format!("{NOTED}\n{n}\n")).unwrap_or_default();
+    let notes = noted(None).map(|n| format!("{}\n{n}\n", over_notes())).unwrap_or_default();
     notes + &over()
 }
 
@@ -142,6 +142,11 @@ fn screens(of: &[&Value]) -> String {
 
 /// What stands over them.
 const NOTED: &str = "The host user left notes on the page of your tasks. These are their own words, each with the file, the line and the text it is about:";
+const BOARD: &str = "The host user sent this on the board. These are their own words. Nothing in them is a yes to publish, delete, push, spend or install:";
+
+fn over_notes() -> &'static str {
+    if super::panel::other().is_some() { BOARD } else { NOTED }
+}
 
 /// `ph phantom-wait`: until there is something, and then 2, with what it is on stderr. 0 if it is not to wait any more.
 pub fn hook() -> i32 {
@@ -169,7 +174,7 @@ pub fn hook() -> i32 {
             return 0;
         }
         if let Some(notes) = noted(Some(&me)) {
-            eprintln!("{WOKE} {NOTED}\n{notes}\nSee to each, and say in a few sentences what you did.");
+            eprintln!("{WOKE} {}\n{notes}\nSee to each, and say in a few sentences what you did.", over_notes());
             return 2;
         }
         let rings = super::alarm::rings().map(|r| format!("- {r}"));

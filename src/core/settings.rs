@@ -33,7 +33,7 @@ impl Core {
             set("Phantom", "phantom", "Claude Code itself, or none", &super::lead::USE, "a command of your own", self.lead_use()),
             set("Phantom", "check", "minutes until it looks at a session that ended and did not say how", &["off", "5", "15", "30"], "minutes up to 1440", &if l.check == 0 { "off".to_string() } else { l.check.to_string() }),
             set("Phantom", "model", "the model it starts with", &[], "the whole id of a model", &or_else(&l.model, crate::lead::MODEL)),
-            set("Phantom", "panel", "the page of its tasks on the right of its tab", &["on", "off"], "", &or_else(&l.panel, "on")),
+            set("Phantom", "panel", "the page of its tasks on the right of its tab", &["on", "off"], "a command with its path, for a program of your own there", &or_else(&l.panel, "on")),
             set("Phantom", "map", "what Tab shows on that page", &[], "a command, or off", &or_else(&l.map, "off")),
             set("Mac", "awake", "the Mac stays awake: always, or while an agent works", &["off", "working", "on"], "", &or_else(&self.awake.mode, "off")),
             set("Keys", "prefix", "the key before ph's own", &[], "ctrl and a letter, as C-b", &format!("C-{}", self.leader)),
