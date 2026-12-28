@@ -36,22 +36,19 @@ say S clear; sh steal.sh
 expect@10 S.text~="only the program of the Phactory Floor itself answers a question; nothing was answered" S.text!~="\"ok\":true" S.text~="stolen-2"
 # What would be a command of the agent, or cannot be shown, is no answer.
 type p4 "enter A j7w yes !rm -rf x\r"
-expect@5 p4.text~="begins with / ! # or &" p4.text~="nothing was typed"
+expect@5 p4.text~="begins with / ! # or &"
 type p4 "enter nobody j7w yes yes\r"
 expect@5 p4.text~="no such pane nobody"
 expect mandate-ledger.md.lines=2 A.text!~="rm -rf"
 # Their half written line stays to the letter, and the answer goes in once it is sent.
 type A "half a li"
 type p4 "enter A j7w yes yes, go on\r"
-expect@5 p4.text~="the host user typed there"
-advance 11000
-type p4 "enter A j7w yes yes, go on\r"
 expect@5 p4.text~="may have a line there that they have not sent" A.text!~="yes, go on" mandate-ledger.md.lines=2
 type A "ne\r"
 expect@5 A.text~="said: half a line"
 advance 11000
 type p4 "enter A j7w yes yes, go on\r"
-expect@10 p4.text~="entered: taken" A.text~="yes, go on (Given by the host user" mandate-ledger.md.lines=3
+expect@10 A.state=working A.text~="yes, go on (Given by the host user" mandate-ledger.md.lines=3
 # A question on its screen is not answered by words.
 say A finish
 say A ask

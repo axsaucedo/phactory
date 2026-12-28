@@ -36,9 +36,9 @@ fn dialog(screen: &str) -> Option<Shown> {
     let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let rule = |r: &&str| r.trim_start().starts_with("───");
     if let Some(at) = rows.iter().rposition(|r| r.contains("Run anyway?")) {
-        let end = at + rows[at..].iter().take(8).position(|r| r.contains("ctrl+x o"))?;
-        let start = rows[..at].iter().rposition(|r| r.trim().is_empty() || rule(r)).map_or(0, |i| i + 1);
-        return Some(Shown { text: rows[start..=end].join("\n"), yes: vec!["C-x", "o"], no: Vec::new() });
+        let end = at + rows[at..].iter().position(|r| r.contains("ctrl+x o once"))?;
+        let no = if rows[end].contains("ctrl+x d deny") { vec!["C-x", "d"] } else { Vec::new() };
+        return Some(Shown { text: rows[at..=end].join("\n"), yes: vec!["C-x", "o"], no });
     }
     // An answer: whether it is the marked one, and its words.
     let answer = |r: &str| {
@@ -79,7 +79,7 @@ impl Core {
         }
         self.permits.looked = Some(Instant::now());
         let asked = |id: PaneId| self.permits.holds(id);
-        let now: Vec<(PaneId, Shown)> = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && !asked(p.id)).filter(|p| self.fg_info(p).agent.is_some()).filter_map(|p| Some((p.id, dialog(&screen_text(&p.term))?, p.at_prompt()))).filter(|(_, d, asks)| *asks || d.no.is_empty()).map(|(id, d, _)| (id, d)).collect();
+        let now: Vec<(PaneId, Shown)> = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && !asked(p.id)).filter(|p| self.fg_info(p).agent.is_some()).filter_map(|p| Some((p.id, dialog(&screen_text(&p.term))?, p.at_prompt()))).filter(|(_, d, asks)| *asks || d.yes[0] == "C-x").map(|(id, d, _)| (id, d)).collect();
         let mut was = std::mem::take(&mut self.permits.dialogs);
         for (pane, shown) in now {
             let d = match was.iter().position(|d| d.pane == pane && d.shown == shown) {
@@ -93,7 +93,7 @@ impl Core {
     pub(super) fn dialogs_for_floor(&self) -> Vec<Value> {
         let of = |d: &Dialog| {
             let p = &self.panes[&d.pane];
-            json!({"code": d.code, "kind": "dialog", "pane": p.name, "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": keys(&d.shown.yes), "no": keys(&d.shown.no), "since": d.since})
+            json!({"code": d.code, "kind": "dialog", "pane": p.name, "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": keys(&d.shown.yes), "no": keys(&d.shown.no), "cut": d.shown.text.contains('…'), "since": d.since})
         };
         self.permits.dialogs.iter().filter(|d| self.panes.contains_key(&d.pane)).map(of).collect()
     }
