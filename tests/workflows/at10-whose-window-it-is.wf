@@ -41,3 +41,16 @@ expect S.text~="--verify -R =anchor apple generic and certificate leaf[subject.O
 # And the log has it, for whoever finds that his keys do not count.
 readlog
 expect log~="\"terminal\":false,\"window\":\"phfake-terminal\"" log~="\"terminal\":null,\"window\":\"phfake-terminal\"" log~="\"terminal\":true,\"window\":\"phfake-terminal\""
+# A program in such a window that gives the client a terminal of its own to read from, and types there. From a pipe ph does not start.
+say A finish
+expect A.state=done
+say A ask
+expect@5 A.state=blocked
+write pair.py "import os, subprocess, sys, time\nm, s = os.openpty()\np = subprocess.Popen([os.environ['PH_BIN'], 'attach', 'A'], stdin=s)\nfor wait, keys in ((2, b'y\\r'), (1, b'\\x01d')):\n    time.sleep(wait)\n    os.write(m, keys)\nsys.exit(p.wait())"
+write pairs.sh "sleep 7 | env -u PH_PANE own/phfake-terminal ghostty /usr/bin/python3 pair.py > out-pair 2>&1; echo paired-$((1+1))"
+say S clear; sh says.sh 'exit 0'
+expect S.text~="says-2"
+say S clear; sh pairs.sh
+expect@20 T.screen~="a question is answered only by keys from a window of a terminal app that ph knows"
+expect@20 S.text~="paired-2"
+expect A.state=blocked

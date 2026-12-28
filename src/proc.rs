@@ -45,6 +45,23 @@ fn tty(pid: i32) -> Option<u32> {
     (n == size).then_some(info.e_tdev)
 }
 
+/// The terminal device that a process reads its input from, if that is one.
+fn input(pid: i32) -> Option<u32> {
+    /// `struct vnode_fdinfo` of <sys/proc_info.h>: what is said of the open file, and then of what it opens.
+    #[repr(C)]
+    struct Fd {
+        file: [u64; 3],
+        vnode: libc::vnode_info,
+    }
+    const PROC_PIDFDVNODEINFO: i32 = 1;
+    // SAFETY: plain data, of which proc_pidfdinfo fills at most `size` bytes.
+    let mut info: Fd = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<Fd>() as i32;
+    // SAFETY: valid pointer and size for that flavour.
+    let n = unsafe { libc::proc_pidfdinfo(pid, 0, PROC_PIDFDVNODEINFO, (&mut info as *mut Fd).cast(), size) };
+    (n == size).then_some(info.vnode.vi_stat.vst_rdev)
+}
+
 /// The file a process was started from.
 fn path(pid: i32) -> String {
     let mut buf = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
@@ -146,10 +163,13 @@ pub fn signed(at: i32) -> Option<bool> {
 }
 
 /// The program that a client's window belongs to, by its parents, if it calls itself a terminal app (`signed` says whether it is) and
-/// the client is in that window itself: not below a pane of `daemon`, not left by a parent that has gone, and not on a terminal that a
+/// the client is in that window itself: reading from its own terminal and not from a pipe, not below a pane of `daemon`, not left by a parent that has gone, and not on a terminal that a
 /// program in between made (script, tmux), which could type there.
 pub fn window(client: i32, daemon: i32) -> Option<i32> {
     let at = tty(client);
+    if at.is_none() || input(client) != at {
+        return None;
+    }
     let mut pid = client;
     for _ in 0..100 {
         if pid <= 1 || pid == daemon {
