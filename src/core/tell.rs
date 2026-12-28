@@ -48,6 +48,8 @@ pub(super) struct Tell {
     held: bool,
     /// It is about the comments on this page (comments.rs).
     page: Option<Page>,
+    /// For the phantom too it is typed if it can be: it is to go on after a stop of ph, and no session's message.
+    typed: bool,
 }
 
 impl Tell {
@@ -58,7 +60,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, page: None }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, page: None, typed: false }
     }
 }
 
@@ -184,7 +186,7 @@ impl Core {
 
     /// A message of ph's own, which is tried again until it can be typed.
     pub(super) fn tell_of_ph(&mut self, id: PaneId, text: String) {
-        self.tells.push(Tell::of_ph(id, text));
+        self.tells.push(Tell { typed: true, ..Tell::of_ph(id, text) });
         self.go_on_telling();
     }
 
@@ -304,8 +306,8 @@ impl Core {
             Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
             Step::Wait => {
                 let why = self.keeps_out(p, t.held);
-                // The host user's comments on a page are their own words, and are typed there if they can be.
-                if t.yes.is_none() && (t.page.is_none() || why.is_some()) && self.by_hook(p) && self.post(&t.text) {
+                // The host user's comments on a page are their own words. Those and ph's word to go on are typed there if they can be.
+                if t.yes.is_none() && (t.page.is_none() && !t.typed || why.is_some()) && self.by_hook(p) && self.post(&t.text) {
                     let (pane, from) = (p.name.clone(), self.name_of(t.from));
                     self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
                     return Some(Ok("taken"));
