@@ -142,7 +142,7 @@ ph wait --any --since 1798229289000   # every time after that, with the last num
 
 3. See to each pane it names as in step 4 of `ph skill worker`.
 4. A line with no pane, as `needs: the load reached 213`, is the Mac in trouble: start nothing new, and have the sessions stop what they can. A lost login is the host user's to get back, with `ph restart` in a new window.
-   A restart that is announced, and you have work left: `ph then "WHAT YOU DO NEXT"`, and end your turn. ph tells you that line afterwards.
+   A restart that is announced, and you have work left: `ph then "WHAT YOU DO NEXT"`, and end your turn. You get that line as a message afterwards.
    A restart that you do cuts your own turn: `ph restart --then "TEXT"` (`make upgrade THEN="TEXT"`) tells you TEXT after it.
 5. What waits for the host user now is `ph waiting`. What has left that list: `ph waiting --history WORDS`.
 6. The host user leaves and work goes on: `ph awake working`. When they are back `ph awake off`, if it was off before.
