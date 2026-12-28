@@ -2,6 +2,7 @@
 
 26 December 2026, 19:23 to 19:51 UTC, Claude Code 2.1.358 with Sonnet 5.6, one at a time, by `run.py` in a ph of its own. The list is `runs.txt`, the limit was 8. About 1.3 dollars at list price in all. I wrote the texts, the case and the reading, so nobody else has judged it.
 
+**Before** is the ph and the texts of main at 9e61d34a. **After** is this branch, with the text of the level in the system prompt. Neither had the owner's own instructions, nor hooks. Each run is one try, and shows what can happen and not how often.
 
 ## A main session with a task for two others
 

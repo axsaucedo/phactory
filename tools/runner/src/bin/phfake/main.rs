@@ -574,6 +574,21 @@ impl FakeProg {
                     Err(e) => format!("{e}\r\n"),
                 }
             }
+            // A tool call, as Claude Code runs one: a job of its own with no terminal. Its pid goes to `spawned.pid`, for the
+            // test to end it by.
+            _ if line.starts_with("spawn ") => {
+                let mut c = Command::new("/bin/sh");
+                c.args(["-c", &line[6..]]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+                std::os::unix::process::CommandExt::process_group(&mut c, 0);
+                match c.spawn() {
+                    Ok(mut child) => {
+                        let _ = std::fs::write("spawned.pid", child.id().to_string());
+                        std::thread::spawn(move || child.wait());
+                        String::new()
+                    }
+                    Err(e) => format!("{e}\r\n"),
+                }
+            }
             "bg-ask" => osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + "Allow edit? [y/n] ",
             "work" => osc7501("working", "") + "working...\r\n",
             // The agent's own message rides along base64-encoded, as Claude Code sends it.

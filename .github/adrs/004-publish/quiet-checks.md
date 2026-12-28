@@ -1,7 +1,7 @@
 # Quiet-machine checks: bench and full battery on main and 0.1
 
-- main: origin/main at 9262b173c3f21f6a4d761661db9b73c89cc2ebd7
-- 0.1: origin/release/0.1 at b25f3e6328886995a16043cc4c265ca15e7d0349
+- main: origin/main at 52c92303c1be2c8d99957992e46707879c791c04
+- 0.1: origin/release/0.1 at 35d31ea6c436c2db47d28337e925f702a58d7921
 - Load is the 1, 5 and 15 minute averages from uptime.
 - The benches ran at normal priority. Every run started under a 1-minute load of 12. The builds before them went through the load wrapper.
 - Checks ran in this order: bench main, bench 0.1, second bench main, second bench 0.1, battery main, third bench 0.1, battery 0.1. No two of these ran at the same time.

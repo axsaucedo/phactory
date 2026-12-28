@@ -51,9 +51,19 @@ pub fn name(pid: i32) -> String {
 /// still counts.
 pub fn group(pgid: i32) -> Vec<i32> {
     const PROC_PGRP_ONLY: u32 = 2; // sys/proc_info.h; not in the libc crate
+    listed(PROC_PGRP_ONLY, pgid)
+}
+
+/// The processes that a process started and that still run.
+pub fn children(pid: i32) -> Vec<i32> {
+    const PROC_PPID_ONLY: u32 = 6; // sys/proc_info.h; not in the libc crate
+    listed(PROC_PPID_ONLY, pid)
+}
+
+fn listed(kind: u32, of: i32) -> Vec<i32> {
     let mut buf = vec![0i32; 256];
     // SAFETY: proc_listpids writes at most buffersize bytes of pids into buf.
-    let n = unsafe { libc::proc_listpids(PROC_PGRP_ONLY, pgid as u32, buf.as_mut_ptr().cast(), (buf.len() * 4) as i32) };
+    let n = unsafe { libc::proc_listpids(kind, of as u32, buf.as_mut_ptr().cast(), (buf.len() * 4) as i32) };
     buf.truncate((n.max(0) / 4) as usize);
     buf.retain(|p| *p > 0);
     buf
