@@ -473,7 +473,9 @@ impl Core {
             return;
         }
         self.log_key(&format!("C-{}", self.leader), k);
-        self.back = None; // a key goes where it says
+        if !(self.popup.is_some() && k.is('x', Mods::empty())) {
+            self.back = None; // a key goes where it says, but the one that closes what floats
+        }
         let none = Mods::empty();
         let k: &KeyEv = k;
         // A quick prompt's agent in the popup, or a page, goes where a new pane would.

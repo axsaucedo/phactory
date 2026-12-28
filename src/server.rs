@@ -32,6 +32,9 @@ pub struct Args {
 }
 
 pub fn run(a: Args) -> i32 {
+    // Each start says how far it is: one that once said nothing for 15 s left no trace of where it stood.
+    let (began, pid) = (std::time::Instant::now(), std::process::id());
+    eprintln!("ph: pid {pid} begins");
     // Block the stop signals and SIGCHLD before any thread exists, so only the
     // two signal threads below see them. A child inherits the mask, so pty::spawn
     // clears it for pane programs.
@@ -83,6 +86,7 @@ pub fn run(a: Args) -> i32 {
         }
     };
     let _ = std::fs::set_permissions(&a.sock, std::fs::Permissions::from_mode(0o600));
+    eprintln!("ph: pid {pid} has its socket after {} ms", began.elapsed().as_millis());
 
     let (tx, rx) = std::sync::mpsc::channel::<Msg>();
     let stx = tx.clone();
@@ -139,7 +143,7 @@ pub fn run(a: Args) -> i32 {
     core.start_feeds();
     let ltx = tx.clone();
     std::thread::spawn(move || accept_loop(listener, ltx));
-    eprintln!("ph: daemon pid {} on {}", std::process::id(), a.sock);
+    eprintln!("ph: daemon pid {pid} on {} after {} ms", a.sock, began.elapsed().as_millis());
     drop(tx);
     core.run(rx);
     0

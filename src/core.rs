@@ -287,6 +287,8 @@ pub struct Core {
     news: news::News,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
+    /// The day that its lines are of, in UTC.
+    log_day: String,
     /// The pane `C-a n` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, (usize, i64, u64))>,
     /// When to interrupt him with a notification.
@@ -437,6 +439,7 @@ impl Core {
             owed: Default::default(),
             news: news::News::new(),
             log: None,
+            log_day: String::new(),
             last: None,
             trail: Trail::default(),
             visit: None,
@@ -484,6 +487,9 @@ impl Core {
             tab_title: String::new(),
             staging: false,
         };
+        // Of a ph that last ran some days ago: its lines are of the day of the last one.
+        let last = log.as_ref().and_then(|f| f.metadata().ok()).filter(|m| m.len() > 0).and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+        c.log_day = clock::day(last.map_or_else(clock::epoch, |t| t.as_secs() as i64));
         c.log = log;
         c.inbox = inbox::Inbox::load(c.dir());
         c.answers = answers::Answers::load(c.dir());
@@ -495,11 +501,38 @@ impl Core {
     /// One line in the log: what happened, when. Never pane output or
     /// typed text: callers log the length of what was typed, not the bytes.
     fn log(&mut self, mut v: serde_json::Value) {
+        self.log_by_day();
         let Some(f) = self.log.as_mut() else { return };
         let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
         v["t"] = serde_json::json!(ms as u64);
         use std::io::Write;
         let _ = writeln!(f, "{v}");
+    }
+
+    /// With the first line of a new day the log of the last one gets that day's name, in one step, and is packed beside it: in one file it
+    /// grew by some megabytes a day for ever. A file of that name that is there already is never written over.
+    fn log_by_day(&mut self) {
+        let day = clock::day(clock::epoch());
+        if self.log.is_none() && !self.cfg.log_path.is_empty() {
+            // It could not be opened, perhaps for a moment only.
+            self.log = std::fs::OpenOptions::new().create(true).append(true).open(&self.cfg.log_path).ok();
+        }
+        if self.log.is_none() || day == self.log_day {
+            return;
+        }
+        let old = std::mem::replace(&mut self.log_day, day);
+        let Some((start, end)) = self.cfg.log_path.rsplit_once('.') else { return };
+        let kept = format!("{start}-{old}.{end}");
+        if [kept.clone(), format!("{kept}.gz")].iter().any(|f| std::path::Path::new(f).exists()) || std::fs::rename(&self.cfg.log_path, &kept).is_err() {
+            return;
+        }
+        self.log = std::fs::OpenOptions::new().create(true).append(true).open(&self.cfg.log_path).ok();
+        // One that a stop cut off while it was packed is still there whole, and is packed now.
+        let pack = "exec /usr/bin/gzip -f \"$1\"-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].\"$2\"";
+        let null = std::process::Stdio::null;
+        if let Err(e) = std::process::Command::new("/bin/sh").args(["-c", pack, "sh", start, end]).stdin(null()).stdout(null()).spawn() {
+            eprintln!("ph: cannot pack {kept}: {e}");
+        }
     }
 
     /// The layout after a change, as pane names per tab and the focus.

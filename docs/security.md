@@ -49,7 +49,7 @@ Every session may read every pane, read ph's paste buffer, open tabs, splits and
 All of it is in `~/.ph`, which only you, your programs and an administrator can read. Nothing is encrypted.
 
 - `layout.json` has the tabs, folders, commands and variables of the panes, **in plain text**. Give no password with `ph new`.
-- `log.jsonl` has what was asked of ph, with folders, and not what was typed or the arguments.
+- `log.jsonl`, and a packed file for each day before, has what was asked of ph, with folders, and not what was typed or the arguments.
 - `mandate-ledger.md` has the whole text of what was approved. The folder `phantom/` has your words to the phantom, and `notes/` your comments on pages.
 - `held/` keeps temporary folders of closed sessions for 24 hours.
 

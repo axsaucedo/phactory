@@ -228,6 +228,10 @@ impl Core {
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
         }
+        // The keys go with it, and back to where they were in the sidebar once it has closed.
+        if let Some(l) = self.side_keys.take() {
+            self.back = Some((l.at, Some(front)));
+        }
         self.popup = Some(Popup { id, title: plain(title), shape, kind: Kind::Asked, zoom: None, under: None });
         Ok(id)
     }
