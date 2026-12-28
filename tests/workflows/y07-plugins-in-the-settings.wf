@@ -81,7 +81,7 @@ expect S.text~="changed"
 termkeys U C-a S
 expect list_at=count U.screen~="count       ‹ changed ›" U.screen~="ph plugins update count"
 termkeys U Enter
-expect@20 U.screen~="Changed on this Mac after your yes, so it is off:" U.screen~="-echo more"
+expect@20 U.screen~="Changed on this Mac after your yes, so it is off:" U.screen~="-echo more" U.screen~="take it"
 termkeys U Escape
 expect popup=
 # Gone from the list: it says why.

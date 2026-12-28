@@ -175,6 +175,7 @@ ph plugins update todo                                  # what changed, and y ta
 ph plugins remove todo
 ```
 
+The address is anything that `git fetch` takes, a folder on this Mac too. The name of the plugin is that of the folder, or of the repository. ph fetches the newest commit, or for one on the list exactly the commit that was looked at, runs nothing of it, and shows a page in a popup: what the plugin is, where it is from, what it runs and when, how much there is to read, and what is wrong with it. `r` shows its files as they are, with every hidden character as `?`. For one that is not on the list it names the lines that reach the network or could do harm. `y` adds it, and it is there at once, its feed too. Only the person's own keyboard answers there, and only once the page has stood for a second and shows its keys. An agent that runs the command asks the person with it, and nothing is added.
 
 **One that was added is what they said yes to, or it is off.** ph keeps a fingerprint of each of its files in `~/.ph/plugins/.added/NAME` and looks at them each time the plugin is used. If a file is another, is new or is gone, its command, its key, its files and its feed do not start and say so, until `ph plugins update NAME` has shown the change and got a `y`. A feed that runs at that moment goes on until it ends. So:
 

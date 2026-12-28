@@ -12,9 +12,12 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 /// All files of a plugin are read each time it is used, so it cannot be of any size.
 const MOST: u64 = 20 << 20;
+/// So long the page about a plugin stands before a key on it counts.
+const STANDS: Duration = Duration::from_secs(1);
 const BOLD: &str = "\x1b[1m";
 const RED: &str = "\x1b[31m";
 const YELLOW: &str = "\x1b[33m";
@@ -405,6 +408,9 @@ fn ask(stage: &str, name: &str) -> Result<String, String> {
     let old = record(&dir, name);
     let diff = old.as_ref().map(|_| diff(&dir, &stage.0, name));
     let mut tty = Raw::enter();
+    // The page can come up under what he types elsewhere, so no key counts before it has stood for a moment, and it shows them then.
+    draw(&about(&dir, &new, &r, old.as_ref(), diff.as_deref()), &[("", "its keys come in a moment")]);
+    std::thread::sleep(STANDS);
     forget_typed();
     loop {
         draw(&about(&dir, &new, &r, old.as_ref(), diff.as_deref()), &if diff.is_some() { [("y", "take it"), ("d", "read what changed"), ("r", "read all of it"), ("Esc", "leave it as it is")].to_vec() } else { [("y", "add it"), ("r", "read its files"), ("Esc", "no")].to_vec() });

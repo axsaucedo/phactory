@@ -30,6 +30,7 @@ write send.sh "P=$($PH_BIN ls --json | jq -r '.[] | select(.tab_name == \"popup\
 say S clear; sh send.sh
 expect S.text~="only the keyboard answers there" S.text~="sent 1" S.text~="key 1" S.text~="page 1"
 # Its files, as they are.
+expect T.screen~="read its files"
 termkeys T r
 expect T.screen~="======== feed ========" T.screen~="exec sleep 1000"
 termkeys T q
