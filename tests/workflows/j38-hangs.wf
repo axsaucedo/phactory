@@ -40,3 +40,18 @@ advance 61000
 sleep 300
 phrun W waiting
 expect W.out="no pane is waiting for you" A.state=working
+# git's own watcher of files, which git starts beside a command and leaves there, is no command that it waits for.
+write watch.pl "sleep 90;"
+write watch.sh "exec -a git perl watch.pl -c core.quotePath=false fsmonitor--daemon run"
+say A spawn /bin/bash watch.sh
+sleep 300
+say S clear; ps -o command= -p $(cat spawned.pid)
+expect S.text~="fsmonitor--daemon run"
+advance 601000
+sleep 300
+advance 61000
+sleep 300
+phrun W waiting
+expect W.out="no pane is waiting for you" A.state=working
+say S clear; kill $(cat spawned.pid); w=ended; echo $w-too
+expect S.text~="ended-too"
