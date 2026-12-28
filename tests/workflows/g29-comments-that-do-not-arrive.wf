@@ -22,7 +22,7 @@ tab 4
 type p4 "\rheld for you\r"
 expect G.screen~="kept in doc-1.txt"
 type p4 "q"
-expect tabs=3 focus=S G.screen~="1 comment for A, held: the owner"
+expect tabs=3 focus=S G.screen~="1 comment for A, held: the host user"
 expect A.text!~="From ph"
 advance 1801000
 expect@10 G.screen~="1 comment did not reach A" G.screen~="/notes/doc-1.txt"

@@ -222,7 +222,6 @@ impl Daemon {
             .args(&words[1..])
             .env("PH_DEFAULT_CMD", format!("{} sh", self.fake))
             .env("PH_SCROLLBACK_BYTES", "4194304")
-            .env("PH_CLIENT_BUFFER", "8388608")
             .env("PH_POWER_FILE", format!("{}/power", self.dir)) // `write power mains`; on battery without it
             .env("PH_FAKE", &self.fake)
             .env("PH_BIN", &bin) // for fake editors that run ph move
@@ -242,8 +241,6 @@ impl Daemon {
             // and what would keep the Mac awake is a fake that only writes that down.
             .env("PH_NOW_FILE", format!("{}/now", self.dir))
             .env("PH_CAFFEINATE", format!("{}/caffeinate", fake_bin(&self.fake)))
-            // The lead thinks with what the file `mind` says, never with a real model.
-            .env("PH_LEAD_MIND", format!("{} mind", self.fake))
             // `write load 45`: how busy the machine is, and where `ph heavy` has its slots.
             // `write login gone`: the Mac no longer knows who ph is.
             .env("PH_LOGIN_FILE", format!("{}/login", self.dir))

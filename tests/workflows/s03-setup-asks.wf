@@ -28,9 +28,8 @@ expect@5 S.text~="zshrc prompt: " S.text~="    [[ -z $PH_PANE ]] || source ${PH_
 type S "\r"
 expect@5 S.text~="now: you have a cdp of your own in ~/.aliases"
 type S "\r"
-expect@5 S.text~="line 2 of ~/.zshrc attaches to tmux" S.text~="line 2, to: [[ -z $TMUX && -z $PH_PANE ]] && { tmux attach || tmux new; }"
-type S "\r"
-expect@5 S.text~="would write ~/.config/nvim/after/plugin/ph.lua"
+# The line that starts tmux is told and not asked: only he can change it.
+expect@5 S.text~="line 2 of ~/.zshrc starts tmux in a pane of ph too" S.text~="if [[ -z $PH_PANE ]]; then" S.text~="to do it: by hand" S.text~="would write ~/.config/nvim/after/plugin/ph.lua"
 type S "\r"
 expect@5 S.text~="would copy it to ~/.ph/φactory.app"
 type S "\r"
@@ -54,9 +53,7 @@ expect@5 S.text~="added to the end of ~/.config/ghostty/config" S.text~="zshrc p
 type S "YES\r"
 expect@5 S.text~="zshrc cdp: "
 type S "y\r"
-expect@5 S.text~="zshrc tmux: "
-type S "y\r"
-expect@5 S.text~="neovim: "
+expect@5 S.text~="zshrc tmux: " S.text~="neovim: "
 type S "y\r"
 expect@5 S.text~="notify: "
 type S "y\r"
@@ -66,25 +63,25 @@ expect@5 S.text~="signed as Apple Development: Ada Example (T1)" S.text~="turn n
 type S "y\r"
 expect@5 S.text~="notifications are on (ph set mode=on)" S.text~="hook: one notification, not two" S.text~="trust: "
 type S "y\r"
-expect@5 S.text~="~/.ph is trusted now" S.text~="done now: ghostty, zshrc prompt, zshrc cdp, zshrc tmux, neovim, notify, trust\n" S.text!~="skipped" S.text~="--zshrc-cdp --zshrc-tmux --neovim --notify --sign --notifications --trust" S.text~="remember it"
+expect@5 S.text~="~/.ph is trusted now" S.text~="done now: ghostty, zshrc prompt, zshrc cdp, neovim, notify, trust\n" S.text~="skipped: zshrc tmux" S.text~="--zshrc-cdp --neovim --notify --sign --notifications --trust" S.text~="remember it"
 type S "\r"
 expect@5 S.text~="remembered in ~/.ph/setup.conf"
 say S clear; echo "$(lines)$(basename $(cat ran))"; $PH_BIN setup
-expect@5 S.text~="8 3 .ph\n" S.text~="done now: nothing" S.text!~="do it?" S.text!~="remember it"
-# A hook of his own that shows notifications too: two ways out, or leave it.
+expect@5 S.text~="7 3 .ph\n" S.text~="done now: nothing" S.text!~="do it?" S.text!~="remember it"
+# A hook of his own that shows notifications too: ph leaves those two to it, by his yes.
 say S clear; mkdir -p home/.claude; cp n.sh home; cp hooks home/.claude/settings.json; $PH_BIN setup
-expect@5 S.text~="agents: Claude Code, Codex and Copilot know" S.text~="would add to ~/.claude/CLAUDE.md:" S.text~="do it? [y/N]"
+expect@5 S.text~="agents: Claude Code, Codex and Copilot know" S.text~="would add to the end of ~/.claude/CLAUDE.md:" S.text~="do it? [y/N]"
 type S "y\r"
-expect@5 S.text~="now: ~/n.sh shows a notification too" S.text~="line: near the top of ~/n.sh, add" S.text~="skip: ph set hook=skip" S.text~="which one? [line/skip/NO]"
-type S "both\r"
-expect@5 S.text~="  line, skip, no\n"
-type S "line\r"
-expect@5 S.text~="added near the top of ~/n.sh" S.text~="--hook=line" S.text~="remember it"
+expect@5 S.text~="in ~/.claude/settings.json, so ph cannot tell" S.text~="do it? [y/N]"
+type S "y\r"
+expect@5 S.text~="now: ~/n.sh shows a notification too" S.text~="would run ph set hook=skip" S.text~="do it? [y/N]"
+type S "y\r"
+expect@5 S.text~="  set ph set hook=skip" S.text~="--hook" S.text~="remember it"
 type S "\r"
 expect@5 S.text~="remembered in"
 # In brackets, or sh can say something between the two (n05).
-say S clear; (grep -c PH_PANE home/n.sh; $PH_BIN setup --check)
-expect@5 S.text~="1\nshader " S.text~="everything is set up" S.text~="ph setup --again does what you chose before: --shader"
+say S clear; (grep -c '' home/n.sh; $PH_BIN setup --check)
+expect@5 S.text~="4\nshader " S.text~="1 of 11 to do" S.text~="ph setup --again does what you chose before: --shader"
 # Mixed, and Ctrl-C at the fourth question.
 say S clear; sh fresh.sh; $PH_BIN setup
 expect@5 S.text~="shader: "

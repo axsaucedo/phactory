@@ -50,7 +50,7 @@ sleep 5500
 say C work
 expect C.state=working W.code=
 write now "2026-12-27 03:11"
-expect@15 W.code=2 W.out= W.err~="ph woke you: these ended a turn and did not say how. The end of each screen:\n- A \"shop\" (" W.err~="shall I drop the old table?" W.err~="See to each: is it a question for him, done, or stuck?"
+expect@15 W.code=2 W.out= W.err~="ph woke you: these ended a turn and did not say how. The end of each screen:\n- A \"shop\" (" W.err~="shall I drop the old table?" W.err~="See to each: is it a question for the host user, done, or stuck?"
 expect W.err!~="- B" W.err!~="- C" W.err!~="Ended meanwhile"
 # Once, and the one that said how it ended is not brought up later either.
 phbg W phantom-wait

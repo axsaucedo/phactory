@@ -5,6 +5,7 @@
 use super::Core;
 use super::popup::{Kind, LIST};
 use super::views::What;
+use crate::state::State;
 use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
 use crate::layout::{self, Dir, PaneId};
@@ -203,7 +204,7 @@ impl Core {
                     if !p.at_prompt() {
                         p.line = None;
                     }
-                    p.his(paste(&text, bracketed));
+                    p.his(vt::paste(&text, bracketed));
                 }
                 _ => self.unhandled += 1,
             }
@@ -472,7 +473,7 @@ impl Core {
         } else if k.is('x', none) && let Some(id) = f {
             // Easy to press where he only means to go: what has ended is said.
             let ends = self.panes.get(&id).filter(|p| self.is_hidden(id) && self.front() == Some(id) && p.temp.is_none());
-            let ends = ends.map(|p| (self.called(id), if p.state == "working" { ", its work was cut" } else { "" }, p.agent.is_some()));
+            let ends = ends.map(|p| (self.called(id), if p.state == State::Working { ", its work was cut" } else { "" }, p.agent.is_some()));
             self.discard(id);
             if let Some((name, cut, agent)) = ends {
                 let find = if agent { format!(" · {} finds it again", rows::keyed("C-a f", self.leader)) } else { String::new() };
@@ -547,8 +548,7 @@ impl Core {
             self.toggle_popup('p', "project", "projects", LIST);
         } else if k.is('m', none) {
             self.toggle_side();
-        } else if k.is('n', none) || k.text == "N" {
-            // `N` was this key until 26 December 2026, and is it for one version more. It is in no list.
+        } else if k.is('n', none) {
             self.next_needy();
         } else if k.is('o', none) || k.text == "O" {
             self.retrace(k.text != "O");
@@ -892,8 +892,4 @@ fn mouse_bytes(sgr: bool, b: u32, x: i32, y: i32, press: bool) -> Vec<u8> {
     let b = if press { b } else { (b & !3) | 3 };
     let c = |v: i32| (32 + v + 1).clamp(33, 255) as u8;
     vec![0x1b, b'[', b'M', (32 + b).min(255) as u8, c(x), c(y)]
-}
-
-fn paste(text: &[u8], bracketed: bool) -> Vec<u8> {
-    vt::paste(text, bracketed)
 }

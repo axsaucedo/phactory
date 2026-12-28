@@ -7,9 +7,10 @@
 // back and how (saved.rs), and the rows (inbox.rs).
 use super::inbox::HEARS;
 use super::{Core, PaneId};
+use crate::state::State;
 use crate::agents::Session;
 use crate::auto;
-use crate::client::{PHANTOM, THEN};
+use crate::client::PHANTOM;
 use crate::clock::{self, Instant};
 use crate::proto::{Reply, Req};
 use serde::{Deserialize, Serialize};
@@ -49,28 +50,28 @@ pub(super) struct Cuts {
     woke: bool,
     /// The phantom has them, or they are rows.
     kept: bool,
+    /// Who restarts ph, and the line it leaves itself.
+    then: Option<(String, String)>,
     /// The file as it was written last.
     written: Option<String>,
 }
 
 impl Core {
-    /// Those that were in a turn when ph stopped. `old`: as the layout of a ph without the file has it.
-    pub(super) fn were_working(&self, old: impl Iterator<Item = (String, String)>) -> Vec<Cut> {
+    /// Those that were in a turn when ph stopped.
+    pub(super) fn were_working(&self) -> Vec<Cut> {
         let Some(dir) = self.dir() else { return Vec::new() };
-        let mut all: Vec<Cut> = match std::fs::read_to_string(format!("{dir}/working.jsonl")) {
-            Ok(t) => t.lines().filter_map(|l| serde_json::from_str(l).ok()).collect(),
-            Err(_) => old.map(|(pane, about)| Cut { pane, about, ..Default::default() }).collect(),
-        };
-        let path = format!("{dir}/{THEN}");
-        let left = std::fs::read(&path).ok().and_then(|t| serde_json::from_slice::<Cut>(&t).ok());
-        let _ = std::fs::remove_file(&path);
-        if let Some(t) = left {
-            match all.iter_mut().find(|c| c.pane == t.pane) {
-                Some(c) => c.then = t.then,
-                None => all.push(t),
-            }
+        let text = std::fs::read_to_string(format!("{dir}/working.jsonl")).unwrap_or_default();
+        text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+    }
+
+    /// The session in `pane` restarts ph and is to be told `then` afterwards. False if that cannot be kept.
+    pub(super) fn leave_line(&mut self, pane: &str, then: &str) -> bool {
+        self.cuts.then = Some((pane.into(), then.into()));
+        let kept = self.save_working();
+        if !kept {
+            self.cuts.then = None;
         }
-        all
+        kept
     }
 
     /// Its pane is back, with its agent at rest.
@@ -79,20 +80,29 @@ impl Core {
     }
 
     /// With each save of the layout, and by the same rules: not once a stop has begun, nor just after panes were killed.
-    pub(super) fn save_working(&mut self) {
-        let works = self.panes.values().filter(|p| p.state == "working" && p.agent.is_some() && p.feed.is_empty() && self.tab_of(p.id).is_some());
-        let now: Vec<Cut> = works.map(|p| Cut { pane: p.name.clone(), about: p.about.clone(), since: p.began, ..Default::default() }).collect();
+    /// Whether the file is as it should be.
+    pub(super) fn save_working(&mut self) -> bool {
+        let works = self.panes.values().filter(|p| p.state == State::Working && p.agent.is_some() && p.feed.is_empty() && self.tab_of(p.id).is_some());
+        let mut now: Vec<Cut> = works.map(|p| Cut { pane: p.name.clone(), about: p.about.clone(), since: p.began, ..Default::default() }).collect();
+        if let Some((pane, then)) = &self.cuts.then {
+            match now.iter_mut().find(|c| c.pane == *pane) {
+                Some(c) => c.then = then.clone(),
+                None => now.push(Cut { pane: pane.clone(), then: then.clone(), ..Default::default() }),
+            }
+        }
         // Those that nobody has seen to yet are still cut if ph stops again.
         let left = self.cuts.all.iter().filter(|c| !now.iter().any(|n| n.pane == c.pane));
         let text: String = left.chain(&now).filter_map(|c| serde_json::to_string(c).ok()).map(|l| l + "\n").collect();
         if self.cuts.written.as_ref() == Some(&text) {
-            return;
+            return true;
         }
-        let Some(path) = self.dir().map(|d| format!("{d}/working.jsonl")) else { return };
+        let Some(path) = self.dir().map(|d| format!("{d}/working.jsonl")) else { return false };
         let tmp = format!("{path}.tmp");
-        if std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &path)).is_ok() {
+        let kept = std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &path)).is_ok();
+        if kept {
             self.cuts.written = Some(text);
         }
+        kept
     }
 
     /// It begins a turn, so nobody has to send it on. One that has not had its own line yet still gets that.
@@ -107,7 +117,7 @@ impl Core {
 
     /// Whether its agent can be told something.
     pub(super) fn is_back(&self, id: PaneId) -> bool {
-        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != "none")
+        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != State::None)
     }
 
     /// At the start, and whenever something happens for as long as one of them has not gone on.

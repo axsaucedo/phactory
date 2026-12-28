@@ -3,6 +3,7 @@
 
 Everything ph does, for looking up. To install it and get through the first session, read the [README](../README.md). What does not work is in [troubleshooting.md](troubleshooting.md), what proves each feature in [`adrs/features.md`](../adrs/features.md).
 
+**On this page:** [setting up](#setting-up), [upgrading](#upgrading), [what you see](#what-you-see), [keys](#keys), [the phantom](#the-phantom), [who is waiting](#who-is-waiting), [popups](#popups), [reading a file](#reading-a-file), [temporary work](#temporary-work), [automations](#automations), [the palette](#the-palette), [the look](#the-look), [commands](#commands), [notifications](#notifications-when-an-agent-needs-you), [what comes back](#what-comes-back-after-a-crash-or-a-reboot), [Neovim](#neovim), [scrolling, copying and zoom](#scrolling-copying-and-zoom).
 
 ## Setting up
 
@@ -10,16 +11,18 @@ Everything `ph` needs outside itself is set up by one command. It can ask, or ta
 
 ```sh
 ph setup            # asks for each piece, and shows the exact file and lines before you say yes
+ph setup standard   # no questions: a profile, minimal, standard or full
 ph setup --again    # once more what you chose before: for after an upgrade
 ph setup --check    # how each piece stands, what it would change and what does it; changes nothing
 ```
 
-|---|---|
+`ph help setup` says what each profile does, and the table in [the README](../README.md#set-up-the-rest-if-you-want-it) what each piece changes. `ph setup --check` shows it with your own files and lines.
 
 What you answered, or the last profile you named, is kept as a few flags in `~/.ph/setup.conf`, which is yours to change. `ph setup --again` (or `ph setup mine`) does exactly that once more. A profile never takes the place of answers of your own. When something is missing that ph can see when you attach, the status line says so for 10 seconds.
 
 A profile is only a name for flags. You can use those too, alone or after a profile (`ph setup full --ad-hoc`); the last one wins. A flag does its piece once: run again, it changes nothing.
 
+Three flags have parts: `--zshrc-prompt`, `--zshrc-cdp` and `--zshrc-tmux` are one piece of `--zshrc` each. `--notify` takes `--sign` (with your Apple Development identity) or `--ad-hoc` (without), and `--notifications` switches them on: see [Notifications](#notifications-when-an-agent-needs-you). `--all` signs nothing and switches nothing on unless you say so.
 
 
 `ph setup --undo` takes everything out again and leaves your files as they were, byte for byte; `ph setup --undo zshrc neovim` only those. The copies go too, except beside a file that you have changed yourself since. What Claude Code trusts is its own to forget. To take ph off your Mac altogether, see [the README](../README.md#leave-it-or-remove-it).
@@ -56,8 +59,16 @@ Without the shader the line of a pane has the same colours and stands still, and
 
 `C-a` means ctrl+a and `M-1` alt+1. The keys are those of a common tmux setup, with `C-a` as the prefix. `ph set prefix=C-b` makes it another one, or Enter on `prefix` in the settings (`C-a S`) and then the key: ctrl and a letter, but for `h i j k l m`, which are ph's own, Tab or Enter. All that names it in ph then says the new one.
 
-|---|---|
+`C-a ?` shows every key and what it does: type to search, and Enter presses the one you picked. `ph keys --json` prints the same list, with the command that does what each key does. The ones to begin with are in [the README](../README.md#your-first-session).
 
+What the list has no room for:
+
+- **A new pane or tab** opens in the folder that the pane's program is in now.
+- **Renaming a tab** (`C-a ,`) shows its name dimmed: type a new one over it, or press Tab to edit it. Enter with nothing typed keeps the name, and `C-u` and Enter goes back to its first pane's folder.
+- **Moving a pane to another tab** is `C-a m`, then `m`: the list shows the tabs, and Enter moves it to the one you pick. Escape leaves it where it is.
+- **Vim and Neovim** get `C-h/j/k/l` and `C-\` first: see [Neovim](#neovim).
+
+These work without `C-a`: `C-h/j/k/l`, `C-\`, alt with a number, ctrl+tab and ctrl+shift+tab. Every other key is your program's. Ghostty has ctrl+tab and ctrl+shift+tab for tabs of its own; `ph setup --shader` gives them to ph, in every window of that Ghostty, and cmd+shift+] and cmd+shift+[ stay for Ghostty's. A terminal without kitty keys can't tell ctrl+tab from Tab, and there it is Tab. For a program that wants ctrl+tab itself: `ph send PANE --key C-Tab`.
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
@@ -68,6 +79,19 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 A pane that you only step through with `C-h/j/k/l` is left out: one you are in for less than half a second, without typing. So after a jump to another tab and a few quick steps there, one `C-a o` is back where you jumped from, and `C-a O` where your steps ended. Each pane is in the list once, at your last visit, and one that you closed is skipped. All your windows share the list, as they share the pane you are in, and a restart of ph empties it. When there is nowhere left to go, the status line says so.
 
 A page of `ph view` belongs to the pane it covers, so going back to that pane shows the page. The popup, the overview and the sidebar are no places in the list. From one of them `C-a o` closes it, or leaves the sidebar, and goes to the pane before the one you were in, as `C-a 2` goes to that tab from there. Escape leads to the one you were in.
+
+## The phantom
+
+
+It is Claude Code in `~/.ph/phantom`, which ph sets up by itself the first time; Claude Code then asks once whether you trust that folder. It starts on Opus 5.6, whatever your own default is. ph wakes it only for what needs you or stands still, and what has merely ended it hears with your next words.
+
+Neither it nor the page beside it can be closed: `C-a x` says so, and when Claude Code ends, by `/exit`, `Ctrl-C` twice or a crash, ph starts it again at once in the same talk. A line that you had not sent and an answer that was being written are lost with it. If it fails three times in a minute ph stops, the pane says why, and `C-a x` there tries again. `ph close phantom` starts it anew.
+
+On the right of its tab stands the page of its tasks, `tasks.md`, which follows the file. `C-l` goes there, the arrows go from link to link and `Enter` goes into a task, `Backspace` comes back, and a comment that you leave with `Enter` anywhere else reaches the phantom at once. `q` leads back to the phantom and the page is on the tasks again. The phantom keeps 80 columns and the page needs 40: with less room the page is hidden, with a comment that you are writing, and ph says how many columns are missing.
+
+For a night without you there is `ph set check=5`: 5 minutes after a session ended a turn and said neither `ph done` nor `ph needs`, ph wakes the phantom with the end of that screen, to find a question that was asked only in words. The phantom switches it on itself when you tell it that you are leaving.
+
+What you can set, as its model, the page and a second view beside it, is in the settings: `ph set`, or `C-a S`.
 
 ## Who is waiting
 
@@ -295,15 +319,14 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 **With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `ph setup` writes `custom-shader-animation = false` into its own file, so the window is drawn only when something changes. It leaves that out if your config has a shader, or says anything about `custom-shader-animation` itself; after changing either, run `ph setup --shader` again.
 
 
-|---|---|
+- **`colours`** says when every light rests. With `auto` that is a minute after your last key, click or move, and on battery 5 s after it. The battery at the right end of the bottom row says which it is now: a bolt over it on mains power, a light in it on battery, which wanes to a moon when the lights rest.
+- **`pad`** is the space between things. `0` is none. `1` is an empty row under each pane's title and an empty column inside its left and right line, and `2` an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size.
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
 ## Commands
 
-
-```sh
-```
+The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, `ph help COMMAND` tells all of one, and `ph skill` has the steps for whole jobs, such as starting a worker and waiting for it. What returns facts prints JSON with `--json`. A few to begin with are in [the README](../README.md#what-agents-get).
 
 There is one session, the daemon's; `ph ls` shows it with its tabs and the panes in each. `*` is the pane in focus, a tab carries its most urgent state, and what a blocked agent asks stands under its pane:
 
@@ -350,6 +373,7 @@ It installs φactory.app, the small app that shows them, in `~/.ph/`. `make inst
 - **The first click.** macOS asks once more, whether φactory may control Ghostty. That is how the right window comes to the front.
 
 
+**If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and sets `ph set hook=skip`: your hook tells you of Claude Code's questions and ends, and ph of all else. To have ph's in their place, whose click leads to the pane, put `[ -n "$PH_PANE" ] && exit 0` near the top of your script.
 
 A notification has φ as its icon, the tab and the agent as its title (and the folder, if the tab has two of that agent), its state under it as a face, a mark and a word (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a notification cannot have ph's colours, fonts or glow. You cannot answer an agent from a notification. It shows only a part of the question, which may have changed since.
 

@@ -2,7 +2,7 @@
 
 ![φactory, the Phantom Factory: a friendly ghost that glides to the right](branding/wordmark/phactory-banner.png)
 
-phactory is the Phantom Factory: a factory of agent sessions that runs in your terminal. The command is `ph`. The phantom is the one session that is always there, and from it you run all the others. It is behind the φ, or behind the ghost once the logo is chosen, and earlier pages also call it the global session, the lead or the harness. The mascot is a friendly ghost, the theme of everything built in the factory.
+phactory is the Phantom Factory: a factory of agent sessions that runs in your terminal. The command is `ph`. The phantom is the one session that is always there, and from it you run all the others. It is behind the φ. The mascot is a friendly ghost, the theme of everything built in the factory.
 
 ![Three stand-in agents work in panes of ph; one needs a permission, the list says so, a key goes there and it is answered; another agent is started beside a shell, one is done, and after leaving ph and coming back all is still there.](docs/film.svg)
 
@@ -30,12 +30,12 @@ ph is new: this is version 0.1.0. It is not a tmux plugin and needs no tmux.
 It is built from source. You need:
 
 - Apple's command line tools (`xcode-select --install`), which have `git`, `make` and the linker.
-- Rust, with [rustup](https://rustup.rs). ph is built with stable 1.95.0; if yours is older, run `rustup update stable`.
+- Rust, with [rustup](https://rustup.rs). ph is built with the current stable; if yours is old, run `rustup update stable`.
 - `fzf` (`brew install fzf`), for `C-a f`, `C-a ?` and the lists of projects and folders. ph was built with 0.57. The rest works without it.
 - The folder `~/.local/bin`, on your `PATH`. `make install` stops if it is not.
 
 ```sh
-git clone https://github.com/OWNER/phactory.git
+git clone https://github.com/axsaucedo/phactory.git
 cd phactory
 mkdir -p ~/.local/bin
 make install
@@ -74,16 +74,16 @@ The keys to begin with:
 
 If you need `C-a` for something else, `ph set prefix=C-b` makes it another key. To send a `C-a` to a program, press it twice. These work without `C-a`, and so never reach the program in the pane: `C-h`, `C-j`, `C-k`, `C-l` and `C-\` (but Vim and Neovim get them), alt with a number, and ctrl+tab.
 
-All else is in [the guide](docs/guide.md), and what to do when something does not work in [troubleshooting](docs/troubleshooting.md). To give ph a command, a key or a viewer of files of your own, [write a plugin](docs/plugins.md).
+All else is in [the guide](docs/guide.md), and what to do when something does not work in [troubleshooting](docs/troubleshooting.md). What works with Claude Code, Codex and Copilot CLI is in [this table](docs/agents-support.md). To give ph a command, a key or a viewer of files of your own, [write a plugin](docs/plugins.md).
 
 ## What agents get
 
-An agent in a pane has the same commands as you. `ph skill` prints a text that says how to do 7 jobs with them, and `ph help` lists them all.
+An agent in a pane has the same commands as you. `ph skill` prints a text that says how to do 7 jobs with them, `ph skill JOB` one of these, and `ph help` lists them all.
 
 ```sh
 ph ls --json                                    # every pane: program, folder, state, what it asks
 ph new --right claude                           # a pane beside this one, running claude; prints its name, such as p7
-ph send p7 "run the tests and fix what fails" --enter
+ph tell p7 "run the tests and fix what fails"   # a message to the agent, typed and submitted
 ph wait p7 --timeout 600                        # until it is done, blocked or failed
 ph read p7                                      # what is on its screen
 ```
@@ -100,11 +100,11 @@ ph works without this. `ph setup` adds the look, notifications and more. It chan
 |---|---|
 | `--shader`, `--prompt` | files in `~/.ph` only |
 | `--ghostty`: the look, with light and motion | 1 line in your Ghostty config. It also gives ctrl+tab and ctrl+shift+tab to ph, in every window of that Ghostty |
-| `--zshrc`: a prompt in ph's colours (powerlevel10k only), `cdp` to go to a project, no tmux inside a pane | lines in your `.zshrc` |
+| `--zshrc`: a prompt in ph's colours (powerlevel10k only), `cdp` to go to a project | 2 lines at the end of your `.zshrc`. If a line there starts tmux, it says what to put round it, so that a pane does not |
 | `--neovim`: `C-h/j/k/l` leave Neovim at its edge | 1 file of its own, `after/plugin/ph.lua` in your Neovim config |
 | `--agents`: tell your agents about ph | 5 marked rules in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, for the agents you have |
 | `--notify`: a macOS notification when an agent needs you | `φactory.app` in `~/.ph`, and 4 hooks in `~/.claude/settings.json`. macOS asks you whether to allow it |
-| `--hook`: only if a Claude Code hook of yours shows notifications too | 1 line in your hook's script, or a setting of ph |
+| `--hook`: only if a Claude Code hook of yours shows notifications too | a setting of ph, `ph set hook=skip`: your hook tells you, and ph does not as well |
 | `--trust`: no question about trust at each quick prompt | what Claude Code notes itself, once you have said yes to it |
 
 Before the first change of a file of yours, a copy of it is put beside it, `~/.zshrc.before-ph` for example. `ph setup --undo` takes everything out again and gives you your files back as they were; `ph setup --undo zshrc` does it for one piece.

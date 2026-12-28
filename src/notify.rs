@@ -5,6 +5,7 @@
 // here: what is a row, and the marks on tabs and panes, which show every state all the time.
 pub mod cli;
 
+use crate::state::State;
 use crate::layout::PaneId;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -29,7 +30,7 @@ const TEXT: usize = 120;
 /// The button of a notification, which does what a click does. No "Allow" beside
 /// it: a notification shows a part of a question, and answers are typed in the pane.
 const GO: &str = "Go to it";
-/// How the helper is told what an older one does not know, and leaves out.
+/// How the helper is told what not every notification has.
 const SUBTITLE: &str = "PH_BANNER_SUBTITLE";
 const BUTTON: &str = "PH_BANNER_BUTTON";
 
@@ -107,7 +108,7 @@ pub struct Event {
     pub agent: String,
     /// Its folder, if the tab has another pane with the same agent.
     pub folder: String,
-    pub state: String,
+    pub state: State,
     pub kind: String,
     pub msg: String,
     /// Its state as the title of its pane shows it: `(°□°) ▲ blocked`.
@@ -126,19 +127,19 @@ fn decide(s: &Settings, e: &Event, old: bool) -> Result<&'static str, &'static s
     }
     // His hook hears Claude Code's permission_prompt, which comes for a
     // question too, and idle_prompt, which comes a minute after the end.
-    if s.is(HOOK, "skip") && e.agent == "claude" && (e.state == "done" || e.state == "blocked") && !matches!(e.kind.as_str(), "auth" | "needs") {
+    if s.is(HOOK, "skip") && e.agent == "claude" && matches!(e.state, State::Done | State::Blocked) && !matches!(e.kind.as_str(), "auth" | "needs") {
         return Err("your own hook announces it");
     }
-    Ok(match e.state.as_str() {
-        "blocked" => "waits for you",
-        "error" => "failed",
+    Ok(match e.state {
+        State::Blocked => "waits for you",
+        State::Error => "failed",
         _ => "finished",
     })
 }
 
 /// How long a pane's agent has worked in this run. A question in the middle is part of the run, but not of the time.
 struct Work {
-    state: String,
+    state: State,
     behind: usize,
     since: Instant,
     worked: Duration,
@@ -214,16 +215,16 @@ impl Notify {
 
     /// The state of a pane, for how long its agent works: what runs behind it after a reply is its work too, and the next
     /// turn goes on with it.
-    pub fn works(&mut self, id: PaneId, state: &str, behind: usize) {
+    pub fn works(&mut self, id: PaneId, state: State, behind: usize) {
         let now = Instant::now();
-        let w = self.work.entry(id).or_insert_with(|| Work { state: String::new(), behind: 0, since: now, worked: Duration::ZERO });
-        if w.state == "working" || w.behind > 0 {
+        let w = self.work.entry(id).or_insert_with(|| Work { state: State::None, behind: 0, since: now, worked: Duration::ZERO });
+        if w.state == State::Working || w.behind > 0 {
             w.worked += now - w.since;
         }
-        if state == "working" && w.state != "blocked" && w.behind == 0 {
+        if state == State::Working && w.state != State::Blocked && w.behind == 0 {
             w.worked = Duration::ZERO;
         }
-        (w.state, w.behind, w.since) = (state.into(), behind, now);
+        (w.state, w.behind, w.since) = (state, behind, now);
     }
 
     pub fn worked(&self, id: PaneId) -> Duration {
@@ -238,9 +239,9 @@ impl Notify {
             }
             return;
         }
-        let wait = match e.state.as_str() {
-            "blocked" => Duration::from_secs(self.settings.num(WAIT)),
-            "done" => SETTLE,
+        let wait = match e.state {
+            State::Blocked => Duration::from_secs(self.settings.num(WAIT)),
+            State::Done => SETTLE,
             _ => Duration::ZERO,
         };
         self.rows.insert(n, Watch { due: Some(Instant::now() + wait), ..Watch::new(e) });
@@ -261,7 +262,7 @@ impl Notify {
         w.read = true;
         if w.due.take().is_some() {
             let e = w.event.clone();
-            self.write(&e, "nothing", if e.state == "blocked" { "answered in time" } else { "dealt with in time" }, None);
+            self.write(&e, "nothing", if e.state == State::Blocked { "answered in time" } else { "dealt with in time" }, None);
         }
         self.fade(n);
         self.rows.retain(|_, w| !w.read || w.up.is_some());
@@ -280,7 +281,7 @@ impl Notify {
 
     /// Something was entered there: that it had finished is old.
     pub fn asked(&mut self, pane: &str) {
-        self.fade_of(pane, |e| e.state == "done");
+        self.fade_of(pane, |e| e.state == State::Done);
     }
 
     fn fade_of(&mut self, pane: &str, which: fn(&Event) -> bool) {
@@ -370,13 +371,13 @@ impl Notify {
         let on = self.settings.is(MODE, "on");
         self.write(e, if on { "sent" } else { "log" }, why, Some((&title, &body)));
         if on {
-            let sound = self.settings.is(SOUND, "all") || (self.settings.is(SOUND, "blocked") && e.state == "blocked");
+            let sound = self.settings.is(SOUND, "all") || (self.settings.is(SOUND, "blocked") && e.state == State::Blocked);
             let banner = if shared { SHARED } else { &e.pane };
             // This is the place for another way to reach him, his phone for
             // example: the same words, handed to another program.
             // One that stands for many has no face; only a question needs him now.
             let subtitle = if sharing > 1 { String::new() } else { e.face.clone() };
-            let button = if e.state == "blocked" { GO } else { "" };
+            let button = if e.state == State::Blocked { GO } else { "" };
             self.run(&["post", banner, &first, &self.sock.clone(), if sound { "sound" } else { "none" }, &title, &body], vec![(SUBTITLE, subtitle), (BUTTON, button.into())]);
         }
     }
@@ -462,7 +463,7 @@ impl Notify {
         let mut new = self.settings.clone();
         new.change(words)?;
         if words.contains("mode=on") && !std::path::Path::new(&self.helper).exists() {
-            return Err("the app that shows notifications is not installed; run ph setup --notify (ph notify install is the same)".into());
+            return Err("the app that shows notifications is not installed; run ph setup --notify".into());
         }
         Ok(new)
     }
@@ -543,13 +544,13 @@ fn words(e: &Event) -> (String, String) {
         s @ 0..60 => format!("{} s", s.max(1)),
         s => format!("{} min", (s + 30) / 60),
     };
-    let what = match (e.state.as_str(), e.kind.as_str()) {
-        ("blocked", "permission") => "asks for permission".into(),
-        ("blocked", "question") => "has a question".into(),
-        ("blocked", "auth") => "needs a login".into(),
-        ("blocked", _) => "waits for you".into(),
-        ("error", "broke") => "broke off".into(),
-        ("error", _) => "failed".into(),
+    let what = match (e.state, e.kind.as_str()) {
+        (State::Blocked, "permission") => "asks for permission".into(),
+        (State::Blocked, "question") => "has a question".into(),
+        (State::Blocked, "auth") => "needs a login".into(),
+        (State::Blocked, _) => "waits for you".into(),
+        (State::Error, "broke") => "broke off".into(),
+        (State::Error, _) => "failed".into(),
         _ => format!("finished after {worked}"),
     };
     let msg = if e.kind == "needs" { e.msg.clone() } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
@@ -585,7 +586,7 @@ mod tests {
     use super::*;
 
     /// Settings, agent, state, kind, and the answer.
-    type Case = (&'static str, &'static str, &'static str, &'static str, Result<&'static str, &'static str>);
+    type Case = (&'static str, &'static str, State, &'static str, Result<&'static str, &'static str>);
 
     /// A unit test on purpose, where this project has workflows: the rule is a
     /// decision of the owner's, and this table is that decision, every case
@@ -599,23 +600,23 @@ mod tests {
         let usual = "";
         let table: &[Case] = &[
             // settings     agent     state      kind
-            (usual,         "claude", "blocked", "permission", Ok("waits for you")),
-            (usual,         "claude", "blocked", "question",   Ok("waits for you")),
-            (usual,         "codex",  "error",   "",           Ok("failed")),
-            (usual,         "claude", "done",    "",           Ok("finished")),
+            (usual,         "claude", State::Blocked, "permission", Ok("waits for you")),
+            (usual,         "claude", State::Blocked, "question",   Ok("waits for you")),
+            (usual,         "codex",  State::Error,   "",           Ok("failed")),
+            (usual,         "claude", State::Done,    "",           Ok("finished")),
             // His own hook, if he leaves Claude's prompts and ends to it.
-            ("hook=skip",   "claude", "blocked", "permission", Err("your own hook announces it")),
-            ("hook=skip",   "claude", "blocked", "question",   Err("your own hook announces it")),
-            ("hook=skip",   "claude", "done",    "",           Err("your own hook announces it")),
-            ("hook=skip",   "claude", "blocked", "auth",       Ok("waits for you")),
-            ("hook=skip",   "claude", "blocked", "needs",      Ok("waits for you")),
-            ("hook=skip",   "claude", "error",   "",           Ok("failed")),
-            ("hook=skip",   "codex",  "blocked", "permission", Ok("waits for you")),
+            ("hook=skip",   "claude", State::Blocked, "permission", Err("your own hook announces it")),
+            ("hook=skip",   "claude", State::Blocked, "question",   Err("your own hook announces it")),
+            ("hook=skip",   "claude", State::Done,    "",           Err("your own hook announces it")),
+            ("hook=skip",   "claude", State::Blocked, "auth",       Ok("waits for you")),
+            ("hook=skip",   "claude", State::Blocked, "needs",      Ok("waits for you")),
+            ("hook=skip",   "claude", State::Error,   "",           Ok("failed")),
+            ("hook=skip",   "codex",  State::Blocked, "permission", Ok("waits for you")),
         ];
         for (set, agent, state, kind, want) in table {
             let mut s = Settings::default();
             s.change(set).unwrap();
-            let e = Event { agent: agent.to_string(), state: state.to_string(), kind: kind.to_string(), ..Default::default() };
+            let e = Event { agent: agent.to_string(), state: *state, kind: kind.to_string(), ..Default::default() };
             assert_eq!(decide(&s, &e, false), *want, "{set} {agent} {state} {kind}");
             assert!(decide(&s, &e, true).is_err(), "old news after a restart: {agent} {state}");
         }

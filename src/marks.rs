@@ -5,6 +5,7 @@
 // is text. Not here: which colour a state has, where logos stand and what stands
 // there without pictures (draw.rs), and the light that runs over the one of a
 // working agent (the shader).
+use crate::state::State;
 use crate::look::Rgb;
 use std::fmt::Write;
 
@@ -26,8 +27,7 @@ pub fn of(agent: &str) -> usize {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Mark {
     pub tool: usize,
-    /// Its place in draw::STATES.
-    pub state: usize,
+    pub state: State,
     /// How far the mark of a working agent has got, 0 to 2, where no shader moves it.
     pub turn: usize,
     /// In two cells.
@@ -44,13 +44,14 @@ const GREEN: u8 = 64;
 
 impl Mark {
     pub fn number(&self) -> Rgb {
-        (RED, GREEN | (self.wide as u8) << 2 | (self.rest as u8) << 1 | self.under as u8, (self.turn << 5 | self.state << 2 | self.tool) as u8)
+        (RED, GREEN | (self.wide as u8) << 2 | (self.rest as u8) << 1 | self.under as u8, (self.turn << 5 | (self.state as usize) << 2 | self.tool) as u8)
     }
 
     pub fn from(n: Rgb) -> Option<Mark> {
         let (g, b) = (n.1, n.2 as usize);
-        let m = Mark { tool: b & 3, state: b >> 2 & 7, turn: b >> 5, wide: g & 4 != 0, rest: g & 2 != 0, under: g & 1 != 0 };
-        (n.0 == RED && g & !7 == GREEN && m.state < 7 && m.turn < 3).then_some(m)
+        let state = *State::ALL.get(b >> 2 & 7)?;
+        let m = Mark { tool: b & 3, state, turn: b >> 5, wide: g & 4 != 0, rest: g & 2 != 0, under: g & 1 != 0 };
+        (n.0 == RED && g & !7 == GREEN && m.turn < 3).then_some(m)
     }
 
     /// The characters that stand for it.

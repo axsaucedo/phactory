@@ -10,6 +10,7 @@ use super::list::Line;
 use super::pane::Pane;
 use super::views::id_of;
 use super::{Core, Dir};
+use crate::state::State;
 use crate::client::PHANTOM;
 use crate::agents::Session;
 use crate::auto;
@@ -108,12 +109,8 @@ impl Core {
         if !again && runs.iter().filter(|r| r["pane"] != "").any(twin) {
             return self.notify.known(i.n);
         }
-        let state = match i.group.as_str() {
-            HOLDS => "blocked",
-            BROKE => "error",
-            _ => "done",
-        };
-        let mut e = Event { pane: format!("+{}", i.n), tab: i.who.clone(), agent: i.agent.clone(), state: state.into(), kind: i.kind.clone(), msg: i.says.clone(), face: draw::label(state), ..Default::default() };
+        let state = state_of(i);
+        let mut e = Event { pane: format!("+{}", i.n), tab: i.who.clone(), agent: i.agent.clone(), state, kind: i.kind.clone(), msg: i.says.clone(), face: draw::label(state), ..Default::default() };
         // What a session said, or the phantom of it, is all there is to say, and so is a page that waits.
         if [PAGE, ASKED].contains(&e.kind.as_str()) {
             e.kind = NEEDS.into();
@@ -138,17 +135,17 @@ impl Core {
             let bare = ["finished", "ended with an error"].contains(&i.says.as_str());
             if state == p.state && (bare || i.says == p.msg) {
                 e.msg = self.run_says(p).unwrap_or(if bare { String::new() } else { e.msg });
-            } else if state == "done" {
+            } else if state == State::Done {
                 e.kind = NEEDS.into(); // the phantom's words
             }
-            if state == "done" && p.behind > 0 {
+            if state == State::Done && p.behind > 0 {
                 return self.notify.goes_on(&e);
             }
         }
-        if state == "done" && i.pane.is_empty() {
+        if state == State::Done && i.pane.is_empty() {
             e.kind = NEEDS.into(); // its words are all there is to say
         }
-        if state == "error" && self.panes.values().all(|p| p.name != i.pane || p.state != "error") {
+        if state == State::Error && self.panes.values().all(|p| p.name != i.pane || p.state != State::Error) {
             e.kind = "broke".into();
         }
         self.notify.row(i.n, e);
@@ -156,7 +153,7 @@ impl Core {
 
     /// Whether the phantom hears what the sessions say: it is there, and an agent runs in it.
     fn phantom_hears(&self) -> bool {
-        self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.exit.is_empty() && !matches!(p.own.0.as_str(), "none" | "error"))
+        self.lead().and_then(|id| self.panes.get(&id)).is_some_and(|p| p.exit.is_empty() && !matches!(p.own.0, State::None | State::Error))
     }
 
     /// Something new. While the phantom runs it is told of all but what only he can see to (a dialog, a page for him, the Mac and
@@ -260,37 +257,37 @@ impl Core {
     }
 
     /// A pane shows something new, after `was`, its state and its kind.
-    pub(super) fn waits_now(&mut self, id: PaneId, was: (&str, &str)) {
+    pub(super) fn waits_now(&mut self, id: PaneId, was: (State, &str)) {
         let Some(p) = self.panes.get(&id).filter(|_| self.shutting.is_none()) else { return };
-        let (name, state, msg) = (p.name.clone(), p.state.clone(), p.msg.clone());
+        let (name, state, msg) = (p.name.clone(), p.state, p.msg.clone());
         let asks = p.at_prompt();
-        let new = match state.as_str() {
+        let new = match state {
             _ if p.kind == NEEDS => Some((HOLDS, if p.needs.is_empty() { PAGE } else { NEEDS }, msg.clone())),
-            "blocked" => Some((HOLDS, p.kind.as_str(), msg.clone())),
-            "error" if !p.exit.is_empty() && was.0 == "working" => Some((BROKE, "", broke(&p.exit))),
-            "error" if !p.exit.is_empty() => Some((BROKE, "", format!("ended with {}", p.exit))),
-            "error" => Some((BROKE, "", if msg.is_empty() { "ended with an error".into() } else { msg.clone() })),
-            "done" if p.unseen => Some((READ, "", if msg.is_empty() { "finished".into() } else { msg.clone() })),
-            "none" if was.0 == "working" && p.run.is_none() => Some((BROKE, "", broke(""))),
+            State::Blocked => Some((HOLDS, p.kind.as_str(), msg.clone())),
+            State::Error if !p.exit.is_empty() && was.0 == State::Working => Some((BROKE, "", broke(&p.exit))),
+            State::Error if !p.exit.is_empty() => Some((BROKE, "", format!("ended with {}", p.exit))),
+            State::Error => Some((BROKE, "", if msg.is_empty() { "ended with an error".into() } else { msg.clone() })),
+            State::Done if p.unseen => Some((READ, "", if msg.is_empty() { "finished".into() } else { msg.clone() })),
+            State::None if was.0 == State::Working && p.run.is_none() => Some((BROKE, "", broke(""))),
             _ => None,
         };
         let new = new.map(|(group, kind, says)| self.item(p, group, kind, says));
         let read = p.page.is_empty();
         // Its prompt is gone, or another one. When the agent itself is gone nobody has answered.
-        if was.0 == "blocked" && was.1 != NEEDS && !matches!(state.as_str(), "none" | "error") {
+        if was.0 == State::Blocked && was.1 != NEEDS && !matches!(state, State::None | State::Error) {
             self.is_read("answered", |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED].contains(&i.kind.as_str()) && !(asks && i.says == msg));
         }
         if read {
             self.is_read("read", |i| i.pane == name && i.kind == PAGE);
         }
-        if state == "working" || was.0 == "error" && !matches!(state.as_str(), "none" | "unknown") {
+        if state == State::Working || was.0 == State::Error && !matches!(state, State::None | State::Unknown) {
             self.is_read("went on", |i| i.pane == name && i.group == BROKE);
         }
         new.into_iter().for_each(|i| self.arrives(i));
-        if state == "working" {
+        if state == State::Working {
             self.goes_on(id);
         }
-        if (state == "working") != (was.0 == "working") {
+        if (state == State::Working) != (was.0 == State::Working) {
             self.save(); // whether it works, for the start after a kill
         }
     }
@@ -326,7 +323,7 @@ impl Core {
         let (name, session) = (p.name.clone(), p.agent.clone());
         let his = p.exit.is_empty() && p.closer.is_empty() || !p.auto.is_empty() || !p.feed.is_empty();
         let closed = p.exit.is_empty();
-        if p.state == "working" && !his {
+        if p.state == State::Working && !his {
             let new = self.item(p, BROKE, "", if p.exit.is_empty() { format!("closed by {} at {}, work was running", p.closer, auto::clock(clock::epoch())) } else { broke(&p.exit) });
             self.arrives(new);
         }
@@ -371,7 +368,7 @@ impl Core {
         let new = self.item(p, group, kind, says);
         self.comes(new);
         let there = self.inbox.open.iter().rfind(|i| i.pane == r.pane && i.group == group && i.says == r.text);
-        there.map(|i| i.n.to_string()).ok_or("he marked that very row as read, and nobody has answered it since: say it in other words, or leave it".into())
+        there.map(|i| i.n.to_string()).ok_or("the host user marked that very row as read, and nobody has answered it since: say it in other words, or leave it".into())
     }
 
     fn change_items(&mut self, which: impl Fn(&Item) -> bool, how: impl Fn(&mut Item)) {
@@ -490,11 +487,9 @@ impl Core {
 
     /// As what the status line counts it.
     pub(super) fn counted_as(&self, i: &Item) -> &'static str {
-        match i.group.as_str() {
-            BROKE => "error",
-            READ => "done",
-            _ if !i.run.is_empty() || self.pane_named(&i.pane).is_some_and(|p| p.state == "working") => draw::NEEDS_YOU,
-            _ => "blocked",
+        match state_of(i) {
+            State::Blocked if !i.run.is_empty() || self.pane_named(&i.pane).is_some_and(|p| p.state == State::Working) => draw::NEEDS_YOU,
+            state => state.word(),
         }
     }
 
@@ -505,7 +500,7 @@ impl Core {
         let ahead = clock::ahead();
         all.iter().map(|i| {
             let p = self.pane_named(&i.pane);
-            let state = if !i.run.is_empty() { "blocked" } else { p.map_or("gone", |p| self.shown_now(p)) };
+            let state = if !i.run.is_empty() { "blocked" } else { p.map_or("gone", |p| self.shown_now(p).word()) };
             let mut v = json!({"pane": i.pane, "tab": 0, "group": i.group, "who": i.who, "state": state, "kind": i.kind, "message": i.says, "n": i.n, "waiting_since": i.since - ahead});
             if let Some((p, t)) = p.and_then(|p| Some((p, self.tab_of(p.id)?))).filter(|_| i.run.is_empty()) {
                 (v["tab"], v["tab_name"], v["needs"]) = (json!(self.number_of(t)), json!(self.tabs[t].name), json!(p.needs));
@@ -630,7 +625,7 @@ impl Core {
         let mut out = Vec::new();
         let many = all.iter().filter(|i| i.unread()).count();
         if many > 0 {
-            out.push(Line { head: true, text: b.light(" NEEDS YOU", "blocked"), right: vec![(many.to_string(), Style { bold: true, ..b.state("blocked") })], ..Default::default() });
+            out.push(Line { head: true, text: b.light(" NEEDS YOU", State::Blocked), right: vec![(many.to_string(), Style { bold: true, ..b.state(State::Blocked) })], ..Default::default() });
         } else {
             let words = super::list::wrap(NOTHING, w - 2, 2).into_iter().map(|l| Line { text: vec![(format!(" {l}"), draw::fg(draw::DIM))], ..Default::default() });
             out.extend(std::iter::once(Line::default()).chain(words).chain((!all.is_empty()).then(Line::default)));
@@ -639,15 +634,11 @@ impl Core {
         for i in all {
             // Its reason has the colour that its state has on a tab: amber waits for him, red broke off, green is done.
             let holds = i.group == HOLDS;
-            let state = match i.group.as_str() {
-                HOLDS => "blocked",
-                BROKE => "error",
-                _ => "done",
-            };
+            let state = state_of(i);
             let id = line_id(i);
             let dim = !i.unread();
             let wash = if id == at { 2 } else { (i.pane == front && !front.is_empty() && !dim) as u8 };
-            let sign = if dim { b.sign(&i.agent, "idle", true) } else if b.logos() { b.sign(&i.agent, state, false) } else { (format!("{} ", draw::mark(state, true)), b.state(state)) };
+            let sign = if dim { b.sign(&i.agent, State::Idle, true) } else if b.logos() { b.sign(&i.agent, state, false) } else { (format!("{} ", draw::mark(state, true)), b.state(state)) };
             let secs = clock::epoch() - i.since;
             let age = if i.snoozed() { format!("{}{}", if narrow { "" } else { "back " }, auto::clock(i.until)) } else if narrow { super::list::span(secs.max(0) as u64) } else { waiting::long(secs) };
             // The blank and the sign before the name, and 2 blanks round the age.
@@ -661,6 +652,15 @@ impl Core {
             out.extend(super::list::wrap(&i.words(), w - 1 - indent as i32, most).into_iter().map(|l| Line { pane: Some(id), text: vec![(format!("{:indent$}{l}", ""), ink)], wash, ..Default::default() }));
         }
         out
+    }
+}
+
+/// The state that its reason has the colour of: what it holds up is blocked, what broke off failed, and what is to read is done.
+fn state_of(i: &Item) -> State {
+    match i.group.as_str() {
+        HOLDS => State::Blocked,
+        BROKE => State::Error,
+        _ => State::Done,
     }
 }
 
@@ -692,5 +692,5 @@ fn broke(exit: &str) -> String {
 
 /// The colour of the age of what holds up work: grey, and amber after an hour. Never red: that is for what broke off.
 fn warmth(secs: i64) -> Rgb {
-    mix(draw::GREY, draw::state_color("blocked"), (secs.max(0) as f32 / 3600.0).min(1.0))
+    mix(draw::GREY, draw::state_color(State::Blocked), (secs.max(0) as f32 / 3600.0).min(1.0))
 }

@@ -30,8 +30,7 @@ impl Core {
         let l = &self.lead;
         let or_else = |value: &str, without: &str| if value.is_empty() { without.to_string() } else { value.into() };
         let more = [
-            set("Phantom", "phantom", "Claude Code itself, ph's own program round it, or none", &super::lead::USE, "a command of your own", self.lead_use()),
-            set("Phantom", "wakes", "ph wakes it for what needs you, or it waits itself", &["on", "off"], "", &or_else(&l.wakes, "on")),
+            set("Phantom", "phantom", "Claude Code itself, or none", &super::lead::USE, "a command of your own", self.lead_use()),
             set("Phantom", "check", "minutes until it looks at a session that ended and did not say how", &["off", "5", "15", "30"], "minutes up to 1440", &if l.check == 0 { "off".to_string() } else { l.check.to_string() }),
             set("Phantom", "model", "the model it starts with", &[], "the whole id of a model", &or_else(&l.model, crate::lead::MODEL)),
             set("Phantom", "panel", "the page of its tasks on the right of its tab", &["on", "off"], "", &or_else(&l.panel, "on")),

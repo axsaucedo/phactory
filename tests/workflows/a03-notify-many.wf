@@ -1,7 +1,6 @@
 # Many agents at once: three notifications of their own in a minute, and from then on
 # one that they share, which counts once. A click on it leads to the one that
-# has waited longest. It goes with the last of them. There is no limit to those of a
-# day: a setting from before that had one is gone.
+# has waited longest. It goes with the last of them. There is no limit to those of a day.
 ref: own
 size 120 40
 newtab A fake:claude agent
@@ -10,8 +9,6 @@ newtab C fake:claude agent
 newtab D fake:codex agent
 newtab E fake:codex agent
 newtab F fake:codex agent
-phrun N set mode=on cap=5
-expect N.code=1 N.err~="no setting \"cap\""
 phrun N set mode=on
 say A fail
 expect banners.lines=1 banners.last~="post	A	A	"

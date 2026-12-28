@@ -54,6 +54,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Have a whole window opened and arranged in one call, such as 15 sessions after a crash: what is missing is opened, what is elsewhere is moved, nothing is closed, and doing it twice does nothing. | `ph apply FILE`, with `--dry` to see it first; mostly for agents | `j27`, `j28`. Fakes only. |
 | Hide a session: it leaves the tab row and runs on. Find it in the overview under `hidden`, by project and under the session that opened it, or in the palette; visit it, and it is hidden again once you leave; or give it a tab for good. | `C-a b`, `ph hide`, `ph new --hidden`; Enter on its row, `C-a n`, `ph focus`; `C-a b` again, `ph show` | `hd01`, `hd02`, `hd05`, `hd06`. Fakes only; the tab of a visit looked at once off screen through the shader, not in Ghostty. Owner: to review. |
 | Rely on a hidden session: it asks in the sidebar and the counts as any other, it is announced when it holds up work, broke off or finished, and it is hidden again after a restart or a kill. | automatic; `"hidden": true` in `ph apply` | `hd03`, `hd04`, `hd07`. Fakes only. |
+| Know a tab by a name that stays: the folder it was opened in. | automatic | `t01`, `d16`, `d12`. Owner: names stay. |
 | Name a tab yourself. Type over the old name, or press Tab to edit it. | `C-a ,`, `ph rename-tab <tab> <name>` | `t01`. Owner: works. |
 | See which program is in front in each pane, on its border. | automatic | `d19` |
 | Know which tab is in front from the window title, and hear a bell from any pane. | automatic | `d18` |
@@ -71,15 +72,20 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Put the panes of a tab in order again: columns, rows, one large, tiled, and back to how you had them. | `C-a =`, `ph layout 2 tiled` | `f2e`. Fakes only. |
 | Pick a tab. | `M-1`..`M-9`, `C-a 1`..`9`, `C-a n`, ctrl+tab, ctrl+shift+tab (Ghostty gives them to ph after `ph setup --shader`), or click it | `d12`, `w12`; a click in `p03`, with a popup open. |
 | Have one session, the phantom, always a key away: open it or go to it, and with the same key back to where you were. The φ is white once it is open, and has the colour of its state while it waits for you. Your tabs keep their numbers. | click the φ, `C-a g`, `M-0`, `ph phantom`, or `ph p` | `k08`, `k09`, `k10`, `k12`, `k38`. Fakes only. |
+| Make that session Claude Code itself, which runs your others: it starts them with a brief, follows them, and says how things stand when its talk begins. It knows that after a restart, a kill and a compaction too, and then says nothing until you ask or something needs you, and it names a lost login. It keeps your rules, tasks and a log in Markdown, and writes nothing outside of its folder. | nothing to set up: ph does it when you open it the first time. `ph set phantom=claude` or `off` chooses, also in `C-a S`. Its folder is `~/.ph/phantom`; `ph setup --undo phantom` leaves the notes | `k20`, `k30`, `k31`, `k41`; the real Claude Code with a scripted model in `tools/lead-eval`. Real, seen by a worker that built neither, with stand-ins as sessions: Sonnet passed L2, L4, L5, L6, L7, L8 and L11 of the acceptance page. After its last change only L8 was run again, and passed. Not seen with Sonnet: L1 and L3 (Haiku passed both before the mend). With no real model: L9, L10, L12, L13, V1 and V2. A whole night: not yet. |
 | Ask it what is running and hear what is true: it reads the screens and looks into the folders, so it finds what is stuck, dead, or called done with nothing to show. It says yes at once to what your mandate covers. | ask it | Real, Sonnet, made-up sessions: 12 of them in 4 projects, 16 of 16 on a checklist (15.5 read strictly), scored by the agent that built it. Not on your real sessions. |
+| Read your talk with it, and not its alarms: it says something by itself only when a session needs you, failed or stands still, several at once in one answer. What has merely ended it knows when you ask. Or have it woken at a time. | automatic. A time: say when, or a line under `## Wake` in its `tasks.md` | `k35`, `k37`; the real Claude Code with a scripted model, also after Escape (`L20`). Real, Sonnet, one morning of 10 events: 2 turns of its own. A whole day: not yet. |
 | Have the session that restarts ph go on by itself afterwards. | `ph restart --then "TEXT"`, `make upgrade THEN="TEXT"` | `k45`. Fakes only; `make upgrade` with a text was not run. |
 | See what it works on beside your talk with it: its list of tasks, always the newest, with a page for each task that you go into and back out of. A note you leave on it reaches the phantom while the page stays open. | automatic on the right of its tab, from 124 columns on beside the sidebar; arrows, `Enter`, `Backspace`, `q` to the phantom; `ph set panel=off`, also in `C-a S` | `k49`, `k53`. Fakes and the real `md-editor` in a stand-in for Ghostty: the real Claude Code has not been woken by a note. Owner: it did not come in his window; mended on 27 December, not tried by the owner yet. |
 | Find the phantom there when ph starts, with its agent, without opening it. | automatic; `ph set phantom=off` | `k52`, and the real Claude Code with no login, in a terminal of a script. |
 | Not lose the phantom or its page by a key: neither can be closed, what ends is there again in the same talk, and the page is hidden while the window is too narrow. | automatic; `ph close phantom` starts it anew; `ph set phantom=off`, `ph set panel=off` | `k55`. The real Claude Code, 27 December 2026: `/exit`, `Ctrl-C` twice, `Ctrl-D` twice, killed at rest and in a turn, `ph close`, `ph restart`. |
 | Change between that page and a map of your sessions. | `Tab` on the page, once `ph set map=COMMAND` has said what shows the map | `k50`, with a stand-in for the map. The real one was not tried. |
+| Have it always on Opus 5.6, whatever your own default model is, also after a restart. | automatic; `ph set model=ID` for another, from its next start | `k42`. Fakes only. |
+| Have a mandate that says what it may say yes to, without writing one: at first only research that costs nothing. You change it in your editor, and see each yes afterwards. | automatic: `ph setup minimal`, `standard` or `full`, or the first start of the phantom; `~/.ph/mandate.md`, `~/.ph/mandate-ledger.md` | `k34`, `j30` |
 | Leave for the night and have a question found that a session asked only in words: some minutes after it ended its turn without `ph done` or `ph needs`, the phantom looks at its screen, once for all that did, and says nothing if they simply finished. | say that you are leaving, or `ph set check=5`, and `check=off`; also in `C-a S`. Off at first | `k40`. Fakes only: how well a model tells a question from an end is not seen yet. |
 | Find what you told it, and all that it saw, ran, told, approved and said, also after a new start. | `ph phantom log [WORD...] [--since 7d] [--json]`; your words also in `~/.ph/phantom/log.md` | `k32`. The form of Claude Code's record may change with a version. |
 | Scroll the tab row, when there are too many tabs for it. The marks at its ends say how many are further on, and whether one of them waits. | swipe sideways or turn the wheel over it; click a mark for a page | `o30`, `o31`, `l19`. Owner: tried in the staging copy, names of 8 letters are reasonable. |
+| Go to the agent that waits for you, questions first, then what broke off, then what is to read, and in each the longest wait first; then to the next. | `C-a n`, `ph focus --waiting` | `w15`, `w16`, `w01`, `w09`. Fakes only. Owner: "just make it c-A n". |
 | Look up any key by what it does, and press it from there. | `C-a ?` | `k02`, `k04`, `k06` |
 | Have another key than `C-a` before ph's own. | `ph set prefix=C-b`, or `prefix` in `C-a S` and then the key | `k07` |
 | Keep every key for your programs but the ones that move. | only `C-h/j/k/l`, `C-\`, `M-1..9`, `M-0`, `C-Tab` and `C-S-Tab` work without `C-a` | `k05`, `k06` |
@@ -248,11 +254,6 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Run it now, stop it for a while, change it, forget it. | `ph auto run`, `pause`, `resume`, `edit`, `rm` | `u01`, `u04`, `u07` |
 | Let a long run finish: the Mac does not go to sleep by itself under it. | automatic | `u02` that it is asked for. Real: `caffeinate` came with a run and went with it. |
 
-
-
-| What you can do, and why | How | Proof |
-|---|---|---|
-
 ## Read files and see pictures
 
 | What you can do, and why | How | Proof |
@@ -304,6 +305,7 @@ In Ghostty a shader draws lines, light and motion. In any other terminal plain c
 | Take ph out altogether. | `ph setup --undo`, `ph kill-server`, `make uninstall`, `rm -rf ~/.ph` | `s11`, with a throwaway home |
 | Do the same again after an upgrade, without a question. | `ph setup --again` | `s05` |
 | See what is set up, or take a piece out and have your file back as it was. | `ph setup --check`, `ph setup --undo [PIECE]` | `s02`, `s09`, `s10`, `s11` |
+| Have what ph adds to your `.zshrc` at its end, under a comment that names it, and be told what to put round a line that starts tmux. | automatic | `s02`, `s07`, with a throwaway home |
 | Have every session say what it works on, how it ended and when it needs you, and ask before what could end them all: standing rules in what Claude Code, Codex and Copilot read at every start. | `ph setup --agents` | `s09`. Real: 3 of 3 Sonnets with rules 1 to 4 ended as told and used `ph needs`, before rule 4 had its words of today. Codex and Copilot: not yet. |
 | Give each agent that ph starts the text of its level in its system prompt: master (the phantom), coordinator or worker. | `ph new --level coordinator\|worker`; by itself from who starts it | `j31`. Claude Code and Codex; Copilot has no such option. |
 | Give a session that is there already its level and the session it works under, and see both. They stay over a restart and when the session is opened again. | `ph level`; `ph ls`, `ph ls --json` | `j33`. Fakes only. Claude Code keeps a conversation's old text until it is compacted. |
@@ -333,10 +335,12 @@ In Ghostty a shader draws lines, light and motion. In any other terminal plain c
 | Run a command in your shell beside the work, and leave the shell open for whoever goes on in it. | `ph quick --shell "make test"` | `q11` |
 | Start a throwaway agent for a side task, and keep or discard it. | `ph quick`, `ph keep`, `ph close` | `q04`, `q05`, `q06` |
 | Find and reopen past sessions. | `ph find --json`, `ph show`, `ph open` | `n01`, `n03`, `n04` |
+| Look a command up without running it: a line for each, or all of one. | `ph help`, `ph COMMAND --help` | `j07` |
 | Have a mistake refused in one line, with nothing done: an empty pane name (a script's `P=$(ph new)` that failed), a word too many, a folder that isn't there, a list to pick from without a terminal. | automatic, exit 1 | `j20`, `j22`, `n09` |
 | Name a pane so that every command can reach it and every list can show it: at most 100 characters on one line, and not a number alone. | `ph new -n NAME` | `d34` |
 | Read only the beginning of what a command prints. | `ph ls \| head` | `j21` |
 | Say which ph you have, for a bug report. | `ph --version` | `j22` |
+| Teach an agent how to do a job in ph: run something beside it, start and ask others, open many, show you a file, lead several, work at set times. It loads it when it needs it, and `ph help` has every command. | `ph skill`, `ph skill JOB` | `s01`, `j07`, `j08`. Real: a Sonnet with only the draft of this text did 8 small tasks right, 12 of 12 runs. |
 | Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
 | Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |
@@ -391,3 +395,4 @@ Decided or wanted, and not there.
 - A record of what goes wrong in ph itself, kept on your Mac only.
 - Other machines.
 - An event stream for agents, and exporting a session as a workflow: not for now.
+

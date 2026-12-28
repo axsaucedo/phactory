@@ -1,10 +1,10 @@
-// The times at which the phantom is to be woken, a line each in its tasks.md, for both its forms. Not here: who looks
-// whether one has come (wait.rs, and the wrapper's loop in harness.rs).
+// The times at which the phantom is to be woken, a line each in its tasks.md. Not here: who looks
+// whether one has come (wait.rs).
 use super::{dir, file};
 use crate::auto;
 use std::fs;
 
-pub fn put(file: &str, text: &str) -> Result<(), String> {
+fn put(file: &str, text: &str) -> Result<(), String> {
     let path = format!("{}/{file}", dir());
     fs::write(format!("{path}.tmp"), text).and_then(|_| fs::rename(format!("{path}.tmp"), &path)).map_err(|e| format!("cannot write {path}: {e}"))
 }
@@ -19,16 +19,6 @@ fn wake() -> Option<(i64, String)> {
     let all = format!("\n{}\n", file("tasks.md"));
     let of = |l: &str| Some((auto::until(l.strip_prefix("- ")?.get(..16)?).ok()?, l.to_string()));
     all.split_once(WAKE)?.1.lines().take_while(|l| !l.starts_with("## ")).filter_map(of).min()
-}
-
-/// Add one, and nothing else in his file changes.
-pub fn wake_at(t: i64, why: &str) -> Result<(), String> {
-    let mut all = format!("\n{}", file("tasks.md"));
-    all += if all.ends_with('\n') { "" } else { "\n" };
-    if !all.contains(WAKE) {
-        all += WAKE;
-    }
-    put("tasks.md", &all.replacen(WAKE, &format!("{WAKE}- {} {why}\n", auto::stamp(t, AT)), 1)[1..])
 }
 
 /// The one whose time has come, also while it did not run: its line goes, and only then it rings.

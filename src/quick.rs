@@ -3,6 +3,7 @@
 // in; what it starts takes its place in the popup. With two more lines it makes an
 // automation, or changes one (`n` and `e` in C-a a). Not here: starting it
 // (temp.rs) and the popup (core/popup.rs).
+use crate::state::State;
 use crate::agents;
 use crate::client;
 use crate::find;
@@ -37,7 +38,6 @@ pub fn quick(a: &[String]) -> Result<(String, bool), String> {
             "--no-focus" => no_focus = true,
             "--tab" => place = "--tab",
             "--shell" => shell = true,
-            "--codex" => agent = "codex",
             "--agent" => {
                 let a = value()?;
                 agent = agents::kind(&a).ok_or(format!("{a:?} is not one of {}", agents::ALL.join(", ")))?;
@@ -63,7 +63,7 @@ pub fn quick(a: &[String]) -> Result<(String, bool), String> {
         return temp::start(&temp::Start { agent, name: "", prompt: &prompt, project: project.as_deref(), place, at: &at, from: &client::my_pane(), no_focus }).map(|p| (p, json));
     }
     if no_focus {
-        return Err("--no-focus needs a PROMPT: the box to type one in is where he is".into());
+        return Err("--no-focus needs a PROMPT: the box to type one in is where the host user is".into());
     }
     // SAFETY: isatty on fd 0.
     if unsafe { libc::isatty(0) } == 0 {
@@ -492,7 +492,7 @@ impl Box {
         if let Some(p) = &self.plan {
             let when = p.lines[0].1.trim();
             let (ink, says) = match auto::when::When::new(when) {
-                Ok(w) => (draw::state_color("done"), w.preview(auto::now())),
+                Ok(w) => (draw::state_color(State::Done), w.preview(auto::now())),
                 _ if when.is_empty() => (faint, "hourly, daily 07:00, weekly sat 09:00, or five fields of cron".into()),
                 Err(e) => (faint, e),
             };

@@ -9,7 +9,7 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := f7a280dcdc25ef5a537d720fbd4cd6b6228fa515
+EDITOR_AT    := 87b736706afd6977ef634e48973ecb510ac5654e
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := f7a78973cd47eeaa0cbe5aba9b38025bc9fde000
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
@@ -32,7 +32,6 @@ BASELINE := tools/runner/bench-baseline.json
 DRIVE_BASELINE := tools/runner/drive-baseline.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 SKILL := skills/ph/SKILL.md
-DEV_SOCK := $(HOME)/.ph-dev.sock
 
 # Each runner puts its sockets in a folder of its own, ~/.ph-run-<pid>, which it
 # removes when it ends, also on a signal (macOS caps socket paths at 104 bytes,
@@ -45,11 +44,10 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update bench-drive bench-drive-update bench-drive-table run clean ffi modgraph skill skill-check kill-check skill-eval walkthrough start serve tests
+.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update bench-drive bench-drive-update bench-drive-table clean ffi modgraph skill skill-check kill-check skill-eval tests
 
-# Aliases, so the usual names work too. `install` is not one: here it puts
-# the built ph on your PATH.
-start serve: run
+# The usual name works too. `install` is not an alias: here it puts the built ph
+# on your PATH.
 tests: test
 
 help: ## Show the targets
@@ -222,8 +220,8 @@ shader-check: build tools ## Run the Ghostty shader off screen: it compiles, and
 modgraph: ## Write the module graph in adrs/README.md again from src/ (say why it changed in the commit)
 	python3 tools/modgraph.py
 
-skill: build ## Write skills/ph/SKILL.md again from src/skill.md
-	$(PH) skill > $(SKILL)
+skill: ## Write skills/ph/SKILL.md again from src/skill.md
+	cp src/skill.md $(SKILL)
 
 # It calls a model and costs tokens, so it is no part of make test: a person runs it, after a change of
 # the skill or of what a command says. KIND=tmux or KIND=lines, TASKS="tests three": see the script.
@@ -232,7 +230,7 @@ skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with 
 
 # A target of its own, so that a workflow can run it on a file that is out of date.
 skill-check:
-	@$(PH) skill | diff $(SKILL) - > /dev/null || { echo "$(SKILL) is not what ph skill prints: run make skill"; exit 1; }
+	@cmp -s src/skill.md $(SKILL) || { echo "$(SKILL) is not src/skill.md: run make skill"; exit 1; }
 
 # On 26 December 2026 a test ended every agent on the Mac: it stopped its daemon by a pattern, and the
 # pattern lost its quotes. The brackets keep this line from finding itself. The design
@@ -241,9 +239,6 @@ KILLS_IN := .
 kill-check:
 	@! git -C $(KILLS_IN) grep -n -I -E '[p]kill|[k]illall|[p]grep' -- . ':!kb' ':!.github/adrs' | grep -v -E "$$(sed 's/ *#.*//; /^$$/d' tools/kills-allowed.txt)" \
 		|| { echo "These lines find processes by name or pattern, and what fits is ended on the whole Mac, the owner's agents too. Stop a process by the pid that was written down when it started (\$$!, a pid file, daemon.log). Text that is not run goes into tools/kills-allowed.txt"; exit 1; }
-
-walkthrough: | $(GHOSTTY_DIR)/VERSION ## Rebuild docs/walkthrough.html from docs/walkthrough-src/ and the code
-	python3 docs/walkthrough-src/build.py
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp
@@ -276,12 +271,6 @@ bench-drive-table: build tools ## The same jobs in three ways with 5, 15 and 30 
 	@mkdir -p tmp
 	$(RUNNER) drive-table --daemon-cmd '$(DAEMON_CMD)' --panes $(or $(PANES),5$(comma)15$(comma)30) --json tmp/bench-drive-table.json
 
-run: build ## Start a daemon on ~/.ph-dev.sock in the foreground (Ctrl-C stops it)
-	@mkdir -p tmp/dev
-	@echo "ph daemon on $(DEV_SOCK), state and log in tmp/dev. Stop it with Ctrl-C."
-	@echo "Try: $(PH) do $(DEV_SOCK) '{\"op\":\"newtab\"}'  and  $(PH) do $(DEV_SOCK) '{\"op\":\"state\"}'"
-	PH_NO_PHANTOM=1 $(PH) daemon $(DEV_SOCK) tmp/dev/state.json tmp/dev/ph.log restore
-
 ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; read the diff)
 	tools/gen-ffi.sh
 
@@ -293,7 +282,7 @@ film: build tools ## Draw docs/film.svg, the film of the README, from a real ph 
 # only a name that ends in digits, so nothing else in the home can match.
 clean: ## Remove build output and test leftovers (keeps deps/), and the socket folders of runs that died
 	cargo clean
-	rm -rf tmp/runner tmp/dev
+	rm -rf tmp/runner
 	@for pid in $$(ls -a $(HOME) | sed -n 's/^\.ph-run-\([0-9][0-9]*\)$$/\1/p'); do \
 		kill -0 $$pid 2>/dev/null || { rm -r -f "$(HOME)/.ph-run-$$pid"; echo "removed ~/.ph-run-$$pid, of a run that died"; }; \
 	done

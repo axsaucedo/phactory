@@ -5,6 +5,7 @@
 // phantom, which reach it while that stays open (lead/panel.rs).
 use super::pane::Pane;
 use super::{Core, PaneId};
+use crate::state::State;
 use crate::clock::{self, Instant};
 use crate::find;
 use crate::notes;
@@ -93,7 +94,7 @@ impl Core {
     }
 
     fn has_agent(&self, p: &Pane) -> bool {
-        p.own.0 != "none" || self.fg_info(p).agent.is_some()
+        p.own.0 != State::None || self.fg_info(p).agent.is_some()
     }
 
     /// If the pane is a page of `ph view`, its comments are there from now on, and go to its session. Always before

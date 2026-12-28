@@ -21,13 +21,6 @@ phrun J ls --json
 expect J.out~="\"why_done\":\"41 tests pass, committed abc123\""
 phrun P phantom-state
 expect P.out~="41 tests pass, committed abc123\n" P.out~="it did not say how it ended" P.out!~="ph wait --any"
-phrun P set wakes=off
-phrun P phantom-state
-expect P.out~=" UTC. To wait from here: ph wait --any --since "
-# With that number the first wait has nothing to tell yet.
-write w.sh "n=$($PH_BIN phantom-state | sed -n '1s/.*--since //p'); $PH_BIN wait --any --since $n --timeout 1; echo waited $?"
-say S clear; sh w.sh
-expect@8 S.text~="waited 1" S.text!~="still"
 # Its row stands in the list with those words, and the row, which is in a file, outlives a restart of ph.
 phrun R waiting --json
 expect R.out~="\"group\":\"read\"" R.out~="\"message\":\"41 tests pass, committed abc123\""

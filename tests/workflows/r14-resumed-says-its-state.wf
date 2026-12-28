@@ -25,7 +25,7 @@ type C "\r"
 sleep 2500
 expect A.state=idle A.shown=idle A.session=S1 B.state=blocked B.session=S2 C.state=idle C.shown=idle
 phrun T tell A "go on"
-expect@10 T.code=0 T.out="A taken" A.text~="not typed by the owner: go on" A.state=working
+expect@10 T.code=0 T.out="A taken" A.text~="not typed by the host user: go on" A.state=working
 phrun U tell B "yes"
 expect U.code=1 U.err~="B did not get it: it asks something (permission: edit main.go); nothing was typed" B.text!~="outside of ph"
 # It really leaves: then its state goes.

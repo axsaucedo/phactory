@@ -108,7 +108,6 @@ pub fn run(a: Args) -> i32 {
         // About 50,000 rows of a 118-column pane:
         // libghostty-vt keeps about 1 KiB per row at that width.
         scrollback_bytes: num("PH_SCROLLBACK_BYTES", 48 << 20),
-        client_buffer: num("PH_CLIENT_BUFFER", 8 << 20),
     };
     let mut core = Core::new(cfg, tx.clone());
     core.load_settings();
@@ -202,7 +201,7 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
         Err(e) => return reply(&mut s, Reply::err(format!("bad request: {e}"))),
     };
     if req.v != 0 && req.v != proto::PROTO && !matches!(req.op.as_str(), "kill-server" | "restart") {
-        return reply(&mut s, Reply::err(proto::mismatch(proto::PROTO)));
+        return reply(&mut s, Reply::err(proto::mismatch(req.v)));
     }
     let is_ui = req.op == "ui";
     let is_feed = req.op == "feed";
