@@ -234,6 +234,14 @@ pub fn ours(file: &str) -> Option<Plugin> {
     dirs.filter_map(|d| load(d.clone(), &d.file_name()?.to_string_lossy()).ok()).find(|p| p.opens().any(|k| k == kind))
 }
 
+/// The command of the Phactory Floor that came with ph. Never a folder in `plugins/`: what stands beside the phantom gets the keys that
+/// answer a permission, and any session can make one there.
+pub fn floor() -> Result<String, String> {
+    let dir = shipped().ok_or("no folder of plugins is beside it".to_string());
+    let argv = dir.and_then(|d| load(d.join("floor"), "floor")).and_then(|p| p.argv("view"));
+    argv.map(|a| a.join(" ")).map_err(|e| format!("the Phactory Floor did not come with this ph: {e}. make install in ph's repository puts it there, if it can fetch the Floor's; ph phantom panel=on shows the page of tasks"))
+}
+
 /// The keys that plugins have, as `rows::KEYS` has those of ph: the key and what it does.
 pub fn keys(ph_dir: &str) -> Vec<(String, String)> {
     let all = all(ph_dir);

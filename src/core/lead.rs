@@ -41,7 +41,7 @@ pub(super) struct Lead {
     pub(super) check: i64,
     /// The model that it starts with, empty for the one of ph (lead::MODEL beside main.rs).
     pub(super) model: String,
-    /// `off`: no page of its tasks beside it (lead/panel.rs). Empty: that page. Else the command of what he has there in its place.
+    /// `off`: no page of its tasks beside it (lead/panel.rs). Empty: that page. Else what he has there in its place: `floor`, or a command.
     pub(super) panel: String,
     /// The command of the second view of that page, which Tab shows. Empty: none.
     pub(super) map: String,
@@ -437,7 +437,7 @@ impl Core {
         }
     }
 
-    /// One of USE, or `cmd=COMMAND`, one of his own, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off|COMMAND`, or `map=COMMAND|off`, kept with the other settings.
+    /// One of USE, or `cmd=COMMAND`, one of his own, or `check=off|MINUTES`, or `model=ID`, or `panel=on|off|floor|COMMAND`, or `map=COMMAND|off`, kept with the other settings.
     pub(super) fn change_lead(&mut self, words: &str) -> Result<String, String> {
         if let Some(w) = words.strip_prefix("check=") {
             self.lead.check = if w == "off" { 0 } else { w.parse().ok().filter(|m| (0..=1440).contains(m)).ok_or_else(|| format!("{words:?} is not a setting of the phantom; it is check=off, or check=5 for every 5 minutes, up to 1440"))? };
@@ -453,8 +453,10 @@ impl Core {
         }
         if let Some(w) = words.strip_prefix("panel=") {
             let w = w.trim();
-            if !["on", "off"].contains(&w) && !w.contains('/') {
-                return Err(format!("{words:?} is not a setting of the phantom; it is panel=on or panel=off, or panel=COMMAND with the path of the program"));
+            if w == "floor" {
+                crate::plug::floor()?;
+            } else if !["on", "off"].contains(&w) && !w.contains('/') {
+                return Err(format!("{words:?} is not a setting of the phantom; it is panel=on or panel=off, panel=floor, or panel=COMMAND with the path of the program"));
             }
             let was = std::mem::replace(&mut self.lead.panel, if w == "on" { String::new() } else { w.into() });
             self.save_settings(); // what stands there reads it as it starts
@@ -463,7 +465,7 @@ impl Core {
             }
             let why = self.open_panel().err();
             self.relayout();
-            let what = if self.lead.panel.is_empty() { "the page of its tasks" } else { "your program" };
+            let what = if self.lead.panel.is_empty() { "the page of its tasks" } else if w == "floor" { "the Phactory Floor" } else { "your program" };
             let there = if self.panel().is_some() { format!("{what} is on the right of its tab") } else { format!("{what} comes as soon as the phantom that is Claude Code is open in a window") };
             return Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { why.as_deref().unwrap_or(&there) }));
         }
