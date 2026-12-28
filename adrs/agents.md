@@ -340,6 +340,7 @@ One session runs the others for the owner, behind the φ. It is Claude Code in a
 ## The commands are everything the keys and the mouse do, for the owner and for agents alike
 
 
+**One table.** `rows::COMMANDS` has every command with its arguments, what it does, what it prints and the shape of its `--json`, and each row of `rows::KEYS` names the command that does the same as the key. `ph help`, `ph COMMAND --help`, and the usage line of a wrong call are printed from it. `ph help` has one line for each command, the first sentence of its text, and only names the commands of the person at the screen and those for scripts and editors: `ph help person` and `ph help scripts` have their lines. All of a command is in `ph help COMMAND`, so an agent pays for what it looks up. `main.rs` first looks a command up there and runs nothing that is not in it, so none can be added without being documented; `j07` checks the other direction, and that each key's command exists. Keys that only move his view or open something of ph's own (`C-\`, `C-a w`, `C-a f`, `C-a d`) have `ph press KEY`, which presses the key itself.
 
 
 `src/main.rs` turns most commands into one request each. Those of the palette (`find`, `show`, `open`, `finder`, `project`) and of temporary work (`quick`, `tmp`, and `keep` for a session that is closed) work on the index and on files too. `ls` without `--json` is for a person and may change; `ls --json` is a stable flat list, and what agents and workflows read. `ph do SOCK JSON`, `daemon`, `screen-text` and a few more are hidden (`rows::HIDDEN`), for ph itself and the tests.
@@ -371,8 +372,13 @@ Why: an agent that waits for ever, or that reads an old answer as the new one, i
 
 ## The skill is generated, and a setup step tells every agent where it is
 
+`ph skill` (and `ph --skill`) prints `src/skill.md` without its frontmatter: 7 jobs, the first of them to start a worker and wait for it, each as steps with its commands, what they print and what to do when they fail. The owner, 26 December 2026, of a draft that also said how a session behaves: "this all reads more as an instruction file than a skill", and "this will only be called IF IT IS NEEDED". So behaviour is in the standing rules below, who is who is in the level texts, and the skill has only what a job needs: "this shoudl just be context on how to effectively interact with the ph cli and ecosystem".
 
+**`ph skill JOB` prints one job,** after the few rules that hold for all: about 500 to 900 tokens in place of 3,000 (worked out). The short names of the jobs are in the text's own list, which the code reads, and the standing rules name them, so an agent needs one call.
 
+**It does not list the commands.** `ph help` does, by what one wants to do, and `ph help COMMAND` is one in full with the shape of its `--json`; the skill sends there for whatever is in none of its jobs. With the list it was 38,360 letters or 14,156 tokens, and Claude Code cut it off and needed a second step to read it. `j07` fails above 13,000 letters.
+
+`skills/ph/SKILL.md` is a copy of `src/skill.md`, written by `make skill` for whoever installs skills as folders, and `make lint` fails when it is stale. Its description says when to load it, for an agent that sees descriptions; for all others the last lines of the standing rules do.
 
 
 

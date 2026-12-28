@@ -28,12 +28,12 @@ ph is new: this is version 0.1.0. It is not a tmux plugin and needs no tmux.
 It is built from source. You need:
 
 - Apple's command line tools (`xcode-select --install`), which have `git`, `make` and the linker.
-- Rust, with [rustup](https://rustup.rs). ph is built with stable 1.95.0; if yours is older, run `rustup update stable`.
+- Rust, with [rustup](https://rustup.rs). ph is built with the current stable; if yours is old, run `rustup update stable`.
 - `fzf` (`brew install fzf`), for `C-a f`, `C-a ?` and the lists of projects and folders. ph was built with 0.57. The rest works without it.
 - The folder `~/.local/bin`, on your `PATH`. `make install` stops if it is not.
 
 ```sh
-git clone https://github.com/OWNER/phactory.git
+git clone https://github.com/axsaucedo/phactory.git
 cd phactory
 mkdir -p ~/.local/bin
 make install
@@ -76,12 +76,12 @@ All else is in [the guide](docs/guide.md), and what to do when something does no
 
 ## What agents get
 
-An agent in a pane has the same commands as you. `ph skill` prints a text that says how to do 7 jobs with them, and `ph help` lists them all.
+An agent in a pane has the same commands as you. `ph skill` prints a text that says how to do 7 jobs with them, `ph skill JOB` one of these, and `ph help` lists them all.
 
 ```sh
 ph ls --json                                    # every pane: program, folder, state, what it asks
 ph new --right claude                           # a pane beside this one, running claude; prints its name, such as p7
-ph send p7 "run the tests and fix what fails" --enter
+ph tell p7 "run the tests and fix what fails"   # a message to the agent, typed and submitted
 ph wait p7 --timeout 600                        # until it is done, blocked or failed
 ph read p7                                      # what is on its screen
 ```

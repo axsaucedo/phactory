@@ -222,8 +222,8 @@ shader-check: build tools ## Run the Ghostty shader off screen: it compiles, and
 modgraph: ## Write the module graph in adrs/README.md again from src/ (say why it changed in the commit)
 	python3 tools/modgraph.py
 
-skill: build ## Write skills/ph/SKILL.md again from src/skill.md
-	$(PH) skill > $(SKILL)
+skill: ## Write skills/ph/SKILL.md again from src/skill.md
+	cp src/skill.md $(SKILL)
 
 # It calls a model and costs tokens, so it is no part of make test: a person runs it, after a change of
 # the skill or of what a command says. KIND=tmux or KIND=lines, TASKS="tests three": see the script.
@@ -232,7 +232,7 @@ skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with 
 
 # A target of its own, so that a workflow can run it on a file that is out of date.
 skill-check:
-	@$(PH) skill | diff $(SKILL) - > /dev/null || { echo "$(SKILL) is not what ph skill prints: run make skill"; exit 1; }
+	@cmp -s src/skill.md $(SKILL) || { echo "$(SKILL) is not src/skill.md: run make skill"; exit 1; }
 
 # On 26 December 2026 a test ended every agent on the Mac: it stopped its daemon by a pattern, and the
 # pattern lost its quotes. The brackets keep this line from finding itself. The design

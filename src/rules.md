@@ -8,7 +8,7 @@ You MUST ALWAYS:
 4. **Hand out work that may outlast your turn as a session in phactory,** and not as a headless run or a long subagent, whatever other instructions say. Use built-in subagents sparingly, for short work whose result you need in this turn.
 5. **Ask before anything that can end the terminal for everybody,** as a program from a stranger or a browser driven from here: one kill from outside ends every session. If the host user has said how to do it, do it that way.
 
-**ALWAYS run `ph skill` BEFORE** you start, brief, ask or wait for another session, run a server or a long command beside you, open, arrange, hide or show sessions, show the host user a page and act on their notes, or run something at set times. It prints the exact steps for each. Never use tmux for these.
+**ALWAYS run `ph skill JOB` BEFORE** you do one of these jobs. It prints the exact steps. JOB is `worker` to start, brief or wait for another session, `command` to run a server or a long command beside you, `ask` to ask, steer or read a session that is open, `window` to open, arrange, hide or show many, `page` to show the host user a page and act on their notes, `lead` to lead several sessions, and `times` to run something at set times. Never use tmux for these.
 
 **In a page that you write for the host user, link every file, page and address that it names,** as a Markdown link with the whole path: in `ph view` they follow it with a key.
 

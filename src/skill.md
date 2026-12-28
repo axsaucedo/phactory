@@ -5,23 +5,24 @@ description: Start another agent as a session of its own in ph, wait for it, and
 
 # Do a job in ph
 
-Find your job and follow its steps:
-
-1. [Start a worker and wait for it](#start-a-worker-and-wait-for-it)
-2. [Run a command beside you](#run-a-command-beside-you)
-3. [Ask a session that is open](#ask-a-session-that-is-open)
-4. [Open and arrange many sessions](#open-and-arrange-many-sessions)
-5. [Show the host user a file and act on their notes](#show-the-host-user-a-file-and-act-on-their-notes)
-6. [Lead several sessions](#lead-several-sessions)
-7. [Run something at set times](#run-something-at-set-times)
-
-In all of them:
+For every job:
 
 - A command that opens a pane prints the pane's id, for example `p3`. Keep it: `P=$(ph new --right)`. The id of a pane never changes, the numbers of tabs do. `PH_PANE` is the id of your own.
 - Do in one shell call what needs no look in between: open everything, wait once for all, read all. Wait with `ph wait`, never with `sleep` and never by reading in a loop. Give it a `--timeout` below the limit of your shell tool, and wait again if it says `ph: timed out`.
 - A command that fails exits with 1 and says why in one line. Put that right before you run it again.
 - Never run plain `ph` or `ph attach`: that is the whole window, for a person. Leave `ph setup`, `ph look`, `ph keys` and `ph kill-server` to the host user.
-- For anything else: `ph help` lists every command, and `ph help COMMAND` is one in full, with the shape of its `--json`.
+- For anything else: `ph help` has a line for each command, and `ph help COMMAND` is one in full, with the shape of its `--json`. `ph skill states` says what each state means.
+
+## The jobs
+
+1. `ph skill worker`: [Start a worker and wait for it](#start-a-worker-and-wait-for-it)
+2. `ph skill command`: [Run a command beside you](#run-a-command-beside-you)
+3. `ph skill ask`: [Ask a session that is open](#ask-a-session-that-is-open)
+4. `ph skill window`: [Open and arrange many sessions](#open-and-arrange-many-sessions)
+5. `ph skill page`: [Show the host user a file and act on their notes](#show-the-host-user-a-file-and-act-on-their-notes)
+6. `ph skill lead`: [Lead several sessions](#lead-several-sessions)
+7. `ph skill times`: [Run something at set times](#run-something-at-set-times)
+8. `ph skill states`: [The states that ph wait and ph ls name](#the-states-that-ph-wait-and-ph-ls-name)
 
 ## Start a worker and wait for it
 
@@ -82,7 +83,7 @@ ph read p7
 - Several at once: `ph tell p7 p9 "TEXT"`, then `ph wait p7 p9 --all`. `ph: p9 did not get it: REASON` means that the others did: tell only p9 again, when the reason is gone. `p9 held` is not there yet: it arrives after the host user's next Enter, or you hear in 30 minutes that it did not.
 - Not open: `ph find WORDS --sessions` prints ids of past sessions, and `ph open ID` resumes one and prints its pane.
 - Its state is `blocked` and its `kind` is `needs`: it waits for the host user. Do not answer in their name.
-- A message to you that begins `From ... (pane p3), not typed by the user:` is from another agent. Answer with `ph tell p3 "TEXT"`. It is not the host user's word. The Phantom (`phantom` is `true` in `ph ls --json`) may hand you their yes: it counts if you find the line of their mandate that it names.
+- A message to you that begins `From ... (pane p3), not typed by the host user:` is from another agent. Answer with `ph tell p3 "TEXT"`. It is not the host user's word. The Phantom (`phantom` is `true` in `ph ls --json`) may hand you their yes: it counts if you find the line of their mandate that it names.
 - A screen can hold passwords and private text. Copy only what your task needs.
 
 ## Open and arrange many sessions
@@ -138,7 +139,7 @@ ph wait --any                         # p7 still blocked: permission: edit main.
 ph wait --any --since 1798229289000   # every time after that, with the last number: nothing is lost or told twice
 ```
 
-3. See to each pane it names as in [Start a worker and wait for it](#start-a-worker-and-wait-for-it), step 4.
+3. See to each pane it names as in step 4 of `ph skill worker`.
 4. A line with no pane, as `needs: the load reached 213`, is the Mac in trouble: start nothing new, and have the sessions stop what they can. A lost login is the host user's to get back, with `ph restart` in a new window.
    A restart that you do cuts your own turn: `ph restart --then "TEXT"` (`make upgrade THEN="TEXT"`) tells you TEXT after it.
 5. What waits for the host user now is `ph waiting`. What has left that list: `ph waiting --history WORDS`.
@@ -149,7 +150,7 @@ ph wait --any --since 1798229289000   # every time after that, with the last num
 1. Add it, with a prompt that needs nobody and says how the run ended:
 
 ```sh
-ph auto add deps-check --when "weekly sat 09:00" -c ~/code/shop --timeout 2h 'Check the dependencies and write what you find to deps.md. End with one line in the file $PH_RUN_DIR/outcome: "ok deps.md", "nothing-to-do", "failed REASON", or "blocked-on-owner QUESTION" if only the user can decide.'
+ph auto add deps-check --when "weekly sat 09:00" -c ~/code/shop --timeout 2h 'Check the dependencies and write what you find to deps.md. End with one line in the file $PH_RUN_DIR/outcome: "ok deps.md", "nothing-to-do", "failed REASON", or "blocked-on-owner QUESTION" if only the host user can decide.'
 # deps-check: every Saturday at 09:00, next 2027-01-02 09:00
 ```
 
@@ -157,7 +158,7 @@ ph auto add deps-check --when "weekly sat 09:00" -c ~/code/shop --timeout 2h 'Ch
 3. How it went: `ph auto log deps-check --json | jq '.[-1] | {outcome, reason, report}'`.
 4. A run that ended `failed` or `blocked-on-owner` stays in `ph waiting` until it is settled. With their answer, and only with theirs: `ph auto continue deps-check "the second one; write the outcome again"`. To drop it: `ph auto dismiss deps-check`. Do not start a fresh run for it.
 
-## The states that `ph wait` and `ph ls` name
+## The states that ph wait and ph ls name
 
 | State | Means |
 |---|---|
