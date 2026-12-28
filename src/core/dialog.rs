@@ -143,6 +143,11 @@ fn dialog(screen: &str) -> Option<Shown> {
     Some(Shown { text, yes: choose(&all, yes)?, no: choose(&all, no)?, lasting: lasting.is_some(), ..Default::default() })
 }
 
+/// How the command begins that a pane asks for, if its agent has cut it.
+pub(super) fn begins(p: &Pane) -> Option<String> {
+    dialog(&screen_text(&p.term))?.begins
+}
+
 impl Core {
     /// Whether the screens are to be looked at again, and when next.
     pub(super) fn dialogs_due(&self) -> Option<Instant> {
@@ -154,7 +159,7 @@ impl Core {
     fn dialog_in(&self, p: &Pane) -> Option<Shown> {
         let mut d = dialog(&screen_text(&p.term))?;
         if let Some(begins) = &d.begins {
-            let whole = crate::client::plain(&self.whole(p.id, begins)?);
+            let whole = crate::client::plain(&self.whole(begins)?);
             d.text = d.text.replacen("  $ ", &format!("  $ {}", whole.replace('\n', "\n    ")), 1);
         }
         Some(d)

@@ -330,9 +330,8 @@ pub fn brings() -> i32 {
         None if e["notification_type"] == "permission_prompt" => e["message"].as_str().and_then(|m| m.strip_prefix("Run command: ")),
         _ => None,
     };
-    let session = e["session_id"].as_str().or(e["sessionId"].as_str());
-    if let (Some(command), Some(session)) = (command, session) {
-        raw(&sock(), &json!({"op": "brings", "name": session, "data": b64(command), "says": says(), "v": proto::PROTO}).to_string());
+    if let Some(command) = command.filter(|c| !c.is_empty()) {
+        raw(&sock(), &json!({"op": "brings", "data": b64(command), "says": says(), "v": proto::PROTO}).to_string());
     }
     0
 }
