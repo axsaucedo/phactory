@@ -1,0 +1,20 @@
+# macOS allows control characters in the name of a folder. A tab is called after its folder,
+# and the window title after the tab: such a name must not end the title and give orders of its own.
+# Nor in the line that says after a restart that the folder is gone, nor in what ph find prints.
+ref: own
+size 200 40
+term T 200 40
+expect clients=1 tabs=1
+newtab A /bin/sh
+write name.sh "D=$(printf 'odd\\033]2;stolen\\007')\nmkdir \"$D\"; mkdir \"$D/.git\"; cd \"$D\"\n"
+say A . ./name.sh
+expect A.cwd~="stolen"
+advance 1500
+phrun R rename-tab 2 ""
+expect R.code=0 T.title="ph · odd]2;stolen" T.bells=0
+phrun F find odd
+expect F.code=0 F.out~="odd]2;stolen" F.out!~="\x1b" F.out!~="\x07"
+say A rmdir .git ../odd*; clear
+advance 1500
+crash
+expect@5 A.text~="no longer exists" A.text~="odd]2;stolen" A.title!~="stolen"
