@@ -49,7 +49,7 @@ pub fn run(a: Args) -> i32 {
         libc::signal(libc::SIGCHLD, never as *const () as libc::sighandler_t);
         libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
     }
-    proc::real(&a.sock);
+    proc::real(&[&a.sock, &a.state]);
     ended::listen();
     let leaving = ended::Leaving::watch();
 
