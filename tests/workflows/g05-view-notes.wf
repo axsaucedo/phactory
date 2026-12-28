@@ -21,7 +21,8 @@ type p2 "\r"
 expect G.screen~="COMMENT"
 type p2 "why this?"
 expect G.screen~="COMMENT"
-say S clear; cat notes/open/doc-1.txt; echo looked-$((1+0))
+# As soon as the editor has the last letter, which it writes down with each key.
+say S clear; until grep -q 'why this?' notes/open/doc-1.txt; do sleep 0.1; done; cat notes/open/doc-1.txt; echo looked-$((1+0))
 expect S.text~="doc.md:6: (unfinished) why this?\n    > another thing\nlooked-1"
 type p2 "\r"
 expect G.screen~="kept in doc-1.txt"
