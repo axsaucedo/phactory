@@ -267,7 +267,7 @@ impl Core {
                 _ if open => "the keys were pressed, but something was entered in its tab too, and its session may go on for that",
                 _ if self.panes[&w.pane].hears().is_err() => "the keys were pressed, but its program hangs and has not read them, so they still wait there",
                 Effect::Left(_) if self.permits.holds(w.pane) => "the keys were pressed, and ph has not seen its screen since, as it asks something else too",
-                // The Floor asks them to answer again for this one alone: the question is there, and no key waits for it (hears).
+                // Or the next one with the same words, or a program that has read the key and is slow. So nobody is asked to answer again.
                 Effect::Left(_) => "the keys were pressed, and the question still stands on its screen",
                 Effect::GoesOn(_) => "the keys were pressed, and its session has not gone on",
                 Effect::Taken { .. } => "Claude Code has it, and its session still asks",
