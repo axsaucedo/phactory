@@ -16,6 +16,7 @@ use crate::rows;
 use crate::temp;
 use serde::{Deserialize, Serialize};
 use crate::clock::Instant;
+use crate::disk;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -24,6 +25,9 @@ const KEPT: usize = 5;
 
 #[derive(Serialize, Deserialize, Default)]
 struct Saved {
+    /// The socket of the ph that wrote it, which is what one ph is known by: only that one may end what the pids in here name.
+    #[serde(default)]
+    sock: String,
     tabs: Vec<Tab>,
     cur: usize,
     next_id: PaneId,
@@ -197,12 +201,14 @@ impl Core {
         let tmp = format!("{path}.tmp");
         if std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &path)).is_ok() {
             self.last_settings = b;
+            disk::soon(&path);
         }
     }
 
     fn saved(&self) -> Saved {
         let popup = self.running().or(self.popup.as_ref().map(|p| p.id));
         Saved {
+            sock: self.cfg.sock_path.clone(),
             popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
             popup_temp: popup.and_then(|id| self.panes.get(&id)).and_then(|p| p.temp.clone()),
             // A page does not come back, and a zoom that began with it not either.
@@ -249,6 +255,7 @@ impl Core {
                 }
                 self.save_err.clear();
                 self.last_saved = b;
+                disk::soon(&self.cfg.state_path);
             }
             Err(e) => {
                 let msg = format!("cannot save state to {}: {e}", self.cfg.state_path);
@@ -278,12 +285,16 @@ impl Core {
     }
 
     /// Programs left running by a daemon that died without closing them:
-    /// recognised by pid and start time from the state file, and killed. Only those that nobody owns: a pane's program is a child of
+    /// recognised by pid and start time from the state file, and killed. Not from a copy of the layout of another ph, which may
+    /// want them back or end them itself. And only those that nobody owns: a pane's program is a child of
     /// its daemon, and goes to launchd (1) when that dies. A copy of the layout of a ph that runs names programs that live, and
     /// a daemon on such a copy killed them all on 28 December 2026.
-    pub fn kill_orphans(state_path: &str) {
+    pub fn kill_orphans(state_path: &str, sock: &str) {
         let Ok(b) = std::fs::read(state_path) else { return };
         let Ok(s) = serde_json::from_slice::<Saved>(&b) else { return };
+        if s.sock != sock {
+            return;
+        }
         let ours = |pid, start| pid > 0 && start != 0 && proc::start_time(pid) == Some(start);
         // A daemon that is killed lets go of its lock a moment before its programs go to launchd. Once for all of them.
         let until = Instant::now() + Duration::from_millis(500);

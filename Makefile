@@ -9,9 +9,9 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := 87b736706afd6977ef634e48973ecb510ac5654e
+EDITOR_AT    := 8778f8275cb445590ebb2da515f605d26d889539
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
-VIM_AT       := f7a78973cd47eeaa0cbe5aba9b38025bc9fde000
+VIM_AT       := f44fed1c8a649e25dbd9d636266ee642d18f3975
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
 MERMAID_AT   := 6c1dd1eb11f80bf94c7b45e5b3bb5ee117eb0f74
 MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git

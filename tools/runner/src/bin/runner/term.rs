@@ -1175,7 +1175,7 @@ impl Daemon {
         }
         let owns = self.owns.lock().unwrap().clone();
         for (target, o) in owns {
-            let _ = self.run_ph("cleanup", &[target, "kill-server".into()], true);
+            let _ = self.run_ph("cleanup", &[target, "kill-server".into(), "--force".into()], true);
             let _ = std::fs::remove_file(format!("{}.lock", o.sock));
             let _ = std::fs::remove_file(o.sock);
         }

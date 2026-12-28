@@ -145,6 +145,9 @@ pub struct Tab {
     /// zoomed tab comes back zoomed.
     #[serde(default)]
     pub zoom: Option<PaneId>,
+    /// And that it has the whole window, over the sidebar too (`C-a Z`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub full: bool,
     /// While `ph layout` has arranged it: the panes as he had them, which arrangement it is
     /// and what that made. When the tab is no longer that, he has changed it.
     #[serde(default)]
@@ -970,7 +973,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: folder_name(&cwd), zoom: None, arranged: None, hidden: false });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: folder_name(&cwd), zoom: None, full: false, arranged: None, hidden: false });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -1285,7 +1288,7 @@ impl Core {
                 self.cur = ti;
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None, arranged: None, hidden: false });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None, full: false, arranged: None, hidden: false });
                 self.cur = self.tabs.len() - 1;
             }
         }
@@ -1647,12 +1650,13 @@ impl Core {
         self.order_tabs();
         // Zoom ends when the focus moves off the zoomed pane (a movement
         // key, a split, a close) or it is alone, as tmux unzooms. A page over it
-        // gets more also then: the columns of the sidebar.
+        // floats also then, and full screen gives any the columns of the sidebar.
         let pages: Vec<PaneId> = self.panes.values().filter_map(|p| Some(p.over.as_ref()?.on)).collect();
         for t in &mut self.tabs {
-            if t.zoom.is_some_and(|z| z != t.active || matches!(t.root, Node::Leaf(_)) && !pages.contains(&z)) {
+            if t.zoom.is_some_and(|z| z != t.active || matches!(t.root, Node::Leaf(_)) && !t.full && !pages.contains(&z)) {
                 t.zoom = None;
             }
+            t.full &= t.zoom.is_some();
         }
         let over = self.popup_box().map(|(id, b)| (id, layout::inner(b, self.pad())));
         for rects in (0..self.tabs.len()).map(|ti| self.rects(ti)).chain([over.into_iter().collect()]).collect::<Vec<_>>() {

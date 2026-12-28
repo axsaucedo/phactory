@@ -435,12 +435,13 @@ impl Core {
             (self.list, self.side_keys) = (None, None);
             return self.take_out(id, match k.text.as_str() { "s" => Some(Dir::H), "i" => Some(Dir::V), _ => None });
         }
-        if k.is('z', none) && self.zoom_page("") {
+        let again = if self.covers_all() { "off" } else { "full" };
+        if k.is('z', none) && self.zoom_page("") || k.text == "Z" && self.zoom_page(again) {
             return;
         }
         // Keys that go somewhere else than the popup, which is most of them,
         // close it and act as if it had not been there.
-        if ["s", "i", "c", ",", "z", "!", "{", "}", "=", "N", "n", "g", "o", "O"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
+        if ["s", "i", "c", ",", "z", "Z", "!", "{", "}", "=", "N", "n", "g", "o", "O"].contains(&k.text.as_str()) || (k.mods == none && ('1'..='9').contains(&k.cp)) {
             self.close_popup();
         }
         // In the sidebar the resize keys are about its width, the one size it has.
@@ -527,6 +528,9 @@ impl Core {
         } else if k.is('z', none) && f.is_some() {
             // C-a z: the focused pane floats over the tab, and again back.
             let _ = self.zoom(f.unwrap_or_default(), ""); // alone in its tab it has nothing to get
+        } else if k.text == "Z" && f.is_some() {
+            // Full screen, over the sidebar too, and also alone in its tab.
+            let _ = self.zoom(f.unwrap_or_default(), again);
         } else if k.text == "!" && f.is_some() {
             // Alone in its tab it only put that last, without a word, and he: "c-a ! doesnt work" (26 December 2026).
             let alone = self.tabs.get(self.cur).is_some_and(|t| !t.hidden && matches!(t.root, layout::Node::Leaf(_)));

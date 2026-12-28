@@ -108,8 +108,9 @@ pub fn write(dir: &str, i: &Item) {
     let line = serde_json::to_string(i).unwrap_or_default();
     // It begins with a newline, or a line that was cut short would take this one with it.
     let done = std::fs::OpenOptions::new().create(true).append(true).open(path(dir)).and_then(|mut f| f.write_all(format!("\n{line}").as_bytes()));
-    if let Err(e) = done {
-        eprintln!("ph: cannot keep what waits in {}: {e}", path(dir));
+    match done {
+        Ok(()) => crate::disk::soon(&path(dir)),
+        Err(e) => eprintln!("ph: cannot keep what waits in {}: {e}", path(dir)),
     }
 }
 
