@@ -199,6 +199,8 @@ pub struct Req {
     pub session: String,
     /// `newtab`, `split`, `popup`: variables for its program, beside those of the daemon.
     pub env: std::collections::BTreeMap<String, String>,
+    /// `floor`, `enter`: what the Phactory Floor calls this answer (core/answers.rs), or empty.
+    pub id: String,
     /// `wait`: text that ends the wait once it is on the pane's screen.
     pub text: String,
     /// `newtab`, `split`: the key of a temporary pane (temp.rs), and the pane

@@ -31,7 +31,7 @@ Every session may read every pane, read ph's paste buffer, open tabs, splits and
 
 - **Five acts** are always asked in Claude Code, once `ph setup --notify` has written its rules: to change who can see a repository, to create a public one, to delete one, to create a release, and to force-push. The patterns are in [src/permit.rs](../src/permit.rs). They match commands as they are usually written. The same act in a script or through an API is not seen.
 - **The card:** a hook hands the question to the Phactory Floor, the page beside the phantom, and waits. Your yes there counts for this one call ([src/core/permit.rs](../src/core/permit.rs)). ph takes it only from the program of the Floor itself, in the pane that ph opened for it, within 5 seconds of a key of yours there, and only if the card's text is letter by letter what is asked. If the pane is in front of you, or no Floor stands there, the agent's own dialog asks.
-- **Dialogs on a screen,** as `Run anyway?` and `Trust this folder?`, get a card too if ph knows them for sure. Your answer there presses the key of the dialog, and never the one for "don't ask again" ([src/core/dialog.rs](../src/core/dialog.rs)). A card can also type words of yours into a session.
+- **Dialogs on a screen,** as `Run anyway?` and `Trust this folder?`, get a card too if ph knows them for sure. Your answer there presses the key of the dialog, and never the one for "don't ask again" ([src/core/dialog.rs](../src/core/dialog.rs)). A card can also type words of yours into a session. If the Phactory Floor sends the same answer again, by its id, nothing is typed a second time, also not after a restart of ph ([src/core/answers.rs](../src/core/answers.rs)).
 - **The mandate,** `~/.ph/mandate.md`, is what the phantom may approve for you. ph writes a first text once, and never changes it. A yes needs the pane of the phantom, a `Who` line that names it and the number of a line that exists. ph does not judge whether the line covers the question.
 - **The ledger,** `~/.ph/mandate-ledger.md`, gets each such yes and each answer from a card before it is carried out. If that cannot be written, nothing is done.
 - **The phantom's own Claude Code** may read files, run `ph` and `date`, and write in its folder. What is not allowed is refused without a question ([src/lead.rs](../src/lead.rs)). Since `ph new` starts any program, this too is against mistakes only.
@@ -57,7 +57,7 @@ ph itself sends nothing over the network, except that `ph plugins` fetches a plu
 
 ## What ph does not protect against, on purpose
 
-- **A program that runs as you.** It can write the mandate, the ledger, ph's settings, the plugins and the settings of the agents, and it can have the terminal app type for it.
+- **A program that runs as you.** It can also write the file with the states of your answers on the Phactory Floor, so that one looks as if it had arrived. It cannot make a yes of yours that way: that you typed an answer is only in ph's memory. It can write the mandate, the ledger, ph's settings, the plugins and the settings of the agents, and it can have the terminal app type for it.
 - **A process that cuts itself loose from its pane** and does not say where it came from. It counts as you.
 - **One session that reads another,** or sends it a misleading message. The first line says who wrote it, and the agent has to go by that.
 - **What a program prints.** It can set the state that ph shows for its own pane, and write to your clipboard. It cannot read the clipboard through ph.

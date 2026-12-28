@@ -46,6 +46,8 @@ pub(super) struct Tell {
     from: Option<PaneId>,
     /// Until his line there is sent, and `due` is when it is given up.
     held: bool,
+    /// What the Phactory Floor calls it, if it is an answer from there (answers.rs).
+    id: String,
     /// It is about the comments on this page (comments.rs).
     page: Option<Page>,
     /// For the phantom too it is typed if it can be: it is to go on after a stop of ph, and no session's message.
@@ -60,7 +62,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, page: None, typed: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, id: String::new(), page: None, typed: false }
     }
 }
 
@@ -113,19 +115,35 @@ impl Core {
 
     /// The request `enter`: the host user's answer on a card of the Phactory Floor, for the session in a pane. It goes in as their own
     /// line, since it is one: the card showed it, and their key there sent it. With `ready` it only says that ph can do this.
+    /// One with the `id` of an earlier one is never typed again, whatever became of that: a yes that goes in twice is worse than one that is asked again.
     pub(super) fn enter(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
         if r.text == "ready" {
             let _ = reply.send(Some(self.floor_of(&r).map_or_else(Reply::err, |_| Reply::ok())));
             return;
         }
+        if !r.id.is_empty() {
+            let new = self.floor_of(&r).and_then(|_| self.answer_comes(&r, &r.pane, &format!("{} {} {}", r.text, r.name, String::from_utf8_lossy(&r.data))));
+            let said = match new {
+                Ok(None) => None,
+                Ok(Some(before)) => Some(Reply::text(before)),
+                Err(e) => Some(Reply::err(format!("{e}; nothing was typed"))),
+            };
+            if said.is_some() {
+                let _ = reply.send(said);
+                return;
+            }
+        }
         match self.line_of_card(&r) {
             // As a yes: never held for later, and what the session needed them for is over once it is taken.
             Ok((id, text)) => {
                 let needs = self.panes.get(&id).map(|p| p.needs.clone());
-                self.tells.push(Tell { yes: needs, reply: Some(reply), ..Tell::of_ph(id, text) });
+                self.tells.push(Tell { yes: needs, reply: Some(reply), id: r.id, ..Tell::of_ph(id, text) });
                 self.go_on_telling();
             }
-            Err(e) => _ = reply.send(Some(Reply::err(format!("{e}; nothing was typed")))),
+            Err(e) => {
+                self.answer_entered(&r.id, Err(&e), false);
+                let _ = reply.send(Some(Reply::err(format!("{e}; nothing was typed"))));
+            }
         }
     }
 
@@ -244,6 +262,7 @@ impl Core {
                     left.push(t);
                 }
                 Some(answer) => {
+                    self.answer_entered(&t.id, answer.as_ref().map(|_| ()).map_err(String::as_str), t.step != Step::Wait);
                     if let Err(why) = &answer && t.yes.is_some() {
                         let pane = self.name_of(Some(t.pane));
                         let pane = if pane.is_empty() { "a pane that is closed" } else { pane.as_str() };
