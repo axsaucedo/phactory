@@ -3,7 +3,7 @@
 // the multiplexer would press WHATEVER IS NEEDED". A dialog that is not known for sure, or that does not fit on its screen, has no
 // card: then only its tab can answer. Not here: the questions that Claude Code hands to ph itself (permit.rs).
 use super::Core;
-use super::brought::{Part, bare};
+use super::brought::bare;
 use super::pane::Pane;
 use crate::clock::{self, Instant};
 use crate::input;
@@ -36,13 +36,13 @@ struct Shown {
     lasting: bool,
     /// Its no ends the turn of the session, so the card says so.
     ends: bool,
-    /// The command does not fit on the screen, and this much of it stands there. The rest is what its hook brought (brought.rs).
-    part: Option<Part>,
+    /// The agent has cut the command: how it begins there, without spaces. The whole of it is what its hook brought (brought.rs).
+    begins: Option<String>,
 }
 
 impl Default for Shown {
     fn default() -> Shown {
-        Shown { text: String::new(), yes: Vec::new(), no: vec!["Escape"], lasting: false, ends: false, part: None }
+        Shown { text: String::new(), yes: Vec::new(), no: vec!["Escape"], lasting: false, ends: false, begins: None }
     }
 }
 
@@ -80,7 +80,7 @@ fn choose(all: &[(bool, String)], i: usize) -> Option<Vec<&'static str>> {
 
 /// A question of Codex, as 0.180.0 draws it, seen on 28 December 2026: whether a folder is trusted, or a command may run. Escape is its
 /// no: it leaves the folder untrusted, with the session at Codex's list of agents, or cancels the command and the turn with it. Of a
-/// long command only the end fits, with the last of the answers: `y` is the key of the plain yes then.
+/// long command it leaves the middle out: "[… 33 lines] ⌃a view all".
 fn of_codex(rows: &[&str]) -> Option<Shown> {
     let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
     let (begins, yes) = match rows[end].trim() {
@@ -88,15 +88,15 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
         "Press enter to confirm or esc to cancel" => ("Would you like to run the following command?", "Yes, proceed (y)"),
         _ => return None,
     };
-    let lasting = begins == "Folder access";
-    let all = numbered(&rows[..end]).and_then(|(first, all)| Some((rows[..first].iter().rposition(|r| r.trim() == begins)?, all)));
-    let Some((start, all)) = all else {
-        let no = rows[..end].iter().rposition(|r| r.trim_start_matches([' ', '›']).ends_with(". No, and tell Codex what to do differently (esc)"))?;
-        let part = Some(Part::Ends(bare(&rows[..no].concat())));
-        return (!lasting).then(|| Shown { text: format!("{begins}\n\n  $ \n\n{yes}\n{}", rows[no].trim()), yes: vec!["y"], ends: true, part, ..Default::default() });
-    };
+    let (first, all) = numbered(&rows[..end])?;
+    let start = rows[..first].iter().rposition(|r| r.trim() == begins)?;
     let yes = choose(&all, all.iter().position(|a| a.1 == yes)?)?;
-    Some(Shown { text: rows[start..=end].join("\n"), yes, lasting, ends: !lasting, ..Default::default() })
+    let lasting = begins == "Folder access";
+    let shown = Shown { text: rows[start..=end].join("\n"), yes, lasting, ends: !lasting, ..Default::default() };
+    let Some(cut) = rows[start..first].iter().position(|r| r.trim_start().starts_with("[… ") && r.ends_with("view all")).map(|i| start + i) else { return Some(shown) };
+    let at = rows[start..cut].iter().position(|r| r.starts_with("  $ ")).map(|i| start + i)?;
+    let there = bare(&rows[at..cut].concat()).split_off(1);
+    Some(Shown { text: format!("{}\n  $ \n\n{}", rows[start..at].join("\n"), rows[first]), begins: Some(there), ..shown })
 }
 
 /// A question of Copilot, as 1.0.130 draws it, seen on 28 December 2026: whether a folder is trusted, for this session or for good, or a
@@ -113,9 +113,9 @@ fn of_copilot(rows: &[&str]) -> Option<Shown> {
     let (first, all) = numbered(&inner)?;
     let yes = choose(&all, all.iter().position(|a| a.1 == "Yes")?)?;
     let cut = inner[..first].iter().position(|r| r.contains(" more line") && r.trim_start().starts_with('↓'));
-    let part = cut.map(|i| Part::Begins(bare(&inner[..i].iter().filter_map(|r| r.trim_start().strip_prefix('│')).map(|r| r.trim_end_matches(['│', ' '])).collect::<String>())));
-    let text = if part.is_some() { format!("Do you want to run this command?\n\n  $ \n\n{}", inner[first..].join("\n")) } else { inner.join("\n") };
-    Some(Shown { text, yes, ends: !trust, part, ..Default::default() })
+    let begins = cut.map(|i| bare(&inner[..i].iter().filter_map(|r| r.trim_start().strip_prefix('│')).map(|r| r.trim_end_matches(['│', ' '])).collect::<String>()));
+    let text = if begins.is_some() { format!("Do you want to run this command?\n\n  $ \n\n{}", inner[first..].join("\n")) } else { inner.join("\n") };
+    Some(Shown { text, yes, ends: !trust, begins, ..Default::default() })
 }
 
 /// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with its answers, mostly numbered, of which the
@@ -153,8 +153,8 @@ impl Core {
     /// they must see all that they say yes to.
     fn dialog_in(&self, p: &Pane) -> Option<Shown> {
         let mut d = dialog(&screen_text(&p.term))?;
-        if let Some(part) = &d.part {
-            let whole = crate::client::plain(&self.whole(p.id, part)?);
+        if let Some(begins) = &d.begins {
+            let whole = crate::client::plain(&self.whole(p.id, begins)?);
             d.text = d.text.replacen("  $ ", &format!("  $ {}", whole.replace('\n', "\n    ")), 1);
         }
         Some(d)

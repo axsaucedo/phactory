@@ -194,7 +194,9 @@ class Agent:
             r.ask(a, 'touch again.txt'); r.card(a, 'touch again.txt')
             r.restart(); r.person(); until(lambda: 'FLOOR' in r.screen(r.floor), 30, 'the Floor')
             until(lambda: r.pane(a) and r.pane(a)['state'] != 'unknown' and r.pane(a)['program'] == n, 60, 'the session')
-            # It stands there again, or the turn is over, with ph's word to go on perhaps, and the next one asks.
+            # Copilot trusts a folder for a session only, unless one says otherwise.
+            if n == 'copilot': r.card(a, 'Do you trust the files in this folder?', 60); r.answer('yes', a)
+            # The question stands there again, or the turn is over, with ph's word to go on perhaps, and the next one asks.
             try: r.card(a, 'touch again.txt', 25)
             except AssertionError: r.ask(a, 'touch again.txt'); r.card(a, 'touch again.txt')
             r.answer('yes', a); until((self.at / 'again.txt').exists, 20, 'the file')
