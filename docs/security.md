@@ -1,0 +1,64 @@
+# Who may do what in ph
+
+For whoever reviews ph or wants to know what it guards. The decisions behind it are in [adrs/agents.md](../adrs/agents.md) and [adrs/engine.md](../adrs/engine.md), every request is in [docs/protocol.md](protocol.md), and the rules for who may ask are in one file, [src/core/asks.rs](../src/core/asks.rs).
+
+**The aim:** ph guards against mistakes, and against an agent that a text has misled. It is no wall. Every program in a pane runs as you, with your files and your logins. A wall is another user account, a container or the sandbox of the agent.
+
+## Who
+
+| Who | Known by | May |
+|---|---|---|
+| **You** | a request from outside of every pane, or from a shell pane that no session opened and in which no agent runs | everything |
+| **The phantom** | its pane, named `phantom` | reach every session, and say yes in your name only for a line of your mandate |
+| **A coordinator, a worker** | their pane | the same as each other: type into, close, hide and describe what they started and what that started |
+| **A plugin** | its folder in `~/.ph/plugins` | everything, as a program outside of the panes |
+
+Every session may read every pane, read ph's paste buffer, open tabs, splits and popups, change the focus and the look, add automations, restart ph and send a message to any agent. Only you stop ph, attach a window, press keys in one, or change the phantom's settings.
+
+## The socket
+
+- There is one Unix socket, `~/.ph/ph.sock`, mode 0600, in a folder of mode 0700. ph listens on no network port. There is no password: whoever can connect is a program of yours.
+- The daemon asks macOS for the process at the other end and goes up its parents to a pane ([src/proc.rs](../src/proc.rs)). What a request says of its sender is ignored. One that leads to no pane, but says that it is of one, may only read, wait, tell and report its own turn.
+- A request has 5 seconds and 16 MiB, and 512 connections may be open.
+
+## Messages between sessions
+
+- `ph tell` reaches any agent. The first line, which ph writes, names the sender and says `not typed by the host user` ([src/core/tell.rs](../src/core/tell.rs)). A message is typed when the agent is ready, queued when it works, and held for at most 30 minutes while a line of yours stands there unsent. For the phantom it may come through a hook instead.
+- Nothing but your keyboard types into a pane that shows a question, or into a page of yours.
+- A key counts as yours if it came through a `ph` window that runs in a window of a known terminal app. That says which program sent it, and not who sat there.
+
+## Permissions
+
+- **Five acts** are always asked in Claude Code, once `ph setup --notify` has written its rules: to make a repository public or create a public one, to delete one, to create a release, and to force-push. The patterns are in [src/permit.rs](../src/permit.rs). They match commands as they are usually written. The same act in a script or through an API is not seen.
+- **The card:** a hook hands the question to the Phactory Floor, the page beside the phantom, and waits. Your yes there counts for this one call ([src/core/permit.rs](../src/core/permit.rs)). ph takes it only from the program of the Floor itself, within 5 seconds of a key of yours there, and only if the card's text is letter by letter what is asked. If the pane is in front of you, or no Floor stands there, the agent's own dialog asks.
+- **Dialogs on a screen,** as `Run anyway?` and `Trust this folder?`, get a card too if ph knows them for sure. Your answer there presses the key of the dialog, and never the one for "don't ask again" ([src/core/dialog.rs](../src/core/dialog.rs)). A card can also type words of yours into a session.
+- **The mandate,** `~/.ph/mandate.md`, is what the phantom may approve for you. ph writes a first text once, and never changes it. A yes needs the pane of the phantom, a `Who` line that names it and the number of a line that exists. ph does not judge whether the line covers the question.
+- **The ledger,** `~/.ph/mandate-ledger.md`, gets each such yes and each answer from a card before it is carried out. If that cannot be written, nothing is done.
+- **The phantom's own Claude Code** may read files, run `ph` and `date`, and write in its folder. What is not allowed is refused without a question ([src/lead.rs](../src/lead.rs)). Since `ph new` starts any program, this too is against mistakes only.
+
+## What runs programs
+
+- **Plugins** run as you, and ph cannot hold them back. `ph plugins add` shows you the plugin and takes only a yes by your key. ph keeps a checksum of each file and switches the plugin off if one changes. A folder that you put there by hand is used as it is ([docs/plugins.md](plugins.md)).
+- **`r` on a page of `ph view`** runs a block of shell text from the page, in a shell pane beside it. It needs a key of yours on that page, stands in the ledger, and is refused if the text has characters that do not show ([src/view.rs](../src/view.rs)).
+- **Automations** start an agent at set times, in your shell. What a run may do is up to the settings of that agent.
+- **`ph new`** can give a program variables. Names that begin with `PH_` are refused, but for `PH_PLUGIN` and `PH_BIN`. The daemon keeps only a short list of its own environment, so a token in the shell that started it does not reach the panes.
+- **`ph restart`** resumes agents in their conversations, with the options they had.
+
+## What is saved
+
+All of it is in `~/.ph`, which only you, your programs and an administrator can read. Nothing is encrypted.
+
+- `layout.json` has the tabs, folders, commands and variables of the panes, **in plain text**. Give no password with `ph new`.
+- `log.jsonl` has what was asked of ph, with folders, and not what was typed or the arguments.
+- `mandate-ledger.md` has the whole text of what was approved. The folder `phantom/` has your words to the phantom, and `notes/` your comments on pages.
+- `held/` keeps temporary folders of closed sessions for 24 hours.
+
+ph itself sends nothing over the network, except that `ph plugins` fetches a plugin with `git` when you say so.
+
+## What ph does not protect against, on purpose
+
+- **A program that runs as you.** It can write the mandate, the ledger, ph's settings, the plugins and the settings of the agents, and it can have the terminal app type for it.
+- **A process that cuts itself loose from its pane** and does not say where it came from. It counts as you.
+- **One session that reads another,** or sends it a misleading message. The first line says who wrote it, and the agent has to go by that.
+- **What a program prints.** It can set the state that ph shows for its own pane, and write to your clipboard. It cannot read the clipboard through ph.
+- **What an agent does on your Mac** beyond the acts above. That is up to its own settings.
