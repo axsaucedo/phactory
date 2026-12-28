@@ -59,6 +59,7 @@ ph itself sends nothing over the network, except that `ph plugins` fetches a plu
 
 - **A program that runs as you.** It can write the mandate, the ledger, ph's settings, the plugins and the settings of the agents, and it can have the terminal app type for it.
 - **A process that cuts itself loose from its pane** and does not say where it came from. It counts as you.
+- **Whoever misleads the phantom or a session can have commands run.** Each of them can start another session, and what an agent runs on your Mac is up to the settings of that agent, and to your answers. There is no list of allowed `ph` commands for the phantom: what it may not run itself, a session that it starts could.
 - **One session that reads another,** or sends it a misleading message. The first line says who wrote it, and the agent has to go by that.
 - **What a program prints.** It can set the state that ph shows for its own pane, and write to your clipboard. It cannot read the clipboard through ph.
 - **What an agent does on your Mac** beyond the acts above. That is up to its own settings.
