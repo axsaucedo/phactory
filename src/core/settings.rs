@@ -35,7 +35,7 @@ impl Core {
             set("Phantom", "model", "the model it starts with", &[], "the whole id of a model", &or_else(&l.model, crate::lead::MODEL)),
             set("Phantom", "panel", "the page of its tasks on the right of its tab", &["on", "off"], "a command with its path, for a program of your own there", &or_else(&l.panel, "on")),
             set("Phantom", "map", "what Tab shows on that page", &[], "a command, or off", &or_else(&l.map, "off")),
-            set("Phantom", "backup", "a private repository that gets the history of its notes", &[], "the address of one that you made, or off", &or_else(&l.backup, "off")),
+            set("Phantom", "backup", "a private repository that gets the history of its notes", &[], "off here; an address with ph set backup=ADDRESS in a shell", &or_else(&l.backup, "off")),
             set("Mac", "awake", "the Mac stays awake: always, or while an agent works", &["off", "working", "on"], "", &or_else(&self.awake.mode, "off")),
             set("Keys", "prefix", "the key before ph's own", &[], "ctrl and a letter, as C-b", &format!("C-{}", self.leader)),
         ];

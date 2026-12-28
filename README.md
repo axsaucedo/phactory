@@ -134,7 +134,7 @@ ph set backup=git@github.com:YOU/phantom-notes.git    # now, and from then on
 ph phantom restore git@github.com:YOU/phantom-notes.git   # on a new Mac, before you use the phantom there
 ```
 
-The first command again sends what is new at once: do that before you leave a Mac, and once more on the new one after the restore. ph sends nothing to a repository that a stranger can read. It holds back a file with a line that looks like a secret, and never sends what you typed to the phantom. **No such check finds every secret:** a password with no word beside it gets through, so keep them out of the notes. [The guide](docs/guide.md#the-notes-of-the-phantom) says how to bring back one note, and what to do if a secret did get out.
+It opens a page that says what goes there, and only your key there sends it. **The notes quote you and name your projects,** and all that ever stood in them goes along, also what was deleted. Only the whole of what you typed to the phantom (`log.md`), the briefs and the talk stay here. The same command again sends what is new at once: do that before you leave a Mac, and once more on the new one after the restore. ph sends nothing to a repository that a stranger can read, and says so when it cannot tell. It holds back a file with a line that looks like a secret. **No such check finds every secret,** also not each one with a word like password beside it, so keep them out of the notes. [The guide](docs/guide.md#the-notes-of-the-phantom) says how to bring back one note, and what to do if a secret did get out.
 
 ## What stays on your Mac
 

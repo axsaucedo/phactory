@@ -715,6 +715,7 @@ impl Core {
             // `ph phantom`: to the phantom and back.
             // Only whether they may (asks.rs): the command itself brings the notes.
             "phantom" if r.text == "restore" => Reply::text(String::new()),
+            "phantom" if r.text.starts_with("backup-") => self.backup(&r).map_or_else(Reply::err, Reply::text),
             "phantom" => match self.go_lead() {
                 Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
@@ -778,7 +779,7 @@ impl Core {
             return Reply::err(p.not_open());
         }
         if p.adds() {
-            return Reply::err("only the keyboard answers there: it asks the person about a plugin");
+            return Reply::err("only the keyboard answers there: it asks the person");
         }
         if !hand && let Some(why) = p.keyboard_only() {
             return Reply::err(why);

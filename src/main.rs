@@ -367,6 +367,8 @@ fn main() {
         "keys" if !arg(1).contains('=') => find::finder(&a[1..], "?"),
         "phantom" if arg(1) == "log" => say(lead::log::print(&a[2..])),
         "files" if a.len() > 1 => say(files(&client::pane(&arg(1)), &arg(2))),
+        // The page of ph set backup=, which that opens.
+        "phantom" if arg(1) == "yes" => say(lead::keep::page(&arg(2))),
         "phantom" if arg(1) == "restore" => say(lead::keep::restore(a[2..].join(" ").trim())),
         "phantom" if a.len() < 2 => told(client::ask(json!({"op": "phantom"})), false, ""),
         "awake" => told(client::ask(json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
@@ -452,7 +454,7 @@ fn main() {
         "floor" => say(lead::panel::send(&a[1..])),
         "phantom-wait" => lead::wait::hook(),
         "phantom-send" => {
-            lead::keep::send();
+            let _ = lead::keep::send(false);
             0
         }
         "phantom-state" => {

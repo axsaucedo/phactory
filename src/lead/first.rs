@@ -107,6 +107,7 @@ fn draw(wrong: &str) {
     if wrong != NO_CLAUDE {
         text.push(format!("It is Claude Code on your own plan, with the model {}.", model()));
         text.push("(another one: ph set model=ID)".into());
+        text.push("Its first question names up to five folders that you worked in lately, so their names go to the maker of the model.".into());
         text.push(format!("Claude Code will ask once whether you trust {folder}, where it keeps its notes."));
     }
     if !wrong.is_empty() {

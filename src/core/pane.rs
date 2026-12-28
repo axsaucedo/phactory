@@ -451,9 +451,9 @@ impl Pane {
         self.pics.text(&self.term, text, s, e.1)
     }
 
-    /// It is the page that asks the person about a plugin (added.rs).
+    /// It is the page that asks the person about a plugin (added.rs), or about where the phantom's notes may go (lead/keep.rs).
     pub(super) fn adds(&self) -> bool {
-        self.argv.get(1..3).is_some_and(|a| a == ["plugins", "yes"])
+        self.argv.get(1..3).is_some_and(|a| a == ["plugins", "yes"] || a == ["phantom", "yes"])
     }
 
     /// Why nothing types here but the keyboard of the host user: a question is open, which any key could answer, or it is a
