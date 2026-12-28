@@ -193,8 +193,8 @@ impl Core {
             return Err("only the phantom asks for that".into());
         }
         let text = r.text.trim_end();
-        self.answer_read(text);
         let at = self.lead.typed.iter().position(|t| t == text);
+        self.answer_read(text, at.is_some());
         Ok(at.map(|i| self.lead.typed.remove(i)).map_or(String::new(), |_| "typed".into()))
     }
 

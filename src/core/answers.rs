@@ -23,6 +23,9 @@ const ENTERED: &str = "entered";
 const NOT_ENTERED: &str = "not entered";
 const NOT_KNOWN: &str = "not known";
 
+/// The phantom was told that nothing in it is a yes. The Floor can ask for one more key, and send it anew.
+const NO_PROOF: &str = "without proof that you typed it";
+
 #[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(default)]
 struct Answer {
@@ -33,7 +36,7 @@ struct Answer {
     /// The SHA-256 of the words, to know them again: they themselves stand in no more files than they have to.
     sum: String,
     state: String,
-    /// Why it is not entered, or not known.
+    /// Why it is not entered or not known, or what is missing in one that is read.
     why: String,
     /// In ms since 1970: when it came, and since when it is in that state.
     arrived: i64,
@@ -146,11 +149,11 @@ impl Core {
         self.answers_changed();
     }
 
-    /// The phantom's hook puts these words into its turn. Of two with the same words the first one goes first.
-    pub(super) fn answer_read(&mut self, text: &str) {
+    /// The phantom's hook puts these words into its turn, as theirs or not. Of two with the same words the first one goes first.
+    pub(super) fn answer_read(&mut self, text: &str, typed: bool) {
         let sum = sha256(text.as_bytes());
         if let Some(a) = self.answers.answers.iter_mut().find(|a| a.pane.is_empty() && a.state == ARRIVED && a.sum == sum) {
-            a.is(READ, "");
+            a.is(READ, if typed { "" } else { NO_PROOF });
             self.answers_changed();
         }
     }
