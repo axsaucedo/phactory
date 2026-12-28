@@ -8,7 +8,9 @@ write flood.sh "yes '{\"op\":\"row\",\"pane\":\"flip\",\"state\":\"idle\",\"argv
 write bad.sh "{ printf '{\"op\":\"entry\",\"text\":7}\\n[1]\\n\\377\\n{\"op\":\"entry\",\"text\":\"fine\"}\\n{\"op\":\"entry\"'; } | $PH_BIN feed bad | jq -r 'select(.ok == false) | .err'; exec cat"
 newtab D /bin/sh -c "sleep 100 | $PH_BIN feed deaf | sleep 100"
 newtab F /bin/sh -c "/bin/sh flood.sh; exec cat"
-sleep 400
+# Once the flood has begun, which takes longer on a busy Mac, ph still answers others.
+say S clear; until $PH_BIN ls | grep -q flip; do sleep 0.1; done; echo it be''gan
+expect@15 S.text~="it began"
 phrun L ls
 expect@2 L.code=0 L.out~="flip"
 type S "echo still ''here\r"

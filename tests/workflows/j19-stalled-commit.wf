@@ -1,6 +1,6 @@
 # A commit is a step forward: an agent that works on and commits has not stalled, and its limit starts again from the
 # commit. One that works as long without a commit has, also beside it: a worktree has commits of its own.
-# The times are real ones, since a file has no other.
+# The times are real ones, since a file has no other. The limit leaves a git commit more than 2 s: on a busy Mac one took over 0.8.
 ref: the design record, the acceptance page of the global session, S4
 size 160 40
 newtab S /bin/sh
@@ -17,13 +17,13 @@ sleep 1100
 say A work
 say B work
 expect A.state=working B.state=working
-phbg W wait --any --json --stall 2
+phbg W wait --any --json --stall 4
 sleep 1200
 say S git -C w commit -q --allow-empty -m two; echo done-$((1+1))
 expect@5 S.text~="done-2" W.code=
-expect@5 W.code=0 W.out~="\"pane\":\"B\",\"why\":\"stalled\"" W.out!~="\"pane\":\"A\""
-phbg X wait --any --json --stall 2 --since W.since
+expect@8 W.code=0 W.out~="\"pane\":\"B\",\"why\":\"stalled\"" W.out!~="\"pane\":\"A\""
+phbg X wait --any --json --stall 4 --since W.since
 sleep 300
 expect X.code=
-# Two seconds after the commit it has.
-expect@5 X.code=0 X.out~="\"pane\":\"A\",\"why\":\"stalled\"" X.out!~="\"pane\":\"B\""
+# Four seconds after the commit it has.
+expect@8 X.code=0 X.out~="\"pane\":\"A\",\"why\":\"stalled\"" X.out!~="\"pane\":\"B\""
