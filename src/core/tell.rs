@@ -1,12 +1,13 @@
 // `ph tell`: a message for the agent in a pane, typed and submitted in one step, with who
 // sends it on its first line. It answers once the agent has it, or why not, or that it is
-// held: until he has sent the line that he may have there. Not here: the
-// words of a yes under the owner's mandate (tell.rs beside main.rs).
+// held: until he has sent the line that he may have there. And a yes in the
+// owner's name: only the phantom's, under a line of the mandate, which he writes, and in the ledger.
 use super::Core;
 use super::comments::Page;
 use super::feed::short;
 use super::pane::Pane;
 use super::requests::{REACTS, one_line};
+use crate::client::PHANTOM;
 use crate::state::State;
 use crate::clock::Instant;
 use crate::input::{self, KeyEv};
@@ -80,12 +81,57 @@ impl Core {
         let program = |p: &Pane| self.fg_info(p).agent.map_or_else(|| p.argv.first().and_then(|a| a.rsplit('/').next()).unwrap_or("a program").to_string(), |a| a.1.into());
         let named = |p: &Pane| if self.lead() == Some(p.id) { "the phantom".into() } else { program(p) };
         let from = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty());
-        let who = from.map_or("a program outside of ph".into(), |p| format!("{} (pane {})", named(p), p.name));
-        let text = format!("From {who}, {}\n{}", crate::told::NOT_TYPED, r.text.trim());
-        let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
+        let says = if r.claims { "a program that says it is " } else { "" };
+        let who = from.map_or("a program outside of ph".into(), |p| format!("{says}{} (pane {})", named(p), p.name));
         let from = from.map(|p| p.id);
+        let said = if r.yes.is_empty() { Ok(r.text.trim().into()) } else { self.allowed(&r, id, from) };
+        let said = match said {
+            Ok(said) => said,
+            Err(e) => {
+                let _ = reply.send(Some(Reply::err(format!("{e}; nothing was sent"))));
+                return;
+            }
+        };
+        let text = format!("From {who}, {}\n{said}", crate::told::NOT_TYPED);
+        let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
         self.tells.push(Tell { yes, reply: Some(reply), from, ..Tell::of_ph(id, text) });
         self.go_on_telling();
+    }
+
+    /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session
+    /// that gets it looks there, and counts a yes without a line in it for nothing.
+    fn allowed(&self, r: &Req, to: PaneId, from: Option<PaneId>) -> Result<String, String> {
+        if r.claims || from.is_none() || from != self.lead() {
+            return Err("only the phantom says yes in the host user's name, from its own pane".into());
+        }
+        let one = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (dir, n) = (self.dir().ok_or("ph has no folder with a mandate")?, &r.yes);
+        let mandate = format!("{dir}/mandate.md");
+        let all = std::fs::read_to_string(&mandate).map_err(|e| format!("cannot read the mandate, {mandate}: {e}"))?;
+        let who = all.lines().find_map(|l| l.trim().strip_prefix("**Who:**")).unwrap_or("").to_lowercase();
+        if !who.split(|c: char| !c.is_alphanumeric()).any(|w| w == PHANTOM) {
+            return Err(format!("the Who line of {mandate} does not name \"the phantom\", so the phantom may say yes to nothing; only the host user changes that"));
+        }
+        let number = n.bytes().all(|b| b.is_ascii_digit());
+        let line = all.lines().find_map(|l| l.trim().strip_prefix(n.as_str())?.strip_prefix(". ")).filter(|_| number).ok_or_else(|| format!("{mandate} has no line {n:?}"))?;
+        let need = self.panes.get(&to).filter(|p| !p.needs.is_empty()).map_or(String::new(), |p| format!(" for \"{}\"", one(&p.needs)));
+        self.ledger(&format!("{} asked{need}, {} said yes: {} (line {n}: {})", r.pane, r.from, one(&r.text), one(line)))?;
+        Ok(format!("Yes, under line {n} of the host user's mandate: \"{line}\"\n{}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {dir}/mandate-ledger.md.", r.text.trim()))
+    }
+
+    /// One more line in the ledger, with the time of the clock, in UTC.
+    fn ledger(&self, what: &str) -> Result<(), String> {
+        use std::io::Write;
+        let path = format!("{}/mandate-ledger.md", self.dir().unwrap_or_default());
+        let mut buf = [0u8; 32];
+        // SAFETY: gmtime_r fills a tm we own, and strftime writes at most the size it is given.
+        let n = unsafe {
+            let (t, mut tm) = (libc::time(std::ptr::null_mut()), std::mem::zeroed());
+            libc::gmtime_r(&t, &mut tm);
+            libc::strftime(buf.as_mut_ptr().cast(), buf.len(), c"%Y-%m-%d %H:%M:%S UTC".as_ptr(), &tm)
+        };
+        let line = format!("- {}: {what}\n", String::from_utf8_lossy(&buf[..n]));
+        std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| format!("cannot write {path}: {e}"))
     }
 
     /// `ph done` of a session that another one started: that one is told, unless it waits for it anyway. If it is gone, or no agent, the
@@ -139,6 +185,13 @@ impl Core {
                     left.push(t);
                 }
                 Some(answer) => {
+                    if let Err(why) = &answer && t.yes.is_some() {
+                        let pane = self.name_of(Some(t.pane));
+                        let pane = if pane.is_empty() { "a pane that is closed" } else { pane.as_str() };
+                        if let Err(e) = self.ledger(&format!("{pane} did not get the yes above: {why}")) {
+                            eprintln!("ph: {e}");
+                        }
+                    }
                     if let Some(reply) = t.reply {
                         let _ = reply.send(Some(answer.map_or_else(Reply::err, |a| Reply::text(a.into()))));
                     }

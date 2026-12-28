@@ -76,7 +76,8 @@ focus S
 # when two of them stood for sessions closed long ago. Point 7 of the brief of that day: "A closed session takes its rows with it", and its change: "A closed session's rows are marked read".
 say C needs a name for it
 expect@5 C.kind=needs
-say S PH_PANE=B $PH_BIN close C
+phrun U level C worker --under B
+say S $PH_FAKE as B $PH_BIN close C
 gone C
 expect U.row.7~="NEEDS YOU                    1" U.row.39!~="blocked" U.screen~="a name for it"
 phrun W waiting

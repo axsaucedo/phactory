@@ -166,13 +166,13 @@ pub fn command(a: &[String], as_json: bool, panes: fn(&Value) -> Vec<Value>) -> 
         let [_, of, text @ ..] = a else { return Err(crate::rows::usage("waiting")) };
         let row = of.parse::<u64>().unwrap_or(0);
         let of = if row > 0 { String::new() } else { client::pane(of) };
-        return client::ask(&client::my_pane(), json!({"op": "row", "state": what, "pane": of, "a": row, "text": client::one_line(&text.join(" "))}));
+        return client::ask(json!({"op": "row", "state": what, "pane": of, "a": row, "text": client::one_line(&text.join(" "))}));
     }
     if let Some(w) = a.iter().find(|w| *w != "--json") {
         let why = if w.starts_with('-') { format!("unknown option {w}") } else { format!("{w:?} is one word too many") };
         return Err(format!("{why}; {}", crate::rows::usage("waiting")));
     }
-    let s: Value = serde_json::from_str(&client::ask(&client::my_pane(), json!({"op": "state"}))?).unwrap_or_default();
+    let s: Value = serde_json::from_str(&client::ask(json!({"op": "state"}))?).unwrap_or_default();
     let mut all = s["waiting"].as_array().cloned().unwrap_or_default();
     // What `ph ls` has of the pane, and over that what waits in it.
     let panes = panes(&s);

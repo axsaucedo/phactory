@@ -272,6 +272,8 @@ pub struct Pane {
     pub(super) run: Option<Box<Live>>,
     /// The pane whose command opened it, 0 for none. That pane may be gone.
     pub(super) by: PaneId,
+    /// The session whose command opened it, 0 for the host user: `by` may be the one that a resumed session worked under before.
+    pub(super) opener: PaneId,
     /// Who reported its state: the job that was in front then, and of that job the agent, if
     /// one was in it and the job had not reported before the agent came. The state is theirs
     /// for as long as they live.
@@ -634,6 +636,7 @@ impl Core {
                 auto: String::new(),
                 run: None,
                 by: 0,
+                opener: 0,
                 reporter: None,
                 had: false,
                 quit: false,

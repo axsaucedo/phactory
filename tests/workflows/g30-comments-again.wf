@@ -10,7 +10,7 @@ expect S.text~="made-2" A.state=idle
 write one/doc.md "# Plan\n\nFirst we build it.\n\n[the other](other.md)"
 write one/other.md "# Other\n\nOther words."
 write two/doc.md "# Plan\n\nFirst we build it."
-write view.sh "PH_PANE=A $PH_BIN view --tab $1"
+write view.sh "$PH_FAKE as A $PH_BIN view --tab $1"
 term G 160 40 +shader
 expect clients=1 tabs=2
 tab 1
@@ -30,7 +30,7 @@ type p3 "q"
 expect tabs=2 focus=S
 expect@10 A.text~="They left 3 comments, in "
 # Again, from another folder and by its whole path: both are there, and the notes are empty.
-say S clear; while [ -e notes/owed/doc-1.json ]; do sleep 0.1; done; PH_PANE=A $PH_BIN view --tab $PWD/one/doc.md
+say S clear; while [ -e notes/owed/doc-1.json ]; do sleep 0.1; done; $PH_FAKE as A $PH_BIN view --tab $PWD/one/doc.md
 expect@10 tabs=3 focus=p4 G.screen~="READING  doc.md"
 say S clear; sed 's,.*/one/,one/,' notes/sent/doc-2.txt; wc -c < notes/open/doc-2.txt; echo looked-$((1+2))
 expect S.text~="one/doc.md:1: one\n    > Plan\none/doc.md:3: two\n    > First we build it.\n       0\nlooked-3"

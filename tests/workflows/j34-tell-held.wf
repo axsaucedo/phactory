@@ -8,7 +8,7 @@ newtab A fake agent --paste
 newtab B fake agent
 newtab L /bin/sh
 expect A.state=idle B.state=idle
-write b.sh "PH_PANE=B $PH_BIN tell A \"$1\"; echo \"$1\""
+write b.sh "$PH_FAKE as B $PH_BIN tell A \"$1\"; echo \"$1\""
 attach
 focus A
 # Half a line: two messages are held, and nothing is typed, however long it stands.

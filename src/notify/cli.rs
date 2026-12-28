@@ -39,7 +39,7 @@ pub fn run(a: &[String]) -> Result<String, String> {
 
 /// The daemon's answer to `notify`: settings, how many today, where the log is.
 fn ask(words: &str) -> Result<Value, String> {
-    let r = client::call_from(&client::my_pane(), json!({"op": "notify", "text": words}))?;
+    let r = client::call(json!({"op": "notify", "text": words}))?;
     if r["ok"] != true {
         return Err(r["err"].as_str().unwrap_or("failed").into());
     }

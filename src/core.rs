@@ -10,6 +10,7 @@
 // The rest of `impl Core` is in src/core/, one file per kind of work: the modules
 // below. Same struct, same thread; they are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
+mod asks;
 mod auto;
 mod children;
 mod comments;
@@ -289,6 +290,8 @@ pub struct Core {
     held: Option<links::Held>,
     /// When and where a click on a link last opened a file.
     opened_file: Option<(Instant, (i32, i32))>,
+    /// The `ph view` of each such file, by its pid, and the pane that it asks for (links.rs).
+    pages: Vec<(i32, PaneId)>,
     /// The last left click: when, where, and how many in a row.
     clicks: (Option<Instant>, i32, i32, u8),
     /// The pane whose copied mouse selection stops being painted, and when.
@@ -437,6 +440,7 @@ impl Core {
             drag: None,
             held: None,
             opened_file: None,
+            pages: Vec::new(),
             clicks: (None, 0, 0, 0),
             leave: None,
             tab_title: String::new(),
@@ -588,7 +592,8 @@ impl Core {
         }
     }
 
-    fn handle(&mut self, m: Msg) {
+    fn handle(&mut self, mut m: Msg) {
+        let own = if let Msg::Req(r, ..) = &mut m { self.who_asks(r) } else { false };
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
         self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "frames" | "panes" | "read" | "get-buffer" | "wait" | "advance")) && !matches!(m, Msg::ClientIn(..));
@@ -627,7 +632,7 @@ impl Core {
             Msg::Req(r, conn, reply) => {
                 let op = r.op.clone();
                 // The project he picked goes to the pane in front, which stays that.
-                if op == "send" && self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).is_some_and(|p| p.name == r.from) {
+                if op == "send" && own {
                     self.back = None;
                 }
                 let mut entry = (!matches!(op.as_str(), "version" | "state" | "frames" | "panes")).then(|| {
