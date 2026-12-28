@@ -66,6 +66,7 @@ Left open on purpose, and nothing here stands in the way: opening a subagent (a 
 ## Only the host user's keyboard answers a question
 
 
+**Copilot is typed to at its line** (`Core::no_line`, `at09`). It reports `idle` from its start on, also while it draws and while it asks something in a frame. So a message, `ph send` and ph's own word to go on enter it only while the line to type in is on its screen: `❯` at the left edge in the last 8 rows, with no frame after it. The keyboard of the host user types there at any time. Rejected: to know its questions by their words, since it says `idle` 2 seconds before the first one is drawn. If a later version draws its line otherwise, nothing is typed, and the sender is told why. Codex says `blocked` with its questions, and nothing before.
 
 Why: a spike with the real Claude Code that day ran two commands without them. One was `ph send p7 --key Enter` from another pane, the other a window that a program had opened for itself and typed the yes into.
 
