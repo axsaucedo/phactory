@@ -4,6 +4,7 @@
 
 **What changes a design: a row without a pane can be a pane.** It is a pane in no tab whose program has not begun. So `C-a N`, the status line, `ph ls`, `ph wait`, the palette and notifications take it with almost no code. The price is a small waiting shell per row.
 
+Base commit: `c99c15565ab87880215b7ba0d0388392a288f9de`. The patches in `ph-patches/` apply there in order, checked on a fresh clone. Run on 2026-12-25 on a shared, busy machine, in a sandbox. "Read" marks what I only read.
 
 
 With the plugins of spike 5 unchanged but for one line `key = t`, and `ph-patches/feeders` (42 lines) for the four that had no place:

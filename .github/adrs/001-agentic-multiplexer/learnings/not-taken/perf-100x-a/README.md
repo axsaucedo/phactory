@@ -14,16 +14,16 @@
 
 ## Its commits
 
-Branch `spike/perf-100x-a`, from `f95d033`. They are in main's history through the merge of this folder.
+Branch `spike/perf-100x-a`, from `6d2afc0`. They are in main's history through the merge of this folder.
 
-- `1604080` chore: a bench that times one picture as Ghostty draws it, for the 100x spike
-- `9252e4e` feat: a leaner shader for the 100x spike, the same picture at two thirds of the cost
-- `e9462f0` feat: a calm rest for the 100x spike: 10 pictures a second on Ghostty's own clock
-- `77ac1bc` chore: the numbers of the quiet runs, and no overlay program: it was never run
-- `fd8ae23` test: 180 pictures through every transition are the same with the lean shader
-- `e4063a5` docs: the report of the 100x spike, and what it taught
-- `6983fc3` docs: one number in the report as in its table
+- `9b61b6f` chore: a bench that times one picture as Ghostty draws it, for the 100x spike
+- `5b02695` feat: a leaner shader for the 100x spike, the same picture at two thirds of the cost
+- `85d79a2` feat: a calm rest for the 100x spike: 10 pictures a second on Ghostty's own clock
+- `bc2334b` chore: the numbers of the quiet runs, and no overlay program: it was never run
+- `e893706` test: 180 pictures through every transition are the same with the lean shader
+- `372a32a` docs: the report of the 100x spike, and what it taught
+- `a12b26e` docs: one number in the report as in its table
 
 ## The code
 
-`code.patch` is everything the branch changed outside its own spike folder, against `f95d033`: 0 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.
+`code.patch` is everything the branch changed outside its own spike folder, against `6d2afc0`: 0 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.

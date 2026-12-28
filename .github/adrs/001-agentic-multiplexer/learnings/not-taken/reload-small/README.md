@@ -15,20 +15,20 @@
 
 ## Its commits
 
-Branch `feat/reload-small`, from `6a1aa46`. They are in main's history through the merge of this folder.
+Branch `feat/reload-small`, from `31b1cea`. They are in main's history through the merge of this folder.
 
-- `e37ef23` test: the runner can reload the daemon and swap the ph at its path, and the battery reloads it 200 times
-- `6a083ca` build: make install moves ph into place, and make reinstall reloads the daemon
-- `b5cee7f` feat: ph reload replaces the daemon with the installed ph and keeps every pane's program
-- `76b14a8` refactor: one wait before the exec, and a time limit on asking the new build
-- `32c9111` docs: ph reload: the decision, the rule for Pane, the protocol and how to upgrade
-- `51d9879` fix: clients are told of a reload only once the old daemon accepts no more
-- `17c6b27` fix: a window comes back from every reload, however long after the last
-- `9282faf` fix: what connects as a reload begins is served, and each client is told once
-- `6782b32` Merge branch 'main' into feat/reload-small
-- `3b6d1b4` test: the reload part judges output by what the pane holds after every reload
-- `87ca8eb` Merge branch 'main' into feat/reload-small
+- `6e1a9ef` test: the runner can reload the daemon and swap the ph at its path, and the battery reloads it 200 times
+- `fabc4e4` build: make install moves ph into place, and make reinstall reloads the daemon
+- `14ceb6c` feat: ph reload replaces the daemon with the installed ph and keeps every pane's program
+- `4af03c9` refactor: one wait before the exec, and a time limit on asking the new build
+- `cdf8607` docs: ph reload: the decision, the rule for Pane, the protocol and how to upgrade
+- `98956a0` fix: clients are told of a reload only once the old daemon accepts no more
+- `61f755f` fix: a window comes back from every reload, however long after the last
+- `605e96c` fix: what connects as a reload begins is served, and each client is told once
+- `499db6a` Merge branch 'main' into feat/reload-small
+- `814de55` test: the reload part judges output by what the pane holds after every reload
+- `2ecf416` Merge branch 'main' into feat/reload-small
 
 ## The code
 
-`code.patch` is everything the branch changed outside its own spike folder, against `6a1aa46`: 2067 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.
+`code.patch` is everything the branch changed outside its own spike folder, against `31b1cea`: 2067 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.

@@ -4,7 +4,7 @@
 
 ## Verdict
 
-1. We were missing one easy thing, and it is fixed on this branch (`055e252`, 15 added lines in `src/`). After each frame the core asked macOS at once what runs in the pane, and that held up the client's write of the same frame to its terminal, by about 0.1 ms for a third of all keys. It now asks 8 ms later. The median echo falls by 21 to 33 us in five of seven runs, by 91 with 22 panes, and by 8, which is within the noise, with every processor busy.
+1. We were missing one easy thing, and it is fixed on this branch (`737579b`, 15 added lines in `src/`). After each frame the core asked macOS at once what runs in the pane, and that held up the client's write of the same frame to its terminal, by about 0.1 ms for a third of all keys. It now asks 8 ms later. The median echo falls by 21 to 33 us in five of seven runs, by 91 with 22 panes, and by 8, which is within the noise, with every processor busy.
 2. After it, a key takes 1.3 to 1.65 times as long as in tmux at the fast tenth and 1.4 to 1.7 times at the median.
 3. The rest is our shape. A key wakes 6 threads or processes of ours and 1 of tmux's, and we make a whole frame where tmux writes one character. No other small change gave more than about 10 us.
 4. The one change that closes most of the gap is letting the daemon read and write the client's terminal itself, as tmux does: 31 to 38 us more, or 43 to 64 with the core also reading the panes' ptys. That is a change of the engine, not a tweak.

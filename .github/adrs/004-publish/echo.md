@@ -1,12 +1,12 @@
 # The echo of one pane: why the bench missed its limit
 
-2026-12-26, 04:47 to 05:57 UTC, Apple M1 Max, tmux 3.4. Heads this started from: `origin/main` at add4ab85, `origin/release/0.1` at 4041477e. Both have moved since, by fixes of tests only.
+2026-12-26, 04:47 to 05:57 UTC, Apple M1 Max, tmux 3.4. Heads this started from: `origin/main` at 8065e58f, `origin/release/0.1` at fd284006. Both have moved since, by fixes of tests only.
 
 ## Verdict
 
-1. It is real and not the load, but most of it is a cost that only the bench pays. Since e7c60337 (25 December, 13:34, "when he is idle every light rests") ph asks what time it is at every key. The runner sets `PH_NOW_FILE` for each daemon, so that a workflow can write the time, and with that variable ph tries to open the file each time. Without the variable, as the owner runs ph, it only asks the clock.
-2. ph itself got slower by about 10 to 20 us a key since 23 December (60cbbbad), at a median echo of 130 to 160. No single commit did it. It is spread over the frame and the handling of a key.
-3. The baseline of 1.66 was not taken on a quiet machine. The build it was taken with (4bc60152) measures 1.92 on this one when it is quiet, because tmux gains more from the quiet than ph: 0.071 to 0.077 ms against 0.095 in the baseline, and ph 0.133 to 0.148 against 0.158. So the real room under the limit of 2 is small, whatever the build.
+1. It is real and not the load, but most of it is a cost that only the bench pays. Since 75c834bb (25 December, 13:34, "when he is idle every light rests") ph asks what time it is at every key. The runner sets `PH_NOW_FILE` for each daemon, so that a workflow can write the time, and with that variable ph tries to open the file each time. Without the variable, as the owner runs ph, it only asks the clock.
+2. ph itself got slower by about 10 to 20 us a key since 23 December (e8d0a40a), at a median echo of 130 to 160. No single commit did it. It is spread over the frame and the handling of a key.
+3. The baseline of 1.66 was not taken on a quiet machine. The build it was taken with (60765b8d) measures 1.92 on this one when it is quiet, because tmux gains more from the quiet than ph: 0.071 to 0.077 ms against 0.095 in the baseline, and ph 0.133 to 0.148 against 0.158. So the real room under the limit of 2 is small, whatever the build.
 
 The bench now runs ph without `PH_NOW_FILE`, and two small things that ph asked at every key or frame are asked once. The limit and the baseline are as they were. "echo, 1 pane" passed in 6 whole benches of 6, at 1.83 to 1.99, once only at the second try.
 
@@ -20,24 +20,24 @@ Another worker ran test suites from 05:08 to 05:29. What was taken then has a st
 
 | build | UTC | ph ms | tmux ms | ratio | load |
 |---|---|---|---|---|---|
-| 4bc60152, the baseline's build, 22 Dec | 04:54 | 0.144 | 0.074 | 1.92 | 3.2 to 3.4 |
-| 60cbbbad, the echo spike's fix, 23 Dec | 04:55 | 0.127 | 0.069 | 1.85 | 2.8 to 2.9 |
+| 60765b8d, the baseline's build, 22 Dec | 04:54 | 0.144 | 0.074 | 1.92 | 3.2 to 3.4 |
+| e8d0a40a, the echo spike's fix, 23 Dec | 04:55 | 0.127 | 0.069 | 1.85 | 2.8 to 2.9 |
 | the same | 05:37 | 0.123 | 0.064 | 1.76 | 1.5 to 1.6 |
-| bb3d0eef, 24 Dec | 04:56 | 0.162 | 0.091 | 1.77 | 2.6 to 2.8 |
-| 87174566, the commit before e7c60337 | 05:15* | 0.107 | 0.056 | 1.87 | 2.3 to 2.5 |
+| 7dd49f09, 24 Dec | 04:56 | 0.162 | 0.091 | 1.77 | 2.6 to 2.8 |
+| f0fa9786, the commit before 75c834bb | 05:15* | 0.107 | 0.056 | 1.87 | 2.3 to 2.5 |
 | the same | 05:31 | 0.117 | 0.062 | 1.96 | 3.6 to 4.1 |
-| **e7c60337, lights that rest, 25 Dec** | 05:16* | 0.123 | 0.064 | 1.97 | 2.9 to 3.6 |
+| **75c834bb, lights that rest, 25 Dec** | 05:16* | 0.123 | 0.064 | 1.97 | 2.9 to 3.6 |
 | the same | 05:32 | 0.160 | 0.077 | 2.07 | 4.0 to 5.4 |
-| ad3f21b0, 25 Dec | 04:57 | 0.153 | 0.082 | 2.05 | 3.8 to 3.9 |
-| d81b48fb, 26 Dec | 04:58 | 0.171 | 0.080 | 2.15 | 2.9 to 3.2 |
-| add4ab85, main | 04:53 | 0.150 | 0.071 | 2.14 | 3.1 to 3.3 |
-| 4041477e, release/0.1 | 04:56 | 0.111 | 0.053 | 2.11 | 2.3 to 2.5 |
+| 9d9e9feb, 25 Dec | 04:57 | 0.153 | 0.082 | 2.05 | 3.8 to 3.9 |
+| ea27e2eb, 26 Dec | 04:58 | 0.171 | 0.080 | 2.15 | 2.9 to 3.2 |
+| 8065e58f, main | 04:53 | 0.150 | 0.071 | 2.14 | 3.1 to 3.3 |
+| fd284006, release/0.1 | 04:56 | 0.111 | 0.053 | 2.11 | 2.3 to 2.5 |
 
 ## What it is
 
 The same binary of main with and without the variable, which shows the file alone:
 
-| main, add4ab85 | UTC | ph ms | tmux ms | ratio | load |
+| main, 8065e58f | UTC | ph ms | tmux ms | ratio | load |
 |---|---|---|---|---|---|
 | as the bench ran it | 05:09* | 0.133 | 0.062 | 2.20 | 4.7 to 5.1 |
 | without `PH_NOW_FILE` | 05:10* | 0.107 | 0.056 | 1.93 | 4.3 to 5.0 |
@@ -46,9 +46,9 @@ The same binary of main with and without the variable, which shows the file alon
 
 The path is `Fx::act` in `src/fx.rs`, which calls `auto::now()` for each input of the owner.
 
-The rest was found with the tools of the echo spike (`research/spikes/echo-gap`), which set no `PH_NOW_FILE`. Two builds and tmux in turns, 300 keys, three runs: main is slower than 60cbbbad by 14 us (10 to 19), 16 (13 to 20) and 20 (15 to 23) at the median. Its trace of the system calls puts that at three steps:
+The rest was found with the tools of the echo spike (`research/spikes/echo-gap`), which set no `PH_NOW_FILE`. Two builds and tmux in turns, 300 keys, three runs: main is slower than e8d0a40a by 14 us (10 to 19), 16 (13 to 20) and 20 (15 to 23) at the median. Its trace of the system calls puts that at three steps:
 
-| step, median us | 60cbbbad | main |
+| step, median us | e8d0a40a | main |
 |---|---|---|
 | core makes the frame | 40 to 42 | 49 to 51 |
 | core decodes the key | 8 to 9 | 12 to 13 |

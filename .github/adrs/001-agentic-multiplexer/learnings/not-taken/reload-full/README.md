@@ -15,22 +15,22 @@
 
 ## Its commits
 
-Branch `feat/reload`, from `2a98214`. They are in main's history through the merge of this folder.
+Branch `feat/reload`, from `b2d3d19`. They are in main's history through the merge of this folder.
 
-- `8ac4f42` refactor: threads that read can stop before a read, and typed input is counted to the byte
-- `9d00a42` test: the runner can reload the daemon and swap the ph at its path
-- `057096d` build: make install moves ph into place, and make reinstall reloads the daemon
-- `46f3a00` feat: ph reload puts the installed ph in the place of the daemon and stops nothing
-- `9dbd675` test: the battery reloads the daemon 200 times under load
-- `2b213d8` docs: ph reload: the decision, the rule of three bins, the protocol and how to upgrade
-- `6ea54c0` fix: a pane's reader waits in the read again, and a reload interrupts it
-- `ebb5109` fix: ph reload is answered only once the old daemon takes no more requests
-- `192393f` docs: why a pane's reader is interrupted and does not poll
-- `4c8023f` Merge branch 'main' into feat/reload
-- `ef71eab` Merge branch 'main' into feat/reload
-- `57c62e4` Merge branch 'main' into feat/reload
-- `1adf5a5` test: the scripts of u03 and u09 use a descriptor that nothing else has
+- `64147c2` refactor: threads that read can stop before a read, and typed input is counted to the byte
+- `7232850` test: the runner can reload the daemon and swap the ph at its path
+- `3a61ade` build: make install moves ph into place, and make reinstall reloads the daemon
+- `e2547b1` feat: ph reload puts the installed ph in the place of the daemon and stops nothing
+- `ddf1397` test: the battery reloads the daemon 200 times under load
+- `822824a` docs: ph reload: the decision, the rule of three bins, the protocol and how to upgrade
+- `cbfd48b` fix: a pane's reader waits in the read again, and a reload interrupts it
+- `096738c` fix: ph reload is answered only once the old daemon takes no more requests
+- `f12fd62` docs: why a pane's reader is interrupted and does not poll
+- `e9b8d74` Merge branch 'main' into feat/reload
+- `cf6414e` Merge branch 'main' into feat/reload
+- `4b8d80c` Merge branch 'main' into feat/reload
+- `32bd924` test: the scripts of u03 and u09 use a descriptor that nothing else has
 
 ## The code
 
-`code.patch` is everything the branch changed outside its own spike folder, against `2a98214`: 2954 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.
+`code.patch` is everything the branch changed outside its own spike folder, against `b2d3d19`: 2954 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.

@@ -1,6 +1,6 @@
 # Plan: a page stands over one pane
 
-Written 26 December 2026, from reading the code at `1be6a3af`. Nothing is built, compiled or run. The line counts come from going through each function that changes, not from a trial. The proposal and the owner's yes are in `page-over-a-pane.md`.
+Written 26 December 2026, from reading the code at `5c758029`. Nothing is built, compiled or run. The line counts come from going through each function that changes, not from a trial. The proposal and the owner's yes are in `page-over-a-pane.md`.
 
 ## How it works today
 

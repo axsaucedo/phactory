@@ -1,5 +1,6 @@
 # Question 10: the global session runs your ph screen, and how it keeps track
 
+2026-12-26, by a worker on Claude Opus 5.6. Source read at `9efb201e`. Everything was run in a ph of its own with fake agents, never in yours.
 
 **On this page:** [the answer](#the-answer), [1. what ph can do today](#1-what-ph-can-do-today), [2. how it keeps track](#2-how-it-keeps-track), [3. the trial](#3-the-trial), [4. the rule for main sessions](#4-the-rule-for-main-sessions), [5. the parts you have built](#5-the-parts-you-have-built), [what to build](#what-to-build-in-order), [what you decide](#what-you-decide), [what was run and what was not](#what-was-run-and-what-was-not).
 
