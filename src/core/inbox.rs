@@ -332,10 +332,11 @@ impl Core {
     }
 
     /// He has typed Enter in it, at no prompt: that answers all that its session asked. A run of
-    /// an automation has its own end (`ph auto`), and a page is there until it is closed.
+    /// an automation has its own end (`ph auto`), and a page is there until it is closed. In the phantom's pane each message
+    /// is an Enter, so what the phantom has put up there itself stays until it takes it out.
     pub(super) fn answers(&mut self, id: PaneId) {
-        let name = self.name_of(Some(id));
-        self.is_read("answered", |i| i.pane == name && i.group == HOLDS && i.run.is_empty() && i.kind != PAGE);
+        let (name, phantom) = (self.name_of(Some(id)), self.lead() == Some(id));
+        self.is_read("answered", |i| i.pane == name && i.group == HOLDS && i.run.is_empty() && i.kind != PAGE && !(phantom && i.kind == ASKED));
     }
 
     /// Its session has said that it needs him no more, or for `one` thing the lead has said yes.
@@ -365,7 +366,8 @@ impl Core {
     }
 
     /// `ph waiting --add`, `--look`, `--change` and `--drop`: the phantom, and nobody else, puts a row there for a pane, says it in other
-    /// words and takes it out, the last two by the number of the row. What a dialog asks is not its to take away.
+    /// words and takes it out, the last two by the number of the row. What a dialog asks is not its to take away while the program
+    /// that asks lives. A pane's name takes out what its session said, never what the phantom has put up for it: that goes by its number.
     pub(super) fn edit_row(&mut self, r: &Req) -> Result<String, String> {
         if r.from != PHANTOM || self.lead().is_none() {
             return Err("only the phantom changes the list, from its own pane".into());
@@ -375,14 +377,20 @@ impl Core {
             return Err(crate::rows::usage("waiting"));
         }
         let (row, says) = (by_row.then_some(r.a as u64), r.text.clone());
-        let its = |i: &Item| i.group != HOLDS || i.kind == ASKED || i.kind == NEEDS && i.run != MAC;
+        let its = |i: &Item| i.group != HOLDS || i.kind == ASKED || i.kind == NEEDS && i.run != MAC || i.run.is_empty() && self.pane_named(&i.pane).is_none_or(|p| !p.exit.is_empty());
         let of = |i: &Item| its(i) && row.map_or(i.pane == r.pane, |n| i.n == n);
         if r.state == "drop" {
-            let which: Vec<(u64, bool)> = self.inbox.open.iter().filter(|i| of(i)).map(|i| (i.n, i.held > 0)).collect();
-            for (n, held) in &which {
+            let (put, which): (Vec<_>, Vec<_>) = self.inbox.open.iter().filter(|i| of(i)).map(|i| (i.n, i.held > 0, i.kind == ASKED)).partition(|i| i.2 && !by_row);
+            for (n, held, _) in &which {
                 self.is_read(&format!("{}{says}", if *held { BACK } else { OUT }), |i| i.n == *n);
             }
-            return if which.is_empty() { Err("nothing is there that the phantom can take out".into()) } else { Ok(String::new()) };
+            let put: Vec<String> = put.iter().map(|i| i.0.to_string()).collect();
+            let stays = if put.is_empty() { String::new() } else { format!("what you put up for {} stays: ph waiting --drop {} takes it out", r.pane, put.join(" or ")) };
+            return match which.is_empty() {
+                true if stays.is_empty() => Err("nothing is there that the phantom can take out".into()),
+                true => Err(stays),
+                false => Ok(stays),
+            };
         }
         // A question that its session asked stays that question, whatever it is called: the answer to it ends the row.
         let known = self.inbox.open.iter().rfind(|i| of(i) && (r.state == "change" || r.state == "add" && i.held > 0)).map(|i| i.n);
