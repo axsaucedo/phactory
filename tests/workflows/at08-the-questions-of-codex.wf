@@ -2,7 +2,8 @@
 # run. Yes is the plain one, never the one for the next times too. Where a dialog has only a yes that is remembered, the entry says
 # so. The dialogs are as Codex 0.180.0 draws them, seen in the real one, shown here by a stand-in. And one of Claude Code whose
 # second answer goes on in the next row.
-ref: the host user, 28 December 2026, of Codex sessions: "I can see them as blocking. but i cant do anything about it. Why?"
+ref: the host user, 28 December 2026, of four Codex sessions: "I can see them as blocking. but i cant do anything about it. Why?"
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:codex agent

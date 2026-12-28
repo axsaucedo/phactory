@@ -4,6 +4,7 @@
 # phantom would have fewer than 80 columns.
 ref: the host user, 27 December 2026: "ok let's see if we should also make it such that we have it viewed as a ph view that gets updated instead", "it should be on by default."
 ref: the host user, 27 December 2026: "neither the phantom session can be quit nor the panel completely closed", and of the build that had it "it's looking good [...] we can just upgrade to it"
+write phantom/.transcript "/an-older-talk"
 newtab S /bin/sh
 term T 200 45 +shader
 expect clients=1 tabs=1

@@ -30,7 +30,11 @@ impl Core {
     /// Whether the host user types there: no known agent is on the way up from the command, and no session opened the pane.
     fn theirs(&self, id: PaneId, line: &[i32]) -> bool {
         let p = &self.panes[&id];
-        p.name != PHANTOM && p.opener == 0 && !p.env.contains_key(STARTED_BY) && self.fg_info(p).agent.is_none() && !line.iter().any(|pid| agents::kind(&proc::name(*pid)).is_some())
+        p.name != PHANTOM && p.opener == 0 && !p.env.contains_key(STARTED_BY) && self.no_agent(id, line)
+    }
+
+    fn no_agent(&self, id: PaneId, line: &[i32]) -> bool {
+        self.fg_info(&self.panes[&id]).agent.is_none() && !line.iter().any(|pid| agents::kind(&proc::name(*pid)).is_some())
     }
 
     /// Whether pane `id` was started by `me`, or by one that is under it.
@@ -63,6 +67,8 @@ impl Core {
             "kill-server" | "attach" | "ui" | "input" | "press" => return if theirs() { Ok(()) } else { Err(format!("only the host user may do that, and pane {} asks", r.from)) },
             // Whoever has that name counts as the phantom from then on. The real one is started by the daemon, outside of every pane.
             "newtab" | "split" if r.name == PHANTOM => return if theirs() { Ok(()) } else { Err(format!("a session cannot open a pane called {PHANTOM}, and pane {} asks: ph phantom starts it", r.from)) },
+            // Their `n` on the card before its first start (lead/first.rs): no agent runs there yet, and no session can type there.
+            "phantom" if lead && r.text == "off" && self.no_agent(me, &r.line) => return Ok(()),
             "phantom" if !(r.text.is_empty() || lead && r.text.starts_with("check=")) => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
             "hook" | "needs" | "done" if target != Some(me) => return if theirs() { Ok(()) } else { Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from)) },
             "send" | "key" => target.filter(|id| !under(*id)),
