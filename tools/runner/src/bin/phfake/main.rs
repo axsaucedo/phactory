@@ -31,6 +31,7 @@
 //!                   there from the start, as if something had been said, but for
 //!                   an id that starts with "unsaid": that waits for a first line.
 //!                   One that starts with "lost" cannot be resumed as claude all the same.
+//!                   Resumed with an id that starts with "blip" it says `working` for a moment, and then `idle`.
 //!                   Resumed as claude with an id that starts with "dialog", it asks first whether
 //!                   to resume, and says no state until a line is entered.
 //!                   As copilot it refuses the same (--resume=S, --session-id=S),
@@ -432,7 +433,9 @@ impl FakeProg {
                     return out + &hello + &osc7501("working", "") + &format!("prompt {}\r\n> ", quote(self.prompt.as_bytes()));
                 }
                 self.pastes = argv.iter().any(|a| a == "--paste");
-                out + &hello + if self.pastes { "\x1b[?2004h" } else { "" } + &osc7501("idle", "") + "> "
+                // As the real one did at a restart on 28 December 2026: `working`, and `idle` in the same second.
+                let blip = if hello.starts_with("resumed blip") { osc7501("working", "") } else { String::new() };
+                out + &hello + if self.pastes { "\x1b[?2004h" } else { "" } + &blip + &osc7501("idle", "") + "> "
             }
             "keys" | "keylog" => out + "\x1b[>1u\x1b[?2004hkeys ready\r\n",
             "mouse" => out + "\x1b[?1000h\x1b[?1006h\x1b[?1004hmouse ready\r\n",

@@ -39,6 +39,7 @@ The folder is `~/.ph/plugins/NAME/`, or `$PH_DIR/plugins/NAME/` if that is set. 
 | `key` | One character, pressed after ph's prefix (`C-a`), but not Space or Tab. A key that ph has is not taken, and of two plugins with a `view` the first by name has it. `ph keys --json` lists ph's; they grow, so a capital letter is the safe choice |
 | `place` | Where the key opens the view: `popup` (when left out), `right`, `below` or `tab`. One in a popup is closed by the same key. Anywhere else it is there once, and the key goes to it |
 | `size` | Of the popup that the key opens, width x height in percent of the window: `80x60`. `ph view` has a size of its own |
+| `opens` | Kinds of file, by what follows the last dot of their names, in capitals too: `gltf glb`. `ph view FILE` opens these with `view` and the whole path of the file after it, in place of ph's own way. Of a file that is not there ph says so itself; an empty one reaches the plugin. `--print` and `--diff` stay ph's. When the plugin itself asks `$PH_BIN view FILE` for such a file, it gets ph's own way, so it can hand one back. The program is told of the page: see [the program of a page](#the-program-of-a-page) |
 | `feed` | A program that ph starts when it starts, and that goes on: see below |
 | `test` | A program that shows that the plugin works, for `ph plugins test NAME`: see "Give it a test" |
 
@@ -54,6 +55,21 @@ Words are split at spaces and no shell reads them, so quotes, `~` and `$HOME` do
 A view beside a pane or in a tab runs again after a restart of ph, as `plugin.conf` says then, and one in a popup does not. So a view that does something, and does not only show it, does it a second time: a build monitor would start its build again. Put such a program in `run`, or let it ask before it begins. A view closes when its program ends. If it fails, it stays and shows what it printed, with its exit code. Let `q` and Escape end it: in a popup ph closes on Escape itself only when the program is on the normal screen. Read the size of the terminal again when it changes, and try it in 60 columns and 15 rows. Keep files of your own in `$PH_DIR/plugins-data/NAME/`, which you make, and not in the plugin's folder.
 
 A pane can be given variables: `ph new --env NAME=VALUE COMMAND`, and `ph popup` too. Those of a pane in a tab come back after a restart of ph, so they are saved in plain text: no passwords.
+
+### The program of a page
+
+A program that `ph view` starts for a line `opens` has the file as its last argument, and these variables. It may ignore each of them:
+
+| Variable | What it is |
+|---|---|
+| `VIEW_NOTES` | The file for the person's comments, which ph hands on when the page closes. Add lines `FILE:LINE: words`. What stands there when the page is closed is what the person said |
+| `VIEW_SENT` | A file with what was said of this page before |
+| `VIEW_LINE` | The line to begin at, 0 for none |
+| `VIEW_THEME` | The three colours of the theme, `rrggbb` with commas |
+| `VIEW_EDIT` | The command that edits the file, to tell somebody who tries to change it |
+| `VIEW_RUN` | A command that takes a block for a shell on its input and runs it beside the page. ph refuses it unless the person has just pressed a key there |
+
+`shipped/editor/` in ph's repository uses all of them: it comes with ph and shows Markdown, by a script of one line. Your own plugin with `opens = md` goes before it.
 
 ## Show something all the time: a feed
 
