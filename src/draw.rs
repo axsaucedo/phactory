@@ -147,6 +147,12 @@ fn sanitise(c: StyleColor) -> StyleColor {
     if (r, g, b) == K_ACTIVE { StyleColor::Rgb(r, g - 3, b) } else { c }
 }
 
+/// A name that a folder or a program chose, for a sequence of ph's own: a control
+/// character in it could end that early and have the rest taken for commands.
+pub fn plain(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect()
+}
+
 /// A longer link is left out: Ghostty drops a sequence over 2 KiB whole, and then
 /// the link before it would go on.
 const MAX_LINK: usize = 2000;

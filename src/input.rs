@@ -220,8 +220,9 @@ impl Decoder {
         self.buf.drain(..at);
     }
 
+    /// Escape, or Alt with a letter that also begins a reply: a terminal without kitty keys says no more.
     fn lone_esc(&self) -> bool {
-        !self.kitty && !self.in_paste && self.buf == [0x1b]
+        !self.kitty && !self.in_paste && matches!(self.buf[..], [0x1b] | [0x1b, b']' | b'P' | b'_'])
     }
 
     /// When to stop waiting for the rest of what has started, if anything has.
@@ -240,7 +241,7 @@ impl Decoder {
         if std::mem::take(&mut self.in_paste) {
             vec![Ev::Paste(b)]
         } else if esc {
-            vec![Ev::Key(key_from_cp(27, Mods::empty()))]
+            vec![Ev::Key(b.get(1).map_or(key_from_cp(27, Mods::empty()), |c| key_from_cp(*c as u32, Mods::ALT)))]
         } else {
             Vec::new()
         }
@@ -307,6 +308,13 @@ impl Decoder {
                 }
             }
             0x1b => One::Evs(1, vec![Ev::Key(key_from_cp(27, Mods::empty()))]),
+            // A reply as OSC, DCS or APC: what a program made the terminal say must not be typed.
+            // It ends with ST, an OSC also with BEL, and one that lost its end at the next ESC.
+            b']' | b'P' | b'_' => match b[2..].iter().position(|c| *c == 0x1b || (*c == 7 && b[1] == b']')).map(|i| i + 2) {
+                Some(i) if b[i] == 7 => One::Skip(i + 1),
+                Some(i) if i + 1 < b.len() => One::Skip(if b[i + 1] == b'\\' { i + 2 } else { i }),
+                _ => One::More,
+            },
             _ => {
                 // ESC + key: alt in the legacy encoding.
                 match self.one(at + 1) {

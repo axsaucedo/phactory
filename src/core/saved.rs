@@ -5,6 +5,7 @@ use super::temp::Temp;
 use super::{Core, Tab, size};
 use crate::state::State;
 use crate::agents::{self, Session};
+use crate::draw;
 use crate::layout::PaneId;
 use crate::look::Look;
 use crate::notify;
@@ -403,7 +404,7 @@ impl Core {
                 if gone {
                     // The path goes last: it can be any length, and must not push
                     // what happened off a narrow pane's first row.
-                    p.term.vt_write(format!("\x1b[33mph: folder no longer exists, opened in home instead: {}\x1b[0m\r\n", sp.cwd).as_bytes());
+                    p.term.vt_write(format!("\x1b[33mph: folder no longer exists, opened in home instead: {}\x1b[0m\r\n", draw::plain(&sp.cwd)).as_bytes());
                 }
                 if let Some(t) = typed {
                     let has = env.iter().any(|(k, _)| [crate::told::LEVEL, "PH_AUTO_NAME"].contains(k));
