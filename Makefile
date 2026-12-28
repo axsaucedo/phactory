@@ -9,7 +9,7 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := e251cbde43e34aba61da3c999fbd821d6a891b22
+EDITOR_AT    := 1165b39c84c69015c890d2a4e77d8dff53315bcb
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := f44fed1c8a649e25dbd9d636266ee642d18f3975
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
@@ -49,7 +49,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean ffi modgraph skill skill-check kill-check skill-eval tests
+.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean list-check ffi modgraph skill skill-check kill-check skill-eval agents-real tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -107,8 +107,7 @@ floor: editor-source ## Build the Phactory Floor into shipped/floor, for ph set 
 		set -e; mkdir -p deps/phactory-floor/deps; ln -sfn ../../md-editor deps/phactory-floor/deps/md-editor; \
 		cargo build --release --locked --manifest-path deps/phactory-floor/Cargo.toml --target-dir deps/phactory-floor/target; \
 		rm -rf $(FLOOR_BUILT); mkdir -p shipped/floor/target/release; cd deps/phactory-floor; cp -R bin store.py work.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; \
-	elif [ -x shipped/floor/bin/board ]; then echo "The Phactory Floor stays the one that was built here before: $(FLOOR_FROM) cannot be read from here."; \
-	else echo "The Phactory Floor is left out: $(FLOOR_FROM) cannot be read from here. All else is built, and ph works without it."; fi
+	else echo "The Phactory Floor cannot be fetched from $(FLOOR_FROM): one that was built or installed before stays, and without one ph works all the same."; fi
 
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
@@ -118,6 +117,10 @@ installable:
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
 
+# The plugins that come with ph, into the folder $(1). A Floor that is there stays where this checkout has none, as a fresh clone without a network.
+put_shipped = rm -rf $(1)/shipped.old; [ ! -d $(1)/shipped ] || mv $(1)/shipped $(1)/shipped.old; cp -R shipped $(1)/; \
+	[ -x shipped/floor/bin/board ] || [ ! -x $(1)/shipped.old/floor/bin/board ] || { rm -rf $(1)/shipped/floor && mv $(1)/shipped.old/floor $(1)/shipped/; }; rm -rf $(1)/shipped.old
+
 # The app for notifications goes with it, so that `ph setup` needs no repository.
 install: installable build helper editor floor ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications, md-editor and the Phactory Floor to ~/.local/share/ph
 	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
@@ -126,7 +129,7 @@ install: installable build helper editor floor ## Copy ph to ~/.local/bin (it mu
 	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
 	@cp $(EDITOR) $(HOME)/.local/share/ph/md-editor.new && mv $(HOME)/.local/share/ph/md-editor.new $(HOME)/.local/share/ph/md-editor
-	@rm -rf $(HOME)/.local/share/ph/shipped && cp -R shipped $(HOME)/.local/share/ph/
+	@$(call put_shipped,$(HOME)/.local/share/ph)
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running until ph restart."
 
 # What ph setup did is taken out by ph setup --undo, which needs ph: so that comes first.
@@ -155,7 +158,7 @@ dev-reinstall: build editor floor ## Put this build beside ph as ph-dev, with it
 	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
 	$(CLEAN) $(HOME)/.local/bin/ph-dev setup --shader --prompt
 	@cp $(EDITOR) $(HOME)/.ph-dev/md-editor.new && mv $(HOME)/.ph-dev/md-editor.new $(HOME)/.ph-dev/md-editor
-	@rm -rf $(HOME)/.ph-dev/shipped && cp -R shipped $(HOME)/.ph-dev/
+	@$(call put_shipped,$(HOME)/.ph-dev)
 	@[ ! -d $(HOME)/.ph/logos ] || cp -R $(HOME)/.ph/logos $(HOME)/.ph-dev/
 	@$(CLEAN) $(HOME)/.local/bin/ph-dev restart
 	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
@@ -171,6 +174,7 @@ helper: ## Build φactory.app, which shows the notifications (target/helper), si
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 DIST := ph-$(VERSION)-aarch64-apple-darwin
 dist: ## Make the archive of a release in tmp/dist: ph, φactory.app, md-editor and the Phactory Floor, with a checksum
+	@$(MAKE) --no-print-directory list-check
 	RUSTFLAGS="$${RUSTFLAGS:---remap-path-prefix=$(HOME)=~}" $(MAKE) build helper editor floor
 	rm -rf tmp/dist/$(DIST)
 	mkdir -p tmp/dist/$(DIST)/bin tmp/dist/$(DIST)/share/ph
@@ -248,6 +252,11 @@ skill: ## Write skills/ph/SKILL.md again from src/skill.md
 skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with only ph skill to go by (needs claude, logged in)
 	python3 tools/skill-eval/eval.py run $(or $(KIND),ph) $(TASKS)
 
+# The real programs with a scripted model, in a ph of its own: no login and no cost. After a change of what ph knows of their questions,
+# and after a new version of one of them. AGENTS="codex copilot" runs only those.
+agents-real: build tools ## Try the cards for the questions of the real Codex, Copilot and Claude Code, as far as they are installed
+	PH=target/release/ph python3 tools/agents-real/run.py $(AGENTS)
+
 # A target of its own, so that a workflow can run it on a file that is out of date.
 skill-check:
 	@cmp -s src/skill.md $(SKILL) || { echo "$(SKILL) is not src/skill.md: run make skill"; exit 1; }
@@ -294,6 +303,9 @@ bench-drive-update: build tools ## Rewrite the baseline of bench-drive; the comm
 bench-drive-table: build tools ## The same jobs in three ways with 5, 15 and 30 panes (or PANES=15), to see where the time goes; judges nothing (6 minutes)
 	@mkdir -p tmp
 	$(RUNNER) drive-table --daemon-cmd '$(DAEMON_CMD)' --panes $(or $(PANES),5$(comma)15$(comma)30) --json tmp/bench-drive-table.json
+
+list-check: ## Fetch every plugin of plugin-list/ as a stranger would, and compare its files with its entry; it needs the network, and make dist begins with it
+	@tools/list-check.sh
 
 ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; read the diff)
 	tools/gen-ffi.sh

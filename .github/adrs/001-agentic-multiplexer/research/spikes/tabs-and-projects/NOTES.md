@@ -20,6 +20,7 @@ The sidebar is the tab row, with more room to say things. The tab says its proje
 
 ## 2. One view by project, placement decides
 
+The headings are projects, and the tab is a dim word on the row. inbox and travel are in `~`, and they stand with factory because their tab is about that project. 3 of the 9 tabs (sea, release and auto) are in 2 places in the list.
 
 - **The rule:** A pane belongs to the project of its folder. Without one, it belongs to the project of the pane it was opened from, else to the main project of its tab, else to `other`.
 - **A shell:** It is under the project it is in or was opened from. After `cd ~` it stays there. After `cd` into another repository it moves to that one.
@@ -46,6 +47,7 @@ The tab row shows only the project in front, with its name before the tabs. The 
 
 ## 4. Two views with a switch
 
+What is merged today, by project, with `other` in place of a heading `~`. inbox and travel are in the tab factory but far from it in the list. 4 of the 9 tabs (sea, factory, release and auto) are in 2 places.
 
 - **The rule:** A pane belongs to the project of its folder, or to its tab, as the switch says. In no repository it is under `other`.
 - **A shell:** By project, one in a repository is under it, and one in `~` is under `other`. After `cd ~` it moves there. By tab it is in its tab.
@@ -63,7 +65,9 @@ I drew no fifth. After drawing the four I looked at 3 more, and none is simpler 
 
 **Tabs only, who waits first.** The list would jump while you read it, and it would not have the order of the tab row. `C-n`, `C-a w` and the status line do this job already.
 
+**Tabs under a heading for their project,** as tty7 does. No tab is ever torn in 2, and a shell stays in its tab. But it is 1 with one more level, the order is not that of the tab row, and a tab like sea has no right heading.
 
+**Tabs only, with no word for the project.** It is 1 less a word. The word costs nothing to learn, and without it you cannot see that blog is about lantern.
 
 ## Side by side
 

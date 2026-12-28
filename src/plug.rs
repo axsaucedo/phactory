@@ -29,7 +29,8 @@ pub struct Plugin {
 }
 
 /// Why nothing runs of one that he switched off himself.
-const ASLEEP: &str = "off, as you switched it in the settings; there, C-a S, it can be switched on";
+/// It names no key: the daemon reads this too, and would have to ask itself which one the prefix is.
+const ASLEEP: &str = "off, as you turned it off in the settings, where you can turn it on again";
 
 fn asleep(ph_dir: &str, name: &str) -> String {
     format!("{ph_dir}/plugins/.off/{name}")
@@ -63,7 +64,7 @@ pub fn read(ph_dir: &str, name: &str) -> Result<Plugin, String> {
     let p = load(dir, name)?;
     let off = added::off(ph_dir, name, &p.dir);
     let asleep = off.is_empty() && Path::new(&asleep(ph_dir, name)).exists();
-    Ok(Plugin { off: if asleep { rows::keyed(ASLEEP, client::leader()) } else { off }, asleep, ..p })
+    Ok(Plugin { off: if asleep { ASLEEP.into() } else { off }, asleep, ..p })
 }
 
 /// A plugin as the settings show it.
@@ -71,6 +72,10 @@ pub struct Row {
     pub name: String,
     pub what: String,
     pub is: Is,
+    /// It was added, so ph can take it away again. One that he wrote is his only copy.
+    pub added: bool,
+    /// The list in ph has another version of it.
+    pub newer: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -93,8 +98,19 @@ impl Is {
             Is::Off => "off",
             Is::Changed => "changed",
             Is::Broken => "broken",
-            Is::New => "not added",
+            Is::New => "not installed",
             Is::Ships => "comes with ph",
+        }
+    }
+
+    /// The button on its row, which Enter presses.
+    pub fn button(self) -> &'static str {
+        match self {
+            Is::On => "Turn off",
+            Is::Off => "Turn on",
+            Is::Changed => "Update",
+            Is::New => "Install",
+            Is::Broken | Is::Ships => "",
         }
     }
 }
@@ -112,10 +128,10 @@ pub fn known(ph_dir: &str) -> Vec<Row> {
     let ships = |p: Plugin| {
         let first = all.iter().find(|m| !m.asleep && m.opens().any(|k| p.opens().any(|o| o == k)));
         let what = first.map_or(p.get("about").to_string(), |m| format!("your plugin {} goes before it", m.name));
-        Row { name: p.name, what, is: Is::Ships }
+        Row { name: p.name, what, is: Is::Ships, added: false, newer: false }
     };
-    let new = added::listed_ones(ph_dir).into_iter().filter(|n| !mine.contains(&n.0)).map(|(name, what)| Row { name, what, is: Is::New });
-    mine.iter().map(|n| { let (what, is) = row(n); Row { name: n.clone(), what, is } }).chain(shipped_ones().filter(|p| p.argv("view").is_ok()).map(ships)).chain(new).collect()
+    let new = added::listed_ones(ph_dir).into_iter().filter(|n| !mine.contains(&n.0)).map(|(name, what)| Row { name, what, is: Is::New, added: false, newer: false });
+    mine.iter().map(|n| { let (what, is) = row(n); Row { name: n.clone(), what, is, added: added::record(ph_dir, n).is_some(), newer: added::is_newer(ph_dir, n) } }).chain(shipped_ones().filter(|p| p.argv("view").is_ok()).map(ships)).chain(new).collect()
 }
 
 /// What the plugin.conf in this folder says.
