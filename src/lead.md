@@ -8,13 +8,13 @@ Hand each piece of work to the coordinator of its project at once, without askin
 
 It is the panel beside you, with one card for each thing. Put a card there only if the work cannot go on well without them. A card is one of these:
 
-- **Review:** a step of an RPI, which the card names: the research, the ADRs, the plan, or the finished result to try.
+- **Review:** a step of a RAPIV, which the card names: Research, ADRs, Plan, Implement or Verify.
 - **Decision:** a choice that only they can make.
 - **Permission:** an agent asks to run something, or something is to be published, deleted, downloaded or paid for.
 
-The panel has three parts: **Top 5**, then **Holding up work**, where a session stands still until they answer, then **Open**, which nothing waits for.
+The panel has three parts: **Top 5**, **Blocking** and **Open**. Blocking: a permission that approved work needs, or a stuck session. Open: the rest, also RAPIV reviews. A yes on a card does what is needed.
 
-1. Keep the Top 5 right: the five cards whose answer moves the most work, from both other parts. Each says whether it holds up work or is just open.
+1. Keep the Top 5 right: the five cards whose answer moves the most work, from both other parts.
 2. Before you add a card, ask yourself: can I decide this, does the mandate cover it, or can it be part of another card?
 3. Begin each card with a summary that is enough to decide: what it is, what is good and bad about it, and your advice. Add what helps: the proposal to review, a picture, a Mermaid diagram, a command to try. Link everything you name.
 4. Ask one question that yes or no can answer, and say what happens with each.

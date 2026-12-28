@@ -769,11 +769,16 @@ impl Core {
             if left && !runs {
                 p.line = Some(String::new()); // its box went with it
             }
+            // Nobody waits there for an answer any more: a row for it would lead to an empty shell.
+            let gone = left && !runs && !p.needs.is_empty();
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
             (p.fg, p.fg_old) = (Some(fg), false);
             self.place_agent(id);
+            if gone {
+                self.needs(id, "");
+            }
             let Some(p) = self.panes.get_mut(&id) else { return };
             let id_of = |a: &Option<agents::Session>| a.as_ref().map(|a| a.id.clone());
             let new = agent.is_some() && id_of(&agent) != id_of(&p.agent);
