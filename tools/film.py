@@ -32,13 +32,16 @@ class Window:
             os.execve("/bin/sh", ["sh"], ENV)
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
         self.emulator = subprocess.Popen([PH, "screen-text", str(COLS), str(ROWS), "follow"], env=ENV, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        self.rows, self.cells, self.styles = [""] * ROWS, [[]] * ROWS, [[]] * ROWS
+        self.rows, self.cells, self.styles, self.tail = [""] * ROWS, [[]] * ROWS, [[]] * ROWS, b""
 
     def read(self, seconds):
+        """Never ends between the two marks that ph puts round each update: the screen is half drawn there."""
         end = time.time() + seconds
-        while (left := end - time.time()) > 0:
-            if not select.select([self.fd], [], [], left)[0]: break
+        while (left := end - time.time()) > 0 or self.tail.rfind(b"\x1b[?2026h") > self.tail.rfind(b"\x1b[?2026l"):
+            if left < -5: sys.exit("an update of the screen did not end")
+            if not select.select([self.fd], [], [], max(left, 0.05))[0]: continue
             b = os.read(self.fd, 65536)
+            self.tail = (self.tail + b)[-200000:]
             for ask, answer in ((b"\x1b[?u", b"\x1b[?0u"), (b"\x1b]10;?", b"\x1b]10;rgb:e6e6/e6e6/e6e6\x1b\\"), (b"\x1b]11;?", b"\x1b]11;rgb:0c0c/0c0c/1010\x1b\\"), (b"\x1b[c", b"\x1b[?62;22c")):
                 if ask in b: os.write(self.fd, answer)
             self.emulator.stdin.write(struct.pack(">I", len(b)) + b); self.emulator.stdin.flush()
