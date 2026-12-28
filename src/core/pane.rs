@@ -457,6 +457,12 @@ impl Pane {
         page.then(|| format!("{} is a page of the host user, and only their keyboard types there", self.name))
     }
 
+    /// Their keyboard sent a key or a click here just now, so what the page here asks for is what they want. The page starts a
+    /// program for it, on a Mac that may be busy.
+    pub(super) fn just_keyed(&self) -> bool {
+        self.hand.is_some_and(|t| t.elapsed() <= Duration::from_secs(5))
+    }
+
     /// Why nothing can be typed in a row.
     pub(super) fn not_open(&self) -> String {
         format!("{} is not open; ph focus {} opens it", self.name, self.name)

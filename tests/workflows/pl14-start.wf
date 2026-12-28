@@ -20,7 +20,10 @@ phrun R plugins restart good
 expect R.code=0 R.out~="the feed of good is started"
 phrun R plugins restart nothing
 expect R.code=1 R.err~="there is no file"
-sleep 500
+# as long as it takes: at a load of 70 half a second was not enough
+write until.sh "until $PH_BIN plugins | grep -q 'rows: job idle'; do sleep 0.1; done; echo sho''wn"
+say S sh until.sh
+expect@15 S.text~="shown"
 phrun P plugins
 expect P.out~="good: \n    feed: running; entry: 3 open; rows: job idle" P.out~="problem: feed: no program no-such-program"
 restart

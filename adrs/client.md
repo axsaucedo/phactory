@@ -339,6 +339,15 @@ Why: as in tmux, editors and agents can react to focus, and "seen" must mean he 
 - **An arrangement that changes nothing is left out,** or the key would seem dead: two panes side by side are columns already. So is one that would make a box under 12 by 4 cells; the command says so instead.
 - A zoom ends first. The two trees are saved, so all of it holds over a restart.
 
+## A block for a shell on a page runs with one key
+
+`r` on a block marked `sh`, `bash`, `zsh` or `shell` runs it, in a shell beside the page (`view::run_block`). The editor hands the block to `ph run-block` (`--run`) and knows nothing else. The daemon says whether it was the host user's key on that page (`Core::run_block` in `src/core/comments.rs`, `Pane::just_keyed`), and writes the line in the ledger.
+
+- **Seen to run,** in an ordinary pane that stays, and not in the page. The keys stay with the page.
+- **What does not show is refused:** a block with control characters, or ones that turn the order of letters, is not run. They would say yes to something else than they read.
+- **No click.** Nothing on the page is a button, and a click that only places the cursor must not run a command.
+- **A page is not trusted for being shown.** A session wrote it. They see the whole block before the key, and that is all the guard there is.
+
 ## A scrolled-back view is held on a tracked cell
 
 The wheel over a pane whose program did not ask for the mouse scrolls its history one row for each report, because Ghostty sends one report for every row the fingers moved; over one that did, the wheel goes to the program, and on an alternate screen with alternate scroll each report becomes one arrow key. Sideways reports, which every swipe has a few of, only go to programs that asked for the mouse. A view that is not live is held on a tracked cell of its first row (`Pane::hold`, `vt::Tracked`), so new output, a trimmed scrollback or a resize do not move what the owner reads. This is a view and not a mode. Wheeling to the bottom returns to live, Escape returns to live without reaching the program, and any other key or a paste goes to the program and returns to live, `q` too; switching to or from the alternate screen ends the hold. The border says how far back the view is and that Escape returns. `C-a PageUp` enters copy mode a page up; plain PageUp goes to the program.
@@ -452,6 +461,7 @@ The selected row stands on cells and not on the shader's tile, also with the sha
 
 ## Zoom is a field of the tab, and floats
 
+`C-a z` sets `Tab::zoom`. The pane floats over its tab in a box of 94 by 92 percent of the panes' place (`Core::zoom_box`), on the popup's frame and with its lift, and the others are dimmed under it; where it was is a gap. It is the same pane and its program is told the new size, while the others keep theirs, so their programs are not resized twice. A pane with a page of `ph view` over it gets all beside the sidebar instead: he reads then, and has no use for the panes round it. **Full screen is a key of its own,** `C-a Z` (`Tab::full`): any pane or page then has the whole window, over the sidebar too, also when it is alone in its tab. The owner, 27 December 2026, "yes" to: the sidebar always stays, for panes and pages alike, and full screen gets a key of its own. Over a pane of under 60 columns a page has that zoom as soon as he comes to it (`Core::widen`), and not before: over the tab at once would be in front of him. That zoom ends with the page, or when he goes to the sidebar, and is not saved (`Core::zoom_box`, `Core::covers`). The owner, 26 December 2026: "if I want I can hit c-a z to make it the full screen", and "full screen the pane (which includes the popup". Zoom ends when the focus moves to another pane of the tab or the pane is alone (`Core::relayout`), and with a click beside it. Escape does not end it: that key is the program's, and he may work in it for hours. For the same reason the sidebar stays clear beside it. It is saved with the layout and comes back after a restart.
 
 A popup can open over it. The shader is told of one floating box, so then the zoomed pane is a pane that covers others to it, and is the floating one again when the popup goes.
 

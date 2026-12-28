@@ -80,6 +80,18 @@ impl Page {
 }
 
 impl Core {
+    /// The request `run`, of a page whose block for a shell the host user wants to run. It is written into the ledger here, and
+    /// what asks opens the shell.
+    pub(super) fn run_block(&self, r: &Req) -> Result<String, String> {
+        let page = self.panes.values().filter(|p| !r.claims && r.from == p.name).find_map(|p| Some((p, p.notes.as_ref()?)));
+        let (p, notes) = page.ok_or("only a page of ph view runs a block; nothing was run")?;
+        if !p.just_keyed() {
+            return Err("not run: ph has seen no key of the host user on this page just now".into());
+        }
+        self.ledger(&format!("run from the page {} by keys from a terminal window: {}", notes.of, serde_json::json!(r.text)))?;
+        Ok(serde_json::json!({"at": self.name_of(Some(self.under(p.id))), "cwd": p.cwd}).to_string())
+    }
+
     /// A page of `ph view` has opened: who opened it.
     pub(super) fn page_opened(&mut self, id: PaneId, r: &Req) {
         let from = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty());

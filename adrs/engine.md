@@ -95,6 +95,8 @@ Each terminal keeps history up to `PH_SCROLLBACK_BYTES` (`Config::scrollback_byt
 ## The layout is saved after every change and restored on start
 
 
+**What ph keeps reaches the disk within about a second** (`src/disk.rs`): the layout, the settings, who is at work and what waits. A rename keeps a file whole when ph dies, but what macOS still holds in memory is gone when the Mac loses its power. Forcing each write on the daemon's thread was measured on 27 December 2026: 13 to 15 ms in the median and 492 ms at worst, 3.1 s in a busy minute. So a thread does it, for all files that were written since the last time, once a second at most, and sleeps while nothing changes. The owner: yes to once a second, on a thread. What it does not cover: the last second.
+
 
 ## Who is in a turn is on disk while it works
 

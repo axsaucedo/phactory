@@ -44,10 +44,15 @@ type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $
 expect T.row.39~="1 blocked"
 termkeys T C-a n
 expect tabs=4 focus=cart cart.tab=4 tab.4.name="fix the cart" cart.text~="opened cart as two"
+# Its question is answered by the keyboard of the host user, as any other (at01). When it works ph send reaches it.
 phrun M send cart yes --enter
-expect M.code=0 cart.text~="yes"
+expect M.code=1 M.err~="cart asks the host user something, and only their keyboard answers there: again?"
+say cart yes
+expect cart.text~="yes"
 type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"cart\",\"name\":\"fix the cart\",\"state\":\"working\",\"text\":\"on it\"}\r"
 expect tabs=4 cart.state=working
+phrun M send cart go-on --enter
+expect M.code=0 cart.text~="go-on"
 type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"cart\",\"state\":\"closed\"}\r"
 expect tabs=4 cart.state=working
 type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"S\",\"name\":\"x\",\"state\":\"idle\"}\r"

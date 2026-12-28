@@ -7,8 +7,9 @@ use super::pane::Pane;
 use super::requests::Wait;
 use super::Core;
 use crate::state::State;
-use crate::clock::Instant;
+use crate::clock::{self, Instant};
 use crate::layout::PaneId;
+use crate::{auto, proc};
 use crate::proto::{Reply, Req};
 use std::collections::VecDeque;
 use std::path::Path;
@@ -16,6 +17,53 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// More than happens between two waits.
 const KEPT: usize = 1000;
+
+/// When a session seems to hang, in seconds: one command of its turn runs for so long, it has waited so long in `ph heavy`,
+/// or nothing has moved in its turn for so long. The host user said yes to these on 27 December 2026.
+/// They are guesses.
+const COMMAND: i64 = 10 * 60;
+const CALM: i64 = 15 * 60;
+const TURN: i64 = 30 * 60;
+/// The kind of its row (inbox.rs).
+pub(super) const HANGS: &str = "hangs";
+/// More processes than one pane has below it.
+const MANY: usize = 400;
+
+/// A process below a pane's program.
+struct Below {
+    pid: i32,
+    /// In seconds of the calendar.
+    start: i64,
+    /// Not one of the agent's own helpers, which stay in its job: a server it talks to lives as long as the session.
+    counts: bool,
+    /// It is `ph heavy`, or that runs it: the session itself has said that it is long.
+    heavy: bool,
+    under: bool,
+    leaf: bool,
+}
+
+fn below(pid: i32, under: bool, job: &[i32], all: &mut Vec<Below>) {
+    for c in proc::children(pid) {
+        let (at, Some(start)) = (all.len(), proc::start_time(c)) else { continue };
+        if at >= MANY {
+            return;
+        }
+        let heavy = proc::name(c).starts_with("ph") && proc::argv(c).get(1).is_some_and(|a| a == "heavy");
+        all.push(Below { pid: c, start: (start / 1_000_000) as i64, counts: !job.contains(&c), heavy, under, leaf: true });
+        below(c, under || heavy, job, all);
+        all[at].leaf = all.len() == at + 1;
+    }
+}
+
+/// The program of a command line and at most one plain word after it, as `cargo test`. No more: the rest can hold a password or a
+/// token, and the row is kept in a file and shown in a banner. For the same reason the log has only the number of arguments.
+fn short(argv: &[String]) -> String {
+    let plain = |w: &&str| !w.is_empty() && w.len() <= 20 && !w.starts_with('-') && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c));
+    // A program can write what it likes over its own first word.
+    let first = argv.first().and_then(|w| w.split_whitespace().next()?.rsplit('/').next()).filter(|w| w.len() <= 40 && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)));
+    let Some(first) = first else { return "a command".into() };
+    argv.get(1).map(String::as_str).filter(plain).map_or(first.into(), |w| format!("{first} {w}"))
+}
 
 struct Event {
     number: u64,
@@ -141,6 +189,52 @@ impl Core {
             p.stalled = Some(progress(p));
             let how = stuck_for(p);
             self.event(id, "stalled", how);
+        }
+    }
+
+    /// Why a session that works seems to hang, in words that stay as they are for as long as it does. With true it is news for
+    /// who waits for all; a turn in which nothing moves is theirs by their own limit (find_stalled). What it prints is no
+    /// measure here either, so ph looks at the processes below it: a tool call of Claude Code leads a job of its own, and
+    /// what the agent keeps beside it does not (seen with `ps` on 27 December 2026).
+    pub(super) fn hangs(&mut self, id: PaneId) -> Option<(bool, String)> {
+        let p = self.panes.get(&id)?;
+        let works = |p: &Pane| p.state == State::Working && p.pid > 0 && progress(p).elapsed().as_secs() as i64 >= COMMAND;
+        if !works(p) {
+            return None;
+        }
+        // A commit since is a step, as for a stall.
+        let commit = committed(&self.fg_info(p).cwd);
+        let job: Vec<i32> = self.fg_job(p).into_iter().map(|j| j.0).collect();
+        let p = self.panes.get_mut(&id)?;
+        if let Some(ago) = commit.filter(|ago| *ago < progress(p).elapsed()) {
+            p.worker = Some(progress(p) + (progress(p).elapsed() - ago));
+        }
+        if !works(p) {
+            return None;
+        }
+        let (now, mut all) = (clock::epoch(), Vec::new());
+        let (still, turn) = (progress(p).elapsed().as_secs() as i64, now - p.since.elapsed().as_secs() as i64);
+        below(p.pid, false, &job, &mut all);
+        all.retain(|b| b.leaf && b.counts);
+        // It has no command yet while it waits. That is no hanging, and said as what it is.
+        if let Some(w) = all.iter().filter(|b| b.heavy).min_by_key(|b| b.start) {
+            let what = short(proc::argv(w.pid).get(2..).unwrap_or(&[]));
+            return (now - w.start >= CALM).then(|| (true, format!("waits in ph heavy since {} for a calm Mac or a free slot: {what}", auto::clock(w.start))));
+        }
+        // Of this turn only: what an earlier one left running in the background is not what it waits for. Both are whole
+        // seconds, so one that began with the turn can seem to be older by one or two.
+        if let Some(c) = all.iter().filter(|b| !b.under && b.start + 2 >= turn && now - b.start >= COMMAND).min_by_key(|b| b.start) {
+            return Some((true, format!("{} runs since {}", short(&proc::argv(c.pid)), auto::clock(c.start))));
+        }
+        (still >= TURN).then(|| (false, format!("works since {} with no turn ended, no commit and no worker started or finished", auto::clock(now - still))))
+    }
+
+    /// It was found to hang: who waits for all hears it as a stall, once.
+    pub(super) fn tell_hanging(&mut self, id: PaneId, says: String) {
+        let Some(at) = self.panes.get(&id).map(progress) else { return };
+        if self.panes.get(&id).is_some_and(|p| p.stalled != Some(at)) {
+            self.panes.entry(id).and_modify(|p| p.stalled = Some(at));
+            self.event(id, "stalled", says);
         }
     }
 

@@ -69,6 +69,8 @@ impl Core {
 
     pub(super) fn mac_is(&mut self, load: f64, login: bool) {
         (self.health.looking, self.health.due) = (false, Instant::now() + LOOK);
+        // The same minute serves for the sessions: no clock of their own.
+        self.find_hanging();
         let wrong = if !login {
             Some(("login", LOGIN.to_string()))
         } else if load > BUSY {

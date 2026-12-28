@@ -8,6 +8,7 @@ mod client;
 mod clock;
 mod copy;
 mod core;
+mod disk;
 mod draw;
 mod find;
 mod fx;
@@ -393,7 +394,7 @@ fn main() {
             };
             told(to, json, "pane")
         }
-        "zoom" if a.len() > 1 => quiet(json!({"op": "zoom", "pane": client::pane(&arg(1)), "state": if flag("--off") { "off" } else { "on" }})),
+        "zoom" if a.len() > 1 => quiet(json!({"op": "zoom", "pane": client::pane(&arg(1)), "state": if flag("--off") { "off" } else if flag("--full") { "full" } else { "on" }})),
         "resize" => match (direction(&arg(2)), a.get(3).map_or(Ok(5), |n| n.parse::<u16>())) {
             (Some(d), Ok(n)) => quiet(json!({"op": "resize-pane", "pane": client::pane(&arg(1)), "data": client::b64(d), "a": n})),
             _ => wrong(),
@@ -443,6 +444,7 @@ fn main() {
         "phantom-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
         "phantom-run" => lead::run(),
         "phantom-panel" => lead::panel::show(),
+        "run-block" => say(view::run_block()),
         "phantom-wait" => lead::wait::hook(),
         "phantom-state" => {
             lead::tell(flag("--hook"));
@@ -586,7 +588,7 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
         "hide" => (usize::MAX, &[]),
         "read" => (usize::MAX, &["--history", "--json"]),
         "apply" => (1, &["--dry"]),
-        "zoom" => (1, &["--off"]),
+        "zoom" => (1, &["--off", "--full"]),
         "swap-pane" => (1, &["--back"]),
         "close-tab" => (1, &[]),
         "move-pane" => (2, &["--below", "--json"]),

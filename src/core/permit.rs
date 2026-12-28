@@ -17,8 +17,6 @@ const MOST: usize = 50;
 const SPENT: usize = 120;
 /// How often it is looked whether those who asked are still there.
 const LOOK: Duration = Duration::from_secs(2);
-/// An answer comes within this time of the key that gave it: the board starts a program for it, on a Mac that may be busy.
-const KEY: Duration = Duration::from_secs(5);
 
 struct Ask {
     code: String,
@@ -158,7 +156,7 @@ impl Core {
             self.see_to_permits();
             return Ok(String::new());
         }
-        if board.hand.is_none_or(|t| t.elapsed() > KEY) {
+        if !board.just_keyed() {
             return Err("ph has seen no key of the host user on the board just now; nothing was answered".into());
         }
         let Some(i) = self.permits.asks.iter().position(|a| a.code == r.name) else {

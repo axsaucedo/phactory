@@ -19,12 +19,6 @@ pub fn words(e: &Value) -> String {
     client::one_line(&format!("approve {}{what}", e["tool_name"].as_str().unwrap_or("a tool")))
 }
 
-/// What does not show, or changes the order of what does, written out: they must see all that they say yes to.
-fn plain(s: &str) -> String {
-    let hidden = |c: char| c.is_control() && !matches!(c, '\n' | '\t') || matches!(c as u32, 0xad | 0x61c | 0x115f | 0x1160 | 0x180b..=0x180f | 0x200b..=0x200f | 0x2028..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f | 0xfeff | 0xffa0 | 0xfff9..=0xfffb | 0xe0000..=0xe0fff);
-    s.chars().map(|c| if hidden(c) { c.escape_unicode().to_string() } else { c.into() }).collect()
-}
-
 /// All of what is asked: the tool, the folder and each field of its input.
 fn whole(e: &Value) -> String {
     let mut t = format!("tool: {}\nfolder: {}", e["tool_name"].as_str().unwrap_or("?"), e["cwd"].as_str().unwrap_or("?"));
@@ -32,7 +26,7 @@ fn whole(e: &Value) -> String {
         let v = v.as_str().map_or_else(|| v.to_string(), String::from);
         t += &if v.contains('\n') { format!("\n{k}:\n    {}", v.replace('\n', "\n    ")) } else { format!("\n{k}: {v}") };
     }
-    plain(&t)
+    client::plain(&t)
 }
 
 /// `ph hook --hold`, with the event `PermissionRequest`. Says the decision to Claude Code, or nothing.

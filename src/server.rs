@@ -67,7 +67,7 @@ pub fn run(a: Args) -> i32 {
         }
         let _ = std::fs::remove_file(&a.sock);
     }
-    Core::kill_orphans(&a.state);
+    Core::kill_orphans(&a.state, &a.sock);
     let listener = match UnixListener::bind(&a.sock) {
         Ok(l) => l,
         Err(e) => {
