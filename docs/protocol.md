@@ -62,6 +62,7 @@ Environment the runner sets for the daemon:
 |---|---|
 | `PH_DEFAULT_CMD` | The program for a pane opened without argv (by `newtab`/`split` with empty argv, or by `C-a c`, `C-a s`, `C-a i`). Split on spaces. Falls back to `$SHELL`. The runner sets it to `<phfake> sh`. |
 | `PH_SCROLLBACK_BYTES` | Feature 3: per-pane scrollback memory budget in bytes (default 48 MiB, about 50,000 rows of a 118-column pane). Runner sets 4194304. |
+| `PH_TERMINAL` | For tests: the path of a program that counts as a terminal app, so what it types is the owner's (section 3, "Whose keys"). Runner sets its own. |
 | `PH_POWER_FILE` | For tests: a file that says `mains` or `battery`, read instead of asking macOS what powers the machine; no such file is a machine that cannot tell: the lights rest as on battery, and there is no mark. Runner sets `power` in the test's folder. |
 | `PH_NOW_FILE` | For tests: a file with the local time for automations, `2026-12-26 09:00`. While it is there the daemon looks what is due every 200 ms, not every minute. The minute after which the lights rest goes by it too. Runner sets `now` in the test's folder. |
 | `PH_CAFFEINATE` | For tests: the program that is started in place of `/usr/bin/caffeinate`, with the same arguments. Runner sets the fake one, which adds a line with its arguments to `awake` in the test's folder. |
@@ -159,6 +160,7 @@ Request fields (all optional except `op`):
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
 
 
+
 **Versions.** The `ph` commands and the client say theirs with each request (`v`), and a daemon that speaks another refuses it with a message that says what to do. `kill-server` and `restart` always go through, so an old daemon can be stopped or replaced. A request without `v` is not checked. Raise the version whenever a request, reply or frame changes meaning.
 
 | op | What it does | Reply |
@@ -178,6 +180,7 @@ Request fields (all optional except `op`):
 | `ui-size` | The attached client's window is `cols` x `rows`, and it is the one in use (section 7). Ignored unless cols > 2 and rows > 4, and from a client on one pane. Every pane is re-laid out and its program told its new size. Sizes above 1000 x 1000 may be refused with an error. | ok |
 | `rename-tab` | Name tab `tab` (1-based) `name`, without its control characters. Empty: the folder the tab's first pane is in now. An error if there is no such tab. | ok |
 | `resize-pane` | Move the nearest divider of `pane`; `data` = one byte `L`, `R`, `U` or `D`; `a` = cells. An error if there is no divider that way. | ok |
+| `key` | `data` = a key name such as `C-c`, `S-Enter`, `Up`, `a`; encoded for `pane` with its current modes. An error for an unknown name, or as for `send`. | ok |
 | `press` | A key of ph's by name (`data`: `C-a s`, `C-k`; `C-a` is the prefix whichever that is, and its real name does too), as if the owner had pressed it in the window he typed in last, or else used last. The palette closes first. An error if ph has no such key. | ok |
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |
 | `next-needy` | Same as the `C-a n` key (section 5). | `text` = the pane it went to, empty if no other waits |

@@ -803,6 +803,7 @@ impl Core {
         let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
         let mut evs = decode(&mut c.dec);
+        let hand = c.hand;
         let cell = (c.win.cell.0.max(1) as i32, c.win.cell.1.max(1) as i32);
         for m in evs.iter_mut().filter(|_| c.pixels).filter_map(|e| if let Ev::Mouse(m) = e { Some(m) } else { None }) {
             let at = (m.x + 1, m.y + 1); // pixels count from 0, cells from 1
@@ -817,7 +818,6 @@ impl Core {
                 self.take_window(id);
             }
         }
-        let hand = c.hand;
         (self.from, self.typist, self.hand) = (Some(id), Some(id), hand);
         // The wheel only moves a view, and what is kept has none. To look costs a tenth of its step.
         let keep = !evs.iter().all(|e| matches!(e, Ev::Mouse(m) if m.b & 64 != 0));
