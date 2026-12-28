@@ -1,6 +1,7 @@
 # A block of auto mode whose question "Run anyway?" has left the screen, since the session went on, still has its card. A yes opens
 # Claude Code's list of recently blocked actions, finds the very call that the card showed, presses r there and closes the list. If
-# that call is not there to the letter nothing is pressed. Never while the session works or a line of theirs stands there. The list
+# that call is not there to the letter nothing is pressed, and the card stays and says why. The list shows seven rows of a long call,
+# and ctrl+o the next ones, and breaks it into rows at other places than the question, also within a word. Never while the session works or a line of theirs stands there. The list
 # is a stand-in, drawn as Claude Code 2.1.358 draws it.
 ref: a yes on the card presses what is needed
 size 200 45
@@ -87,5 +88,33 @@ say A finish
 termkeys T C-a g
 sleep 300
 advance 1500
+say S clear; sh asks.sh
+expect@5 S.text~="listed-2" S.text!~="gone="
+# A long call. The first in the list differs in its last word only: with that one alone nothing is let go, and the card says why.
+write long "⏺ I stopped there.\n\n╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions\n│ Claude says: Push with notes\n│ │ const r = await tools.Bash({command: \"echo 'note 0 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-0.md;\n│ │  echo 'note 1 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-1.md;\n│ │  echo 'note 2 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-2.md;\n│ │  echo 'note 3 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-3.md;\n│ │  echo 'note 4 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-4.md;\n│ │  echo 'note 5 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-5.md;\n│ │  echo 'note 6 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-6.md;\n│ │  echo 'note 7 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-7.md;\n│ │  echo 'note 8 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-8.md;\n│ │  git push origin main\"}); r\n╰ ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
+write recent "[[\"Other notes\", \"const r = await tools.Bash({command: \\\"echo 'note 0 of the long call' >> /work/a-long-name-\\na-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-0.md; echo 'note 1\\nof the long call' >> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-l\\nong-name-a-long-name-1.md; echo 'note 2 of the long call' >> /work/a-long-name-a-long-name\\n-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-2.md; echo 'note 3 of the\\nlong call' >> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-nam\\ne-a-long-name-3.md; echo 'note 4 of the long call' >> /work/a-long-name-a-long-name-a-long\\n-name-a-long-name-a-long-name-a-long-name-a-long-name-4.md; echo 'note 5 of the long call'\\n>> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-na\\nme-5.md; echo 'note 6 of the long call' >> /work/a-long-name-a-long-name-a-long-name-a-lon\\ng-name-a-long-name-a-long-name-a-long-name-6.md; echo 'note 7 of the long call' >> /work/a\\n-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-7.md;\\necho 'note 8 of the long call' >> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-\\nlong-name-a-long-name-a-long-name-8.md; git push origin next\\\"}); r\"]]"
+write both "[[\"Other notes\", \"const r = await tools.Bash({command: \\\"echo 'note 0 of the long call' >> /work/a-long-name-\\na-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-0.md; echo 'note 1\\nof the long call' >> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-l\\nong-name-a-long-name-1.md; echo 'note 2 of the long call' >> /work/a-long-name-a-long-name\\n-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-2.md; echo 'note 3 of the\\nlong call' >> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-nam\\ne-a-long-name-3.md; echo 'note 4 of the long call' >> /work/a-long-name-a-long-name-a-long\\n-name-a-long-name-a-long-name-a-long-name-a-long-name-4.md; echo 'note 5 of the long call'\\n>> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-na\\nme-5.md; echo 'note 6 of the long call' >> /work/a-long-name-a-long-name-a-long-name-a-lon\\ng-name-a-long-name-a-long-name-a-long-name-6.md; echo 'note 7 of the long call' >> /work/a\\n-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-7.md;\\necho 'note 8 of the long call' >> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-\\nlong-name-a-long-name-a-long-name-8.md; git push origin next\\\"}); r\"], [\"Push with notes\", \"const r = await tools.Bash({command: \\\"echo 'note 0 of the long call' >> /work/a-long-name-\\na-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-0.md; echo 'note 1\\nof the long call' >> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-l\\nong-name-a-long-name-1.md; echo 'note 2 of the long call' >> /work/a-long-name-a-long-name\\n-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-2.md; echo 'note 3 of the\\nlong call' >> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-nam\\ne-a-long-name-3.md; echo 'note 4 of the long call' >> /work/a-long-name-a-long-name-a-long\\n-name-a-long-name-a-long-name-a-long-name-a-long-name-4.md; echo 'note 5 of the long call'\\n>> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-na\\nme-5.md; echo 'note 6 of the long call' >> /work/a-long-name-a-long-name-a-long-name-a-lon\\ng-name-a-long-name-a-long-name-a-long-name-6.md; echo 'note 7 of the long call' >> /work/a\\n-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-7.md;\\necho 'note 8 of the long call' >> /work/a-long-name-a-long-name-a-long-name-a-long-name-a-\\nlong-name-a-long-name-a-long-name-8.md; git push origin main\\\"}); r\"]]"
+say S clear; sh put.sh long
+expect@5 S.text~="put-long-2"
+say A dialog now
+expect@5 A.state=done
+sleep 300
+advance 1500
+say S clear; sh put.sh went
+expect@5 S.text~="put-went-2" A.text~="Went on"
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+advance 11000
+sleep 300
+type p4 "yes\r"
+expect@10 p4.text~="to the letter; nothing was pressed" A.text~="let go: []"
+say S clear; jq -r '.[] | "stays " + .failed' phantom/asks.json
+expect@5 S.text~="stays that action is no longer among the recently blocked ones, to the letter; nothing was pressed"
+say S clear; cp both recent; echo put-$((1+1))
+expect@5 S.text~="put-2"
+type p4 "yes\r"
+expect@10 p4.text~="A may try it again, once" A.text~="let go: [const r" A.text~="git push origin main"
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="gone="
