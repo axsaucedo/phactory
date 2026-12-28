@@ -857,6 +857,10 @@ impl Daemon {
         cmd.env("PH_NOW_FILE", format!("{}/now", self.dir)).env("PH_CAFFEINATE", format!("{}/caffeinate", crate::daemon::fake_bin(&self.fake)));
         cmd.env("PH_LOAD_FILE", format!("{}/load", self.dir)).env("PH_LOGIN_FILE", format!("{}/login", self.dir)).env("HEAVY_DIR", format!("{}/heavy", self.dir));
         cmd.env("PH_RUN_DIR", run_dir());
+        // What an own one starts is a stand-in too, as in the main one: k52 had the real Claude Code of whoever ran the suite.
+        if !target.is_empty() {
+            cmd.env("PATH", format!("{}:{}", crate::daemon::fake_bin(&self.fake), crate::daemon::env_or("PATH", "")));
+        }
         crate::daemon::no_phantom(&mut cmd, &self.dir);
         cmd
     }
