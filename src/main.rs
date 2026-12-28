@@ -343,8 +343,20 @@ fn main() {
         },
         "done" if !a[1..].join(" ").trim().is_empty() => match me.is_empty() {
             true => fail("ph done is for a session in a pane of ph, and this is none"),
-            _ => quiet(json!({"op": "done", "pane": me, "text": client::one_line(a[1..].join(" ").trim())})),
+            _ => {
+                let at = a.iter().position(|w| w == "--try").unwrap_or(a.len());
+                let (proof, to_try) = (client::one_line(a[1..at].join(" ").trim()), client::one_line(a[a.len().min(at + 1)..].join(" ").trim()));
+                // The commit that whoever tries it has before them.
+                let head = std::process::Command::new("git").args(["rev-parse", "--short", "HEAD"]).stderr(std::process::Stdio::null()).output();
+                let head = head.ok().filter(|o| o.status.success()).map(|o| format!(" (at {})", String::from_utf8_lossy(&o.stdout).trim())).unwrap_or_default();
+                match (proof.is_empty(), at < a.len(), to_try.is_empty()) {
+                    (true, ..) | (_, true, true) => wrong(),
+                    (_, true, _) => quiet(json!({"op": "done", "pane": me, "text": proof, "argv": [to_try + &head]})),
+                    _ => quiet(json!({"op": "done", "pane": me, "text": proof})),
+                }
+            }
         },
+        "tried" if a.len() > 2 && !a[2..].join(" ").trim().is_empty() => quiet(json!({"op": "tried", "pane": client::pane(&arg(1)), "text": client::one_line(a[2..].join(" ").trim())})),
         "then" if a.len() > 1 => match me.is_empty() {
             true => fail("ph then is for a session in a pane of ph, which is told the text after the next restart, and this is none"),
             _ => quiet(json!({"op": "then", "pane": me, "text": client::one_line(a[1..].join(" ").trim())})),
@@ -774,7 +786,7 @@ fn panes(s: &Value) -> Vec<Value> {
             let phantom = t["phantom"] == true && p["name"] == client::PHANTOM;
             let mut row = json!({
                 "tab": if i < count && t["phantom"] != true && t["hidden"] != true { i + 1 } else { 0 }, "hidden": t["hidden"] == true, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "yes": p["yes"], "no": p["no"], "why_done": p["why_done"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "level": p["level"], "phantom": phantom,
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "yes": p["yes"], "no": p["no"], "why_done": p["why_done"], "to_try": p["to_try"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "level": p["level"], "phantom": phantom,
                 "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"] || t["zoom"] == p["over"] && p["over"] != "", "over": p["over"], "temporary": p["temporary"] != "",
             });
             // The list has only panes, and this is about one that is gone, so each says it.

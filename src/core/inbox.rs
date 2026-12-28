@@ -268,6 +268,8 @@ impl Core {
             State::Error if !p.exit.is_empty() && was.0 == State::Working => Some((BROKE, "", broke(&p.exit))),
             State::Error if !p.exit.is_empty() => Some((BROKE, "", format!("ended with {}", p.exit))),
             State::Error => Some((BROKE, "", if msg.is_empty() { "ended with an error".into() } else { msg.clone() })),
+            // Not ready, and who started it has been told that. Without one it is said in the row.
+            State::Done if !p.to_try.is_empty() && self.panes.contains_key(&p.by) => None,
             State::Done if p.unseen => Some((READ, "", if msg.is_empty() { "finished".into() } else { msg.clone() })),
             State::None if was.0 == State::Working && p.run.is_none() => Some((BROKE, "", broke(""))),
             _ => None,
@@ -275,7 +277,7 @@ impl Core {
         let new = new.map(|(group, kind, says)| self.item(p, group, kind, says));
         let read = p.page.is_empty();
         // Its prompt is gone, or another one. Also when the agent itself is gone: nobody waits there for an answer, and the row led
-        // to an empty shell for two hours (the host user, 28 December 2026: "i clicke d that and nothing is urrning there").
+        // to an empty shell for two hours (The host user decided it on 28 December 2026).
         if was.0 == State::Blocked && was.1 != NEEDS && state != State::Error {
             self.is_read(if state == State::None { "ended" } else { "answered" }, |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && !(asks && i.says == msg));
         }
@@ -403,6 +405,9 @@ impl Core {
             return Ok(n.to_string());
         }
         let p = self.pane_named(&r.pane).filter(|_| r.state != "change").ok_or_else(|| format!("no row {} waits", r.a))?;
+        if r.state == "look" && !p.to_try.is_empty() {
+            return Err(format!("nobody but {} has tried it, so it is not ready for the host user: {}", p.name, p.to_try));
+        }
         let (group, kind) = if r.state == "look" { (READ, "") } else { (HOLDS, ASKED) };
         let new = self.item(p, group, kind, says);
         self.comes(new);

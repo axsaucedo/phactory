@@ -450,9 +450,14 @@ impl Core {
             // `ph done`: the work of this turn is done, and `text` shows it.
             "done" => match need(target) {
                 Ok(id) => {
-                    self.says_done(id, &r.text);
+                    self.says_done(id, &r.text, r.argv.first().map_or("", String::as_str));
                     Reply::ok()
                 }
+                Err(e) => e,
+            },
+            // `ph tried`: what came of it when somebody else tried what the session in `pane` built.
+            "tried" => match need(target) {
+                Ok(id) => self.was_tried(id, &r.from, &r.text).map_or_else(Reply::err, |_| Reply::ok()),
                 Err(e) => e,
             },
             // `ph then`: what the session in `pane` is told after the next restart, or nothing if `text` is empty.
@@ -880,7 +885,7 @@ impl Core {
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "about": p.about, "children": children::json(p),
+                "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "to_try": p.to_try, "about": p.about, "children": children::json(p),
                 "session": p.session(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 // The phantom's pane may be closed, and is another one when it is opened again.

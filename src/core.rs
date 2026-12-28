@@ -1502,6 +1502,7 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         if state == State::Working && matches!(p.own.0, State::Done | State::Idle) {
             p.proof.clear();
+            p.to_try.clear();
         }
         if state != State::None && p.feed.is_empty() {
             p.spoke = true;

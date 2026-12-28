@@ -199,6 +199,8 @@ pub struct Pane {
     pub(super) either: [String; 2],
     /// How its session said that this turn's work ended (`ph done`), until the next one begins.
     pub(super) proof: String,
+    /// What others can try of it, with the commit it is at, as long as nobody but its builder has (`ph done --try`, `ph tried`).
+    pub(super) to_try: String,
     /// A yes that is in its box: the need that it answers.
     pub(super) yes: Option<String>,
     pub(super) prompt: String,
@@ -621,7 +623,7 @@ impl Core {
                 state: State::None,
                 kind: String::new(),
                 own: Default::default(),
-                children: Vec::new(), needs: String::new(), either: Default::default(), proof: String::new(), yes: None, prompt: String::new(),
+                children: Vec::new(), needs: String::new(), either: Default::default(), proof: String::new(), to_try: String::new(), yes: None, prompt: String::new(),
                 count: 0,
                 opened: false,
                 unseen: false,

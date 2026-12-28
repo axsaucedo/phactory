@@ -82,6 +82,9 @@ impl Pane {
     }
 }
 
+/// What stands beside a proof until somebody else has tried it.
+const UNTRIED: &str = "nobody has tried it yet";
+
 impl Core {
     /// A record with an id: of a child of the pane's agent.
     pub(super) fn child_says(&mut self, id: PaneId, r: Report) {
@@ -147,13 +150,29 @@ impl Core {
 
     /// Its session says that the work is done, and what shows it (`ph done`). A trial of 26 December 2026, to be looked at
     /// again in a day or two: with `Pane::proof` and the request `done` it is all there is of it.
-    pub(super) fn says_done(&mut self, id: PaneId, proof: &str) {
+    /// With `to_try` there is something in it that the host user will see or use, and it is not ready until somebody else has tried it.
+    pub(super) fn says_done(&mut self, id: PaneId, proof: &str, to_try: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
-        p.proof = proof.into();
-        let e = serde_json::json!({"pane": p.name, "done": proof});
+        (p.to_try, p.proof) = (to_try.into(), if to_try.is_empty() { proof.into() } else { format!("{proof} | {UNTRIED}: {to_try}") });
+        let e = serde_json::json!({"pane": p.name, "done": proof, "try": to_try});
         self.log(e);
         self.needs(id, "");
-        self.tell_starter(id, proof);
+        self.tell_starter(id, proof, to_try);
+    }
+
+    /// `ph tried`: `by`, a session that did not build it or the host user, says what came of trying it.
+    pub(super) fn was_tried(&mut self, id: PaneId, by: &str, came: &str) -> Result<(), String> {
+        let who = if by.is_empty() { "the host user" } else { by };
+        let Some(p) = self.panes.get_mut(&id).filter(|p| !p.to_try.is_empty()) else {
+            return Err(format!("nothing of {} waits to be tried: ph done with --try says that", self.name_of(Some(id))));
+        };
+        let what = std::mem::take(&mut p.to_try);
+        p.proof = p.proof.replace(&format!("{UNTRIED}: {what}"), &format!("tried by {who}, {what}: {came}"));
+        let e = serde_json::json!({"pane": p.name, "tried": came, "by": who, "try": what});
+        self.log(e);
+        self.settle(id);
+        self.tell_tried(id, who, came);
+        Ok(())
     }
 
     /// The lead has said yes in his name and the agent has it, so its session does not need him
