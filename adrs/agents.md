@@ -382,6 +382,7 @@ One session runs the others for the owner, behind the φ. It is Claude Code in a
 
 ## The commands are everything the keys and the mouse do, for the owner and for agents alike
 
+**A session acts on what it started, and tells everybody.** The daemon knows which pane asks (`engine.md`), and `Core::may` (`src/core/asks.rs`) goes by it: typing into a pane, closing, hiding and ranking it are for what started it, one above that, the phantom and the owner. `needs` and `done` are only the session's own. A yes in the owner's name and the changes of his list are the phantom's. The name `phantom` is refused to a pane that a session opens, since whoever has it counts as the phantom. To attach, to press ph's own keys, `kill-server` and the settings of the phantom are the owner's. All else is anyone's: `tell`, `read`, `wait`, `new`, `apply`, and what only moves panes. The table is in `docs/protocol.md`, section 3.
 
 
 
