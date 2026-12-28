@@ -51,6 +51,8 @@ Every message is a frame of one type byte, a 4-byte big-endian length and a payl
 
 **A wait goes with its client.** A thread reads the connection of a `ph wait` while its answer is awaited, and its end takes the wait out (`Msg::SubGone`). Agents have their commands killed all the time, and a wait that stayed would say of a session that it hears of its worker when nobody does. One with no time of its own ends after 24 hours (`LONGEST`).
 
+**No command waits for good for a daemon that is silent** (`client::request`, `client::limit`). One that is held takes connections and says nothing, and then every agent would stand still in the middle of its turn. A command gives the daemon 10 s for its answer, `ph tell` 60 s, since a message is typed and waits for those before it, and what ends ph 30 s for its programs. A permission waits for the host user and has no limit. `ph wait` has its own time; after each 5 s of silence it asks on a connection of its own whether the daemon is there, and gives up only if not. Then a command says that it is to be counted as not recorded, and not that nothing was done: a daemon that goes on still finds the request. 10 s and not 5, since a Mac with builds for all sessions makes a sound daemon slow.
+
 Why: the battery's fuzzers and the workflows can drive any daemon through it, and plain JSON keeps every client trivial.
 
 ## The daemon starts with a small, clean environment

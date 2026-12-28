@@ -34,6 +34,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Start afresh on purpose. Your settings and automations stay, and a run that was going on ends for good. | `ph kill-server` | `d17`, `v02`, `u09` |
 | Never lose live panes to a second daemon, or a saved layout or your settings to a build that can't read them or to a slip while editing. | automatic; the first window and `~/.ph/daemon.log` say where such a file is kept | `f7`, `f8`, `d33`, `r05`, `r09` |
 | Know that the daemon died, and don't take that for having left it running. | the window says it, or within 2 s that it did not answer, and `ph` exits with 1 | `r08`, `r10` |
+| Have no agent stand still when the daemon hangs: each command gives up after 10 s and says to count it as not recorded. | automatic | `r36`, with a stand-in for the daemon that hangs. |
 | Put a new build in the place of the one that runs and stay in your window: tabs, splits and folders come back, agents are resumed. Other programs and the scrollback go. | `make upgrade`, or `ph restart` alone | `d30`, `d31`, `d32`. Real: Ghostty, from 2 builds, that of 24 December and a later one. |
 | Be told when the running daemon is from another build, so that nothing behaves oddly. | automatic | No workflow. Owner: met it on 24 December, and the message was right. |
 | Read the chrome without UTF-8. A sign says each state there. | `PH_ASCII=1`, or a locale that isn't UTF-8 | `d06` |

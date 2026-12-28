@@ -100,14 +100,55 @@ pub fn ensure_daemon() -> Result<(), String> {
     Err(format!("the daemon did not answer on {sock}; see {d}/daemon.log"))
 }
 
-/// One request on its own connection: the reply's JSON, or empty if no
-/// daemon answers.
-pub fn raw(sock: &str, req: &str) -> String {
-    let Ok(mut s) = UnixStream::connect(sock) else { return String::new() };
-    let _ = s.write_all(&frame(b'J', req.as_bytes()));
+/// How long the daemon may be silent about something that it answers at once, also on a busy Mac. One that is held (by a signal, by a
+/// disk that hangs) still takes connections, and a command would sit there for good.
+const ANSWERS: Duration = Duration::from_secs(10);
+
+/// A wait has its own time, which the daemon keeps. After so much silence it is asked whether it is there at all.
+const LOOK: Duration = Duration::from_secs(5);
+
+/// How long a request may take. A message is typed into an agent, which takes seconds, and those before it for the same pane come
+/// first. A permission waits for the host user, and what ends ph for its programs.
+fn limit(op: &str) -> Option<Duration> {
+    match op {
+        "permit" | "advance" => None,
+        "tell" | "enter" => Some(Duration::from_secs(60)),
+        "kill-server" | "restart" => Some(server::STOP_WAIT),
+        _ => Some(ANSWERS),
+    }
+}
+
+/// One request on its own connection: the reply's JSON, or empty if no daemon is there. An error if there is one and it says nothing
+/// for as long as this request may take.
+fn request(sock: &str, req: &str, op: &str) -> std::io::Result<String> {
+    let late = |e: &std::io::Error| matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut);
+    let Ok(mut s) = UnixStream::connect(sock) else { return Ok(String::new()) };
+    let wait = op == "wait";
+    let time = if wait { Some(LOOK) } else { limit(op) };
+    // macOS refuses this on a connection that is closed already, which then answers at once.
+    let _ = s.set_read_timeout(time).and(s.set_write_timeout(time));
+    s.write_all(&frame(b'J', req.as_bytes())).or_else(|e| if late(&e) { Err(e) } else { Ok(()) })?;
     let mut out = Vec::new();
-    let _ = s.read_to_end(&mut out);
-    if out.len() >= 5 { String::from_utf8_lossy(&out[5..]).into_owned() } else { String::new() }
+    while let Err(e) = s.read_to_end(&mut out) {
+        match late(&e) {
+            true if wait && proto::answers(sock, ANSWERS) => {}
+            true => return Err(e),
+            false => break,
+        }
+    }
+    Ok(if out.len() >= 5 { String::from_utf8_lossy(&out[5..]).into_owned() } else { String::new() })
+}
+
+/// The same, also empty if the daemon says nothing.
+pub fn raw(sock: &str, req: &str) -> String {
+    let v: Value = serde_json::from_str(req).unwrap_or_default();
+    request(sock, req, v["op"].as_str().unwrap_or("")).unwrap_or_default()
+}
+
+/// The daemon is there and says nothing: nobody knows what came of it, or will once it goes on.
+fn silent(op: &str) -> String {
+    let look = if op == "tell" { "ph read shows whether it was typed" } else { "look with ph ls before you run it again" };
+    format!("ph does not answer: count this as NOT RECORDED, though ph may still do it once it goes on; {look}; {}/daemon.log may say why", dir())
 }
 
 /// Do what ends the daemon, and come back when it has ended, or what is typed next would meet it on its way out. Its programs have
@@ -143,7 +184,8 @@ pub fn call(mut req: Value) -> Result<Value, String> {
     req["says"] = json!(says());
     req["plugin"] = json!(std::env::var("PH_PLUGIN").unwrap_or_default());
     req["v"] = json!(proto::PROTO);
-    let reply = raw(&sock(), &req.to_string());
+    let op = req["op"].as_str().unwrap_or("");
+    let reply = request(&sock(), &req.to_string(), op).map_err(|_| silent(op))?;
     serde_json::from_str(&reply).map_err(|_| if reply.is_empty() { no_daemon() } else { reply })
 }
 
