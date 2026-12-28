@@ -25,7 +25,7 @@ Every session may read every pane, read ph's paste buffer, open tabs, splits and
 
 - `ph tell` reaches any agent. The first line, which ph writes, names the sender and says `not typed by the host user` ([src/core/tell.rs](../src/core/tell.rs)). A line in the text whose first word is `from` gets `> ` before it. Letters of another alphabet that look the same are not seen. A message is typed when the agent is ready, queued when it works, and held for at most 30 minutes while a line of yours stands there unsent. What sessions tell the phantom comes through a hook, and is not typed.
 - Nothing but your keyboard, or your answer on a card (below), types into a pane that shows a question. Into a page of yours only your keyboard types.
-- A key counts as yours if it came through a `ph` window that runs in a window of a known terminal app. macOS says who signed that app, and its path counts for nothing ([src/proc.rs](../src/proc.rs)). That says which program sent it, and not who sat there.
+- A key counts as yours if it came through a `ph` window that runs in a window of a known terminal app. macOS says who signed that app, and its path counts for nothing ([src/proc.rs](../src/proc.rs)). Keys in iTerm2 do not count for now, since any program can use the server in which it keeps its windows. That says which program sent it, and not who sat there.
 
 ## Permissions
 

@@ -2,7 +2,7 @@
 
 Each problem has a check, which changes nothing, and a fix. 2 commands tell the most: `ph setup --check` says how each piece outside ph stands and what puts it right, and `~/.ph/daemon.log` has what the daemon complained about.
 
-**On this page:** [no daemon](#ph-no-daemon), [the daemon has died](#ph-the-daemon-has-died), [another build](#the-running-ph-daemon-is-from-another-build), [no light, only plain lines](#ph-has-no-light-only-plain-lines), [Ghostty before 1.4](#ghostty-is-older-than-14), [ctrl+tab](#ctrltab-does-nothing), [notifications](#notifications-do-not-arrive), [the prefix](#c-a-is-taken-or-does-not-reach-a-program), [C-h, C-j, C-k, C-l](#c-h-c-j-c-k-or-c-l-does-not-reach-a-program), [the palette](#the-palette-needs-fzf), [shift+enter](#shiftenter-sends-the-prompt), [an agent is unknown](#an-agent-is-unknown), [make install](#make-install-stops), [strange colours](#the-window-has-strange-colours-after-ph-was-killed), [begin again](#begin-again).
+**On this page:** [no daemon](#ph-no-daemon), [the daemon has died](#ph-the-daemon-has-died), [another build](#the-running-ph-daemon-is-from-another-build), [no light, only plain lines](#ph-has-no-light-only-plain-lines), [Ghostty before 1.4](#ghostty-is-older-than-14), [ctrl+tab](#ctrltab-does-nothing), [notifications](#notifications-do-not-arrive), [the prefix](#c-a-is-taken-or-does-not-reach-a-program), [C-h, C-j, C-k, C-l](#c-h-c-j-c-k-or-c-l-does-not-reach-a-program), [the palette](#the-palette-needs-fzf), [shift+enter](#shiftenter-sends-the-prompt), [an agent is unknown](#an-agent-is-unknown), [make install](#make-install-stops), [strange colours](#the-window-has-strange-colours-after-ph-was-killed), [a key answers nothing](#a-key-does-not-answer-a-question), [begin again](#begin-again).
 
 ## "ph: no daemon"
 
@@ -147,6 +147,16 @@ With the shader, ph keeps numbers in the window's colours 16 to 255 and puts the
 ```sh
 printf '\e]104\e\\'
 ```
+
+## A key does not answer a question
+
+Only keys from a window of a terminal app that ph knows answer a session's question or a card on the Phactory Floor. The status line says why one did not.
+
+- **In iTerm2** no key counts for now: ph cannot tell there who types. All else works. Answer in a Ghostty or Terminal window: `ph` opens the same tabs there.
+- **"macOS has not said yet" or "could not say":** press it again in a moment. On a busy Mac it takes seconds until macOS has said who signed the app.
+- **Through tmux, ssh or a program that types** none counts.
+
+**Check:** `grep '"window"' ~/.ph/log.jsonl | tail -3`. `"terminal":true` is a window whose keys count.
 
 ## Begin again
 

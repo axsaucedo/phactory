@@ -82,16 +82,25 @@ pub fn test_terminal(pid: i32) -> bool {
 
 /// The terminal apps: what the path of the program has in it, so that no others are looked at further, the name that it is signed
 /// with, and the team that signs it. Without a team it is anyone whom Apple has made a developer. Apple itself signs its own.
-const TERMINALS: [(&str, &str, &str); 8] = [
+const TERMINALS: [(&str, &str, &str); 7] = [
     ("/Ghostty.app/", "com.mitchellh.ghostty", "24VZTF6M5V"),
     ("/iTerm.app/", "com.googlecode.iterm2", "H7V7XYVQ7D"),
-    ("/iTermServer", "iTermServer", "H7V7XYVQ7D"),
     ("/Terminal.app/", "com.apple.Terminal", "Apple"),
     ("/kitty.app/", "net.kovidgoyal.kitty", ""),
     ("/WezTerm.app/", "com.github.wez.wezterm", ""),
     ("/Warp.app/", "dev.warp.Warp-Stable", ""),
     ("/Alacritty.app/", "org.alacritty", ""),
 ];
+
+/// In place of a pid: the window is one that iTerm2 keeps in a server of its own. Any program can start that server and have it open
+/// a terminal, so the server says nothing of who types.
+pub const SERVER: i32 = -1;
+
+/// Whether a program is that server, by its name. The tests have one with a name of its own.
+fn server(path: &str) -> bool {
+    let test = std::env::var("PH_TERMINAL_LIKE").is_ok_and(|t| !t.is_empty() && path.ends_with(&format!("{t}-server")));
+    path.rsplit('/').next().is_some_and(|n| n.starts_with("iTermServer")) || test
+}
 
 /// How long macOS may take to say who signed a program: on a busy Mac seconds.
 const SAYS: Duration = Duration::from_secs(20);
@@ -145,6 +154,9 @@ pub fn window(client: i32, daemon: i32) -> Option<i32> {
     for _ in 0..100 {
         if pid <= 1 || pid == daemon {
             return None;
+        }
+        if server(&path(pid)) {
+            return Some(SERVER);
         }
         if test_terminal(pid) || terminal_app(&path(pid)).is_some() {
             return (pid != client).then_some(pid);
