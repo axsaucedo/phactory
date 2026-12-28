@@ -55,7 +55,10 @@ Why: every pane inherits the daemon's environment for as long as it lives, so a 
 
 ## The daemon finds out itself which pane asks
 
+`server::serve` takes the pid at the other end (`proto::peer`) and the processes above it (`proc::line`), and `Core::who_asks` (`src/core/asks.rs`) finds the pane whose program is among them. The last entry of the line is the first process of the session, which finds a pane also when a parent on the way has ended. All that needs the asker reads `Req::from`, which only `Core::handle` sets. What each may do is in `agents.md`.
 
+
+A command that leads to no pane because its parents have ended may still say which pane it is of (`Req::says`, `Req::claims`). That gives it less than to say nothing: it tells, reads and waits. Claude Code gives each tool call a session of its own, so `nohup` in one is such a command, and without this it would count as the owner by accident.
 
 
 ## The daemon checks the protocol version of each request

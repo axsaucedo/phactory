@@ -291,6 +291,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 
 ## Commands, for you and for agents
 
+The same commands work for you and for an agent in a pane, on any pane. Everything a key or the mouse does has a command. A session types into, closes, hides and ranks only what it started, and a plugin may move you only after you typed in it ([plugins](#plugins)).
 
 | What you or an agent can do, and why | How | Proof |
 |---|---|---|

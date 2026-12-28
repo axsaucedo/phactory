@@ -155,6 +155,8 @@ Request fields (all optional except `op`):
 | `level` | string | `newtab`, `split`: `coordinator` or `worker`, what the agent in the new pane is told in its system prompt. Empty: `coordinator` if the phantom asks and gives a `name`, `worker` if another agent asks, none otherwise. Any other word is an error. `level` (the op): that of the `panes`, or `none` |
 | `under` | string | `level`: the pane that the `panes` work under. Empty: `phantom` for `coordinator`, an error for `worker` |
 | `session` | string | `newtab`, `split`: the agent session that is resumed there. The pane then has the level that was noted of it, or none, in place of `level` |
+| `says` | string | the asking program's `PH_PANE`. It counts only if the daemon finds no pane itself (below) |
+| `no_focus` | bool | `newtab`, `split`, `move-pane`: leave what the owner looks at as it is, as for a request with `from`. For a program that works for him outside of any pane (`ph new --no-focus`, `ph quick --no-focus`, `ph apply`) |
 | `env` | object | `newtab`, `split`, `popup`, `page`: variables for the program, by name. Saved with a pane in a tab, in plain text, and given again after a restart. Names that begin with `PH_` are refused, but for `PH_PLUGIN` and `PH_BIN`, which `ph` sends for a plugin's view |
 | `plugin` | string | the asking program's `PH_PLUGIN` (the `ph` commands send it), empty for all others. `popup`, `page`, `quick`, `focus`, `tab`, `move-focus`, `next-needy`, `press`, `zoom`, `phantom`, `move-pane`, `move-tab`, `layout` and `hide` with it are refused unless the owner has typed in the pane `from` since the last of them that was done, and it has the focus. So are `newtab` and `split` with `notes`, since `ph view` asks for the focus after them. `newtab` and `split` with it leave the focus where it is |
 | `v` | int | the client's protocol version (5 now); a daemon refuses any other but 0 (not said), except for `kill-server` and `restart` |
@@ -163,8 +165,23 @@ Request fields (all optional except `op`):
 
 Reply: `{"ok":true|false, "v":5, "err":"...", "id":N, "text":"...", "data":"base64"}`. `ok` and `v`, the daemon's protocol version, are always present.
 
+**Who asks.** The daemon finds the pane itself (`proc::line`, `src/core/asks.rs`), and what follows calls it `from`. A field `from` in a request is ignored. It takes the pid at the other end of the connection and goes up its parents until one is the program of a pane. If a parent on the way has ended, the first process of the session (`getsid`) counts too, so a background job of a shell is still of its pane. A popup of ph's own is the owner, who alone types there, and the `ph view` that a click on a link starts is of the pane with the link.
 
 
+**Who may what.** The owner may do everything, and so may a plain shell of a pane, if no session opened the pane (a known agent, or the phantom), it has no `PH_STARTED_BY`, and no known agent is in front in it or among the processes above the one that asks. For any other pane:
+
+| Requests | Who |
+|---|---|
+| `send`, `key`, `level` | what opened the pane, one above that, the phantom. In `level` `under` may name only the asker or one below it |
+| `about`, `kill`, `kill-tab` (all its panes), `keep`, `hide`, `show` | the same, and the pane itself |
+| `needs`, `done`, `hook` | the pane itself |
+| `tell` with `yes`, `row`, `phantom` with `check=` | the phantom |
+| `kill-server`, `attach`, `ui`, `input`, `press`, `phantom` with any other text | nobody: the owner's alone |
+| all others, `restart` among them | anyone |
+
+"Above" goes by `parent` in the snapshot: what opened the pane, or what `level` put it under. What opened it since the daemon started counts too, for a session that is resumed under the one it had before. A pane whose parent is closed has nobody above it but the phantom, until `level` says who.
+
+`from` is also for the log, for `parent` in section 4, for the first line of a `tell`, and so that a pane that asks does not move what the owner looks at. A request with `plugin` is refused if it is not from that plugin's pane (`plugin`, above).
 
 **Versions.** The `ph` commands and the client say theirs with each request (`v`), and a daemon that speaks another refuses it with a message that says what to do. `kill-server` and `restart` always go through, so an old daemon can be stopped or replaced. A request without `v` is not checked. Raise the version whenever a request, reply or frame changes meaning.
 
