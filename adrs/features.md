@@ -304,6 +304,7 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | Type into a pane, and press keys in it. | `ph send <pane> [TEXT] [--key KEY] [--enter]`; several: `ph send p3,p4 TEXT` | `d09`, `j06`, `j29`, `s01`. Real: the first send to Codex typed the text but didn't submit it. |
 | Wait for an agent, or for a text on the screen, on several panes at once. | `ph wait <pane>... [--all]` | `d09`, `d27`, `j02`, `s01` |
 | Learn at once that nothing more will come, because the pane was closed, the agent quit or the program failed. | `ph wait` exits with 1 and says which | `j03` |
+| See that a session seems to hang, with the command it is stuck on, or that it only waits for a calm Mac. The row goes when it goes on. | automatic, in the list and `ph waiting` | `j38` to `j41`. Fakes only. |
 | Lead many sessions and be woken when one stops, asks, needs you, fails, closes or stalls, with nothing lost between two waits. The first wait says at once what stood before it, once. | `ph wait --any [--since NUMBER] [--stall SECS]` | `j11`, `j13`, `j16`, `j17`, `j19`, `j25`. Fakes only. |
 | Be woken at a time too: when a plan limit ends, or in the morning. | `ph wait --any --until 07:30`; when something else ends the wait first, its answer says the time again | `j24`. A Mac that really slept was not tried. |
 | Check that what a session calls done is there: the names in its folder, what is not committed, the last commits. | `ph files <pane> [FOLDER]` | `k33` |

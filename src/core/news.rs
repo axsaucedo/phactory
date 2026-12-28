@@ -55,14 +55,14 @@ fn below(pid: i32, under: bool, job: &[i32], all: &mut Vec<Below>) {
     }
 }
 
-/// A command line in a few words, to name it in a row.
+/// The program of a command line and at most one plain word after it, as `cargo test`. No more: the rest can hold a password or a
+/// token, and the row is kept in a file and shown in a banner. For the same reason the log has only the number of arguments.
 fn short(argv: &[String]) -> String {
-    let mut words: Vec<&str> = argv.iter().map(String::as_str).collect();
-    if let Some(w) = words.first_mut() {
-        *w = w.rsplit('/').next().unwrap_or(w);
-    }
-    let s: String = words.join(" ").chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    if s.chars().count() <= 60 { s } else { s.chars().take(59).collect::<String>() + "…" }
+    let plain = |w: &&str| !w.is_empty() && w.len() <= 20 && !w.starts_with('-') && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c));
+    // A program can write what it likes over its own first word.
+    let first = argv.first().and_then(|w| w.split_whitespace().next()?.rsplit('/').next()).filter(|w| w.len() <= 40 && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)));
+    let Some(first) = first else { return "a command".into() };
+    argv.get(1).map(String::as_str).filter(plain).map_or(first.into(), |w| format!("{first} {w}"))
 }
 
 struct Event {
