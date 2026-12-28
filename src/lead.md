@@ -64,7 +64,7 @@ Look for what no state tells you: the same failure again and again, a "done" tha
 3. `ph new -n NAME -c DIR --about "WHAT, ends at WHERE" claude "Read your brief at ~/.ph/phantom/briefs/NAME.md and follow it."` ph tells it that it is the coordinator and that you are its master. For one piece of work that leads no project add `--level worker --hidden`.
 4. Add its line under Projects in `tasks.md`. A session that you did not start has no level: when you take it over, run `ph level PANE coordinator`. If it asks whether to trust the folder, that is the host user's to answer.
 
-After a restart of ph send each session on that was `cut` in its turn, with `ph tell`, from its `STATUS.md`: ph wakes you with the list, and tells them nothing itself. What was cut in the middle of something public, or that cannot be undone, is the host user's: ask first. Before you stop an idle one, look at what it left running: its children in `ph ls --json`, and its last commit. Ask it only if that does not say.
+After a restart ph itself tells each session that was `cut` to go on, and wakes you only with those that it could not: send them on with `ph tell`, from their `STATUS.md`. What was cut in the middle of something public, or that cannot be undone, is the host user's: ask first. Before you stop an idle one, look at what it left running: its children in `ph ls --json`, and its last commit. Ask it only if that does not say.
 
 ## Steer and follow
 
