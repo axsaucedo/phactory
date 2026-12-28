@@ -1189,11 +1189,12 @@ impl Core {
         for ti in lead.into_iter().chain((0..self.tabs.len()).filter(|t| Some(*t) != lead)) {
             let of: Vec<&Open> = all.iter().filter(|o| o.row.tab == ti).collect();
             let sign = if Some(ti) == lead { if b.ascii { "0" } else { "φ" }.into() } else { (ti + 1).to_string() };
-            // In the colour of what a session there is at, else in that of the theme.
+            // In the colour of what a session there is at, and lit only while C-a waits for its key.
             let state = [State::Blocked, State::Error, State::Working, State::Done].into_iter().find(|s| of.iter().any(|o| o.row.state == *s)).unwrap_or(State::None);
-            let tile = vec![b.tile(&sign, state), (" ".into(), Style::default())];
             // The shader has the digits. A number of two, and the φ, stay letters.
-            let icon = if Some(ti) != lead && ti < 9 { fx::Icon { which: ti as u32 + 1, lit: true, state: state.number() } } else { fx::Icon::default() };
+            let digit = Some(ti) != lead && ti < 9;
+            let tile = vec![b.tile(&sign, state, digit && self.prefix), (" ".into(), Style::default())];
+            let icon = if digit { fx::Icon { which: ti as u32 + 1, lit: self.prefix, state: state.number() } } else { fx::Icon::default() };
             if self.tabs[ti].hidden {
                 hidden.extend(of.into_iter().cloned());
             } else if let [one] = of[..] {
