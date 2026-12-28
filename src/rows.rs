@@ -150,7 +150,7 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a e", On::Any, "ph press C-a e", "the overview with every heading closed but that of the pane in front, and again with all open; in it e alone"),
     k("C-a a", On::Pane, "ph press C-a a", "automations: what ph starts by itself, when, and how it went"),
     k("C-a p", On::Pane, "ph press C-a p", "projects: pick one, for a new tab in it"),
-    k("C-a S", On::Pane, "ph press C-a S", "settings: the look, the sidebar, notifications and keys, to change on the spot"),
+    k("C-a S", On::Pane, "ph press C-a S", "settings: the look, the sidebar, notifications, keys and plugins, to change on the spot"),
     k("C-a [", On::Pane, "ph read PANE --history", "copy mode"),
     k("C-a PageUp", On::Pane, "ph read PANE --history", "copy mode, a page up"),
     k("C-a c", On::Any, "ph new", "new tab"),

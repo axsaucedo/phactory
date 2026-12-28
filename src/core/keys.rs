@@ -203,9 +203,7 @@ impl Core {
                 continue; // an ended pane takes no input
             }
             if !self.hand && (p.at_prompt() || p.adds() || no_line) {
-                let window = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).map_or(0, |c| c.window);
-                let why = if window == crate::proc::SERVER { ITERM } else if window > 0 { ASKING } else { NO_WINDOW };
-                self.say("not typed", why.into());
+                self.say("not typed", self.not_his().into());
                 continue;
             }
             // ADR-003: typing from the owner's own client may go anywhere.
@@ -415,6 +413,12 @@ impl Core {
             b'R' if now > 0 => self.set_side_width(now + RESIZE_STEP),
             _ => {}
         }
+    }
+
+    /// Why what was typed last does not count as the host user's own keyboard.
+    pub(super) fn not_his(&self) -> &'static str {
+        let window = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).map_or(0, |c| c.window);
+        if window == crate::proc::SERVER { ITERM } else if window > 0 { ASKING } else { NO_WINDOW }
     }
 
     /// A plugin's key: its view is there, or why not. None for a key that no plugin has.

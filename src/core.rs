@@ -346,6 +346,8 @@ pub struct Core {
     list: Option<List>,
     /// The row of the settings that he was on last: the box opens there again, for as long as ph runs.
     set_at: PaneId,
+    /// The plugins as the settings showed them when they were opened.
+    plugins: Vec<crate::plug::Row>,
     side_keys: Option<List>,
     /// The entry of the sidebar that opened what floats now, and the pane that was in
     /// front: closed, that leads back to the entry (`Core::come_back`).
@@ -450,6 +452,7 @@ impl Core {
             popup: None,
             list: None,
             set_at: 0,
+            plugins: Vec::new(),
             side_keys: None,
             back: None,
             side: Side::default(),
@@ -883,8 +886,6 @@ impl Core {
         }
     }
 
-    /// What a client's terminal sent, decoded by that client's own decoder:
-    /// half a sequence from one must not meet the typing of another.
     /// Where he is in the settings: whatever closes the box, a key, a click or a request, comes after the last move in it.
     fn note_setting(&mut self) {
         if let Some(l) = self.list.as_ref().filter(|l| l.what == views::What::Settings) {
@@ -892,6 +893,8 @@ impl Core {
         }
     }
 
+    /// What a client's terminal sent, decoded by that client's own decoder:
+    /// half a sequence from one must not meet the typing of another.
     fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
         let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
