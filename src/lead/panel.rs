@@ -1,7 +1,7 @@
 // The page of its tasks on the right half of the phantom's tab: `ph phantom-panel` in a pane of its own, which shows tasks.md with
 // the editor of `ph view` and follows it. It is locked there: the phantom writes that file. The daemon opens that pane and keeps it open (core/lead.rs). The notes he leaves there are in
 // a file of the phantom's, which the hook that waits behind its turns looks at (wait.rs), so they arrive while the page is open.
-// With `ph phantom panel=COMMAND` a program of his stands there in place of the page, such as a board, and writes into that file.
+// With `ph phantom panel=COMMAND` a program of his stands there in place of the page, such as the Phactory Floor, and writes into that file.
 // Not here: the page itself, which is the editor's.
 use super::dir;
 use crate::{client, notes, view};
@@ -55,6 +55,13 @@ pub fn show() -> i32 {
     1
 }
 
+/// `ph floor`, which the program there runs with an answer of the host user on its input. Whether it was they who typed it the
+/// daemon says, and nobody here.
+pub fn send() -> Result<String, String> {
+    let text = std::io::read_to_string(std::io::stdin()).map_err(|e| format!("cannot read the answer: {e}"))?;
+    client::ask(json!({"op": "floor", "text": text}))
+}
+
 /// The comments that are in the file, each with its lines. The editor writes all of them anew each time, in the order of the page.
 fn all() -> Vec<String> {
     notes::each(&std::fs::read_to_string(file()).unwrap_or_default())
@@ -85,9 +92,9 @@ fn fresh(now: &[String], had: &[String]) -> Vec<String> {
 }
 
 /// The new ones, which the phantom then has had. Not one that he is still writing.
-pub fn untold(had: &mut Vec<String>) -> Option<String> {
+pub fn untold(had: &mut Vec<String>) -> Option<Vec<String>> {
     let now: Vec<String> = all().into_iter().filter(|c| !c.lines().next().is_some_and(notes::unfinished)).collect();
-    let new = fresh(&now, had).concat();
+    let new = fresh(&now, had);
     *had = now;
     (!new.is_empty()).then_some(new)
 }

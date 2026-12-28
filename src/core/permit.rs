@@ -149,24 +149,31 @@ impl Core {
 
     /// The request `answer`.
     pub(super) fn answer(&mut self, r: &Req) -> Result<String, String> {
-        let board = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name).ok_or("only the board beside the phantom answers a question; nothing was answered")?;
+        let board = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name).ok_or("only the program of the Phactory Floor itself answers a question; nothing was answered")?;
+        // Not from a program that it starts, either: only its own process has the card and the key.
+        if r.line.first() != Some(&board.pid) {
+            return Err("only the program of the Phactory Floor itself answers a question; nothing was answered".into());
+        }
         if r.text == "ready" {
             self.permits.board = Some((board.id, board.pid));
             self.permits.wrote.clear();
             self.see_to_permits();
             return Ok(String::new());
         }
-        if !board.just_keyed() {
-            return Err("ph has seen no key of the host user on the board just now; nothing was answered".into());
+        if !board.just_keyed(5) {
+            return Err("ph has seen no key of the host user on the Phactory Floor just now; nothing was answered".into());
         }
         let Some(i) = self.permits.asks.iter().position(|a| a.code == r.name) else {
             return Err(format!("no question {} waits here: it was answered, or its session asks it in its own pane; nothing was answered", r.name));
         };
         let (a, word) = (&self.permits.asks[i], &r.text);
+        if !["yes", "no"].contains(&word.as_str()) || r.data != a.text.as_bytes() {
+            return Err("the card does not say letter by letter what is asked; nothing was answered".into());
+        }
         let name = self.name_of(Some(a.pane));
         let why = if r.title.is_empty() { String::new() } else { format!(" ({})", r.title) };
         // First the ledger, and no more than ph knows: that keys came from a window of a terminal app, and not who pressed them.
-        self.ledger(&format!("{name} asked for a permission ({}), {word}{why} by keys from a terminal window, on the board: {}", a.code, json!(a.text)))?;
+        self.ledger(&format!("{name} asked for a permission ({}), {word}{why} on its card of the Phactory Floor, by keys from a terminal window: {}", a.code, json!(a.text)))?;
         let a = self.permits.asks.remove(i);
         let _ = a.reply.send(Some(Reply::text(if r.title.is_empty() { word.clone() } else { format!("{word}\n{}", r.title) })));
         self.child_heard(a.pane, &a.child, &a.words);

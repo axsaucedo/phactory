@@ -10,8 +10,35 @@ use std::time::Duration;
 pub const HOLD: i64 = 86400;
 /// A longer one is answered in its pane only: nobody reads all of it on a card.
 const MOST: usize = 6000;
-/// These ask something, and a yes is no answer to it.
-const TALK: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
+
+/// The acts that come to the Phactory Floor, as the ask rules in Claude Code's settings name them (docs/guide.md): what goes public,
+/// what deletes or releases, and a force push. By the host user's yes of 28 December 2026 to these, and not to every push, which
+/// would be far too many questions. Any other question stays in its own pane. `*` is any text.
+pub const ACTS: [&str; 12] = ["gh repo edit *--visibility*", "gh repo create *--public*", "gh repo delete *", "gh release create *", "git push *--force*", "git push -f*", "git push * -f*", "git push * +*", "git -C * push *--force*", "git -C * push -f*", "git -C * push * -f*", "git -C * push * +*"];
+
+/// Whether a command does one of them, also behind another one or a variable.
+fn acts(command: &str) -> bool {
+    let has = |act: &str| {
+        let mut rest = command;
+        act.split('*').all(|part| rest.find(part).map(|i| rest = &rest[i + part.len()..]).is_some())
+    };
+    ACTS.iter().any(|a| has(a))
+}
+
+/// Where a command of git's or gh's goes: the address of the repository it is run in, without a password in it, and the commit there.
+fn target(e: &Value) -> String {
+    let command = e["tool_input"]["command"].as_str().unwrap_or("");
+    let cwd = e["cwd"].as_str().unwrap_or(".");
+    let words: Vec<&str> = command.split_whitespace().collect();
+    let at = words.windows(2).find(|w| w[0] == "-C").map_or(cwd.into(), |w| std::path::Path::new(cwd).join(w[1].trim_matches(['"', '\''])));
+    let git = |a: &[&str]| std::process::Command::new("git").arg("-C").arg(&at).args(a).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty());
+    let bare = |url: String| match url.split_once("://") {
+        Some((kind, rest)) => format!("{kind}://{}", rest.rsplit_once('@').map_or(rest, |r| r.1)),
+        None => url,
+    };
+    let to = git(&["remote", "get-url", "--push", "origin"]).map(|u| format!("\ntarget: {}", bare(u))).unwrap_or_default();
+    to + &git(&["log", "-1", "--format=%h %s (%D)"]).map(|c| format!("\ncommit: {c}")).unwrap_or_default()
+}
 
 /// The question in the words of the agent's own record, by which the two are known to be one.
 pub fn words(e: &Value) -> String {
@@ -26,7 +53,7 @@ fn whole(e: &Value) -> String {
         let v = v.as_str().map_or_else(|| v.to_string(), String::from);
         t += &if v.contains('\n') { format!("\n{k}:\n    {}", v.replace('\n', "\n    ")) } else { format!("\n{k}: {v}") };
     }
-    client::plain(&t)
+    client::plain(&(t + &target(e)))
 }
 
 /// `ph hook --hold`, with the event `PermissionRequest`. Says the decision to Claude Code, or nothing.
@@ -42,7 +69,7 @@ pub fn hold(e: &Value) {
     });
     let (me, text) = (client::my_pane(), whole(e));
     // Without the text the daemon hears of the question, for a subagent's row, and does not hold it.
-    let text = if text.len() > MOST || e["tool_name"].as_str().is_none_or(|t| TALK.contains(&t)) { String::new() } else { text };
+    let text = if text.len() > MOST || !e["tool_input"]["command"].as_str().is_some_and(acts) { String::new() } else { text };
     let ask = json!({"op": "permit", "pane": me, "name": e["agent_id"].as_str().unwrap_or(""), "data": client::b64(&words(e)), "text": text});
     let said = client::ask(ask).unwrap_or_default();
     let (word, why) = said.split_once('\n').unwrap_or((&said, ""));
@@ -55,13 +82,3 @@ pub fn hold(e: &Value) {
     println!("{}", json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}));
 }
 
-/// `ph answer CODE yes|no [WHY]`, which the board runs for a key of the host user, and `ph answer ready`, by which it says once
-/// that it shows what is held and can answer. A board that does not say so gets nothing to hold.
-pub fn answer(a: &[String]) -> Result<String, String> {
-    let ask = match a {
-        [ready] if ready == "ready" => json!({"op": "answer", "text": "ready"}),
-        [code, word, why @ ..] if ["yes", "no"].contains(&word.as_str()) => json!({"op": "answer", "name": code, "text": word, "title": client::one_line(&why.join(" "))}),
-        _ => return Err("usage: ph answer CODE yes|no [WHY]".into()),
-    };
-    client::ask(ask)
-}

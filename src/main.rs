@@ -374,7 +374,6 @@ fn main() {
             Err(e) => fail(&e),
         },
         "hook" => client::hook(arg(1) == "--hold"),
-        "answer" => say(permit::answer(&a[1..])),
         "index" => say(find::index()),
         "move" => match direction(&arg(1)) {
             Some(d) => quiet(json!({"op": "move-focus", "pane": a.get(2).map_or(me, |p| client::pane(p)), "dir": d})),
@@ -445,6 +444,7 @@ fn main() {
         "phantom-run" => lead::run(),
         "phantom-panel" => lead::panel::show(),
         "run-block" => say(view::run_block()),
+        "floor" => say(lead::panel::send()),
         "phantom-wait" => lead::wait::hook(),
         "phantom-state" => {
             lead::tell(flag("--hook"));
