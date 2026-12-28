@@ -51,7 +51,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | In `~/.ph/` | What it is |
 |---|---|
 | `ph.sock`, `ph.sock.lock` | The socket, and the lock of the one daemon that owns it. |
-| `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.1` to `.5` are the ones from before panes were lost. |
+| `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.good` is the last one that is known to be on the disk whole. `layout.json.1` to `.5` are the ones from before panes were lost. |
 | `settings.json` | What he set with `ph look`, `ph notify` and `ph keys prefix=C-b`. `ph kill-server` leaves it. |
 | `working.jsonl` | Which sessions are in a turn, for after a stop of any kind, and the line that the one that restarts ph left itself. |
 | `waiting.jsonl` | What waits for him and what waited: a line for each time that a row comes, changes or leaves. |

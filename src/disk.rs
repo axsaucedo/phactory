@@ -8,6 +8,9 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
+/// Behind the name of the layout: the last one that is known to be on the disk whole. It is taken when the layout cannot be read (core/saved.rs).
+pub const GOOD: &str = ".good";
+
 /// How many times it was done, for `state`: nothing else can be seen of it.
 pub static FORCED: AtomicU64 = AtomicU64::new(0);
 
@@ -29,6 +32,9 @@ fn force(rx: &Receiver<PathBuf>) {
         let files: BTreeSet<PathBuf> = std::iter::once(first).chain(rx.try_iter()).collect();
         // The folder after its files: it has the new name of each.
         let folders: BTreeSet<&Path> = files.iter().filter_map(|f| f.parent()).collect();
+        for f in files.iter().filter(|f| f.ends_with("layout.json")) {
+            keep_good(f);
+        }
         for f in files.iter().map(PathBuf::as_path).chain(folders) {
             // ph kill-server takes the layout away.
             if let Err(e) = File::open(f).and_then(|f| f.sync_all()).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) {
@@ -40,5 +46,15 @@ fn force(rx: &Receiver<PathBuf>) {
             }
         }
         FORCED.fetch_add(1, Relaxed);
+    }
+}
+
+/// A link and no copy: each save puts a new file in the place of the layout and writes nothing into this one. It has its name only
+/// once it is on the disk, so at any moment one of the two is whole.
+fn keep_good(layout: &Path) {
+    let (tmp, good) = (format!("{}{GOOD}.tmp", layout.display()), format!("{}{GOOD}", layout.display()));
+    let _ = std::fs::remove_file(&tmp);
+    if std::fs::hard_link(layout, &tmp).and_then(|_| File::open(&tmp)?.sync_all()).is_ok() {
+        let _ = std::fs::rename(&tmp, &good);
     }
 }

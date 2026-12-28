@@ -21,6 +21,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Leave and come back with everything still running, so closing a window loses nothing. | `C-a d` or close the window, then `ph` | `d04`, `d10`, `d21`, `w06`. Real: Ghostty. Owner: works. |
 | Get your tabs, splits, zoom and focus back after a crash or a reboot. | `ph` | `w07`, `r02`, `f2c`, `z01`, `r11`. Real: the daemon killed. |
 | Quit Ghostty with ph open, and lose only the turns that ran: ph comes back by itself without a window, each agent in its own conversation, and those that were in a turn are told to go on. Not when the Mac shuts down or somebody ends ph. | automatic; `ph` opens a window again | `r30`. Fakes only: not tried with a real Ghostty. |
+| Lose at most about a second of that when the Mac loses its power. | by itself | `r18`: that it is forced, and how often. `r34`: a layout that is empty or cut short. Nobody: a real power cut. |
 | Get them all back also when something outside of ph ended your shells first and then ph, or when a stop was cut short. | automatic | `r12`, `r11`. Not tried for real. |
 | Go back to the tabs from before you lost some. ph keeps the last five such layouts. | by hand, `docs/guide.md` | `r13` |
 | Get each agent back in its own conversation, or begun again if nothing was said in it yet. | automatic | `r01`, `r02`, `r04`, `r06`, `r07`, `w07`. Real: Claude Code and Copilot. Codex was resumed for real, but not again since a fix for its second restore. |

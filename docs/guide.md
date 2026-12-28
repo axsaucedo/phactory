@@ -391,6 +391,7 @@ A click brings the Ghostty window with ph to the front, with the pane in it. Wit
 If you quit Ghostty itself, macOS also ends what was started from it, ph and your agents too. ph then comes back by itself within a few seconds, without a window: type `ph` in a new one. Shut the Mac down and it stays off until you type `ph`.
 
 
+What does not come back: any other program that was running (an editor, a build, `less`, a server), scrollback, and an agent that had already exited. Agents started with `ph new ... --session-id X` come back as their own program with `--resume X`. A shell that was ended by a signal comes back if ph itself ends within 10 seconds of it, since the same thing probably ended both. `ph kill-server` forgets the layout on purpose. If `ph` cannot read the saved layout, as after a power cut in the middle of a write, it takes the last one that was whole, from about a second before. The first window says so. If that cannot be read either it starts empty. It keeps the old file beside it as `layout.json.unreadable-<time>`; the first window and `~/.ph/daemon.log` say so. A `settings.json` that it cannot read is kept the same way.
 
 When you lose panes, whatever the cause, ph keeps the layout from before as `~/.ph/layout.json.1`, and the four before that as `.2` to `.5`. To go back to one, outside of ph, since this ends everything that runs in it:
 
