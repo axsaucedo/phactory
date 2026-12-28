@@ -454,10 +454,6 @@ pub fn mend_palette() {
     }
 }
 
-/// So long a terminal may take to answer. Each one does, so only a Mac that is very busy uses it, as when all sessions
-/// come back after a restart: with half a second Ghostty passed for a plain terminal then, without pictures until he came anew.
-const PATIENCE: Duration = Duration::from_secs(10);
-
 /// Ask the terminal, once, what the daemon needs to know about it: whether
 /// it speaks the kitty keyboard protocol, its foreground, background and
 /// cursor colours, the first 16 palette colours and its cell size in pixels.
@@ -476,7 +472,10 @@ fn probe() -> (bool, bool, proto::Facts, Vec<u8>) {
     let _ = out.write_all(q.as_bytes());
     let _ = out.flush();
     let mut got = Vec::new();
-    let until = Instant::now() + PATIENCE;
+    // Half a second is for a terminal that never answers. Ghostty does, but on a very busy Mac later than that, as when all sessions
+    // come back after a restart: it passed for a plain terminal then, without pictures until he came anew.
+    let patience = if std::env::var("TERM_PROGRAM").is_ok_and(|v| v == "ghostty") { 10_000 } else { 500 };
+    let until = Instant::now() + Duration::from_millis(patience);
     while Instant::now() < until {
         let mut p = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
         let left = until.saturating_duration_since(Instant::now()).as_millis() as i32;

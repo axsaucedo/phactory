@@ -896,6 +896,7 @@ impl Daemon {
         match kind.as_str() {
             "+shader" | "+killed" | "+tmux" => cmd.env("PH_SHADER", self.shader_id()?),
             "+oldshader" => cmd.env("PH_SHADER", "1"),
+            "+late" => cmd.env("TERM_PROGRAM", "ghostty"),
             "+ascii" => cmd.env("PH_ASCII", "1"),
             _ => &mut cmd,
         };
