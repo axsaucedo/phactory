@@ -252,7 +252,7 @@ impl Eyes {
                 self.shot.look[y] = sum(&v["styles"][y]);
             }
             if let Some(c) = v["cells"][y].as_array() {
-                self.cells[y] = c.iter().map(|c| c.as_str().unwrap_or("").into()).collect();
+                self.cells[y] = c.iter().map(|c| c.as_str().filter(|c| !c.is_empty()).unwrap_or(" ").into()).collect();
             }
         }
         self.shot.cursor = format!("{} {}", v["cursor"], v["cursor_visible"]);
@@ -804,13 +804,18 @@ fn broken(cmd: &str, case: &str, out: &mut Vec<Value>) -> Result<(), String> {
             }
         }
         "programs" => {
-            write_file(&format!("{dir}/ends"), b"#!/bin/sh\nexit 3\n", 0o755).map_err(|e| e.to_string())?;
-            write_file(&format!("{dir}/hangs"), b"#!/bin/sh\nexec sleep 60\n", 0o755).map_err(|e| e.to_string())?;
-            for p in ["/nowhere/md-editor".into(), format!("{dir}/ends"), format!("{dir}/hangs")] {
+            // A plugin of one's own that opens Markdown goes before the editor.
+            let own = format!("{dir}/plugins/mine");
+            mkdir_all(&own, 0o700);
+            for (name, runs) in [("ends", "exit 3"), ("hangs", "exec sleep 60"), ("missing", "")] {
+                let view = if runs.is_empty() { "no-such-program" } else { "./view" };
+                let put = |f: &str, text: String| write_file(&format!("{own}/{f}"), text.as_bytes(), 0o755).map_err(|e| e.to_string());
+                put("plugin.conf", format!("about = mine\nview = {view}\nopens = md\n"))?;
+                put("view", format!("#!/bin/sh\n{runs}\n"))?;
                 s.steps("$focus_a1")?;
-                let r = s.says(case, &[("PH_EDITOR_BIN", &p)], "view doc.md")?;
+                let r = s.says(case, &[], "view doc.md")?;
                 let pane = r["says"].as_str().and_then(|t| t.lines().next()).unwrap_or("none").to_string();
-                out.push(json!({"with": p.replace(&dir, ""), "view": r}));
+                out.push(json!({"with": name, "view": r}));
                 out.push(s.told(case, "then q", "", &["q"], 1000)?);
                 out.push(s.told(case, "then Escape", "", &["Escape"], 1000)?);
                 let _ = s.ph(&format!("close {pane}"));
