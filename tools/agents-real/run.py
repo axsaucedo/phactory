@@ -59,6 +59,7 @@ class Rig(World):
                             'copilot': 'export COPILOT_HOME=%s COPILOT_OFFLINE=true COPILOT_AUTO_UPDATE=false COPILOT_PROVIDER_TYPE=anthropic COPILOT_PROVIDER_BASE_URL=%s COPILOT_PROVIDER_API_KEY=made-up COPILOT_MODEL=claude-opus-5-6' % (self.copilot, self.model.url)}.items():
             if real := shutil.which(name):
                 (bin / name).write_text('#!/bin/sh\n%s\nexec %s "$@"\n' % (lines, os.path.realpath(real))); (bin / name).chmod(0o755)
+        (self.home / '.zshrc').write_text('')  # or a resumed agent has another PATH than this
         node = shutil.which('node')
         self.env.update(PH_TERMINAL=program(os.getpid()), PATH=self.env['PATH'] + (':' + os.path.dirname(node) if node else ''), CLAUDE_CONFIG_DIR=str(self.dir / 'config'), CODEX_HOME=str(self.codex), COPILOT_HOME=str(self.copilot))
 
@@ -135,15 +136,9 @@ class Rig(World):
         until(lambda: pane not in self.cards(), 15, 'the end of the card of ' + pane)
 
     def ask(self, pane, command):
-        """The person types it, once the last turn is over."""
-        until(lambda: self.pane(pane)['state'] in ('idle', 'done'), 60, pane + ' at rest'); time.sleep(0.5)
-        self.ph('send', pane, 'RUN: %s :END' % command); time.sleep(1)
-        # What follows a long text at once is a part of it for some.
-        for _ in range(4):
-            self.ph('send', pane, '--key', 'Enter')
-            try: return until(lambda: self.pane(pane)['state'] not in ('idle', 'done'), 4, 'its turn')
-            except AssertionError: pass
-        raise AssertionError('%s did not begin a turn' % pane)
+        """By a message, once the last turn is over: it waits for 10 seconds after a key that the person pressed there."""
+        until(lambda: self.pane(pane)['state'] in ('idle', 'done'), 60, pane + ' at rest')
+        until(lambda: self.run('tell', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane)
 
 class Agent:
     def __init__(self, rig, name): self.rig, self.name = rig, name
@@ -216,7 +211,7 @@ def main():
                 except Exception as e:
                     bad += 1; print('  FAIL  %-8s %s' % (line.__name__, str(e)[:300]), flush=True)
                     for p in rig.rows():
-                        if p['program'] == name: print('        %s %s %s %s' % (p['pane'], p['state'], p['kind'], p['message'])); print('\n'.join('        | ' + l[:160] for l in rig.screen(p['pane']).splitlines() if l.strip())[-3000:])
+                        if p['pane'].startswith(name): print('        %s %s %s %s' % (p['pane'], p['state'], p['kind'], p['message'])); print('\n'.join('        | ' + l[:160] for l in rig.screen(p['pane']).splitlines() if l.strip())[-3000:])
                     print('        cards: %s\n        Floor: %s' % ({k: q['text'][:200] for k, q in rig.cards().items()}, rig.screen(rig.floor)[-300:]), flush=True)
                     break  # what comes after would stand on it
     print('all passed' if not bad else '%d failed' % bad)
