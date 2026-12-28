@@ -245,7 +245,7 @@ pub fn reading(file: &str) -> Result<Vec<String>, String> {
 
 /// What has changed since a commit, in the one form that the editor finds the files and lines in: git can be told others.
 fn diff(from: &str, file: &str) -> Result<Vec<u8>, String> {
-    let out = Command::new("git").args(["--no-pager", "diff", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", from, "--"]).args(Some(file).filter(|f| !f.is_empty())).output();
+    let out = Command::new("git").args(["-c", "core.fsmonitor=false", "--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", from, "--"]).args(Some(file).filter(|f| !f.is_empty())).output();
     match out {
         Ok(o) if o.status.success() && o.stdout.is_empty() => Err(format!("nothing has changed since {from}")),
         // A file in another encoding would keep the whole diff away.
@@ -268,8 +268,8 @@ fn reader(r: &Asked) -> Result<Vec<String>, String> {
     };
     diff(from, &r.file)?;
     let show = bat.map_or(vec!["less".into(), "-R".into()], |b| [b, vec!["-l".into(), "diff".into()]].concat());
-    // The words go in as they are, after the script.
-    let script = r#"f=$1; r=$2; shift 2; git --no-pager diff --no-color "$r" -- ${f:+"$f"} | "$@""#;
+    // The words go in as they are, after the script. No program that the settings of the repository name is run for a diff.
+    let script = r#"f=$1; r=$2; shift 2; git -c core.fsmonitor=false --no-pager diff --no-color --no-ext-diff --no-textconv "$r" -- ${f:+"$f"} | "$@""#;
     Ok(["/bin/sh", "-c", script, "sh", &r.file, from].map(String::from).into_iter().chain(show).collect())
 }
 
