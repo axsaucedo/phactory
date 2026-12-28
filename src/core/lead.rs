@@ -20,7 +20,7 @@ const OFF: &str = "the phantom is off: ph phantom claude turns it on";
 pub(super) const USE: [&str; 2] = ["claude", "off"];
 
 /// What runs in the pane of the page beside it (lead/panel.rs), and how that pane is known.
-const PANEL: &str = "phantom-panel";
+pub(super) const PANEL: &str = "phantom-panel";
 /// So many columns the phantom keeps, or no page comes. The host user's phantom, 27 December 2026.
 const LEAST: i32 = 80;
 /// And the page has so many, or it could not be read.
