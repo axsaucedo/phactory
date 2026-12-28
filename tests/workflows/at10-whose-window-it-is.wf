@@ -31,7 +31,7 @@ expect S.text~="3"
 # It says it late: a key before that is told so, the next one counts.
 say S clear; sh says.sh 'sleep 2; exit 0'
 expect S.text~="says-2"
-say S clear; sh look.sh third 1 2.5
+say S clear; sh look.sh third 1 5
 expect@20 T.screen~="macOS has not said yet who signed the app of this window; press it again in a moment"
 expect@20 S.text~="third-2"
 expect A.state=working A.text~="approved"
