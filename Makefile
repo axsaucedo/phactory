@@ -42,6 +42,7 @@ export PH_BIN := $(CURDIR)/$(PH)
 # The tests run the helper without its app, where it can only write to a file.
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
+export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
 .PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean ffi modgraph skill skill-check kill-check skill-eval film tests
@@ -110,12 +111,13 @@ install: installable build helper editor ## Copy ph to ~/.local/bin (it must exi
 	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
 	@cp $(EDITOR) $(HOME)/.local/share/ph/md-editor.new && mv $(HOME)/.local/share/ph/md-editor.new $(HOME)/.local/share/ph/md-editor
+	@rm -rf $(HOME)/.local/share/ph/shipped && cp -R shipped $(HOME)/.local/share/ph/
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running until ph restart."
 
 # What ph setup did is taken out by ph setup --undo, which needs ph: so that comes first.
 uninstall: ## Take out what make install put in ~/.local; run ph setup --undo and ph kill-server before it
 	rm -f $(HOME)/.local/bin/ph $(HOME)/.local/share/ph/md-editor
-	rm -rf $(HOME)/.local/share/ph/φactory.app
+	rm -rf $(HOME)/.local/share/ph/φactory.app $(HOME)/.local/share/ph/shipped
 	@rmdir $(HOME)/.local/share/ph 2>/dev/null || true
 	@echo "$(HOME)/.ph is yours: ph setup --undo said what is in it"
 
@@ -126,7 +128,7 @@ uninstall: ## Take out what make install put in ~/.local; run ph setup --undo an
 # THEN="run the bench". PH_DIR is said, or in a pane of the staging copy ph would mean that,
 # and what is exported above for the tests is taken back, or setup would take the test's helper
 # for the app.
-CLEAN := env -u PH_SOCK -u PH_BIN -u PH_NOTIFY_HELPER -u PH_EDITOR_BIN -u PH_RUNNER_TMP
+CLEAN := env -u PH_SOCK -u PH_BIN -u PH_NOTIFY_HELPER -u PH_EDITOR_BIN -u PH_SHIPPED -u PH_RUNNER_TMP
 REAL := $(CLEAN) PH_DIR=$(HOME)/.ph $(HOME)/.local/bin/ph
 upgrade: install ## Install, do again what ph setup did, and restart ph: your window stays, tabs and agents come back. THEN="TEXT": the session that runs it is told that afterwards
 	@if [ -f $(HOME)/.ph/setup.conf ]; then $(REAL) setup --again; else echo "ph setup was never told what to do; run it when you like"; fi \
@@ -138,6 +140,7 @@ dev-reinstall: build editor ## Put this build beside ph as ph-dev, with its shad
 	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
 	$(CLEAN) $(HOME)/.local/bin/ph-dev setup --shader --prompt
 	@cp $(EDITOR) $(HOME)/.ph-dev/md-editor.new && mv $(HOME)/.ph-dev/md-editor.new $(HOME)/.ph-dev/md-editor
+	@rm -rf $(HOME)/.ph-dev/shipped && cp -R shipped $(HOME)/.ph-dev/
 	@[ ! -d $(HOME)/.ph/logos ] || cp -R $(HOME)/.ph/logos $(HOME)/.ph-dev/
 	@$(CLEAN) $(HOME)/.local/bin/ph-dev restart
 	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
@@ -157,6 +160,7 @@ dist: ## Make the archive of a release in tmp/dist: ph, φactory.app and md-edit
 	mkdir -p tmp/dist/$(DIST)/bin tmp/dist/$(DIST)/share/ph
 	cp $(PH) tmp/dist/$(DIST)/bin/
 	cp $(EDITOR) tmp/dist/$(DIST)/share/ph/
+	cp -R shipped tmp/dist/$(DIST)/share/ph/
 	ditto $(APP) tmp/dist/$(DIST)/share/ph/φactory.app
 	cp LICENSE NOTICE tmp/dist/$(DIST)/
 	COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname wheel -C tmp/dist -czf tmp/dist/$(DIST).tar.gz $(DIST)
@@ -174,7 +178,7 @@ empty :=
 space := $(empty) $(empty)
 # What a workflow runs with. One that passed with these very files and has not changed itself is
 # not run again by `make test`: tmp/passed.txt has their checksums.
-INPUTS = $(PH) $(RUNNER) target/tools/release/phfake $(PH_NOTIFY_HELPER) $(EDITOR) Makefile $(shell command -v tmux) $(shell command -v fzf)
+INPUTS = $(PH) $(RUNNER) target/tools/release/phfake $(PH_NOTIFY_HELPER) $(EDITOR) shipped/editor/show shipped/editor/plugin.conf Makefile $(shell command -v tmux) $(shell command -v fzf)
 WORKFLOWS = $(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --jobs $(JOBS) --passed tmp/passed.txt --inputs '$(subst $(space),$(comma),$(strip $(INPUTS)))'
 
 # The binding's tests and those of the diagram engine, only when a file of theirs changed.
