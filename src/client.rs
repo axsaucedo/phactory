@@ -121,6 +121,10 @@ fn limit(op: &str) -> Option<Duration> {
 /// One request on its own connection: the reply's JSON, or empty if no daemon is there. An error if there is one and it says nothing
 /// for as long as this request may take.
 fn request(sock: &str, req: &str, op: &str) -> std::io::Result<String> {
+    if proto::DAEMON.load(Ordering::Relaxed) {
+        eprintln!("ph: the daemon asked itself for {op:?}, which nobody would answer; it goes on without");
+        return Ok(String::new());
+    }
     let late = |e: &std::io::Error| matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut);
     let Ok(mut s) = UnixStream::connect(sock) else { return Ok(String::new()) };
     let wait = op == "wait";
