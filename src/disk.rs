@@ -49,12 +49,11 @@ fn force(rx: &Receiver<PathBuf>) {
     }
 }
 
-/// A link and no copy: each save puts a new file in the place of the layout and writes nothing into this one. It has its name only
-/// once it is on the disk, so at any moment one of the two is whole.
+/// A copy and no link: whoever writes into the layout itself, as `cp` does, would spoil both. It has its name only once it is on
+/// the disk, so at any moment one of the two is whole.
 fn keep_good(layout: &Path) {
     let (tmp, good) = (format!("{}{GOOD}.tmp", layout.display()), format!("{}{GOOD}", layout.display()));
-    let _ = std::fs::remove_file(&tmp);
-    if std::fs::hard_link(layout, &tmp).and_then(|_| File::open(&tmp)?.sync_all()).is_ok() {
+    if std::fs::copy(layout, &tmp).and_then(|_| File::open(&tmp)?.sync_all()).is_ok() {
         let _ = std::fs::rename(&tmp, &good);
     }
 }
