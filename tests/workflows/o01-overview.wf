@@ -9,7 +9,7 @@ ref: own
 term T 140 40
 expect clients=1 tabs=1
 phrun R rename-tab 1 shop
-phrun L look group=tabs
+phrun L set group=tabs
 split p1 h A fake agent
 split A v B fake agent
 newtab C fake agent

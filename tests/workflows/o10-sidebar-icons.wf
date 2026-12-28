@@ -1,5 +1,5 @@
 # The signs of the sidebar as icons. The owner, 2026-12-25: "let's go for frosted", which is a soft tile with the sign cut
-# out of it. The shader draws them over characters, so without it, and with icons=off, a row is as it was. Until
+# out of it. The shader draws them over characters, so without it a row is as it was. Until
 # 26 December 2026 the headings of the lists had a folder or a tab too; those lists are in the overview now, which has characters.
 # Rewritten on 26 December 2026: the lists with headings left the sidebar, and with them the folders and tabs before the headings. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
@@ -15,10 +15,7 @@ newtab S /bin/sh
 newtab A fake:claude agent
 expect A.state=idle
 tab 2
-phrun L look sidebar=on icons=off
-# Off: characters, and the shader is told of no icon.
-expect G.fx.icons=off G.fx.icon.3=none G.fx.icon.7=none G.row.3~="│ +  New"
-phrun L look icons=on
+phrun L set sidebar=on
 expect L.code=0 G.fx.icons=on G.fx.icon.2=search G.fx.icon.3=new G.fx.icon.4=automations G.fx.icon.5=projects G.fx.icon.6=none G.fx.icon.33=none G.fx.icon.34=none G.fx.icon.35=none G.fx.icon.36=settings G.fx.icon.37=keys
 expect G.row.3~="│ +  New" G.row.36~="│ =  Settings" side=34 S.pos=35,2 T.row.3~="│ +  New"
 # What waits has the logo of its tool, in the colour of its group, and no icon.
@@ -31,9 +28,9 @@ termkeys G Down
 expect G.fx.icon.3=new G.fx.icon.4="automations lit"
 termkeys G Escape
 # Without the shader there is only text, and it all comes back.
-phrun L look shader=off
+phrun L set shader=off
 expect G.fx=off G.row.3~="│ +  New"
-phrun L look shader=on
+phrun L set shader=on
 expect G.fx.icons=on G.fx.icon.3=new
 # More panes in one tab than there is room for beside the icons: characters again.
 expect G.fx.panes=2
@@ -51,6 +48,6 @@ split C7 v C10 fake agent
 expect G.fx.panes=12 G.fx.icon.3=none G.row.3~="│ +  New"
 kill C10
 expect G.fx.panes=11 G.fx.icon.3=new
-phrun L look sidebar=off
+phrun L set sidebar=off
 expect side=0 G.fx.icon.3=none
 expect unhandled=0

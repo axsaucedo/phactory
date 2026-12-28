@@ -7,7 +7,7 @@ newtab S /bin/sh
 newtab A fake:claude agent --session-id s-a
 newtab B fake:claude agent --session-id s-b
 term T 140 26
-phrun L look sidebar=on
+phrun L set sidebar=on
 focus S
 write cue.sh "clear; to=$1; shift; PH_PANE=B $PH_BIN send $to \"$*\" --enter"
 write many.sh "clear; for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16; do PH_PANE=B $PH_BIN needs number $i; PH_PANE=B $PH_BIN needs --done; done; echo do''ne"

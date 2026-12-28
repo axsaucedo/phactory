@@ -172,7 +172,6 @@ impl Watch {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Saved {
-    settings: BTreeMap<String, String>,
     day: String,
     sent: u64,
     /// The rows whose notifications are up, which share one, and under which name.
@@ -459,21 +458,30 @@ impl Notify {
 
     // ---- settings and restart ----
 
-    /// The `notify` request: change some settings, or with none only say what
-    /// they are and where everything is.
-    pub fn request(&mut self, words: &str) -> Result<serde_json::Value, String> {
+    /// The settings with `mode=on wait=10` changed, all of it or nothing.
+    pub fn could(&self, words: &str) -> Result<Settings, String> {
         let mut new = self.settings.clone();
         new.change(words)?;
-        if new.is(MODE, "on") && !std::path::Path::new(&self.helper).exists() {
+        if words.contains("mode=on") && !std::path::Path::new(&self.helper).exists() {
             return Err("the app that shows notifications is not installed; run ph setup --notify".into());
         }
+        Ok(new)
+    }
+
+    pub fn change(&mut self, words: &str) -> Result<(), String> {
+        let new = self.could(words)?;
         if new.0[MODE] != self.settings.0[MODE] {
             self.clear(); // with the old mode: only then are there any
             self.sent = 0; // what log only counted was never sent
         }
         self.settings = new;
+        Ok(())
+    }
+
+    /// For `ph notify`: how many went today, and where everything is.
+    pub fn how(&self) -> serde_json::Value {
         let sent = if self.day == local("%Y-%m-%d") { self.sent } else { 0 };
-        Ok(serde_json::json!({"settings": self.settings.saved(), "sent": sent, "log": self.log, "click": self.click}))
+        serde_json::json!({"mode": self.settings.0[MODE], "sent": sent, "log": self.log, "click": self.click})
     }
 
     /// The app says how a click went, for `ph notify`: `refused` when macOS does
@@ -502,14 +510,11 @@ impl Notify {
     pub fn saved(&self) -> Saved {
         let on = self.settings.is(MODE, "on");
         let shown = self.rows.iter().filter(|_| on).filter_map(|(n, w)| Some((*n, w.up?, w.event.pane.clone()))).collect();
-        Saved { settings: self.settings.saved(), day: self.day.clone(), sent: self.sent, shown, click: self.click.clone() }
+        Saved { day: self.day.clone(), sent: self.sent, shown, click: self.click.clone() }
     }
 
     /// After a restart: the notifications that were up are still there, and the rows that `wait` have had theirs.
     pub fn restore(&mut self, s: Saved, wait: Vec<u64>) {
-        for (k, v) in &s.settings {
-            let _ = self.settings.change(&format!("{k}={v}")); // what ph does not know is left out
-        }
         (self.day, self.sent, self.click) = (s.day, s.sent, s.click);
         for n in wait {
             self.rows.insert(n, Watch { old: true, ..Watch::new(Event::default()) });

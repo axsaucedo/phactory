@@ -26,9 +26,7 @@ fn have(name: &str) -> Option<String> {
 }
 
 pub fn theme() -> String {
-    let mut l = look::Look::default();
-    let _ = l.change(&format!("theme={}", find::theme()));
-    l.theme().map(|c| format!("{:02x}{:02x}{:02x}", c.0, c.1, c.2)).join(",")
+    look::THEME.map(|c| format!("{:02x}{:02x}{:02x}", c.0, c.1, c.2)).join(",")
 }
 
 #[derive(Default)]

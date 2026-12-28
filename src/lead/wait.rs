@@ -1,6 +1,6 @@
 // What wakes the phantom that is Claude Code, without the model having to wait: a hook of Claude Code's runs `ph phantom-wait`
 // behind each turn, in the background, and what that says with exit code 2 begins a new turn. It does so only for what needs the
-// owner or stands still, at a time that tasks.md names, and with `ph phantom check=5` to look at what ended without a word on how. What has merely ended is kept, and told with that or with his next
+// owner or stands still, at a time that tasks.md names, and with `ph set check=5` to look at what ended without a word on how. What has merely ended is kept, and told with that or with his next
 // words. Not here: what counts as news (core/news.rs).
 use super::{dir, panes, snapshot};
 use crate::{auto, client};

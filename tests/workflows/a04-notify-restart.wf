@@ -10,7 +10,7 @@ size 120 40
 newtab S /bin/sh
 newtab A fake:claude agent --session-id a1
 newtab B fake:claude agent --session-id b1
-phrun N notify mode=on wait=1
+phrun N set mode=on wait=1
 say B work
 say B ask
 expect@5 banners.lines=1 banners.last~="post	B	B	"
@@ -28,7 +28,7 @@ say A work
 say A fail
 expect banners.lines=3 banners.last~="post	A	A	"
 phrun M notify
-expect M.out~="mode     on" M.out~="today: 3 sent"
+expect M.out~="on\ntoday: 3 sent"
 # A shell that asked stays quiet when it is back, so its notification is still up.
 focus S
 say S printf '\033]7501;state=working\033\\\033]7501;state=error\033\\'; cat

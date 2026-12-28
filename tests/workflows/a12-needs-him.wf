@@ -13,8 +13,8 @@ newtab A fake:claude agent
 newtab B fake:claude agent
 phrun R rename-tab 2 intent-log
 term T 140 40
-phrun L look group=tabs
-phrun N notify mode=on wait=2 sound=blocked
+phrun L set group=tabs
+phrun N set mode=on wait=2 sound=blocked
 focus S
 termkeys T C-a m Escape
 # What A is told here comes from B: what `say` types is his.

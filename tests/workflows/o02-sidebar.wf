@@ -119,7 +119,7 @@ expect B.scroll= p1.scroll=
 termkeys T C-a w
 expect list_at=B T.row.4~="overview"
 termkeys T Escape
-phrun L look width=48
+phrun L set width=48
 expect side=48 B.size=90x36
 # From inside it C-a m closes it, and the keys are the pane's again.
 termkeys T C-a m

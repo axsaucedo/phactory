@@ -5,11 +5,11 @@ ref: the design record, the acceptance page of the global session, S2 and S3
 term T 120 30
 term G 120 30 +shader
 expect clients=2 tabs=1
-phrun L look motion=off
+phrun L set motion=off
 newtab A fake:claude agent
 newtab B fake:claude agent
 newtab C fake:claude agent
-phrun L phantom "cmd=ph new -n phantom --no-focus -- claude --session-id phantom-1"
+phrun L set "phantom=ph new -n phantom --no-focus -- claude --session-id phantom-1"
 termkeys G M-0
 expect@10 focus=phantom phantom.state=idle
 termkeys G M-0

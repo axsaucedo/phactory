@@ -72,7 +72,7 @@ The keys to begin with:
 | `C-a d` | leave; everything keeps running |
 | `C-a ?` | every key, to search |
 
-If you need `C-a` for something else, `ph keys prefix=C-b` makes it another key. To send a `C-a` to a program, press it twice. These work without `C-a`, and so never reach the program in the pane: `C-h`, `C-j`, `C-k`, `C-l` and `C-\` (but Vim and Neovim get them), alt with a number, and ctrl+tab.
+If you need `C-a` for something else, `ph set prefix=C-b` makes it another key. To send a `C-a` to a program, press it twice. These work without `C-a`, and so never reach the program in the pane: `C-h`, `C-j`, `C-k`, `C-l` and `C-\` (but Vim and Neovim get them), alt with a number, and ctrl+tab.
 
 All else is in [the guide](docs/guide.md), and what to do when something does not work in [troubleshooting](docs/troubleshooting.md). What works with Claude Code, Codex and Copilot CLI is in [this table](docs/agents-support.md). To give ph a command, a key or a viewer of files of your own, [write a plugin](docs/plugins.md).
 
@@ -104,7 +104,7 @@ ph works without this. `ph setup` adds the look, notifications and more. It chan
 | `--neovim`: `C-h/j/k/l` leave Neovim at its edge | 1 file of its own, `after/plugin/ph.lua` in your Neovim config |
 | `--agents`: tell your agents about ph | the standing rules, between two marks, in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, for the agents you have |
 | `--notify`: a macOS notification when an agent needs you | `φactory.app` in `~/.ph`, and in `~/.claude/settings.json` 4 hooks, and 12 rules by which Claude Code asks before it publishes, deletes a repository, releases or force-pushes. macOS asks you whether to allow it |
-| `--hook`: only if a Claude Code hook of yours shows notifications too | a setting of ph, `ph notify hook=skip`: your hook tells you, and ph does not as well |
+| `--hook`: only if a Claude Code hook of yours shows notifications too | a setting of ph, `ph set hook=skip`: your hook tells you, and ph does not as well |
 | `--trust`: no question about trust at each quick prompt | what Claude Code notes itself, once you have said yes to it |
 
 Before the first change of a file of yours, a copy of it is put beside it, `~/.zshrc.before-ph` for example. `ph setup --undo` takes everything out again and gives you your files back as they were; `ph setup --undo zshrc` does it for one piece.

@@ -7,7 +7,7 @@ phactory is the Phantom Factory: a factory of agent sessions that runs in your t
 | File | Covers |
 |---|---|
 | `engine.md` | The daemon: the core thread, panes and their programs, the binding to Ghostty's emulator library, the socket protocol, layout, saving and restore, the log. |
-| `client.md` | What the owner sees and types: the thin client, composing frames, the shader, the logos, the settings of `ph look`, `ph setup`, the staging copy, the chrome, input and keys, scrollback, copy mode, the mouse, popups, the overview and the sidebar, zoom. |
+| `client.md` | What the owner sees and types: the thin client, composing frames, the shader, the logos, the settings, `ph setup`, the staging copy, the chrome, input and keys, scrollback, copy mode, the mouse, popups, the overview and the sidebar, zoom. |
 | `agents.md` | Agents and control: where a pane's status comes from, what is shown, notifications, finding and resuming agent sessions, the index of past ones and the palette, quick prompts and temporary work, automations, the `ph` commands and the skill for agents. |
 | [`features.md`](features.md) | What the tool does for the person using it, feature by feature: the intent, the key or command, and the workflow that proves it. Also what is decided and not built. |
 | `verification.md` | How we know it works: workflows against the real binary, the runner and the fake programs, the battery, the speed bench, the hidden workflows, the two unit tests and two pictures. |
@@ -57,7 +57,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | `plugins/`, `plugins-data/` | The plugins, with the fingerprints of those that were added in `plugins/.added/`, and what they keep. |
 | `notes/` | His comments on pages, a file for each opening, kept for 30 days. |
 | `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.good` is the last one that is known to be on the disk whole. `layout.json.1` to `.5` are the ones from before panes were lost. |
-| `settings.json` | What he set with `ph look`, `ph notify`, `ph awake`, `ph phantom` and `ph keys prefix=C-b`. `ph kill-server` leaves it. |
+| `settings.json` | What he set with `ph set`. `ph kill-server` leaves it. |
 | `working.jsonl` | Which sessions are in a turn, for after a stop of any kind, and the line that the one that restarts ph left itself. |
 | `waiting.jsonl` | What waits for him and what waited: a line for each time that a row comes, changes or leaves. |
 | `log.jsonl`, `notify.jsonl`, `daemon.log` | Every request and change of state, every decision about a notification, and the daemon's stderr. |
@@ -145,7 +145,7 @@ flowchart TD
 - `index`: the index of past agent sessions, made from the agents' own files.
 - `lead`: the phantom that is Claude Code itself: its folder, what it is told at each start, what wakes it, and keeping it in one conversation. The way in to it is in `core`.
 - `draw`: the grid of cells a client sees, the chrome, and the bytes from one frame to the next.
-- `look`: the settings of `ph look`, and the colours that turn.
+- `look`: the settings of the look, and the colours that turn.
 - `fx`: what the shader is told: the numbers it draws from, and the shader itself.
 - `state`: the states of a session, in the order of how much each needs the owner, their words and their numbers in the shader.
 - `marks`: the logos of the agents' tools: the official ones he has and ours, as pictures for the terminal, and the number that says what one shows.

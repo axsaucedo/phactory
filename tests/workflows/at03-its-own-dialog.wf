@@ -14,7 +14,7 @@ say A "permit Bash {\"command\":\"gh repo delete one\"}"
 expect@5 A.text~="no word from it: approve Bash: gh repo delete one" A.state=blocked
 say A y
 write floor.sh "exec $PH_FAKE floor"
-phrun P phantom "panel=exec sh $PH_DIR/floor.sh"
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
 expect P.code=0
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"

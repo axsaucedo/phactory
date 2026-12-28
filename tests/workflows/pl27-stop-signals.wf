@@ -20,7 +20,7 @@ expect A.code=0
 write now "2026-12-24 16:00"
 say S until grep -q HUP stops-skip.txt; do sleep 0.1; done 2> /dev/null; cat stops-skip.txt
 expect@9 S.text~="skip TERM 143" S.text~="skip HUP 129"
-phrun K phantom "cmd=cd $PH_DIR; /bin/sh stops.sh phantom"
+phrun K set "phantom=cd $PH_DIR; /bin/sh stops.sh phantom"
 expect K.code=0
 phrun X phantom
 say S until grep -q HUP stops-phantom.txt; do sleep 0.1; done 2> /dev/null; cat stops-phantom.txt

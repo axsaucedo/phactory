@@ -11,8 +11,8 @@ newtab A fake:claude agent
 phrun R rename-tab 2 lead
 newtab B fake:claude agent
 term T 140 40
-phrun L look group=tabs
-phrun N notify mode=on wait=2 sound=all
+phrun L set group=tabs
+phrun N set mode=on wait=2 sound=all
 focus S
 termkeys T C-a w
 say A work

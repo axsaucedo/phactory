@@ -12,7 +12,7 @@ term T 140 40
 expect clients=1 tabs=1
 newtab M /bin/sh
 # The first project is pinned, so that it stays the first when one waits in the other (o34).
-say M mkdir -p shop/.git; $PH_BIN look pin=.; cd shop; $PH_BIN new -n S /bin/sh; exit
+say M mkdir -p shop/.git; $PH_BIN set pin=.; cd shop; $PH_BIN new -n S /bin/sh; exit
 expect@5 tab.2.panes=S tabs=2
 phrun R rename-tab 2 desk
 say S for n in A B C D; do $PH_BIN new -n $n $PH_FAKE agent; done; echo rea''dy
@@ -48,7 +48,7 @@ termkeys T k k k Enter
 expect T.row.10~=" 5 ▸ "
 # A tab's heading does the same, each for itself.
 say B y
-phrun L look group=tabs
+phrun L set group=tabs
 expect B.state=working T.row.7~="1 o09" T.row.16~="│ 4 shop"
 termkeys T Escape C-a w Up Enter
 expect list_at="heading 3 shop" T.row.13~="▌3 shop" T.row.13~=" 1 ▸ " T.row.15~="│ 4 shop"

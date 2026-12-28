@@ -29,7 +29,7 @@ phrun J plugins --json
 expect J.code=0 J.out~="\"command\":\"ph good\"" J.out~="\"key\":\"C-a t\"" J.out~="\"opens\":[\"gltf\",\"glb\"]" J.out~="\"problems\":[]" J.out~="\"name\":\"no word\""
 say S clear; $PH_BIN plugins --json | jq -r '.[4].problems[0]'; ls plugins/good
 expect S.text~="the plugin good has C-a t; choose another key\ngo " S.text!~="ran"
-phrun K keys prefix=C-b
+phrun K set prefix=C-b
 phrun P plugins
 expect P.out~="ph good, C-b t" P.out~="problem: C-b s is ph's own"
 # What a plugin.conf is when it is no file, lines that are empty or there twice, and no control character on his terminal.

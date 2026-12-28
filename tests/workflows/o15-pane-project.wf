@@ -34,6 +34,6 @@ expect S.cwd=/usr U2.row.10~="│ shop " U2.row.11~="bash · tab 1 · usr" U2.ro
 termsize U2 32 40
 expect U2.screen~="│ misc  " U2.screen!~="loose"
 termsize U2 140 40
-phrun L look group=tabs
+phrun L set group=tabs
 expect U2.screen!~="misc"
 expect unhandled=0

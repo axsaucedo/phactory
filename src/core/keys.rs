@@ -71,6 +71,7 @@ impl Core {
                 continue;
             }
             self.note_place(); // the last one may have moved him, and one read has many
+            self.note_setting();
             self.come_back(); // the last one may have closed what floated
             if only.is_none() && matches!(e, Ev::Key(_) | Ev::Paste(_)) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Note) {
                 self.close_popup();
@@ -390,15 +391,6 @@ impl Core {
         };
         self.from = None;
         known
-    }
-
-    /// `prefix=C-b`, by the command or in the settings.
-    pub(super) fn change_keys(&mut self, words: &str) -> Result<(), String> {
-        if !words.is_empty() {
-            let key = words.strip_prefix("prefix=").ok_or_else(|| format!("{words:?} is not a setting of the keys; there is prefix=C-b"))?;
-            (self.leader, self.prefix) = (rows::leader(key)?, false);
-        }
-        Ok(())
     }
 
     /// After C-a and a resize key, more resize keys within a moment resize

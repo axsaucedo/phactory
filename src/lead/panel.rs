@@ -1,7 +1,7 @@
 // The page of its tasks on the right half of the phantom's tab: `ph phantom-panel` in a pane of its own, which shows tasks.md with
 // the editor of `ph view` and follows it. It is locked there: the phantom writes that file. The daemon opens that pane and keeps it open (core/lead.rs). The notes he leaves there are in
 // a file of the phantom's, which the hook that waits behind its turns looks at (wait.rs), so they arrive while the page is open.
-// With `ph phantom panel=COMMAND` a program of his stands there in place of the page, such as the Phactory Floor, and writes into that file.
+// With `ph set panel=COMMAND` a program of his stands there in place of the page, such as the Phactory Floor, and writes into that file.
 // Not here: the page itself, which is the editor's.
 use super::dir;
 use crate::{client, notes, view};
@@ -39,7 +39,7 @@ pub fn show() -> i32 {
         }
         blind += state["clients"].as_i64().is_some_and(|n| n > 0) as u32;
         if blind == 3 {
-            println!("What stands beside the phantom comes here in a window that shows pictures, as Ghostty does.\nph phantom panel=off takes this away.");
+            println!("What stands beside the phantom comes here in a window that shows pictures, as Ghostty does.\nph set panel=off takes this away.");
         }
         std::thread::sleep(Duration::from_secs(1));
     }

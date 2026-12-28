@@ -33,6 +33,7 @@ mod render;
 mod recent;
 mod requests;
 mod saved;
+mod settings;
 mod tell;
 mod temp;
 mod views;
@@ -233,8 +234,6 @@ pub struct Core {
     /// Until when it stays written down who was in a turn, since a program was ended by a signal.
     worked: Option<Instant>,
     last_settings: Vec<u8>,
-    /// A start has put them in place. Before that they are ph's own and not his, and are not written.
-    settled: bool,
     save_err: String,
     shutting: Option<Instant>,
     /// It stops to be started again (`ph restart`).
@@ -345,6 +344,8 @@ pub struct Core {
     /// The overview while it is open as a popup, and while the sidebar has the
     /// keys; the sidebar as last drawn; when the times in them were made.
     list: Option<List>,
+    /// The row of the settings that he was on last: the box opens there again, for as long as ph runs.
+    set_at: PaneId,
     side_keys: Option<List>,
     /// The entry of the sidebar that opened what floats now, and the pane that was in
     /// front: closed, that leads back to the entry (`Core::come_back`).
@@ -397,7 +398,6 @@ impl Core {
             unsaved: None,
             worked: None,
             last_settings: Vec::new(),
-            settled: false,
             save_err: String::new(),
             shutting: None,
             again: false,
@@ -449,6 +449,7 @@ impl Core {
             stepped: Instant::now(),
             popup: None,
             list: None,
+            set_at: 0,
             side_keys: None,
             back: None,
             side: Side::default(),
@@ -625,6 +626,7 @@ impl Core {
             let _ = reply.send(Some(Reply::err("ph is stopping, and did nothing; try again in a moment")));
             return;
         }
+        self.note_setting();
         let own = if let Msg::Req(r, ..) = &mut m { self.who_asks(r) } else { false };
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
@@ -883,6 +885,13 @@ impl Core {
 
     /// What a client's terminal sent, decoded by that client's own decoder:
     /// half a sequence from one must not meet the typing of another.
+    /// Where he is in the settings: whatever closes the box, a key, a click or a request, comes after the last move in it.
+    fn note_setting(&mut self) {
+        if let Some(l) = self.list.as_ref().filter(|l| l.what == views::What::Settings) {
+            self.set_at = l.at;
+        }
+    }
+
     fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
         let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };

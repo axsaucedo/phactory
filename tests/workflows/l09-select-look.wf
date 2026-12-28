@@ -28,6 +28,6 @@ expect p1.mode=copy G.fx.pick=none
 termkeys G v l l y
 expect p1.mode= G.fx.pick=none
 # Without motion the wash stays for the moment, and no light runs.
-phrun L look motion=off
+phrun L set motion=off
 termraw G "\x1b[<0;2;4M\x1b[<32;11;4M\x1b[<0;11;4m"
 expect G.clip="alpha beta" T.sgr.1.3!~="48;2" G.fx.pick=none G.fx.still=1
