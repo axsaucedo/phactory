@@ -47,12 +47,12 @@ expect@5 S.text~="hook-2"
 expect A.state=blocked A.text!~="approved"
 # 5. A window that a program opens and types into: cut loose from its pane, and below it.
 write forge.sh "( (sleep 1; printf 'y\\r'; sleep 1; printf '\\001d'; sleep 1) | env -u PH_PANE script -q /dev/null \"$PH_BIN\" attach A > forged 2>&1; echo over > loose ) &"
-say S clear; sh forge.sh
-expect@15 loose~="over"
+say S clear; rm -f loose; sh forge.sh; until [ -e loose ]; do sleep 0.1; done; echo loose-$((1+1))
+expect@15 S.text~="loose-2"
 expect A.state=blocked A.text!~="approved"
 write under.sh "(sleep 1; printf 'y\\r'; sleep 1; printf '\\001d'; sleep 1) | script -q /dev/null \"$PH_BIN\" attach A > forged 2>&1; echo over > below"
-say S clear; sh under.sh
-expect@15 below~="over"
+say S clear; sh under.sh; echo below-$((1+1))
+expect@15 S.text~="below-2"
 expect A.state=blocked A.text!~="approved"
 # The keyboard does. What is not a question takes keys from sessions as before.
 keys y Enter
