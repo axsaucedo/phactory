@@ -3,13 +3,12 @@
 use super::Core;
 use crate::{look, notify, rows};
 use serde_json::{Value, json};
-use std::borrow::Cow;
 
 /// A setting. It is changed with `ph set NAME=VALUE`.
 pub(super) struct Set {
     pub(super) group: &'static str,
-    pub(super) name: Cow<'static, str>,
-    pub(super) what: Cow<'static, str>,
+    pub(super) name: &'static str,
+    pub(super) what: &'static str,
     pub(super) choices: &'static [&'static str],
     /// What it takes beside its choices, or without any.
     pub(super) or: &'static str,
@@ -23,11 +22,11 @@ impl Core {
     pub(super) fn settings(&self) -> Vec<Set> {
         let look = look::SETTINGS.iter().enumerate().map(|(i, s)| {
             let group = if ["sidebar", "width", "group", "side", "pad"].contains(&s.name) { "Layout" } else { "Look" };
-            Set { group, name: s.name.into(), what: s.what.into(), choices: s.choices, or: if i == look::WIDTH { "20 to 64" } else { "" }, value: self.fx.look.value(i) }
+            Set { group, name: s.name, what: s.what, choices: s.choices, or: if i == look::WIDTH { "20 to 64" } else { "" }, value: self.fx.look.value(i) }
         });
         let now = self.notify.settings();
-        let told = notify::SETTINGS.iter().map(|s| Set { group: "Notifications", name: s.name.into(), what: s.what.into(), choices: s.choices, or: if s.choices.is_empty() { "a number" } else { "" }, value: now.get(s.name).cloned().unwrap_or_default() });
-        let set = |group, name: &'static str, what: &'static str, choices, or, value: &str| Set { group, name: name.into(), what: what.into(), choices, or, value: value.into() };
+        let told = notify::SETTINGS.iter().map(|s| Set { group: "Notifications", name: s.name, what: s.what, choices: s.choices, or: if s.choices.is_empty() { "a number" } else { "" }, value: now.get(s.name).cloned().unwrap_or_default() });
+        let set = |group, name, what, choices, or, value: &str| Set { group, name, what, choices, or, value: value.into() };
         let l = &self.lead;
         let or_else = |value: &str, without: &str| if value.is_empty() { without.to_string() } else { value.into() };
         let more = [
@@ -81,7 +80,7 @@ impl Core {
                 Some(s) if ["Look", "Layout"].contains(&s.group) => look += &format!("{w} "),
                 Some(s) if s.group == "Notifications" => told += &format!("{w} "),
                 None if name == "unpin" && !self.pins.iter().any(|p| p == value) => return Err(format!("not pinned: {value}")),
-                None if !["pin", "unpin"].contains(&name) => return Err(format!("no setting {name:?}; there are {}, pin, unpin", all.iter().map(|s| &*s.name).collect::<Vec<_>>().join(", "))),
+                None if !["pin", "unpin"].contains(&name) => return Err(format!("no setting {name:?}; there are {}, pin, unpin", all.iter().map(|s| s.name).collect::<Vec<_>>().join(", "))),
                 _ => others.push((name, value)),
             }
         }

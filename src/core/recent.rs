@@ -1,7 +1,9 @@
 // A yes for an action that Claude Code's auto mode has blocked, when its question "Run anyway?" has left the screen because the
 // session went on. The action still stands in `/permissions`, on the tab "Recently blocked", where `r` lets Claude try it again,
 // once and with no rule; its check looks at it again. ph opens that tab, looks for the very call that the card showed, presses r
-// there and closes it. If that call is not there letter by letter, it presses nothing and closes the list. "Always allow", an
+// there and closes it. The list shows seven rows of a call, and ctrl+o the next ones, so ph reads all of it first, and
+// every call: only if exactly one is the one on the card, letter by letter, it goes back to that and presses. Else it presses nothing and
+// closes the list. What a screen cannot tell is whether a full row ends in a blank, a new line or neither. "Always allow", an
 // `Enter` on a row and the other tabs are never touched. As Claude Code 2.1.358 draws it, seen on 28 December 2026.
 use super::Core;
 use crate::clock::Instant;
@@ -17,6 +19,8 @@ use std::time::Duration;
 /// All of it, from their key on. Then the list is closed again, and nothing is pressed in it.
 const MOST: Duration = Duration::from_secs(8);
 const LOOK: Duration = Duration::from_millis(100);
+/// So long after a key the mark in the list would have moved, if there were another call.
+const STAYS: Duration = Duration::from_millis(600);
 /// Between the command and its Enter, and between r and Escape: what comes together could be taken for one paste.
 const PAUSE: Duration = Duration::from_millis(300);
 
@@ -24,7 +28,7 @@ pub(super) struct Visit {
     code: String,
     pane: PaneId,
     /// The call, as the card has it.
-    call: String,
+    call: Vec<Sign>,
     step: Step,
     pub(super) next: Instant,
     until: Instant,
@@ -34,35 +38,141 @@ pub(super) struct Visit {
 enum Step {
     /// The command is typed, and its Enter follows.
     Typed,
-    /// The list is to come, or another row of it: so many rows were looked at, and what the last one was.
-    Look { seen: usize, row: String },
+    /// The list is to come, or more of it: what stood there last, the rows of this call so far, those that are the one on the card,
+    /// and when the last key was pressed.
+    Look { last: (String, usize), got: Vec<String>, fit: Vec<(usize, String)>, since: Instant },
+    /// All was looked at, and this one is it: back to it.
+    Back { to: (usize, String), last: usize },
+    /// There it is read once more, from its first row, since the list may have changed: how many rows were above, and those so far.
+    Check { to: (usize, String), last: Option<usize>, got: Vec<String> },
     /// r was pressed, and Escape follows.
     Pressed,
 }
 
-/// The lines of a call without the frame they are drawn in, which the question and the list have in different places. A line that is
-/// broken goes on in the next row. None if Claude Code itself has cut it: then nobody knows what it is.
-fn call<'a>(rows: impl Iterator<Item = &'a str>) -> Option<String> {
-    let all = rows.map(|r| r.trim_start_matches([' ', '│']).trim_end()).collect::<Vec<_>>().join(" ");
-    (!all.trim().is_empty() && !all.contains('…')).then(|| all.trim().to_string())
+/// What a call is made of, as a screen shows it.
+#[derive(Clone, Copy)]
+enum Sign {
+    Letter(char),
+    /// A row ends. The next letter may follow at once, after a blank or in a new line of the call: those of the three that it can be.
+    End { joined: bool, blank: bool, line: bool },
 }
 
-/// The call in the question that stood on the screen, and so on the card: what is below "Claude says", in its frame.
-fn asked(text: &str) -> Option<String> {
+/// The rows of a call one after the other, `end` with what lies between a row and the next.
+fn signs(rows: &[String], end: impl Fn(&str, &str) -> Sign) -> Vec<Sign> {
+    let mut all: Vec<Sign> = Vec::new();
+    for (i, r) in rows.iter().enumerate() {
+        all.extend((i > 0).then(|| end(&rows[i - 1], r)));
+        all.extend(r.chars().map(Sign::Letter));
+    }
+    all
+}
+
+/// The call in the question that stood on the screen, and so on the card: what is below "Claude says", in a frame of its own. A row
+/// that goes on with the one above is one blank further in. One that Claude Code itself has cut never gets here (dialog.rs).
+fn asked(text: &str) -> Option<Vec<Sign>> {
     let rows: Vec<&str> = text.lines().collect();
     let says = rows.iter().position(|r| r.starts_with("│ Claude says:"))?;
-    call(rows[says + 1..].iter().copied().take_while(|r| r.starts_with('│')))
+    let rows: Vec<&str> = rows[says + 1..].iter().copied().take_while(|r| r.starts_with('│')).skip_while(|r| !r.starts_with("│ │")).collect();
+    // Only a full row breaks a word, and none is longer than that.
+    let full = rows.iter().map(|r| r.chars().count()).max()?;
+    let call = rows.iter().map(|r| r.strip_prefix("│ │").map(|r| r.strip_prefix(' ').unwrap_or(r).trim_end().to_string())).collect::<Option<Vec<_>>>()?;
+    let goes_on = |r: &str| r.starts_with(' ') && !r.starts_with("  ");
+    // Behind a \ at the end of a line a blank could stand, which nobody sees and which changes what the next line is.
+    if call.windows(2).any(|w| w[0].ends_with('\\') && !goes_on(&w[1])) {
+        return None;
+    }
+    let long = |r: &str| r.chars().count() + "│ │ ".chars().count() >= full;
+    let all = signs(&call, |r, next| if goes_on(next) { Sign::End { joined: long(r), blank: true, line: false } } else { Sign::End { joined: false, blank: false, line: true } });
+    // The blank of a row that goes on is none of the call.
+    let mut call = Vec::new();
+    for s in all {
+        if !(matches!(s, Sign::Letter(' ')) && matches!(call.last(), Some(Sign::End { line: false, .. }))) {
+            call.push(s);
+        }
+    }
+    (!call.is_empty()).then_some(call)
 }
 
-/// The list, if it stands there: how many rows it has, which one is marked, and the call of that one.
-fn list(screen: &str) -> Option<(usize, String, Option<String>)> {
+/// Whether what the list has shown so far is this call, letter by letter: None if it is another one, and else whether that is all of
+/// it. The two are broken into rows at other places, also within a word.
+fn same(asked: &[Sign], shown: &[Sign]) -> Option<bool> {
+    use Sign::{End, Letter};
+    let (mut i, mut j) = (0, 0);
+    while j < shown.len() {
+        match (*asked.get(i)?, shown[j]) {
+            (Letter(x), Letter(y)) if x == y => (i, j) = (i + 1, j + 1),
+            (End { joined, blank, line }, End { joined: o, blank: p, line: q }) if joined && o || blank && p || line && q => (i, j) = (i + 1, j + 1),
+            (End { blank: true, .. }, Letter(' ')) | (Letter(' '), End { blank: true, .. }) => (i, j) = (i + 1, j + 1),
+            (End { joined: true, .. }, Letter(_)) => i += 1,
+            (Letter(_), End { joined: true, .. }) => j += 1,
+            _ => return None,
+        }
+    }
+    Some(i == asked.len())
+}
+
+/// The list as it stands there.
+struct List {
+    /// The marked call, with its number, which is its place.
+    marked: String,
+    at: usize,
+    /// How many calls stand on the screen.
+    all: usize,
+    /// The rows of that one that are shown, how many are above them, and whether more follow.
+    rows: Vec<String>,
+    above: usize,
+    more: bool,
+    /// So many letters a row of a call can have.
+    width: usize,
+}
+
+impl List {
+    /// The rows so far as a call. A row with room left for the next word ends a line of the call. If the word had no room there, it
+    /// can be a blank too, and in a full row anything.
+    fn signs(&self, rows: &[String]) -> Vec<Sign> {
+        signs(rows, |r, next| {
+            let (long, word) = (r.chars().count(), next.split(' ').next().unwrap_or("").chars().count());
+            Sign::End { joined: long >= self.width, blank: long + 1 + word > self.width, line: true }
+        })
+    }
+}
+
+/// The number of a marked row, 0 if it has none.
+fn place(marked: &str) -> usize {
+    marked.trim_start_matches(['❯', ' ']).split(". ").next().and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
+/// None as well if anything in it is not known: then nothing is pressed.
+fn list(screen: &str) -> Option<List> {
+    const FRAME: &str = "   │ ";
     let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let top = rows.iter().rposition(|r| r.trim_start().starts_with("Permissions  Recently blocked"))?;
     let end = rows.iter().rposition(|r| r.contains("r to retry") && r.contains("esc to close")).filter(|i| *i > top)?;
     let rows = &rows[top + 1..end];
-    let marked = rows.iter().find(|r| r.trim_start().starts_with('❯') && r.contains('✘'))?;
-    let call = call(rows.iter().copied().skip_while(|r| !r.trim_start().starts_with('│')).take_while(|r| r.trim_start().starts_with('│')));
-    Some((rows.iter().filter(|r| r.contains(". ✘")).count(), marked.trim().to_string(), call))
+    let marked = rows.iter().find(|r| r.trim_start().starts_with('❯') && r.contains(". ✘"))?.trim();
+    let at = Some(place(marked)).filter(|n| *n > 0)?;
+    let all = rows.iter().filter(|r| r.contains(". ✘")).count();
+    let lines: Vec<usize> = (0..rows.len()).filter(|i| rows[*i].starts_with("  ╌╌╌")).collect();
+    let [from, to] = lines[..] else { return None };
+    let width = rows[from].chars().count().checked_sub(1 + FRAME.chars().count())?;
+    let (call, below): (Vec<&str>, Vec<&str>) = rows[from + 1..to].iter().partition(|r| r.starts_with(FRAME.trim_end()));
+    let rows = call.iter().map(|r| if *r == FRAME.trim_end() { Some(String::new()) } else { r.strip_prefix(FRAME).map(String::from) }).collect::<Option<_>>()?;
+    // "… +3 lines, +7 above (ctrl+o to see more)", or "… +10 lines above (ctrl+o to see the first lines)".
+    let number = |s: &str| s.trim_start_matches('+').split(' ').next().and_then(|n| n.parse::<usize>().ok());
+    let (above, more) = match below.iter().map(|r| r.trim()).filter(|r| !r.is_empty()).collect::<Vec<_>>()[..] {
+        [] => (0, false),
+        [cut] => {
+            let (counts, key) = cut.strip_prefix("… ")?.split_once(" (ctrl+o to see ")?;
+            match (counts.split_once(", "), key) {
+                (Some((_, above)), "more)") if above.ends_with(" above") => (number(above)?, true),
+                (None, "more)") if !counts.contains("above") => (0, true),
+                (None, "the first lines)") if counts.ends_with(" above") => (number(counts)?, false),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    Some(List { marked: marked.into(), at, all, rows, above, more, width })
 }
 
 impl Core {
@@ -79,7 +189,7 @@ impl Core {
             self.permits.dialogs.retain(|d| d.code != r.name);
             return Ok(format!("{name} has the no"));
         }
-        let call = asked(text).ok_or("Claude Code has cut the command on this card, so ph cannot tell that it is the same one; nothing was pressed")?;
+        let call = asked(text).ok_or("ph cannot read the command on this card to the letter, or a line of it ends in a \\, so it cannot tell that it is the same one; nothing was pressed")?;
         if self.permits.visit.is_some() {
             return Err("ph is at another blocked action just now; nothing was pressed".into());
         }
@@ -116,11 +226,12 @@ impl Core {
                 self.permits.visit = Some(v);
             }
             Some(said) => {
-                // What is not in the list any more has no card.
-                if said.is_ok() || said.as_ref().is_err_and(|e| e.contains("no longer")) {
-                    self.permits.dialogs.retain(|d| d.code != v.code);
+                // One that did not go in keeps its card, with the reason on it: no yes is lost without a word.
+                match &said {
+                    Ok(_) => self.permits.dialogs.retain(|d| d.code != v.code),
+                    Err(why) => self.permits.dialogs.iter_mut().filter(|d| d.code == v.code).for_each(|d| d.failed.clone_from(why)),
                 }
-                self.log(json!({"pane": self.name_of(Some(v.pane)), "permit": v.code, "answer": if said.is_ok() { "yes" } else { "not pressed" }}));
+                self.log(json!({"pane": self.name_of(Some(v.pane)), "permit": v.code, "answer": if said.is_ok() { "yes" } else { "not pressed" }, "why": said.as_ref().err()}));
                 if let Some(reply) = v.reply {
                     let _ = reply.send(Some(said.map_or_else(Reply::err, Reply::text)));
                 }
@@ -142,29 +253,76 @@ impl Core {
         match &v.step {
             Step::Typed => {
                 press(self, "Enter");
-                v.step = Step::Look { seen: 0, row: String::new() };
+                v.step = Step::Look { last: (String::new(), 0), got: Vec::new(), fit: Vec::new(), since: now };
             }
-            Step::Look { seen, row } => {
-                let here = list(&screen);
-                if now >= v.until || here.is_none() && now + Duration::from_secs(3) >= v.until {
-                    press(self, "Escape");
-                    if !screen.contains("Recently blocked") {
-                        // The command may still stand in its box.
-                        self.panes.entry(v.pane).and_modify(|p| p.line = None);
-                    }
-                    let why = if screen.contains("Recently blocked") { "that action is no longer among the recently blocked ones" } else { "Claude Code did not show its list of blocked actions" };
-                    return Some(Err(format!("{why}; nothing was pressed")));
+            Step::Look { .. } | Step::Back { .. } | Step::Check { .. } if now >= v.until || list(&screen).is_none() && now + Duration::from_secs(3) >= v.until => {
+                press(self, "Escape");
+                let there = screen.contains("Recently blocked");
+                if !there {
+                    // The command may still stand in its box.
+                    self.panes.entry(v.pane).and_modify(|p| p.line = None);
                 }
-                let (all, marked, call) = here.filter(|h| h.1 != *row)?;
-                if call.as_ref() == Some(&v.call) {
+                let why = if there { "ph could not read all of Claude Code's list of blocked actions" } else { "Claude Code did not show its list of blocked actions" };
+                return Some(Err(format!("{why}; nothing was pressed")));
+            }
+            Step::Look { last, got, fit, since } => {
+                let l = list(&screen)?;
+                let moved = (l.marked.as_str(), l.above) != (last.0.as_str(), last.1);
+                let begun = !last.0.is_empty();
+                // Below the last one the mark stays, or begins again above.
+                let all = begun && got.is_empty() && (!moved && since.elapsed() >= STAYS || moved && l.at <= place(&last.0));
+                if all {
+                    if place(&last.0) < l.all {
+                        press(self, "Escape");
+                        return Some(Err("ph could not read all of Claude Code's list of blocked actions; nothing was pressed".into()));
+                    }
+                    let [to] = &fit[..] else {
+                        press(self, "Escape");
+                        let why = if fit.is_empty() { "that action is no longer among the recently blocked ones, to the letter" } else { "more than one of the recently blocked actions looks like that one" };
+                        return Some(Err(format!("{why}; nothing was pressed")));
+                    };
+                    v.step = Step::Back { to: to.clone(), last: 0 };
+                    return None;
+                }
+                if !moved {
+                    return None;
+                }
+                let (mut fit, last) = (fit.clone(), (l.marked.clone(), l.above));
+                // The last rows of a long call are shown with some that were there before.
+                let rows: Vec<String> = got.iter().take(l.above).cloned().chain(l.rows.iter().cloned()).collect();
+                let is = if rows.len() == l.above + l.rows.len() { same(&v.call, &l.signs(&rows)) } else { None };
+                if is.is_some() && l.more {
+                    press(self, "C-o");
+                    v.step = Step::Look { last, got: rows, fit, since: now };
+                } else {
+                    fit.extend((is == Some(true)).then(|| (l.at, l.marked.clone())));
+                    press(self, "Down");
+                    v.step = Step::Look { last, got: Vec::new(), fit, since: now };
+                }
+            }
+            Step::Back { to, last } => {
+                let l = list(&screen).filter(|l| l.at != *last)?;
+                if (l.at, &l.marked) == (to.0, &to.1) {
+                    v.step = Step::Check { to: to.clone(), last: None, got: Vec::new() };
+                } else {
+                    press(self, if l.at > to.0 { "Up" } else { "Down" });
+                    v.step = Step::Back { to: to.clone(), last: l.at };
+                }
+            }
+            Step::Check { to, last, got } => {
+                let l = list(&screen).filter(|l| Some(l.above) != *last || (l.at, &l.marked) != (to.0, &to.1))?;
+                let rows: Vec<String> = got.iter().take(l.above).cloned().chain(l.rows.iter().cloned()).collect();
+                let is = if rows.len() == l.above + l.rows.len() { same(&v.call, &l.signs(&rows)) } else { None };
+                if (l.at, &l.marked) == (to.0, &to.1) && is == Some(true) && !l.more {
                     press(self, "r");
                     (v.step, v.next) = (Step::Pressed, now + PAUSE);
-                } else if seen + 1 >= all {
-                    press(self, "Escape");
-                    return Some(Err("that action is no longer among the recently blocked ones, to the letter; nothing was pressed".into()));
+                } else if (l.at, &l.marked) == (to.0, &to.1) && (got.is_empty() && l.above > 0 || is.is_some() && l.more) {
+                    // After the last rows ctrl+o shows the first ones again.
+                    press(self, "C-o");
+                    v.step = Step::Check { to: to.clone(), last: Some(l.above), got: if l.above > 0 && got.is_empty() { Vec::new() } else { rows } };
                 } else {
-                    press(self, "Down");
-                    v.step = Step::Look { seen: seen + 1, row: marked };
+                    press(self, "Escape");
+                    return Some(Err("Claude Code's list of blocked actions has changed meanwhile; nothing was pressed".into()));
                 }
             }
             // It closes the list, and with that the yes counts.

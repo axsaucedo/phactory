@@ -725,9 +725,10 @@ impl Brush {
         fg(if hues { bright(state_color(st)) } else { state_color(st) })
     }
 
-    /// The number of a tab in a list: in the colour of a state, or of the theme without one. The shader makes a lit tile of it.
-    pub fn tile(&self, sign: &str, st: State) -> (String, Style) {
-        (format!("{sign:>2}"), Style { bold: true, ..if st == State::None { fg(look::THEME[0]) } else { self.state(st) } })
+    /// The number of a tab in a list, as in the tab row: quiet or in the colour of a state, and bright while it is a key that ph waits for.
+    /// The shader makes a tile of it.
+    pub fn tile(&self, sign: &str, st: State, waits: bool) -> (String, Style) {
+        (format!("{sign:>2}"), if waits { Style { bold: true, ..fg(BRIGHT) } } else if st == State::None { fg(NUMBER) } else { self.state(st) })
     }
 
     /// Letters in the colours of a state, from the one end of its range to the other, as the line

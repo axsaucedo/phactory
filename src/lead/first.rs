@@ -1,6 +1,5 @@
 // The first start of the phantom: a card that says what it is and what it costs, before any model runs, and what a phantom that
-// nobody has met is asked then. The host user decided on 27 December 2026 that this holds up no opening. So all else of ph is there
-// meanwhile. Not here: each later start, which goes on with the talk (lead.rs).
+// nobody has met is asked then. It holds nothing up: all else of ph is there meanwhile. Not here: each later start, which goes on with the talk (lead.rs).
 use super::{NOTES, auth, dir, file, model};
 use crate::quick::{Raw, out, size};
 use crate::{client, index, temp};

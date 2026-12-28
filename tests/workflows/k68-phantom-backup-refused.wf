@@ -1,7 +1,7 @@
 # What a stranger can read gets no notes: ph asks without any login of the person, when the address is set and before each sending. An
 # address with a password is refused, and stands in no file of ph's. Only the host user sets one. The turn never waits for the network.
 # A stand-in for git answers here for all that is not on this Mac, since no test uses the network.
-ref: the host user, 27 December 2026, said yes to the plan for the phantom of other people, if it holds up no opening of ph.
+ref: .github/adrs/005-share-the-phantom
 size 400 50
 newtab S /bin/sh
 newtab A fake:claude agent

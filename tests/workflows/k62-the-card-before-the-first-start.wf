@@ -1,7 +1,7 @@
 # The first time only, the phantom shows a card and runs no model: what it is, that it is on their plan and with which model, and
 # what Enter and n do. It stands there again after a restart and when it is ended, what is pasted or sent to it starts nothing,
 # and it can be read in a narrow window. Enter starts Claude Code, and from then on each start is as before.
-ref: the host user, 27 December 2026, said yes to .github/adrs/005-share-the-phantom, if it holds up no opening of ph.
+ref: .github/adrs/005-share-the-phantom
 newtab S /bin/sh
 term T 130 40
 write ran.sh "clear; ls told-phantom phantom/.session claude/sessions 2>&1 | grep -vc 'No such file'; echo looked"

@@ -1,7 +1,7 @@
 # At the end of each turn of the phantom ph saves its notes in phantom.git, beside its folder: rules, tasks, backlog and kb, each an
 # ordinary .md file. What looks like a secret holds that file back, and its last good version stays; the phantom is told the file and
 # the line once, and never the text. Links, log.md and briefs are in no commit. git runs with no settings of the person and none of the folder.
-ref: the host user, 27 December 2026, said yes to the plan for the phantom of other people, if it holds up no opening of ph.
+ref: .github/adrs/005-share-the-phantom
 size 180 50
 newtab S /bin/sh
 write stop.sh "echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-state --hook"

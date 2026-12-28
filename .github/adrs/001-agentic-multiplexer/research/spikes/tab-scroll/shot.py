@@ -3,6 +3,7 @@ sys.path.insert(0,'tools'); os.environ['PH_SHADER_SOCK']='~/.ph-ts-shot'
 import shadercheck as S
 from PIL import Image
 S.PH=sys.argv[1]; S.ROWS=12; S.COLS=int(sys.argv[2]); N=int(sys.argv[3]); out=sys.argv[4]
+names="garden lantern sea factory phactory phactory phactory auto phactory phactory notes phactory lantern deploy phactory factory phactory phactory harbour phactory phactory phactory phactory phactory phactory".split()[:N]
 d=S.Daemon(); ims=[]
 try:
     c=S.Client(d); sh=S.Shader()

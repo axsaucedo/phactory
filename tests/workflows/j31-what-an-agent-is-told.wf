@@ -2,8 +2,6 @@
 # brief is. There are three: master (the phantom), coordinator and worker. What a person starts has none, only the standing rules of their own file.
 # Claude Code takes it as a flag, Codex as a setting, and Copilot has nothing of the kind.
 #   the phantom   master.md. What it starts with a name is a coordinator, unless it says --level worker
-# Claude Code takes it as a flag, Codex as a setting, and Copilot has nothing of the kind.
-#   the phantom   master.md. What it starts with a name is a coordinator, unless it says --level worker
 # Each says first what phactory is and the levels by name, in the same words: "the
 # hierarchy should be introduced. let's give them explicit names that are repeated" (the owner, 26 December 2026).
 #   any session   what it starts is a worker, also a quick prompt, unless it says --level coordinator

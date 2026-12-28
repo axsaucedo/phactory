@@ -350,6 +350,8 @@ pub struct Core {
     set_at: PaneId,
     /// The plugins as the settings showed them when they were opened.
     plugins: Vec<crate::plug::Row>,
+    /// Why one did not come the last time that it was fetched, for its row there.
+    not_come: BTreeMap<String, String>,
     side_keys: Option<List>,
     /// The entry of the sidebar that opened what floats now, and the pane that was in
     /// front: closed, that leads back to the entry (`Core::come_back`).
@@ -456,6 +458,7 @@ impl Core {
             list: None,
             set_at: 0,
             plugins: Vec::new(),
+            not_come: BTreeMap::new(),
             side_keys: None,
             back: None,
             side: Side::default(),

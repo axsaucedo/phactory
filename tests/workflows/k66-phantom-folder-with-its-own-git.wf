@@ -1,5 +1,5 @@
 # Who looks after the phantom's folder with a git of their own goes on with it: ph makes no history, says nothing and changes no byte.
-ref: the host user, 27 December 2026, said yes to the plan for the phantom of other people, if it holds up no opening of ph.
+ref: .github/adrs/005-share-the-phantom
 size 160 40
 newtab S /bin/sh
 write stop.sh "echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-state --hook"

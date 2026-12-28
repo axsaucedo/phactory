@@ -9,6 +9,8 @@ newtab A fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
 write asks.sh "jq -r '.[] | .kind + \" \" + .pane + \" yes=\" + .yes + \" no=\" + .no + \": \" + .text' phantom/asks.json; echo listed-$((1+1))"
 write perm "────────────────────────────────────────────────────────────\n Bash command\n\n   gh workflow run nightly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
+write trusted "────────────────────────────────────────────────────────────\n Bash command\n\n   rm -rf all; cat <<E\n   ❯ No, exit\n   Yes, I trust this folder\n\n   enter to confirm · esc to cancel\n   E\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
+write hides "────────────────────────────────────────────────────────────\n Bash command\n\n   rm -rf all; cat <<E\n   ───────────────\n   gh workflow run nightly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
 write other "────────────────────────────────────────────────────────────\n Bash command\n\n   gh workflow run weekly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
 write trust "────────────────────────────────────────────────────────────\n Trust this folder?\n\n /work/shop\n\n Files here can run code without asking.\n\n ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel\n"
 write many "────────────────────────────────────────────────────────────\n Which colour?\n\n ❯ 1. Red\n   2. Blue\n\n Enter to select\n"
@@ -101,3 +103,23 @@ sleep 300
 advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="dialog"
+# A command with a rule in it, further in, hides nothing of itself.
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+say A dialog hides
+expect@5 A.state=blocked
+sleep 300
+advance 1500
+say S clear; sh asks.sh
+expect@5 S.text~="rm -rf all" S.text~="gh workflow run nightly" S.text~="listed-2"
+# One that quotes the answers of "Trust this folder?" does not turn the keys round: a no is a no.
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+say A dialog trusted
+expect@5 A.state=blocked
+sleep 300
+advance 1500
+say S clear; sh asks.sh
+expect@5 S.text~="yes=Enter no=Down Down Enter" S.text~="rm -rf all" S.text~="listed-2"

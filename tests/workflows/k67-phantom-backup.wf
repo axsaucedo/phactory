@@ -1,6 +1,6 @@
 # ph set backup=ADDRESS sends the history of the phantom's notes there at once, and then at the end of its turns: at most every 10 minutes, after a
 # failure with the next turn, and after a day of failures the phantom is told once. off ends it. Kept over a restart.
-ref: the host user, 27 December 2026, said yes to the plan for the phantom of other people, if it holds up no opening of ph.
+ref: .github/adrs/005-share-the-phantom
 size 180 50
 newtab S /bin/sh
 write turn.sh "echo \"$1\" > clock; echo \"- $2\" >> phantom/rules.md; echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-state --hook"

@@ -121,6 +121,10 @@ fn limit(op: &str) -> Option<Duration> {
 /// One request on its own connection: the reply's JSON, or empty if no daemon is there. An error if there is one and it says nothing
 /// for as long as this request may take.
 fn request(sock: &str, req: &str, op: &str) -> std::io::Result<String> {
+    if proto::DAEMON.load(Ordering::Relaxed) {
+        eprintln!("ph: the daemon asked itself for {op:?}, which nobody would answer; it goes on without");
+        return Ok(String::new());
+    }
     let late = |e: &std::io::Error| matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut);
     let Ok(mut s) = UnixStream::connect(sock) else { return Ok(String::new()) };
     let wait = op == "wait";
@@ -265,10 +269,18 @@ fn become_new(path: &[u8]) -> String {
     format!("cannot restart: {}", new.args(std::env::args_os().skip(1)).exec())
 }
 
-/// Fit for a row, and no longer than a record may be.
-pub fn one_line(s: &str) -> String {
-    s.chars().map(|c| if c.is_control() { ' ' } else { c }).take(2000).collect()
+/// All of it, on one line.
+pub fn flat(s: &str) -> String {
+    s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
+
+/// Fit for a row, and no longer than a record may be. Not for the words of the host user, which are kept whole (`flat`).
+pub fn one_line(s: &str) -> String {
+    let s = flat(s);
+    if s.chars().nth(LONGEST).is_none() { s } else { s.chars().take(LONGEST - 1).chain(['…']).collect() }
+}
+
+const LONGEST: usize = 2000;
 
 /// `ph hook`, which Claude Code runs when a turn begins, when it ends, and when a
 /// permission is asked for or a prompt waits
@@ -491,7 +503,10 @@ fn probe() -> (bool, bool, proto::Facts, Vec<u8>) {
     let _ = out.write_all(q.as_bytes());
     let _ = out.flush();
     let mut got = Vec::new();
-    let until = Instant::now() + Duration::from_millis(500);
+    // Half a second is for a terminal that never answers. Ghostty does, but on a very busy Mac later than that, as when all sessions
+    // come back after a restart: it passed for a plain terminal then, without pictures until he came anew.
+    let patience = if std::env::var("TERM_PROGRAM").is_ok_and(|v| v == "ghostty") { 10_000 } else { 500 };
+    let until = Instant::now() + Duration::from_millis(patience);
     while Instant::now() < until {
         let mut p = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
         let left = until.saturating_duration_since(Instant::now()).as_millis() as i32;

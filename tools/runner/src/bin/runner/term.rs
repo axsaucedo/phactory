@@ -9,7 +9,8 @@
 //                                  first frame of one that shows the whole window; @own gives it
 //                                  its own socket and folder (so `ph` starts a daemon).
 //                                  KIND is the terminal it runs in: +shader is Ghostty with
-//                                  our shader, +ghostty is Ghostty without it, +tmux is tmux
+//                                  our shader, +ghostty is Ghostty without it, +late is that one
+//                                  on a busy Mac, which answers after 1.5 s, +tmux is tmux
 //                                  started from the first, +killed is the first after a kill -9 of
 //                                  a client that had put its numbers in the palette, +oldshader is
 //                                  Ghostty with the shader of another ph, +ascii is one without
@@ -589,7 +590,7 @@ fn pressed_since(out: &[u8], keyed: usize) -> String {
 /// The kind of terminal a client runs in, for what it answers.
 fn answer_as(m: &File, q: &[u8], kind: &str) {
     let name = match kind {
-        "+shader" | "+killed" | "+oldshader" | "+ghostty" => "ghostty 1.4.0",
+        "+shader" | "+killed" | "+oldshader" | "+ghostty" | "+late" => "ghostty 1.4.0",
         "+tmux" => "tmux 3.4",
         _ => "",
     };
@@ -632,6 +633,9 @@ fn read_master(master: Weak<File>, t: Arc<Term>, kind: String) {
             if q.windows(5).position(|w| w == b";23;#").is_some_and(|i| q[i + 5..].starts_with(b"0000")) {
                 s.over = Some(now);
             }
+        }
+        if kind == "+late" && find(q, "\x1b[>q").is_some() {
+            sleep_ms(1500);
         }
         answer_as(&m, q, &kind);
     }
@@ -892,6 +896,7 @@ impl Daemon {
         match kind.as_str() {
             "+shader" | "+killed" | "+tmux" => cmd.env("PH_SHADER", self.shader_id()?),
             "+oldshader" => cmd.env("PH_SHADER", "1"),
+            "+late" => cmd.env("TERM_PROGRAM", "ghostty"),
             "+ascii" => cmd.env("PH_ASCII", "1"),
             _ => &mut cmd,
         };

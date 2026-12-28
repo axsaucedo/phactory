@@ -8,4 +8,6 @@ To propose one, or a newer commit of one:
 2. Read every file of it. Then write `author`, and in `said` one sentence on what its programs really do: what they read, what they write, whether they use the network, and which programs they need.
 3. Leave `approved` empty. ph does not show such an entry. The owner reads it and says yes, and only then the day of that yes is written there.
 
+`make list-check` fetches every plugin of the list without a login, as a stranger would, and compares its files with the entry. `make dist` begins with it. Run it by hand before a push to a public repository that the list names, and after a repository of a plugin got a new history: a commit that went with it cannot be fetched any more. It is not in the suite, which uses no network.
+
 The list says that somebody has looked. It is no promise: a plugin runs with all rights of the person who adds it.
