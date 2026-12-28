@@ -8,7 +8,8 @@ newtab A fake:claude agent
 newtab N /bin/sh
 write doc.md "# Plan\n\nFirst we build it.\n\nThen we sell it."
 write view.sh "$PH_FAKE as $1 $PH_BIN view doc.md ${2:-}"
-term G 200 40 +shader
+# The window is this wide so that no path is broken over two lines, however long that of the checkout is.
+term G 500 40 +shader
 expect clients=1 tabs=3 A.state=idle
 tab 1
 # Three comments, and q. He was in S, two tabs from there is a neighbour of A.
