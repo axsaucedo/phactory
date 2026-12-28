@@ -10,12 +10,12 @@
 
 Branch `spike/hot-reload`, from `e7b7f96`. They are in main's history through the merge of this folder.
 
-- `b65523f` feat(spike): hot reload by re-exec, keeping every pane's program and pty
-- `94dd00f` test(spike): python helpers to drive daemons and the client for the hot reload spike
-- `7a9a23e` fix(spike): no typed key lost and no client dropped across a reload
-- `ea7914a` fix(spike): adopted pty masters close on exec again
-- `9fb6e67` test(spike): x01 workflow and a ph reload command for hot reload
-- `6f912b1` docs(spike): hot reload report, raw measurements and the scripts behind them
+- `f299bf3` feat(spike): hot reload by re-exec, keeping every pane's program and pty
+- `da657d0` test(spike): python helpers to drive daemons and the client for the hot reload spike
+- `2b68fb8` fix(spike): no typed key lost and no client dropped across a reload
+- `12dd628` fix(spike): adopted pty masters close on exec again
+- `a1d40b6` test(spike): x01 workflow and a ph reload command for hot reload
+- `beb8182` docs(spike): hot reload report, raw measurements and the scripts behind them
 
 ## The code
 

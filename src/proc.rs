@@ -30,6 +30,55 @@ fn parent(pid: i32) -> i32 {
     if n == size { info.pbsi_ppid as i32 } else { 0 }
 }
 
+/// The terminal device that a process belongs to, if it may be asked: not one of root's.
+fn tty(pid: i32) -> Option<u32> {
+    // SAFETY: proc_bsdinfo is plain data; proc_pidinfo fills at most `size` bytes of it.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+    // SAFETY: valid pointer and size for PROC_PIDTBSDINFO.
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&mut info as *mut libc::proc_bsdinfo).cast(), size) };
+    (n == size).then_some(info.e_tdev)
+}
+
+/// The file a process was started from.
+fn path(pid: i32) -> String {
+    let mut buf = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    // SAFETY: proc_pidpath writes at most the given size into buf.
+    let n = unsafe { libc::proc_pidpath(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
+    String::from_utf8_lossy(&buf[..n.max(0) as usize]).into_owned()
+}
+
+/// The program that the tests type with, which stands for a terminal app: PH_TERMINAL has its path.
+pub fn test_terminal(pid: i32) -> bool {
+    std::env::var("PH_TERMINAL").is_ok_and(|t| !t.is_empty() && t == path(pid))
+}
+
+/// Whether this is a terminal app, by the file it was started from.
+fn is_terminal(pid: i32) -> bool {
+    let path = path(pid);
+    let apps = ["Ghostty", "iTerm", "WezTerm", "kitty", "Alacritty", "Warp"];
+    let app = path.strip_prefix("/Applications/").and_then(|p| p.split_once(".app/")).is_some_and(|(a, _)| apps.contains(&a));
+    app || path.starts_with("/System/Applications/Utilities/Terminal.app/") || path.contains("/Library/Application Support/iTerm2/iTermServer-") || test_terminal(pid)
+}
+
+/// Whether a client runs in a window of a terminal app, by its parents, and in that window itself: not below a pane of
+/// `daemon`, not left by a parent that has gone, and not on a terminal that a program in between made (script, tmux), which
+/// could type there. It is no proof of a person: a program that runs as them can have the app itself type.
+pub fn in_window(client: i32, daemon: i32) -> bool {
+    let at = tty(client);
+    let mut pid = client;
+    for _ in 0..100 {
+        if pid <= 1 || pid == daemon || tty(pid).is_some_and(|t| Some(t) != at) && !is_terminal(pid) {
+            return false;
+        }
+        if is_terminal(pid) {
+            return pid != client;
+        }
+        pid = parent(pid);
+    }
+    false
+}
+
 /// The program that shows the terminal we run in: what started the first
 /// process of our session, which is often `login` with the shell under it. In a
 /// pane that is ph and in tmux it is tmux, never the terminal further out.

@@ -441,6 +441,18 @@ impl Pane {
         self.argv.get(1..3).is_some_and(|a| a == ["plugins", "yes"])
     }
 
+    /// Why nothing types here but the keyboard of the host user: a question is open, which any key could answer, or it is a
+    /// page of theirs. The host user, 27 December 2026, on whether a session may press keys in another's open question: it may
+    /// not.
+    pub(super) fn keyboard_only(&self) -> Option<String> {
+        if self.at_prompt() {
+            let asks = if self.msg.is_empty() { &self.kind } else { &self.msg };
+            return Some(format!("{} asks the host user something, and only their keyboard answers there: {asks}", self.name));
+        }
+        let page = self.notes.is_some() || self.argv.get(1).is_some_and(|a| a == super::lead::PANEL);
+        page.then(|| format!("{} is a page of the host user, and only their keyboard types there", self.name))
+    }
+
     /// Why nothing can be typed in a row.
     pub(super) fn not_open(&self) -> String {
         format!("{} is not open; ph focus {} opens it", self.name, self.name)

@@ -16,6 +16,9 @@ use crate::vt::{self, Key, Mode, Mods};
 use crate::clock::Instant;
 use std::time::Duration;
 
+/// Why a key does not reach a question that is open.
+const NO_WINDOW: &str = "a question is answered only by keys from a window of a terminal app that ph knows, not through ph press, tmux, ssh or a program that types";
+
 /// Cells a resize key moves a divider, and how long it repeats.
 const RESIZE_STEP: i32 = 5;
 const REPEAT_TIME: Duration = Duration::from_millis(600);
@@ -181,6 +184,10 @@ impl Core {
             if !p.exit.is_empty() {
                 continue; // an ended pane takes no input
             }
+            if !self.hand && (p.at_prompt() || p.adds()) {
+                self.say("not typed", NO_WINDOW.into());
+                continue;
+            }
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
             self.notify.seen(&p.name);
@@ -266,7 +273,8 @@ impl Core {
 
     /// A key as the program in `pane` (or the focused one) expects it.
     fn type_key(&mut self, pane: Option<PaneId>, k: &KeyEv) {
-        if let Some(p) = pane.or(self.focus()).and_then(|id| self.panes.get_mut(&id)).filter(|p| p.exit.is_empty()) {
+        let hand = self.hand;
+        if let Some(p) = pane.or(self.focus()).and_then(|id| self.panes.get_mut(&id)).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt())) {
             p.his_key(k);
             p.his(input::encode_for(&p.term, k));
         }
@@ -740,7 +748,7 @@ impl Core {
             }
             return;
         }
-        let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty()) else { return };
+        let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty() && (self.hand || !p.at_prompt())) else { return };
         let t = &p.term;
         if t.mouse_tracking().unwrap_or(false) {
             let any = t.mode(Mode::MOUSE_ANY).unwrap_or(false);

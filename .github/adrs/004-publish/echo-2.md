@@ -4,6 +4,7 @@
 2. The bench types a key while such a stretched wait is still running, so 6 keys of 10 have to sit one out: a typical echo of 20 to 35 ms. tmux has no such wait and stays at 0.13 ms. The owner's ph runs at normal priority, so he does not have this.
 3. The same binary at normal priority: 0.2 ms, 1.60 to 1.77 times tmux, 15 of 15 in 3 whole benches of 3. Nothing merged today changed the echo.
 
+2026-12-26, 11:56 to 12:37 UTC, Apple M1 Max, tmux 3.4, `origin/main` at 85125736. Nothing in ph, the bench or its baseline was changed.
 
 ## The 6 failing readings
 
@@ -12,17 +13,28 @@ The 15 of 15 in the morning were taken at normal priority (`echo.md`). So the tw
 
 ## Measured: the same binary, with and without `heavy`
 
+The bench's own code for the line, in a scratch build of the runner that stops after it. A round is 100 keys, ph and tmux in turns. "Judged" is the fast tenth, as in the bench, and "typical" is the median. "Slow" counts the keys of ph over 2 ms, of 100. Load is the 1-minute average at the end of each round. Every run was started at a load under 10. The builds: 91e61b6a is the merge of the echo fix this morning, fa0482e5 the viewer's fixes, "main" is 85125736 with the page over one pane, 84ed220a has the layout fix on top.
 
 | run | UTC | load | ratio judged | ph judged ms | ph typical ms | tmux typical ms | slow |
 |---|---|---|---|---|---|---|---|
 | main | 12:17 | 8.9 8.9 9.0 | 1.88 1.95 1.72 | 0.178 0.190 0.156 | 0.238 0.251 0.200 | 0.124 0.140 0.109 | 0 0 0 |
 | **main under `heavy`** | 12:17 | 7.9 7.8 7.4 | 2.19 1.85 2.35 | 0.207 0.181 0.240 | **23.8 22.3 24.3** | 0.125 0.137 0.155 | 58 63 59 |
+| 91e61b6a | 12:17 | 8.7 8.2 7.8 | 1.91 1.98 1.80 | 0.177 0.181 0.162 | 0.230 0.216 0.207 | 0.122 0.117 0.111 | 0 0 0 |
+| **91e61b6a under `heavy`** | 12:18 | 7.5 7.0 7.4 | 2.01 2.21 2.20 | 0.189 0.210 0.220 | **21.6 22.8 21.3** | 0.122 0.132 0.130 | 59 62 60 |
+| fa0482e5 | 12:18 | 6.9 6.9 6.9 | 1.77 1.74 1.70 | 0.168 0.161 0.157 | 0.207 0.199 0.204 | 0.116 0.108 0.112 | 0 0 0 |
+| 84ed220a | 12:18 | 7.3 7.3 7.2 | 1.76 1.75 1.78 | 0.168 0.160 0.162 | 0.203 0.201 0.202 | 0.110 0.109 0.109 | 0 0 0 |
 | main, only `nice -n 10` | 12:18 | 8.9 9.6 8.9 | 1.79 1.73 1.81 | 0.168 0.164 0.126 | 0.199 0.208 0.159 | 0.112 0.122 0.090 | 0 1 0 |
 | **main, only `taskpolicy -c utility`** | 12:19 | 8.5 12.7 11.5 | 1.81 1.98 2.29 | 0.149 0.192 0.211 | **26.5 20.1 28.7** | 0.105 0.126 0.121 | 64 56 68 |
 | main | 12:23 | 9.8 10.0 10.0 | 1.78 1.87 1.74 | 0.166 0.158 0.160 | 0.316 0.186 0.211 | 0.179 0.102 0.118 | 1 0 0 |
 | **main under `heavy`, 100 ms more quiet before each key** | 12:23 | 9.3 7.3 | 1.71 1.78 | 0.158 0.188 | 0.219 0.239 | 0.131 0.139 | 1 1 |
 | **main under `heavy`** | 12:24 | 7.8 7.2 | 2.07 2.02 | 0.207 0.213 | **25.2 28.2** | 0.128 0.132 | 61 65 |
 | main | 12:25 | 8.1 8.1 11.7 | 1.97 1.85 1.75 | 0.170 0.153 0.156 | 0.190 0.177 0.186 | 0.100 0.100 0.102 | 0 0 0 |
+| 91e61b6a | 12:26 | 9.9 9.5 9.3 | 1.82 1.86 1.71 | 0.163 0.154 0.152 | 0.183 0.177 0.177 | 0.097 0.094 0.098 | 0 0 0 |
+| fa0482e5 | 12:26 | 8.7 9.3 9.3 | 1.93 1.81 1.90 | 0.141 0.166 0.180 | 0.169 0.186 0.195 | 0.094 0.103 0.103 | 0 0 0 |
+| 84ed220a | 12:26 | 10.2 12.3 11.6 | 1.81 1.86 1.97 | 0.174 0.171 0.167 | 0.201 0.188 0.215 | 0.108 0.105 0.118 | 0 0 0 |
+| 91e61b6a | 12:30 | 9.0 9.0 9.2 | 1.89 1.82 1.88 | 0.185 0.172 0.182 | 0.579 0.544 0.719 | 0.373 0.304 0.327 | 5 7 6 |
+| 84ed220a | 12:31 | 8.7 8.3 8.1 | 1.69 1.88 1.61 | 0.439 0.422 0.370 | 0.801 0.849 0.948 | 0.485 0.509 0.541 | 6 8 13 |
+| fa0482e5 | 12:31 | 7.7 7.3 6.8 | 1.90 1.83 1.77 | 0.241 0.272 0.490 | 0.962 0.886 0.938 | 0.488 0.468 0.590 | 23 10 12 |
 | main | 12:31 | 6.4 6.5 6.5 | 1.77 1.67 1.49 | 0.289 0.171 0.395 | 0.742 0.479 0.828 | 0.460 0.273 0.484 | 8 5 14 |
 
 From 12:30 on both programs were slower, for a reason not looked into.
@@ -53,6 +65,7 @@ Reasoned from the code: the bench rubs out each `%` right after it shows, less t
 
 At normal priority the same rule can hold back an echo by up to about 10 ms, when a frame went out just before the key's echo, for example while an agent prints beside it. This is reasoned and not measured. It is under what is felt.
 
+**What changed since the morning?** Nothing that shows. Over the rounds at normal priority the middle ratio is 1.86 for 91e61b6a, 1.81 for fa0482e5, 1.78 for main and 1.78 for 84ed220a. None of the 39 rounds is over 2; the highest, 1.98, is of 91e61b6a. And 91e61b6a, which passed in the morning, misses under `heavy` just as main does.
 
 **Is the ratio a poor measure?** For what a person feels, yes. The limit of 2 is 0.1 ms away from tmux, and a person does not feel anything under about 20 ms (a rule of thumb from the task, not measured here). It is still good at finding a change in ph. And what is judged is the fast tenth: under `heavy` that said 0.2 ms while the typical key took 24, 100 times more. The typical echo is what he feels, and it only counts today through its ratio to the baseline.
 

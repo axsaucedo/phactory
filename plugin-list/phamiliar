@@ -4,7 +4,7 @@ said = Its feed runs all the time. It builds a small window of macOS from its ow
 approved = 2026-12-27
 source = https://github.com/axsaucedo/phamiliar
 folder = plugins/phamiliar
-commit = 8aaa4f1ccfef392c1ff830ab64d725d36fd8dbab
+commit = a408b554cb7e7224653c64c0dbdd5573221c88fe
 licence = LICENSE
 
 00aa9b71f98f4f8483eec948b742baaf9ac2466d5f5d1faef96082f084c8a3ac  ghost/22.png

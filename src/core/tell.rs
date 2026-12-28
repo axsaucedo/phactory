@@ -221,7 +221,7 @@ impl Core {
             }
             Step::Typed { busy } if over => {
                 let enter = input::named_key("Enter")?;
-                let sent = self.type_into(t.pane, false, |p| input::encode_for(&p.term, &enter));
+                let sent = self.type_into(t.pane, false, false, |p| input::encode_for(&p.term, &enter));
                 if !sent.ok {
                     return Some(Err(sent.err));
                 }

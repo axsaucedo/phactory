@@ -37,8 +37,8 @@ The report and the port as a patch are in this folder; `research/spikes/libghost
 
 Branch `spike/libghostty-rs`, from `e0e729b`. They are in main's history through the merge of this folder.
 
-- `a7089d0` refactor: spike, ph on libghostty-rs instead of its own binding (NOT COMPILED)
-- `d723b2d` docs: what moving ph to libghostty-rs removes, gap by gap
+- `7bfd376` refactor: spike, ph on libghostty-rs instead of its own binding (NOT COMPILED)
+- `2e89e8e` docs: what moving ph to libghostty-rs removes, gap by gap
 
 ## The code
 

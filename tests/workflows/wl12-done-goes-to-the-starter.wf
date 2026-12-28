@@ -42,7 +42,7 @@ say S sh as.sh three done 'round 3 is measured'
 expect@5 S.text~="three code 0"
 sleep 300
 expect boss.text!~="round 3 is measured"
-say S sh cue.sh y
+say boss y
 say S sh cue.sh finish
 expect@5 boss.state=done
 advance 16000
