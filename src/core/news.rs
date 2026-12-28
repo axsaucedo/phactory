@@ -48,6 +48,11 @@ fn below(pid: i32, under: bool, job: &[i32], all: &mut Vec<Below>) {
         if at >= MANY {
             return;
         }
+        // git starts its watcher of files by itself beside any command, and it stays for good: no session waits for it. Many
+        // options can stand before its name, and a shell can stand above it with the same words.
+        if proc::argv(c).iter().any(|a| a == "fsmonitor--daemon") {
+            continue;
+        }
         let heavy = proc::name(c).starts_with("ph") && proc::argv(c).get(1).is_some_and(|a| a == "heavy");
         all.push(Below { pid: c, start: (start / 1_000_000) as i64, counts: !job.contains(&c), heavy, under, leaf: true });
         below(c, under || heavy, job, all);

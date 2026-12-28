@@ -2,14 +2,15 @@
 // through the socket and looks at it only from outside (ps, lsof), so it
 // knows nothing of the daemon's insides. Each part prints numbers and
 // findings, and passes or fails on the rule written next to it.
-use crate::daemon::{Daemon, children, cpu_pct, fakes_running, fd_count, footprint_mb, kill, new_sock, rss_mb, run_dir, sleep_ms, thread_count};
+use crate::daemon::{Daemon, children, cpu_pct, fake_bin, fakes_running, fd_count, footprint_mb, kill, new_sock, output, rss_mb, run_dir, sleep_ms, thread_count};
 use crate::proto::{Conn, Req, call, frame_bytes, hang_up, is_timeout, op, read_frame};
-use crate::wf::{flatten, last_lines, quote_max, same_layout, settle};
+use crate::proto::{SPane, Snap};
+use crate::wf::{flatten, last_lines, quote_max, same_layout, settle, settle_for};
 use crate::{chosen, fake_path, make_temp};
 use ph_tools::{Rng, mkdir_all, quote, write_file};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
@@ -83,6 +84,7 @@ const ALL_PARTS: &[(&str, Run)] = &[
     ("termfuzz", term_fuzz),
     ("inputfuzz", input_fuzz),
     ("restart", restart_loop),
+    ("crash", crashes),
 ];
 
 /// Copy phfake to a folder of this run's own, where each of its programs writes down its
@@ -116,7 +118,8 @@ pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
 /// Run the chosen parts once. True if a program got stuck: nothing more may
 /// be opened then, so the parts after it do not run.
 fn round(cmd: &str, only: &str, opts: &Opts, fake: &str, sum: &mut BatterySummary) -> bool {
-    for (name, part) in ALL_PARTS.iter().filter(|(name, _)| chosen(only, name)) {
+    // `make crash` is minutes of its own, so it runs only when it is named.
+    for (name, part) in ALL_PARTS.iter().filter(|(name, _)| chosen(only, name) && (*name != "crash" || !only.is_empty())) {
         let dir = make_temp(&format!("battery-{name}-"));
         let mut p = Part { name: name.to_string(), seed: opts.seed, ..Default::default() };
         let start = Instant::now();
@@ -882,6 +885,237 @@ fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
     }
     p.pass = good == n && fakes <= fakes0 + 1;
     for pid in fakes_running(&d.fake) {
+        let _ = kill(pid, libc::SIGKILL); // clean up what we started
+    }
+}
+
+/// Every program of this run's fakes that still runs, with the pid of its parent.
+fn of_run(d: &Daemon) -> BTreeMap<i32, (i32, String)> {
+    let ours = d.fake.trim_end_matches("/phfake").to_string() + "/";
+    let all = output("ps", &["-A", "-ww", "-o", "pid=,ppid=,command="]);
+    let of = |l: &str| {
+        let (pid, rest) = l.trim_start().split_once(' ')?;
+        let (ppid, command) = rest.trim_start().split_once(' ')?;
+        Some((pid.parse().ok()?, (ppid.parse().ok()?, command.to_string())))
+    };
+    // The fake caffeinate is no pane's program, and ends by itself with the ph that it watches.
+    all.lines().filter_map(of).filter(|(_, (_, c)): &(i32, (i32, String))| c.contains(&ours) && !c.contains("/caffeinate")).collect()
+}
+
+/// Crashes: 22 fake agents in 8 tabs, two of them hidden, some in a turn and one that asks before it resumes. Each round
+/// has a random victim at a random moment between 0 and 3 s: the daemon, a stop that is cut short, a daemon that is still
+/// starting, the shells and then the daemon, or all windows.
+/// Rule, after each round (the check in .github/adrs/005-crash/README.md): every pane is back in its place with its
+/// conversation, level and model; who was in a turn was told to go on exactly once and nobody else was; no conversation runs
+/// twice and no program of a dead daemon is left; and the layout could be read at the moment of each kill.
+/// One exception, counted as rows: a ph killed while it starts may have said on disk that it tells a session, and not have
+/// done it. Nobody is told twice, so that one is a row for the owner.
+fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
+    p.rule = "after each kill: every pane back with its conversation, level and model; each cut turn told to go on once, no other; nothing runs twice or is left over; the layout readable".into();
+    let claude = format!("{}/claude", fake_bin(&d.fake));
+    mkdir_all(&(fake_bin(&d.fake) + "/pids"), 0o700); // where each leaves its pid, for the end
+    d.ok(ui_size(240, 80));
+    let names: Vec<String> = (1..=22).map(|i| format!("P{i}")).collect();
+    let id = |n: &str| if n == "P22" { "dialog-22-x".to_string() } else { format!("s-{}-x", &n[1..]) };
+    let model = |n: &str| format!("m{}", ph_tools::atoi(&n[1..]) % 3);
+    for (i, n) in names.iter().enumerate() {
+        OPENS.fetch_add(1, Ordering::Relaxed);
+        let argv = [claude.as_str(), "agent", "--model", &model(n), "--session-id", &id(n)].map(String::from).to_vec();
+        // Six tabs of three and two of two.
+        let first = if i < 18 { i % 3 == 0 } else { i % 2 == 0 };
+        let r = if first { newtab(n) } else { split(&names[i - 1], n, "h") };
+        if !d.ok(Req { argv, ..r }) {
+            return p.find(format!("{n} did not open"));
+        }
+    }
+    let some = |list: &[usize]| list.iter().map(|i| names[*i].clone()).collect::<Vec<_>>();
+    d.ok(Req { panes: some(&[6, 7, 8, 18, 19]), ..op("hide") });
+    d.ok(Req { panes: some(&[0, 3, 9]), level: "coordinator", ..op("level") });
+    d.ok(Req { a: 1, ..op("tab") });
+
+    fn panes(s: &Snap) -> impl Iterator<Item = (&SPane, bool)> {
+        s.tabs.iter().flat_map(|t| t.panes.iter().map(move |p| (p, t.hidden)))
+    }
+    let bare = |t: &str| t.split_whitespace().collect::<String>();
+    let times = |t: &str| t.matches("took1lines:Fromph:phstopped").count() + t.matches("queued").count();
+    let kept = |s: &Snap| panes(s).map(|(p, hidden)| format!("{} {} hidden={hidden} level={}", p.name, p.session, p.level)).collect::<Vec<_>>();
+    let rests = |s: &Snap| panes(s).filter(|(p, _)| !matches!(p.state.as_str(), "idle" | "done")).map(|(p, _)| format!("{} is {:?}", p.name, p.state)).collect::<Vec<_>>();
+    if let Err(bad) = settle(d, |s| rests(s)) {
+        return p.find(format!("before the first round: {bad}"));
+    }
+
+    let mut r = Rng(o.seed);
+    const VICTIMS: [&str; 5] = ["daemon", "stop cut short", "start", "shells", "windows"];
+    let (mut good, mut rows, mut told_all, mut by) = (0, 0, 0, BTreeMap::new());
+    let n = o.times(100.0, 5);
+    for i in 1..=n {
+        // Two starts at most in a round.
+        if OPENS.load(Ordering::Relaxed) + 44 > MAX_OPENS {
+            println!("  stopped before round {i}: this run has opened nearly {MAX_OPENS} panes, the most it may");
+            break;
+        }
+        let victim = VICTIMS[r.intn(VICTIMS.len())];
+        *by.entry(victim).or_insert(0) += 1;
+        let cut: BTreeSet<&String> = names.iter().filter(|_| r.intn(3) == 0).collect();
+        for c in &cut {
+            d.ok(Req { pane: c, data: b"work\r".to_vec(), ..op("send") });
+        }
+        let began = settle(d, |s| panes(s).filter(|(p, _)| cut.contains(&p.name) && p.state != "working").map(|(p, _)| format!("{} did not begin its turn", p.name)).collect());
+        if let Err(bad) = began {
+            p.find(format!("round {i}: {bad}"));
+            break;
+        }
+        let at = r.intn(3000) as u64;
+        let what = format!("round {i}, {victim} after {at} ms");
+        let before = d.snap().unwrap_or_default();
+        let old: BTreeMap<String, usize> = panes(&before).map(|(p, _)| (p.name.clone(), times(&bare(&p.text)))).collect();
+        let mut unread = Vec::new();
+        let mut dead = |d: &Daemon| {
+            d.proc().end();
+            let now = std::fs::read(&d.state).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+            match now.as_ref().and_then(|v| v["panes"].as_object()).map(Map::len) {
+                Some(22) => {}
+                Some(few) => unread.push(format!("the layout had {few} panes when it was killed")),
+                None => unread.push("the layout could not be read when it was killed".into()),
+            }
+            for n in &names {
+                let _ = std::fs::remove_file(format!("{}/told-args-{n}", d.dir));
+            }
+        };
+        if victim == "windows" {
+            for _ in 0..3 {
+                let _ = d.client("slow");
+            }
+        }
+        if victim != "start" {
+            sleep_ms(at);
+        }
+        match victim {
+            "windows" => d.conns.lock().unwrap().clear(),
+            "stop cut short" => {
+                let _ = d.proc().signal(libc::SIGTERM);
+                sleep_ms(r.intn(400) as u64);
+                dead(d);
+            }
+            "shells" => {
+                for (pane, _) in panes(&before) {
+                    let _ = kill(pane.pid, libc::SIGHUP);
+                }
+                sleep_ms(r.intn(800) as u64);
+                dead(d);
+            }
+            _ => dead(d),
+        }
+        if victim == "start" {
+            OPENS.fetch_add(22, Ordering::Relaxed);
+            let old = d.pid();
+            std::thread::scope(|s| {
+                s.spawn(|| d.start(true)); // an error when it is killed before it answers
+                while d.pid() == old {
+                    sleep_ms(1);
+                }
+                sleep_ms(at);
+                dead(d);
+            });
+        }
+        if victim != "windows" {
+            OPENS.fetch_add(22, Ordering::Relaxed);
+            if let Err(e) = d.start(true) {
+                p.find(format!("{what}: {e}"));
+                break;
+            }
+            d.ok(ui_size(240, 80));
+        }
+        for bad in unread {
+            p.find(format!("{what}: {bad}"));
+        }
+
+        let (mut answered, mut finished, mut no_row) = (false, BTreeSet::new(), 0);
+        let back = settle_for(d, Duration::from_secs(60), |s| {
+            let mut bad = same_layout(&before, s);
+            if kept(&before) != kept(s) {
+                bad.push(format!("before {:?}, after {:?}", kept(&before), kept(s)));
+            }
+            no_row = 0;
+            for (pane, _) in panes(s) {
+                let (n, text) = (&pane.name, bare(&pane.text));
+                // Nothing starts again when only the windows go, so what a pane was told before is still there.
+                let told = if victim == "windows" { times(&text).saturating_sub(old.get(n).copied().unwrap_or(0)) } else { times(&text) };
+                if victim != "windows" {
+                    if !text.contains(&bare(&format!("resumed {}", id(n)))) {
+                        if text.contains("Resumethisconversation?") && !answered {
+                            answered = d.ok(Req { pane: n, data: b"2\r".to_vec(), ..op("send") });
+                        }
+                        bad.push(format!("{n} has not resumed"));
+                        continue;
+                    }
+                    let args = std::fs::read_to_string(format!("{}/told-args-{n}", d.dir)).unwrap_or_default();
+                    if !args.contains(&format!("--model|{}|", model(n))) || !args.contains(&format!("--resume|{}", id(n))) {
+                        bad.push(format!("{n} was started with {args:?}"));
+                    }
+                }
+                let wants = (victim != "windows" && cut.contains(n)) as usize;
+                if told == 0 && wants == 1 && victim == "start" && s.waiting.iter().any(|w| w["pane"] == n.as_str() && w["group"] == "broke") {
+                    no_row += 1;
+                } else if told != wants {
+                    bad.push(format!("{n} was told {told} times to go on and not {wants}"));
+                }
+                // Its turn ends, and the next one is told.
+                if pane.state == "working" && (told > 0 || victim == "windows") && finished.insert(n.clone()) {
+                    d.ok(Req { pane: n, data: b"finish\r".to_vec(), ..op("send") });
+                }
+            }
+            bad.extend(rests(s));
+            bad
+        });
+        if let Err(bad) = back {
+            p.find(format!("{what}: {bad}"));
+            break;
+        }
+        rows += no_row;
+        told_all += if victim == "windows" { 0 } else { cut.len() - no_row };
+
+        // A program has a second to end after its hangup.
+        let mut left = Vec::new();
+        for _ in 0..60 {
+            let all = of_run(d);
+            let ours = |mut pid: i32| {
+                while let Some((parent, _)) = all.get(&pid) {
+                    pid = *parent;
+                }
+                // Between them stands the /bin/sh of a line shell, which is none of the fakes.
+                pid == d.pid() || pid > 1 && output("ps", &["-o", "ppid=", "-p", &pid.to_string()]).trim().parse::<i32>().is_ok_and(|p| p == d.pid() || all.contains_key(&p))
+            };
+            left = all.iter().filter(|(pid, _)| !ours(**pid)).map(|(pid, (_, c))| format!("{pid} {c}")).collect();
+            for n in &names {
+                let runs = all.values().filter(|(_, c)| c.starts_with(&claude) && c.contains(&id(n))).count();
+                if runs != 1 {
+                    left.push(format!("{} runs in {runs} programs", id(n)));
+                }
+            }
+            if left.is_empty() {
+                break;
+            }
+            sleep_ms(50);
+        }
+        // Nobody was told late.
+        let after = d.snap().unwrap_or_default();
+        left.extend(rests(&after));
+        if !left.is_empty() {
+            p.find(format!("{what}: {}", left.join("; ")));
+            break;
+        }
+        good += 1;
+    }
+    p.number("rounds_ok", good);
+    p.number("rounds", n);
+    p.number("victims", by);
+    p.number("turns_told_to_go_on", told_all);
+    p.number("rows_in_place_of_told", rows);
+    p.number("panes_opened", OPENS.load(Ordering::Relaxed));
+    p.pass = p.findings.is_none() && good > 0;
+    d.close();
+    for pid in fakes_running(&d.fake).into_iter().chain(fakes_running(&claude)) {
         let _ = kill(pid, libc::SIGKILL); // clean up what we started
     }
 }

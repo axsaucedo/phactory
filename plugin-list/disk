@@ -1,6 +1,6 @@
 about = what takes the space in a folder
 author = Alejandro Saucedo
-said = Its feed runs df once a minute to show how much space is free on the disk of your home folder. Its command and its key run your own disk-usage, which reads folders and has to be installed. It writes nothing and does not use the network.
+said = Its feed runs df once a minute to show how much space is free on the disk of your home folder. Its command and its key run your own phootprint, which reads folders and has to be installed. It writes nothing and does not use the network.
 approved = 
 source = https://github.com/axsaucedo/phactory
 folder = plugins/disk
@@ -8,4 +8,4 @@ commit = 5f0f1e2bb7b6eff5c2868ed9de17c6cf1233edbc
 licence = LICENSE
 
 3e2fca5fb8906dde3c3ae1958882285cb71c86884828235bca673ba9e810819d  feed
-e72e35f3c487e6daf258ac5747f9542d17878dab2d24b6329e6c2200df5f4cf9  plugin.conf
+890b70071f9c87be93c5631309949343360fb3caf22bc122a2d4ed4b790d4699  plugin.conf

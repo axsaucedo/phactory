@@ -4,7 +4,6 @@
 // there and closes it. If that call is not there letter by letter, it presses nothing and closes the list. "Always allow", an
 // `Enter` on a row and the other tabs are never touched. As Claude Code 2.1.358 draws it, seen on 28 December 2026.
 use super::Core;
-use super::tell::PAUSE;
 use crate::clock::Instant;
 use crate::input;
 use crate::layout::PaneId;
@@ -18,6 +17,8 @@ use std::time::Duration;
 /// All of it, from their key on. Then the list is closed again, and nothing is pressed in it.
 const MOST: Duration = Duration::from_secs(8);
 const LOOK: Duration = Duration::from_millis(100);
+/// Between the command and its Enter, and between r and Escape: what comes together could be taken for one paste.
+const PAUSE: Duration = Duration::from_millis(300);
 
 pub(super) struct Visit {
     code: String,

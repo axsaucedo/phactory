@@ -10,6 +10,7 @@
 // The rest of `impl Core` is in src/core/, one file per kind of work: the modules
 // below. Same struct, same thread; they are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
+mod again;
 mod asks;
 mod auto;
 mod children;
@@ -121,6 +122,8 @@ pub enum Msg {
     /// Something for the status line, from a thread that did a thing for him: what, and why.
     Say(&'static str, String),
     Shutdown,
+    /// The same signal, since the app that ph was started from has ended.
+    AppEnded,
 }
 
 /// Where he has been, as Vim's jump list: `C-a o` goes back in it and `C-a O` forward. Each
@@ -224,6 +227,8 @@ pub struct Core {
     on_disk: (usize, Option<Instant>),
     /// Until when nothing is saved, since panes were lost to a signal (LOST_FOR).
     unsaved: Option<Instant>,
+    /// Until when it stays written down who was in a turn, since a program was ended by a signal.
+    worked: Option<Instant>,
     last_settings: Vec<u8>,
     /// A start has put them in place. Before that they are ph's own and not his, and are not written.
     settled: bool,
@@ -231,6 +236,9 @@ pub struct Core {
     shutting: Option<Instant>,
     /// It stops to be started again (`ph restart`).
     restarting: bool,
+    /// And starts itself again (again.rs).
+    again: bool,
+    before: again::Before,
     buffer: String,
     ui: Vec<Client>,
     /// Whether the client's own terminal window has focus (focus events).
@@ -382,10 +390,13 @@ impl Core {
             last_saved: Vec::new(),
             on_disk: (0, None),
             unsaved: None,
+            worked: None,
             last_settings: Vec::new(),
             settled: false,
             save_err: String::new(),
             shutting: None,
+            again: false,
+            before: Default::default(),
             restarting: false,
             buffer: String::new(),
             ui: Vec::new(),
@@ -488,7 +499,7 @@ impl Core {
 
     // ---- the loop ----
 
-    pub fn run(mut self, rx: Receiver<Msg>, sock_path: &str) {
+    pub fn run(mut self, rx: Receiver<Msg>) {
         loop {
             // Sleep until a message comes, or until something is due: a
             // SIGKILL after a grace period, a lone ESC or an unfinished
@@ -545,7 +556,6 @@ impl Core {
                 for d in &self.dying {
                     pty::kill_group(d.pid, libc::SIGKILL);
                 }
-                let _ = std::fs::remove_file(sock_path);
                 if self.restarting {
                     self.send_restart();
                 }
@@ -553,6 +563,9 @@ impl Core {
                 let until = Instant::now() + Duration::from_millis(500);
                 while OWED.load(Ordering::SeqCst) > 0 && Instant::now() < until {
                     std::thread::sleep(Duration::from_millis(1));
+                }
+                if self.again {
+                    self.begin_again(&rx);
                 }
                 eprintln!("ph: stopped");
                 std::process::exit(0);
@@ -577,7 +590,7 @@ impl Core {
     }
 
     /// Tell the attached clients to start again, as the last thing: the socket is
-    /// gone, so none finds this daemon once more. A client that does not read
+    /// gone since the stop began, so none finds this daemon once more. A client that does not read
     /// is not waited for.
     fn send_restart(&self) {
         let f = frame(b'X', std::env::var("PATH").unwrap_or_default().as_bytes());
@@ -601,6 +614,11 @@ impl Core {
     }
 
     fn handle(&mut self, mut m: Msg) {
+        // What would be done now is gone in a moment, so nobody is told that it was.
+        if self.shutting.is_some() && let Msg::Req(_, _, reply) = &m {
+            let _ = reply.send(Some(Reply::err("ph is stopping, and did nothing; try again in a moment")));
+            return;
+        }
         let own = if let Msg::Req(r, ..) = &mut m { self.who_asks(r) } else { false };
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
@@ -697,6 +715,9 @@ impl Core {
             Msg::Shutdown => {
                 if self.shutting.is_none() {
                     self.shutting = Some(Instant::now());
+                    // First of all: who comes now starts the next daemon, which waits for this one, and does not end with it.
+                    crate::server::stops(&self.cfg.sock_path);
+                    let _ = std::fs::remove_file(&self.cfg.sock_path);
                     self.stop_starting_lead();
                     let ids: Vec<PaneId> = self.panes.keys().copied().collect();
                     for id in ids {
@@ -704,6 +725,7 @@ impl Core {
                     }
                 }
             }
+            Msg::AppEnded => self.app_ended(),
             Msg::Mac(load, login) => self.mac_is(load, login),
             Msg::Say(what, why) => self.say(what, why),
             Msg::PtyOut(..) => {}
@@ -714,7 +736,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.dialogs_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.dialogs_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -738,9 +760,13 @@ impl Core {
         self.go_on_telling();
         self.go_on_visiting();
         self.see_to_permits();
-        if self.unsaved.is_some_and(|t| now >= t) {
-            self.unsaved = None;
+        if self.unsaved.is_some_and(|t| now >= t) || self.worked.is_some_and(|t| now >= t) {
+            self.unsaved = self.unsaved.filter(|t| now < *t);
+            self.worked = self.worked.filter(|t| now < *t);
             self.save();
+        }
+        if self.stamp_due().is_some_and(|t| now >= t) {
+            self.stamp();
         }
         if self.behind_due.is_some_and(|t| now >= t) {
             self.behind_due = None;
@@ -1175,16 +1201,22 @@ impl Core {
         }
         let e = serde_json::json!({"pane": self.panes[&id].name, "exit": status});
         self.log(e);
+        // Before its state changes, which saves who is in a turn.
+        if status.starts_with("sig") {
+            // From the first one: a row of them must not put off the save for ever.
+            let until = Instant::now() + LOST_FOR;
+            self.worked.get_or_insert(until);
+            // A pane that has a program of its own stays in the layout, and what is done with it is saved.
+            if !self.panes[&id].explicit && !self.stays(id) {
+                self.unsaved.get_or_insert(until);
+            }
+        }
         if self.stays(id) {
             return self.fell(id, &status);
         }
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
-            if status.starts_with("sig") {
-                // From the first one: a row of them must not put off the save for ever.
-                self.unsaved.get_or_insert(Instant::now() + LOST_FOR);
-            }
             // It has ended, and close_pane must know: it would hang up and then
             // kill the group of a process that is gone, and call it stuck.
             self.panes.get_mut(&id).expect("pane exists").exit = status;
@@ -1408,7 +1440,19 @@ impl Core {
         if state == State::Working && matches!(p.own.0, State::Done | State::Idle) {
             p.proof.clear();
         }
+        if state != State::None && p.feed.is_empty() {
+            p.spoke = true;
+            if p.prompt == cut::ASKS {
+                p.prompt.clear();
+            }
+        }
+        // It is back, so whether to resume is answered. The key that did it left a pane with no state, which answers nothing.
+        let back = p.spoke.then(|| p.name.clone());
         p.own = (state, msg.into(), kind.into());
+        if let Some(name) = back.filter(|_| state != State::None) {
+            self.is_read("answered", |i| i.pane == name && i.says == cut::ASKS);
+        }
+        let Some(p) = self.panes.get_mut(&id) else { return };
         // Its turn has ended, and it takes what was in its box.
         let yes = if matches!(state, State::Done | State::Idle | State::None) { p.yes.take() } else { None };
         if state == State::None || p.pid == 0 {

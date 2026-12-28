@@ -30,6 +30,9 @@
 //!                   a session without a transcript, as the real one does. One is
 //!                   there from the start, as if something had been said, but for
 //!                   an id that starts with "unsaid": that waits for a first line.
+//!                   One that starts with "lost" cannot be resumed as claude all the same.
+//!                   Resumed as claude with an id that starts with "dialog", it asks first whether
+//!                   to resume, and says no state until a line is entered.
 //!                   As copilot it refuses the same (--resume=S, --session-id=S),
 //!                   and an id whose folder is there without a word in it;
 //!                   with the id "unseen" it leaves no files at all, like one
@@ -82,6 +85,9 @@
 //!                   without input, as an agent does with a tool call. Here comes what it printed and how it ended.
 //!                   ph takes a command for the pane that it runs in, whatever it says, so a workflow
 //!                   speaks as an agent in this way.
+//!   phfake loginwindow PID...
+//!                   not for a pane: sends each SIGTERM, as macOS does to all that was started from an app when that ends.
+//!                   ph takes it for loginwindow where PH_LOGINWINDOW is the path of this program.
 //!   phfake floor    stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session, enter-ready, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
@@ -1143,6 +1149,13 @@ fn main() {
     if argv.get(1).is_some_and(|a| a == "ghostty") {
         return ghostty(&argv[2..]);
     }
+    if argv.get(1).is_some_and(|a| a == "loginwindow") {
+        for pid in &argv[2..] {
+            // SAFETY: a signal to a process that the workflow started.
+            unsafe { libc::kill(atoi(pid) as i32, libc::SIGTERM) };
+        }
+        return sleep_ms(1000); // whom the signal is from can only be seen while it is there
+    }
     if argv.get(1).is_some_and(|a| a == "helper") {
         return sleep_ms(argv.get(2).map_or(0, |ms| atoi(ms)) as _);
     }
@@ -1219,7 +1232,7 @@ fn main() {
     }
     if name == "claude" && argv.iter().any(|a| a == "--resume") {
         let store = std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_default();
-        if !store.is_empty() && !has_transcript(&store, &f.session) {
+        if !store.is_empty() && (f.session.starts_with("lost") || !has_transcript(&store, &f.session)) {
             println!("No conversation found with session ID: {}", f.session);
             std::process::exit(1);
         }
@@ -1237,6 +1250,12 @@ fn main() {
             libc::signal(libc::SIGHUP, libc::SIG_IGN);
             libc::signal(libc::SIGTERM, libc::SIG_IGN);
         }
+    }
+    // As Claude Code does with a long or an old conversation: no hook has run yet, so ph hears of no state.
+    if name == "claude" && f.session.starts_with("dialog") && argv.iter().any(|a| a == "--resume") {
+        out("Resume this conversation?\r\n  1. From a summary\r\n  2. All of it\r\n  3. Don't ask again\r\n");
+        let mut key = [0u8; 1];
+        while key[0] != b'\r' && matches!(std::io::stdin().read(&mut key), Ok(n) if n > 0) {}
     }
     let hello = f.start(&argv);
     out(hello);

@@ -9,7 +9,7 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := 3d38805f2fe5c864828fc535dacf11026ea4db9f
+EDITOR_AT    := 621ab9a894c58bd309dcf0357ff23e866bfd4369
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := f44fed1c8a649e25dbd9d636266ee642d18f3975
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
@@ -44,7 +44,7 @@ export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick bench bench-update bench-drive bench-drive-update bench-drive-table clean ffi modgraph skill skill-check kill-check skill-eval tests
+.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean ffi modgraph skill skill-check kill-check skill-eval film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -247,6 +247,10 @@ battery: build tools ## The full robustness battery, 10-minute soak included (ab
 battery-quick: build tools ## A shortened battery for use while developing (about 2 minutes)
 	@mkdir -p tmp
 	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --soak-seconds 60 --scale 0.1 --json tmp/battery-quick.json
+
+crash: build tools ## ph killed 100 times at random moments, with 22 fake agents (some minutes; SEED=N runs one again)
+	@mkdir -p tmp
+	$(RUNNER) battery --only crash --seed $(or $(SEED),$$$$) --daemon-cmd '$(DAEMON_CMD)' --json tmp/crash.json
 
 # Both are run whatever the first one says, but for 2: then nothing can be timed here.
 bench: build tools ## Speed, before a merge: against tmux, and then bench-drive; not through ph heavy, whose low priority spoils it (about a minute and a half)

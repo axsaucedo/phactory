@@ -10,6 +10,7 @@ mod copy;
 mod core;
 mod disk;
 mod draw;
+mod ended;
 mod find;
 mod fx;
 mod heavy;
