@@ -711,8 +711,9 @@ impl Core {
     pub(super) fn no_line(&self, id: PaneId) -> bool {
         let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty() && !p.unopened) else { return false };
         let text = screen::screen_text(&p.term);
-        let framed = text.lines().rfind(|r| !r.trim().is_empty()).is_some_and(|r| r.starts_with('╰'));
-        (framed || !text.lines().any(|r| r.starts_with('❯'))) && self.fg_agent(p).is_some_and(|a| a.1 == "copilot")
+        // The last such mark, near the end and with no frame after it: what stands higher up may be old, or come from a file.
+        let mut after = text.trim_end().lines().rev().take_while(|r| !r.starts_with(['╭', '│', '╰'])).take(8);
+        !after.any(|r| r.starts_with('❯')) && self.fg_agent(p).is_some_and(|a| a.1 == "copilot")
     }
 
     /// A known agent in the pane's foreground job, recognised by its
