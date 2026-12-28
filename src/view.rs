@@ -229,7 +229,8 @@ fn open(r: &Asked, argv: Vec<String>, notes: PathBuf, env: std::collections::BTr
     })
     .inspect_err(|_| notes::forget(&notes))?;
     if ["split", "tab"].contains(&r.place) {
-        client::ask(json!({"op": "focus", "pane": pane}))?;
+        // One whose program has ended by now is closed already, and was there all the same.
+        let _ = client::ask(json!({"op": "focus", "pane": pane}));
     }
     if r.json {
         return Ok(json!({"pane": pane, "notes": notes}).to_string());
