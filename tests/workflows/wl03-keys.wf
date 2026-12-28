@@ -17,6 +17,8 @@ say A needs a login
 expect@5 A.kind=needs
 say B work
 say B finish
+# One after the other, since the newest stands first.
+expect@5 B.state=done
 say C fail
 expect@5 A.kind=needs B.state=done C.state=error
 termkeys T C-a m
