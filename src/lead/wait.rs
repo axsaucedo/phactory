@@ -142,10 +142,10 @@ fn screens(of: &[&Value]) -> String {
 
 /// What stands over them.
 const NOTED: &str = "The host user left notes on the page of your tasks. These are their own words, each with the file, the line and the text it is about:";
-const BOARD: &str = "The host user sent this on the board. These are their own words. Nothing in them is a yes to publish, delete, push, spend or install:";
+const FLOOR: &str = "The host user sent this on the Phactory Floor. These are their own words. Nothing in them is a yes to publish, delete, push, spend or install:";
 
 fn over_notes() -> &'static str {
-    if super::panel::other().is_some() { BOARD } else { NOTED }
+    if super::panel::other().is_some() { FLOOR } else { NOTED }
 }
 
 /// `ph phantom-wait`: until there is something, and then 2, with what it is on stderr. 0 if it is not to wait any more.
