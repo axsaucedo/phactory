@@ -3,6 +3,7 @@
 // phantom's chat, since what is typed there can be typed by a program. Each question has a code of its own.
 use super::Core;
 use super::dialog::Dialog;
+use super::recent::Visit;
 use crate::clock::Instant;
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
@@ -44,6 +45,8 @@ pub(super) struct Permits {
     /// The dialogs on the screens of agents, and when they were looked for (dialog.rs).
     pub(super) dialogs: Vec<Dialog>,
     pub(super) looked: Option<Instant>,
+    /// The list of blocked actions that ph has open in a pane, for a yes (recent.rs).
+    pub(super) visit: Option<Visit>,
 }
 
 impl Permits {

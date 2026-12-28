@@ -42,6 +42,8 @@
 //!                   empty its line then, C-w takes out a word, and C-x takes the key after it for a command.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
+//!                   /permissions shows Claude Code's list of recently blocked actions from the file "recent" in PH_DIR (JSON, a list of
+//!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go.
 //!                   box TEXT draws the input box of Claude Code with that in it.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
@@ -189,6 +191,8 @@ struct FakeProg {
     chord: bool,
     /// The keys pressed in the dialog that is shown.
     dialog: Option<Vec<u8>>,
+    /// The list of blocked actions that is shown: the marked row, and what r was pressed on.
+    blocked: Option<(usize, Vec<String>)>,
     /// It works, and what was sent to it meanwhile.
     busy: bool,
     queue: Vec<String>,
@@ -452,6 +456,18 @@ impl FakeProg {
             "hupless" | "soak" | "hostile" | "scribble" | "tui" => return (Vec::new(), false),
             _ => {}
         }
+        if let Some((mut at, mut again)) = self.blocked.take() {
+            let rows = recent();
+            match b {
+                b"\x1b[B" => at = (at + 1).min(rows.len().saturating_sub(1)),
+                b"\x1b[A" => at = at.saturating_sub(1),
+                b"r" => again.extend(rows.get(at).map(|r| r.1.clone())),
+                b"\x1b" => return (format!("\x1b[2J\x1b[Hlet go: [{}]\r\n> ", again.join("; ")).into(), false),
+                _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
+            }
+            self.blocked = Some((at, again));
+            return (blocked_list(&rows, at).into(), false);
+        }
         if let Some(mut keys) = self.dialog.take() {
             keys.extend_from_slice(b);
             // Enter, or what follows C-x, ends it.
@@ -574,6 +590,10 @@ impl FakeProg {
         }
         let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
         let s = match line {
+            "/permissions" => {
+                self.blocked = Some((0, Vec::new()));
+                blocked_list(&recent(), 0)
+            }
             _ if line.starts_with("dialog ") => {
                 let (file, screen) = (line[7..].to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
                 let mut was = std::fs::read_to_string(&file).unwrap_or_default();
@@ -1039,6 +1059,20 @@ fn run_asked() {
         }
         sleep_ms(100);
     }
+}
+
+fn recent() -> Vec<(String, String)> {
+    let file = std::fs::read(format!("{}/recent", std::env::var("PH_DIR").unwrap_or_default()));
+    file.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// As Claude Code 2.1.358 draws it, seen on 28 December 2026.
+fn blocked_list(rows: &[(String, String)], at: usize) -> String {
+    let tabs = "\x1b[2J\x1b[H  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace\n\n";
+    let Some((_, call)) = rows.get(at) else { return format!("{tabs}  Nothing was blocked recently.\n\n  esc to close\n").replace('\n', "\r\n") };
+    let all: String = rows.iter().enumerate().map(|(i, r)| format!("  {} {}. ✘ {}  Auto mode: [Destructive or Unwanted Actions]\n", if i == at { "❯" } else { " " }, i + 1, r.0)).collect();
+    let (line, call) = ("╌".repeat(60), call.lines().map(|l| format!("   │ {l}\n")).collect::<String>());
+    format!("{tabs}  Commands auto mode recently blocked. Approving adds no rule.\n\n{all}\n  {line}\n{call}  {line}\n\n  ↑/↓ to navigate · r to retry · enter to approve · esc to close\n").replace('\n', "\r\n")
 }
 
 /// In what the host user answers on a card.

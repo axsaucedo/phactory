@@ -20,7 +20,7 @@ use std::time::Duration;
 
 /// Between the text and its Enter. Agents take what comes together with a paste for a
 /// part of it, and would leave the message in the box.
-const PAUSE: Duration = Duration::from_millis(300);
+pub(super) const PAUSE: Duration = Duration::from_millis(300);
 
 /// For so long after the owner typed in a pane nothing is typed there: he may not be done, also
 /// when the line he typed is sent. A line that he has not sent keeps it out for as long as it is there.
@@ -367,7 +367,7 @@ impl Core {
 
     /// Why nothing may be typed in a pane now. One that was `held` for his line goes right after it, once a
     /// turn goes on. An Enter that began none may have opened a menu, and then it waits as any other.
-    fn keeps_out(&self, p: &Pane, held: bool) -> Option<String> {
+    pub(super) fn keeps_out(&self, p: &Pane, held: bool) -> Option<String> {
         if !p.exit.is_empty() {
             return Some("its program has ended".into());
         }
@@ -427,6 +427,8 @@ impl Pane {
         let plain = k.mods.is_empty() || k.mods == Mods::SHIFT;
         // The letter after C-x names a command of Claude Code.
         if std::mem::replace(&mut self.chord, k.is('x', Mods::CTRL)) && plain && !k.text.is_empty() {
+            // Claude Code's own question after a block has its answer.
+            self.unblocked |= ["o", "d", "y"].contains(&k.text.as_str());
             return;
         }
         // S-Tab changes the mode of an agent, C-o shows more of its talk.

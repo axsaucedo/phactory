@@ -17,10 +17,12 @@ use std::time::Duration;
 const LOOK: Duration = Duration::from_secs(1);
 
 pub(super) struct Dialog {
-    code: String,
+    pub(super) code: String,
     pane: PaneId,
     shown: Shown,
     since: i64,
+    /// A question after a block that has left the screen. The action still stands in Claude Code's own list (recent.rs).
+    gone: bool,
 }
 
 #[derive(PartialEq, Clone)]
@@ -98,17 +100,26 @@ impl Core {
         let mut was = std::mem::take(&mut self.permits.dialogs);
         for (pane, shown) in now {
             let d = match was.iter().position(|d| d.pane == pane && d.shown == shown) {
-                Some(i) => was.remove(i),
-                None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch() },
+                Some(i) => Dialog { gone: false, ..was.remove(i) },
+                None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch(), gone: false },
             };
             self.permits.dialogs.push(d);
         }
+        // What was blocked can still be let through when its question has gone, unless they answered that in its tab.
+        for d in was.into_iter().filter(|d| d.shown.yes[0] == "C-x") {
+            let stands = |p: &Pane| p.exit.is_empty() && (d.gone || !p.unblocked) && self.fg_info(p).agent.is_some();
+            if self.panes.get(&d.pane).is_some_and(stands) {
+                self.permits.dialogs.push(Dialog { gone: true, ..d });
+            }
+        }
+        self.panes.values_mut().for_each(|p| p.unblocked = false);
     }
 
     pub(super) fn dialogs_for_floor(&self) -> Vec<Value> {
         let of = |d: &Dialog| {
             let p = &self.panes[&d.pane];
-            json!({"code": d.code, "kind": "dialog", "pane": p.name, "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": keys(&d.shown.yes), "no": keys(&d.shown.no), "cut": d.shown.text.contains('…'), "since": d.since})
+            let (yes, no) = if d.gone { ("/permissions r".into(), "nothing".into()) } else { (keys(&d.shown.yes), keys(&d.shown.no)) };
+            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "pane": p.name, "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.text.contains('…'), "since": d.since})
         };
         self.permits.dialogs.iter().filter(|d| self.panes.contains_key(&d.pane)).map(of).collect()
     }
@@ -117,7 +128,10 @@ impl Core {
     pub(super) fn answer_dialog(&mut self, r: &Req) -> Result<String, String> {
         let gone = || format!("no question {} waits here: it was answered, or it has changed; nothing was answered", r.name);
         let d = self.permits.dialogs.iter().find(|d| d.code == r.name).ok_or_else(gone)?;
-        let (id, shown) = (d.pane, d.shown.clone());
+        let (id, shown, left) = (d.pane, d.shown.clone(), d.gone);
+        if left {
+            return self.answer_blocked(r, id, &shown.text);
+        }
         let p = self.panes.get(&id).ok_or_else(gone)?;
         // As it is now, and not at the last look.
         if dialog(&screen_text(&p.term)).as_ref() != Some(&shown) {

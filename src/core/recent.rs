@@ -1,0 +1,177 @@
+// A yes for an action that Claude Code's auto mode has blocked, when its question "Run anyway?" has left the screen because the
+// session went on. The action still stands in `/permissions`, on the tab "Recently blocked", where `r` lets Claude try it again,
+// once and with no rule; its check looks at it again. ph opens that tab, looks for the very call that the card showed, presses r
+// there and closes it. If that call is not there letter by letter, it presses nothing and closes the list. "Always allow", an
+// `Enter` on a row and the other tabs are never touched. As Claude Code 2.1.358 draws it, seen on 28 December 2026.
+use super::Core;
+use super::tell::PAUSE;
+use crate::clock::Instant;
+use crate::input;
+use crate::layout::PaneId;
+use crate::proto::{Reply, Req};
+use crate::screen::screen_text;
+use crate::state::State;
+use serde_json::json;
+use std::sync::mpsc::SyncSender;
+use std::time::Duration;
+
+/// All of it, from their key on. Then the list is closed again, and nothing is pressed in it.
+const MOST: Duration = Duration::from_secs(8);
+const LOOK: Duration = Duration::from_millis(100);
+
+pub(super) struct Visit {
+    code: String,
+    pane: PaneId,
+    /// The call, as the card has it.
+    call: String,
+    step: Step,
+    pub(super) next: Instant,
+    until: Instant,
+    pub(super) reply: Option<SyncSender<Option<Reply>>>,
+}
+
+enum Step {
+    /// The command is typed, and its Enter follows.
+    Typed,
+    /// The list is to come, or another row of it: so many rows were looked at, and what the last one was.
+    Look { seen: usize, row: String },
+    /// r was pressed, and Escape follows.
+    Pressed,
+}
+
+/// The lines of a call without the frame they are drawn in, which the question and the list have in different places. A line that is
+/// broken goes on in the next row. None if Claude Code itself has cut it: then nobody knows what it is.
+fn call<'a>(rows: impl Iterator<Item = &'a str>) -> Option<String> {
+    let all = rows.map(|r| r.trim_start_matches([' ', '│']).trim_end()).collect::<Vec<_>>().join(" ");
+    (!all.trim().is_empty() && !all.contains('…')).then(|| all.trim().to_string())
+}
+
+/// The call in the question that stood on the screen, and so on the card: what is below "Claude says", in its frame.
+fn asked(text: &str) -> Option<String> {
+    let rows: Vec<&str> = text.lines().collect();
+    let says = rows.iter().position(|r| r.starts_with("│ Claude says:"))?;
+    call(rows[says + 1..].iter().copied().take_while(|r| r.starts_with('│')))
+}
+
+/// The list, if it stands there: how many rows it has, which one is marked, and the call of that one.
+fn list(screen: &str) -> Option<(usize, String, Option<String>)> {
+    let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let top = rows.iter().rposition(|r| r.trim_start().starts_with("Permissions  Recently blocked"))?;
+    let end = rows.iter().rposition(|r| r.contains("r to retry") && r.contains("esc to close")).filter(|i| *i > top)?;
+    let rows = &rows[top + 1..end];
+    let marked = rows.iter().find(|r| r.trim_start().starts_with('❯') && r.contains('✘'))?;
+    let call = call(rows.iter().copied().skip_while(|r| !r.trim_start().starts_with('│')).take_while(|r| r.trim_start().starts_with('│')));
+    Some((rows.iter().filter(|r| r.contains(". ✘")).count(), marked.trim().to_string(), call))
+}
+
+impl Core {
+    /// Their answer to a block whose question has gone. A no presses nothing, since the block stands anyway.
+    pub(super) fn answer_blocked(&mut self, r: &Req, id: PaneId, text: &str) -> Result<String, String> {
+        let p = self.panes.get(&id).ok_or("its pane is closed; nothing was answered")?;
+        let name = p.name.clone();
+        if r.data != text.as_bytes() || !["yes", "no"].contains(&r.text.as_str()) {
+            return Err("the card does not say letter by letter what is asked; nothing was answered".into());
+        }
+        let ledger = |what: &str| format!("{name} had an action blocked ({}), {} on its card of the Phactory Floor, by keys from a terminal window, {what}: {}", r.name, r.text, json!(text));
+        if r.text == "no" {
+            self.ledger(&ledger("nothing pressed, the block stands"))?;
+            self.permits.dialogs.retain(|d| d.code != r.name);
+            return Ok(format!("{name} has the no"));
+        }
+        let call = asked(text).ok_or("Claude Code has cut the command on this card, so ph cannot tell that it is the same one; nothing was pressed")?;
+        if self.permits.visit.is_some() {
+            return Err("ph is at another blocked action just now; nothing was pressed".into());
+        }
+        if p.state == State::Working {
+            return Err(format!("{name} works; once it is at rest your yes can go in; nothing was pressed"));
+        }
+        if let Some(why) = self.keeps_out(p, false) {
+            return Err(format!("{why}; nothing was pressed"));
+        }
+        self.ledger(&ledger("to be tried again from Claude Code's list of blocked actions"))?;
+        let now = Instant::now();
+        self.panes[&id].input.send(b"/permissions".to_vec());
+        self.permits.visit = Some(Visit { code: r.name.clone(), pane: id, call, step: Step::Typed, next: now + PAUSE, until: now + MOST, reply: None });
+        self.keep_keys(id);
+        Ok(String::new())
+    }
+
+    /// What they type in that pane meanwhile comes after it, and never into the list.
+    fn keep_keys(&mut self, id: PaneId) {
+        self.panes.entry(id).and_modify(|p| p.telling = Some(Instant::now() + 2 * PAUSE));
+    }
+
+    /// The next step at that list, if it is time for it.
+    pub(super) fn go_on_visiting(&mut self) {
+        let Some(mut v) = self.permits.visit.take() else { return };
+        let now = Instant::now();
+        if now < v.next {
+            self.permits.visit = Some(v);
+            return;
+        }
+        self.keep_keys(v.pane);
+        match self.visit(&mut v) {
+            None => {
+                self.permits.visit = Some(v);
+            }
+            Some(said) => {
+                // What is not in the list any more has no card.
+                if said.is_ok() || said.as_ref().is_err_and(|e| e.contains("no longer")) {
+                    self.permits.dialogs.retain(|d| d.code != v.code);
+                }
+                self.log(json!({"pane": self.name_of(Some(v.pane)), "permit": v.code, "answer": if said.is_ok() { "yes" } else { "not pressed" }}));
+                if let Some(reply) = v.reply {
+                    let _ = reply.send(Some(said.map_or_else(Reply::err, Reply::text)));
+                }
+                self.see_to_permits();
+            }
+        }
+    }
+
+    fn visit(&mut self, v: &mut Visit) -> Option<Result<String, String>> {
+        let now = Instant::now();
+        let Some(p) = self.panes.get(&v.pane).filter(|p| p.exit.is_empty()) else { return Some(Err("its session has ended; nothing was pressed".into())) };
+        let name = p.name.clone();
+        let screen = screen_text(&p.term);
+        let press = |core: &mut Core, key: &str| {
+            let k = input::named_key(key);
+            k.map(|k| core.type_into(v.pane, false, true, |p| input::encode_for(&p.term, &k)));
+        };
+        v.next = now + LOOK;
+        match &v.step {
+            Step::Typed => {
+                press(self, "Enter");
+                v.step = Step::Look { seen: 0, row: String::new() };
+            }
+            Step::Look { seen, row } => {
+                let here = list(&screen);
+                if now >= v.until || here.is_none() && now + Duration::from_secs(3) >= v.until {
+                    press(self, "Escape");
+                    if !screen.contains("Recently blocked") {
+                        // The command may still stand in its box.
+                        self.panes.entry(v.pane).and_modify(|p| p.line = None);
+                    }
+                    let why = if screen.contains("Recently blocked") { "that action is no longer among the recently blocked ones" } else { "Claude Code did not show its list of blocked actions" };
+                    return Some(Err(format!("{why}; nothing was pressed")));
+                }
+                let (all, marked, call) = here.filter(|h| h.1 != *row)?;
+                if call.as_ref() == Some(&v.call) {
+                    press(self, "r");
+                    (v.step, v.next) = (Step::Pressed, now + PAUSE);
+                } else if seen + 1 >= all {
+                    press(self, "Escape");
+                    return Some(Err("that action is no longer among the recently blocked ones, to the letter; nothing was pressed".into()));
+                } else {
+                    press(self, "Down");
+                    v.step = Step::Look { seen: seen + 1, row: marked };
+                }
+            }
+            // It closes the list, and with that the yes counts.
+            Step::Pressed => {
+                press(self, "Escape");
+                return Some(Ok(format!("{name} may try it again, once")));
+            }
+        }
+        None
+    }
+}
