@@ -3,6 +3,7 @@
 // the multiplexer would press WHATEVER IS NEEDED". A dialog that is not known for sure, or that does not fit on its screen, has no
 // card: then only its tab can answer. Not here: the questions that Claude Code hands to ph itself (permit.rs).
 use super::Core;
+use super::pane::Pane;
 use crate::clock::{self, Instant};
 use crate::input;
 use crate::layout::PaneId;
@@ -30,15 +31,24 @@ struct Shown {
     no: Vec<&'static str>,
 }
 
+/// The question of Claude Code after a block of its auto mode: a frame directly above the input box, and that is the last thing on
+/// the screen but for its status lines. A session that only quotes one has other rows between it and its box.
+fn blocked(rows: &[&str]) -> Option<Shown> {
+    let rule = |i: usize| rows.get(i).is_some_and(|r| r.starts_with("───"));
+    let input = rows.iter().rposition(|r| r.starts_with('❯')).filter(|i| *i > 1 && rule(i - 1))?;
+    let end = (0..input - 1).rev().find(|i| !rows[*i].is_empty()).filter(|i| rows[*i].starts_with('╰') && rows[*i].contains("ctrl+x o once"))?;
+    let at = (0..end).rev().find(|i| !rows[*i].starts_with('│')).filter(|i| rows[*i].starts_with("╭ Run anyway?"))?;
+    let no = if rows[end].contains("ctrl+x d deny") { vec!["C-x", "d"] } else { Vec::new() };
+    Some(Shown { text: rows[at..=end].join("\n"), yes: vec!["C-x", "o"], no })
+}
+
 /// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with numbered answers of which the one that is
 /// marked goes with Enter; or its question after a block of auto mode, which names its keys.
 fn dialog(screen: &str) -> Option<Shown> {
     let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let rule = |r: &&str| r.trim_start().starts_with("───");
-    if let Some(at) = rows.iter().rposition(|r| r.contains("Run anyway?")) {
-        let end = at + rows[at..].iter().position(|r| r.contains("ctrl+x o once"))?;
-        let no = if rows[end].contains("ctrl+x d deny") { vec!["C-x", "d"] } else { Vec::new() };
-        return Some(Shown { text: rows[at..=end].join("\n"), yes: vec!["C-x", "o"], no });
+    if let Some(shown) = blocked(&rows) {
+        return Some(shown);
     }
     // An answer: whether it is the marked one, and its words.
     let answer = |r: &str| {
@@ -79,7 +89,10 @@ impl Core {
         }
         self.permits.looked = Some(Instant::now());
         let asked = |id: PaneId| self.permits.holds(id);
-        let now: Vec<(PaneId, Shown)> = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && !asked(p.id)).filter(|p| self.fg_info(p).agent.is_some()).filter_map(|p| Some((p.id, dialog(&screen_text(&p.term))?, p.at_prompt()))).filter(|(_, d, asks)| *asks || d.yes[0] == "C-x").map(|(id, d, _)| (id, d)).collect();
+        // The screen first: which program is in front is asked of macOS, and most panes at rest show no dialog.
+        let shown = |p: &Pane| dialog(&screen_text(&p.term)).filter(|d| p.at_prompt() || d.yes[0] == "C-x");
+        let rest = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && p.own.0 != State::None && !asked(p.id));
+        let now: Vec<(PaneId, Shown)> = rest.filter_map(|p| Some((p, shown(p)?))).filter(|(p, _)| self.fg_info(p).agent.is_some()).map(|(p, d)| (p.id, d)).collect();
         let mut was = std::mem::take(&mut self.permits.dialogs);
         for (pane, shown) in now {
             let d = match was.iter().position(|d| d.pane == pane && d.shown == shown) {
