@@ -193,6 +193,7 @@ impl Core {
             self.notify.seen(&p.name);
             let (id, mut enter) = (p.id, false);
             (p.quit, p.keyed) = (false, true);
+            p.hand = if self.hand { Some(Instant::now()) } else { p.hand };
             p.typed = Some(Instant::now());
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
@@ -748,7 +749,12 @@ impl Core {
             }
             return;
         }
-        let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty() && (self.hand || !p.at_prompt())) else { return };
+        let hand = self.hand;
+        let Some(p) = self.panes.get_mut(&id).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt())) else { return };
+        // A click, and not that the pointer passes over it.
+        if hand && !motion && !wheel {
+            p.hand = Some(Instant::now());
+        }
         let t = &p.term;
         if t.mouse_tracking().unwrap_or(false) {
             let any = t.mode(Mode::MOUSE_ANY).unwrap_or(false);

@@ -206,9 +206,9 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
         return reply(&mut s, Reply::err(proto::mismatch(req.v)));
     }
     let is_ui = req.op == "ui";
+    req.peer = proto::peer(&s);
     if is_ui || matches!(req.op.as_str(), "input" | "send" | "key") {
-        let pid = proto::peer(&s);
-        req.hand = proc::test_terminal(pid) || is_ui && proc::in_window(pid, std::process::id() as i32);
+        req.hand = proc::test_terminal(req.peer) || is_ui && proc::in_window(req.peer, std::process::id() as i32);
     }
     let is_feed = req.op == "feed";
     let is_sub = req.op == "subscribe" || is_ui || is_feed;

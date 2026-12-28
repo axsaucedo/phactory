@@ -24,6 +24,7 @@ mod list;
 mod mac;
 mod news;
 mod pane;
+mod permit;
 mod popup;
 mod render;
 mod requests;
@@ -260,6 +261,7 @@ pub struct Core {
     inbox: inbox::Inbox,
     cuts: cut::Cuts,
     tells: Vec<tell::Tell>,
+    permits: permit::Permits,
     owed: comments::Owed,
     /// What happened to the agents, for `ph wait --any`.
     news: news::News,
@@ -397,6 +399,7 @@ impl Core {
             inbox: Default::default(),
             cuts: Default::default(),
             tells: Vec::new(),
+            permits: Default::default(),
             owed: Default::default(),
             news: news::News::new(),
             log: None,
@@ -621,6 +624,7 @@ impl Core {
                 self.log(serde_json::json!({"op": "tell", "from": r.from, "pane": r.pane, "len": r.text.len()}));
                 self.tell(*r, reply)
             }
+            Msg::Req(r, _, reply) if r.op == "permit" => self.permit(*r, reply),
             Msg::Req(r, _, reply) if r.op == "advance" && self.ahead.is_none() && std::env::var_os("PH_NOW_FILE").is_some() => {
                 self.ahead = Some((Duration::from_millis(r.a.max(0) as u64), r.data, reply));
             }
@@ -691,7 +695,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -713,6 +717,7 @@ impl Core {
         self.see_to_panel();
         self.end_waits();
         self.go_on_telling();
+        self.see_to_permits();
         if self.unsaved.is_some_and(|t| now >= t) {
             self.unsaved = None;
             self.save();
@@ -1331,6 +1336,11 @@ impl Core {
     /// hook has told us which it is (`turn_ended`), and holds until the next turn.
     fn reported(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
+        if !matches!(state, State::Blocked | State::Working) {
+            self.permits.over(id);
+        } else if p.own.0 == State::Blocked && (state != State::Blocked || p.own.1 != msg) {
+            self.permits.went_on(id, &p.own.1);
+        }
         p.agent_says(state, msg);
         match (p.behind, state) {
             (1.., State::Working) if p.own.0 != State::Blocked => {}

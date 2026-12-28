@@ -4,7 +4,7 @@
 use super::apart;
 use super::files::{Change, comment, edit, folder, his, home, read, short, told, words};
 use super::{Look, State, State::*};
-use crate::{client, notify};
+use crate::{client, notify, permit};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
@@ -125,6 +125,16 @@ pub fn trusted() -> Option<String> {
 const TURNS: [&str; 4] = ["UserPromptSubmit", "Stop", "PermissionRequest", "Notification"];
 const TELL: &str = r#"{"hooks": [{"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook || true", "async": true, "timeout": 10}]}"#;
 
+/// The one that Claude Code waits for: it holds a permission question until it is answered on the board (permit.rs). Without an
+/// answer it says nothing, and Claude Code asks in its own pane.
+fn tell_of(event: &str) -> Value {
+    let mut v: Value = serde_json::from_str(TELL).unwrap_or_default();
+    if event == "PermissionRequest" {
+        v["hooks"][0] = json!({"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook --hold || true", "timeout": permit::HOLD});
+    }
+    v
+}
+
 /// Claude Code's settings, if he has Claude Code and this is the real ph.
 pub fn settings() -> Option<String> {
     let dir = folder("CLAUDE_CONFIG_DIR", format!("{}/.claude", home()));
@@ -155,17 +165,22 @@ pub fn hooks() -> Result<(Vec<Change>, String), String> {
     let Some(file) = settings() else { return Ok(Default::default()) };
     let text = read(&file)?;
     let mut v = parsed(&file, &text)?;
-    let missing: Vec<&str> = TURNS.into_iter().filter(|e| !v["hooks"][e].as_array().is_some_and(|l| l.iter().any(is_ours))).collect();
+    let missing: Vec<&str> = TURNS.into_iter().filter(|e| !v["hooks"][e].as_array().is_some_and(|l| l.iter().any(|h| is_ours(h) && h["hooks"][0]["command"] == tell_of(e)["hooks"][0]["command"]))).collect();
     let what = match missing[..] {
         [] => return Ok(Default::default()),
         ["Notification"] => "that a prompt of Claude Code's sandbox waits for you",
+        ["PermissionRequest"] => "what Claude Code asks a permission for, to have it answered on the board",
         ["PermissionRequest", ..] => "which subagent of Claude Code waits for you",
         _ => "that Claude Code waits for you while something runs behind it",
     };
     for e in missing {
-        let ours: Value = serde_json::from_str(TELL).unwrap_or_default();
+        let ours = tell_of(e);
         match v["hooks"][e].as_array_mut() {
-            Some(l) => l.push(ours),
+            // In place of the one that only told of a question.
+            Some(l) => match l.iter_mut().find(|h| is_ours(h)) {
+                Some(old) => *old = ours,
+                None => l.push(ours),
+            },
             None => v["hooks"][e] = json!([ours]),
         }
     }

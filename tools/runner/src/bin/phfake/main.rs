@@ -17,6 +17,8 @@
 //!                   report K=V,K=V... prints any OSC 7501 record, msg and title in
 //!                   plain words; asks ID COMMAND runs the hook of a subagent's permission,
 //!                   prompts TEXT that of a prompt that no record tells of, and
+//!                   permit [ID] TOOL {JSON} asks for a permission with the hook that waits
+//!                   for the answer, and prints what that says.
 //!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
@@ -357,6 +359,18 @@ fn hook(event: &str) {
     let _ = child.wait();
 }
 
+/// The hook that Claude Code waits for: what it printed, and then what comes of it.
+fn permit(event: &str, about: &str) -> String {
+    let child = Command::new("/bin/sh").args(["-c", "[ -z \"$PH_PANE\" ] || \"$PH_BIN\" hook --hold || true"]).env("CLAUDE_CODE_ENTRYPOINT", "cli").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+    let Ok(mut child) = child else { return "no hook\r\n".into() };
+    let _ = child.stdin.take().map(|mut i| i.write_all(event.as_bytes()));
+    let said = child.wait_with_output().map(|o| lossy(&o.stdout)).unwrap_or_default();
+    if said.trim().is_empty() {
+        return format!("no word from it: {about}\r\n");
+    }
+    osc7501("working", "") + &format!("hook: {}\r\n", said.trim())
+}
+
 const PROMPT: &str = "\x1b]133;A\x07$ ";
 
 impl FakeProg {
@@ -567,6 +581,20 @@ impl FakeProg {
             }
             // As 2.1.357 was recorded: a space that does not break after the mark.
             _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
+            // `permit [ID] TOOL {JSON}`: as Claude Code 2.1.358 asks, seen with the real one on 27 December 2026: its dialog is there
+            // at once, while the hook still runs, and what answers first counts. It does not end the hook when its dialog is
+            // answered. A subagent that runs behind it shows no dialog.
+            _ if line.starts_with("permit ") => {
+                let input = line.find('{').map_or("{}", |i| &line[i..]);
+                let head: Vec<&str> = line[7..].split('{').next().unwrap_or("").split_whitespace().collect();
+                let (tool, child) = (head.last().copied().unwrap_or("Bash").to_string(), if head.len() > 1 { format!(r#""agent_id":"{}","#, head[0]) } else { String::new() });
+                let event = format!(r#"{{"hook_event_name":"PermissionRequest",{child}"cwd":"/work/shop","tool_name":"{tool}","tool_input":{input},"permission_suggestions":[{{"type":"addRules"}}]}}"#);
+                let v: serde_json::Value = serde_json::from_str(input).unwrap_or_default();
+                let about = format!("approve {tool}: {}", v["command"].as_str().or(v["file_path"].as_str()).unwrap_or("").lines().next().unwrap_or(""));
+                let words = about.clone();
+                std::thread::spawn(move || out(permit(&event, &about)));
+                if child.is_empty() { format!("\x1b]7501;state=blocked:kind=permission:msg={}\x1b\\its own dialog? [y/n] ", b64_encode(words.as_bytes())) } else { osc7501("working", "") + "asking\r\n" }
+            }
             _ if line.starts_with("needs ") => {
                 let bin = std::env::var("PH_BIN").unwrap_or_default();
                 match Command::new(bin).args(&w).output() {

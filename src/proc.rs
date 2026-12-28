@@ -30,6 +30,17 @@ fn parent(pid: i32) -> i32 {
     if n == size { info.pbsi_ppid as i32 } else { 0 }
 }
 
+/// Whether a process is `top`, or was started by it, or by one that it started.
+pub fn under(mut pid: i32, top: i32) -> bool {
+    for _ in 0..100 {
+        if pid <= 1 || pid == top {
+            break;
+        }
+        pid = parent(pid);
+    }
+    pid > 1 && pid == top
+}
+
 /// The terminal device that a process belongs to, if it may be asked: not one of root's.
 fn tty(pid: i32) -> Option<u32> {
     // SAFETY: proc_bsdinfo is plain data; proc_pidinfo fills at most `size` bytes of it.

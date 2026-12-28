@@ -435,6 +435,7 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "answer" => self.answer(&r).map_or_else(Reply::err, Reply::text),
             "row" => self.edit_row(&r).map_or_else(Reply::err, Reply::text),
             // `ph done`: the work of this turn is done, and `text` shows it.
             "done" => match need(target) {
@@ -764,6 +765,7 @@ impl Core {
             return Reply::err(why);
         }
         p.quit = false; // it may start another agent
+        p.hand = if hand { Some(Instant::now()) } else { p.hand };
         p.asked = Some(Instant::now());
         let bytes = bytes(p);
         // Enter, as either kind of terminal sends it: something was asked.

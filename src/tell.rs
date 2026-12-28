@@ -88,7 +88,7 @@ fn panes_of(state: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// One more line in the ledger, with the time of the clock, in UTC.
-fn note(what: &str) -> Result<(), String> {
+pub fn note(what: &str) -> Result<(), String> {
     use std::io::Write;
     let mut buf = [0u8; 32];
     // SAFETY: gmtime_r fills a tm we own, and strftime writes at most the size it is given.
