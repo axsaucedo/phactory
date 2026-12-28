@@ -481,8 +481,8 @@ impl FakeProg {
         }
         if let Some(mut keys) = self.dialog.take() {
             keys.extend_from_slice(b);
-            // Enter, or what follows C-x, ends it.
-            if keys.last() != Some(&b'\r') && !(keys.len() > 1 && keys[keys.len() - 2] == 0x18) {
+            // Enter, a lone Escape, or what follows C-x, ends it.
+            if keys.last() != Some(&b'\r') && b != b"\x1b" && !(keys.len() > 1 && keys[keys.len() - 2] == 0x18) {
                 self.dialog = Some(keys);
                 return (Vec::new(), false);
             }
