@@ -640,6 +640,7 @@ impl Core {
                 };
                 if !matches!(op.as_str(), "version" | "state" | "frames" | "panes" | "redraw" | "read" | "get-buffer") {
                     self.save();
+                    self.dirty = true; // what it changed may stand in a list, as a need does
                 }
                 if let Some(e) = entry.as_mut() {
                     e["ok"] = serde_json::json!(rep.as_ref().is_none_or(|r| r.ok));
@@ -1399,6 +1400,7 @@ impl Core {
         if p.state == state && p.kind == kind && p.msg == msg {
             return;
         }
+        self.dirty = true; // the lists and their counts have it, whether the pane is on the screen or not
         // What it needs him for does not wait for the end of its turn, and is no work.
         self.notify.works(id, if kind == NEEDS { "blocked" } else { state }, if state == "done" { p.behind } else { 0 });
         p.msg = msg.into();

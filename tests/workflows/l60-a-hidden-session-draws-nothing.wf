@@ -20,6 +20,11 @@ say A ask
 expect@3 A.state=blocked T.row.39~="1 blocked"
 say A y
 expect@3 A.state=working T.row.39!~="blocked" T.row.35~="1 work, 0 idle"
+# A need, and then another: the last one is there too, over the one before, which stays as dealt with.
+say A needs a login
+expect@5 T.screen~="│   a login"
+say A needs a name
+expect@5 T.screen~="│   a name"
 # An agent that starts there has its mark on the tab.
 expect T.row.0!~="3 l60-a-hidden-session ✻"
 say H claude --session-id hid-1
