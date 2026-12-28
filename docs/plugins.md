@@ -146,6 +146,23 @@ P=$("$PH_BIN" ls --json | jq -r '.[] | select(.tab_name == "popup") | .pane')
 
 It runs in the copy of the plugin's folder with `PH_BIN`, `PH_DIR` and `PH_SOCK` of that other ph, and no input. It stands for the person, so it has no `PH_PLUGIN` and may open what a plugin may not. After 120 seconds it has failed. The rest is as always: the person's home folder, their files and their network are the real ones, so give the plugin made-up data, best in `$PH_DIR/plugins-data/NAME/`, and let a test change nothing outside of `$PH_DIR`. If `ph plugins` has a problem with the plugin, its test does not begin. When a test fails, what the feed wrote to its errors is shown.
 
+## See them, and switch one on or off
+
+The settings, C-a S, have a part "Plugins" at their end; `/plugins` there shows only that. Each has a row with how it stands and what it does:
+
+| It says | It is | Enter |
+|---|---|---|
+| `on` | installed | switches it off |
+| `off` | installed, and nothing of it runs | switches it on |
+| `not added` | on ph's list | fetches it and opens the page of `ph plugins add`, where `y` adds it |
+| `changed` | off, since its files are not what the person said yes to | opens the page of `ph plugins update` |
+| `broken` | a folder whose `plugin.conf` cannot be read; the row says why | |
+| `comes with ph` | part of ph, as the editor. One of the person's own that opens the same files goes before it, and the row says so | |
+
+One that is switched off keeps its folder, its data and its key. Its feed ends, its command and its key say that it is off, and its files open as if it was not there. A window of it that is open stays. It is on again by the same key, also after a restart of ph. Only a key of the person's own switches one on, in a window of a terminal app that ph knows, and there is no command for either. That it is off is an empty file `~/.ph/plugins/.off/NAME`.
+
+To open the settings fetches nothing: the rows of the list are those that were built into ph.
+
 ## Plugins of other people
 
 ```sh
@@ -158,6 +175,7 @@ ph plugins update todo                                  # what changed, and y ta
 ph plugins remove todo
 ```
 
+The address is anything that `git fetch` takes, a folder on this Mac too. The name of the plugin is that of the folder, or of the repository. ph fetches the newest commit, or for one on the list exactly the commit that was looked at, runs nothing of it, and shows a page in a popup: what the plugin is, where it is from, what it runs and when, how much there is to read, and what is wrong with it. `r` shows its files as they are, with every hidden character as `?`. For one that is not on the list it names the lines that reach the network or could do harm. `y` adds it, and it is there at once, its feed too. Only the person's own keyboard answers there, and only once the page has stood for a second and shows its keys. An agent that runs the command asks the person with it, and nothing is added.
 
 **One that was added is what they said yes to, or it is off.** ph keeps a fingerprint of each of its files in `~/.ph/plugins/.added/NAME` and looks at them each time the plugin is used. If a file is another, is new or is gone, its command, its key, its files and its feed do not start and say so, until `ph plugins update NAME` has shown the change and got a `y`. A feed that runs at that moment goes on until it ends. So:
 

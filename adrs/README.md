@@ -54,7 +54,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | `ph.sock`, `ph.sock.lock` | The socket, and the lock of the one daemon that owns it. |
 | `mandate.md`, `mandate-ledger.md` | What the phantom may say yes to in his name, which only he writes, and a line for each yes, his own on a card too. |
 | `phantom/`, `phantom.log` | The phantom's folder: its page, settings, notes and log, and the messages that wait for it. What the command that opens it printed. |
-| `plugins/`, `plugins-data/` | The plugins, with the fingerprints of those that were added in `plugins/.added/`, and what they keep. |
+| `plugins/`, `plugins-data/` | The plugins, with the fingerprints of those that were added in `plugins/.added/` and those that are switched off in `plugins/.off/`, and what they keep. |
 | `notes/` | His comments on pages, a file for each opening, kept for 30 days. |
 | `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.good` is the last one that is known to be on the disk whole. `layout.json.1` to `.5` are the ones from before panes were lost. |
 | `settings.json` | What he set with `ph set`. `ph kill-server` leaves it. |

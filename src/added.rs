@@ -12,9 +12,12 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 /// All files of a plugin are read each time it is used, so it cannot be of any size.
 const MOST: u64 = 20 << 20;
+/// So long the page about a plugin stands before a key on it counts.
+const STANDS: Duration = Duration::from_secs(1);
 const BOLD: &str = "\x1b[1m";
 const RED: &str = "\x1b[31m";
 const YELLOW: &str = "\x1b[33m";
@@ -76,11 +79,16 @@ fn path(ph_dir: &str, name: &str) -> String {
 
 /// The plugins on the list, by name. One without a yes of the owner is only proposed, and not here. A file
 /// `plugins/.list` in ph's folder takes its place, for the tests.
-fn list() -> Vec<(String, Record)> {
-    let text = fs::read_to_string(format!("{}/plugins/.list", client::dir())).unwrap_or(LIST.into());
+fn list(ph_dir: &str) -> Vec<(String, Record)> {
+    let text = fs::read_to_string(format!("{ph_dir}/plugins/.list")).unwrap_or(LIST.into());
     let text = format!("\n{text}");
     let each = text.split("\n== ").filter_map(|e| e.split_once('\n')).map(|(name, e)| (name.to_string(), Record::parse(e)));
     each.filter(|e| !e.1.approved.is_empty()).collect()
+}
+
+/// Those on the list, each with its line, for the settings.
+pub fn listed_ones(ph_dir: &str) -> Vec<(String, String)> {
+    list(ph_dir).into_iter().map(|(name, r)| (name, r.about)).collect()
 }
 
 /// `ph plugins find [WORDS]`: those on the list that have all the words.
@@ -95,7 +103,7 @@ pub fn find(words: &[String]) -> String {
         };
         format!("{name}: {}{have}\n    by {}, looked at on {}: {}", r.about, r.author, r.approved, r.said)
     };
-    let (all, words) = (list(), words.join(" "));
+    let (all, words) = (list(&dir), words.join(" "));
     let found: Vec<String> = all.iter().filter(has).map(say).collect();
     if found.is_empty() { format!("no plugin on the list{}", if words.is_empty() { String::new() } else { format!(" has {words:?}") }) } else { found.join("\n") + "\nph plugins add NAME shows one, and asks" }
 }
@@ -239,7 +247,7 @@ fn fetch(ph_dir: &str, name: &str, source: &str, folder: &str, commit: &str) -> 
 
 /// What the list has of it now, which is not the newest one: only what somebody has looked at.
 fn listed(name: &str, source: &str, folder: &str) -> Result<(Stage, Record), String> {
-    let on = list().into_iter().find(|e| e.0 == name && (&e.1.source[..], &e.1.folder[..]) == (source, folder)).map(|e| e.1);
+    let on = list(&client::dir()).into_iter().find(|e| e.0 == name && (&e.1.source[..], &e.1.folder[..]) == (source, folder)).map(|e| e.1);
     let (stage, r) = fetch(&client::dir(), name, source, folder, on.as_ref().map_or("", |on| &on.commit))?;
     match on.map(|on| differ(&on.prints, &r.prints)).filter(|f| !f.is_empty()) {
         Some(files) => Err(format!("what came is not what was looked at for the list ({files}), so nothing was done")),
@@ -249,7 +257,7 @@ fn listed(name: &str, source: &str, folder: &str) -> Result<(Stage, Record), Str
 
 /// `ph plugins add NAME`, of the list, or `add ADDRESS [FOLDER]`.
 pub fn add(address: &str, folder: &str) -> Result<String, String> {
-    if let Some((name, on)) = list().into_iter().find(|e| e.0 == address && folder.is_empty()) {
+    if let Some((name, on)) = list(&client::dir()).into_iter().find(|e| e.0 == address && folder.is_empty()) {
         return bring(&name, &on.source, &on.folder, address);
     }
     if !address.contains(['/', ':']) && !Path::new(address).exists() {
@@ -270,6 +278,10 @@ fn named(address: &str, folder: &str) -> (String, String) {
 
 /// Fetches it and shows its page. `said` is what was typed for it.
 fn bring(name: &str, source: &str, folder: &str, said: &str) -> Result<String, String> {
+    show(brought(name, source, folder)?, name, &format!("add the plugin {name}? ph plugins add {said}"))
+}
+
+fn brought(name: &str, source: &str, folder: &str) -> Result<Stage, String> {
     let dir = client::dir();
     if plug::owned(name) {
         return Err(format!("ph {name} is ph's own command, so no plugin can have that name"));
@@ -279,7 +291,7 @@ fn bring(name: &str, source: &str, folder: &str, said: &str) -> Result<String, S
     }
     let (stage, _) = listed(name, source, folder)?;
     plug::read(&stage.0, name)?;
-    show(stage, name, &format!("add the plugin {name}? ph plugins add {said}"))
+    Ok(stage)
 }
 
 /// Its page, in a popup of the person. An agent cannot say yes for them, so that they are asked is all it gets.
@@ -295,17 +307,20 @@ fn show(stage: Stage, name: &str, asks: &str) -> Result<String, String> {
     Ok(format!("{name}: its page is open, and y there takes it"))
 }
 
+/// What there is of one that was added, if that is not what is here.
+fn newer(name: &str) -> Result<Option<Stage>, String> {
+    let dir = client::dir();
+    let r = record(&dir, name).ok_or(format!("{name} was not added from anywhere, so there is nothing newer; its folder is yours"))?;
+    let (stage, new) = listed(name, &r.source, &r.folder)?;
+    let is = prints(&Path::new(&dir).join("plugins").join(name));
+    Ok((new.prints != r.prints || is != r.prints).then_some(stage))
+}
+
 /// `ph plugins update [NAME]`: with a name its page, else a line for each that was added.
 pub fn update(name: &str) -> Result<String, String> {
     let dir = client::dir();
-    let one = |name: &str| -> Result<Option<Stage>, String> {
-        let r = record(&dir, name).ok_or(format!("{name} was not added from anywhere, so there is nothing newer; its folder is yours"))?;
-        let (stage, new) = listed(name, &r.source, &r.folder)?;
-        let is = prints(&Path::new(&dir).join("plugins").join(name));
-        Ok((new.prints != r.prints || is != r.prints).then_some(stage))
-    };
     if !name.is_empty() {
-        return match one(name)? {
+        return match newer(name)? {
             Some(stage) => show(stage, name, &format!("look at the change of the plugin {name}? ph plugins update {name}")),
             None => Ok(format!("{name}: nothing new")),
         };
@@ -313,7 +328,7 @@ pub fn update(name: &str) -> Result<String, String> {
     let mut names: Vec<String> = fs::read_dir(format!("{dir}/plugins/.added")).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     names.retain(|n| Path::new(&format!("{dir}/plugins/{n}")).exists());
     names.sort();
-    let say = |n: &String| match one(n) {
+    let say = |n: &String| match newer(n) {
         Ok(None) => format!("{n}: nothing new"),
         Ok(Some(_)) => format!("{n}: it differs from yours; ph plugins update {n} shows how"),
         Err(e) => format!("{n}: {e}"),
@@ -332,6 +347,7 @@ pub fn remove(name: &str) -> Result<String, String> {
     let _ = client::ask(json!({"op": "plugins", "name": name, "text": "stop"}));
     let kept = away(&dir, name)?;
     fs::remove_file(path(&dir, name)).map_err(|e| e.to_string())?;
+    plug::sleep(&dir, name, false)?;
     let data = format!("{dir}/plugins-data/{name}");
     let left = if Path::new(&data).exists() { format!("\nWhat it had saved is still there: {data}") } else { String::new() };
     Ok(format!("{name} is gone{kept}{left}"))
@@ -354,8 +370,32 @@ fn away(dir: &str, name: &str) -> Result<String, String> {
 
 // ---- the page ----
 
-/// `ph plugins yes STAGE NAME`, which `show` opens and nobody types.
+/// `ph plugins yes STAGE NAME`, which `show` opens and nobody types. The settings open it with no STAGE: it fetches then what it
+/// shows, so that it stands there from the key on, and does not come up seconds later under what he types elsewhere.
 pub fn page(stage: &str, name: &str) -> Result<String, String> {
+    if !stage.is_empty() {
+        return ask(stage, name);
+    }
+    println!("\n  Fetching the plugin {name}. Nothing of it runs. ctrl+c leaves it.");
+    let on = || list(&client::dir()).into_iter().find(|e| e.0 == name).map(|e| e.1).ok_or(format!("{name} is not on the list"));
+    let got = if record(&client::dir(), name).is_some() { newer(name).and_then(|s| s.ok_or(format!("{name}: nothing new"))) } else { on().and_then(|on| brought(name, &on.source, &on.folder)) };
+    match got {
+        Ok(stage) => {
+            let at = stage.0.clone();
+            std::mem::forget(stage); // `ask` has it now
+            ask(&at, name)
+        }
+        Err(e) => {
+            let _tty = Raw::enter();
+            forget_typed();
+            draw(&[format!("{RED}Nothing was changed: {}{PLAIN}", plain(&e))], &[("Enter", "closes this")]);
+            while !['\r', '\x1b'].contains(&key()) {}
+            Ok(String::new())
+        }
+    }
+}
+
+fn ask(stage: &str, name: &str) -> Result<String, String> {
     let (dir, stage) = (client::dir(), Stage(stage.into()));
     if !stage.0.starts_with(&format!("{dir}/plugins/.new-")) {
         std::mem::forget(stage);
@@ -368,6 +408,10 @@ pub fn page(stage: &str, name: &str) -> Result<String, String> {
     let old = record(&dir, name);
     let diff = old.as_ref().map(|_| diff(&dir, &stage.0, name));
     let mut tty = Raw::enter();
+    // The page can come up under what he types elsewhere, so no key counts before it has stood for a moment, and it shows them then.
+    draw(&about(&dir, &new, &r, old.as_ref(), diff.as_deref()), &[("", "its keys come in a moment")]);
+    std::thread::sleep(STANDS);
+    forget_typed();
     loop {
         draw(&about(&dir, &new, &r, old.as_ref(), diff.as_deref()), &if diff.is_some() { [("y", "take it"), ("d", "read what changed"), ("r", "read all of it"), ("Esc", "leave it as it is")].to_vec() } else { [("y", "add it"), ("r", "read its files"), ("Esc", "no")].to_vec() });
         match key() {
@@ -388,6 +432,12 @@ pub fn page(stage: &str, name: &str) -> Result<String, String> {
     Ok(String::new())
 }
 
+/// What was typed before a page can be read is no answer to it.
+fn forget_typed() {
+    // SAFETY: only drops what has come in on the terminal of this page.
+    unsafe { libc::tcflush(0, libc::TCIFLUSH) };
+}
+
 /// The yes. The record is there before the files, so whatever stops this between the two leaves it off and never unlooked at.
 fn take(dir: &str, new: &Plugin, r: &Record, update: bool) -> Result<String, String> {
     let (name, folder) = (&new.name, format!("{dir}/plugins/{}", new.name));
@@ -396,6 +446,9 @@ fn take(dir: &str, new: &Plugin, r: &Record, update: bool) -> Result<String, Str
         return Err(format!("there is a plugin {name} by now"));
     }
     let kept = away(dir, name)?;
+    if !update {
+        plug::sleep(dir, name, false)?; // of one that he had deleted by hand
+    }
     fs::create_dir_all(format!("{dir}/plugins/.added")).and_then(|_| fs::write(path(dir, name), r.text())).and_then(|_| fs::rename(&new.dir, &folder)).map_err(|e| e.to_string())?;
     let p = plug::read(dir, name)?;
     let all = plug::all(dir);
@@ -423,7 +476,7 @@ fn runs(p: &Plugin) -> Vec<(String, String)> {
 fn about(dir: &str, new: &Plugin, r: &Record, old: Option<&Record>, diff: Option<&str>) -> Vec<String> {
     let name = &new.name;
     let mut out = vec![format!("{BOLD}{name}{PLAIN}  {}", new.get("about")), String::new(), format!("From {}", r.from())];
-    let on = list().into_iter().find(|e| e.0 == *name && e.1.same(r) && e.1.prints == r.prints).map(|e| e.1);
+    let on = list(&client::dir()).into_iter().find(|e| e.0 == *name && e.1.same(r) && e.1.prints == r.prints).map(|e| e.1);
     match &on {
         Some(on) => out.extend([format!("{GREEN}On the list since {}.{PLAIN} What its programs do:", plain(&on.approved)), format!("  {}", plain(&on.said))]),
         None => out.push(format!("{YELLOW}Not on the list: nobody has looked at it for you.{PLAIN}")),
@@ -501,7 +554,7 @@ pub fn check(address: &str, folder: &str) -> Result<String, String> {
     wrong.iter_mut().for_each(|w| *w = w.replace(&format!("{}/", p.dir.display()), "./"));
     // A program that is missing on this Mac may be there on another, and its plugin.conf says so.
     wrong.retain(|w| !w.contains(" on the PATH ("));
-    wrong.extend(list().iter().find(|e| e.0 == name && !e.1.same(&r)).map(|e| format!("the name {name} is on the list already, from {}", e.1.source)));
+    wrong.extend(list(&client::dir()).iter().find(|e| e.0 == name && !e.1.same(&r)).map(|e| format!("the name {name} is on the list already, from {}", e.1.source)));
     wrong.extend(r.licence.is_empty().then(|| "there is no licence".to_string()));
     wrong.extend(p.get("about").is_empty().then(|| "it has no line about".to_string()));
     let built = |f: &&String| text(&p.dir.join(f)).is_none() && runs_itself(&p.dir.join(f));

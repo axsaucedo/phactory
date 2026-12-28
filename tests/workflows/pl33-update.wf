@@ -52,7 +52,7 @@ expect S.text~="done"
 phrun U plugins update
 expect U.out="net: it differs from yours; ph plugins update net shows how"
 phrun U plugins update net
-expect T.screen~="Changed on this Mac after your yes, so it is off: run" T.screen~="-echo mine"
+expect T.screen~="Changed on this Mac after your yes, so it is off: run" T.screen~="-echo mine" T.screen~="take it"
 termkeys T y
 expect T.screen~="Its files had been changed on this Mac, and are kept in "
 termkeys T Enter
