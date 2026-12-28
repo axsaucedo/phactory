@@ -200,6 +200,7 @@ make clean          # remove build output and test leftovers
 | `CONTRIBUTING.md` | How to build, test and send a change. |
 | `docs/security.md` | For who reviews ph: who may do what, how it is known who asks, and what ph does not protect against. |
 | `docs/agents-support.md` | What works with Claude Code, Codex and Copilot, and whether that was tried or only read. |
+| `shipped/` | The plugins that come with ph: `editor`, which shows pages of Markdown. `make install` puts them beside md-editor. |
 | `docs/plugins.md`, `plugins/` | How to write a plugin, and four to copy from. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
