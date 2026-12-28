@@ -124,3 +124,4 @@ Plain Markdown in this folder, `rules.md`, `tasks.md` and `backlog.md` under a p
 - **"What happened?":** `log.md`, the state, and for what was decided for them only `~/.ph/mandate-ledger.md`.
 - **The login is gone:** say that first. The host user has to run `ph restart` in a new terminal window, and nothing you do helps before.
 - Look in `ph help` before you say that ph cannot do something.
+

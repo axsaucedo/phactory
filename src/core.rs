@@ -624,10 +624,7 @@ impl Core {
             let _ = reply.send(Some(Reply::err("ph is stopping, and did nothing; try again in a moment")));
             return;
         }
-        // Whatever closes the box, a key, a click or a request, comes after the last move in it.
-        if let Some(l) = self.list.as_ref().filter(|l| l.what == views::What::Settings) {
-            self.set_at = l.at;
-        }
+        self.note_setting();
         let own = if let Msg::Req(r, ..) = &mut m { self.who_asks(r) } else { false };
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
@@ -860,6 +857,13 @@ impl Core {
 
     /// What a client's terminal sent, decoded by that client's own decoder:
     /// half a sequence from one must not meet the typing of another.
+    /// Where he is in the settings: whatever closes the box, a key, a click or a request, comes after the last move in it.
+    fn note_setting(&mut self) {
+        if let Some(l) = self.list.as_ref().filter(|l| l.what == views::What::Settings) {
+            self.set_at = l.at;
+        }
+    }
+
     fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
         let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };

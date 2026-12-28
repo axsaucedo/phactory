@@ -69,6 +69,7 @@ impl Core {
                 continue;
             }
             self.note_place(); // the last one may have moved him, and one read has many
+            self.note_setting();
             self.come_back(); // the last one may have closed what floated
             if only.is_none() && matches!(e, Ev::Key(_) | Ev::Paste(_)) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Note) {
                 self.close_popup();
