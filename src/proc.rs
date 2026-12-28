@@ -21,7 +21,7 @@ pub fn start_time(pid: i32) -> Option<u64> {
 }
 
 /// The parent of a process, also of one of root's, as `login` is.
-fn parent(pid: i32) -> i32 {
+pub fn parent(pid: i32) -> i32 {
     // SAFETY: proc_bsdshortinfo is plain data; proc_pidinfo fills at most `size` bytes of it.
     let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
     let size = std::mem::size_of::<libc::proc_bsdshortinfo>() as i32;
