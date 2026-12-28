@@ -25,8 +25,8 @@ say S sh cue.sh A ask
 expect@5 A.state=blocked
 advance 2000
 expect@5 banners.lines=2 banners.last~="post	A	A	"
-say S sh cue.sh A y
-say S sh cue.sh B y
+say A y
+say B y
 advance 6000
 expect@5 banners.lines=4 banners~="clear	A" banners~="clear	B"
 # 2. Held for the phantom: none, and none for what has finished.

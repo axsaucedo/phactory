@@ -207,6 +207,10 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
     }
     req.line = proc::line(proto::peer(&s));
     let is_ui = req.op == "ui";
+    if is_ui || matches!(req.op.as_str(), "input" | "send" | "key") {
+        let pid = req.line.first().copied().unwrap_or(0);
+        req.hand = proc::test_terminal(pid) || is_ui && proc::in_window(pid, std::process::id() as i32);
+    }
     let is_feed = req.op == "feed";
     let is_sub = req.op == "subscribe" || is_ui || is_feed;
     let conn = if is_sub {

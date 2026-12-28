@@ -406,7 +406,9 @@ impl Core {
             },
             "input" => {
                 let evs = self.dec.feed(&r.data);
+                (self.dec_hand, self.hand) = (r.hand, r.hand);
                 self.input_events(evs);
+                self.hand = false;
                 Reply::ok()
             }
             // `ph hook`: Claude Code begins a turn, or has ended one with `a`
@@ -436,6 +438,7 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            "run" => self.run_block(&r).map_or_else(Reply::err, Reply::text),
             "row" => self.edit_row(&r).map_or_else(Reply::err, Reply::text),
             // `ph done`: the work of this turn is done, and `text` shows it.
             "done" => match need(target) {
@@ -448,7 +451,7 @@ impl Core {
             "send" => match need(target) {
                 Ok(id) => {
                     self.sent_to(id, &r.data, r.from.is_empty());
-                    self.type_into(id, r.from.is_empty(), |_| r.data.clone())
+                    self.type_into(id, r.from.is_empty(), r.hand, |_| r.data.clone())
                 }
                 Err(e) => e,
             },
@@ -460,7 +463,7 @@ impl Core {
                         Some(k) => {
                             let data = input::encode_for(&self.panes[&id].term, &k);
                             self.sent_to(id, &data, r.from.is_empty());
-                            self.type_into(id, r.from.is_empty(), |_| data)
+                            self.type_into(id, r.from.is_empty(), r.hand, |_| data)
                         }
                     }
                 }
@@ -564,7 +567,7 @@ impl Core {
                 let facts = r.facts.clone().unwrap_or_default();
                 let cell = (facts.cell_w, facts.cell_h);
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
-                self.ui.push(Client { sub, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), pixels: false, hover: false, win, facts, sent: Vec::new(), drew: None });
+                self.ui.push(Client { sub, hand: r.hand, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), pixels: false, hover: false, win, facts, sent: Vec::new(), drew: None });
                 self.take_window(sid);
                 self.clients += 1;
                 // Tabs of runs that began before he came are not a place for him.
@@ -749,8 +752,8 @@ impl Core {
         Some(rep)
     }
 
-    /// Send bytes to a pane's program, as if they were typed: by `he`, or by another pane.
-    pub(super) fn type_into(&mut self, id: PaneId, he: bool, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
+    /// Send bytes to a pane's program, as if they were typed: by `he`, or by another pane. `hand`: it is the keyboard itself.
+    pub(super) fn type_into(&mut self, id: PaneId, he: bool, hand: bool, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
         let Some(p) = self.panes.get_mut(&id) else { return Reply::err("no pane") };
         if !p.exit.is_empty() {
             return Reply::err(format!("the program in {} has ended ({}); nothing reads what is typed", p.name, p.exit));
@@ -761,7 +764,11 @@ impl Core {
         if p.adds() {
             return Reply::err("only the keyboard answers there: it asks the person about a plugin");
         }
+        if !hand && let Some(why) = p.keyboard_only() {
+            return Reply::err(why);
+        }
         p.quit = false; // it may start another agent
+        p.hand = if hand { Some(Instant::now()) } else { p.hand };
         p.asked = Some(Instant::now());
         let bytes = bytes(p);
         // Enter, as either kind of terminal sends it: something was asked.

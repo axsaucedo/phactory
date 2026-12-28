@@ -57,6 +57,16 @@ Codex and Copilot report no children. Codex's hooks have a subagent's id, but he
 
 **A prompt that no record tells of.** Claude Code's sandbox asks about a host without a word in its record, and the pane said `done`. The fourth hook, `Notification`, hears of every prompt, six seconds late, and counts only where the pane does not wait already (`Core::prompts`). No one says when it is over, so any key in the pane ends it, and so does the agent's next record.
 
+## Only the host user's keyboard answers a question
+
+
+Why: a spike with the real Claude Code that day ran two commands without them. One was `ph send p7 --key Enter` from another pane, the other a window that a program had opened for itself and typed the yes into.
+
+- **The kernel says who a client is,** and not the client: the pid at the other end, and its parents up to a terminal app. What was cut loose from its parent, runs below ph, or sits on a terminal that a program made (`script`, tmux) is not the keyboard.
+- **The price:** inside tmux or ssh, and in a terminal app that ph does not know, a question can be seen and not answered. The status line says why. The list is in `is_terminal`.
+- **A coordinator no longer answers its worker's dialog.** The skill had taught that.
+- All attacks that were tried are in `at01`, with stand-ins for the agent.
+
 ## One state per pane, and what the owner sees of it
 
 A pane's state is one of none, idle, working, blocked, done or error. What is drawn and listed is `Core::shown`: a done becomes idle once the owner has seen it, an agent with no report yet is `unknown`, and a pane with no report and no known agent (a shell, an editor) is `none`, drawn with no logo and no mark. Unknown is never shown as idle. A done or error that arrives while the owner is not looking at the pane is `unseen` until he is (`Core::visible`, `Core::mark_seen`). A tab shows the most urgent of its panes in the order of `State` (`src/state.rs`): blocked, error, done, working, unknown, idle.

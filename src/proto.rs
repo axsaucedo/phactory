@@ -180,6 +180,10 @@ pub struct Req {
     pub says: String,
     #[serde(skip)]
     pub claims: bool,
+    /// It is the keyboard of the host user: a client in a window of a terminal app (proc::in_window). The daemon finds that
+    /// out itself (server.rs), and what the request says of it does not count.
+    #[serde(skip)]
+    pub hand: bool,
     /// The plugin it came from (its PH_PLUGIN), empty for anything else.
     pub plugin: String,
     /// `newtab`, `split`, `move-pane`: he stays where he is, as if a pane had asked.

@@ -301,9 +301,11 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | See the session as tabs that hold panes, or as a flat list for an agent, which also says what each pane was opened with and how a program that failed ended. | `ph ls`, `ph ls --json` | `d22`, `d09`, `f1a` |
 | Start something in a new tab, or right of or below any pane. From inside a pane it doesn't take your focus or your zoom, nor from a script anywhere else with `--no-focus`. | `ph new [--right [PANE] \| --below [PANE]] [--no-focus] [CMD]` | `d09`, `d17`, `d26`, `j01`, `s01` |
 | Give a program variables that it has again after a restart. They are saved in plain text. | `ph new --env NAME=VALUE CMD`, `ph popup` too | `pl02` |
+| Run a command that stands on a page, with one key, and see it run beside the page. | `r` on a block for a shell in `ph view` | `g33`, with the real `md-editor`. |
 | Type into a pane, and press keys in it. | `ph send <pane> [TEXT] [--key KEY] [--enter]`; several: `ph send p3,p4 TEXT` | `d09`, `j06`, `j29`, `s01`. Real: the first send to Codex typed the text but didn't submit it. |
 | Wait for an agent, or for a text on the screen, on several panes at once. | `ph wait <pane>... [--all]` | `d09`, `d27`, `j02`, `s01` |
 | Learn at once that nothing more will come, because the pane was closed, the agent quit or the program failed. | `ph wait` exits with 1 and says which | `j03` |
+| See that a session seems to hang, with the command it is stuck on, or that it only waits for a calm Mac. The row goes when it goes on. | automatic, in the list and `ph waiting` | `j38` to `j41`. Fakes only. |
 | Lead many sessions and be woken when one stops, asks, needs you, fails, closes or stalls, with nothing lost between two waits. The first wait says at once what stood before it, once. | `ph wait --any [--since NUMBER] [--stall SECS]` | `j11`, `j13`, `j16`, `j17`, `j19`, `j25`. Fakes only. |
 | Be woken at a time too: when a plan limit ends, or in the morning. | `ph wait --any --until 07:30`; when something else ends the wait first, its answer says the time again | `j24`. A Mac that really slept was not tried. |
 | Check that what a session calls done is there: the names in its folder, what is not committed, the last commits. | `ph files <pane> [FOLDER]` | `k33` |

@@ -543,6 +543,7 @@ fn words(e: &Event) -> (String, String) {
         (State::Blocked, "permission") => "asks for permission".into(),
         (State::Blocked, "question") => "has a question".into(),
         (State::Blocked, "auth") => "needs a login".into(),
+        (State::Blocked, "hangs") => "may hang".into(),
         (State::Blocked, _) => "waits for you".into(),
         (State::Error, "broke") => "broke off".into(),
         (State::Error, _) => "failed".into(),
