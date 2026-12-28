@@ -23,6 +23,8 @@ pub(super) struct Dialog {
     since: i64,
     /// A question after a block that has left the screen. The action still stands in Claude Code's own list (recent.rs).
     gone: bool,
+    /// Why their last yes to it did not go in, for its card.
+    pub(super) failed: String,
 }
 
 #[derive(PartialEq, Clone)]
@@ -77,7 +79,8 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
         _ => return None,
     };
     let (first, all) = numbered(&rows[..end])?;
-    let start = rows[..first].iter().rposition(|r| r.trim() == begins)?;
+    // A command that has this very line in it stands further in, and does not begin the card.
+    let start = rows[..first].iter().rposition(|r| r.strip_prefix("  ") == Some(begins))?;
     let yes = choose(&all, all.iter().position(|a| a.1 == yes)?)?;
     Some(Shown { text: rows[start..=end].join("\n"), yes, no: vec!["Escape"], lasting: begins == "Folder access" })
 }
@@ -89,14 +92,17 @@ fn dialog(screen: &str) -> Option<Shown> {
     if let Some(shown) = blocked(&rows).or_else(|| of_codex(&rows)) {
         return Some(shown);
     }
-    // Those of "Trust this folder?" have no numbers.
+    // Those of "Trust this folder?" have no numbers. They count only as the last thing on the screen, over its own last row: a command
+    // that quotes them above numbered answers would turn the keys round.
     let trust = |r: &str| ["No, exit", "Yes, I trust this folder"].into_iter().find(|w| r.trim_start_matches([' ', '❯']) == *w).map(|w| (r.trim_start().starts_with('❯'), w.to_string()));
-    let lasting = rows.iter().rposition(|r| trust(r).is_some());
+    let mut ends = (0..rows.len()).rev().filter(|i| !rows[*i].is_empty());
+    let lasting = ends.next().filter(|i| rows[*i].trim() == "enter to confirm · esc to cancel").and_then(|_| ends.next()).filter(|i| trust(rows[*i]).is_some());
     let (first, all) = match lasting {
         Some(last) if last > 0 => (last - 1, rows[last - 1..=last].iter().map(|r| trust(r)).collect::<Option<Vec<_>>>()?),
         _ => numbered(&rows)?,
     };
-    let start = rows[..first].iter().rposition(|r| r.trim_start().starts_with("───"))? + 1;
+    // Its rule stands at the edge. One further in belongs to the command, and hides nothing of it.
+    let start = rows[..first].iter().rposition(|r| r.starts_with("───"))? + 1;
     // Never one that says yes to more than this: "Yes, and don't ask again".
     let yes = all.iter().position(|a| a.1 == "Yes" || a.1.starts_with("Yes, I trust"))?;
     let no = all.iter().position(|a| a.1 == "No" || a.1.starts_with("No,"))?;
@@ -132,7 +138,7 @@ impl Core {
         for (pane, shown) in now {
             let d = match was.iter().position(|d| d.pane == pane && d.shown == shown) {
                 Some(i) => Dialog { gone: false, ..was.remove(i) },
-                None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch(), gone: false },
+                None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch(), gone: false, failed: String::new() },
             };
             self.permits.dialogs.push(d);
         }
@@ -150,7 +156,7 @@ impl Core {
         let of = |d: &Dialog| {
             let p = &self.panes[&d.pane];
             let (yes, no) = if d.gone { ("/permissions r".into(), "nothing".into()) } else { (keys(&d.shown.yes), keys(&d.shown.no)) };
-            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "lasting": d.shown.lasting, "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.text.contains('…'), "since": d.since})
+            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "failed": d.failed, "lasting": d.shown.lasting, "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.text.contains('…'), "since": d.since})
         };
         self.permits.dialogs.iter().filter(|d| self.panes.contains_key(&d.pane)).map(of).collect()
     }
