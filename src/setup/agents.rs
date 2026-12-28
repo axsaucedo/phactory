@@ -125,7 +125,7 @@ pub fn trusted() -> Option<String> {
 const TURNS: [&str; 4] = ["UserPromptSubmit", "Stop", "PermissionRequest", "Notification"];
 const TELL: &str = r#"{"hooks": [{"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook || true", "async": true, "timeout": 10}]}"#;
 
-/// The one that Claude Code waits for: it holds a permission question until it is answered on the board (permit.rs). Without an
+/// The one that Claude Code waits for: it holds a permission question until it is answered on the Phactory Floor (permit.rs). Without an
 /// answer it says nothing, and Claude Code asks in its own pane.
 fn tell_of(event: &str) -> Value {
     let mut v: Value = serde_json::from_str(TELL).unwrap_or_default();

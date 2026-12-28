@@ -1,7 +1,8 @@
 // The permission questions that Claude Code has handed to ph (permit.rs beside main.rs), and whose answer to one counts: that of
-// the board beside the phantom, right after a key of the host user on it. Not that of a session, and not a line in the
+// the Phactory Floor, right after a key of the host user on it. Not that of a session, and not a line in the
 // phantom's chat, since what is typed there can be typed by a program. Each question has a code of its own.
 use super::Core;
+use super::dialog::Dialog;
 use crate::clock::Instant;
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
@@ -13,7 +14,7 @@ use std::time::Duration;
 
 /// More at once go to their own panes: each holds a connection.
 const MOST: usize = 50;
-/// So many codes are not used again: an old one may still be on the board.
+/// So many codes are not used again: an old one may still be on the Floor.
 const SPENT: usize = 120;
 /// How often it is looked whether those who asked are still there.
 const LOOK: Duration = Duration::from_secs(2);
@@ -36,10 +37,13 @@ pub(super) struct Permits {
     asks: Vec<Ask>,
     spent: Vec<String>,
     count: u64,
-    /// The program of the board that said it can answer: its pane, and the pid that this runs.
+    /// The program of the Floor that said it can answer: its pane, and the pid that this runs.
     board: Option<(PaneId, i32)>,
-    /// What the file for the board says.
+    /// What the file for the Floor says.
     wrote: String,
+    /// The dialogs on the screens of agents, and when they were looked for (dialog.rs).
+    pub(super) dialogs: Vec<Dialog>,
+    pub(super) looked: Option<Instant>,
 }
 
 impl Permits {
@@ -59,8 +63,12 @@ impl Permits {
         (!self.asks.is_empty()).then(|| Instant::now() + LOOK)
     }
 
+    pub(super) fn holds(&self, id: PaneId) -> bool {
+        self.asks.iter().any(|a| a.pane == id)
+    }
+
     /// A letter and a number, which stand for this question only.
-    fn code(&mut self, what: &str) -> String {
+    pub(super) fn code(&mut self, what: &str) -> String {
         const LETTERS: &[u8] = b"abcdefghjkmnpqrstuvwxyz";
         loop {
             self.count += 1;
@@ -105,8 +113,8 @@ impl Core {
         self.see_to_permits();
     }
 
-    /// A board stands beside the phantom that has said it can answer, and it is still the same program.
-    fn board_answers(&self) -> bool {
+    /// A Floor stands beside the phantom that has said it can answer, and it is still the same program.
+    pub(super) fn board_answers(&self) -> bool {
         self.permits.board.is_some_and(|(id, pid)| self.panel() == Some(id) && self.panes.get(&id).is_some_and(|p| p.pid == pid && p.exit.is_empty()))
     }
 
@@ -115,8 +123,8 @@ impl Core {
         self.visible(id) || self.ui.iter().any(|c| c.pane == Some(id))
     }
 
-    /// Lets go of what cannot wait here any longer: they have come to its pane, the board is gone, or the hook or the pane is. Its
-    /// own dialog stands there. And writes what is left for the board.
+    /// Lets go of what cannot wait here any longer: they have come to its pane, the Floor is gone, or the hook or the pane is. Its
+    /// own dialog stands there. And writes what is left for the Floor.
     pub(super) fn see_to_permits(&mut self) {
         let answers = self.board_answers();
         for a in std::mem::take(&mut self.permits.asks) {
@@ -130,16 +138,17 @@ impl Core {
                 self.permits.asks.push(a);
             }
         }
+        self.look_for_dialogs();
         if self.permits.board.is_none() {
             return;
         }
         let of = |a: &Ask| {
             let p = &self.panes[&a.pane];
-            json!({"code": a.code, "pane": p.name, "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "text": a.text, "since": a.since})
+            json!({"code": a.code, "kind": "permission", "pane": p.name, "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "text": a.text, "since": a.since})
         };
-        let all = Value::from(self.permits.asks.iter().map(of).collect::<Vec<_>>()).to_string();
+        let all = Value::from(self.permits.asks.iter().map(of).chain(self.dialogs_for_floor()).collect::<Vec<_>>()).to_string();
         if let Some(dir) = self.dir().filter(|_| all != self.permits.wrote) {
-            // Whole or not at all: the board reads it whenever it changes.
+            // Whole or not at all: the Floor reads it whenever it changes.
             let (file, tmp) = (format!("{dir}/phantom/asks.json"), format!("{dir}/phantom/asks.json.tmp"));
             match std::fs::write(&tmp, &all).and_then(|()| std::fs::rename(&tmp, &file)) {
                 Ok(()) => self.permits.wrote = all,
@@ -148,24 +157,36 @@ impl Core {
         }
     }
 
+    /// The program of the Phactory Floor, if it is that which asks: its pane and its pid. Not one that it starts, either, since only
+    /// its own process has the card and the key.
+    pub(super) fn floor_of(&self, r: &Req) -> Result<(PaneId, i32), String> {
+        let floor = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name && r.line.first() == Some(&p.pid));
+        floor.map(|p| (p.id, p.pid)).ok_or("only the program of the Phactory Floor itself answers a question; nothing was answered".into())
+    }
+
+    /// The same, right after a key or a click of the host user there.
+    pub(super) fn by_their_key(&self, r: &Req) -> Result<(), String> {
+        let (id, _) = self.floor_of(r)?;
+        if !self.panes[&id].just_keyed(5) {
+            return Err("ph has seen no key of the host user on the Phactory Floor just now; nothing was answered".into());
+        }
+        Ok(())
+    }
+
     /// The request `answer`.
     pub(super) fn answer(&mut self, r: &Req) -> Result<String, String> {
-        let board = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name).ok_or("only the program of the Phactory Floor itself answers a question; nothing was answered")?;
-        // Not from a program that it starts, either: only its own process has the card and the key.
-        if r.line.first() != Some(&board.pid) {
-            return Err("only the program of the Phactory Floor itself answers a question; nothing was answered".into());
-        }
+        let board = self.floor_of(r)?;
         if r.text == "ready" {
-            self.permits.board = Some((board.id, board.pid));
+            self.permits.board = Some(board);
             self.permits.wrote.clear();
             self.see_to_permits();
             return Ok(String::new());
         }
-        if !board.just_keyed(5) {
-            return Err("ph has seen no key of the host user on the Phactory Floor just now; nothing was answered".into());
-        }
+        self.by_their_key(r)?;
         let Some(i) = self.permits.asks.iter().position(|a| a.code == r.name) else {
-            return Err(format!("no question {} waits here: it was answered, or its session asks it in its own pane; nothing was answered", r.name));
+            let said = self.answer_dialog(r);
+            self.see_to_permits();
+            return said;
         };
         let (a, word) = (&self.permits.asks[i], &r.text);
         if !["yes", "no"].contains(&word.as_str()) || r.data != a.text.as_bytes() {

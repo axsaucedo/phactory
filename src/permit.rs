@@ -1,5 +1,5 @@
-// A permission question of Claude Code's that ph holds until the host user has answered it on the board. Claude Code runs
-// `ph hook --hold` when it is about to ask, and waits for it: the daemon keeps the question, the board shows it, and the hook
+// A permission question of Claude Code's that ph holds until the host user has answered it on the Phactory Floor. Claude Code runs
+// `ph hook --hold` when it is about to ask, and waits for it: the daemon keeps the question, the Floor shows it, and the hook
 // returns their yes or no for this one call. If there is none, for whatever reason, it returns nothing, and Claude Code asks in
 // its own pane as ever. Not here: what is held and whose answer counts (core/permit.rs).
 use crate::client;

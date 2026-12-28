@@ -40,6 +40,8 @@
 //!                   it, in its own job, for as many ms as the file says, and only then reports.
 //!                   With --paste it asks for bracketed paste, and a paste is one line. C-c and C-u
 //!                   empty its line then, C-w takes out a word, and C-x takes the key after it for a command.
+//!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
+//!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
 //!                   box TEXT draws the input box of Claude Code with that in it.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
@@ -80,7 +82,7 @@
 //!                   speaks as an agent in this way.
 //!   phfake floor    stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
-//!                   no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
+//!                   enter PANE CARD yes|no TEXT, the answer on a card for that session, enter-ready, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
 //!                   starts). It prints what ph says.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
@@ -185,6 +187,8 @@ struct FakeProg {
     pasting: bool,
     /// C-x came, and the next key names a command.
     chord: bool,
+    /// The keys pressed in the dialog that is shown.
+    dialog: Option<Vec<u8>>,
     /// It works, and what was sent to it meanwhile.
     busy: bool,
     queue: Vec<String>,
@@ -448,6 +452,16 @@ impl FakeProg {
             "hupless" | "soak" | "hostile" | "scribble" | "tui" => return (Vec::new(), false),
             _ => {}
         }
+        if let Some(mut keys) = self.dialog.take() {
+            keys.extend_from_slice(b);
+            // Enter, or what follows C-x, ends it.
+            if keys.last() != Some(&b'\r') && !(keys.len() > 1 && keys[keys.len() - 2] == 0x18) {
+                self.dialog = Some(keys);
+                return (Vec::new(), false);
+            }
+            SHOWN.store(0, Ordering::SeqCst);
+            return ((osc7501("working", "") + &format!("\x1b[2J\x1b[Hpressed {}\r\n", quote(&keys))).into(), false);
+        }
         let mut echo = Vec::new();
         if self.held == b"\x1b" {
             self.held.clear(); // that was the Escape key
@@ -560,11 +574,29 @@ impl FakeProg {
         }
         let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
         let s = match line {
-            _ if line.starts_with("From ") && self.busy => {
+            _ if line.starts_with("dialog ") => {
+                let (file, screen) = (line[7..].to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
+                let mut was = std::fs::read_to_string(&file).unwrap_or_default();
+                let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } + &screen(&was);
+                self.dialog = Some(Vec::new());
+                SHOWN.store(1, Ordering::SeqCst);
+                std::thread::spawn(move || {
+                    while SHOWN.load(Ordering::SeqCst) == 1 {
+                        std::thread::sleep(Duration::from_millis(100));
+                        let now = std::fs::read_to_string(&file).unwrap_or_default();
+                        if now != was {
+                            out(screen(&now));
+                            was = now;
+                        }
+                    }
+                });
+                first
+            }
+            _ if self.busy && (line.starts_with("From ") || line.contains(GIVEN)) => {
                 self.queue.push(line.into());
                 "queued\r\n".into()
             }
-            _ if line.starts_with("From ") => {
+            _ if line.starts_with("From ") || line.contains(GIVEN) => {
                 self.busy = true;
                 took(line)
             }
@@ -1009,6 +1041,12 @@ fn run_asked() {
     }
 }
 
+/// In what the host user answers on a card.
+const GIVEN: &str = "(Given by the host user";
+
+/// 1 while a dialog is shown.
+static SHOWN: AtomicI32 = AtomicI32::new(0);
+
 /// One request to ph from this very process, as docs/protocol.md has it.
 fn request(req: &serde_json::Value) -> String {
     let ask = || -> std::io::Result<Vec<u8>> {
@@ -1037,6 +1075,15 @@ fn floor() {
         }
         let text = q["text"].as_str().unwrap_or("").to_string() + if word == "wrong" { " " } else { "" };
         let req = serde_json::json!({"op": "answer", "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" { "no" } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
+        if word == "enter-ready" {
+            println!("enter-ready: {:?}", request(&serde_json::json!({"op": "enter", "text": "ready"})));
+            continue;
+        }
+        if word == "enter" {
+            let w: Vec<&str> = why.splitn(4, ' ').collect();
+            println!("entered: {}", request(&serde_json::json!({"op": "enter", "pane": w[0], "name": w[1], "text": w[2], "title": "New work", "data": b64_encode(w[3].as_bytes())})));
+            continue;
+        }
         if word == "child" {
             let o = Command::new(std::env::var("PH_BIN").unwrap_or_default()).args(["do", &std::env::var("PH_SOCK").unwrap_or_default(), &req.to_string()]).output();
             println!("child: {}", o.map(|o| lossy(&o.stdout) + &lossy(&o.stderr)).unwrap_or_default());
