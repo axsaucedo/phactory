@@ -13,7 +13,7 @@
 // The words of a step, with _ for a blank: a key (C-a, Enter, x), 'TEXT to type, @TEXT a click on it,
 // ~TEXT wait until it is on the screen, !TEXT until it is gone, $ARGS a ph command, +N wait N ms.
 use crate::daemon::{Daemon, new_sock};
-use crate::term::{answer_as, ask, ph_bin, ready, spawn_in_pty, write_all};
+use crate::term::{answer_as, ask, find, ph_bin, ready, spawn_in_pty, write_all};
 use crate::wf::outer_key;
 use crate::{bench, chosen, fake_path, make_temp};
 use ph_tools::{mkdir_all, write_file};
@@ -65,7 +65,7 @@ const ACTS: &[Act] = &[
     a("keys", "C-a x", "C-a s +50 C-a", "x", "", ""),
     a("keys", "C-a b", "$focus_c1 C-a", "b", "", "$show_c1"),
     a("keys", "C-a , and its name", "C-a", ",", "", "Escape"),
-    a("keys", "C-a m", "C-a", "m", "", "Escape $look_sidebar=SIDE"),
+    a("keys", "C-a m", "C-a", "m", "", "Escape $set_sidebar=SIDE"),
     a("keys", "C-a e", "C-a", "e", "overview", "Escape"),
     a("keys", "C-a a", "C-a", "a", "automations", "Escape"),
     a("keys", "C-a p", "C-a", "p", "", "+150 Escape +50"),
@@ -104,7 +104,7 @@ const ACTS: &[Act] = &[
     a("idle", "C-l, no pane there", "", "C-l", "", "$focus_home"),
     a("idle", "C-j, no pane there", "", "C-j", "", ""),
     a("idle", "C-Backslash, never moved", "", "C-backslash", "", ""),
-    a("idle", "C-a h, no edge to move", "C-a", "h", "", "+700 $look_width=48"),
+    a("idle", "C-a h, no edge to move", "C-a", "h", "", "+700 $set_width=48"),
     a("idle", "C-a s, no room", "$focus_n1 C-a", "s", "", ""),
     a("idle", "C-a O, nothing ahead", "C-a", "O", "", "+2100"),
     a("overview", "a letter of the search", "C-a w", "b", "", "Escape Escape C-a w Escape"),
@@ -149,7 +149,7 @@ const ACTS: &[Act] = &[
     a("mouse", "the wheel in a pane", "$focus_long", "%64:line", "", "%65:line"),
     a("mouse", "a double click on a word", "$focus_long", "@@line", "", "+400"),
     a("mouse", "the edge of a pane", "$focus_a1", "^a2", "", ""),
-    a("mouse", "a click on a link to a file", "$focus_link", "@doc.md", "First we build", "q +100"),
+    a("mouse", "a click on a link to a file", "$focus_link", "@doc.md", "Enter comments", "q +100"),
     a("side", "j", "C-a m", "j", "", "Escape"),
     a("side", "C-j, the next zone", "C-a m", "C-j", "", "Escape"),
     a("side", "Tab", "C-a m", "Tab", "", "Tab Escape"),
@@ -167,15 +167,15 @@ const ACTS: &[Act] = &[
     a("side", "a click on Settings", "", "@Settings", "what it does", "Escape Escape"),
     a("side", "a click on Keys", "", "@Keys", "split right", "+100 Escape Escape +50"),
     a("side", "a click on the search", "", "@search", "overview", "Escape Escape"),
-    a("page", "ph view opens a page", "", "$view_doc.md", "First we build", "q +100"),
-    a("page", "j", "$view_doc.md ~First_we_build", "j", "", "q +100"),
-    a("page", "C-d", "$view_doc.md ~First_we_build", "C-d", "", "q +100"),
-    a("page", "Enter, a comment", "$view_doc.md ~First_we_build", "Enter", "", "Escape Escape q +100"),
-    a("page", "a letter of a comment", "$view_doc.md ~First_we_build Enter +50", "g", "", "Escape Escape q +100"),
-    a("page", "Enter, the comment is kept", "$view_doc.md ~First_we_build Enter +50 'good", "Enter", "kept", "q +100"),
-    a("page", "q with a comment", "$focus_a1 $view_doc.md ~First_we_build Enter +50 'good Enter ~kept", "q", "", "+2100"),
-    a("page", "C-a z", "$focus_a1 $view_doc.md ~First_we_build C-a", "z", "", "q +100"),
-    a("page", "C-a s, take it out", "$focus_a1 $view_doc.md ~First_we_build C-a", "s", "", "q +100"),
+    a("page", "ph view opens a page", "", "$view_doc.md", "Enter comments", "q +100"),
+    a("page", "j", "$view_doc.md ~Enter_comments", "j", "", "q +100"),
+    a("page", "C-d", "$view_doc.md ~Enter_comments", "C-d", "", "q +100"),
+    a("page", "Enter, a comment", "$view_doc.md ~Enter_comments", "Enter", "", "Escape Escape q +100"),
+    a("page", "a letter of a comment", "$view_doc.md ~Enter_comments Enter +50", "g", "", "Escape Escape q +100"),
+    a("page", "Enter, the comment is kept", "$view_doc.md ~Enter_comments Enter +50 'good", "Enter", "", "q +100"),
+    a("page", "q with a comment", "$focus_a1 $view_doc.md ~Enter_comments Enter +50 'good Enter +200", "q", "", "+2100"),
+    a("page", "C-a z", "$focus_a1 $view_doc.md ~Enter_comments C-a", "z", "", "q +100"),
+    a("page", "C-a s, take it out", "$focus_a1 $view_doc.md ~Enter_comments C-a", "s", "", "q +100"),
     a("plugin", "its key, a view that draws at once", "C-a", "t", "fast view", "Escape +50"),
     a("plugin", "its key, a view that needs 2 s", "C-a", "y", "slow view", "Escape +50"),
     a("plugin", "its key, a program that is not there", "C-a", "u", "", "+2100"),
@@ -188,6 +188,8 @@ struct Shot {
     rows: Vec<String>,
     look: Vec<u64>,
     cursor: String,
+    /// The last picture that was sent: a page of ph view is one, and none of its words are in the cells.
+    picture: u64,
 }
 
 impl Shot {
@@ -200,7 +202,7 @@ impl Shot {
 
     /// The rows that are not as in the other, for a person to read.
     fn news(&self, was: &Shot) -> Vec<String> {
-        let new = self.rows.iter().zip(&was.rows).filter(|(a, b)| a != b).map(|(a, _)| a.split_whitespace().collect::<Vec<_>>().join(" "));
+        let new = self.rows.iter().zip(&was.rows).filter(|(a, b)| a != b).map(|(a, _)| a.replace(|c| c == '\u{10eeee}' || ('\u{300}'..'\u{370}').contains(&c), "").split_whitespace().collect::<Vec<_>>().join(" "));
         new.filter(|r| !r.is_empty()).collect()
     }
 }
@@ -232,6 +234,11 @@ impl Eyes {
     }
 
     fn see(&mut self, b: &[u8]) -> Result<(), String> {
+        if let Some(i) = find(b, "\x1b_G") {
+            let mut h = DefaultHasher::new();
+            b[i..].hash(&mut h);
+            self.shot.picture = h.finish();
+        }
         let v: Value = serde_json::from_slice(&ask(&mut self.child, b)?).map_err(|e| e.to_string())?;
         let n = v["rows"].as_array().map_or(0, Vec::len);
         self.shot.rows.resize(n, String::new());
@@ -451,6 +458,12 @@ impl Scene {
                 let at = (edge, at.1 + 3);
                 return Ok([self.mouse(0, at, true), self.mouse(32, (at.0 - 5, at.1), true), self.mouse(0, (at.0 - 5, at.1), false)].concat());
             }
+            // Back from the next value of a setting: some ask for words, and a plugin opens a page.
+            "<" => {
+                let shot = &self.eyes.shot;
+                let undo = if !shot.has("what it does") { "Escape Escape C-a S" } else if shot.has("esc leaves it") || shot.has("press the new prefix") { "Escape" } else { "Left" };
+                self.steps(undo)?;
+            }
             "~" => end(self, text(rest))?,
             "!" => end(self, format!("!{}", text(rest)))?,
             "+" => self.quiet_for(rest.parse().unwrap_or(0)),
@@ -539,7 +552,7 @@ fn middle(v: &mut [f64]) -> (f64, f64) {
 
 /// The rows of the settings, with the key that turns each to its next value.
 fn settings(s: &mut Scene, n: usize, all: &mut Vec<Value>) -> Result<(), String> {
-    s.steps("C-a S")?;
+    s.steps(&format!("C-a S {}", "k ".repeat(60)))?;
     let name = |s: &Scene| s.eyes.shot.rows.iter().find(|r| r.contains('‹')).map(|r| r.split('‹').next().unwrap_or("").replace(['│', '┃'], " ").split_whitespace().last().unwrap_or("").to_string());
     let mut seen = Vec::new();
     for _ in 0..60 {
@@ -551,8 +564,7 @@ fn settings(s: &mut Scene, n: usize, all: &mut Vec<Value>) -> Result<(), String>
             break;
         }
         seen.push(n0.clone());
-        let undo = if n0 == "prefix" { "Escape" } else { "Left" };
-        let act = Act { group: "settings", what: "", before: "", keys: "Right", want: "", undo };
+        let act = Act { group: "settings", what: "", before: "", keys: "Right", want: "", undo: "<<" };
         let what = format!("{n0}, Right: the next value");
         all.push(measured(s, &act, &what, n));
         s.steps("j")?;
@@ -597,7 +609,7 @@ pub fn run_answers(cmd: &str, only: &str, n: usize) -> Result<(Value, usize, usi
     let mut s = Scene::new(cmd, "")?;
     for side in ["off", "on"] {
         s.side = side;
-        s.ph(&format!("look sidebar={side}"))?;
+        s.ph(&format!("set sidebar={side}"))?;
         s.ph("focus home")?;
         s.rest(300)?;
         println!("-- sidebar {side}");
@@ -709,7 +721,7 @@ fn broken(cmd: &str, case: &str) -> Result<Vec<Value>, String> {
     let dir = s.d.dir.clone();
     match case {
         "held" => {
-            out.push(s.held("a comment is kept, and the page closed", "$focus_a1 $view_doc.md ~First_we_build Enter +50 'good", &["Enter", "q"])?);
+            out.push(s.held("a comment is kept, and the page closed", "$focus_a1 $view_doc.md ~Enter_comments Enter +50 'good", &["Enter", "q"])?);
             out.push(s.held("words typed to a shell", "$focus_home", &["'held_words"])?);
             out.push(s.held("C-a w", "C-u", &["C-a", "w"])?);
             out.push(s.held("a setting, Right", "Escape C-a S", &["Right"])?);
@@ -728,7 +740,7 @@ fn broken(cmd: &str, case: &str) -> Result<Vec<Value>, String> {
             out.push(s.told(case, "Enter in the pane of the dialog", "$focus_b1", &["Enter"], 1500)?);
             s.asks("a1")?;
             out.push(s.held("Enter in the pane of the dialog", "$focus_a1", &["Enter"])?);
-            s.ph_of(&["phantom", &format!("panel=exec sh {dir}/floor.sh")])?;
+            s.ph_of(&["set", &format!("panel=exec sh {dir}/floor.sh")])?;
             s.steps("$focus_home C-a g +2500 C-l +300")?;
             out.push(json!({"case": case, "what": "the Floor stands", "screen": s.eyes.shot.rows.iter().filter(|r| r.contains("FLOOR")).collect::<Vec<_>>()}));
             for how in ["as it should be", "held", "the ledger cannot be written", "the session is gone"] {
@@ -760,7 +772,7 @@ fn broken(cmd: &str, case: &str) -> Result<Vec<Value>, String> {
             out.push(s.told(case, "a setting, Right", "C-a S", &["Right"], 2500)?);
             out.push(s.told(case, "C-a c, the layout is not saved", "Left Escape", &["C-a", "c"], 2500)?);
             out.push(s.told(case, "p, pause an automation", "C-a x C-a a", &["p"], 2500)?);
-            out.push(s.told(case, "x, a row is marked as seen", "Escape $look_sidebar=on C-a m", &["x"], 2500)?);
+            out.push(s.told(case, "x, a row is marked as seen", "Escape $set_sidebar=on C-a m", &["x"], 2500)?);
             out.push(s.says(case, &[], "view doc.md")?);
             let _ = s.steps("Enter +50 'good");
             out.push(s.told(case, "a comment is kept, and the page closed", "", &["Enter", "q"], 4000)?);
@@ -775,7 +787,7 @@ fn broken(cmd: &str, case: &str) -> Result<Vec<Value>, String> {
             let line = format!("$PH_FAKE as {who} $PH_BIN view {dir}/doc.md");
             let mut c = s.d.ph_command("", &["send".into(), "sh".into(), line, "--enter".into()]);
             let _ = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
-            s.steps(&format!("+500 $focus_{who} ~First_we_build Enter +50 'good Enter +200"))?;
+            s.steps(&format!("+500 $focus_{who} ~Enter_comments Enter +50 'good Enter +200"))?;
             if case == "gone" {
                 s.ph("close b1")?;
             }
@@ -825,17 +837,18 @@ pub fn run_broken(cmd: &str, only: &str) -> Result<(Value, usize, usize), String
         for part in words.split("/show ") {
             let how = s.steps(part);
             s.rest(300)?;
-            println!("==== {part} {how:?}\n{}", s.eyes.shot.rows.iter().map(|r| r.trim_end()).filter(|r| r.trim_matches(['│', ' ']) != "").collect::<Vec<_>>().join("\n"));
+            println!("==== {part} {how:?}\n{}", s.eyes.shot.rows.iter().map(|r| r.trim_end()).filter(|r| r.trim_matches(['│', ' ']) != "" && !r.contains('\u{10eeee}')).collect::<Vec<_>>().join("\n"));
         }
         return Ok((json!(null), 1, 0));
     }
     for case in CASES.iter().filter(|c| chosen(only, c)) {
+        let from = all.len();
         match broken(cmd, case) {
             Ok(of) => all.extend(of),
             Err(e) => all.push(json!({"case": case, "error": e})),
         }
         // As each ends, so that a run which is cut has left what it found.
-        for r in all.iter().filter(|r| r["case"] == *case) {
+        for r in &all[from..] {
             println!("{}", serde_json::to_string(r).unwrap_or_default());
         }
     }
