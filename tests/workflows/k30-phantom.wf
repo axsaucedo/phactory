@@ -23,21 +23,21 @@ termkeys T M-0
 say S clear; cat phantom/CLAUDE.md | head -1; cat phantom/tasks.md
 expect S.text~="# Master Orchestrator Session" S.text~="\nmine"
 # Off: each way in says how to have it again, and no pane has the place. Only then its pane can be closed.
-phrun G phantom off
+phrun G set phantom=off
 kill phantom
 expect G.code=0 G.out~="off: what your sessions say reaches you"
 termkeys T C-a g
-expect T.row.39~="the phantom is off: ph phantom claude turns it on" tabs=3
+expect T.row.39~="the phantom is off: ph set phantom=claude turns it on" tabs=3
 restart
 term U 140 40
 phrun G phantom
 expect G.code=1 G.err~="is off" tabs=3
-phrun G phantom codex
-expect G.code=1 G.err~="it is claude or off"
+phrun G set phantom=codex
+expect G.code=1 G.err~="phantom is claude or off"
 # In the settings too, and there Claude Code is the next.
 termkeys U C-a S
 termkeys U / p h a n
-expect U.screen~="Phantom" U.screen~="phantom     ‹ off ›" U.screen~="ph phantom claude"
+expect U.screen~="Phantom" U.screen~="phantom     ‹ off ›" U.screen~="ph set phantom=claude"
 termkeys U Enter Left
 expect U.screen~="phantom     ‹ claude ›"
 termkeys U Escape Escape
@@ -50,10 +50,12 @@ expect J.out~="\"phantom\":true"
 # as ph attach" (the owner, 26 December 2026).
 phrun P p
 expect P.code=0 focus=S
-phrun P ph off
-expect P.out~="off: what"
+phrun P ph
+expect P.code=0 focus=phantom
 phrun P p --help
-expect P.out~="ph phantom claude|off"
+expect P.out~="ph phantom"
+phrun P set phantom=off
+expect P.out~="phantom=off: what"
 phrun P help a
 expect P.out~="ph attach"
 phrun P lead

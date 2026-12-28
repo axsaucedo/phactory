@@ -51,7 +51,7 @@ expect active=1
 termraw T "\x1b[27;6;9~"
 expect active=5
 # From the sidebar and from the overview, which they leave.
-phrun L look sidebar=on
+phrun L set sidebar=on
 termkeys T C-a m C-Tab
 expect active=1 side_at= side=34
 termkeys T C-a m / x C-S-Tab

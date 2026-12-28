@@ -12,7 +12,7 @@ newtab D fake:claude agent
 phrun R rename-tab 2 parser
 term T 120 40
 focus S
-phrun N notify mode=on
+phrun N set mode=on
 phrun W waiting
 expect W.code=0 W.out="no pane is waiting for you"
 phrun J waiting --json

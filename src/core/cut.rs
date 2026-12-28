@@ -4,7 +4,7 @@
 // (inbox.rs): what has not gone on and what it did not see to in 10 minutes is a row. ph tells each of them to go on itself, once
 // it is back, a few at a time and the phantom first (the owner, 27 December 2026: "each one that was cut is told to go on"). The
 // text asks it to look first at what its last step did, since it may have been cut in the middle of something public. The session
-// that asked for the restart gets the line that it left itself instead (`ph restart --then`). The phantom hears only of those that
+// that left itself a line gets that instead (`ph then`, and `ph restart --then` for the one that asks for the restart). The phantom hears only of those that
 // ph could not tell. Not here: what comes back and how (saved.rs), and the rows (inbox.rs).
 use super::inbox::HEARS;
 use super::{Core, PaneId};
@@ -15,6 +15,7 @@ use crate::client::PHANTOM;
 use crate::clock::{self, Instant};
 use crate::proto::{Reply, Req};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 use std::time::Duration;
 
@@ -45,9 +46,11 @@ pub(super) struct Cut {
     /// What it works on (`ph about`), and since when, 0 if that is not known.
     about: String,
     since: i64,
-    /// What it asked to be told after the restart.
+    /// What it asked to be told after the restart, and when that was.
     #[serde(skip_serializing_if = "String::is_empty")]
     then: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    left: i64,
     #[serde(skip)]
     id: PaneId,
     #[serde(skip)]
@@ -72,6 +75,10 @@ pub(super) struct Cut {
     held: Option<i64>,
 }
 
+fn is_zero(n: &i64) -> bool {
+    *n == 0
+}
+
 #[derive(Default)]
 pub(super) struct Cuts {
     /// Those that have not gone on since the start.
@@ -82,8 +89,8 @@ pub(super) struct Cuts {
     stamped: Option<Instant>,
     /// Those that came back with an agent that had said its state before, until it is seen whether it does again.
     back: Vec<PaneId>,
-    /// Who restarts ph, and the line it leaves itself.
-    then: Option<(String, String)>,
+    /// The lines that sessions left themselves for after the next restart, and when.
+    then: BTreeMap<PaneId, (String, i64)>,
     /// The file as it was written last.
     written: Option<String>,
     /// When ph has sent one on since the start.
@@ -106,12 +113,18 @@ impl Core {
         all
     }
 
-    /// The session in `pane` restarts ph and is to be told `then` afterwards. False if that cannot be kept.
+    /// The session in `pane` is to be told `then` after the next restart, in place of what it left before; nothing if that is empty.
+    /// False if it cannot be kept.
     pub(super) fn leave_line(&mut self, pane: &str, then: &str) -> bool {
-        self.cuts.then = Some((pane.into(), then.into()));
+        let Some(id) = self.pane_by_name(pane) else { return false };
+        let was = self.cuts.then.remove(&id);
+        if !then.is_empty() {
+            self.cuts.then.insert(id, (then.into(), clock::epoch()));
+        }
         let kept = self.save_working();
         if !kept {
-            self.cuts.then = None;
+            self.cuts.then.remove(&id);
+            self.cuts.then.extend(was.map(|w| (id, w)));
         }
         kept
     }
@@ -126,10 +139,11 @@ impl Core {
     pub(super) fn save_working(&mut self) -> bool {
         let works = self.panes.values().filter(|p| p.state == State::Working && p.agent.is_some() && p.feed.is_empty() && self.tab_of(p.id).is_some());
         let mut now: Vec<Cut> = works.map(|p| Cut { pane: p.name.clone(), about: p.about.clone(), since: p.began, ..Default::default() }).collect();
-        if let Some((pane, then)) = &self.cuts.then {
-            match now.iter_mut().find(|c| c.pane == *pane) {
-                Some(c) => c.then = then.clone(),
-                None => now.push(Cut { pane: pane.clone(), then: then.clone(), ..Default::default() }),
+        // One that has a line and is at rest is here for that alone. A line goes with its pane.
+        for (p, (then, left)) in self.cuts.then.iter().filter_map(|(id, t)| Some((self.panes.get(id)?, t))) {
+            match now.iter_mut().find(|c| c.pane == p.name) {
+                Some(c) => (c.then, c.left) = (then.clone(), *left),
+                None => now.push(Cut { pane: p.name.clone(), about: p.about.clone(), then: then.clone(), left: *left, ..Default::default() }),
             }
         }
         // Those that nobody has seen to yet are still cut if ph stops again.
@@ -231,10 +245,11 @@ impl Core {
                 self.cuts.going.push(Instant::now());
                 self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.", auto::clock(died)));
             }
-            if !c.then.is_empty() && !c.told && (late && c.asks.is_none() || self.is_back(c.id)) {
+            if !c.then.is_empty() && !c.told && (late && c.asks.is_none() || self.is_back(c.id)) && self.place_due().is_none() {
+                self.cuts.going.push(Instant::now());
                 let (tx, rx) = sync_channel(1);
                 (c.told, c.answer) = (true, Some(rx));
-                self.tell(Req { pane: c.pane.clone(), from: c.pane.clone(), text: format!("Before the restart of ph you left yourself this line (ph restart --then): {}", c.then), ..Default::default() }, tx);
+                self.tell(Req { pane: c.pane.clone(), from: c.pane.clone(), text: format!("You left yourself this line at {} (ph then), and ph was started again after it stopped at {}: {}", at_time(c.left), at_time(died), c.then), ..Default::default() }, tx);
             }
             match c.answer.as_ref().map(Receiver::try_recv) {
                 Some(Ok(Some(r))) if r.ok => return false,
@@ -277,6 +292,12 @@ impl Core {
             self.save();
         }
     }
+}
+
+/// With the day, if that is not today: a line can wait for days.
+fn at_time(t: i64) -> String {
+    let day = auto::day(t);
+    if day == "today" { auto::clock(t) } else { format!("{} {day}", auto::clock(t)) }
 }
 
 impl Cut {

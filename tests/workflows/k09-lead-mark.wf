@@ -5,8 +5,8 @@ ref: own
 term T 120 30
 term G 120 30 +shader
 expect clients=2 tabs=1 G.fx=on G.fx.lead=none G.fx.front=1
-phrun L look motion=off
-phrun L phantom "cmd=ph new -n phantom --no-focus -- $PH_FAKE agent"
+phrun L set motion=off
+phrun L set "phantom=ph new -n phantom --no-focus -- $PH_FAKE agent"
 expect L.code=0 T.sgr.1.0!~="38;2;251;183;41"
 termkeys G M-0
 expect focus=phantom phantom.state=idle G.fx.lead="idle in front" G.fx.front=none G.fx.tabs=1 T.sgr.1.0~="48;2;"

@@ -219,7 +219,7 @@ fn banners(how: &mut How) -> Result<String, String> {
     said += &carry(&agents::hooks()?.0, true)?;
     if how.banners && cli::setting("mode") != "on" {
         cli::change("mode=on")?;
-        said += "notifications are on (ph notify mode=on); ph notify mode=log only writes them down\n";
+        said += "notifications are on (ph set mode=on); ph set mode=log only writes them down\n";
     }
     if how.banners {
         said += "The first time you click a notification, macOS asks once whether φactory may control Ghostty. Click Allow:\nthat is how the window with ph comes to the front. If you do not, Ghostty comes forward as it stands.\n";
@@ -249,7 +249,7 @@ fn app_state() -> (State, String) {
         (Some(true), mode) => match (notify::cli::refused(), mode) {
             (Some(word), _) => (Differs, format!("{app} is there, but macOS says: {word}")),
             (_, "on") => (Done, app),
-            _ => (Done, format!("{app}\nNotifications are only written down, not sent, until you say ph notify mode=on")),
+            _ => (Done, format!("{app}\nNotifications are only written down, not sent, until you say ph set mode=on")),
         },
         _ if notify::cli::source().is_some() => (Missing, format!("not in {} yet", short(&client::dir()))),
         _ if notify::cli::repository() => (Missing, "not built yet".into()),
@@ -543,7 +543,7 @@ fn fix(p: Piece, s: State) -> Option<String> {
         (Tmux, _) => Some("by hand".into()),
         (Trust, _) => Some(format!("ph setup --trust, or {}", trust_step())),
         (Notify, _) if notify::cli::source().is_none() && !notify::cli::repository() => Some(format!("make install in ph's repository, then ph setup --notify{ad_hoc}")),
-        (Hook, Differs) => Some("ph notify mode=on hook=send".into()),
+        (Hook, Differs) => Some("ph set mode=on hook=send".into()),
         (Notify, _) => Some(format!("ph setup --notify{ad_hoc}")),
         _ if new => Some(format!("ph setup --{}", p.name().replace(' ', "-"))),
         _ => Some(command(&[p])),

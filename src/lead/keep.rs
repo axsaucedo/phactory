@@ -2,7 +2,7 @@
 // turn, in ~/.ph/phantom.git: outside of the phantom's folder, which the phantom writes itself and could otherwise change
 // what git runs. What goes in is a short list of names, and never a file with a line that looks like a secret. No scanner
 // finds each secret, so the list does most of the work. The simpler way, git in that folder, was not taken for that reason.
-// With `ph phantom backup=ADDRESS` it is sent to a repository of the person's, and `ph phantom restore ADDRESS` brings the
+// With `ph set backup=ADDRESS` it is sent to a repository of the person's, and `ph phantom restore ADDRESS` brings the
 // notes back from there. Not here: making that repository, and a history of anything but these notes.
 use super::{NOTES, dir, wait::settings};
 use crate::{auto, client};
@@ -351,7 +351,7 @@ fn public(to: &str) -> Option<bool> {
     }
 }
 
-/// What `ph phantom backup=ADDRESS` set, or nothing.
+/// What `ph set backup=ADDRESS` set, or nothing.
 fn address_now() -> String {
     settings()["backup"].as_str().unwrap_or("").into()
 }
@@ -386,7 +386,7 @@ pub fn send() {
         }
         if !k.told && known == Some(true) {
             k.told = true;
-            post(&format!("ph sends the history of your notes no more: {to} can be read by anybody, without a login. Tell the host user, who can make that repository private, or run `ph phantom backup=off`."));
+            post(&format!("ph sends the history of your notes no more: {to} can be read by anybody, without a login. Tell the host user, who can make that repository private, or run `ph set backup=off`."));
         } else if !k.told && auto::now() - k.failing >= DAY {
             k.told = true;
             post(&format!("The history of your notes has not reached {to} for a day. ph tries again at the end of each turn. git says: {}. Tell the host user.", last(&why)));
@@ -400,36 +400,37 @@ fn last(said: &str) -> String {
     if secret(line) { "nothing that ph can repeat".into() } else { client::one_line(line).chars().take(300).collect() }
 }
 
-/// `ph phantom backup=ADDRESS` and `ph phantom restore ADDRESS`. The daemon says whether who asks may, and keeps the address.
-pub fn command(text: &str) -> Result<String, String> {
-    let ask = || client::ask(json!({"op": "phantom", "text": text}));
-    if own() {
-        return Err(format!("{} has a git of its own, which ph leaves alone: it keeps no history of it and restores nothing into it", dir()));
+fn left_alone() -> Result<(), String> {
+    if own() { Err(format!("{} has a git of its own, which ph leaves alone: it keeps no history of it and restores nothing into it", dir())) } else { Ok(()) }
+}
+
+/// `ph set backup=ADDRESS`, with whatever else is set in the same command. The daemon says whether who asks may, and keeps the address.
+pub fn set(words: &[String]) -> Result<String, String> {
+    left_alone()?;
+    let to = words.iter().filter_map(|w| w.strip_prefix("backup=")).next_back().unwrap_or("").trim();
+    // Looked at here first, so that a password goes into no request.
+    for w in words.iter().filter_map(|w| w.strip_prefix("backup=")).filter(|w| *w != "off") {
+        address(w.trim())?;
     }
-    if let Some(from) = text.strip_prefix("restore") {
-        // Looked at here first, so that a password goes into no request.
-        address(from.trim())?;
-        client::ensure_daemon()?;
-        ask()?;
-        return restore(from.trim());
-    }
-    let to = text.trim_start_matches("backup=").trim();
-    address(to)?;
     fs::create_dir_all(repo()).map_err(|e| format!("cannot make {}: {e}", repo()))?;
-    let known = public(to);
+    let known = if to == "off" { Some(false) } else { public(to) };
     if known == Some(true) {
         return Err(format!("{to} can be read by anybody, without a login, so ph sends no notes there. Make that repository private, or name another. Nothing was changed"));
     }
-    let said = ask()?;
+    let said = client::ask(json!({"op": "set", "argv": words}))?;
     // At once, also with an address that is set already: who has just asked for a backup takes it for one, and may leave this Mac.
     let _ = with(|k| k.tried = 0);
     save();
     Ok(said + if known.is_none() { "\nIts server did not say whether a stranger can read it. Look whether that repository is private." } else { "" })
 }
 
-/// Only what is on the list and an ordinary file comes out of what is there, and only into notes that nobody has used. The
+/// `ph phantom restore ADDRESS`. Only what is on the list and an ordinary file comes out of what is there, and only into notes that nobody has used. The
 /// history goes on from the one that came, so that the next sending fits onto it.
-fn restore(from: &str) -> Result<String, String> {
+pub fn restore(from: &str) -> Result<String, String> {
+    left_alone()?;
+    address(from)?;
+    client::ensure_daemon()?;
+    client::ask(json!({"op": "phantom", "text": "restore"}))?;
     const CAME: &str = "refs/ph/came";
     let as_made = |name: &str| NOTES.iter().any(|(n, text)| *n == name && fs::read_to_string(format!("{}/{name}", dir())).is_ok_and(|t| t == *text));
     let used = || there().into_iter().filter(|(name, _)| !name.contains("/.")).find(|(name, m)| !m.is_file() || !as_made(name)).map(|(name, _)| name);
@@ -473,5 +474,5 @@ fn restore(from: &str) -> Result<String, String> {
     let names: String = notes.iter().map(|(name, _)| format!("  {name}\n")).collect();
     let left = all.len() - notes.len();
     let out = if left > 0 { format!("{left} more there are no notes of a phantom, and stay out.\n") } else { String::new() };
-    Ok(format!("brought {} into {}:\n{names}{out}What the phantom may approve does not come back: that is {}.\nIt reads the notes at its next start: ph close phantom starts it anew. To send them there from now on: ph phantom backup={from}", if notes.len() == 1 { "1 note".into() } else { format!("{} notes", notes.len()) }, dir(), client::mandate()))
+    Ok(format!("brought {} into {}:\n{names}{out}What the phantom may approve does not come back: that is {}.\nIt reads the notes at its next start: ph close phantom starts it anew. To send them there from now on: ph set backup={from}", if notes.len() == 1 { "1 note".into() } else { format!("{} notes", notes.len()) }, dir(), client::mandate()))
 }

@@ -27,7 +27,7 @@ expect clients=1
 termkeys T C-a m C-p C-n C-s
 expect side_at=search popup= tab.3.panes=K
 termkeys T Escape
-phrun L look sidebar=off
+phrun L set sidebar=off
 # After C-a each does what it did, and with ctrl held it is no key of ph's.
 termkeys T C-a s
 expect tab.3.panes=K,p4 focus=p4
@@ -58,7 +58,7 @@ expect popup= tab.3.panes=K,p5,p4 unhandled=1
 # There is no setting for them. One that is saved is ignored.
 phrun O keys --json
 expect O.code=0 O.out!~="direct" O.out~="{\"command\":\"ph new --right PANE\",\"does\":\"split right\",\"key\":\"C-a s\"}"
-phrun O look direct=off
+phrun O set direct=off
 expect O.code=1 O.err~="no setting \"direct\""
-phrun O look
+phrun O set
 expect O.out!~="direct"

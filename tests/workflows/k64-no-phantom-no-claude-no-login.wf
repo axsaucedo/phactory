@@ -1,4 +1,4 @@
-# On the card n turns the phantom off, also in a ph that has just begun, and it stays off until ph phantom claude. Without Claude Code or a login the card says
+# On the card n turns the phantom off, also in a ph that has just begun, and it stays off until ph set phantom=claude. Without Claude Code or a login the card says
 # so in a sentence, and Enter looks again. Who has used the phantom sees no card: it is known by the talk that its hook noted, or
 # by a line in a note.
 ref: .github/adrs/005-share-the-phantom, step 6
@@ -21,7 +21,7 @@ sleep 1500
 expect tabs=1
 phrun P phantom
 expect P.code=1 P.err~="is off"
-phrun P phantom claude
+phrun P set phantom=claude
 expect P.code=0
 expect@15 tabs=2 phantom.text~="Enter  start it"
 # Without Claude Code, then without a login, then with both.

@@ -9,7 +9,7 @@ write demo.sh "export PH_DEMO=$PH_BIN PH_DEMO_DIR=$PWD/d PH_DEMO_PAUSE=0; sh ${P
 newtab S /bin/sh
 say S clear; sh demo.sh setup
 expect@30 S.text~="setup ended"
-phrun L look width=20
+phrun L set width=20
 expect@5 water.state=working harness.state=working engine.kind=needs T.screen~="│ NEEDS YOU      2 │" T.screen~="✻ engine     now │" T.row.39~="● 1 done" T.screen~="seed-gard… now │" T.screen~="│ 2 hidden"
 say S clear; sh demo.sh later
 expect@10 S.text~="later ended" T.screen~="│ NEEDS YOU      5 │" T.screen~="✻ water      now │" T.row.39~="✕ 1 error" T.screen~="✻ harness    now │" T.row.39~="● 2 done" T.screen~="✻ sound      now │" T.screen!~="claude "

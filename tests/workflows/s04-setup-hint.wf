@@ -16,7 +16,7 @@ say S clear; $PH_BIN setup --prompt; $PH_BIN
 expect@8 S.text~="prompt your .zshrc does not load its colours; run ph setup"
 type S "\x01d"
 expect@5 S.text~="[detached]"
-say S clear; $PH_BIN setup --zshrc; $PH_BIN notify mode=on > on; stop; rm helper; start; clear; $PH_BIN
+say S clear; $PH_BIN setup --zshrc; $PH_BIN set mode=on > on; stop; rm helper; start; clear; $PH_BIN
 expect@8 S.text~="notifications they are on, but the app that shows them is missing; run ph setup"
 type S "\x01d"
 expect@5 S.text~="[detached]"

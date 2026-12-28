@@ -5,14 +5,14 @@ ref: the brief of 2026-12-27, point 6: "A worker's `ph done` goes to the session
 size 140 40
 newtab S /bin/sh
 newtab boss fake:claude agent --paste --session-id s-boss
-phrun L phantom "cmd=ph new -n phantom --no-focus -- claude --session-id phantom-1"
+phrun L set "phantom=ph new -n phantom --no-focus -- claude --session-id phantom-1"
 write new.sh "for n in one two three; do $PH_FAKE as boss $PH_BIN new --hidden -n $n claude agent --session-id s-$n; done"
 say S sh new.sh
 expect@20 one.state=idle two.state=idle three.state=idle boss.state=idle
 term T 140 40
 phrun K phantom
 expect@10 phantom.state=idle
-phrun L look sidebar=on
+phrun L set sidebar=on
 focus S
 write as.sh "p=$1; shift; clear; PH_PANE=$p $PH_BIN \"$@\"; echo \"$p code $?\""
 # It is told, and begins a turn with it. No row.

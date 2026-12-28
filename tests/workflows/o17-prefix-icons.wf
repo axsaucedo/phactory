@@ -2,7 +2,7 @@
 # ctrl+a as the follower key, I actually have all the icons in the screen which are glyphs to convert to their respective
 # shortcuts that if i press then i would then go towards it. Say I press ctrl+a then for example new would change to the
 # space icon." The keys are those of the table. "you need to
-# also add slash into it", he said of the search, which is C-a / now (o21). A tab has its number already. Without icons the signs change just so.
+# also add slash into it", he said of the search, which is C-a / now (o21). A tab has its number already. In cells the signs change just so.
 # Rewritten on 26 December 2026: the sidebar has no headings with the numbers of tabs any more, and no switch. The owner that day,
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
@@ -10,7 +10,7 @@ term T 140 40
 term G 140 40 +shader
 expect clients=2 tabs=1
 newtab S /bin/sh
-phrun L look sidebar=on
+phrun L set sidebar=on
 expect T.row.3~="│ +  New" T.row.4~="│ @  Autom" G.fx.icon.3=new G.fx.prefix=0
 termkeys G C-a
 expect G.fx.prefix=1 G.fx.icon.3="space lit" G.fx.icon.4="letter lit" G.fx.icon.5="letter lit" G.fx.icon.36="letter lit" G.fx.icon.37="letter lit" G.row.4~="│ a  Autom" G.row.5~="│ p  Proj" G.row.36~="│ S  Sett" G.row.37~="│ ?  Keys"
@@ -30,14 +30,6 @@ termkeys G C-a
 expect T.row.4~="│ a  Autom"
 termkeys G 1
 expect active=1 T.row.4~="│ @  Autom" G.fx.icon.4=automations
-# With icons=off, for a window with the shader too.
-phrun L look icons=off
-termkeys G C-a
-expect G.row.3~="│ ␣  New" G.row.4~="│ a  Autom" G.fx.icon.4=none
-termkeys G S
-expect view=settings G.row.3~="│ +  New"
-termkeys G Escape
-phrun L look icons=on
 # In cells the number in the tab bar is bright for as long as ph waits. The line under the tabs stays as quiet as it is, as no line glows round a window with
 # the shader (make shader-check). Both did at first; the owner, 2026-12-25: "i can see that c-a lights everything; however
 # i dont want it to also light all the borders of the window. that's too distracting". C-a on the status line is there.

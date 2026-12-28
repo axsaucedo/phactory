@@ -21,7 +21,7 @@ newtab D fake agent
 phrun R rename-tab 2 two
 phrun R rename-tab 3 three
 phrun R rename-tab 4 four
-phrun L look sidebar=on
+phrun L set sidebar=on
 focus B
 expect T.screen!~="moving"
 # From a pane, by the keys. The next tab is picked at first.
@@ -103,7 +103,7 @@ termkeys T Escape
 kill A
 focus D
 # Without a sidebar C-a m opens it, and m goes on from there. It stays open.
-phrun L look sidebar=off
+phrun L set sidebar=off
 expect D.size=158x36
 termkeys T C-a m
 expect side_at=search D.size=124x36
@@ -123,7 +123,7 @@ termkeys T m Enter
 expect view= tab.2.panes=C,D focus=D tabs=3 unhandled=0
 # C-a g, which was the sidebar, is the way to the phantom (the lead, until he said on 26 December 2026 never to call it that, and named it phantom): "A click on φ, and C-a g, open or go to the pane lead in a tab of
 # its own", to which the owner wrote "ok" on 2026-12-25. Here it is off, and the status line says so.
-phrun G phantom off
+phrun G set phantom=off
 termkeys T C-a g
 expect view= side=0 list_at= unhandled=0 tabs=3 focus=D T.row.39~="the phantom is off"
 # The only pane there is has no place to go.

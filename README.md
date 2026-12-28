@@ -51,7 +51,7 @@ The first `make install` runs `make setup`, which downloads three things: libgho
 ## Your first session
 
 1. In a Ghostty window, not inside tmux, go to a project and type `ph`. You see a card of the phantom, the session that looks after all your others. No model runs yet.
-2. Press Enter to start it. It is Claude Code on your own plan, on Opus, and it asks once whether you trust `~/.ph/phantom`, where it keeps its notes. "No" is marked there: go down to "Yes, I trust this folder", since without it the phantom may do nothing. Then it says who it is, names projects that you worked in lately, and offers to look after one. Press `n` instead to use ph without it: `ph phantom claude` brings it back.
+2. Press Enter to start it. It is Claude Code on your own plan, on Opus, and it asks once whether you trust `~/.ph/phantom`, where it keeps its notes. "No" is marked there: go down to "Yes, I trust this folder", since without it the phantom may do nothing. Then it says who it is, names projects that you worked in lately, and offers to look after one. Press `n` instead to use ph without it: `ph set phantom=claude` brings it back.
 3. Tell it what you want done, in your own words. It starts a session in that project, in a tab of its own, where Claude Code asks once more about that folder, and tells you what needs you. "From now on, small commits" becomes a rule in its notes.
 4. Press `C-a 1` (ctrl+a, then 1). That is the tab with your shell, named after the folder. `C-a g` goes to the phantom, and from it back to where you were.
 5. Press `C-a s` there. There is a second pane at the right, in the same folder. Start an agent in it as you always do, for example `claude`. The title of the pane and the tab say how it is.
@@ -74,7 +74,7 @@ The keys to begin with:
 | `C-a d` | leave; everything keeps running |
 | `C-a ?` | every key, to search |
 
-If you need `C-a` for something else, `ph keys prefix=C-b` makes it another key. To send a `C-a` to a program, press it twice. These work without `C-a`, and so never reach the program in the pane: `C-h`, `C-j`, `C-k`, `C-l` and `C-\` (but Vim and Neovim get them), alt with a number, and ctrl+tab.
+If you need `C-a` for something else, `ph set prefix=C-b` makes it another key. To send a `C-a` to a program, press it twice. These work without `C-a`, and so never reach the program in the pane: `C-h`, `C-j`, `C-k`, `C-l` and `C-\` (but Vim and Neovim get them), alt with a number, and ctrl+tab.
 
 All else is in [the guide](docs/guide.md), and what to do when something does not work in [troubleshooting](docs/troubleshooting.md). What works with Claude Code, Codex and Copilot CLI is in [this table](docs/agents-support.md). To give ph a command, a key or a viewer of files of your own, [write a plugin](docs/plugins.md).
 
@@ -106,7 +106,7 @@ ph works without this. `ph setup` adds the look, notifications and more. It chan
 | `--neovim`: `C-h/j/k/l` leave Neovim at its edge | 1 file of its own, `after/plugin/ph.lua` in your Neovim config |
 | `--agents`: tell your agents about ph | the standing rules, between two marks, in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, for the agents you have |
 | `--notify`: a macOS notification when an agent needs you | `φactory.app` in `~/.ph`, and in `~/.claude/settings.json` 4 hooks, and 12 rules by which Claude Code asks before it publishes, deletes a repository, releases or force-pushes. macOS asks you whether to allow it |
-| `--hook`: only if a Claude Code hook of yours shows notifications too | a setting of ph, `ph notify hook=skip`: your hook tells you, and ph does not as well |
+| `--hook`: only if a Claude Code hook of yours shows notifications too | a setting of ph, `ph set hook=skip`: your hook tells you, and ph does not as well |
 | `--trust`: no question about trust at each quick prompt | what Claude Code notes itself, once you have said yes to it |
 
 Before the first change of a file of yours, a copy of it is put beside it, `~/.zshrc.before-ph` for example. `ph setup --undo` takes everything out again and gives you your files back as they were; `ph setup --undo zshrc` does it for one piece.
@@ -130,7 +130,7 @@ ph setup --notify --ad-hoc --notifications
 It keeps plain Markdown in `~/.ph/phantom`: your rules, its tasks, the backlog and what it learned. They start empty, and an upgrade of ph never writes over them. ph keeps a history of them on this Mac. To have a backup, make an empty **private** repository and give ph its address:
 
 ```sh
-ph phantom backup=git@github.com:YOU/phantom-notes.git    # now, and from then on
+ph set backup=git@github.com:YOU/phantom-notes.git    # now, and from then on
 ph phantom restore git@github.com:YOU/phantom-notes.git   # on a new Mac, before you use the phantom there
 ```
 
@@ -138,7 +138,7 @@ The first command again sends what is new at once: do that before you leave a Ma
 
 ## What stays on your Mac
 
-ph itself sends nothing over the network but the notes of the phantom, and those only to the address that you gave with `ph phantom backup=ADDRESS`. It fetches something only when you say `ph plugins add`, `update` or `check`, or `ph phantom restore`, and then with `git` from the address of that plugin or of those notes. In `~/.ph`, which only you can read, it keeps its layout, settings and logs, and an index of your past Claude Code and Codex sessions, made from the files those agents keep. The index has the prompts you typed. You can delete `~/.ph/index` at any time, and ph makes it again.
+ph itself sends nothing over the network but the notes of the phantom, and those only to the address that you gave with `ph set backup=ADDRESS`. It fetches something only when you say `ph plugins add`, `update` or `check`, press Enter on a plugin to add in the settings (`C-a S`), or say `ph phantom restore`, and then with `git` from the address of that plugin or of those notes. In `~/.ph`, which only you can read, it keeps its layout, settings and logs, and an index of your past Claude Code and Codex sessions, made from the files those agents keep. The index has the prompts you typed. You can delete `~/.ph/index` at any time, and ph makes it again.
 
 ## Leave it, or remove it
 

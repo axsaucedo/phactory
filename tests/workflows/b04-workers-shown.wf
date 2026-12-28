@@ -16,7 +16,7 @@ phrun R rename-tab 3 last
 term T 140 40
 term G 140 40 +shader
 focus S
-phrun L look group=tabs
+phrun L set group=tabs
 termkeys T C-a w
 say A report state=working,app=claude-code
 say A report state=working,app=claude-code,id=a1,title=writer one

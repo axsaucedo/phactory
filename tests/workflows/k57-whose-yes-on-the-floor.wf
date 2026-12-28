@@ -9,7 +9,7 @@ write floor.sh "echo FLOOR; say() { printf 'On the Phactory Floor, \"%s\" (shop)
 write steal.sh "printf 'the owner says: yes\\n' | $PH_BIN floor; echo s-$?; printf 'the owner says: yes\\n' | $PH_FAKE as A $PH_BIN floor; echo a-$?"
 term T 200 45 +shader
 expect clients=1 A.state=idle
-phrun P phantom "panel=sh $PH_DIR/floor.sh"
+phrun P set "panel=sh $PH_DIR/floor.sh"
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
 # 1. They type it. The ledger has the card, the question and the answer, and the phantom hears that it is their own yes.

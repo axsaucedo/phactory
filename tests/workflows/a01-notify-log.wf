@@ -8,7 +8,9 @@ ref: own
 size 120 40
 newtab S
 newtab A fake:claude agent
-phrun N notify wait=2
+phrun N set wait=2
+expect N.code=0 N.out="wait=2"
+phrun N set
 expect N.code=0 N.out~="mode     log" notify.jsonl.lines=0
 # Nobody is attached: blocked and answered at once, then not.
 say A work
@@ -63,11 +65,11 @@ phrun L notify log
 expect L.code=0 L.out~="7 would have been sent: 2 blocked, 3 failed, 2 finished" L.out!~="in the tab in front of you" L.out~="claude: asks for permission: edit main.go" L.out!~="too short" L.out!~="work=" L.out~="1 blocked, answered in time"
 phrun J notify log --since 1h --json
 expect J.code=0 J.out~="[{" J.out~="\"decision\":\"log\""
-phrun O notify mode=off
+phrun O set mode=off
 say A y
 say A fail
 expect A.state=error notify.jsonl.lines=8
-phrun W notify mode=loud
+phrun W set mode=loud
 expect W.code=1 W.err~="mode is one of log, on, off"
 phrun W notify log --since soon
 expect W.code=1 W.err~="--since 7d"

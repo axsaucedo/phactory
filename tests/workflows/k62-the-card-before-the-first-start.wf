@@ -6,7 +6,7 @@ newtab S /bin/sh
 term T 130 40
 write ran.sh "clear; ls told-phantom phantom/.session claude/sessions 2>&1 | grep -vc 'No such file'; echo looked"
 termkeys T C-a g
-expect@15 focus=phantom tabs=2 phantom.text~="This is the phantom: one session that looks after all your others." phantom.text~="on your own plan, with the model claude-opus-5-6" phantom.text~="whether you trust" phantom.text~="Enter  start it" phantom.text~="n      use ph without it (ph phantom claude brings it back)"
+expect@15 focus=phantom tabs=2 phantom.text~="This is the phantom: one session that looks after all your others." phantom.text~="on your own plan, with the model claude-opus-5-6" phantom.text~="whether you trust" phantom.text~="Enter  start it" phantom.text~="n      use ph without it (ph set phantom=claude brings it back)"
 say S sh ran.sh
 expect S.text~="0\nlooked"
 # What is no key for the card.
@@ -20,7 +20,7 @@ say S sh ran.sh
 expect S.text~="0\nlooked"
 # Ended or closed, it is there again, and after a restart too.
 termkeys T C-a x
-expect T.screen~="stays open · ph phantom off turns it off"
+expect T.screen~="stays open · ph set phantom=off turns it off"
 kill phantom
 expect@10 phantom.text~="Enter  start it" phantom.exit=
 restart
@@ -38,6 +38,6 @@ termkeys U Enter
 expect@30 phantom.text~="We have not met. In at most 8 lines" phantom.text!~="Enter  start it"
 restart
 expect@15 phantom.text~="ready" phantom.text!~="Enter  start it"
-# On the card that pane may turn the phantom off, since only the host user types there. Its agent may not.
-say S clear; $PH_FAKE as phantom $PH_BIN phantom off; echo "code $?"
-expect S.text~="only the host user changes the settings of the phantom" S.text~="code 1" phantom.text~="ready"
+# On the card that pane may turn the phantom off, since only the host user types there. Its agent may not, nor may it say where its notes are sent.
+say S clear; for w in phantom=off 'phantom=off glow=high' backup=$PWD/notes.git backup=off; do $PH_FAKE as phantom $PH_BIN set $w; echo "code $?"; done 2>&1 | sort | uniq -c
+expect S.text~="4 ph: only the host user changes the settings of the phantom" S.text~="4 code 1" phantom.text~="ready"

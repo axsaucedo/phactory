@@ -87,7 +87,7 @@ pub fn card() -> bool {
             b'\r' | b'\n' if !installed() => wrong = NO_CLAUDE.into(),
             b'\r' | b'\n' if auth(Command::new("claude")).is_some_and(|a| a.1) => wrong = NO_LOGIN.into(),
             b'\r' | b'\n' => return true,
-            b'n' => match client::ask(json!({"op": "phantom", "text": "off"})) {
+            b'n' => match client::ask(json!({"op": "set", "argv": ["phantom=off"]})) {
                 Ok(_) => return false,
                 Err(e) => wrong = e,
             },
@@ -107,7 +107,7 @@ fn draw(wrong: &str) {
     let mut text = vec!["This is the phantom: one session that looks after all your others.".into(), "Tell it what you want done. It starts the sessions, follows them, and tells you what needs you.".into(), String::new()];
     if wrong != NO_CLAUDE {
         text.push(format!("It is Claude Code on your own plan, with the model {}.", model()));
-        text.push("(another one: ph phantom model=ID)".into());
+        text.push("(another one: ph set model=ID)".into());
         text.push(format!("Claude Code will ask once whether you trust {folder}, where it keeps its notes."));
     }
     if !wrong.is_empty() {
@@ -115,7 +115,7 @@ fn draw(wrong: &str) {
     }
     text.push(String::new());
     let mut lines: Vec<String> = text.iter().flat_map(|t| wrap(t, wide)).collect();
-    for (key, what) in [("Enter", if wrong.is_empty() { "start it" } else { "look again" }), ("n", "use ph without it (ph phantom claude brings it back)")] {
+    for (key, what) in [("Enter", if wrong.is_empty() { "start it" } else { "look again" }), ("n", "use ph without it (ph set phantom=claude brings it back)")] {
         lines.extend(wrap(what, wide.saturating_sub(7)).iter().enumerate().map(|(i, l)| format!("\x1b[1m{:<7}\x1b[0m{l}", if i == 0 { key } else { "" })));
     }
     out(format!("\x1b[?25l\x1b[2J\x1b[H{}", lines.join("\r\n")).as_bytes());

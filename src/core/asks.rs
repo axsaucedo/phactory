@@ -68,9 +68,11 @@ impl Core {
             // Whoever has that name counts as the phantom from then on. The real one is started by the daemon, outside of every pane.
             "newtab" | "split" if r.name == PHANTOM => return if theirs() { Ok(()) } else { Err(format!("a session cannot open a pane called {PHANTOM}, and pane {} asks: ph phantom starts it", r.from)) },
             // Their `n` on the card before its first start (lead/first.rs): no agent runs there yet, and no session can type there.
-            "phantom" if lead && r.text == "off" && self.no_agent(me, &r.line) => return Ok(()),
-            "phantom" if !(r.text.is_empty() || lead && r.text.starts_with("check=")) => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
-            "hook" | "needs" | "done" if target != Some(me) => return if theirs() { Ok(()) } else { Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from)) },
+            "set" if lead && r.argv == ["phantom=off"] && self.no_agent(me, &r.line) => return Ok(()),
+            // `ph phantom restore` asks whether it may, before it writes the notes.
+            "phantom" if r.text == "restore" => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
+            "set" if self.settings().iter().any(|s| s.group == "Phantom" && !(lead && s.name == "check") && r.argv.iter().any(|w| w.split('=').next() == Some(&*s.name))) => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
+            "hook" | "needs" | "done" | "then" if target != Some(me) => return if theirs() { Ok(()) } else { Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from)) },
             "send" | "key" => target.filter(|id| !under(*id)),
             "about" | "kill" | "keep" => target.filter(|id| *id != me && !under(*id)),
             "kill-tab" => self.tab_panes(r.tab).into_iter().find(|id| *id != me && !under(*id)),

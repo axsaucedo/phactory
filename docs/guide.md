@@ -60,6 +60,7 @@ Without the shader the line of a pane has the same colours and stands still, and
 
 ## Keys
 
+`C-a` means ctrl+a and `M-1` alt+1. The keys are those of a common tmux setup, with `C-a` as the prefix. `ph set prefix=C-b` makes it another one, or Enter on `prefix` in the settings (`C-a S`) and then the key: ctrl and a letter, but for `h i j k l m`, which are ph's own, Tab or Enter. All that names it in ph then says the new one.
 
 `C-a ?` shows every key and what it does: type to search, and Enter presses the one you picked. `ph keys --json` prints the same list, with the command that does what each key does. The ones to begin with are in [the README](../README.md#your-first-session).
 
@@ -85,13 +86,15 @@ A page of `ph view` belongs to the pane it covers, so going back to that pane sh
 ## The phantom
 
 The phantom is one session that is always there: ph starts it with itself. `C-a g`, `M-0` or a click on the φ goes to it, and from it back to where you were. `ph phantom` does the same. It has no number and no place in the tab row; the φ is white while it is open and has the colour of its state when it waits for you.
-It is Claude Code in `~/.ph/phantom`, which ph sets up by itself. The first time a card stands there and nothing runs: `Enter` starts the phantom, on your own plan, and `n` turns it off (`ph phantom claude` brings it back). Claude Code then asks once whether you trust that folder: go down to "Yes, I trust this folder", since "No" is marked, and with it the phantom may not run ph. It starts on Opus 5.6, whatever your own default is; `ph phantom model=ID` names another. ph wakes it only for what needs you or stands still, and what has merely ended it hears with your next words.
+It is Claude Code in `~/.ph/phantom`, which ph sets up by itself. The first time a card stands there and nothing runs: `Enter` starts the phantom, on your own plan, and `n` turns it off (`ph set phantom=claude` brings it back). Claude Code then asks once whether you trust that folder: go down to "Yes, I trust this folder", since "No" is marked, and with it the phantom may not run ph. It starts on Opus 5.6, whatever your own default is; `ph set model=ID` names another. ph wakes it only for what needs you or stands still, and what has merely ended it hears with your next words.
 
 Neither it nor the page beside it can be closed: `C-a x` says so, and when Claude Code ends, by `/exit`, `Ctrl-C` twice or a crash, ph starts it again at once in the same talk. A line that you had not sent and an answer that was being written are lost with it. If it fails three times in a minute ph stops, the pane says why, and `C-a x` there tries again. `ph close phantom` starts it anew.
 
 On the right of its tab stands the page of its tasks, `tasks.md`, which follows the file. `C-l` goes there, the arrows go from link to link and `Enter` goes into a task, `Backspace` comes back, and a comment that you leave with `Enter` anywhere else reaches the phantom at once. `q` leads back to the phantom and the page is on the tasks again. The phantom keeps 80 columns and the page needs 40: with less room the page is hidden, with a comment that you are writing, and ph says how many columns are missing.
 
+For a night without you there is `ph set check=5`: 5 minutes after a session ended a turn and said neither `ph done` nor `ph needs`, ph wakes the phantom with the end of that screen, to find a question that was asked only in words. The phantom switches it on itself when you tell it that you are leaving.
 
+What you can set, as its model, the page and a second view beside it, is in the settings: `ph set`, or `C-a S`.
 
 ### The notes of the phantom
 
@@ -104,9 +107,9 @@ git --git-dir ~/.ph/phantom.git log --stat main
 git --git-dir ~/.ph/phantom.git show main~1:rules.md > ~/.ph/phantom/rules.md
 ```
 
-**A backup.** Make an empty private repository, then `ph phantom backup=ADDRESS`, for example `git@github.com:YOU/phantom-notes.git`. git needs a login for it that does not ask, such as an ssh key. ph sends the history there at once, and then at the end of its turns, at most every 10 minutes. Before each time it asks whether a stranger can read the address, and then sends nothing and tells the phantom. The same command again sends what is new at once, for example before you leave this Mac. `ph phantom backup=off` ends it.
+**A backup.** Make an empty private repository, then `ph set backup=ADDRESS`, for example `git@github.com:YOU/phantom-notes.git`. git needs a login for it that does not ask, such as an ssh key. ph sends the history there at once, and then at the end of its turns, at most every 10 minutes. Before each time it asks whether a stranger can read the address, and then sends nothing and tells the phantom. The same command again sends what is new at once, for example before you leave this Mac. `ph set backup=off` ends it.
 
-**On a new Mac:** `ph phantom restore ADDRESS`, before the phantom there has notes of its own. Its rules, tasks and knowledge come back. Then `ph phantom backup=ADDRESS` once more, so that this Mac sends them from now on. What it may approve for you, `~/.ph/mandate.md`, does not: that you give anew on each Mac.
+**On a new Mac:** `ph phantom restore ADDRESS`, before the phantom there has notes of its own. Its rules, tasks and knowledge come back. Then `ph set backup=ADDRESS` once more, so that this Mac sends them from now on. What it may approve for you, `~/.ph/mandate.md`, does not: that you give anew on each Mac.
 
 **What stays out:** your words to the phantom (`log.md`), the briefs, the talk itself, and each file with a line that looks like a secret. The phantom is told which file and line, and its last good version stays in the history. No check finds every secret. If one got through: change that secret first, then delete the repository and `~/.ph/phantom.git`, and make a new one. ph begins a new history.
 
@@ -156,6 +159,7 @@ The list has all that you have not seen and the last 500 rows that you have. Wha
 
 Over the list are the search, New (the quick prompt), Automations and Projects (a project in a new tab), and under it how many sessions you have and how many work and are idle (Enter there opens the overview), Settings and Keys. They are rows like the others: `k` and `j` get there, `C-k` and `C-j` jump between top, list and bottom, Enter or a click opens one. What it opened leads back to it when you close it. After `C-a` the icon of each is the key that does the same, and all that can be pressed shines until you press it. Beside Automations is how many are late and how many run now. `/` or a number searches all panes in the overview.
 
+Escape leads back to the pane you were in and leaves the sidebar open. `C-h` and `C-l` go round through it as if it were one more pane at the left: `C-h` from the leftmost pane or `C-l` from the rightmost goes into it, `C-l` there goes on to the leftmost pane and `C-h` to the rightmost. `C-a m` from anywhere goes into it too, and `C-a m` from inside closes it, so the panes get the room back. Drag its edge to make it wider or narrower, or press `C-a` and an arrow (or `h`, `l`) in it, as for a pane; `ph set width=40` does the same. It stays in a narrow window too, where the panes have at least half.
 
 ## Popups
 
@@ -191,6 +195,7 @@ The page covers only the pane that you opened it from, and the program there run
 
 `ph view --full` opens it in a popup over the whole tab instead, which takes all keys until you close it.
 
+`Enter` comments on the line you are at or on what you selected, in any page, in code and in a diff. `Enter` keeps the comment, `alt+Enter` begins a new line, and it is edited like any text: `alt+Backspace` or `ctrl+w` takes a word, `alt+Left` and `alt+Right` go by words, `Home` and `End` to the ends. `Escape` asks whether to keep it, and a second `Escape` deletes it. `]c` goes to the next comment, `Enter` on one changes it, and an empty one is gone. When you close the page the comments are in a file of their own in `~/.ph/notes`, each with its line, and if you left none it says `no notes`. `ph view` prints which file that will be. Until then they are in `~/.ph/notes/open/` under the same name, written at every letter, and you can copy that file at any time. The one in `~/.ph/notes` is not there before you close the page, so an agent that you asked to open something for you to review knows from it that you are done. When you open the page again, what you said of it before is on it too, in green, and only what is new goes to who opened it. That holds for the same file in the same place, and for the newest 200 comments. ph deletes these files after 30 days, and then they are off the page as well.
 
 A printed page scrolls away with the rest and comes back when you scroll. A long one ends and says how many rows are left; `--all` prints them. Copying from it gives its text, by whole rows. In a pane that becomes narrower than the page you see that text, until there is room again.
 
@@ -322,6 +327,7 @@ In iTerm2, in tmux and in a plain Ghostty window ph draws itself with cells. In 
 ph setup --ghostty
 ```
 
+Then reload the config (cmd+shift+,), open a new window and run `ph` in it. `ph look` says who draws now. After an upgrade you do nothing: when `ph` starts in a window that has the older shader, it has Ghostty read its config again (Ghostty 1.2 or later). If that cannot be, the window is drawn in plain cells and ph says what to do.
 
 **Your prompt in the same colours.** `ph setup --zshrc` loads colours for a powerlevel10k prompt: your segments, in neon that turns and glows in the pane you are in and is dim and still in the others.
 
@@ -335,6 +341,7 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 
 **With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `ph setup` writes `custom-shader-animation = false` into its own file, so the window is drawn only when something changes. It leaves that out if your config has a shader, or says anything about `custom-shader-animation` itself; after changing either, run `ph setup --shader` again.
 
+**What you can set.** `ph set` lists every setting with its choices and what it does, and `ph set glow=high colours=always` changes it at once in every window. `C-a S` is the same as a list to go through, and at its end are your plugins: what is there, what can be added, and Enter to switch one on or off ([docs/plugins.md](plugins.md)). It is kept in `~/.ph/settings.json`, over restarts and `ph kill-server`. Two of them need more words:
 
 - **`colours`** says when every light rests. With `auto` that is a minute after your last key, click or move, and on battery 5 s after it. The battery at the right end of the bottom row says which it is now: a bolt over it on mains power, a light in it on battery, which wanes to a moon when the lights rest.
 - **`pad`** is the space between things. `0` is none. `1` is an empty row under each pane's title and an empty column inside its left and right line, and `2` an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size.
@@ -367,6 +374,7 @@ ph can show a macOS notification for every row that enters the list of what wait
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
+ph set wait=30           # a question may wait half a minute first; ph set lists what else there is
 ```
 
 ```
@@ -391,6 +399,7 @@ It installs φactory.app, the small app that shows them, in `~/.ph/`. `make inst
 
 **What it adds to Claude Code.** Claude Code says that it is working for as long as anything runs behind it, also when it has replied and waits for you. So `ph setup --notify` adds four hooks to `~/.claude/settings.json` that tell ph when a turn begins and ends, what it asks a permission for, and that a prompt waits which Claude Code's report leaves out. It also adds 12 rules by which Claude Code asks before five acts: changing who can see a repository, creating a public one, deleting one, a release and a force push. Such a question comes to the Phactory Floor as a card, and Claude Code waits until you answer it there or in its own pane, a day at most. The rules count outside ph too, where it asks in its own window. The hooks do nothing there. Each change of that file makes a copy with the date beside it first, and `ph setup --undo notify` takes the hooks and rules out. You get one alert for what you asked, when nothing runs behind it any more; a first reply before that is only in the log.
 
+**If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and sets `ph set hook=skip`: your hook tells you of Claude Code's questions and ends, and ph of all else. To have ph's in their place, whose click leads to the pane, put `[ -n "$PH_PANE" ] && exit 0` near the top of your script.
 
 A notification has φ as its icon, the tab and the agent as its title (and the folder, if the tab has two of that agent), its state under it as a face, a mark and a word (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a notification cannot have ph's colours, fonts or glow. You cannot answer an agent from a notification. It shows only a part of the question, which may have changed since.
 
@@ -405,6 +414,7 @@ A click brings the Ghostty window with ph to the front, with the pane in it. Wit
 
 ## What comes back after a crash or a reboot
 
+The daemon saves the layout in `~/.ph/layout.json` as it changes. What you have set with `ph set` is in `~/.ph/settings.json`, and stays when the layout is forgotten. When `ph` starts the daemon again it brings back:
 
 - every tab, split, pane name, the focus and the window size;
 - every pane as a shell (yours if the pane was a shell, else your default shell), in the folder it was last in; if that folder is gone, in your home folder with a note in the pane;

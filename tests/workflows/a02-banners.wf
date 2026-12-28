@@ -9,7 +9,7 @@ newtab S /bin/sh
 newtab A fake:claude agent
 term T 120 40
 focus S
-phrun N notify mode=on wait=2 sound=blocked
+phrun N set mode=on wait=2 sound=blocked
 expect N.code=0
 phrun R rename-tab 2 shop
 say A work
@@ -63,11 +63,11 @@ expect@8 banners.lines=12 banners.last="clear	A"
 newtab B fake:codex agent
 say B fail
 expect banners.lines=13
-phrun N notify mode=log
+phrun N set mode=log
 expect@8 banners.lines=14 banners.last="clear	all"
 # What runs in a popup has its notification too, when he is not in the window that has it
 # in front.
-phrun N notify mode=on
+phrun N set mode=on
 expect looking=false
 phrun U popup /bin/sh -c "sleep 1; printf '\\033]7501;state=error\\033\\\\'; cat"
 expect@5 notify.jsonl.last~="\"tab\":\"popup\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=15 banners.last~="popup"

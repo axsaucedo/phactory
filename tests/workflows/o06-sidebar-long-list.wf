@@ -8,7 +8,7 @@
 ref: own
 term T 140 24
 expect clients=1 tabs=1
-phrun L look sidebar=on
+phrun L set sidebar=on
 newtab B fake agent
 newtab C fake agent
 newtab D fake agent

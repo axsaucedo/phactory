@@ -15,7 +15,7 @@ write many "──────────────────────�
 write any "⏺ I stopped there.\n\n╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions\n│ Claude says: Push the three lines\n│ git push origin main\n╰ ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes\n────────────────────────────────────────────────────────────\n❯ show me the commit\n────────────────────────────────────────────────────────────\n"
 term T 200 45 +shader
 expect clients=1 A.state=idle
-phrun P phantom "panel=exec sh $PH_DIR/floor.sh"
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
 # A permission that is none of the five acts.

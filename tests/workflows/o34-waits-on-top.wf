@@ -28,18 +28,18 @@ termkeys T Escape
 termkeys T C-a w
 expect list_at=three T.row.7~="│ three "
 # A pinned one where nobody waits stays over them.
-say M $PH_BIN look pin=two; clear
+say M $PH_BIN set pin=two; clear
 expect@5 T.row.7~="│ two *" T.row.10~="│ three " T.row.14~="│ misc "
 # By tab as well.
-phrun K look group=tabs
+phrun K set group=tabs
 expect T.row.7~="│ 4 " T.row.11~="│ 5 " T.row.15~="│ 1 " T.row.18~="│ 2 "
 # While he moves a pane they stand by their numbers, which is how he picks one.
 termkeys T Down Up m
 expect T.row.7~="│ 1 " T.row.10~="│ 2 " T.row.13~="│ 3 " T.row.16~="4 three "
 termkeys T Escape
 expect T.row.7~="│ 4 "
-phrun K look group=projects
-say M $PH_BIN look unpin=two; clear
+phrun K set group=projects
+say M $PH_BIN set unpin=two; clear
 expect@5 T.row.7~="│ three "
 # Over: back where it was.
 say three y

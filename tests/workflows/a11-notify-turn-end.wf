@@ -17,7 +17,7 @@ newtab B fake:claude agent
 newtab C fake:claude agent
 term T 120 40
 focus S
-phrun N notify mode=on wait=1 sound=all
+phrun N set mode=on wait=1 sound=all
 expect N.code=0
 # He asks. The agent replies, and two things go on behind it.
 say A task 2

@@ -16,6 +16,7 @@ Why: the owner closes windows and reboots; the panes and agents must not care. A
 
 `core::Core` holds every pane, terminal, tab and client, and runs on one thread (`Core::run`). Everything else runs on its own threads and talks to the core only through the `core::Msg` channel: the accept loop and one thread per connection (`server.rs`), and per pane a reader and a writer (`Core::start_pane`), and per stream client a writer (`stream.rs`). Slow work has a thread for as long as it takes: starting `ph index`, showing a notification, and moving or deleting temporary work. One thread waits for signals: the stop signals, and SIGCHLD when a program ended (`server::run`). The loop takes a batch of messages, feeds each pane's output to its terminal in one `vt_write` without reordering it against requests or exits, then ticks timers and draws. With nothing due it blocks on the channel, so an idle daemon uses no CPU; only one that has automations looks at the clock once a minute (`agents.md`). A panic while handling one request is caught and answered as an error, and one while handling any other message, a pane's output, a timer or a frame costs only that piece of work (`Core::guard`) and is said on stderr; the daemon goes on. A crash inside the C library still ends it.
 
+The methods of `Core` are spread over files by the kind of work: `core.rs` has the struct, the loop, opening, closing and moving panes, focus, attention and layout; `core/pane.rs` one pane and its program; `core/keys.rs` typing, bindings and the mouse; `core/popup.rs` the pane that floats over a tab; `core/list.rs` the overview of all tabs and panes and the sidebar; `core/inbox.rs` what waits for him, and when it has been dealt with; `core/render.rs` frames; `core/requests.rs` the socket's requests, `ph wait` and the snapshot; `core/saved.rs` save and restore; `core/news.rs` what happened to the agents, and `ph wait --any` on it; `core/tell.rs` `ph tell`; `core/cut.rs` which sessions a stop of ph cut in a turn, and who hears of it; `core/temp.rs` temporary panes; `core/auto.rs` the runs of automations; `core/asks.rs` which pane asks and what it may; `core/permit.rs` and `core/dialog.rs` the questions of agents that the Phactory Floor answers; `core/answers.rs` what became of each answer from there; `core/comments.rs` his comments on a page and the blocks that he runs there; `core/lead.rs` the way in to the phantom and its page; `core/feed.rs` the feeds of plugins; `core/hidden.rs` hidden tabs; `core/children.rs` subagents; `core/links.rs` clicks on links; `core/views.rs` the lists of automations and settings; `core/mac.rs` the Mac. They are child modules of `core` that add to the same `impl Core`, so they read its fields and call each other directly. There are no traits or messages between them and none holds state of its own.
 
 Why: libghostty-vt terminals are not `Send`, so the compiler keeps them on one thread, and one owner makes every state change easy to reason about.
 
@@ -121,6 +122,7 @@ Each terminal keeps history up to `PH_SCROLLBACK_BYTES` (`Config::scrollback_byt
 
 ## Who is in a turn is on disk while it works
 
+`Core::save_working` writes `working.jsonl` beside the layout, a line for each session in a turn: its pane, what it is about, since when. It is written with each save of the layout and by the same rules, so it says after a crash or a kill what it says after a restart. A session that left itself a line for after a restart (`ph then`, or `ph restart --then` for the one that asks for it) has it there too (`Core::leave_line`). What is done with it is in `agents.md`.
 
 Why: written only at the stop, a kill would leave nothing. A database was asked about and is not needed for a file of a few lines.
 
@@ -139,6 +141,7 @@ Why: whatever loses panes next will not be what lost them last time. Not at ever
 
 ## His settings are not part of the layout
 
+What the owner has set (`ph set`) is in `settings.json`, a file of its own beside `layout.json` (`Core::load_settings`, `Core::save_settings`). So neither `ph kill-server` nor setting a layout aside for a clean start forgets it (`v02`). The layout holds none of them, so the two cannot contradict each other. The file is read before the layout is restored, since restoring saves. It is changed with that command and not by hand: a running ph writes it anew with each change.
 
 Why: a layout is thrown away on purpose, and his notifications must not go back to their default with it.
 

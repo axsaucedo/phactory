@@ -12,10 +12,10 @@ expect@10 T.screen~="q closes"
 termkeys T C-a !
 expect tabs=2 T.screen~="the phantom keeps a tab of its own"
 termkeys T C-a x
-expect tabs=2 T.screen~="stays open · ph phantom off turns it off"
+expect tabs=2 T.screen~="stays open · ph set phantom=off turns it off"
 focus p3
 termkeys T C-a x
-expect tab.2.panes=phantom,p3 T.screen~="ph phantom panel=off turns it off"
+expect tab.2.panes=phantom,p3 T.screen~="ph set panel=off turns it off"
 # Ended by its own key, it is there again, and he is with the phantom.
 termkeys T q
 expect@10 focus=phantom tab.2.panes=phantom,p3
@@ -40,13 +40,13 @@ expect tab.2.panes=phantom
 termsize T 200 45
 expect tab.2.panes=phantom,p3
 # On purpose.
-phrun P phantom panel=off
+phrun P set panel=off
 expect P.code=0 tab.2.panes=phantom
-phrun P phantom off
+phrun P set phantom=off
 focus phantom
 termkeys T C-a x
 expect@10 tabs=1
-phrun P phantom claude
+phrun P set phantom=claude
 termkeys T C-a g
 expect@15 tabs=2 focus=phantom
 # One that cannot start is tried three times, and then the pane says what is wrong and what he can do. Here it cannot write one
@@ -54,7 +54,7 @@ expect@15 tabs=2 focus=phantom
 say S clear; rm phantom/CLAUDE.md; mkdir phantom/CLAUDE.md; echo broken-$((1+1))
 expect S.text~="broken-2"
 kill phantom
-expect@15 phantom.exit=1 phantom.state=error phantom.text~="cannot write" phantom.text~="it ended 3 times in a minute" phantom.text~="C-a x here starts it, ph phantom off turns it off"
+expect@15 phantom.exit=1 phantom.state=error phantom.text~="cannot write" phantom.text~="it ended 3 times in a minute" phantom.text~="C-a x here starts it, ph set phantom=off turns it off"
 sleep 1500
 expect phantom.exit=1 tabs=2
 say S clear; rmdir phantom/CLAUDE.md; echo mended-$((1+1))
