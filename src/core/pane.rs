@@ -461,8 +461,8 @@ impl Pane {
 
     /// Their keyboard sent a key or a click here just now, so what the page here asks for is what they want. The page starts a
     /// program for it, on a Mac that may be busy.
-    pub(super) fn just_keyed(&self) -> bool {
-        self.hand.is_some_and(|t| t.elapsed() <= Duration::from_secs(5))
+    pub(super) fn just_keyed(&self, secs: u64) -> bool {
+        self.hand.is_some_and(|t| t.elapsed() <= Duration::from_secs(secs))
     }
 
     /// Why nothing can be typed in a row.

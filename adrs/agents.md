@@ -34,12 +34,14 @@ The owner, 2026-12-25: "when you run multiple subagents here, they are actually 
 - **A child that waits makes its pane `blocked`** (`Core::settle`), so that all that finds a waiting pane finds it: `C-a n`, the counts, the tab, a closed heading, `ph wait`, a notification. What the agent said of itself is kept apart (`Pane::own`) and comes back when the child has its answer. The message has the child's name first.
 - **The third hook, `PermissionRequest`, says which child.** Claude Code's own record says `blocked` when a subagent asks, but not whose question it is, and the subagent's record says `working`. The hook has the id. Its question is written as the record writes it, and equal words make the two one question, so he is told once. If the words are not equal, as with a tool whose record we have not seen, the pane says what it said before: the question without a name.
 - **While a hook of his own holds a question** Claude Code says only `working`. The child that ph knows to wait makes the pane `blocked` there too.
+- **When a question is over** the agent's own record says it: no hook comes after a "No". If his own hook answered, Claude Code's record never changes, and ph hears it with the child's end. Until then the pane says `blocked` although the child works. `PostToolUse` would say it sooner, but would start `ph hook` at every tool call of every session. We chose the wait. An answer from the board is known at once, since ph gave it.
 - **The list cannot only grow.** Claude Code stays `working` while anything runs behind it, so its `done` or `idle` ends all children, also one whose end was never said. So does the end of the agent. There is no time limit, since a subagent can work for an hour without a word.
 - **No tree.** The records have no parent, so a nested subagent looks like any other, and one that waits for its own child is gone from the list until that is done: the number goes down and up. It counts what Claude Code reports, which has been seen to include background commands.
 - **A record with an id and no name is no subagent.** Codex asks "Hooks need review" that way before it reports anything of itself, and its row said nothing while it waited. It makes the pane `blocked` and is not counted.
 
 Codex and Copilot report no children. Codex's hooks have a subagent's id, but he would have to trust them, and its name is not there.
 
+Left open on purpose, and nothing here stands in the way: opening a subagent (a child has the id that is in its transcript's file name), and panes that are hidden. All verified with the recorded records and a fake agent (`b01` to `b03`), not with a real one.
 
 ## A session says that it needs him
 
@@ -66,6 +68,12 @@ Why: a spike with the real Claude Code that day ran two commands without them. O
 - **The price:** inside tmux or ssh, and in a terminal app that ph does not know, a question can be seen and not answered. The status line says why. The list is in `is_terminal`.
 - **A coordinator no longer answers its worker's dialog.** The skill had taught that.
 - All attacks that were tried are in `at01`, with stand-ins for the agent.
+
+
+
+- **The hook decides, not keys on a screen.** The daemon keeps the hook's request open, and its reply is the decision. So the answer reaches the very question that was shown. Keys typed into a dialog could land on the next one, or on "always allow". It never returns `updatedPermissions`, so no rule can come of it.
+- **Rejected: a code typed in the phantom's chat,** as it was first built. It needs a model to read it, and anything that types into the chat would say yes.
+
 
 ## One state per pane, and what the owner sees of it
 

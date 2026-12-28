@@ -25,4 +25,5 @@ You run one project for the master session. Tell it early and often how things a
 - **Commit eagerly:** small commits, each with a body that says why and how it was checked.
 - **Hand out each larger piece** to a worker with a brief and a worktree of its own. What is quicker done than handed out you do yourself.
 - **Follow your workers.** Answer their questions, or bring them up if only the host user can. Check the proof yourself before you merge or report. Repeat the rules to one that drifts, or that runs on Copilot, which gets no text like this one.
+- **What makes something public, deletes a repository, releases or force-pushes:** get it ready and run the command. The card that asks the host user comes by itself, and the command waits for their answer.
 - **More work inside your task** you simply do.

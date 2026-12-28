@@ -46,13 +46,20 @@ pub fn show() -> i32 {
     let map = super::wait::settings()["map"].as_str().map(String::from);
     if let Some(command) = other {
         let me = std::env::current_exe().unwrap_or_default();
-        let e = Command::new("/bin/sh").args(["-c", &command]).envs([("PH_BIN", me.display().to_string()), ("PH_SOCK", client::sock()), ("PH_PANE", client::my_pane()), ("PH_THEME", view::theme()), ("PH_GRAPH", map.unwrap_or_default()), ("PH_NOTES", file())]).current_dir(dir()).exec();
+        let e = Command::new("/bin/sh").args(["-c", &command]).envs([("PH_BIN", me.display().to_string()), ("PH_SOCK", client::sock()), ("PH_PANE", client::my_pane()), ("PH_THEME", view::theme()), ("PH_GRAPH", map.unwrap_or_default()), ("PH_NOTES", file()), ("PH_ASKS", format!("{}/asks.json", dir()))]).current_dir(dir()).exec();
         eprintln!("ph: cannot start {command}: {e}");
         return 1;
     }
     let e = Command::new(editor.unwrap_or_default()).args(view::how_to_edit(&format!("{}/tasks.md", dir()))).args(["-M", "--theme", &view::theme(), "--notes", &file()]).args(map.iter().flat_map(|m| ["--tab", m.as_str()])).arg("tasks.md").current_dir(dir()).exec();
     eprintln!("ph: cannot start md-editor: {e}");
     1
+}
+
+/// `ph floor`, which the program there runs with an answer of the host user on its input. Whether it was they who typed it the
+/// daemon says, and nobody here.
+pub fn send() -> Result<String, String> {
+    let text = std::io::read_to_string(std::io::stdin()).map_err(|e| format!("cannot read the answer: {e}"))?;
+    client::ask(json!({"op": "floor", "text": text}))
 }
 
 /// The comments that are in the file, each with its lines. The editor writes all of them anew each time, in the order of the page.
@@ -85,9 +92,9 @@ fn fresh(now: &[String], had: &[String]) -> Vec<String> {
 }
 
 /// The new ones, which the phantom then has had. Not one that he is still writing.
-pub fn untold(had: &mut Vec<String>) -> Option<String> {
+pub fn untold(had: &mut Vec<String>) -> Option<Vec<String>> {
     let now: Vec<String> = all().into_iter().filter(|c| !c.lines().next().is_some_and(notes::unfinished)).collect();
-    let new = fresh(&now, had).concat();
+    let new = fresh(&now, had);
     *had = now;
     (!new.is_empty()).then_some(new)
 }

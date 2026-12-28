@@ -78,7 +78,7 @@ flowchart TD
   agents --> proc
   apply --> client & find
   auto --> agents & client & quick & rows
-  client --> fx & proto & server
+  client --> fx & permit & proto & server
   clock
   copy --> input & screen & vt
   core --> agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & temp & told & view & vt & waiting
@@ -96,6 +96,7 @@ flowchart TD
   marks --> look & state
   notes
   notify --> client & clock & layout & state
+  permit --> client
   pictures --> draw & marks & vt
   plug --> added & client & layout & rows
   proc
@@ -105,7 +106,7 @@ flowchart TD
   rows --> layout & state
   screen --> vt
   server --> core & ended & proc & proto & pty
-  setup --> client & fx & lead & marks & notify & proc & told
+  setup --> client & fx & lead & marks & notify & permit & proc & told
   state
   stream --> layout
   tell --> client & rows

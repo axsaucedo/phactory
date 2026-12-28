@@ -3,6 +3,7 @@
 // input it offers, tells the daemon its size, writes what the daemon draws
 // and forwards what is typed. All drawing happens in the daemon.
 use crate::fx;
+use crate::permit;
 use crate::server;
 use crate::proto::{self, frame};
 use serde_json::{Value, json};
@@ -232,40 +233,41 @@ pub fn one_line(s: &str) -> String {
 /// (setup.rs puts it in its settings), with the event as JSON on stdin. It says
 /// nothing and never fails: a word of ours would reach the agent, and an error
 /// him. After 2 s it gives up.
-pub fn hook() -> i32 {
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(2));
-        std::process::exit(0);
-    });
+pub fn hook(hold: bool) -> i32 {
+    if !hold {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(2));
+            std::process::exit(0);
+        });
+    }
     // A `claude -p` that an agent runs has the pane and the hooks of its parent.
     let nested = std::env::var("CLAUDE_CODE_ENTRYPOINT").is_ok_and(|e| e != "cli");
     let mut said = Vec::new();
     let _ = std::io::stdin().read_to_end(&mut said);
     let e: Value = serde_json::from_slice(&said).unwrap_or_default();
-    let (mut behind, mut who, mut question) = (0, "", String::new());
-    let text = match (e["hook_event_name"].as_str(), e["agent_id"].as_str()) {
-        (Some("UserPromptSubmit"), _) => "began",
-        (Some("Stop"), _) => {
+    // The one that Claude Code waits for (permit.rs).
+    if hold {
+        if !nested && !my_pane().is_empty() && e["hook_event_name"] == "PermissionRequest" {
+            permit::hold(&e);
+        }
+        return 0;
+    }
+    let (mut behind, mut question) = (0, String::new());
+    let text = match e["hook_event_name"].as_str() {
+        Some("UserPromptSubmit") => "began",
+        Some("Stop") => {
             behind = e["background_tasks"].as_array().map_or(0, Vec::len);
             "ended"
         }
-        // Of a subagent: the agent reports its own. In the words of its record, by which
-        // the two are known to be one question.
-        (Some("PermissionRequest"), Some(id)) => {
-            let what = ["command", "file_path"].iter().find_map(|k| e["tool_input"][k].as_str()).map_or(String::new(), |w| format!(": {w}"));
-            who = id;
-            question = one_line(&format!("approve {}{what}", e["tool_name"].as_str().unwrap_or("a tool")));
-            "asks"
-        }
         // Not every prompt is in its record: that of its sandbox about a host is not.
-        (Some("Notification"), _) if e["notification_type"] == "permission_prompt" => {
+        Some("Notification") if e["notification_type"] == "permission_prompt" => {
             question = one_line(e["message"].as_str().unwrap_or("a prompt waits for you"));
             "asks"
         }
         _ => return 0,
     };
     if !nested && !my_pane().is_empty() {
-        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "text": text, "a": behind, "name": who, "data": b64(&question), "says": says(), "v": proto::PROTO}).to_string());
+        raw(&sock(), &json!({"op": "hook", "pane": my_pane(), "text": text, "a": behind, "data": b64(&question), "says": says(), "v": proto::PROTO}).to_string());
     }
     0
 }

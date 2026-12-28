@@ -85,7 +85,7 @@ impl Core {
     pub(super) fn run_block(&self, r: &Req) -> Result<String, String> {
         let page = self.panes.values().filter(|p| !r.claims && r.from == p.name).find_map(|p| Some((p, p.notes.as_ref()?)));
         let (p, notes) = page.ok_or("only a page of ph view runs a block; nothing was run")?;
-        if !p.just_keyed() {
+        if !p.just_keyed(5) {
             return Err("not run: ph has seen no key of the host user on this page just now".into());
         }
         self.ledger(&format!("run from the page {} by keys from a terminal window: {}", notes.of, serde_json::json!(r.text)))?;
