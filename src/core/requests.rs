@@ -729,7 +729,8 @@ impl Core {
                 self.handle(Msg::Shutdown);
                 Reply::ok()
             }
-            // Stop as on SIGTERM, and have the attached clients come back.
+            // Stop as on SIGTERM, and have the attached clients come back. `text`: what `from` is told then.
+            "restart" if !r.text.is_empty() && !self.leave_line(&r.from, &r.text) => Reply::err("cannot write working.jsonl, which keeps the text of --then; ph goes on"),
             "restart" => {
                 self.unsaved = None; // he asks for it, and has seen what is gone
                 self.save();

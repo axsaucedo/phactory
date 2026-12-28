@@ -1,7 +1,6 @@
 // The layout file: what is saved, when it is written, and starting everything
 // again from it. Not here: how a pane starts (pane.rs) and how an agent's
 // session is found (agents.rs).
-use super::render::folder_name;
 use super::temp::Temp;
 use super::{Core, Tab, size};
 use crate::agents::{self, Session};
@@ -73,18 +72,14 @@ struct SavedPane {
     auto: String,
     #[serde(default)]
     running: bool,
-    /// None from a ph that did not keep it: then it is that of the folder.
     #[serde(default)]
-    project: Option<String>,
+    project: String,
     /// That of its agent, while one ran.
     #[serde(default)]
     agent_project: Option<String>,
     /// What its session needs him for.
     #[serde(default)]
     needs: String,
-    /// Its agent was at work. Since 27 December 2026 that is in a file of its own (cut.rs), and read here only without it.
-    #[serde(default, skip_serializing)]
-    worked: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     env: BTreeMap<String, String>,
     /// A row of this feed that he opened, and what it is called.
@@ -114,7 +109,7 @@ pub struct Settings {
     /// The projects pinned in the sidebar.
     #[serde(default)]
     pins: Vec<String>,
-    /// `C-b`, or empty from a ph that did not keep it.
+    /// As `C-b`.
     #[serde(default)]
     prefix: String,
     /// What starts the lead; empty without one.
@@ -132,9 +127,6 @@ pub struct Settings {
     /// What Tab shows on that page, if he has said. `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     map: String,
-    /// Its name until 26 December 2026: read once, and never written again.
-    #[serde(default, skip_serializing)]
-    lead: String,
     /// `on` or `working`; empty while ph does not keep the Mac awake.
     #[serde(default)]
     awake: String,
@@ -187,11 +179,7 @@ impl Core {
         self.notify.set(&s.notify);
         self.pins = s.pins;
         self.leader = rows::leader(&s.prefix).unwrap_or('a');
-        self.lead.cmd = match s.lead.as_str() {
-            "" => s.phantom,
-            old if old.contains("lead-open") || old.contains("harness") => "claude".into(),
-            old => old.replace("-n lead", "-n phantom"),
-        };
+        self.lead.cmd = s.phantom;
         self.lead.check = s.check;
         self.lead.model = s.model;
         self.lead.panel = s.panel;
@@ -201,7 +189,7 @@ impl Core {
 
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path().filter(|_| self.settled) else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), lead: String::new(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
@@ -229,7 +217,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), worked: false, running: p.run.is_some(), project: Some(p.project.clone()), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
                 .collect(),
         }
     }
@@ -306,7 +294,7 @@ impl Core {
         let path = self.cfg.state_path.clone();
         let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", "ph starts empty") else { return };
         self.on_disk.0 = s.panes.len();
-        let mut cut = self.were_working(s.panes.values().filter(|p| p.worked).map(|p| (p.name.clone(), p.about.clone())));
+        let mut cut = self.were_working();
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
         self.facts = s.facts.clone();
         self.fx.look = Look::restored(&s.look);
@@ -324,9 +312,7 @@ impl Core {
                 continue;
             }
             let active = if ids.contains(&t.active) { t.active } else { ids[0] };
-            // A layout from before tabs had names: the one he saw last.
-            let name = if t.name.is_empty() { folder_name(&s.panes[&active].cwd) } else { t.name };
-            self.tabs.push(Tab { root: t.root, active, name, zoom: t.zoom, arranged: t.arranged, hidden: t.hidden });
+            self.tabs.push(Tab { active, ..t });
         }
         let dir = self.dir();
         if let Some((t, d)) = s.popup_temp.zip(dir.as_ref())
@@ -340,13 +326,7 @@ impl Core {
             self.tabs[ti].root.leaves(&mut ids);
             let rs = self.rects(ti);
             for id in ids {
-                let mut sp = s.panes[&id].clone();
-                // The phantom, from a ph that called it the lead.
-                if sp.name == "lead" && let Some(old) = sp.argv.get_mut(1).filter(|a| ["lead-run", "harness"].contains(&a.as_str())) {
-                    *old = "phantom-run".into();
-                    sp.name = crate::client::PHANTOM.into();
-                    self.tabs[ti].name = sp.name.clone();
-                }
+                let sp = s.panes[&id].clone();
                 if sp.running {
                     continue; // `begin_auto` starts it again, or not, in a pane of its own
                 }
@@ -372,7 +352,7 @@ impl Core {
                     (sp.argv.clone(), sp.argv.clone(), None)
                 } else {
                     let shell = if sp.plugin.is_empty() && (is_shell(&sp.argv) || sp.argv == self.cfg.default_argv) { sp.argv.clone() } else { self.cfg.default_argv.clone() };
-                    (shell.clone(), shell, sp.agent.as_ref().map(|a| back(a, &sp.argv)).filter(|c| !c.is_empty()))
+                    (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
                 };
                 let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(self.run_env(&sp.auto)).chain(view.iter().flat_map(|v| v.1.clone())).collect();
                 if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, (cwd, &env), size(r)) {
@@ -383,16 +363,13 @@ impl Core {
                 // A program that came back as the default shell is a shell now.
                 p.explicit = view.is_some() || sp.explicit && p.argv == sp.argv;
                 p.plugin = if view.is_some() { sp.plugin.clone() } else { String::new() };
-                // One from an older ph can be temporary in a project, without
-                // a folder of its own.
+                // Without its folder there is nothing to discard.
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
                 p.parent = sp.parent.clone();
                 p.about = sp.about.clone();
                 p.by = sp.by;
                 p.auto = sp.auto.clone();
-                if let Some(project) = &sp.project {
-                    p.project = project.clone();
-                }
+                p.project = sp.project.clone();
                 if gone {
                     // The path goes last: it can be any length, and must not push
                     // what happened off a narrow pane's first row.
@@ -455,11 +432,4 @@ fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
         out[i] = "--resume".into();
     }
     Some(out)
-}
-
-/// What to type to have an agent back that ran in a pane. One that was the pane's own program has its options in the
-/// pane's argv too, which an older ph kept while it left them out of the command.
-fn back(a: &Session, argv: &[String]) -> String {
-    let own = argv.first().and_then(|p| agents::kind(p.rsplit('/').next().unwrap_or(p))) == Some(a.agent.as_str());
-    if own { agents::with_options(&a.back(), &a.agent, argv).0 } else { a.back() }
 }

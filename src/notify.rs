@@ -29,7 +29,7 @@ const TEXT: usize = 120;
 /// The button of a notification, which does what a click does. No "Allow" beside
 /// it: a notification shows a part of a question, and answers are typed in the pane.
 const GO: &str = "Go to it";
-/// How the helper is told what an older one does not know, and leaves out.
+/// How the helper is told what not every notification has.
 const SUBTITLE: &str = "PH_BANNER_SUBTITLE";
 const BUTTON: &str = "PH_BANNER_BUTTON";
 
@@ -56,13 +56,6 @@ pub const SETTINGS: [Setting; 4] = [
     set("wait", "seconds a blocked agent waits for you before the notification", &[], "6"),
 ];
 
-/// Settings there were: one that was saved is ignored, one that is typed says this.
-const GONE: [(&str, &str); 3] = [
-    ("inside", "ph sends a notification wherever you are, also of the tab in front of you"),
-    ("work", "ph tells you of every agent that finishes, however short it worked"),
-    ("cap", "there is no limit to the notifications of a day"),
-];
-
 /// The settings, each as the word he would type.
 #[derive(Clone, PartialEq)]
 pub struct Settings([String; SETTINGS.len()]);
@@ -87,9 +80,6 @@ impl Settings {
         let mut new = self.clone();
         for w in words.split_whitespace() {
             let (k, v) = w.split_once('=').ok_or_else(|| format!("{w:?} is not a setting; say for example mode=on"))?;
-            if let Some((_, why)) = GONE.iter().find(|g| g.0 == k) {
-                return Err(format!("the setting {k} is gone: {why}"));
-            }
             let i = SETTINGS.iter().position(|s| s.name == k).ok_or_else(|| format!("no setting {k:?}; there are {}", SETTINGS.map(|s| s.name).join(", ")))?;
             let c = SETTINGS[i].choices;
             if c.is_empty() && v.parse::<u32>().is_err() {
@@ -474,7 +464,7 @@ impl Notify {
         let mut new = self.settings.clone();
         new.change(words)?;
         if new.is(MODE, "on") && !std::path::Path::new(&self.helper).exists() {
-            return Err("the app that shows notifications is not installed; run ph setup --notify (ph notify install is the same)".into());
+            return Err("the app that shows notifications is not installed; run ph setup --notify".into());
         }
         if new.0[MODE] != self.settings.0[MODE] {
             self.clear(); // with the old mode: only then are there any
@@ -517,7 +507,7 @@ impl Notify {
     /// After a restart: the notifications that were up are still there, and the rows that `wait` have had theirs.
     pub fn restore(&mut self, s: Saved, wait: Vec<u64>) {
         for (k, v) in &s.settings {
-            let _ = self.settings.change(&format!("{k}={v}")); // one that is gone has its default
+            let _ = self.settings.change(&format!("{k}={v}")); // what ph does not know is left out
         }
         (self.day, self.sent, self.click) = (s.day, s.sent, s.click);
         for n in wait {

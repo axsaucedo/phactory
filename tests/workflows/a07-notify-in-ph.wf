@@ -1,8 +1,8 @@
 # Whether a notification is sent depends on notifications being on, not on whether he is
 # in ph (his rule of 23 December): an agent that finishes in another tab while he is
 # attached, with the window in front, has one. From 25 to 27 December 2026 what was in the tab in front of that
-# window had none. Now it has: only the end of a turn that he sees in the pane he is in has none, since that is no row. The setting `inside` that held it back is gone:
-# typed, ph says so, and one an older version saved is ignored.
+# window had none. Now it has: only the end of a turn that he sees in the pane he is in has none, since that is no row. A setting in the
+# layout that ph does not know is ignored.
 # Unless he has said otherwise, what needs him makes a sound and the rest does not. A
 # settings file that says `none` goes on doing so.
 # 27 December 2026: every row of the list has a notification, and nothing else has one, wherever he is. The owner: "any notifications that i get should get banners. no choosing of one vs other. etc."
@@ -70,9 +70,7 @@ expect@8 banners.lines=10 banners.last="clear	B"
 say A work
 say A fail
 expect banners.lines=11 banners.last~="post	A	A	" banners.last~="	failed"
-phrun G notify inside=on
-expect G.code=1 G.err~="the setting inside is gone" G.err~="wherever you are"
-# A daemon of its own, whose saved settings are then given the old one.
+# A daemon of its own, whose saved settings are then given three that it does not know.
 write old.sh "export PH_SOCK=$PH_RUN_DIR/old-$$.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh\nstart() { $PH_BIN daemon $PH_SOCK own/layout.json restore > d.txt 2>&1 & d=$!; while ! $PH_BIN ls > ls.txt 2>&1; do sleep 0.1; done; }\nmkdir own; start; $PH_BIN notify wait=7 sound=none > set.txt\nwhile ! grep -q '\"wait\":\"7\"' own/layout.json 2>/dev/null; do sleep 0.1; done; kill -9 $d; wait\nsed -i '' 's/\"settings\": *{/&\"inside\":\"on\",\"work\":\"120\",\"cap\":\"1\",/' own/layout.json; grep -q '\"inside\":\"on\"' own/layout.json && echo saved: ok\nstart; $PH_BIN notify > now.txt && grep -q '^wait *7' now.txt && grep -q '^sound *none' now.txt && ! grep -q -E '^(inside|work|cap)' now.txt && ! grep -q 'the setting' d.txt && echo kept: ok\n$PH_BIN kill-server; wait; rm -f $PH_SOCK*; echo end"
 say S clear; sh old.sh
 expect@20 S.text~="\nend"

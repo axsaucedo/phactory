@@ -54,6 +54,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Have a whole window opened and arranged in one call, such as 15 sessions after a crash: what is missing is opened, what is elsewhere is moved, nothing is closed, and doing it twice does nothing. | `ph apply FILE`, with `--dry` to see it first; mostly for agents | `j27`, `j28`. Fakes only. |
 | Hide a session: it leaves the tab row and runs on. Find it in the overview under `hidden`, by project and under the session that opened it, or in the palette; visit it, and it is hidden again once you leave; or give it a tab for good. | `C-a b`, `ph hide`, `ph new --hidden`; Enter on its row, `C-a n`, `ph focus`; `C-a b` again, `ph show` | `hd01`, `hd02`, `hd05`, `hd06`. Fakes only; the tab of a visit looked at once off screen through the shader, not in Ghostty. Owner: to review. |
 | Rely on a hidden session: it asks in the sidebar and the counts as any other, it is announced when it holds up work, broke off or finished, and it is hidden again after a restart or a kill. | automatic; `"hidden": true` in `ph apply` | `hd03`, `hd04`, `hd07`. Fakes only. |
+| Know a tab by a name that stays: the folder it was opened in. | automatic | `t01`, `d16`, `d12`. Owner: names stay. |
 | Name a tab yourself. Type over the old name, or press Tab to edit it. | `C-a ,`, `ph rename-tab <tab> <name>` | `t01`. Owner: works. |
 | See which program is in front in each pane, on its border. | automatic | `d19` |
 | Know which tab is in front from the window title, and hear a bell from any pane. | automatic | `d18` |
@@ -77,6 +78,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Have a mandate that says what it may say yes to, without writing one: at first only research that costs nothing. You change it in your editor, and see each yes afterwards. | automatic: `ph setup minimal`, `standard` or `full`, or the first start of the phantom; `~/.ph/mandate.md`, `~/.ph/mandate-ledger.md` | `k34`, `j30` |
 | Find what you told it, and all that it saw, ran, told, approved and said, also after a new start. | `ph phantom log [WORD...] [--since 7d] [--json]`; your words also in `~/.ph/phantom/log.md` | `k32`. The form of Claude Code's record may change with a version. |
 | Scroll the tab row, when there are too many tabs for it. The marks at its ends say how many are further on, and whether one of them waits. | swipe sideways or turn the wheel over it; click a mark for a page | `o30`, `o31`, `l19`. Owner: tried in the staging copy, names of 8 letters are reasonable. |
+| Go to the agent that waits for you, questions first, then what broke off, then what is to read, and in each the longest wait first; then to the next. | `C-a n`, `ph focus --waiting` | `w15`, `w16`, `w01`, `w09`. Fakes only. Owner: "just make it c-A n". |
 | Look up any key by what it does, and press it from there. | `C-a ?` | `k02`, `k04`, `k06` |
 | Keep every key for your programs but the ones that move. | only `C-h/j/k/l`, `C-\`, `M-1..9`, `M-0`, `C-Tab` and `C-S-Tab` work without `C-a` | `k05`, `k06` |
 

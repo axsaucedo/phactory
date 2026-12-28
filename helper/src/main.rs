@@ -16,8 +16,8 @@
 //   phactory-notify click TARGET         what a click on a notification does; TARGET is PANE@SOCK
 //   phactory-notify                      started by macOS for a click
 //
-// Three more things for `post` come in the environment, so that a ph and an app
-// of different versions still understand each other: PH_BANNER_SUBTITLE,
+// Three more things for `post`, which not every notification has, come in the
+// environment: PH_BANNER_SUBTITLE,
 // PH_BANNER_BUTTON, the words of a button that does what a click does, and
 // PH_BANNER_QUIET, for a change of one that is up, which is not to alert him.
 //
@@ -242,13 +242,13 @@ fn click(target: &str) {
                     Err((REFUSED, _)) => "refused",
                     Err((_, e)) => e,
                 };
-                // `ph notify` says it; a daemon from before this does not know it.
+                // `ph notify` says it.
                 let _ = ask_daemon(sock, &format!(r#"{{"op":"clicked","text":"{}"}}"#, plain(why)));
                 if done.is_ok() {
                     return;
                 }
             }
-            Ok(_) => {} // no window of ph's in Ghostty, or an older daemon
+            Ok(_) => {} // no window of ph's in Ghostty
             // The daemon may be gone, or the pane: Ghostty still comes forward.
             Err(e) => eprintln!("phactory-notify: cannot focus {pane}: {e}"),
         }
@@ -298,7 +298,7 @@ fn focus(pane: &str, sock: &str) -> std::io::Result<String> {
 }
 
 /// One request to the daemon (docs/protocol.md section 2). It says no
-/// protocol version, so a notification from before an upgrade still works.
+/// protocol version: a click counts whichever ph runs by then.
 fn ask_daemon(sock: &str, req: &str) -> std::io::Result<String> {
     let mut s = UnixStream::connect(sock)?;
     s.set_read_timeout(Some(PATIENCE))?;

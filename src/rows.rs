@@ -350,7 +350,6 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "look pin=DIR | unpin=DIR", "the same", "the same", "the project that DIR is in stays at the top of the sidebar, also with nothing open in it; or no more"),
     c(PERSON, "notify [mode=on wait=10 ...]", "every setting", r#"{"settings":{"mode":"log"},"sent":3}"#, "notifications, one for each new row of what waits for you (ph waiting): what is set, or change it. mode=log, the default, only writes down what it would send; mode=off does neither"),
     c(PERSON, "notify log [--since 7d]", "one a line", "a list of them", "what was sent or would have been, and what not and why"),
-    c(PERSON, "notify install [APP]", "", "", "is ph setup --notify; with APP, the app from there"),
     c(PERSON, "notify test", "", "", "one notification now"),
     c(PERSON, "kill-server", "", "", "stop the daemon and every pane, forget the layout"),
     c(PERSON, "restart [--then TEXT]", "", "", "start the installed ph in place of the one that runs. The window stays, tabs, splits and folders come back, agents are resumed; other programs and the scrollback go. The phantom is woken with the sessions that were cut in a turn. --then: the session that runs this gets TEXT as a message afterwards"),

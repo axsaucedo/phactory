@@ -158,6 +158,7 @@ Request fields (all optional except `op`):
 `data` is base64 because the first daemon's JSON encoder wrote byte arrays that way. It is binary-safe and every language has base64, so it stays the rule. `a` and `b` are overloaded integers from round 3, also an accident; new ops use named fields instead.
 
 
+**Versions.** The `ph` commands and the client say theirs with each request (`v`), and a daemon that speaks another refuses it with a message that says what to do. `kill-server` and `restart` always go through, so an old daemon can be stopped or replaced. A request without `v` is not checked. Raise the version whenever a request, reply or frame changes meaning.
 
 | op | What it does | Reply |
 |---|---|---|
@@ -300,6 +301,7 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 | `x` | close the focused pane; in the sidebar it closes none and is `x` there; in the overview it only closes that. A temporary one is discarded, which the status line says |
 | `d` | detach the client that typed it; everything keeps running |
 | arrows, `h` `j` `k` `l` | resize the focused pane by 5 cells; more of these keys within 600 ms repeat without the prefix |
+| `n` | go round the panes waiting for the owner: blocked, `error`, and `done` while unseen, the ones the status line counts. Only what is unread counts. The order is: what holds up work, what broke off, what is to read, and in each the one that has waited longest first. After the last it starts again. A hidden one is visited. The place in the round is what the pane jumped to last waits for and since when, so looking at a finished pane, which takes it off the round, neither skips nor repeats another; a pane that asks again goes to the end of its group. If he has moved the focus himself since, it starts from the first again. With no other pane waiting the focus stays and the status line says so for 2 s. |
 | `f` | the palette (`ph finder`) in a popup of 90 by 86 percent, or away with it. It is told the pane in front, and what he picks opens as seen from that. In place of another popup if one is open, but over a quick prompt's agent, which it is then about. |
 | `?` | the palette on its list of keys (`ph keys`), or away with it |
 | Space | the quick prompt (`ph quick`) in the popup, or away with it, or with its agent or shell if that runs there. The box takes about 84 by 18 cells, whatever the size of the window, and what it starts 80 by 80 percent of it. In the box Tab goes from an agent to a shell and back, `C-t` to the next agent and `C-o` to the folders |

@@ -1,5 +1,6 @@
 # The guide to ph
 
+phactory is the Phantom Factory: a factory of agent sessions that runs in your terminal. The command is `ph`. The phantom is the one session that is always there, and from it you run all the others. It is behind the φ. The mascot is a friendly ghost, the theme of everything built in the factory.
 
 Everything ph does, for looking up. To install it and get through the first session, read the [README](../README.md). What does not work is in [troubleshooting.md](troubleshooting.md), what proves each feature in [`adrs/features.md`](../adrs/features.md).
 
@@ -16,7 +17,6 @@ ph setup --check    # how each piece stands, what it would change and what does 
 
 |---|---|
 
-What you answered, or the last profile you named, is kept as a few flags in `~/.ph/setup.conf`, which is yours to change. `ph setup --again` (or `ph setup mine`) does exactly that once more. A profile never takes the place of answers of your own. When something is missing that ph can see when you attach, the status line says so for 10 seconds.
 
 A profile is only a name for flags. You can use those too, alone or after a profile (`ph setup full --ad-hoc`); the last one wins. A flag does its piece once: run again, it changes nothing.
 

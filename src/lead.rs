@@ -97,10 +97,6 @@ fn put(name: &str, text: &str, ours: bool) -> Result<String, String> {
 
 /// His notes. What is there stays.
 pub fn notes() -> Result<String, String> {
-    // Its folder had another name until 26 December 2026. Claude Code finds a talk only from the folder it began in.
-    if fs::rename(format!("{}/lead", client::dir()), dir()).is_ok() {
-        let _ = fs::remove_file(format!("{}/.session", dir()));
-    }
     fs::create_dir_all(dir()).map_err(|e| format!("cannot make {}: {e}", dir()))?;
     NOTES.iter().map(|(name, text)| put(name, text, false)).collect()
 }

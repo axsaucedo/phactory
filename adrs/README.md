@@ -21,7 +21,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 ## Names
 
 - **phactory:** the whole, the Phantom Factory. The command is `ph`.
-- **The phantom:** the one session that is always there, from which you run all the others. "The global session", "the lead" and "the harness" in earlier pages all mean the phantom. Today the phantom is Claude Code itself, set up for the job: the name is the codename for that session.
+- **The phantom:** the one session that is always there, from which you run all the others. In the design record it is also "the global session", "the lead" or "the harness", and in the names of the code the lead. Today the phantom is Claude Code itself, set up for the job: the name is the codename for that session.
 - **The ghost:** the mascot is a friendly ghost, the theme of everything built in the factory. The logo is in [`branding/`](../branding/README.md).
 
 ## Words used here
@@ -38,7 +38,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 |---|---|
 | `ph daemon SOCK STATE [LOG] [restore]` | One per user. Owns every pane's program, pty and screen. For real use it is started by `ph` with `~/.ph/ph.sock`, `~/.ph/layout.json`, `~/.ph/log.jsonl` and `restore`, in its own session with no terminal, and writes stderr to `~/.ph/daemon.log`. |
 | `ph`, or `ph attach` with no pane | The client in the owner's terminal: starts the daemon if nothing answers on the socket, then attaches. |
-| `ph ls`, `ph new`, `ph send`, ... | One request each, after asking the daemon for its version, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
+| `ph ls`, `ph new`, `ph send`, ... | One request each, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
 | `ph index` | Now and then, started by the daemon: brings the index of sessions up to date and ends. |
 | `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended. |
 | `φactory.app` | For a moment, started by the daemon for each notification, and by macOS when one is clicked. |
@@ -53,7 +53,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | `ph.sock`, `ph.sock.lock` | The socket, and the lock of the one daemon that owns it. |
 | `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.1` to `.5` are the ones from before panes were lost. |
 | `settings.json` | What he set with `ph look`, `ph notify` and `ph keys prefix=C-b`. `ph kill-server` leaves it. |
-| `working.jsonl`, `then.json` | Which sessions are in a turn, for after a stop of any kind, and the line that the one that restarts ph left itself. |
+| `working.jsonl` | Which sessions are in a turn, for after a stop of any kind, and the line that the one that restarts ph left itself. |
 | `waiting.jsonl` | What waits for him and what waited: a line for each time that a row comes, changes or leaves. |
 | `log.jsonl`, `notify.jsonl`, `daemon.log` | Every request and change of state, every decision about a notification, and the daemon's stderr. |
 | `sessions.json`, `tmp/`, `held/`, `kept/` | Temporary work: notes on sessions, their folders, what was discarded less than a day ago, and what was kept. |
@@ -78,7 +78,7 @@ flowchart TD
   agents --> proc
   apply --> client & find
   auto --> agents & client & quick & rows
-  client --> fx & proc & proto
+  client --> fx & proto
   clock
   copy --> input & screen & vt
   core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & stream & temp & told & view & vt & waiting

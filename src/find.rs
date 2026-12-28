@@ -809,7 +809,7 @@ pub fn tmp_list(a: &[String]) -> Result<String, String> {
 /// `ph tmp restore [NAME]`: what was discarded is back in a new tab, the latest
 /// if he does not say which. Returns the name of the pane.
 pub fn tmp_restore(a: &[String]) -> Result<String, String> {
-    client::check_version()?;
+    client::check_daemon()?;
     let dir = client::dir();
     let is = |h: &temp::Held| a.first().is_none_or(|n| *n == h.key || n == temp::name(&h.key) || h.sessions.iter().any(|s| s.id == *n));
     let h = temp::all_held(&dir).into_iter().find(is).ok_or("nothing like that is held; ph tmp list shows what is")?;
@@ -844,7 +844,7 @@ pub fn tmp_clean(a: &[String], json: bool) -> Result<String, String> {
     };
     let age = span(older).ok_or(format!("{older:?} is not an age like 7d, 12h or 30m"))?;
     // Without a daemon nobody can say what the next start brings back.
-    client::check_version()?;
+    client::check_daemon()?;
     let dir = client::dir();
     let old: Vec<Left> = left()?.into_iter().filter(|l| l.pane.is_empty() && index::now() - l.changed >= age).collect();
     let index = index::load();
