@@ -719,13 +719,9 @@ impl Brush {
         fg(if hues { bright(state_color(st)) } else { state_color(st) })
     }
 
-    /// The number of a tab on a small filled ground, two cells wide: lit in the colour of a state, or of the theme without one.
-    pub fn tile(&self, sign: &str, st: Option<State>, front: bool) -> (String, Style) {
-        let c = st.map_or(look::THEME[0], state_color);
-        let dark = |c: Rgb| (c.0 / 3, c.1 / 3, c.2 / 3);
-        let (ground, ink) = if front { (c, (16, 12, 24)) } else { (dark(c), bright(c)) };
-        let text = format!("{sign:>2}");
-        (text, Style { bold: true, bg_color: StyleColor::Rgb(ground.0, ground.1, ground.2), ..fg(ink) })
+    /// The number of a tab in a list: in the colour of a state, or of the theme without one. The shader makes a lit tile of it.
+    pub fn tile(&self, sign: &str, st: State) -> (String, Style) {
+        (format!("{sign:>2}"), Style { bold: true, ..if st == State::None { fg(look::THEME[0]) } else { self.state(st) } })
     }
 
     /// Letters in the colours of a state, from the one end of its range to the other, as the line

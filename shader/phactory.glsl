@@ -15,7 +15,7 @@
 // settling (`ease`); what leads arrives first and what trails catches up.
 
 #define PART 1                  // 2 in the second file (fx::shaders)
-#define VERSION 16
+#define VERSION 17
 #define BASE 16
 #define TABS 24
 #define PANES 88
@@ -571,12 +571,13 @@ vec3 tileInk(vec3 c, float down, float lit) { return mix(c, vec3(1.0), mix(0.62,
 vec3 aura(vec3 col, vec2 p, vec2 at, float sd) {
     return shine(col, iconInk(p, 1.0), exp(-max(sd, 0.0) / 4.0) * step(0.0, sd) * smoothstep(12.0, 7.0, sd) * 0.85 * smoothstep(CELL.y * 0.50, CELL.y * 0.40, abs(p.y - at.y - capSize() * 0.5)) * SHADE);
 }
+int TINT = 0;                   // the state whose colour a tile has, 0 for that of the theme
 // A soft tile with its upper left corner at `at`, and in it a hole of what is `on` in it.
 vec3 tile(vec3 col, vec2 p, vec2 at, float lit, float on) {
     float S = capSize();
     vec2 v = p - at - S * 0.5;
     if (HOT) col = aura(col, p, at, sdRound(v, vec4(-S, -S, S, S) * 0.5, S * 0.27));
-    return mix(col, tileInk(iconInk(p, lit), v.y / S + 0.5, lit) * iconDim(lit), ia(sdRound(v, vec4(-S, -S, S, S) * 0.5, S * 0.27), 0.0) * (1.0 - on));
+    return mix(col, tileInk(TINT > 0 ? stateHue(TINT, 0.5) : iconInk(p, lit), v.y / S + 0.5, lit) * iconDim(lit), ia(sdRound(v, vec4(-S, -S, S, S) * 0.5, S * 0.27), 0.0) * (1.0 - on));
 }
 // How much of a letter of the terminal's is at v from the middle of its cell.
 float letterAt(vec2 v, vec2 mid) {
@@ -829,7 +830,8 @@ vec3 popup(vec3 col, vec2 p, vec4 box, bool open, float lift, int label, float n
 // made every picture a fifth dearer. The characters under an icon are what everyone else sees, and give way to
 // what is in the blank cell beside them. text: where the sidebar's cells are; w: the 12 bits of its row.
 vec3 sideIcons(vec3 col, vec2 p, vec4 text, int row, int w) {
-    int g = 10 + ((w >> 4) & 15);
+    int g = ((w & 4) != 0 ? 0 : 10) + ((w >> 4) & 15);
+    TINT = w >> 8;
     float x = floor((p.x - text.x) / CELL.x), lit = float(w & 1), left = text.x + CELL.x;
     vec2 at = vec2(left + floor(CELL.x * 0.25), ORG.y + float(row) * CELL.y + floor(CELL.y * MARKY) - floor(capSize() * 0.5));
     if (x == 1.0 || x == 2.0) col = src(vec2(text.x + CELL.x * 0.6, p.y));

@@ -16,7 +16,7 @@ use std::time::Duration;
 pub const SHADER: &str = include_str!("../shader/phactory.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
-pub const VERSION: u32 = 16;
+pub const VERSION: u32 = 17;
 
 /// Which shader this ph ships: the CRC-32 of its text, in hex. Made from the
 /// contents, so that no change can forget to change it: a new style is unknown
@@ -142,16 +142,19 @@ pub struct RowAt {
 /// say the same, so a row is whole without them.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Icon {
-    /// Which entry (`list::ICONS`); 0 for none.
+    /// Which entry (`list::ICONS`), or 1 to 9 for the number of a tab; 0 for none.
     pub which: u32,
     /// It is selected or in front.
     pub lit: bool,
+    /// The number of the state whose colour it has, 0 for that of the theme.
+    pub state: u32,
 }
 
 impl Icon {
     /// 12 bits for the shader; 0 is none.
     pub fn number(&self) -> u32 {
-        if self.which == 0 { 0 } else { ((self.which - 10) & 15) << 4 | 2 | self.lit as u32 }
+        let number = self.which < 10;
+        if self.which == 0 { 0 } else { self.state << 8 | (if number { self.which } else { (self.which - 10) & 15 }) << 4 | (number as u32) << 2 | 2 | self.lit as u32 }
     }
 }
 

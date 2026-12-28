@@ -924,7 +924,7 @@ impl Core {
         if self.places(h.pane).contains(&NEW_TAB) {
             let on = at == NEW_TAB;
             lines.push(Line::default());
-            lines.push(Line { pane: Some(NEW_TAB), head: true, text: vec![(" +  new tab".into(), Style { bold: true, ..draw::fg(if on { draw::BRIGHT } else { draw::DIM }) })], wash: if on { 2 } else { 0 }, icon: fx::Icon { which: ICONS[0], lit: on }, ..Default::default() });
+            lines.push(Line { pane: Some(NEW_TAB), head: true, text: vec![(" +  new tab".into(), Style { bold: true, ..draw::fg(if on { draw::BRIGHT } else { draw::DIM }) })], wash: if on { 2 } else { 0 }, icon: fx::Icon { which: ICONS[0], lit: on, ..Default::default() }, ..Default::default() });
         }
     }
 
@@ -1155,7 +1155,7 @@ impl Core {
             let sign_ink = if press.is_some() && self.side_icons(b) { draw::fg((255, 255, 255)) } else if on { ink_of(true) } else { lead };
             let ink = ink_of(on);
             let right = if i == AUTOMATIONS { self.auto_counts(r.w, b) } else { Vec::new() };
-            vec![Line { pane, text: vec![(format!(" {sign} "), sign_ink), (format!(" {name}"), ink)], right, wash, icon: fx::Icon { which, lit: on || press.is_some() }, ..Default::default() }]
+            vec![Line { pane, text: vec![(format!(" {sign} "), sign_ink), (format!(" {name}"), ink)], right, wash, icon: fx::Icon { which, lit: on || press.is_some(), ..Default::default() }, ..Default::default() }]
         };
         let some = |from: usize, to: usize| (from..to).flat_map(line).collect::<Vec<_>>();
         let body = if self.side_tabs() { self.tab_lines(at, b) } else { self.item_lines(items, at, &self.name_of(self.front()), r.w, b) };
@@ -1189,9 +1189,11 @@ impl Core {
         for ti in lead.into_iter().chain((0..self.tabs.len()).filter(|t| Some(*t) != lead)) {
             let of: Vec<&Open> = all.iter().filter(|o| o.row.tab == ti).collect();
             let sign = if Some(ti) == lead { if b.ascii { "0" } else { "φ" }.into() } else { (ti + 1).to_string() };
-            // Lit: in the colour of what a session there is at, else in that of the theme, and in front the strongest.
-            let state = [State::Blocked, State::Error, State::Working, State::Done].into_iter().find(|s| of.iter().any(|o| o.row.state == *s));
-            let tile = vec![b.tile(&sign, state, ti == self.cur), (" ".into(), Style::default())];
+            // In the colour of what a session there is at, else in that of the theme.
+            let state = [State::Blocked, State::Error, State::Working, State::Done].into_iter().find(|s| of.iter().any(|o| o.row.state == *s)).unwrap_or(State::None);
+            let tile = vec![b.tile(&sign, state), (" ".into(), Style::default())];
+            // The shader has the digits. A number of two, and the φ, stay letters.
+            let icon = if Some(ti) != lead && ti < 9 { fx::Icon { which: ti as u32 + 1, lit: true, state: state.number() } } else { fx::Icon::default() };
             if self.tabs[ti].hidden {
                 hidden.extend(of.into_iter().cloned());
             } else if let [one] = of[..] {
@@ -1199,9 +1201,9 @@ impl Core {
                 if one.row.name == one.row.program {
                     one.row.name = one.row.tab_name.clone(); // a shell is known by its tab
                 }
-                out.push(row(&one, tile));
+                out.push(Line { icon, ..row(&one, tile) });
             } else {
-                out.push(Line { head: true, text: [tile, vec![(self.tabs[ti].name.clone(), plain(draw::DIM))]].concat(), ..Default::default() });
+                out.push(Line { head: true, text: [tile, vec![(self.tabs[ti].name.clone(), plain(draw::DIM))]].concat(), icon, ..Default::default() });
                 out.extend(of.into_iter().map(|o| row(o, indent(3))));
             }
         }
@@ -1367,7 +1369,7 @@ fn search_line(typed: Option<&String>, at: PaneId, prefix: bool) -> Line {
     let (text, ink) = typed.filter(|t| !t.is_empty()).map_or((SEARCH_WORD, draw::GREY), |t| (t, draw::BRIGHT));
     let sign = draw::fg(if on || press.is_some() || at == SEARCH { draw::BRIGHT } else { draw::GREY });
     let which = press.map_or(SEARCH_ICON, letter_icon);
-    Line { pane: Some(SEARCH), text: vec![(" / ".into(), sign), (format!(" {text}"), draw::fg(ink))], wash: if at == SEARCH { 2 } else { 0 }, icon: fx::Icon { which, lit: on || at == SEARCH || press.is_some() }, ..Default::default() }
+    Line { pane: Some(SEARCH), text: vec![(" / ".into(), sign), (format!(" {text}"), draw::fg(ink))], wash: if at == SEARCH { 2 } else { 0 }, icon: fx::Icon { which, lit: on || at == SEARCH || press.is_some(), ..Default::default() }, ..Default::default() }
 }
 
 /// The number of the icon that is this key.
