@@ -8,6 +8,7 @@ Written 2026-12-20. Round 1 broad read. Grades: **read** = I opened the primary 
 - **The unit has moved from the file or the chat to the session.** A session is "one task, one folder or worktree, one agent conversation, one diff". The project is the grouping header above it. Tabs of panes are not the organising idea anywhere except Warp.
 - **Attention is the second pillar.** The best answers are an inbox (VS Code Inbox mode, Warp notification mailbox, Antigravity inbox in development), a status badge on every row, and an OS notification only when you are not looking. The pain they all name is "which one is blocked on me".
 - **Cleanup is where they differ and where users get hurt.** Worktrees pile up (Cursor users reached hundreds, reported). Good designs tie the worktree to the session and remove it when the session is marked done, after saving a snapshot (Codex, VS Code, JetBrains Air, Zed). Archive is reversible, delete is not.
+- **Throwaway work has a name in only two places.** VS Code "quick chats" (not tied to a project, no files or changes) and ChatGPT/Codex "chats" outside a project. Nobody documents promoting a throwaway to a project. That gap is open ground.
 - **Almost all of it fits a character grid.** The things that need a native window are images and rendered artifacts, rich diff review with inline comments, drag-and-drop panes, a browser pane and OS-level notifications. The list, the grouping, the status, the inbox, the switcher and the palette all fit in a terminal.
 
 ## The tools, one by one
@@ -42,6 +43,7 @@ Read: https://cursor.com/changelog/3-0 (thin). Reported for the rest: https://cu
 
 Read: https://zed.dev/docs/ai/parallel-agents.md and https://zed.dev/docs/ai/agent-panel.md
 
+- **Unit.** Thread. Three kinds: Zed Agent, **External Agent** (Claude Code, Codex over ACP, using the agent's own config) and **Terminal Thread** (any CLI or TUI in a real terminal, listed in the same sidebar with a terminal icon). That last one is the closest anyone comes to the model wanted here.
 - **Hierarchy.** Project (can hold several folders, agents read and write across them) > threads. The sidebar holds several projects at once, grouped by project header. Threads in linked worktrees appear under their main project.
 - **Find and switch.** `cmd-alt-j` toggle sidebar, `cmd-f` search while focused, `ctrl-tab` cycles recent threads. Thread History (`cmd-g`) lists all threads across projects chronologically, fuzzy search on titles only. Existing external-agent threads can be imported.
 - **Archive and delete.** Archive with the hover icon or `shift-backspace`; running threads cannot be archived. Delete from history is permanent and also removes the worktree data.
@@ -86,6 +88,7 @@ Read: https://kiro.dev/blog/introducing-agent-focus/
 
 Read: https://docs.warp.dev/terminal/windows/vertical-tabs/ and https://docs.warp.dev/agents/capabilities/agent-notifications/. Reported: agent management panel, Drive, blocks (not read this session).
 
+- **The only terminal-native product here, and the closest to tabs of panes.** **Vertical tabs** list each pane or each tab as a row. A row can show cwd, git branch, agent conversation status, diff stats and a PR badge, with a hover card for the full text. "View as" switches between one row per pane and one row per tab (focused pane, or a three-line summary). Drag group headers to reorder tabs; drag a pane onto a group to move it. A search box filters tabs and panes by title, cwd, branch, PR label or diff stats. Double-click renames a tab (panes cannot be renamed).
 - **Status badges** on the icon: in progress, done, error, cancelled, blocked (waiting for approval). A dot marks unread agent activity and clears on focus. Claude Code, Codex and Gemini CLI get their brand icon with the same badge.
 - **Notifications.** Three kinds: Complete, Request (blocked, needs approval), Error. Toasts (two at most, auto-dismiss, click to jump), a **mailbox** behind a bell with All/Unread/Errors filters and keys (up, down, Enter, Shift+Tab, Esc), and an OS alert only when Warp is in the background. Child agents of an orchestrated run are not in the mailbox, only in a pill bar.
 - **Agent management panel** (reported): lists local and cloud runs, filter by source, day, creator, status.
@@ -148,6 +151,7 @@ Read: https://blog.github.com/news-insights/product-news/github-copilot-app-the-
 
 ### 1. Where a session hangs
 
+Three shapes show up. Most products use the first; tmux uses the second.
 
 ```
 A. project > session            B. window > pane           C. forge > PR
@@ -192,12 +196,14 @@ The richest rows combine: status badge, title, folder or project, branch, diff s
 - **Worktree per task as the default isolation.** With a setup script, a list of ignored files to copy (`.worktreeinclude` appears in Conductor, Codex and Claude, so it is becoming a convention), and a port per workspace.
 - **Reversible removal with a snapshot.** Codex snapshots before deleting a worktree. VS Code commits to the session branch. Zed saves git state. JetBrains saves then removes.
 - **The PR loop moved into the app.** Auto-fix CI and review comments, merge when green (Claude desktop, VS Code Agent merge, Copilot Agent Merge).
+- **Open protocols.** ACP (Zed, JetBrains) lets one UI host Claude Code, Codex, Gemini. Zed's external threads depend on the integration for restore, checkpoints and token display, so ACP gives a list but not full parity. The other way is to read hooks and session files, as Emdash and Paradev do.
 - **Remote and many-client.** A server holds the sessions and several clients attach (opencode, Paradev web and mobile, Claude Remote Control, Codex cloud). This is the multiplexer idea again, one level up.
 - **Agents managing agents.** Claude can list, read and message other sessions; Paradev exposes a CLI and MCP so agents drive the app. Worth leaving a door open for, not building.
 
 ## What a keyboard-driven terminal user would miss, and what the apps do better
 
 **Missed in the apps:**
+- One key to jump to the next session waiting on you. Warp's mailbox and VS Code Inbox are close, but both are mouse-first lists. A key in the terminal is faster than any of them.
 - Two agents side by side in one view as the default. Claude desktop does it with Option-click, VS Code shows several sessions side by side, but neither is the normal state.
 - Staying alive when the UI closes. Most apps keep sessions as long as the app is open; only VS Code's Agent Host, opencode's server and the cloud products survive a closed window.
 - Starting something in under a second from a keystroke into a new folder, including a throwaway.
@@ -227,17 +233,23 @@ The richest rows combine: status badge, title, folder or project, branch, diff s
 | Kanban board (Windsurf) | Possible but poor in a grid; a grouped list does the same job |
 | Embedded browser pane, design mode | Native |
 
+Most of what is asked for (navigation, finding, throwaway, attention) is in the first block, so round 1 gives no reason on its own to go native. The case for a native window is review and images, and those are not the stated pains.
 
+## Against the three pains
 
 - **Finding old sessions.** The best available is title fuzzy search (Zed), a date-grouped list with a search box (Air), and archive tabs (Claude, VS Code). VS Code's docs say to look through history by topic, file or PR, and offer no search. Full-text search across transcripts is not in any product I read. A local index here would be better than all of them.
+- **Throwaway sessions that may be kept.** VS Code's quick chat (not tied to a project, no files) and ChatGPT-style chats outside a project are the only precedent; promotion is undocumented. A temporary folder is more honest: a session always has a folder. The design question is only what "upgrade" moves.
 - **Tabs holding two agents side by side.** Warp's "View as: Tabs vs Panes" and "Summary" row is the best precedent: the list can show a tab as one row summarising its panes, or each pane as a row. A project-per-tab layout can therefore also drive a sidebar, without giving up tabs.
 
 ## Ideas worth borrowing, ranked by value over cost
 
+1. **One row per session with status badge, title, project, branch, diff stats and PR state, plus a "next waiting" key.** Highest value, cheap, fits the grid. Source: Warp rows, Claude rail.
 2. **Inbox mode: a view of only the sessions that need you, with acknowledge-and-defer that does not archive.** Cheap. Source: VS Code Inbox, Antigravity's Inbox/Resolved. Keep three notification kinds only (Complete, Request, Error) as Warp does.
 3. **Archive is not delete; archive saves, restore recreates.** Source: Codex snapshot, VS Code commit-then-remove, Zed. Gives pruning a safe first step.
 4. **Group by project, with recency first and search over everything.** Source: Zed, Claude, Paradev. Add a local transcript index for what nobody offers.
+5. **Terminal threads next to agent threads in one list**, so a shell and an agent are the same kind of row. Source: Zed.
 6. **Cap and auto-clean worktrees** (Codex keeps the newest 15, never touches pinned or running ones). Cheap if we create worktrees at all; skip creating them in v1 if not needed.
+7. **Quick, projectless session with an explicit "promote to project" action.** Source: VS Code quick chat. Nobody does the promote half, so there is nothing to copy; design it.
 8. **Tab-as-row summary view** (Warp). Cheap once rows exist.
 9. **A side question that does not write back** (Claude's Cmd+;). Useful but it is a harness feature, not a multiplexer one.
 10. **Thread map for related sessions** (Amp). Nice, but only if sessions already record forks and handoffs. Later.
@@ -256,15 +268,20 @@ The richest rows combine: status badge, title, folder or project, branch, diff s
 
 ## Open questions for the navigation mockups (round 2)
 
+1. Is the primary list sessions or projects? Zed and Claude list sessions under project headers; with many projects, projects first or a flat "recent sessions" list with the project as a column?
+2. Should a tab (project, two agents) be one row or two? Warp lets the user toggle; which is better here?
 3. What is the "next waiting" ordering: oldest waiting first, or the most recently active? No product documents this choice.
 4. Does a throwaway get its own section at the bottom of the list, or sit in the same list with a marker? What does promote ask for: name, project, or just a keystroke?
 5. How much of review belongs in the tool? Show diff stats and PR state only, or open a diff view too? The apps' strongest advantage is review, and it could be left to a pager or an editor.
 6. Do we show past sessions (archived) in the same list as live ones, filtered by default, as VS Code's "External" and Archived toggles do?
+7. How much detail on a row before it is noise: which of context used, cost, time since last needed, background tasks is looked at? Needs a mockup.
 8. Should the same list appear in the pane switcher popup (as now) and in a persistent sidebar, or only one?
+9. Is a second client (a phone or browser view of the same list) wanted, as opencode, Paradev and Claude Remote Control offer? Not for v1, but it changes whether the daemon needs a protocol from day one.
 
 ## What this means for the design
 
 - Make **the session row** the central design object, not the tab. A tab is a layout of rows. Everything in the apps (grouping, inbox, archive, search, prune) hangs off a row with a state.
+- Build the **inbox and the "next waiting" key first**; they are what the apps do worst for a keyboard user.
 - Use **archive as the safe default and delete as the explicit second step**, and make a throwaway a normal session in a temp folder that can be promoted.
 - Keep the **real CLIs in real panes**. Do not wrap them in a chat UI. Read status from what agents already write, and edit their config only with consent.
 - Do not plan a native window from this survey alone. The things that need one (images, inline diff comments, drag and drop, browser pane) are not among the stated pains.

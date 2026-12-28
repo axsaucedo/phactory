@@ -9,6 +9,8 @@ Written 2026-12-20 from the source of herdr at commit `fc0f99a5` (2026-12-05, ma
 - **Reattach does not serialise anything.** The server keeps every terminal live and simply composes a full frame for the new client, then sends row diffs.
 - **Claude Code status is screen-scraping in every stable release.** The Claude, Codex and Copilot hooks herdr installs report only the session id, never the state. State comes from 22 hand-written screen manifests. When no rule matches, a known agent defaults to idle.
   - That default, plus "done" meaning only "idle and not yet seen", is why a blocked agent shows as idle or done in about sixteen open issues.
+  - OSC 7501 support landed on master on 2026-12-05 and is not in v0.9.5, the released one.
+- **The hierarchy is five levels:** machine > session > workspace > tab > pane. The sidebar calls a workspace a "space", so there are two names for one thing. That confuses at first.
 - **The control surface is the part most worth copying.** It is one JSON-lines socket with 102 methods, a CLI that is a thin client of it, ids in env vars in every pane, and an agent skill from `herdr --skill`. There is no MCP server.
 - **A "machine" is a saved SSH profile.** herdr installs itself on the remote host over ssh stdin and reaches it through `herdr remote-client-bridge` over ssh stdio.
 - **Memory per pane is capped in bytes:** 10 MB of scrollback, with hidden panes compressed in the background. Ten panes full of output went from 122 MB to 28 MB of server memory within 45 seconds (measured).
@@ -99,6 +101,7 @@ AGENTS.md is long and addressed to coding agents. It has maintainer-only, contri
 
 ### The hierarchy above a pane
 
+"Tabs and spaces" confuse. The code explains why (read by me):
 
 ```
 machine          a saved SSH profile (src/remote/saved.rs); local is implicit
@@ -253,6 +256,7 @@ Read from `docs/next/website/src/content/docs/session-state.mdx` and `src/persis
 - **Upgrade without losing processes.** This is live handoff (section 4).
 - **Reboot.** The same as a server stop. On Linux herdr asks logind to delay shutdown while it saves. macOS has no equivalent.
 
+Seven layers is thorough. Most of them exist because the server dies on every upgrade. A daemon that rarely upgrades, plus agent resume, covers most of what is needed.
 
 ## 7. Agent awareness
 
@@ -269,10 +273,12 @@ From a helper's line-by-line read of the detection code; the lines marked "me" I
 3. **Hooks.** The installed hook scripts write to the socket.
    - For Pi, OMP, OpenCode, Kilo, Kimi and Mastracode they report the full lifecycle and are trusted over the screen.
    - **For Claude Code, Codex and Copilot they report only the session id, on SessionStart** (src/integration/assets/claude/herdr-agent-state.sh:57-61, read by me).
+   - So for Claude Code and Codex, state is pure screen reading in v0.9.5.
 4. **OSC 7501.** It is parsed per pane on the pty stream, and the probe `ESC]7501;?` is answered with the supported states (src/pane/osc.rs:540-623, src/pane/terminal.rs:46-47, read by me).
    - Reports with a child `id=` (subagents, background shells) are dropped.
    - `done` and `error` both map to idle.
    - **This landed on master on 2026-12-05** (`3e31b84e`, "honor osc 7501 program status", #6349) **and is not in v0.9.5** (measured: `git merge-base --is-ancestor 3e31b84e v0.9.5` fails).
+   - So the released version does not read 7501. This corrects round 1's landscape table.
 
 **States and roll-up.**
 - Internally there are only four states: idle, working, blocked, unknown.
@@ -368,6 +374,7 @@ From a helper's read of `src/cli/`, `src/api/`, the schema and the skill, plus `
   - gives safety rules: "never `server stop`", and use `--no-focus` for background work.
 - This is the cheapest good idea in the codebase.
 
+**No MCP server.** What looks like "an MCP" is the CLI plus the socket plus the skill. herdr-core's API is JSON-RPC 2.0 documented as OpenRPC (49 methods, with `rpc.discover`). It still has no MCP.
 
 **Plugins.** `herdr-plugin.toml` manifests are installed from GitHub. They offer startup commands, actions, event hooks, panes and link handlers. Installations are leased, so a running plugin keeps its files during an update.
 
@@ -381,6 +388,7 @@ herdr-core goes further:
 - SSH or any `--via` transport (fly ssh, Vercel Sandbox), with addresses like `box/t3`;
 - an end-to-end encrypted QUIC mesh over iroh, with a hosted relay at cloud.herdr.dev.
 
+For a later "sources and sinks" idea, the useful shape is the small one: a machine is a name plus a transport that reaches the same API.
 
 ## 10. Projects and sessions
 
@@ -392,6 +400,7 @@ herdr-core goes further:
 - **No throwaway concept and no promotion.** New panes start in the source pane's folder (`new_cwd = "follow"`).
 - **No profiles as such.** The nearest things are `--env KEY=VALUE` on workspace and pane creation, custom commands, and named sessions as separate namespaces.
 
+The three pains sit in this gap. herdr is excellent at "what is running now". It has nothing for "find the session from last week" or "this was a throwaway, keep it".
 
 ## 11. Looks
 
@@ -483,6 +492,7 @@ herdr-core goes further:
    - atomic writes;
    - honouring `CLAUDE_CONFIG_DIR`.
 
+   It should also print the diff and ask first, since many maintain their config by hand.
 7. **The vendor patch ledger** (`vendor/libghostty-vt.patches.md`): each patch with its reason, verification and removal condition.
 8. **Done means completed and unseen, tracked per client** (`src/app/actions.rs`), with popups suppressed for the focused tab.
 9. **The hot-path rule** from AGENTS.md, and live handoff via `SCM_RIGHTS` as a later option (`src/server/handoff.rs`).
@@ -498,6 +508,7 @@ herdr-core goes further:
 **Open questions for our ADRs:**
 - **Claude's OSC 7501 emission.** Does it depend on the exact probe reply herdr sends, and since which Claude version does Claude emit at all? Round 1 saw it on 2.1.353. herdr's Claude issues on 2.1.346 are all screen-based, because 0.9.5 never answered the probe.
 - **The roll-up order.** Should done outrank working? herdr's users argue both ways (#5146). Our proposal: blocked > done > working, with working still visible on the row.
+- **Remote machines.** Does version one need them, or only a reserved name for later?
 - **Rendering split.** Does our client compose pane cells itself from a raw byte stream, or receive cell surfaces like herdr? herdr moved the chrome to the client but kept pane parsing on the server, which keeps one source of truth for agent reads.
 
 ## 15. Not done / could not read

@@ -60,6 +60,7 @@ daemon
           └ window  = one pane = one pty + one emulator (tmux calls this a pane)
 ```
 
+`tuios ls --json` on my scratch daemon gave one session with `name`, `id`, `dir`, `branch`, `worktree{repo, repo_root, branch, path}` and a `windows` list with `workspace` and `cwd`. So the session knows its git repo and branch by itself. tmux's terms are shifted: a tuios workspace is a tmux window and a tuios window is a tmux pane; the welcome screen prints that glossary (`internal/app/welcome_choice.go`, `tmuxGlossary`). Note this is the "two levels above a pane" confusion of herdr: tuios has three (space, session, workspace). It is the same trap.
 
 **Rendering side of the client.** Bubble Tea v2 model `app.OS` in `internal/app`, with a custom `frameCanvas` cell buffer for composition (`internal/app/render.go`, `GetCanvas`). Details in section 11.
 
@@ -149,6 +150,7 @@ Rules: a pane has at most one blocking item, one errored item and one finished i
 2. *Screen peek.* `space` on an item shows the prompt text as the pane shows it, behind a bar marking it as the pane's text, with numbered options; `a`, `A`, `d`, `1..9`, `tab` for free text. The daemon presses keys per the rule's `[answers]` block, and refuses unless the option is on screen.
 3. Safety (read): a key does nothing until the card has been on screen for a moment; "a key only asks and `enter` answers"; a plan is approvable only after its last line was on screen; an over-long command is never answered from the card ("Too long to show here. Press enter to answer in the pane."); risk rules (`internal/risk`) name dangerous commands and require an explicit `risk_ack`; an `edit_sha` digest ties an allow to the exact edit shown; a pane cannot answer for the person (`verified_human`, an attach nonce, `admin` grant needed).
 
+**Clearing, snoozing, settling.** Items close by themselves (above). Beyond that: `dismiss`, **snooze** with `z` (15 minutes, an hour, 9:00 tomorrow, or until the fact changes; wakes early on a new question or error), `u` undoes a dismiss or snooze for 10 seconds, `D` **settles** an agent (puts it on a Settled shelf; it comes back by itself when it needs you), agents at rest over an hour fold into "+N at rest", `P` pins, `F` folds a group. Per-pane **quiet** mode (`set-agent-quiet`, issue #921) stops items for background worker agents but never suppresses approvals. This is the best design for "prune old sessions" and "states: active, paused, dormant": settle and quiet are exactly paused and dormant, and they are daemon-owned fields so every client agrees.
 
 **Notifications and OS integration (read: `docs/AGENT_STATE.md` "Alerts", `internal/pushnotify`, `internal/sound`).** The alert is an **in-band escape sequence written into the interface stream**, so it reaches whichever terminal you are looking at even over ssh; the daemon never raises a desktop notification itself because on a remote host it would appear on the wrong machine. Sound is played by the client through a system player (or the terminal bell). Alerts are raised by an attached client; with no client attached anywhere, only the daemon-side `after-agent-state` hook fires, which is the documented way to reach a phone (there is also Web Push code in `internal/pushnotify`). Policy knobs: per transition, settle window, quiet hours, sound cooldown, and burst grouping ("5 agents need you in fan-1, fan-2, fan-3 and 2 more": one dock message, one notification, one sound). `tuios bar-status [--follow]` prints one JSON line (`class: needs-you|mail|working|review|idle|off`, counts, tooltip, up to 8 rows) for Waybar-style status bars (`docs/STATUS_BAR.md`).
 
@@ -166,6 +168,7 @@ Rules: a pane has at most one blocking item, one errored item and one finished i
 ## 10. Projects and sessions
 
 - A **session is a named folder-rooted unit.** `tuios new NAME --detach --cwd DIR`; the session auto-detects the git repo, branch and worktree (measured, `ls --json`). `tuios worktree new BRANCH --agent claude` makes a git worktree plus a session in it, and the rail groups worktree sessions by repository.
+- **Sessionizer (read: `docs/SESSIONS.md`).** There is no built-in project finder: the doc gives a 4-line config that binds a key to an `fzf` popup over `~/dev` and calls `tuios switch-session --create --cwd "$dir" "$(basename "$dir")"`. This is the shape of most hand-made pickers. The useful part is the verb: `switch-session --create --cwd` makes the session if missing.
 - **Spaces** group sessions (a stored label), which is the only "project above session" concept.
 - **Return note** (`tuios note set "next: run the migration"`): one line per session or pane, shown on attach and in the sidebar, saved with the session. Agents can leave one before they stop. Cheap and good for "where was I".
 - **No past-session search and no throwaway-to-project conversion.** tuios shows live and resumable-after-restart sessions only; there is no index of old conversations. This is the gap in the field our landscape page found, and tuios does not fill it.
@@ -174,6 +177,7 @@ Rules: a pane has at most one blocking item, one errored item and one finished i
 
 ## 11. Looks
 
+It looks beautiful and fully set up. Here is what produces that, by layer, with where it lives.
 
 **Stack (read).** Bubble Tea v2 for the event loop and terminal I/O, Lip Gloss v2 only where convenient (11 `lipgloss.` uses in `render.go`), and a custom retained cell canvas (`frameCanvas`, `internal/app/render.go`) so the whole screen is one grid of cells diffed per frame. A newer package `cell` (`cell/DESIGN.md`) goes further: an 8-byte cell (`rune uint32, style uint16, width, flags`), styles interned in a table (a frame has 77 to 190 distinct styles), a row diff, and an encoder that "writes the fewest bytes it can". `ui/` is a separate component kit built on it: its README claims a warm frame does not allocate, one theme fits truecolor, 256, 16 and no colour, and nothing wakes when nothing moves. Reported as the project's own claim; I did not run its benchmarks.
 
@@ -185,6 +189,7 @@ Rules: a pane has at most one blocking item, one errored item and one finished i
 
 **Motion (read: `internal/app/animations.go`, `docs/CONFIGURATION.md` "motion").** Snap, restore, minimize, zoom, workspace switch and overlay animations, each switchable on its own (`[motion]`), a global `appearance.motion = "none"`, `animation_speed`, and a "calm mode". The animation duration is a setting and the clock is the frame clock, not timers per animation. Confetti exists as a motion.
 
+**Welcome and defaults (read + measured).** First run shows a boxed ASCII-art logo and one hint row of five essential keys (`n new window  N new session  ? help  , settings  U pick keys`), with a top bar `V 1 + 1:0` (mode, workspace, add, window count), a session rail on the right, and a bottom-less layout. A first-run question offers three control styles: "Simple controls" (click buttons), "Keyboard" (Ctrl+B then a key, window mode), "tmux keys" (no window mode), and it puts the tmux choice first when it finds a `~/.tmux.conf` (`internal/app/welcome_choice.go`). The default config written on first run is a long commented file (measured), watched live: "A save takes effect at once, with no restart. tuios does not apply a file that has an error. It keeps the settings that are in use and shows the error on screen." That last behaviour is the kind of care that is noticed.
 
 **Screensaver (read: `internal/app/screensaver.go`, 304 lines; `docs/CONFIGURATION.md` `[screensaver]`).** Off by default (`enabled`, `idle_minutes`, `effect`, `while_busy`). It **captures the current composed screen as a cell grid** (`composedGrid`, `screensaverCells`) and hands it to `tuiffects`, the author's Go port of terminal text effects, so your own text dissolves, rains or burns rather than showing a generic animation. 36 effects (`tuios list-options screensaver.effect`), plugins can add more, the settings page previews each on your screen, `S` in window mode starts it. It runs at up to 60 fps through a virtual clock. Manners: it does not start while any foreground process is running or any agent is `working` or `needs_input` (unless `while_busy`), it stops on any input or resize, and when asked by key it ignores the busy check ("the program arguing with a direct instruction", said the comment). Cost: a screen capture plus per-frame effect engine while active; zero while idle. The two lines to steal: never cover something the person is waiting on, and animate their real content.
 
@@ -240,12 +245,16 @@ Rules: a pane has at most one blocking item, one errored item and one finished i
 7. **JSON-lines control protocol with structured error hints and `wait-for`.** `docs/protocol.md` "Request envelope", "The hint object"; `tuios mcp` generating tools from the verb table (`internal/mcp/tools.go`).
 8. **Connection budget for panes versus the human** (128 of 1,024 reserved, 64 per pane) and **process-tree placement** of callers.
 9. **Looks** per section 11, items (1) to (8). Study `internal/app/mode_legend.go`, `internal/overlay/hints.go`, `internal/theme/glyphs.go`, `docs/GLYPHS.md`, `internal/app/screensaver.go`.
+10. **Return note, scratch terminal, `switch-session --create --cwd`.** All small, all useful here.
 11. **Docs that tests check** and an idle-cost test.
+12. **The welcome question that reads `~/.tmux.conf`** and offers preset keys. It is a migration feature we need.
 
 **Avoid:**
 - gob on the client wire and an append-only iota list; use JSON or a schema from day one.
 - Screen rules as a primary source. They are the single biggest source of bugs and release lag (#1588). Hooks plus OSC 7501 first; one tiny fallback (silence timer, process detection).
 - A per-harness opt-in that hides the pane while an approval is held, unless we show the held state in the pane's title or border too. Default off was the right call.
+- Everything beyond what we need: federation between machines, SSH server, web client, GPU client, tasks/Kanban, fan/fleets, TML, `sketch` diagrams, local review, ACP bridges, plugins. These are the reason it is 933k lines.
+- Three levels above a pane (space, session, workspace) with tmux-shifted names. Two levels are confusing already.
 - Notifications that default to `info` for window moves and copies.
 - Running the emulator in the daemon with a C library unless we accept that a library fault kills every session. If we use libghostty-vt, isolate it per pane process or accept the blast radius deliberately (see `docs/ghostty-vt.md` "Blast radius").
 - A modal UI as the default (see below).

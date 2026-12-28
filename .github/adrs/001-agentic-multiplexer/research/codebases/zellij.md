@@ -196,6 +196,7 @@ Open questions for our ADRs:
 - Does our native window, if built, take cell frames from the daemon (Zellij's way) or run its own libghostty-vt fed with raw pane bytes (double parsing, but trivially exact)? Zellij chose frames; with one shared engine the second option may be simpler.
 - Do we need any of the generic signals (went quiet, new output, bell) given agents report 7501? Zellij's tracker has nine sources; we may need three.
 - Where does the resume command live: our KDL-like layout file, or the session index row? Zellij keeps it in the layout; we key sessions by agent session id, which suggests the index.
+- Default scrollback: Zellij's 10,000 lines cost about 4-7 MB per pane (measured); 50,000 cost about 61 MB per pane in Ghostty (round 1). Worth testing Ghostty at 10,000.
 
 ## 15. Not done / could not read
 

@@ -1,8 +1,10 @@
 # Try these
 
+Written 2026-12-20. A hands-on guide to four tools from [landscape.md](landscape.md), plus two optional ones, so you can feel the different models next to tmux before round 2 decides the navigation. About 5 minutes each, 30 minutes in all.
 
 **Summary.**
 
+- The four: **herdr** (agent sidebar, TUI in iTerm, closest to tmux), **tuios** (attention inbox with "oldest first" jump, TUI in iTerm), **cmux** (native Mac app with the best notification and unread queue), **tty7** (native app that groups tabs by repo and searches past agent sessions). Optional: **Zellij 0.46** (mature multiplexer with an Attention Inbox) and **Ghosthub with kwt** (Kenn's hub over your existing tmux).
 - Each one runs beside tmux. Your default tmux server, `~/.tmux.conf` and `~/.claude` were not touched. Start each in a **new iTerm tab, outside tmux**, so prefix keys do not collide.
 - **One thing to decide before you try.** herdr, tuios and Ghosthub (through kwt) can install "integrations" that **write hook entries into `~/.claude/settings.json`** and a hook script into `~/.claude/hooks/` (read: https://herdr.dev/docs/integrations/, `tuios integration --help`). Without them, herdr and tuios still detect Claude by reading the screen, which is enough for a first try. If you want the full experience, back up first (`cp ~/.claude/settings.json ~/.claude/settings.json.bak`) and uninstall afterwards with the command given per tool. cmux needs no install: its `claude` wrapper adds hooks per launch with `--settings` (measured: read the wrapper script in the app bundle).
 
@@ -155,6 +157,7 @@ brew install kenn-io/tap/ghosthub kenn-io/tap/kwt
 
 ## Not set up, and why
 
+- **workmux** and **agent-deck** (the best of the tmux-native camp) depend on tmux in Homebrew, and installing them can upgrade tmux under a running server (measured with `brew deps` and `brew outdated`). They also create sessions on your default tmux server. agent-deck's v1.16.45 binary was downloaded into `./tmp/tools/dl-agentdeck/` and runs; it warns that tmux 3.4 has a control-mode crash bug (tmux #4980). Worth trying after you decide to upgrade tmux, with `tmux -L <name>` if the tool supports a separate socket.
 - **T3 Code** (scratch threads you can turn into projects) is a chat app rather than a terminal, so it is in the landscape for its ideas, not here. `brew install --cask t3-code` if you want to see the scratch and cleanup flow.
 - **Rex** is closed source and installed from superlogical.com; its value to us is its two protocols, which tuios, Zellij, herdr and cmux already show.
 

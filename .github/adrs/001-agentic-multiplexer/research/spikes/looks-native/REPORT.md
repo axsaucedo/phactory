@@ -1,5 +1,6 @@
 # Looks spike: the ceiling, if we stop being only a program inside a stock terminal
 
+Date: 2026-12-22. Machine: a Mac (M1 Max, built-in 120 Hz display, macOS 27.2, Ghostty 1.4.0). Branch `spike/looks-native`. Other work ran the whole time (load 20 to 75), so read the costs as rough.
 
 Grades: **measured** (a number from a run here), **seen** (I looked at the recording or a still), **read** (source or docs), **reasoned** (my judgement).
 

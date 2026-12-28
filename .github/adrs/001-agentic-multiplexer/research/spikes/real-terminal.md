@@ -1,7 +1,10 @@
+# Spike: the core daemon under real terminals
 
+Date: 2026-12-20, about 19:36 to 20:25. Machine: a Mac, iTerm2 3.7.9 and Ghostty 1.3.1, tmux 3.4 for comparison. Code: [`real-terminal/`](real-terminal/). The daemon used for most tests is a copy of the round 2 Go core with four fixes ([`real-terminal/core-go-fix/`](real-terminal/core-go-fix/)); the Rust core was built unchanged for the before picture.
 
 **Summary for the design**
 
+- **The hypothesis held for Ghostty and mostly held for iTerm2, after four fixes.** Pass-through drew the same thing as the bare terminal in both (colours, theme, wide characters, emoji, styles, links, both image protocols where the terminal supports them, the clipboard). Claude Code and Codex both ran, and both reported idle, working, done and blocked through OSC 7501. **measured**
 - **Doubled replies are real in both terminals, and the fix is small.** The round 2 Rust client doubled 10 of 22 queries in Ghostty. In iTerm2 the second set of answers arrived about five seconds late in one burst, so a program would read them as typed keys. The fix: the daemon answers every query, queries are removed from what the client sees, and the outer terminal's colours and cell size are asked once on attach and handed to the daemon. After it, every query got exactly one answer in both terminals. About 280 lines in a new file plus about 80 changed lines in the daemon and client. **measured**
 - **iTerm2 3.7.9 speaks the kitty keyboard protocol.** It answers the flags query and sends `CSI 13;2u` for shift-enter when the program asks for it, so shift-enter works in iTerm2 under our pass-through client. Without the protocol iTerm2 sends a bare `\r` for shift-enter and ctrl-enter. **measured** (synthetic key events; see the caveats)
 - **A big burst of output cut the attached client off.** A 37 MB `cat` filled the daemon's queue because Ghostty draws at about 28 MB/s, and the daemon dropped the client. Waiting for the client instead fixed it: the same `cat` took 1.09 s through our daemon, 1.31 s in bare Ghostty and 3.57 s inside tmux 3.4 in Ghostty. **measured**
@@ -24,6 +27,7 @@ Each test opened its own window with the attach client as the window's only comm
 - **Keys**: a 60-line Swift tool (`sw/kp.swift`) posts key events to one process id. Ghostty accepted them in the background; Claude Code's typing test and iTerm2 needed the window in front, so `burst.sh` brings it forward for about a second and gives focus back.
 - **Reading results**: from inside the pane (`qprobe.py` logs every reply byte, `oracle/probe.py` and `kprobe.py` log every key byte, the daemon logs every query it removes), the daemon's own screen text, and `screencapture -l <window id>`.
 
+Caveats on the key results: they are synthetic events, not a keyboard. Ghostty handled them like real keys once the tool sent explicit modifier state. iTerm2 did not always: option-letter chords came out as the macOS option characters (`∫` for option-b) although the profile sends option as Esc+, and several ctrl and option chords lost their modifier under the kitty protocol. Those rows are marked and are on the owner's checklist.
 
 ## 1. Terminal queries and replies
 
@@ -123,6 +127,8 @@ Captured by the daemon's log of removed queries (`pane N query ...`), with each 
 What it means:
 
 - **Shift-enter works in both terminals under our client**, because Claude Code enables kitty flags 5 and both terminals then send `CSI 13;2u`. Measured end to end in both: a two-line prompt typed with shift-enter arrived as two lines. Measured end to end in Ghostty: a two-line prompt typed with shift-enter arrived in Claude's input box as two lines, and a three-line Cmd-V paste stayed one unsubmitted paste. In tmux 3.4 it does not reach the program at all (round 2).
+- **Ctrl-enter** arrives from Ghostty as `CSI 13;5u` under the kitty protocol (Claude Code submits on it, measured) and as nothing at all in legacy mode. iTerm2 sent plain `\r` under kitty, which may be the synthetic-event problem; this needs a person's hands.
+- **Mappings of Cmd-Left and Cmd-Right made for tmux go straight to the program** as `ESC[9000~` and `ESC[9001~`. Under tmux they move tabs; under our pass-through client nothing interprets them, so Claude Code receives an unknown key. Our client must catch them (or they are remapped) before the first day.
 - **iTerm2 legacy shift-F3 is a cursor position report.** See section 1.
 - Real mouse motion and focus changes arrive as `CSI < 35;x;y M` and `CSI I` / `CSI O` when the program enables them (seen in `kprobe.py`'s log, from the real pointer crossing the window).
 
@@ -141,8 +147,11 @@ What it means:
 | detach and reattach | works: screen identical to the daemon's text; title replayed after the fix; Claude's logo image came back, because Claude redrew it | works: identical screen in a new window of a different size |
 | Codex startup, status | works, via `amux send`: a hooks-review dialog showed as `blocked/permission`, then `idle`, `working`, `done`. Codex reports OSC 7501 | not run |
 | Codex drawing on reattach | correct, including the prompt box shaded from the cached background colour | not run |
+| title | passes through live; was lost on reattach, **fixed** | iTerm2 kept showing the profile name, not the program's title (a profile setting) |
 | bell | not checked | passes (bell icon in the iTerm2 tab) |
+| OSC 9 / 777 notifications | not run: it would put a real notification on the screen | not run |
 
+Codex ran with a `config.toml` plus per-run overrides (`-c model_reasoning_effort=low`, a trust entry passed inline as `-c 'projects={"<path>"={trust_level="trusted"}}'` because the dotted form fails on a path with dots). A Codex that runs without approvals shows no permission prompt, so that has to be overridden too. Claude ran with `--setting-sources project,local --model claude-haiku-5-5` in `tmp/proj-claude`, which is under an already trusted folder, so no trust was written.
 
 ## 4. Drawing
 
@@ -170,6 +179,7 @@ What it means:
 
 ## 5. Clipboard
 
+OSC 52 from a program in a pane reached the system clipboard in both terminals, live, with the marker strings `r3-attach-mark` (Ghostty) and `r3-iattach-mark` (iTerm2). The clipboard was saved first and restored after each run. Native selection and copy of pane text was not tested (it needs a mouse drag); in pass-through the text is the terminal's own, so it should behave as in the bare terminal. **measured** for OSC 52.
 
 ## 6. Feel
 
@@ -197,6 +207,7 @@ The daemon has run since 20:14 with two panes, a `zsh -f` shell and an idle Clau
 | Cursor shape not replayed on reattach | bar became block in iTerm2 | daemon redraw; **fixed** |
 | Images lost on reattach | kitty and OSC 1337 images gone | daemon redraw; open, costly |
 | Grapheme width disagreement with iTerm2 | the emoji line wrapped on reattach | libghostty against iTerm2; open |
+| Cmd-Left/Right mappings made for tmux reach programs as `ESC[9000~` / `ESC[9001~` | key table | client (or the config); open |
 | Ghostty cannot show iTerm2 inline images | draw test | terminal (expected) |
 
 ## iTerm2 against Ghostty
@@ -207,13 +218,16 @@ What iTerm2 does that Ghostty does not: it shows iTerm2 inline images (OSC 1337)
 
 For the first version: **target Ghostty** for correctness (widths match the daemon, keys are richer, it is faster), and keep iTerm2 working through the kitty protocol. If the chosen shape is "the terminal's own tabs", iTerm2's scripting is the more dependable of the two today.
 
+## What somebody would notice on day one, against tmux
 
 - Shift-enter makes a newline in Claude Code. In tmux it does nothing.
 - Big outputs finish about three times faster than in tmux.
 - A static image printed by a program (not Claude, which redraws its own) is gone after a reattach.
 - In iTerm2, a line with complex emoji can wrap differently after a reattach.
+- Detaching is Ctrl-\ (the spike's choice), not the tmux prefix.
 - Status (idle, working, blocked with the permission text) is visible from outside for both Claude Code and Codex without hooks.
 
+## What needs ten minutes of a person's hands
 
 Run "Try it" first, then in each terminal:
 
@@ -254,8 +268,10 @@ kill $(pgrep -f 'spike-real-terminal/tmp/bin/amux daemon')
 rm -f ~/.r3-rt-go.sock ~/.r3-rt-go.sock.facts
 ```
 
+## Incidents on this machine
 
 - **I closed a window that was not mine.** While cleaning up iTerm2 windows I closed window 44628, titled "amux", which I took for one of mine; it belonged to another spike (two `amux` tabs with shells). A second close request on another of its windows raised a "Close Window #2?" sheet, which I cancelled. After that I closed only windows whose id my launcher had saved.
+- **Stray keys and windows in Ghostty.** My key tool built events from the system's modifier state, and a Command modifier ended up applied to typed letters for a few bursts. In my own Ghostty processes this turned letters into shortcuts: new windows and tabs (each ran my attach command; one process reached 44 windows) and possibly a Cmd-W. Another spike's Ghostty windows had been created inside one of those processes at the time (Ghostty scripting picked my process), so one of their windows may have received those shortcuts. All my Ghostty processes were then closed; the other spike's windows moved to the main Ghostty process, which I did not touch. The tool now uses its own event source and explicit modifiers.
 - **Focus.** Each launched window takes focus for about a second and focus is handed back to the previous app; iTerm2 and Ghostty were briefly frontmost several times during the run.
 
 ## What this means for the design

@@ -12,6 +12,7 @@ Everything below says what we measured (with the command), what we read (with th
 
 ## The numbers
 
+Measured on 2026-12-21 on a Mac, with its usual background load, one daemon at a time. The Go and community-wrapper Rust figures come from VERDICT.md, measured the same day by the referee; the build times for the 2 Rust daemons are ours, run back to back offline (`results/own-binding/build-times.txt`), and the Go ones are the referee's.
 
 | | Rust, own thin binding | Rust, community wrapper | Go, go-libghostty |
 |---|---|---|---|

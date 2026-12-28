@@ -15,6 +15,7 @@ What matters for the design:
 
 ## What was built
 
+Code is in [`core-rust/`](core-rust/). Build with `core-rust/build.sh` after unzipping the prebuilt library (URL in the script). All runs on 2026-12-20 on a Mac.
 
 | Part | File | Lines (code only) | What it does |
 |---|---|---|---|
@@ -71,6 +72,7 @@ From the event stream (`core-rust events`), first Claude run, in order: `blocked
 | Query answers | doubled (daemon and outer both answer) | only the daemon answers, correct |
 | Several panes on screen | no | yes |
 
+So composing is cheap to draw and expensive to make input-correct; pass-through is the reverse. Tabs that hold panes need composing whenever two panes share a tab. A sensible split: pass-through when a tab has one pane (most agent tabs), composing when it has several, and invest in the input encoder once since it is shared.
 
 ## Survival after a daemon crash (cmux host process against herdr fd handoff)
 
@@ -85,9 +87,13 @@ What a restarted daemon could restore without either: the pane list (argv, folde
 
 ## Environment for panes
 
+The daemon removes `TMUX`, `TMUX_PANE`, `TERM_PROGRAM`, `TERM_PROGRAM_VERSION`, `ITERM_SESSION_ID` and `LC_TERMINAL*` from every pane, sets `TERM=xterm-256color`, `COLORTERM=truecolor`, `CORE_PANE_ID=<id>` and `CORE_SOCK=<socket>`. Removing `TMUX_PANE` matters: hooks of Claude may write status into the tmux pane it names, so an inherited value would make a pane in our tool update a pane in tmux.
 
+A zshrc that attaches to tmux whenever `TMUX` is empty cannot run in our panes as is. Two ways:
 
+1. **Interim, no change to any file:** the tool sets `TMUX` to a socket path that does not exist. Tested: no attach, and every `tmux` call from the rc and scripts fails quietly with "error connecting". The cost is that programs believe they are inside tmux. Claude Code still probes the pty in that case (round 1, one run), and in our test status still arrived.
 
+Use 1 until 2 is made. The pane id variable should get the product name (`ROOST_PANE` if the name holds).
 
 ## Language notes (for the Go comparison)
 
@@ -148,6 +154,7 @@ Started 2026-12-20 15:49 UTC with `tests/dayrun.sh start <session id>`: the daem
 - Use pass-through for a tab with a single pane and composing for split tabs, and budget for a shared input re-encoder; it is the work that decides whether shift-enter and paste behave, the landscape's main bug class.
 - Make the daemon the only answerer of terminal queries.
 - Go with per-pane host processes for crash survival, and write the pane list to disk so a cold start can at least resume agent sessions.
+- Set `TMUX` to a dead path in panes until the rc has that condition; always strip `TMUX_PANE`.
 - Set scrollback bytes and lines explicitly, and default well below 50,000 lines.
 
 ## Not done / could not read

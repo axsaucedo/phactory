@@ -1,5 +1,6 @@
 # Banners on macOS
 
+Last read: 2026-12-23 (macOS 27.2, cmux's `docs/notifications.md` on its main branch). The longer study is `research/notifications.md` in the design record.
 
 ## What macOS asks of an app
 

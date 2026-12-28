@@ -77,5 +77,6 @@ scene((() => {
     id: "s8", short: "A day in phactory", title: "A day in phactory", adr: "the recommended defaults together",
     lede: "We strung the defaults this page recommends into one day, from attaching in the morning to detaching in the evening. Status comes from the agents' own reports, and you get marks and one key to who needs you, a quiet terminal-notifier banner, no groups with domains in the popup, temporary sessions you can promote and relations shown as indentation.",
     build, render,
+    notes: `<p>This is the same mock as the scenes above, with the clock compressed. The restore and resume step follows the design in ADR-002 section 6 (one daemon that resumes each agent by session id), and the search speed comes from the sessions spike (hundreds of sessions, searched in milliseconds).</p>`,
   };
 })());

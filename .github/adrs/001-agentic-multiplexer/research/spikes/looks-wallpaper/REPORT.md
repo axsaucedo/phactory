@@ -269,6 +269,7 @@ CPU is a share of one core, GPU a share of the clock. One run of 6 s each on a b
 | ph | 0.7% / 0.6% | 9.2% / 9.2% | 8.3% / 8.8% |
 | **ph and the light** | **0.8% / 0.7%** | **8.7% / 10.9%** | **8.3% / 10.6%** |
 
+- **It costs next to nothing at rest, and about 2 points of GPU while it moves.** Beside three other shaders the difference is within the noise. The lower CPU in the last row is not a saving by us, and we did not find out where it comes from.
 - One picture off screen: 0.26 ms, against 0.09 for the first iteration and 0.09 for `phactory.glsl`.
 - **A shader this long takes longer to load.** Ghostty spent 0.64 s of CPU on a reload, against 0.36 s with the first iteration. With finer numbers it was 1.3 to 1.6 s, so we cut them to about a third. We expect the same for each new window (reasoned).
 
@@ -320,6 +321,7 @@ You saw this one and turned it down. Its findings on where the picture lies and 
 
 1. Yes. Stock Ghostty and one more small shader can make the eyes glow and look around, the records turn, and light run through the lines behind the dog.
 3. Letters lose nothing you can see: contrast in a pane full of text goes from 10.10 to 10.09 at the median.
+4. Without three other shaders it costs nothing at rest, and no measurable extra while things move. With them it added roughly 3 to 16 points of GPU, because they keep Ghostty drawing all the time.
 5. The best version is tied to the factory: a record turns for each working agent, and amber eyes look at the pane that waits for you.
 
 ## See it, first iteration
@@ -335,7 +337,6 @@ It uses its own daemon with fake agents. Your window, config, pictures and `~/.p
 The clips show the picture, so they are not committed. They are in `tmp/wallpaper/` of this worktree: `factory.mp4` (agents work, one asks, one fails), `mood.mp4` (everything moves), `mood-sheen.mp4` (records stand, only light turns on them).
 
 ## What we lit, and why
-
 
 | Part | What it does | Why this part |
 |---|---|---|
@@ -400,6 +401,7 @@ CPU is a share of one core. GPU is our own Ghostty's GPU time as a share of the 
 | **ph and the picture** | **1.0% / 0.5%** | **9.3% / 8.9%** | **8.8% / 7.8%** |
 
 - "You are active" was measured with `colours=always`, which draws the same 30 pictures a second.
+- **Most of the GPU goes to three other shaders**, with or without this. They need Ghostty's loop, which draws all the time while the window has the focus.
 - One frame off screen, chip at full speed: `phactory.glsl` 0.20 ms, this one 0.25 ms. More than half of ours is the room for letters (0.11 ms without it).
 - It rests like the rest of the look. `colours=active` settles 5 s after your last key, `glow` sets the strength, `glow=off` switches it off. With `motion=off` the colours stand still (reasoned). A turning record follows the working mark, so it turns while an agent works.
 

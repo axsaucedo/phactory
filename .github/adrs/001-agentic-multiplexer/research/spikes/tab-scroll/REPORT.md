@@ -6,6 +6,7 @@
 
 **The rule:** names get shorter to 8 characters at least, the ellipsis among them, with every tab in view while that fits; from the first tab that would not fit like that, the row scrolls by whole tabs.
 
+One agent in each tab, 169 columns, no name longer than 8, so all are whole:
 
 | Tabs | In view at rest | Mark |
 |---|---|---|
@@ -158,6 +159,7 @@ at its end φ  ‹4    5 phactory >   6 phactory > ...   14 deploy >   15 phacto
 
 `row.png` is the same through the shader, off screen: from the top today, at rest, a blocked tab out of view at the right, scrolled by two, half way through a glide, and at its end. The left and right ends of the row are side by side.
 
+- **Names** get shorter down to 8 letters, and then the row scrolls. 8 is the length of `phactory`, so that name is not cut. Firefox does it like that: tabs shrink to a least width and then scroll.
 - **By whole tabs, not by cells.** A click, the icon of a number and the shader all need a tab to be whole. The shader gives up on the whole row if a tab goes past the window, and a place left of 0 cannot be told to it.
 - **Six columns of the fingers' way are one tab**, and a row up or down counts as two. So one notch of a wheel, three reports, is one tab. One tab for each report would run through 15 tabs with a flick. Six is a guess to feel and change (`TAB_TURN`).
 - **The tab in front stays**, as in a browser. It comes into view whenever another one is in front (key, click, sidebar, `ph focus`), a tab opens or closes, or the window changes.
@@ -177,6 +179,7 @@ The shader gets, for each of the first 16 tabs, its first column and width now a
 
 ## 4. Is it the right fix?
 
+One agent in each tab, 169 columns, names of up to 8 letters. From `tab_width`; the rows for 11, 13, 15 and 17 were also run with today's build and with the sketch for 15.
 
 | Tabs | Today | Scrolling |
 |---|---|---|

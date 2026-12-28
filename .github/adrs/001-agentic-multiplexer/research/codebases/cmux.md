@@ -10,6 +10,7 @@ Written 2026-12-20 for round 2. Repo: https://github.com/manaflow-ai/cmux at `1a
 - **Status comes from hooks, not OSC 7501.** cmux treats OSC 7501 as terminal state for the sidebar and uses it only to settle a Claude row stuck on Running (read, `docs/program-status.md`). Agent state comes from hook events bound to a pane by an injected id, then tty, then process tree, never titles or file times (read, `docs/agent-session-tracking-spec.md`). Their own spec says the heuristic layer was redundant and they deleted it.
 - **The Feed answers permissions in place by parking the hook.** Claude's `PermissionRequest` hook calls `cmux hooks feed`, which blocks on a semaphore for up to 120 seconds until you click Allow or Deny; on timeout it returns `{}` and Claude falls back to its own prompt (read, `docs/feed.md`). Small, robust, worth copying.
 - **Notification policy is a JSON-in, JSON-out hook.** Every notification passes through user scripts that can switch off banner, sound, flash, unread mark, or recording, with agent kind, category and an is-subagent flag attached (read, `docs/notifications.md`).
+- **Agent hibernation is "active, paused, dormant".** Idle off-screen agents over a limit of 12 are killed and resumed from their session id when you look at them again (read, `docs/agent-hooks.md`).
 - **The cost is enormous, and it is the warning.** About 640k lines of Swift for the app and CLI, 443k lines of Rust for cmux-tui, 260 CI workflows, 10,311 human-filed issues with 5,430 open, and a recurring class of native-only bugs: main-thread hangs, IME, CJK fonts, focus, memory blow-ups. It is written almost entirely by agents (268 of the last 400 commits carry a Claude trailer) and merged by an agent reviewer with no human approval.
 
 ## 2. Shape
@@ -83,6 +84,7 @@ Resident memory: server 48 MB, one terminal host 11 MB (measured, `ps -o rss=`).
 
 ## 5. Emulator
 
+**Classic: full libghostty from a fork.** The app links GhosttyKit, the app-level library with surfaces, font shaping and the Metal renderer. Setup per app: `ghostty_config_new`, then `ghostty_config_load_default_files` (this is what reads `~/.config/ghostty/config`, so the user's theme and fonts apply), `ghostty_config_load_recursive_files`, then `ghostty_app_new` with callbacks for wakeup, actions, clipboard read, write and confirm, and surface close (read, `Sources/GhosttyTerminalView.swift` 828-1000, 1269-1300). A wakeup from Ghostty's IO thread schedules `ghostty_app_tick` on the main thread. Per pane: a `ghostty_surface_config_s` with `platform_tag = GHOSTTY_PLATFORM_MACOS`, the NSView, the scale factor, font size, command, working directory and env vars (where `CMUX_SURFACE_ID` and friends are injected), then `ghostty_surface_new`, which turns the NSView into a layer-hosting view with Ghostty's Metal layer (read, `.../TerminalSurface+RuntimeSurfaceCreation.swift` 16-330). So panes, splits and tabs are AppKit/SwiftUI views (their Bonsplit library) and each terminal tab is one Ghostty surface. GPU rendering is entirely Ghostty's; cmux paints only chrome.
 
 cmux layers its own config on top: a managed default theme when the user has none, a light/dark conditional theme, and `cmux reload-config` that reloads both Ghostty and `~/.config/cmux/cmux.json` in place (read, same file 1266-1300; `cmux --help`).
 
@@ -90,6 +92,7 @@ cmux layers its own config on top: a managed default theme when the user has non
 
 **cmux-tui: libghostty-vt from Rust.** The `ghostty-vt-sys` crate builds `libghostty-vt.a` from the same submodule with Zig 0.16, and `ghostty-vt` wraps it (read, `cmux-tui/README.md`, crate list). The installed binary reports `ghostty cb1ef7091` (measured, `cmux-tui --version`), the same pin as the app. Browser tabs in the TUI are Chrome targets driven over CDP and drawn with kitty graphics (read, `cmux-tui/docs/concepts.md`).
 
+**Smallest native window that draws a pane this way** (estimate, not built). With stock libghostty and Ghostty owning the pty: `ghostty_init`, config load, `ghostty_app_new` with a wakeup callback, one NSView subclass that calls `ghostty_surface_new`, forwards `keyDown`/`flagsChanged` to `ghostty_surface_key`, mouse to the mouse calls, `setFrameSize` to `ghostty_surface_set_size`, focus to `ghostty_surface_set_focus`, and ticks the app on wakeup. That is a few hundred lines of Swift and inherits the user's theme for free. Adding correct text input (NSTextInputClient, IME preedit, dead keys) is where Ghostty's own view grows to a couple of thousand lines. Drawing a pane whose pty lives in our daemon needs the manual IO mode cmux had to add to its fork; I did not check whether upstream Ghostty has an equivalent now. cmux's real terminal embedding is about 55k lines (`GhosttyTerminalView.swift` 15,191 + CmuxTerminal 25k + CmuxTerminalCore 15k, measured with `wc -l` and `cloc`), almost all of it lifecycle, focus, clipboard, restore and remote cases.
 
 ## 6. Persistence
 
@@ -133,6 +136,7 @@ One thing to avoid: the wrapper launches Claude with `--allow-dangerously-skip-p
 - No project registry. A workspace is created from a folder (`cmux <path>`, Finder's "New cmux Workspace Here", `new-workspace --cwd`) and is named by its title; optional AI auto-naming summarises the transcript with the agent's own CLI in a no-tools mode and never overwrites a manual name (read, `docs/workspace-auto-naming.md`, `Info.plist` NSServices).
 - Workspace groups and a project-level `.cmux/cmux.json` for hooks and commands (read, `docs/workspace-groups.md` title, `docs/notifications.md`).
 - Session search: `cmux vault sessions|search|checkpoints|fork` and `cmux recover --query` over a local index of agent sessions, with checkpoints and forks of a session at a turn (measured, `cmux --help` Inspect group; read, `docs/agent-recovery.md`). I did not read the vault implementation.
+- Profiles: browser profiles exist; agent launch profiles go through `agents.launchers` and "AI accounts" for their CodeRouter product (measured, `cmux --help`). No per-session agent profile.
 - Throwaway handling: none found.
 
 ## 11. Looks
@@ -178,7 +182,9 @@ One thing to avoid: the wrapper launches Claude with `--allow-dangerously-skip-p
 - Building the native window first. cmux spent a year and about 640k lines of Swift to reach the conclusion that the daemon should own everything.
 - Forking Ghostty unless a native window is actually built; and if it is, plan for the manual IO patch from day one.
 - `--allow-dangerously-skip-permissions` on every launch, silent writes to other agents' config, analytics on by default (`sendAnonymousTelemetry` defaults to `true`, read `Packages/macOS/CmuxSettings/.../AppCatalogSection.swift` 179-183; PostHog DAU and hourly-active events plus Sentry).
+- Sprawl: over 200 CLI commands, 19 agent integrations, cloud VMs, phone, billing, a Chromium fork. Claude and Codex are what is needed.
 - An event-sourced SQLite journal for topology before there is a need; a JSON snapshot is enough for us.
+- cmux's shell integration pushes about 20 `CMUX_*` variables into the default tmux server's global environment with `tmux set-environment -g` whenever a cmux shell starts outside tmux and a default server is running (read, `Resources/shell-integration/cmux-zsh-integration.zsh` 657-780). For anybody whose shells attach to tmux, that is a write into their real tmux server.
 
 **Open questions for our ADRs:**
 
@@ -188,6 +194,7 @@ One thing to avoid: the wrapper launches Claude with `--allow-dangerously-skip-p
 
 ## 15. Not done / could not read
 
+- Did not launch the cmux app on the screen, so the Feed, rings, browser pane and theme pickup were read, not seen.
 - Did not build anything from source or count every package in `Packages/` (sparse checkout of 15 of about 60 macOS packages).
 - Did not read the vault and recover implementation, the iOS app, the Go remote daemon, or the cmux-next Swift frontend code.
 - Did not run cmux-tui's attach to see the VT replay on reattach, or kill a terminal host to see how the server reports it.

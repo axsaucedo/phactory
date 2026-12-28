@@ -4,9 +4,11 @@ Written 2026-12-20. Grades: **measured** means I ran it here (command given), **
 
 ## Summary
 
+- **tmuxwright is a test driver, and almost all of its code works around tmux.** Of its tmux layer, the parts that matter are: an isolated server per test, global pane ids, a paste buffer to type literal text, and polling `capture-pane` every 50 ms to wait. A multiplexer built for agents should make each of those one call.
 - **Every serious tool converged on the same small verb set:** list, spawn, send text, send keys, read screen, wait, close, plus an event stream. The differences are in waiting, identity and safety, not in the verbs.
 - **Waiting is what separates good surfaces from bad ones.** tmux, WezTerm and kitty have no "wait until" at all, so callers sleep. herdr, tuios and Boo wait on text, on quiet, on exit and, best of all, on the agent's own reported state. Our core already gets that state from OSC 7501, so `wait --state idle` is cheap for us and is the primitive agents need most.
 - **Safety is mostly absent.** In tmux, herdr, Zellij, WezTerm and Boo any process of the same user can read and type into every pane. tuios and kitty are the exceptions. Our default should be: an agent drives its own pane and the panes it started, sees everyone's status, and needs a grant from the person to read or type into anyone else's.
+- **A CLI with a JSON mode and a skill is enough for v1; MCP is a thin optional adapter.** Claude Code and Codex both have a shell. The best of these tools teach agents through a skill printed by the binary.
 - **Ship a small tmux shim.** Claude Code's agent teams drive panes through about ten tmux commands. tuios and cmux both answer them. The same shim runs tmux's own emulation tests against our core.
 
 ## 1. tmuxwright: what it needed from tmux
@@ -101,6 +103,7 @@ What keeps going wrong:
 
 ## 4. A minimal control surface for our tool
 
+Simplest first. The name below is `roost`, a working name.
 
 ### Transport
 

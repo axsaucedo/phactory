@@ -8,8 +8,14 @@
 
 Hooks plus session files give correct agent status (working, waiting on the user, waiting on a permission, finished/idle, background work still running) within one second, for Claude Code and Codex CLI, without reading the screen.
 
+## What scripts on hooks run into
 
+Hooks of Claude Code and Codex can call a script that writes the state into a tmux option for each pane. Four things have to be worked around:
 
+- Child `claude -p` runs inherit the hooks and `TMUX_PANE` and would overwrite the parent's state, so the script has to exit unless `CLAUDE_CODE_ENTRYPOINT` is `cli`. This spike confirmed the problem is real (scenario S9).
+- On Stop, "is something still running?" needs a scan of all `codex` processes by folder, because Codex background processes get reparented to pid 1. Two sessions in the same folder are indistinguishable.
+- When Codex runs inside the app-server (hook parent is `codex app-server`), the hook has no pane, so the script has to remember the pane for each session id.
+- "Waiting on you" from the Claude `permission_prompt` notification arrives about 6 s after the prompt is visible, and it also fires for questions (AskUserQuestion), so a question shows as a permission. Measured here.
 
 ## What I ran (all measured)
 
@@ -21,6 +27,7 @@ Everything ran on a private tmux server (`tmux -L agentstate`), in throwaway pro
 - `drive.sh` sends keys to my own panes and writes scenario marks into the log. `state.py` is the state machine; `latency.py` and `timeline.py` compare it with the screen.
 - Outputs: `latency-results.txt` (per scenario, screen time and the delay of each source) and `timeline-hooks-and-files.txt` (every hook and file change, with the derived state).
 
+Claude was started as `command claude --setting-sources project,local --model claude-haiku-5-5 --permission-mode default`. Two things here matter for anyone repeating this: an interactive `claude` may be a shell function that passes settings (hooks included) through `--settings`, so `command claude` is needed; and `--setting-sources project,local` keeps user-level hooks (and their macOS notifications) out. Codex was started as `env -u TMUX codex --dangerously-bypass-hook-trust -c 'projects={"<proj>"={trust_level="trusted"}}' -c model_reasoning_effort=low -s read-only -a on-request`. Project hooks in `.codex/hooks.json` only load in a trusted project and only run once trusted (hashes stored in the user's `config.toml`); the per-invocation `-c` override and the bypass flag avoided writing trust into the config. Unsetting `TMUX` made global Codex hooks (which still load) exit immediately.
 
 Hook docs read: https://code.claude.com/docs/en/hooks (event list, Notification matchers, Interrupt, StopFailure). The Codex docs page (learn.chatgpt.com/docs/hooks) was behind a Vercel bot check for curl, so I read the event list from the source tree instead (`gh api repos/openai/codex/contents/codex-rs/hooks/src/events`: session_start, user_prompt_submit, pre_tool_use, permission_request, post_tool_use, compact, stop, interrupt, session_end, model_request). Codex has no Notification event and no SubagentStart; SubagentStop exists.
 
@@ -118,6 +125,7 @@ Cases it cannot tell apart, and what would resolve each:
 - **Codex background terminals.** Codex runs commands in "background terminals" even in the foreground, and an interrupted command keeps running. Resolve with the process tree under the agent pid (children that are not its MCP servers or helpers), or the app-server protocol, which was not tested.
 - **Question vs permission from the Claude session file alone.** Both are `waiting`. Resolve with the PreToolUse tool name.
 - **Background work finishing in Claude.** No hook fires when a background shell ends; the file goes `shell` -> `busy` (a self-started turn) -> `idle`. Watching the file resolves it, and so does the 7501 child record (`clear:id=<task>`).
+- **Two Codex sessions in one folder.** Matching by folder cannot separate them; the hook's parent pid can.
 
 ## What must be installed
 
@@ -139,13 +147,14 @@ Set an env var at spawn (for example the multiplexer's own pane id, as tmux does
 - Codex trust is per hook hash: changing the hook command means the user must trust it again.
 - OSC 7501 is a draft by one author (revision 0.4). Claude's emission depends on our probe answer, so a change in how it probes (or a DA1 reply arriving first) would silence it; keep the hook path working as the fallback and alert when a pane running Claude never sends a record.
 
+## Passive recorder
 
-
-
+`passive.py` reads `~/.claude/sessions/*.json` and a tmux server's `@agent_status` per pane every second and logs changes to `tmp/passive.jsonl`. It writes nothing else. It shows how often a status from hooks disagrees with what Claude itself reports, and by how long. It does not record Codex, and it has no screen ground truth.
 
 ## Not tested / could not read
 
 - A full working day of real data: the passive recorder has just started; no counts yet.
+- Codex question prompts (`request_user_input`, plan mode), Codex app-server protocol events and its `notify` setting, Codex plugin-bundled hooks, and Codex sessions running under the app-server.
 - Claude `StopFailure` (API errors), compaction, `Elicitation` (MCP input), agent teams, `--resume`, and the statusline payload as a source.
 - OSC 7501 for: Claude subagents, `StopFailure` / `error`, a `claude -p` child inside the pane, a kill, Codex approvals of other types (child records per approval were not seen), and through tmux. `claude agents --json` (not run, see above). Each 7501 scenario ran once.
 - The Codex hooks docs page directly (bot check on curl); the event list came from the source tree instead, so payload fields for Codex are as observed, not as documented.
@@ -158,5 +167,6 @@ Set an env var at spawn (for example the multiplexer's own pane id, as tmux does
 - Ship one tiny, fast hook per harness as a plugin, that only forwards the event plus the pane env var and parent pid to the multiplexer's socket. Never do work inside the hook.
 - The multiplexer sets a pane id env var at spawn and treats the first interactive agent process in the pane as the owner; ignore `sdk-cli` entrypoints and other children.
 - Always run a pid liveness check; no harness tells you it crashed.
+- Do not rely on the `permission_prompt` notification for "waiting on you": it is 6 s late and wrong for questions. A mark for "waiting" should hang on `PermissionRequest` plus `PreToolUse` on AskUserQuestion.
 - Do not try to tell "finished" from "asked me something in prose" automatically in round 1; show the last message instead and let the user decide.
 - No screen reading was needed for any of the five states. It stays useful only as a test oracle, as in this spike.

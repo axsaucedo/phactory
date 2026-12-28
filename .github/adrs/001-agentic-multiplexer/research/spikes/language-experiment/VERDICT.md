@@ -2,6 +2,7 @@
 
 I'd pick Go, and I'm only mildly sure of it. Both daemons came out of our tests equally stable, which is the thing you said should decide, and the one cost that keeps coming back, small as it is, is Rust's binding to Ghostty's library. The tie rule we wrote before the experiment gives a different answer: it picks Rust, but only because the Rust agent spent fewer minutes on the five features, and those minutes mostly measure where each agent started (section 7). So you're choosing between a rule that says Rust on a confounded number and my judgement that says Go on the binding. Everything below keeps what we measured, what I read in the code and what I think apart, so you can weigh it yourself.
 
+All numbers are from 2026-12-21 on an M1 Max, run by me as referee, one daemon at a time. The machine had a background load the whole time (load average 20 to 33), and that load was the same for both daemons. The raw output of every run is in `results/`.
 
 ## 1. What we measured, side by side
 

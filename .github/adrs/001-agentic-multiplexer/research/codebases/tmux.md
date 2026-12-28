@@ -1,10 +1,14 @@
 # tmux, read as the reference we replace and test against
 
+Written 2026-12-20 from a clone of github.com/tmux/tmux at `edb37cce` (master, 2026-12-19), the 3.4 tag, and a 3.8a build made in this worktree. Grades: **measured** means I ran it here (command given), **read** means I opened the source or issue (path or URL given), **reported** means second-hand.
 
 ## 1. Summary
 
 - **tmux is a single-threaded C server that owns every pty and writes straight to each client's terminal.** The client hands its terminal file descriptors to the server over a Unix socket and then only relays signals and resizes. There is no rendered frame sent between processes. One bad pointer anywhere kills every pane, which is the bug class that keeps biting.
+- **3.4 is from February 2024; current is 3.8a.** 3.7 fixed both the control mode NULL dereference that agent-deck warns about (issue 4980) and this crash. Whoever still runs 3.4 should upgrade.
+- **OSC 7501 status is now in tmux master, unreleased.** The maintainer first declined it as premature and heavyweight (issue 5713), then accepted a narrow version: one root status record per pane, exposed as formats, and forwarded for the active pane only (PRs 5830 and 5907, merged November 2026, listed for 3.9). On 3.4 the probe goes unanswered, so Claude Code never reports inside tmux.
 - **Control mode already carries raw pane bytes.** On 3.4 and 3.8a, `%output` passes OSC 7501 through untouched (measured). An oracle or observer on control mode sees what programs emit, even when tmux itself ignores it.
+- **The surface is large and a multiplexer needs a sliver of it.** 92 commands, about 200 options, about 220 format variables and 27 hooks on master. About a dozen commands cover the multiplexer itself.
 - **tmux's 409 regression scripts drive tmux only through its own command line.** About 35 input-emulation scripts need only six commands and two formats, so a small tmux-shaped shim on our core could run them unchanged. The fuzzers link tmux internals and cannot be pointed elsewhere, but their dictionaries can seed our own.
 - **Memory is a real comparison point:** my 50,000-line test pane grew the tmux server's resident memory by about 300 MB, five times Ghostty's measured cost. macOS memory accounting is noisy, so treat this as a flag to re-measure, not a result.
 
@@ -31,8 +35,10 @@ One process, the server, owns every pty, every screen and every session. Clients
 ```
 
 - **Ids** are global and never reused within a server: `$1` sessions, `@3` windows, `%7` panes (read: `tmux.h` structs at lines 1407, 1560, 1641, 1756). Indexes (`base-index`) are per user config and break scripts: tmuxwright had to switch to `%N` ids for this reason (read: its commit `5d397df`).
+- **Window links.** A window belongs to no session; a `winlink` places it at an index in a session, and one window can sit in several sessions (read: `struct winlink`, `tmux.h:1641`). Session groups share a window list. Whoever works in one session never needs this.
 - **Layouts** are a tree of `layout_cell`s, split left-right or top-bottom (read: `tmux.h:1717`, `layout.c`). The classic string is `checksum,WxH,X,Y{...}` with a 16-bit checksum (read: `layout-custom.c:260-287`). In 3.8 it became a JSON subset that includes floating panes, and control mode clients get the old format unless they set a `new-layouts` flag (read: `CHANGES` line 170).
 - **Grid and history.** Each cell is a packed 5-byte entry (attribute, colours, one byte of character, flags); anything wider (RGB colour, multi-byte characters) goes to a per-line extended array (read: `struct grid_cell_entry` and `struct grid_line`, `tmux.h:978-1020`). History is lines scrolled off the top, capped by `history-limit`. Lines also carry OSC 133 prompt marks since 3.8.
+- **Memory** (measured, `tmp/mem.sh`: private server, 200x50 panes, `history-limit 50000`, then 52,000 lines of 186 characters): server resident size went from 4 MB to 314 MB after a plain-text pane and 605 MB after a second pane with RGB colour on every line. macOS compresses memory, which makes resident size a poor measure. Compare properly with a footprint tool in the core spike before quoting either number.
 
 ## 4. Protocol
 
@@ -67,12 +73,15 @@ The 7501 story in the issues is worth knowing because it shows how the maintaine
 
 ## 6. Persistence
 
+Nothing survives a server exit: no state file, no session save (read: no serialisation code outside buffers). Plugins such as tmux-resurrect and continuum rebuild layouts and pane commands from snapshots taken at an interval. A detached client loses nothing, because the server keeps every screen. A server crash loses everything, which is why crash bugs matter more in a multiplexer than in a terminal.
 
 ## 7. Agent awareness
 
+Before 3.9 tmux knows only the pane's foreground command (`pane_current_command`), title, path, activity, bell and silence. Anything agent-shaped has to be built from user options (such as `@agent_status`) that hooks set. 3.9 adds `pane_program_*` formats and shows program name and status in tree and switch mode by default (read: issue 5830 closing comment, `CHANGES` 3.9).
 
 ## 8. Attention
 
+Alerts are bell, activity and silence per window, with `monitor-*` options, `visual-*` options and `alert-*` hooks (read: `alerts.c`, `options-table.c`). `monitor-activity` flags windows where agents print constantly, which is noise. There is no queue, no unread state beyond window flags, and no OS notification of its own.
 
 ## 9. Control surface
 
@@ -87,8 +96,11 @@ Commands are typed at the prompt, in config files or as `tmux <cmd>` from a shel
 | Hooks (`show-hooks -g` lines) | 54 | 62 (27 event hooks in `options-table.c`, plus `after-<command>` hooks) |
 | Format table entries | 168 | 223 (`FORMAT_TABLE_` rows in `format.c`) |
 
+### What a replacement needs
 
+The commands that an ordinary configuration with scripts for agents calls: `bind`, `set` / `set-option` / `setw`, `unbind`, `source-file`, `run`, `new-window`, `split-window`, `select-window`, `select-pane`, `swap-window`, `resize-pane`, `kill-pane` (bound), `copy-mode`, `send-keys` (copy-mode bindings), `display-message -p`, `display-popup`, `list-panes -F`, `capture-pane`, `switch-client`, `rename-window`. tmux-resurrect adds `list-sessions`, `list-windows`, `list-panes -a -F`, `capture-pane -e -S`, `new-session`, `select-layout`, `respawn-pane` (reported from the plugin's purpose; not read this session).
 
+The smallest command set that covers this: **new (session, tab, pane, with cwd, env and command), close, focus (tab or pane, by id or direction or number), move tab, resize pane, rename, list (as JSON), read screen, send (text, keys), set status, popup, copy mode, reload config.** Thirteen verbs. Everything else in tmux (window linking, session groups, choose-tree templates, the format language as a programming language, 130 options) is surface that this use never touches.
 
 ### Control mode, our oracle interface
 
@@ -99,14 +111,17 @@ Commands are typed at the prompt, in config files or as `tmux <cmd>` from a shel
 - **Output** is the pane's raw byte stream, octal-escaped, one notification per read from the pty (measured: echoed typing arrives as `%output %0 pr`, `%output %0 in`, ...). A control client must run its own emulator to know what the screen looks like, or ask with `capture-pane`.
 - **Flow control:** `refresh-client -f pause-after=N` makes tmux pause a pane that is more than N seconds behind and send `%pause`; without it, a client whose output is more than 300 seconds old, or whose unread command replies exceed 64 MB, is disconnected with "too far behind" (read: `control.c:127-137`, 439-445, 608-610). Other flags: `no-output`, `wait-exit`, `read-only`, `ignore-size`, `active-pane`, `new-layouts` (read: `server-client.c:3603-3693`).
 - **Subscriptions:** `refresh-client -B name:target:format` sends `%subscription-changed` when a format's value changes, checked about once a second (measured: subscribing to `#{pane_title}` produced `%subscription-changed st $0 @0 0 %0 : mytitle`). This is the nearest tmux has to "tell me when status changes".
+- **How iTerm2 uses it:** `tmux -CC` maps tmux windows to native tabs and panes to native splits, with iTerm drawing everything from `%output` and `%layout-change` (reported; iTerm2 source not read this session).
 - **Limits:** no screen state in the protocol, so every client re-implements an emulator; no push of the rendered screen after attach (the client asks `capture-pane` per pane); sizes are per client and interact with `window-size` (the crash below lives exactly there); and the protocol is only as stable as the commands it wraps.
 - **The 3.4 crash agent-deck warns about** (read: https://github.com/tmux/tmux/issues/4980): a client that has set the control flag but not finished identifying is visible to notification loops, and `control_write` dereferences its NULL `control_state`. It needs a control client connecting while notifications fire, as when a tool reconnects `tmux -CC` under load. Fixed as `e5a2a25f` (2026-04-13), first released in 3.7 (measured, `git tag --contains`). A related fix for clients that have not identified yet, issue 5663, also landed. Control mode has its own crash history: issues 5551 (display-popup on a control client), 5243 (session-window-changed NULL dereference), 5024 (livelock under control-mode load), 5553 (unbounded reply buffering), 4916 (destroyed session) (read: issue titles via `gh issue list --search 'control mode in:title'`).
 
 ## 10. Projects and sessions
 
+Sessions are named and nothing more: no project, no history of closed sessions, no search. `choose-tree` and the 3.9 `switch-mode` are the pickers. A project picker, a list of agents and hooks for restoring have to be built on top.
 
 ## 11. Looks
 
+Status line and borders are drawn from format strings with `#[style]` blocks (read: `format-draw.c`, `style.c`). A face in the divider between panes is a pane-border format. 3.9 adds a vertical side status line, which is the first sidebar tmux has had (read: `CHANGES` 3.9, issue 5468). No animation; redraws happen on events and once a second for the status line.
 
 ## 12. Testing and tooling
 
@@ -137,6 +152,7 @@ $ tmp/dl/tmux-3.8a/tmux -L r2ctlC -f tmp/crash/manual.conf new-session -d -x 80 
 exit=0                              # 3.8a: no crash
 ```
 
+The reproduction wrote a third crash report at 15:19 with an identical stack (measured). A configuration that does not set `window-size` is not affected.
 
 ## 14. What to borrow, what to avoid, open questions
 
@@ -158,6 +174,7 @@ Avoid:
 Open questions for the ADRs:
 
 - Ship a tmux shim for Claude Code agent teams and for running tmux's regress scripts? (See control-surface.md; tuios and cmux both did.)
+- Move to 3.8a now (fixes 4980 and the sizing crash), or wait for 3.9 to get OSC 7501 while ours is built?
 
 ## 15. Not done / could not read
 

@@ -1,5 +1,6 @@
 # Spike: our own client, drawing tabs and splits inside the owner's terminal (shape a)
 
+Date: 2026-12-20. Machine: a Mac (Apple silicon, macOS 27.2), Go 1.26, libghostty-vt 1.1.0 prebuilt, go-libghostty at cb560b3, tmux 3.4. Code: `research/spikes/tui-client/` (a copy of `spikes/core-go/`, extended; `./build.sh` builds `bin/amux`).
 
 **Summary for the design**
 
@@ -15,6 +16,7 @@
 
 **H1, split input.** In a split that we draw, the outer terminal never sees each pane's keyboard, paste and mouse requests. Input can still be made correct by putting the outer terminal in its richest input mode, decoding what arrives, and re-encoding each event for the focused pane with libghostty-vt's encoders and that pane's modes. **Held.**
 
+**H2, a client the owner can try.** Grow the crude composer into something a person can sit in for ten minutes next to tmux: tabs with status, splits with borders, the usual keys, resize, detach. **Held, with gaps listed below.**
 
 ## What I built
 
@@ -42,6 +44,7 @@ In composing mode **the daemon is the only answerer.** The client subscribes wit
 
 ## H1: the key table in a two-pane split
 
+`keys_split.py` adds an `amux` target to the round 2 oracle (libghostty-vt as the outer terminal, `probe.py` in the panes). For both targets it presses tmux-like keys through the outer terminal: `C-a s` to split, `C-h` / `C-l` to move. The left pane runs the probe in kitty mode, the right pane in legacy mode, both at once. Before each row the harness puts focus back on the intended pane through the target's CLI, because some rows are bound keys that move focus (`C-l`, `C-a`). Every row also records what reached the **other** pane. Full table: [tui-client/keys-split-table.md](tui-client/keys-split-table.md), raw data `keys-split.json`. One run of both targets takes about 76 s. **measured**
 
 `same` means identical to `direct` (Ghostty straight into the probe, no multiplexer).
 
@@ -68,6 +71,7 @@ In composing mode **the daemon is the only answerer.** The client subscribes wit
 
 Before the refocus fix the first run showed 15 "leaks". They were not leaks of the re-encoder: `C-l` (move right) moved focus mid-table and later keys correctly went to the newly focused pane. tmux hid the same effect only because its `C-a C-A` happened to move focus back. A structural action in a key table needs its own check, as the oracle spike warned.
 
+**When the outer terminal has no kitty keyboard.** With the kitty request turned off (`AMUX_LEGACY_KEYS=1`) and Ghostty's library as the outer terminal, shift-enter still reached both panes correctly (`CSI 13;2u` in the kitty pane, `CSI 27;2;13~` in the legacy pane), because Ghostty sends the modifyOtherKeys form for modified Enter on its own and the decoder understands it. Esc, ctrl-c, alt-b, shift-tab and ctrl-/ also came through right. **measured.** In a terminal that sends a bare `CR` for shift-enter, nothing can tell it from Enter. The fallback then is the key the agent already accepts as a newline: alt-enter (`ESC CR`), which Claude Code treats as a newline, and which the decoder passes on as alt-enter. Ghostty supports the kitty protocol (it is the reference here). For **iTerm2 3.7.9** (measured: `Info.plist`), secondary sources say iTerm2 supports the kitty protocol since about 3.5 when an app pushes flags, possibly gated by the profile setting "Apps can change how keys are reported" (**reported**: [iterm2-discuss thread](https://groups.google.com/g/iterm2-discuss/c/8K_Ilf_0QEk), [terminal keyboard protocol survey](https://blog.fsck.com/releases/2026/02/26/terminal-keyboard-protocol), [iTerm2 CSI u page](https://iterm2.com/documentation-csiu.html)). I did not run the client in iTerm2; the real-terminal worker is the place to confirm it. Inside tmux 3.4 the client would get no shift-enter at all, so it must run outside tmux.
 
 ## H1: real Claude Code in both panes
 
@@ -89,8 +93,11 @@ The probe rows above show the wheel reaching the pane under the pointer. In the 
 
 What it does now (all **measured** by the harness smoke run unless marked):
 
+- **Splits** left/right and top/bottom with a one-column divider and, as in tmux with `pane-border-status bottom`, a border line under every pane of a split: `─ (•ᴗ•) ○ claude ~/proj ─────`, blue and bold for the focused pane, grey otherwise. When a pane is blocked the border also shows the agent's message. A pane alone in its tab has no border.
+- **Keys:** prefix `C-a`; `s` split left/right and `i` top/bottom in the current pane's folder; `c` new tab in that folder; `x` close pane; `d` detach; `N` next pane that is blocked, else done; arrows or `h/j/k/l` resize by 5 cells, repeatable for 600 ms like tmux's `-r`; `C-a C-a` next pane. Root: `M-1..9` tab, `C-PageUp/PageDown` previous/next tab, `C-h/j/k/l` move between panes, `Ctrl-\` detach. Smoke-tested: split s, split i, resize twice with one prefix, new tab, `M-1`, `C-PageDown`, close, detach (the daemon kept all panes). `N`, `C-a C-a` and the tab-bar click were not exercised by a test.
 - **Resizing the outer terminal reflows the layout:** 100x30 to 80x24 gave 32/47 columns and 11/10 rows, ratios kept.
 - **Layout in the daemon:** detach and attach again restores tabs, splits and focus. `amux list -json` prints `{cols, rows, focus, tabs: [{id, name, active, panes: [{id, x, y, w, h, border, cwd, active, state, kind, msg, cmd}]}]}`, which is what the harness used.
+- **Panes do not attach to tmux:** new panes run `AMUX_SHELL` (`/bin/zsh -f` for the try daemon), and every pane has `AMUX_PANE` set and `TMUX` removed, as in core-go.
 - Polish details that cost little: the cursor shape the focused program asked for is passed on (DECSCUSR, not verified by eye); our frames use synchronised output, and a pane that holds a synchronised frame is not redrawn for up to 200 ms; a wide character that would cross the pane edge is drawn as a space; the tab bar and borders are only re-sent when they change.
 
 **Why compose every tab, not "pass-through when alone".** Pass-through gives a single pane everything for free (images, hyperlinks, every underline style, the outer terminal's own selection) and costs nothing in code. But the tab bar and the status glyphs are the point of this product, and pass-through cannot keep a row of the screen for them: the program owns the whole screen, scroll regions and alternate screen included. Mixing modes would also mean replaying a pane's modes onto the outer terminal on every switch into a single-pane tab, and undoing them (kitty flags, mouse, paste) when switching back to a split, with a full redraw both ways. That is two input paths to test instead of one. Since the re-encoder turned out correct and small, one composed path is simpler. Keep `amux attach <pane>` as the escape hatch for the rare case that needs pass-through (an image viewer, a full-screen pane in another terminal).
@@ -114,6 +121,7 @@ The latency is all ours: the echo travels the same daemon path as pass-through (
 - **Wide characters at a pane edge** are drawn as a space (the character is lost there, as in tmux). Wide characters inside a pane were exact in the Neovim compare.
 - **Cursor shape** is forwarded but not checked by eye. Cursor colour is not.
 - **Synchronised output** of a pane is honoured with a 200 ms cap; not measured against a tearing test.
+- **Selection and copy.** With mouse reporting on, the outer terminal's own selection needs a modifier (Option-drag in iTerm2, Shift-drag in Ghostty; **reported**, not tested), and it selects across both panes, as with tmux. tmux has a vi copy mode to the clipboard, so we need our own: libghostty-vt already has selection and search on a terminal (`selection.go`, `search.go` in the binding), and the client already has a scrollback view per pane (the wheel uses it). Copy mode is then: freeze the mirror's viewport, a cursor moved by vi keys, `v` to start a selection on the mirror, `y` or Enter to read the selected text and write it to the clipboard with OSC 52 (works over ssh) or `pbcopy` (local), plus drawing the selection inverted. My estimate is 300 to 400 lines, about the size of the re-encoder. Not built.
 - **Mirror scrollback** is capped at 10,000 lines per pane in the client; deeper history lives only in the daemon.
 - **Bound keys are taken from programs**, as in tmux: `C-h/j/k/l` never reach a shell or Neovim (Neovim pass-through, which the brief left optional, is not done), `C-l` clear-screen included. A real version should make the root bindings configurable and say which keys they take.
 - **A client killed with SIGKILL** leaves the outer terminal in kitty, mouse and alternate-screen modes (the same as core-go's attach); `reset` fixes it.
@@ -149,6 +157,8 @@ So a client the owner could live in is roughly **2,500 to 3,500 lines** of Go wi
 
 - **Works over ssh and in any terminal**, including Linux machines and a phone ssh app: the client is just a program in a terminal. Shapes b and c are tied to one app on one Mac.
 - **Full control of looks and status:** the tab bar, glyphs, borders with the smiley, the "needs you" count, and later a screensaver, all drawn by us, identical in iTerm2, Ghostty and over ssh.
+- **One window, one process to reason about**, as with tmux: detach and reattach restore everything, and the layout is data an agent can read.
+- **Input is better than in tmux 3.4**, measured: shift-enter and ctrl-enter work, kitty keys reach Claude and Neovim, and focus and mouse behave as in tmux.
 
 ## What this means for the design
 
@@ -156,6 +166,7 @@ So a client the owner could live in is roughly **2,500 to 3,500 lines** of Go wi
 - If shape (a) is chosen, compose every tab and keep `attach <pane>` as the pass-through escape hatch. One input path is easier to test than two.
 - Keep layout in the daemon and the layout JSON as the contract; the harness, agents and any future client (native window, terminal tabs) all read the same thing.
 - Make the oracle's split key table, the Claude split check and the redraw compare part of the test suite from day one; they found my own structural mistake within minutes.
+- The weaknesses of this shape are images and native selection. For somebody who rarely uses images and is happy with a vi copy mode, they are acceptable. Budget the copy mode as part of the first version, not later.
 - The status glyph language (shape plus colour, unknown distinct from idle) and the border label carry over to any shape.
 
 ## Try it

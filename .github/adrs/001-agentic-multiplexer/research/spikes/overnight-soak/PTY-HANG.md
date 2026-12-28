@@ -1,5 +1,6 @@
 # Why the Mac could not open a terminal, 2026-12-24
 
+Second task, analysis on the morning after. Model: Opus 5.6 (claude-opus-5-6). Nothing was reproduced, on purpose: a second hang would have cost every open session.
 
 ## In plain words
 
@@ -15,6 +16,7 @@ This is a fault in macOS. Our test ran into it by closing panes about 900,000 ti
 
 
 - **The stuck program** (phfake, pid 77986) sits in: process exit, `vn_revoke`, and a sleep whose label in the kernel is `vnode_drain`. That sleep has no time limit and no signal ends it. It last ran 23,803 s before the report, at 00:23:58.
+- **Ten others** wait in the lookup of a `/dev` entry: `ls`, a `login` (a new window) and eight `ps`. The first is a `ps` in a shell script at 00:30.
 - **What it waits for**: `vnode_drain` waits until the entry has one short-term user left, itself. Each user wakes it when it leaves.
 - **Nobody was that user.** Of 4,962 threads, only phfake went to sleep between 00:23:35 and 00:30. So the use was not held by a program asleep. It was miscounted or never given back inside the kernel, or held by something that is not a thread.
 - **It was opening and killing.** ph's log of that second has 347 events: a pane opened, and killed about 1 ms after its program had started, over and over.
@@ -49,6 +51,7 @@ This is a fault in macOS. Our test ran into it by closing panes about 900,000 ti
 
 ## Worth considering
 
+- **ph could say it.** When a closed pane's program is still there 10 s after SIGKILL, the status line could say: "a program is stuck in macOS; new terminals may hang; restart when it suits you". It is a small feature, and not decided.
 - `ph` itself asks for its terminal's name when it attaches (`ttyname` in `src/client.rs`), so in this state a new `ph` would hang too, like any shell.
 
 ## Review card

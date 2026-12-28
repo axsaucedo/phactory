@@ -1,5 +1,6 @@
 # Reopen what was open
 
+A proposal of 2026-12-26. Nothing of it is built. After a kill from outside, panes can be opened again only by hand, with `ph new -n NAME -c DIR` and `claude --resume ID` for each, and that takes minutes.
 
 ## What he would type and see
 
@@ -16,6 +17,7 @@ The words are an example. Panes that are open now stay as they are, and a sessio
 
 ## What ph already records
 
+- **`layout.json.1` to `.5`**, since this branch: for each pane its tab, place, name, folder, program, agent session and the command that resumes it. This is all that a reopening needs.
 - **`log.jsonl`**: the names of the panes in each tab after every request, and when each pane ended and how. No folders and no sessions.
 - **The index** (`ph find`): each session's id, title and folder, and when it last changed. Not which were open, in which pane or tab, or under which name. So the index alone cannot answer "what was open", and the command should read the kept layouts.
 - **`ph open ID`** already resumes one session of the index in a new tab.
@@ -32,6 +34,7 @@ If ph gets one document that says tabs, panes, folders and sessions and is appli
 
 ## The simpler option
 
+By hand, in `docs/guide.md`: `ph kill-server`, copy `layout.json.1` over `layout.json`, `ph`. It is there now and costs nothing. It is enough right after a start that lost panes. It is not enough when he has worked on since, because it ends every program that runs, and what was opened meanwhile is not in the copy.
 
 **Recommendation:** leave it at that until the document above is decided, then build `ph reopen` on it.
 
@@ -40,6 +43,7 @@ If ph gets one document that says tabs, panes, folders and sessions and is appli
 Also asked for, and not built. The rule was: if the layout has far fewer panes than the newest kept one and the daemon did not end cleanly, restore the larger one.
 
 - A limit on time makes that rarer, but nothing writes down when the daemon died, and a layout that does not change is not written.
+- A kill from outside is covered without it: the layout is not saved for 10 s after a shell was ended by a signal.
 
 
 

@@ -1,5 +1,6 @@
 # Spike: how good can phactory look, in stock Ghostty and in our own build
 
+Date: 2026-12-21. Machine: a Mac (Apple M1 Max, macOS 27.2, Ghostty 1.4.0 stable, not 1.3.1 as the brief assumed). Code: `research/spikes/visual/` (demo client `demo.py`, shader `phactory.glsl`, tier B page `tierb/index.html`, capture and measuring tools). Media: `research/spikes/visual/media/`.
 
 **Summary for the design**
 
@@ -8,11 +9,14 @@
 - **Cost is the real limit, and it has a clean answer.** With Ghostty's animation loop always on, our shader used about 38% of the M1 Max GPU and 10% CPU for one window, forever. With `custom-shader-animation = false` and the client asking for frames only while something animates, the GPU sat at 0% at rest and animations still played. **measured**
 - **Recommendation:** ship tier A in this order: cells that look complete with no shader, then our shader as an opt-in enhancement with the loop off and animations on change. Keep the palette channel and key colours as a tiny documented protocol, so a future own build reads the same signals from the daemon instead of from pixels.
 
+## What the look has to do
 
+- Glow on structure and motion, not on text. A bloom that is always on makes text hard to read; one that follows new text and focus, then fades, does not.
+- Thin and fast: a fast rise on activity and a long fade. A pulse that restarts on every key reads as flicker, so the level tops up instead.
+- Slow colour: a drift through blue, pink and purple on the active border.
+- Nothing that costs battery at rest.
 
-
-
-
+**What tmux blocks**: a border on all 4 sides of the active pane including the window edges (tmux 3.4 draws no line where a pane touches the window edge), a look for each pane, and any way to tell a shader where the pane is without rewriting the shader file and reloading Ghostty on every switch.
 
 ## What Ghostty gives a shader
 
@@ -174,7 +178,9 @@ Nothing animates at rest in the default: the screen only moves when state change
 
 **Making shaders optional.** The client must never rely on the shader for meaning: every state is visible in cells (mark, colour, position). It can't detect the shader, so it sends signals unconditionally and they do nothing without it. It sanitises pane colours near the keys and re-emits any pane cell using palette 248-254 as true colour.
 
+**When your own theme or shaders are in the chain.** If our shader runs after one with a bloom, that has already changed the key pixels and matching fails, so phactory's shader must be listed first. A theme only changes pane colours, so keys are unaffected. Your `alpha-blending` or `window-colorspace` setting changes the numbers keys arrive as, which the shader handles with one switch. A shader that keys on another colour does not interfere.
 
+**Shipping and switching.** A script can edit files and send SIGUSR2 to every Ghostty process. A cleaner way: `ph setup` adds a single `config-file = ?~/.config/phactory/ghostty.conf` line to your Ghostty config (the `?` makes it optional, **read** in `Config.zig`), and that file holds the `custom-shader` lines. After that, phactory turns effects on and off at runtime through the flags byte in palette entry 249, with no file edits and no reload. We read the flags in the shader but didn't wire them to the features yet; today they're compile-time switches.
 
 **What to design now so tier 2 is cheap.** Put the visual state in the daemon's model, not in the client's drawing code: focused pane rect before and after, the kind of change, popup state, per-session state, and the time of each change. The tier 1 client serialises that state into palette entries; a tier 2 build reads the same fields and animates real layers. Keep the key colours and the 7-entry palette layout as a small versioned protocol (the magic byte already carries a version).
 

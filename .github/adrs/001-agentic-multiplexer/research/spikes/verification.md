@@ -99,8 +99,10 @@ Written before the harness, from a list of what tmux does and the ADR-001 first-
 | 9 | Three panes want the owner: two blocked, one done. Next-needs-me visits the one blocked longest, then the other, then the done one, then stops. | own | w09 |
 | 10 | One client stops reading, another vanishes. A pane prints 20,000 lines: the daemon stays responsive, drops both clients, the pane keeps working. | own | w10 |
 | 11 | The outer terminal's answers to the client's own questions arrive mixed with typing: none of them reach the pane. A program asking the terminal a question gets exactly one answer. | own | w11, h02 |
+| 12 | Tabs and panes from the prefix table: C-a 1, C-a n, C-a p, C-a c, C-a s, C-a x behave as in tmux. | tmux | w12 |
 | 13 | Crash while working in the second tab; after restore keep working there: close a pane, split again. | own | h01 |
 | 14 | A tab with a working, a done and a blocked pane shows blocked; approving shows done. | own | h03 |
+| 15 | Twenty-two panes over eight tabs: open, switch through every tab, every pane box valid, typing reaches the right pane. | tmux | |
 | 16 | Resize a divider with C-a and arrow keys, holding to repeat: sizes move by the step, programs told, clamped at the edges. | tmux | |
 | 17 | Rename a tab and a pane; detach, reattach, restart: names kept. | tmux | |
 | 18 | Mouse: click a pane to focus it, drag a divider, scroll a program that asked for mouse reports and one that did not. | tmux | |
@@ -116,6 +118,7 @@ Written before the harness, from a list of what tmux does and the ADR-001 first-
 | 28 | Hide a session from search; it no longer appears; unhide brings it back. | own | |
 | 29 | Ten notifications in a minute from agents in tabs he is looking at: none interrupt him; one from a hidden tab blocked on a permission does. | own | |
 | 30 | A program with a bad escape sequence, a very long line, wide characters and emoji: the pane and its neighbours stay intact. | tmux | |
+| 31 | Ctrl-c, ctrl-d, ctrl-z, alt-arrow and the other keys in the key table reach a pane exactly as a bare Ghostty would send them. | tmux | (round 2 oracle) |
 | 32 | The machine reboots. On first `ph`, the layout comes back and agents resume; panes that ran plain commands show where they were. | own | |
 | 33 | Two clients attached at different sizes: the layout follows the most recent one, the other shows it without breaking. | tmux | |
 | 34 | A pane's program exits: the pane closes as in tmux, focus moves to the neighbour, and an agent pane that exits with an error shows error first. | tmux | |

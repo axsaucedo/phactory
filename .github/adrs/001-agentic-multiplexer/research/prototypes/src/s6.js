@@ -15,6 +15,7 @@ scene((() => {
       from: "We came up with this one by keying tty7's automatic grouping on the domain instead of the repository." },
     { id: "named", label: "Named groups you switch between",
       gain: "You get separate groups (work, side projects, reading), each with a short tab bar, and the switcher still shows the marks of the hidden groups.",
+      lose: "It adds one more level above a tab, and you have to assign tabs to groups yourself.",
       from: "herdr's spaces, Zellij sessions, and tab groups in Ghostty and in browsers." },
   ];
   const TG = [
@@ -107,6 +108,7 @@ scene((() => {
   return {
     id: "s6", short: "Projects, domains, groups", title: "Projects, domains and groups", adr: "ADR-001 sections 2 to 4",
     optLabel: "Group tabs", options: OPTS, toggles: TG, build, render,
+    notes: `<ul><li><b>Examples</b>: the loads and the mix of projects in the tabs. A rule that works out the domain from the folder is often wrong, so you can set it by a tag.</li>
       <li><b>Read</b>: tty7's automatic repo groups (codebases/small-and-adjacent.md) and herdr's spaces (your trial notes).</li>
       <li><b>Made up</b>: the project and domain names, the session titles and the keys (<code>@</code> filter, <code>m</code> to move).</li></ul>`,
   };

@@ -5,9 +5,11 @@ scene((() => {
   const OPTS = [
     { id: "tn", label: "terminal-notifier", rec: true,
       lose: "The banner shows terminal-notifier's icon and name instead of ours. We haven't tried the click-to-pane path yet, and a process outside your login session may not be able to reach notifications (herdr#5905).",
+      from: "It's a common choice, and herdr and a bunch of small tools shell out to it in the same way." },
     { id: "app", label: "A small signed helper app",
       gain: "The banner shows our name and icon with buttons we control. The click arrives inside our own code, so we can be sure it focuses the pane, and later we could add a menu bar list or a dock count.",
       lose: "We'd need an Apple Developer ID (a yearly fee) and to sign every build, and it's one more program to keep running.",
+      from: "cmux has its own app. If phactory ever gets a native window, it would get this for free." },
     { id: "mark", label: "In-terminal mark only",
       gain: "There's nothing to install or allow, it works over ssh and it never interrupts you.",
       lose: "If you're in another app you only find out when you come back, unless you set Ghostty to bounce its dock icon on a bell.",
@@ -15,6 +17,7 @@ scene((() => {
     { id: "phone", label: "A phone message",
       gain: "It reaches you when you're away from the desk. We only send it after a quiet spell (no keys for 60 s), so it never fires while you're typing.",
       lose: "It's a third place to look. Claude's own app already pushes for Claude, so it's easy to get 2 messages for one event.",
+      from: "ntfy-based approvers (hookline waits 20 s), Claude Code's Remote Control push and a chat webhook." },
   ];
   function init() {
     return {

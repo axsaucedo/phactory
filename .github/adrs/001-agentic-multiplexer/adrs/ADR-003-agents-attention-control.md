@@ -14,6 +14,7 @@ One state per pane: working, blocked (with a kind and the agent's own message), 
 
 ## Notifications
 
+Decided, built in phase 3. A small helper app of our own, signed with an Apple Development identity. A banner is sent when an agent is blocked or errors, and when it finishes only after at least 2 minutes of work. A blocked banner waits 6 seconds. No banner is sent for the pane he is looking at. The first week only logs what it would have sent.
 
 ## The control surface
 

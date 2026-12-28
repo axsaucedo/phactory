@@ -1,5 +1,6 @@
 # How much faster can ph's drawing get? Spike perf-100x-b
 
+Date: 2026-12-24, 10:00 to 10:50. Machine: an M1 Max in use, built-in display, Ghostty 1.4.0. Branch `spike/perf-100x-b`, nothing merged. Model: Claude Fable 5.2 (`claude-fable-5-2`).
 
 Grades: **measured** (a number from a run here), **read** (Ghostty's source), **reasoned** (my judgement). Nothing was judged by eye in a live window: my windows stay behind yours. The clips are drawn off screen.
 
@@ -59,15 +60,14 @@ How it looks: the gate draws the same pictures as today, 0 pixels apart at rest,
 - **Energy**, and the worst gap between two pictures during a switch.
 - **GPU time is not a steady unit.** The same build at rest gave 7.8%, 11.4%, 12.4 to 14.1% and 13.8% in four runs, and a picture costs fewer milliseconds the more of them there are (1.5 ms at 27 a second, 0.9 at 120, no shader). So compare neighbours: run 3 takes today, the gate and the empty shader in turns, three times, and each agrees with itself within about 10%. In milliseconds a picture of today's shader is 4.6 to 5.0 at rest and 2.2 in a switch by this counter, not the 2.0 of the brief, which is the shader alone off screen.
 - **Pictures drawn** only where `counter.glsl` ran: 29 a second at rest, 58 at work, 72 to 81 in switches, 62 typing, 105 for a blocked agent. Elsewhere I counted what ph sent.
+- **The shared GPU**: the "others" column is the other windows of Ghostty, 1 to 28% during my runs. I opened no second window of my own.
 - **The look of slow paces in a live window.** The four clips are drawn off screen. Sparks and the breath at 15 a second have no clip.
 
 Checks on the scratch daemon, which draws as today while no knob is set: `make test` 186 passed, 0 failed; `make lint` clean. `make bench`, `make shader-check` and the battery were not run.
 
 ## 6. Windows and processes
 
-
-
-
+4 Ghostty windows over the whole task, one at a time, each opened with `open -g -n` behind the others, closed by its pid: one smoke test (25 s), then runs 1 to 3 (about 6, 5 and 5 minutes, between 10:16 and 10:43). No AppleScript, no Apple events, no keys sent to a window. `window-save-state = never` in my config, as `ph --dev` has.
 
 Started and stopped, all by pid: 4 Ghostty (22569, 23574, 73397, 14427), 4 daemons on `~/.ph-pfb-win.sock` (22355, 23355, 72902, 13870) and one that never got a window (21624), 5 watchers, and the daemons of `scenes.py`, `bursts.py` (`~/.ph-pfb-sc-*`, `~/.ph-pfb-bu-*`), each stopped by its script. One shell of mine hung on a typing mistake and I killed it (98358). No socket of mine is left.
 

@@ -1,5 +1,6 @@
 # How much faster can ph's drawing get
 
+Written by claude-opus-5-6 on 2026-12-24. Branch `spike/perf-100x-a`. Nothing here is merged. Measured on an M1 Max in use, in Ghostty 1.4.0 test windows (2704 by 1698 pixels, sidebar on, 10 panes, a background picture).
 
 ## 1. Verdict
 
@@ -88,12 +89,16 @@ What could break in calm rest:
 - **A window that truly has the focus.** A small program told ph it had, and dropped the real reports.
 - **ph's own energy.** Only the whole GPU's power can be read without root, and other work moved it by more than ours.
 - **The worst gap in a switch.** I counted pictures: 73 to 77 a second of 87 sent, with either shader.
+- **A clean "shared GPU" case.** Other Ghostty windows were open during the runs and I did not control them. In one busy stretch every number was 2 to 3 times higher, but the ratios were close: 33.5% to 5.9% GPU at work.
+- **The overlay idea** (lines in a clear window over Ghostty's). I wrote it and did not run it, because it would have drawn over other windows. It is not in the branch.
 
 ## 6. Windows and processes
 
 I opened 11 Ghostty windows, one at a time, all in the background, between 10:07 and 10:53. Two of them drew nothing because of a mistake in my script.
 
+No window of mine was in front when it opened.
 
+All windows and test daemons I started are closed, and no socket of mine is left.
 
 ## Files
 

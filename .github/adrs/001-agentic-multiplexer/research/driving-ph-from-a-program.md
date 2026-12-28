@@ -102,6 +102,7 @@ moved tab 5 to 2
 
 - It opens what is missing, all at once, moves what is in another tab, names the tabs, and puts them in the document's order among the places they have. Tabs that it does not name stay where they are. It closes nothing.
 - A pane without a name is refused, or a second apply would open it again. A session that runs already is not opened twice, as with `ph open`.
+- **One format or two?** Keep two, with one way between them. What ph saves has pids, start times, the sizes of splits and your settings, which nobody should write by hand, and reading it back is what brings panes back. `ph ls --tabs` prints the short document from what is open, and applying that did nothing, as it should (measured). If ph keeps copies of its layout, as the other worker proposes, `ph apply` could read such a copy too, for about 15 lines: then a recovery is `ph apply COPY`.
 
 **JSON, TOML or YAML, for an agent that writes it:**
 1. JSON: every model writes it without a mistake, `ph ls --json` is JSON already, and ph has the parser: 0 new crates.

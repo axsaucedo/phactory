@@ -149,6 +149,7 @@ REC_TEXT = 'Build 1 and remove the switch, although it was built today. Your tab
 assert REC_TEXT.count('. ') + 1 <= 6
 QUESTION = 'When a project is spread over several tabs, do you want to see it together all the time, or is it enough to type its name? If all the time, it is 2.'
 
+h('<section><p class=cap>You asked whether tabs and projects should be 2 views at all. Here is one busy day in 4 structures. An example: 9 tabs, 19 panes, 16 agents. One agent is blocked and one is done. factory opened 4 agents in the tabs icons and release, and one of them, blog, works in lantern. inbox, travel and garden are in <code>~</code>. auto has 2 runs, and regex is temporary.</p>')
 h(f'<p class=dim>The window is 160 by {H} cells, so that every row of the day is in view. In a window of 45 rows the list has {ROOM} rows and scrolls. What is said of a restart is what ph does today: an agent comes back as itself, any other program as a new shell in the same place and folder.</p></section>')
 for k in '1234': section(k)
 h('<section id=s5><h2>5. No fifth</h2>' + ''.join(f'<p>{t}</p>' for t in FIVE) + '</section>')

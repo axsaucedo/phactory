@@ -1,5 +1,6 @@
 # Spike: a multiplexer core in Go on libghostty-vt
 
+Date: 2026-12-20. Machine: a Mac (Apple silicon, macOS 27.2), Go 1.26 (the auto toolchain switch from 1.25.1), libghostty-vt 1.1.0 prebuilt, go-libghostty at commit cb560b3. Code: `research/spikes/core-go/` (build with `./build.sh`). A sibling spike builds the same spec in Rust.
 
 **Summary for the design**
 
@@ -11,6 +12,7 @@
   1. Sleeping 1 ms after each pty read, to batch reads, cut throughput from 84 MB/s to 0.9 MB/s, because macOS pty reads return about 1 KB.
   2. Go's `signal.Ignore(SIGHUP)` is inherited across exec, so panes survived their own kill and a daemon crash.
   3. A pane's terminal must be freed explicitly. It holds about 50 MB for 50,000 lines of scrollback. **measured**
+- **A zsh that attaches to tmux at its start nests into tmux unless its rc also checks our pane variable.** Our panes need one extra check in such a `.zshrc`. A fake `TMUX` would also stop the nesting, but it lies to Neovim and Claude Code. A PATH shim did not help, because an rc often rebuilds PATH. **measured**
 
 ## Hypothesis
 
@@ -119,6 +121,7 @@ This broke or is missing:
 - **Styling.** Strikethrough, overline, curly and coloured underlines, blink, hyperlinks (OSC 8), cursor shape and colour, the window title and images (kitty graphics) are all lost. Each one is more output code.
 - **Frame pacing.** The composer draws at its own rate, so an app's synchronised-output frames can tear. libghostty's render-hold callback would let us wait for them; I did not use it.
 
+So pass-through is the right default when one pane fills the screen, which is common with agents. Save composing for side-by-side views, where its extra code buys something. A native window (Ghostty or a GPU view) that draws each pane straight from libghostty would avoid re-encoding a terminal inside a terminal entirely. That is the window spike's question.
 
 **Bubble Tea and tcell were not tried.** My guess, untested: tcell keeps its own cell buffer, which would duplicate libghostty's render state, but its input decoder would help with the mouse and key work above. Bubble Tea builds views from strings, which fits per-cell dirty drawing poorly.
 
@@ -137,6 +140,7 @@ Each pane gets these variables: `AMUX_PANE=<id>`, `AMUX_SOCK=<socket>`, `TERM=xt
 
 Options considered:
 
+- **Recommended:** document a one-line change to the rc (`&& -z $AMUX_PANE`). It is honest, and somebody who leaves tmux makes that change anyway.
 - **A fake non-empty `TMUX`:** stops the attach, but Neovim, Claude Code and others then believe they are in tmux and change their output (escape wrapping, clipboard, notifications). Rejected.
 
 ## Day-long run (left running)
@@ -160,6 +164,7 @@ Options considered:
 - **One daemon at a time.** Check whether the socket is live before removing a stale one, and take a lock so that two daemons cannot start.
 - **Back-pressure.** A slow client is cut off when its 4,096-frame queue fills; it can reattach. The tests never hit this, and it needs a deliberate policy.
 - **Bounded redraw.** 50,000 lines of scrollback replay as 5 MB on every attach. Send the screen first and the scrollback lazily, or cap it.
+- **Query answers while attached.** Decide who answers each query, and test against real terminals (iTerm2, Ghostty).
 - **Session ids.** OSC 7501 gives the state but not the Claude session id; hooks or the session files are still needed (round 1).
 - **Layout in the daemon.** Tabs, pane rectangles and the active pane, as JSON for agents.
 - **The detach chord.** It must be configurable and not stolen from apps, and the outer terminal needs recovering after a client crash.
@@ -173,6 +178,7 @@ Options considered:
 - Read the pty without pauses. Measure wakeups before adding any batching, and if it is needed, batch adaptively: only when reads come back full.
 - Catch SIGHUP rather than ignore it, and free terminals on kill. Budget about 1 MB of memory per pane for every 1,000 lines of scrollback.
 - Agent status comes for free from libghostty's OSC 7501 handling. Put state, kind and message in the session list, and drive notifications from the event stream.
+- Ask for the one-line `AMUX_PANE` check in the rc instead of faking tmux.
 
 ## Not done / could not read
 

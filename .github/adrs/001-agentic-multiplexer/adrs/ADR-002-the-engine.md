@@ -36,6 +36,7 @@ There are no tests of one small component in isolation, unless one is needed to 
 
 The daemon writes down commands and state changes, never pane output, so a bug he hits can be exported as a workflow.
 
+## Panes and the shell
 
 
 ## Where the code starts

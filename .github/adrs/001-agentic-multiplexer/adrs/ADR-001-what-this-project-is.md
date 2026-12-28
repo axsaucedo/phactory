@@ -4,6 +4,7 @@ Status: **decided for phase 0** by the owner on 2026-12-21. We revisit it as we 
 
 ## What it is
 
+phactory, the phantom factory, replaces tmux. It is built around agent sessions instead of shells. The command is `ph`.
 
 ## The words
 
@@ -19,6 +20,7 @@ One program made of modules, each with something trustworthy to check it against
 
 ## How he moves
 
+Tabs hold panes. Every pane carries a status mark, and a tab shows the most urgent state inside it. One popup for finding things arrives in phase 2. The usual tmux keys are kept for now; a scheme without a leader key is designed later.
 
 ## The phases
 
@@ -33,6 +35,7 @@ Each phase ends with a build he uses, and he accepts or rejects each feature in 
 | 4. Temporary work | start throwaways and keep the good ones | The quick prompt, promote, how sessions relate. |
 | 5. Agents drive it | let agents operate it | The full command set, grants between panes, the event stream. |
 
+Restore sits in phase 0 because nobody moves to a tool that forgets on a reboot, and the daemon already restores.
 
 ## What waits, with one hook each
 

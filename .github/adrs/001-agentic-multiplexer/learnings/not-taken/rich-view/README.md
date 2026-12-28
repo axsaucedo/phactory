@@ -19,7 +19,9 @@ The owner chose our own renderer and asked for it in ph ("i like the idea of the
 - **The WebKit route for HTML.** It worked, and his review page could be ticked and typed into in a popup, but each key took about 0.12 s, there is no cursor or hover, and his saved answers are not there. It runs the page's JavaScript without a window, dozens of starts in a quarter of an hour, which is too much for a popup. It waits. `ph view` hands HTML to the browser.
 - **Quick Look over ph.** Apple's header describes an ordinary panel with a delegate, so an app of ours should be able to place it over ph. Not tried.
 
+## What the test windows need
 
+`open` passes `PH_SOCK` on, so a test window can attach to the real ph. The test runner now drops those variables; a window opened by hand still inherits them.
 
 The full write-up and captures are in `research/spikes/rich-view/` (`REPORT.md`).
 
