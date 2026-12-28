@@ -224,7 +224,7 @@ impl Core {
             let Some((g, c)) = &frames[kind] else { continue };
             // A tab can have the name of a folder, and that any character.
             let title = draw::plain(&format!("ph · {}", self.tab_title));
-            let (lead, held) = (self.fx.look.theme()[0], self.held().is_some());
+            let (lead, held) = (look::THEME[0], self.held().is_some());
             let cl = &mut self.ui[i];
             let fitted;
             let own = (cl.win.cols, cl.win.rows);
@@ -463,16 +463,7 @@ impl Core {
         self.ui.iter_mut().for_each(|c| c.sent.clear());
     }
 
-    /// `glow=high`, by the command or in the settings (C-a S).
-    pub(super) fn change_look(&mut self, words: &str) -> Result<(), String> {
-        let mut look = self.fx.look;
-        look.change(words)?;
-        self.set_look(look);
-        self.check_power();
-        Ok(())
-    }
-
-    /// Change the settings (`ph look`), for everyone at once.
+    /// Change the look, for everyone at once.
     pub(super) fn set_look(&mut self, look: look::Look) {
         let was = std::mem::replace(&mut self.fx.look, look);
         if was.on(look::SHADER) != look.on(look::SHADER) {
@@ -483,9 +474,6 @@ impl Core {
                 c.prev.clear(); // a program's colours from 16 on go out another way now
             }
             self.new_scene();
-        }
-        if was.theme() != look.theme() {
-            self.ui.iter_mut().for_each(|c| c.prev.clear()); // neon has its colour only in what is sent
         }
         if [look::PAD, look::SIDEBAR, look::WIDTH].iter().any(|i| was.get(*i) != look.get(*i)) {
             self.relayout();

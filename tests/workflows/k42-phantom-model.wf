@@ -1,5 +1,5 @@
 # The phantom starts on Opus 5.6, never on his default model: when its talk begins, and when it goes on after a restart of ph.
-# `ph phantom model=ID` sets another, kept over a restart, from its next start.
+# `ph set model=ID` sets another, kept over a restart, from its next start.
 ref: the owner, 26 December 2026: "Let's make sure that phantom always starts at least with opus 5.6. I had already stated this."
 size 130 40
 term T 130 40
@@ -17,9 +17,9 @@ expect@15 phantom.text~="resumed"
 say S clear; sh line.sh
 expect@10 S.text~="--model claude-opus-5-6 --resume end"
 # Another one, by its whole id, from the next start.
-phrun G phantom model=opus
+phrun G set model=opus
 expect G.code=1 G.err~="say the whole id"
-phrun G phantom model=claude-fable-5-2
+phrun G set model=claude-fable-5-2
 expect G.code=0 G.out~="model=claude-fable-5-2: from the next time the phantom starts"
 say S clear; sh line.sh
 expect@10 S.text~="--model claude-opus-5-6 --resume end"

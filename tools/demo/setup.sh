@@ -42,11 +42,11 @@ new water engine "water, ends at 60 frames" --hidden
 "$PH" send engine "needs May round 2 start as proposed? It downloads nothing." --enter
 "$PH" send seed-garden work --enter
 "$PH" send seed-garden finish --enter
-"$PH" look sidebar=on side=waiting
+"$PH" set sidebar=on side=waiting
 
 # A new ph only writes down which notifications it would send, so none came in the first trial.
-if "$PH" notify mode=on wait=2 >/dev/null; then
-    echo "Notifications are on in the staging copy now. Off again: ph --dev notify mode=log"
+if "$PH" set mode=on wait=2 >/dev/null; then
+    echo "Notifications are on in the staging copy now. Off again: ph --dev set mode=log"
 else
     echo "Notifications stay off, for the reason above: no banner will come."
 fi

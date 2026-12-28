@@ -16,9 +16,9 @@ expect G.sgr.1.2="\x1b[0m" G.sgr.6.4~="48;2;50;34;77" G.sgr.1.5~="48;2;57;46;90"
 say N clear; printf '\033[38;2;184;44;255mneon\033[0m \033[48;2;50;34;77mpick\033[0m\n'
 expect G.row.2~="neon pick" G.fx.chosen=1 G.fx.neon=2 G.fx.pane.1.neon=1
 # The setting takes the shader away, and gives it back.
-phrun L look shader=off
+phrun L set shader=off
 expect G.fx=off G.sgr.6.2~="48;2;50;34;77" G.sgr.6.2!~="38;2;255;255;255" T.sgr.6.2~="48;2;50;34;77"
-phrun L look shader=on
+phrun L set shader=on
 expect G.fx.chosen=1 G.fx.neon=2
 say N clear
 expect G.fx.chosen=0 G.fx.neon=none

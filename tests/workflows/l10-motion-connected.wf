@@ -36,7 +36,7 @@ termraw G "\x1b[<64;10;10M"
 expect p1.scroll~="1/" G.fx.noted="rest 1 0" G.fx.pane.1.note=26
 termkeys G q
 expect p1.scroll= G.fx.noted="rest 1 26" G.fx.pane.1.note=0
-phrun L look motion=off
+phrun L set motion=off
 expect G.fx.still=1
 tab 2
 expect G.fx.front=2 G.fx.light~="rest 18,12 " G.fx.switch=rest G.fx.ring~="rest"

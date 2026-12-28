@@ -15,7 +15,7 @@ say B mkdir -p green; cd green; exec claude agent
 # state before the first report, lasts only until the agent prints its first line.)
 expect@5 A.text~="agent  ready" B.text~="agent  ready" A.shown=idle B.shown=idle
 phrun R rename-tab 2 shop
-phrun N notify mode=on wait=1
+phrun N set mode=on wait=1
 # macOS starts the app for a click, and no pane does: ph goes by that, so it is cut loose from S here.
 write loose.pl "use POSIX; fork and exit; POSIX::setsid(); select(undef, undef, undef, 0.01) until getppid() == 1; system @ARGV; mkdir 'clicked';"
 write click.sh "/usr/bin/perl loose.pl $PH_NOTIFY_HELPER click $1@$PH_SOCK 2> said; until rmdir clicked 2>/dev/null; do sleep 0.02; done; echo went to $1"

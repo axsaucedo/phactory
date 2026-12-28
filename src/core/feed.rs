@@ -263,7 +263,7 @@ impl Core {
 
     /// When ph starts. One that ends is started once more and then no more, so none can loop.
     pub fn start_feeds(&mut self) {
-        for p in plug::all(&self.dir().unwrap_or_default()).iter().filter(|p| !p.get("feed").is_empty()) {
+        for p in plug::all(&self.dir().unwrap_or_default()).iter().filter(|p| !p.get("feed").is_empty() && !p.asleep) {
             let _ = self.start_feed(p, false);
         }
     }

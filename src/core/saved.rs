@@ -40,8 +40,6 @@ struct Saved {
     #[serde(default)]
     facts: Facts,
     #[serde(default)]
-    look: BTreeMap<String, String>,
-    #[serde(default)]
     notify: notify::Saved,
     /// The pid and start time of what runs in the popup. It does not come
     /// back, but must not outlive a daemon that died.
@@ -105,12 +103,12 @@ fn is_never(minutes: &i64) -> bool {
     *minutes == 0
 }
 
-/// What the owner has set (`ph look`, `ph notify`, `ph keys`, `ph phantom`, `ph awake`), in a file of its own beside
+/// What the owner has set (`ph set`), in a file of its own beside
 /// the layout. The layout is forgotten on purpose (`ph kill-server`) or set aside
 /// for a clean start, and his settings must not go with it: they did once, and
 /// notifications were silently back at their default.
 #[derive(Serialize, Deserialize, Default)]
-pub struct Settings {
+struct Settings {
     #[serde(default)]
     look: BTreeMap<String, String>,
     #[serde(default)]
@@ -148,13 +146,20 @@ impl Core {
         Some(format!("{}/settings.json", self.dir()?))
     }
 
-    /// At every start this file wins over what a layout says. It is read BEFORE
-    /// the layout is restored and applied after, since the layout has an older copy (`glow=low` came back as `high`). Restoring
-    /// saves, and writes no settings until then: what starts with the layout, as the phantom, reads that file. Without the
-    /// file, what the layout said stays.
-    pub fn read_settings(&mut self) -> Option<Settings> {
-        let path = self.settings_path()?;
-        self.read_or_set_aside(&path, "settings", "what it set is as in the layout, or back at its default")
+    /// Before the layout is restored: that saves, and would write the defaults over the file.
+    pub fn load_settings(&mut self) {
+        let Some(path) = self.settings_path() else { return };
+        let Some(s) = self.read_or_set_aside::<Settings>(&path, "settings", "what it set is back at its default") else { return };
+        self.fx.look = Look::restored(&s.look);
+        self.notify.set(&s.notify);
+        self.pins = s.pins;
+        self.leader = rows::leader(&s.prefix).unwrap_or('a');
+        self.lead.cmd = s.phantom;
+        self.lead.check = s.check;
+        self.lead.model = s.model;
+        self.lead.panel = s.panel;
+        self.lead.map = s.map;
+        self.awake.mode = s.awake;
     }
 
     /// A file of ours, or None if there is none or it cannot be read. The next save would
@@ -181,23 +186,8 @@ impl Core {
         None
     }
 
-    pub fn apply_settings(&mut self, kept: Option<Settings>) {
-        self.settled = true;
-        let Some(s) = kept else { return };
-        self.fx.look = Look::restored(&s.look);
-        self.notify.set(&s.notify);
-        self.pins = s.pins;
-        self.leader = rows::leader(&s.prefix).unwrap_or('a');
-        self.lead.cmd = s.phantom;
-        self.lead.check = s.check;
-        self.lead.model = s.model;
-        self.lead.panel = s.panel;
-        self.lead.map = s.map;
-        self.awake.mode = s.awake;
-    }
-
     pub(super) fn save_settings(&mut self) {
-        let Some(path) = self.settings_path().filter(|_| self.settled) else { return };
+        let Some(path) = self.settings_path() else { return };
         let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
@@ -222,7 +212,6 @@ impl Core {
             cols: self.ui_cols,
             rows: self.ui_rows,
             facts: self.facts.clone(),
-            look: self.fx.look.saved(),
             notify: self.notify.saved(),
             panes: self
                 .panes
@@ -328,7 +317,6 @@ impl Core {
         let mut cut = self.were_working();
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
         self.facts = s.facts.clone();
-        self.fx.look = Look::restored(&s.look);
         if s.cols > 2 && s.rows > 4 && s.cols <= 1000 && s.rows <= 1000 {
             self.ui_cols = s.cols;
             self.ui_rows = s.rows;

@@ -15,7 +15,7 @@ write without "[[\"Push with force\",\"const r = await tools.Bash({command: \\\"
 write put.sh "cp $1 now; echo put-$1-$((1+1))"
 term T 200 45 +shader
 expect clients=1 A.state=idle
-phrun P phantom "panel=exec sh $PH_DIR/floor.sh"
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
 # The question stands there, and then the session has gone on.

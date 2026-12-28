@@ -12,7 +12,7 @@ newtab C fake agent
 tab 1
 term T 140 30
 expect clients=1 A.state=idle
-phrun R look sidebar=on width=20
+phrun R set sidebar=on width=20
 expect side=20
 phrun R rename-tab 2 "🗑️ 👨‍💻 ⚛️ x"
 expect T.row.0~="🗑️ 👨‍💻 ⚛️ x"
@@ -33,8 +33,8 @@ type M "one\n"
 type N "one\n"
 termkeys T C-a m
 termkeys T Escape
-phrun R look width=34
-phrun R look width=20
+phrun R set width=34
+phrun R set width=20
 termsize T 130 28
 expect@20 M.text~="painted one" N.text~="painted one"
 type M "two\n"
@@ -45,8 +45,8 @@ termkeys T C-h C-h Escape
 termsize T 150 32
 tab 1
 tab 3
-phrun R look sidebar=off
-phrun R look sidebar=on
+phrun R set sidebar=off
+phrun R set sidebar=on
 expect@20 M.text~="painted two" N.text~="painted two"
 # And a client that comes later shows the same.
 term U 150 32

@@ -2,8 +2,9 @@
 # and the window title after the tab: such a name must not end the title and give orders of its own.
 # Nor in the line that says after a restart that the folder is gone, nor in what ph find prints.
 ref: own
-size 200 40
-term T 200 40
+# The window is this wide so that no path is broken over two lines, however long that of the checkout is.
+size 500 40
+term T 500 40
 expect clients=1 tabs=1
 newtab A /bin/sh
 write name.sh "D=$(printf 'odd\\033]2;stolen\\007')\nmkdir \"$D\"; mkdir \"$D/.git\"; cd \"$D\"\n"

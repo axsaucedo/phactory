@@ -7,12 +7,12 @@
 # of the sidebar as the list of what waits: "ok", and "projets view is completly uselessso we can probably drop that".
 ref: own
 term G 120 40 +shader
-phrun L look group=tabs
+phrun L set group=tabs
 term T 120 40
 expect clients=2 tabs=1 G.fx.row=none
 newtab B fake agent
 newtab C fake agent
-phrun L look sidebar=on
+phrun L set sidebar=on
 expect L.code=0 G.fx.row=none
 say C ask
 expect G.fx.row~="sidebar 8+2x32" G.fx.row!~="selected"
@@ -31,5 +31,5 @@ termkeys G Up Up Up Up
 expect G.fx.row~="popup " G.fx.row~="+2x" G.fx.row~=" selected"
 termkeys G Escape
 expect G.fx.row=none
-phrun L look sidebar=off
+phrun L set sidebar=off
 expect side=0 G.fx.row=none

@@ -33,9 +33,9 @@ expect list_at=loose3
 termkeys T k k k k k k k k k k k k k k k k k k
 expect list_at="heading shop" T.screen!~="more above" T.screen~="3 more below"
 # By tab as well.
-phrun L look group=tabs
+phrun L set group=tabs
 expect T.screen~="▌1 " T.screen~="more below" T.screen!~="│ 10 "
-phrun L look group=projects
+phrun L set group=projects
 termkeys T Escape
 termkeys T C-a w
 expect list_at=shop1 T.screen~=" ↓  3 more below" T.screen!~="more above"

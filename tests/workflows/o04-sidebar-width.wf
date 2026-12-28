@@ -10,7 +10,7 @@
 ref: own
 term T 140 40
 split p1 h A /bin/sh
-phrun L look sidebar=on
+phrun L set sidebar=on
 expect side=34 focus=A p1.size=51x36 A.size=51x36
 # By its own line, and by that of p1. The focus stays, and the panes share the rest.
 termraw T "\x1b[<0;34;10M\x1b[<32;44;10M"
@@ -25,7 +25,7 @@ expect side=20
 termraw T "\x1b[<32;130;10M\x1b[<0;130;10m"
 expect side=64 T.row.1~="╭─ waiting ─"
 # On the line between the panes the divider moves, and a click on a row of the list still goes there.
-phrun L look width=34
+phrun L set width=34
 termraw T "\x1b[<0;87;10M\x1b[<32;97;10M\x1b[<0;97;10m"
 expect side=34 p1.size=61x36 A.size=41x36
 newtab C fake agent
@@ -61,13 +61,15 @@ expect side=39 B.size=99x36
 crash
 expect side=39
 # Half of a narrower window, and what was set again in a wide one.
-phrun L look width=64
-expect L.code=0 side=64 L.out~="width    64 " L.out~="20 to 64"
+phrun L set width=64
+expect L.code=0 side=64 L.out="width=64"
+phrun L set
+expect L.out~="width    64 " L.out~="20 to 64"
 term U 112 40
 expect side=56 cols=112
 termsize U 140 40
 expect side=64
-phrun L look width=19
+phrun L set width=19
 expect L.code=1 L.err~="width is a number from 20 to 64" side=64
-phrun L look width=wide
+phrun L set width=wide
 expect L.code=1 side=64

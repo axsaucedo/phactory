@@ -102,7 +102,7 @@ editor: editor-source ## Build md-editor, which shows the pages of ph view and p
 
 # No question for a login, and no error without one. What an older pin built goes only once the new one is there. bin/board finds the rest where its own
 # repository has it, so that is how it lies in shipped/floor.
-floor: editor-source ## Build the Phactory Floor into shipped/floor, for ph phantom panel=floor, if its repository can be read (FLOOR_FROM=PATH takes a checkout)
+floor: editor-source ## Build the Phactory Floor into shipped/floor, for ph set panel=floor, if its repository can be read (FLOOR_FROM=PATH takes a checkout)
 	@if (export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true; $(call pinned,phactory-floor,$(FLOOR_FROM),$(FLOOR_AT))) 2>/dev/null; then \
 		set -e; mkdir -p deps/phactory-floor/deps; ln -sfn ../../md-editor deps/phactory-floor/deps/md-editor; \
 		cargo build --release --locked --manifest-path deps/phactory-floor/Cargo.toml --target-dir deps/phactory-floor/target; \

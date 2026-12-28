@@ -23,5 +23,5 @@ termkeys T C-a m Tab
 expect side_at=K view= T.row.1~="╭─ tabs ─"
 termkeys T Tab
 expect view= T.row.8~="Nothing waits for you."
-phrun L look
+phrun L set
 expect L.out~="group    projects" unhandled=0

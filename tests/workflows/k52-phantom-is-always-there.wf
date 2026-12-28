@@ -35,13 +35,13 @@ expect@15 tabs=4 phantom.text~="resumed" focus=B
 restart
 expect@15 tabs=4 phantom.text~="resumed" focus=B
 # Off, and on again: it comes with the setting, behind him.
-phrun P phantom off
+phrun P set phantom=off
 kill phantom
 expect@10 tabs=3
 restart
 expect tabs=3 focus=B
 sleep 1500
 expect tabs=3
-phrun P phantom claude
+phrun P set phantom=claude
 expect P.code=0 P.out~="ph phantom goes to it"
 expect@15 tabs=4 phantom.text~="resumed" focus=B

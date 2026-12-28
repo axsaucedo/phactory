@@ -5,7 +5,7 @@
 # said that the need was over, and a reader counted two yeses. A line follows only when the yes did not arrive.
 ref: the primary session's decision of 26 December 2026, after a real lead's yes left its session under "waits for you"
 size 200 40
-phrun K phantom cmd=true
+phrun K set phantom=true
 newtab phantom /bin/sh
 newtab S /bin/sh
 newtab A fake:claude agent --paste

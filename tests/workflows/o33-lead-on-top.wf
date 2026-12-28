@@ -9,9 +9,9 @@ ref: own, after a look at the lists with real sessions on 2026-12-26
 term T 140 40
 expect clients=1 tabs=1
 newtab M /bin/sh
-say M mkdir -p shop/.git docs/.git; cd shop; $PH_BIN new -n S $PH_FAKE agent; cd ../docs; $PH_BIN new -n D $PH_FAKE agent; $PH_BIN look pin=.; echo rea''dy
+say M mkdir -p shop/.git docs/.git; cd shop; $PH_BIN new -n S $PH_FAKE agent; cd ../docs; $PH_BIN new -n D $PH_FAKE agent; $PH_BIN set pin=.; echo rea''dy
 expect@5 M.text~="ready" tabs=4
-phrun L phantom "cmd=ph new -n phantom --no-focus -- $PH_FAKE agent"
+phrun L set "phantom=ph new -n phantom --no-focus -- $PH_FAKE agent"
 expect L.code=0
 termkeys T M-0
 expect@5 focus=phantom tabs=5
@@ -22,9 +22,9 @@ expect T.row.7~="│  " T.row.7~="phantom" T.row.7!~="tab" T.row.8~="   runs the
 say phantom ask
 expect phantom.state=blocked T.row.7~="now " T.row.9~="   permission: edit main.go" T.row.11~="│ docs *"
 # By tab as well, where it has no number either.
-phrun K look group=tabs
+phrun K set group=tabs
 expect T.row.7~="phantom" T.row.11~="│ 1 " T.screen!~="│ 0 "
-phrun K look group=projects
+phrun K set group=projects
 # A row like the others for the keys: the first of the list, and Enter goes there.
 termkeys T M-0
 termkeys T C-a w

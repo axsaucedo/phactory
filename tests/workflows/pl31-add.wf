@@ -2,7 +2,8 @@
 # when, and what is wrong with it. Nothing of it has run by then. Only y from the person's own keyboard takes it, and then
 # it is there without a restart, its feed too. An agent can ask for one, and gets no more than that.
 ref: the owner, 2026-12-27, on adding, updating, removing and the list: "seems good"; an agent that adds one while they are away: no
-term T 130 44
+# The window is this wide so that no path is broken over two lines, however long that of the checkout is.
+term T 500 44
 newtab S /bin/sh
 write make.sh "git init -q net && mkdir -p net/tools/count && cd net && printf 'about = counts what is open\nrun = ./run\nview = ./run\nkey = t\nopens = cnt\nfeed = ./feed\n' > tools/count/plugin.conf && printf '#!/bin/sh\necho ran >> $PH_DIR/ran; echo three are open; read -r _\n' > tools/count/run && printf '#!/bin/sh\n{ echo \"{\\\\\"op\\\\\":\\\\\"entry\\\\\",\\\\\"text\\\\\":\\\\\"3 open\\\\\"}\"; exec sleep 1000; } | $PH_BIN feed count > /dev/null\n' > tools/count/feed && chmod +x tools/count/run tools/count/feed && mkdir linked && echo 'run = /bin/cat' > linked/plugin.conf && ln -s /etc/hosts linked/hosts && git add -A && git -c user.name=a -c user.email=a@b commit -qm one && echo ma''de"
 say S /bin/sh make.sh
@@ -30,6 +31,7 @@ write send.sh "P=$($PH_BIN ls --json | jq -r '.[] | select(.tab_name == \"popup\
 say S clear; sh send.sh
 expect S.text~="only the keyboard answers there" S.text~="sent 1" S.text~="key 1" S.text~="page 1"
 # Its files, as they are.
+expect T.screen~="read its files"
 termkeys T r
 expect T.screen~="======== feed ========" T.screen~="exec sleep 1000"
 termkeys T q
@@ -58,7 +60,7 @@ termkeys T Escape
 phrun A plugins add net tools/count
 expect A.code=1 A.err~="there is a plugin count already; ph plugins update count looks for a newer one"
 # A program that is not there is said without the whole PATH, and a word wider than the page does not push its top away.
-write long.sh "cd net && mkdir far && printf 'about = '$(printf 'w%.0s' $(jot 260))'\nrun = no-such-program\n' > far/plugin.conf && git add -A && git -c user.name=a -c user.email=a@b commit -qm far && cd .. && $PH_BIN plugins add net far"
+write long.sh "cd net && mkdir far && printf 'about = '$(printf 'w%.0s' $(jot 1000))'\nrun = no-such-program\n' > far/plugin.conf && git add -A && git -c user.name=a -c user.email=a@b commit -qm far && cd .. && $PH_BIN plugins add net far"
 say S clear; sh long.sh
 expect T.screen~=" far  " T.screen~="run: no program no-such-program on the PATH; install it" T.screen~="add it"
 termkeys T Escape

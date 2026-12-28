@@ -7,7 +7,8 @@
 # the current pane", and to this being how every `ph view` behaves: "yes". The old way is --full.
 # At the end Escape closed the page in the popup from the tab that it had opened; now he goes back to it first.
 ref: own
-term T 200 40
+# The window is this wide so that no path is broken over two lines, however long that of the checkout is.
+term T 900 40
 newtab S /bin/sh
 write make.sh "mkdir -p bin sub plugins/models plugins/other plugins/pages; printf '#!/bin/sh\\necho \"MODEL <$1> <$2> $# $PH_PLUGIN\"; read x\\n' > bin/modeler; chmod +x bin/modeler; : > sub/one.gltf; : > 'sub/two words.GLB'; : > page.html; : > none; echo '# Hello' > doc.md; echo ma''de"
 say S /bin/sh make.sh

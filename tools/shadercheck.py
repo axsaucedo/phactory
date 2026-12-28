@@ -5,7 +5,7 @@ and the shader runs on them off screen (OpenGL).
   tools/shadercheck.py                 the checks: it compiles, and shows the plain picture whenever its
                                        numbers are missing or do not fit; exit 1 if not
   tools/shadercheck.py draw DIR [SETTINGS...]
-                                       pictures of every form, or of one look ("theme=ice glow=high")
+                                       pictures of every form, or of one look ("glow=high pad=1")
 
 Run it through `make shader-check`, which has the packages (moderngl numpy pillow pyte) in tmp/venv.
 Why it is not a workflow: the runner cannot see pixels, and a shader that paints over a pane it was not
@@ -39,7 +39,7 @@ class Daemon:
         r = json.loads(subprocess.run([PH, "do", self.sock, json.dumps({"op": op, **k})], capture_output=True, text=True).stdout)
         if not r["ok"]: raise SystemExit(f"{op} {k}: {r['err']}")
         return r
-    def look(self, s): self.do("look", text=s)
+    def look(self, s): self.do("set", argv=s.split())
     def agent(self, op, name, folder="api", **k):
         d = self.dir / folder; d.mkdir(exist_ok=True)
         self.do(op, name=name, argv=[str(FAKE), "agent"], cwd=str(d), **k)
@@ -148,7 +148,7 @@ def works(d, c, sh):
     d.agent("newtab", "f", "front"); d.agent("split", "g", pane="f", data="h"); d.agent("newtab", "h", "back"); d.look("colours=off")
     def look(front):
         d.do("focus", pane=front); c.run(0.7); im, shots = c.image(), []
-        for t in range(0, 15600, 1950):          # three times as long with lights=20-slow, the default
+        for t in range(0, 15600, 1950):          # three times as long, since that light goes a third as fast
             p = list(c.pal); p[17] = p[17] + t & 0xffffff; shots.append(np.asarray(sh.run(im, p)).astype(int))
         return shots
     def changed(a, b, x0, y0, x1, y1): return max(int((np.abs(j - i)[y0:y1, x0:x1].max(axis=2) > 60).sum()) for i, j in zip(a, b))
@@ -374,14 +374,14 @@ def icons(d, c, sh):
     theme's colour of its place; nothing else in the window is different; they stand still with motion=off; and none
     shows through a popup."""
     out = {}
-    # The colours of two of them, from 0 to 255: of New, at rest, and of the number of the tab in front, with the theme purple
+    # The colours of two of them, from 0 to 255: of New, at rest, and of the number of the tab in front, in purple
     # and the colours at the start of their turn. The third was the open folder of a project. Since 26 December 2026 the sidebar
     # lists what waits, and no row of ph's has the shader's folder or the corner of a tab any more. In their place is what
     # stands there now: a heading, which is cells, and of which the shader has to leave every pixel as it is. Since 27 December
     # 2026 there is one, NEEDS YOU, and no groups. The owner that day, of a second one: "later sounds uselss tho. no? Either
     # it needs me or i've dismissed it."
     exact = (80, 97, 128), (154, 209, 255)
-    d.look("icons=on sidebar=on width=34 group=projects colours=off motion=off pad=0"); d.do("focus", pane="a"); c.run(1); im = c.image()
+    d.look("sidebar=on width=34 group=projects colours=off motion=off pad=0"); d.do("focus", pane="a"); c.run(1); im = c.image()
     def draw(icons=1, turn=0, ms=0, pal=None):
         p = list(pal or c.pal); p[34] = turn << 8 | 255; p[17] = p[17] + ms & 0xffffff
         p[31] = p[31] & ~(1 << 9) | icons << 9
@@ -616,7 +616,6 @@ def main():
         o = Image.new("RGB", (ims[0].width, sum(i.height + 12 for i in ims)), "#333333")
         for i, im in enumerate(ims): o.paste(im, (0, i * (im.height + 12)))
         o.save(out / "all-power.png"); d.look("colours=auto")
-        sheet("theme", "theme", "purple three ice".split(), (0, 0, full[2], 19 * CH), "purple")
         sheet("glow", "glow", "off low medium high".split(), (0, 0, full[2], 8 * CH), "medium")
         # The popup, open, on its way in, and closing.
         popup(d, c); ims = [sh.run(c.image(), at_age(c.pal, ms)) for ms in (20, 60, 100, 1000)]

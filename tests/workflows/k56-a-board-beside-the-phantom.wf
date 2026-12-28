@@ -7,10 +7,10 @@ write board.sh "[ -e broken ] && { echo cannot-find-its-words >&2; exit 4; }\nec
 write graph.sh "echo the graph is here; read x; echo back-on-the-board"
 term T 200 45 +shader
 expect clients=1 tabs=1
-phrun M phantom "map=sh $PH_DIR/graph.sh"
-phrun P phantom panel=maybe
-expect P.code=1 P.err~="panel=COMMAND with the path"
-phrun P phantom "panel=sh $PH_DIR/board.sh"
+phrun M set "map=sh $PH_DIR/graph.sh"
+phrun P set panel=maybe
+expect P.code=1 P.err~="a command with the path of its program"
+phrun P set "panel=sh $PH_DIR/board.sh"
 expect P.code=0 P.out~="your program"
 termkeys T C-a g
 expect@15 focus=phantom tab.2.panes~="phantom,p" T.screen~="BOARD-p"
@@ -33,7 +33,7 @@ expect T.screen~="back-on-the-board"
 # It cannot be closed, and is there again however it ends.
 focus p3
 termkeys T C-a x
-expect tab.2.panes=phantom,p3 T.screen~="ph phantom panel=off turns it off"
+expect tab.2.panes=phantom,p3 T.screen~="ph set panel=off turns it off"
 type p3 "q\r"
 expect@10 tab.2.panes=phantom,p3 T.screen!~="back-on-the-board" T.screen~="BOARD-p3"
 type p3 "bad\r"
@@ -60,7 +60,7 @@ termkeys T C-a x
 expect tab.2.panes=phantom,p3
 focus phantom
 termkeys T C-a x
-expect tab.2.panes=phantom,p3 T.screen~="ph phantom off turns it off"
+expect tab.2.panes=phantom,p3 T.screen~="ph set phantom=off turns it off"
 # After a restart it is there with the window, and what the phantom has had is no more in its file.
 restart
 term U 200 45 +shader
@@ -82,7 +82,7 @@ expect@10 p3.exit= p3.text~="BOARD-p3"
 write rights.sh "grep -o 'Bash(sh .*board.sh.*)' phantom/.claude/settings.json | sed \"s@$PH_DIR@DIR@\"; echo rights-$1"
 say S clear; sh rights.sh none
 expect S.text~="rights-none" S.text!~="Bash(sh"
-say S clear; $PH_BIN phantom "panel=sh $PH_DIR/board.sh" >/dev/null; $PH_BIN close phantom; echo set-$((1+1))
+say S clear; $PH_BIN set 'panel=sh '$PH_DIR/board.sh >/dev/null; $PH_BIN close phantom; echo set-$((1+1))
 expect S.text~="set-2"
 expect@15 tab.2.panes~="phantom,p" U.screen~="BOARD-p" phantom.text~="ready"
 say S clear; sh rights.sh all
@@ -96,7 +96,7 @@ expect@20 V.screen~="BOARD-p" phantom.text~="ready"
 say S clear; sh rights.sh again
 expect@10 S.text~="Bash(sh DIR/board.sh ls)\nrights-again"
 # Off, and the page of the tasks again.
-phrun P phantom panel=off
+phrun P set panel=off
 expect P.code=0 tab.2.panes=phantom
-phrun P phantom panel=on
+phrun P set panel=on
 expect@15 P.code=0 V.screen~="READING  tasks.md"

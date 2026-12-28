@@ -321,11 +321,43 @@ pub fn login() -> bool {
     unsafe { !libc::getpwuid(libc::getuid()).is_null() }
 }
 
-/// The load of the last minute, if it can be told. PH_LOAD_FILE names a file with the
-/// number instead, for the tests; there no file is a machine that cannot tell.
+/// For the tests PH_LOAD_FILE names a file with what the Mac would say: the load, and after it how much of the processor is idle and
+/// the level of the memory and a time (patience), where a test needs them. What is not there is what a machine cannot tell. None without that variable.
+fn told(n: usize) -> Option<Option<f64>> {
+    let f = std::env::var_os("PH_LOAD_FILE")?;
+    Some(std::fs::read_to_string(f).ok().and_then(|t| t.split_whitespace().nth(n)?.parse().ok()))
+}
+
+/// How much of the processor is idle, in percent, over the next two seconds.
+pub fn idle() -> Option<u64> {
+    if let Some(told) = told(1) {
+        return told.map(|n| n as u64);
+    }
+    // Its first line is since the start of the Mac, its last one the two seconds: user, system, idle and three loads.
+    let o = std::process::Command::new("/usr/sbin/iostat").args(["-n", "0", "-c", "2", "-w", "2"]).output().ok()?;
+    String::from_utf8_lossy(&o.stdout).lines().last()?.split_whitespace().nth(2)?.parse().ok()
+}
+
+/// What macOS says of its memory: 1 is well, 2 a warning, 4 critical.
+pub fn pressure() -> Option<u64> {
+    if let Some(told) = told(2) {
+        return told.map(|n| n as u64);
+    }
+    let (mut level, mut len) = (0i32, std::mem::size_of::<i32>());
+    // SAFETY: sysctlbyname writes at most len bytes into level, which has that many.
+    let r = unsafe { libc::sysctlbyname(c"kern.memorystatus_vm_pressure_level".as_ptr(), (&mut level as *mut i32).cast(), &mut len, std::ptr::null_mut(), 0) };
+    (r == 0).then_some(level as u64)
+}
+
+/// For the tests: after how many seconds a whole suite waits no longer behind small commands (heavy.rs).
+pub fn patience() -> Option<std::time::Duration> {
+    told(3)?.map(std::time::Duration::from_secs_f64)
+}
+
+/// The load of the last minute, if it can be told.
 pub fn load() -> Option<f64> {
-    if let Some(f) = std::env::var_os("PH_LOAD_FILE") {
-        return std::fs::read_to_string(f).ok()?.trim().parse().ok();
+    if let Some(told) = told(0) {
+        return told;
     }
     let mut load = 0.0;
     // SAFETY: getloadavg writes as many numbers as it is asked for, here one.

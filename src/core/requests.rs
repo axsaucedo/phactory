@@ -455,6 +455,13 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            // `ph then`: what the session in `pane` is told after the next restart, or nothing if `text` is empty.
+            "then" => match need(target) {
+                Ok(id) if self.panes[&id].agent.is_none() && self.fg_info(&self.panes[&id]).agent.is_none() => Reply::err("no agent runs there, which could be told something"),
+                Ok(_) if self.leave_line(&r.pane, &r.text) => Reply::ok(),
+                Ok(_) => Reply::err("cannot write working.jsonl, which keeps it"),
+                Err(e) => e,
+            },
             "send" => match need(target) {
                 Ok(id) => {
                     self.sent_to(id, &r.data, r.from.is_empty());
@@ -667,48 +674,39 @@ impl Core {
                 }
                 Err(e) => e,
             },
-            // `ph look`: change some settings (`text`: glow=high pad=1),
-            // or with none only say what they are.
-            "look" => {
-                let unknown = r.argv.iter().filter_map(|w| w.strip_prefix("unpin=")).find(|p| !self.pins.iter().any(|q| q == p));
-                let changed = unknown.map_or(Ok(()), |p| Err(format!("not pinned: {p}"))).and_then(|_| self.change_look(&r.text));
-                match changed {
-                    Ok(()) => {
-                        for (what, project) in r.argv.iter().filter_map(|w| w.split_once('=')) {
-                            self.pin(project, what == "pin");
-                        }
-                        let look = self.fx.look;
-                        if r.a == 1 {
-                            let mut all = serde_json::json!(look.saved());
-                            all["pins"] = serde_json::json!(self.pins);
-                            return Some(Reply::text(all.to_string()));
-                        }
-                        let other = self.ui.iter().any(|c| c.other_shader);
-                        let staging = self.staging;
-                        let fix = if staging { "ph --dev opens a window with the staging one" } else { "Run ph setup --shader, reload Ghostty's config (cmd+shift+,) and open a new window" };
-                        let by = match (self.ui.iter().any(|c| c.draws(true)), look.on(look::SHADER)) {
-                            _ if self.ui.is_empty() => "no window is attached",
-                            (true, true) if other => &format!("Ghostty's shader draws it, but not in every window: one has the shader of another ph. {fix}"),
-                            (true, true) => "Ghostty's shader draws it",
-                            (true, false) => "cells draw it: the shader is off",
-                            _ if other => &format!("cells draw it: this window has the shader of another ph. {fix}"),
-                            _ => "cells draw it: the shader is not loaded in this terminal (ph setup --ghostty)",
-                        };
-                        // Which shader, so that he can tell it from the real ph's.
-                        let which = if staging { format!("\nstaging shader: {}", crate::fx::shader_id()) } else { String::new() };
-                        let pins: String = self.pins.iter().map(|p| format!("pin      {p}\n")).collect();
-                        Reply::text(format!("{}{pins}\nnow: {by}{which}", look.list(self.fx.power() == Some(true))))
-                    }
-                    Err(e) => Reply::err(e),
-                }
-            }
-            // `ph keys prefix=C-b`, or with no `text` only what the prefix is.
-            "keys" => match self.change_keys(&r.text) {
-                Ok(()) => Reply::text(format!("C-{}", self.leader)),
+            // `ph set`: with `argv` (glow=high, pin=/path) change those and say what each does, else
+            // every setting, for a person or with `a` = 1 as JSON.
+            "set" => match if r.argv.is_empty() { Ok(if r.a == 1 { self.settings_json().to_string() } else { self.list_settings() }) } else { self.set(&r.argv) } {
+                Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
             },
-            // `ph phantom`: to the phantom and back, or with `text` = claude or off which it is.
-            "phantom" => match if r.text.is_empty() { self.go_lead() } else { self.change_lead(&r.text) } {
+            // `ph look`: who draws now, and when the lights rest.
+            "look" => {
+                let look = self.fx.look;
+                let other = self.ui.iter().any(|c| c.other_shader);
+                let staging = self.staging;
+                let fix = if staging { "ph --dev opens a window with the staging one" } else { "Run ph setup --shader, reload Ghostty's config (cmd+shift+,) and open a new window" };
+                let by = match (self.ui.iter().any(|c| c.draws(true)), look.on(look::SHADER)) {
+                    _ if self.ui.is_empty() => "no window is attached",
+                    (true, true) if other => &format!("Ghostty's shader draws it, but not in every window: one has the shader of another ph. {fix}"),
+                    (true, true) => "Ghostty's shader draws it",
+                    (true, false) => "cells draw it: the shader is off",
+                    _ if other => &format!("cells draw it: this window has the shader of another ph. {fix}"),
+                    _ => "cells draw it: the shader is not loaded in this terminal (ph setup --ghostty)",
+                };
+                let rests = match look.choice(look::COLOURS) {
+                    "auto" if self.fx.power() == Some(true) => "auto: on mains power, so all lights rest a minute after your last key\n",
+                    "auto" => "auto: on battery, so all lights rest 5 s after your last key\n",
+                    _ => "",
+                };
+                // Which shader, so that he can tell it from the real ph's.
+                let which = if staging { format!("\nstaging shader: {}", crate::fx::shader_id()) } else { String::new() };
+                Reply::text(format!("{rests}now: {by}{which}"))
+            }
+            // `ph keys` in all its forms: what the prefix is.
+            "keys" => Reply::text(format!("C-{}", self.leader)),
+            // `ph phantom`: to the phantom and back.
+            "phantom" => match self.go_lead() {
                 Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
             },
@@ -717,12 +715,8 @@ impl Core {
                 Ok(said) => Reply::text(said.into()),
                 Err(e) => Reply::err(e),
             },
-            // `ph notify`: what is set about notifications (`text`: mode=on wait=10
-            // changes it), how many went today and where the log is.
-            "notify" => match self.notify.request(&r.text) {
-                Ok(v) => Reply::text(v.to_string()),
-                Err(e) => Reply::err(e),
-            },
+            // `ph notify`: the mode, how many went today and where the log is.
+            "notify" => Reply::text(self.notify.how().to_string()),
             // `ph auto`: `text` is what to do, as JSON (auto/cli.rs).
             "auto" => match self.request_auto(&r.text) {
                 Ok(v) => Reply::text(v.to_string()),
@@ -887,7 +881,7 @@ impl Core {
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
                 "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "about": p.about, "children": children::json(p),
-                "session": p.agent.as_ref().map(|a| a.id.clone()).unwrap_or_default(),
+                "session": p.session(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 // The phantom's pane may be closed, and is another one when it is opened again.
                 "parent": self.panes.get(&p.by).map(|p| p.name.as_str()).or(p.env.get(crate::told::STARTED_BY).map(String::as_str).filter(|n| *n == crate::client::PHANTOM)).unwrap_or_default(), "level": p.env.get(crate::told::LEVEL).map_or("", |l| l), "auto": p.auto, "over": self.name_of(p.over.as_ref().map(|o| o.on)),
