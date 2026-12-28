@@ -909,7 +909,7 @@ impl Core {
                 }
             }
             let zoom = t.zoom.and_then(|z| self.panes.get(&z)).map(|p| p.name.clone()).unwrap_or_default();
-            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "phantom": self.lead_tab() == Some(ti), "hidden": t.hidden}));
+            tabs.push(json!({"active": ti == self.cur, "mark": mark, "shown": roll, "name": t.name, "panes": panes, "zoom": zoom, "full": t.full, "phantom": self.lead_tab() == Some(ti), "hidden": t.hidden}));
         }
         let area = self.area();
         let mut s = json!({

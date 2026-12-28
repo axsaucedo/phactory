@@ -250,7 +250,7 @@ pub fn flatten(s: &Snap) -> Keys {
 /// The end of what `drawn_invariants` says of a window without a border in the focus's colour.
 pub const NO_FOCUS: &str = ": 0 focused borders drawn, want 1";
 
-/// The pane whose page has the whole window (`C-a z`).
+/// The pane whose page is zoomed (`C-a z`).
 fn large(t: &STab) -> Option<&String> {
     t.panes.iter().map(|p| &p.over).find(|o| !o.is_empty() && **o == t.zoom)
 }
@@ -288,8 +288,8 @@ pub fn invariants(s: &Snap) -> Vec<String> {
             if p.w > 0 && p.h > 0 && (left != right || !(1..=2).contains(&left) || !(1..=2).contains(&top) || !(1..=2).contains(&bottom)) {
                 bad.push(format!("pane {name} at {},{} {}x{} does not sit inside its box {bx},{by} {bw}x{bh}", p.x, p.y, p.w, p.h));
             }
-            // A page that has the whole window lies over the sidebar.
-            let side = if (*name == t.zoom || p.over == t.zoom) && large(t).is_some() { 0 } else { s.side };
+            // Only full screen lies over the sidebar.
+            let side = if (*name == t.zoom || p.over == t.zoom) && t.full { 0 } else { s.side };
             'cells: for y in by..by + bh {
                 for x in bx..bx + bw {
                     if y < s.area.0 || x < side || y >= s.area.1 || x >= s.cols {

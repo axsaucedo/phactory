@@ -272,6 +272,7 @@ Each of `tabs`:
 | `shown` | Its most urgent drawn state (blocked, error, done, working, unknown, idle, none in that order). |
 | `mark` | Its attention mark: the worst of its panes, ranked `blocked` > `error` > `done` > `working` > empty. A pane's mark is `blocked` if blocked, its state if it is done or error and unseen, `working` if working, else empty. |
 | `zoom` | The name of the zoomed pane (`C-a z`), else empty. |
+| `full` | It has the whole window, over the sidebar too (`C-a Z`). |
 | `phantom` | Whether it is the phantom's (section 5), which is then the last. |
 | `hidden` | Whether it is hidden (section 8). Those come after all that have a number. |
 | `panes` | Its panes. A page that stands over one of them (section 8) follows it here, and counts for none of the keys above. |

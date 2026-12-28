@@ -309,7 +309,7 @@ pub const COMMANDS: &[Command] = &[
     c(SCRIPT, "move left|right|up|down [<pane>]", "", "", "focus the pane next to this one, or to <pane>. For an editor at its edge; docs/guide.md has the lines for Neovim"),
     c(ARRANGE, "hide <pane>...", "", "", "take sessions out of the tab row while they run on. Each still asks the host user and notifies them as before, also when it has only finished. They find it under hidden in the overview, and it is hidden again once they leave it. The panes of its tab that are not named stay"),
     c(ARRANGE, "show <pane>...", "", "", "give hidden sessions a tab again; ph show ID: about a past session"),
-    c(SCRIPT, "zoom <pane> [--full] [--off]", "", "", "a pane floats over nearly all of its tab, or with --full over the whole window, or goes back. The tab in front stays: ph focus after it brings the pane into view, still zoomed"),
+    c(SCRIPT, "zoom <pane> [--full] [--off]", "", "", "a pane floats over nearly all of its tab, or goes back. With --full it has the whole window. The tab in front stays: ph focus after it brings the pane into view, still zoomed"),
     c(SCRIPT, "resize <pane> left|right|up|down [CELLS]", "", "", "move the line beside or below a pane, by 5 cells or CELLS. The sidebar's width: ph look width=40"),
     c(SCRIPT, "move-pane <pane> [<tab>] [--below]", "the number of its tab", r#"{"tab":3}"#, "move a pane, with its program, to a tab of its own or into <tab>. There it is right of or below the pane in front"),
     c(SCRIPT, "swap-pane <pane> [--back]", "", "", "a pane changes places with the next one of its tab, or the one before. It goes round at the ends; both keep their programs"),
