@@ -204,4 +204,4 @@ ph read PANE            # what it shows
 ph send PANE --key Enter
 ```
 
-Four are in `plugins/` of ph's repository: `models` is only a manifest, `disk` and `worktrees` have a view and an entry, and `detached` has rows, from a file of made-up sessions. `worktrees` counts at the start and then at most every 15 minutes, since a look at many worktrees is slow. Copy a folder to `~/.ph/plugins/` to use it; the first line of each says which program it needs.
+Five are in `plugins/` of ph's repository: `models` and `phossil` are only a manifest, `disk` and `worktrees` have a view and an entry, and `detached` has rows, from a file of made-up sessions. `worktrees` counts at the start and then at most every 15 minutes, since a look at many worktrees is slow. Copy a folder to `~/.ph/plugins/` to use it; the first line of each says which program it needs.

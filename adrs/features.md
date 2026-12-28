@@ -373,7 +373,7 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 
 ## Plugins
 
-A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. `docs/plugins.md` says how to write one. ph's `plugins/` has four, for `wtt`, `phootprint`, `e3d` and agent sessions without a pane.
+A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. Two come with ph: the editor of `ph view`, and [the Phactory Floor](#the-phantom). `docs/plugins.md` says how to write one. ph's `plugins/` has five, for `wtt`, `phootprint`, `e3d`, the viewer of past sessions of `phossil`, and agent sessions without a pane.
 
 | What you can do, and why | How | Proof |
 |---|---|---|
