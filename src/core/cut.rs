@@ -140,6 +140,7 @@ impl Core {
             if let Some(was) = self.cuts.written.replace(text) {
                 self.before.keep(&path, was.into_bytes());
             }
+            self.cuts.stamped = Some(Instant::now()); // a file just written has the time
             crate::disk::soon(&path);
         }
         kept
@@ -147,7 +148,7 @@ impl Core {
 
     pub(super) fn stamp_due(&self) -> Option<Instant> {
         let works = self.shutting.is_none() && self.cuts.written.as_ref().is_some_and(|t| !t.is_empty());
-        works.then(|| self.cuts.stamped.map_or_else(Instant::now, |t| t + STAMP))
+        self.cuts.stamped.filter(|_| works).map(|t| t + STAMP)
     }
 
     pub(super) fn stamp(&mut self) {
