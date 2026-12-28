@@ -104,9 +104,9 @@ git --git-dir ~/.ph/phantom.git log --stat main
 git --git-dir ~/.ph/phantom.git show main~1:rules.md > ~/.ph/phantom/rules.md
 ```
 
-**A backup.** Make an empty private repository, then `ph phantom backup=ADDRESS`, for example `git@github.com:YOU/phantom-notes.git`. git needs a login for it that does not ask, such as an ssh key. ph sends the history there at once, and then at the end of its turns, at most every 10 minutes. Before each time it asks whether a stranger can read the address, and then sends nothing and tells the phantom. `ph phantom backup=off` ends it.
+**A backup.** Make an empty private repository, then `ph phantom backup=ADDRESS`, for example `git@github.com:YOU/phantom-notes.git`. git needs a login for it that does not ask, such as an ssh key. ph sends the history there at once, and then at the end of its turns, at most every 10 minutes. Before each time it asks whether a stranger can read the address, and then sends nothing and tells the phantom. The same command again sends what is new at once, for example before you leave this Mac. `ph phantom backup=off` ends it.
 
-**On a new Mac:** `ph phantom restore ADDRESS`, before the phantom there has notes of its own. Its rules, tasks and knowledge come back. What it may approve for you, `~/.ph/mandate.md`, does not: that you give anew on each Mac.
+**On a new Mac:** `ph phantom restore ADDRESS`, before the phantom there has notes of its own. Its rules, tasks and knowledge come back. Then `ph phantom backup=ADDRESS` once more, so that this Mac sends them from now on. What it may approve for you, `~/.ph/mandate.md`, does not: that you give anew on each Mac.
 
 **What stays out:** your words to the phantom (`log.md`), the briefs, the talk itself, and each file with a line that looks like a secret. The phantom is told which file and line, and its last good version stays in the history. No check finds every secret. If one got through: change that secret first, then delete the repository and `~/.ph/phantom.git`, and make a new one. ph begins a new history.
 

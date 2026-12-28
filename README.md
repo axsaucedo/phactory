@@ -52,7 +52,7 @@ The first `make install` runs `make setup`, which downloads three things: libgho
 
 1. In a Ghostty window, not inside tmux, go to a project and type `ph`. You see a card of the phantom, the session that looks after all your others. No model runs yet.
 2. Press Enter to start it. It is Claude Code on your own plan, on Opus, and it asks once whether you trust `~/.ph/phantom`, where it keeps its notes. "No" is marked there: go down to "Yes, I trust this folder", since without it the phantom may do nothing. Then it says who it is, names projects that you worked in lately, and offers to look after one. Press `n` instead to use ph without it: `ph phantom claude` brings it back.
-3. Tell it what you want done, in your own words. It starts a session in that project, in a tab of its own, and tells you what needs you. "From now on, small commits" becomes a rule in its notes.
+3. Tell it what you want done, in your own words. It starts a session in that project, in a tab of its own, where Claude Code asks once more about that folder, and tells you what needs you. "From now on, small commits" becomes a rule in its notes.
 4. Press `C-a 1` (ctrl+a, then 1). That is the tab with your shell, named after the folder. `C-a g` goes to the phantom, and from it back to where you were.
 5. Press `C-a s` there. There is a second pane at the right, in the same folder. Start an agent in it as you always do, for example `claude`. The title of the pane and the tab say how it is.
 6. Press `C-h` for the left pane and `C-l` for the right one, and `C-a c` for a new tab.
@@ -134,7 +134,7 @@ ph phantom backup=git@github.com:YOU/phantom-notes.git    # now, and from then o
 ph phantom restore git@github.com:YOU/phantom-notes.git   # on a new Mac, before you use the phantom there
 ```
 
-ph sends nothing to a repository that a stranger can read. It holds back a file with a line that looks like a secret, and never sends what you typed to the phantom. **No such check finds every secret:** a password with no word beside it gets through, so keep them out of the notes. [The guide](docs/guide.md#the-notes-of-the-phantom) says how to bring back one note, and what to do if a secret did get out.
+The first command again sends what is new at once: do that before you leave a Mac, and once more on the new one after the restore. ph sends nothing to a repository that a stranger can read. It holds back a file with a line that looks like a secret, and never sends what you typed to the phantom. **No such check finds every secret:** a password with no word beside it gets through, so keep them out of the notes. [The guide](docs/guide.md#the-notes-of-the-phantom) says how to bring back one note, and what to do if a secret did get out.
 
 ## What stays on your Mac
 

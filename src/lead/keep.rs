@@ -421,7 +421,8 @@ pub fn command(text: &str) -> Result<String, String> {
         return Err(format!("{to} can be read by anybody, without a login, so ph sends no notes there. Make that repository private, or name another. Nothing was changed"));
     }
     let said = ask()?;
-    // At once and not only after the next turn: who has just asked for a backup takes it for one.
+    // At once, also with an address that is set already: who has just asked for a backup takes it for one, and may leave this Mac.
+    let _ = with(|k| k.tried = 0);
     save();
     Ok(said + if known.is_none() { "\nIts server did not say whether a stranger can read it. Look whether that repository is private." } else { "" })
 }

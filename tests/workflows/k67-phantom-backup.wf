@@ -23,8 +23,11 @@ say S clear; mv there.git away.git; sh turn.sh '2026-12-28 10:00' six; sh until.
 expect@25 S.text~="got true\ngot true\n1\n"
 say S clear; mv away.git there.git; sh turn.sh '2026-12-29 10:03' nine; sh until.sh 10 sh there.sh; sh until.sh 10 sh state.sh .sent
 expect@15 S.text~="got 10\ngot 10\n"
+# The same address again sends what is new at once, as before one leaves a Mac.
+say S clear; sh turn.sh '2026-12-29 10:05' more; sleep 1; sh there.sh; $PH_BIN phantom backup=$PWD/there.git > out; sh until.sh 11 sh there.sh; sh until.sh 11 sh state.sh .sent
+expect@15 S.text~="10\ngot 11\ngot 11\n"
 restart
 phrun G phantom check=5
 expect G.code=0
 say S clear; jq -r .backup settings.json | grep -c there.git; $PH_BIN phantom backup=off; jq -r .backup settings.json; export PH_NOW_FILE=$PWD/clock; sh turn.sh '2026-12-30 10:03' ten; sleep 1; sh there.sh
-expect@15 S.text~="1\nbackup=off: the history of its notes stays on this Mac\nnull\n10\n"
+expect@15 S.text~="1\nbackup=off: the history of its notes stays on this Mac\nnull\n11\n"
