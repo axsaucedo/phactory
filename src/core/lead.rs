@@ -20,7 +20,7 @@ const OFF: &str = "the phantom is off: ph phantom claude turns it on";
 pub(super) const USE: [&str; 2] = ["claude", "off"];
 
 /// What runs in the pane of the page beside it (lead/panel.rs), and how that pane is known.
-pub(super) const PANEL: &str = "phantom-panel";
+const PANEL: &str = "phantom-panel";
 /// So many columns the phantom keeps, or no page comes. The host user's phantom, 27 December 2026.
 const LEAST: i32 = 80;
 /// And the page has so many, or it could not be read.
@@ -144,9 +144,10 @@ impl Core {
         Ok(self.name_of(Some(to)))
     }
 
-    /// The page of its tasks, wherever he has put it.
+    /// The page of its tasks, wherever he has put it: the pane that ph itself opened for it, and none that a session starts with the
+    /// same words.
     pub(super) fn panel(&self) -> Option<PaneId> {
-        self.panes.values().find(|p| p.argv.get(1).is_some_and(|a| a == PANEL)).map(|p| p.id).filter(|id| self.tab_of(*id).is_some())
+        self.panes.values().find(|p| p.floor).map(|p| p.id).filter(|id| self.tab_of(*id).is_some())
     }
 
     /// An answer of the host user, from the program that stands there in place of that page: it goes to the phantom, and into the
@@ -212,6 +213,7 @@ impl Core {
         let was = self.view();
         match self.open(Some(lead), layout::Dir::H, "", vec![me, PANEL.into()], &format!("{dir}/phantom"), &[]) {
             Ok(id) => {
+                self.panes.entry(id).and_modify(|p| p.floor = true);
                 self.keep_least(lead);
                 self.view_again(was, id);
                 Ok(())
@@ -301,7 +303,7 @@ impl Core {
         }
         match self.start_pane(id, p.name.clone(), p.argv.clone(), p.argv.clone(), (p.cwd.clone(), &[]), (p.cols, p.rows)) {
             Ok(()) => {
-                self.panes.entry(id).and_modify(|new| new.explicit = true);
+                self.panes.entry(id).and_modify(|new| (new.explicit, new.floor) = (true, p.floor));
             }
             Err(e) => {
                 p.exit = e.clone();

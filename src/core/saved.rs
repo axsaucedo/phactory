@@ -68,6 +68,9 @@ struct SavedPane {
     /// It has said its state.
     #[serde(default)]
     spoke: bool,
+    /// It is the page beside the phantom. None in a layout that does not say it.
+    #[serde(default)]
+    floor: Option<bool>,
     #[serde(default)]
     temp: Option<Temp>,
     #[serde(default)]
@@ -228,7 +231,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, floor: Some(p.floor), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
                 .collect(),
         }
     }
@@ -361,6 +364,9 @@ impl Core {
                 if sp.running {
                     continue; // `begin_auto` starts it again, or not, in a pane of its own
                 }
+                if sp.floor.is_none() && sp.argv.get(1).is_some_and(|a| a == "phantom-panel") {
+                    continue; // whether ph opened it is not known, and it opens the page beside the phantom anew
+                }
                 let r = rs.get(&id).copied().unwrap_or_default();
                 // A folder that is gone: the home folder, and say so in the pane.
                 let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
@@ -371,7 +377,7 @@ impl Core {
                 // if it was one), with the agent session that ran in it, if
                 // any, resumed by typing its resume command.
                 // One in which nothing was said yet is begun again instead.
-                let resumed = resume_argv(&sp.argv, sp.agent.as_ref());
+                let resumed = if sp.floor == Some(true) { Some(sp.argv.clone()) } else { resume_argv(&sp.argv, sp.agent.as_ref()) };
                 // A plugin's view runs again, as its manifest says now. Without that it is a shell.
                 let view = dir.as_ref().and_then(|d| plug::read(d, &sp.plugin).ok()).and_then(|p| Some((p.argv("view").ok()?, p.env())));
                 let (argv, run, typed) = if let Some((view, _)) = &view {
@@ -396,6 +402,7 @@ impl Core {
                 p.plugin = if view.is_some() { sp.plugin.clone() } else { String::new() };
                 // Without its folder there is nothing to discard.
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
+                p.floor = sp.floor == Some(true);
                 p.parent = sp.parent.clone();
                 p.about = sp.about.clone();
                 p.by = sp.by;
@@ -452,7 +459,7 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 /// was started if we know that it has no transcript. None for anything else.
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
     // The lead's own program finds its conversation by itself (lead.rs).
-    if argv.get(1).is_some_and(|a| ["phantom-run", "phantom-panel"].contains(&a.as_str())) {
+    if argv.get(1).is_some_and(|a| a == "phantom-run") {
         return Some(argv.to_vec());
     }
     let i = argv.iter().position(|a| a == "--session-id")?;
