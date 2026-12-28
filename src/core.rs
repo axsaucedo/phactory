@@ -364,6 +364,8 @@ pub struct Core {
     /// The projects he has pinned, and the headings of the sidebar that he closed,
     /// each as the key of its group. Those are open again after a restart.
     pins: Vec<String>,
+    /// The pane that C-a } or C-a { led into a tab, and how that tab was before (pane_on).
+    passes: Option<(PaneId, Node)>,
     closed: BTreeSet<String>,
     aged: Instant,
     /// When to look which automations are due; None without any. Those whose
@@ -467,6 +469,7 @@ impl Core {
             side: Side::default(),
             pressed: None,
             pins: Vec::new(),
+            passes: None,
             closed: BTreeSet::new(),
             aged: Instant::now(),
             auto_due: None,
@@ -1317,6 +1320,44 @@ impl Core {
         let at = all.iter().position(|p| *p == id).unwrap_or(0);
         let other = all[(at + if back { all.len() - 1 } else { 1 }) % all.len()];
         t.root.swap(id, other);
+        self.relayout();
+        Ok(())
+    }
+
+    /// `C-a }` and `C-a {`: past the last pane of its tab it goes into the next tab, as its first pane, and past the first one into the tab
+    /// before, as its last. So the same key leads through all panes. With no tab that way it goes round in its own, and a pane that is alone
+    /// stays, since its tab would close.
+    fn pane_on(&mut self, id: PaneId, back: bool) -> Result<(), String> {
+        let edge = |n: &Node, first: bool| {
+            let mut all = Vec::new();
+            n.leaves(&mut all);
+            (if first { all.first().copied() } else { all.last().copied() }, all.len())
+        };
+        let pane = self.under(id);
+        let from = self.tab_of(pane).filter(|ti| *ti < self.numbered());
+        let to = from.and_then(|ti| if back { ti.checked_sub(1) } else { Some(ti + 1) }).filter(|to| *to < self.numbered());
+        let Some((_, to)) = from.zip(to).filter(|(ti, _)| matches!(edge(&self.tabs[*ti].root, back), (Some(e), n) if e == pane && n > 1)) else {
+            return self.swap_pane(id, back);
+        };
+        let (Some(there), _) = edge(&self.tabs[to].root, !back) else { return self.swap_pane(id, back) };
+        let (left, before) = (from.unwrap_or(to), self.tabs[to].root.clone());
+        let was = std::mem::replace(&mut self.tabs[to].active, there);
+        if let Err(e) = self.move_pane(pane, to as i64 + 1, layout::Dir::H) {
+            self.tabs[to].active = was;
+            return Err(e);
+        }
+        if !back {
+            self.tabs[to].root.swap(pane, there);
+        }
+        // A tab that it only went through is again as it was.
+        let panes = |n: &Node| {
+            let mut all = Vec::new();
+            n.leaves(&mut all);
+            all
+        };
+        if let Some((_, tree)) = self.passes.replace((pane, before)).filter(|(p, tree)| *p == pane && panes(tree) == panes(&self.tabs[left].root)) {
+            self.tabs[left].root = tree;
+        }
         self.relayout();
         Ok(())
     }

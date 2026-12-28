@@ -592,7 +592,7 @@ impl Core {
                 self.say(&rows::keyed("C-a !", self.leader), e);
             }
         } else if (k.text == "{" || k.text == "}") && f.is_some() {
-            if let Err(e) = self.swap_pane(f.unwrap_or_default(), k.text == "{") {
+            if let Err(e) = self.pane_on(f.unwrap_or_default(), k.text == "{") {
                 self.say_key("C-a", k, e);
             }
         } else if k.text == "=" && f.is_some() {
