@@ -7,7 +7,7 @@ newtab S /bin/sh
 newtab A fake:claude agent --session-id s-a
 newtab B fake:claude agent --session-id s-b
 term T 140 40
-phrun L look sidebar=on
+phrun L set sidebar=on
 focus S
 say A needs a login
 expect@5 A.kind=needs

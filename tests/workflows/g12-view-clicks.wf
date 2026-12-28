@@ -13,7 +13,7 @@ newtab C /bin/sh
 write doc.md "# Plan\n\nFirst we build it.\n\nThen we sell it."
 term G 140 40 +shader
 expect clients=1 tabs=2
-phrun R look group=tabs sidebar=on width=30
+phrun R set group=tabs sidebar=on width=30
 tab 1
 focus A
 say A stty raw -echo; printf '\033[?1002h\033[?1006h'; printf ready-A; cat -v

@@ -16,8 +16,8 @@ write doc.md "# Plan\n\nFirst we build it."
 write cue.sh "PH_PANE=B $PH_BIN send A \"$*\" --enter"
 term G 200 40 +shader
 expect clients=1 tabs=2
-phrun L look group=tabs sidebar=on width=30
-phrun N notify mode=on wait=2 sound=blocked
+phrun L set group=tabs sidebar=on width=30
+phrun N set mode=on wait=2 sound=blocked
 focus S
 # As the agent in A runs it.
 write view.sh "$PH_FAKE as $1 $PH_BIN view doc.md"

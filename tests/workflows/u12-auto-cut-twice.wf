@@ -5,7 +5,7 @@ size 200 40
 write now "2026-12-24 15:00"
 term T 200 40
 newtab S /bin/sh
-phrun N notify mode=on wait=2 sound=blocked
+phrun N set mode=on wait=2 sound=blocked
 phrun A auto add scan --when "daily 07:00" "Scan it all id=s-1"
 phrun R auto run scan
 expect scan.state=working scan.session=s-1

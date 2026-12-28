@@ -13,7 +13,7 @@ newtab C /bin/sh
 say C claude --session-id lost-c
 expect@10 C.state=idle
 term T 140 40
-phrun L look sidebar=on
+phrun L set sidebar=on
 phrun R rename-tab 2 parser
 focus S
 # What `say` types in a session is his answer to it, so what A does here is told by another agent.

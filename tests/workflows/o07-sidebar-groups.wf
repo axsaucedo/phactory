@@ -38,7 +38,7 @@ expect D.state=working T.row.10~="│ shop " T.row.14~="│ docs "
 expect list_at=p1
 termkeys T Tab
 expect list_at=p1 focus=p1 active=1 T.row.7~="│ 1 " T.row.10~="│ 2 " T.row.13~="│ 3 fix" T.row.14~="W · bash ← desk" T.row.16~="│ 4 docs" T.screen~="│ 5 usr"
-phrun L look
+phrun L set
 expect L.out~="group    tabs"
 termkeys T Down
 expect list_at="heading 2 desk"
@@ -53,20 +53,20 @@ termkeys U C-a w
 expect U.row.13~="│ 3 fix"
 termkeys U Escape
 # A project's name finds the panes in it.
-phrun L look group=projects
+phrun L set group=projects
 termkeys U C-a w / s h o p
 expect U.row.7~="│ shop " U.row.8~="bash" U.row.9~="bash" U.screen!~="│ docs" list_at=S
 # It is a setting like the others.
 termkeys U Escape Escape
-phrun L look group=tabs
+phrun L set group=tabs
 termkeys U C-a S
 termkeys U / g r o u p
-expect list_at=group U.screen~="group       ‹ tabs ›" U.screen~="ph look group=projects"
+expect list_at=group U.screen~="group       ‹ tabs ›" U.screen~="ph set group=projects"
 termkeys U Enter Enter
 expect U.screen~="group       ‹ projects ›"
 termkeys U Escape
 termkeys U Escape
 expect view=
-phrun L look group=folders
+phrun L set group=folders
 expect L.code=1 L.err~="group is one of projects, tabs"
 expect unhandled=0

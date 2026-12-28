@@ -5,7 +5,7 @@
 ref: the owner, 2026-12-26, after his first trial: "i cant see the histody nor hidden in the sidebar", and his words of 27 December above
 size 120 36
 term T 120 36
-phrun L look sidebar=on width=20
+phrun L set sidebar=on width=20
 newtab sound fake:claude agent --session-id s-sound
 newtab water fake:claude agent --session-id s-water
 tab 1

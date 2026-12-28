@@ -28,7 +28,7 @@ The daemon is there and says nothing for 10 seconds: something holds it, such as
 
 `~/.ph/layout.json` or `~/.ph/settings.json` was damaged, or edited with a slip. ph went on without it and put the old file beside it, under the name in the message.
 
-**Fix:** `ph kill-server`, which ends every pane and forgets the tabs, then put the mended file in its place and type `ph`. Or leave it, and set what you want again with `ph look`, `ph notify` and `ph keys`.
+**Fix:** `ph kill-server`, which ends every pane and forgets the tabs, then put the mended file in its place and type `ph`. Or leave it, and set what you want again with `ph set`.
 
 ## "the running ph daemon is from another build"
 
@@ -48,9 +48,9 @@ The light, the turning colours and the motion come from a shader in Ghostty. Wit
 |---|---|
 | the shader is not loaded in this terminal | `ph setup --ghostty`, then reload Ghostty's config (cmd+shift+,), open a new window and type `ph` |
 | this window has the shader of another ph | `ph setup --shader`, then the same |
-| the shader is off | `ph look shader=on` |
+| the shader is off | `ph set shader=on` |
 | no window is attached | type `ph` in a window, then ask again from a pane |
-| Ghostty's shader draws it | It works. When you are idle the lights rest, a minute after your last key, and on battery after 5 seconds. `ph look colours=always` keeps them on |
+| Ghostty's shader draws it | It works. When you are idle the lights rest, a minute after your last key, and on battery after 5 seconds. `ph set colours=always` keeps them on |
 
 In iTerm2, in tmux and in any terminal but Ghostty it is always characters.
 
@@ -79,16 +79,16 @@ A terminal without the kitty keyboard protocol sends the same for ctrl+tab as fo
 
 ph sends none until you switch them on. Before that it only writes down what it would have sent.
 
-**Check:** `ph notify` shows the settings, whether the app is installed, and what was in the way of a click. `ph notify log` shows what was sent, and why the rest was not.
+**Check:** `ph notify` shows whether they are sent, whether the app is installed, and what was in the way of a click. `ph notify log` shows what was sent, and why the rest was not.
 
 | What you see | Fix |
 |---|---|
-| `mode log` or `mode off` | `ph notify mode=on`. It asks for the app if that is not there |
+| `only written down, not sent`, or `off` | `ph set mode=on`. It asks for the app if that is not there |
 | `app: not installed` | `ph setup --notify`. If ph was built and not installed, `make install` first |
 | macOS never asked, or you closed its question | Closing it counts as a no. Switch φactory on in System Settings, Notifications, then `ph setup --notify` again |
 | macOS does not start the app | It is signed by nobody but your own Mac, and software that guards a company's Mac may stop that. ph works without it |
 | None for a session that has finished or asked something | Is there a row for it in the sidebar? Only a new row has a notification. While the phantom runs it is told first, and `ph waiting --history` has what never was a row |
-| A blocked agent is announced late | It waits 6 seconds, in case you answer. `ph notify wait=0` ends that |
+| A blocked agent is announced late | It waits 6 seconds, in case you answer. `ph set wait=0` ends that |
 | A click brings the wrong window | Allow φactory to control Ghostty in System Settings, Privacy & Security, Automation |
 | 2 for each event | A Claude Code hook of yours sends them too: `ph setup --hook` |
 
@@ -99,8 +99,8 @@ ph sends none until you switch them on. Before that it only writes down what it 
 `C-a` (ctrl+a) begins most of ph's keys.
 
 - To send one `C-a` to the program in the pane, for the beginning of the line in a shell for example, press it twice.
-- For another key: `ph keys prefix=C-b`. It is ctrl and a letter, but not `h`, `i`, `j`, `k`, `l` or `m`. `C-a S` has the same setting.
-- `ph keys prefix=C-a` sets it back.
+- For another key: `ph set prefix=C-b`. It is ctrl and a letter, but not `h`, `i`, `j`, `k`, `l` or `m`. `C-a S` has the same setting.
+- `ph set prefix=C-a` sets it back.
 
 `C-a ?` shows every key.
 

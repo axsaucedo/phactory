@@ -14,7 +14,7 @@ write steal.sh "q=$(jq -c '{op: \"answer\", name: .[0].code, text: \"yes\", data
 term T 200 45 +shader
 expect clients=1 A.state=idle
 write floor.sh "exec $PH_FAKE floor"
-phrun P phantom "panel=exec sh $PH_DIR/floor.sh"
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
 expect P.code=0
 termkeys T C-a g
 expect@15 focus=phantom tab.3.panes=phantom,p4 T.screen~="FLOOR"

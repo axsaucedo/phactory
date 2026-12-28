@@ -11,6 +11,7 @@
 // below. Same struct, same thread; they are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod again;
+mod answers;
 mod asks;
 mod auto;
 mod brought;
@@ -34,6 +35,7 @@ mod render;
 mod recent;
 mod requests;
 mod saved;
+mod settings;
 mod tell;
 mod temp;
 mod views;
@@ -234,8 +236,6 @@ pub struct Core {
     /// Until when it stays written down who was in a turn, since a program was ended by a signal.
     worked: Option<Instant>,
     last_settings: Vec<u8>,
-    /// A start has put them in place. Before that they are ph's own and not his, and are not written.
-    settled: bool,
     save_err: String,
     shutting: Option<Instant>,
     /// It stops to be started again (`ph restart`).
@@ -280,6 +280,7 @@ pub struct Core {
     cuts: cut::Cuts,
     tells: Vec<tell::Tell>,
     permits: permit::Permits,
+    answers: answers::Answers,
     owed: comments::Owed,
     /// What happened to the agents, for `ph wait --any`.
     news: news::News,
@@ -346,6 +347,10 @@ pub struct Core {
     /// The overview while it is open as a popup, and while the sidebar has the
     /// keys; the sidebar as last drawn; when the times in them were made.
     list: Option<List>,
+    /// The row of the settings that he was on last: the box opens there again, for as long as ph runs.
+    set_at: PaneId,
+    /// The plugins as the settings showed them when they were opened.
+    plugins: Vec<crate::plug::Row>,
     side_keys: Option<List>,
     /// The entry of the sidebar that opened what floats now, and the pane that was in
     /// front: closed, that leads back to the entry (`Core::come_back`).
@@ -398,7 +403,6 @@ impl Core {
             unsaved: None,
             worked: None,
             last_settings: Vec::new(),
-            settled: false,
             save_err: String::new(),
             shutting: None,
             again: false,
@@ -425,6 +429,7 @@ impl Core {
             cuts: Default::default(),
             tells: Vec::new(),
             permits: Default::default(),
+            answers: Default::default(),
             owed: Default::default(),
             news: news::News::new(),
             log: None,
@@ -450,6 +455,8 @@ impl Core {
             stepped: Instant::now(),
             popup: None,
             list: None,
+            set_at: 0,
+            plugins: Vec::new(),
             side_keys: None,
             back: None,
             side: Side::default(),
@@ -474,6 +481,7 @@ impl Core {
         };
         c.log = log;
         c.inbox = inbox::Inbox::load(c.dir());
+        c.answers = answers::Answers::load(c.dir());
         c.staging = c.dir().is_some_and(|d| d.ends_with("/.ph-dev"));
         c.notify = Notify::new(c.dir(), &c.cfg.sock_path);
         c
@@ -626,6 +634,7 @@ impl Core {
             let _ = reply.send(Some(Reply::err("ph is stopping, and did nothing; try again in a moment")));
             return;
         }
+        self.note_setting();
         let own = if let Msg::Req(r, ..) = &mut m { self.who_asks(r) } else { false };
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
@@ -745,7 +754,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.dialogs_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -769,6 +778,7 @@ impl Core {
         self.go_on_telling();
         self.go_on_visiting();
         self.see_to_permits();
+        self.see_to_answers();
         if self.unsaved.is_some_and(|t| now >= t) || self.worked.is_some_and(|t| now >= t) {
             self.unsaved = self.unsaved.filter(|t| now < *t);
             self.worked = self.worked.filter(|t| now < *t);
@@ -879,6 +889,13 @@ impl Core {
         } else {
             self.log(e);
             self.say("not known", "macOS could not say who signed the app of this window, so its keys answer no question yet; ph asks again at the next key".into());
+        }
+    }
+
+    /// Where he is in the settings: whatever closes the box, a key, a click or a request, comes after the last move in it.
+    fn note_setting(&mut self) {
+        if let Some(l) = self.list.as_ref().filter(|l| l.what == views::What::Settings) {
+            self.set_at = l.at;
         }
     }
 

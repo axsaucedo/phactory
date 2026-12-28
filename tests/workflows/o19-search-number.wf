@@ -29,7 +29,7 @@ expect list_at=K
 termkeys T C-u 1 Enter
 expect active=1 focus=p1
 # From the sidebar a digit does the same, in the overview; and there by tab.
-phrun L look sidebar=on
+phrun L set sidebar=on
 termkeys T C-a m 1 2
 expect view=overview T.screen~="/  12 " list_at=L2 T.screen~="│ misc " T.screen~="tab 12"
 termkeys T Down

@@ -335,10 +335,10 @@ pub fn own_hook() -> Look {
     let (state, about, set): (State, String, Option<&'static str>) = match (on, silent, skip) {
         _ if own.is_empty() => (NotApplicable, "no hook of yours for Claude Code shows a notification".into(), None),
         (true, true, false) => (Done, format!("{names} says nothing in ph, so ph's notification is the only one"), None),
-        (true, false, true) => (Done, format!("ph leaves Claude Code's questions and ends to {names} (ph notify hook=skip)"), None),
+        (true, false, true) => (Done, format!("ph leaves Claude Code's questions and ends to {names} (ph set hook=skip)"), None),
         (true, false, false) => (Missing, format!("{names} shows a notification too, so in ph you get two for one event"), Some("hook=skip")),
-        (true, true, true) => (Differs, format!("{names} says nothing in ph, and ph leaves it to that script (ph notify hook=skip): nothing tells you that Claude Code waits"), Some("hook=send")),
-        (false, true, _) => (Differs, format!("{names} says nothing in ph, and ph's own notifications are not on: nothing tells you that Claude Code waits. Turn them on: ph notify mode=on"), None),
+        (true, true, true) => (Differs, format!("{names} says nothing in ph, and ph leaves it to that script (ph set hook=skip): nothing tells you that Claude Code waits"), Some("hook=send")),
+        (false, true, _) => (Differs, format!("{names} says nothing in ph, and ph's own notifications are not on: nothing tells you that Claude Code waits. Turn them on: ph set mode=on"), None),
         (false, false, _) => (NotApplicable, format!("ph's notifications are not on, so {names} is the only one that tells you"), None),
     };
     Look { state, about, changes: set.map(Change::Set).into_iter().collect() }

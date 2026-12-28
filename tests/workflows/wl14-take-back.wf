@@ -9,7 +9,7 @@ newtab A fake:claude agent --session-id s-a
 newtab B fake:claude agent --session-id s-b
 newtab C fake:claude agent --session-id s-c
 term T 140 40
-phrun L look sidebar=on
+phrun L set sidebar=on
 focus S
 say A needs a login
 expect@5 A.kind=needs
