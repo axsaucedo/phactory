@@ -131,6 +131,10 @@ pub(super) struct List {
     pub(super) ask: Option<String>,
     /// What he has typed for the setting that `ask` names.
     pub(super) value: String,
+    /// The plugin that he is asked about, whether to remove it.
+    pub(super) remove: String,
+    /// The setting that he was on when he went to the plugins.
+    pub(super) back: PaneId,
     /// Where he was when he began to search.
     pub(super) from: PaneId,
     /// The pane that he moves to another tab, which he picks here.
