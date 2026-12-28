@@ -194,7 +194,7 @@ impl Core {
 
     /// Whether its agent can be told something.
     pub(super) fn is_back(&self, id: PaneId) -> bool {
-        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != State::None)
+        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != State::None) && !self.no_line(id)
     }
 
     /// At the start, and whenever something happens for as long as one of them has not gone on.

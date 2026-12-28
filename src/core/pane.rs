@@ -702,6 +702,16 @@ impl Core {
         proc::group(pg).into_iter().map(|pid| (pid, proc::name(pid))).collect()
     }
 
+    /// It is Copilot, and the line to type in is not on its screen. Copilot (1.0.130) reports `idle` from its start on, also while it
+    /// still draws and while it asks something in a frame, so its state alone does not say that text may go in. The screen is
+    /// looked at first: which program is in front is asked of macOS.
+    pub(super) fn no_line(&self, id: PaneId) -> bool {
+        let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty() && !p.unopened) else { return false };
+        let text = screen::screen_text(&p.term);
+        let framed = text.lines().rfind(|r| !r.trim().is_empty()).is_some_and(|r| r.starts_with('╰'));
+        (framed || !text.lines().any(|r| r.starts_with('❯'))) && self.fg_agent(p).is_some_and(|a| a.1 == "copilot")
+    }
+
     /// A known agent in the pane's foreground job, recognised by its
     /// process name: its pid and which agent it is. The oldest one: what an agent starts has
     /// its name too, for good or until it becomes another program, and macOS lists the newest first.

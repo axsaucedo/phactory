@@ -45,7 +45,8 @@
 //!                   empty its line then, C-w takes out a word, and C-x takes the key after it for a command.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
-//!                   box TEXT draws the input box of Claude Code with that in it.
+//!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same.
+//!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -634,6 +635,8 @@ impl FakeProg {
             }
             // As 2.1.357 was recorded: a space that does not break after the mark.
             _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
+            // As Copilot 1.0.130 was recorded on 28 December 2026.
+            "trust" => format!("\x1b[2J\x1b[H╭{0}╮\r\n│ Confirm folder trust{1}│\r\n│ ❯ 1. Yes{2}│\r\n│   3. No (Esc){3}│\r\n╰{0}╯\r\n", "─".repeat(40), " ".repeat(19), " ".repeat(31), " ".repeat(26)),
             // `permit [ID] TOOL {JSON}`: as Claude Code 2.1.358 asks, seen with the real one on 27 December 2026: its dialog is there
             // at once, while the hook still runs, and what answers first counts. It does not end the hook when its dialog is
             // answered. A subagent that runs behind it shows no dialog.

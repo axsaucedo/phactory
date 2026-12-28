@@ -323,7 +323,7 @@ impl Core {
                 p.input.send(vt::paste(text.as_bytes(), whole));
                 self.panes.entry(t.pane).and_modify(|p| p.telling = Some(now + PAUSE));
             }
-            Step::Typed { .. } if over && p.at_prompt() => {
+            Step::Typed { .. } if over && (p.at_prompt() || self.no_line(t.pane)) => {
                 self.panes.entry(t.pane).and_modify(|p| p.line = None); // the next message would be joined to it
                 return Some(Err("it asked something just now; the text was typed, but not submitted".into()));
             }
@@ -388,6 +388,9 @@ impl Core {
             let asks = [p.kind.as_str(), &p.msg].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ");
             return Some(format!("it asks something ({asks})"));
         }
+        if self.no_line(p.id) {
+            return Some("the line to type in is not on its screen, so it may be asking the host user something".into());
+        }
         let rest = if held && p.state == State::Working { PAUSE } else { HIS };
         if let Some(t) = p.typed.filter(|t| t.elapsed() < rest) {
             return Some(format!("the host user typed there {} seconds ago", t.elapsed().as_secs()));
@@ -396,7 +399,7 @@ impl Core {
             return Some("the host user may have a line there that they have not sent".into());
         }
         match self.fg_info(p).agent {
-            // It may be at a question, and we would not know. Copilot never says a state.
+            // It may be at a question, and we would not know.
             Some(_) if p.own.0 == State::None => Some("its agent has not said its state, and may be asking something".into()),
             None if p.own.0 == State::None => Some("no agent runs there (ph send types into any program)".into()),
             _ => None,
