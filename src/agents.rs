@@ -90,6 +90,12 @@ pub fn installed() -> Vec<&'static str> {
     if on.is_empty() { ALL.into() } else { on }
 }
 
+/// Whether `id` can be the id of a session. It comes from a file or its name, which any
+/// program can leave, and is typed into a shell: nothing in it may mean something there.
+pub fn is_id(id: &str) -> bool {
+    !id.is_empty() && !id.starts_with('-') && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 /// The session of agent process `pid`, which is a `kind` (one of ALL). `last`
 /// is the one its pane had when we last looked.
 pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>) -> Option<Session> {
@@ -100,6 +106,9 @@ pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>) -> Option<
         "copilot" => copilot_id(pid, last).map(|id| (id.clone(), copilot_name(&store, &id)))?,
         _ => return None,
     };
+    if !is_id(&id) {
+        return None;
+    }
     let name: String = name.chars().filter(|c| !c.is_control()).collect();
     let mut argv = proc::argv(pid);
     let last = last.filter(|s| s.agent == kind && s.id == id);
