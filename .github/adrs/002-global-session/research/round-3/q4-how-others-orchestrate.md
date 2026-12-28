@@ -85,11 +85,13 @@ Version 1.1.1. No real model answered: my script played the lead and the workers
 
 ### Second round, outside ph: Claude's background sessions, OpenClaw and Codex
 
+Run on 26 December from 11:46 UTC. Claude Code and Codex ran natively with their own login. OpenClaw and Hermes ran only in containers, see [the second round](#the-second-round-in-containers).
 
 **`claude --bg`, real Sonnet, 4 sessions, one per worker.** The list is `claude agents --json --all`, asked every 2 seconds.
 
 1. **A question asked in words shows as "blocked".** The `slug` worker ended its turn with "decide which separator you want". The list said `blocked`, with nothing in `waitingFor`. This is the first of the tools where a stuck worker did not count as completed.
 2. **A worker that waits for a yes shows as "blocked" too, with `waitingFor: permission prompt`.** So the 2 can be told apart.
+3. **A finished worker showed as "done" once, and as "blocked" once.** Same task, same right result. The word seems to come from reading the last message, and it can be wrong. 1 run each.
 4. **All 4 outlived the script that started them.** They stand idle, each with its own process.
 5. **`claude attach` reaches the same worker.** I typed "Hyphen. You may delete line 3" into the blocked session. It went on with its memory and wanted to change the test file, which needed a yes. I closed the terminal at that point. The session stayed, and the list changed from a plain `blocked` to `permission prompt`.
 6. **A folder that was never trusted is refused at once,** "Workspace not trusted", with nobody asked. A folder inside a trusted repository worked.
@@ -102,6 +104,7 @@ Version 1.1.1. No real model answered: my script played the lead and the workers
 4. **The lead wanted to run the 3 tests itself before it reported,** and its command needed a yes. So its last answer was never seen.
 5. **After the lead was stopped, the team's folder was gone.** The members' records stay with the session.
 
+**Codex, its real model (gpt-6.2-astra, medium), 2 runs.** In the first, 43 seconds long, the lead started 3 workers and then called "wait" 3 times with a limit of 60 seconds. Each wait came back at the next worker's end. So it did hear of all 3, because its model chose to wait. It said of `slug`: stuck, with the reason. It had also read the tests itself and written to the `slug` worker while that one was at work. 2 workers committed their change unasked. Writing to `.git` lies outside the sandbox; they asked for more rights and had them within 5 seconds, with no person there. The second run resumed the lead in a new process with the decision "hyphen". It passed that to the same `slug` worker, whose record goes on where it had ended, waited, and reported it done.
 
 **OpenClaw 2026.12.21, a scripted model, in a container.** So this shows the program and not how a model behaves.
 
@@ -273,19 +276,22 @@ Simpler option: none of the 4, only instructions. Today's runs show where that g
 
 ## What was run on 26 December
 
+**The first round.** All times UTC. Everything ran from this worktree's `tmp/`. [The second round](#the-second-round-in-containers) follows below.
 
 | Time | What | Notes |
 |---|---|---|
 | 10:45 to 10:51 | `claude -p` 4 times, on the owner's plan | Sonnet, `--setting-sources local`, edits accepted, only `python3` allowed. One lead was ended on purpose with `kill -9`, by its own number. 4 of the 20 allowed runs |
 | 10:47 to 10:48 | Hermes agent 1.1.1 installed | Source archive from github.com/NousResearch/hermes-agent, commit `4f198968`. Its Python packages from PyPI with `uv`, into a folder of its own. 121 MB fetched for the source, before the packages. PyPI's own hermes-agent is 0.19.0 and was not used |
+| 10:51 to 10:59 | Hermes started 9 times, 7 of them for the case | `HOME` pointed into `tmp`. An empty environment, so no token of the owner. `--version` and `chat --help` ran without a fence. The 7 others ran in macOS' own sandbox: no network but this Mac, no reading of the folders of other programs, writing only in `tmp` and `~/.ph-r3-q4`. With `--yolo`, which turns its questions off |
 | in the same time | 3 helpers of mine | A script that played the model on 127.0.0.1, a script that played a terminal for Hermes, and the sandbox wrapper |
 | 10:58 | Hermes' background process ended with `kill -9`, 2 times | By its own number, once to stop the loop and once as the trial of a crash |
+| 10:58:25 | `npm install openclaw@2026.12.21` | `HOME` pointed into `tmp`, `--ignore-scripts`, a symlink to `node`. It was cut off. No package was unpacked, and OpenClaw never ran |
 
-
-
+**The scripts.** Those for Claude are in [spikes/r3-q4-orchestrators](spikes/r3-q4-orchestrators): the case, the prompt, the counted run under the shared lock and a reader for the record. Those for Hermes are not committed.
 
 ### The second round, in containers
 
+From 11:46 UTC, in containers.
 
 | What | How |
 |---|---|
@@ -295,9 +301,7 @@ Simpler option: none of the 4, only instructions. Today's runs show where that g
 | **Each trial** | One container with the case folder and nothing else. No name lookup, so no internet (checked). It reached only my stand-in for a model on the Mac |
 | **The stand-in** | A script on 127.0.0.1. It played the workers. The lead was a script too, or `claude -p` with Sonnet and no tools |
 
-
 **Model runs:** 20 of 20. 4 in the morning; then 5 starts of `claude --bg` (1 of them refused before any model was asked), 1 answer through `claude attach`, 2 agent teams, 2 Codex, 6 as Hermes' lead.
-
 
 ## What nobody ran
 

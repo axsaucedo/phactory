@@ -60,6 +60,7 @@ These are the decisions that shape everything else.
 
 7. **Our own small file format, not that of Claude Code and Codex.** Those two share a format for plugins, and one folder does install in both. But neither would run ph's part of it or check it, so it would bring ph nothing. Such a plugin can still lie in the same folder.
 
+8. **No installing from the internet yet.** A plugin is a folder that you or your own agent put there. Fetching plugins of strangers needs an approval step first.
 
 This is how decisions 4, 5 and 6 work together when a job in the background asks you something:
 
@@ -156,6 +157,7 @@ exit 0
 
 **What does ph give it?** Five variables. `PH_BIN` is the path of this ph, to call it with. `PH_PLUGIN` is the plugin's name. `PH_DIR` is ph's folder. `PH_SOCK` is the file through which one reaches this ph, which `PH_BIN` uses by itself. `PH_PANE` is the name of the pane, if it runs in one. The variables that you set in your shell reach a command, but not a view or a feed, since ph starts those and not your shell.
 
+**Can it do everything that ph can?** Yes, every command of ph works from it: list the panes, read one, open one, type into one. There is one brake: it may not open a popup or take the focus while you work elsewhere. It gets that right once, each time you have typed in its own pane.
 
 **Is the feed as easy as the command?** No, and this is the one uneven place. A command or a view needs no word of ours. A feed must keep a line open and write it in JSON, a common way to write data down. In Python that is about ten lines before anything of your own begins. A small library would hide them, but then it must exist for each language, and be taught and kept up to date. The three agents that wrote plugins for us did not need one.
 
@@ -282,6 +284,7 @@ They were chosen to pull at different parts of the system. To see one, use step 
 
 | Built or tried | What it was to test | What it taught, or which limit it found |
 |---|---|---|
+| `worktrees` and `disk` (`C-a W`, `C-a D`) | whether a finished tool needs anything at all | It does not. But counting many worktrees takes 14 seconds of a processor core, so a feed must be tried on real data. This one now counts at most every 15 minutes |
 | `models`, the 3D viewer | opening a kind of file | One line is enough. A viewer that cannot start without a file should have no key |
 | `detached`, made-up background agents | rows, and answering | They fit into all lists and the count with little code. The limit: ph cannot know that a question is over, so the source has to say so |
 | Four views of the 2D engine: `home`, `timeline`, `blocks`, `build` | pictures, tabs, popups, a restart | All ran with nothing changed in ph. The limits: they draw on when nobody looks, and a view starts again after a restart of ph |
@@ -297,6 +300,7 @@ They were chosen to pull at different parts of the system. To see one, use step 
 - **A view in a tab or beside a pane starts again after a restart of ph.** For something that only shows, you notice nothing. A program that does something, such as a build, would do it twice. So that kind should be a command, as `build` is.
 - **An upgrade of ph can take a plugin's key.** ph's own keys win. The key then does something else, and only `ph plugins` says why. Capital letters are the safer choice.
 - **At most 100 rows wait unopened for all plugins together.** More are refused. Each costs a small idle program, so it is a guard against a faulty plugin and not something you should meet.
+- **Take plugins only from people you trust.** A plugin can read, change and delete what you can.
 - **Speed is not a limit that we have found.** With ten plugins and two feeds, typing and printing were as fast as without.
 
 - **Nothing of a plugin can float over your panes.** It has its own pane, a popup, and words in ph's frame. The ghost gets round it with a macOS window, which works only over Ghostty, and there a click on the ghost cannot take you to the session that waits.

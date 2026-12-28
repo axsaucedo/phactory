@@ -25,6 +25,7 @@
 | Find a session, `ph find` | Yes, running and stopped, by its title, its folder and what you typed | Not by its `about` line. A row of a plugin is not found either |
 | Open a stopped session, `ph open` | Yes, in its folder with its conversation. One that runs is not opened twice | It comes back as `p14`, without its name or `about` line |
 | See all sessions, `ph ls --json` | Yes | Nothing says how long one has been idle. `ph find --json` has when each last changed |
+| Bring something to the front, `ph focus` | Yes. It moves what you look at | Nothing. The rule must say: only when you asked |
 
 **Can a session run with no visible tab today?** Not one that you opened in ph. Every open pane is in a tab. There are two ways near it:
 

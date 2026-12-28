@@ -52,5 +52,6 @@ scene((() => {
     id: "s5", short: "What gets installed", title: "What gets installed in my configuration", adr: "ADR-003 section 7",
     lede: "We show your files before and after installing under each option, and how you remove each one again. Press play or step through before, after and removal. The .zshrc line is one that attaches every new shell to tmux, and the condition lets phactory panes start a shell without that. Without it every pane would show tmux inside itself.",
     optLabel: "Install", options: OPTS, build, render,
+    notes: `<ul><li><b>Read</b> (codebases/*.md, spikes/agent-state.md): tuios's installer (one marker per entry, a .bak and an atomic replace), cmux's wrapper with its 33 KB of injected settings, and Codex's per-hash trust.</li>
   };
 })());

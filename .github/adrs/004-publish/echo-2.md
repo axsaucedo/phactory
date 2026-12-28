@@ -52,6 +52,7 @@ The whole bench, main, the same binary. The first 3 at normal priority, the last
 
 ## The 3 questions
 
+**Are 14 to 36 ms real for a person?** No, not at normal priority. There the typical echo is 0.2 ms, and up to 1 ms in the slowest rounds. A ph started in the usual way runs at normal priority.
 
 The number does come from a wait in ph, not from the bench's loop. After a frame ph sends the next one 8 ms later at the earliest (`FRAME` in `src/core/render.rs`). It waits for that with `recv_timeout`, which on macOS is a semaphore with a time limit. Measured in a small C program, 100 waits each:
 

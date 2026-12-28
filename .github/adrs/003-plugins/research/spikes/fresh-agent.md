@@ -2,6 +2,7 @@
 
 **The hypothesis held. Three fresh agents with one page wrote three plugins, and all three do what was asked.** The page had one wrong sentence and about fifteen gaps. The worst obstacle was not the page but ph: its false "does not end" warning made one agent distrust its own correct plugin.
 
+Run on 2026-12-25 with Claude Code 2.1.358 and Sonnet 5.6, against ph with the nine patches of spike 6. Each agent had an empty folder, a task, the page (`research/plugin-page.md`), a shell and a running ph. It had none of the owner's instructions, skills or plugins. Its commands ran in Claude Code's sandbox: no network, no reading of his repositories or settings, and only its own ph's socket. That ph ran in a sandbox too. I judged each plugin by driving it, not by what its author said.
 
 | Task | Result | Lines | Model turns | Tool calls | Time |
 |---|---|---|---|---|---|

@@ -53,6 +53,7 @@ Drawn in: the line `5 hidden`, and the tab that held the 5 is taken out of the r
 
 ```
 ╭─ overview ──────────────────────────────────────────────────────────────────╮
+│ /  search                       │ claude  ~/code/phactory                   │
 │                                 │ ✻ idle · 3m                               │
 │  ✻ phantom                  3m  │                                           │
 │                                 │ > where does the guide stand?             │

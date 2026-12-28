@@ -1,5 +1,6 @@
 # The sidebar as built, 26 December 2026
 
+What ph draws, captured as text from a ph of its own with made-up sessions (`phfake`), in a window of 140 by 40. The sessions, times and questions are those of the drawings in `proposed-adrs-round-3-part-2.md`; the clock was sent ahead. 20 columns come first, and 34 is the roomier form of the same. `✻` stands for the logo of Claude Code, which Ghostty draws as a picture. Text has no colours: those are named below and checked in `wl01`, and nobody has looked at them in a real Ghostty window yet.
 
 ## 1. Nothing waits
 

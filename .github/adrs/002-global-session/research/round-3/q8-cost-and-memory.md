@@ -2,6 +2,7 @@
 
 Written on 26 December 2026 by a worker on Opus 5.6. The first 20 runs were between 10:50 and 10:58:31 UTC. The 18 that remained ran between 11:44 and 12:10 UTC, outside ph, by a second worker on Opus 5.6. [What the 18 runs changed](#what-the-18-runs-changed) says which numbers are new.
 
+**On this page:** [the answer](#the-answer), [what the 18 runs changed](#what-the-18-runs-changed), [what ran](#what-ran-and-what-did-not), [A1. what a day costs](#a1-what-a-day-costs), [A2. what it still knows](#a2-what-it-still-knows-after-the-day-is-shortened), [A3. one line from anywhere](#a3-one-line-from-anywhere), [B. memory](#b-memory-in-the-others-and-in-ours), [C. other models](#c-other-models), [what remains to be run](#what-remains-to-be-run), [for you to decide](#for-you-to-decide), [sources](#sources)
 
 ## The answer
 
@@ -34,9 +35,11 @@ Written on 26 December 2026 by a worker on Opus 5.6. The first 20 runs were betw
 | Of the first 20, reached a model | 19 | The first try at a compaction was refused by Claude Code and asked no model |
 | Runs of ph with a fake agent | 2 | The first stopped at a command I had written wrongly, the second passed |
 
+- **Only read:** all of parts B and C.
 - **Nobody ran:** a whole day of 40 turns, a pause of more than an hour, a real Claude that receives a line from another pane, Fable, and any model that is not Claude.
 - **The task asked for 12 turns in 2 arrangements.** That is 24 runs and over the limit of 20. So the day has 7 turns with short notes, and 4 of the same turns with everything in the system prompt.
 - **Your own settings, plugins and connectors were left out,** so a real session starts larger.
+- The lock was held for each run and none is left behind.
 
 The code is in [spikes/q8-cost-and-memory](spikes/q8-cost-and-memory): `world.py` (the made-up day and the 15 facts), `day.py` (one run at a time), `count.py` (the counts), `model_day.py` (the whole day), `one-line.wf` (part A3), and `calls.jsonl` with every call. The second round is in the same `day.py` and `world.py`, with `count_b.py` for its counts and `calls-b.jsonl` for its calls.
 
@@ -126,6 +129,7 @@ The same 7 turns, but with screens of 700 lines (about 14,900 tokens each) that 
 
 ### Worked out: a day of 40 turns
 
+These are estimates. Assumed: 40 turns, 80 screens read, 2 pauses of more than an hour, 2,350 tokens for a screen. What a turn asks, adds and writes is measured, from 19 turns on Sonnet. The helper is measured from 2 calls. **The sum is too high rather than too low:** for the long day it gives 1.98 where 1.73 was measured, and for the first 7 turns 0.41 where 0.34 was.
 
 | Arrangement | Dollars a day | Against Opus for everything | In the first version of this page |
 |---|---|---|---|
@@ -143,6 +147,7 @@ If only 40 screens are read, Opus for everything is 8.1.
 
 **What this says:**
 
+- **Do not look on a clock.** Looking again and again whether something has changed costs more than any choice of model can save. `ph wait --any` is the answer, and it is built.
 - **Screens belong to Haiku.** This is the one clear saving, and it also keeps the context of the global session small.
 - **Set the compaction at about 100,000 tokens.** By itself Claude Code waits until about 400,000. The setting exists and 100,000 is its lowest value.
 - **A pause of more than an hour is dear with a long context:** all of it is written again. At 200,000 tokens that is 1.60 dollars on Opus, after a compaction 0.23. So compact in the evening.
@@ -190,10 +195,12 @@ Run with ph as it is, in a ph of its own, with a fake agent in the place of the 
 
 **What is missing, in the order it would bother you:**
 
+1. **A mark for your own words.** What you type in ph's own box could be marked as yours.
 2. **There is no box for it.** The quick prompt starts a new agent each time and cannot be pointed at the global session.
 3. **The answer does not come back to you.**
 4. **It does not start by itself.**
 
+**Recommended:** the quick prompt gets the global session as one more choice beside Claude, Codex and a shell. What you type in ph's own box could be marked as yours. The answer opens in the same popup, or as a notice if you have left. **The simpler option** is what exists: `C-a g`, type, `C-a g` back. It is enough for the first version if the 2 keys do not disturb you. Not built, and not sized.
 
 ## B. Memory, in the others and in ours
 
@@ -208,9 +215,11 @@ Read in our [knowledge base](../../../../../kb/index.md), which was brought up t
 | **Honcho** | What your program puts in | It answers questions about you | A model that infers | It goes over its own conclusions |
 | **Karpathy's wiki** | Not said. The file with the rules of the wiki | `index.md` first, then its pages. `log.md` for what happened when | The agent writes all of it. You bring the sources and ask | A check now and then for contradictions, old claims and lone pages. The index does for about 100 sources |
 
+**What they share:** little is loaded, a limit is stated, rules that you wrote stand apart from what the agent noticed, and the rest is found through an index or a search.
 
 ### Where the 5 files of version B come from
 
+The names and the set are ours.
 
 | File | Who has the like | Loaded by version B | Does it hold up |
 |---|---|---|---|
@@ -248,18 +257,13 @@ flowchart LR
 - **Claude Code's own memory is switched off in this folder,** so that there is one place, which you can open.
 - **The simplest option of all** is no files of ours: `CLAUDE.md` and Claude Code's own memory. It would be less to keep. It was not enough for me because a list of open tasks that you also edit has no place in it. It was not tried.
 
-
-
-
-
-```
-
-
+## C. Other models
 
 All read, nothing run.
 
 | | Without a screen | On which plan | The catch |
 |---|---|---|---|
+| **A local model** (Ollama) | Through Copilot's own setting for another provider | None, it runs on the Mac | Loads the Mac. It must be able to call tools |
 | **An OpenAI-compatible endpoint** | The same setting in Copilot, or a small program | Whoever runs the endpoint | Claude Code does not support models that are not Claude, by its own documentation |
 
 **Recommended: Claude only for the first version.** The cheap place is taken: Haiku 5.5 costs 0.10 dollars for a million tokens, so another maker's small model could save cents a day and would bring a second login, a second way to fail and a second place that sees your screens.
@@ -282,6 +286,7 @@ I would run none of them now. A real day with the global session tells more.
 
 1. **3 files in place of 5** (`rules.md`, `tasks.md`, `log.md`)? I recommend yes.
 2. **A helper on Haiku for screens,** and compaction at 100,000 tokens? I recommend yes to both.
+3. **Claude only in the first version?** I recommend yes.
 
 ## Sources
 

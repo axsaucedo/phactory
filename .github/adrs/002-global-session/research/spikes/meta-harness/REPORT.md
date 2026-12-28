@@ -84,9 +84,11 @@ For this shape I would start without it, and take it the day trimming and memory
 
 ## What ph would need
 
+`ph_checks.py` asks this build (23226e0a) in a daemon of its own. The first four were claims of another session. All four hold.
 
 | Finding | What the loop does | Smallest change in ph |
 |---|---|---|
+| **Focus.** `ph new` and `ph quick` take his focus unless `PH_PANE` is set. | Nothing: it runs in a pane, so ph sets it. His focus stayed on `p3` in every run. A program outside of ph must set it | `ph new --no-focus` |
 | **`ph ls --json` has neither the command of a pane nor how it ended.** A program that exits with 3 is `error` with an empty message; one that exits with 0 is gone, and `ph read` with it | It reads the screen, which is enough for agents and not for commands | Two fields, `command` and `exit`. The daemon already sends both to `ph ls` (`requests.rs` line 651), so it is two words in `src/main.rs` and the documentation |
 | **A state is lost when a child agent leaves.** Our program reports `working` and starts `claude` in its own process group. When that child ends, the state is `none` and `ph wait` says "the agent has quit", though the program lives | Does not start agents as children. With a session or a process group of its own for the child, nothing is lost | **A bug of ph.** `Core::learn` clears the state when a known agent was in front and is not any more, and does not ask who had reported it. It should clear only if the program that was there before the agent is gone too |
 | **A message over 2,048 characters, or with a newline,** drops the whole report | Folds blanks and cuts at 500 | A line in `docs/protocol.md` |
@@ -145,6 +147,7 @@ What this spike found does not depend on the shape. The rule on answers, waking 
 In a plain terminal window, not in a pane of your ph:
 
 ```sh
+cd .github/adrs/002-global-session/research/spikes/meta-harness
 ./run.sh --play
 ```
 

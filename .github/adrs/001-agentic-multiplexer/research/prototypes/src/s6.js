@@ -19,6 +19,7 @@ scene((() => {
       from: "herdr's spaces, Zellij sessions, and tab groups in Ghostty and in browsers." },
   ];
   const TG = [
+    { id: "size", label: "Load", values: [{ id: "9", label: "an example: 5 tabs, 9 panes" }, { id: "22", label: "a larger example: 7 tabs, 22 panes" }] },
     { id: "dom", label: "Domain on tabs", short: "Domain", values: [{ id: "off", label: "only in the popup" }, { id: "on", label: "faint label on each tab", note: "We show the domain of the tab's focused pane in small dim text before the name. It takes about 6 columns per tab." }] },
   ];
   function init(o, tg) {
@@ -56,6 +57,7 @@ scene((() => {
   };
   function build(o, tg) {
     const steps = []; const at = (t, fn, cap) => steps.push({ t, fn, cap });
+    at(0, null, { none: "This is the example with plain tabs. The domain isn't on screen unless you turn on the tab label.", auto: "We group tabs under a project heading, which we work out from the focused pane's folder.", autodom: "We group tabs under their domain, which we work out from the focused pane's project.", named: "You have 3 named groups. You see the 'work' tabs, and the switcher on the left shows the others and their marks." }[o]);
       "<b>^a g</b> opens the popup. Before you type anything it shows who needs you and then your recent projects. <b>This is where you see the domain</b>, as a column next to how we worked it out (folder or git remote).");
     const q = "@shop";
     for (let i = 1; i <= q.length; i++) at(4 + i * 0.1, S => { S.popup.query = q.slice(0, i); });
@@ -107,6 +109,7 @@ scene((() => {
   }
   return {
     id: "s6", short: "Projects, domains, groups", title: "Projects, domains and groups", adr: "ADR-001 sections 2 to 4",
+    lede: "This scene shows where you'd actually see a domain, and 3 ways to group tabs. The smaller example has 5 tabs and 9 panes, the larger one 22 panes, and in several split tabs the 2 panes belong to different projects.",
     optLabel: "Group tabs", options: OPTS, toggles: TG, build, render,
     notes: `<ul><li><b>Examples</b>: the loads and the mix of projects in the tabs. A rule that works out the domain from the folder is often wrong, so you can set it by a tag.</li>
       <li><b>Read</b>: tty7's automatic repo groups (codebases/small-and-adjacent.md) and herdr's spaces (your trial notes).</li>

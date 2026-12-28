@@ -11,6 +11,7 @@ Written 2026-12-26 11:38 UTC. Seven of the ten questions have a report. Question
 | 3 | Idle sessions | Reported, run with a real model | `q2-q3-holding-sessions.md` |
 | 4 | How other tools run one leading agent and its workers | Reported. All 5 tools run, Hermes and OpenClaw in containers | `q4-how-others-orchestrate.md` |
 | 5 | Is an orchestration framework needed | Written last, from 1 to 4 | |
+| 6 | Acting for you: approvals | Reported, by reading. You answered: through the global session or directly, and in some cases it acts as you | |
 | 7 | What reaches you | Reported, on a made-up night. You answered: notifications go to the global session | `q7-what-reaches-him.md` |
 | 8 | What it knows and costs | Reported, 38 runs in all | `q8-cost-and-memory.md` |
 | 9 | How it is there | Written last | |
@@ -58,3 +59,4 @@ Every report came to the same shape without being told to, and it is your princi
 
 ## What it waits on
 
+Question 1: the four candidates on the same case. It runs outside ph, with third-party tools in containers. Its first test for every candidate is "what is running, across the board, right now".

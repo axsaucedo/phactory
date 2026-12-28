@@ -1,5 +1,6 @@
 # What the first trial found, and what was done, 26 December 2026
 
+For your review, on the branch `fix/the-interface-after-the-first-trial`.
 
 **Not done or not seen:**
 
@@ -8,6 +9,7 @@
 - The bench and the battery did not run.
 - The phantom's own row "1 thing still running" under TO READ is as it was: it comes each time the phantom ends a turn while its own wait goes on. That is noise, and you did not ask for it to go. To decide.
 
+**How the causes were found.** From a log, which was only read, and by running the same demo in a ph of its own.
 
 ## Your 13 points
 

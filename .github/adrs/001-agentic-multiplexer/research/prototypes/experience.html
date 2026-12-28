@@ -883,6 +883,7 @@ scene((() => {
       from: "herdr, cmux, tty7 and tuios's agents view. It's the most common setup across the tools we looked at." },
   ];
   const TG = [
+    { id: "n", label: "Sessions", values: [{ id: "7", label: "7 (an example)" }, { id: "30", label: "30 (a larger example)" }] },
     { id: "life", label: "Active / paused / dormant", short: "Lifecycle", values: [{ id: "off", label: "off" }, { id: "on", label: "derived from state and time", note: "A session is active when it's working, waiting or was used in the last hour. It's paused when it's been idle for 1 to 24 h, and dormant (and folded away) when it's been idle for over a day. We compute this, so there's nothing for you to manage. It was your idea, and tuios folds agents that have been at rest for over an hour in the same way." }] },
     { id: "acts", label: "Snooze / settle / quiet", short: "Actions", values: [{ id: "off", label: "not in v1" }, { id: "on", label: "shown", note: "z snoozes a session (for an hour, or until tomorrow), D settles it (shelves it until it needs you) and q makes it quiet (no items for a background worker, but never for a permission). We took these from tuios, and T3 Code archives threads in a similar way." }] },
   ];
@@ -1199,6 +1200,7 @@ scene((() => {
     id: "s5", short: "What gets installed", title: "What gets installed in my configuration", adr: "ADR-003 section 7",
     lede: "We show your files before and after installing under each option, and how you remove each one again. Press play or step through before, after and removal. The .zshrc line is one that attaches every new shell to tmux, and the condition lets phactory panes start a shell without that. Without it every pane would show tmux inside itself.",
     optLabel: "Install", options: OPTS, build, render,
+    notes: `<ul><li><b>Read</b> (codebases/*.md, spikes/agent-state.md): tuios's installer (one marker per entry, a .bak and an atomic replace), cmux's wrapper with its 33 KB of injected settings, and Codex's per-hash trust.</li>
   };
 })());
 /* ---------------------------------------------------------------------
@@ -1222,6 +1224,7 @@ scene((() => {
       from: "herdr's spaces, Zellij sessions, and tab groups in Ghostty and in browsers." },
   ];
   const TG = [
+    { id: "size", label: "Load", values: [{ id: "9", label: "an example: 5 tabs, 9 panes" }, { id: "22", label: "a larger example: 7 tabs, 22 panes" }] },
     { id: "dom", label: "Domain on tabs", short: "Domain", values: [{ id: "off", label: "only in the popup" }, { id: "on", label: "faint label on each tab", note: "We show the domain of the tab's focused pane in small dim text before the name. It takes about 6 columns per tab." }] },
   ];
   function init(o, tg) {
@@ -1259,6 +1262,7 @@ scene((() => {
   };
   function build(o, tg) {
     const steps = []; const at = (t, fn, cap) => steps.push({ t, fn, cap });
+    at(0, null, { none: "This is the example with plain tabs. The domain isn't on screen unless you turn on the tab label.", auto: "We group tabs under a project heading, which we work out from the focused pane's folder.", autodom: "We group tabs under their domain, which we work out from the focused pane's project.", named: "You have 3 named groups. You see the 'work' tabs, and the switcher on the left shows the others and their marks." }[o]);
       "<b>^a g</b> opens the popup. Before you type anything it shows who needs you and then your recent projects. <b>This is where you see the domain</b>, as a column next to how we worked it out (folder or git remote).");
     const q = "@shop";
     for (let i = 1; i <= q.length; i++) at(4 + i * 0.1, S => { S.popup.query = q.slice(0, i); });
@@ -1310,6 +1314,7 @@ scene((() => {
   }
   return {
     id: "s6", short: "Projects, domains, groups", title: "Projects, domains and groups", adr: "ADR-001 sections 2 to 4",
+    lede: "This scene shows where you'd actually see a domain, and 3 ways to group tabs. The smaller example has 5 tabs and 9 panes, the larger one 22 panes, and in several split tabs the 2 panes belong to different projects.",
     optLabel: "Group tabs", options: OPTS, toggles: TG, build, render,
     notes: `<ul><li><b>Examples</b>: the loads and the mix of projects in the tabs. A rule that works out the domain from the folder is often wrong, so you can set it by a tag.</li>
       <li><b>Read</b>: tty7's automatic repo groups (codebases/small-and-adjacent.md) and herdr's spaces (your trial notes).</li>

@@ -1,5 +1,6 @@
 # Lead A: ph harness, its builder's report
 
+Written by the builder of track A on 2026-12-26, for head d546d937.
 
 ## What it can do
 
@@ -49,10 +50,9 @@ Real runs counted: 20 of 20 (about 4 of them an estimate from the log). None is 
 | L12 nothing lost in a long talk | yes | no |
 | L13 a session sees who leads | yes | no |
 | L14 a stall | yes | no |
+| V1, V2 on a terminal | yes | the screen looked at |
 
 In the L5 and L11 runs the sessions were stand-ins; only the lead thought with a real model.
-
-
 
 ## What he sees with A and not with B
 
@@ -95,6 +95,7 @@ Both already use ph for: tell, needs, about, wait --any, awake, the lead mark, t
 
 ## What is not finished
 
+The first two of these are done since.
 
 - Nothing wakes it at a time of day, such as when a plan limit ends.
 - After a yes the session stands under "waits for you" until it says `ph needs --done` itself.

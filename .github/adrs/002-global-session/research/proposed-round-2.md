@@ -15,13 +15,16 @@ So the first round's "an ordinary session with a fixed place" is not decided. Fo
 4. **A meta-harness that calls other harnesses.** Added by the owner the same day: "it may be that having a metaharness that just calls sub harnesses may be ok enough. This is where we can explore and do spikes. to explore what is possible." A small loop of our own that thinks and decides, and does its work by starting Claude Code, Codex or Copilot in panes through ph and reading what they did. It owns the orchestration and the knowledge; it never edits a file itself, so it needs none of what a coding harness is made of.
 
 
+The same question is explored a second time ("it may be a diff version"): what is found there goes into the findings note beside ours, and differences are named, not merged away.
 
 ## A requirement from the first day of running it by hand: the orchestrator acts for him
 
+The orchestrator directs other sessions, and each stops and asks for the owner's approval in its own pane. His words: "this is not great, i would need as part of the harness research that we dont have this problem of having to manually go to the sessions and say yes, and instead being able to have the orchestrator session act on my behalf fully."
 
 So the global session is not only a place to see and steer: it holds his authority, within limits he sets once. The research has to answer:
 
 - **What he grants, and how he says it once.** A standing mandate: what the orchestrator may approve for the sessions it runs (start a spike with a scripted model, download a named list under some size, run tools in a sandbox) and what always comes back to him (spending on a subscription or a paid endpoint above a cap, anything outside a sandbox, anything that publishes or sends, his own settings). In one place he can read and change.
+- **How a session knows an approval is real.** A session that takes "yes" from the orchestrator must be sure it comes from the orchestrator and is inside the mandate. What the harnesses offer for this (permission modes and rules, hooks that answer a permission, a named approver, messages between sessions with a sender) and what ph would have to carry.
 - **What he sees afterwards.** Every approval given in his name in one ledger, with what was asked, by whom, under which line of the mandate, so that acting for him never means hiding from him.
 - **One question, once.** What is outside the mandate is collected by the orchestrator and put to him in one place, with the answer carried back to every session that waits, in place of each session stopping in its own tab.
 
@@ -34,7 +37,9 @@ This belongs to every shape. It is also the part most likely to go wrong: the me
 
 ## Reading
 
+- **Pydantic's harness** (`pydantic-ai-harness`), which he named: what it is, what it gives over a plain agent loop (skills loaded when needed, tools, any model endpoint, sessions, memory, running by a clock), how large a useful agent built on it is, and what it leaves to us.
 - **The other ways to build our own:** the Claude Agent SDK (Claude Code's loop as a library), OpenAI's Agents SDK, and one or two small open harnesses, compared on the same points, so that "our own" is not judged on one option.
+- **Our earlier attempt,** which he calls shallow: what it built, where it stopped and why, so that we do not repeat it.
 - **Instinct, the assistant**, on the eight questions of round 1.
 - **What "highly configured" can reach:** everything a harness lets ph set from outside without forking it, for Claude Code first: the folder, instruction and memory files, skills, hooks at session start and after compaction, subagents, MCP servers or plain commands as tools, the status line, permissions, output styles, scheduled prompts, messages between sessions, remote control. This is the ceiling of shape 2, and it decides whether shape 3 is needed.
 

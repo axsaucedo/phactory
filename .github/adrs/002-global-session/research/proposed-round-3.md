@@ -1,5 +1,6 @@
 # Proposed research, round 3: the global session, as you meant it
 
+Written 26 December 2026, after your notes on the guide. It waits for your yes. Nothing here is built or run.
 
 ## What I got wrong
 
@@ -24,11 +25,13 @@ Your notes say it plainly: "this seems wrong to my intent", "a lot of things are
 
 Six questions. Each ends in a page you can read and a number you can compare.
 
+**R1. Which of the three is best at the job you actually do?** The test is a scripted day with stand-ins for the sessions. Each candidate runs it on **Opus 5.6**, as you would. Measured: what reached you and how late, what it got wrong, requests, tokens, and how much came from the cache. One table, one winner per row.
 
 **R2. How is it made cheap?** Your note: it has to be "context efficient, cache efficient, and token efficient", with "cheaper subagents in parallel not run by the orchestrator". Three designs on the same replay: the strong model reads everything; the strong model with Haiku underneath that decides what is worth its attention; plain rules in ph with the strong model called only when a rule cannot decide. Measured: cost of the day, and what each one missed.
 
 **R3. What is the custom harness, and what does it rest on?** Run Hermes and OpenClaw for real, in their sandbox, on the same replay: how each keeps memory, hands out work, and decides what to tell its person. And settle the backend question: which of them can think through Claude on your plan, through what, and at what loss. *My reading of your note is that you mean a harness of ours that calls Claude through such a bridge, in the way Hermes does. You wrote "claude with d2d or such as backend" and I do not know what d2d is: tell me, or I take it as "any bridge that uses your plan".*
 
+**R4. What is the working hierarchy?** From your note: one global session; under it a main session for each project, which runs that project's features with its own workers; and a few sessions you read directly. I write this down with who starts whom and who reports to whom. Then the questions it raises: does the global session speak to workers ever; can there be two global sessions; what is pinned on a dashboard pane (open decisions, what waits, what is promised).
 
 ![The hierarchy: you, the global session, a main session per project, their workers, and a dashboard pane](pictures/hierarchy.png)
 
@@ -66,6 +69,7 @@ Not decided now. Each gets the evidence from above and a recommendation, with th
 ## What I need from you
 
 - **A yes to the six questions,** or which to drop or change.
+- **Real runs on your plan with Opus 5.6:** I ask for up to 120 short runs in all (three candidates, three designs, the replay, with repeats).
 - **Running Hermes and OpenClaw** where they are already installed. No new download.
 - **What "d2d" is.**
 

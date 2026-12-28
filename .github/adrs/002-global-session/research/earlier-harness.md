@@ -1,5 +1,6 @@
 # Our own earlier harness
 
+Read on 2026-12-25 in the source and records of our own earlier harness. Nothing was changed or run.
 
 ## In short
 
@@ -52,7 +53,4 @@ The cause is one decision taken early and well argued: the loops are borrowed. W
 
 **Then the parts:** the run file and the verdict by checks (`run.py`, `runfile.py`, `tree.py`) as a tool that a lead calls for work that has a check: `ph auto` or a pane that runs `harness run FILE`. Nothing has to be merged for that. The scripted model is what the spikes of this round need for their tests. **Not** the look, the replays, or the process handling, which ph has.
 
-
-
-|---|---|---|
-
+For the global session: start workers in panes of their own through ph, never as children in the lead's pane.

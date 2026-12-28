@@ -6,6 +6,17 @@
 
 Base commit: `c99c15565ab87880215b7ba0d0388392a288f9de`. The patches in `ph-patches/` apply there in order, checked on a fresh clone. Run on 2026-12-25 on a shared, busy machine, in a sandbox. "Read" marks what I only read.
 
+| Patch | Lines added in `src/`, files | First version |
+|---|---|---|
+| `01-command`: `ph NAME`, `ph help` | 68, 2 | Yes. Nothing feels built in without it |
+| `02-key`: one prefix key, opens the view | 70, 5 | Yes |
+| `03-entry`: `ph feed`, entry with a count | 159, 9 | Yes, for the connection |
+| `04-rows`: rows without a pane | 106, 9 | Second. The most useful for detached sessions, and the one with most to decide |
+| `05-status-line` | 15, 2 | Yes |
+| `06-events` | 43, 3 | Yes |
+| `07-agent`: name and session | 43, 9 | The name yes (it is already in the report). `ph session` when a real agent needs it |
+| `08-variables`: `--env`, kept over a restart | 43, 8 | Yes, also without plugins |
+| `09-mark`: who asks is a plugin | 26, 7 | Yes, with 01 and 02 |
 
 With the plugins of spike 5 unchanged but for one line `key = t`, and `ph-patches/feeders` (42 lines) for the four that had no place:
 
@@ -32,6 +43,7 @@ With the plugins of spike 5 unchanged but for one line `key = t`, and `ph-patche
 
 **Another version.** Unknown keys in a manifest are ignored. An unknown op gets `a feed has no op "nonsense"` and the connection goes on.
 
+**A bad plugin.** After `kill -9` its entry and text are gone, and its rows said `unknown` and `... is gone` after 26 and 74 ms. A second feeder of the same name is refused. When the first is gone, a new one has the rows back by their keys.
 
 **What the author sees.** Each refused line is answered on the same connection. A key it did not get is in `ph help`: `no key: C-a s is ph's (split right)`.
 
@@ -49,6 +61,7 @@ With the plugins of spike 5 unchanged but for one line `key = t`, and `ph-patche
 
 - `ph feed` as the one way in for anything that lasts. One connection, back-pressure from the core, all of it gone or `unknown` when it ends.
 - A row as a pane that has not begun. The alternative, a list of rows beside the panes, needs a case in about ten functions (read).
+- The mark, before any plugin can open a popup.
 
 ## What ph should avoid
 

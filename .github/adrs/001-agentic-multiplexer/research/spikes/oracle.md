@@ -9,6 +9,7 @@ What matters for the design:
 - **tmux 3.4 loses shift-enter and ctrl-enter completely** when the program in the pane asks for the kitty keyboard protocol (as Claude Code does), and also in plain mode. Nothing at all reaches the program. Zellij, herdr and tuios pass both through when the program asks for kitty keys, and turn them into a plain Enter otherwise. This is the landscape's top bug class, now measured. **measured** (`keys.py`)
 - **The key check is fast and stable.** 70 rows per target, 11 to 18 seconds per target, about 80 seconds for five targets. Three clean repeats gave identical tables except one tuios row (a focus event once arrived half). **measured**
 - **Seeded bugs were all caught:** 10 of 10 (six input faults, four tmux config faults). One scenario (`scrollback`) also flagged under every config fault, so it is a false alarm at exact tolerance and needs a looser check. **measured** (`seeded.py`)
+- **Restore from snapshots of tmux-resurrect works and round-trips:** every layout and folder kept, and save-restore-save identical every time, about 2 seconds each. Building it found a tmux 3.4 crash: with `window-size manual` and no client attached, `new-window` segfaults the server. **measured** (`resurrect.py`, crash report read)
 - **Our daemon needs one thing above all to be testable:** a way to ask for layout and pane state as data (geometry, folder, active tab, zoom). Keys and screens can go through the pty like any other target; the structural truth cannot be scraped reliably.
 
 ## What was built

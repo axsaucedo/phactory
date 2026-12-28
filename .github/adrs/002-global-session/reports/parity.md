@@ -8,6 +8,7 @@ Written 2026-12-26 by the parity worker (Claude Opus 5.6), which built neither. 
 
 ## The table
 
+Scripted: the same runner (`tools/lead-eval/accept.py`), 3 full runs for each lead, one after the other. The model's answers are written in advance, so a pass says what the lead can do and what it is told, and not that a model does it. A real is from `lead-a.md` and was **reported by its builder, not seen by me**. The last 2 columns are by the worker that corrected this page. The 3 real columns before them are mine: 20 starts of B with Haiku 5.5, the cheapest model that Claude Code offers, and then 20 starts of both with Sonnet 5.6. B scripted is the build before the mend; after it, one full run was 18 of 18, with 2 new lines for B alone (L15 and L16, about its wait).
 
 | Line | A scripted | B scripted | A real (reported) | B real, Haiku, seen, before the mend | A real, Sonnet, seen | B real, Sonnet, seen, after the mend | A real, Sonnet, after its fixes (seen) | B real, Sonnet, after its last change (seen) |
 |---|---|---|---|---|---|---|---|---|
@@ -63,6 +64,7 @@ After the fixes each lead also had one full scripted run, green on every line: A
 - **What the program leaves out, the model does not see.** This is the other side of it, and it is why A failed L8 before its fix: see [there](#both-with-the-same-model-sonnet).
 - **What a refusal does.** B's settings allow `ph ...` and `date` in the shell and refuse everything else without asking. A command is refused as a whole if any part of it is not allowed. After one refusal Haiku took the whole shell for closed and stopped. With Sonnet and the mended instructions no shell command was refused in 12 runs.
 - **First words.** A's cost nothing. B asks its model each time it starts.
+- **The state of the pane: a difference that is gone.** On 11d293a0 ph showed B as `working` while it only waited in the background, and A as `idle`. Part of that was my sandbox: it left out the user's settings, and for who ran `ph setup --notify` a hook there tells ph when a turn begins and ends. Since 72386f36 the lead has that hook in its own settings. I looked again on 854d9c76, with a scripted model and no settings of the user: waiting, it is `done`, and `idle` when it is in front of somebody at the terminal. It was `working` only for the 5 seconds in which it thought.
 
 ## What flickers
 
@@ -77,6 +79,7 @@ After the fixes each lead also had one full scripted run, green on every line: A
 | Alone again, later | 3 of 8, the first 3 | 8 at the start, rising |
 | My copy, with a pause of 2 s between `ph lead` and `C-a w` | 7 of 7, and an 8th that did not start | 59 at the end |
 
+The 8th stopped on "File exists" in the runner's folder. The runner always uses the same folder, and another session was using the runner at that time, so 2 sessions that run it at once can break each other's runs. That is the likely cause here, not proven.
 
 ```
 FAIL     V1     4.0s  with the lead and three sessions with workers, its screen says ...
@@ -92,10 +95,10 @@ I looked at the terminal at the moment of the failure. There was no overview: th
 
 **What was not as it will be with him:**
 
+- Haiku 5.5, medium effort.
 - `--setting-sources project,local --strict-mcp-config`: none of his own settings, hooks, plugins, connectors or his `CLAUDE.md`. With him they come in. What they change was not tried.
 - Claude Code's own memory was off.
 - The folder was inside this repository, so the lead saw its branch and spoke of it in some first words. `~/.ph/lead` is in no repository.
-
 
 20 starts, 19 scenarios (L1 starts it twice), 100 requests.
 
@@ -252,12 +255,13 @@ All 20 starts of B with Haiku together: 100 requests, 2.82 million tokens read f
 | Login | His Claude login | The same |
 | His own Claude Code settings | None come in (`--setting-sources ""`), no hook needed | Not changed by `ph setup --lead`. But his settings, hooks, plugins and `CLAUDE.md` load into the lead |
 | Folder | `~/.ph/lead`, notes only | `~/.ph/lead` with its instructions and `.claude/settings.json`, which has 3 hooks since the mend, all `ph lead-state --hook` |
+| Trust question | None (`claude -p` does not ask) | Once for that folder, in general. Not seen here |
 | To choose it | `ph lead cmd='ph harness'` | `ph setup --lead` |
 | Talks kept by Claude Code | None (`--no-session-persistence`) | In `~/.claude/projects` |
 
 ## Runs that a shared folder could have spoiled
 
-
+Until 87e0a79c every run of the runner used the same folder and deleted it at its end. None of the 40 real runs is spoiled by that: they had a folder of their own, and so had the 18 scripted lines of B on the mended build. One attempt at V1 of A stopped on "File exists" and is counted for neither lead.
 
 ## The three checks
 
@@ -273,6 +277,8 @@ On 11d293a0, once each.
 
 ## What nobody has verified
 
+- Either lead with a user's own settings around it. For B that means the hooks, plugins and `CLAUDE.md` of that user, which load into it.
+- L9, L10, L12, L13, L14, V1 and V2 with a real model, for either lead. A's builder looked at the screen.
 - L1, L3 and L7 of A with Sonnet by somebody who did not build it. L1 and L3 of B after the mend.
 - After the fixes of the night, with a real model: every row that says "not run again". For A that is all but L4 and L8, for B all but L8.
 - A's first words that follow, and B's alarm, with a real model.
@@ -281,3 +287,4 @@ On 11d293a0, once each.
 - A real session as a worker with a real lead, for either. In all real runs they were stand-ins.
 - B's hook that holds a turn, with a real model.
 - `make test-all`, `make bench` and the battery by me on 1515181b. The three checks are of 11d293a0.
+- A night, many sessions at once, a long talk, a real lost login, a real plan limit.

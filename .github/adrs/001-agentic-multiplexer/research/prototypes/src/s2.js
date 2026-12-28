@@ -80,6 +80,7 @@ scene((() => {
       from: "herdr, cmux, tty7 and tuios's agents view. It's the most common setup across the tools we looked at." },
   ];
   const TG = [
+    { id: "n", label: "Sessions", values: [{ id: "7", label: "7 (an example)" }, { id: "30", label: "30 (a larger example)" }] },
     { id: "life", label: "Active / paused / dormant", short: "Lifecycle", values: [{ id: "off", label: "off" }, { id: "on", label: "derived from state and time", note: "A session is active when it's working, waiting or was used in the last hour. It's paused when it's been idle for 1 to 24 h, and dormant (and folded away) when it's been idle for over a day. We compute this, so there's nothing for you to manage. It was your idea, and tuios folds agents that have been at rest for over an hour in the same way." }] },
     { id: "acts", label: "Snooze / settle / quiet", short: "Actions", values: [{ id: "off", label: "not in v1" }, { id: "on", label: "shown", note: "z snoozes a session (for an hour, or until tomorrow), D settles it (shelves it until it needs you) and q makes it quiet (no items for a background worker, but never for a permission). We took these from tuios, and T3 Code archives threads in a similar way." }] },
   ];

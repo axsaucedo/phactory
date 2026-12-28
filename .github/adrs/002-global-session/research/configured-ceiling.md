@@ -1,5 +1,6 @@
 # How far a configured harness reaches
 
+Date: 2026-12-25. What an outside program can set in an existing harness without forking it: Claude Code first, then Codex and Copilot CLI. From their documentation of that day. **Nothing here was run by us in this task.** What was seen in an earlier run, with Claude Code 2.1.358, Codex 0.180.0 and a scripted model on 2026-12-24, is marked "seen".
 
 ## In short
 

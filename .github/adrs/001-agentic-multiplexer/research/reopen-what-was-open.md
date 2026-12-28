@@ -8,6 +8,7 @@ A proposal of 2026-12-26. Nothing of it is built. After a kill from outside, pan
 $ ph reopen
   lantern          ~/Programming/lantern    claude  "Voice rules"
   p1               ~/notes                  a shell
+  another-project  ~/code/other             claude  "The index"
   ...
 ph reopen --all opens them, ph reopen NAME... only some.
 $ ph reopen --all

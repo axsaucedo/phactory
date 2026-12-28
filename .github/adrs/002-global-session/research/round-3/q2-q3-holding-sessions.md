@@ -38,7 +38,6 @@ For the instructions of the global session. It takes the rule of question 10 and
 6. After a restart of ph, each session first looks what became of its workers and commands. Those in its own shell have ended.
 ```
 
-
 ## The 6 ways side by side
 
 The job: 2 small changes with a commit each, a clock left running in the background, a suite of 1 minute, and one thing that it had to ask about. The main sessions got it from me, in your place. The workers got theirs from a real main session on Sonnet in a pane, which wrote the briefs and answered the questions itself.
@@ -69,12 +68,15 @@ Headless starts with 10,000 tokens less. In dollars that is 4 cents once on Sonn
 
 **In a pane, the main session did all of it.** The question stood in `ph ls` with its text and the 3 choices it proposed. The answer went in by keys. A new folder first asks whether you trust it, and ph shows that as `blocked` too.
 
+A worker may refuse an answer that did not come from the person; the brief should say who started it.
 
 **A question in plain words looks finished in ph.** With Claude's question tool a pane is `blocked`. If it simply writes the question and ends its turn, ph says `done`. The main session noticed since it read the screen. You would see green.
 
+**`nohup` does not protect Claude.** I closed a pane with 3 programs in it: a plain `sleep` under `nohup` went on, a Claude under `nohup` ended, a Claude cut loose from the terminal completely (`setsid`) went on. The earlier record said that a `nohup claude -p` outlives its pane. That holds only if it is cut loose. Claude started with `nohup` as a background command was cut by a restart, 2 of 2.
 
 **The main session repaired that by itself.** After the restart I asked how the headless worker had ended. It read the files and the record, found that the suite was cut, and resumed it without being told to. Conversations are safe in all 3 ways. What is lost is the turn.
 
+**A background session has its own ideas about git.** Both times it made a worktree under `.claude/worktrees/`, committed on a new branch there, and **pushed that branch without being asked**. My "origin" was a folder on this Mac. This is not a mood of the model: Claude Code tells it so. By the documentation it stays where it is if it is started inside a worktree, and your word on git goes first. So: start it in `.github/worktrees/NAME`, and write "do not push" in the brief. I did not run that. And `claude rm`, which clears it from the list, deleted the worktree and the local branch with it.
 
 **Both headless and background stumble over a new folder.** Headless ignores the permissions of the project and says so only in the error output. Background refuses to start. Each needs the folder opened once in a pane.
 
@@ -118,12 +120,14 @@ So "nothing runs behind it" cannot be read from the session alone. ph shows the 
 
 By use, the smallest first. None is needed to begin.
 
+1. **`ph tell` from the pane that opened a session says so:** "From claude (pane main), which started you, not typed by the owner". ph knows who opened whom. A sentence in the brief does the same. A few lines.
 2. **A turn that ends with a question in words** could show as a question and not as `done`. Claude's own list manages it, by letting a model read the last words. The simpler way is a sentence in the brief: ask with your question tool, or say `ph needs`.
 3. **The source for `detached`,** if you want the exception in your sidebar: the 23 lines, asked every few seconds.
 
 ## What you decide
 
 1. **Panes for main sessions and for workers,** and Claude's background only for work that must outlive ph? I recommend yes.
+2. **The 6 lines** into the instructions of the global session, with 3 days as the limit? I recommend yes.
 
 ## What was run and what was only read
 

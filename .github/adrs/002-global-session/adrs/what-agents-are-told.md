@@ -43,6 +43,7 @@ flowchart TD
 **As before**
 
 7. **ph tells the level by who starts a session.** What the Phantom starts with a name is a project master. All else that a session starts is a worker session. `ph new --level master` or `--level worker` says otherwise. What you start yourself has only the instruction file.
+8. **What may outlast a turn is a session in phactory,** usually hidden, **whatever other instructions say**.
 9. **Subagents sparingly,** for short work whose result is needed in the same turn.
 10. **More work found inside a task is simply done.** What lies outside goes to the Phantom's backlog as "ask".
 11. **If you did not say where work ends,** it is research first, and it stops at the proposed ADRs.
@@ -88,7 +89,9 @@ flowchart TD
 >
 > 1. **Say what you work on,** at the start and each time it changes: `ph about "WHAT, ends at WHERE"`. This is your line in the list. Without it nobody knows what you are for.
 > 2. **End every piece of work as Done with the proof, Stuck with the reason, or a Question,** and begin your last message with that word. Your master acts on it and checks the proof.
+> 3. **When you are Stuck or have a Question, also run** `ph needs "THE QUESTION IN ONE LINE"` before your turn ends. NEVER leave a question only in your text: it looks finished. Only your own question tool makes this needless.
 > 4. **Hand out work that may outlast your turn as a session in phactory,** and not as a headless run or a long subagent, whatever other instructions say: nobody could see that or answer it. Use built-in subagents sparingly, for short work whose result you need in this turn.
+> 5. **Ask before anything that can end the terminal for everybody,** as a program from a stranger or a browser driven from here. If the user has said how to do it, do it that way.
 >
 > **ALWAYS run `ph skill` BEFORE** you start, brief, ask or wait for another session, run a server or a long command beside you, open, arrange, hide or show sessions, show the user a page and act on his notes, or run something at set times. It prints the exact steps for each. Never use tmux for these.
 >
@@ -312,7 +315,9 @@ flowchart TD
 
 ## Your 3 questions
 
+**"so it uses a completely different claude path or just this settings file is extra on top of the home one?"** On top. It is the normal Claude Code, started in the folder `~/.ph/phantom`, whose own settings file adds to the one in the home folder. **What follows:** global instructions, plugins and what the home settings allow all reach the phantom too. The wrapper takes nothing from the home folder.
 
+**"this i dont understand"**, of what the hooks put in front of it. It is a short list of how all your sessions stand, written by ph. ph slips it in with your message when something has changed, so the phantom knows it without asking. A piece of it:
 
 ```
 ## Needs him
@@ -348,5 +353,6 @@ flowchart TD
 
 My first draft took 9 steps, since it wrote its notes first. That is mended. One of the two missed a false "ready", and ph now shows it what it needed.
 
+**Not tried:** Codex and Copilot with a real model, a real worker with its own level text, a long day. That the text arrives in Claude Code and in Codex was checked with the real programs against a server that only records.
 
 All of it: `research/round-3/spikes/levels/answers.md`.

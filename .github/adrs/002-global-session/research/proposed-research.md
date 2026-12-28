@@ -16,11 +16,13 @@ What we have to find out is what that session is, what it knows, what it may do,
 - `ph setup --agents` puts one paragraph into the agents' own instruction files, and `skills/ph/SKILL.md` is generated from the command table. That is all an ordinary session knows.
 - ph knows each pane's agent, state, session, project and who opened it; an index of past sessions; a ledger of automation runs; a log of what happened (`~/.ph/log.jsonl`).
 - The quick prompt starts an agent in a popup; a popup can become a pane. Automations start agents by a clock.
+- An orchestrator run by hand: a Claude Code session that opens other agents in tabs of their own. This is the thing to make first-class.
 
 ## What we do not know
 
 1. **What it is.** A pane like any other with a fixed place, a popup that comes and goes, or something of ph's own. Which harness runs in it (his Claude Code, as today), and whether ph should care.
 2. **What "more context" means in practice.** Standing instructions, a live picture of what is running, memory of what he decided before, the record of past runs. Which of these help, and which only fill the context window.
+3. **What it may do that others may not.** Is the difference only knowledge, or also reach.
 4. **What stays when it restarts.** One session that lives for weeks will be compacted many times. What must survive that.
 5. **How he talks to it without going to it.** A key from anywhere, a line typed in the palette, a notification answered.
 6. **What it costs.** A session that is always there and reads a live picture of everything may spend a great deal.
@@ -34,6 +36,7 @@ Read how each of these does its one "main" session, and write a page per tool in
 - **Claude Code itself**: what it already offers a long-lived session (memory files, skills, hooks, subagents, scheduled prompts, messages between sessions, remote control), so that we use it and build nothing twice.
 - **The agent managers already in `kb/`** (cmux, herdr, tuios) and the GitHub Copilot app: whether any has a session above the others, and what it shows there.
 - **Orchestrators for coding agents** (Claude Code's agent teams, Codex's cloud tasks, and one or two open ones such as Gas Town): how a lead session keeps track of workers, and where that broke for the people who wrote about it.
+- **Our own evidence**: what an orchestrator is actually asked to do, how often, and where it loses track.
 
 ## Added by the owner on approval
 
@@ -50,6 +53,7 @@ Each tests one thing with the least code, in the staging copy or a sandbox, neve
 3. **Standing context in files it owns.** A folder (`~/.ph/home/`) that is the session's working directory, with its instructions, a notes file it keeps, and the fuller reference to ph. Hypothesis: the harness's own memory and skills carry this, and ph only provides the folder and the first files.
 4. **What survives a compaction.** Run a long scripted day, compact, and ask it what is running and what he decided in the morning. Hypothesis: the live picture from spike 2 plus its notes file is enough; measure what is lost.
 5. **Talking to it from anywhere.** A key that opens a one-line box whose text goes to the global session, with its answer as a notification or a popup. Hypothesis: this is the quick prompt pointed at one session.
+6. **Cost of a day.** Tokens for a day of use at a real pace, with and without the live picture read at every turn.
 
 ## What this round should end with
 
@@ -62,4 +66,5 @@ Permissions, several global sessions, a session on another machine, and anything
 ## Open for the owner before we start
 
 - Is the session Claude Code, as the factory session is today, or should the choice of harness stay open?
+- Does it live in `~` or in a folder of its own?
 - Which of the tools above do you most want looked at, and is there one missing?

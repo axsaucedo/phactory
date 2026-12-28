@@ -61,12 +61,14 @@ Measured once or twice each, on made-up sessions (report Q1). All four had the s
 | Waking it | There |
 | The list of what waits for you | Half: `ph waiting`, but a later event can cover an earlier one |
 | How a session ended | Half: "asks" is there, "done" and "stuck" are not |
+| What it may approve, and the record of it | There |
 | Your words, written down | Missing, about 10 lines |
 
 The other choice was a plugin beside ph. **Recommended: in ph,** since a wake or a yes must not hang on a program that can be missing. Not known: whether six is enough for 60 sessions.
 
 ## c. Done, stuck or asks
 
+At the end of its work a session runs one command that says how it ended. Today a finished turn and a question in words look the same to ph.
 
 ![The end of a turn](pictures/r3b-end-of-a-turn.png)
 
@@ -85,8 +87,13 @@ flowchart TD
 
 **What you see:** *asks* is a row on top with the question and its age. *Stuck* is the same, with what it tried. *Done* is a quiet row to read, and the global session looks for the proof before it repeats the claim.
 
+**How it goes under this design:**
 
+1. A session ends with "may round 2 start as proposed?" as its last sentence. Say it forgets the command.
+2. Haiku reads the last words and finds a question. The row stands on top of your sidebar.
 3. **If Haiku misses it** (it was wrong in 4 of 20 tries, measured), a row further down, under TO READ, says "ended, did not say how". ph needs no model for that, so nothing vanishes.
+4. **If your mandate covers it** and names the global session, that says yes at once and you only read about it.
+5. **If it is yours** and still open after 20 minutes: one notification, then one each hour. The row stays.
 
 **When:** `ph needs "..."` for "asks" exists, and the skill tells agents to use it. "Done", "stuck" and the "did not say" row come first, about 50 lines. Haiku's reading comes second.
 
@@ -133,6 +140,7 @@ The zsh is there when you typed `claude` yourself, or after a restart. A session
 |---|---|---|---|
 | You get to it | Its tab | Its row, `C-a w`, `C-a f` | Its row, which opens `claude attach` |
 | ph restarts | The talk comes back by itself. **The running work is cut** | The same | It works on (seen once) |
+| The terminal is killed | As above, seen twice | The same | Not tried. By its documentation it survives a closed terminal |
 | Memory, measured | 85 to 95 MB | The same, by its nature | 85, and 20 for a helper, and 34 while you look |
 | Agents | All | All | Claude only |
 | What goes wrong | Clutter | Forgotten sessions, so they are counted in the sidebar | It pushed a branch unasked, 2 of 2. ph cannot type to its row. Its maker calls it a preview |
@@ -146,6 +154,7 @@ The zsh is there when you typed `claude` yourself, or after a restart. A session
 
 **You never manage it. It is one conversation that goes on, and an index remembers where everything was said.** What you do with Fable 5.2 is right, so I take back the advice to shorten at 100,000 tokens for main sessions.
 
+**Compaction makes no branch and no new session.** A long conversation keeps one id and one file across compactions; what was said before is still in the file above a mark with the date. What is missing is a way to find the place.
 
 ![One conversation, and an index with a line for each stretch](pictures/r3b-one-conversation.png)
 
@@ -164,6 +173,7 @@ flowchart TD
 **In practice:**
 
 1. The conversation of phactory gets full and compacts. You notice nothing new.
+2. ph adds one entry to the index of phactory: the conversation's id, its file and the place in it, "5 January 12:50 to 6 January 20:35", and 2 lines such as "Sidebar by project or by tab, its icons and keys. Automations merged."
 3. The same entry is written when a session stops, when you branch it, and when a new one starts. A branch says which one it came from.
 4. In March you ask "where did we decide that the sidebar has projects?". The global session reads the index, opens the file at that place, and quotes you.
 5. Your knowledge base links to the index. It copies nothing.
@@ -174,9 +184,11 @@ flowchart TD
 
 | Option | For | Against |
 |---|---|---|
+| Nothing | `ph find` finds your own words already | Not the answers, and not where in a long file |
 | **An index entry for each stretch** | Hidden from you. Works backwards too. About 100 lines | The format of these files may change with a version of Claude Code |
 | A branch at each compaction | Each stretch has an id of its own | 5 sessions in place of 1, and each may think that it is the main one |
 
+**Recommended: the index entry,** in ph's own folder and not in the repository, because it names paths on this Mac. The links stay good as long as Claude Code keeps the conversations. Not known: whether 2 lines are enough to find a decision.
 
 ## f. What wakes it
 
@@ -205,6 +217,7 @@ An idle global session costs nothing. Each event that wakes it is one turn, in w
 
 ## g. How it is there
 
+It is part of ph: it opens with ph, and a setting switches it off. This is about 100 lines to build. **What you would see on a first start:**
 
 1. You type `ph`. The φ at the top left is white: the global session is open. It has said nothing and cost nothing yet.
 2. The first time only, Claude Code asks whether you trust its folder.
@@ -212,6 +225,7 @@ An idle global session costs nothing. Each event that wakes it is one turn, in w
 
 **The paragraph you did not understand.** Other agents have to know that ph and the global session exist. Your idea was a file that is linked into their skills folder while ph runs. The open question was: does an agent that is *already running* notice a file that appears later? Nobody has tried it.
 
+**It does not matter,** because you have something better. The instruction files already hold a few lines from `ph setup`: "when you run in a pane of ph, run `ph skill`". An agent has them from its first word, and `ph skill` always prints what today's ph can do.
 
 | Option | For | Against |
 |---|---|---|
@@ -222,13 +236,13 @@ An idle global session costs nothing. Each event that wakes it is one turn, in w
 
 ## h. Automations at the system level
 
+You asked whether many automatic reminders, scheduled runs and pings will go through this. **No: one scheduled run a day, and no pings.** Events do the rest.
 
 - **The repeat of an aged question:** ph itself, by its own clock. It is arithmetic and asks no model.
 - **The check after a restart:** not scheduled. ph's return is the event, and the global session looks once.
 - **What stalled:** not a daily look. ph tells it after 30 minutes without a sign of work. That is built.
 - **Tidying your screen:** when you ask, and when you come back. Never on a clock, or it would undo what you do by hand.
 - **The morning summary:** the one real schedule. At 08:00 ph tells the global session "say how the night went".
-
 
 | Option | For | Against |
 |---|---|---|
@@ -240,6 +254,7 @@ An idle global session costs nothing. Each event that wakes it is one turn, in w
 
 # The visual proposal: what waits for you
 
+**The sidebar becomes the list of what waits for you, and nothing else moves in it.** The two lists and the switch between them go. The entries at the top and bottom stay, unless you want those gone too. These drawings have the real widths: ph's normal sidebar is 34 columns with its frame. The narrow drawing has 20.
 
 The rows are examples, and the questions are shortened.
 
@@ -315,6 +330,7 @@ The rows are examples, and the questions are shortened.
 - **`y`** shows what would be sent, and Enter sends it as typed by you. The second key is there so that a slip approves nothing. If it is not a yes-or-no question, or an agent's own permission prompt, `y` opens the session.
 - **`z`** is "later". The row goes to a line `LATER 1` at the bottom and comes back after an hour, with its true age. A "no" needs your reason, so it goes through Enter.
 
+**4. A narrow sidebar, 20 columns.** Drawn without the entries. In a small window ph keeps the sidebar, at half of the window at most.
 
 ```
 ╭──────────────────╮
@@ -399,3 +415,4 @@ Without the calls of part c this list stays empty at the wrong moment. So the tw
 5. **The index of conversations:** in ph's folder, linked from your knowledge base?
 6. **Waking:** every event at first?
 7. **System automations:** the mix? And the summary at 08:00, or when you first speak?
+8. **The mandate:** does it name the global session?
