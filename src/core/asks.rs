@@ -9,7 +9,7 @@ use crate::proto::Req;
 use crate::told::STARTED_BY;
 
 /// What one that only says which pane it is of may still do, beside `tell` and `wait`: it reads, and tells of its agent's turn.
-const CLAIMED: [&str; 8] = ["version", "state", "panes", "read", "get-buffer", "keys", "subscribe", "hook"];
+const CLAIMED: [&str; 9] = ["version", "state", "panes", "read", "get-buffer", "keys", "subscribe", "hook", "brings"];
 
 impl Core {
     /// Fill in who asks: the pane that the process runs in, by those above it. Says whether it is a popup of ph's
@@ -65,6 +65,8 @@ impl Core {
             "newtab" | "split" if r.name == PHANTOM => return if theirs() { Ok(()) } else { Err(format!("a session cannot open a pane called {PHANTOM}, and pane {} asks: ph phantom starts it", r.from)) },
             "phantom" if !(r.text.is_empty() || lead && r.text.starts_with("check=")) => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
             "hook" | "needs" | "done" if target != Some(me) => return if theirs() { Ok(()) } else { Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from)) },
+            // Codex's hooks run in no pane at all. One that does speaks for the session of its pane.
+            "brings" if self.panes[&me].agent.as_ref().is_none_or(|a| a.id != r.name) => return if theirs() { Ok(()) } else { Err(format!("only the hook of a session brings what that asks, and pane {} asks", r.from)) },
             "send" | "key" => target.filter(|id| !under(*id)),
             "about" | "kill" | "keep" => target.filter(|id| *id != me && !under(*id)),
             "kill-tab" => self.tab_panes(r.tab).into_iter().find(|id| *id != me && !under(*id)),

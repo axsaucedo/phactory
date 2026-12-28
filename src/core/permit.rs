@@ -47,6 +47,8 @@ pub(super) struct Permits {
     /// The dialogs on the screens of agents, and when they were looked for (dialog.rs).
     pub(super) dialogs: Vec<Dialog>,
     pub(super) looked: Option<Instant>,
+    /// The commands that hooks have brought (brought.rs).
+    pub(super) brought: Vec<super::brought::Brought>,
     /// The list of blocked actions that ph has open in a pane, for a yes (recent.rs).
     pub(super) visit: Option<Visit>,
 }

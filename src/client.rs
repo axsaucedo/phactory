@@ -314,6 +314,29 @@ pub fn hook(hold: bool) -> i32 {
     0
 }
 
+/// `ph hook codex` and `ph hook copilot`: the command that a session is about to ask for, whole, for its card. It answers nothing,
+/// says nothing and never holds the agent up: the question itself stands on its screen (core/brought.rs).
+pub fn brings() -> i32 {
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(2));
+        std::process::exit(0);
+    });
+    let mut said = Vec::new();
+    let _ = std::io::stdin().read_to_end(&mut said);
+    let e: Value = serde_json::from_slice(&said).unwrap_or_default();
+    let command = match e["tool_name"].as_str() {
+        Some("Bash") if e["hook_event_name"] == "PermissionRequest" => e["tool_input"]["command"].as_str(),
+        // Copilot has it in the words of its notification, whole.
+        None if e["notification_type"] == "permission_prompt" => e["message"].as_str().and_then(|m| m.strip_prefix("Run command: ")),
+        _ => None,
+    };
+    let session = e["session_id"].as_str().or(e["sessionId"].as_str());
+    if let (Some(command), Some(session)) = (command, session) {
+        raw(&sock(), &json!({"op": "brings", "name": session, "data": b64(command), "says": says(), "v": proto::PROTO}).to_string());
+    }
+    0
+}
+
 /// What does not show, or changes the order of what does, written out: they must see all that they say yes to.
 pub fn plain(s: &str) -> String {
     let hidden = |c: char| c.is_control() && !matches!(c, '\n' | '\t') || matches!(c as u32, 0xad | 0x61c | 0x115f | 0x1160 | 0x180b..=0x180f | 0x200b..=0x200f | 0x2028..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f | 0xfeff | 0xffa0 | 0xfff9..=0xfffb | 0xe0000..=0xe0fff);

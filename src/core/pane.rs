@@ -791,8 +791,12 @@ impl Core {
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
+            let fg_copilot = fg.agent.is_some_and(|a| a.1 == "copilot");
             (p.fg, p.fg_old) = (Some(fg), false);
             self.place_agent(id);
+            if fg_copilot {
+                self.copilot_asks(id);
+            }
             if gone {
                 self.needs(id, "");
             }

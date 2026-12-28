@@ -374,6 +374,7 @@ fn main() {
             Ok((pane, json)) => told(Ok(pane), json, "pane"),
             Err(e) => fail(&e),
         },
+        "hook" if ["codex", "copilot"].contains(&arg(1).as_str()) => client::brings(),
         "hook" => client::hook(arg(1) == "--hold"),
         "index" => say(find::index()),
         "move" => match direction(&arg(1)) {
