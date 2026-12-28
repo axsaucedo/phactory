@@ -1180,16 +1180,17 @@ impl Core {
         }
         let e = serde_json::json!({"pane": self.panes[&id].name, "exit": status});
         self.log(e);
+        // Before its state changes, which saves who is in a turn.
+        if status.starts_with("sig") {
+            // From the first one: a row of them must not put off the save for ever.
+            self.unsaved.get_or_insert(Instant::now() + LOST_FOR);
+        }
         if self.stays(id) {
             return self.fell(id, &status);
         }
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
-            if status.starts_with("sig") {
-                // From the first one: a row of them must not put off the save for ever.
-                self.unsaved.get_or_insert(Instant::now() + LOST_FOR);
-            }
             // It has ended, and close_pane must know: it would hang up and then
             // kill the group of a process that is gone, and call it stuck.
             self.panes.get_mut(&id).expect("pane exists").exit = status;
