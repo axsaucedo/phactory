@@ -171,3 +171,7 @@ advance 6000
 say S clear; sh see.sh; sh asks.sh; sh told.sh
 expect@5 S.text~="told-2"
 expect S.text~="q1 pressed"
+advance 36000
+say S clear; sh see.sh; sh asks.sh; sh told.sh
+expect@5 S.text~="told-2"
+expect S.text~="q1 no effect the keys were pressed, and ph has not seen its screen since"
