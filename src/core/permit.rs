@@ -99,7 +99,8 @@ impl Core {
         let (child, name) = child.unwrap_or_default();
         let text = if name.is_empty() { r.text } else { format!("asked by its subagent: {name}\n{}", r.text) };
         let code = self.permits.code(&text);
-        self.log(json!({"pane": r.pane, "permit": code, "asks": words}));
+        // Never the command: log.jsonl has no arguments, which may hold a password. What they allowed stands in the ledger.
+        self.log(json!({"pane": r.pane, "permit": code}));
         self.permits.asks.push(Ask { code, pane: id, child, words, text, since: clock::epoch(), hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply });
         self.see_to_permits();
     }

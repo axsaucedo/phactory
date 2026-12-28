@@ -78,6 +78,10 @@
 //!                   without input, as an agent does with a tool call. Here comes what it printed and how it ended.
 //!                   ph takes a command for the pane that it runs in, whatever it says, so a workflow
 //!                   speaks as an agent in this way.
+//!   phfake floor    stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
+//!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
+//!                   no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
+//!                   starts). It prints what ph says.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
 //!                   that agent (./claude, ./codex, or $STORE), as it would keep
@@ -1005,7 +1009,47 @@ fn run_asked() {
     }
 }
 
+/// One request to ph from this very process, as docs/protocol.md has it.
+fn request(req: &serde_json::Value) -> String {
+    let ask = || -> std::io::Result<Vec<u8>> {
+        let mut s = std::os::unix::net::UnixStream::connect(std::env::var("PH_SOCK").unwrap_or_default())?;
+        let b = req.to_string();
+        s.write_all(&[b"J", &(b.len() as u32).to_be_bytes()[..], b.as_bytes()].concat())?;
+        let mut got = Vec::new();
+        s.read_to_end(&mut got)?;
+        Ok(got)
+    };
+    let v: serde_json::Value = ask().ok().and_then(|g| serde_json::from_slice(g.get(5..)?).ok()).unwrap_or_default();
+    format!("{}{}", v["text"].as_str().unwrap_or(""), v["err"].as_str().unwrap_or(""))
+}
+
+fn floor() {
+    if !std::path::Path::new("mute").exists() {
+        request(&serde_json::json!({"op": "answer", "text": "ready"}));
+    }
+    println!("FLOOR");
+    for line in std::io::stdin().lines().map_while(Result::ok) {
+        let (word, why) = line.split_once(' ').unwrap_or((&line, ""));
+        let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
+        let q = asks()[0].clone();
+        if word == "late" {
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        let text = q["text"].as_str().unwrap_or("").to_string() + if word == "wrong" { " " } else { "" };
+        let req = serde_json::json!({"op": "answer", "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" { "no" } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
+        if word == "child" {
+            let o = Command::new(std::env::var("PH_BIN").unwrap_or_default()).args(["do", &std::env::var("PH_SOCK").unwrap_or_default(), &req.to_string()]).output();
+            println!("child: {}", o.map(|o| lossy(&o.stdout) + &lossy(&o.stderr)).unwrap_or_default());
+        } else {
+            println!("{word}: {}", request(&req));
+        }
+    }
+}
+
 fn main() {
+    if std::env::args().nth(1).is_some_and(|a| a == "floor") {
+        return floor();
+    }
     let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
     if let Some(a0) = argv.first_mut() {
         // Only the battery's copy has that folder (run_fake).
