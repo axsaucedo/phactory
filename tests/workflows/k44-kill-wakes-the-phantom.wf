@@ -1,10 +1,11 @@
-# The same as k43 after ph was killed, with no moment to write anything down: who works is in ~/.ph/working.jsonl all the time. And
-# if ph is killed again before anybody has seen to them, they are still those that were cut.
+# The same as k43 after ph was killed, with no moment to write anything down: who works is in ~/.ph/working.jsonl all the time. If ph
+# is killed again, those that are in the turn that this began are told again, and one that nobody has seen to is still cut.
 ref: the owner, 26 December 2026, of what a restart cut, that checking it and resuming it is the phantom's job, and their ok to "what a restart cut goes on again" on 27 December 2026 (briefs of the phantom)
+ref: the owner, 27 December 2026, in the phantom's brief six-rpis.md: "each one that was cut is told to go on", and their "yes." to the plan in .github/adrs/005-crash/README.md, with "4 at a time and the phantom first". Until then the phantom sent them all on ("what a restart cut goes on again", 27 December 2026)
 size 200 40
 newtab A fake:claude agent --session-id s-a
 newtab B fake:claude agent --session-id s-b
-newtab C fake:claude agent --session-id s-c
+newtab C fake:claude agent --session-id dialog-c
 newtab D fake:claude agent --session-id s-d
 newtab S /bin/sh
 phrun R rename-tab 1 apples
@@ -18,21 +19,22 @@ say phantom finish
 expect phantom.state=done
 phrun O about A round 3, ends at the tag
 phrun O about B the bench
+phrun O about C the page
 say A work
 say B work
 say C work
 expect A.state=working B.state=working C.state=working D.state=idle
 crash
-expect@15 A.state=idle B.state=idle C.state=idle D.state=idle
+expect@20 A.state=working B.state=working C.text~="Resume this conversation" D.state=idle D.text!~="From ph"
 focus S
 say S clear; $PH_FAKE as phantom sh wait.sh 1 SessionStart
-expect@20 S.text~="code 2\n" S.text~="\nend" S.text~=" A \"apples\" cut: by a restart of ph at " S.text~=", was: round 3, ends at the tag\n" S.text~=" B \"berries\" cut: by a restart of ph at " S.text~=", was: the bench\n" S.text~=" C \"cherries\" cut: by a restart of ph at " S.text!~=" D "
-say A work
-expect A.state=working
+advance 31000
+expect@20 S.text~="code 2\n" S.text~="\nend" S.text~=" C \"cherries\" cut: by a restart of ph at " S.text~=", was: the page\n" S.text!~=" A " S.text!~=" B " S.text!~=" D "
 say A finish
 expect A.state=done
 crash
-expect@15 A.state=idle B.state=idle C.state=idle
+expect@20 A.state=idle B.state=working B.text~="took 1 lines: From ph: ph stopped at " A.text!~="From ph" C.text~="Resume this conversation"
 say S clear; $PH_FAKE as phantom sh wait.sh 2 SessionStart
-expect@20 S.text~="code 2\n" S.text~="\nend" S.text!~=" A \"apples\" cut" S.text~=" B \"berries\" cut" S.text~=" C \"cherries\" cut"
+advance 31000
+expect@20 S.text~="code 2\n" S.text~="\nend" S.text!~=" A " S.text!~=" B " S.text~=" C \"cherries\" cut"
 expect unhandled=0

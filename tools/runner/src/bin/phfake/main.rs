@@ -28,6 +28,8 @@
 //!                   a session without a transcript, as the real one does. One is
 //!                   there from the start, as if something had been said, but for
 //!                   an id that starts with "unsaid": that waits for a first line.
+//!                   Resumed as claude with an id that starts with "dialog", it asks first whether
+//!                   to resume, and says no state until a line is entered.
 //!                   As copilot it refuses the same (--resume=S, --session-id=S),
 //!                   and an id whose folder is there without a word in it;
 //!                   with the id "unseen" it leaves no files at all, like one
@@ -1063,6 +1065,12 @@ fn main() {
             libc::signal(libc::SIGHUP, libc::SIG_IGN);
             libc::signal(libc::SIGTERM, libc::SIG_IGN);
         }
+    }
+    // As Claude Code does with a long or an old conversation: no hook has run yet, so ph hears of no state.
+    if name == "claude" && f.session.starts_with("dialog") && argv.iter().any(|a| a == "--resume") {
+        out("Resume this conversation?\r\n  1. From a summary\r\n  2. All of it\r\n  3. Don't ask again\r\n");
+        let mut key = [0u8; 1];
+        while key[0] != b'\r' && matches!(std::io::stdin().read(&mut key), Ok(n) if n > 0) {}
     }
     let hello = f.start(&argv);
     out(hello);

@@ -2,10 +2,12 @@
 # it for the 10 minutes all the same: a phantom that ph has not heard of since the start is not one that has gone. Here it never
 # comes back, so its pane says nothing at all, and the rows come at 10 minutes and not before.
 # On 27 December 2026 they came after one minute, and k46 passed or failed by which was sooner, the phantom or the clock of the test.
+# A stands at a question before it is back, or ph would have told it itself since 27 December 2026 (r17).
 ref: k46, "the phantom does not start after a restart, or does nothing: 10 minutes later", and the host user's restart that waited for it
+ref: the owner, 27 December 2026, in the phantom's brief six-rpis.md: "each one that was cut is told to go on", and their "yes." to the plan in .github/adrs/005-crash/README.md, with "4 at a time and the phantom first". Until then the phantom sent them all on ("what a restart cut goes on again", 27 December 2026)
 size 160 40
 write resume.conf "claude phantom-1 echo it does not come back"
-newtab A fake:claude agent --session-id s-a
+newtab A fake:claude agent --session-id dialog-a
 newtab B fake:claude agent --session-id s-b
 newtab S /bin/sh
 newtab phantom /bin/sh
@@ -18,7 +20,7 @@ expect A.state=working
 say B needs a login
 expect@5 B.kind=needs
 restart
-expect@15 A.state=idle phantom.text~="\nit does not come back" phantom.state=none
+expect@15 A.text~="Resume this" phantom.text~="\nit does not come back" phantom.state=none
 phrun W waiting
 expect W.out="no pane is waiting for you"
 advance 590000
