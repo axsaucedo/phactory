@@ -69,10 +69,27 @@ Why: a spike with the real Claude Code that day ran two commands without them. O
 - **A coordinator no longer answers its worker's dialog.** The skill had taught that.
 - All attacks that were tried are in `at01`, with stand-ins for the agent.
 
+## What cannot be taken back is asked on a card of the Phactory Floor
 
+The host user, 27 December 2026: "how do we make it such that these requests can be surfaced in this session so i can review and approve here properly?" And on 28 December, with their yes: "it shoudl be directly tied to the factory floor card. Not something that ph does on demand. [...] So that this explicitly triggers a user consent step." `src/permit.rs` has the hook, `src/core/permit.rs` what is held and whose answer counts.
 
+- **For these five the card comes only from Claude Code's own question.** No session can put one up, no command of ph answers one, and no yes is kept for later. A session gets the act ready and runs it.
 - **The hook decides, not keys on a screen.** The daemon keeps the hook's request open, and its reply is the decision. So the answer reaches the very question that was shown. Keys typed into a dialog could land on the next one, or on "always allow". It never returns `updatedPermissions`, so no rule can come of it.
 - **Rejected: a code typed in the phantom's chat,** as it was first built. It needs a model to read it, and anything that types into the chat would say yes.
+- **Rejected: a card that a session writes before the act.** Then ph would keep a yes and hand it out later, and what it was for could change in between.
+- **ph holds only for a Floor that said it can answer** (the request `answer` with `ready`). A subagent that runs behind its agent shows no dialog while the hook waits, so a question that nobody can answer must not be held.
+- **The question stands in both places,** seen with the real Claude Code 2.1.358 from 0.6 s after the call on, and what answers first counts. ph lets go when the host user comes to the pane or anything there moves on, or a later yes would stand in the ledger for a command that has run already.
+- **While it waits the session stands still** at that command, a day at most.
+- **A yes is for the command, not for what it finds.** The card shows the commit of the moment of asking. A yes to `git push --force` allows what stands there when it runs, so a commit made in between goes out with it. The target is shown for a plain `git push` only, since a wrong one is worse than none.
+
+Tested with stand-ins (`at02` to `at04`, `s10`). On 28 December the real Claude Code and the real Floor did it with a scripted model and repositories on the disk: yes, no, once, and its own pane without ph, without the Floor and after the Floor was killed. Not tried with them: a subagent, a restart of ph while a card waits, and the commands of `gh`.
+
+## A yes on a card does whatever is needed
+
+
+- **Words for a session** (the request `enter`, `src/core/tell.rs`): the text on the card goes into the pane as their own line, and a sentence behind it says that it was given by their key on that card, so that the session and Claude Code's check read what is true. It goes by the way of a yes under the mandate: never held for later, never into a question or a half written line, and what the session needed them for is over once it is taken. If it cannot go in, nothing is typed, and the card keeps it.
+- **A dialog on the screen** (`src/core/dialog.rs`): read from the pane, whole, with the key that it has for yes and for no. The keys are pressed only if the dialog still stands there letter by letter as the card showed it. Yes is never the answer that allows more than this once.
+- **Rejected: a flag of Claude Code's that hands its questions on.** `--permission-prompt-tool` works only without a window, and the permission relay of `--channels` is a preview that an organization has to turn on. Neither is documented to answer a block of auto mode.
 
 
 ## One state per pane, and what the owner sees of it
