@@ -455,6 +455,13 @@ impl Core {
                 }
                 Err(e) => e,
             },
+            // `ph then`: what the session in `pane` is told after the next restart, or nothing if `text` is empty.
+            "then" => match need(target) {
+                Ok(id) if self.panes[&id].agent.is_none() && self.fg_info(&self.panes[&id]).agent.is_none() => Reply::err("no agent runs there, which could be told something"),
+                Ok(_) if self.leave_line(&r.pane, &r.text) => Reply::ok(),
+                Ok(_) => Reply::err("cannot write working.jsonl, which keeps it"),
+                Err(e) => e,
+            },
             "send" => match need(target) {
                 Ok(id) => {
                     self.sent_to(id, &r.data, r.from.is_empty());
