@@ -106,7 +106,9 @@ pub fn untold(had: &mut Vec<String>) -> Option<Vec<String>> {
 
 /// Leave only those in the file that the phantom has not had.
 pub fn take_out(had: &mut Vec<String>) {
-    if let Err(e) = std::fs::write(file(), fresh(&all(), had).concat()) {
+    // Whole or not at all, or a stop in the middle would lose those that it has not had.
+    let tmp = format!("{}.tmp", file());
+    if let Err(e) = std::fs::write(&tmp, fresh(&all(), had).concat()).and_then(|()| std::fs::rename(&tmp, file())) {
         eprintln!("ph: cannot write {}: {e}", file());
     }
     had.clear();
