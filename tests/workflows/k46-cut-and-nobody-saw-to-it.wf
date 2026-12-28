@@ -1,12 +1,18 @@
-# ph could not tell a session to go on, since it stands at a question before it is back, and the phantom does not start after the
+# ph could not tell a session to go on, since its conversation cannot be resumed, and the phantom does not start after the
 # restart, or does nothing: 10 minutes later each of those is a row in his list, with what it worked on. Before that there is none,
 # since the phantom may be at it.
 ref: the owner, 26 December 2026, of what a restart cut, that checking it and resuming it is the phantom's job, and their ok to "what a restart cut goes on again" on 27 December 2026 (briefs of the phantom)
 ref: the owner, 27 December 2026, in the phantom's brief six-rpis.md: "each one that was cut is told to go on", and their "yes." to the plan in .github/adrs/005-crash/README.md, with "4 at a time and the phantom first". Until then the phantom sent them all on ("what a restart cut goes on again", 27 December 2026)
 size 200 40
-newtab A fake:claude agent --session-id dialog-a
-newtab B fake:claude agent --session-id dialog-b
-newtab C fake:claude agent --session-id dialog-c
+newtab A /bin/sh
+say A claude --session-id lost-a
+expect@10 A.state=idle
+newtab B /bin/sh
+say B claude --session-id lost-b
+expect@10 B.state=idle
+newtab C /bin/sh
+say C claude --session-id lost-c
+expect@10 C.state=idle
 newtab D fake:claude agent --session-id s-d
 newtab S /bin/sh
 phrun R rename-tab 1 apples
@@ -23,7 +29,7 @@ say B work
 say C work
 expect A.state=working B.state=working C.state=working D.state=idle
 restart
-expect@15 A.text~="Resume this" B.text~="Resume this" C.text~="Resume this" D.state=idle
+expect@15 A.text~="No conversation found" B.text~="No conversation found" C.text~="No conversation found" D.state=idle
 phrun W waiting
 expect W.out!~="work was running" W.out!~="cut by"
 advance 590000
@@ -35,7 +41,7 @@ expect W.out~="cut by a restart of ph at " W.out~=", was: round 3, ends at the t
 phrun J waiting --json
 expect J.out~="\"group\":\"broke\""
 # It goes on: its row is read.
-say A 2
+say A claude --session-id s-a
 expect@10 A.state=idle
 say A work
 expect A.state=working

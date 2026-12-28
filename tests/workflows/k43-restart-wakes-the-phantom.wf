@@ -1,5 +1,5 @@
-# What a restart of ph cut in a turn goes on again. ph tells each session itself (r17). One that it cannot tell, since it stands at a
-# question before it is back, is the phantom's: it is woken once with that one, what it works on and since when, and with none that ph
+# What a restart of ph cut in a turn goes on again. ph tells each session itself (r17). One that it cannot tell, since its
+# conversation cannot be resumed, is the phantom's: it is woken once with that one, what it works on and since when, and with none that ph
 # has sent on or that rested. A restart once cut every session, and nobody told them to go on.
 # ph's own wait is run here as Claude Code runs it at the start of a talk that goes on (k41).
 ref: the owner, 26 December 2026, of what a restart cut, that checking it and resuming it is the phantom's job, and their ok to "what a restart cut goes on again" on 27 December 2026 (briefs of the phantom)
@@ -7,7 +7,9 @@ ref: the owner, 27 December 2026, in the phantom's brief six-rpis.md: "each one 
 size 200 40
 newtab A fake:claude agent --session-id s-a
 newtab B fake:claude agent --session-id s-b
-newtab C fake:claude agent --session-id dialog-c
+newtab C /bin/sh
+say C claude --session-id lost-c
+expect@10 C.state=idle
 newtab D fake:claude agent --session-id s-d
 newtab S /bin/sh
 phrun R rename-tab 1 apples
@@ -29,7 +31,7 @@ expect A.state=working B.state=working C.state=working D.state=idle
 say S sh lines.sh
 expect S.text~="\n3 lines"
 restart
-expect@20 A.state=working B.state=working C.text~="Resume this conversation" D.state=idle
+expect@20 A.state=working B.state=working C.text~="No conversation found" D.state=idle
 expect A.text~="took 1 lines: From ph: ph stopped at " B.text~="took 1 lines: From ph: ph stopped at " D.text!~="From ph"
 focus S
 say S clear; $PH_FAKE as phantom sh wait.sh 1 SessionStart
@@ -38,9 +40,9 @@ sleep 1500
 expect S.text!~="code"
 advance 31000
 expect@20 S.text~="code 2\n" S.text~="\nend" S.text~=" C \"cherries\" cut: by a restart of ph at " S.text~=", was: the page\n" S.text!~=" A " S.text!~=" B " S.text!~=" D "
-# Once: the next wait hears nothing of it. It is answered there and goes on, so it is no row for him either.
+# Once: the next wait hears nothing of it. A new one is started there and goes on, so it is no row for him either.
 say S clear; $PH_FAKE as phantom sh wait.sh 2 Stop
-say C 2
+say C claude --session-id s-c
 expect@10 C.state=idle C.text!~="From ph"
 phrun N tell C "go on"
 expect N.code=0 C.state=working

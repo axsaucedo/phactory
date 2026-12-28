@@ -28,6 +28,7 @@
 //!                   a session without a transcript, as the real one does. One is
 //!                   there from the start, as if something had been said, but for
 //!                   an id that starts with "unsaid": that waits for a first line.
+//!                   One that starts with "lost" cannot be resumed as claude all the same.
 //!                   Resumed as claude with an id that starts with "dialog", it asks first whether
 //!                   to resume, and says no state until a line is entered.
 //!                   As copilot it refuses the same (--resume=S, --session-id=S),
@@ -1057,7 +1058,7 @@ fn main() {
     }
     if name == "claude" && argv.iter().any(|a| a == "--resume") {
         let store = std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_default();
-        if !store.is_empty() && !has_transcript(&store, &f.session) {
+        if !store.is_empty() && (f.session.starts_with("lost") || !has_transcript(&store, &f.session)) {
             println!("No conversation found with session ID: {}", f.session);
             std::process::exit(1);
         }

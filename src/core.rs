@@ -1385,6 +1385,12 @@ impl Core {
         if state == State::Working && matches!(p.own.0, State::Done | State::Idle) {
             p.proof.clear();
         }
+        if state != State::None && p.feed.is_empty() {
+            p.spoke = true;
+            if p.prompt == cut::ASKS {
+                p.prompt.clear();
+            }
+        }
         p.own = (state, msg.into(), kind.into());
         // Its turn has ended, and it takes what was in its box.
         let yes = if matches!(state, State::Done | State::Idle | State::None) { p.yes.take() } else { None };

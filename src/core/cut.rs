@@ -21,6 +21,10 @@ use std::time::Duration;
 /// For so long the others wait for one that does not say its state, as Copilot never does.
 const BACK: Duration = Duration::from_secs(30);
 
+/// What a session shows that is there and has said nothing by then. Claude Code asks before it resumes a long or an old
+/// conversation, and no hook tells of it.
+pub(super) const ASKS: &str = "not back yet, it may ask whether to resume the conversation";
+
 /// So many are sent on at once. Each pays for its whole conversation when it goes on, and all of them in one second are a
 /// load of their own. The next one is told when one of these has ended its turn.
 const AT_ONCE: usize = 4;
@@ -49,6 +53,9 @@ pub(super) struct Cut {
     /// Told before the stop already. Nobody is told twice for one turn: it is the phantom's, or a row.
     #[serde(skip)]
     twice: bool,
+    /// The agent that was at such a question. Once that is answered ph tells it, however late.
+    #[serde(skip)]
+    asks: Option<i32>,
     /// The phantom was woken with it.
     #[serde(skip)]
     heard: bool,
@@ -62,6 +69,8 @@ pub(super) struct Cuts {
     /// Those that have not gone on since the start.
     all: Vec<Cut>,
     start: Option<(Instant, i64)>,
+    /// Those that came back with an agent that had said its state before, until it is seen whether it does again.
+    back: Vec<PaneId>,
     /// Who restarts ph, and the line it leaves itself.
     then: Option<(String, String)>,
     /// The file as it was written last.
@@ -137,13 +146,23 @@ impl Core {
     }
 
     pub(super) fn cut_due(&self) -> Option<Instant> {
-        let back = self.cuts.start.filter(|_| !self.cuts.all.is_empty())?.0 + BACK;
+        let back = self.cuts.start.filter(|_| !self.cuts.all.is_empty() || !self.cuts.back.is_empty())?.0 + BACK;
         if Instant::now() < back {
             return Some(back);
         }
         // Nothing for one that waits for its turn to be told: that comes when another ends its turn.
         let held = self.cuts.all.iter().filter_map(|c| c.held).min()?;
         Some(Instant::now() + Duration::from_secs((held - clock::epoch()).max(0) as u64))
+    }
+
+    /// The agent in front there.
+    fn agent_in(&self, id: PaneId) -> Option<i32> {
+        self.panes.get(&id).and_then(|p| self.fg_info(p).agent).map(|a| a.0)
+    }
+
+    /// Its pane is back, and its agent told of itself before.
+    pub(super) fn comes_back(&mut self, id: PaneId) {
+        self.cuts.back.push(id);
     }
 
     /// Whether its agent can be told something.
@@ -153,22 +172,29 @@ impl Core {
 
     /// At the start, and whenever something happens for as long as one of them has not gone on.
     pub fn see_to_cut(&mut self) {
-        if self.cuts.all.is_empty() || self.shutting.is_some() {
+        if self.cuts.all.is_empty() && self.cuts.back.is_empty() || self.shutting.is_some() {
             return;
         }
         let (start, at) = *self.cuts.start.get_or_insert_with(|| (Instant::now(), clock::epoch()));
         let late = start.elapsed() >= BACK;
         let mut all = std::mem::take(&mut self.cuts.all);
+        for id in if late { std::mem::take(&mut self.cuts.back) } else { Vec::new() } {
+            if let Some(pid) = self.agent_in(id).filter(|_| !self.is_back(id)) {
+                all.iter_mut().filter(|c| c.id == id).for_each(|c| c.asks = Some(pid));
+                self.prompts(id, ASKS);
+            }
+        }
+        all.iter_mut().filter(|c| c.asks.is_some() && c.asks != self.agent_in(c.id)).for_each(|c| c.asks = None);
         let before = (all.len(), all.iter().filter(|c| c.told).count());
         all.sort_by_key(|c| c.pane != PHANTOM);
         all.retain_mut(|c| {
             // To go on: only one that says it is back can take it, and one that never does is the phantom's.
-            if c.then.is_empty() && !c.told && !c.heard && c.held.is_none() && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.at_it() < AT_ONCE {
+            if c.then.is_empty() && !c.told && (c.asks.is_some() || !c.heard && c.held.is_none()) && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.at_it() < AT_ONCE {
                 c.told = true;
                 self.cuts.going.push((c.id, false));
                 self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.", auto::clock(at)));
             }
-            if !c.then.is_empty() && !c.told && (late || self.is_back(c.id)) {
+            if !c.then.is_empty() && !c.told && (late && c.asks.is_none() || self.is_back(c.id)) {
                 let (tx, rx) = sync_channel(1);
                 (c.told, c.answer) = (true, Some(rx));
                 self.tell(Req { pane: c.pane.clone(), from: c.pane.clone(), text: format!("Before the restart of ph you left yourself this line (ph restart --then): {}", c.then), ..Default::default() }, tx);
@@ -187,8 +213,8 @@ impl Core {
         let mut woken = false;
         for c in &mut all {
             let back = self.is_back(c.id);
-            if c.answer.is_some() || !c.told && !c.heard && (back || !late) {
-                continue; // it is not back yet, or waits for its turn
+            if c.answer.is_some() || !c.told && (c.asks.is_some() || !c.heard && (back || !late)) {
+                continue; // it is not back yet, asks something first, or waits for its turn
             }
             let sent = c.told && !c.twice && c.then.is_empty();
             if hears && !sent && !c.heard && (late || all_back) {

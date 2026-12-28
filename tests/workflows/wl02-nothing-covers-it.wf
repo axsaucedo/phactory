@@ -9,7 +9,9 @@ size 140 40
 newtab S /bin/sh
 newtab A fake:claude agent --session-id s-a
 newtab B fake:claude agent --session-id s-b
-newtab C fake:claude agent --session-id dialog-c
+newtab C /bin/sh
+say C claude --session-id lost-c
+expect@10 C.state=idle
 term T 140 40
 phrun L look sidebar=on
 phrun R rename-tab 2 parser
@@ -60,7 +62,7 @@ say D work
 expect D.state=working
 say D quit
 expect D.state=none T.screen~="NEEDS YOU                    4" T.screen~="ended at " T.screen~=", work was" T.row.39~="✕ 1 error"
-# A crash of ph loses none of it, and what worked then and ph cannot send on (r17), since it stands at a question, has broken off too.
+# A crash of ph loses none of it, and what worked then and ph cannot send on (r17), since its conversation cannot be resumed, has broken off too.
 crash
 term U 140 40
 advance 31000

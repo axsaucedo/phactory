@@ -63,6 +63,9 @@ struct SavedPane {
     start: u64,
     #[serde(default)]
     agent: Option<Session>,
+    /// It has said its state.
+    #[serde(default)]
+    spoke: bool,
     #[serde(default)]
     temp: Option<Temp>,
     #[serde(default)]
@@ -222,7 +225,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
                 .collect(),
         }
     }
@@ -410,6 +413,10 @@ impl Core {
                 } else if view.is_none() && sp.agent.is_some() && !sp.needs.is_empty() {
                     p.needs = sp.needs.clone();
                     self.settle(id);
+                }
+                if let Some(p) = self.panes.get_mut(&id).filter(|_| sp.spoke) {
+                    p.spoke = true;
+                    self.comes_back(id);
                 }
                 if let Some(c) = cut.iter().position(|c| c.pane == sp.name && sp.feed.is_empty()) {
                     self.was_cut(cut.swap_remove(c), id, sp.agent.clone());

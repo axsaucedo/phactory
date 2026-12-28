@@ -5,7 +5,9 @@ ref: the owner, 27 December 2026, in the phantom's brief six-rpis.md: "each one 
 size 200 40
 newtab A fake:claude agent --session-id s-a
 newtab B fake:claude agent --session-id s-b
-newtab C fake:claude agent --session-id dialog-c
+newtab C /bin/sh
+say C claude --session-id lost-c
+expect@10 C.state=idle
 newtab D fake:claude agent --session-id s-d
 newtab S /bin/sh
 phrun R rename-tab 1 apples
@@ -25,7 +27,7 @@ say B work
 say C work
 expect A.state=working B.state=working C.state=working D.state=idle
 crash
-expect@20 A.state=working B.state=working C.text~="Resume this conversation" D.state=idle D.text!~="From ph"
+expect@20 A.state=working B.state=working C.text~="No conversation found" D.state=idle D.text!~="From ph"
 focus S
 say S clear; $PH_FAKE as phantom sh wait.sh 1 SessionStart
 advance 31000
@@ -33,7 +35,7 @@ expect@20 S.text~="code 2\n" S.text~="\nend" S.text~=" C \"cherries\" cut: by a 
 say A finish
 expect A.state=done
 crash
-expect@20 A.state=idle B.state=working B.text~="took 1 lines: From ph: ph stopped at " A.text!~="From ph" C.text~="Resume this conversation"
+expect@20 A.state=idle B.state=working B.text~="took 1 lines: From ph: ph stopped at " A.text!~="From ph" C.text~="No conversation found"
 say S clear; $PH_FAKE as phantom sh wait.sh 2 SessionStart
 advance 31000
 expect@20 S.text~="code 2\n" S.text~="\nend" S.text!~=" A " S.text!~=" B " S.text~=" C \"cherries\" cut"
