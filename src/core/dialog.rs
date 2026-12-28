@@ -31,6 +31,8 @@ struct Shown {
     yes: Vec<&'static str>,
     /// None if no key says no: then the session is told so.
     no: Vec<&'static str>,
+    /// Its yes is remembered, and there is no other: the card says so.
+    lasting: bool,
 }
 
 /// The question of Claude Code after a block of its auto mode: a frame directly above the input box, and that is the last thing on
@@ -41,39 +43,68 @@ fn blocked(rows: &[&str]) -> Option<Shown> {
     let end = (0..input - 1).rev().find(|i| !rows[*i].is_empty()).filter(|i| rows[*i].starts_with('╰') && rows[*i].contains("ctrl+x o once"))?;
     let at = (0..end).rev().find(|i| !rows[*i].starts_with('│')).filter(|i| rows[*i].starts_with("╭ Run anyway?"))?;
     let no = if rows[end].contains("ctrl+x d deny") { vec!["C-x", "d"] } else { Vec::new() };
-    Some(Shown { text: rows[at..=end].join("\n"), yes: vec!["C-x", "o"], no })
+    Some(Shown { text: rows[at..=end].join("\n"), yes: vec!["C-x", "o"], no, lasting: false })
 }
 
-/// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with its answers, mostly numbered, of which the one that is
-/// marked goes with Enter; or its question after a block of auto mode, which names its keys.
-fn dialog(screen: &str) -> Option<Shown> {
-    let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
-    let rule = |r: &&str| r.trim_start().starts_with("───");
-    if let Some(shown) = blocked(&rows) {
-        return Some(shown);
-    }
-    // An answer: whether it is the marked one, and its words.
+/// The numbered answers at the end of a screen, from the first to the last: the row where they begin, whether each is the marked one,
+/// and its words. A long one goes on in the next row, which has no number.
+fn numbered(rows: &[&str]) -> Option<(usize, Vec<(bool, String)>)> {
     let answer = |r: &str| {
         let r = r.trim_start_matches([' ', '│']);
-        let (marked, r) = r.strip_prefix('❯').map_or((false, r), |r| (true, r));
-        let r = r.trim();
-        let numbered = r.split_once(". ").filter(|(n, _)| n.len() == 1 && n.as_bytes()[0].is_ascii_digit()).map(|(_, words)| words.trim());
-        // Those of "Trust this folder?" have no numbers.
-        numbered.or(["No, exit", "Yes, I trust this folder"].contains(&r).then_some(r)).map(|words| (marked, words.to_string()))
+        let rest = r.trim_start_matches(['❯', '›']);
+        let (n, words) = rest.trim_start().split_once(". ")?;
+        (n.len() == 1).then(|| n.parse::<usize>().ok())?.map(|n| (n, rest.len() < r.len(), words.trim().to_string()))
     };
     let last = rows.iter().rposition(|r| answer(r).is_some())?;
-    let first = last + 1 - rows[..=last].iter().rev().take_while(|r| answer(r).is_some()).count();
-    let all: Vec<(bool, String)> = rows[first..=last].iter().filter_map(|r| answer(r)).collect();
+    let first = rows[..=last].iter().rposition(|r| answer(r).is_some_and(|a| a.0 == 1))?;
+    let all: Vec<_> = rows[first..=last].iter().filter_map(|r| answer(r)).collect();
+    all.iter().enumerate().all(|(i, a)| a.0 == i + 1).then(|| (first, all.into_iter().map(|a| (a.1, a.2)).collect()))
+}
+
+/// The keys that go from the marked answer to this one, and choose it.
+fn choose(all: &[(bool, String)], i: usize) -> Option<Vec<&'static str>> {
     let marked = all.iter().position(|a| a.0)?;
-    let start = rows[..first].iter().rposition(rule)? + 1;
+    Some(std::iter::repeat_n(if i < marked { "Up" } else { "Down" }, i.abs_diff(marked)).chain(["Enter"]).collect())
+}
+
+/// A question of Codex, as 0.180.0 draws it, seen on 28 December 2026: whether a folder is trusted, or a command may run. Escape is its
+/// no: it leaves the folder untrusted, with the session at Codex's list of agents, or cancels the command.
+fn of_codex(rows: &[&str]) -> Option<Shown> {
+    let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
+    let (begins, yes) = match rows[end].trim() {
+        "enter continue · esc back · ⌃c quit" => ("Folder access", "Trust and continue"),
+        "Press enter to confirm or esc to cancel" => ("Would you like to run the following command?", "Yes, proceed (y)"),
+        _ => return None,
+    };
+    let (first, all) = numbered(&rows[..end])?;
+    let start = rows[..first].iter().rposition(|r| r.trim() == begins)?;
+    let yes = choose(&all, all.iter().position(|a| a.1 == yes)?)?;
+    Some(Shown { text: rows[start..=end].join("\n"), yes, no: vec!["Escape"], lasting: begins == "Folder access" })
+}
+
+/// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with its answers, mostly numbered, of which the
+/// one that is marked goes with Enter; or its question after a block of auto mode, which names its keys. Or one of Codex.
+fn dialog(screen: &str) -> Option<Shown> {
+    let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    if let Some(shown) = blocked(&rows).or_else(|| of_codex(&rows)) {
+        return Some(shown);
+    }
+    // Those of "Trust this folder?" have no numbers.
+    let trust = |r: &str| ["No, exit", "Yes, I trust this folder"].into_iter().find(|w| r.trim_start_matches([' ', '❯']) == *w).map(|w| (r.trim_start().starts_with('❯'), w.to_string()));
+    let lasting = rows.iter().rposition(|r| trust(r).is_some());
+    let (first, all) = match lasting {
+        Some(last) if last > 0 => (last - 1, rows[last - 1..=last].iter().map(|r| trust(r)).collect::<Option<Vec<_>>>()?),
+        _ => numbered(&rows)?,
+    };
+    let start = rows[..first].iter().rposition(|r| r.trim_start().starts_with("───"))? + 1;
     // Never one that says yes to more than this: "Yes, and don't ask again".
     let yes = all.iter().position(|a| a.1 == "Yes" || a.1.starts_with("Yes, I trust"))?;
     let no = all.iter().position(|a| a.1 == "No" || a.1.starts_with("No,"))?;
-    let to = |i: usize| std::iter::repeat_n(if i < marked { "Up" } else { "Down" }, i.abs_diff(marked)).chain(["Enter"]).collect();
     // The seconds of a countdown are no other question.
     let still = |r: &&&str| !r.contains("automatically block this request in");
     let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
-    Some(Shown { text: rows[start..=end].iter().filter(still).copied().collect::<Vec<_>>().join("\n").trim_matches('\n').into(), yes: to(yes), no: to(no) })
+    let text = rows[start..=end].iter().filter(still).copied().collect::<Vec<_>>().join("\n").trim_matches('\n').into();
+    Some(Shown { text, yes: choose(&all, yes)?, no: choose(&all, no)?, lasting: lasting.is_some() })
 }
 
 impl Core {
@@ -119,7 +150,7 @@ impl Core {
         let of = |d: &Dialog| {
             let p = &self.panes[&d.pane];
             let (yes, no) = if d.gone { ("/permissions r".into(), "nothing".into()) } else { (keys(&d.shown.yes), keys(&d.shown.no)) };
-            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "pane": p.name, "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.text.contains('…'), "since": d.since})
+            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "lasting": d.shown.lasting, "pane": p.name, "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.text.contains('…'), "since": d.since})
         };
         self.permits.dialogs.iter().filter(|d| self.panes.contains_key(&d.pane)).map(of).collect()
     }
