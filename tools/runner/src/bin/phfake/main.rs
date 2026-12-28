@@ -1228,6 +1228,10 @@ fn main() {
         return caffeinate(&argv[1..]);
     }
     let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
+    // `claude auth status`, which ph asks in the phantom's hook, is an answer and no session.
+    if agent && argv.get(1).is_some_and(|a| a == "auth") {
+        return println!("{{\"loggedIn\":true}}");
+    }
     // All it was started with, for a workflow to read: the pane shows only what was typed.
     if agent {
         let of = |n: &str| std::env::var(n).unwrap_or_default();
