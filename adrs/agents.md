@@ -409,6 +409,7 @@ One session runs the others for the owner, behind the φ. It is Claude Code in a
 
 **Not for what is timed.** The low priority stretches ph's own waits, so a bench through `ph heavy` measures that and not ph. The skill says so, and ph's benches refuse to run there.
 
+**In trouble.** The warning of that night reached the wrong session, and that the login was gone showed only when something failed. So ph looks once a minute and says it like a need, but of no pane: hung on the phantom's pane it would have been left out of the phantom's own `ph wait --any`, which is the one that has to hear it. The load it speaks of is well above the one at which `ph heavy` lets nothing begin, so something goes round that. The login is `getpwuid` and starts no process. It is asked on a thread, since macOS can take long to answer when it is busy. That it fails after a sign-out was seen that night in other programs; ph has only been tried with a file that says so.
 
 ## The commands are everything the keys and the mouse do, for the owner and for agents alike
 
