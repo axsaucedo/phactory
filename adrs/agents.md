@@ -95,6 +95,9 @@ Tested with stand-ins (`at02` to `at04`, `s10`). On 28 December the real Claude 
 - **Which dialogs:** permission dialogs with a plain Yes, "trust this folder", and "Run anyway?", which Claude Code shows after a block of its auto mode once the turn has ended: only as the frame directly above its input box, since a session may quote one. Any other, or one that does not fit on its screen, has no card: a guess would press the wrong key. The words are those of Claude Code 2.1.358, and with a version that draws them otherwise there is no card, and not a wrong one.
 - **Rejected: a flag of Claude Code's that hands its questions on.** `--permission-prompt-tool` works only without a window, and the permission relay of `--channels` is a preview that an organization has to turn on. Neither is documented to answer a block of auto mode.
 
+- **A row for a question goes with its agent.** After "Trust this folder?" Claude Code says nothing for a moment, and the row stayed for good, also after a no, and led to an empty shell.
+
+Tested with stand-ins (`at05`, `at06`). On 28 December with the real Claude Code and the real Floor: a yes and a no went in as the user's own line, a text that had changed and a half written line kept everything out, "Trust this folder?" had its card within a second and yes and no did what they say, and "Run anyway?" had its card a second after it stood there and a no on it pressed `ctrl+x d`. The yes was not pressed there: to overrule the real check is for the host user's own key, also in a trial. After "No, exit" the pane says `ended with 1`, since Claude Code ends so. The look once a second costs nothing that shows: 0.04 to 0.06 s of CPU in 30 s with 28 panes and a Floor, 0.04 to 0.05 s without it.
 
 ## One state per pane, and what the owner sees of it
 
