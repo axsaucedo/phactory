@@ -131,7 +131,7 @@ fn noted(me: Option<&str>) -> Option<String> {
     let (typed, rest) = (of(true), of(false));
     let mut parts = Vec::new();
     if !typed.is_empty() {
-        super::he_said(&typed.concat());
+        typed.iter().for_each(|t| super::he_said(t));
         parts.push(format!("{TYPED}\n{}", typed.concat()));
     }
     if !rest.is_empty() {

@@ -68,7 +68,7 @@ fn of(v: &Value) -> Vec<Value> {
         if kind.is_empty() {
             return;
         }
-        let mut line = json!({"t": v["timestamp"], "kind": kind, "text": text.trim().chars().take(4000).collect::<String>(), "talk": v["sessionId"]});
+        let mut line = json!({"t": v["timestamp"], "kind": kind, "text": if kind == "he" { text.trim().into() } else { text.trim().chars().take(4000).collect::<String>() }, "talk": v["sessionId"]});
         more.as_object().into_iter().flatten().for_each(|(k, x)| line[k] = x.clone());
         out.push(line);
     };

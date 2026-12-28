@@ -416,16 +416,16 @@ fn note(given: &Value) {
     he_said(said);
 }
 
-/// A line of log.md for what he said, with the time.
+/// A line of log.md for what he said, with the time: every word of it, however long.
 fn he_said(what: &str) {
-    let line = format!("- {} UTC, the host user said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(what));
+    let line = format!("- {} UTC, the host user said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::flat(what));
     let _ = fs::OpenOptions::new().create(true).append(true).open(format!("{}/log.md", dir())).and_then(|mut f| f.write_all(line.as_bytes()));
 }
 
 /// The last of log.md, a line each.
 fn lately() -> String {
     let log = file("log.md");
-    let last: Vec<String> = log.lines().filter(|l| l.starts_with("- ")).map(|l| l.chars().take(300).collect()).collect();
+    let last: Vec<String> = log.lines().filter(|l| l.starts_with("- ")).map(|l| if l.chars().nth(300).is_some() { l.chars().take(300).chain(" … (cut here, whole in log.md)".chars()).collect() } else { l.into() }).collect();
     last[last.len().saturating_sub(12)..].join("\n")
 }
 
