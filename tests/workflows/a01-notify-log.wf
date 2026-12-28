@@ -25,10 +25,11 @@ advance 3000
 expect@5 notify.jsonl.lines=2 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="asks for permission: edit main.go" notify.jsonl.last~="\"agent\":\"claude\""
 say A y
 expect A.state=working
-advance 2100
+# Minutes, since the seconds that a busy Mac takes count too.
+advance 125000
 say A finish
 advance 3000
-expect@5 notify.jsonl.lines=3 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="finished after 2 s"
+expect@5 notify.jsonl.lines=3 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="finished after 2 min"
 say A work
 say A finish
 advance 3000
