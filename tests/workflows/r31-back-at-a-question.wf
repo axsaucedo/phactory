@@ -15,7 +15,7 @@ expect@10 A.text~="Resume this conversation?" B.text~="Resume this conversation?
 phrun W waiting
 expect W.out="no pane is waiting for you"
 advance 31000
-expect@10 A.state=blocked A.kind=permission A.msg~="whether to resume" B.state=blocked N.shown=unknown
+expect@10 A.state=blocked A.kind=permission A.msg~="whether to resume" B.state=blocked N.kind=""
 phrun W waiting
 expect W.out~="whether to resume" W.out!~="cut by" W.out!~="work was running"
 phrun T tell A "hello"

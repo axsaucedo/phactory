@@ -1403,7 +1403,13 @@ impl Core {
                 p.prompt.clear();
             }
         }
+        // It is back, so whether to resume is answered. The key that did it left a pane with no state, which answers nothing.
+        let back = p.spoke.then(|| p.name.clone());
         p.own = (state, msg.into(), kind.into());
+        if let Some(name) = back.filter(|_| state != State::None) {
+            self.is_read("answered", |i| i.pane == name && i.says == cut::ASKS);
+        }
+        let Some(p) = self.panes.get_mut(&id) else { return };
         // Its turn has ended, and it takes what was in its box.
         let yes = if matches!(state, State::Done | State::Idle | State::None) { p.yes.take() } else { None };
         if state == State::None || p.pid == 0 {
