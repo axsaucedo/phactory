@@ -221,8 +221,9 @@ impl Core {
             let what = short(proc::argv(w.pid).get(2..).unwrap_or(&[]));
             return (now - w.start >= CALM).then(|| (true, format!("waits in ph heavy since {} for a calm Mac or a free slot: {what}", auto::clock(w.start))));
         }
-        // Of this turn only: what an earlier one left running in the background is not what it waits for.
-        if let Some(c) = all.iter().filter(|b| !b.under && b.start >= turn && now - b.start >= COMMAND).min_by_key(|b| b.start) {
+        // Of this turn only: what an earlier one left running in the background is not what it waits for. Both are whole
+        // seconds, so one that began with the turn can seem to be older by one or two.
+        if let Some(c) = all.iter().filter(|b| !b.under && b.start + 2 >= turn && now - b.start >= COMMAND).min_by_key(|b| b.start) {
             return Some((true, format!("{} runs since {}", short(&proc::argv(c.pid)), auto::clock(c.start))));
         }
         (still >= TURN).then(|| (false, format!("works since {} with no turn ended, no commit and no worker started or finished", auto::clock(now - still))))
