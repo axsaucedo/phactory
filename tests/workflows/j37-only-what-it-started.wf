@@ -23,7 +23,9 @@ expect@10 S.text~="ph: pane B did not start one: only what started it, the phant
 say S sh as.sh B send two --key Enter
 expect@10 S.text~="pane B did not start two" S.text~="B send code 1"
 say S sh as.sh B about one "something else"
-expect@10 S.text~="pane B did not start one" S.text~="B about code 1" one.about=
+expect@10 S.text~="pane B did not start one" S.text~="B about code 1"
+phrun J ls --json
+expect J.out!~="something else"
 say S sh as.sh B hide A
 expect@10 S.text~="pane B did not start A" S.text~="B hide code 1"
 say S sh as.sh B close-tab 2
@@ -35,12 +37,16 @@ say S sh as.sh B level one worker --under B
 expect@10 S.text~="pane B did not start one" S.text~="B level code 1"
 # What another says of itself, in its own name or as the request alone.
 say S sh raw.sh B '{"op":"done","pane":"A","text":"all of it"}'
-expect@10 S.text~="only the session in a pane says that of itself, and pane B asks" A.why_done=
+expect@10 S.text~="only the session in a pane says that of itself, and pane B asks"
+phrun J ls --json
+expect J.out!~="all of it"
 say S sh raw.sh B '{"op":"needs","pane":"A","text":"a yes"}'
-expect@10 S.text~="only the session in a pane says that of itself, and pane B asks" A.needs=
+expect@10 S.text~="only the session in a pane says that of itself, and pane B asks" A.state=idle
 # Its own word is its own.
 say S sh as.sh B about "round 3"
-expect@10 S.text~="B about code 0" B.about="round 3"
+expect@10 S.text~="B about code 0"
+phrun J ls --json
+expect J.out~="round 3"
 # The host user's alone.
 say S sh as.sh B kill-server --force
 expect@10 S.text~="only the host user may do that, and pane B asks" S.text~="B kill-server code 1"
@@ -65,7 +71,9 @@ expect@10 S.text~="A close code 0"
 gone two
 # The phantom too, though A started it.
 say S sh as.sh phantom about one "seen by the phantom"
-expect@10 S.text~="phantom about code 0" one.about="seen by the phantom"
+expect@10 S.text~="phantom about code 0"
+phrun J ls --json
+expect J.out~="seen by the phantom"
 # So may the host user, in the shell of a pane.
 say S clear; $PH_BIN close one; echo "his code $?"
 expect@10 S.text~="his code 0"
