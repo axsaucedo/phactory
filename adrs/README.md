@@ -73,15 +73,15 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> added & apply & auto & client & find & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & told & view & waiting
+  main --> added & apply & auto & client & find & heavy & input & lead & notify & permit & plug & quick & rows & screen & server & setup & tell & told & view & waiting
   added --> client & index & plug & quick
   agents --> proc
   apply --> client & find
   auto --> agents & client & quick & rows
-  client --> fx & proto
+  client --> fx & permit & proto
   clock
   copy --> input & screen & vt
-  core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & state & stream & temp & told & view & vt & waiting
+  core --> agents & auto & client & clock & copy & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & state & stream & tell & temp & told & view & vt & waiting
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
   find --> agents & client & draw & index & look & plug & proc & rows & state & temp & told & waiting
   fx --> auto & clock & draw & layout & look & state
@@ -94,6 +94,7 @@ flowchart TD
   marks --> look & state
   notes
   notify --> client & clock & layout & state
+  permit --> client
   pictures --> draw & marks & vt
   plug --> added & client & layout & rows
   proc
@@ -102,8 +103,8 @@ flowchart TD
   quick --> agents & auto & client & clock & draw & find & input & look & rows & state & temp & vt
   rows --> layout & state
   screen --> vt
-  server --> core & proto & pty
-  setup --> client & fx & lead & marks & notify & proc & told
+  server --> core & proc & proto & pty
+  setup --> client & fx & lead & marks & notify & permit & proc & told
   state
   stream --> layout
   tell --> client & rows

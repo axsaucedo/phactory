@@ -359,6 +359,12 @@ fn hook(event: &str) {
     let _ = child.wait();
 }
 
+/// That hook for a question of which only the row is looked at: nobody waits for what it says.
+fn ask_hook(event: &str) {
+    let event = event.to_string();
+    std::thread::spawn(move || permit(&event, ""));
+}
+
 /// The hook that Claude Code waits for: what it printed, and then what comes of it.
 fn permit(event: &str, about: &str) -> String {
     let child = Command::new("/bin/sh").args(["-c", "[ -z \"$PH_PANE\" ] || \"$PH_BIN\" hook --hold || true"]).env("CLAUDE_CODE_ENTRYPOINT", "cli").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
@@ -572,7 +578,7 @@ impl FakeProg {
             }
             // As Claude Code 2.1.358 was recorded, with the subagent's id and type but not its name.
             _ if w.len() > 2 && w[0] == "asks" => {
-                hook(&format!(r#"{{"hook_event_name":"PermissionRequest","agent_id":"{}","agent_type":"general-purpose","tool_name":"Bash","tool_input":{{"command":{}}}}}"#, w[1], quote(w[2..].join(" ").as_bytes())));
+                ask_hook(&format!(r#"{{"hook_event_name":"PermissionRequest","agent_id":"{}","agent_type":"general-purpose","tool_name":"Bash","tool_input":{{"command":{}}}}}"#, w[1], quote(w[2..].join(" ").as_bytes())));
                 String::new()
             }
             _ if line.starts_with("prompts ") => {
