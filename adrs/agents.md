@@ -26,6 +26,7 @@ The hooks run `ph hook` in the background (`async`), so no turn waits for them. 
 
 Why hooks: they are documented. The message of the root record changes at that moment, but that is prose of one version; the session file stays `busy` with subagents; the transcript has the count, but would have to be watched. `idle_prompt` is not sent while a subagent runs.
 
+Codex reports `done` at the end of a turn also with a terminal or a subagent running behind it, so it has no such gap. Copilot reports too, since a version between 1.0.130 and 1.0.130-6: idle, working, and blocked for a permission or a question.
 
 Not covered: a turn he breaks off with Escape while something runs behind it shows `working`, since `Stop` does not run then; he is at the pane.
 
@@ -63,6 +64,7 @@ Left open on purpose, and nothing here stands in the way: opening a subagent (a 
 **A prompt that no record tells of.** Claude Code's sandbox asks about a host without a word in its record, and the pane said `done`. The fourth hook, `Notification`, hears of every prompt, six seconds late, and counts only where the pane does not wait already (`Core::prompts`). No one says when it is over, so any key in the pane ends it, and so does the agent's next record.
 
 ## Only the host user's keyboard answers a question
+
 
 
 Why: a spike with the real Claude Code that day ran two commands without them. One was `ph send p7 --key Enter` from another pane, the other a window that a program had opened for itself and typed the yes into.

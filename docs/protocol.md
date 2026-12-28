@@ -220,6 +220,7 @@ Reply: `{"ok":true|false, "v":5, "err":"...", "id":N, "text":"...", "data":"base
 | `rename-tab` | Name tab `tab` (1-based) `name`, without its control characters. Empty: the folder the tab's first pane is in now. An error if there is no such tab. | ok |
 | `resize-pane` | Move the nearest divider of `pane`; `data` = one byte `L`, `R`, `U` or `D`; `a` = cells. An error if there is no divider that way. | ok |
 | `input` | Raw bytes from the client's outer terminal: keys, pastes, replies to the client's queries (section 5). A pane that asks something does not get them ("Whose keys", above). | ok |
+| `send` | Raw bytes written to `pane`'s program as is (an agent's send-text). An error if that has ended, if it asks something, if it is a Copilot without its line to type in on the screen, or if it is a page of the owner ("Whose keys", above). | ok |
 | `key` | `data` = a key name such as `C-c`, `S-Enter`, `Up`, `a`; encoded for `pane` with its current modes. An error for an unknown name, or as for `send`. | ok |
 | `press` | A key of ph's by name (`data`: `C-a s`, `C-k`; `C-a` is the prefix whichever that is, and its real name does too), as if the owner had pressed it in the window he typed in last, or else used last. The palette closes first. An error if ph has no such key. | ok |
 | `attach`, `detach` | A UI client came or went. Counted in `clients`. Attaching marks the focused pane seen. | ok |

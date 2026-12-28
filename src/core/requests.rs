@@ -756,6 +756,7 @@ impl Core {
 
     /// Send bytes to a pane's program, as if they were typed: by `he`, or by another pane. `hand`: it is the keyboard itself.
     pub(super) fn type_into(&mut self, id: PaneId, he: bool, hand: bool, bytes: impl FnOnce(&Pane) -> Vec<u8>) -> Reply {
+        let no_line = !hand && self.no_line(id);
         let Some(p) = self.panes.get_mut(&id) else { return Reply::err("no pane") };
         if !p.exit.is_empty() {
             return Reply::err(format!("the program in {} has ended ({}); nothing reads what is typed", p.name, p.exit));
@@ -768,6 +769,9 @@ impl Core {
         }
         if !hand && let Some(why) = p.keyboard_only() {
             return Reply::err(why);
+        }
+        if no_line {
+            return Reply::err(format!("{} has no line to type in on its screen, so it may be asking the host user something, and only their keyboard types there", p.name));
         }
         p.quit = false; // it may start another agent
         p.hand = if hand { Some(Instant::now()) } else { p.hand };
