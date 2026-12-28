@@ -39,7 +39,8 @@ pub fn tell(a: &[String]) -> i32 {
             Err(why) => (String::new(), why),
         };
         if !why.is_empty() {
-            errors += &if yes.is_some() { format!("ph: {why}\n") } else { format!("ph: {pane} did not get it: {why}\n") };
+            // One that the daemon refused says that itself.
+            errors += &if why.ends_with("; nothing was sent") { format!("ph: {why}\n") } else { format!("ph: {pane} did not get it: {why}\n") };
         } else {
             said += &format!("{pane} {answer}\n");
         }
