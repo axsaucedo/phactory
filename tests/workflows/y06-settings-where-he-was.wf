@@ -1,5 +1,5 @@
 # The settings open again on the row that the host user was on when they closed, however they closed, for as long as ph runs.
-ref: The host user decided it on 28 December 2026
+ref: the settings open where they were closed
 size 120 40
 newtab A /bin/sh
 term T 120 40

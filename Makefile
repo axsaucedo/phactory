@@ -9,7 +9,7 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := e251cbde43e34aba61da3c999fbd821d6a891b22
+EDITOR_AT    := 1165b39c84c69015c890d2a4e77d8dff53315bcb
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := f44fed1c8a649e25dbd9d636266ee642d18f3975
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
@@ -45,7 +45,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean ffi modgraph skill skill-check kill-check skill-eval agents-real tests
+.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean list-check ffi modgraph skill skill-check kill-check skill-eval agents-real tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -156,6 +156,7 @@ helper: ## Build φactory.app, which shows the notifications (target/helper), si
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 DIST := ph-$(VERSION)-aarch64-apple-darwin
 dist: ## Make the archive of a release in tmp/dist: ph, φactory.app and md-editor, with a checksum
+	@$(MAKE) --no-print-directory list-check
 	RUSTFLAGS="$${RUSTFLAGS:---remap-path-prefix=$(HOME)=~}" $(MAKE) build helper editor
 	mkdir -p tmp/dist/$(DIST)/bin tmp/dist/$(DIST)/share/ph
 	cp $(PH) tmp/dist/$(DIST)/bin/
@@ -283,6 +284,9 @@ bench-drive-update: build tools ## Rewrite the baseline of bench-drive; the comm
 bench-drive-table: build tools ## The same jobs in three ways with 5, 15 and 30 panes (or PANES=15), to see where the time goes; judges nothing (6 minutes)
 	@mkdir -p tmp
 	$(RUNNER) drive-table --daemon-cmd '$(DAEMON_CMD)' --panes $(or $(PANES),5$(comma)15$(comma)30) --json tmp/bench-drive-table.json
+
+list-check: ## Fetch every plugin of plugin-list/ as a stranger would, and compare its files with its entry; it needs the network, and make dist begins with it
+	@tools/list-check.sh
 
 ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; read the diff)
 	tools/gen-ffi.sh

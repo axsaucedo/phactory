@@ -24,6 +24,8 @@ pub(super) struct Dialog {
     since: i64,
     /// A question after a block that has left the screen. The action still stands in Claude Code's own list (recent.rs).
     gone: bool,
+    /// Why their last yes to it did not go in, for its card.
+    pub(super) failed: String,
 }
 
 #[derive(PartialEq, Clone)]
@@ -93,7 +95,8 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
         _ => return None,
     };
     let (first, all) = numbered(&rows[..end], 2)?;
-    let start = rows[..first].iter().rposition(|r| r.trim() == begins)?;
+    // A command that has this very line in it stands further in, and does not begin the card.
+    let start = rows[..first].iter().rposition(|r| r.strip_prefix("  ") == Some(begins))?;
     let yes = choose(&all, all.iter().position(|a| a.1 == yes)?)?;
     let lasting = begins == "Folder access";
     // Also where the row that says so is cut itself, and where the command has that sign: then there is one look into the tab too many.
@@ -137,7 +140,8 @@ fn read(screen: &str) -> Option<Shown> {
         Some(last) if last > 0 => (last - 1, rows[last - 1..=last].iter().map(|r| trust(r)).collect::<Option<Vec<_>>>()?),
         _ => numbered(&rows, 3)?,
     };
-    let start = rows[..first].iter().rposition(|r| r.trim_start().starts_with("───"))? + 1;
+    // Its rule stands at the edge. One further in belongs to the command, and hides nothing of it.
+    let start = rows[..first].iter().rposition(|r| r.starts_with("───"))? + 1;
     // Never one that says yes to more than this: "Yes, and don't ask again".
     let yes = all.iter().position(|a| a.1 == "Yes" || a.1.starts_with("Yes, I trust"))?;
     let no = all.iter().position(|a| a.1 == "No" || a.1.starts_with("No,"))?;
@@ -187,7 +191,7 @@ impl Core {
         for (pane, shown) in now {
             let d = match was.iter().position(|d| d.pane == pane && d.shown == shown) {
                 Some(i) => Dialog { gone: false, ..was.remove(i) },
-                None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch(), gone: false },
+                None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch(), gone: false, failed: String::new() },
             };
             self.permits.dialogs.push(d);
         }
@@ -205,7 +209,7 @@ impl Core {
         let of = |d: &Dialog| {
             let p = &self.panes[&d.pane];
             let (yes, no) = if d.gone { (if d.shown.cut { String::new() } else { "/permissions r".into() }, "nothing".into()) } else { (keys(&d.shown.yes), keys(&d.shown.no)) };
-            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "lasting": d.shown.lasting, "ends": d.shown.ends, "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.cut, "since": d.since})
+            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "failed": d.failed, "lasting": d.shown.lasting, "ends": d.shown.ends, "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.cut, "since": d.since})
         };
         self.permits.dialogs.iter().filter(|d| self.panes.contains_key(&d.pane)).map(of).collect()
     }
@@ -215,10 +219,20 @@ impl Core {
         let gone = || format!("no question {} waits here: it was answered, or it has changed; nothing was answered", r.name);
         let d = self.permits.dialogs.iter().find(|d| d.code == r.name).ok_or_else(gone)?;
         let (id, shown, left) = (d.pane, d.shown.clone(), d.gone);
+        let p = self.panes.get(&id).ok_or_else(gone)?;
+        // The one place for this rule: they must see all that they say yes to.
+        if shown.cut && r.text == "yes" {
+            let agent = match self.fg_info(p).agent.map_or("", |a| a.1) {
+                "codex" => "Codex",
+                "copilot" => "Copilot",
+                _ => "Claude Code",
+            };
+            let there = if left { "let it through there with /permissions" } else { "say yes there" };
+            return Err(format!("this command is longer than what {agent} shows; read it whole in its tab, {}, and {there}. Nothing was answered", p.name));
+        }
         if left {
             return self.answer_blocked(r, id, &shown.text);
         }
-        let p = self.panes.get(&id).ok_or_else(gone)?;
         // As it is now, and not at the last look.
         if dialog(&screen_text(&p.term)).as_ref() != Some(&shown) {
             self.permits.looked = None;
@@ -229,14 +243,6 @@ impl Core {
         }
         let name = p.name.clone();
         let press = if r.text == "yes" { &shown.yes } else { &shown.no };
-        if shown.cut && r.text == "yes" {
-            let agent = match self.fg_info(p).agent.map_or("", |a| a.1) {
-                "codex" => "Codex",
-                "copilot" => "Copilot",
-                _ => "Claude Code",
-            };
-            return Err(format!("this command is longer than what {agent} shows; read it whole in its tab, {name}, and say yes there. Nothing was answered"));
-        }
         if press.is_empty() {
             return Err(format!("this question names no key for {}; send {name} your words instead", r.text));
         }

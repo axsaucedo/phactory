@@ -106,7 +106,7 @@ impl Zones {
     /// The body begins with its line `top`, and says at its edges what is out of view.
     fn turn_to(&mut self, h: i32, top: usize, b: &Brush) {
         let (_, room) = self.body(h);
-        mark_more(&mut self.body, room, top, b);
+        mark_more(&mut self.body, room, top, false, b);
     }
 
     /// Each line in view with its row; `top` is the first of the body.
@@ -1056,9 +1056,10 @@ impl Core {
                     let sel = self.list_at().unwrap_or(0);
                     let (mut lines, h) = (self.lines_of(l, sel, r.w, &self.brush()), room(r, &l.what));
                     let top = scroll(&lines, sel, h, 0);
-                    let next = [top.checked_sub(1), Some(top + h)].map(|i| lines.get(i?)?.pane);
-                    if l.what == What::Panes {
-                        mark_more(&mut lines, h, top, &self.brush());
+                    // In the settings a heading or a blank line can be the first that is out of it.
+                    let next = [lines[..top.min(lines.len())].iter().rev().find_map(|l| l.pane), lines.iter().skip(top + h).find_map(|l| l.pane)];
+                    if l.what.marks() {
+                        mark_more(&mut lines, h, top, l.what == What::Settings, &self.brush());
                     }
                     let hit = usize::try_from(m.y - r.y - 2 + top as i32).ok().and_then(|y| lines.get(y).cloned()).filter(|_| m.x < r.x + r.w && m.y >= r.y);
                     // Here the selection says what is in view, so it goes to what is out of it.
@@ -1189,11 +1190,12 @@ impl Core {
         for ti in lead.into_iter().chain((0..self.tabs.len()).filter(|t| Some(*t) != lead)) {
             let of: Vec<&Open> = all.iter().filter(|o| o.row.tab == ti).collect();
             let sign = if Some(ti) == lead { if b.ascii { "0" } else { "φ" }.into() } else { (ti + 1).to_string() };
-            // In the colour of what a session there is at, else in that of the theme.
+            // In the colour of what a session there is at, and lit only while C-a waits for its key.
             let state = [State::Blocked, State::Error, State::Working, State::Done].into_iter().find(|s| of.iter().any(|o| o.row.state == *s)).unwrap_or(State::None);
-            let tile = vec![b.tile(&sign, state), (" ".into(), Style::default())];
             // The shader has the digits. A number of two, and the φ, stay letters.
-            let icon = if Some(ti) != lead && ti < 9 { fx::Icon { which: ti as u32 + 1, lit: true, state: state.number() } } else { fx::Icon::default() };
+            let digit = Some(ti) != lead && ti < 9;
+            let tile = vec![b.tile(&sign, state, digit && self.prefix), (" ".into(), Style::default())];
+            let icon = if digit { fx::Icon { which: ti as u32 + 1, lit: self.prefix, state: state.number() } } else { fx::Icon::default() };
             if self.tabs[ti].hidden {
                 hidden.extend(of.into_iter().cloned());
             } else if let [one] = of[..] {
@@ -1302,8 +1304,8 @@ impl Core {
             self.view_head(&mut g, left);
         }
         let top = scroll(&all, at.unwrap_or(0), h, 0);
-        if !view {
-            mark_more(&mut all, h, top, brush);
+        if l.what.marks() {
+            mark_more(&mut all, h, top, l.what == What::Settings, brush);
         }
         let seen = &all[top.min(all.len())..(top + h).min(all.len())];
         for (y, line) in seen.iter().enumerate() {
@@ -1424,8 +1426,8 @@ fn marks_more(lines: &[Line], h: usize) -> bool {
 
 /// The first and the last of the `h` lines in view give way to how many panes and headings
 /// there are over them and under them, if there are any: a list that ended at its edge
-/// looked whole, and `misc` is the last heading.
-fn mark_more(lines: &mut [Line], h: usize, top: usize, b: &Brush) {
+/// looked whole, and `misc` is the last heading. With `names` they say which headings those are, where these are no rows themselves.
+fn mark_more(lines: &mut [Line], h: usize, top: usize, names: bool, b: &Brush) {
     if !marks_more(lines, h) {
         return;
     }
@@ -1434,11 +1436,15 @@ fn mark_more(lines: &mut [Line], h: usize, top: usize, b: &Brush) {
         ids.dedup();
         ids.len()
     };
-    let line = |n: usize, id, sign: &str, way| Line { pane: Some(id), text: vec![(format!(" {sign}  {n} more {way}"), draw::fg(draw::DIM))], ..Default::default() };
+    let line = |of: &[Line], id, sign: &str, way| {
+        let heads: Vec<String> = of.iter().filter(|l| names && l.pane.is_none() && !l.text.is_empty()).map(|l| l.text.iter().map(|t| t.0.trim()).collect()).collect();
+        let heads = if heads.is_empty() { heads.concat() } else { format!(": {}", heads.join(", ")) };
+        Line { pane: Some(id), text: vec![(format!(" {sign}  {} more {way}{heads}", count(of)), draw::fg(draw::DIM))], ..Default::default() }
+    };
     let end = top + h;
-    let below = (end < lines.len()).then(|| line(count(&lines[end - 1..]), BELOW, if b.ascii { "v" } else { "↓" }, "below"));
+    let below = (end < lines.len()).then(|| line(&lines[end - 1..], BELOW, if b.ascii { "v" } else { "↓" }, "below"));
     if top > 0 {
-        lines[top] = line(count(&lines[..=top]), ABOVE, if b.ascii { "^" } else { "↑" }, "above");
+        lines[top] = line(&lines[..=top], ABOVE, if b.ascii { "^" } else { "↑" }, "above");
     }
     if let Some(l) = below {
         lines[end - 1] = l;

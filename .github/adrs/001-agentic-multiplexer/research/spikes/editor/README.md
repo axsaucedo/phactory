@@ -1,5 +1,6 @@
 # Editor experiments (round 6)
 
+Four small checks behind editor-and-notes.md. Each uses a throwaway Neovim with `-u NONE`, our own tmux server (`-L r6-editor`) or a `CLAUDE_CONFIG_DIR` under `./tmp`, so nothing touches the owner's Neovim, tmux or `~/.claude`. Run them from this folder. Results below are from 2026-12-21 on Neovim 0.11.5, tmux 3.4, macOS.
 
 | Script | Question | Result |
 |---|---|---|

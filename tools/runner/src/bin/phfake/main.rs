@@ -203,7 +203,7 @@ struct FakeProg {
     /// The keys pressed in the dialog that is shown.
     dialog: Option<Vec<u8>>,
     /// The list of blocked actions that is shown: the marked row, and what r was pressed on.
-    blocked: Option<(usize, Vec<String>)>,
+    blocked: Option<(usize, Vec<String>, usize)>,
     /// It works, and what was sent to it meanwhile.
     busy: bool,
     queue: Vec<String>,
@@ -469,17 +469,18 @@ impl FakeProg {
             "hupless" | "soak" | "hostile" | "scribble" | "tui" => return (Vec::new(), false),
             _ => {}
         }
-        if let Some((mut at, mut again)) = self.blocked.take() {
+        if let Some((mut at, mut again, mut page)) = self.blocked.take() {
             let rows = recent().unwrap_or_default();
             match b {
-                b"\x1b[B" => at = (at + 1).min(rows.len().saturating_sub(1)),
+                b"\x0f" => page += 1,
+                b"\x1b[B" => (at, page) = ((at + 1).min(rows.len().saturating_sub(1)), 0),
                 b"\x1b[A" => at = at.saturating_sub(1),
                 b"r" => again.extend(rows.get(at).map(|r| r.1.clone())),
                 b"\x1b" => return (format!("\x1b[2J\x1b[Hlet go: [{}]\r\n> ", again.join("; ")).into(), false),
                 _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
             }
-            self.blocked = Some((at, again));
-            return (blocked_list(&rows, at).into(), false);
+            self.blocked = Some((at, again, page));
+            return (blocked_list(&rows, at, page).into(), false);
         }
         if let Some(mut keys) = self.dialog.take() {
             keys.extend_from_slice(b);
@@ -604,8 +605,8 @@ impl FakeProg {
         let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
         let s = match line {
             "/permissions" if recent().is_some() => {
-                self.blocked = Some((0, Vec::new()));
-                blocked_list(&recent().unwrap_or_default(), 0)
+                self.blocked = Some((0, Vec::new(), 0));
+                blocked_list(&recent().unwrap_or_default(), 0, 0)
             }
             _ if line.starts_with("dialog ") => {
                 let (file, screen) = (line[7..].to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
@@ -1087,12 +1088,23 @@ fn recent() -> Option<Vec<(String, String)>> {
     file.ok().and_then(|b| serde_json::from_slice(&b).ok())
 }
 
-/// As Claude Code 2.1.358 draws it, seen on 28 December 2026.
-fn blocked_list(rows: &[(String, String)], at: usize) -> String {
+/// As Claude Code 2.1.358 draws it, seen on 28 December 2026: seven rows of a call, and with ctrl+o the next ones, the last seven, and the first again.
+fn blocked_list(rows: &[(String, String)], at: usize, page: usize) -> String {
     let tabs = "\x1b[2J\x1b[H  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace\n\n";
     let Some((_, call)) = rows.get(at) else { return format!("{tabs}  Nothing was blocked recently.\n\n  esc to close\n").replace('\n', "\r\n") };
     let all: String = rows.iter().enumerate().map(|(i, r)| format!("  {} {}. ✘ {}  Auto mode: [Destructive or Unwanted Actions]\n", if i == at { "❯" } else { " " }, i + 1, r.0)).collect();
-    let (line, call) = ("╌".repeat(60), call.lines().map(|l| format!("   │ {l}\n")).collect::<String>());
+    // A row of a call ends one before the line does.
+    let wide = call.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+    let (line, call) = ("╌".repeat(60.max(wide + 4)), call.lines().map(|l| format!("   │ {l}\n")).collect::<Vec<_>>());
+    let last = call.len().saturating_sub(7);
+    let above = (page % (last.div_ceil(7) + 1) * 7).min(last);
+    let cut = match (above, last - above) {
+        (0, 0) => String::new(),
+        (0, more) => format!("   … +{more} lines (ctrl+o to see more)\n"),
+        (_, 0) => format!("   … +{above} lines above (ctrl+o to see the first lines)\n"),
+        (_, more) => format!("   … +{more} lines, +{above} above (ctrl+o to see more)\n"),
+    };
+    let call = call[above..].iter().take(7).cloned().collect::<String>() + &cut;
     format!("{tabs}  Commands auto mode recently blocked. Approving adds no rule.\n\n{all}\n  {line}\n{call}  {line}\n\n  ↑/↓ to navigate · r to retry · enter to approve · esc to close\n").replace('\n', "\r\n")
 }
 

@@ -121,6 +121,10 @@ fn limit(op: &str) -> Option<Duration> {
 /// One request on its own connection: the reply's JSON, or empty if no daemon is there. An error if there is one and it says nothing
 /// for as long as this request may take.
 fn request(sock: &str, req: &str, op: &str) -> std::io::Result<String> {
+    if proto::DAEMON.load(Ordering::Relaxed) {
+        eprintln!("ph: the daemon asked itself for {op:?}, which nobody would answer; it goes on without");
+        return Ok(String::new());
+    }
     let late = |e: &std::io::Error| matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut);
     let Ok(mut s) = UnixStream::connect(sock) else { return Ok(String::new()) };
     let wait = op == "wait";
@@ -472,7 +476,10 @@ fn probe() -> (bool, bool, proto::Facts, Vec<u8>) {
     let _ = out.write_all(q.as_bytes());
     let _ = out.flush();
     let mut got = Vec::new();
-    let until = Instant::now() + Duration::from_millis(500);
+    // Half a second is for a terminal that never answers. Ghostty does, but on a very busy Mac later than that, as when all sessions
+    // come back after a restart: it passed for a plain terminal then, without pictures until he came anew.
+    let patience = if std::env::var("TERM_PROGRAM").is_ok_and(|v| v == "ghostty") { 10_000 } else { 500 };
+    let until = Instant::now() + Duration::from_millis(patience);
     while Instant::now() < until {
         let mut p = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
         let left = until.saturating_duration_since(Instant::now()).as_millis() as i32;

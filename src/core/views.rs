@@ -51,6 +51,11 @@ impl What {
         if *self == What::Autos { "no automations yet; n makes one" } else { "it has not run yet" }
     }
 
+    /// Whether its first and last row say how much is out of view.
+    pub(super) fn marks(&self) -> bool {
+        matches!(self, What::Panes | What::Settings)
+    }
+
     /// Whether what is known of the selected line is beside the list.
     pub(super) fn beside(&self) -> bool {
         *self != What::Settings
@@ -264,7 +269,7 @@ impl Core {
         self.autos.read = false; // he may have changed a file himself
         self.load_autos();
         let first = || self.autos.list.iter().find(|a| late(a)).map_or("", |a| text(a, "name"));
-        // The settings begin where he was last. The host user decided it on 28 December 2026.
+        // The settings begin where he was last.
         let at = if name.is_empty() && what == What::Settings { self.set_at } else { id_of(if name.is_empty() { first() } else { name }) };
         self.list = Some(List { what, at, ..Default::default() });
     }
@@ -287,11 +292,15 @@ impl Core {
         self.runs_of(name).find(|r| id_of(&run_key(r)) == id)
     }
 
-    /// What `ph set` lists, then the plugins, and at the end the way to the keys.
+    /// What `ph set` lists, with the plugins among it, and at the end the way to the keys.
     fn setting_rows(&self) -> Vec<Set> {
         let keys = Set { group: "Keys", name: ALL_KEYS.into(), what: "the list of them, to look one up or press it".into(), choices: &[], or: "", value: String::new() };
         let plugins = self.plugins.iter().map(|p| Set { group: PLUGINS, name: p.name.clone().into(), what: p.what.clone().into(), choices: if [Is::On, Is::Off].contains(&p.is) { &["on", "off"] } else { &[] }, or: "", value: p.is.word().into() });
-        self.settings().into_iter().chain([keys]).chain(plugins).collect()
+        let mut all: Vec<Set> = self.settings().into_iter().chain([keys]).collect();
+        // Before what one sets once and leaves.
+        let at = all.iter().rposition(|s| s.group == "Layout").map_or(0, |i| i + 1);
+        all.splice(at..at, plugins);
+        all
     }
 
     fn setting_at(&self, id: PaneId) -> Option<Set> {

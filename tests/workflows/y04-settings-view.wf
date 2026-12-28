@@ -6,7 +6,10 @@ term T 160 49
 expect clients=1 tabs=1 p1.size=158x45
 termkeys T C-a S
 expect view=settings list_at=shader T.row.4~="╭─ settings ─" T.row.5~="› / to filter   now" T.row.5~="what Enter runs"
+# All of them are in view in a higher window (y08 has a lower one).
+termsize T 160 64
 expect T.screen~="│ Look " T.screen~="│ Layout " T.screen~="│ Notifications " T.screen~="│ Phantom " T.screen~="│ Mac " T.screen~="│ Keys " T.screen~="all keys"
+termsize T 160 49
 expect T.row.8~="▌  shader      ‹ on ›" T.row.8~="ph set shader=off" T.row.9~="off   on" T.screen~="mode " T.screen~="wait " T.screen~="sound " T.screen~="hook "
 termkeys T j
 expect list_at=glow T.screen~="glow        ‹ medium ›" T.screen~="ph set glow=high" T.screen~="off   low   medium   high"

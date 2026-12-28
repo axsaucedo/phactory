@@ -7,6 +7,9 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
+/// This process is the daemon, set at its start. A request of its own would wait for its own answer, and all of ph with it.
+pub static DAEMON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub const MAX_FRAME: usize = 16 << 20;
 
 /// The protocol a ph binary speaks. A daemon refuses a request that names another
