@@ -456,7 +456,7 @@ impl Core {
                 }
             }
             Some(What::Settings) => match self.plugin_at(id).map(|p| p.is) {
-                Some(is) if is.button().is_empty() => self.say("plugins", if is == Is::Ships { "it comes with ph and stays on; a plugin of your own that opens the same files goes before it" } else { "it cannot be used as it is; its row says why" }.into()),
+                Some(is) if is.button().is_empty() => self.say("plugins", if is == Is::Ships { "it comes with ph and stays on; where it opens files, a plugin of your own that opens the same goes before it" } else { "it cannot be used as it is; its row says why" }.into()),
                 Some(is) => self.press_button(id, is.button()),
                 None => self.turn(id, 1),
             },

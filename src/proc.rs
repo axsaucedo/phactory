@@ -70,13 +70,13 @@ fn path(pid: i32) -> String {
     String::from_utf8_lossy(&buf[..n.max(0) as usize]).into_owned()
 }
 
-/// The ph of the host user, by the folder of its socket or of its layout, heeds none of the three variables with which a test puts its own program in the place of a
-/// terminal app or of codesign: it may have been started by a program that has them. Before any thread is there.
+/// The ph of the host user, by the folder of its socket or of its layout, heeds none of the four variables with which a test puts its own program in the place of a
+/// terminal app, of codesign or of a plugin that comes with ph: it may have been started by a program that has them. Before any thread is there.
 pub fn real(files: &[&str]) {
     let own: Vec<_> = files.iter().filter_map(|f| std::fs::canonicalize(std::path::Path::new(f).parent()?).ok()).collect();
     let homes = [home(), std::env::var("HOME").ok()];
     if homes.iter().flatten().any(|h| [".ph", ".ph-dev"].iter().any(|d| std::fs::canonicalize(format!("{h}/{d}")).is_ok_and(|f| own.contains(&f)))) {
-        for v in ["PH_TERMINAL", "PH_TERMINAL_LIKE", "PH_CODESIGN"] {
+        for v in ["PH_TERMINAL", "PH_TERMINAL_LIKE", "PH_CODESIGN", "PH_SHIPPED"] {
             // SAFETY: no other thread is there yet.
             unsafe { std::env::remove_var(v) };
         }

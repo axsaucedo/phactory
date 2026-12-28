@@ -71,6 +71,12 @@ A program that `ph view` starts for a line `opens` has the file as its last argu
 
 `shipped/editor/` in ph's repository uses all of them: it comes with ph and shows Markdown, by a script of one line. Your own plugin with `opens = md` goes before it.
 
+## Beside the phantom
+
+The host user names what stands on the right of the phantom, and only two things can: a plugin that comes with ph, which today is the Phactory Floor (`ph set panel=floor`, in `shipped/floor/`), or a program by its path (`ph set panel=/path/to/program`). A plugin in `~/.ph/plugins` cannot be named there, also not one called `floor`: that pane gets the keys that answer a permission, and any session can put a folder there. `ph floor` is ph's own command, so `ph plugins` tells you to rename such a folder. What a program there is told, and how it hands on an answer, is in `docs/protocol.md`, "The page of its tasks".
+
+The phantom puts a card up with the same program, by its whole path: `~/.local/share/ph/shipped/floor/bin/board add`.
+
 ## Show something all the time: a feed
 
 `$PH_BIN feed NAME` stays connected: it reads one JSON object from each line of its input, and prints one for each thing that happens. This is a whole feed, with `feed = ./free` in `~/.ph/plugins/free/plugin.conf`. Put it beside that as `free`, `chmod +x` it, and `ph plugins restart free` starts it:
@@ -208,4 +214,4 @@ ph read PANE            # what it shows
 ph send PANE --key Enter
 ```
 
-Four are in `plugins/` of ph's repository: `models` is only a manifest, `disk` and `worktrees` have a view and an entry, and `detached` has rows, from a file of made-up sessions. `worktrees` counts at the start and then at most every 15 minutes, since a look at many worktrees is slow. Copy a folder to `~/.ph/plugins/` to use it; the first line of each says which program it needs.
+Five are in `plugins/` of ph's repository: `models` and `phossil` are only a manifest, `disk` and `worktrees` have a view and an entry, and `detached` has rows, from a file of made-up sessions. `worktrees` counts at the start and then at most every 15 minutes, since a look at many worktrees is slow. Copy a folder to `~/.ph/plugins/` to use it; the first line of each says which program it needs.

@@ -41,12 +41,12 @@ mkdir -p ~/.local/bin
 make install
 ```
 
-The first `make install` runs `make setup`, which downloads three things: libghostty-vt 1.1.0, the library of Ghostty that ph reads terminal output with, from `release.files.ghostty.org`, with its checksum verified; the source of `md-editor` and of two engines that it is built from, from GitHub, each at the commit that the `Makefile` names; and the Rust crates that the lock files name, from crates.io. Then it builds, and puts this on your Mac and nothing else:
+The first `make install` runs `make setup`, which downloads what ph is built from: libghostty-vt 1.1.0, the library of Ghostty that ph reads terminal output with, from `release.files.ghostty.org`, with its checksum verified; the source of `md-editor`, of two engines that it is built from and of the Phactory Floor, a plugin that comes with ph, from GitHub, each at the commit that the `Makefile` names; and the Rust crates that the lock files name, from crates.io. Then it builds, and puts this on your Mac and nothing else:
 
 | Where | What |
 |---|---|
 | `~/.local/bin/ph` | The program. |
-| `~/.local/share/ph/` | `md-editor`, which shows and edits pages, and φactory.app, which shows notifications if you switch them on. |
+| `~/.local/share/ph/` | `md-editor`, which shows and edits pages, and φactory.app, which shows notifications if you switch them on. In `shipped/` are the plugins that come with ph. |
 
 ## Your first session
 

@@ -86,7 +86,8 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Find the phantom there when ph starts, with its agent, without opening it. | automatic; `ph set phantom=off` | `k52`, and the real Claude Code with no login, in a terminal of a script. |
 | Not lose the phantom or its page by a key: neither can be closed, what ends is there again in the same talk, and the page is hidden while the window is too narrow. | automatic; `ph close phantom` starts it anew; `ph set phantom=off`, `ph set panel=off` | `k55`. The real Claude Code, 27 December 2026: `/exit`, `Ctrl-C` twice, `Ctrl-D` twice, killed at rest and in a turn, `ph close`, `ph restart`. |
 | Change between that page and a map of your sessions. | `Tab` on the page, once `ph set map=COMMAND` has said what shows the map | `k50`, with a stand-in for the map. The real one was not tried. |
-| Have a program of your own, such as the Phactory Floor, beside the phantom in place of its tasks: always there, and what you send on it reaches the phantom at once. | `ph set panel=COMMAND`, with the path of the program; `panel=on` brings the tasks back | `k56`, with a stand-in for the board. No real one was tried yet. |
+| Have the Phactory Floor beside the phantom in place of its tasks: cards with what waits for your answer, your accepted work, and a permission that you give or refuse by a key. It comes with ph, and nothing else can take its name. | `ph set panel=floor`, also in `C-a S`; `panel=on` brings the tasks back | `k69`, with a stand-in for the Floor. The real Floor and the real Claude Code, 28 December 2026, in a ph of their own: a forced push to a made-up repository waited on the card, a yes ran it and a no did not. From a terminal that ph does not know, the yes was refused. Not tried by the owner yet. |
+| Have a program of your own there: always there, and what you send on it reaches the phantom at once. | `ph set panel=COMMAND`, with the path of the program | `k56`, with a stand-in for the board. |
 | See on the Phactory Floor what became of each answer: ph has it, the phantom has read it or works on something else with so many before yours, a session has it or why not. An answer that is sent again arrives once. | the Floor shows it, from `PH_ANSWERS` | `k59`, with a stand-in for the Floor. The real one was not tried with it yet. |
 | Press yes on a card and know within a minute that something came of it: the question has left its screen, or the session goes on. If nothing did, the card is back and says why, and the phantom is told once. ph never presses it again for you. | the Floor shows it, from `PH_ANSWERS` and `PH_ASKS` | `at15`, `at16`, with stand-ins for the Floor and the agent |
 | Have it always on Opus 5.6, whatever your own default model is, also after a restart. | automatic; `ph set model=ID` for another, from its next start | `k42`. Fakes only. |
@@ -377,7 +378,7 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 
 ## Plugins
 
-A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. `docs/plugins.md` says how to write one. ph's `plugins/` has four, for `wtt`, `phootprint`, `e3d` and agent sessions without a pane.
+A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. Two come with ph: the editor of `ph view`, and [the Phactory Floor](#the-phantom). `docs/plugins.md` says how to write one. ph's `plugins/` has five, for `wtt`, `phootprint`, `e3d`, the viewer of past sessions of `phossil`, and agent sessions without a pane.
 
 | What you can do, and why | How | Proof |
 |---|---|---|
