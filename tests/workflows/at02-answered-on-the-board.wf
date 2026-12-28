@@ -7,12 +7,12 @@ newtab S /bin/sh
 newtab A fake:claude agent
 write board.sh "$PH_BIN answer ready; echo BOARD; code() { jq -r '.[0].code // \"none\"' \"$PH_ASKS\"; }; while read -r x; do case $x in late) c=$(code); touch slept; sleep 2; $PH_BIN answer $c yes 2>&1;; *) $PH_BIN answer $(code) $x 2>&1;; esac; echo answered-it; done\n"
 write asks.sh "jq -r '.[] | \"held by \" + .pane + \": \" + .text' phantom/asks.json; echo listed-$((1+1))"
-write steal.sh "c=$(jq -r '.[0].code' phantom/asks.json); $PH_BIN answer $c yes; PH_PANE=p3 $PH_BIN answer $c yes; $PH_BIN answer ready; echo stolen-$((1+1))"
+write steal.sh "c=$(jq -r '.[0].code' phantom/asks.json); $PH_BIN answer $c yes; PH_PANE=p4 $PH_BIN answer $c yes; $PH_BIN answer ready; echo stolen-$((1+1))"
 term T 200 45 +shader
 expect clients=1 A.state=idle
 phrun P phantom "panel=sh $PH_DIR/board.sh"
 termkeys T C-a g
-expect@15 focus=phantom tab.3.panes=phantom,p3 T.screen~="BOARD"
+expect@15 focus=phantom tab.3.panes=phantom,p4 T.screen~="BOARD"
 # All of the question is there, also what does not show on a screen.
 say A "permit Bash {\"command\":\"rm -rf build\\u200b\\necho THE-END\",\"description\":\"Clean up\"}"
 expect@5 A.state=blocked A.kind=permission A.text~="its own dialog?"
@@ -25,21 +25,21 @@ expect A.state=blocked A.text!~="hook:"
 # No session answers it, whatever name it gives itself, and none types on the board.
 say S clear; sh steal.sh
 expect@5 S.text~="only the board beside the phantom answers a question; nothing was answered" S.text~="stolen-2"
-phrun P send p3 yes --enter
-expect P.code=1 P.err~="p3 is a page of the host user, and only their keyboard types there"
+phrun P send p4 yes --enter
+expect P.code=1 P.err~="p4 is a page of the host user, and only their keyboard types there"
 # Nor does the board itself, when the key is long ago.
-type p3 "late\r"
+type p4 "late\r"
 sleep 500
 advance 6000
-expect@10 p3.text~="ph has seen no key of the host user on the board just now; nothing was answered"
+expect@10 p4.text~="ph has seen no key of the host user on the board just now; nothing was answered"
 expect A.state=blocked A.text!~="hook:" mandate-ledger.md.lines=0
 # Their key does, for this one time and with no rule for the next. The ledger says no more than ph knows.
-type p3 "yes\r"
-expect@10 p3.text~="A has the yes" A.state=working A.text~="\"behavior\":\"allow\"" A.text!~="updatedPermissions"
+type p4 "yes\r"
+expect@10 p4.text~="A has the yes" A.state=working A.text~="\"behavior\":\"allow\"" A.text!~="updatedPermissions"
 expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A asked for a permission (" mandate-ledger.md.last~="yes by keys from a terminal window, on the board: \"tool: Bash" mandate-ledger.md.last~="echo THE-END"
 # Once.
-type p3 "yes\r"
-expect@10 p3.text~="no question none waits here" mandate-ledger.md.lines=1
+type p4 "yes\r"
+expect@10 p4.text~="no question none waits here" mandate-ledger.md.lines=1
 # A no carries their words. A subagent's question names it, and its row is right again after it.
 say A report state=working,id=a1,title=docs
 say A "permit a1 Write {\"file_path\":\"/work/shop/a.md\",\"content\":\"x\"}"
@@ -47,5 +47,5 @@ expect@5 A.state=blocked A.msg="docs: approve Write: /work/shop/a.md"
 sleep 1000
 say S clear; sh asks.sh
 expect@5 S.text~="held by A: asked by its subagent: docs" S.text~="listed-2"
-type p3 "no not that file\r"
+type p4 "no not that file\r"
 expect@10 A.text~="\"behavior\":\"deny\"" A.text~="said no to this: not that file" A.state=working mandate-ledger.md.lines=2 mandate-ledger.md.last~="no (not that file) by keys"

@@ -42,13 +42,13 @@ expect@5 A.msg="approve Bash: make deploy"
 sleep 1000
 say A y
 expect@5 A.text~="no word from it: approve Bash: make deploy" A.state=working
-type p3 "yes\r"
-expect@10 p3.text~="no question none waits here" A.text!~="hook:" mandate-ledger.md.lines=0
+type p4 "yes\r"
+expect@10 p4.text~="no question none waits here" A.text!~="hook:" mandate-ledger.md.lines=0
 # The board ends, and the one after it does not say that it can answer.
 say A "permit Bash {\"command\":\"make five\"}"
 expect@5 A.msg="approve Bash: make five"
 sleep 1000
 say S clear; touch phantom/mute; echo mute-$((1+1))
 expect S.text~="mute-2"
-kill p3
+kill p4
 expect@10 A.text~="no word from it: approve Bash: make five" A.state=blocked
