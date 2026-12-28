@@ -166,9 +166,65 @@ fn parsed(file: &str, text: &str) -> Result<Value, String> {
     Ok(v)
 }
 
+/// The hooks of ph in the settings of all three agents, and what ph cannot tell without those that are missing. Empty if nothing is.
+pub fn hooks() -> Result<(Vec<Change>, String), String> {
+    let (mut all, mut what) = claude_hooks()?;
+    for (change, agent) in [(codex_hook()?, "Codex"), (copilot_hook()?, "Copilot")] {
+        if change.is_some() && what.is_empty() {
+            what = format!("{agent} has no hook of ph's as it is now, so a command that is longer than its screen has no card on the Phactory Floor");
+        }
+        all.extend(change);
+    }
+    Ok((all, what))
+}
+
+/// A file of an agent's, if he has that agent and this is the real ph.
+fn file_of(var: &str, name: &str, file: &str) -> Option<String> {
+    let dir = folder(var, format!("{}/{name}", home()));
+    (!apart() && Path::new(&dir).is_dir()).then(|| format!("{dir}/{file}"))
+}
+
+/// Codex's hooks have no pane, so this one runs for sessions outside of ph too, and ph does not know those (core/brought.rs). Codex asks him
+/// whether he trusts it, once and after each change of it: so it is to stay as it is.
+fn codex_line() -> Value {
+    json!({"hooks": [{"type": "command", "command": "ph hook codex || true", "timeout": 10}]})
+}
+
+pub fn codex_file() -> Option<String> {
+    file_of("CODEX_HOME", ".codex", "hooks.json")
+}
+
+fn codex_hook() -> Result<Option<Change>, String> {
+    let Some(file) = codex_file() else { return Ok(None) };
+    let text = read(&file)?;
+    let mut v = parsed(&file, &text)?;
+    match v["hooks"]["PermissionRequest"].as_array_mut() {
+        Some(l) => match l.iter_mut().find(|h| is_ours(h)) {
+            Some(old) if *old == codex_line() => return Ok(None),
+            Some(old) => *old = codex_line(),
+            None => l.push(codex_line()),
+        },
+        None => v["hooks"]["PermissionRequest"] = json!([codex_line()]),
+    }
+    Ok(his(&file, &text, format!("{v:#}\n")))
+}
+
+/// Copilot reads each file in that folder, so ph has one of its own. A question in words comes by the same hook, which has none of
+/// its words: ph makes nothing of it yet.
+fn copilot_file() -> Option<String> {
+    file_of("COPILOT_HOME", ".copilot", "hooks/ph.json")
+}
+
+fn copilot_hook() -> Result<Option<Change>, String> {
+    let Some(file) = copilot_file() else { return Ok(None) };
+    let ours = json!({"version": 1, "hooks": {"notification": [{"type": "command", "matcher": "permission_prompt|elicitation_dialog", "command": "ph hook copilot || true", "timeoutSec": 10}]}});
+    let text = format!("{ours:#}\n");
+    Ok((read(&file)? != text).then_some(Change::Ours(file, text)))
+}
+
 /// Our four hooks in his settings, and what Claude Code cannot tell ph without those that are
 /// missing. Empty if nothing is.
-pub fn hooks() -> Result<(Vec<Change>, String), String> {
+fn claude_hooks() -> Result<(Vec<Change>, String), String> {
     let Some(file) = settings() else { return Ok(Default::default()) };
     let text = read(&file)?;
     let mut v = parsed(&file, &text)?;
@@ -203,10 +259,20 @@ pub fn hooks() -> Result<(Vec<Change>, String), String> {
 }
 
 pub fn no_hooks() -> Result<Vec<Change>, String> {
-    let Some(file) = settings() else { return Ok(Vec::new()) };
-    let text = read(&file)?;
+    let mut all: Vec<Change> = copilot_file().filter(|f| Path::new(f).exists()).map(Change::Delete).into_iter().collect();
+    if let Some(file) = codex_file() {
+        all.extend(without_ours(&file)?);
+    }
+    if let Some(file) = settings() {
+        all.extend(without_ours(&file)?);
+    }
+    Ok(all)
+}
+
+fn without_ours(file: &str) -> Result<Vec<Change>, String> {
+    let text = read(file)?;
     // What is no JSON has nothing of ours that we could find.
-    let Ok(mut v) = parsed(&file, &text) else { return Ok(Vec::new()) };
+    let Ok(mut v) = parsed(file, &text) else { return Ok(Vec::new()) };
     let was = v.clone();
     if let Some(all) = v.get_mut("hooks").and_then(Value::as_object_mut) {
         all.retain(|_, list| {
@@ -232,7 +298,7 @@ pub fn no_hooks() -> Result<Vec<Change>, String> {
             }
         }
     }
-    Ok(if v == was { Vec::new() } else { his(&file, &text, format!("{v:#}\n")).into_iter().collect() })
+    Ok(if v == was { Vec::new() } else { his(file, &text, format!("{v:#}\n")).into_iter().collect() })
 }
 
 /// The scripts, or commands in the settings, by which hooks of his own show a notification when

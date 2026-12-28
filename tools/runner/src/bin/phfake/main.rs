@@ -1120,7 +1120,9 @@ fn floor() {
     for line in std::io::stdin().lines().map_while(Result::ok) {
         let (word, why) = line.split_once(' ').unwrap_or((&line, ""));
         let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
-        let q = asks()[0].clone();
+        // `yes PANE` is for the question of that pane, else for the first.
+        let all = asks();
+        let q = all.as_array().and_then(|a| a.iter().find(|q| q["pane"] == why)).unwrap_or(&all[0]).clone();
         if word == "late" {
             std::thread::sleep(Duration::from_secs(2));
         }

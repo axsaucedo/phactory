@@ -460,7 +460,7 @@ fn his_files() -> Vec<String> {
     if apart() {
         return Vec::new();
     }
-    [zshrc::rc()].into_iter().chain(ghostty::all_configs()).chain(agents::instructions()).chain(agents::other_instructions()).chain(agents::settings()).collect()
+    [zshrc::rc()].into_iter().chain(ghostty::all_configs()).chain(agents::instructions()).chain(agents::other_instructions()).chain(agents::settings()).chain(agents::codex_file()).collect()
 }
 
 // ---- the command ----
