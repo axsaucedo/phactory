@@ -152,6 +152,26 @@ type p4 "yes@s2\r"
 expect@5 p4.text~="has not read the keys that were typed there before"
 say S clear; sh pid.sh CONT
 expect@5 S.text~="sent-CONT-2" A.text~="pressed" A.text!~="said:"
+# The same is asked twice, one behind the other. The first yes has counted, and ph cannot tell the second question from the first: it says
+# what it sees, presses nothing more, and nobody may be asked to answer again for it (phantom-board, checks/states.py, has the words).
+say A finish
+expect@5 A.state=done
+write again ""
+say A dialog now
+expect@5 A.state=blocked
+sleep 300
+advance 1500
+type p4 "yes@t1\r"
+expect@5 p4.text~="A has the yes"
+advance 41000
+say S clear; sh see.sh; sh asks.sh; sh told.sh
+expect@5 S.text~="told-2"
+expect S.text~="t1 no effect the keys were pressed, and the question still stands on its screen" S.text!~="answer again"
+say S clear; ls ran-once again; echo listed-$((1+1))
+expect@5 S.text~="ran-once" S.text~="listed-2"
+expect A.text!~="pressed"
+type A "\r"
+expect@5 A.text~="pressed"
 # ph holds a question of the same pane, and does not look at its screen meanwhile.
 say A finish
 expect@5 A.state=done

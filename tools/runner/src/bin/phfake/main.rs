@@ -51,6 +51,7 @@
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
+//!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
 //!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same,
 //!                   but in a window like Ghostty's: heavy TEXT.
 //!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`;
@@ -493,6 +494,12 @@ impl FakeProg {
             // Enter, a lone Escape, or what follows C-x, ends it.
             if keys.last() != Some(&b'\r') && b != b"\x1b" && !(keys.len() > 1 && keys[keys.len() - 2] == 0x18) {
                 self.dialog = Some(keys);
+                return (Vec::new(), false);
+            }
+            // The first of two questions with the same words: it counts, and the second one stands there at once, with no report between.
+            let again = format!("{}/again", std::env::var("PH_DIR").unwrap_or_default());
+            if std::fs::rename(&again, again.replace("/again", "/ran-once")).is_ok() {
+                self.dialog = Some(Vec::new());
                 return (Vec::new(), false);
             }
             // One that does not hear its keys.
