@@ -3,6 +3,7 @@
 # `ph phantom claude`, and no page came and nothing said why: half of the 135 columns that were left is 67, and the
 ref: the host user, 27 December 2026: "panel doesnt work", "i dont see it"
 ref: the host user, 27 December 2026: "neither the phantom session can be quit nor the panel completely closed", and of the build that had it "it's looking good [...] we can just upgrade to it"
+write phantom/.transcript "/an-older-talk"
 newtab S /bin/sh
 term T 169 51 +shader
 expect clients=1 tabs=1

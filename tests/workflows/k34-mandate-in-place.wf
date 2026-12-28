@@ -4,6 +4,7 @@
 # because otherwise it would take too long". What was written can be used at once.
 ref: his words of 26 December 2026 on the mandate
 ref: the host user, 27 December 2026: "neither the phantom session can be quit nor the panel completely closed", and of the build that had it "it's looking good [...] we can just upgrade to it"
+write phantom/.transcript "/an-older-talk"
 size 230 50
 newtab S /bin/sh
 newtab A fake:claude agent

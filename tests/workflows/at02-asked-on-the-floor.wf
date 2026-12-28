@@ -3,6 +3,7 @@
 # the host user presses a key on the card, and the hook gives Claude Code their yes or no for this one call. Nobody has a command
 # for it. The Floor is a stand-in here (phfake floor) that answers the first question from its own process, as the real one does.
 ref: the host user, 28 December 2026, on card v9p: "it shoudl be directly tied to the factory floor card. Not something that ph does on demand. [...] So that this explicitly triggers a user consent step."
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent

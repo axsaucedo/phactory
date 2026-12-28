@@ -3,6 +3,7 @@
 # board goes. Claude Code does not end the hook when its dialog is answered, so without this a later yes would count, and
 # stand in the ledger, for a command that has run already.
 ref: the design record 005-asks, step 3
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent

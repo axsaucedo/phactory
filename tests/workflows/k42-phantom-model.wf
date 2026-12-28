@@ -1,6 +1,7 @@
 # The phantom starts on Opus 5.6, never on his default model: when its talk begins, and when it goes on after a restart of ph.
 # `ph phantom model=ID` sets another, kept over a restart, from its next start.
 ref: the owner, 26 December 2026: "Let's make sure that phantom always starts at least with opus 5.6. I had already stated this."
+write phantom/.transcript "/an-older-talk"
 size 130 40
 term T 130 40
 newtab S /bin/sh
