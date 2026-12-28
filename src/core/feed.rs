@@ -185,7 +185,7 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id).filter(|p| p.unopened) else { return };
         p.unopened = false;
         let name = p.called.clone();
-        self.tabs.push(Tab { root: Node::Leaf(id), active: id, name, zoom: None, arranged: None, hidden: false });
+        self.tabs.push(Tab { root: Node::Leaf(id), active: id, name, zoom: None, full: false, arranged: None, hidden: false });
         self.relayout();
         if let Some(p) = self.panes.get(&id) {
             p.input.send(b"\r".to_vec());

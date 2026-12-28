@@ -136,8 +136,11 @@ impl Core {
         let Some(path) = self.dir().map(|d| format!("{d}/working.jsonl")) else { return false };
         let tmp = format!("{path}.tmp");
         let kept = std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &path)).is_ok();
-        if kept && let Some(was) = self.cuts.written.replace(text) {
-            self.before.keep(&path, was.into_bytes());
+        if kept {
+            if let Some(was) = self.cuts.written.replace(text) {
+                self.before.keep(&path, was.into_bytes());
+            }
+            crate::disk::soon(&path);
         }
         kept
     }

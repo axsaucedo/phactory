@@ -17,8 +17,8 @@ pub(super) struct Popup {
     pub(super) title: String,
     pub(super) shape: Shape,
     pub(super) kind: Kind,
-    /// Zoomed: a page of `ph view` that has the whole window for now.
-    pub(super) full: bool,
+    /// Zoomed: a page of `ph view` that has all beside the sidebar for now, or with true the whole window.
+    pub(super) zoom: Option<bool>,
     /// The quick prompt's agent that waits under this one.
     pub(super) under: Option<Box<Popup>>,
 }
@@ -93,21 +93,34 @@ impl Core {
         let shape = |p: &Popup| match p.kind {
             Kind::Own(' ' | 'n' | 'e') => self.quick_shape(),
             Kind::Note => self.cells(56, 12),
-            _ if p.full => FULL,
+            _ if p.zoom.is_some() => FULL,
             _ => p.shape,
         };
-        self.popup.as_ref().map(|p| (p.id, shape(p).rect(self.area_all())))
+        self.popup.as_ref().map(|p| (p.id, shape(p).rect(if p.zoom == Some(false) { self.area() } else { self.area_all() })))
     }
 
-    /// The box of a zoomed pane. With a page over it that is the whole window: he reads, and has
-    /// no use for what is round it.
+    /// The box of a zoomed pane. With a page over it that is all beside the sidebar: he reads, and has
+    /// no use for the panes round it. Full screen is the whole window, for both.
     pub(super) fn zoom_box(&self, id: PaneId) -> Rect {
-        if self.page_on(id).is_some() { FULL.rect(self.area_all()) } else { ZOOMED.rect(self.area()) }
+        match (self.is_full(id), self.page_on(id)) {
+            (true, _) => FULL.rect(self.area_all()),
+            (_, Some(_)) => FULL.rect(self.area()),
+            _ => ZOOMED.rect(self.area()),
+        }
     }
 
-    /// What lies over the sidebar too: the popup, or a page that has the whole window.
+    fn is_full(&self, id: PaneId) -> bool {
+        self.tabs.iter().any(|t| t.full && t.zoom == Some(id))
+    }
+
+    /// What lies over the sidebar too: the popup, or what is on full screen.
     pub(super) fn covers(&self) -> Option<(PaneId, Rect)> {
-        self.popup_box().or(self.zoomed().filter(|z| self.under(z.0) != z.0))
+        self.popup_box().or(self.zoomed().filter(|z| self.is_full(self.under(z.0))))
+    }
+
+    /// Whether what `C-a Z` is about is on full screen: the page in the popup, or else the pane in front.
+    pub(super) fn covers_all(&self) -> bool {
+        self.popup.as_ref().filter(|_| self.page().is_some()).map_or(self.zoomed().is_some_and(|z| self.is_full(self.under(z.0))), |p| p.zoom == Some(true))
     }
 
     /// The zoomed pane of the tab in front, which floats over its tab. It is the
@@ -159,7 +172,7 @@ impl Core {
         Ok(id)
     }
 
-    /// He comes to a page: over a pane that is too narrow to read in, it has the whole window. Not
+    /// He comes to a page: over a pane that is too narrow to read in, it has all beside the sidebar. Not
     /// before, since nothing comes in front of him.
     pub(super) fn widen(&mut self, id: PaneId) {
         let Some(on) = self.panes.get(&id).and_then(|p| p.over.as_ref()).filter(|o| !o.kept && self.side_keys.is_none()).map(|o| o.on) else { return };
@@ -215,7 +228,7 @@ impl Core {
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
         }
-        self.popup = Some(Popup { id, title: plain(title), shape, kind: Kind::Asked, full: false, under: None });
+        self.popup = Some(Popup { id, title: plain(title), shape, kind: Kind::Asked, zoom: None, under: None });
         Ok(id)
     }
 
@@ -328,13 +341,18 @@ impl Core {
         self.running().or(self.page()).or(self.front().filter(|_| self.popup.is_none()).and_then(|f| self.page_on(f)))
     }
 
-    /// A page gets the whole window, or goes back to its size. False if there is none in the popup.
+    /// A page gets all beside the sidebar, the whole window (`full`), or goes back to its size. False if there is none in the popup.
     pub(super) fn zoom_page(&mut self, to: &str) -> bool {
         if self.page().is_none() {
             return false;
         }
         if let Some(p) = &mut self.popup {
-            p.full = if to.is_empty() { !p.full } else { to == "on" };
+            p.zoom = match to {
+                "" => p.zoom.is_none().then_some(false),
+                "on" => Some(false),
+                "full" => Some(true),
+                _ => None,
+            };
         }
         self.relayout();
         true
@@ -362,7 +380,7 @@ impl Core {
                 (self.tabs[ti].active, self.cur) = (id, ti);
             }
             None => {
-                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None, arranged: None, hidden: false });
+                self.tabs.push(Tab { root: Node::Leaf(id), active: id, name: self.tab_name_of(id), zoom: None, full: false, arranged: None, hidden: false });
                 self.cur = self.tabs.len() - 1;
             }
         }
