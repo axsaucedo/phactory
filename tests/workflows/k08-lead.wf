@@ -24,7 +24,7 @@ expect T.row.39~="ph phantom claude turns it on" tabs=3 focus=B unhandled=0
 phrun L phantom
 expect L.code=1 L.err~="ph phantom claude turns it on"
 phrun L phantom start=x
-expect L.code=1 L.err~="it is claude or wrapper or off"
+expect L.code=1 L.err~="it is claude or off"
 expect B.text!~="got"
 # The command opens the pane itself, as the program that is the phantom now does. It opens it behind him and then brings him
 # there, so that once he is there nothing of the command is still to come: with a pane that came to the front by itself the

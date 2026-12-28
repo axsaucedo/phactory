@@ -694,7 +694,7 @@ impl Core {
                 Ok(()) => Reply::text(format!("C-{}", self.leader)),
                 Err(e) => Reply::err(e),
             },
-            // `ph phantom`: to the phantom and back, or with `text` = claude, wrapper or off which it is.
+            // `ph phantom`: to the phantom and back, or with `text` = claude or off which it is.
             "phantom" => match if r.text.is_empty() { self.go_lead() } else { self.change_lead(&r.text) } {
                 Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
