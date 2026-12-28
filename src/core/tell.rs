@@ -290,6 +290,12 @@ impl Core {
         }
     }
 
+    /// A message of ph's own, tried again until it can be typed.
+    pub(super) fn tell_from_ph(&mut self, pane: PaneId, text: String) {
+        self.tells.push(Tell::of_ph(pane, text));
+        self.go_on_telling();
+    }
+
     pub(super) fn tell_of_page(&mut self, pane: PaneId, text: String, page: Page) {
         self.tells.push(Tell { page: Some(page), ..Tell::of_ph(pane, text) });
         self.go_on_telling();
