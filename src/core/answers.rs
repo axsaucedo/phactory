@@ -1,13 +1,17 @@
 // What has become of each answer that the host user gave on the Phactory Floor: one for the phantom (`floor` in lead.rs) and one that
 // is typed into a session (`enter` in tell.rs). The Floor names each by an id of its own, so it can send one again when it heard
 // nothing, and nothing arrives twice. The file phantom/answers.json has it, for the Floor to read and for the next ph.
+// One that presses keys in a session is `pressed` until ph has seen that something came of it: the question has left the screen, or the
+// session goes on. If nothing does, it says so within a minute and the phantom hears it. Nothing is ever pressed again for that.
 // It says what became of an answer and never whose word it is: any program can write into it, so that stays in memory (`Lead::typed`).
 use super::Core;
+use super::tell::Tell;
 use crate::clock::{self, Instant};
 use crate::proto::Req;
+use crate::layout::PaneId;
 use crate::plug::sha256;
 use crate::state::State;
-use crate::{disk, notes};
+use crate::{disk, notes, proc};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -15,6 +19,10 @@ use std::time::Duration;
 const KEPT: usize = 50;
 /// When the file is tried again, if it could not be written.
 const AGAIN: Duration = Duration::from_secs(1);
+/// So long after their key something has come of it, or it is said that nothing has. With a look and a line for the phantom it is a minute at most.
+const LIMIT: Duration = Duration::from_secs(40);
+/// What went wrong longer ago than this, before a restart, is no news for the phantom.
+const NEWS: i64 = 10 * 60 * 1000;
 
 const SENDING: &str = "sending";
 const ARRIVED: &str = "arrived";
@@ -22,6 +30,9 @@ const READ: &str = "read";
 const ENTERED: &str = "entered";
 const NOT_ENTERED: &str = "not entered";
 const NOT_KNOWN: &str = "not known";
+const PRESSED: &str = "pressed";
+const DONE: &str = "done";
+const NO_EFFECT: &str = "no effect";
 
 /// The phantom was told that nothing in it is a yes. The Floor can ask for one more key, and send it anew.
 const NO_PROOF: &str = "without proof that you typed it";
@@ -36,7 +47,7 @@ struct Answer {
     /// The SHA-256 of the words, to know them again: they themselves stand in no more files than they have to.
     sum: String,
     state: String,
-    /// Why it is not entered or not known, or what is missing in one that is read.
+    /// Why it is not entered, not known or without effect, what is missing in one that is read, or why one is still on its way after LIMIT.
     why: String,
     /// In ms since 1970: when it came, and since when it is in that state.
     arrived: i64,
@@ -45,6 +56,27 @@ struct Answer {
     stood: usize,
     /// How many stand before it that the phantom has not read.
     before: usize,
+    /// The phantom has heard that nothing came of it.
+    told: bool,
+}
+
+/// By what ph sees that something came of the keys it pressed.
+pub(super) enum Effect {
+    /// The question with this code has left the screen.
+    Left(String),
+    /// The session goes on, after a yes to what its auto mode had refused.
+    GoesOn(String),
+    /// The hook that asked has ended, and the session asks no more. A subagent has no state of its own.
+    Taken { hook: (i32, Option<u64>), child: bool },
+}
+
+struct Watch {
+    id: String,
+    pane: PaneId,
+    effect: Effect,
+    until: Instant,
+    /// The session has said since that it works.
+    went: bool,
 }
 
 impl Answer {
@@ -54,7 +86,11 @@ impl Answer {
 
     /// Nothing more will come of it.
     fn over(&self) -> bool {
-        ![SENDING, ARRIVED].contains(&self.state.as_str())
+        ![SENDING, ARRIVED, PRESSED].contains(&self.state.as_str())
+    }
+
+    fn wrong(&self) -> bool {
+        [NOT_ENTERED, NOT_KNOWN, NO_EFFECT].contains(&self.state.as_str()) || self.state == ARRIVED && !self.why.is_empty()
     }
 }
 
@@ -76,6 +112,8 @@ pub(super) struct Answers {
     wrote: bool,
     #[serde(skip)]
     again: Option<Instant>,
+    #[serde(skip)]
+    watched: Vec<Watch>,
 }
 
 /// How often the words with this checksum stand in the file that the phantom's hook reads.
@@ -109,13 +147,24 @@ impl Answers {
                 a.is(ARRIVED, "");
             } else if a.state == ARRIVED && !a.pane.is_empty() {
                 a.is(NOT_KNOWN, "ph stopped while it was typed");
+            } else if a.state == PRESSED {
+                a.is(NOT_KNOWN, "ph stopped before it saw what came of it");
             }
         }
         all
     }
 
     pub(super) fn due(&self) -> Option<Instant> {
-        self.again
+        self.again.into_iter().chain(self.watched.iter().map(|w| w.until)).chain(self.answers.iter().any(|a| !a.told && (a.wrong() || a.state == ARRIVED)).then(|| Instant::now() + AGAIN)).min()
+    }
+
+    pub(super) fn pane_of(&self, id: &str) -> Option<String> {
+        self.answers.iter().find(|a| a.id == id && !id.is_empty()).map(|a| a.pane.clone())
+    }
+
+    /// The agent in that pane says that it works.
+    pub(super) fn went_on(&mut self, pane: PaneId) {
+        self.watched.iter_mut().filter(|w| w.pane == pane).for_each(|w| w.went = true);
     }
 }
 
@@ -170,6 +219,87 @@ impl Core {
                 Ok(()) => a.is(ENTERED, ""),
                 Err(why) => a.is(if typed { NOT_KNOWN } else { NOT_ENTERED }, why),
             }
+            self.answers_changed();
+        }
+    }
+
+    /// The keys of their answer were pressed in that pane. Now ph looks what comes of it.
+    pub(super) fn answer_pressed(&mut self, id: &str, pane: PaneId, effect: Effect) {
+        self.answers.watched.push(Watch { id: id.into(), pane, effect, until: Instant::now() + LIMIT, went: false });
+        if let Some(a) = self.answers.answers.iter_mut().find(|a| a.id == id && !id.is_empty()) {
+            a.is(PRESSED, "");
+            self.answers_changed();
+        }
+    }
+
+    /// Whether something has come of the answers that went in, and of those that wait for the phantom.
+    pub(super) fn see_to_effects(&mut self) {
+        for w in std::mem::take(&mut self.answers.watched) {
+            let blocked = self.panes.get(&w.pane).filter(|p| p.exit.is_empty()).map(|p| p.own.0 == State::Blocked);
+            let came = match &w.effect {
+                // The same words on the screen after the session has worked are another question.
+                Effect::Left(code) => w.went || !self.permits.dialogs.iter().any(|d| d.code == *code && !d.gone),
+                Effect::GoesOn(_) => w.went,
+                Effect::Taken { hook, child } => (hook.1.is_none() || proc::start_time(hook.0) != hook.1) && (*child || blocked != Some(true)),
+            };
+            let why = match &w.effect {
+                _ if blocked.is_none() => "its session ended before anything came of it",
+                Effect::Left(_) => "the keys were pressed, and the question still stands on its screen",
+                Effect::GoesOn(_) => "the keys were pressed, and its session has not gone on",
+                Effect::Taken { .. } => "Claude Code has it, and its session still asks",
+            };
+            let over = came || blocked.is_none() || Instant::now() >= w.until;
+            if !over {
+                self.answers.watched.push(w);
+                continue;
+            }
+            if let Effect::Left(code) | Effect::GoesOn(code) = &w.effect {
+                if came || blocked.is_none() {
+                    self.permits.dialogs.retain(|d| d.code != *code);
+                } else {
+                    self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| (d.given, d.failed) = (false, why.into()));
+                }
+            }
+            let state = if came { DONE } else { NO_EFFECT };
+            self.log(serde_json::json!({"pane": self.name_of(Some(w.pane)), "answer": w.id, "effect": state, "why": if came { "" } else { why }}));
+            if let Some(a) = self.answers.answers.iter_mut().find(|a| a.id == w.id && !w.id.is_empty()) {
+                a.is(state, if came { "" } else { why });
+                self.answers.wrote = false;
+            }
+        }
+        let (now, limit, phantom) = (clock::millis(), LIMIT.as_millis() as i64, &self.answers.phantom);
+        let (works, since) = (phantom.does == "work", phantom.since);
+        let mut news = Vec::new();
+        for i in 0..self.answers.answers.len() {
+            let (before, rest) = self.answers.answers.split_at_mut(i + 1);
+            let a = &mut before[i];
+            if a.state == ARRIVED {
+                let late = now - a.since.max(if a.pane.is_empty() { since } else { 0 }) >= limit && !(a.pane.is_empty() && works);
+                let why = match (late, a.pane.is_empty()) {
+                    (false, _) => "",
+                    (true, true) => "the phantom is not at work and has not read it",
+                    (true, false) => "it still waits to be typed",
+                };
+                if a.why != why {
+                    a.why = why.into();
+                    self.answers.wrote = false;
+                }
+            }
+            // They may have answered once more by then, and that went in.
+            let mended = !a.pane.is_empty() && rest.iter().any(|b| b.pane == a.pane && [ENTERED, DONE].contains(&b.state.as_str()));
+            if a.wrong() && !a.told && now - a.arrived >= limit {
+                a.told = true;
+                self.answers.wrote = false;
+                if !mended && now - a.arrived < NEWS {
+                    let to = if a.pane.is_empty() { "you".into() } else { format!("the session in pane {}", a.pane) };
+                    news.push(format!("From ph, not typed by the host user:\nAn answer that they gave on the Phactory Floor to {to} is stuck ({}): {}. Its card says so too. ph does not press or send it again, and only they answer it once more. See what holds it up, and tell them in one line.", a.state, a.why));
+                }
+            }
+        }
+        if let Some(id) = self.lead() {
+            self.tells.extend(news.into_iter().map(|n| Tell::of_ph(id, n)));
+        }
+        if !self.answers.wrote && !self.answers.answers.is_empty() && self.answers.again.is_none_or(|t| Instant::now() >= t) {
             self.answers_changed();
         }
     }

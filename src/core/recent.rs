@@ -6,6 +6,7 @@
 // closes the list. What a screen cannot tell is whether a full row ends in a blank, a new line or neither. "Always allow", an
 // `Enter` on a row and the other tabs are never touched. As Claude Code 2.1.358 draws it, seen on 28 December 2026.
 use super::Core;
+use super::answers::Effect;
 use crate::clock::Instant;
 use crate::input;
 use crate::layout::PaneId;
@@ -26,6 +27,8 @@ const PAUSE: Duration = Duration::from_millis(300);
 
 pub(super) struct Visit {
     code: String,
+    /// What the Floor calls their answer (answers.rs).
+    id: String,
     pane: PaneId,
     /// The call, as the card has it.
     call: Vec<Sign>,
@@ -202,7 +205,7 @@ impl Core {
         self.ledger(&ledger("to be tried again from Claude Code's list of blocked actions"))?;
         let now = Instant::now();
         self.panes[&id].input.send(b"/permissions".to_vec());
-        self.permits.visit = Some(Visit { code: r.name.clone(), pane: id, call, step: Step::Typed, next: now + PAUSE, until: now + MOST, reply: None });
+        self.permits.visit = Some(Visit { code: r.name.clone(), id: r.id.clone(), pane: id, call, step: Step::Typed, next: now + PAUSE, until: now + MOST, reply: None });
         self.keep_keys(id);
         Ok(String::new())
     }
@@ -227,9 +230,10 @@ impl Core {
             }
             Some(said) => {
                 // One that did not go in keeps its card, with the reason on it: no yes is lost without a word.
+                self.permits.dialogs.iter_mut().filter(|d| d.code == v.code).for_each(|d| (d.given, d.failed) = (said.is_ok(), said.as_ref().err().cloned().unwrap_or_default()));
                 match &said {
-                    Ok(_) => self.permits.dialogs.retain(|d| d.code != v.code),
-                    Err(why) => self.permits.dialogs.iter_mut().filter(|d| d.code == v.code).for_each(|d| d.failed.clone_from(why)),
+                    Ok(_) => self.answer_pressed(&v.id, v.pane, Effect::GoesOn(v.code.clone())),
+                    Err(why) => self.answer_entered(&v.id, Err(why), false),
                 }
                 self.log(json!({"pane": self.name_of(Some(v.pane)), "permit": v.code, "answer": if said.is_ok() { "yes" } else { "not pressed" }, "why": said.as_ref().err()}));
                 if let Some(reply) = v.reply {

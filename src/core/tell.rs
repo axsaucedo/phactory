@@ -61,7 +61,7 @@ impl Tell {
     }
 
     /// From ph itself, which has no answer to wait for.
-    fn of_ph(pane: PaneId, text: String) -> Tell {
+    pub(super) fn of_ph(pane: PaneId, text: String) -> Tell {
         Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, id: String::new(), page: None, typed: false }
     }
 }
