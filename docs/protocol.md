@@ -389,7 +389,7 @@ Prefix `C-a`, unless `keys` has set another (below and in every other place here
 | `w` | the overview in a popup, or away with it (section 7) |
 | `/` | a search begins in the overview, which opens |
 | `m` | the keys go to the sidebar, which comes if it is not there; if it has them, away with it. A popup that is open closes. |
-| `S` | the settings in a popup, or away with it: a list of all that `ph set` has, by group, with the value, what it does and the command that Enter runs. Enter and right (or `l`) take the next value, left (or `h`) the one before, round at the ends, and a number goes up or down by one. For `model` and `map` Enter begins a line to type in, Enter sets it and Escape leaves it. `j`, `k`, the arrows, the wheel, `/`, clicks and Escape are those of the automations. The last row is the list of keys |
+| `S` | the settings in a popup, or away with it: a list of all that `ph set` has, by group, with the value and what it does, and under the marked one its choices and the command that does the same in a shell. Enter and right (or `l`) take the next value, left (or `h`) the one before, round at the ends, and a number goes up or down by one. For `model` and `map` Enter begins a line to type in, Enter sets it and Escape leaves it. `j`, `k`, the arrows, the wheel, `/`, clicks and Escape are those of the automations. The last row is the list of keys |
 | `a` | the automations in a popup, or away with it (section 12) |
 | `g` | the phantom, or from it back (below) |
 | `p` | the projects (`ph project`, where Enter is a new tab) in a popup, or away with it |
