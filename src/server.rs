@@ -205,10 +205,11 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
     if req.v != 0 && req.v != proto::PROTO && !matches!(req.op.as_str(), "kill-server" | "restart") {
         return reply(&mut s, Reply::err(proto::mismatch(req.v)));
     }
+    req.line = proc::line(proto::peer(&s));
     let is_ui = req.op == "ui";
-    req.peer = proto::peer(&s);
     if is_ui || matches!(req.op.as_str(), "input" | "send" | "key") {
-        req.hand = proc::test_terminal(req.peer) || is_ui && proc::in_window(req.peer, std::process::id() as i32);
+        let pid = req.line.first().copied().unwrap_or(0);
+        req.hand = proc::test_terminal(pid) || is_ui && proc::in_window(pid, std::process::id() as i32);
     }
     let is_feed = req.op == "feed";
     let is_sub = req.op == "subscribe" || is_ui || is_feed;

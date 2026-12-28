@@ -8,7 +8,7 @@ newtab B /bin/sh
 say B claude --session-id b-1
 expect@5 A.state=idle B.state=idle
 write doc.md "# Plan\n\nFirst we build it."
-write view.sh "PH_PANE=$1 $PH_BIN view doc.md ${2:-}"
+write view.sh "$PH_FAKE as $1 $PH_BIN view doc.md ${2:-}"
 term G 220 40 +shader
 expect clients=1 tabs=3
 tab 1

@@ -5,7 +5,7 @@ use super::Core;
 use crate::clock::Instant;
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
-use crate::{clock, proc, tell};
+use crate::{clock, proc};
 use serde_json::{Value, json};
 use std::hash::{Hash, Hasher};
 use std::sync::mpsc::SyncSender;
@@ -83,7 +83,7 @@ impl Permits {
 impl Core {
     /// `ph hook --hold`: the agent in a pane, or its subagent `name`, asks for a permission.
     pub(super) fn permit(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
-        let Some(p) = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()).and_then(|id| self.panes.get(&id)).filter(|p| proc::under(r.peer, p.pid)) else {
+        let Some(p) = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()).and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name) else {
             // No session may ask in the name of another.
             let _ = reply.send(Some(Reply::err("no such pane, or the question does not come from it")));
             return;
@@ -102,7 +102,7 @@ impl Core {
         let text = if name.is_empty() { r.text } else { format!("asked by its subagent: {name}\n{}", r.text) };
         let code = self.permits.code(&text);
         self.log(json!({"pane": r.pane, "permit": code, "asks": words}));
-        self.permits.asks.push(Ask { code, pane: id, child, words, text, since: clock::epoch(), hook: (r.peer, proc::start_time(r.peer)), reply });
+        self.permits.asks.push(Ask { code, pane: id, child, words, text, since: clock::epoch(), hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply });
         self.see_to_permits();
     }
 
@@ -151,8 +151,7 @@ impl Core {
 
     /// The request `answer`.
     pub(super) fn answer(&mut self, r: &Req) -> Result<String, String> {
-        // By the process that asks, since a variable of the shell can be set to anything.
-        let board = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| proc::under(r.peer, p.pid)).ok_or("only the board beside the phantom answers a question; nothing was answered")?;
+        let board = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name).ok_or("only the board beside the phantom answers a question; nothing was answered")?;
         if r.text == "ready" {
             self.permits.board = Some((board.id, board.pid));
             self.permits.wrote.clear();
@@ -169,7 +168,7 @@ impl Core {
         let name = self.name_of(Some(a.pane));
         let why = if r.title.is_empty() { String::new() } else { format!(" ({})", r.title) };
         // First the ledger, and no more than ph knows: that keys came from a window of a terminal app, and not who pressed them.
-        tell::note(&format!("{name} asked for a permission ({}), {word}{why} by keys from a terminal window, on the board: {}", a.code, json!(a.text)))?;
+        self.ledger(&format!("{name} asked for a permission ({}), {word}{why} by keys from a terminal window, on the board: {}", a.code, json!(a.text)))?;
         let a = self.permits.asks.remove(i);
         let _ = a.reply.send(Some(Reply::text(if r.title.is_empty() { word.clone() } else { format!("{word}\n{}", r.title) })));
         self.child_heard(a.pane, &a.child, &a.words);

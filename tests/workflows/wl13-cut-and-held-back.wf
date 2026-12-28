@@ -20,7 +20,7 @@ expect A.state=working B.state=working C.state=working
 restart
 expect@15 A.state=idle B.state=idle C.state=idle
 focus S
-write ph.sh "clear; PH_PANE=phantom $PH_BIN waiting \"$@\"; echo \"$1 code $?\""
+write ph.sh "clear; $PH_FAKE as phantom $PH_BIN waiting \"$@\"; echo \"$1 code $?\""
 phrun W waiting
 expect W.out="no pane is waiting for you"
 say S sh ph.sh --drop A "it had nothing left to do"

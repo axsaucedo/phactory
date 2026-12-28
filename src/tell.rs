@@ -1,6 +1,6 @@
 // `ph tell`: one message for the agents in several panes. The typing is the daemon's
-// (core/tell.rs). With --yes it is a yes in the owner's name: under a line of the mandate,
-// which only he writes, and with a line in the ledger.
+// (core/tell.rs), and so is all about a yes in the owner's name (--yes): who may say it, the
+// line of the mandate it stands on, and the ledger.
 use crate::client;
 use crate::rows;
 use serde_json::{Value, json};
@@ -15,18 +15,20 @@ pub fn tell(a: &[String]) -> i32 {
     };
     // All of them are looked at before the first gets it.
     let panes: Vec<String> = panes.iter().map(|p| client::pane(p)).collect();
-    let me = client::my_pane();
-    let text = match yes.map(|line| allowed(line, &me, &panes, text)).transpose() {
-        Ok(yes) => yes.unwrap_or_else(|| text.to_string()),
-        Err(e) => {
-            eprintln!("ph: {e}; nothing was sent");
-            return 1;
-        }
+    let wrong = match yes {
+        Some(_) if panes.len() > 1 => "a yes is for one pane, the one that asked",
+        // To the daemon an empty line is no yes.
+        Some("") => "the mandate has no line \"\"",
+        _ => "",
     };
+    if !wrong.is_empty() {
+        eprintln!("ph: {wrong}; nothing was sent");
+        return 1;
+    }
     // Said at the end: whoever reads it may have stopped, which ends ph, and the others are to get it too.
     let (mut all, mut said, mut errors) = (Vec::new(), String::new(), String::new());
     // To all of them at once, since each takes the pause before its Enter and its agent's time to begin.
-    let ask = |pane: &String| client::ask(&me, json!({"op": "tell", "pane": pane, "text": text, "yes": yes.unwrap_or("")}));
+    let ask = |pane: &String| client::ask(json!({"op": "tell", "pane": pane, "text": text, "yes": yes.unwrap_or("")}));
     let answers: Vec<_> = std::thread::scope(|s| {
         let asked: Vec<_> = panes.iter().map(|p| s.spawn(|| ask(p))).collect();
         asked.into_iter().map(|a| a.join().unwrap_or_else(|_| Err("ph failed".into()))).collect()
@@ -37,10 +39,8 @@ pub fn tell(a: &[String]) -> i32 {
             Err(why) => (String::new(), why),
         };
         if !why.is_empty() {
-            if yes.is_some() && let Err(e) = note(&format!("{pane} did not get the yes above: {why}")) {
-                errors += &format!("ph: {e}\n");
-            }
-            errors += &format!("ph: {pane} did not get it: {why}\n");
+            // One that the daemon refused says that itself.
+            errors += &if why.ends_with("; nothing was sent") { format!("ph: {why}\n") } else { format!("ph: {pane} did not get it: {why}\n") };
         } else {
             said += &format!("{pane} {answer}\n");
         }
@@ -53,50 +53,4 @@ pub fn tell(a: &[String]) -> i32 {
         print!("{said}");
     }
     !errors.is_empty() as i32
-}
-
-/// The words of a yes under line `n` of the mandate, once the ledger has it: the session
-/// that gets it looks there, and counts a yes without a line in it for nothing.
-fn allowed(n: &str, me: &str, panes: &[String], text: &str) -> Result<String, String> {
-    let (mandate, one) = (client::mandate(), |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" "));
-    let [pane] = panes else { return Err("a yes is for one pane, the one that asked".into()) };
-    let state: Value = client::ask(me, json!({"op": "state"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    if !caller_is_lead(&state, me) {
-        return Err("only the phantom says yes in the host user's name, from its own pane".into());
-    }
-    let all = std::fs::read_to_string(&mandate).map_err(|e| format!("cannot read the mandate, {mandate}: {e}"))?;
-    let who = all.lines().find_map(|l| l.trim().strip_prefix("**Who:**")).unwrap_or("").to_lowercase();
-    if !who.split(|c: char| !c.is_alphanumeric()).any(|w| w == client::PHANTOM) {
-        return Err(format!("the Who line of {mandate} does not name \"the phantom\", so the phantom may say yes to nothing; only the host user changes that"));
-    }
-    let number = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
-    let line = all.lines().find_map(|l| l.trim().strip_prefix(n)?.strip_prefix(". ")).filter(|_| number).ok_or_else(|| format!("{mandate} has no line {n:?}"))?;
-    let need = panes_of(&state).find(|p| p["name"] == *pane).and_then(|p| p["needs"].as_str()).filter(|n| !n.is_empty()).map_or(String::new(), |n| format!(" for \"{}\"", one(n)));
-    note(&format!("{pane} asked{need}, {me} said yes: {} (line {n}: {})", one(text), one(line)))?;
-    Ok(format!("Yes, under line {n} of the host user's mandate: \"{line}\"\n{text}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {}.", client::ledger()))
-}
-
-/// Whether pane `me` is the phantom's: its pane is called `phantom`, and its tab has the mark of
-/// it (`phantom` in the snapshot). Without a daemon, or outside of a pane, nobody is.
-fn caller_is_lead(state: &Value, me: &str) -> bool {
-    let tabs = state["tabs"].as_array().into_iter().flatten();
-    me == client::PHANTOM && tabs.filter(|t| t["phantom"] == true).any(|t| t["panes"].as_array().is_some_and(|p| p.iter().any(|p| p["name"] == me)))
-}
-
-fn panes_of(state: &Value) -> impl Iterator<Item = &Value> {
-    state["tabs"].as_array().into_iter().flatten().flat_map(|t| t["panes"].as_array().into_iter().flatten())
-}
-
-/// One more line in the ledger, with the time of the clock, in UTC.
-pub fn note(what: &str) -> Result<(), String> {
-    use std::io::Write;
-    let mut buf = [0u8; 32];
-    // SAFETY: gmtime_r fills a tm we own, and strftime writes at most the size it is given.
-    let n = unsafe {
-        let (t, mut tm) = (libc::time(std::ptr::null_mut()), std::mem::zeroed());
-        libc::gmtime_r(&t, &mut tm);
-        libc::strftime(buf.as_mut_ptr().cast(), buf.len(), c"%Y-%m-%d %H:%M:%S UTC".as_ptr(), &tm)
-    };
-    let line = format!("- {}: {what}\n", String::from_utf8_lossy(&buf[..n]));
-    std::fs::OpenOptions::new().create(true).append(true).open(client::ledger()).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| format!("cannot write {}: {e}", client::ledger()))
 }

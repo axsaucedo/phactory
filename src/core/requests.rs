@@ -241,6 +241,9 @@ impl Core {
         if let Some(p) = target.and_then(|id| self.panes.get(&id)).filter(|p| p.unopened && matches!(r.op.as_str(), "split" | "zoom" | "resize-pane" | "swap-pane" | "move-pane" | "ui")) {
             return Some(Reply::err(p.not_open()));
         }
+        if let Err(e) = self.may(&r, target) {
+            return Some(Reply::err(e));
+        }
         // Who asks is not the owner: his typing stays where it was.
         let aside = !r.from.is_empty() || !r.plugin.is_empty();
         let need = |t: Option<PaneId>| t.ok_or_else(|| Reply::err("no pane"));
@@ -606,7 +609,7 @@ impl Core {
                     }
                     match if out && r.tab == 0 { Ok(()) } else { self.move_pane(id, r.tab, dir) } {
                         Ok(()) => {
-                            if aside {
+                            if aside || r.no_focus {
                                 self.view_again(was, id);
                             }
                             Reply::text(self.tab_of(id).map_or(String::new(), |t| self.number_of(t).to_string()))
@@ -792,7 +795,7 @@ impl Core {
     }
 
     /// The panes of tab `tab` (1-based), none if there is no such tab.
-    fn tab_panes(&self, tab: i64) -> Vec<PaneId> {
+    pub(super) fn tab_panes(&self, tab: i64) -> Vec<PaneId> {
         let mut ids = Vec::new();
         if let Some(t) = usize::try_from(tab - 1).ok().filter(|i| *i < self.numbered()).and_then(|i| self.tabs.get(i)) {
             t.root.leaves(&mut ids);

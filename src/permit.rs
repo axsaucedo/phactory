@@ -50,7 +50,7 @@ pub fn hold(e: &Value) {
     // Without the text the daemon hears of the question, for a subagent's row, and does not hold it.
     let text = if text.len() > MOST || e["tool_name"].as_str().is_none_or(|t| TALK.contains(&t)) { String::new() } else { text };
     let ask = json!({"op": "permit", "pane": me, "name": e["agent_id"].as_str().unwrap_or(""), "data": client::b64(&words(e)), "text": text});
-    let said = client::ask(&me, ask).unwrap_or_default();
+    let said = client::ask(ask).unwrap_or_default();
     let (word, why) = said.split_once('\n').unwrap_or((&said, ""));
     let decision = match word {
         // This one call, and nothing more: no rule for the next ones is ever sent (`updatedPermissions`).
@@ -69,5 +69,5 @@ pub fn answer(a: &[String]) -> Result<String, String> {
         [code, word, why @ ..] if ["yes", "no"].contains(&word.as_str()) => json!({"op": "answer", "name": code, "text": word, "title": client::one_line(&why.join(" "))}),
         _ => return Err("usage: ph answer CODE yes|no [WHY]".into()),
     };
-    client::ask(&client::my_pane(), ask)
+    client::ask(ask)
 }
