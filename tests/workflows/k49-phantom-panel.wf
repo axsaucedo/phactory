@@ -46,6 +46,8 @@ expect T.screen~="kept in"
 say S clear; cat phantom/page-comments.txt; sh hook.sh; grep -c '^tasks.md:[0-9]*: do this first, please' state
 expect@10 S.text~="tasks.md:3: and this\n    > Now\n" S.text~=": do this first, please\n" S.text~="\n1\n0\nhooked\n1"
 # After a restart it is there before a window is, and waits for one. What the phantom has had is no more on it.
+# The hook asked a claude something in S, which ph notes for a second. A stop by a signal keeps what ph has noted (r38).
+expect@5 S.session=
 restart
 expect tab.2.panes=phantom,p3 focus=phantom
 term U 200 45 +shader
