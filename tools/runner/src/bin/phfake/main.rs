@@ -31,6 +31,7 @@
 //!                   there from the start, as if something had been said, but for
 //!                   an id that starts with "unsaid": that waits for a first line.
 //!                   One that starts with "lost" cannot be resumed as claude all the same.
+//!                   Resumed with an id that starts with "blip" it says `working` for a moment, and then `idle`.
 //!                   Resumed as claude with an id that starts with "dialog", it asks first whether
 //!                   to resume, and says no state until a line is entered.
 //!                   As copilot it refuses the same (--resume=S, --session-id=S),
@@ -432,7 +433,9 @@ impl FakeProg {
                     return out + &hello + &osc7501("working", "") + &format!("prompt {}\r\n> ", quote(self.prompt.as_bytes()));
                 }
                 self.pastes = argv.iter().any(|a| a == "--paste");
-                out + &hello + if self.pastes { "\x1b[?2004h" } else { "" } + &osc7501("idle", "") + "> "
+                // As the real one did at a restart on 28 December 2026: `working`, and `idle` in the same second.
+                let blip = if hello.starts_with("resumed blip") { osc7501("working", "") } else { String::new() };
+                out + &hello + if self.pastes { "\x1b[?2004h" } else { "" } + &blip + &osc7501("idle", "") + "> "
             }
             "keys" | "keylog" => out + "\x1b[>1u\x1b[?2004hkeys ready\r\n",
             "mouse" => out + "\x1b[?1000h\x1b[?1006h\x1b[?1004hmouse ready\r\n",
@@ -656,7 +659,7 @@ impl FakeProg {
             // As 2.1.357 was recorded: a space that does not break after the mark.
             _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
             // As Copilot 1.0.130 was recorded on 28 December 2026.
-            "trust" => format!("\x1b[2J\x1b[H╭{0}╮\r\n│ Confirm folder trust{1}│\r\n│ ❯ 1. Yes{2}│\r\n│   3. No (Esc){3}│\r\n╰{0}╯\r\n", "─".repeat(40), " ".repeat(19), " ".repeat(31), " ".repeat(26)),
+            "trust" => format!("╭{0}╮\r\n│ Confirm folder trust{1}│\r\n│ ❯ 1. Yes{2}│\r\n│   3. No (Esc){3}│\r\n╰{0}╯\r\n ? help\r\n", "─".repeat(40), " ".repeat(19), " ".repeat(31), " ".repeat(26)),
             // `permit [ID] TOOL {JSON}`: as Claude Code 2.1.358 asks, seen with the real one on 27 December 2026: its dialog is there
             // at once, while the hook still runs, and what answers first counts. It does not end the hook when its dialog is
             // answered. A subagent that runs behind it shows no dialog.

@@ -1,8 +1,9 @@
-// `ph view` and `ph edit`: a file over what is in front, or printed where it is typed. Both start
-// md-editor, a program of its own that knows nothing of ph: it draws a page in the pane it is started
-// in and keeps the comments on it in a file. Where no window shows pictures, and for what is no text,
-// it is bat or less. A plugin that says it opens a kind of file goes before all of these. Not here:
-// how a page's pictures get to his terminal (pictures.rs).
+// `ph view` and `ph edit`: a file over what is in front, or printed where it is typed. A page of Markdown is
+// shown by the plugin `editor`, which comes with ph (shipped/editor). Code, differences and `ph edit` start its
+// program here: md-editor, which knows nothing of ph, draws in the pane it is started in and keeps the comments in
+// a file. Where no window shows pictures, and for what is no text, it is bat or less. A plugin of the host user's
+// that opens a kind of file goes before all of these. Not here: how a page's pictures get to his terminal
+// (pictures.rs).
 use crate::{client, find, look, notes, plug};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
@@ -89,12 +90,16 @@ pub fn view(a: &[String]) -> Result<String, String> {
     if r.file.is_empty() && r.diff.is_none() {
         return Err(crate::rows::usage("view"));
     }
-    // A plugin that asks for a kind of its own hands it back to ph, and is not opened again.
-    let plugin = plug::opener(&client::dir(), &r.file).filter(|p| r.diff.is_none() && std::env::var("PH_PLUGIN").as_ref() != Ok(&p.name));
-    if let Some(p) = &plugin {
+    // A plugin of the host user's, or the one that comes with ph. One that asks for a kind of its own hands it back to ph, and is not
+    // opened again.
+    let theirs = plug::opener(&client::dir(), &r.file).filter(|p| std::env::var("PH_PLUGIN").as_ref() != Ok(&p.name)).map(|p| (p, false));
+    let plugin = theirs.or_else(|| plug::ours(&r.file).filter(|_| fits(&r.file) && shows()).map(|p| (p, true)));
+    if let Some((p, ours)) = plugin.filter(|_| r.diff.is_none()) {
         let file = std::path::absolute(&r.file).map_err(|e| e.to_string())?;
         let argv = p.argv("view").map_err(|e| format!("the plugin {} opens such files: {e}", p.name))?.into_iter().chain([file.display().to_string()]).collect();
-        return open(&r, argv, notes::begin(&client::dir(), &r.file)?, p.env().into_iter().collect());
+        let notes = notes::begin(&client::dir(), &r.file)?;
+        let env = told(&r, &notes)?.into_iter().chain(p.env().into_iter().filter(|_| !ours)).collect();
+        return open(&r, argv, notes, env, ours);
     }
     if r.diff.is_none() && is(&r.file, &["html", "htm", "pdf", "png", "jpg", "jpeg", "gif", "webp", "svg", "heic"]) {
         let ok = Command::new("open").arg(&r.file).status().is_ok_and(|s| s.success());
@@ -105,9 +110,9 @@ pub fn view(a: &[String]) -> Result<String, String> {
         };
     }
     let blind = !shows();
-    let Some(editor) = editor().filter(|_| (r.diff.is_some() || fits(&r.file)) && !blind) else {
+    let Some(editor) = editor().filter(|_| r.diff.is_some() || !markdown(&r.file)).filter(|_| (r.diff.is_some() || fits(&r.file)) && !blind) else {
         let argv = reader(&r)?;
-        let said = open(&r, argv, notes::begin(&client::dir(), name(&r))?, Default::default())?;
+        let said = open(&r, argv, notes::begin(&client::dir(), name(&r))?, Default::default(), false)?;
         // Beside what --json prints, which stays what it is.
         if blind {
             eprintln!("ph: no window that shows pictures is attached, so it is shown as it is written, without comments");
@@ -129,13 +134,17 @@ pub fn view(a: &[String]) -> Result<String, String> {
     if r.diff.is_none() {
         before(&mut argv, &notes, &r.file)?;
     }
-    if r.diff.is_none() && markdown(&r.file) {
-        argv.splice(1..1, how_to_edit(&r.file));
-        // What `r` on a block for a shell runs. The daemon says whether it was the host user's key.
-        let me = std::env::current_exe().map_err(|e| e.to_string())?;
-        argv.splice(1..1, ["--run".into(), format!("{} run-block", crate::agents::quoted(&me.to_string_lossy()))]);
-    }
-    open(&r, argv, notes, Default::default())
+    open(&r, argv, notes, Default::default(), true)
+}
+
+/// What the program of a plugin knows of the page that it shows: where the comments go and those of before, the line to begin at,
+/// the colours, how it is edited, and what runs a block of it. For that the daemon says whether it was the host user's key.
+fn told(r: &Asked, notes: &Path) -> Result<[(&'static str, String); 6], String> {
+    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    notes::remember(notes, Path::new(&r.file)).map_err(|e| format!("cannot find the earlier comments: {e}")).inspect_err(|_| notes::forget(notes))?;
+    let path = |p: PathBuf| p.display().to_string();
+    let [_, edit] = how_to_edit(&r.file);
+    Ok([("VIEW_NOTES", path(notes::draft(notes))), ("VIEW_SENT", path(notes::sent(notes))), ("VIEW_LINE", r.line.to_string()), ("VIEW_THEME", theme()), ("VIEW_EDIT", edit), ("VIEW_RUN", format!("{} run-block", crate::agents::quoted(&me.to_string_lossy())))])
 }
 
 /// `ph run-block`, which the editor of a page runs: the commands on its input go into a shell beside the page, where they are
@@ -176,7 +185,7 @@ pub fn edit(a: &[String]) -> Result<String, String> {
     let notes = notes::begin(&client::dir(), &r.file)?;
     let mut argv = page(&editor, None, &notes, r.line, r.file.clone());
     before(&mut argv, &notes, &r.file)?;
-    open(&r, argv, notes, Default::default())
+    open(&r, argv, notes, Default::default(), true)
 }
 
 fn name(r: &Asked) -> &str {
@@ -204,7 +213,7 @@ fn before(argv: &mut Vec<String>, notes: &Path, file: &str) -> Result<(), String
 }
 
 /// A pane for it, where he asked for one, and what to say of it.
-fn open(r: &Asked, argv: Vec<String>, notes: PathBuf, env: std::collections::BTreeMap<&str, String>) -> Result<String, String> {
+fn open(r: &Asked, argv: Vec<String>, notes: PathBuf, env: std::collections::BTreeMap<&str, String>, comments: bool) -> Result<String, String> {
     let title = match &r.diff {
         Some(d) => format!("{} since {d}", if r.file.is_empty() { "all files" } else { &r.file }),
         None => r.file.clone(),
@@ -215,7 +224,6 @@ fn open(r: &Asked, argv: Vec<String>, notes: PathBuf, env: std::collections::BTr
     let me = client::my_pane();
     // From the daemon, for a click on a link in that pane (core/links.rs).
     let click = std::env::var_os("PH_CLICK").is_some();
-    let comments = argv.iter().any(|w| w == "--notes");
     let pane = client::ask(match r.place {
         "split" => json!({"op": "split", "pane": me, "data": client::b64("h"), "cwd": cwd, "argv": argv, "env": env, "notes": notes, "title": title, "click": click}),
         "tab" => json!({"op": "newtab", "cwd": cwd, "argv": argv, "env": env, "notes": notes, "title": title, "click": click}),
@@ -223,7 +231,8 @@ fn open(r: &Asked, argv: Vec<String>, notes: PathBuf, env: std::collections::BTr
     })
     .inspect_err(|_| notes::forget(&notes))?;
     if ["split", "tab"].contains(&r.place) {
-        client::ask(json!({"op": "focus", "pane": pane}))?;
+        // One whose program has ended by now is closed already, and was there all the same.
+        let _ = client::ask(json!({"op": "focus", "pane": pane}));
     }
     if r.json {
         return Ok(json!({"pane": pane, "notes": notes}).to_string());
@@ -245,7 +254,7 @@ pub fn reading(file: &str) -> Result<Vec<String>, String> {
 
 /// What has changed since a commit, in the one form that the editor finds the files and lines in: git can be told others.
 fn diff(from: &str, file: &str) -> Result<Vec<u8>, String> {
-    let out = Command::new("git").args(["--no-pager", "diff", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", from, "--"]).args(Some(file).filter(|f| !f.is_empty())).output();
+    let out = Command::new("git").args(["-c", "core.fsmonitor=false", "--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", from, "--"]).args(Some(file).filter(|f| !f.is_empty())).output();
     match out {
         Ok(o) if o.status.success() && o.stdout.is_empty() => Err(format!("nothing has changed since {from}")),
         // A file in another encoding would keep the whole diff away.
@@ -268,8 +277,8 @@ fn reader(r: &Asked) -> Result<Vec<String>, String> {
     };
     diff(from, &r.file)?;
     let show = bat.map_or(vec!["less".into(), "-R".into()], |b| [b, vec!["-l".into(), "diff".into()]].concat());
-    // The words go in as they are, after the script.
-    let script = r#"f=$1; r=$2; shift 2; git --no-pager diff --no-color "$r" -- ${f:+"$f"} | "$@""#;
+    // The words go in as they are, after the script. No program that the settings of the repository name is run for a diff.
+    let script = r#"f=$1; r=$2; shift 2; git -c core.fsmonitor=false --no-pager diff --no-color --no-ext-diff --no-textconv "$r" -- ${f:+"$f"} | "$@""#;
     Ok(["/bin/sh", "-c", script, "sh", &r.file, from].map(String::from).into_iter().chain(show).collect())
 }
 

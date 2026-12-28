@@ -44,6 +44,12 @@ pub fn read(ph_dir: &str, name: &str) -> Result<Plugin, String> {
         return Err("its name is not made of letters, digits, - and _; rename the folder".into());
     }
     let dir = std::path::absolute(format!("{ph_dir}/plugins/{name}")).map_err(|e| e.to_string())?;
+    let p = load(dir, name)?;
+    Ok(Plugin { off: added::off(ph_dir, name, &p.dir), ..p })
+}
+
+/// What the plugin.conf in this folder says.
+fn load(dir: PathBuf, name: &str) -> Result<Plugin, String> {
     let conf = dir.join("plugin.conf");
     match conf.metadata() {
         Ok(m) if m.is_file() => {}
@@ -54,7 +60,7 @@ pub fn read(ph_dir: &str, name: &str) -> Result<Plugin, String> {
     }
     let text = std::fs::read_to_string(&conf).map_err(|e| format!("cannot read {}: {e}", conf.display()))?;
     let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
-    Ok(Plugin { name: name.into(), off: added::off(ph_dir, name, &dir), dir, lines: lines.map(|l| l.split_once('=').unwrap_or((l, ""))).map(|(k, v)| (k.trim().into(), v.trim().replace(char::is_control, " "))).collect() })
+    Ok(Plugin { name: name.into(), off: String::new(), dir, lines: lines.map(|l| l.split_once('=').unwrap_or((l, ""))).map(|(k, v)| (k.trim().into(), v.trim().replace(char::is_control, " "))).collect() })
 }
 
 /// Whether ph has a command of this name, which no plugin can take.
@@ -212,6 +218,20 @@ impl Plugin {
 pub fn opener(ph_dir: &str, file: &str) -> Option<Plugin> {
     let kind = Path::new(file).extension()?.to_string_lossy().to_lowercase();
     all(ph_dir).into_iter().find(|p| p.opens().any(|k| k == kind))
+}
+
+/// Where those are that come with ph: beside md-editor, in the staging copy's folder for that one.
+fn shipped() -> Option<PathBuf> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let tests = std::env::var_os("PH_SHIPPED").map(PathBuf::from);
+    [PathBuf::from(client::dir()).join("shipped")].into_iter().chain(tests).chain([PathBuf::from(home).join(".local/share/ph/shipped")]).find(|d| d.is_dir())
+}
+
+/// The one of those that shows a file, where no plugin of the host user's does.
+pub fn ours(file: &str) -> Option<Plugin> {
+    let kind = Path::new(file).extension()?.to_string_lossy().to_lowercase();
+    let dirs = std::fs::read_dir(shipped()?).ok()?.flatten().map(|e| e.path());
+    dirs.filter_map(|d| load(d.clone(), &d.file_name()?.to_string_lossy()).ok()).find(|p| p.opens().any(|k| k == kind))
 }
 
 /// The keys that plugins have, as `rows::KEYS` has those of ph: the key and what it does.

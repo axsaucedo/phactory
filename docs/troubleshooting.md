@@ -2,7 +2,7 @@
 
 Each problem has a check, which changes nothing, and a fix. 2 commands tell the most: `ph setup --check` says how each piece outside ph stands and what puts it right, and `~/.ph/daemon.log` has what the daemon complained about.
 
-**On this page:** [no daemon](#ph-no-daemon), [the daemon has died](#ph-the-daemon-has-died), [another build](#the-running-ph-daemon-is-from-another-build), [no light, only plain lines](#ph-has-no-light-only-plain-lines), [Ghostty before 1.4](#ghostty-is-older-than-14), [ctrl+tab](#ctrltab-does-nothing), [notifications](#notifications-do-not-arrive), [the prefix](#c-a-is-taken-or-does-not-reach-a-program), [C-h, C-j, C-k, C-l](#c-h-c-j-c-k-or-c-l-does-not-reach-a-program), [the palette](#the-palette-needs-fzf), [shift+enter](#shiftenter-sends-the-prompt), [an agent is unknown](#an-agent-is-unknown), [make install](#make-install-stops), [strange colours](#the-window-has-strange-colours-after-ph-was-killed), [begin again](#begin-again).
+**On this page:** [no daemon](#ph-no-daemon), [the daemon has died](#ph-the-daemon-has-died), [another build](#the-running-ph-daemon-is-from-another-build), [no light, only plain lines](#ph-has-no-light-only-plain-lines), [Ghostty before 1.4](#ghostty-is-older-than-14), [ctrl+tab](#ctrltab-does-nothing), [notifications](#notifications-do-not-arrive), [the prefix](#c-a-is-taken-or-does-not-reach-a-program), [C-h, C-j, C-k, C-l](#c-h-c-j-c-k-or-c-l-does-not-reach-a-program), [the palette](#the-palette-needs-fzf), [shift+enter](#shiftenter-sends-the-prompt), [an agent is unknown](#an-agent-is-unknown), [make install](#make-install-stops), [strange colours](#the-window-has-strange-colours-after-ph-was-killed), [a key answers nothing](#a-key-does-not-answer-a-question), [begin again](#begin-again).
 
 ## "ph: no daemon"
 
@@ -19,6 +19,10 @@ The daemon was killed or crashed, and the programs in its panes ended with it. `
 **Fix:** type `ph`. Tabs, splits and folders come back and agents are resumed. If you did not kill it yourself, the end of `~/.ph/daemon.log` may say why.
 
 "the connection to the daemon has ended, and it did not answer" comes when ph cannot tell what became of it: something still takes connections on its socket, but said nothing for 2 seconds. Type `ph` there too.
+
+## "ph does not answer"
+
+The daemon is there and says nothing for 10 seconds: something holds it, such as a stop signal or a disk that hangs. Count what the command was to do as not done, and a `ph done` or `ph needs` as not recorded; the daemon may still do it once it goes on, so look with `ph ls` before you run it again. If it says so each time, `~/.ph/daemon.log` may say why.
 
 ## "could not be read and is kept as"
 
@@ -143,6 +147,16 @@ With the shader, ph keeps numbers in the window's colours 16 to 255 and puts the
 ```sh
 printf '\e]104\e\\'
 ```
+
+## A key does not answer a question
+
+Only keys from a window of a terminal app that ph knows answer a session's question or a card on the Phactory Floor. The status line says why one did not.
+
+- **In iTerm2** no key counts for now: ph cannot tell there who types, and says so in the status line at your first key. All else works. Answer in a Ghostty or Terminal window: `ph` opens the same tabs there.
+- **"macOS has not said yet" or "could not say":** press it again in a moment. On a busy Mac it takes seconds until macOS has said who signed the app.
+- **Through tmux, ssh or a program that types** none counts.
+
+**Check:** `grep '"window"' ~/.ph/log.jsonl | tail -3`. `"terminal":true` is a window whose keys count.
 
 ## Begin again
 

@@ -156,7 +156,7 @@ impl Scene {
         let start = |a: &Vec<String>| {
             self.programs.fetch_add(1, Ordering::SeqCst);
             let mut c = self.d.ph_command("", a);
-            c.env("PH_SOCK", &self.sock).env("PH_PANE", "home").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+            c.env("PH_SOCK", &self.sock).env_remove("PH_PANE").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
             c.spawn().map_err(|e| e.to_string())
         };
         let end = |a: &Vec<String>, c: std::process::Child| {

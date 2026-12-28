@@ -104,7 +104,8 @@ struct Dying {
 
 pub enum Msg {
     /// A request. For subscribe the connection comes along and the reply is
-    /// sent on the stream instead (None comes back on the channel).
+    /// sent on the stream instead (None comes back on the channel). For wait it
+    /// comes along for its number, by which SubGone says that its client has gone.
     Req(Box<Req>, Option<(u64, UnixStream)>, SyncSender<Option<Reply>>),
     PtyOut(PaneId, Vec<u8>),
     /// Bytes typed in an attached client's terminal, and a request sent on
@@ -117,6 +118,8 @@ pub enum Msg {
     /// One program or more ended (SIGCHLD).
     Exited,
     SubGone(u64),
+    /// Whether the window of a client is that of a terminal app, by who signed it, or None if macOS could not say.
+    Whose(u64, Option<bool>),
     /// The load of the Mac, and whether it still knows who we are.
     Mac(f64, bool),
     /// Something for the status line, from a thread that did a thing for him: what, and why.
@@ -303,6 +306,8 @@ pub struct Core {
     drag: Option<Drag>,
     /// A press on a link to a file, until it is known whether it is a click.
     held: Option<links::Held>,
+    /// The pane that was last told where the pointer is with no button down.
+    hovered: Option<PaneId>,
     /// When and where a click on a link last opened a file.
     opened_file: Option<(Instant, (i32, i32))>,
     /// The `ph view` of each such file, by its pid, and the pane that it asks for (links.rs).
@@ -458,6 +463,7 @@ impl Core {
             clip: None,
             drag: None,
             held: None,
+            hovered: None,
             opened_file: None,
             pages: Vec::new(),
             clicks: (None, 0, 0, 0),
@@ -644,9 +650,9 @@ impl Core {
                 self.feed(id, r);
                 let _ = done.send(());
             }
-            Msg::Req(r, _, reply) if r.op == "wait" => {
+            Msg::Req(r, conn, reply) if r.op == "wait" => {
                 self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { r.pane.clone() } else { r.panes.join(",") }, "state": r.state, "len": r.text.len()}));
-                self.wait(*r, reply)
+                self.wait(*r, conn.map_or(0, |c| c.0), reply)
             }
             Msg::Req(r, _, reply) if r.op == "tell" => {
                 self.log(serde_json::json!({"op": "tell", "from": r.from, "pane": r.pane, "len": r.text.len()}));
@@ -709,6 +715,7 @@ impl Core {
                     }
                     s.id != id
                 });
+                self.waits.retain(|w| w.conn != id);
                 self.client_gone(id);
                 self.feed_gone(id);
             }
@@ -726,6 +733,7 @@ impl Core {
                 }
             }
             Msg::AppEnded => self.app_ended(),
+            Msg::Whose(id, said) => self.window_is(id, said),
             Msg::Mac(load, login) => self.mac_is(load, login),
             Msg::Say(what, why) => self.say(what, why),
             Msg::PtyOut(..) => {}
@@ -736,7 +744,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.dialogs_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.dialogs_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -848,19 +856,47 @@ impl Core {
         }
     }
 
+    /// Has macOS say whose the window of a client is, beside everything else: it takes a tenth of a second, and seconds on a busy Mac.
+    /// Until then its keys do all but what only the host user's own may, and he is told so.
+    fn ask_whose(&mut self, id: u64) {
+        let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id && c.window > 0 && !c.asking) else { return };
+        c.asking = true;
+        let (tx, pid) = (self.tx.clone(), c.window);
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Whose(id, crate::proc::signed(pid)));
+        });
+    }
+
+    fn window_is(&mut self, id: u64, said: Option<bool>) {
+        let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
+        (c.asking, c.hand) = (false, said == Some(true));
+        // Whoever finds that his keys do not count sees here why.
+        let e = serde_json::json!({"window": crate::proc::name(c.window), "terminal": said});
+        if said.is_some() {
+            c.window = 0;
+            self.log(e);
+        } else {
+            self.log(e);
+            self.say("not known", "macOS could not say who signed the app of this window, so its keys answer no question yet; ph asks again at the next key".into());
+        }
+    }
+
     /// What a client's terminal sent, decoded by that client's own decoder:
     /// half a sequence from one must not meet the typing of another.
     fn client_input(&mut self, id: u64, decode: impl FnOnce(&mut Decoder) -> Vec<Ev>) {
         let watched = self.watched();
         let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id) else { return };
         let mut evs = decode(&mut c.dec);
-        let hand = c.hand;
+        let (hand, ask) = (c.hand, c.window > 0 && evs.iter().any(|e| matches!(e, Ev::Key(_) | Ev::Paste(_) | Ev::Mouse(_))));
         let cell = (c.win.cell.0.max(1) as i32, c.win.cell.1.max(1) as i32);
         for m in evs.iter_mut().filter(|_| c.pixels).filter_map(|e| if let Ev::Mouse(m) = e { Some(m) } else { None }) {
             let at = (m.x + 1, m.y + 1); // pixels count from 0, cells from 1
             (m.px, m.x, m.y) = (Some(at), at.0.div_euclid(cell.0), at.1.div_euclid(cell.1));
         }
         // Leaving the window is not doing something in it.
+        // Nor is that the pointer passes over it, on its way to another.
+        let other = self.in_use != Some(id);
+        evs.retain(|e| !(other && matches!(e, Ev::Mouse(m) if m.hovers())));
         if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
             c.used = Instant::now();
             self.fx.act();
@@ -868,6 +904,16 @@ impl Core {
             if self.in_use != Some(id) {
                 self.take_window(id);
             }
+        }
+        if ask {
+            self.ask_whose(id); // it could not be said before, and he types now
+        }
+        // At his first key there, and not only once a question is open. Nobody is asked about such a window, so the mark is free.
+        if let Some(c) = self.ui.iter_mut().find(|c| c.sub.id == id && c.window == crate::proc::SERVER && !c.asking)
+            && evs.iter().any(|e| matches!(e, Ev::Key(_)))
+        {
+            c.asking = true;
+            self.say("iTerm2", keys::ITERM.into());
         }
         (self.from, self.typist, self.hand) = (Some(id), Some(id), hand);
         // The wheel only moves a view, and what is kept has none. To look costs a tenth of its step.

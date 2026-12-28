@@ -38,11 +38,13 @@ pub(super) struct Wait {
     all: bool,
     /// For no pane by name, but for the next thing that happens to any other.
     pub(super) any: Option<Any>,
-    pub(super) deadline: Option<Instant>,
+    pub(super) deadline: Instant,
     /// A time of day that ends it, or 0. The deadline is then only when to look at the clock again.
     until: i64,
     /// The pane that waits.
     from: String,
+    /// The connection it came on: the wait goes with it.
+    pub(super) conn: u64,
     reply: SyncSender<Option<Reply>>,
 }
 
@@ -62,6 +64,9 @@ struct Met {
 /// `ph wait`. It says that it works within a moment, unless it had nothing to do.
 pub(super) const REACTS: Duration = Duration::from_secs(3);
 
+/// A wait that names no time ends after this one: nobody sits for a day at a command.
+const LONGEST: Duration = Duration::from_secs(86400);
+
 /// Whether `ph wait --state` takes it: a state of `ph ls`, or one of the two ways to go.
 fn waits_for(word: &str) -> bool {
     State::of(word).is_some() || ["quit", "closed"].contains(&word)
@@ -80,8 +85,8 @@ pub(super) fn one_line(s: &str) -> String {
 impl Core {
     /// `ph wait`: reply now if a pane (or all of them) is already in one of the
     /// states, else when it reports one, closes, or the timeout passes.
-    pub(super) fn wait(&mut self, mut r: Req, reply: SyncSender<Option<Reply>>) {
-        let deadline = (r.timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(r.timeout_ms as u64));
+    pub(super) fn wait(&mut self, mut r: Req, conn: u64, reply: SyncSender<Option<Reply>>) {
+        let deadline = Instant::now() + if r.timeout_ms > 0 { Duration::from_millis(r.timeout_ms as u64) } else { LONGEST };
         if r.any {
             // Events of the asking pane are left out, and those of the Mac have no pane either.
             if r.from.is_empty() {
@@ -93,7 +98,7 @@ impl Core {
                 let _ = reply.send(Some(stands));
                 return;
             }
-            self.waits.push(Wait { from: r.from, panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { Some(look_again(r.until)) } else { deadline }, until: r.until, reply });
+            self.waits.push(Wait { from: r.from, panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { look_again(r.until) } else { deadline }, until: r.until, conn, reply });
             return self.end_waits();
         }
         let names = if r.panes.is_empty() { vec![r.pane] } else { r.panes };
@@ -114,7 +119,7 @@ impl Core {
             let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {WORDS}, none, quit, closed"))));
             return;
         }
-        self.waits.push(Wait { from: r.from, panes, want, text: r.text, all: r.all, any: None, deadline, until: 0, reply });
+        self.waits.push(Wait { from: r.from, panes, want, text: r.text, all: r.all, any: None, deadline, until: 0, conn, reply });
         self.end_waits();
     }
 
@@ -138,12 +143,12 @@ impl Core {
                 }
             }
             let over = |p: &(PaneId, String, Option<Met>)| p.2.is_some();
-            let late = w.deadline.is_some_and(|d| Instant::now() >= d);
+            let late = Instant::now() >= w.deadline;
             let rep = if let Some(a) = &w.any {
                 match self.any_news(a) {
                     Some(r) => r,
                     None if late && w.until > crate::auto::now() => {
-                        w.deadline = Some(look_again(w.until));
+                        w.deadline = look_again(w.until);
                         return true;
                     }
                     None if late && w.until > 0 => Reply::text(serde_json::json!({"since": self.latest(), "events": [{"pane": "", "why": "time", "kind": "", "message": crate::auto::clock(w.until)}]}).to_string()),
@@ -569,7 +574,8 @@ impl Core {
                 let facts = r.facts.clone().unwrap_or_default();
                 let cell = (facts.cell_w, facts.cell_h);
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
-                self.ui.push(Client { sub, hand: r.hand, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), pixels: false, hover: false, win, facts, sent: Vec::new(), drew: None });
+                self.ui.push(Client { sub, hand: r.hand, window: r.window, asking: false, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), pixels: false, hover: false, win, facts, sent: Vec::new(), drew: None });
+                self.ask_whose(sid);
                 self.take_window(sid);
                 self.clients += 1;
                 // Tabs of runs that began before he came are not a place for him.
@@ -740,6 +746,10 @@ impl Core {
             "restart" if !r.text.is_empty() && !self.leave_line(&r.from, &r.text) => Reply::err("cannot write working.jsonl, which keeps the text of --then; ph goes on"),
             "restart" => {
                 (self.unsaved, self.worked) = (None, None); // he asks for it, and has seen what is gone
+                // Also in the last second, which ph has not looked at yet.
+                for id in self.panes.values().filter(|p| p.learn_due.is_some()).map(|p| p.id).collect::<Vec<_>>() {
+                    self.learn(id);
+                }
                 self.save();
                 self.restarting = true;
                 self.handle(Msg::Shutdown);

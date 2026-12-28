@@ -217,7 +217,12 @@ impl Two {
             m(vt::Mode::BRACKETED_PASTE) as u8,
             m(vt::Mode::FOCUS_EVENTS) as u8,
             t.kitty_flags().unwrap_or(0),
-            if m(vt::Mode::MOUSE_PIXELS) { " pixels=1" } else { "" }
+            match (m(vt::Mode::MOUSE_ANY), m(vt::Mode::MOUSE_PIXELS)) {
+                (true, true) => " any=1 pixels=1",
+                (true, false) => " any=1",
+                (false, true) => " pixels=1",
+                _ => "",
+            }
         ));
         d
     }

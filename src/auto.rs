@@ -500,8 +500,8 @@ pub fn said(dir: &str, run_id: &str) -> Option<(String, String)> {
     OUTCOMES.contains(&word).then(|| (word.into(), rest.trim().into()))
 }
 
-/// A run is over: what it said counts, else how it ended. `why` is for one that
-/// ph or he ended.
+/// A run is over: what it said counts, else how it ended. `why` is for one that did not
+/// get to its end: then it has failed, whatever it said before.
 pub fn end(dir: &str, r: &mut Run, exit: Option<&str>, why: &str) {
     r.end = Some(now());
     r.exit = exit.and_then(|e| e.parse().ok());
@@ -513,7 +513,7 @@ pub fn end(dir: &str, r: &mut Run, exit: Option<&str>, why: &str) {
         (r.outcome, r.reason) = (if bad.is_empty() { "ok" } else { "failed" }.into(), bad);
         return;
     };
-    r.outcome = word;
+    r.outcome = if why.is_empty() { word.clone() } else { "failed".into() };
     // Anything it likes: the path of a report, numbers as JSON, words.
     let (text, json) = rest.split_at(rest.find('{').unwrap_or(rest.len()));
     match serde_json::Deserializer::from_str(json).into_iter::<Value>().next() {
@@ -529,7 +529,9 @@ pub fn end(dir: &str, r: &mut Run, exit: Option<&str>, why: &str) {
             r.reason = l.into();
         }
     }
-    if r.reason.is_empty() {
+    if !why.is_empty() {
+        r.reason = format!("{why}, after it said {word}{}{}", if r.reason.is_empty() { "" } else { ": " }, r.reason);
+    } else if r.reason.is_empty() {
         r.reason = bad;
     }
 }

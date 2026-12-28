@@ -58,8 +58,11 @@ pub(super) struct Client {
     /// Its terminal device if that is Ghostty, else empty, and when he last did
     /// something in it or came to it: a click raises the last one.
     pub(super) tty: String,
-    /// It is in a window of a terminal app, so its keys are the host user's (proc::in_window).
+    /// It is in a window of a terminal app, so its keys are the host user's (proc::window, proc::signed).
     pub(super) hand: bool,
+    /// The program that shows it, while it is not known whether it is one, and whether macOS is being asked now.
+    pub(super) window: i32,
+    pub(super) asking: bool,
     pub(super) used: Instant,
     pub(super) dec: Decoder,
     pub(super) ascii: bool,
@@ -263,11 +266,13 @@ impl Core {
                 cl.pixels = fine;
                 bytes.extend_from_slice(if fine { b"\x1b[?1016h" } else { b"\x1b[?1016l\x1b[?1006h" });
             }
-            // While he picks a tab for a pane it says where the pointer is. Without that it is as
-            // it was, by the clicks and drags of 1002, which the end of 1003 ends too.
-            if held != cl.hover {
-                cl.hover = held;
-                bytes.extend_from_slice(if held { b"\x1b[?1003h" } else { b"\x1b[?1003l\x1b[?1002h" });
+            // Where the pointer is with no button down it says only while he picks a tab for a pane,
+            // or a program in front asks for it. Without that it is as it was, by the clicks and
+            // drags of 1002, which the end of 1003 ends too.
+            let hover = held || self.panes.values().any(|p| p.drawn.is_some() && p.term.mode(Mode::MOUSE_ANY).unwrap_or(false));
+            if hover != cl.hover {
+                cl.hover = hover;
+                bytes.extend_from_slice(if hover { b"\x1b[?1003h" } else { b"\x1b[?1003l\x1b[?1002h" });
             }
             // The window title names the tab in front; ST, not BEL, ends it.
             if cl.title != title {

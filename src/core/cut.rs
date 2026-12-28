@@ -29,7 +29,10 @@ pub(super) const ASKS: &str = "not back yet, it may ask whether to resume the co
 /// load of their own. The next one is told `APART` after these, and not when one of
 /// them has ended its turn, which can be an hour away.
 const AT_ONCE: usize = 4;
-const APART: Duration = Duration::from_secs(20);
+const APART: Duration = Duration::from_secs(10);
+
+/// So long it works before that counts as a turn: Claude Code says `working` for a moment when it resumes, and then `idle`.
+const TURN: Duration = Duration::from_secs(5);
 
 /// While somebody works the file of who does is touched so often, so that its time says when ph died. The text has minutes.
 const STAMP: Duration = Duration::from_secs(10);
@@ -163,9 +166,14 @@ impl Core {
         let _ = file.map(|f| f.set_modified(std::time::SystemTime::now()));
     }
 
-    /// It begins a turn, so nobody has to send it on. One that has not had its own line yet still gets that.
+    /// One that was told begins its turn. One that nobody told may only be resuming: see_to_cut sees whether it is a turn.
     pub(super) fn goes_on(&mut self, id: PaneId) {
-        self.cuts.all.retain(|c| c.id != id || !c.then.is_empty() && !c.told);
+        self.cuts.all.retain(|c| c.id != id || !c.told || c.twice);
+    }
+
+    /// Since when it works, if it does.
+    fn works(&self, c: &Cut) -> Option<Instant> {
+        self.panes.get(&c.id).filter(|p| p.state == State::Working).map(|p| p.since)
     }
 
     /// While as many as may be were sent on just now: when the next one can be.
@@ -177,7 +185,8 @@ impl Core {
     pub(super) fn cut_due(&self) -> Option<Instant> {
         let back = self.cuts.start.filter(|_| !self.cuts.all.is_empty() || !self.cuts.back.is_empty())?.0 + BACK;
         let held = self.cuts.all.iter().filter_map(|c| c.held).min().map(|h| Instant::now() + Duration::from_secs((h - clock::epoch()).max(0) as u64));
-        self.place_due().into_iter().chain(if Instant::now() < back { Some(back) } else { held }).min()
+        let turn = self.cuts.all.iter().filter(|c| !c.told || c.twice).filter_map(|c| self.works(c)).map(|t| t + TURN).filter(|t| Instant::now() < *t).min();
+        self.place_due().into_iter().chain(turn).chain(if Instant::now() < back { Some(back) } else { held }).min()
     }
 
     /// The agent in front there.
@@ -212,10 +221,12 @@ impl Core {
         }
         all.iter_mut().filter(|c| c.asks.is_some() && c.asks != self.agent_in(c.id)).for_each(|c| c.asks = None);
         let before = (all.len(), all.iter().filter(|c| c.told).count());
+        // It is in a turn that somebody else began, so nobody has to send it on. One that has not had its own line yet still gets that.
+        all.retain(|c| c.told && !c.twice || !c.then.is_empty() || self.works(c).is_none_or(|t| t.elapsed() < TURN));
         all.sort_by_key(|c| c.pane != PHANTOM);
         all.retain_mut(|c| {
             // To go on: only one that says it is back can take it, and one that never does is the phantom's.
-            if c.then.is_empty() && !c.told && (c.asks.is_some() || !c.heard && c.held.is_none()) && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.place_due().is_none() {
+            if c.then.is_empty() && !c.told && (c.asks.is_some() || !c.heard && c.held.is_none()) && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.works(c).is_none() && self.place_due().is_none() {
                 c.told = true;
                 self.cuts.going.push(Instant::now());
                 self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.", auto::clock(died)));

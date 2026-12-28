@@ -47,6 +47,11 @@ Why: with two answerers a program gets two replies or the wrong one; the owner's
 
 ## Length-framed JSON over a Unix socket, with `docs/protocol.md` as the contract
 
+Every message is a frame of one type byte, a 4-byte big-endian length and a payload (`proto::frame`, `proto::read_frame`). Requests and replies are JSON in `J` frames, one request per connection, except `subscribe` and `ui`, which turn the connection into a stream. `docs/protocol.md` is the contract: what the daemon does that a client, an agent or a test can see. It changes in the same commit as the behaviour. Bad input gets an error reply or a closed connection, never a crash: frames are capped at `proto::MAX_FRAME` (16 MiB), a connection has `REQUEST_DEADLINE` (5 s) to send its request, and at most `MAX_CONNS` (512) are served at once, of which one too many is told so (`server.rs`). The socket is mode 0600 and `~/.ph` 0700.
+
+**A wait goes with its client.** A thread reads the connection of a `ph wait` while its answer is awaited, and its end takes the wait out (`Msg::SubGone`). Agents have their commands killed all the time, and a wait that stayed would say of a session that it hears of its worker when nobody does. One with no time of its own ends after 24 hours (`LONGEST`).
+
+**No command waits for good for a daemon that is silent** (`client::request`, `client::limit`). One that is held takes connections and says nothing, and then every agent would stand still in the middle of its turn. A command gives the daemon 10 s for its answer, `ph tell` 60 s, since a message is typed and waits for those before it, and what ends ph 30 s for its programs. A permission waits for the host user and has no limit. `ph wait` has its own time; after each 5 s of silence it asks on a connection of its own whether the daemon is there, and gives up only if not. Then a command says that it is to be counted as not recorded, and not that nothing was done: a daemon that goes on still finds the request. 10 s and not 5, since a Mac with builds for all sessions makes a sound daemon slow.
 
 Why: the battery's fuzzers and the workflows can drive any daemon through it, and plain JSON keeps every client trivial.
 

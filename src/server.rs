@@ -21,7 +21,7 @@ const REQUEST_DEADLINE: Duration = Duration::from_secs(5);
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 /// And for one that says it is stopping. On a busy Mac that takes seconds, and nobody tries again.
 pub const STOP_WAIT: Duration = Duration::from_secs(30);
-/// Connections being served at once; more are closed at once.
+/// Connections being served at once; more are refused.
 const MAX_CONNS: usize = 512;
 
 pub struct Args {
@@ -49,6 +49,7 @@ pub fn run(a: Args) -> i32 {
         libc::signal(libc::SIGCHLD, never as *const () as libc::sighandler_t);
         libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
     }
+    proc::real(&[&a.sock, &a.state]);
     ended::listen();
     let leaving = ended::Leaving::watch();
 
@@ -182,12 +183,14 @@ fn accept_loop(l: UnixListener, tx: Sender<Msg>) {
     let live = Arc::new(AtomicUsize::new(0));
     let next_sub = Arc::new(AtomicU64::new(1));
     for s in l.incoming() {
-        let Ok(s) = s else {
+        let Ok(mut s) = s else {
             std::thread::sleep(Duration::from_millis(10)); // EMFILE and friends
             continue;
         };
         if live.load(Ordering::SeqCst) >= MAX_CONNS {
-            continue; // dropped: closes it
+            // Said, or it would look as if no daemon ran. So short an answer never waits for its reader.
+            let _ = proto::write_json(&mut s, &Reply { v: proto::PROTO, ..Reply::err(format!("ph has {MAX_CONNS} connections open and takes no more; nothing was done")) });
+            continue;
         }
         live.fetch_add(1, Ordering::SeqCst);
         let (tx, live2, ns) = (tx.clone(), live.clone(), next_sub.clone());
@@ -230,11 +233,14 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
     let is_ui = req.op == "ui";
     if is_ui || matches!(req.op.as_str(), "input" | "send" | "key") {
         let pid = req.line.first().copied().unwrap_or(0);
-        req.hand = proc::test_terminal(pid) || is_ui && proc::in_window(pid, std::process::id() as i32);
+        let window = if is_ui { proc::window(pid, std::process::id() as i32).unwrap_or(0) } else { 0 };
+        req.hand = proc::test_terminal(pid) || proc::test_terminal(window);
+        req.window = if req.hand { 0 } else { window };
     }
     let is_feed = req.op == "feed";
+    let is_wait = req.op == "wait";
     let is_sub = req.op == "subscribe" || is_ui || is_feed;
-    let conn = if is_sub {
+    let conn = if is_sub || is_wait {
         let id = next_sub.fetch_add(1, Ordering::SeqCst);
         match s.try_clone() {
             Ok(c) => Some((id, c)),
@@ -250,10 +256,23 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
     if tx.send(Msg::Req(Box::new(req), conn, rtx)).is_err() {
         return;
     }
+    // Its end is far off, and until then nothing is written that would show that the client has
+    // gone. The core drops the wait then, which ends the recv below.
+    if is_wait && let (Some(id), Ok(mut c)) = (sid, s.try_clone()) {
+        let _ = s.set_read_timeout(None);
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            until_gone(&mut c);
+            let _ = tx.send(Msg::SubGone(id));
+        });
+    }
     match rrx.recv() {
         Ok(Some(r)) => {
             reply(&mut s, r);
             OWED.fetch_sub(last as usize, Ordering::SeqCst);
+            if is_wait {
+                let _ = s.shutdown(std::net::Shutdown::Read); // ends the thread that looks after it
+            }
         }
         Ok(None) => {
             // Now a stream: the writer thread sends. Here we read what an
@@ -287,11 +306,16 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
                     }
                 }
             } else {
-                let mut buf = [0u8; 4096];
-                while matches!(s.read(&mut buf), Ok(n) if n > 0) {}
+                until_gone(&mut s);
             }
             let _ = tx.send(Msg::SubGone(id));
         }
         Err(_) => {}
     }
+}
+
+/// Until the client closes its end. What it still sends means nothing.
+fn until_gone(s: &mut UnixStream) {
+    let mut buf = [0u8; 4096];
+    while matches!(s.read(&mut buf), Ok(n) if n > 0) {}
 }
