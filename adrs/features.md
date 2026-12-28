@@ -373,7 +373,7 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | Teach an agent how to do a job in ph: run something beside it, start and ask others, open many, show you a file, lead several, work at set times. It loads it when it needs it, and `ph help` has every command. | `ph skill`, `ph skill JOB` | `s01`, `j07`, `j08`. Real: a Sonnet with only the draft of this text did 8 small tasks right, 12 of 12 runs. |
 | Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
-| Look back at what was asked and what changed, with nothing you typed in it. | `~/.ph/log.jsonl` | `d14` |
+| Look back at what was asked and what changed, with nothing you typed in it. Each day before today is a packed file of its own. | `~/.ph/log.jsonl`, `gunzip -c ~/.ph/log-2026-12-28.jsonl.gz` | `d14`, `d42` |
 
 ## Plugins
 
