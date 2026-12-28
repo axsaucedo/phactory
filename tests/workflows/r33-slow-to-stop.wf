@@ -22,7 +22,8 @@ expect N.text!~="code" G.text!~="let go"
 expect@15 G.text~="let go"
 expect@15 N.text~="φactory" N.text!~="did not answer"
 # One that was on its way.
-say G clear; . ./env.sh; perl late.pl $PH_SOCK $p; echo over
+# The ph of now has a program of its own that is slow to end.
+say G clear; . ./env.sh; $PH_BIN new -n I claude hupless > new; $PH_BIN wait I --text ready --timeout 9 > new; perl late.pl $PH_SOCK $p; echo over
 expect@15 G.text~="\nover" G.text~="ph is stopping, and did nothing" G.text!~="\"ok\":true"
 say G clear; rm -f $PH_SOCK*; echo go''ne
 expect@5 G.text~="gone" unhandled=0

@@ -84,10 +84,16 @@ pub fn ensure_daemon() -> Result<(), String> {
     }
     cmd.spawn().and_then(|mut c| c.wait()).map_err(|e| format!("cannot start the daemon: {e}"))?;
     // Longer while a daemon is there: the one before may take its time to end, and the new one waits for it.
-    let begun = Instant::now();
-    while begun.elapsed() < Duration::from_secs(5) || begun.elapsed() < server::LOCK_WAIT + Duration::from_secs(5) && server::held(&sock) {
+    // 5 s after it has let go of the lock, since the new one does not have that at once.
+    let own = Duration::from_secs(5);
+    let last = Instant::now() + server::LOCK_WAIT + own;
+    let mut until = Instant::now() + own;
+    while Instant::now() < until {
         if UnixStream::connect(&sock).is_ok() {
             return Ok(());
+        }
+        if server::held(&sock) {
+            until = last.min(Instant::now() + own);
         }
         std::thread::sleep(Duration::from_millis(10));
     }
