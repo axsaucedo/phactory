@@ -80,7 +80,11 @@ fn settings() -> String {
 /// No clock either: ph wakes it (wait.rs), and each look on a clock costs the whole talk.
 fn rights() -> Value {
     let me = me();
-    let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]);
+    // What the host user has beside it in place of its tasks (`panel=`) it may also fill: these three words and nothing more of
+    // that program, and only if the command is a path and plain words, since a sign of the shell would mean more in a rule.
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._- ".contains(c);
+    let board = panel::other().filter(|p| p.chars().all(plain)).into_iter().flat_map(|p| ["add *", "end *", "ls"].map(|w| format!("Bash({p} {w})")));
+    let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]).chain(board);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
     let deny = ["Edit(log.jsonl)", "ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);

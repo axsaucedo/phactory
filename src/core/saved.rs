@@ -122,7 +122,7 @@ pub struct Settings {
     /// The model of the phantom, empty for the one of ph. `ph phantom-run` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     model: String,
-    /// `off` if no page of its tasks stands beside the phantom, else empty.
+    /// `off` if no page of its tasks stands beside the phantom, or the command of what does in its place. `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     panel: String,
     /// What Tab shows on that page, if he has said. `ph phantom-panel` reads it here too.
