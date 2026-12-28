@@ -29,7 +29,7 @@ pub(super) const ASKS: &str = "not back yet, it may ask whether to resume the co
 /// load of their own. The next one is told `APART` after these, and not when one of
 /// them has ended its turn, which can be an hour away.
 const AT_ONCE: usize = 4;
-const APART: Duration = Duration::from_secs(20);
+const APART: Duration = Duration::from_secs(10);
 
 /// So long it works before that counts as a turn: Claude Code says `working` for a moment when it resumes, and then `idle`.
 const TURN: Duration = Duration::from_secs(5);
