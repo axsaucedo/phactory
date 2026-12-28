@@ -53,7 +53,7 @@ All of it is in `~/.ph`, which only you, your programs and an administrator can 
 - `mandate-ledger.md` has the whole text of what was approved. The folder `phantom/` has your words to the phantom, and `notes/` your comments on pages.
 - `held/` keeps temporary folders of closed sessions for 24 hours.
 
-ph itself sends nothing over the network, except that `ph plugins` fetches a plugin with `git` when you say so.
+ph itself sends nothing over the network but the notes of the phantom, and those only to the address that you gave with `ph phantom backup=ADDRESS`. It asks that address without a login before each sending, and sends nothing if a stranger can read it. `ph plugins` and `ph phantom restore` fetch with `git` when you say so. A line of a note that looks like a secret keeps that file out, but no check finds every secret: a password with no word beside it gets through.
 
 ## What ph does not protect against, on purpose
 

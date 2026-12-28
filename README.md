@@ -125,7 +125,7 @@ ph setup --notify --ad-hoc --notifications
 
 ## What stays on your Mac
 
-ph itself sends nothing over the network. It fetches something only when you say `ph plugins add`, `update` or `check`, and then with `git` from the address of that plugin. In `~/.ph`, which only you can read, it keeps its layout, settings and logs, and an index of your past Claude Code and Codex sessions, made from the files those agents keep. The index has the prompts you typed. You can delete `~/.ph/index` at any time, and ph makes it again.
+ph itself sends nothing over the network but the notes of the phantom, and those only to the address that you gave with `ph phantom backup=ADDRESS`. It fetches something only when you say `ph plugins add`, `update` or `check`, or `ph phantom restore`, and then with `git` from the address of that plugin or of those notes. In `~/.ph`, which only you can read, it keeps its layout, settings and logs, and an index of your past Claude Code and Codex sessions, made from the files those agents keep. The index has the prompts you typed. You can delete `~/.ph/index` at any time, and ph makes it again.
 
 ## Leave it, or remove it
 

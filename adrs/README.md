@@ -42,6 +42,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 | `ph index` | Now and then, started by the daemon: brings the index of sessions up to date and ends. |
 | `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended, or that a prompt waits. With `--hold`, for a permission, it waits until that is answered, a day at most. |
 | `ph phantom-run`, `ph phantom-panel`, `ph phantom-wait` | The phantom's pane, the page beside it, and the wait behind each of its turns, which wakes it. |
+| `ph phantom-send` | For a moment, started by the hook at the end of a turn of the phantom: sends the history of its notes to the address that the owner gave. |
 | `φactory.app` | For a moment, started by the daemon for each notification, and by macOS when one is clicked. |
 | Pane programs | Each on its own pty as a session leader, started by the daemon. The palette and the pickers are `fzf` in a popup. |
 | `ph-dev daemon` | Only for the staging copy: the same daemon from another build, with everything in `~/.ph-dev/`. |
@@ -54,6 +55,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | `ph.sock`, `ph.sock.lock` | The socket, and the lock of the one daemon that owns it. |
 | `mandate.md`, `mandate-ledger.md` | What the phantom may say yes to in his name, which only he writes, and a line for each yes, his own on a card too. |
 | `phantom/`, `phantom.log` | The phantom's folder: its page, settings, notes and log, and the messages that wait for it. What the command that opens it printed. |
+| `phantom.git/` | The history of the phantom's notes. |
 | `plugins/`, `plugins-data/` | The plugins, with the fingerprints of those that were added in `plugins/.added/`, and what they keep. |
 | `notes/` | His comments on pages, a file for each opening, kept for 30 days. |
 | `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.good` is the last one that is known to be on the disk whole. `layout.json.1` to `.5` are the ones from before panes were lost. |
@@ -96,7 +98,7 @@ flowchart TD
   index --> agents & client & temp
   input --> clock & vt
   layout
-  lead --> auto & client & notes & notify & rows & temp & told & view
+  lead --> auto & client & notes & notify & pty & rows & temp & told & view
   look
   marks --> look & state
   notes
