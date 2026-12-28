@@ -5,6 +5,6 @@ newtab A /bin/sh
 expect@5 forced>=1
 # at rest it stays what it is
 sleep 2500
-write count.sh "n() { $PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | grep -oE 'forced[^0-9]*[0-9]+' | grep -oE '[0-9]+$'; }\na=$(n); sleep 3; b=$(n); echo rest $((b-a))\nfor i in 1 2 3 4 5 6 7 8; do $PH_BIN rename-tab 1 t$i > /dev/null; done; sleep 2.5; c=$(n); [ $((c-b)) -ge 1 ] && [ $((c-b)) -le 3 ] && echo together || echo \"eight changes: $((c-b))\"; echo over"
+write count.sh "n() { $PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | grep -oE 'forced.{2}:[0-9]+' | cut -d: -f2; }\na=$(n); sleep 3; b=$(n); echo rest $((b-a))\nfor i in 1 2 3 4 5 6 7 8; do $PH_BIN rename-tab 1 t$i > /dev/null; done; sleep 2.5; c=$(n); [ $((c-b)) -ge 1 ] && [ $((c-b)) -le 3 ] && echo together || echo \"eight changes: $((c-b))\"; echo over"
 say A clear; sh count.sh
 expect@20 A.text~="rest 0\ntogether\nover"
