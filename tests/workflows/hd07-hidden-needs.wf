@@ -7,8 +7,8 @@
 ref: the owner, 2026-12-26, after his first trial: "i ran water and got two, none whihc ewer sound", "I didnt get a banner if you mean notifiaction. c-a N doesnt take me to wter" and "being capital N makes no sense. just make it c-A n"
 size 110 36
 term T 110 36
-phrun L look sidebar=on width=20
-phrun N notify mode=on wait=1 sound=blocked
+phrun L set sidebar=on width=20
+phrun N set mode=on wait=1 sound=blocked
 phrun N new --hidden -n water -c . /bin/sh
 expect N.code=0
 phrun N new --hidden -n sound -c . fake agent

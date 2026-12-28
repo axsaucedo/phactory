@@ -1,4 +1,4 @@
-// `ph notify`: the settings, a review of the log, and the app that shows the
+// `ph notify`: how they stand, a review of the log, and the app that shows the
 // notifications: where it is, signing it and asking for permission, which `ph setup`
 // calls. All of it runs in the command, not in the daemon.
 use super::SETTINGS;
@@ -32,48 +32,41 @@ pub fn run(a: &[String]) -> Result<String, String> {
     match words[..] {
         ["log", ref rest @ ..] => log(rest),
         ["test"] => test(),
-        ["--json"] => ask("").map(|v| v.to_string()),
-        _ => ask(&words.join(" ")).map(|v| show(&v)),
+        ["--json"] => how().map(|v| v.to_string()),
+        [] => how().map(|v| show(&v)),
+        _ => Err("ph notify says how notifications stand; ph set changes them, as in ph set mode=on wait=10".into()),
     }
 }
 
-/// The daemon's answer to `notify`: settings, how many today, where the log is.
-fn ask(words: &str) -> Result<Value, String> {
-    let r = client::call(json!({"op": "notify", "text": words}))?;
-    if r["ok"] != true {
-        return Err(r["err"].as_str().unwrap_or("failed").into());
-    }
-    serde_json::from_str(r["text"].as_str().unwrap_or_default()).map_err(|e| e.to_string())
+/// The daemon's answer to `notify`: the mode, how many today, where the log is.
+fn how() -> Result<Value, String> {
+    serde_json::from_str(&client::ask(json!({"op": "notify"}))?).map_err(|e| e.to_string())
 }
 
-/// Change settings, in a daemon that is started if there is none.
-pub fn change(words: &str) -> Result<(), String> {
+/// Change a setting, in a daemon that is started if there is none.
+pub fn change(word: &str) -> Result<(), String> {
     client::ensure_daemon()?;
-    ask(words).map(|_| ())
+    client::ask(json!({"op": "set", "argv": [word]})).map(|_| ())
 }
 
-/// One setting: from the daemon, else as the last one left it in the layout.
+/// One setting: from the daemon, else from the file.
 pub fn setting(name: &str) -> String {
-    let left = || serde_json::from_str::<Value>(&std::fs::read_to_string(format!("{}/layout.json", client::dir())).ok()?).ok().map(|v| v["notify"].clone());
-    let v = ask("").ok().or_else(left).unwrap_or_default();
+    let read = |t: String| serde_json::from_str::<Value>(&t).ok();
+    let now = client::ask(json!({"op": "set", "a": 1})).ok().and_then(read);
+    let left = || std::fs::read_to_string(format!("{}/settings.json", client::dir())).ok().and_then(read).map(|v| v["notify"].clone());
     let default = SETTINGS.iter().find(|s| s.name == name).map_or("", |s| s.default);
-    v["settings"][name].as_str().unwrap_or(default).into()
+    now.or_else(left).unwrap_or_default()[name].as_str().unwrap_or(default).into()
 }
 
 fn show(v: &Value) -> String {
-    let mut out = String::new();
-    for s in &SETTINGS {
-        let choices = if s.choices.is_empty() { "a number".into() } else { s.choices.join(" ") };
-        out.push_str(&format!("{:<8} {:<6} {}\n{:16}{choices}\n", s.name, v["settings"][s.name].as_str().unwrap_or(""), s.what, ""));
-    }
-    let log = v["log"].as_str().unwrap_or("");
+    let log = text(v, "log");
     let since = read(log).first().map(|l| format!(", since {}", text(l, "time"))).unwrap_or_default();
-    let verb = match v["settings"]["mode"].as_str() {
-        Some("on") => "sent",
-        Some("off") => return format!("{out}\nnothing is sent or written down"),
-        _ => "would have been sent",
+    let mut out = match text(v, "mode") {
+        "on" => format!("on\ntoday: {} sent\n", v["sent"]),
+        "off" => return "off: nothing is sent or written down (ph set mode=on)".into(),
+        _ => format!("only written down, not sent (ph set mode=on)\ntoday: {} would have been sent\n", v["sent"]),
     };
-    out.push_str(&format!("\ntoday: {} {verb}\nlog: {log}{since}; ph notify log shows it\n", v["sent"]));
+    out.push_str(&format!("log: {log}{since}; ph notify log shows it\n"));
     out.push_str(&match text(v, "click") {
         "" => String::new(),
         "refused" => "click: φactory may not control Ghostty, so a click may leave ph's window behind another. Allow it in System Settings, Privacy & Security, Automation\n".into(),
@@ -132,7 +125,7 @@ fn log(a: &[&str]) -> Result<String, String> {
     }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
     let from = now.saturating_sub(span(since)?);
-    let path = ask("")?;
+    let path = how()?;
     let lines: Vec<Value> = read(text(&path, "log")).into_iter().filter(|l| l["t"].as_u64().unwrap_or(0) >= from).collect();
     if as_json {
         return Ok(Value::Array(lines).to_string());

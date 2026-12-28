@@ -3,7 +3,7 @@
 # The host user in a plain shell of a pane may do everything, and is told apart by the agent that is not there.
 ref: the host user, 27 December 2026, yes to steps 1 and 2 of the plan "the daemon knows which pane really asks", its sections 2, 3 and 5
 size 200 44
-phrun K phantom "cmd=ph new -n phantom --no-focus -- claude --session-id phantom-1"
+phrun K set "phantom=ph new -n phantom --no-focus -- claude --session-id phantom-1"
 newtab S /bin/sh
 newtab A fake:claude agent --paste --session-id s-a
 newtab B fake:claude agent --paste --session-id s-b
@@ -55,8 +55,15 @@ say S sh as.sh B kill-server --force
 expect@10 S.text~="only the host user may do that, and pane B asks" S.text~="B kill-server code 1"
 say S sh as.sh B press "\"C-a x\""
 expect@10 S.text~="only the host user may do that, and pane B asks" S.text~="B press code 1" B.state=idle
-say S sh as.sh B phantom off
-expect@10 S.text~="only the host user changes the settings of the phantom" S.text~="B phantom code 1"
+say S sh as.sh B set phantom=off
+expect@10 S.text~="only the host user changes the settings of the phantom" S.text~="B set code 1"
+# also beside one that anybody may change, and then neither is changed
+say S clear; sh as.sh B set glow=low model=other
+expect@10 S.text~="only the host user changes the settings of the phantom" S.text~="B set code 1"
+phrun J set --json
+expect J.code=0 J.out!~="other" J.out!~="\"glow\":\"low\""
+say S clear; sh as.sh B set glow=low
+expect@10 S.text~="B set code 0"
 say S sh raw.sh B "'{\"op\":\"ui\",\"cols\":80,\"rows\":24}'"
 expect@10 S.text~="only the host user may do that, and pane B asks"
 say S sh raw.sh B "'{\"op\":\"input\",\"data\":\"eA==\"}'"

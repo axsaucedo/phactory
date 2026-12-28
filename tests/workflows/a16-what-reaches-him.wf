@@ -12,8 +12,8 @@ newtab C fake:claude agent
 split C h D fake:claude agent
 newtab E fake:claude agent
 term T 160 40
-phrun L look sidebar=on group=tabs
-phrun N notify mode=on
+phrun L set sidebar=on group=tabs
+phrun N set mode=on
 focus A
 expect active=1 looking=true
 say A work

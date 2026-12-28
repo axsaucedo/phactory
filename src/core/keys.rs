@@ -71,6 +71,7 @@ impl Core {
                 continue;
             }
             self.note_place(); // the last one may have moved him, and one read has many
+            self.note_setting();
             self.come_back(); // the last one may have closed what floated
             if only.is_none() && matches!(e, Ev::Key(_) | Ev::Paste(_)) && self.popup.as_ref().is_some_and(|p| p.kind == Kind::Note) {
                 self.close_popup();
@@ -202,9 +203,7 @@ impl Core {
                 continue; // an ended pane takes no input
             }
             if !self.hand && (p.at_prompt() || p.adds() || no_line) {
-                let window = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).map_or(0, |c| c.window);
-                let why = if window == crate::proc::SERVER { ITERM } else if window > 0 { ASKING } else { NO_WINDOW };
-                self.say("not typed", why.into());
+                self.say("not typed", self.not_his().into());
                 continue;
             }
             // ADR-003: typing from the owner's own client may go anywhere.
@@ -392,15 +391,6 @@ impl Core {
         known
     }
 
-    /// `prefix=C-b`, by the command or in the settings.
-    pub(super) fn change_keys(&mut self, words: &str) -> Result<(), String> {
-        if !words.is_empty() {
-            let key = words.strip_prefix("prefix=").ok_or_else(|| format!("{words:?} is not a setting of the keys; there is prefix=C-b"))?;
-            (self.leader, self.prefix) = (rows::leader(key)?, false);
-        }
-        Ok(())
-    }
-
     /// After C-a and a resize key, more resize keys within a moment resize
     /// again without the prefix, as tmux's `bind -r`.
     fn repeated(&mut self, k: &KeyEv) -> bool {
@@ -423,6 +413,12 @@ impl Core {
             b'R' if now > 0 => self.set_side_width(now + RESIZE_STEP),
             _ => {}
         }
+    }
+
+    /// Why what was typed last does not count as the host user's own keyboard.
+    pub(super) fn not_his(&self) -> &'static str {
+        let window = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).map_or(0, |c| c.window);
+        if window == crate::proc::SERVER { ITERM } else if window > 0 { ASKING } else { NO_WINDOW }
     }
 
     /// A plugin's key: its view is there, or why not. None for a key that no plugin has.

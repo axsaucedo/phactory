@@ -224,7 +224,7 @@ impl Core {
         // It has no command yet while it waits. That is no hanging, and said as what it is.
         if let Some(w) = all.iter().filter(|b| b.heavy).min_by_key(|b| b.start) {
             let what = short(proc::argv(w.pid).get(2..).unwrap_or(&[]));
-            return (now - w.start >= CALM).then(|| (true, format!("waits in ph heavy since {} for a calm Mac or a free slot: {what}", auto::clock(w.start))));
+            return (now - w.start >= CALM).then(|| (true, format!("waits in ph heavy since {} for a calm Mac or a free place: {what}", auto::clock(w.start))));
         }
         // Of this turn only: what an earlier one left running in the background is not what it waits for. Both are whole
         // seconds, so one that began with the turn can seem to be older by one or two.

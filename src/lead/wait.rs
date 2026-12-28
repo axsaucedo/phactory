@@ -1,6 +1,6 @@
 // What wakes the phantom that is Claude Code, without the model having to wait: a hook of Claude Code's runs `ph phantom-wait`
 // behind each turn, in the background, and what that says with exit code 2 begins a new turn. It does so only for what needs the
-// owner or stands still, at a time that tasks.md names, and with `ph phantom check=5` to look at what ended without a word on how. What has merely ended is kept, and told with that or with his next
+// owner or stands still, at a time that tasks.md names, and with `ph set check=5` to look at what ended without a word on how. What has merely ended is kept, and told with that or with his next
 // words. Not here: what counts as news (core/news.rs).
 use super::{dir, panes, snapshot};
 use crate::{auto, client};
@@ -108,19 +108,27 @@ pub fn begins(since: u64) {
 /// With `me` only if that is still the one that waits, which it then is no more.
 fn noted(me: Option<&str>) -> Option<String> {
     let new = with(|w| {
-        let new = me.is_none_or(|m| w.turn == m).then(|| super::panel::untold(&mut w.had)).flatten();
+        let mut had = w.had.clone();
+        let new = me.is_none_or(|m| w.turn == m).then(|| super::panel::untold(&mut had)).flatten();
+        // The daemon knows whether they were typed, and no file does. It also hears by this that they are read, so without it they stay for later.
+        let new = new.map(|new| new.into_iter().map(|m| client::call(json!({"op": "typed", "text": m})).map(|v| (m, v["text"] == "typed"))).collect::<Result<Vec<_>, _>>());
+        if new.as_ref().is_some_and(Result::is_err) {
+            return None;
+        }
+        w.had = had;
         if new.is_some() && me.is_some() {
             w.turn.clear();
         }
-        new
+        new.and_then(Result::ok)
     });
     let new = new.ok().flatten()?;
     if super::panel::other().is_none() {
-        super::he_said(&new.concat());
-        return Some(format!("{NOTED}\n{}", new.concat()));
+        let new: String = new.into_iter().map(|m| m.0).collect();
+        super::he_said(&new);
+        return Some(format!("{NOTED}\n{new}"));
     }
-    // The daemon knows it, and no file does.
-    let (typed, rest): (Vec<String>, Vec<String>) = new.into_iter().partition(|m| client::ask(json!({"op": "typed", "text": m})).is_ok_and(|t| t == "typed"));
+    let of = |typed: bool| new.iter().filter(|m| m.1 == typed).map(|m| m.0.clone()).collect::<Vec<String>>();
+    let (typed, rest) = (of(true), of(false));
     let mut parts = Vec::new();
     if !typed.is_empty() {
         super::he_said(&typed.concat());

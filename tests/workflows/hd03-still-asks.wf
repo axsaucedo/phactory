@@ -7,8 +7,8 @@
 ref: own, after the walk-through of hidden sessions that the owner agreed to on 26 December 2026
 size 88 36
 term T 88 36
-phrun L look sidebar=on width=20
-phrun N notify mode=on wait=2 sound=blocked
+phrun L set sidebar=on width=20
+phrun N set mode=on wait=2 sound=blocked
 newtab boss fake:claude agent --session-id s-boss
 write new.sh "for n in ends asks needs fails dies tab; do $PH_FAKE as boss $PH_BIN new -n $n claude agent --session-id s-$n; done; echo re''ady"
 newtab S /bin/sh

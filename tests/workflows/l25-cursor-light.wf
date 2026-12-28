@@ -2,8 +2,7 @@
 # flares up when what he types comes back. Ghostty tells the shader where the
 # cursor is and was; ph only says for how long there is something to draw, from
 # the frame that shows the move on, so it holds no echo back and costs nothing
-# after. A program that moves the cursor by itself lights nothing. The choice is
-# kept.
+# after. A program that moves the cursor by itself lights nothing.
 ref: own
 term G 100 30 +shader
 expect clients=1 tabs=1 G.fx.cursor.moves=0
@@ -28,16 +27,6 @@ expect focus=p1 G.fx.since.moves=1 G.fx.since.typed=0
 advance 600
 expect@3 G.fx.cursor.moves=0
 # With motion off it does nothing at all.
-phrun L look motion=off
+phrun L set motion=off
 termkeys G w
 expect p1.text~="w" G.fx.cursor.typed=0 G.fx.cursor.moves=0
-# Nor does it with plain, and that is kept.
-phrun L look cursor=plain motion=on
-termkeys G z
-expect p1.text~="wz" G.fx.cursor.typed=0 G.fx.cursor.moves=0
-restart
-term H 100 30 +shader
-phrun L look
-expect L.out~="cursor   plain "
-termkeys H y
-expect p1.text~="y" H.fx.cursor.typed=0 H.fx.cursor.moves=0

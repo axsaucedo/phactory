@@ -76,7 +76,7 @@ termkeys T C-a t
 expect popup=p13
 phrun K keys --json
 expect K.out~="{\"command\":\"ph press C-a t\",\"does\":\"alpha: the first\",\"key\":\"C-a t\"}" K.out!~="the second" K.out!~="wants"
-phrun K keys prefix=C-b
+phrun K set prefix=C-b
 phrun H help
 expect H.out~="  ph alpha                      the first (C-b t)" H.out!~="the second ("
 # A plugin that goes while its view is open leaves the view alone, and its key is free.

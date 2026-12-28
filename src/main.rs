@@ -149,7 +149,7 @@ fn main() {
     }
     let arg = |i: usize| a.get(i).cloned().unwrap_or_default();
     let flag = |f: &str| a.iter().any(|x| x == f);
-    if arg(0) == "look" {
+    if ["look", "set"].contains(&arg(0).as_str()) {
         client::mend_palette();
     }
     // What is not in the table of commands is not run, so none can be added
@@ -345,6 +345,10 @@ fn main() {
             true => fail("ph done is for a session in a pane of ph, and this is none"),
             _ => quiet(json!({"op": "done", "pane": me, "text": client::one_line(a[1..].join(" ").trim())})),
         },
+        "then" if a.len() > 1 => match me.is_empty() {
+            true => fail("ph then is for a session in a pane of ph, which is told the text after the next restart, and this is none"),
+            _ => quiet(json!({"op": "then", "pane": me, "text": client::one_line(a[1..].join(" ").trim())})),
+        },
         "copied" => told(client::ask(json!({"op": "get-buffer"})).and_then(|t| if t.is_empty() { Err("nothing was copied in ph yet".into()) } else { Ok(t) }), json, "text"),
         "wait" if a.len() > 1 => wait(&a[1..]),
         "find" => find::find(&a[1..]),
@@ -353,7 +357,6 @@ fn main() {
         "show" if a.len() > 1 => say(find::show(&a[1..])),
         "open" if a.len() > 1 => told(find::open(&without_json(&a[1..])), json, "pane"),
         "finder" => find::finder(&a[1..], ""),
-        "keys" if arg(1).contains('=') => say(client::ask(json!({"op": "keys", "text": a[1..].join(" ")}))),
         "keys" if json => {
             let leader = client::leader();
             let said = |key: &str, does: &str, command: &str| json!({"key": rows::keyed(key, leader), "does": rows::keyed(does, leader), "command": rows::keyed(command, leader)});
@@ -361,10 +364,10 @@ fn main() {
             println!("{}", Value::Array(rows::KEYS.iter().map(|k| said(k.key, k.does, k.command)).chain(plugins).collect()));
             0
         }
-        "keys" => find::finder(&a[1..], "?"),
+        "keys" if !arg(1).contains('=') => find::finder(&a[1..], "?"),
         "phantom" if arg(1) == "log" => say(lead::log::print(&a[2..])),
         "files" if a.len() > 1 => say(files(&client::pane(&arg(1)), &arg(2))),
-        "phantom" if a.len() < 2 || !arg(1).trim().is_empty() => told(client::ask(json!({"op": "phantom", "text": a[1..].join(" ")})), false, ""),
+        "phantom" if a.len() < 2 => told(client::ask(json!({"op": "phantom"})), false, ""),
         "awake" => told(client::ask(json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
         "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
         "move-to" => say(find::move_to(&a[1..])),
@@ -445,17 +448,14 @@ fn main() {
         "phantom-run" => lead::run(),
         "phantom-panel" => lead::panel::show(),
         "run-block" => say(view::run_block()),
-        "floor" => say(lead::panel::send()),
+        "floor" => say(lead::panel::send(&a[1..])),
         "phantom-wait" => lead::wait::hook(),
         "phantom-state" => {
             lead::tell(flag("--hook"));
             0
         }
-        "look" => match find::pins(&without_json(&a[1..])) {
-            Err(e) => fail(&e),
-            Ok((text, pins)) if json => say(client::ask(json!({"op": "look", "text": text, "argv": pins, "a": 1}))),
-            Ok((text, pins)) => done(call(json!({"op": "look", "text": text, "argv": pins})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
-        },
+        "set" => say(find::pins(&without_json(&a[1..])).and_then(|w| client::ask(json!({"op": "set", "argv": w, "a": json as i64}))).map(|t| t.trim_end().into())),
+        "look" if a.len() < 2 => say(client::ask(json!({"op": "look"}))),
         "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => {
             // All of them are looked at before the first is closed.

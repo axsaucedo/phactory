@@ -9,7 +9,7 @@ newtab C fake:claude agent
 newtab D fake:codex agent
 newtab E fake:codex agent
 newtab F fake:codex agent
-phrun N notify mode=on
+phrun N set mode=on
 say A fail
 expect banners.lines=1 banners.last~="post	A	A	"
 say B fail
@@ -39,7 +39,7 @@ expect banners.lines=9 notify.jsonl.last~="\"decision\":\"sent\""
 # More in a day than there were ever allowed. Each failure is decided before the
 # next work: a failure that is followed by work in the same read went on by
 # itself, and is rightly not sent.
-phrun M notify wait=0
+phrun M set wait=0
 say A work
 say A fail
 expect notify.jsonl.lines=8

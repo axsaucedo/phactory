@@ -23,7 +23,23 @@ pub struct Plugin {
     pub dir: PathBuf,
     /// Why nothing of it runs, for one that was added and is not what he said yes to (added.rs).
     off: String,
+    /// That he switched it off himself, and its files are what he said yes to.
+    pub asleep: bool,
     lines: Vec<(String, String)>,
+}
+
+/// Why nothing runs of one that he switched off himself.
+const ASLEEP: &str = "off, as you switched it in the settings; there, C-a S, it can be switched on";
+
+fn asleep(ph_dir: &str, name: &str) -> String {
+    format!("{ph_dir}/plugins/.off/{name}")
+}
+
+/// Switch one off that stays installed, or on again. Only the settings do that, by a key of his (views.rs): there is no command.
+pub fn sleep(ph_dir: &str, name: &str, off: bool) -> Result<(), String> {
+    let file = asleep(ph_dir, name);
+    let done = if off { std::fs::create_dir_all(format!("{ph_dir}/plugins/.off")).and_then(|()| std::fs::write(&file, "")) } else { std::fs::remove_file(&file) };
+    done.or_else(|e| if !off && e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(format!("cannot change {file}: {e}")) })
 }
 
 fn names(ph_dir: &str) -> Vec<String> {
@@ -45,7 +61,61 @@ pub fn read(ph_dir: &str, name: &str) -> Result<Plugin, String> {
     }
     let dir = std::path::absolute(format!("{ph_dir}/plugins/{name}")).map_err(|e| e.to_string())?;
     let p = load(dir, name)?;
-    Ok(Plugin { off: added::off(ph_dir, name, &p.dir), ..p })
+    let off = added::off(ph_dir, name, &p.dir);
+    let asleep = off.is_empty() && Path::new(&asleep(ph_dir, name)).exists();
+    Ok(Plugin { off: if asleep { rows::keyed(ASLEEP, client::leader()) } else { off }, asleep, ..p })
+}
+
+/// A plugin as the settings show it.
+pub struct Row {
+    pub name: String,
+    pub what: String,
+    pub is: Is,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Is {
+    On,
+    Off,
+    /// Its files are not what he said yes to.
+    Changed,
+    /// Its plugin.conf cannot be read.
+    Broken,
+    /// On the list in ph, and not here.
+    New,
+    Ships,
+}
+
+impl Is {
+    pub fn word(self) -> &'static str {
+        match self {
+            Is::On => "on",
+            Is::Off => "off",
+            Is::Changed => "changed",
+            Is::Broken => "broken",
+            Is::New => "not added",
+            Is::Ships => "comes with ph",
+        }
+    }
+}
+
+/// What is installed, what comes with ph and what is on its list, from the files alone: nothing of them runs, and no network.
+pub fn known(ph_dir: &str) -> Vec<Row> {
+    let mine = names(ph_dir);
+    let row = |n: &String| match read(ph_dir, n) {
+        Ok(p) if p.off.is_empty() => (p.get("about").to_string(), Is::On),
+        Ok(p) if p.asleep => (p.get("about").to_string(), Is::Off),
+        Ok(p) => (p.off, Is::Changed),
+        Err(e) => (e, Is::Broken),
+    };
+    let all = all(ph_dir);
+    let ships = |p: Plugin| {
+        let first = all.iter().find(|m| !m.asleep && m.opens().any(|k| p.opens().any(|o| o == k)));
+        let what = first.map_or(p.get("about").to_string(), |m| format!("your plugin {} goes before it", m.name));
+        Row { name: p.name, what, is: Is::Ships }
+    };
+    let new = added::listed_ones(ph_dir).into_iter().filter(|n| !mine.contains(&n.0)).map(|(name, what)| Row { name, what, is: Is::New });
+    mine.iter().map(|n| { let (what, is) = row(n); Row { name: n.clone(), what, is } }).chain(shipped_ones().map(ships)).chain(new).collect()
 }
 
 /// What the plugin.conf in this folder says.
@@ -60,7 +130,7 @@ fn load(dir: PathBuf, name: &str) -> Result<Plugin, String> {
     }
     let text = std::fs::read_to_string(&conf).map_err(|e| format!("cannot read {}: {e}", conf.display()))?;
     let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
-    Ok(Plugin { name: name.into(), off: String::new(), dir, lines: lines.map(|l| l.split_once('=').unwrap_or((l, ""))).map(|(k, v)| (k.trim().into(), v.trim().replace(char::is_control, " "))).collect() })
+    Ok(Plugin { name: name.into(), off: String::new(), asleep: false, dir, lines: lines.map(|l| l.split_once('=').unwrap_or((l, ""))).map(|(k, v)| (k.trim().into(), v.trim().replace(char::is_control, " "))).collect() })
 }
 
 /// Whether ph has a command of this name, which no plugin can take.
@@ -217,7 +287,7 @@ impl Plugin {
 /// The plugin that a file is opened with by `ph view`.
 pub fn opener(ph_dir: &str, file: &str) -> Option<Plugin> {
     let kind = Path::new(file).extension()?.to_string_lossy().to_lowercase();
-    all(ph_dir).into_iter().find(|p| p.opens().any(|k| k == kind))
+    all(ph_dir).into_iter().find(|p| !p.asleep && p.opens().any(|k| k == kind))
 }
 
 /// Where those are that come with ph: beside md-editor, in the staging copy's folder for that one.
@@ -227,11 +297,15 @@ fn shipped() -> Option<PathBuf> {
     [PathBuf::from(client::dir()).join("shipped")].into_iter().chain(tests).chain([PathBuf::from(home).join(".local/share/ph/shipped")]).find(|d| d.is_dir())
 }
 
+fn shipped_ones() -> impl Iterator<Item = Plugin> {
+    let dirs = shipped().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().map(|e| e.path());
+    dirs.filter_map(|d| load(d.clone(), &d.file_name()?.to_string_lossy()).ok())
+}
+
 /// The one of those that shows a file, where no plugin of the host user's does.
 pub fn ours(file: &str) -> Option<Plugin> {
     let kind = Path::new(file).extension()?.to_string_lossy().to_lowercase();
-    let dirs = std::fs::read_dir(shipped()?).ok()?.flatten().map(|e| e.path());
-    dirs.filter_map(|d| load(d.clone(), &d.file_name()?.to_string_lossy()).ok()).find(|p| p.opens().any(|k| k == kind))
+    shipped_ones().find(|p| p.opens().any(|k| k == kind))
 }
 
 /// The keys that plugins have, as `rows::KEYS` has those of ph: the key and what it does.
@@ -248,7 +322,7 @@ pub fn list(as_json: bool) -> String {
     // Without a ph that runs there is no feed either.
     let now: Value = client::ask(json!({"op": "plugins"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let of = |name: &String| {
-        let p = read(&dir, name).unwrap_or_else(|e| Plugin { name: name.clone(), dir: PathBuf::new(), off: String::new(), lines: vec![(String::new(), e)] });
+        let p = read(&dir, name).unwrap_or_else(|e| Plugin { name: name.clone(), dir: PathBuf::new(), off: String::new(), asleep: false, lines: vec![(String::new(), e)] });
         let problems = if p.dir.as_os_str().is_empty() { vec![p.get("").to_string()] } else { p.problems(&all, now["path"].as_str()) };
         let command = if p.get("run").is_empty() || owned(name) { String::new() } else { format!("ph {name}") };
         let key = p.key(&all).ok().filter(|k| !k.is_empty()).map_or(String::new(), |k| format!("C-a {k}"));
@@ -325,4 +399,16 @@ pub fn help() -> String {
     let all = all(&dir);
     let lines: Vec<String> = all.iter().filter(|p| !owned(&p.name)).map(|p| p.help(&all)).collect();
     if lines.is_empty() { String::new() } else { format!("\n\nPlugins, from {dir}/plugins:\n{}", lines.join("\n")) }
+}
+
+/// The SHA-256 of these bytes, in hex: of the files of a plugin, and of an answer of the host user (core/answers.rs).
+pub fn sha256(data: &[u8]) -> String {
+    unsafe extern "C" {
+        // Of libSystem, which every program of a Mac has, so no crate is needed for it.
+        fn CC_SHA256(data: *const u8, len: u32, md: *mut u8) -> *mut u8;
+    }
+    let mut md = [0u8; 32];
+    // SAFETY: it reads len bytes of data, which lives until then, and writes the 32 of md.
+    unsafe { CC_SHA256(data.as_ptr(), data.len() as u32, md.as_mut_ptr()) };
+    md.iter().map(|b| format!("{b:02x}")).collect()
 }
