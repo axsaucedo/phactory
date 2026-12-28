@@ -29,18 +29,18 @@ expect T.screen~="it comes with ph and stays on"
 termkeys T Escape Escape
 expect view=
 phrun N mine
-expect N.code=1 N.err~="ph: mine: off, as you switched it in the settings; there, C-a S, it can be switched on"
+expect N.code=1 N.err~="ph: mine: off, as you turned it off in the settings, where you can turn it on again"
 phrun P plugins
-expect P.out~="problem: off, as you switched it in the settings" P.out!~="feed: running"
+expect P.out~="problem: off, as you turned it off in the settings" P.out!~="feed: running"
 focus S
 termkeys T C-a t
-expect T.screen~="off, as you switched it" popup=
+expect T.screen~="off, as you turned it off" popup=
 say S clear; ls -A1 plugins/.off plugins/mine
 expect S.text~="plugins/.off:\nmine\n" S.text~="feed\nplugin.conf\nrun"
 # It stays off over a restart, and its feed is not started.
 restart
 phrun P plugins
-expect P.out~="problem: off, as you switched it" P.out~="feed: not started"
+expect P.out~="problem: off, as you turned it off" P.out~="feed: not started"
 # No key that a program sends switches it on, and nobody has a command for it.
 term U 160 49
 termkeys U C-a S
