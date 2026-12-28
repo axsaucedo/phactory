@@ -115,10 +115,11 @@ fn usage(msg: &str) -> ! {
 
 /// The runner is often started in a pane of the owner's own ph, whose PH_SOCK,
 /// PH_DIR and PH_PANE lead to his session. Nothing a test starts may inherit
-/// them, so only what is meant for the runner itself stays.
+/// them, so only what is meant for the runner itself stays. Nor do they inherit which terminal
+/// app that is, which ph heeds: a workflow that needs one says it.
 fn leave_his_ph() {
     const OURS: [&str; 6] = ["PH_BIN", "PH_RUNNER_TMP", "PH_NOTIFY_HELPER", "PH_EDITOR_BIN", "PH_SHIPPED", "PH_VERBOSE"];
-    for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| k.starts_with("PH_") && !OURS.contains(&k))) {
+    for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| k.starts_with("TERM_PROGRAM") || k.starts_with("PH_") && !OURS.contains(&k))) {
         // SAFETY: the first thing main does, so there is no other thread.
         unsafe { std::env::remove_var(k) };
     }
