@@ -72,7 +72,7 @@ impl Core {
         let (Some(p), Ok(ph), Some(dir)) = (self.panes.get(&h.pane), std::env::current_exe(), self.dir()) else { return };
         let mut cmd = Command::new(ph);
         cmd.args(["view", "--split", "--line", &h.line.to_string()]).arg(&h.file).stdin(Stdio::null());
-        cmd.env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env("PH_PANE", &p.name).env_remove("PH_PLUGIN");
+        cmd.env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env("PH_PANE", &p.name).env("PH_CLICK", "1").env_remove("PH_PLUGIN");
         if Path::new(&h.folder).is_dir() {
             cmd.current_dir(&h.folder);
         }

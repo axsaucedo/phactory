@@ -58,8 +58,11 @@ Why: every pane inherits the daemon's environment for as long as it lives, so a 
 
 
 
+## The daemon checks the protocol version of each request
 
+`proto::PROTO` (5) is the protocol a build speaks. The client and the `ph` commands send it with each request, and a daemon that speaks another refuses it with a clear message (`server.rs`, `proto::mismatch`). `kill-server` and `restart` always go through, so an old daemon can be stopped or replaced. What says no version is not checked: `ph do`, which sends a raw request, and the app of the notifications, whose click may come after an upgrade. Raise `PROTO` whenever a request, reply or frame changes meaning.
 
+Why: after an upgrade the old daemon keeps running, and must not act on a request that it would misread.
 
 ## A restart is a stop and a start, and the windows stay
 
@@ -74,6 +77,7 @@ Why: an upgrade must be one command after which he is where he was. A client tha
 
 `layout::Node` is a tree of splits with a ratio, whose leaves are pane ids; `Core::tabs` holds one per tab with its active pane, its name (the folder it was opened in until he renames it) and the zoomed pane, if there is one. Row 0 of the window is the tab bar, the last row the status line, and the sidebar, when it is on, has the first columns between them (`Core::area`); the rows between are cut into one box per pane, and a pane's terminal is its box less one cell on each side, and less the blank cells that `ph look pad` puts inside (`layout::inner`). Boxes touch, so two panes side by side show two border columns. Removing a pane gives its space to its sibling. A popup is in no tree: its box is a share of the window (`client.md`). `docs/protocol.md` section 8 gives the arithmetic.
 
+Why: a whole box lets the focused pane's border be one unbroken line in the active colour, which tmux's shared borders cannot do; it costs two columns per split.
 
 ## Pane programs run on their own pty, as session leaders
 
@@ -114,5 +118,6 @@ Why: a layout is thrown away on purpose, and his notifications must not go back 
 
 ## The log records commands and state changes, never pane output
 
+With a log path, `Core::log` appends one JSON line per request (except `state`, `frames` and `panes`), key binding, client leaving, pane exit and status change. Typed data is logged as its length only. There is no export to a workflow yet.
 
 Why: a bug the owner hits should be replayable as a workflow without his screen contents or keystrokes leaving the machine.

@@ -3,10 +3,12 @@
 // held: until he has sent the line that he may have there. And a yes in the
 // owner's name: only the phantom's, under a line of the mandate, which he writes, and in the ledger.
 use super::Core;
+use super::comments::Page;
 use super::feed::short;
 use super::pane::Pane;
 use super::requests::{REACTS, one_line};
 use crate::client::PHANTOM;
+use crate::state::State;
 use crate::clock::Instant;
 use crate::input::{self, KeyEv};
 use crate::layout::PaneId;
@@ -44,6 +46,8 @@ pub(super) struct Tell {
     from: Option<PaneId>,
     /// Until his line there is sent, and `due` is when it is given up.
     held: bool,
+    /// It is about the comments on this page (comments.rs).
+    page: Option<Page>,
 }
 
 impl Tell {
@@ -54,7 +58,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, page: None }
     }
 }
 
@@ -87,7 +91,7 @@ impl Core {
                 return;
             }
         };
-        let text = format!("From {who}, not typed by the owner:\n{said}");
+        let text = format!("From {who}, {}\n{said}", crate::told::NOT_TYPED);
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
         self.tells.push(Tell { yes, reply: Some(reply), from, ..Tell::of_ph(id, text) });
         self.go_on_telling();
@@ -97,7 +101,7 @@ impl Core {
     /// that gets it looks there, and counts a yes without a line in it for nothing.
     fn allowed(&self, r: &Req, to: PaneId, from: Option<PaneId>) -> Result<String, String> {
         if from.is_none() || from != self.lead() {
-            return Err("only the phantom says yes in the owner's name, from its own pane".into());
+            return Err("only the phantom says yes in the host user's name, from its own pane".into());
         }
         let one = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
         let (dir, n) = (self.dir().ok_or("ph has no folder with a mandate")?, &r.yes);
@@ -105,13 +109,13 @@ impl Core {
         let all = std::fs::read_to_string(&mandate).map_err(|e| format!("cannot read the mandate, {mandate}: {e}"))?;
         let who = all.lines().find_map(|l| l.trim().strip_prefix("**Who:**")).unwrap_or("").to_lowercase();
         if !who.split(|c: char| !c.is_alphanumeric()).any(|w| w == PHANTOM) {
-            return Err(format!("the Who line of {mandate} does not name \"the phantom\", so the phantom may say yes to nothing; only the owner changes that"));
+            return Err(format!("the Who line of {mandate} does not name \"the phantom\", so the phantom may say yes to nothing; only the host user changes that"));
         }
         let number = n.bytes().all(|b| b.is_ascii_digit());
         let line = all.lines().find_map(|l| l.trim().strip_prefix(n.as_str())?.strip_prefix(". ")).filter(|_| number).ok_or_else(|| format!("{mandate} has no line {n:?}"))?;
         let need = self.panes.get(&to).filter(|p| !p.needs.is_empty()).map_or(String::new(), |p| format!(" for \"{}\"", one(&p.needs)));
         self.ledger(&format!("{} asked{need}, {} said yes: {} (line {n}: {})", r.pane, r.from, one(&r.text), one(line)))?;
-        Ok(format!("Yes, under line {n} of the owner's mandate: \"{line}\"\n{}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {dir}/mandate-ledger.md.", r.text.trim()))
+        Ok(format!("Yes, under line {n} of the host user's mandate: \"{line}\"\n{}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {dir}/mandate-ledger.md.", r.text.trim()))
     }
 
     /// One more line in the ledger, with the time of the clock, in UTC.
@@ -133,7 +137,7 @@ impl Core {
     /// phantom hears of it as of every end, and so it does for what it started itself.
     pub(super) fn tell_starter(&mut self, id: PaneId, proof: &str) {
         let Some(p) = self.panes.get(&id) else { return };
-        let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != "none" && !self.waits_for(&s.name, id)) else { return };
+        let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != State::None && !self.waits_for(&s.name, id)) else { return };
         let text = format!("From ph: the session in pane {}, which you started, is done: {proof}\nCheck the proof before you go on with it.", p.name);
         self.tells.push(Tell::of_ph(to.id, text));
         self.go_on_telling();
@@ -154,8 +158,12 @@ impl Core {
             // One that is to be tried again holds nothing up.
             let first = (t.held || !t.later()) && !left.iter().any(|l| l.pane == t.pane && (!l.later() || t.held && l.held));
             let answer = if first { self.step(&mut t) } else { None };
+            if let Some(page) = t.page.take() {
+                left.extend(self.tell_page(t, page, answer));
+                continue;
+            }
             // Refused now, but its agent is there and may take it later.
-            let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != "none" && t.step == Step::Wait);
+            let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != State::None && t.step == Step::Wait);
             match answer {
                 Some(Err(_)) if t.held && agent.is_some() && Instant::now() < t.due => left.push(t),
                 Some(Err(why)) if t.held => {
@@ -198,6 +206,36 @@ impl Core {
         }
     }
 
+    pub(super) fn tell_of_page(&mut self, pane: PaneId, text: String, page: Page) {
+        self.tells.push(Tell { page: Some(page), ..Tell::of_ph(pane, text) });
+        self.go_on_telling();
+    }
+
+    /// The same for the comments on a page: held for his line or a question for as long as any message, and then his to see to.
+    fn tell_page(&mut self, mut t: Tell, mut page: Page, answer: Option<Result<&'static str, String>>) -> Option<Tell> {
+        let agent = self.panes.get(&t.pane).is_some_and(|p| p.own.0 != State::None) && t.step == Step::Wait;
+        match answer {
+            Some(Ok(_)) => {
+                self.page_arrived(page);
+                return None;
+            }
+            Some(Err(why)) if agent && (!t.held || Instant::now() < t.due) => {
+                self.page_on_its_way(&mut page, Some(&why));
+                if !t.held {
+                    (t.held, t.due) = (true, Instant::now() + HELD);
+                }
+            }
+            Some(Err(why)) => {
+                self.undelivered(page, &why);
+                return None;
+            }
+            None if t.step != Step::Wait => self.page_on_its_way(&mut page, None),
+            None => {}
+        }
+        t.page = Some(page);
+        Some(t)
+    }
+
     /// `ph send` typed `data` in a pane: `he`, or another session, whose own text is no line of
     /// his. An Enter ends the line.
     pub(super) fn sent_to(&mut self, id: PaneId, data: &[u8], he: bool) {
@@ -225,7 +263,7 @@ impl Core {
                 // Without bracketed paste each line would be a message of its own.
                 let whole = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
                 let text = if whole { t.text.clone() } else { one_line(&t.text) };
-                (t.step, t.due) = (Step::Typed { busy: p.state == "working" }, now + PAUSE);
+                (t.step, t.due) = (Step::Typed { busy: p.state == State::Working }, now + PAUSE);
                 p.input.send(vt::paste(text.as_bytes(), whole));
                 self.panes.entry(t.pane).and_modify(|p| p.telling = Some(now + PAUSE));
             }
@@ -274,17 +312,17 @@ impl Core {
             let asks = [p.kind.as_str(), &p.msg].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ");
             return Some(format!("it asks something ({asks})"));
         }
-        let rest = if held && p.state == "working" { PAUSE } else { HIS };
+        let rest = if held && p.state == State::Working { PAUSE } else { HIS };
         if let Some(t) = p.typed.filter(|t| t.elapsed() < rest) {
-            return Some(format!("the owner typed there {} seconds ago", t.elapsed().as_secs()));
+            return Some(format!("the host user typed there {} seconds ago", t.elapsed().as_secs()));
         }
         if p.unsent() {
-            return Some("the owner may have a line there that he has not sent".into());
+            return Some("the host user may have a line there that they have not sent".into());
         }
         match self.fg_info(p).agent {
             // It may be at a question, and we would not know. Copilot never says a state.
-            Some(_) if p.own.0 == "none" => Some("its agent has not said its state, and may be asking something".into()),
-            None if p.own.0 == "none" => Some("no agent runs there (ph send types into any program)".into()),
+            Some(_) if p.own.0 == State::None => Some("its agent has not said its state, and may be asking something".into()),
+            None if p.own.0 == State::None => Some("no agent runs there (ph send types into any program)".into()),
             _ => None,
         }
     }
@@ -332,7 +370,7 @@ impl Pane {
         let ctrl = |keys: &str| k.mods.contains(Mods::CTRL) && keys.contains(k.cp);
         // Paste, yank, stash, search, editor and undo (C-_, which a plain terminal sends as C-/). And what
         // stops a turn, or goes up from the box, can give back a message that he sent.
-        let back = ctrl("vysrg_-/") || self.state == "working" && (matches!(k.key, Key::Escape | Key::ArrowUp) || ctrl("c"));
+        let back = ctrl("vysrg_-/") || self.state == State::Working && (matches!(k.key, Key::Escape | Key::ArrowUp) || ctrl("c"));
         self.line = match (k.key, self.line.take()) {
             // After a backslash it is a new line, and in the name of a file (@) it picks one.
             (Key::Enter, l) if k.mods.is_empty() => {

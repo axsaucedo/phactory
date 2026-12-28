@@ -9,16 +9,14 @@ use std::time::{Duration, Instant};
 
 pub const MAX_FRAME: usize = 16 << 20;
 
-/// The protocol a ph binary speaks. A client and a daemon that disagree
-/// refuse to talk (except kill-server and restart), so an old daemon left running after
-/// an upgrade says so instead of misbehaving. Change it whenever requests,
-/// replies or frames change meaning. Daemons from before it say nothing,
-/// which reads as 1.
+/// The protocol a ph binary speaks. A daemon refuses a request that names another
+/// (except kill-server and restart), so one left running after an upgrade says so
+/// instead of misbehaving. Change it whenever requests, replies or frames change meaning.
 pub const PROTO: u32 = 5;
 
-/// Why a client and a daemon of different builds will not talk.
-pub fn mismatch(daemon: u32) -> String {
-    format!("the running ph daemon is from another build (protocol {daemon}, this ph speaks {PROTO}). `ph restart` starts this one in its place; the layout is kept.")
+/// Why this daemon will not talk to a client of another build.
+pub fn mismatch(client: u32) -> String {
+    format!("the running ph daemon is from another build (protocol {PROTO}, this ph speaks {client}). `ph restart` starts this one in its place; the layout is kept.")
 }
 
 pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -197,6 +195,8 @@ pub struct Req {
     pub parent: String,
     /// `popup`, `newtab`, `split`: the file that comes when the pane is closed (notes.rs).
     pub notes: String,
+    /// The same: he opened that page himself, by a click on a link in the pane that asks.
+    pub click: bool,
     /// The client's protocol (PROTO); 0 from clients that do not say.
     pub v: u32,
     /// `ui`: the client's terminal is Ghostty and runs our shader.

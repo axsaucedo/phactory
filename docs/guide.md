@@ -3,6 +3,7 @@
 
 Everything ph does, for looking up. To install it and get through the first session, read the [README](../README.md). What does not work is in [troubleshooting.md](troubleshooting.md), what proves each feature in [`adrs/features.md`](../adrs/features.md).
 
+**On this page:** [setting up](#setting-up), [upgrading](#upgrading), [what you see](#what-you-see), [keys](#keys), [the phantom](#the-phantom), [who is waiting](#who-is-waiting), [popups](#popups), [reading a file](#reading-a-file), [temporary work](#temporary-work), [automations](#automations), [the palette](#the-palette), [the look](#the-look), [commands](#commands), [notifications](#notifications-when-an-agent-needs-you), [what comes back](#what-comes-back-after-a-crash-or-a-reboot), [Neovim](#neovim), [scrolling, copying and zoom](#scrolling-copying-and-zoom).
 
 ## Setting up
 
@@ -10,16 +11,18 @@ Everything `ph` needs outside itself is set up by one command. It can ask, or ta
 
 ```sh
 ph setup            # asks for each piece, and shows the exact file and lines before you say yes
+ph setup standard   # no questions: a profile, minimal, standard or full
 ph setup --again    # once more what you chose before: for after an upgrade
 ph setup --check    # how each piece stands, what it would change and what does it; changes nothing
 ```
 
-|---|---|
+`ph help setup` says what each profile does, and the table in [the README](../README.md#set-up-the-rest-if-you-want-it) what each piece changes. `ph setup --check` shows it with your own files and lines.
 
 What you answered, or the last profile you named, is kept as a few flags in `~/.ph/setup.conf`, which is yours to change. `ph setup --again` (or `ph setup mine`) does exactly that once more. A profile never takes the place of answers of your own. When something is missing that ph can see when you attach, the status line says so for 10 seconds.
 
 A profile is only a name for flags. You can use those too, alone or after a profile (`ph setup full --ad-hoc`); the last one wins. A flag does its piece once: run again, it changes nothing.
 
+Three flags have parts: `--zshrc-prompt`, `--zshrc-cdp` and `--zshrc-tmux` are one piece of `--zshrc` each. `--notify` takes `--sign` (with your Apple Development identity) or `--ad-hoc` (without), and `--notifications` switches them on: see [Notifications](#notifications-when-an-agent-needs-you). `--all` signs nothing and switches nothing on unless you say so.
 
 
 `ph setup --undo` takes everything out again and leaves your files as they were, byte for byte; `ph setup --undo zshrc neovim` only those. The copies go too, except beside a file that you have changed yourself since. What Claude Code trusts is its own to forget. To take ph off your Mac altogether, see [the README](../README.md#leave-it-or-remove-it).
@@ -55,8 +58,16 @@ Without the shader the line of a pane has the same colours and stands still, and
 ## Keys
 
 
-|---|---|
+`C-a ?` shows every key and what it does: type to search, and Enter presses the one you picked. `ph keys --json` prints the same list, with the command that does what each key does. The ones to begin with are in [the README](../README.md#your-first-session).
 
+What the list has no room for:
+
+- **A new pane or tab** opens in the folder that the pane's program is in now.
+- **Renaming a tab** (`C-a ,`) shows its name dimmed: type a new one over it, or press Tab to edit it. Enter with nothing typed keeps the name, and `C-u` and Enter goes back to its first pane's folder.
+- **Moving a pane to another tab** is `C-a m`, then `m`: the list shows the tabs, and Enter moves it to the one you pick. Escape leaves it where it is.
+- **Vim and Neovim** get `C-h/j/k/l` and `C-\` first: see [Neovim](#neovim).
+
+These work without `C-a`: `C-h/j/k/l`, `C-\`, alt with a number, ctrl+tab and ctrl+shift+tab. Every other key is your program's. Ghostty has ctrl+tab and ctrl+shift+tab for tabs of its own; `ph setup --shader` gives them to ph, in every window of that Ghostty, and cmd+shift+] and cmd+shift+[ stay for Ghostty's. A terminal without kitty keys can't tell ctrl+tab from Tab, and there it is Tab. For a program that wants ctrl+tab itself: `ph send PANE --key C-Tab`.
 
 Click a pane to focus it, click a tab to switch. Drag the border between two panes to resize them.
 
@@ -67,6 +78,17 @@ Click a pane to focus it, click a tab to switch. Drag the border between two pan
 A pane that you only step through with `C-h/j/k/l` is left out: one you are in for less than half a second, without typing. So after a jump to another tab and a few quick steps there, one `C-a o` is back where you jumped from, and `C-a O` where your steps ended. Each pane is in the list once, at your last visit, and one that you closed is skipped. All your windows share the list, as they share the pane you are in, and a restart of ph empties it. When there is nowhere left to go, the status line says so.
 
 A page of `ph view` belongs to the pane it covers, so going back to that pane shows the page. The popup, the overview and the sidebar are no places in the list. From one of them `C-a o` closes it, or leaves the sidebar, and goes to the pane before the one you were in, as `C-a 2` goes to that tab from there. Escape leads to the one you were in.
+
+## The phantom
+
+
+It is Claude Code in `~/.ph/phantom`, which ph sets up by itself the first time; Claude Code then asks once whether you trust that folder. It starts on Opus 5.6, whatever your own default is. ph wakes it only for what needs you or stands still, and what has merely ended it hears with your next words.
+
+Neither it nor the page beside it can be closed: `C-a x` says so, and when Claude Code ends, by `/exit`, `Ctrl-C` twice or a crash, ph starts it again at once in the same talk. A line that you had not sent and an answer that was being written are lost with it. If it fails three times in a minute ph stops, the pane says why, and `C-a x` there tries again. `ph close phantom` starts it anew.
+
+On the right of its tab stands the page of its tasks, `tasks.md`, which follows the file. `C-l` goes there, the arrows go from link to link and `Enter` goes into a task, `Backspace` comes back, and a comment that you leave with `Enter` anywhere else reaches the phantom at once. `q` leads back to the phantom and the page is on the tasks again. The phantom keeps 80 columns and the page needs 40: with less room the page is hidden, with a comment that you are writing, and ph says how many columns are missing.
+
+
 
 ## Who is waiting
 
@@ -128,20 +150,29 @@ ph popup --at 100x0 htop                             # in the top right corner
 ph view notes.md                  # Markdown as a page with real type, over this pane
 ph view notes.md --split          # beside this pane (--tab: in a tab), --line 40 starts there
 ph view notes.md --full           # over the whole tab
+ph edit notes.md                  # to edit it as the finished page, with Vim's keys
+ph view src/main.rs               # code, with its colours
 ph view --diff HEAD               # what has changed; a file after it for only that one
 ph view --print notes.md          # printed here, as cat would; also from a pipe
 ph view notes.md --json           # the pane, and the file that your notes will be in
 ```
 
+In a page `j` and `k` go from paragraph to paragraph, `ctrl+d` and `ctrl+u` half a page as in vim, `ctrl+f` and `ctrl+b` a page, `g` `g` and `G` to the ends. `/` searches, and `n` and `N` go on from there. `Tab` and `Shift+Tab` go to the next and the previous link or picture, `Enter` right after that opens it, and `Backspace` goes back to where you were on the page before. A click opens a link too. (On the page beside the phantom `Tab` is for your map, once there is one, and the down and up arrows go from link to link.) Before an address outside is opened you see where it leads. A picture from outside of the page's folder is shown once you open it in this way. What you drag over is copied. A path or a command that was broken to fit comes out in one piece, and a block of code as the file has it. `q` closes it. The row at the bottom says what `Enter` does where you are.
 
+The page follows its file, within a second of a change, also when an editor puts a new file in its place, and so does each page that a link leads to. The place you read at stays, and so does a comment you are writing.
 
+Reading never changes the page: `dd` and `x` take a comment away and nothing else. `ph edit FILE` is for that: the page stays as it looks, and the keys are Vim's. You type into the cells of a table as it is drawn, and `Tab` goes to the next one. `:w` saves, and `:q` closes. After a crash the next opening asks whether you want what was not saved. It makes the file if it is not there.
+
+A block marked `mermaid` is drawn as a picture if it is a flowchart, a sequence or a state diagram. A table or a diagram that is wider than the page is moved with the left and right arrow keys. Any other block stays as it is written, under a line that says why it was not drawn.
 
 The page covers only the pane that you opened it from, and the program there runs on. Your other panes stay in view: go to them with `C-h/j/k/l` or a click as always, and come back to the page in the same way. When you close it the pane is there as it was. Over a pane of under 60 columns it has the whole window as soon as you are in it, since it could not be read there. `C-a z` gives the page the whole window, and again its pane's place. `C-a s` and `C-a i` move the page beside or below the pane, and `C-a c` into a tab of its own, so you can put it aside. The page stays where you were, with your notes. When an agent opens a page for you and you are somewhere else, nothing comes in front of you. The page waits over the agent's own pane, its row says `read plan.md`, you get the notification of an agent that needs you, and `C-a n` takes you there. The row says it until you close the page.
 
 `ph view --full` opens it in a popup over the whole tab instead, which takes all keys until you close it.
 
 
+A printed page scrolls away with the rest and comes back when you scroll. A long one ends and says how many rows are left; `--all` prints them. Copying from it gives its text, by whole rows. In a pane that becomes narrower than the page you see that text, until there is room again.
 
+Pages need Ghostty. Elsewhere, and for a file over 1 MB, you get the file as it is written, in `bat` or `less`, without comments. HTML and pictures open outside of ph.
 
 ## Temporary work
 
@@ -283,15 +314,14 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 **With shaders of your own.** Ghostty runs them in the order it reads them, and it reads a `config-file` after everything else, so ours comes last and draws its lines and tabs over theirs. In the panes yours show as before. Ours needs no animation loop, but if yours do, leave `custom-shader-animation` on; Ghostty then draws all the time, as it does now. Without shaders of your own, `ph setup` writes `custom-shader-animation = false` into its own file, so the window is drawn only when something changes. It leaves that out if your config has a shader, or says anything about `custom-shader-animation` itself; after changing either, run `ph setup --shader` again.
 
 
-|---|---|
+- **`colours`** says when every light rests. With `auto` that is a minute after your last key, click or move, and on battery 5 s after it. The battery at the right end of the bottom row says which it is now: a bolt over it on mains power, a light in it on battery, which wanes to a moon when the lights rest.
+- **`pad`** is the space between things. `0` is none. `1` is an empty row under each pane's title and an empty column inside its left and right line, and `2` an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size.
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
 ## Commands
 
-
-```sh
-```
+The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, `ph help COMMAND` tells all of one, and `ph skill` has the steps for whole jobs, such as starting a worker and waiting for it. What returns facts prints JSON with `--json`. A few to begin with are in [the README](../README.md#what-agents-get).
 
 There is one session, the daemon's; `ph ls` shows it with its tabs and the panes in each. `*` is the pane in focus, a tab carries its most urgent state, and what a blocked agent asks stands under its pane:
 

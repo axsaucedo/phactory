@@ -1,6 +1,6 @@
 # Feature 4. A client stream of one pane's output starts with a full redraw
 # (an R frame). A client that reads late is not dropped while under its
-# budget (PH_CLIENT_BUFFER, 8 MiB from the runner) and loses nothing. A client
+# budget (8 MiB) and loses nothing. A client
 # that never reads is dropped once over budget. The daemon keeps answering
 # requests throughout.
 ref: own

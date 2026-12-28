@@ -5,6 +5,7 @@ use super::auto::Live;
 use super::children::{Child, NEEDS};
 use super::temp::Temp;
 use super::{Core, Msg};
+use crate::state::State;
 use crate::agents::{self, Session};
 use crate::copy::Copy;
 use crate::draw::{self, Drawn};
@@ -48,7 +49,7 @@ pub(super) struct Report {
     pub(super) id: String,
     pub(super) app: String,
     pub(super) title: String,
-    pub(super) state: &'static str,
+    pub(super) state: State,
     pub(super) kind: &'static str,
     pub(super) msg: String,
 }
@@ -186,10 +187,10 @@ pub struct Pane {
     pub cols: u16,
     pub rows: u16,
     /// What it shows, with its message `msg`: its agent's own state, or that a child waits.
-    pub state: String,
+    pub state: State,
     pub kind: String,
     /// What its agent said last of itself: state, message, kind.
-    pub(super) own: (String, String, String),
+    pub(super) own: (State, String, String),
     pub(super) children: Vec<Child>,
     /// What waits for him apart from its agent's state: what its session said that it needs
     /// him for (`ph needs`), and a prompt that only a hook tells of. Empty for none.
@@ -252,8 +253,10 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
-    /// A page of `ph view`: the file that comes when it is closed (notes.rs).
-    pub(super) notes: Option<std::path::PathBuf>,
+    /// A page of `ph view`: the document, the file of its comments and whose they are (comments.rs).
+    pub(super) notes: Option<super::comments::Page>,
+    /// The pane that he first came to this page from, and the page itself until he has.
+    pub(super) was: Option<PaneId>,
     /// It stands over a pane and is in no tree of a tab (popup.rs).
     pub(super) over: Option<super::popup::Over>,
     /// What to say while a page stands over this one that came when he was elsewhere: `read plan.md`.
@@ -446,12 +449,12 @@ impl Pane {
     /// Its agent shows a question, which anything typed there could answer. One whose session
     /// only said that it needs him is at its usual input, or works.
     pub(super) fn at_prompt(&self) -> bool {
-        self.state == "blocked" && self.kind != NEEDS
+        self.state == State::Blocked && self.kind != NEEDS
     }
 
     /// It waits for the owner: what the status line counts and C-a n visits.
     pub(super) fn waits(&self) -> bool {
-        matches!(self.state.as_str(), "blocked" | "error") || (self.state == "done" && self.unseen) || self.kind == NEEDS
+        matches!(self.state, State::Blocked | State::Error) || (self.state == State::Done && self.unseen) || self.kind == NEEDS
     }
 
     /// While not live: how many rows back the view is, and of how many. A
@@ -582,9 +585,9 @@ impl Core {
                 credit,
                 cols,
                 rows,
-                state: "none".into(),
+                state: State::None,
                 kind: String::new(),
-                own: ("none".into(), String::new(), String::new()),
+                own: Default::default(),
                 children: Vec::new(), needs: String::new(), either: Default::default(), proof: String::new(), yes: None, prompt: String::new(),
                 count: 0,
                 opened: false,
@@ -612,6 +615,7 @@ impl Core {
                 resuming: false,
                 temp: None,
                 notes: None,
+                was: None,
                 over: None,
                 page: String::new(),
                 parent: String::new(),
@@ -731,7 +735,7 @@ impl Core {
             // The state is for whoever reported it to lose: not an agent that a program
             // started in its own job, and not that program when the agent leaves.
             let left = match p.reporter {
-                Some(r) if p.state != "none" || !p.children.is_empty() => !lives(r),
+                Some(r) if p.state != State::None || !p.children.is_empty() => !lives(r),
                 _ => p.had && !runs,
             };
             (p.had, p.quit) = (runs, (p.quit || left) && !runs);
@@ -765,7 +769,7 @@ impl Core {
             }
             if left {
                 self.panes.entry(id).and_modify(|p| p.behind = 0);
-                self.set_status(id, "none", "", "");
+                self.set_status(id, State::None, "", "");
             }
         }
     }
@@ -781,14 +785,14 @@ pub(super) fn env_of(r: &Req) -> Result<Vec<(&str, String)>, String> {
     }
 }
 
-fn status_names(r: &vt::ProgramStatus) -> Option<(&'static str, &'static str)> {
+fn status_names(r: &vt::ProgramStatus) -> Option<(State, &'static str)> {
     let s = match r.state? {
-        StatusState::Idle => "idle",
-        StatusState::Working => "working",
-        StatusState::Done => "done",
-        StatusState::Blocked => "blocked",
-        StatusState::Error => "error",
-        StatusState::Clear => "none",
+        StatusState::Idle => State::Idle,
+        StatusState::Working => State::Working,
+        StatusState::Done => State::Done,
+        StatusState::Blocked => State::Blocked,
+        StatusState::Error => State::Error,
+        StatusState::Clear => State::None,
     };
     let k = match r.kind {
         StatusKind::Permission => "permission",

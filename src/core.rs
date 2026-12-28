@@ -7,12 +7,12 @@
 // client or a program: pane input goes through a per-pane writer thread, and
 // stream output through a per-client queue with a byte budget.
 //
-// The rest of `impl Core` is in src/core/, one file per kind of work: auto.rs, feed.rs,
-// children.rs, pane.rs, keys.rs, lead.rs, list.rs, mac.rs, news.rs, popup.rs, render.rs, requests.rs, saved.rs, tell.rs, temp.rs, views.rs. Same struct, same thread; they
-// are only separate files. Here: the struct, the loop, opening, closing and
+// The rest of `impl Core` is in src/core/, one file per kind of work: the modules
+// below. Same struct, same thread; they are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
 mod auto;
 mod children;
+mod comments;
 mod cut;
 mod feed;
 mod hidden;
@@ -32,6 +32,7 @@ mod tell;
 mod temp;
 mod views;
 
+use crate::state::State;
 use crate::draw;
 use crate::input::{Decoder, Ev};
 use crate::fx::Fx;
@@ -137,7 +138,6 @@ pub struct Tab {
     pub root: Node,
     pub active: PaneId,
     /// The folder it was opened in, or what the owner or an agent called it.
-    /// Empty only in a layout from before tabs had names.
     #[serde(default)]
     pub name: String,
     /// The pane that floats over the tab (`C-a z`). Saved with the layout, so a
@@ -160,7 +160,6 @@ pub struct Config {
     pub dir: String,
     pub default_argv: Vec<String>,
     pub scrollback_bytes: usize,
-    pub client_buffer: usize,
 }
 
 /// The tab row where the tabs do not fit: a window onto a longer one.
@@ -219,6 +218,8 @@ pub struct Core {
     /// Until when nothing is saved, since panes were lost to a signal (LOST_FOR).
     unsaved: Option<Instant>,
     last_settings: Vec<u8>,
+    /// A start has put them in place. Before that they are ph's own and not his, and are not written.
+    settled: bool,
     save_err: String,
     shutting: Option<Instant>,
     /// It stops to be started again (`ph restart`).
@@ -255,6 +256,7 @@ pub struct Core {
     inbox: inbox::Inbox,
     cuts: cut::Cuts,
     tells: Vec<tell::Tell>,
+    owed: comments::Owed,
     /// What happened to the agents, for `ph wait --any`.
     news: news::News,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
@@ -369,6 +371,7 @@ impl Core {
             on_disk: (0, None),
             unsaved: None,
             last_settings: Vec::new(),
+            settled: false,
             save_err: String::new(),
             shutting: None,
             restarting: false,
@@ -390,6 +393,7 @@ impl Core {
             inbox: Default::default(),
             cuts: Default::default(),
             tells: Vec::new(),
+            owed: Default::default(),
             news: news::News::new(),
             log: None,
             last: None,
@@ -598,7 +602,7 @@ impl Core {
         }
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.
-        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "frames" | "panes" | "redraw" | "read" | "get-buffer" | "wait" | "advance")) && !matches!(m, Msg::ClientIn(..));
+        self.dirty |= !matches!(&m, Msg::Req(r, ..) if matches!(r.op.as_str(), "version" | "state" | "frames" | "panes" | "read" | "get-buffer" | "wait" | "advance")) && !matches!(m, Msg::ClientIn(..));
         match m {
             Msg::ClientIn(id, b) => self.client_input(id, |d| d.feed(&b)),
             Msg::ClientReq(id, r) => {
@@ -637,7 +641,7 @@ impl Core {
                 if op == "send" && self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).is_some_and(|p| p.name == r.from) {
                     self.back = None;
                 }
-                let mut entry = (!matches!(op.as_str(), "state" | "frames" | "panes" | "redraw")).then(|| {
+                let mut entry = (!matches!(op.as_str(), "version" | "state" | "frames" | "panes")).then(|| {
                     serde_json::json!({"op": op, "from": r.from, "pane": r.pane, "len": r.data.len(),
                         "argv0": r.argv.first(), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
                 });
@@ -649,8 +653,9 @@ impl Core {
                         Some(Reply::err("internal error"))
                     }
                 };
-                if !matches!(op.as_str(), "state" | "frames" | "panes" | "redraw" | "read" | "get-buffer") {
+                if !matches!(op.as_str(), "version" | "state" | "frames" | "panes" | "read" | "get-buffer") {
                     self.save();
+                    self.dirty = true; // what it changed may stand in a list, as a need does
                 }
                 if let Some(e) = entry.as_mut() {
                     e["ok"] = serde_json::json!(rep.as_ref().is_none_or(|r| r.ok));
@@ -697,7 +702,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -792,6 +797,7 @@ impl Core {
         self.look_at_mac();
         self.end_snoozes();
         self.see_to_cut();
+        self.see_to_owed();
         let evs = self.dec.flush_stale(now);
         self.input_events(evs);
         let ids: Vec<u64> = self.ui.iter().filter(|c| c.dec.due().is_some_and(|t| now >= t)).map(|c| c.sub.id).collect();
@@ -847,18 +853,25 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.credit.give(chunks);
         p.output(b, shown, self.ui.iter().any(|c| c.pictures));
-        p.fg_old = true;
+        // Only what is on the screen needs a frame. Of the others learn() says after a second whether
+        // their row changes, and what an agent reports asks for a frame below.
+        let front = shown || p.drawn.is_some();
+        p.fg_old |= front;
         p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
-        self.dirty = true;
+        self.dirty |= front;
         if let Some(n) = cursor_shape(b) {
             p.shape = n;
         }
         let seen = std::mem::take(&mut p.seen.borrow_mut().status);
+        // What it says of itself is in the lists and their counts, whoever sees the pane.
+        self.dirty |= !seen.is_empty();
         // A bell in any pane rings the owner's terminal, as in tmux.
         self.bell |= std::mem::take(&mut p.seen.borrow_mut().bell);
+        self.dirty |= self.bell;
         // And what it puts on the clipboard goes to the owner's.
         if let Some(text) = p.seen.borrow_mut().clip.take() {
             self.clip = Some(text);
+            self.dirty = true;
         }
         let of = frame(b'O', b);
         let mut dropped = Vec::new();
@@ -884,8 +897,8 @@ impl Core {
                     if r.id.is_empty() { self.reported(id, r.state, r.kind, &r.msg) } else { self.child_says(id, r) }
                 }
                 None => {
-                    if self.panes.get(&id).is_some_and(|p| p.state != "none" || !p.children.is_empty()) {
-                        self.set_status(id, "none", "", "");
+                    if self.panes.get(&id).is_some_and(|p| p.state != State::None || !p.children.is_empty()) {
+                        self.set_status(id, State::None, "", "");
                         self.panes.entry(id).and_modify(|p| (p.quit, p.behind) = (true, 0));
                     }
                 }
@@ -1027,22 +1040,6 @@ impl Core {
         });
     }
 
-    /// The pages that were open when the last daemon stopped. Before the first request,
-    /// or it would end one of now.
-    pub fn end_left_notes(&self) {
-        if let Some(dir) = self.dir() {
-            notes::end_left(&dir);
-        }
-    }
-
-    /// If the pane is a page of `ph view`, its notes are there from now on. Always before
-    /// anybody hears that it is closed, or whoever waits for that reads too early.
-    fn end_notes(&mut self, id: PaneId, early: Option<&str>) {
-        if let Some(file) = self.panes.get_mut(&id).and_then(|p| p.notes.take()) {
-            notes::end(&file, early);
-        }
-    }
-
     /// The folder ph keeps everything in: the one the layout file is in.
     fn dir(&self) -> Option<String> {
         let d = std::path::Path::new(&self.cfg.state_path).parent().filter(|_| !self.cfg.state_path.is_empty())?;
@@ -1056,10 +1053,9 @@ impl Core {
         if self.shutting.is_none() && self.lead() == Some(id) {
             self.close_panel();
         }
-        self.panel_gone(id);
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
-            if self.panes.get(&id).is_some_and(|p| p.state != "none") {
+            if self.panes.get(&id).is_some_and(|p| p.state != State::None) {
                 self.event(id, "closed", String::new());
             }
             self.item_pane_gone(id);
@@ -1069,8 +1065,8 @@ impl Core {
             self.keep_log(id);
         }
         self.end_notes(id, self.shutting.map(|_| "ph stopped"));
-        let page = self.page_on(id);
-        let back = self.after_lead(id).filter(|_| page.is_none());
+        let (page, home) = (self.page_on(id), self.back_from(id));
+        let back = home.or_else(|| self.after_lead(id)).filter(|_| page.is_none());
         let lifted = self.lift(id).is_some();
         let Some(mut p) = self.panes.remove(&id) else { return };
         let waits = std::mem::take(&mut p.page);
@@ -1100,6 +1096,9 @@ impl Core {
         if lifted {
             self.relayout();
             self.mark_seen(); // as after a popup
+            if let Some(b) = home {
+                self.focus_pane(b);
+            }
             return;
         }
         // He may be reading the page over it: that takes its place in the tab, and waits for him if it did.
@@ -1159,6 +1158,9 @@ impl Core {
         }
         let e = serde_json::json!({"pane": self.panes[&id].name, "exit": status});
         self.log(e);
+        if self.stays(id) {
+            return self.fell(id, &status);
+        }
         // A shell exits with the status of its last command, so the status of
         // a default pane says nothing about a failure.
         if status == "0" || !self.panes[&id].explicit {
@@ -1176,14 +1178,11 @@ impl Core {
             p.exit = status;
             p.fg = None;
             p.pid = 0;
-            self.set_status(id, "error", "", "");
+            self.set_status(id, State::Error, "", "");
         }
         self.save();
     }
 
-    /// Move a pane next to the active pane of tab `tab` (1-based), or into a
-    /// new tab at the end when `tab` is 0. It leaves its tree as if closed;
-    /// its program, screen and process stay; it is focused.
     /// A pane changes places with the next pane of its tab, or the one before
     /// (tmux's swap-pane -D and -U, `C-a }` and `C-a {`), going round at the ends.
     /// The pane is the same, with its program and its focus; both are told their
@@ -1236,13 +1235,16 @@ impl Core {
         Ok(names[k])
     }
 
+    /// Move a pane next to the active pane of tab `tab` (1-based), or into a
+    /// new tab at the end when `tab` is 0. It leaves its tree as if closed;
+    /// its program, screen and process stay; it is focused.
     fn move_pane(&mut self, id: PaneId, tab: i64, dir: Dir) -> Result<(), String> {
         let src = self.tab_of(id).ok_or("pane not in a tab")?;
         if tab < 0 || tab as usize > self.numbered() {
             return Err(format!("no tab {tab}"));
         }
-        if tab > 0 && self.lead() == Some(id) {
-            return Err("the phantom keeps a tab of its own".into());
+        if self.stays(id) || tab > 0 && self.lead() == Some(id) {
+            return Err("the phantom keeps a tab of its own, with the page of its tasks".into());
         }
         let alone = matches!(self.tabs[src].root, Node::Leaf(_));
         if tab as usize == src + 1 && alone {
@@ -1335,22 +1337,22 @@ impl Core {
     /// An agent's own report. Claude Code says `working` for as long as anything
     /// runs behind it, also when it has ended its turn and waits for him; its
     /// hook has told us which it is (`turn_ended`), and holds until the next turn.
-    fn reported(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+    fn reported(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.agent_says(state, msg);
         match (p.behind, state) {
-            (1.., "working") if p.own.0 != "blocked" => {}
+            (1.., State::Working) if p.own.0 != State::Blocked => {}
             // He has answered something that runs behind it: it waits again.
-            (n @ 1.., "working") => self.set_status(id, "idle", "", &still(n)),
-            (_, "blocked") => self.set_status(id, state, kind, msg),
+            (n @ 1.., State::Working) => self.set_status(id, State::Idle, "", &still(n)),
+            (_, State::Blocked) => self.set_status(id, state, kind, msg),
             _ => {
                 // All that ran behind it has ended and no turn came of that: the end of its
                 // work, which nobody was told of when it replied.
-                let over = std::mem::take(&mut p.behind) > 0 && matches!(state, "done" | "idle");
+                let over = std::mem::take(&mut p.behind) > 0 && matches!(state, State::Done | State::Idle);
                 if over {
-                    p.state = "working".into();
+                    p.state = State::Working;
                 }
-                self.set_status(id, if over { "done" } else { state }, kind, msg);
+                self.set_status(id, if over { State::Done } else { state }, kind, msg);
             }
         }
         self.run_turns(id);
@@ -1361,8 +1363,8 @@ impl Core {
     fn turn_ended(&mut self, id: PaneId, behind: usize) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.behind = behind;
-        if behind > 0 && p.own.0 != "blocked" {
-            self.set_status(id, "done", "", &still(behind));
+        if behind > 0 && p.own.0 != State::Blocked {
+            self.set_status(id, State::Done, "", &still(behind));
         }
         self.run_turns(id);
     }
@@ -1371,22 +1373,22 @@ impl Core {
     fn turn_began(&mut self, id: PaneId) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         if std::mem::take(&mut p.behind) > 0 {
-            self.set_status(id, "working", "", "");
+            self.set_status(id, State::Working, "", "");
         }
         self.run_turns(id);
     }
 
     /// The state of the pane's agent itself. None, or an end of its program, is also the
     /// end of what ran behind it.
-    fn set_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+    fn set_status(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
-        if state == "working" && matches!(p.own.0.as_str(), "done" | "idle") {
+        if state == State::Working && matches!(p.own.0, State::Done | State::Idle) {
             p.proof.clear();
         }
-        p.own = (state.into(), msg.into(), kind.into());
+        p.own = (state, msg.into(), kind.into());
         // Its turn has ended, and it takes what was in its box.
-        let yes = if matches!(state, "done" | "idle" | "none") { p.yes.take() } else { None };
-        if state == "none" || p.pid == 0 {
+        let yes = if matches!(state, State::Done | State::Idle | State::None) { p.yes.take() } else { None };
+        if state == State::None || p.pid == 0 {
             p.children.clear();
             if p.feed.is_empty() {
                 (p.called, p.fg) = (String::new(), None);
@@ -1402,7 +1404,7 @@ impl Core {
     }
 
     /// What the pane shows (`Core::settle`), and who is told of it.
-    fn show_status(&mut self, id: PaneId, state: &str, kind: &str, msg: &str) {
+    fn show_status(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
         let vis = self.visible(id);
         let Some(p) = self.panes.get_mut(&id) else { return };
         if p.state != state || p.kind != kind {
@@ -1413,40 +1415,41 @@ impl Core {
         if p.state == state && p.kind == kind && p.msg == msg {
             return;
         }
+        self.dirty = true; // the lists and their counts have it, whether the pane is on the screen or not
         // What it needs him for does not wait for the end of its turn, and is no work.
-        self.notify.works(id, if kind == NEEDS { "blocked" } else { state }, if state == "done" { p.behind } else { 0 });
+        self.notify.works(id, if kind == NEEDS { State::Blocked } else { state }, if state == State::Done { p.behind } else { 0 });
         p.msg = msg.into();
         if p.state == state && p.kind == kind {
-            if state == "blocked" || kind == NEEDS {
-                self.turned(id, "blocked");
+            if state == State::Blocked || kind == NEEDS {
+                self.turned(id, State::Blocked);
             }
             self.waits_now(id, (state, kind));
             return;
         }
         if p.state != state {
             p.since = Instant::now();
-            if state == "working" && p.state != "blocked" {
+            if state == State::Working && p.state != State::Blocked {
                 p.began = clock::epoch();
             }
         }
         p.asked = None;
-        let was = std::mem::replace(&mut p.state, state.into());
+        let was = std::mem::replace(&mut p.state, state);
         let was_kind = std::mem::replace(&mut p.kind, kind.into());
         p.learn_due = Some(Instant::now());
         match state {
             _ if kind == NEEDS => p.unseen = false, // it waits since it said so
-            "blocked" => {
+            State::Blocked => {
                 p.waiting = Instant::now();
                 p.unseen = false;
             }
-            "done" | "error" => {
+            State::Done | State::Error => {
                 p.waiting = Instant::now();
                 p.unseen = !vis;
             }
             _ => p.unseen = false,
         }
         let ev = serde_json::json!({"pane": p.name, "state": state, "kind": kind}).to_string();
-        self.waits_now(id, (&was, &was_kind));
+        self.waits_now(id, (was, &was_kind));
         let ef = frame(b'E', ev.as_bytes());
         let mut dropped = Vec::new();
         for s in self.subs.iter().filter(|s| s.pane.is_none()) {
@@ -1455,7 +1458,7 @@ impl Core {
             }
         }
         self.drop_subs(dropped);
-        self.turned(id, &was);
+        self.turned(id, was);
     }
 
     fn mark_seen(&mut self) {

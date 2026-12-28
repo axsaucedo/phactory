@@ -4,6 +4,7 @@
 // knows nothing of where that is: the place it opens in (`C-a f`) is the core's
 // business. Not here: what is known of the sessions and how (index.rs), and what
 // a row shows of a pane (rows.rs).
+use crate::state::State;
 use crate::agents;
 use crate::client;
 use crate::draw;
@@ -211,7 +212,7 @@ impl Paint {
         self.0.map_or(s.into(), |t| format!("\x1b[38;2;{};{};{}m{s}\x1b[0m", t[i].0, t[i].1, t[i].2))
     }
     /// A logo in the colour of a state, as the characters that ph reads as one.
-    fn logo(&self, agent: &str, state: &str) -> String {
+    fn logo(&self, agent: &str, state: State) -> String {
         let m = draw::tool_mark(agent, state);
         let (r, g, b) = m.number();
         format!("\x1b[38;2;{r};{g};{b}m{}\x1b[0m", m.text())
@@ -258,7 +259,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             let found_there = if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) };
             let line = if q.theme.is_some() {
                 // For the palette: what it is called, and all else after that.
-                format!(" {}{title} {mark}{}{found_there}", paint.logo(&s.agent, "none"), paint.dim(&format!(" {} · {}", base(&s.project), age(s.changed))))
+                format!(" {}{title} {mark}{}{found_there}", paint.logo(&s.agent, State::None), paint.dim(&format!(" {} · {}", base(&s.project), age(s.changed))))
             } else {
                 format!("{:>4} {:<6} {:<18} {mark}{title}{found_there}", age(s.changed), s.agent, one_line(base(&s.project), 18))
             };
@@ -392,7 +393,7 @@ fn palette(q: &Query) -> Vec<Hit> {
                 // Where it is open now, or else its session, to resume.
                 let open = panes.iter().find(|p| if session.is_empty() { p["pane"] == i.pane.as_str() } else { p["session"] == session });
                 let id = open.and_then(|p| p["pane"].as_str()).map(|p| format!("pane:{p}")).unwrap_or(if session.is_empty() { "note:".into() } else { session.into() });
-                hit(id, format!(" {}{}  {}  {}", paint.logo(&i.agent, "none"), paint.theme(1, &one_line(&i.who, 30)), one_line(&i.words(), 80), paint.dim(&waiting::ended(&i))))
+                hit(id, format!(" {}{}  {}  {}", paint.logo(&i.agent, State::None), paint.theme(1, &one_line(&i.who, 30)), one_line(&i.words(), 80), paint.dim(&waiting::ended(&i))))
             };
             waiting::history(&typed[1..]).into_iter().map(row).collect()
         }
@@ -423,7 +424,7 @@ fn palette(q: &Query) -> Vec<Hit> {
                 let temporary = if r.temporary { paint.theme(2, " [temporary]") } else { String::new() };
                 let many = if r.children > 0 { format!("+{}", r.children) } else { String::new() };
                 let more: Vec<&str> = [&r.folder, &tab, &r.says, &many, &r.age].into_iter().map(String::as_str).filter(|m| !m.is_empty() && *m != r.name).collect();
-                let first = if r.state == "none" { "   ".into() } else { format!(" {}", paint.logo(&r.agent, &r.state)) };
+                let first = if r.state == State::None { "   ".into() } else { format!(" {}", paint.logo(&r.agent, r.state)) };
                 format!("{first}{}{temporary}  {}", paint.theme(1, &one_line(&r.name, 60)), paint.dim(&one_line(&more.join(" · "), 120)))
             };
             let live: Vec<Hit> = live.iter().map(|r| hit(format!("pane:{}", r.pane), row(r))).collect();
@@ -809,7 +810,7 @@ pub fn tmp_list(a: &[String]) -> Result<String, String> {
 /// `ph tmp restore [NAME]`: what was discarded is back in a new tab, the latest
 /// if he does not say which. Returns the name of the pane.
 pub fn tmp_restore(a: &[String]) -> Result<String, String> {
-    client::check_version()?;
+    client::check_daemon()?;
     let dir = client::dir();
     let is = |h: &temp::Held| a.first().is_none_or(|n| *n == h.key || n == temp::name(&h.key) || h.sessions.iter().any(|s| s.id == *n));
     let h = temp::all_held(&dir).into_iter().find(is).ok_or("nothing like that is held; ph tmp list shows what is")?;
@@ -844,7 +845,7 @@ pub fn tmp_clean(a: &[String], json: bool) -> Result<String, String> {
     };
     let age = span(older).ok_or(format!("{older:?} is not an age like 7d, 12h or 30m"))?;
     // Without a daemon nobody can say what the next start brings back.
-    client::check_version()?;
+    client::check_daemon()?;
     let dir = client::dir();
     let old: Vec<Left> = left()?.into_iter().filter(|l| l.pane.is_empty() && index::now() - l.changed >= age).collect();
     let index = index::load();

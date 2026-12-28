@@ -12,7 +12,9 @@ say S chmod +x plugins/shop/go; echo re''ady
 expect S.text~="ready"
 phrun R plugins restart shop
 expect R.code=0
-sleep 500
+# Once its feed is there, which takes longer on a busy Mac.
+say S clear; until $PH_BIN plugins | grep -q 'refused last'; do sleep 0.1; done; echo it sa''ys
+expect@15 S.text~="it says"
 phrun P plugins
 expect P.out~="rows: cart blocked" P.out~="refused last: wood: no such folder: /no/such; its errors are in /" P.out~="/plugins-data/shop/feed.log"
 phrun J plugins --json

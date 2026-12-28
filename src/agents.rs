@@ -11,7 +11,7 @@ pub struct Session {
     pub id: String,
     /// The command typed into the pane's shell on restore.
     pub resume: String,
-    /// The agent's own folder; empty in a layout from before it was saved.
+    /// The agent's own folder; empty while no agent has been seen in the pane.
     #[serde(default)]
     pub store: String,
     /// What the owner called it (`/rename`), if he did.
@@ -336,7 +336,7 @@ impl Options {
 
 /// `line`, which resumes an agent, with the options of the command line it was started with, and the names of those that
 /// are left out. One that the line has already, as in a rule of his, stays as it is there.
-pub fn with_options(line: &str, kind: &str, argv: &[String]) -> (String, Vec<String>) {
+fn with_options(line: &str, kind: &str, argv: &[String]) -> (String, Vec<String>) {
     let Some(known) = Options::of(kind).filter(|_| !line.is_empty()) else { return (line.into(), Vec::new()) };
     let (options, mut left) = known.again(argv);
     let mut more = String::new();

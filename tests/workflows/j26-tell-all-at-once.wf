@@ -13,7 +13,7 @@ expect A.state=idle B.state=idle C.state=idle D.state=idle
 write order.sh "[ $(grep -n '\"op\":\"tell\"' ph.log | tail -1 | cut -d: -f1) -lt $(grep -n '\"state\":\"working\"' ph.log | head -1 | cut -d: -f1) ] && echo all told before one began"
 phrun Q tell D gone A C B "go on"
 expect@10 Q.code=1 Q.out="D taken\nA taken\nC taken\nB taken" Q.err~="ph: gone did not get it: no such pane gone"
-expect A.text~="outside of ph, not typed by the owner: go on" B.text~=": go on" C.text~=": go on" D.text~=": go on"
+expect A.text~="outside of ph, not typed by the host user: go on" B.text~=": go on" C.text~=": go on" D.text~=": go on"
 newtab L /bin/sh
 say L sh order.sh
 expect L.text~="\nall told before one began"
@@ -23,4 +23,4 @@ expect A.state=done
 phrun R tell A A "twice"
 expect@10 R.code=0 R.out~="A taken" R.out~="A queued"
 say A finish
-expect A.text~="took 1 lines: From a program outside of ph, not typed by the owner: twice" A.state=working
+expect A.text~="took 1 lines: From a program outside of ph, not typed by the host user: twice" A.state=working

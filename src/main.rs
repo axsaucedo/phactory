@@ -11,7 +11,6 @@ mod core;
 mod draw;
 mod find;
 mod fx;
-mod harness;
 mod heavy;
 mod index;
 mod input;
@@ -31,6 +30,7 @@ mod rows;
 mod screen;
 mod server;
 mod setup;
+mod state;
 mod stream;
 mod tell;
 mod temp;
@@ -43,14 +43,14 @@ use serde_json::{Value, json};
 
 /// Round the commands (rows::COMMANDS) in `ph help`.
 const HELP: [&str; 2] = [
-    "φactory (ph): tabs and panes for agents, in your terminal.",
+    "φactory (ph): tabs and panes for agents, in your terminal.
+ph help COMMAND is one in full: all its forms and options, and what it prints.",
     "Panes are named p1, p2, ... (a bare number works too). Inside a pane,
 PH_PANE is its own name. Keys: C-a is the prefix; C-a d detaches.
-A command that fails says why on one line, and exits with 1 (2: no such command).
+A command that fails says why on one line, and exits with 1 or 2.
 State lives in ~/.ph (PH_DIR); the socket is ~/.ph/ph.sock (PH_SOCK).
-ph --dev opens the staging copy, the build from make dev-reinstall, in a Ghostty window of
-its own, with its own shader and prompt. It lives in ~/.ph-dev, beside this one.
-ph --dev COMMAND ... is that command for the staging copy, here (ph --dev ls).",
+ph --dev opens the staging copy (make dev-reinstall), which lives in ~/.ph-dev;
+ph --dev COMMAND ... is that command for it.",
 ];
 
 /// The staging copy: `ph --dev` is the build that `make dev-reinstall` put beside
@@ -157,12 +157,6 @@ fn main() {
         if let Ok(p) = plug::read(&client::dir(), &arg(0)) {
             fail_exit(&p.run(&a[1..]));
         }
-        // What he had, under names that are gone since 26 December 2026.
-        match arg(0).as_str() {
-            "lead" => fail_exit("ph lead is ph phantom now, or ph p"),
-            "harness" => fail_exit("ph harness is the phantom's other form now: ph phantom wrapper chooses it, ph phantom opens it"),
-            _ => {}
-        }
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
         std::process::exit(2);
     }
@@ -227,13 +221,12 @@ fn main() {
             let mut rest = a[1..].iter().peekable();
             let mut env = serde_json::Map::new();
             let (mut dir, mut name, mut about, mut level, mut as_json, mut split, mut at, mut no_focus, mut hidden) = (".".to_string(), String::new(), String::new(), String::new(), false, "", me.clone(), false, false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--level" | "--env" | "--json" | "--no-focus" | "--hidden" | "--tab" | "--right" | "--below" | "--")) {
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--level" | "--env" | "--json" | "--no-focus" | "--hidden" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
                     "--no-focus" => no_focus = true,
                     "--hidden" => hidden = true,
-                    "--tab" => split = "",
                     "--right" | "--below" => {
                         split = if o == "--right" { "h" } else { "v" };
                         at = rest.next_if(|w| client::is_pane(w)).map_or(at, |p| client::pane(p));
@@ -378,10 +371,6 @@ fn main() {
             Ok((pane, json)) => told(Ok(pane), json, "pane"),
             Err(e) => fail(&e),
         },
-        "phantom-wrapper" => match harness::run(&a[1..]) {
-            Ok(t) if t.is_empty() => 0,
-            r => say(r),
-        },
         "hook" => client::hook(),
         "index" => say(find::index()),
         "move" => match direction(&arg(1)) {
@@ -462,7 +451,6 @@ fn main() {
             Ok((text, pins)) if json => say(client::ask("", json!({"op": "look", "text": text, "argv": pins, "a": 1}))),
             Ok((text, pins)) => done(call(json!({"op": "look", "text": text, "argv": pins})), false, |v| v["text"].as_str().unwrap_or("").to_string()),
         },
-        "notify" if arg(1) == "install" => setup::notify_install(a.get(2)),
         "notify" => say(notify::cli::run(&a[1..])),
         "close" if a.len() > 1 => {
             // All of them are looked at before the first is closed.
@@ -472,6 +460,7 @@ fn main() {
         "auto" => say(auto::cli::run(&a[1..])),
         "keep" => say(find::keep(&a[1..])),
         "view" => say(view::view(&a[1..])),
+        "edit" => say(view::edit(&a[1..])),
         "tmp" => match (arg(1).as_str(), &a[a.len().min(2)..]) {
             ("" | "list", rest) => say(find::tmp_list(rest)),
             ("restore", rest) => told(find::tmp_restore(&without_json(rest)), json, "pane"),
@@ -480,7 +469,14 @@ fn main() {
         },
         "feed" if a.len() > 1 && arg(1).is_empty() => wrong(), // an unset variable, not a listener
         "feed" => client::feed(&arg(1)).map_or_else(|e| fail(&e), |_| 0),
-        "kill-server" => quiet(json!({"op": "kill-server"})),
+        "kill-server" => {
+            // A slip in a script reaches the ph of the host user easily, as PH_SOCK of its pane names that one.
+            let agents = if arg(1) == "--force" || client::staging() { 0 } else { client::panes().iter().filter(|p| p["state"] != "none").count() };
+            if agents > 0 {
+                fail_exit(&format!("{agents} agent{} in the ph of {}, and this ends them all. ph kill-server --force does it", if agents == 1 { " is open" } else { "s are open" }, client::dir()));
+            }
+            client::ending(|| quiet(json!({"op": "kill-server"})))
+        }
         "restart" => match &a[1..] {
             [] => say(client::restart(None)),
             [o, text] if o == "--then" && !text.trim().is_empty() => say(client::restart(Some(text.trim()))),
@@ -490,10 +486,13 @@ fn main() {
             println!("ph {}", env!("CARGO_PKG_VERSION"));
             0
         }
-        "--skill" | "skill" => {
-            print!("{}", rows::skill());
-            0
-        }
+        "--skill" | "skill" => match rows::skill(&arg(1)) {
+            Ok(t) => {
+                print!("{t}");
+                0
+            }
+            Err(e) => fail(&e),
+        },
         "-h" | "--help" | "help" if a.len() > 1 => match rows::help(&arg(1)) {
             t if t.is_empty() => match plug::read(&client::dir(), &arg(1)) {
                 Ok(p) => say(Ok(p.help(&plug::all(&client::dir())))),
@@ -508,7 +507,7 @@ fn main() {
             }
         },
         "-h" | "--help" | "help" => {
-            println!("{}{}", rows::keyed(&format!("{}\n\n{}\n{}", HELP[0], rows::help(""), HELP[1]), client::leader()), plug::help());
+            println!("{}{}", rows::keyed(&format!("{}\n\n{}{}", HELP[0], rows::help(""), HELP[1]), client::leader()), plug::help());
             0
         }
         // In the table, but without the arguments it needs.
@@ -580,7 +579,8 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
         "ls" => (0, &["--json", "--screens"]),
         "copied" => (0, &["--json"]),
         "restart" if std::env::args().any(|w| w == "--then") => (1, &["--then"]),
-        "kill-server" | "restart" | "version" => (0, &[]),
+        "kill-server" => (0, &["--force"]),
+        "restart" | "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
         "read" => (usize::MAX, &["--history", "--json"]),
         "apply" => (1, &["--dry"]),
@@ -671,14 +671,14 @@ fn wait(a: &[String]) -> i32 {
         let name = m["pane"].as_str().unwrap_or("");
         let got = if m["text"] == true { &text } else { m["state"].as_str().unwrap_or("") };
         if !as_json {
-            let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the owner: {n}"));
+            let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the host user: {n}"));
             println!("{}{got}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
         }
         if m["ok"] != true {
             code = fail(&match got {
                 "closed" => format!("{name} was closed"),
                 "quit" => format!("the agent in {name} has quit"),
-                "blocked" => format!("{name} waits for the owner and is not done"),
+                "blocked" => format!("{name} waits for the host user and is not done"),
                 _ => format!("the program in {name} failed; ph read {name} shows why"),
             });
         }
