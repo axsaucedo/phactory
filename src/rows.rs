@@ -356,7 +356,7 @@ pub const COMMANDS: &[Command] = &[
     c(PERSON, "notify [mode=on wait=10 ...]", "every setting", r#"{"settings":{"mode":"log"},"sent":3}"#, "notifications: every setting, or change it. There is one for each new row of what waits for you (ph waiting). mode=log, the default, only writes down what it would send; mode=off does neither"),
     c(PERSON, "notify log [--since 7d]", "one a line", "a list of them", "what was sent or would have been, and what not and why"),
     c(PERSON, "notify test", "", "", "one notification now"),
-    c(PERSON, "kill-server", "", "", "stop the daemon and every pane, forget the layout"),
+    c(PERSON, "kill-server [--force]", "", "", "stop the daemon and every pane, forget the layout. While an agent is open in it, only with --force"),
     c(PERSON, "restart [--then TEXT]", "", "", "start the installed ph in place of the one that runs. The window, tabs, splits and folders come back, and agents are resumed; other programs and the scrollback go. The phantom is woken with the sessions that were cut in a turn. --then: the session that runs this gets TEXT as a message afterwards"),
     c(PERSON, "setup", "", "", "set up what ph needs outside itself. It asks for each piece, says first what it would change, and can remember your answers"),
     c(PERSON, "setup minimal|standard|full", "", "", "the same without questions: only files in ~/.ph; with your Ghostty, zsh and Neovim configs and what your agents read; all there is"),

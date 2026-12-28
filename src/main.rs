@@ -469,7 +469,14 @@ fn main() {
         },
         "feed" if a.len() > 1 && arg(1).is_empty() => wrong(), // an unset variable, not a listener
         "feed" => client::feed(&arg(1)).map_or_else(|e| fail(&e), |_| 0),
-        "kill-server" => client::ending(|| quiet(json!({"op": "kill-server"}))),
+        "kill-server" => {
+            // A slip in a script reaches the ph of the host user easily, as PH_SOCK of its pane names that one.
+            let agents = if arg(1) == "--force" || client::staging() { 0 } else { client::panes().iter().filter(|p| p["state"] != "none").count() };
+            if agents > 0 {
+                fail_exit(&format!("{agents} agent{} in the ph of {}, and this ends them all. ph kill-server --force does it", if agents == 1 { " is open" } else { "s are open" }, client::dir()));
+            }
+            client::ending(|| quiet(json!({"op": "kill-server"})))
+        }
         "restart" => match &a[1..] {
             [] => say(client::restart(None)),
             [o, text] if o == "--then" && !text.trim().is_empty() => say(client::restart(Some(text.trim()))),
@@ -572,7 +579,8 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
         "ls" => (0, &["--json", "--screens"]),
         "copied" => (0, &["--json"]),
         "restart" if std::env::args().any(|w| w == "--then") => (1, &["--then"]),
-        "kill-server" | "restart" | "version" => (0, &[]),
+        "kill-server" => (0, &["--force"]),
+        "restart" | "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
         "read" => (usize::MAX, &["--history", "--json"]),
         "apply" => (1, &["--dry"]),
