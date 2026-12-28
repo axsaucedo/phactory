@@ -467,7 +467,8 @@ impl Scene {
                     return Ok(Vec::new());
                 }
                 let shot = &self.eyes.shot;
-                let undo = if !shot.has("what it does") { "Escape Escape C-a S" } else if shot.has("esc leaves it") || shot.has("press the new prefix") { "Escape" } else { "Left" };
+                let button = shot.rows.iter().any(|r| r.contains("▌") && r.contains("[ Turn "));
+                let undo = if button { "Enter" } else if !shot.has("what it does") { "Escape Escape C-a S" } else if shot.has("esc leaves it") || shot.has("press the new prefix") { "Escape" } else { "Left" };
                 self.steps(undo)?;
             }
             "~" => end(self, text(rest))?,
@@ -556,27 +557,27 @@ fn middle(v: &mut [f64]) -> (f64, f64) {
     if v.is_empty() { (0.0, 0.0) } else { (v[v.len() / 2], v[v.len() - 1]) }
 }
 
-/// The rows of the settings, with the key that turns each to its next value.
+/// The row that is marked in the settings: its name, and the key that does something there. One with a value goes to
+/// the next with Right, and the others, as a plugin with its button, have only Enter.
+fn marked(s: &Scene) -> Option<(String, &'static str)> {
+    let row = s.eyes.shot.rows.iter().find_map(|r| r.split_once('▌')).map(|r| r.1.trim_start())?;
+    let name = row.split("  ").next().unwrap_or("").to_string();
+    Some((name, if row.contains('‹') { "Right" } else { "Enter" }))
+}
+
+/// Every row of the settings, from the first to the last.
 fn settings(s: &mut Scene, n: usize, all: &mut Vec<Value>) -> Result<(), String> {
     s.steps(&format!("C-a S {}", "k ".repeat(60)))?;
-    let name = |s: &Scene| s.eyes.shot.rows.iter().find(|r| r.contains('‹')).map(|r| r.split('‹').next().unwrap_or("").replace(['│', '┃'], " ").split_whitespace().last().unwrap_or("").to_string());
-    let (mut seen, mut none) = (Vec::new(), 0);
-    for _ in 0..60 {
-        let Some(n0) = name(s) else {
-            s.steps("j")?;
-            none += 1; // the way to the keys has no value, and is no setting
-            if none > 3 { break } else { continue }
-        };
-        if seen.contains(&n0) {
-            break;
-        }
-        seen.push(n0.clone());
-        let act = Act { group: "settings", what: "", before: "", keys: "Right", want: "", undo: "<<" };
-        let what = format!("{n0}, Right: the next value");
-        all.push(measured(s, &act, &what, n));
+    let mut seen = Vec::new();
+    while let Some((name, key)) = marked(s).filter(|m| !seen.contains(&m.0)) {
+        let act = Act { group: "settings", what: "", before: "", keys: key, want: "", undo: "<<" };
+        all.push(measured(s, &act, &format!("{name}, {key}"), n));
+        seen.push(name);
         s.steps("j")?;
     }
-    s.steps("Escape Escape")
+    s.steps("Escape Escape")?;
+    // The walk goes by what the list looks like: if that changes it must not find nothing and be green.
+    if seen.len() < 15 { Err(format!("only {} rows of the settings were found: {}", seen.len(), seen.join(", "))) } else { Ok(()) }
 }
 
 fn measured(s: &mut Scene, act: &Act, what: &str, n: usize) -> Value {
@@ -631,8 +632,9 @@ pub fn run_answers(cmd: &str, only: &str, n: usize) -> Result<(Value, usize, usi
             settings(&mut s, n.div_ceil(4), &mut all)?;
         }
     }
+    let rows = all.iter().filter(|r| !r["what"].is_null()).count();
     let failed = all.iter().filter(|r| r["ok"] != true).count();
-    Ok((json!(all), all.len() - failed, failed))
+    Ok((json!(all), rows - failed, failed))
 }
 
 // ---- with the way broken ----
