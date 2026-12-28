@@ -99,7 +99,8 @@ fn dialog(screen: &str) -> Option<Shown> {
         Some(last) if last > 0 => (last - 1, rows[last - 1..=last].iter().map(|r| trust(r)).collect::<Option<Vec<_>>>()?),
         _ => numbered(&rows)?,
     };
-    let start = rows[..first].iter().rposition(|r| r.trim_start().starts_with("───"))? + 1;
+    // Its rule stands at the edge. One further in belongs to the command, and hides nothing of it.
+    let start = rows[..first].iter().rposition(|r| r.starts_with("───"))? + 1;
     // Never one that says yes to more than this: "Yes, and don't ask again".
     let yes = all.iter().position(|a| a.1 == "Yes" || a.1.starts_with("Yes, I trust"))?;
     let no = all.iter().position(|a| a.1 == "No" || a.1.starts_with("No,"))?;

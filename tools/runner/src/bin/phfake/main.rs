@@ -1085,7 +1085,9 @@ fn blocked_list(rows: &[(String, String)], at: usize, page: usize) -> String {
     let tabs = "\x1b[2J\x1b[H  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace\n\n";
     let Some((_, call)) = rows.get(at) else { return format!("{tabs}  Nothing was blocked recently.\n\n  esc to close\n").replace('\n', "\r\n") };
     let all: String = rows.iter().enumerate().map(|(i, r)| format!("  {} {}. ✘ {}  Auto mode: [Destructive or Unwanted Actions]\n", if i == at { "❯" } else { " " }, i + 1, r.0)).collect();
-    let (line, call) = ("╌".repeat(60), call.lines().map(|l| format!("   │ {l}\n")).collect::<Vec<_>>());
+    // A row of a call ends one before the line does.
+    let wide = call.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+    let (line, call) = ("╌".repeat(60.max(wide + 4)), call.lines().map(|l| format!("   │ {l}\n")).collect::<Vec<_>>());
     let last = call.len().saturating_sub(7);
     let above = (page % (last.div_ceil(7) + 1) * 7).min(last);
     let cut = match (above, last - above) {

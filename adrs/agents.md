@@ -112,7 +112,7 @@ Tested with stand-ins (`at05`, `at06`). On 28 December with the real Claude Code
 
 Later on the same day (`at07`, `at08`): with the real Claude Code the card stayed when the question had gone, and ph opened its list, found the call and closed it again, with a ph that leaves out only the `r`. With the real Codex and the real Floor trust and a command were answered with yes and no, 10 of 10, and no rule was left.
 
-A long command, with the real Claude Code on the same day: its list shows seven rows of a call, `ctrl+o` brings the next seven, and a word that is longer than its row is broken, at another place than in the question. So ph reads the call page by page and compares it letter by letter, but that where a row ends a blank or none is the same. A yes that did not go in leaves the card, which says why (`failed`). `at07` has the list with its pages. The `r` was not pressed in the real one.
+A long command, with the real Claude Code on the same day: its list shows seven rows of a call, `ctrl+o` brings the next seven, and a word that is longer than its row is broken, at another place than in the question. So ph reads every call page by page and compares it letter by letter, and lets one go only if exactly one of them fits. A row with room left for the next word ends a line of the call; of a full row the screen does not tell whether a blank, a new line or nothing follows. So a call that differs in just that could be taken for the one on the card once that has left the list; Claude Code's own check looks at it again. A yes that did not go in leaves the card, which says why (`failed`). `at07` has the list with its pages. The `r` was not pressed in the real one.
 
 ## One state per pane, and what the owner sees of it
 
