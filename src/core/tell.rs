@@ -64,15 +64,13 @@ impl Tell {
     }
 }
 
-/// What a session writes, with `> ` before each line that reads as the line of a sender: "From" and then the name of ph, the phantom,
-/// a pane or the host user, and not "from now on". Only the first line of a message says
+/// What a session writes, with `> ` before each line whose first word is "from", as in the line of a sender. Only the first line of a message says
 /// who sent it, and ph writes that one.
 fn no_sender(text: &str) -> String {
     let lines = text.replace("\r\n", "\n").replace(['\r', '\x0b', '\x0c', '\u{85}', '\u{2028}', '\u{2029}'], "\n");
     let sender = |l: &str| {
-        let l = l.to_lowercase();
-        let words: Vec<&str> = l.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
-        words.first() == Some(&"from") && (["ph", "phantom", "the"].contains(words.get(1).unwrap_or(&"")) || ["pane", "typed"].iter().any(|w| words.contains(w)))
+        let mut words = l.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+        words.next().is_some_and(|w| w.eq_ignore_ascii_case("from"))
     };
     lines.split('\n').map(|l| if sender(l) { format!("> {l}") } else { l.into() }).collect::<Vec<String>>().join("\n")
 }
