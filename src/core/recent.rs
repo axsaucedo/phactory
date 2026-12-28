@@ -43,6 +43,8 @@ enum Step {
     Look { last: (String, usize), got: Vec<String>, fit: Vec<(usize, String)>, since: Instant },
     /// All was looked at, and this one is it: back to it.
     Back { to: (usize, String), last: usize },
+    /// There it is read once more, from its first row, since the list may have changed: how many rows were above, and those so far.
+    Check { to: (usize, String), last: Option<usize>, got: Vec<String> },
     /// r was pressed, and Escape follows.
     Pressed,
 }
@@ -70,14 +72,21 @@ fn signs(rows: &[String], end: impl Fn(&str, &str) -> Sign) -> Vec<Sign> {
 fn asked(text: &str) -> Option<Vec<Sign>> {
     let rows: Vec<&str> = text.lines().collect();
     let says = rows.iter().position(|r| r.starts_with("│ Claude says:"))?;
-    let of = rows[says + 1..].iter().copied().take_while(|r| r.starts_with('│')).skip_while(|r| !r.starts_with("│ │"));
-    let call = of.map(|r| r.strip_prefix("│ │").map(|r| r.strip_prefix(' ').unwrap_or(r).trim_end().to_string())).collect::<Option<Vec<_>>>()?;
+    let rows: Vec<&str> = rows[says + 1..].iter().copied().take_while(|r| r.starts_with('│')).skip_while(|r| !r.starts_with("│ │")).collect();
+    // Only a full row breaks a word, and none is longer than that.
+    let full = rows.iter().map(|r| r.chars().count()).max()?;
+    let call = rows.iter().map(|r| r.strip_prefix("│ │").map(|r| r.strip_prefix(' ').unwrap_or(r).trim_end().to_string())).collect::<Option<Vec<_>>>()?;
     let goes_on = |r: &str| r.starts_with(' ') && !r.starts_with("  ");
-    let all = signs(&call, |_, next| if goes_on(next) { Sign::End { joined: true, blank: true, line: false } } else { Sign::End { joined: false, blank: false, line: true } });
+    // Behind a \ at the end of a line a blank could stand, which nobody sees and which changes what the next line is.
+    if call.windows(2).any(|w| w[0].ends_with('\\') && !goes_on(&w[1])) {
+        return None;
+    }
+    let long = |r: &str| r.chars().count() + "│ │ ".chars().count() >= full;
+    let all = signs(&call, |r, next| if goes_on(next) { Sign::End { joined: long(r), blank: true, line: false } } else { Sign::End { joined: false, blank: false, line: true } });
     // The blank of a row that goes on is none of the call.
     let mut call = Vec::new();
     for s in all {
-        if !(matches!(s, Sign::Letter(' ')) && matches!(call.last(), Some(Sign::End { joined: true, .. }))) {
+        if !(matches!(s, Sign::Letter(' ')) && matches!(call.last(), Some(Sign::End { line: false, .. }))) {
             call.push(s);
         }
     }
@@ -107,6 +116,8 @@ struct List {
     /// The marked call, with its number, which is its place.
     marked: String,
     at: usize,
+    /// How many calls stand on the screen.
+    all: usize,
     /// The rows of that one that are shown, how many are above them, and whether more follow.
     rows: Vec<String>,
     above: usize,
@@ -140,11 +151,12 @@ fn list(screen: &str) -> Option<List> {
     let rows = &rows[top + 1..end];
     let marked = rows.iter().find(|r| r.trim_start().starts_with('❯') && r.contains(". ✘"))?.trim();
     let at = Some(place(marked)).filter(|n| *n > 0)?;
+    let all = rows.iter().filter(|r| r.contains(". ✘")).count();
     let lines: Vec<usize> = (0..rows.len()).filter(|i| rows[*i].starts_with("  ╌╌╌")).collect();
     let [from, to] = lines[..] else { return None };
     let width = rows[from].chars().count().checked_sub(1 + FRAME.chars().count())?;
     let (call, below): (Vec<&str>, Vec<&str>) = rows[from + 1..to].iter().partition(|r| r.starts_with(FRAME.trim_end()));
-    let rows = call.iter().map(|r| r.strip_prefix(FRAME).unwrap_or("").to_string()).collect();
+    let rows = call.iter().map(|r| if *r == FRAME.trim_end() { Some(String::new()) } else { r.strip_prefix(FRAME).map(String::from) }).collect::<Option<_>>()?;
     // "… +3 lines, +7 above (ctrl+o to see more)", or "… +10 lines above (ctrl+o to see the first lines)".
     let number = |s: &str| s.trim_start_matches('+').split(' ').next().and_then(|n| n.parse::<usize>().ok());
     let (above, more) = match below.iter().map(|r| r.trim()).filter(|r| !r.is_empty()).collect::<Vec<_>>()[..] {
@@ -160,7 +172,7 @@ fn list(screen: &str) -> Option<List> {
         }
         _ => return None,
     };
-    Some(List { marked: marked.into(), at, rows, above, more, width })
+    Some(List { marked: marked.into(), at, all, rows, above, more, width })
 }
 
 impl Core {
@@ -177,7 +189,7 @@ impl Core {
             self.permits.dialogs.retain(|d| d.code != r.name);
             return Ok(format!("{name} has the no"));
         }
-        let call = asked(text).ok_or("Claude Code has cut the command on this card, so ph cannot tell that it is the same one; nothing was pressed")?;
+        let call = asked(text).ok_or("Claude Code has cut the command on this card, or a line of it ends in a \\, so ph cannot tell that it is the same one; nothing was pressed")?;
         if self.permits.visit.is_some() {
             return Err("ph is at another blocked action just now; nothing was pressed".into());
         }
@@ -243,7 +255,7 @@ impl Core {
                 press(self, "Enter");
                 v.step = Step::Look { last: (String::new(), 0), got: Vec::new(), fit: Vec::new(), since: now };
             }
-            Step::Look { .. } | Step::Back { .. } if now >= v.until || list(&screen).is_none() && now + Duration::from_secs(3) >= v.until => {
+            Step::Look { .. } | Step::Back { .. } | Step::Check { .. } if now >= v.until || list(&screen).is_none() && now + Duration::from_secs(3) >= v.until => {
                 press(self, "Escape");
                 let there = screen.contains("Recently blocked");
                 if !there {
@@ -260,6 +272,10 @@ impl Core {
                 // Below the last one the mark stays, or begins again above.
                 let all = begun && got.is_empty() && (!moved && since.elapsed() >= STAYS || moved && l.at <= place(&last.0));
                 if all {
+                    if place(&last.0) < l.all {
+                        press(self, "Escape");
+                        return Some(Err("ph could not read all of Claude Code's list of blocked actions; nothing was pressed".into()));
+                    }
                     let [to] = &fit[..] else {
                         press(self, "Escape");
                         let why = if fit.is_empty() { "that action is no longer among the recently blocked ones, to the letter" } else { "more than one of the recently blocked actions looks like that one" };
@@ -287,11 +303,26 @@ impl Core {
             Step::Back { to, last } => {
                 let l = list(&screen).filter(|l| l.at != *last)?;
                 if (l.at, &l.marked) == (to.0, &to.1) {
-                    press(self, "r");
-                    (v.step, v.next) = (Step::Pressed, now + PAUSE);
+                    v.step = Step::Check { to: to.clone(), last: None, got: Vec::new() };
                 } else {
                     press(self, if l.at > to.0 { "Up" } else { "Down" });
                     v.step = Step::Back { to: to.clone(), last: l.at };
+                }
+            }
+            Step::Check { to, last, got } => {
+                let l = list(&screen).filter(|l| Some(l.above) != *last || (l.at, &l.marked) != (to.0, &to.1))?;
+                let rows: Vec<String> = got.iter().take(l.above).cloned().chain(l.rows.iter().cloned()).collect();
+                let is = if rows.len() == l.above + l.rows.len() { same(&v.call, &l.signs(&rows)) } else { None };
+                if (l.at, &l.marked) == (to.0, &to.1) && is == Some(true) && !l.more {
+                    press(self, "r");
+                    (v.step, v.next) = (Step::Pressed, now + PAUSE);
+                } else if (l.at, &l.marked) == (to.0, &to.1) && (got.is_empty() && l.above > 0 || is.is_some() && l.more) {
+                    // After the last rows ctrl+o shows the first ones again.
+                    press(self, "C-o");
+                    v.step = Step::Check { to: to.clone(), last: Some(l.above), got: if l.above > 0 && got.is_empty() { Vec::new() } else { rows } };
+                } else {
+                    press(self, "Escape");
+                    return Some(Err("Claude Code's list of blocked actions has changed meanwhile; nothing was pressed".into()));
                 }
             }
             // It closes the list, and with that the yes counts.
