@@ -63,7 +63,7 @@ Look for what no state tells you: the same failure again and again, a "done" tha
    - all of `rules.md`, and that builds and tests go through `HEAVY COMMAND`;
    - that it goes on with more work that it finds inside its task, and tells you what it finds outside of it;
    - that it writes the instructions it gets into its `STATUS.md`.
-3. `ph new -n NAME -c DIR --about "WHAT, ends at WHERE" claude "Read your brief at ~/.ph/phantom/briefs/NAME.md and follow it."` ph tells it that it is the coordinator and that you are its master. For one piece of work that leads no project add `--level worker --hidden`.
+3. `ph new -n NAME -c DIR --about "WHAT, ends at WHERE" claude --model claude-opus-5-6 "Read your brief at ~/.ph/phantom/briefs/NAME.md and follow it."` ph tells it that it is the coordinator and that you are its master. For one piece of work that leads no project add `--level worker --hidden`.
 4. Add its line under Projects in `tasks.md`. A session that you did not start has no level: when you take it over, run `ph level PANE coordinator`. If it asks whether to trust the folder, that is the host user's to answer.
 
 After a restart ph itself tells each session that was `cut` to go on, and wakes you only with those that it could not: send them on with `ph tell`, from their `STATUS.md`. What was cut in the middle of something public, or that cannot be undone, is the host user's: ask first. Before you stop an idle one, look at what it left running: its children in `ph ls --json`, and its last commit. Ask it only if that does not say.
