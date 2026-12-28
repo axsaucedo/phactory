@@ -261,7 +261,12 @@ fn claude_hooks() -> Result<(Vec<Change>, String), String> {
 pub fn no_hooks() -> Result<Vec<Change>, String> {
     let mut all: Vec<Change> = copilot_file().filter(|f| Path::new(f).exists()).map(Change::Delete).into_iter().collect();
     if let Some(file) = codex_file() {
-        all.extend(without_ours(&file)?);
+        // One that ph made goes. Of one that was there a copy lies beside it.
+        let made = |text: &str| text.trim() == "{}" && !Path::new(&format!("{file}.before-ph")).exists();
+        all.extend(without_ours(&file)?.into_iter().map(|c| match c {
+            Change::His(f, text) if made(&text) => Change::Delete(f),
+            c => c,
+        }));
     }
     if let Some(file) = settings() {
         all.extend(without_ours(&file)?);

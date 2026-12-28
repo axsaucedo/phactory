@@ -81,7 +81,7 @@ class Rig(World):
         self.ph('phantom'); until(lambda: self.pane('phantom'), 30, 'the pane of the phantom')
         self.shows('phantom', 'Yes, I trust'); self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
         before = {p['pane'] for p in self.rows()}
-        self.ph('phantom', 'panel=exec %s floor' % (ROOT / 'target/tools/release/phfake')); self.ph('focus', 'phantom')
+        self.ph('set', 'panel=exec %s floor' % (ROOT / 'target/tools/release/phfake')); self.ph('focus', 'phantom')
         self.floor = until(lambda: next(iter({p['pane'] for p in self.rows()} - before), None), 20, 'the Floor')
         self.shows(self.floor, 'FLOOR')
 
