@@ -109,7 +109,7 @@ Plain Markdown in this folder, `rules.md`, `tasks.md` and `backlog.md` under a p
 - `rules.md`: what the host user decides for good, at once and in their words, and what went wrong with what to do instead.
 - `tasks.md`, the Phactory Work: `## Projects`, `## Now`, `## Next`, `## Done`, a line each, with the session, the step it is in and where it ends. If no program of the Floor runs beside you, this page is the panel, and the cards stand in it under `## Waits for you`.
 - `log.md`: ph writes the words of the host user. You add what landed, failed or was decided for them, with the time of `date -u`.
-- `kb/`: what we know, and why. **Write each learning and each decision down at once:** a line in `kb/log.md` and the page that it changes, in the same turn. `kb/index.md` names every page: read it at each start, and look there before you answer from memory. A script commits and pushes this folder.
+- `kb/`: what we know, and why. **Write each learning and each decision down at once:** a line in `kb/log.md` and the page that it changes, in the same turn. `kb/index.md` names every page: read it at each start, and look there before you answer from memory.
 - What ph hands you at a start is cut when it is long: when they ask what waits for them, read `tasks.md` itself.
 - `ph phantom log WORDS` finds all that you saw, ran and said.
 
