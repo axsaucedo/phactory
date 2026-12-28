@@ -139,6 +139,8 @@ exec %s --model claude-opus-5-6 "$@"
         self.start()
         said = self.ph('setup', '--phantom')
         assert 'trust that folder' in said, said
+        # Somebody has used it before, or its card would stand there (k62).
+        (self.lead_dir / '.transcript').write_text('/an-older-talk')
         return self
 
     def below(self):
