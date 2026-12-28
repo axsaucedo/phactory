@@ -20,6 +20,7 @@ const MOST_PICTURES: usize = 4000;
 /// Our numbers are 0x60_0000 to 0x7f_ffff. None is a logo's, whose red is 80.
 const FIRST: u32 = 0x60_0000;
 const NUMBERS: u32 = 0x20_0000;
+const NOT_PLAIN: &str = "EINVAL:a picture has letters of base64 only, and plain keys";
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
 /// The characters that say which row and which column of a picture a cell has, in
@@ -181,6 +182,13 @@ impl Pictures {
 
     fn command(&mut self, c: &[u8], shows: bool) {
         let end = c.iter().position(|c| *c == b';').unwrap_or(c.len());
+        // Keys and data go to the owner's terminal as they came, past the grid: any other
+        // byte could end the picture early there, and the rest would be orders of its own.
+        let plain = c[..end].iter().all(|b| b.is_ascii_alphanumeric() || b"=,._-".contains(b)) && c[end..].iter().skip(1).all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(b));
+        if !plain && let Some((id, q)) = self.open.take() {
+            self.all.pop();
+            return self.tell(id, q, NOT_PLAIN);
+        }
         let Ok(head) = std::str::from_utf8(&c[..end]) else { return };
         let keys: Vec<(&str, &str)> = head.split(',').filter_map(|k| k.split_once('=')).collect();
         let key = |k: &str| keys.iter().find(|x| x.0 == k).map(|x| x.1);
@@ -204,6 +212,7 @@ impl Pictures {
         let cols = key("c").and_then(|c| c.parse().ok()).unwrap_or(0);
         let action = key("a").unwrap_or("t");
         let wrong = match (action, key("t").unwrap_or("d")) {
+            _ if !plain => NOT_PLAIN,
             ("d", _) => return self.delete(key("d"), Some(id)),
             ("t" | "T" | "p" | "q", _) if key("o").is_some_and(|o| o != "z") => "EINVAL:no such compression",
             // Both are gone once one window has read them, and there may be two.
