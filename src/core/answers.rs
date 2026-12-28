@@ -5,7 +5,6 @@
 // session goes on. If nothing does, it says so within a minute and the phantom hears it. Nothing is ever pressed again for that.
 // It says what became of an answer and never whose word it is: any program can write into it, so that stays in memory (`Lead::typed`).
 use super::Core;
-use super::tell::Tell;
 use crate::clock::{self, Instant};
 use crate::proto::Req;
 use crate::layout::PaneId;
@@ -328,7 +327,7 @@ impl Core {
             }
         }
         if let Some(id) = self.lead() {
-            self.tells.extend(news.into_iter().map(|n| Tell::of_ph(id, n)));
+            news.into_iter().for_each(|n| self.ph_tells(id, n));
         }
         if !self.answers.wrote && !self.answers.answers.is_empty() && self.answers.again.is_none_or(|t| Instant::now() >= t) {
             self.answers_changed();

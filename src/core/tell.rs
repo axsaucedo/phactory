@@ -65,7 +65,7 @@ impl Tell {
     }
 
     /// From ph itself, which has no answer to wait for.
-    pub(super) fn of_ph(pane: PaneId, text: String) -> Tell {
+    fn of_ph(pane: PaneId, text: String) -> Tell {
         Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, id: String::new(), page: None, typed: false }
     }
 }
@@ -91,6 +91,11 @@ enum Step {
 }
 
 impl Core {
+    /// A message of ph itself, which waits like any other until that session can take it.
+    pub(super) fn ph_tells(&mut self, id: PaneId, text: String) {
+        self.tells.push(Tell::of_ph(id, text));
+    }
+
     pub(super) fn tell(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
         let Some(id) = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()) else {
             let _ = reply.send(Some(Reply::err(format!("no such pane {}", r.pane))));
