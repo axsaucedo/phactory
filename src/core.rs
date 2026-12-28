@@ -225,6 +225,8 @@ pub struct Core {
     on_disk: (usize, Option<Instant>),
     /// Until when nothing is saved, since panes were lost to a signal (LOST_FOR).
     unsaved: Option<Instant>,
+    /// Until when it stays written down who was in a turn, since a program was ended by a signal.
+    worked: Option<Instant>,
     last_settings: Vec<u8>,
     /// A start has put them in place. Before that they are ph's own and not his, and are not written.
     settled: bool,
@@ -386,6 +388,7 @@ impl Core {
             last_saved: Vec::new(),
             on_disk: (0, None),
             unsaved: None,
+            worked: None,
             last_settings: Vec::new(),
             settled: false,
             save_err: String::new(),
@@ -722,7 +725,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().filter_map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -745,8 +748,9 @@ impl Core {
         self.end_waits();
         self.go_on_telling();
         self.see_to_permits();
-        if self.unsaved.is_some_and(|t| now >= t) {
-            self.unsaved = None;
+        if self.unsaved.is_some_and(|t| now >= t) || self.worked.is_some_and(|t| now >= t) {
+            self.unsaved = self.unsaved.filter(|t| now < *t);
+            self.worked = self.worked.filter(|t| now < *t);
             self.save();
         }
         if self.stamp_due().is_some_and(|t| now >= t) {
@@ -1188,7 +1192,12 @@ impl Core {
         // Before its state changes, which saves who is in a turn.
         if status.starts_with("sig") {
             // From the first one: a row of them must not put off the save for ever.
-            self.unsaved.get_or_insert(Instant::now() + LOST_FOR);
+            let until = Instant::now() + LOST_FOR;
+            self.worked.get_or_insert(until);
+            // A pane that has a program of its own stays in the layout, and what is done with it is saved.
+            if !self.panes[&id].explicit && !self.stays(id) {
+                self.unsaved.get_or_insert(until);
+            }
         }
         if self.stays(id) {
             return self.fell(id, &status);

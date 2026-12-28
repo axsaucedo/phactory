@@ -1055,7 +1055,7 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
                     }
                 }
                 let wants = (victim != "windows" && cut.contains(n)) as usize;
-                if told == 0 && wants == 1 && victim == "start" && s.waiting.iter().any(|w| w["pane"] == n.as_str()) {
+                if told == 0 && wants == 1 && victim == "start" && s.waiting.iter().any(|w| w["pane"] == n.as_str() && w["group"] == "broke") {
                     no_row += 1;
                 } else if told != wants {
                     bad.push(format!("{n} was told {told} times to go on and not {wants}"));

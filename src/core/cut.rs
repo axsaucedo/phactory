@@ -129,7 +129,11 @@ impl Core {
         }
         // Those that nobody has seen to yet are still cut if ph stops again.
         let left = self.cuts.all.iter().filter(|c| !now.iter().any(|n| n.pane == c.pane));
-        let text: String = left.chain(&now).filter_map(|c| serde_json::to_string(c).ok()).map(|l| l + "\n").collect();
+        // And those whose program a signal has just ended: what did that may end ph next.
+        let ended = |c: &Cut| self.worked.is_some() && self.panes.values().any(|p| p.name == c.pane && p.exit.starts_with("sig"));
+        let before = self.cuts.written.iter().flat_map(|t| t.lines()).filter_map(|l| serde_json::from_str(l).ok());
+        let gone: Vec<Cut> = before.filter(|c: &Cut| ended(c) && !now.iter().chain(&self.cuts.all).any(|n| n.pane == c.pane)).collect();
+        let text: String = left.chain(&gone).chain(&now).filter_map(|c| serde_json::to_string(c).ok()).map(|l| l + "\n").collect();
         if self.cuts.written.as_ref() == Some(&text) {
             return true;
         }
