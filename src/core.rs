@@ -327,6 +327,8 @@ pub struct Core {
     /// The overview while it is open as a popup, and while the sidebar has the
     /// keys; the sidebar as last drawn; when the times in them were made.
     list: Option<List>,
+    /// The row of the settings that he was on last: the box opens there again, for as long as ph runs.
+    set_at: PaneId,
     side_keys: Option<List>,
     /// The entry of the sidebar that opened what floats now, and the pane that was in
     /// front: closed, that leads back to the entry (`Core::come_back`).
@@ -426,6 +428,7 @@ impl Core {
             stepped: Instant::now(),
             popup: None,
             list: None,
+            set_at: 0,
             side_keys: None,
             back: None,
             side: Side::default(),
@@ -594,6 +597,10 @@ impl Core {
     }
 
     fn handle(&mut self, mut m: Msg) {
+        // Whatever closes the box, a key, a click or a request, comes after the last move in it.
+        if let Some(l) = self.list.as_ref().filter(|l| l.what == views::What::Settings) {
+            self.set_at = l.at;
+        }
         let own = if let Msg::Req(r, ..) = &mut m { self.who_asks(r) } else { false };
         // A request that only reads changes nothing on screen: an agent that
         // asks for the state all day must not make the daemon draw.

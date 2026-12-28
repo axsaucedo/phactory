@@ -1174,20 +1174,24 @@ impl Core {
     /// is for news. The owner, 26 December 2026: "i dont want it to be moving around when something is ready". The hidden ones are last.
     fn tab_lines(&self, at: PaneId, b: &Brush) -> Vec<Line> {
         let plain = draw::fg;
-        let row = |o: &Open, before: String| {
+        let row = |o: &Open, before: Vec<(String, Style)>| {
             let r = &o.row;
             let (wash, state) = (if r.id == at { 2 } else { r.front as u8 }, b.state(r.state));
             let sign = if r.state == State::None { ("  ".into(), Style::default()) } else { b.sign(&r.agent, r.state, false) };
             let ink = if wash > 0 || r.waits { draw::BRIGHT } else { draw::NAME };
             let age = vec![(r.age.clone(), if r.waits { state } else { plain(draw::GREY) })];
-            Line { pane: Some(r.id), text: vec![(before, plain(draw::DIM)), sign, (r.name.clone(), Style { bold: true, ..plain(ink) })], right: age, wash, ..Default::default() }
+            Line { pane: Some(r.id), text: [before, vec![sign, (r.name.clone(), Style { bold: true, ..plain(ink) })]].concat(), right: age, wash, ..Default::default() }
         };
+        let indent = |n: usize| vec![(" ".repeat(n), Style::default())];
         let all = self.side_panes();
         let (mut out, mut hidden) = (Vec::new(), Vec::new());
         let lead = self.lead_tab();
         for ti in lead.into_iter().chain((0..self.tabs.len()).filter(|t| Some(*t) != lead)) {
             let of: Vec<&Open> = all.iter().filter(|o| o.row.tab == ti).collect();
             let sign = if Some(ti) == lead { if b.ascii { "0" } else { "φ" }.into() } else { (ti + 1).to_string() };
+            // Lit: in the colour of what a session there is at, else in that of the theme, and in front the strongest.
+            let state = [State::Blocked, State::Error, State::Working, State::Done].into_iter().find(|s| of.iter().any(|o| o.row.state == *s));
+            let tile = vec![b.tile(&sign, state, ti == self.cur), (" ".into(), Style::default())];
             if self.tabs[ti].hidden {
                 hidden.extend(of.into_iter().cloned());
             } else if let [one] = of[..] {
@@ -1195,17 +1199,17 @@ impl Core {
                 if one.row.name == one.row.program {
                     one.row.name = one.row.tab_name.clone(); // a shell is known by its tab
                 }
-                out.push(row(&one, format!("{sign:>2} ")));
+                out.push(row(&one, tile));
             } else {
-                out.push(Line { head: true, text: vec![(format!("{sign:>2} {}", self.tabs[ti].name), plain(draw::DIM))], ..Default::default() });
-                out.extend(of.into_iter().map(|o| row(o, "   ".into())));
+                out.push(Line { head: true, text: [tile, vec![(self.tabs[ti].name.clone(), plain(draw::DIM))]].concat(), ..Default::default() });
+                out.extend(of.into_iter().map(|o| row(o, indent(3))));
             }
         }
         if !hidden.is_empty() {
             self.as_tree(&mut hidden);
             out.push(Line::default());
             out.push(Line { head: true, text: vec![(format!(" {HIDDEN}"), Style { bold: true, ..plain(draw::DIM) })], right: vec![(hidden.len().to_string(), plain(draw::DIM))], ..Default::default() });
-            out.extend(hidden.iter().map(|o| row(o, " ".repeat(3 + 2 * o.depth.min(3)))));
+            out.extend(hidden.iter().map(|o| row(o, indent(3 + 2 * o.depth.min(3)))));
         }
         out
     }

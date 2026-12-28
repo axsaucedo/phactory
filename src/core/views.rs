@@ -243,9 +243,9 @@ impl Core {
         }
         self.autos.read = false; // he may have changed a file himself
         self.load_autos();
-        // The settings begin with the first.
         let first = || self.autos.list.iter().find(|a| late(a)).map_or("", |a| text(a, "name"));
-        let at = id_of(if name.is_empty() { first() } else { name });
+        // The settings begin where he was last.
+        let at = if name.is_empty() && what == What::Settings { self.set_at } else { id_of(if name.is_empty() { first() } else { name }) };
         self.list = Some(List { what, at, ..Default::default() });
     }
 
