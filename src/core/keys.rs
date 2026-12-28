@@ -17,6 +17,8 @@ use crate::clock::Instant;
 use std::time::Duration;
 
 /// Why a key does not reach a question that is open.
+const ASKING: &str = "macOS has not said yet who signed the app of this window; press it again in a moment";
+const ITERM: &str = "keys in iTerm2 answer no question for now, since ph cannot tell who types there; answer it in Ghostty or in Terminal";
 const NO_WINDOW: &str = "a question is answered only by keys from a window of a terminal app that ph knows, not through ph press, tmux, ssh or a program that types";
 
 /// Cells a resize key moves a divider, and how long it repeats.
@@ -200,7 +202,9 @@ impl Core {
                 continue; // an ended pane takes no input
             }
             if !self.hand && (p.at_prompt() || p.adds() || no_line) {
-                self.say("not typed", NO_WINDOW.into());
+                let window = self.from.and_then(|id| self.ui.iter().find(|c| c.sub.id == id)).map_or(0, |c| c.window);
+                let why = if window == crate::proc::SERVER { ITERM } else if window > 0 { ASKING } else { NO_WINDOW };
+                self.say("not typed", why.into());
                 continue;
             }
             // ADR-003: typing from the owner's own client may go anywhere.

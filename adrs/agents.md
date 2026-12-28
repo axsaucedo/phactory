@@ -65,12 +65,15 @@ Left open on purpose, and nothing here stands in the way: opening a subagent (a 
 
 ## Only the host user's keyboard answers a question
 
+While a session's dialog is open (`Pane::at_prompt`), ph types nothing into its pane but keys from a window of a terminal app (`Pane::keyboard_only`, `Core::hand`, `proc::window`, `proc::signed`). `ph send` is refused with the reason, also from the pane itself and from the session that started it. No session presses keys in another's open question.
 
 **Copilot is typed to at its line** (`Core::no_line`, `at09`). It reports `idle` from its start on, also while it draws and while it asks something in a frame. So a message, `ph send` and ph's own word to go on enter it only while the line to type in is on its screen: `❯` at the left edge in the last 8 rows, with no frame after it. The keyboard of the host user types there at any time. Rejected: to know its questions by their words, since it says `idle` 2 seconds before the first one is drawn. If a later version draws its line otherwise, nothing is typed, and the sender is told why. Codex says `blocked` with its questions, and nothing before.
 
 Why: a spike with the real Claude Code that day ran two commands without them. One was `ph send p7 --key Enter` from another pane, the other a window that a program had opened for itself and typed the yes into.
 
 - **The kernel says who a client is,** and not the client: the pid at the other end, and its parents up to a terminal app. What was cut loose from its parent, runs below ph, or sits on a terminal that a program made (`script`, tmux) is not the keyboard.
+- **What is a terminal app is said by who signed the program that runs,** and not by its path, which any program can choose. ph goes up from the client to the first program that calls itself one of the list (`TERMINALS`), and macOS's own `codesign` says whether that running process is signed with the app's name by its team: Ghostty, iTerm2 and Terminal by theirs, the others by any developer whom Apple knows, since their teams were not looked up. The app's folder is not asked: with an icon of one's own on it, as Ghostty's setting `macos-icon` puts there, the folder is no more as it was signed, and the program is.
+- **It is never refused without a word.** The question takes a tenth of a second, seconds on a busy Mac, so it runs beside the window that opens (`Core::ask_whose`). A key before the answer, or when macOS could not say, does nothing in a session's question, the status line says why, and ph asks again at that key. The log has a line for each window. The result is read from the output of `codesign`, since the daemon collects every child that ends and its exit code could be lost.
 - **The price:** inside tmux or ssh, and in a terminal app that ph does not know, a question can be seen and not answered. The status line says why. The list is in `is_terminal`.
 - **A coordinator no longer answers its worker's dialog.** The skill had taught that.
 - All attacks that were tried are in `at01`, with stand-ins for the agent.
@@ -81,6 +84,7 @@ The host user, 27 December 2026: "how do we make it such that these requests can
 
 - **For these five the card comes only from Claude Code's own question.** No session can put one up, no command of ph answers one, and no yes is kept for later. A session gets the act ready and runs it.
 - **The hook decides, not keys on a screen.** The daemon keeps the hook's request open, and its reply is the decision. So the answer reaches the very question that was shown. Keys typed into a dialog could land on the next one, or on "always allow". It never returns `updatedPermissions`, so no rule can come of it.
+- **Whose answer counts:** that of the Floor's own process, in the pane that ph itself opened beside the phantom (`Pane::floor`), since any session can start a program with the same words. `layout.json` does not say which pane that is, since any session can write into it: after a restart ph starts its own program anew in the place beside the phantom. The answer counts not of one that it starts, within 5 seconds of a key or a click of the host user's own keyboard there (`Pane::hand`), and only with the text of the question letter by letter.
 - **Rejected: a code typed in the phantom's chat,** as it was first built. It needs a model to read it, and anything that types into the chat would say yes.
 - **Rejected: a card that a session writes before the act.** Then ph would keep a yes and hand it out later, and what it was for could change in between.
 - **ph holds only for a Floor that said it can answer** (the request `answer` with `ready`). A subagent that runs behind its agent shows no dialog while the hook waits, so a question that nobody can answer must not be held.
