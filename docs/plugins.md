@@ -148,7 +148,7 @@ It runs in the copy of the plugin's folder with `PH_BIN`, `PH_DIR` and `PH_SOCK`
 
 ## See them, and switch one on or off
 
-The settings, C-a S, have a part "Plugins" at their end; `/plugins` there shows only that. Each has a row with how it stands and what it does:
+The settings, C-a S, have a part "Plugins" after the look and the layout; `/plugins` there shows only that. Each has a row with how it stands and what it does:
 
 | It says | It is | Enter |
 |---|---|---|
