@@ -10,7 +10,7 @@ You MUST ALWAYS:
 
 **ALWAYS run `ph skill JOB` BEFORE** you do one of these jobs. It prints the exact steps. JOB is `worker` to start, brief or wait for another session, `command` to run a server or a long command beside you, `ask` to ask, steer or read a session that is open, `window` to open, arrange, hide or show many, `page` to show the host user a page and act on their notes, `lead` to lead several sessions, and `times` to run something at set times. Never use tmux for these.
 
-**Begin every new project, feature or piece of research with the skill `workflow-automations:repo-new-adr-rpi`,** if you have it. Its first stop is the proposed research, which waits for the host user's yes. Tell the session that you work for, or the phantom, of each step, so that the progress stands on the board.
+**Begin every new project, feature or piece of research with the skill `workflow-automations:repo-new-adr-rpi`,** if you have it. Its first stop is the proposed research, which waits for the host user's yes. Tell the session that you work for, or the phantom, of each step, so that the progress stands on the Phactory Floor.
 
 **In a page that you write for the host user, link every file, page and address that it names,** as a Markdown link with the whole path: in `ph view` they follow it with a key.
 

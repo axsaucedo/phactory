@@ -481,5 +481,7 @@ pub fn skill(job: &str) -> Result<String, String> {
     let part = |title: &str| text.split("\n## ").find(|p| p.lines().next() == Some(title));
     let steps = jobs.iter().find(|j| j.0 == job).and_then(|j| part(j.1));
     let steps = steps.ok_or_else(|| format!("no job {job:?}; it is one of {}", jobs.iter().map(|j| j.0).collect::<Vec<_>>().join(", ")))?;
-    Ok(format!("{}\n## {}\n", text.split("\n## ").next().unwrap_or(""), steps.trim_end()))
+    // For those only who lead, and nowhere else: what every agent reads stays short.
+    let more = if job == "lead" { format!("\n{}", include_str!("levels/lead.md")) } else { String::new() };
+    Ok(format!("{}\n## {}\n{more}", text.split("\n## ").next().unwrap_or(""), steps.trim_end()))
 }
