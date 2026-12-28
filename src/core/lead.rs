@@ -9,6 +9,7 @@ use super::{Core, Node, PaneId, Tab, layout};
 use crate::state::State;
 use crate::client::PHANTOM as LEAD;
 use crate::clock::Instant;
+use crate::proto::Req;
 use crate::pty;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -143,6 +144,26 @@ impl Core {
     /// The page of its tasks, wherever he has put it.
     fn panel(&self) -> Option<PaneId> {
         self.panes.values().find(|p| p.argv.get(1).is_some_and(|a| a == PANEL)).map(|p| p.id).filter(|id| self.tab_of(*id).is_some())
+    }
+
+    /// An answer of the host user, from the program that stands there in place of that page: it goes to the phantom, and into the
+    /// ledger if ph has seen a key of theirs there just now. The host user, 28 December 2026: "If i say yes in a card that is askin for
+    /// permissions, THIS IS THE PROTECTION". That program sends it by one of its own, on a Mac that may be busy, so not 5 seconds.
+    pub(super) fn floor(&self, r: &Req) -> Result<String, String> {
+        let page = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name);
+        let page = page.ok_or("only the program beside the phantom sends an answer of the host user; nothing was sent")?;
+        let text = r.text.trim_end();
+        if text.trim().is_empty() || text.starts_with(char::is_whitespace) || crate::notes::each(text).len() != 1 {
+            return Err("an answer is one message: its first line is not set in, and all others are; nothing was sent".into());
+        }
+        let typed = page.just_keyed(30);
+        if typed {
+            self.ledger(&crate::lead::typed(text))?;
+        }
+        let path = format!("{}/phantom/page-comments.txt", self.dir().ok_or("ph has no folder for it")?);
+        let add = |mut f: std::fs::File| std::io::Write::write_all(&mut f, format!("{text}\n").as_bytes());
+        std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(add).map_err(|e| format!("cannot write {path}: {e}"))?;
+        Ok(if typed { "typed" } else { "not typed" }.into())
     }
 
     /// The page of its tasks at the right of its tab, whenever the phantom that is Claude Code is there, however it came

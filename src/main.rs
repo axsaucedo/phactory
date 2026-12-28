@@ -443,6 +443,7 @@ fn main() {
         "phantom-run" => lead::run(),
         "phantom-panel" => lead::panel::show(),
         "run-block" => say(view::run_block()),
+        "floor" => say(lead::panel::send()),
         "phantom-wait" => lead::wait::hook(),
         "phantom-state" => {
             lead::tell(flag("--hook"));
