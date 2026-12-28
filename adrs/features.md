@@ -234,6 +234,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Watch a run and type in it, or not notice it at all: it takes neither your keys nor your screen. | the tab `auto` | `u02`, `u08`. Fakes only. |
 | See at a glance what ran, how it went, what is next and what is overdue. | `ph auto`, `ph auto log NAME` | `u02`, `u03`, `u04` |
 | Look through them all in one place: run, pause and remove with a key, go to a run that goes on, read what one did, and go on where its agent stopped. | `C-a a`, or `>automations` in the palette | `y01`, `y02`. Fakes only. |
+| Read what a run did, and find its report and its numbers. | `ph auto log NAME RUN`, `~/.ph/auto/runs/` | `u02`, `u03`, `u13` |
 | Tell "nothing to do" from "failed", and wake no agent for nothing. | the job writes `$PH_RUN_DIR/outcome`; `--skip-if CMD` | `u03`, `u04` |
 | Close the Mac when you like. What was due meanwhile runs once when it is awake, and you are told. | automatic | `u05`, with a clock that jumps. |
 | Restart ph in the middle of a run. The agent goes on where it was. | automatic; `--resume no` | `u06`. Fakes only. |

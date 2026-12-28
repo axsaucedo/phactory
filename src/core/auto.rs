@@ -455,6 +455,8 @@ impl Core {
         let p = self.panes.get_mut(&id)?;
         let mut l = p.run.take()?;
         let session = p.agent.clone();
+        // It had come to its end and said how: nobody cut it short in the moment before that is noted.
+        let why = if l.over.is_some() && p.state != State::Error && l.has_said(&dir) { "" } else { why };
         // It would wait for the pane's shell, which stays with an agent.
         l.awake.take().into_iter().for_each(let_go);
         auto::end(&dir, &mut l.run, exit, why);
