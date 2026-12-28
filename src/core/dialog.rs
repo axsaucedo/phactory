@@ -42,7 +42,7 @@ fn blocked(rows: &[&str]) -> Option<Shown> {
     Some(Shown { text: rows[at..=end].join("\n"), yes: vec!["C-x", "o"], no })
 }
 
-/// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with numbered answers of which the one that is
+/// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with its answers, mostly numbered, of which the one that is
 /// marked goes with Enter; or its question after a block of auto mode, which names its keys.
 fn dialog(screen: &str) -> Option<Shown> {
     let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
@@ -54,8 +54,10 @@ fn dialog(screen: &str) -> Option<Shown> {
     let answer = |r: &str| {
         let r = r.trim_start_matches([' ', '│']);
         let (marked, r) = r.strip_prefix('❯').map_or((false, r), |r| (true, r));
-        let (n, words) = r.trim_start().split_once(". ")?;
-        (n.len() == 1 && n.as_bytes()[0].is_ascii_digit()).then(|| (marked, words.trim().to_string()))
+        let r = r.trim();
+        let numbered = r.split_once(". ").filter(|(n, _)| n.len() == 1 && n.as_bytes()[0].is_ascii_digit()).map(|(_, words)| words.trim());
+        // Those of "Trust this folder?" have no numbers.
+        numbered.or(["No, exit", "Yes, I trust this folder"].contains(&r).then_some(r)).map(|words| (marked, words.to_string()))
     };
     let last = rows.iter().rposition(|r| answer(r).is_some())?;
     let first = last + 1 - rows[..=last].iter().rev().take_while(|r| answer(r).is_some()).count();

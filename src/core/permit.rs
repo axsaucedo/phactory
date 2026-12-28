@@ -159,14 +159,14 @@ impl Core {
 
     /// The program of the Phactory Floor, if it is that which asks: its pane and its pid. Not one that it starts, either, since only
     /// its own process has the card and the key.
-    pub(super) fn from_floor(&self, r: &Req) -> Result<(PaneId, i32), String> {
+    pub(super) fn floor_of(&self, r: &Req) -> Result<(PaneId, i32), String> {
         let floor = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name && r.line.first() == Some(&p.pid));
         floor.map(|p| (p.id, p.pid)).ok_or("only the program of the Phactory Floor itself answers a question; nothing was answered".into())
     }
 
     /// The same, right after a key or a click of the host user there.
     pub(super) fn by_their_key(&self, r: &Req) -> Result<(), String> {
-        let (id, _) = self.from_floor(r)?;
+        let (id, _) = self.floor_of(r)?;
         if !self.panes[&id].just_keyed(5) {
             return Err("ph has seen no key of the host user on the Phactory Floor just now; nothing was answered".into());
         }
@@ -175,7 +175,7 @@ impl Core {
 
     /// The request `answer`.
     pub(super) fn answer(&mut self, r: &Req) -> Result<String, String> {
-        let board = self.from_floor(r)?;
+        let board = self.floor_of(r)?;
         if r.text == "ready" {
             self.permits.board = Some(board);
             self.permits.wrote.clear();

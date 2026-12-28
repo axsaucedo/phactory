@@ -9,7 +9,7 @@ write floor.sh "exec $PH_FAKE floor"
 write asks.sh "jq -r '.[] | .kind + \" \" + .pane + \" yes=\" + .yes + \" no=\" + .no + \": \" + .text' phantom/asks.json; echo listed-$((1+1))"
 write perm "────────────────────────────────────────────────────────────\n Bash command\n\n   gh workflow run nightly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
 write other "────────────────────────────────────────────────────────────\n Bash command\n\n   gh workflow run weekly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
-write trust "────────────────────────────────────────────────────────────\n Accessing workspace:\n\n /work/shop\n\n ❯ 1. No, exit\n   2. Yes, I trust this folder\n\n Enter to confirm\n"
+write trust "────────────────────────────────────────────────────────────\n Trust this folder?\n\n /work/shop\n\n Files here can run code without asking.\n\n ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel\n"
 write many "────────────────────────────────────────────────────────────\n Which colour?\n\n ❯ 1. Red\n   2. Blue\n\n Enter to select\n"
 write any "⏺ I stopped there.\n\n╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions\n│ Claude says: Push the three lines\n│ git push origin main\n╰ ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes\n────────────────────────────────────────────────────────────\n❯ show me the commit\n────────────────────────────────────────────────────────────\n"
 term T 200 45 +shader
@@ -48,7 +48,7 @@ expect@5 A.state=blocked
 sleep 300
 advance 1500
 say S clear; sh asks.sh
-expect@5 S.text~="dialog A yes=Down Enter no=Enter:  Accessing workspace:" S.text~="/work/shop"
+expect@5 S.text~="dialog A yes=Down Enter no=Enter:  Trust this folder?" S.text~="/work/shop"
 type p4 "yes\r"
 expect@5 A.text~="pressed \"" A.text~="[B" mandate-ledger.md.lines=3
 say A finish
