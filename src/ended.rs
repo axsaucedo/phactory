@@ -79,7 +79,7 @@ pub fn wait(blocked: &libc::sigset_t, leaving: &Leaving) -> bool {
             let who = program(from);
             let app = !who.is_empty() && who == std::env::var("PH_LOGINWINDOW").unwrap_or(LOGINWINDOW.into());
             let leaves = leaving.now();
-            eprintln!("ph: signal 15 from pid {from} {}{}", if who.is_empty() { "that is gone" } else { &who }, if app && leaves { ", and the Mac logs out" } else { "" });
+            eprintln!("ph: signal 15 from pid {from}, {}{}", if who.is_empty() { "which is gone" } else { &who }, if app && !leaves { "" } else if app { ": the Mac logs out, stopping" } else { ", stopping" });
             return app && !leaves;
         }
         // SAFETY: as above.

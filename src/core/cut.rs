@@ -29,6 +29,9 @@ pub(super) const ASKS: &str = "not back yet, it may ask whether to resume the co
 /// load of their own. The next one is told when one of these has ended its turn.
 const AT_ONCE: usize = 4;
 
+/// While somebody works the file of who does is touched so often, so that its time says when ph died. The text has minutes.
+const STAMP: Duration = Duration::from_secs(10);
+
 /// A session that is in a turn, or was when ph stopped: a line of the file.
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -69,6 +72,9 @@ pub(super) struct Cuts {
     /// Those that have not gone on since the start.
     all: Vec<Cut>,
     start: Option<(Instant, i64)>,
+    /// When ph stopped, by the time of the file. 0: not known.
+    stopped: i64,
+    stamped: Option<Instant>,
     /// Those that came back with an agent that had said its state before, until it is seen whether it does again.
     back: Vec<PaneId>,
     /// Who restarts ph, and the line it leaves itself.
@@ -81,8 +87,10 @@ pub(super) struct Cuts {
 
 impl Core {
     /// Those that were in a turn when ph stopped.
-    pub(super) fn were_working(&self) -> Vec<Cut> {
+    pub(super) fn were_working(&mut self) -> Vec<Cut> {
         let Some(dir) = self.dir() else { return Vec::new() };
+        let time = std::fs::metadata(format!("{dir}/working.jsonl")).and_then(|m| m.modified()).ok();
+        self.cuts.stopped = time.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
         let text = std::fs::read_to_string(format!("{dir}/working.jsonl")).unwrap_or_default();
         let mut all: Vec<Cut> = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
         for c in &mut all {
@@ -134,6 +142,17 @@ impl Core {
         kept
     }
 
+    pub(super) fn stamp_due(&self) -> Option<Instant> {
+        let works = self.shutting.is_none() && self.cuts.written.as_ref().is_some_and(|t| !t.is_empty());
+        works.then(|| self.cuts.stamped.map_or_else(Instant::now, |t| t + STAMP))
+    }
+
+    pub(super) fn stamp(&mut self) {
+        self.cuts.stamped = Some(Instant::now());
+        let file = self.dir().and_then(|d| std::fs::File::options().append(true).open(format!("{d}/working.jsonl")).ok());
+        let _ = file.map(|f| f.set_modified(std::time::SystemTime::now()));
+    }
+
     /// It begins a turn, so nobody has to send it on. One that has not had its own line yet still gets that.
     pub(super) fn goes_on(&mut self, id: PaneId) {
         self.cuts.all.retain(|c| c.id != id || !c.then.is_empty() && !c.told);
@@ -176,6 +195,7 @@ impl Core {
             return;
         }
         let (start, at) = *self.cuts.start.get_or_insert_with(|| (Instant::now(), clock::epoch()));
+        let died = if self.cuts.stopped > 0 { self.cuts.stopped } else { at };
         let late = start.elapsed() >= BACK;
         let mut all = std::mem::take(&mut self.cuts.all);
         for id in if late { std::mem::take(&mut self.cuts.back) } else { Vec::new() } {
@@ -192,7 +212,7 @@ impl Core {
             if c.then.is_empty() && !c.told && (c.asks.is_some() || !c.heard && c.held.is_none()) && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.at_it() < AT_ONCE {
                 c.told = true;
                 self.cuts.going.push((c.id, false));
-                self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.", auto::clock(at)));
+                self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.", auto::clock(died)));
             }
             if !c.then.is_empty() && !c.told && (late && c.asks.is_none() || self.is_back(c.id)) {
                 let (tx, rx) = sync_channel(1);
@@ -219,13 +239,13 @@ impl Core {
             let sent = c.told && !c.twice && c.then.is_empty();
             if hears && !sent && !c.heard && (late || all_back) {
                 (c.heard, woken) = (true, true);
-                self.event(c.id, "cut", c.how(at));
+                self.event(c.id, "cut", c.how(died));
             }
             if c.held.is_none() {
                 // One that ph sent on has 10 minutes to begin, also without a phantom.
                 let held = if sent { clock::epoch() + HEARS } else if alone { 0 } else { at + HEARS };
                 c.held = Some(held);
-                let says = if c.about.is_empty() { "ph stopped or was killed, work was running".into() } else { format!("cut by a restart of ph at {}, was: {}", auto::clock(at), c.about) };
+                let says = if c.about.is_empty() { "ph stopped or was killed, work was running".into() } else { format!("cut by a restart of ph at {}, was: {}", auto::clock(died), c.about) };
                 self.broke_off(c.id, c.session.clone(), says, held);
             }
         }
