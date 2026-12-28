@@ -265,10 +265,18 @@ fn become_new(path: &[u8]) -> String {
     format!("cannot restart: {}", new.args(std::env::args_os().skip(1)).exec())
 }
 
-/// Fit for a row, and no longer than a record may be.
-pub fn one_line(s: &str) -> String {
-    s.chars().map(|c| if c.is_control() { ' ' } else { c }).take(2000).collect()
+/// All of it, on one line.
+pub fn flat(s: &str) -> String {
+    s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
+
+/// Fit for a row, and no longer than a record may be. Not for the words of the host user, which are kept whole (`flat`).
+pub fn one_line(s: &str) -> String {
+    let s = flat(s);
+    if s.chars().nth(LONGEST).is_none() { s } else { s.chars().take(LONGEST - 1).chain(['…']).collect() }
+}
+
+const LONGEST: usize = 2000;
 
 /// `ph hook`, which Claude Code runs when a turn begins, when it ends, and when a
 /// permission is asked for or a prompt waits
