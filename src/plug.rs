@@ -29,7 +29,8 @@ pub struct Plugin {
 }
 
 /// Why nothing runs of one that he switched off himself.
-const ASLEEP: &str = "off, as you switched it in the settings; there, C-a S, it can be switched on";
+/// It names no key: the daemon reads this too, and would have to ask itself which one the prefix is.
+const ASLEEP: &str = "off, as you turned it off in the settings, where you can turn it on again";
 
 fn asleep(ph_dir: &str, name: &str) -> String {
     format!("{ph_dir}/plugins/.off/{name}")
@@ -63,7 +64,7 @@ pub fn read(ph_dir: &str, name: &str) -> Result<Plugin, String> {
     let p = load(dir, name)?;
     let off = added::off(ph_dir, name, &p.dir);
     let asleep = off.is_empty() && Path::new(&asleep(ph_dir, name)).exists();
-    Ok(Plugin { off: if asleep { rows::keyed(ASLEEP, client::leader()) } else { off }, asleep, ..p })
+    Ok(Plugin { off: if asleep { ASLEEP.into() } else { off }, asleep, ..p })
 }
 
 /// A plugin as the settings show it.

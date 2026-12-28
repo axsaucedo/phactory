@@ -50,6 +50,7 @@ pub fn run(a: Args) -> i32 {
         libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
     }
     proc::real(&[&a.sock, &a.state]);
+    proto::DAEMON.store(true, Ordering::Relaxed);
     ended::listen();
     let leaving = ended::Leaving::watch();
 
