@@ -20,7 +20,8 @@ say S clear; $PH_BIN
 expect@15 S.text~="φactory" S.text!~="could not be read"
 type S "\x07d"
 expect@5 S.text~="[detached]"
-say S clear; sh stop.sh; echo '{' > home/.ph/layout.json; $PH_BIN
+# Both, or ph takes the one that was whole (r34, step 3 of .github/adrs/005-crash/README.md, the owner's "yes." of 27 December 2026).
+say S clear; sh stop.sh; echo '{' > home/.ph/layout.json; cp home/.ph/layout.json home/.ph/layout.json.good; $PH_BIN
 expect@8 S.text~="φactory" S.text~="layout.json could not be read and is kept as layout.json.unreadable-" S.text~="ph starts empty" S.text!~="settings.json could"
 type S "\x07d"
 expect@5 S.text~="[detached]"
