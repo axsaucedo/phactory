@@ -336,8 +336,8 @@ impl Core {
     }
 
     /// `ph waiting --add`, `--look`, `--change` and `--drop`: the phantom, and nobody else, puts a row there for a pane, says it in other
-    /// words and takes it out, the last two by the number of the row. What a dialog asks is not its to take away while the pane is
-    /// there. A pane's name takes out what its session said, never what the phantom has put up for it: that goes by its number.
+    /// words and takes it out, the last two by the number of the row. What a dialog asks is not its to take away while the program
+    /// that asks lives. A pane's name takes out what its session said, never what the phantom has put up for it: that goes by its number.
     pub(super) fn edit_row(&mut self, r: &Req) -> Result<String, String> {
         if r.from != PHANTOM || self.lead().is_none() {
             return Err("only the phantom changes the list, from its own pane".into());
@@ -347,7 +347,7 @@ impl Core {
             return Err(crate::rows::usage("waiting"));
         }
         let (row, says) = (by_row.then_some(r.a as u64), r.text.clone());
-        let its = |i: &Item| i.group != HOLDS || i.kind == ASKED || i.kind == NEEDS && i.run != MAC || i.pane.is_empty() && i.run.is_empty();
+        let its = |i: &Item| i.group != HOLDS || i.kind == ASKED || i.kind == NEEDS && i.run != MAC || i.run.is_empty() && self.pane_named(&i.pane).is_none_or(|p| !p.exit.is_empty());
         let of = |i: &Item| its(i) && row.map_or(i.pane == r.pane, |n| i.n == n);
         if r.state == "drop" {
             let (put, which): (Vec<_>, Vec<_>) = self.inbox.open.iter().filter(|i| of(i)).map(|i| (i.n, i.held > 0, i.kind == ASKED)).partition(|i| i.2 && !by_row);
