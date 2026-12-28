@@ -132,6 +132,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Read what a blocked agent asks without going there. | the pane's title, or `ph ls` | `d06`. Fakes only. |
 | Tell states apart by more than colour. On the tabs the colour is all there is. | the title of a pane has a face and the word, the counts at the bottom right a shape and the word | `d06` |
 | Not miss a finished agent. Done stays marked until you have really looked. | automatic | `d07`, `w01` |
+| See that Claude Code has replied and waits for you, although its subagents or background commands still run. | `ph setup --notify`, which adds 4 hooks to Claude Code's settings, and the 12 rules by which it asks before the five acts | `a11`, `s10`. Fakes only. |
 | See that a session needs you, and for what ("3 decisions wait for you"), until you have answered: looking at it does not end it. Also from one that goes on working. | automatic: the session runs `ph needs REASON`, which the skill tells it to | `a12`, `a13`. Fakes only. |
 | See how a session's work ended, with what shows it: "41 tests pass, committed abc123". A trial, to be looked at again. | automatic: the session runs `ph done PROOF`, which the skill tells it to | `k33`. Fakes only. |
 | Know what your yes and your no would change. | automatic: `ph needs REASON --yes TEXT --no TEXT`; for now in `ph ls --json` and in what the phantom is told, not yet on the row | `k33`. Fakes only. |
