@@ -588,7 +588,7 @@ fn pressed_since(out: &[u8], keyed: usize) -> String {
 }
 
 /// The kind of terminal a client runs in, for what it answers.
-fn answer_as(m: &File, q: &[u8], kind: &str) {
+pub fn answer_as(m: &File, q: &[u8], kind: &str) {
     let name = match kind {
         "+shader" | "+killed" | "+oldshader" | "+ghostty" | "+late" => "ghostty 1.4.0",
         "+tmux" => "tmux 3.4",
@@ -814,7 +814,7 @@ impl Term {
 }
 
 /// Give the emulator `b` and read the line that it answers with.
-fn ask(c: &mut std::process::Child, b: &[u8]) -> Result<Vec<u8>, String> {
+pub fn ask(c: &mut std::process::Child, b: &[u8]) -> Result<Vec<u8>, String> {
     let (Some(to), Some(from)) = (&mut c.stdin, &mut c.stdout) else { return Err("no pipes".into()) };
     to.write_all(&[&(b.len() as u32).to_be_bytes(), b].concat()).map_err(|e| e.to_string())?;
     let (mut line, mut buf) = (Vec::new(), vec![0; 64 << 10]);

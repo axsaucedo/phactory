@@ -601,7 +601,7 @@ fn resumed(index: &Index, live: &Live, id: &str) -> Result<(String, String), Str
     }
     let home = std::env::var("HOME").unwrap_or_default();
     let folder = [&s.folder, &s.project, &home].into_iter().find(|d| Path::new(d).is_dir()).cloned().unwrap_or_default();
-    Ok((folder, crate::told::again(resume(s), &s.agent, !s.note.level.is_empty())))
+    Ok((folder, crate::told::again(resume(s), &s.agent, !s.note.level.is_empty(), false)))
 }
 
 /// The same for several sessions that are in no pane, for `ph apply`. The index is read once.
@@ -807,7 +807,7 @@ pub fn tmp_restore(a: &[String]) -> Result<String, String> {
     let pane = client::ask(json!({"op": "newtab", "cwd": temp::folder(&dir, &h.key), "temporary": h.key, "session": h.sessions.last().map_or("", |s| &s.id)}))?;
     if let Some(s) = h.sessions.last() {
         let has = temp::notes(&dir).get(&s.id).is_some_and(|n| !n.level.is_empty());
-        client::ask(json!({"op": "send", "pane": pane, "data": client::b64(&(crate::told::again(s.back(), &s.agent, has) + "\r"))}))?;
+        client::ask(json!({"op": "send", "pane": pane, "data": client::b64(&(crate::told::again(s.back(), &s.agent, has, false) + "\r"))}))?;
     }
     Ok(pane)
 }
@@ -849,8 +849,8 @@ pub fn tmp_clean(a: &[String], json: bool) -> Result<String, String> {
 
 // ---- the palette itself ----
 
-/// fzf, in ph's colours. The owner's own fzf options are for his
-/// own lists and could change what comes back.
+/// fzf, in ph's colours. Options of fzf from the environment are for
+/// other lists and could change what comes back.
 fn fzf(args: &[&str]) -> Result<Command, String> {
     // It draws on stderr and reads the keys from the terminal itself. Without one it waits
     // for ever, also after ph is gone. Stdout is no sign: `d=$(ph project)` is how it is used.

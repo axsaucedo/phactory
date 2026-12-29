@@ -23,6 +23,9 @@ phrun P find --projects
 expect P.out!~="/tmp/20"
 phrun S show tmp-1
 expect S.out~="discarded when its pane closes, unless you move it: ph keep tmp-1"
+# Its turn ends first: a session that is cut in one is told by ph to go on, and that line would be typed into the one with quit below.
+say p2 finish
+expect p2.state=done
 crash
 expect@5 p2.session=tmp-1 p2.text~="resumed tmp-1" p2.temporary~="-why-is-the-basket-slow-id"
 restart

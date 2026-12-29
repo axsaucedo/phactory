@@ -1,7 +1,7 @@
 # How many heavy commands run at once on the whole Mac goes by its load: three below 40, two below 80, else one, and none above 120.
 # None begins while less than 40% of the processor is idle, or while macOS calls its memory critical. Whole suites are in mac7.
 # What the Mac says is in a file here: the load, how much is idle, and the level of the memory. The jobs only wait.
-ref: the coordinator of ph, 28 December 2026, after two suites and three builds had begun within minutes and the load went to 230
+ref: the coordinator of ph, 28 December 2026, after several suites and builds had begun within minutes and the load went far too high
 size 150 40
 newtab S /bin/sh
 # Whatever waits here ends by itself, or a test that fails would leave it waiting for ever: ph heavy by an alarm, a job after a minute.

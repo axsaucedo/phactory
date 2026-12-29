@@ -2,6 +2,7 @@
 # tells it where it is, starts it again however it ends, and hands what it adds to its file to the phantom, each message once:
 # two that say the same of two things are two. Neither the phantom nor the board can be closed, and other panes there can.
 ref: the host user, 27 December 2026: "make sure that also the phantom and the board cannot be closed. But check so that it's also not broken. I may also still want to open split sessions in that screen for exampel. so maybe those two panes are the special ones, and others are non-special."
+write phantom/.transcript "/an-older-talk"
 newtab S /bin/sh
 write board.sh "[ -e broken ] && { echo cannot-find-its-words >&2; exit 4; }\necho start >> starts; echo BOARD-$PH_PANE; echo \"$PH_BIN|$PH_SOCK|$PH_THEME|$PH_GRAPH|$PH_NOTES|$PWD\" > told; while read -r x; do case $x in q) exit 0;; bad) exit 3;; graph) sh -c \"$PH_GRAPH\";; yes*) echo \"entry ${x#yes }: yes\" | \"$PH_BIN\" floor; echo sent-$x;; esac; done\n"
 write graph.sh "echo the graph is here; read x; echo back-on-the-board"
@@ -87,7 +88,7 @@ say S clear; $PH_BIN set 'panel=sh '$PH_DIR/board.sh >/dev/null; $PH_BIN close p
 expect S.text~="set-2"
 expect@15 tab.2.panes~="phantom,p" U.screen~="BOARD-p" phantom.text~="ready"
 say S clear; sh rights.sh all
-expect@10 S.text~="Bash(sh DIR/board.sh add *)\nBash(sh DIR/board.sh end *)\nBash(sh DIR/board.sh ls)\nrights-all"
+expect@10 S.text~="Bash(sh DIR/board.sh add *)\nBash(sh DIR/board.sh end *)\nBash(sh DIR/board.sh ls)\nBash(sh DIR/board.sh top *)\nBash(sh DIR/board.sh back *)\nrights-all"
 # A restart writes them anew too, as after an upgrade.
 say S clear; echo old > phantom/.claude/settings.json; echo old-$((1+1))
 expect S.text~="old-2"
@@ -95,7 +96,7 @@ restart
 term V 200 45 +shader
 expect@20 V.screen~="BOARD-p" phantom.text~="ready"
 say S clear; sh rights.sh again
-expect@10 S.text~="Bash(sh DIR/board.sh ls)\nrights-again"
+expect@10 S.text~="Bash(sh DIR/board.sh ls)\nBash(sh DIR/board.sh top *)\nBash(sh DIR/board.sh back *)\nrights-again"
 # Off, and the page of the tasks again.
 phrun P set panel=off
 expect P.code=0 tab.2.panes=phantom

@@ -19,6 +19,12 @@ pub fn dir() -> String {
     std::env::var("PH_DIR").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}/.ph", std::env::var("HOME").unwrap_or_default()))
 }
 
+/// Whether its folder is one in which somebody works, the usual one or that of the staging copy, and not that of a trial or a test.
+pub fn lived_in() -> bool {
+    let home = std::env::var("HOME").unwrap_or_default();
+    [".ph", ".ph-dev"].iter().any(|d| dir().trim_end_matches('/') == format!("{home}/{d}"))
+}
+
 /// Whether this is the staging copy (`ph --dev`), which has a folder of its own.
 pub fn staging() -> bool {
     dir().ends_with("/.ph-dev")
@@ -60,7 +66,7 @@ pub fn ensure_daemon() -> Result<(), String> {
     let d = dir();
     std::fs::create_dir_all(&d).map_err(|e| format!("cannot make {d}: {e}"))?;
     use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
+    std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)).map_err(|e| format!("{d} cannot be closed to others, and ph does not start in a folder that they can read: {e}"))?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let log = std::fs::OpenOptions::new().create(true).append(true).open(format!("{d}/daemon.log")).map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
@@ -428,6 +434,25 @@ extern "C" fn on_signal(sig: libc::c_int) {
     unsafe { libc::write(fd, (&b as *const u8).cast(), 1) };
 }
 
+/// A file to poll from which a byte comes for each of these signals, its number.
+pub fn wakes(signals: &[libc::c_int]) -> libc::c_int {
+    let mut fds = [0; 2];
+    // SAFETY: pipe fills two fds; the handler only writes to the second.
+    unsafe {
+        libc::pipe(fds.as_mut_ptr());
+        libc::fcntl(fds[1], libc::F_SETFL, libc::O_NONBLOCK);
+        for fd in fds {
+            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC); // each restart would leave two behind
+        }
+    }
+    SIG_W.store(fds[1], Ordering::Relaxed);
+    for sig in signals {
+        // SAFETY: installing a handler that only calls write(2).
+        unsafe { libc::signal(*sig, on_signal as *const () as libc::sighandler_t) };
+    }
+    fds[0]
+}
+
 /// The window in cells, and a cell in pixels (0 if the terminal does not say). The window may have some
 /// pixels over, so a cell that `was` and still fits is that one yet, and not one a pixel larger.
 fn size(was: (u32, u32)) -> (u16, u16, u32, u32) {
@@ -611,20 +636,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
         restore();
         eprintln!("ph: {i}");
     }));
-    let mut fds = [0; 2];
-    // SAFETY: pipe fills two fds; the handler only writes to the second.
-    unsafe {
-        libc::pipe(fds.as_mut_ptr());
-        libc::fcntl(fds[1], libc::F_SETFL, libc::O_NONBLOCK);
-        for fd in fds {
-            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC); // each restart would leave two behind
-        }
-    }
-    SIG_W.store(fds[1], Ordering::Relaxed);
-    for sig in [libc::SIGWINCH, libc::SIGTERM, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT] {
-        // SAFETY: installing a handler that only calls write(2).
-        unsafe { libc::signal(sig, on_signal as *const () as libc::sighandler_t) };
-    }
+    let sig_r = wakes(&[libc::SIGWINCH, libc::SIGTERM, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT]);
 
     mend_palette();
     let (kitty, ghostty, facts, early) = probe();
@@ -652,7 +664,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));
     }
-    let why = pump(&mut s, fds[0], cell);
+    let why = pump(&mut s, sig_r, cell);
     restore();
     match why {
         Ok(msg) => {

@@ -1,7 +1,6 @@
 # The ph of the host user, known by its socket or its layout in ~/.ph, heeds none of the variables with which a test puts its own program in the place
 # of a terminal app, of codesign or of a plugin that comes with ph, however it was started. Nor a folder
-# shipped in its own folder: only the staging copy and the tests have one, any session can make it, and the Phactory Floor in it would get
-# the keys that answer a permission. The home folder is one of the test's own.
+# shipped in its own folder: only the staging copy and the tests have one. The home folder is one of the test's own.
 ref: own
 newtab S /bin/sh
 write env.sh "env | grep -c '^PH_TERMINAL=\\|^PH_TERMINAL_LIKE=\\|^PH_CODESIGN=\\|^PH_SHIPPED=' > $OLD/env-$1; sleep 30"

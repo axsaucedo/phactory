@@ -61,6 +61,7 @@ def name(k): return f'{list(KINDS).index(k)+1}. {KINDS[k][0]}'
 # ---- 1 ----
 h('<section id=treat><h2>1. Eight treatments</h2><p>Each has the whole set: new, automations, projects, the switch by project and by tab, settings, keys, and the digits 1 to 9. At the left each pixel of the picture is one pixel of your screen, so that is the real size. At the right the same picture has each pixel 6 times as large.</p>')
 h("<p>From top to bottom: 23 pixels in front, 23 at rest, 15 in front, 15 at rest. At rest is half as bright, as ph's lines are. I also made it 30% paler, because the pink of the theme at half is the dark red of an error.</p>")
+h('<p class=dim>This is for a Retina screen with a cell of 16 by 33 pixels, and 23 and 15 are pixels of that screen. So they are already the Retina sizes, about 11 and 7 points, and must not be doubled again. The table after the treatments has the other sizes.</p>')
 off = SHOTS['off']
 for k, (n, what, good, a23, a15) in KINDS.items():
     h(f'<h3 id={k}>{name(k)}{REC if k == "liquid" else ""}</h3><p>{what} {good}</p><p class=dim>Survives at 23: {a23}. At 15: {a15}.</p><div class=grid>')

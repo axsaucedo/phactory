@@ -18,7 +18,7 @@
 //!                   plain words; asks ID COMMAND runs the hook of a subagent's permission,
 //!                   prompts TEXT that of a prompt that no record tells of, and
 //!                   permit [ID] TOOL {JSON} asks for a permission with the hook that waits
-//!                   for the answer, and prints what that says.
+//!                   for the answer, and prints what that says. With a file "asks-next" in PH_DIR it asks something else in the same moment.
 //!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
@@ -49,7 +49,11 @@
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
-//!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go.
+//!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
+//!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
+//!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
+//!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
+//!                   question of its own once the command is typed, or in place of what that key does there, once, and reports no state for it.
 //!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same,
 //!                   but in a window like Ghostty's: heavy TEXT.
 //!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`;
@@ -404,7 +408,8 @@ fn permit(event: &str, about: &str) -> String {
     if said.trim().is_empty() {
         return format!("no word from it: {about}\r\n");
     }
-    osc7501("working", "") + &format!("hook: {}\r\n", said.trim())
+    let next = if in_dir("asks-next") { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } else { String::new() };
+    osc7501("working", "") + &format!("hook: {}\r\n", said.trim()) + &next
 }
 
 const PROMPT: &str = "\x1b]133;A\x07$ ";
@@ -473,12 +478,23 @@ impl FakeProg {
         }
         if let Some((mut at, mut again, mut page)) = self.blocked.take() {
             let rows = recent().unwrap_or_default();
+            let key = match b {
+                b"\x0f" => "C-o",
+                b"\x1b[B" => "Down",
+                _ => std::str::from_utf8(b).unwrap_or(""),
+            };
+            if let Some(asks) = self.asks_at(key) {
+                return (asks.into(), false);
+            }
             match b {
                 b"\x0f" => page += 1,
                 b"\x1b[B" => (at, page) = ((at + 1).min(rows.len().saturating_sub(1)), 0),
                 b"\x1b[A" => at = at.saturating_sub(1),
                 b"r" => again.extend(rows.get(at).map(|r| r.1.clone())),
-                b"\x1b" => return (format!("\x1b[2J\x1b[Hlet go: [{}]\r\n> ", again.join("; ")).into(), false),
+                b"\x1b" => {
+                    let goes_on = !again.is_empty() && !in_dir("stays");
+                    return ((if goes_on { osc7501("working", "") } else { String::new() } + &format!("\x1b[2J\x1b[Hlet go: [{}]\r\n> ", again.join("; "))).into(), false);
+                }
                 _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
             }
             self.blocked = Some((at, again, page));
@@ -491,7 +507,18 @@ impl FakeProg {
                 self.dialog = Some(keys);
                 return (Vec::new(), false);
             }
-            SHOWN.store(0, Ordering::SeqCst);
+            // The first of two questions with the same words: it counts, and the second one stands there at once, with no report between.
+            let again = format!("{}/again", std::env::var("PH_DIR").unwrap_or_default());
+            if std::fs::rename(&again, again.replace("/again", "/ran-once")).is_ok() {
+                self.dialog = Some(Vec::new());
+                return (Vec::new(), false);
+            }
+            // One that does not hear its keys.
+            if in_dir("stays") {
+                self.dialog = Some(Vec::new());
+                return (Vec::new(), false);
+            }
+            SHOWN.fetch_add(1, Ordering::SeqCst);
             return ((osc7501("working", "") + &format!("\x1b[2J\x1b[Hpressed {}\r\n", quote(&keys))).into(), false);
         }
         let mut echo = Vec::new();
@@ -545,11 +572,25 @@ impl FakeProg {
                 0x20.. => {
                     self.line.push(c);
                     echo.push(c);
+                    if self.agent && self.line == b"/permissions" && recent().is_some() {
+                        let rule = "─".repeat(60);
+                        echo = self.asks_at("typed").unwrap_or(format!("\r\x1b[K{rule}\r\n❯\u{a0}/permissions\r\n{rule}\r\n")).into();
+                    }
                 }
                 _ => {}
             }
         }
         (echo, false)
+    }
+
+    /// Its question, if the file "asks-at" names this moment. What is typed next answers it.
+    fn asks_at(&mut self, when: &str) -> Option<String> {
+        let file = std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("asks-at");
+        std::fs::read_to_string(&file).ok().filter(|w| w.trim() == when)?;
+        std::fs::remove_file(file).ok()?;
+        self.line.clear();
+        self.dialog = Some(Vec::new());
+        Some(format!("\x1b[2J\x1b[H{}\r\n Bash command\r\n   touch other\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n", "─".repeat(60)))
     }
 
     fn run(&mut self, line: &str) -> (String, bool) {
@@ -613,6 +654,9 @@ impl FakeProg {
         let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
         let s = match line {
             "/permissions" if recent().is_some() => {
+                if let Some(asks) = self.asks_at("Enter") {
+                    return (asks, false);
+                }
                 self.blocked = Some((0, Vec::new(), 0));
                 blocked_list(&recent().unwrap_or_default(), 0, 0)
             }
@@ -621,12 +665,13 @@ impl FakeProg {
                 let mut was = std::fs::read_to_string(&file).unwrap_or_default();
                 let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } + &screen(&was);
                 self.dialog = Some(Vec::new());
-                SHOWN.store(1, Ordering::SeqCst);
+                let mine = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
                 std::thread::spawn(move || {
-                    while SHOWN.load(Ordering::SeqCst) == 1 {
+                    while SHOWN.load(Ordering::SeqCst) == mine {
                         std::thread::sleep(Duration::from_millis(100));
                         let now = std::fs::read_to_string(&file).unwrap_or_default();
-                        if now != was {
+                        // Answered meanwhile: what stands there now is the end of it.
+                        if now != was && SHOWN.load(Ordering::SeqCst) == mine {
                             out(screen(&now));
                             was = now;
                         }
@@ -1100,6 +1145,10 @@ fn run_asked() {
     }
 }
 
+fn in_dir(file: &str) -> bool {
+    std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join(file).exists()
+}
+
 fn recent() -> Option<Vec<(String, String)>> {
     let file = std::fs::read(format!("{}/recent", std::env::var("PH_DIR").unwrap_or_default()));
     file.ok().and_then(|b| serde_json::from_slice(&b).ok())
@@ -1128,7 +1177,7 @@ fn blocked_list(rows: &[(String, String)], at: usize, page: usize) -> String {
 /// In what the host user answers on a card.
 const GIVEN: &str = "(Given by the host user";
 
-/// 1 while a dialog is shown.
+/// Another number each time a dialog is shown or answered, so that only the one that stands there draws itself again.
 static SHOWN: AtomicI32 = AtomicI32::new(0);
 
 /// One request to ph from this very process, as docs/protocol.md has it.
@@ -1151,7 +1200,11 @@ fn floor() {
     }
     println!("FLOOR");
     for line in std::io::stdin().lines().map_while(Result::ok) {
+        // What a program sends can have more than one line: \n in it.
+        let line = line.replace("\\n", "\n");
         let (word, why) = line.split_once(' ').unwrap_or((&line, ""));
+        // yes@ID and no@ID: the same with an id.
+        let (word, given) = word.split_once('@').filter(|w| ["yes", "no"].contains(&w.0)).unwrap_or((word, ""));
         let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
         // `yes PANE` is for the question of that pane, else for the first.
         let all = asks();
@@ -1160,7 +1213,7 @@ fn floor() {
             std::thread::sleep(Duration::from_secs(2));
         }
         let text = q["text"].as_str().unwrap_or("").to_string() + if word == "wrong" { " " } else { "" };
-        let req = serde_json::json!({"op": "answer", "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" { "no" } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
+        let req = serde_json::json!({"op": "answer", "id": given, "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" { "no" } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
         if word == "enter-ready" {
             println!("enter-ready: {:?}", request(&serde_json::json!({"op": "enter", "text": "ready"})));
             continue;
@@ -1237,7 +1290,11 @@ fn main() {
         let of = |n: &str| std::env::var(n).unwrap_or_default();
         let _ = write_file(&format!("{}/told-args-{}", of("PH_DIR"), of("PH_PANE")), argv[1..].join("|").as_bytes(), 0o600);
     }
-    for option in ["--model", "--name"] {
+    // ph's hook for Codex, which is not the text of the level.
+    if let Some(i) = argv.windows(2).position(|w| w[0] == "-c" && w[1].starts_with("hooks.")).filter(|_| agent) {
+        argv.drain(i..i + 2);
+    }
+    for option in ["--model", "--name", "--settings", "--plugin-dir"] {
         if let Some(i) = argv.iter().position(|a| a == option).filter(|_| agent) {
             argv.drain(i..i + 2);
         }
@@ -1351,8 +1408,12 @@ fn main() {
         _ => {}
     }
     std::thread::spawn(move || {
-        let mut b = [0u8; 4096];
+        // As large as the buffer of stdin, so nothing stays behind in that.
+        let mut b = [0u8; 8192];
         loop {
+            // As the agents do: a read that waits would take the first key also while this program is stopped.
+            // SAFETY: one pollfd on the stack.
+            unsafe { libc::poll(&mut libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 }, 1, -1) };
             let e = match std::io::stdin().read(&mut b) {
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Ok(n) if n > 0 => Event::Input(b[..n].to_vec()),

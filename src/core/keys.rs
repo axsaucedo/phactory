@@ -204,7 +204,7 @@ impl Core {
             if !p.exit.is_empty() {
                 continue; // an ended pane takes no input
             }
-            if !self.hand && (p.at_prompt() || p.adds() || no_line) {
+            if !self.hand && (p.at_prompt() || p.adds || no_line) {
                 self.say("not typed", self.not_his().into());
                 continue;
             }

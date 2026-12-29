@@ -1,3 +1,4 @@
+"""The pictures that run.sh times: a window at rest, 60 ms into a switch of tabs, and under a popup, with and without icons; with sparks from one; and while ph waits after C-a."""
 import os, pathlib, sys
 os.environ['PH_SHADER_SOCK'] = '~/.ph-px-scenes'
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / 'perf-100x-a'))

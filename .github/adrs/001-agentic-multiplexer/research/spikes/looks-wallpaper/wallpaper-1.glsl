@@ -1,3 +1,4 @@
+// Light and motion in the picture behind the terminal. Runs after any other shaders and before
 // phactory.glsl, so it sees letters over the bare picture, and phactory's lines cover what they cover.
 // make-shader.py fills in the constants below from a list of regions.
 //

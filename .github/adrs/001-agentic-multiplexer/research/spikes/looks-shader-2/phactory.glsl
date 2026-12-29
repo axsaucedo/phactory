@@ -60,6 +60,7 @@ float around(vec2 p, vec4 e) {
 float aa(float d, float w) { return 1.0 - smoothstep(w - 0.55, w + 0.55, d); }   // a stroke or an edge, one pixel soft
 float fall(float d, float s) { return exp(-d / (s * REACH)) * GLOW; }            // light round a line
 
+vec3 cycle(float k) {           // blue, pink, purple
     vec3 a = vec3(0.10, 0.70, 1.0), b = vec3(1.0, 0.36, 0.56), c = vec3(0.66, 0.50, 1.0);
     k = fract(k) * 3.0;
     if (k < 1.0) return mix(a, b, smoothstep(0.0, 1.0, k));

@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::ptr::{NonNull, null, null_mut};
 
 pub const SCALE: f64 = 2.0;
+/// The first 16 colours of a dark theme.
 const PAL: [u32; 16] = [0x000000, 0xd63232, 0x00bb00, 0xbbbb00, 0x4a6cff, 0xc93cc9, 0x00bbbb, 0xbbbbbb, 0x6e6e6e, 0xff5555, 0x55ff55, 0xffff55, 0x7088ff, 0xff55ff, 0x55ffff, 0xffffff];
 const FG: (u8, u8, u8) = (0xbb, 0xbb, 0xbb);
 

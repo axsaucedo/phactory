@@ -4,8 +4,8 @@ said = Its feed runs your own wtt list when ph starts and then at most every 15 
 approved = 
 source = https://github.com/axsaucedo/phactory
 folder = plugins/worktrees
-commit = 5f0f1e2bb7b6eff5c2868ed9de17c6cf1233edbc
+commit = 089c0d2a3e43a025ccf91ea4ad2088a167e7a091
 licence = LICENSE
 
 24cd3cf1632206181e34ef2f55f07827f0214bf582c97e6eac9a63f809f06b78  plugin.conf
-293bdbb6213080234ff9fcd9ba4d7a3ea7a79332e9e541e3f494aaf27dd5054f  feed
+5567dabe19680030dbdbc8708a755f0de232e36250a545167f9a1166b4fc956c  feed

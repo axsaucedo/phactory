@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Measures what a picture costs in a real Ghostty window: usage measure.py PLAN [SECONDS]
 
+Opens ONE Ghostty window of its own in the background (never activated, no Apple events), at a large
 size, with a daemon of its own on ~/.ph-pfb-win.sock, and logs the app in front every second into
 tmp/win/front.log from before the window opens until after it is gone. For every line of PLAN
 ("name: shader files...", or "name: -" for none) it writes the config again, has Ghostty read it (SIGUSR2),
@@ -55,6 +56,7 @@ def config(shaders, bg=True):
     lines = ["window-save-state = never", "quit-after-last-window-closed = true", "confirm-close-surface = false", "auto-update = off",
              'font-family = "MesloLGS NF"', "font-feature = -dlig", "font-size = 13", "adjust-underline-position = 8", "macos-titlebar-style = hidden",
              "window-width = 169", "window-height = 51", "window-padding-balance = true", "window-padding-color = extend", "window-padding-x = 0", "window-padding-y = 0",
+             "window-position-x = 160", "window-position-y = 100", "window-theme = dark", "cursor-style-blink = false",
              "custom-shader-animation = false", f"env = PH_SHADER={sid}", f"env = PH_SOCK={SOCK}", f"env = PH_DIR={TMP}",
              f"command = direct:{PY} {HERE / 'proxy.py'} {TMP / 'proxy.log'} {PH} attach"]
     if not bg: lines.append("background-image =")
@@ -97,6 +99,7 @@ def main():
         wid = max(wins, key=lambda w: float(w[5]) * float(w[6])) if wins else None
         print(f"{time.strftime('%T')} ghostty pid {gpid}, window {wid}", flush=True)
         others = [int(p) for p in subprocess.run(["pgrep", "-f", "MacOS/ghostty"], capture_output=True, text=True).stdout.split() if int(p) != gpid]
+        print(f"{'':22}{'state':7}{'sent/s':>8}{'bytes/s':>9}{'drawn/s':>9}{'GPU ms/s':>10}{'GPU %':>7}{'ms/sent':>9}{'ms/drawn':>9}{'CPU %':>7}{'others %':>11}", flush=True)
         for name, files in plan:
             name, *knobs = name.split(); only = [k[5:].split(",") for k in knobs if k.startswith("only=")]
             (TMP / "knobs").write_text("\n".join(k for k in knobs if not k.startswith("only=")) + "\n")

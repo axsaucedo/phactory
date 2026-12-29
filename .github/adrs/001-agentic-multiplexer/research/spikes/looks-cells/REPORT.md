@@ -7,6 +7,7 @@ Each claim is marked **measured** (a number we took), **seen** (looked at in a r
 ## Verdict
 
 1. **We do not need a shader for the look you asked for.** The kitty graphics protocol in stock Ghostty gives us a glowing, colour-drifting line, glass tabs, a dimmed backdrop and soft bursts of light, while all text at rest stays real terminal text.
+2. **Whole panes can move as pictures, by the pixel, several at once.** The earlier spike thought that needed our own build of Ghostty. We draw a pane's text to a picture with the same font, fly it, and swap it for real cells when it lands.
 3. **Glow that stands still is free: 0% GPU and about 0% CPU.** Only motion costs: about 15% of one CPU core for Ghostty and 3% for us while something moves at 120 frames a second.
 4. **Typing does not get slower.** In the real daemon, with the pictures moving all the time, the echo stays at about 1 ms, the same as without them.
 5. **Cells alone are a good fallback, not the goal.** Colour fades and sideways slides look fine. Anything moving up or down steps by a whole row and looks cheap.
@@ -19,12 +20,14 @@ Run these from a terminal in the worktree's `.github/adrs/001-agentic-multiplexe
 |---|---|---|
 | `./show.sh` | **Start here.** You drive it: the keys are on the last row (`o` is the overview, `j` and `k` scroll, `a` changes the agent's state, `v` lets the colour drift all the time) | |
 | `./show.sh tabs` | Tab bar at rest, tabs switching, a tab that needs you, a tab that is done | `px-tabs.mp4` |
+| `./show.sh focus` | The line travels between panes. Its front edge goes fast and its back edge follows, like a cursor smear | `px-focus.mp4` |
 | `./show.sh panes` | Panes open and close | `px-panes.mp4` |
 | `./show.sh move` | Panes swap places and zoom | `px-move.mp4` |
 | `./show.sh agent` | Working (a light runs round the pane), blocked (two amber bursts, then an amber line), done, error | `px-agent.mp4` |
 | `./show.sh side` | Sidebar slides in, finder scales in over a dimmed screen | `px-side.mp4` |
 | `./show.sh over` | All tabs shrink to live thumbnails and you pick one | `px-over.mp4` |
 | `./show.sh scroll` | Scrollback moving by the pixel, not by the row | `px-scroll.mp4` |
+| `./show-ph.sh` | **The real `ph`**, patched, with your keys. Only the line and the active tab are pictures here. It has its own daemon and never touches `~/.ph`. `C-a d` leaves | |
 
 Add `cells` to see the same scene without pictures, for example `./show.sh panes cells` (clips `cells-*.mp4`). `./show.sh all` plays everything.
 
@@ -94,9 +97,11 @@ The daemon skips picture frames while the client has anything unread. After 3 s 
 |---|---|
 | Window resize, font size change | Works. Font size needs new sheets, about 0.3 s. **seen** (`media/limits.jpg`) |
 | Light theme | Works with sheets painted for it. The glow is softer. **seen** |
+| Other shaders in the chain | Works together. A bloom shader runs over our pictures too. **seen** (`media/with-owner-shaders.jpg`); cost together not measured |
 | Your background picture | A flying pane is opaque, so your wallpaper would vanish behind it for about 0.25 s. **reasoned** |
 | Inside tmux 3.4 | No pictures at all, and our commands leaked into tmux's title. We must ask the terminal first (it answers in 0.2 ms) and use cells. The query is tested in `probe.py`, not built into the showpiece. **seen** |
 | iTerm2 | Its source has the protocol with cropping, offsets and layers, but its picture loops are empty stubs. **read**. We did not run it, because it would have used your settings. Speed there is unknown |
+| Font | To fly a pane we must know the font. The showpiece has "MesloLGS NF" 13 built in. With the wrong font the text would jump when it lands |
 | Programs that show pictures in a pane | `ph` does not pass them on today. If it ever does, their numbers must not clash with ours. **reasoned** |
 | Real blur behind a popup | Not possible. We can dim, not blur. A shader can |
 | Fading a picture | Only by sending several strengths. A popup can grow and shrink but not fade |
@@ -126,8 +131,8 @@ Two things that cost us time and will again: placement number 0 means "a new one
 
 Started on its binary, Ghostty 1.4 forces itself to the front (**read** in `AppDelegate.swift`). With `open -g` it makes no window. But `open -g -n -a Ghostty <a folder> --args --config-file=...`, with the command in the config file, opens a window at once and leaves you where you were. **measured**: a watcher that ran from before the launch to after the close saw your app in front the whole time. `open.sh` does this now. It opens on the desktop you are on; we did not find a way to choose another one without changing your settings. You could do that by hand: give a copy of Ghostty its own name and use "Assign to Desktop" in the Dock.
 
-
 ## Files
 
+- `show.sh`, `show-ph.sh`: the showpieces. `rec.sh`: record one. `cost-all.sh`: the cost table again, also with other shaders if their files are named.
 - `fx/`: the program (1,300 lines of scene, 420 of pictures, 120 of text). `ph-fx.patch`, `ph-build.sh`: the patched `ph`.
 - `probe.py`, `echo.py`, `cost.py`, `headless.py`: the tests. `*-results.jsonl`: raw numbers. Runs whose window was covered are left out.

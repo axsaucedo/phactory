@@ -1,6 +1,6 @@
 # Verification
 
-Scope: `tests/workflows/`, `tools/runner/src/bin/runner`, `tools/runner/src/bin/phfake`, `tools/shadercheck.py`, the `test`, `test-quick`, `lint`, `battery`, `battery-quick`, `bench`, `bench-update`, `bench-drive` and `shader-check` targets in `Makefile`, and the two unit tests, at the end of `src/vt.rs` and of `src/notify.rs`. `make skill-eval` (a model that has only the skill, `agents.md`) is a check of its own.
+Scope: `tests/workflows/`, `tools/runner/src/bin/runner`, `tools/runner/src/bin/phfake`, `tools/shadercheck.py`, the `test`, `test-quick`, `lint`, `battery`, `battery-quick`, `bench`, `bench-update`, `bench-drive`, `answers`, `answers-broken` and `shader-check` targets in `Makefile`, and the two unit tests, at the end of `src/vt.rs` and of `src/notify.rs`. `make skill-eval` (a model that has only the skill, `agents.md`) is a check of its own.
 
 We know phactory works by driving the real `ph` binary the way the owner and his agents do and checking what it does and how its state changes across many steps, then by abusing it for minutes with the battery. The runner talks to the daemon only through its socket and looks at it only from outside. The reasoning is in ADR-002 ("How we know it is right") in the design record, and in its `research/spikes/verification.md`.
 
@@ -18,6 +18,7 @@ Why: a multi-step workflow catches the bugs that live between features (a restar
 
 A suite, battery or bench that begins with more than 2 programs for each processor says so in its last line, since its times then say little. It neither waits nor refuses.
 
+Why: a workflow used to wait for most of its time, so more at once was the way to be faster, up to 16. Now a run needs every processor from its first second to its last: 100 s of processor time are our programs, and nearly as much again goes to starting some 10,000 of them, which macOS looks at one by one. So one for each processor is as fast as 28, which only makes programs late. Under 15 to 20 s the suite cannot go on 10 processors without starting fewer programs. Threads in one runner were the smaller change, but then workflows share the things above, and a pty or socket of one leaks into programs that another starts at that moment.
 
 A workflow that fails only when others run beside it has found something: two that share what they should not, or an order of events that was luck. Find which. Never raise its patience for it.
 
@@ -73,6 +74,7 @@ Why: tests of internals freeze the design and pass while the tool is broken. The
 
 `make battery` runs seven parts (`ALL_PARTS` in `tools/runner/src/bin/runner/battery.rs`), each against its own daemon (an eighth, `crash`, runs only as `make crash`: 22 fake agents, a random victim at a random moment, and after each kill every pane back, each cut turn told to go on exactly once, nothing left over and the layout readable): a soak of 22 panes over 8 tabs with agents cycling states for ten minutes, churn of 320 panes and a thousand clients opened and closed, faults (killed programs, stalled and half-open clients, an unwritable state file, a second daemon on a live socket), protocol fuzzing, hostile program output, input fuzzing and a restart loop. Each part passes or fails on a rule written next to it, and a watchdog kills a daemon that grows past 3 GB. One run opens several hundred panes. A run told to repeat (`--for-seconds`) starts no new round after 2,000 (`MAX_OPENS`), and churn ends the run when the program of a closed pane is still there after 10 s (`MUST_END`). `make battery-quick` is the same with a one-minute soak and a tenth of the iterations, for use while developing.
 
+Why: ph is meant to run twenty or more panes for weeks; leaks, hangs and crashes show up only under time and abuse. The limit on panes is there because macOS can get stuck removing a terminal, and then no new one works until a restart. It happened once, after about 900,000 panes (`research/spikes/overnight-soak/PTY-HANG.md` in the design record). A leak a pane shows after a few hundred.
 
 ## The speed bench compares us with tmux, in the same run
 
@@ -92,6 +94,15 @@ All of it is in `make bench` and not a chosen part. The counts have no noise at 
 
 **Never at low priority.** Both benches first time a few waits of 8 ms and stop with one line, and exit code 2, if those are stretched (`low_priority` in `bench.rs`). Under `ph heavy` or `taskpolicy -c utility` a wait of 8 ms takes about 40, which is ph's shortest time between two frames and not in tmux, so ph looks slow and is not (`004-publish/echo-2.md` in the design record; `mac5`).
 
+Why: when an agent brings many sessions back, somebody has to be able to say how much of the time is ph (half a second; `research/driving-ph-from-a-program.md` in the design record). It has a table and a baseline of its own, since tmux is no measure for it: what matters is how many programs and waits a job needs, and those can be counted.
+
+## Every action answers within 100 ms
+
+`make answers` (`tools/runner/src/bin/runner/answers.rs`) plays each key, click, setting and page in the real client with 30 panes, sidebar off and on, and times it from the byte that the terminal sends to the first frame that shows something new. A median over 100 ms is red, and so is an action that shows nothing at all: a key with nothing to do says so on the status line. A frame counts only when it is neither the screen before the prefix nor the one after it, since that the prefix goes out is no answer. It runs by hand, after a change of what the keys do or of how a frame is made: 3 rounds take about 20 minutes. It is timed at normal priority, as the benches are, and the load stands beside each row. It builds nothing, since a build belongs into `ph heavy`: it stops and says so when ph is older than its sources.
+
+`make answers-broken` does the same with ph held for 5 seconds, with files that cannot be written, with a session that is gone and with programs that do not start. It prints what was on the screen and when, for a person to read, and judges nothing. What must hold of that has workflows (`g29`, `g38`, `k60`, `v05`).
+
+Why: the bench times a few things that are done all day, and was green while ten keys showed nothing and failures were not said. Silence cannot be seen in an average.
 
 ## What the owner expects of our speed
 
@@ -100,6 +111,7 @@ He approved these, and `make bench` fails on each. They are in `MEASURES` in `be
 | What | At most | Why |
 |---|---|---|
 | Echo of a key, 1 pane | 2 times tmux, and 0.5 ms | Typing is what he does all day, and tmux is what he is used to. |
+| Echo of a key, 22 panes | 2 times tmux, 0.5 ms, and no worse than with 1 pane | ph is meant for twenty and more panes, and one that nobody looks at must not cost anything. |
 | Attach, switch tab, switch focus, wheel, print 200,000 lines with and without a client | tmux | phactory replaces tmux for him, so it must not feel slower. |
 | Open a pane | 1.5 times tmux | Most of it is the program starting. |
 | Memory for each extra pane | 0.25 MB | Twenty and more panes stay open for weeks. |

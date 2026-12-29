@@ -210,7 +210,7 @@ impl Core {
         let fg = |p: &Pane| p.fg.clone().unwrap_or_else(|| self.fg_info(p));
         let tab = |p: &Pane| self.tab_of(p.id).unwrap_or_default().to_string();
         let now: BTreeMap<PaneId, [String; 7]> = self.panes.values().map(|p| (p.id, [p.name.clone(), Self::shown(p, &fg(p)).word().into(), p.kind.clone(), p.msg.clone(), p.called.clone(), tab(p), self.name_of(Some(p.by))])).collect();
-        let front = self.focus().and_then(|id| self.panes.get(&id)).map(|p| (p.id, p.name.clone(), if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() })).unwrap_or_default();
+        let front = self.focus().and_then(|id| self.panes.get(&id)).map(|p| (p.id, p.name.clone(), fg(p).cwd)).unwrap_or_default();
         let waiting = self.waiting_json();
         // By the daemon's clock, or a test that sends it ahead would make each row another one.
         let mut same = waiting.clone();
@@ -352,10 +352,10 @@ impl Core {
         self.dirty = true;
     }
 
-    /// Whether the yes to a plugin is the person's: from its page, in the popup, after a key of theirs. Nothing
-    /// else types there (`Pane::adds`).
+    /// Whether the yes to a plugin is the person's: from its page, in the popup, that no session opened, after a key of
+    /// theirs. Nothing else types there (`Pane::adds`).
     pub(super) fn may_add(&self, r: &Req) -> Result<(), String> {
-        let page = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).filter(|p| p.name == r.from && p.adds());
+        let page = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).filter(|p| p.name == r.from && p.adds && p.opener == 0 && !p.env.contains_key(crate::told::STARTED_BY));
         page.filter(|p| p.keyed).map(|_| ()).ok_or("only the person says yes to a plugin, on the page that ph plugins add opens".into())
     }
 

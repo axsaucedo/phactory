@@ -2,6 +2,7 @@
 # yes: never the one that allows more than this once. If it has changed since, nothing is pressed. The dialogs are drawn as Claude
 # Code 2.1.358 draws them, by a stand-in.
 ref: The host user decided it on 28 December 2026
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent

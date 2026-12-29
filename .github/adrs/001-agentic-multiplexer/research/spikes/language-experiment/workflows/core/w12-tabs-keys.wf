@@ -1,4 +1,4 @@
-# Tabs and panes from the keyboard, as in the owner's tmux prefix table.
+# Tabs and panes from the keyboard, as in the tmux prefix table.
 ref: tmux
 size 120 40
 attach

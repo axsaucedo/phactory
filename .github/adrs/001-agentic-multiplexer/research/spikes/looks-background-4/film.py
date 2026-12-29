@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """film.py log                       plays the story once in a daemon of ours and keeps all it sent (tmp/bg4/story.log)
+film.py sheet                       every idea in every moment, over the plain ground, the loud picture and the dark one
 film.py clip IDEA GROUND [FROM TO] [level]    a clip of it, drawn off screen from that log at 30 pictures a second
+Grounds: plain, busy, wall. wall is the picture in WP_PICTURE, and what shows it goes to tmp/ and is never committed."""
 import pickle, subprocess
 from bench import *
 from PIL import ImageDraw

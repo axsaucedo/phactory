@@ -1,9 +1,9 @@
 # The page of its tasks is there in a window of the usual size, with the sidebar open, and however the phantom came to be. In
-# the trial of 27 December 2026 the staging copy had 169 columns and a sidebar of 34, its phantom was off and was turned on with
-# `ph set phantom=claude`, and no page came and nothing said why: half of the 135 columns that were left is 67, and the
-# phantom is to keep 80. Now it keeps 80 and the page has the rest, and comes as soon as there is room.
+# a trial the phantom was off and was turned on with `ph set phantom=claude`, and no page came and nothing said why: the window
+# was too narrow for half each beside the sidebar, since the phantom is to keep 80. Now it keeps 80 and the page has the rest, and comes as soon as there is room.
 ref: the host user, 27 December 2026: "panel doesnt work", "i dont see it"
 ref: the host user, 27 December 2026: "neither the phantom session can be quit nor the panel completely closed", and of the build that had it "it's looking good [...] we can just upgrade to it"
+write phantom/.transcript "/an-older-talk"
 newtab S /bin/sh
 term T 169 51 +shader
 expect clients=1 tabs=1

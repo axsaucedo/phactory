@@ -156,6 +156,14 @@ pub fn signal_name(sig: i32) -> String {
     unsafe { std::ffi::CStr::from_ptr(libc::strsignal(sig)) }.to_string_lossy().into_owned()
 }
 
+/// How many bytes wait there that the program has not read, if it reads key by key as an agent does.
+pub fn unread(master: RawFd) -> i32 {
+    let mut n = 0;
+    // SAFETY: FIONREAD writes one int, on a pty master we own. A master tells what waits for the other side.
+    unsafe { libc::ioctl(master, libc::FIONREAD, &mut n) };
+    n
+}
+
 /// The process group in front on a pane's pty (the program the owner is
 /// talking to: a shell, or what the shell started), or None.
 pub fn foreground(master: RawFd) -> Option<i32> {

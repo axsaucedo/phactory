@@ -32,6 +32,7 @@ It is built from source. You need:
 - Apple's command line tools (`xcode-select --install`), which have `git`, `make` and the linker.
 - Rust, with [rustup](https://rustup.rs). ph is built with the current stable; if yours is old, run `rustup update stable`.
 - `fzf` (`brew install fzf`), for `C-a f`, `C-a ?` and the lists of projects and folders. ph was built with 0.57. The rest works without it.
+- [Claude Code](https://code.claude.com/docs), as `claude` on your `PATH` and logged in, for the phantom. The rest works without it. The phantom then stands in your list as an error, and its pane says that Claude Code is not installed. `ph set phantom=off` switches it off.
 - The folder `~/.local/bin`, on your `PATH`. `make install` stops if it is not.
 
 ```sh
@@ -46,17 +47,18 @@ The first `make install` runs `make setup`, which downloads what ph is built fro
 | Where | What |
 |---|---|
 | `~/.local/bin/ph` | The program. |
-| `~/.local/share/ph/` | `md-editor`, which shows and edits pages, and φactory.app, which shows notifications if you switch them on. In `shipped/` are the plugins that come with ph. |
+| `~/.local/share/ph/` | `md-editor`, which shows and edits pages, and φactory.app, which shows notifications if you switch them on. In `shipped/` are the plugins that come with ph: the one that shows pages, and the Phactory Floor. |
 
 ## Your first session
 
-1. In a Ghostty window, not inside tmux, go to a project and type `ph`. It starts the daemon and shows one tab with your shell, named after the folder.
-2. Press `C-a s` (ctrl+a, then s). There is a second pane at the right, in the same folder.
-3. Start an agent in it as you always do, for example `claude`. The title of the pane and the tab now say how it is.
-4. Press `C-h` to go back to the left pane, and `C-l` to the right one.
-5. Press `C-a c` for a new tab and `C-a 1` to return to the first.
-6. Press `C-a w`. That is the list of all your panes, those that wait for you first. Enter goes to one, Escape closes the list.
-7. Press `C-a d` to leave. Everything keeps running. Type `ph`, in this window or another, and you are back.
+1. In a Ghostty window, not inside tmux, go to a project and type `ph`. You see a card of the phantom, the session that looks after all your others. No model runs yet.
+2. Press Enter to start it. It is Claude Code on your own plan, on Opus, and it asks once whether you trust `~/.ph/phantom`, where it keeps its notes. "No" is marked there: go down to "Yes, I trust this folder", since without it the phantom may do nothing. Then it says who it is, names projects that you worked in lately, and offers to look after one. Press `n` instead to use ph without it: `ph set phantom=claude` brings it back.
+3. Tell it what you want done, in your own words. It starts a session in that project, in a tab of its own, where Claude Code asks once more about that folder, and tells you what needs you. "From now on, small commits" becomes a rule in its notes.
+4. Press `C-a 1` (ctrl+a, then 1). That is the tab with your shell, named after the folder. `C-a g` goes to the phantom, and from it back to where you were.
+5. Press `C-a s` there. There is a second pane at the right, in the same folder. Start an agent in it as you always do, for example `claude`. The title of the pane and the tab say how it is.
+6. Press `C-h` for the left pane and `C-l` for the right one, and `C-a c` for a new tab.
+7. Press `C-a w`. That is the list of all your panes, those that wait for you first. Enter goes to one, Escape closes the list.
+8. Press `C-a d` to leave. Everything keeps running. Type `ph`, in this window or another, and you are back.
 
 The keys to begin with:
 
@@ -65,6 +67,7 @@ The keys to begin with:
 | `C-a s`, `C-a i` | split to the right, split below |
 | `C-h`, `C-j`, `C-k`, `C-l` | go to the pane at the left, below, above, at the right |
 | `C-a c`, `C-a 1` to `C-a 9` | a new tab, go to a tab |
+| `C-a g` | the phantom, and back |
 | `C-a w` | who is doing what, and who waits for you |
 | `C-a f` | find a pane, a past session, a file or a command |
 | `C-a Space` | ask an agent something in a popup |
@@ -72,13 +75,15 @@ The keys to begin with:
 | `C-a d` | leave; everything keeps running |
 | `C-a ?` | every key, to search |
 
+`ph set panel=floor` puts the Phactory Floor beside the phantom, in place of the page of its tasks: cards with what waits for your answer. `ph set panel=on` brings the page back.
+
 If you need `C-a` for something else, `ph set prefix=C-b` makes it another key. To send a `C-a` to a program, press it twice. These work without `C-a`, and so never reach the program in the pane: `C-h`, `C-j`, `C-k`, `C-l` and `C-\` (but Vim and Neovim get them), alt with a number, and ctrl+tab.
 
 All else is in [the guide](docs/guide.md), and what to do when something does not work in [troubleshooting](docs/troubleshooting.md). What works with Claude Code, Codex and Copilot CLI is in [this table](docs/agents-support.md). To give ph a command, a key or a viewer of files of your own, [write a plugin](docs/plugins.md).
 
 ## What agents get
 
-An agent in a pane has the same commands as you. `ph skill` prints a text that says how to do 7 jobs with them, `ph skill JOB` one of these, and `ph help` lists them all.
+An agent in a pane has the same commands as you. `ph help` lists them all, and `ph skill` names the guides for whole jobs, such as `ph skill sessions`.
 
 ```sh
 ph ls --json                                    # every pane: program, folder, state, what it asks
@@ -88,7 +93,7 @@ ph wait p7 --timeout 600                        # until it is done, blocked or f
 ph read p7                                      # what is on its screen
 ```
 
-`ph setup --agents` adds a few standing rules to what Claude Code, Codex and Copilot CLI read when they start: in ph they say what they work on, how it ended and when they need you, and run `ph skill` when a job needs it.
+`ph setup --agents` adds a few standing rules to what Claude Code, Codex and Copilot CLI read when they start: in ph they say what they work on, how it ended and when they need you, and read a guide when a job needs it.
 
 **ph sees which pane asks.** An agent can read every pane and send a message to every agent. It can type into and close only what it started, and only the phantom can say yes for you. What you answer yourself beside the phantom is marked as typed by you, and what a program sends there is not. This guards against mistakes and misled agents. It is no wall: every program in a pane runs as you, and one that sets out to get round this can. What an agent may do on your Mac is up to its own settings, as in any terminal. [docs/security.md](docs/security.md) says who may do what, and what ph does not protect against.
 
@@ -123,19 +128,30 @@ For notifications without your keychain being asked for a signature:
 ph setup --notify --ad-hoc --notifications
 ```
 
+## What the phantom knows is yours
+
+It keeps plain Markdown in `~/.ph/phantom`: your rules, its tasks, the backlog and what it learned. They start empty, and an upgrade of ph never writes over them. ph keeps a history of them on this Mac. To have a backup, make an empty **private** repository and give ph its address:
+
+```sh
+ph set backup=git@github.com:YOU/phantom-notes.git    # now, and from then on
+ph phantom restore git@github.com:YOU/phantom-notes.git   # on a new Mac, before you use the phantom there
+```
+
+It opens a page that says what goes there, and only your key there sends it. **The notes quote you and name your projects,** and all that ever stood in them goes along, also what was deleted. Only the whole of what you typed to the phantom (`log.md`), the briefs and the talk stay here. The same command again sends what is new at once: do that before you leave a Mac, and once more on the new one after the restore. ph sends nothing to a repository that a stranger can read, and says so when it cannot tell. It holds back a file with a line that looks like a secret. **No such check finds every secret,** also not each one with a word like password beside it, so keep them out of the notes. [The guide](docs/guide.md#the-notes-of-the-phantom) says how to bring back one note, and what to do if a secret did get out.
+
 ## What stays on your Mac
 
-ph itself sends nothing over the network. It fetches something only when you say `ph plugins add`, `update` or `check`, or press Enter on a plugin to add in the settings (`C-a S`), and then with `git` from the address of that plugin. In `~/.ph`, which only you can read, it keeps its layout, settings and logs, and an index of your past Claude Code and Codex sessions, made from the files those agents keep. The index has the prompts you typed. You can delete `~/.ph/index` at any time, and ph makes it again.
+ph itself sends nothing over the network but the notes of the phantom, and those only to the address that you gave with `ph set backup=ADDRESS`. It fetches something only when you say `ph plugins add`, `update` or `check`, press Enter on a plugin to add in the settings (`C-a S`), or say `ph phantom restore`, and then with `git` from the address of that plugin or of those notes. In `~/.ph`, which only you can read, it keeps its layout, settings and logs, and an index of your past Claude Code and Codex sessions, made from the files those agents keep. The index has the prompts you typed. You can delete `~/.ph/index` at any time, and ph makes it again.
 
 ## Leave it, or remove it
 
-To leave for now, press `C-a d` or close the window. `ph kill-server` ends every pane and the daemon, and forgets the layout.
+To leave for now, press `C-a d` or close the window. `ph kill-server --force` ends every pane and the daemon, and forgets the layout. Without `--force` it ends nothing while an agent is open, and the phantom is one.
 
 To remove it, in this order, since the first two need `ph`:
 
 ```sh
 ph setup --undo     # your own files as they were, and the copies gone
-ph kill-server      # ends every pane
+ph kill-server --force   # ends every pane, with all agents and the phantom
 make uninstall      # in this folder: takes out what make install put in ~/.local
 rm -rf ~/.ph        # settings, logs, index, and temporary work: look in ~/.ph/kept and ~/.ph/tmp first
 ```

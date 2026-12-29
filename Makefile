@@ -9,16 +9,16 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := 1165b39c84c69015c890d2a4e77d8dff53315bcb
+EDITOR_AT    := 3fe5d243161b99e8ce10dc86804b80eb05937ad1
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := f44fed1c8a649e25dbd9d636266ee642d18f3975
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
 MERMAID_AT   := 6c1dd1eb11f80bf94c7b45e5b3bb5ee117eb0f74
 MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git
 # The Phactory Floor, a plugin that comes with ph. It is built with the editor above. Where its repository cannot be read, ph is built without it.
-FLOOR_AT     := 96df764e726dda04e7f9ca471c0eb10b03826b77
+FLOOR_AT     := 6e92c2dc28f464e8ceaacae24dcef935d8a76993
 FLOOR_FROM   ?= https://github.com/axsaucedo/phactory-floor.git
-FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py
+FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py shipped/floor/docs
 
 PH := target/release/ph
 RUNNER := target/tools/release/runner
@@ -49,7 +49,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean list-check ffi modgraph skill skill-check kill-check skill-eval agents-real tests
+.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -101,12 +101,13 @@ editor: editor-source ## Build md-editor, which shows the pages of ph view and p
 	@$(EDITOR_MAKE) build
 
 # No question for a login, and no error without one. What an older pin built goes only once the new one is there. bin/board finds the rest where its own
-# repository has it, so that is how it lies in shipped/floor.
+# repository has it, so that is how it lies in shipped/floor. Of its docs only the guide for cards, which the phantom reads: a Floor may have none.
 floor: editor-source ## Build the Phactory Floor into shipped/floor, for ph set panel=floor, if its repository can be read (FLOOR_FROM=PATH takes a checkout)
 	@if (export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true; $(call pinned,phactory-floor,$(FLOOR_FROM),$(FLOOR_AT))) 2>/dev/null; then \
 		set -e; mkdir -p deps/phactory-floor/deps; ln -sfn ../../md-editor deps/phactory-floor/deps/md-editor; \
 		cargo build --release --locked --manifest-path deps/phactory-floor/Cargo.toml --target-dir deps/phactory-floor/target; \
 		rm -rf $(FLOOR_BUILT); mkdir -p shipped/floor/target/release; cd deps/phactory-floor; cp -R bin store.py work.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; \
+		[ ! -f docs/cards.md ] || { mkdir ../../shipped/floor/docs; cp docs/cards.md ../../shipped/floor/docs/; }; \
 	else echo "The Phactory Floor cannot be fetched from $(FLOOR_FROM): one that was built or installed before stays, and without one ph works all the same."; fi
 
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
@@ -225,7 +226,7 @@ test-quick: build tools ## Run only the workflows whose names start with ONLY, f
 	@mkdir -p tmp
 	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
 
-lint: build ## Clippy with warnings as errors, the module graph, the skill and no kills by name, the check before every commit
+lint: build ## Clippy with warnings as errors, the module graph, the skill, no kills by name and no name of yours in what ph ships, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
@@ -233,6 +234,7 @@ lint: build ## Clippy with warnings as errors, the module graph, the skill and n
 	python3 tools/modgraph.py check
 	@$(MAKE) -s skill-check
 	@$(MAKE) -s kill-check
+	@$(MAKE) -s names-check
 
 # It needs OpenGL and Python packages, which it puts in tmp/venv. Where those are, `make test-all` runs it
 # too, beside the workflows: a change of the sidebar had broken it, and nobody saw that.
@@ -269,6 +271,10 @@ kill-check:
 	@! git -C $(KILLS_IN) grep -n -I -E '[p]kill|[k]illall|[p]grep' -- . ':!kb' ':!.github/adrs' | grep -v -E "$$(sed 's/ *#.*//; /^$$/d' tools/kills-allowed.txt)" \
 		|| { echo "These lines find processes by name or pattern, and what fits is ended on the whole Mac, the owner's agents too. Stop a process by the pid that was written down when it started (\$$!, a pid file, daemon.log). Text that is not run goes into tools/kills-allowed.txt"; exit 1; }
 
+NAMES_IN := .
+names-check:
+	@tools/names-check.sh $(NAMES_IN)
+
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp
 	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --json tmp/battery.json
@@ -303,6 +309,19 @@ bench-drive-update: build tools ## Rewrite the baseline of bench-drive; the comm
 bench-drive-table: build tools ## The same jobs in three ways with 5, 15 and 30 panes (or PANES=15), to see where the time goes; judges nothing (6 minutes)
 	@mkdir -p tmp
 	$(RUNNER) drive-table --daemon-cmd '$(DAEMON_CMD)' --panes $(or $(PANES),5$(comma)15$(comma)30) --json tmp/bench-drive-table.json
+
+# They are timed at normal priority and a build is not, so these two do not build: they say so.
+built:
+	@[ -x $(PH) ] && [ -x $(RUNNER) ] && [ -z "$$(find src -newer $(PH) -type f; find tools/runner/src -newer $(RUNNER) -type f)" ] || { echo "ph or the test tools are older than their sources, so this would time another ph. Build first: ph heavy make build tools"; exit 1; }
+
+# Not in `bench`: it takes too long. ONLY=side,palette or a few words of a row; ROUNDS=10 for numbers to compare.
+answers: built ## Whether each key, click and page shows something within 100 ms, with 30 panes; not through ph heavy (ROUNDS=3, about 20 minutes; ONLY=side,palette)
+	@mkdir -p tmp
+	$(RUNNER) answers --daemon-cmd '$(DAEMON_CMD)' --repeat $(or $(ROUNDS),3) --only '$(ONLY)' --json tmp/answers.json
+
+answers-broken: built ## What is seen when ph is held, a file cannot be written, or a session or program is gone: to read, it judges nothing (4 minutes)
+	@mkdir -p tmp
+	$(RUNNER) answers-broken --daemon-cmd '$(DAEMON_CMD)' --only '$(ONLY)' --json tmp/answers-broken.json
 
 list-check: ## Fetch every plugin of plugin-list/ as a stranger would, and compare its files with its entry; it needs the network, and make dist begins with it
 	@tools/list-check.sh

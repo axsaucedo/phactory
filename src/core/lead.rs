@@ -7,7 +7,7 @@
 // arguments anew each time, or find that the pane is open.
 use super::{Core, Node, PaneId, Tab, layout};
 use crate::state::State;
-use crate::client::PHANTOM as LEAD;
+use crate::client::{self, PHANTOM as LEAD};
 use crate::clock::Instant;
 use crate::proto::Req;
 use crate::pty;
@@ -45,6 +45,10 @@ pub(super) struct Lead {
     pub(super) panel: String,
     /// The command of the second view of that page, which Tab shows. Empty: none.
     pub(super) map: String,
+    /// Where the history of its notes is sent (lead/keep.rs). Empty: nowhere.
+    pub(super) backup: String,
+    /// The address that they said yes to by a key. ph.json has it for the next start, and only that is read there: the daemon waits for no file.
+    pub(super) agreed: String,
     /// The answers that they typed on the Phactory Floor and that the phantom has not had yet. Only here: what stands in a file any
     /// program can write, also the line in the ledger. A restart of ph forgets them, and they are then said to be not proven.
     typed: Vec<String>,
@@ -84,6 +88,30 @@ impl Core {
     /// Its tab, which is always the last one, and has no number.
     pub(super) fn lead_tab(&self) -> Option<usize> {
         self.tab_of(self.lead()?)
+    }
+
+    /// Where the history of its notes may go (lead/keep.rs): `backup-to` is that address, `backup-yes` the person's yes to the one in `name`, from the
+    /// page that asks for it, and `backup-wrong` what they have to know: it is a row of theirs, whether the phantom is there or not.
+    pub(super) fn backup(&mut self, r: &Req) -> Result<String, String> {
+        use crate::waiting::{BROKE, Item, READ};
+        let to = self.lead.backup.clone();
+        let agreed = self.lead.agreed == to;
+        let (group, says) = match (r.text.as_str(), r.name.as_str()) {
+            ("backup-to", _) if agreed || to.is_empty() => return Ok(to),
+            ("backup-to", _) => (BROKE, format!("the notes of the phantom are sent nowhere: nobody said yes to {to} by a key. ph set backup={to} asks again")),
+            ("backup-yes", to) => {
+                self.may_add(r).map_err(|_| "only the person says yes to that, on the page that ph set backup=ADDRESS opens")?;
+                crate::lead::keep::address(to)?;
+                (self.lead.backup, self.lead.agreed) = (to.into(), to.into());
+                self.save_settings();
+                (READ, format!("the notes of the phantom go to {to} from now on. ph set backup=off ends it"))
+            }
+            (_, "public") => (BROKE, format!("anybody can read {to}, without a login. ph sends no more notes there, but those that were sent are open. Make that repository private")),
+            (_, "unsaved") => (BROKE, "the history of the phantom's notes cannot be saved: ph cannot write in phantom.git in its folder".into()),
+            _ => (BROKE, format!("the notes of the phantom have not reached {to} for a day: {}. ph tries again at the end of each of its turns", client::one_line(&r.title).chars().take(300).collect::<String>())),
+        };
+        self.comes(Item { group: group.into(), says, who: "the phantom's notes".into(), since: crate::clock::epoch(), ..Default::default() });
+        Ok(String::new())
     }
 
     /// How many tabs have a number: all but the lead's and the hidden ones.
@@ -497,6 +525,17 @@ impl Core {
                 }
                 self.relayout();
                 Ok(if self.lead.map.is_empty() { "map=off: Tab shows nothing else on the page beside the phantom".into() } else { format!("{words}: Tab on the page beside the phantom shows it, and its end leads back") })
+            }
+            "backup" => {
+                // An address comes only from the page that says what goes there (`backup` below).
+                if w.trim() != "off" {
+                    return Err("for an address type ph set backup=ADDRESS in a shell: it shows what would go there, and asks".into());
+                }
+                (self.lead.backup, self.lead.agreed) = Default::default();
+                // Not here, since another program can hold that file.
+                std::thread::spawn(|| crate::lead::keep::agree(""));
+                self.relayout();
+                Ok("backup=off: the history of its notes stays on this Mac".into())
             }
             _ => {
                 let cmd = if w.trim().is_empty() { "off" } else { w.trim() };

@@ -1,5 +1,6 @@
 # Looks, round 2: the shader, shaped by your review
 
+Date: 2026-12-22. An M1 Max, Ghostty 1.4.0 unmodified, iTerm2 3.7.9. "Measured" means a script here printed it. "Seen" means we looked at a recording or a still. "Read" means source or docs. "Reasoned" means we did not test it.
 
 **Look first:** open `../looks-gallery.html`. Pick one in each section and press "copy my picks".
 
@@ -26,6 +27,7 @@
 | Status line | segments | Your usage as a small gauge, keys as keys |
 | Popup | lift | The blur makes it clear what has your attention |
 | Glow | medium | High washes over letters near the line |
+| Name in front | three colours | The full rainbow passes through amber and green, which mean something |
 | Colours turn | while you are active, rest after 5 s | Costs nothing when you are away |
 
 These are opinions. The gallery is there so you can disagree.
@@ -93,6 +95,7 @@ You asked for a toggle, on by default, a battery mode, and colours that rest whe
 
 - **It is one timestamp and a speed**, as hoped: about 20 lines in the daemon.
 - **What counts as doing something:** keys, mouse, and moving focus or tabs. **Output does not count.** An agent that prints would keep the colours awake for ever.
+- **A CRT-style shader** does it a little differently: every cursor move lifts the brightness, which sinks again over 1.5 s, while the colours never stop. We took its 1.5 s and the sinking glow, and also stop the colours, because that is what lets the GPU rest.
 - **3, 5 or 8 seconds:** 3 feels nervous when you read and type by turns, 8 is long enough to forget. 5 is our guess.
 - **Where the setting lives:** a command, `ph colours active|always|off`, which the daemon keeps in its saved state next to the layout. That needs no file and no config system. One setting only; the 5 s is not one. Not built, only the switch behind it.
 - **A working agent keeps the window drawing** in every mode, because its mark turns.
@@ -105,6 +108,7 @@ You asked for a toggle, on by default, a battery mode, and colours that rest whe
 - **You do not get:** glow, colours that turn, round shapes, anything that slides, blur.
 - It needs no setting. It is also what Ghostty shows when the shader is switched off.
 
+**How we ran it.** We used a copy of the app under another name, "PhTest", in our own folder. The files of the real iTerm2 were compared before and after: unchanged. The copy and its settings file are deleted. **Running it asks two things.** macOS asks whether the copy may find devices on local networks, and the copy may then stay listed under Privacy & Security, Local Network. A launch can also stop at a small window asking to move the app to Applications.
 
 ## Shader against pictures against both
 

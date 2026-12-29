@@ -91,6 +91,11 @@ enum Step {
 }
 
 impl Core {
+    /// A message of ph itself, which waits like any other until that session can take it.
+    pub(super) fn ph_tells(&mut self, id: PaneId, text: String) {
+        self.tells.push(Tell::of_ph(id, text));
+    }
+
     pub(super) fn tell(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
         let Some(id) = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()) else {
             let _ = reply.send(Some(Reply::err(format!("no such pane {}", r.pane))));
@@ -208,17 +213,26 @@ impl Core {
             libc::gmtime_r(&t, &mut tm);
             libc::strftime(buf.as_mut_ptr().cast(), buf.len(), c"%Y-%m-%d %H:%M:%S UTC".as_ptr(), &tm)
         };
-        let line = format!("- {}: {what}\n", String::from_utf8_lossy(&buf[..n]));
+        // One thing is one line, whatever words a program put into it. The words themselves stay as they are.
+        let line = format!("- {}: {}\n", String::from_utf8_lossy(&buf[..n]), what.replace(|c: char| c.is_control() || "\u{2028}\u{2029}".contains(c), " "));
         std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| format!("cannot write {path}: {e}"))
     }
 
     /// `ph done` of a session that another one started: that one is told, unless it waits for it anyway. If it is gone, or no agent, the
     /// phantom hears of it as of every end, and so it does for what it started itself.
-    pub(super) fn tell_starter(&mut self, id: PaneId, proof: &str) {
+    pub(super) fn tell_starter(&mut self, id: PaneId, proof: &str, to_try: &str) {
         let Some(p) = self.panes.get(&id) else { return };
         let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != State::None && !self.waits_for(&s.name, id)) else { return };
-        let text = format!("From ph: the session in pane {}, which you started, is done: {proof}\nCheck the proof before you go on with it.", p.name);
+        let text = format!("From ph: the session in pane {}, which you started, is done: {proof}\n{}", p.name, if to_try.is_empty() { "Check the proof before you go on with it.".into() } else { format!("Nobody has tried this yet, so it is not ready: {to_try}\nHave a session try it that did not build it, and that then says: ph tried {} \"WHAT CAME OF IT\"", p.name) });
         self.tells.push(Tell::of_ph(to.id, text));
+        self.go_on_telling();
+    }
+
+    pub(super) fn tell_tried(&mut self, id: PaneId, by: &str, came: &str, wrong: bool) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != State::None && s.name != by) else { return };
+        let what = if wrong { format!("is wrong, says {by}: {came}\nIt is not ready any more: it has to be mended, and then tried again by a session that did not build it: {}", p.to_try) } else { format!("was tried by {by}: {came}") };
+        self.tells.push(Tell::of_ph(to.id, format!("From ph: what the session in pane {} built {what}", p.name)));
         self.go_on_telling();
     }
 
@@ -296,7 +310,9 @@ impl Core {
         }
         self.tells = left;
         // The message is sent: now what he typed meanwhile.
-        for p in self.panes.values_mut().filter(|p| p.telling.is_some_and(|t| Instant::now() >= t)) {
+        // Never into Claude Code's list, while ph is at it.
+        let visited = self.permits.visit.as_ref().map(|v| v.pane);
+        for p in self.panes.values_mut().filter(|p| Some(p.id) != visited && p.telling.is_some_and(|t| Instant::now() >= t)) {
             p.telling = None;
             std::mem::take(&mut p.later).into_iter().for_each(|b| p.input.send(b));
         }

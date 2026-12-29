@@ -334,8 +334,8 @@ impl Options {
                 left.push(name.into());
                 continue;
             }
-            // ph's own text for Codex, which told.rs gives anew.
-            if !out.contains(&option) && !option.iter().any(|v| v.starts_with("developer_instructions")) {
+            // What told.rs gives anew.
+            if !out.contains(&option) && !option.iter().any(|v| crate::told::ours(v)) {
                 out.push(option);
             }
         }

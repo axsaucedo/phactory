@@ -16,6 +16,7 @@ Neither format is documented for others to read, so skip every line that does no
 ## What is in a transcript
 
 - **Files only grow,** so an index can go on reading where it stopped. The last line may be half written. `[run]`
+- **Most of it is not the conversation.** Most of the bytes are what tools printed. A plain search over the files matches that, not what was meant. `[run]`
 - **Not every user message was typed.** Claude Code: leave out those with `isMeta`, `isSidechain`, `isCompactSummary` or `toolUseResult`, and texts wrapped in a tag, such as `<task-notification>`. A slash command is `<command-name>` and `<command-args>`. What was typed while the agent worked is not a user message but an `attachment` of type `queued_command` with `commandMode` `prompt`. Codex puts `# AGENTS.md`, `<environment_context>` and similar in user messages. `[run]`
 - **Who started it:** `entrypoint` is `cli` for a person and `sdk-cli` or `sdk-ts` for a script; Codex has `source`, `cli` or `vscode` against `exec` or an object for a subagent. `[run]`
 - **A profile is not recorded.** Nothing in a transcript says with which settings the agent was started, unless each profile has a folder of its own. `[run]`

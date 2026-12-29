@@ -86,7 +86,7 @@ A page of `ph view` belongs to the pane it covers, so going back to that pane sh
 ## The phantom
 
 The phantom is one session that is always there: ph starts it with itself. `C-a g`, `M-0` or a click on the φ goes to it, and from it back to where you were. `ph phantom` does the same. It has no number and no place in the tab row; the φ is white while it is open and has the colour of its state when it waits for you.
-It is Claude Code in `~/.ph/phantom`, which ph sets up by itself the first time; Claude Code then asks once whether you trust that folder. It starts on Opus 5.6, whatever your own default is. ph wakes it only for what needs you or stands still, and what has merely ended it hears with your next words.
+It is Claude Code in `~/.ph/phantom`, which ph sets up by itself. The first time a card stands there and nothing runs: `Enter` starts the phantom, on your own plan, and `n` turns it off (`ph set phantom=claude` brings it back). Claude Code then asks once whether you trust that folder: go down to "Yes, I trust this folder", since "No" is marked, and with it the phantom may not run ph. It starts on Opus 5.6, whatever your own default is; `ph set model=ID` names another. ph wakes it only for what needs you or stands still, and what has merely ended it hears with your next words.
 
 Neither it nor the page beside it can be closed: `C-a x` says so, and when Claude Code ends, by `/exit`, `Ctrl-C` twice or a crash, ph starts it again at once in the same talk. A line that you had not sent and an answer that was being written are lost with it. If it fails three times in a minute ph stops, the pane says why, and `C-a x` there tries again. `ph close phantom` starts it anew.
 
@@ -95,6 +95,27 @@ On the right of its tab stands the page of its tasks, `tasks.md`, which follows 
 For a night without you there is `ph set check=5`: 5 minutes after a session ended a turn and said neither `ph done` nor `ph needs`, ph wakes the phantom with the end of that screen, to find a question that was asked only in words. The phantom switches it on itself when you tell it that you are leaving.
 
 What you can set, as its model, the page and a second view beside it, is in the settings: `ph set`, or `C-a S`.
+
+### The notes of the phantom
+
+They are plain Markdown in `~/.ph/phantom`: `tasks.md` and `tasks/`, `backlog.md`, and `kb/` (what it knows, and why). You may change them in any editor. ph makes them empty the first time and never writes over them.
+
+**A history on this Mac.** At the end of each turn of the phantom ph saves those that changed, in `~/.ph/phantom.git`. To look, and to bring one back as it was before the last change:
+
+```sh
+git --git-dir ~/.ph/phantom.git log --stat main
+git --git-dir ~/.ph/phantom.git show main~1:tasks.md > ~/.ph/phantom/tasks.md
+```
+
+**A backup.** Make an empty private repository, then `ph set backup=ADDRESS`, for example `git@github.com:YOU/phantom-notes.git`. git needs a login for it that does not ask, such as an ssh key. That opens a page: what goes there, and whether a stranger can read the address. `y` there sends the history at once and says how that went, and from then on ph sends at the end of the phantom's turns, at most every 10 minutes. ph can prove that a stranger cannot read it only for an `https` address whose server wants a login. For the others, such as `git@...`, say yes only if you know that it is private. Who else has a login for it ph does not see. If anybody can read it later, or nothing arrives for a day, ph stops or tries on, and it stands in `ph waiting`. ph looks at that once a day at the end of a turn of the phantom, so not while the phantom is off or has nothing to do. The same command again sends what is new at once, for example before you leave this Mac. `ph set backup=off` ends it.
+
+**On a new Mac:** `ph phantom restore ADDRESS`, before the phantom there has notes of its own. Its rules, tasks and knowledge come back. Then `ph set backup=ADDRESS` once more, so that this Mac sends them from now on. What it may approve for you, `~/.ph/mandate.md`, does not: that you give anew on each Mac. The phantom reads these notes as your rules, so bring them back only from a repository that nobody else can write to.
+
+**What goes along:** `rules.md`, `tasks.md`, `backlog.md` and each `.md` file in `tasks/` and `kb/`, also later ones. They quote you, name your projects and hold what the phantom knows of them. All that ever stood in them goes too, also what was deleted: to begin anew, delete `~/.ph/phantom.git` before you give an address.
+
+**What stays out:** the whole of what you typed to the phantom (`log.md`), the briefs, the talk itself, and each file with a line that looks like a secret. The phantom is told which file and line, and its last good version stays in the history. No check finds every secret. If one got through: change that secret first, take it out of the note, delete the repository and `~/.ph/phantom.git`, and make a new one with `ph set backup=ADDRESS`. ph begins a new history.
+
+If `~/.ph/phantom` has a git of its own, ph leaves it alone and does none of this.
 
 ## Who is waiting
 
@@ -217,7 +238,7 @@ A temporary session says `temporary` on its border, and `ph ls`, `ph find` and t
 
 If the daemon was stopped with `ph kill-server`, the folders of what was open are left behind. `ph tmp list` shows them, `ph keep <session>` still keeps one, and `ph tmp clean` discards those older than a week (`--older-than 1d`).
 
-**Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. `ph setup --trust` settles that once for every folder below `~/.ph`.
+**Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. `ph setup --trust` settles that once for every folder below `~/.ph` but the phantom's, which has rights of its own to agree to.
 
 ## Automations
 
@@ -299,6 +320,7 @@ The first line is the folder that most of your projects are in, `~/Programming` 
 
 In it, Enter goes there, and `C-t`, `C-s` and `C-i` open the project in a new tab, to the right or below instead.
 
+The index behind all this is in `~/.ph/index/`. It holds your prompts, so only you can read it, and it stays on this machine. You can delete it at any time; the next search makes it again, in about 5 seconds for several thousand sessions.
 
 ## The look
 
@@ -331,7 +353,7 @@ Inside tmux there is no shader, because tmux does not let its numbers through. I
 
 ## Commands
 
-The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, `ph help COMMAND` tells all of one, and `ph skill` has the steps for whole jobs, such as starting a worker and waiting for it. What returns facts prints JSON with `--json`. A few to begin with are in [the README](../README.md#what-agents-get).
+The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, `ph help COMMAND` tells all of one, and `ph skill` names the guides for whole jobs, such as starting a session and checking its work. What returns facts prints JSON with `--json`. A few to begin with are in [the README](../README.md#what-agents-get).
 
 There is one session, the daemon's; `ph ls` shows it with its tabs and the panes in each. `*` is the pane in focus, a tab carries its most urgent state, and what a blocked agent asks stands under its pane:
 
@@ -347,7 +369,7 @@ session: 2 tabs, 3 panes (attached)
 
 `ph new`'s own options come before the program; everything after it is the program's (`ph new -n build /bin/sh -c 'make; exec sh'`), and `--` ends them too. It runs a program, not a shell function, and with a small environment (`PATH`, your locale and little else), not that of the shell you typed it in. To start Claude Code with your profile function, open a pane and type `claude` in it as usual.
 
-Agents may do this too, but type into, close and hide only the sessions that they started, or that those started; `ph level PANE worker --under PANE` puts one under another. Only you attach, press ph's keys (`ph press`) and stop ph. `ph setup --agents` (a part of `standard` and `full`) adds the standing rules to what Claude Code, Codex and Copilot CLI read at every start (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.copilot/copilot-instructions.md`). They count when `PH_PANE` is set, and their last lines say when to run `ph skill`, which tells them how to do a job in ph. An agent that a session starts with `ph new` or `ph quick` also has the text of its level at the end of its system prompt: a coordinator, the main session of a project, or a worker, which does one piece of work. `ph new --level coordinator` or `--level worker` says which; what you start yourself gets none. `ph level p3,p4 coordinator` gives sessions that are there already their level, under the phantom, and `ph level p5 worker --under p3` puts one under another; `none` takes it away. Their agents have the text from their next start, as after `ph restart`, but Claude Code goes on with the old one in a conversation until you type `/compact` in it. `ph ls` shows the level. `ph ls --screens` shows all that runs in one call. `ph setup --undo agents` takes the lines out. A pane that an agent opened is listed under the agent's in the sidebar and the overview. The same text is a skill folder in `skills/ph/`, if you want it as one.
+Agents may do this too, but type into, close and hide only the sessions that they started, or that those started; `ph level PANE worker --under PANE` puts one under another. Only you attach, press ph's keys (`ph press`) and stop ph. `ph setup --agents` (a part of `standard` and `full`) adds the standing rules to what Claude Code, Codex and Copilot CLI read at every start (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.copilot/copilot-instructions.md`). They count when `PH_PANE` is set, and name the guides for whole jobs in `~/.ph/guides`. An agent that a session starts with `ph new` or `ph quick` also has the text of its level, a coordinator, the main session of a project, or a worker, which does one piece of work, and a few lines to remind it at each prompt. Both come by flags for that session, so your settings stay as they are. Codex asks once whether you trust the hook of ph that prints those lines: `Trust all and continue`, and until then that session waits. `ph new --level coordinator` or `--level worker` says which; what you start yourself gets none. `ph level p3,p4 coordinator` gives sessions that are there already their level, under the phantom, and `ph level p5 worker --under p3` puts one under another; `none` takes it away. Their agents have the text from their next start, as after `ph restart`, but Claude Code goes on with the old one in a conversation until you type `/compact` in it. `ph ls` shows the level. `ph ls --screens` shows all that runs in one call. `ph setup --undo agents` takes the lines out. A pane that an agent opened is listed under the agent's in the sidebar and the overview. The same text is a skill folder in `skills/ph/`, if you want it as one.
 
 ## Notifications when an agent needs you
 
@@ -411,7 +433,7 @@ What does not come back: any other program that was running (an editor, a build,
 When you lose panes, whatever the cause, ph keeps the layout from before as `~/.ph/layout.json.1`, and the four before that as `.2` to `.5`. To go back to one, outside of ph, since this ends everything that runs in it:
 
 ```sh
-ph kill-server
+ph kill-server --force
 cp ~/.ph/layout.json.1 ~/.ph/layout.json
 ph
 ```

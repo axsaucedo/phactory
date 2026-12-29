@@ -3,6 +3,7 @@
 # at once; mere progress comes with the next turn, or after 15 minutes. A restart loses none. Another session's pane is as before (j34).
 # Here ph's own command is run as Claude Code runs it. That his draft stays to the letter was tried with the real one, 28 December 2026.
 ref: the owner, 28 December 2026: "there may be an issue. that sometimes if i have a draft message", and their yes to way B of the page on it. Then their yes to: always by the hook, also when the input is empty
+write phantom/.transcript "/an-older-talk"
 size 200 40
 newtab S /bin/sh
 newtab U /bin/sh

@@ -14,6 +14,7 @@
 
 The window comes to the front: stock Ghostty cannot open one behind the others.
 
+Options: --yours  other shaders chained with ours: their files in SHADERS, with : between them
          --light  a light theme       --live  keep the slow lights running while agents work
          --stamp  Ghostty's own animation loop runs the clock instead of the daemon
          --poke   the daemon stamps the clock and asks for each frame by touching one blank cell
@@ -66,7 +67,9 @@ def main():
     if not names or set(names) - {*SCENES, "all", "play"}: sys.exit(__doc__)
     name = names[0]
     opt = lambda o: o in sys.argv
+    ours = str(HERE / "phactory.glsl")
     kw = {}
+    if opt("--yours"): kw["shaders"] = [ours] + [x for x in os.environ.get("SHADERS", "").split(":") if x]
     if opt("--light"): kw["extra"] = "background = #f7f5ef\nforeground = #33333a\ncursor-color = #33333a"
     if opt("--stamp"): kw.update(mode="stamp", loop="always")
     if opt("--poke"): kw["mode"] = "poke"

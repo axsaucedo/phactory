@@ -75,6 +75,7 @@ def along(bright, across, W=480):
     return (out / (W * WAVE) * 256).astype(int) % 256, parts
 
 def glyphs():
+    """The characters of the font, 8 by 11 points of 4 bits: half as wide as a cell of the text and a third as high."""
     f = pathlib.Path("~/Library/Fonts/MesloLGS NF Bold.ttf").expanduser(); f = str(f) if f.exists() else "/System/Library/Fonts/Menlo.ttc"; font = ImageFont.truetype(f, 12 * 4); out = []
     for c in RAMP + EDGES:
         g = Image.new("L", (32, 44)); ImageDraw.Draw(g).text((16, 39), c, font=font, fill=255, anchor="ms"); out.append(np.asarray(g.resize((8, 11), Image.BOX)))

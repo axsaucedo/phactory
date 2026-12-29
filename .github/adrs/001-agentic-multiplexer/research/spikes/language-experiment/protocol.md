@@ -141,7 +141,7 @@ The runner flattens this into `pane.key=value` pairs (`A.size=60x38`, `A.pos=0,1
 
 ## 5. Keys, pastes and the outer terminal
 
-The client puts the owner's terminal (Ghostty) in kitty keyboard mode with flag 1 and bracketed paste, and sends the daemon exactly the bytes the terminal produces, in `input`. The daemon decodes them into key, paste, mouse and focus events, runs the prefix bindings, and re-encodes everything else for the focused pane according to the modes that pane's program asked for (legacy, kitty flags, bracketed paste).
+The client puts the outer terminal (Ghostty) in kitty keyboard mode with flag 1 and bracketed paste, and sends the daemon exactly the bytes the terminal produces, in `input`. The daemon decodes them into key, paste, mouse and focus events, runs the prefix bindings, and re-encodes everything else for the focused pane according to the modes that pane's program asked for (legacy, kitty flags, bracketed paste).
 
 How the runner writes keys: plain printable keys and Enter (`\r`) as themselves; any key with modifiers as kitty CSI u, `ESC [ codepoint ; 1+mods u` with shift 1, alt 2, ctrl 4 (so `C-a` is `ESC[97;5u`, `S-Enter` is `ESC[13;2u`, `N` with shift is plain `N`); Escape as `ESC[27u`; arrows as `ESC[A` to `ESC[D`. A paste is `ESC[200~` text `ESC[201~`.
 

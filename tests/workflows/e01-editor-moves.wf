@@ -25,7 +25,7 @@ termkeys T C-backslash
 expect focus=E E.text~="got C-backslash"
 termkeys T C-k
 expect focus=E E.text~="edge up, ph move: exit status 1"
-# Neovim started by another program (as the notes app starts its note editor):
+# Neovim started by another program (as a notes app starts its editor):
 # the job's leader is a shell, Neovim is its child, and the keys still go
 # to Neovim, where tmux's process-name check would move panes instead.
 newtab J /bin/sh -c "nvim editor; true"

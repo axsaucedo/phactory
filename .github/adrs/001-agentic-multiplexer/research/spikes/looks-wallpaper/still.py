@@ -25,6 +25,7 @@ def levels(pal, tide=0.2, energy=0.4, amber=0.0, x=0.7, y=0.75, green=0.0, gx=0.
                   q(wg) << 16 | q(wr) << 8 | q(on), int(work / 4 * 1023) << 14 | int(spin % 1 * 16383), b >> 24, b & 0xffffff]
     return p
 class Bench:
+    """A screen of ph, what a Ghostty would show of it, and our two shaders over it."""
     def __init__(self, panes=3, full=False, text=True):
         sc.COLS, sc.ROWS = 169, 51; self.pic = Image.open(PICTURE).convert("RGB"); d = daemon()
         try:
