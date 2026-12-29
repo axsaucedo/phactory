@@ -16,7 +16,7 @@ const LEVELS: [(&str, &str, &str); 3] = [
     ("worker", include_str!("texts/1-global-instructions/worker.md"), include_str!("texts/2-system-prompts/worker.md")),
 ];
 /// A guide more or less is a file and a line here. The one for cards comes with the Phactory Floor.
-const GUIDES: [(&str, &str); 1] = [("sessions", include_str!("texts/3-guides/sessions.md"))];
+const GUIDES: [(&str, &str); 2] = [("sessions", include_str!("texts/3-guides/sessions.md")), ("rav", include_str!("texts/3-guides/rav.md"))];
 /// How the first line of a message ends that no person typed: the skill teaches it, and the log of the phantom goes by it.
 pub const NOT_TYPED: &str = "not typed by the host user:";
 /// The variable of a pane that says which session opened it, also for an agent that takes no such text.
@@ -55,9 +55,10 @@ fn me() -> String {
     agents::quoted(&std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned()))
 }
 
-/// What an agent runs at each prompt. It asks no ph that may be busy, and whatever goes wrong ends well: a prompt never waits for it.
-pub fn reminds(of: &str) -> serde_json::Value {
-    json!({"type": "command", "command": format!("{} remind{of} || true", me()), "timeout": 5})
+/// A hook of Claude Code that starts this ph itself. With `args` there is no shell before it: on a busy Mac /bin/sh alone took up to 14
+/// seconds to begin, without any time of the processor, where ph took 0.1.
+pub fn hook(args: &[&str], timeout: u32) -> serde_json::Value {
+    json!({"type": "command", "command": std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned()), "args": args, "timeout": timeout})
 }
 
 /// The file with that hook for Claude Code, and the folder with the two for Copilot.
@@ -72,7 +73,7 @@ pub fn write() -> Result<(), String> {
     let guides = GUIDES.iter().map(|g| (format!("guides/{}.md", g.0), said(g.1)));
     let copilot = |what: &str| json!([{"type": "command", "bash": format!("{} {what} copilot || true", me()), "timeoutSec": 5}]);
     let hooks = [
-        ("claude.json", json!({"hooks": {"UserPromptSubmit": [{"hooks": [reminds("")]}]}})),
+        ("claude.json", json!({"hooks": {"UserPromptSubmit": [{"hooks": [hook(&["remind"], REMINDS)]}]}})),
         ("copilot/plugin.json", json!({"name": "ph", "version": "1.0.0", "description": "What ph tells the sessions that it starts", "hooks": "hooks.json"})),
         ("copilot/hooks.json", json!({"version": 1, "hooks": {"sessionStart": copilot("told"), "userPromptTransformed": copilot("remind")}})),
     ];
@@ -187,9 +188,10 @@ fn claude(wanted: bool) -> Option<[String; 2]> {
 /// The hook for Codex, beside those of the host user. It asks once whether this command is trusted, and again if one letter of it
 /// changes: so no text stands in it.
 fn codex() -> String {
-    let hook = reminds("");
-    format!("{CODEX_HOOK}=[{{hooks=[{{type=\"command\",command={},timeout={}}}]}}]", hook["command"], hook["timeout"])
+    format!("{CODEX_HOOK}=[{{hooks=[{{type=\"command\",command={},timeout={REMINDS}}}]}}]", json!(format!("{} remind || true", me())))
 }
+/// In seconds. What an agent runs at each prompt asks no ph that may be busy, and whatever goes wrong ends well: a prompt never waits for it.
+pub const REMINDS: u32 = 5;
 const CODEX_HOOK: &str = "hooks.UserPromptSubmit";
 
 /// Whether a word of a command line is one that ph gave, and gives anew at the next start.

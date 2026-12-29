@@ -11,7 +11,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 - Ask before anything public, irreversible or paid, before downloads, and before you change the host user's settings or instructions for agents.
 - Keep secrets, private names and session transcripts out of repositories, commits, pictures, logs and reports. Don't print tokens, environment variables or credential files.
 - Stop only processes that you started, by their process id. Ask before you run a stranger's program or drive a browser from here, since one crash can end every session.
-- Start each project, feature or research with RAV: load the skill `workflow-automations:repo-new-adr-rpi`. After the yes to the ADRs, build without asking for a review of the plan.
+- Start each project, feature or research with RAV: read `~/.ph/guides/rav.md` and follow it. After the yes to the ADRs, build without asking for a review of the plan.
 - A subagent keeps the rules on asking, secrets and processes, and reports to the session that started it.
 
 ### Common jobs
@@ -28,6 +28,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 Read one before its job, and again if you read it long ago:
 
 - `~/.ph/guides/sessions.md`: start, brief, check or follow other sessions.
+- `~/.ph/guides/rav.md`: begin or carry on a project, a feature or research.
 
 ### Words
 
