@@ -9,12 +9,13 @@ import difflib, hashlib, json, os, pathlib, pickle, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).resolve().parents[2]; T = ROOT / 'tmp/trace'; MOST = int(os.environ.get('MOST', 30))
 SLOW = 4000  # ms in the whole run, with 16 at once: these come after the others, so that the first answer is there in seconds
-# What is no source of ph and no workflow, but changes what all of them do.
-ALL = ('tools/runner', 'tools/fast', 'Cargo.toml', 'Cargo.lock', 'build.rs')
+# What is no source of ph and no workflow, but is built into ph, or is what workflows run with.
+ALL = ('tools/runner', 'tools/fast', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rust-toolchain.toml', 'Makefile', 'shader', 'shell', 'plugin-list',
+       'plugins', 'shipped', 'helper', 'tests/recorded', 'tools/demo')
 
 def tools():
     """What the test tools and the build are now. They are no part of ph, so no count says whom a change of them touches."""
-    all = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-co', '--exclude-standard', *ALL], capture_output=True, text=True, check=True).stdout.split()
+    all = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-zco', '--exclude-standard', *ALL], capture_output=True, text=True, check=True).stdout.split('\0')
     return {f: hashlib.sha256((ROOT / f).read_bytes()).hexdigest() for f in all if (ROOT / f).is_file()}
 
 def times(run):
@@ -145,7 +146,9 @@ def main():
     if blind: say('NO WORKFLOW RUNS THIS, so nothing here checks it:'); [say('   ', b) for b in blind]
     for w, why in chosen.items(): say('  %-40s %s' % (w, why))
     if left: say('%d more run a changed line too: they are left for the background (make test-all)' % len(left))
-    if not chosen: say('nothing that a workflow runs has changed since the trace'); return 3 if blind else 0
+    if not chosen:
+        if not moved: say('nothing that a workflow runs has changed since the trace')
+        return 3 if blind or moved else 0
     slow = lambda n: took.get(n, 0) > SLOW
     for wave in (False, True): print(','.join(sorted(n for n in chosen if slow(n) == wave)))
     return 0
