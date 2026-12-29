@@ -610,7 +610,7 @@ impl Core {
             Err(e) => return self.say(&i.who, e),
         };
         if there.is_none() {
-            self.panes[&id].input.send((crate::told::again(s.back(), &s.agent, !place.is_empty()) + "\r").into_bytes());
+            self.panes[&id].input.send((crate::told::again(s.back(), &s.agent, !place.is_empty(), false) + "\r").into_bytes());
         }
         let name = self.name_of(Some(id));
         self.change_items(|o| o.pane.is_empty() && o.session.as_ref().is_some_and(|o| o.id == s.id), |o| o.pane = name.clone());

@@ -112,7 +112,7 @@ impl Core {
         if level == "none" {
             return format!("{name}: no level, from the next start of its agent");
         }
-        let when = if !agent.is_empty() && told::typed(&agent).is_empty() { format!("but {agent} takes no such text here: tell it with ph tell") } else { "from the next start of its agent; a restart of ph resumes every agent with its level".to_string() + if agent == "claude" { ", but Claude Code heeds it in a conversation that goes on only after a /compact" } else { "" } };
+        let when = "from the next start of its agent; a restart of ph resumes every agent with its level".to_string() + if agent == "claude" { ", but Claude Code heeds it in a conversation that goes on only after a /compact" } else { "" };
         format!("{name}: {level} under {under}, {when}")
     }
 

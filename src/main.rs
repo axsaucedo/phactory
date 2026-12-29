@@ -465,6 +465,10 @@ fn main() {
             told::print(&arg(1));
             0
         }
+        "remind" => {
+            told::remind(&arg(1));
+            0
+        }
         "phantom-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
         "phantom-run" => lead::run(),
         "phantom-panel" => lead::panel::show(),
@@ -476,7 +480,10 @@ fn main() {
             0
         }
         "phantom-state" => {
-            lead::tell(flag("--hook"));
+            match arg(1) {
+                name if name.ends_with(".md") => print!("{}", lead::noted(&name)),
+                _ => lead::tell(flag("--hook")),
+            }
             0
         }
         "set" if a[1..].iter().any(|w| w.starts_with("backup=") && w != "backup=off") => say(find::pins(&without_json(&a[1..])).and_then(|w| lead::keep::set(&w))),

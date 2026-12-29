@@ -127,6 +127,10 @@ pub fn run(a: Args) -> i32 {
         // libghostty-vt keeps about 1 KiB per row at that width.
         scrollback_bytes: num("PH_SCROLLBACK_BYTES", 48 << 20),
     };
+    // Before a session comes back, which is started with them. Not by a ph that keeps its state elsewhere than its clients look.
+    if std::path::Path::new(&a.state).parent().is_some_and(|d| d == std::path::Path::new(&crate::client::dir())) && let Err(e) = crate::told::write() {
+        eprintln!("ph: {e}");
+    }
     let mut core = Core::new(cfg, tx.clone());
     core.load_settings();
     if a.restore {

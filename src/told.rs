@@ -1,11 +1,22 @@
-// What ph adds to the system prompt of an agent that it starts: the text of its level (levels/), who started it and
-// where its brief is. The owner, 26 December 2026: "this MUST be on the agent md and honestly also in the system prompt
-// append", and of one text for all: "each of these should be diff levels". Not here: writing the standing rules, which
-// hold on every level, into his instruction files (setup.rs).
-use crate::{agents, client};
+// What ph tells the agents that it starts. All of it is in texts/, a file for each: what every session reads once at its start (the
+// setup writes that into the files of the agents), the text of its level, a reminder at each of its prompts, and guides for single
+// jobs. New words are a new file there and no change here. The text of the level and the reminder come by a flag for that one
+// session, so nothing of it stands in a setting of the host user's, and a session that they start themselves has none.
+// Not here: writing into their files (setup/agents.rs), and the folder of the phantom (lead.rs).
+use crate::{agents, client, lead};
+use serde_json::json;
+use std::fs;
 use std::path::Path;
 
-pub const RULES: &str = include_str!("rules.md");
+pub const RULES: &str = include_str!("texts/1-global-instructions/every-session.md");
+/// Each level, what is told once at the start, and what at each prompt.
+const LEVELS: [(&str, &str, &str); 3] = [
+    ("phantom", include_str!("texts/1-global-instructions/phantom.md"), include_str!("texts/2-system-prompts/phantom.md")),
+    ("coordinator", include_str!("texts/1-global-instructions/coordinator.md"), include_str!("texts/2-system-prompts/coordinator.md")),
+    ("worker", include_str!("texts/1-global-instructions/worker.md"), include_str!("texts/2-system-prompts/worker.md")),
+];
+/// A guide more or less is a file and a line here. The one for cards comes with the Phactory Floor.
+const GUIDES: [(&str, &str); 1] = [("sessions", include_str!("texts/3-guides/sessions.md"))];
 /// How the first line of a message ends that no person typed: the skill teaches it, and the log of the phantom goes by it.
 pub const NOT_TYPED: &str = "not typed by the host user:";
 /// The variable of a pane that says which session opened it, also for an agent that takes no such text.
@@ -13,10 +24,79 @@ pub const STARTED_BY: &str = "PH_STARTED_BY";
 
 /// The level of a session below the master (the Phantom): `coordinator` (the main session of a project) or `worker`.
 pub const LEVEL: &str = "PH_LEVEL";
-/// The master's own, the Phantom's, which lead.rs gives it.
-pub const PHANTOM: &str = include_str!("levels/master.md");
-const COORDINATOR: &str = include_str!("levels/coordinator.md");
-const WORKER: &str = include_str!("levels/worker.md");
+
+/// A text as this ph gives it: with its own folder, and with that of the Phactory Floor. Without a Floor the lines that name it are
+/// left out, since an instruction that names what is not there fails at the worst time.
+fn said(text: &str) -> String {
+    let floor = if text.contains("FLOOR") { lead::floor_dir() } else { None };
+    let lines = text.lines().filter(|l| floor.is_some() || !l.contains("FLOOR"));
+    lead::here(&lines.map(|l| l.replace("FLOOR", floor.as_deref().unwrap_or_default()) + "\n").collect::<String>())
+}
+
+/// What a session of that level is told at its start.
+pub fn level(level: &str) -> String {
+    LEVELS.iter().find(|l| l.0 == level).map(|l| said(l.1)).unwrap_or_default()
+}
+
+/// A guide, as `ph skill` prints it, and the names of those that are there.
+pub fn guide(name: &str) -> Result<String, String> {
+    let cards = lead::floor_dir().and_then(|d| fs::read_to_string(format!("{d}/docs/cards.md")).ok());
+    let all: Vec<(&str, &str)> = GUIDES.into_iter().chain(cards.as_deref().map(|c| ("cards", c))).collect();
+    let names = || all.iter().map(|g| g.0).collect::<Vec<_>>().join(", ");
+    let none = || format!("no guide {name:?}; there is {}{}", names(), if cards.is_none() { " (cards comes with the Phactory Floor: ph set panel=floor)" } else { "" });
+    all.iter().find(|g| g.0 == name).map(|g| said(g.1)).ok_or_else(none)
+}
+
+fn me() -> String {
+    agents::quoted(&std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned()))
+}
+
+/// What an agent runs at each prompt. It asks no ph that may be busy, and whatever goes wrong ends well: a prompt never waits for it.
+pub fn reminds(of: &str) -> serde_json::Value {
+    json!({"type": "command", "command": format!("{} remind{of} || true", me()), "timeout": 5})
+}
+
+/// The file with that hook for Claude Code, and the folder with the two for Copilot.
+fn hooks(agent: &str) -> String {
+    format!("{}/agent-hooks/{agent}", client::dir())
+}
+
+/// The texts and hooks as files in ph's folder, for the agents to read again and to be started with: at each start of ph, and
+/// only those that are not as they should be.
+pub fn write() -> Result<(), String> {
+    let texts = LEVELS.iter().map(|l| (format!("instructions/{}.md", l.0), said(l.1))).chain([("instructions/every-session.md".into(), said(RULES))]);
+    let guides = GUIDES.iter().map(|g| (format!("guides/{}.md", g.0), said(g.1)));
+    let copilot = |what: &str| json!([{"type": "command", "bash": format!("{} {what} copilot || true", me()), "timeoutSec": 5}]);
+    let hooks = [
+        ("claude.json", json!({"hooks": {"UserPromptSubmit": [{"hooks": [reminds("")]}]}})),
+        ("copilot/plugin.json", json!({"name": "ph", "version": "1.0.0", "description": "What ph tells the sessions that it starts", "hooks": "hooks.json"})),
+        ("copilot/hooks.json", json!({"version": 1, "hooks": {"sessionStart": copilot("told"), "userPromptTransformed": copilot("remind")}})),
+    ];
+    for (name, text) in texts.chain(guides).chain(hooks.map(|(n, v)| (format!("agent-hooks/{n}"), format!("{v:#}\n")))) {
+        let path = format!("{}/{name}", client::dir());
+        if fs::read_to_string(&path).is_ok_and(|old| old == text) {
+            continue;
+        }
+        // Whole or not at all, since an agent may read it at this moment.
+        let dir = path.rsplit_once('/').map_or("", |p| p.0);
+        fs::create_dir_all(dir).and_then(|()| fs::write(format!("{path}.new"), text)).and_then(|()| fs::rename(format!("{path}.new"), &path)).map_err(|e| format!("cannot write {path}: {e}"))?;
+    }
+    Ok(())
+}
+
+/// `ph remind [phantom|copilot]`: the few lines for each prompt of a session with a level, and nothing for any other.
+pub fn remind(of: &str) {
+    let level = if of == "phantom" { of.into() } else { std::env::var(LEVEL).unwrap_or_default() };
+    let Some(text) = LEVELS.iter().find(|l| l.0 == level).map(|l| said(l.2)) else { return };
+    if of != "copilot" {
+        return print!("{text}");
+    }
+    // Copilot takes no text beside the prompt, but another prompt.
+    let given: serde_json::Value = serde_json::from_reader(std::io::stdin()).unwrap_or_default();
+    if let Some(prompt) = given["transformedPrompt"].as_str() {
+        println!("{}", json!({"modifiedTransformedPrompt": format!("{text}\n{prompt}")}));
+    }
+}
 
 /// What the pane of a new session says of its place: none for one that he starts himself, which has only the rules in
 /// his own file. What the phantom starts with a name is a coordinator, unless it says otherwise; a quick prompt has none
@@ -39,10 +119,10 @@ pub fn kept(k: &str) -> bool {
 /// The text of its level and what ph knows of this one session, or nothing without a level. `var` reads its environment.
 fn text(var: &dyn Fn(&str) -> String, brief: Option<&str>) -> String {
     let (auto, by) = (var("PH_AUTO_NAME"), var(STARTED_BY));
-    let level = match var(LEVEL).as_str() {
-        "coordinator" => COORDINATOR,
+    let of = match var(LEVEL).as_str() {
+        "coordinator" => "coordinator",
         "" if auto.is_empty() => return String::new(),
-        _ => WORKER,
+        _ => "worker",
     };
     let who = if !auto.is_empty() {
         format!("The host user's automation `{auto}` started this session at its set time, and nobody watches it. Its prompt says how to tell how it ended: do that in place of `ph done` and `ph needs`.")
@@ -53,7 +133,7 @@ fn text(var: &dyn Fn(&str) -> String, brief: Option<&str>) -> String {
         format!("{who}. To tell or ask it something while you work: `ph tell {by} \"TEXT\"`.")
     };
     let brief = brief.map(|b| format!(" Your brief is `{b}`: read all of it before you do anything else.")).unwrap_or_default();
-    format!("{level}\n**This session:** {who}{brief}\n")
+    format!("{}\n**This session:** {who}{brief}\n", level(of))
 }
 
 /// Codex takes it as a setting, which would take the place of one of his own: then ph adds nothing.
@@ -74,11 +154,16 @@ pub fn with(mut run: Vec<String>, env: &[(&str, String)]) -> Vec<String> {
         w.ends_with(".md") && w.contains('/') && Path::new(&w.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1)).is_file()
     });
     let text = text(&var, brief);
+    if text.is_empty() {
+        return run;
+    }
+    // An automation has no level and nobody who watches it: Codex would ask there whether the hook is trusted.
+    let hook = !var(LEVEL).is_empty();
     let more = match kind {
-        _ if text.is_empty() => return run,
-        Some("claude") => ["--append-system-prompt".into(), text],
-        Some("codex") if !codex_has_his() => ["-c".into(), setting(&text)],
-        _ => return run,
+        Some("claude") => ["--append-system-prompt".into(), text].into_iter().chain(claude(hook && !run.iter().any(|a| a.starts_with("--settings"))).into_iter().flatten()).collect(),
+        Some("codex") => (!codex_has_his()).then(|| ["-c".into(), setting(&text)]).into_iter().flatten().chain(hook.then(|| ["-c".into(), codex()]).into_iter().flatten()).collect(),
+        Some("copilot") if Path::new(&hooks("copilot")).is_dir() => vec!["--plugin-dir".into(), hooks("copilot")],
+        _ => Vec::new(),
     };
     run.splice(1..1, more);
     run
@@ -86,29 +171,56 @@ pub fn with(mut run: Vec<String>, env: &[(&str, String)]) -> Vec<String> {
 
 /// JSON's way to write a text is TOML's too.
 fn setting(text: &str) -> String {
-    format!("developer_instructions={}", serde_json::json!(text))
+    format!("developer_instructions={}", json!(text))
 }
 
-/// The same for a line that is typed into a shell, where his own functions add to it: the shell asks ph for the text
+/// Claude Code reads the hooks of this file beside those of the host user. Of two such flags it takes one, so theirs stays alone.
+fn claude(wanted: bool) -> Option<[String; 2]> {
+    let file = hooks("claude.json");
+    (wanted && Path::new(&file).is_file()).then(|| ["--settings".into(), file])
+}
+
+/// The hook for Codex, beside those of the host user. It asks once whether this command is trusted, and again if one letter of it
+/// changes: so no text stands in it.
+fn codex() -> String {
+    let hook = reminds("");
+    format!("{CODEX_HOOK}=[{{hooks=[{{type=\"command\",command={},timeout={}}}]}}]", hook["command"], hook["timeout"])
+}
+const CODEX_HOOK: &str = "hooks.UserPromptSubmit";
+
+/// Whether a word of a command line is one that ph gave, and gives anew at the next start.
+pub fn ours(word: &str) -> bool {
+    word.starts_with("developer_instructions") || word.starts_with(CODEX_HOOK) || word == hooks("claude.json")
+}
+
+/// The same for a line that is typed into a shell, where the host user's own functions add to it: the shell asks ph for the text
 /// (`ph told`), so it is not on the screen. Claude Code takes it beside a text from a file, and of two of a kind the last.
-pub fn typed(agent: &str) -> String {
-    let me = agents::quoted(&std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned()));
+pub fn typed(agent: &str, auto: bool) -> String {
+    let me = me();
     match agent {
-        "claude" => format!(" --append-system-prompt \"$({me} told)\""),
-        "codex" if !codex_has_his() => format!(" -c \"$({me} told codex)\""),
+        "claude" => format!(" --append-system-prompt \"$({me} told)\"") + &claude(!auto).map(|[o, f]| format!(" {o} {}", agents::quoted(&f))).unwrap_or_default(),
+        "codex" => [(!codex_has_his(), "codex"), (!auto, "codex-hook")].iter().filter(|w| w.0).map(|w| format!(" -c \"$({me} told {})\"", w.1)).collect(),
+        "copilot" if Path::new(&hooks("copilot")).is_dir() => format!(" --plugin-dir {}", agents::quoted(&hooks("copilot"))),
         _ => String::new(),
     }
 }
 
-/// What is typed to have a session back, `line`, in a pane that `has` a level: with the text, unless a rule of his in
-/// resume.conf brings one.
-pub fn again(line: String, agent: &str, has: bool) -> String {
-    let more = if has && !line.is_empty() && !line.contains("append-system-prompt") && !line.contains("developer_instructions") { typed(agent) } else { String::new() };
+/// What is typed to have a session back, `line`, in a pane that `has` a level or an `auto`mation: with the text, unless a rule of
+/// the host user's in resume.conf brings one.
+pub fn again(line: String, agent: &str, has: bool, auto: bool) -> String {
+    let theirs = ["append-system-prompt", "developer_instructions"].iter().any(|w| line.contains(w));
+    let more = if has && !line.is_empty() && !theirs { typed(agent, auto || line.contains("--settings")) } else { String::new() };
     line + &more
 }
 
-/// `ph told [codex]`, for such a line.
+/// `ph told [codex|codex-hook|copilot]`, for such a line and for Copilot's hook.
 pub fn print(agent: &str) {
     let t = text(&|k| std::env::var(k).unwrap_or_default(), None);
-    println!("{}", if agent == "codex" { setting(&t) } else { t });
+    match agent {
+        "codex" => println!("{}", setting(&t)),
+        "codex-hook" => println!("{}", codex()),
+        "copilot" if t.is_empty() => {}
+        "copilot" => println!("{}", json!({"additionalContext": t})),
+        _ => println!("{t}"),
+    }
 }

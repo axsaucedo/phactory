@@ -1,17 +1,18 @@
-# What the phantom may run of the program beside it, its page names by the same path, or it has a right that it knows nothing of. The page is
-# written anew at each start, so a phantom that goes on in its talk after another program came is told the new path and not the old one.
-# With nothing there that it may fill, the page names nothing.
+# The phantom may put cards on the Phactory Floor beside it, and what it is told names the Floor's guide for cards by its path. That is written anew at each
+# start, so a phantom that goes on in its talk after another program came is told the new path. Where no Floor with a guide stands there,
+# the line on it is left out, and ph skill cards says where that guide comes from.
 ref: a stranger's install, 28 December 2026: the page told the phantom to put cards up, and nowhere with what
 write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
-say S mkdir -p shipped/floor/bin old; echo ma''de
+say S mkdir -p shipped/floor/bin shipped/floor/docs old; echo ma''de
 expect S.text~="made"
 write old/board "exec $PH_FAKE floor"
 write shipped/floor/plugin.conf "view = ./bin/board"
 write shipped/floor/bin/board "#!/bin/sh\nexec $PH_FAKE floor"
-write see.sh "p=phantom/CLAUDE.md; may=$(sed -n 's/.*Bash(\\(.*\\) add .*/\\1/p' phantom/.claude/settings.json); told=$(sed -n 's/^`\\([^`]*\\) add`.*/\\1/p' $p); echo \"may [$may] told [$told]\" | sed \"s@$PH_DIR@DIR@g\"; [ -z \"$told\" ] || { grep -qF \"$told end ID\" $p && grep -qF \"$told ls\" $p; } && echo whole; echo old $(grep -c old/board $p), looked-$((1+1))"
-write anew.sh "rm phantom/CLAUDE.md phantom/.claude/settings.json; $PH_BIN close phantom; until [ -s phantom/.claude/settings.json ]; do sleep 0.1; done; sh see.sh"
+write shipped/floor/docs/cards.md "a guide"
+write see.sh "p=instructions/phantom.md; may=$(sed -n 's/.*Bash(\\(.*\\) add .*/\\1/p' phantom/.claude/settings.json); told=$(sed -n 's/.*`\\([^`]*\\)\\/docs\\/cards.md`.*/\\1/p' $p); echo \"may [$may] told [$told]\" | sed \"s@$PH_DIR@DIR@g\"; echo guide $($PH_BIN skill cards 2>&1 | head -1 | cut -c1-16); echo floor $(grep -c FLOOR $p), looked-$((1+1))"
+write anew.sh "rm phantom/.claude/settings.json; $PH_BIN close phantom; until [ -s phantom/.claude/settings.json ]; do sleep 0.1; done; sh see.sh"
 say S clear; chmod +x shipped/floor/bin/board; echo made-$((1+1))
 expect S.text~="made-2"
 term T 200 45 +shader
@@ -19,13 +20,13 @@ expect clients=1
 termkeys T C-a g
 expect@15 phantom.text~="ready"
 say S clear; sh see.sh
-expect@5 S.text~="may [] told []\nwhole\nold 0, looked-2"
+expect@5 S.text~="may [] told []\nguide ph: no guide \"ca\nfloor 0, looked-2"
 # A program by its path.
 write old.sh "$PH_BIN set \"panel=sh $PH_DIR/old/board\" > said"
 say S clear; sh old.sh; sh anew.sh
-expect@15 S.text~="may [sh DIR/old/board] told [sh DIR/old/board]\nwhole\nold 1, looked-2"
+expect@15 S.text~="may [sh DIR/old/board] told []\nguide ph: no guide \"ca\nfloor 0, looked-2"
 # The Floor that came with ph, in the same talk.
 phrun P set panel=floor
 expect P.code=0
 say S clear; sh anew.sh
-expect@15 S.text~="may [DIR/shipped/floor/bin/board] told [DIR/shipped/floor/bin/board]\nwhole\nold 0, looked-2"
+expect@15 S.text~="may [DIR/shipped/floor/bin/board] told [DIR/shipped/floor]\nguide a guide\nfloor 0, looked-2"

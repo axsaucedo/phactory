@@ -87,7 +87,7 @@ say S clear; $PH_BIN set 'panel=sh '$PH_DIR/board.sh >/dev/null; $PH_BIN close p
 expect S.text~="set-2"
 expect@15 tab.2.panes~="phantom,p" U.screen~="BOARD-p" phantom.text~="ready"
 say S clear; sh rights.sh all
-expect@10 S.text~="Bash(sh DIR/board.sh add *)\nBash(sh DIR/board.sh end *)\nBash(sh DIR/board.sh ls)\nrights-all"
+expect@10 S.text~="Bash(sh DIR/board.sh add *)\nBash(sh DIR/board.sh end *)\nBash(sh DIR/board.sh ls)\nBash(sh DIR/board.sh top *)\nBash(sh DIR/board.sh back *)\nrights-all"
 # A restart writes them anew too, as after an upgrade.
 say S clear; echo old > phantom/.claude/settings.json; echo old-$((1+1))
 expect S.text~="old-2"

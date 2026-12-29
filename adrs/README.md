@@ -82,7 +82,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 flowchart TD
   main --> added & apply & auto & client & find & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & told & view & waiting
   added --> client & index & plug & quick
-  agents --> proc
+  agents --> proc & told
   apply --> client & find
   auto --> agents & client & quick & rows
   client --> fx & permit & proto & server
@@ -110,15 +110,15 @@ flowchart TD
   proto
   pty
   quick --> agents & auto & client & clock & draw & find & input & look & rows & state & temp & vt
-  rows --> layout & state
+  rows --> layout & state & told
   screen --> vt
-  server --> core & ended & proc & proto & pty
+  server --> client & core & ended & proc & proto & pty & told
   setup --> client & fx & lead & marks & notify & permit & proc & told
   state
   stream --> layout
   tell --> client & rows
   temp --> agents & client & told
-  told --> agents & client
+  told --> agents & client & lead
   view --> agents & client & find & look & notes & plug & rows & temp
   vt
   waiting --> agents & auto & client & clock & disk & find & rows
