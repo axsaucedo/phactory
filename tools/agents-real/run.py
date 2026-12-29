@@ -48,6 +48,14 @@ class Responses(http.server.BaseHTTPRequestHandler):
 def program(pid):
     b = ctypes.create_string_buffer(4096); ctypes.CDLL('/usr/lib/libproc.dylib').proc_pidpath(pid, b, 4096); return b.value.decode()
 
+def opened(*args):
+    """The files that lsof lists for these arguments, each with the number of the process that has it open."""
+    found, pid = [], 0
+    for l in subprocess.run(['/usr/sbin/lsof', '-w', '-Fpn', *map(str, args)], capture_output=True, text=True, timeout=60).stdout.splitlines():
+        if l[0] == 'p': pid = int(l[1:])
+        elif l[0] == 'n': found.append((pid, l[1:]))
+    return found
+
 class Rig(World):
     def __init__(self):
         super().__init__('real', messages)
@@ -238,8 +246,48 @@ class Agent:
             r.ask(pane, 'touch later.txt'); r.card(pane, 'touch later.txt')
             assert self.given('later.txt').count(reminder) >= 3, 'no reminder after a restart'
             r.answer('no', pane)
+        def rollout():
+            """Two in one folder: ph names for each the session that has its prompt, also after /new. ph goes by the rollout that the process has open
+            (agents::codex_id), so who has it open is printed at each step. Which session is the right one is read from the prompts alone."""
+            one, other = n + '7', n + '8'
+            rest = lambda pane: until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 60, pane + ' at rest')
+            def codex(but=()):
+                """The Codex in that folder, the outer process first, as ph takes it."""
+                all = [p for p in r.below() if os.path.basename(program(p)) == n and p not in but]
+                here = [p for p, at in opened('-a', '-d', 'cwd', '-p', ','.join(map(str, all))) if at == str(folder)] if all else []
+                return next((p for p in all if p in here), None)
+            def having(word):
+                texts = {str(f): f.read_text(errors='replace') for f in (r.codex / 'sessions').rglob('rollout-*.jsonl')}
+                return {f: t for f, t in texts.items() if word in t and 'a concise, single-line task title' not in t}
+            def prompt(pane, word):
+                rest(pane); until(lambda: r.run('tell', pane, 'Say DONE for ' + word).returncode == 0, 30, 'a message for ' + pane)
+                until(lambda: having(word), 30, 'the rollout with ' + word); rest(pane)
+            def check(step, words):
+                time.sleep(3)  # ph looks a second after a pane has printed
+                bad, name = [], lambda f: f[-42:-6]
+                for pane, word in words.items():
+                    right, named = list(having(word)), r.pane(pane)['session']
+                    has = opened('--', *(r.codex / 'sessions').rglob('rollout-*.jsonl'))
+                    print('        %s, %s: ph names %s, its prompt is in %s' % (step, pane, named or 'none', ' and '.join(map(name, right))))
+                    print('          open in its Codex (%d): %s; that rollout is open in: %s' % (own[pane], ', '.join(sorted({name(f) for p, f in has if p == own[pane]})) or 'none',
+                          ', '.join(sorted({'%d %s' % (p, program(p)) for p, f in has if f in right})) or 'no process'), flush=True)
+                    if [named] != [name(f) for f in right]: bad.append(pane)
+                assert not bad, '%s: ph names another session for %s' % (step, ' and '.join(bad))
+            folder = self.open(one); own = {one: until(codex, 20, 'the process of ' + one)}
+            rest(one); before = r.below()  # the first may have a codex of its own below it
+            r.ph('new', '-n', other, '-c', folder, '--', n); rest(other); own[other] = until(lambda: codex(before), 20, 'the process of ' + other)
+            prompt(one, 'word-one'); prompt(other, 'word-other')
+            check('the first prompts', {one: 'word-one', other: 'word-other'})
+            # The older one speaks again: the newest rollout of the folder is not its own.
+            prompt(one, 'word-again')
+            check('one more prompt', {one: 'word-again', other: 'word-other'})
+            r.press(one, '/new', '\r'); prompt(one, 'word-new')
+            assert not any('word-one' in t for t in having('word-new').values()), 'the /new was not taken: the prompt is in the session from before'
+            check('after /new', {one: 'word-new', other: 'word-other'})
+            prompt(other, 'word-last')
+            check('the other again', {one: 'word-new', other: 'word-last'})
         # What Claude Code shows of a long command is its own screen's matter: its five acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([start] if n == 'claude' else [long, two]) + [restart, texts]
+        return [trust, yes, no, changed] + ([start] if n == 'claude' else [long, two]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
