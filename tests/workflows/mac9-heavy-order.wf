@@ -7,9 +7,9 @@ newtab S /bin/sh
 # Whatever waits here ends by itself, or a test that fails would leave it waiting for ever: ph heavy by an alarm, a job after a minute.
 write h.sh "exec perl -e 'alarm 90; exec @ARGV' $PH_BIN heavy \"$@\""
 write job.sh "echo $1 >> ran; n=0; while [ -e hold.$1 ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done"
-# There is one place at this load, and first has it. The others come 3 seconds apart, so that each would look at another moment.
+# There is one place at this load, and first has it. The others come more than a second apart, since a place in the row is by the second.
 write load "100 50 1"
-write order.sh "touch hold.first; : > ran; sh h.sh sh job.sh first & until grep -q first ran; do sleep 0.1; done; sh h.sh sh job.sh a 2> said.a & until [ -s said.a ]; do sleep 0.1; done; sh h.sh sh job.sh b 2> said.b & until [ -s said.b ]; do sleep 0.1; done; sh h.sh sh job.sh c 2> said.c & until [ -s said.c ]; do sleep 0.1; done; cat said.a said.b said.c; rm hold.first; wait; echo order: $(cat ran)"
+write order.sh "touch hold.first; : > ran; sh h.sh sh job.sh first & until grep -q first ran; do sleep 0.1; done; sh h.sh sh job.sh a 2> said.a & until [ -s said.a ]; do sleep 0.1; done; sleep 1.1; sh h.sh sh job.sh b 2> said.b & until [ -s said.b ]; do sleep 0.1; done; sleep 1.1; sh h.sh sh job.sh c 2> said.c & until [ -s said.c ]; do sleep 0.1; done; cat said.a said.b said.c; rm hold.first; wait; echo order: $(cat ran)"
 say S clear; sh order.sh
 expect@60 S.text~="order: first a b c"
 expect S.text~="ph heavy: waiting, the one place at this load is taken\nph heavy: waiting, others came before it\nph heavy: waiting, others came before it\n"

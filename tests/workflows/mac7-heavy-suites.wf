@@ -35,7 +35,7 @@ say S clear; until [ -s out ]; do sleep 0.2; done; echo all we''nt
 expect@25 S.text~="all went"
 # It keeps its rank while too little of the processor is idle, and the one behind it waits too.
 write load "35 0 1"
-write rank.sh "rm -f said; : > ran; sh h.sh sh -c 'echo suite >> ran' test-all 2>> said & until [ -s said ]; do sleep 0.1; done; sh h.sh sh -c 'echo plain >> ran' 2>> said & until [ $(grep -c . said) = 2 ]; do sleep 0.1; done; echo none $(cat ran); echo '35 90 1' > load; wait; cat said; echo rank $(cat ran); echo ran''ked"
+write rank.sh "rm -f said; : > ran; sh h.sh sh -c 'echo suite >> ran' test-all 2>> said & until [ -s said ]; do sleep 0.1; done; sleep 1.1; sh h.sh sh -c 'echo plain >> ran' 2>> said & until [ $(grep -c . said) = 2 ]; do sleep 0.1; done; echo none $(cat ran); echo '35 90 1' > load; wait; cat said; echo rank $(cat ran); echo ran''ked"
 say S clear; sh rank.sh
 expect@40 S.text~="ranked"
 expect S.text~="none\n" S.text~="waiting, 0% of the processor is idle, and it takes 40%\nph heavy: waiting, others came before it\nrank suite plain\n"

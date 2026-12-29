@@ -72,8 +72,7 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     };
     drop(ticket);
     let mut run = Command::new("/usr/bin/nice");
-    // Not `taskpolicy -c utility`: under it macOS stretches a wait of 8 ms to 33, and a test run is nine tenths of waiting.
-    run.args(["-n", "10"]).args(cmd).env_remove("HEAVY_SUITE").env_remove("HEAVY_LOAD").env_remove("HEAVY_SLOTS");
+    run.args(["-n", "10", "/usr/sbin/taskpolicy", "-c", "utility"]).args(cmd).env_remove("HEAVY_SUITE").env_remove("HEAVY_LOAD").env_remove("HEAVY_SLOTS");
     for (name, two) in [("CARGO_BUILD_JOBS", "2"), ("MAKEFLAGS", "-j2")] {
         run.env(name, set(name).unwrap_or(two.into()));
     }

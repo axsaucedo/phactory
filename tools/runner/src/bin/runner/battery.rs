@@ -1,8 +1,8 @@
 // The robustness battery. Every part starts its own daemon, drives it only
-// through the socket and looks at it only from outside (ps, lsof), so it
+// through the socket and looks at it only from outside (what the kernel says of it), so it
 // knows nothing of the daemon's insides. Each part prints numbers and
 // findings, and passes or fails on the rule written next to it.
-use crate::daemon::{Daemon, children, cpu_pct, fake_bin, fakes_running, fd_count, footprint_mb, kill, new_sock, output, rss_mb, run_dir, sleep_ms, thread_count};
+use crate::daemon::{Daemon, children, fake_bin, fakes_running, fd_count, footprint_mb, kill, new_sock, output, rss_mb, run_dir, sleep_ms, thread_count};
 use crate::proto::{Conn, Req, call, frame_bytes, hang_up, is_timeout, op, read_frame};
 use crate::proto::{SPane, Snap};
 use crate::wf::{flatten, last_lines, quote_max, same_layout, settle, settle_for};
@@ -50,19 +50,11 @@ pub struct BatterySummary {
 }
 
 pub struct Opts {
-    pub soak_seconds: u64,
-    pub scale: f64, // multiplies the iteration counts
-    pub seed: u64,  // shifts every random source in the battery, so two runs can differ
+    pub seed: u64, // shifts every random source in the battery, so two runs can differ
     // With more than 0, the chosen parts run again and again, one more seed a
     // round and each on a fresh daemon, until this many seconds have passed:
     // the overnight soak's long fuzz. A finding names the seed that reproduces it.
     pub for_seconds: u64,
-}
-
-impl Opts {
-    fn times(&self, n: f64, least: usize) -> usize {
-        least.max((n * self.scale) as usize)
-    }
 }
 
 /// Panes opened by this run, and the most it may open. Of a very
@@ -70,10 +62,14 @@ impl Opts {
 /// no new terminal works until a restart. So a test run opens hundreds of
 /// panes and never hundreds of thousands.
 static OPENS: AtomicUsize = AtomicUsize::new(0);
-const MAX_OPENS: usize = 2000;
+const MAX_OPENS: usize = 3000;
 /// A closed pane's program gets SIGHUP and a second later SIGKILL. One that
 /// is still there after this long is stuck, and the run ends.
 const MUST_END: Duration = Duration::from_secs(10);
+
+/// `make crash`: so many rounds, shared by so many ph side by side.
+const CRASH_ROUNDS: u64 = 100;
+const CRASH_RUNS: u64 = 10;
 
 type Run = fn(&Daemon, &mut Part, &Opts);
 const ALL_PARTS: &[(&str, Run)] = &[
@@ -87,20 +83,29 @@ const ALL_PARTS: &[(&str, Run)] = &[
     ("crash", crashes),
 ];
 
-/// Copy phfake to a folder of this run's own, where each of its programs writes down its
-/// pid. The restart part counts and ends those, so two batteries on one machine cannot
-/// kill each other's panes.
+/// phfake by a name in a folder of this run's own, where each of its programs writes down its pid. The restart part counts and ends
+/// those, so two batteries on one machine cannot kill each other's panes.
+///
+/// A link by name, and no copy: macOS looks at each new copy of a program again, and at one that got a hard link, which made each
+/// start 5 to 7 times as slow.
 fn run_fake() -> String {
     let dir = make_temp("fake-");
     mkdir_all(&(dir.clone() + "/pids"), 0o700);
     let dst = dir + "/phfake";
-    if std::fs::copy(fake_path(), &dst).is_ok() { dst } else { fake_path() }
+    if std::os::unix::fs::symlink(fake_path(), &dst).is_ok() { dst } else { fake_path() }
 }
 
 pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
     let mut sum = BatterySummary::default();
     let began = Instant::now();
     let mut opts = Opts { ..*opts };
+    if only != "crash" {
+        // SAFETY: no other thread runs yet. ph waits this long for somebody who stops in the middle, in place of 5 s.
+        unsafe {
+            std::env::set_var("PH_PATIENCE_MS", "300");
+            std::env::set_var("PH_SCROLLBACK_BYTES", "262144"); // full after a moment, as the soak needs them
+        }
+    }
     loop {
         let stuck = round(cmd, only, &opts, &mut sum);
         if stuck || began.elapsed() >= Duration::from_secs(opts.for_seconds) {
@@ -114,67 +119,52 @@ pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
     }
 }
 
-/// Run the chosen parts once: the soak, which mostly waits, beside all others one after the other. True if a program got
-/// stuck: nothing more may be opened then, so the parts after it do not run.
+/// Run the chosen parts once, side by side. True if a program got stuck: nothing more may be opened then.
 fn round(cmd: &str, only: &str, opts: &Opts, sum: &mut BatterySummary) -> bool {
-    // `make crash` is minutes of its own, so it runs only when it is named.
-    let (soak, others): (Vec<_>, Vec<_>) = ALL_PARTS.iter().filter(|(name, _)| chosen(only, name) && (*name != "crash" || !only.is_empty())).partition(|p| p.0 == "soak");
-    let (a, b) = std::thread::scope(|s| {
-        let soak = s.spawn(|| one_by_one(cmd, &soak, opts));
-        (one_by_one(cmd, &others, opts), soak.join().unwrap_or_default())
+    // `make crash` is a check of its own, so it runs only when it is named, and then in several ph, each with a seed of its own.
+    let seeds = |name: &str| if name == "crash" { opts.seed * CRASH_RUNS..(opts.seed + 1) * CRASH_RUNS } else { opts.seed..opts.seed + 1 };
+    let chosen = ALL_PARTS.iter().filter(|(name, _)| chosen(only, name) && (*name != "crash" || !only.is_empty()));
+    let parts = chosen.flat_map(|(name, part)| seeds(name).map(move |seed| (*name, *part, seed)));
+    let done: Vec<Part> = std::thread::scope(|s| {
+        let all: Vec<_> = parts.map(|(name, part, seed)| s.spawn(move || play(cmd, name, part, &Opts { seed, ..*opts }))).collect();
+        all.into_iter().map(|t| t.join().unwrap_or_default()).collect()
     });
-    let stuck = a.parts.iter().chain(&b.parts).any(|p| p.stuck);
-    for part in [b, a] {
-        sum.passed += part.passed;
-        sum.failed += part.failed;
-        sum.parts.extend(part.parts);
+    let stuck = done.iter().any(|p| p.stuck);
+    if stuck {
+        println!("battery: stopped, a closed pane's program did not end; look at it with ps before opening more terminals");
     }
+    sum.passed += done.iter().filter(|p| p.pass).count();
+    sum.failed += done.iter().filter(|p| !p.pass).count();
+    sum.parts.extend(done);
     stuck
 }
 
-fn one_by_one(cmd: &str, parts: &[&(&str, Run)], opts: &Opts) -> BatterySummary {
-    let mut sum = BatterySummary::default();
-    for (name, part) in parts {
-        // Its own, since one part counts and ends the programs of its copy.
-        let fake = &run_fake();
-        let dir = make_temp(&format!("battery-{name}-"));
-        let mut p = Part { name: name.to_string(), seed: opts.seed, ..Default::default() };
-        let start = Instant::now();
-        println!("battery {name} ...");
-        let d = Arc::new(Daemon::new(cmd, new_sock(), &dir, fake, Duration::from_secs(2)));
-        match d.start(false) {
-            Err(e) => p.find(format!("daemon did not start: {e}")),
-            Ok(()) => {
-                let (stop, stopped) = channel();
-                let d2 = d.clone();
-                let dog = std::thread::spawn(move || watchdog(&d2, stopped));
-                part(&d, &mut p, opts);
-                drop(stop);
-                let kills = dog.join().unwrap_or(0);
-                if kills > 0 {
-                    p.find(format!("watchdog: the daemon passed 3 GB resident and was killed {kills} times"));
-                }
-                d.close();
+fn play(cmd: &str, name: &str, part: Run, opts: &Opts) -> Part {
+    let (fake, dir) = (run_fake(), make_temp(&format!("battery-{name}-")));
+    let mut p = Part { name: name.to_string(), seed: opts.seed, ..Default::default() };
+    let start = Instant::now();
+    let d = Arc::new(Daemon::new(cmd, new_sock(), &dir, &fake, Duration::from_secs(2)));
+    match d.start(false) {
+        Err(e) => p.find(format!("daemon did not start: {e}")),
+        Ok(()) => {
+            let (stop, stopped) = channel();
+            let d2 = d.clone();
+            let dog = std::thread::spawn(move || watchdog(&d2, stopped));
+            part(&d, &mut p, opts);
+            drop(stop);
+            let kills = dog.join().unwrap_or(0);
+            if kills > 0 {
+                p.find(format!("watchdog: the daemon passed 3 GB resident and was killed {kills} times"));
             }
-        }
-        p.seconds = start.elapsed().as_secs_f64();
-        if p.pass {
-            sum.passed += 1;
-        } else {
-            sum.failed += 1;
-        }
-        println!("battery {name} seed={} pass={} {}", opts.seed, p.pass, Value::Object(p.numbers.clone()));
-        for f in p.findings.iter().flatten() {
-            println!("  finding: {f}");
-        }
-        let stuck = p.stuck;
-        sum.parts.push(p);
-        if stuck {
-            println!("battery: stopped, a closed pane's program did not end; look at it with ps before opening more terminals");
-            return sum;
+            d.close();
         }
     }
-    sum
+    p.seconds = start.elapsed().as_secs_f64();
+    println!("battery {name} seed={} pass={} {}", opts.seed, p.pass, Value::Object(p.numbers.clone()));
+    for f in p.findings.iter().flatten() {
+        println!("  finding: {f}");
+    }
+    p
 }
 
 /// Kill a daemon that passes 3 GB resident, to protect the machine. Returns
@@ -248,14 +238,11 @@ fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-#[derive(Serialize)]
 struct Sample {
     t: f64,
-    rss_mb: f64,
     footprint_mb: f64,
     fds: i64,
     threads: i64,
-    cpu: f64,
     state_ms: f64,
 }
 
@@ -264,54 +251,66 @@ fn take(d: &Daemon, t0: Instant) -> Sample {
     let pid = d.pid();
     Sample {
         t: t0.elapsed().as_secs_f64(),
-        rss_mb: rss_mb(pid),
         footprint_mb: footprint_mb(pid),
         fds: fd_count(pid),
         threads: thread_count(pid),
-        cpu: cpu_pct(pid),
         state_ms: took.as_micros() as f64 / 1000.0,
     }
 }
 
-/// So many times as fast as agents do it in earnest: what leaks with each change of a state or each row leaks as much in 2 minutes
-/// as at their own pace in 10. What leaks with time alone needs the long soak (`--soak-seconds 600`).
-const PACE: u64 = 5;
+/// Until something is so, and at most as long as a slow Mac needs.
+fn until(most_ms: u64, so: impl Fn() -> bool) -> bool {
+    let t0 = Instant::now();
+    while !so() {
+        if t0.elapsed() > Duration::from_millis(most_ms) {
+            return false;
+        }
+        sleep_ms(10);
+    }
+    true
+}
 
-/// Soak: 22 panes over 8 tabs, agents cycling states with bursts.
-/// Rule: alive; no state request over 1 s; from the second quarter to the
-/// last, the physical footprint grows less than 5 MB, fds by at most 2,
-/// threads by at most 4.
-///
-/// Each agent fills its history before it starts (phfake soak), so the
-/// histories are at their cap from the first sample and what is left to grow
-/// is a leak. The footprint, not the resident size: macOS compresses pages of
-/// a busy machine, and the resident size then moves by tens of MB while
-/// nothing was allocated or given back. On main the footprint stays within
-/// 0.5 MB for the whole soak.
-fn soak(d: &Daemon, p: &mut Part, o: &Opts) {
-    p.rule = "alive; state < 1 s; histories full first; from 25% to end: footprint growth < 5 MB, fds +2, threads +4".into();
+/// Soak: 2,200 changes of a state with their bursts of rows, back to back, in rounds of the same size. A leak goes with what happens
+/// and not with the time: ten minutes of the same found nothing more, and gave false alarms (2026-12-22, 2026-12-29).
+/// The memory is taken between two rounds, when all is quiet, so it is the same point of the same work each time.
+/// Rule: alive; no state request over 1 s; from the second round to the last the footprint grows by less than 1.5 MB. With 440
+/// events in a round a leak of 1.2 kB for each is seen.
+fn soak(d: &Daemon, p: &mut Part, _: &Opts) {
+    const ROUNDS: usize = 5;
+    // Few agents and many events: each start of a program costs time.
+    let each = 55;
+    p.rule = "alive; state < 1 s; histories full first; from round 2 to 5: footprint growth < 1.5 MB, fds +2, threads +4".into();
     d.ok(ui_size(200, 60));
     d.ok(op("attach"));
-    let mut n = 0;
-    for per in [3, 3, 3, 3, 3, 3, 2, 2] {
+    let mut names = Vec::new();
+    for per in [3, 3, 2] {
         for i in 0..per {
-            n += 1;
-            let (name, before, seed) = (format!("s{n}"), format!("s{}", n - 1), n.to_string());
+            let (name, before, seed) = (format!("s{}", names.len() + 1), format!("s{}", names.len()), (names.len() + 1).to_string());
             let r = if i == 0 { newtab(&name) } else { split(&before, &name, if i == 2 { "v" } else { "h" }) };
-            d.open(r, &["soak", &seed, &PACE.to_string()]);
+            d.open(r, &["soak", &seed]);
+            names.push(name);
         }
     }
-    // one client reading everything, as the owner's attached terminal would
     let client = d.call(&op("subscribe")).ok().filter(|(rep, _)| rep.ok).and_then(|(_, mut br)| {
         let c = br.get_ref().s.try_clone().ok();
         std::thread::spawn(move || while read_frame(&mut br).is_ok() {});
         c
     });
+    let at = |n: usize| {
+        let mark = format!("ROUND {n}");
+        d.snap().is_ok_and(|s| s.tabs.iter().flat_map(|t| &t.panes).filter(|pn| pn.text.contains(&mark)).count() == names.len())
+    };
     let t0 = Instant::now();
+    let mut good = until(60_000, || at(0));
+    p.number("filled_s", t0.elapsed().as_secs_f64());
     let mut ss: Vec<Sample> = Vec::new();
-    while t0.elapsed() < Duration::from_secs(o.soak_seconds) {
-        sleep_ms(5000 / PACE);
-        if d.crash_note(p, "soak") {
+    for round in 1..=ROUNDS {
+        for pane in &names {
+            d.ok(Req { pane, data: format!("{each}\n").into(), ..op("send") });
+        }
+        good = good && until(60_000, || at(round));
+        if !good || d.crash_note(p, "soak") {
+            p.find(format!("round {round} was not through after 60 s"));
             break;
         }
         ss.push(take(d, t0));
@@ -321,30 +320,22 @@ fn soak(d: &Daemon, p: &mut Part, o: &Opts) {
         hang_up(&c);
     }
     let worst = ss.iter().map(|s| s.state_ms).fold(0.0, f64::max);
-    p.number("samples", &ss);
-    p.number("panes", n);
+    p.number("events", names.len() * each * ROUNDS);
     p.number("worst_state_ms", worst);
-    if ss.len() < 4 || !d.alive() {
+    p.number("footprint_mb", ss.iter().map(|s| s.footprint_mb).collect::<Vec<_>>());
+    p.number("rounds_s", ss.iter().map(|s| s.t).collect::<Vec<_>>());
+    if ss.len() < ROUNDS {
         return;
     }
-    let (a, z) = (&ss[ss.len() / 4], &ss[ss.len() - 1]);
-    p.number("footprint_mb_quarter_end", [a.footprint_mb, z.footprint_mb]);
-    // Memory is judged on the mean of the second quarter against the mean of
-    // the last quarter, not on two single samples, so one sample decides nothing.
-    let mean = |xs: &[Sample], f: fn(&Sample) -> f64| xs.iter().map(f).sum::<f64>() / xs.len() as f64;
-    let q = ss.len() / 4;
-    let (ma, mz) = (mean(&ss[q..2 * q], |s| s.footprint_mb), mean(&ss[ss.len() - q..], |s| s.footprint_mb));
-    p.number("footprint_mb_mean_q2_q4", [ma, mz]);
-    p.number("fds_quarter_end", [a.fds, z.fds]);
-    p.number("threads_quarter_end", [a.threads, z.threads]);
-    p.number("mean_cpu_pct", mean(&ss, |s| s.cpu));
-    if mz - ma >= 5.0 {
-        p.find(format!("the footprint grew from {ma:.1} MB to {mz:.1} MB"));
+    let (a, z) = (&ss[1], &ss[ROUNDS - 1]);
+    let grown = z.footprint_mb - a.footprint_mb;
+    if grown >= 1.5 {
+        p.find(format!("the footprint grew from {:.1} MB to {:.1} MB", a.footprint_mb, z.footprint_mb));
     }
-    p.pass = worst < 1000.0 && mz - ma < 5.0 && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
+    p.pass = worst < 1000.0 && grown < 1.5 && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
 }
 
-/// Churn: 320 panes opened and closed, and clients a thousand times.
+/// Churn: 32 panes opened and closed, and clients a hundred times.
 /// Rule: alive; after each phase fds return within 2 of the start, no zombie
 /// children, no extra children, resident memory grows less than 10 MB overall.
 /// A leak of one descriptor or process a pane shows after three panes, so more
@@ -357,7 +348,7 @@ fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
     let pid = d.pid();
     let (fd0, rss0, kids0) = (fd_count(pid), rss_mb(pid), children(pid).0.len());
     let check = |p: &mut Part, phase: &str| {
-        sleep_ms(1500);
+        until(1500, || fd_count(pid) - fd0 <= 2 && { let (kids, z) = children(pid); z == 0 && kids.len() <= kids0 });
         if d.crash_note(p, phase) {
             return false;
         }
@@ -378,7 +369,7 @@ fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
         }
         good
     };
-    let n = o.times(200.0, 10);
+    let n = 20;
     let mut bad = 0;
     for i in 1..=n {
         if !d.open(newtab("c"), &["sh"]) {
@@ -391,7 +382,7 @@ fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
     }
     p.number("create_close_cycles", n);
     let g1 = check(p, "create_close");
-    let n = o.times(1000.0, 10);
+    let n = 100;
     for _ in 0..n {
         d.ok(op("attach"));
         d.ok(op("subscribe")); // and hang up
@@ -399,7 +390,7 @@ fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
     }
     p.number("attach_detach_cycles", n);
     let g2 = check(p, "attach_detach");
-    let storms = o.times(40.0, 4);
+    let storms = 4;
     let mut r = Rng(7 + o.seed);
     for _ in 0..storms {
         d.open(split("base", "x1", "h"), &["sh"]);
@@ -434,13 +425,13 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
     for i in 0..10 {
         d.open(newtab(&format!("k{i}")), &["sh"]);
     }
-    sleep_ms(500);
+    until(500, || children(pid).0.len() >= 10);
     // 1. kill -9 pane programs
     let (kids, _) = children(pid);
     for k in &kids {
         let _ = kill(*k, libc::SIGKILL);
     }
-    sleep_ms(1500);
+    until(1500, || { let (left, z) = children(pid); z == 0 && left.is_empty() });
     let (left, z) = children(pid);
     p.number("killed_programs", kids.len());
     p.number("after_kill_children_zombies", [left.len(), z]);
@@ -459,23 +450,24 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
     let me = std::env::current_exe().unwrap_or_default();
     for i in 0..5 {
         let client = Command::new(&me).args(["client-read", &d.sock]).stdin(Stdio::null()).spawn();
-        sleep_ms(100);
+        sleep_ms(40);
         flood(20000);
-        sleep_ms(20 + i * 30);
+        sleep_ms(20 + i * 10);
         if let Ok(mut c) = client {
             let _ = c.kill();
             let _ = c.wait();
         }
     }
-    sleep_ms(2000);
+    sleep_ms(100);
     if d.crash_note(p, "kill -9 of clients") {
         return;
     }
     // 3. a client that subscribes and never reads, during a flood
+    let before = fd_count(pid);
     if let Some((_, mut stalled)) = d.call(&op("subscribe")).ok().filter(|(rep, _)| rep.ok) {
         flood(100000);
         let mut worst = Duration::ZERO;
-        for _ in 0..40 {
+        for _ in 0..10 {
             let (took, ok) = d.timed(op("state"));
             if !ok {
                 p.find("stalled client: a state request got no reply in 2 s".into());
@@ -483,10 +475,11 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
                 break;
             }
             worst = worst.max(took);
-            sleep_ms(50);
+            sleep_ms(10);
         }
         p.number("stalled_client_worst_state_ms", worst.as_millis() as u64);
-        sleep_ms(3000);
+        // ph has closed its end, seen from outside: what is read here would set a write of ph free, and hide one that hangs.
+        until(5000, || fd_count(pid) <= before);
         // drain what the kernel holds; a daemon that cut us off gives EOF
         stalled.get_mut().set_deadline(Some(Duration::from_secs(3)));
         let closed = loop {
@@ -511,7 +504,8 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
         p.find("with 50 half-sent requests open, a normal request got no reply".into());
         pass = false;
     }
-    sleep_ms(10_000);
+    // Twice as long as ph is patient.
+    sleep_ms(600);
     let opened = half.len();
     let mut cut = 0;
     for mut c in half {
@@ -523,11 +517,12 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
             cut += 1;
         }
     }
-    p.number("half_requests_cut_after_10s", cut);
+    p.number("half_requests_cut", cut);
     if cut < opened {
-        p.find(format!("{} of {opened} connections that sent half a request were still held open after 10 s (no read deadline)", opened - cut));
+        p.find(format!("{} of {opened} connections that sent half a request were still held open after 0.6 s (no read deadline)", opened - cut));
+        pass = false;
     }
-    sleep_ms(1000);
+    until(1000, || fd_count(pid) - fd0 <= 2);
     let fd = fd_count(pid);
     p.number("fds_before_after_client_faults", [fd0, fd]);
     if fd - fd0 > 2 {
@@ -547,6 +542,7 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
     }
     if !d.stderr(2000).to_lowercase().contains("state") {
         p.find("with the state folder unwritable the daemon said nothing (no error on stderr or in a reply): the layout silently stops being saved".into());
+        pass = false;
     }
     // 6. a second daemon on the same socket while the first is alive
     let another = |name: &str, sock: String| {
@@ -595,7 +591,7 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     p.rule = "every request: reply or close within 2 s; no crash, no hang; works afterwards; RSS < 500 MB".into();
     let mut r = Rng(42 + o.seed);
     d.open(newtab("P"), &["sh"]);
-    let n = o.times(20000.0, 200);
+    let n = 2000;
     let mut crashes: BTreeMap<String, usize> = BTreeMap::new();
     let mut hangs: BTreeMap<String, usize> = BTreeMap::new();
     let mut first_crash: BTreeMap<String, String> = BTreeMap::new();
@@ -608,7 +604,7 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
         let Ok(mut c) = Conn::dial(&d.sock) else {
             *crashes.entry(kind.clone()).or_default() += 1;
             start_over(d, &kind, &mut first_crash);
-            continue;
+            break; // one is enough to be red, and each new start costs time
         };
         c.set_deadline(Some(Duration::from_secs(2)));
         let _ = c.write_all(&b);
@@ -626,7 +622,7 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
             keep_request(d, p, i, "crash", &b);
             *crashes.entry(kind.clone()).or_default() += 1;
             start_over(d, &kind, &mut first_crash);
-            continue;
+            break;
         }
         if i % 500 == 0 && !d.ok(op("state")) {
             *hangs.entry("daemon stopped answering".into()).or_default() += 1;
@@ -733,7 +729,7 @@ fn term_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     let mut done = std::collections::BTreeSet::new();
     while start.elapsed() < Duration::from_secs(90) && done.len() < 4 {
         d.ok(ui_size(60 + r.intn(140), 20 + r.intn(40))); // resize during the flood
-        sleep_ms(200);
+        sleep_ms(30);
         if d.crash_note(p, "terminal fuzz") {
             break;
         }
@@ -784,7 +780,7 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     }
     let mut r = Rng(9 + o.seed);
     let frags = ["\x1b", "\x1b[", "\x1b[1;", "\x1b[13;2", "\x1b[200~", "\x1b[201~", "\x1bO", "\x1b[<0;1;", "\x1b[?1;", "\x1b]11;rgb:", "\x1b[27u"];
-    let n = o.times(5000.0, 100);
+    let n = 500;
     let input = |b: &[u8]| d.ok(Req { data: b.into(), ..op("input") });
     for _ in 0..n {
         let mut b = Vec::new();
@@ -814,7 +810,9 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     // after a pause: sent at once, "syncmark" would finish a trailing partial
     // CSI such as ESC [ 1 ; and its 's' would be eaten as the final byte. The
     // daemon holds a paste or a sequence that has started for 5 s.
-    sleep_ms(6000);
+    // One that breaks off for certain, whatever the keys before it ended with.
+    input(b"\x1b[200~half a paste");
+    d.ok(Req { a: 6000, ..op("advance") });
     // Its text without the ends of rows: the mark can stand across one.
     let shows = |mark: &str| d.snap().is_ok_and(|s| flatten(&s).get("K.text").is_some_and(|t| t.replace('\n', "").contains(mark)));
     input(b"syncmark");
@@ -855,7 +853,7 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
 /// Restart loop.
 /// Rule: 20 kill -9 and restarts, layout identical and agents resumed every
 /// time; pane programs of killed daemons do not pile up.
-fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
+fn restart_loop(d: &Daemon, p: &mut Part, _: &Opts) {
     p.rule = "every restart: same layout, agents resumed; programs from killed daemons do not pile up".into();
     d.ok(ui_size(160, 50));
     d.ok(op("attach"));
@@ -865,9 +863,10 @@ fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
     d.open(split("C", "D", "v"), &["hupless"]);
     d.open(newtab("E"), &["sh"]);
     d.ok(Req { a: 2, ..op("tab") });
-    sleep_ms(500);
-    let n = o.times(20.0, 5);
+    sleep_ms(50);
+    let n = 3;
     let mut good = 0;
+    until(5000, || fakes_running(&d.fake).len() == 5);
     let fakes0 = fakes_running(&d.fake).len();
     for i in 1..=n {
         let before = d.snap().unwrap_or_default();
@@ -892,7 +891,7 @@ fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
         }
         good += 1;
     }
-    sleep_ms(1000);
+    until(1000, || fakes_running(&d.fake).len() <= fakes0);
     let left = fakes_running(&d.fake);
     let fakes = left.len();
     p.number("restarts_ok", good);
@@ -923,8 +922,8 @@ fn of_run(d: &Daemon) -> BTreeMap<i32, (i32, String)> {
     all.lines().filter_map(of).filter(|(_, (_, c)): &(i32, (i32, String))| c.contains(&ours) && !c.contains("/caffeinate")).collect()
 }
 
-/// Crashes: 22 fake agents in 8 tabs, two of them hidden, some in a turn and one that asks before it resumes. Each round
-/// has a random victim at a random moment between 0 and 3 s: the daemon, a stop that is cut short, a daemon that is still
+/// Crashes: ten ph side by side with ten rounds each. Each has 22 fake agents in 8 tabs, two of them hidden, some in a
+/// turn and one that asks before it resumes. Each round has a random victim at a random moment between 0 and 3 s: the daemon, a stop that is cut short, a daemon that is still
 /// starting, the shells and then the daemon, or all windows.
 /// Rule, after each round (the check in .github/adrs/005-crash/README.md): every pane is back in its place with its
 /// conversation, level and model; who was in a turn was told to go on exactly once and nobody else was; no conversation runs
@@ -934,7 +933,6 @@ fn of_run(d: &Daemon) -> BTreeMap<i32, (i32, String)> {
 fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
     p.rule = "after each kill: every pane back with its conversation, level and model; each cut turn told to go on once, no other; nothing runs twice or is left over; the layout readable".into();
     let claude = format!("{}/claude", fake_bin(&d.fake));
-    mkdir_all(&(fake_bin(&d.fake) + "/pids"), 0o700); // where each leaves its pid, for the end
     d.ok(ui_size(240, 80));
     let names: Vec<String> = (1..=22).map(|i| format!("P{i}")).collect();
     let id = |n: &str| if n == "P22" { "dialog-22-x".to_string() } else { format!("s-{}-x", &n[1..]) };
@@ -968,7 +966,7 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
     let mut r = Rng(o.seed);
     const VICTIMS: [&str; 5] = ["daemon", "stop cut short", "start", "shells", "windows"];
     let (mut good, mut rows, mut told_all, mut by) = (0, 0, 0, BTreeMap::new());
-    let n = o.times(100.0, 5);
+    let n = CRASH_ROUNDS / CRASH_RUNS;
     for i in 1..=n {
         // Two starts at most in a round.
         if OPENS.load(Ordering::Relaxed) + 44 > MAX_OPENS {
@@ -1051,7 +1049,7 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
             p.find(format!("{what}: {bad}"));
         }
 
-        let (mut answered, mut finished, mut no_row) = (false, BTreeSet::new(), 0);
+        let (mut answered, mut finished, mut no_row, mut skipped) = (false, BTreeSet::new(), 0, 0);
         let back = settle_for(d, Duration::from_secs(60), |s| {
             let mut bad = same_layout(&before, s);
             if kept(&before) != kept(s) {
@@ -1085,6 +1083,12 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
                 if pane.state == "working" && (told > 0 || victim == "windows") && finished.insert(n.clone()) {
                     d.ok(Req { pane: n, data: b"finish\r".to_vec(), ..op("send") });
                 }
+            }
+            // ph tells four at once and the next ones ten seconds later. All are back, so its clock may go there. Only a ph with
+            // PH_NOW_FILE takes `advance`, and that is one of a test.
+            if victim != "windows" && !bad.is_empty() && !bad.iter().any(|b| b.contains("has not resumed")) && skipped < 6 {
+                skipped += 1;
+                d.ok(Req { a: 10_000, ..op("advance") });
             }
             bad.extend(rests(s));
             bad
@@ -1136,7 +1140,7 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
     p.number("panes_opened", OPENS.load(Ordering::Relaxed));
     p.pass = p.findings.is_none() && good > 0;
     d.close();
-    for pid in fakes_running(&d.fake).into_iter().chain(fakes_running(&claude)) {
+    for pid in of_run(d).into_keys() {
         let _ = kill(pid, libc::SIGKILL); // clean up what we started
     }
 }

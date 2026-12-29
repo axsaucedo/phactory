@@ -56,7 +56,7 @@ struct Choice {
     words: String,
     press: Vec<&'static str>,
     marked: bool,
-    /// It is remembered for good, so nobody chooses it in passing.
+    /// It is remembered for good, so it is given in its tab and never from a card.
     lasting: bool,
 }
 
@@ -152,58 +152,50 @@ fn read(screen: &str) -> Option<Shown> {
 /// The answers of its questions at the start that have no numbers. Only these: of others nobody could tell where one ends and the next begins.
 const AT_START: [&str; 9] = ["Yes", "No (recommended)", "Use this MCP server", "Use this and all future MCP servers in this project", "Continue without using this MCP server", "No, disable external imports", "Yes, allow external imports", "No, exit", "Yes, I accept"];
 
-/// A question of Claude Code that is not one of a yes and a no, seen on 29 December 2026: before it resumes an old conversation, and at
-/// its start in a folder that brings something along. It stands below a rule, with its last row at the end of the screen. One that takes
-/// more than one answer, one that allows everything, and one about a login have no options here: they are answered in their tab.
+/// A question of Claude Code that is not one of a yes and a no, seen on 29 December 2026: before it resumes an old conversation, with
+/// numbered answers, and at its start in a folder that brings something along. It stands below a rule, with its last row at the end of the
+/// screen. Only the numbered ones have options here. All others are answered in their tab, and so is one that allows everything or is
+/// about a login.
 fn with_options(rows: &[&str]) -> Option<Shown> {
     let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
+    let shown = |below: usize, options: Vec<Choice>| {
+        let start = rows[..below].iter().rposition(|r| r.starts_with("───"))? + 1;
+        let text = rows[start..=end].join("\n").trim_matches('\n').to_string();
+        let low = text.to_lowercase();
+        let login = ["login", "log in", "sign in", "sign-in", "api key", "password", "credential"].iter().any(|w| low.contains(w));
+        let allows = options.iter().any(|o| ["Yes", "No"].contains(&o.words.split([' ', ',']).next().unwrap_or("")));
+        let cut = text.contains('…');
+        Some(Shown { text, no: Vec::new(), cut, options: if cut || login || allows { Vec::new() } else { options }, ..Default::default() })
+    };
     if rows[end].trim() == "space to select · esc to reject all" {
-        let start = rows[..end].iter().rposition(|r| r.starts_with("───"))? + 1;
-        return Some(Shown { text: rows[start..=end].join("\n").trim_matches('\n').into(), no: Vec::new(), ..Default::default() });
+        return shown(end, Vec::new());
     }
     if !["enter to confirm · esc to cancel", "enter to confirm · esc to reject", "enter to confirm · esc to disable"].contains(&rows[end].trim()) {
         return None;
     }
-    let column = |r: &str| r.chars().take_while(|c| [' ', '❯'].contains(c)).count();
     let last = rows[..end].iter().rposition(|r| !r.trim().is_empty())?;
-    let known = |r: &&&str| AT_START.contains(&r.trim_start_matches([' ', '❯']));
-    let bare = rows[..=last].iter().rev().take_while(known).count();
-    let at = rows[..end].iter().rfind(|r| r.trim_start().starts_with("❯ ")).map(|r| column(r))?;
-    let (first, all) = if bare > 0 {
-        (last + 1 - bare, rows[last + 1 - bare..=last].iter().map(|r| (r.trim_start().starts_with('❯'), r.trim_start_matches([' ', '❯']).to_string())).collect())
-    } else {
-        numbered(&rows[..end], at)?
-    };
-    if all.len() < 2 || all.iter().filter(|o| o.0).count() != 1 {
-        return None;
+    let bare = rows[..=last].iter().rev().take_while(|r| AT_START.contains(&r.trim_start_matches([' ', '❯']))).count();
+    if bare > 1 {
+        return shown(last + 1 - bare, Vec::new());
     }
-    let start = rows[..first].iter().rposition(|r| r.starts_with("───"))? + 1;
+    let column = |r: &str| r.chars().take_while(|c| [' ', '❯'].contains(c)).count();
+    let at = rows[..end].iter().rfind(|r| r.trim_start().starts_with("❯ ")).map(|r| column(r))?;
+    let (first, all) = numbered(&rows[..end], at).filter(|a| a.1.len() > 1 && a.1.iter().filter(|o| o.0).count() == 1)?;
     // The words to the letter, also where they go on in the next row, which stands further in than the numbers.
     let mut words: Vec<String> = Vec::new();
     for r in rows[first..end].iter().filter(|r| !r.trim().is_empty()) {
-        let begins = bare > 0 || all.get(words.len()).is_some_and(|o| column(r) == at && r.trim_start_matches([' ', '❯']).starts_with(&format!("{}. {}", words.len() + 1, o.1)));
+        let begins = all.get(words.len()).is_some_and(|o| column(r) == at && r.trim_start_matches([' ', '❯']).starts_with(&format!("{}. {}", words.len() + 1, o.1)));
         match words.last_mut() {
             _ if begins => words.push(all[words.len()].1.clone()),
             Some(w) if column(r) > at => *w += &format!(" {}", r.trim()),
             _ => return None,
         }
     }
-    let text = rows[start..=end].join("\n").trim_matches('\n').to_string();
-    let title = rows[start..first].iter().map(|r| r.trim()).find(|r| !r.is_empty()).unwrap_or("");
-    let imports = title == "Allow external CLAUDE.md file imports?";
-    let allows = words.iter().any(|w| ["Yes", "No"].contains(&w.split([' ', ',']).next().unwrap_or("")));
-    let low = text.to_lowercase();
-    let login = ["login", "log in", "sign in", "sign-in", "api key", "password", "credential"].iter().any(|w| low.contains(w));
-    let cut = text.contains('…');
-    // What a project brings along is remembered whatever they answer.
-    let project = imports || title.to_lowercase().contains("mcp server");
     let options = words.into_iter().enumerate().map(|(i, words)| {
-        let l = words.to_lowercase();
-        let lasting = project || ["ask again", "always", "never", "all future"].iter().any(|w| l.contains(w));
+        let lasting = ["ask again", "always", "never", "all future"].iter().any(|w| words.to_lowercase().contains(w));
         Some(Choice { press: choose(&all, i)?, marked: all[i].0, lasting, words: plain(&words) })
     });
-    let options: Option<Vec<Choice>> = options.collect();
-    Some(Shown { text, no: Vec::new(), cut, options: if cut || login || allows && !imports { Vec::new() } else { options? }, ..Default::default() })
+    shown(first, options.collect::<Option<_>>()?)
 }
 
 fn of_claude(rows: &[&str]) -> Option<Shown> {
@@ -358,18 +350,8 @@ impl Core {
         if option.is_none() && !shown.options.is_empty() {
             return Err(format!("this question has the answers 1 to {}, and no {}; nothing was answered", shown.options.len(), r.text));
         }
-        let lasts = option.is_some_and(|o| o.lasting);
-        let twice = r.yes == "twice";
-        if lasts && !twice {
-            return Err("this answer lasts beyond this question, so it needs a second press; nothing was answered".into());
-        }
-        if twice && !lasts {
-            return Err("only an answer that lasts takes a second press; nothing was answered".into());
-        }
-        // One press gives it to one session, whatever the Floor sends.
-        let key = self.floor_of(r).ok().and_then(|f| self.panes.get(&f.0)?.hand);
-        if lasts && self.permits.lasted.is_some() && self.permits.lasted == key {
-            return Err("an answer that lasts goes to one session for each press; nothing was answered".into());
+        if option.is_some_and(|o| o.lasting) {
+            return Err(format!("this answer lasts beyond this question, so it is given in its tab, {name}; nothing was answered"));
         }
         if r.data != shown.text.as_bytes() || option.is_none() && !["yes", "no"].contains(&r.text.as_str()) {
             return Err("the card does not say letter by letter what is asked; nothing was answered".into());
@@ -390,9 +372,6 @@ impl Core {
         // A yes to what was refused lets the session go on. Anything else is over when the question has gone.
         let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
         self.permits.dialogs.iter_mut().filter(|d| d.code == r.name).for_each(|d| d.given = true);
-        if lasts {
-            self.permits.lasted = key;
-        }
         self.log(json!({"pane": name, "permit": r.name, "answer": r.text}));
         self.answer_pressed(&r.id, id, effect, r.text == "no");
         Ok(format!("{name} has the {}{}", if option.is_some() { "answer " } else { "" }, r.text))

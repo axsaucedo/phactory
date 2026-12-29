@@ -853,7 +853,7 @@ impl Core {
             }
             self.save();
             if new {
-                self.index();
+                self.index_soon();
                 self.note_level(id, false);
                 self.run_session(id);
             }

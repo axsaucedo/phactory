@@ -165,7 +165,7 @@ pub struct Req {
     pub all: bool,
     /// `newtab`, `split`: one line of what the pane is for.
     pub about: String,
-    /// `tell`: the line of the mandate that it is a yes under, if it is one. `answer`: `twice` once they pressed again for one that lasts.
+    /// `tell`: the line of the mandate that it is a yes under, if it is one.
     pub yes: String,
     /// `needs`: what a yes and a no would change, both optional (`yes` is the one above).
     pub no: String,
