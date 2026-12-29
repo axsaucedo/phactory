@@ -144,7 +144,7 @@ pub fn run(a: Args) -> i32 {
         core.restore();
     }
     core.check_items();
-    core.index();
+    core.index_soon();
     core.drop_held();
     core.end_left_notes();
     core.see_to_cut();
