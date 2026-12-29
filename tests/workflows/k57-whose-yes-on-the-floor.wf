@@ -23,7 +23,7 @@ expect p4.text~="typed" mandate-ledger.md.lines=1 mandate-ledger.md.last~="the h
 # 2. A program there sends one, long after their last key.
 phbg V phantom-wait
 type p4 "late\r"
-sleep 500
+expect p4.text~="late"
 advance 31000
 expect@10 p4.text~="late\nnot typed"
 advance 6000
