@@ -193,6 +193,8 @@ fn accept_loop(l: UnixListener, tx: Sender<Msg>) {
             continue;
         };
         if !proto::is_ours(&s) {
+            // Said, as below.
+            let _ = proto::write_json(&mut s, &Reply { v: proto::PROTO, ..Reply::err("this ph belongs to another user; nothing was done") });
             continue;
         }
         if live.load(Ordering::SeqCst) >= MAX_CONNS {

@@ -18,3 +18,13 @@ expect B.text~="half a line"
 advance 4000
 say S clear; sh ask.sh
 expect@5 S.text~="code 0" popup~="p"
+# They type in one pane, go to another and open one from there at once.
+termkeys T C-a x
+expect popup=
+focus B
+termkeys T x
+write now.sh "$PH_BIN popup cat; echo code $?"
+focus S
+say S clear
+termkeys T s h Space n o w . s h Enter
+expect@2 S.text~="code 0" popup~="p"
