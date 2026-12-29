@@ -21,7 +21,7 @@ const NO_LOGIN: &str = "Claude Code is not logged in: run `claude auth login` in
 /// Whether somebody has talked with a phantom in this folder: its hook has noted a talk, or a note has a line in it. The notes of
 /// a new one have none, in every version of ph.
 pub fn met() -> bool {
-    !file(".transcript").trim().is_empty() || NOTES.iter().any(|(name, _)| file(name).lines().any(|l| l.starts_with("- ")))
+    !file(".transcript").trim().is_empty() || NOTES.iter().map(|n| n.0).chain(["rules.md"]).any(|name| file(name).lines().any(|l| l.starts_with("- ")))
 }
 
 /// The folders that they worked in lately, looked up behind the card.

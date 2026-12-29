@@ -30,9 +30,11 @@ class Responses(http.server.BaseHTTPRequestHandler):
     def out(self, b, kind):
         self.send_response(200); self.send_header('content-type', kind); self.send_header('content-length', str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self): self.out(b'{"data":[],"models":[]}', 'application/json')
+    seen = []
     def do_POST(self):
         try: body = json.loads(self.rfile.read(int(self.headers.get('content-length') or 0)))
         except ValueError: body = {}
+        self.seen.append(body)
         command = wanted(json.dumps(body.get('input', [])), 'call_output')
         if command:
             args = {'cmd': command, 'sandbox_permissions': 'require_escalated', 'justification': 'May I run this outside of the sandbox?'}
@@ -54,7 +56,7 @@ class Rig(World):
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
         self.codex.mkdir(); self.copilot.mkdir()
         (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n' % self.server.server_port)
-        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(touch *)']}}))
+        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(touch *)']}, 'hooks': {'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
         for name, lines in {'codex': 'export CODEX_HOME=%s MINE_KEY=made-up' % self.codex,
                             'copilot': 'export COPILOT_HOME=%s COPILOT_OFFLINE=true COPILOT_AUTO_UPDATE=false COPILOT_PROVIDER_TYPE=anthropic COPILOT_PROVIDER_BASE_URL=%s COPILOT_PROVIDER_API_KEY=made-up COPILOT_MODEL=claude-opus-5-6' % (self.copilot, self.model.url)}.items():
             if real := shutil.which(name):
@@ -71,6 +73,8 @@ class Rig(World):
         return self
 
     def begin(self):
+        # Somebody has used the phantom before, or its card would stand there (k62).
+        self.lead_dir.mkdir(); (self.lead_dir / '.transcript').write_text('/an-older-talk')
         self.start()
         self.person()
         self.ph('phantom'); until(lambda: self.pane('phantom'), 30, 'the pane of the phantom')
@@ -136,19 +140,30 @@ class Rig(World):
         until(lambda: self.run('tell', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane)
 
 class Agent:
-    def __init__(self, rig, name): self.rig, self.name = rig, name
+    def __init__(self, rig, name): self.rig, self.name, self.hooks = rig, name, False
 
-    def open(self, pane):
+    def open(self, pane, *level):
         r, folder = self.rig, self.rig.dir / 'work' / pane
         folder.mkdir(parents=True); subprocess.run(['git', 'init', '-q', folder], check=True)
-        r.ph('new', '-n', pane, '-c', folder, '--', self.name)
+        r.ph('new', '-n', pane, '-c', folder, *level, '--', self.name)
         card = r.card(pane, str(folder) if self.name != 'copilot' else 'Do you trust the files in this folder?', 60)
         assert r.pane(pane)['state'] == 'blocked', 'the pane does not wait for the host user'
         said = r.run('tell', pane, 'hello')
         assert said.returncode and 'did not get it' in said.stderr, 'a message went into the question: ' + said.stdout + said.stderr
         r.answer('yes', pane)
+        if self.hooks:
+            r.shows(pane, 'Hooks need review'); self.hooks = False
+            assert r.pane(pane)['state'] == 'blocked', 'it asks for the hook, and does not wait for the host user'
+            r.press(pane, '\x1b[B', '\r')
         until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 60, 'the end of the question about the folder')
         return folder
+
+    def given(self, word):
+        """All text of the last request with that word, also what the program says for itself. Not one that Codex makes for a title, which no hook is for."""
+        def strings(v):
+            return [v] if isinstance(v, str) else [s for x in (v.values() if isinstance(v, dict) else v if isinstance(v, list) else []) for s in strings(x)]
+        all = ['\n'.join(strings({k: v for k, v in b.items() if k != 'tools'})) for b in (Responses.seen if self.name == 'codex' else self.rig.model.of('session'))]
+        return [t for t in all if word in t and 'a concise, single-line task title' not in t][-1]
 
     def lines(self):
         r, n = self.rig, self.name
@@ -191,8 +206,29 @@ class Agent:
             try: r.card(a, 'touch again.txt', 25)
             except AssertionError: r.ask(a, 'touch again.txt'); r.card(a, 'touch again.txt')
             r.answer('yes', a); until((self.at / 'again.txt').exists, 20, 'the file')
+        def texts():
+            """The text of the level once, and the reminder with each prompt: also in a second folder and after a restart. Codex asks for the hook the first time only."""
+            level = (r.ph_dir / 'instructions/coordinator.md').read_text().strip()
+            reminder = (ROOT / 'src/texts/2-system-prompts/coordinator.md').read_text().replace('~/.ph', str(r.ph_dir)).strip()
+            def prompt(pane, word, prompts):
+                r.ask(pane, 'touch %s.txt' % word); r.card(pane, 'touch %s.txt' % word)
+                got = self.given(word)
+                assert got.count(level) == 1, 'the text of the level is there %d times' % got.count(level)
+                assert got.count(reminder) == prompts, 'the reminder is there %d times, after %d prompts' % (got.count(reminder), prompts)
+                assert n != 'claude' or 'THEIR-OWN-HOOK' in got, 'a hook of the host user is gone'
+                # With a no the turn is broken off, and Copilot then forgets what its hook said at the start.
+                r.answer('yes', pane); until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the turn')
+            self.hooks = n == 'codex'
+            for i, pane in enumerate((n + '3', n + '4')):
+                self.open(pane, '--level', 'coordinator'); prompt(pane, 'first%d' % i, 1); prompt(pane, 'next%d' % i, 2)
+            r.restart(); r.person(); until(lambda: r.pane(pane) and r.pane(pane)['state'] != 'unknown' and r.pane(pane)['program'] == n, 60, 'the session')
+            if n == 'copilot': r.card(pane, 'Do you trust the files in this folder?', 60); r.answer('yes', pane)
+            until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 60, 'the session at rest')
+            r.ask(pane, 'touch later.txt'); r.card(pane, 'touch later.txt')
+            assert self.given('later.txt').count(reminder) >= 3, 'no reminder after a restart'
+            r.answer('no', pane)
         # What Claude Code shows of a long command is its own screen's matter: its five acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([] if n == 'claude' else [long, two]) + [restart]
+        return [trust, yes, no, changed] + ([] if n == 'claude' else [long, two]) + [restart, texts]
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0

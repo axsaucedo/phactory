@@ -51,13 +51,13 @@ termkeys T C-a g
 expect@15 tabs=2 focus=phantom
 # One that cannot start is tried three times, and then the pane says what is wrong and what he can do. Here it cannot write one
 # of its files.
-say S clear; rm phantom/CLAUDE.md; mkdir phantom/CLAUDE.md; echo broken-$((1+1))
+say S clear; rm phantom/.claude/settings.json; mkdir phantom/.claude/settings.json; echo broken-$((1+1))
 expect S.text~="broken-2"
 kill phantom
 expect@15 phantom.exit=1 phantom.state=error phantom.text~="cannot write" phantom.text~="it ended 3 times in a minute" phantom.text~="C-a x here starts it, ph set phantom=off turns it off"
 sleep 1500
 expect phantom.exit=1 tabs=2
-say S clear; rmdir phantom/CLAUDE.md; echo mended-$((1+1))
+say S clear; rmdir phantom/.claude/settings.json; echo mended-$((1+1))
 expect S.text~="mended-2"
 focus phantom
 termkeys T C-a x

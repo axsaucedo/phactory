@@ -1290,7 +1290,11 @@ fn main() {
         let of = |n: &str| std::env::var(n).unwrap_or_default();
         let _ = write_file(&format!("{}/told-args-{}", of("PH_DIR"), of("PH_PANE")), argv[1..].join("|").as_bytes(), 0o600);
     }
-    for option in ["--model", "--name"] {
+    // ph's hook for Codex, which is not the text of the level.
+    if let Some(i) = argv.windows(2).position(|w| w[0] == "-c" && w[1].starts_with("hooks.")).filter(|_| agent) {
+        argv.drain(i..i + 2);
+    }
+    for option in ["--model", "--name", "--settings", "--plugin-dir"] {
         if let Some(i) = argv.iter().position(|a| a == option).filter(|_| agent) {
             argv.drain(i..i + 2);
         }

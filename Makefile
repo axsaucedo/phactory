@@ -9,7 +9,7 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := c949d5c36e7546054141e1919ba204d5a54c0dd1
+EDITOR_AT    := 3fe5d243161b99e8ce10dc86804b80eb05937ad1
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := f44fed1c8a649e25dbd9d636266ee642d18f3975
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
@@ -18,7 +18,7 @@ MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git
 # The Phactory Floor, a plugin that comes with ph. It is built with the editor above. Where its repository cannot be read, ph is built without it.
 FLOOR_AT     := d09a07641a0d9ac88ba5b1c686a28b8d7bd87f2c
 FLOOR_FROM   ?= https://github.com/axsaucedo/phactory-floor.git
-FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py
+FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py shipped/floor/docs
 
 PH := target/release/ph
 RUNNER := target/tools/release/runner
@@ -101,12 +101,13 @@ editor: editor-source ## Build md-editor, which shows the pages of ph view and p
 	@$(EDITOR_MAKE) build
 
 # No question for a login, and no error without one. What an older pin built goes only once the new one is there. bin/board finds the rest where its own
-# repository has it, so that is how it lies in shipped/floor.
+# repository has it, so that is how it lies in shipped/floor. Of its docs only the guide for cards, which the phantom reads: a Floor may have none.
 floor: editor-source ## Build the Phactory Floor into shipped/floor, for ph set panel=floor, if its repository can be read (FLOOR_FROM=PATH takes a checkout)
 	@if (export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true; $(call pinned,phactory-floor,$(FLOOR_FROM),$(FLOOR_AT))) 2>/dev/null; then \
 		set -e; mkdir -p deps/phactory-floor/deps; ln -sfn ../../md-editor deps/phactory-floor/deps/md-editor; \
 		cargo build --release --locked --manifest-path deps/phactory-floor/Cargo.toml --target-dir deps/phactory-floor/target; \
 		rm -rf $(FLOOR_BUILT); mkdir -p shipped/floor/target/release; cd deps/phactory-floor; cp -R bin store.py work.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; \
+		[ ! -f docs/cards.md ] || { mkdir ../../shipped/floor/docs; cp docs/cards.md ../../shipped/floor/docs/; }; \
 	else echo "The Phactory Floor cannot be fetched from $(FLOOR_FROM): one that was built or installed before stays, and without one ph works all the same."; fi
 
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)

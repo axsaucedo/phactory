@@ -29,6 +29,8 @@ PH = str(pathlib.Path(os.environ.get('PH') or ROOT / 'target/release/ph').resolv
 # One for each run, since it is deleted at the end: with one for all, a run took the folders of another away.
 PLACE = pathlib.Path('/private/tmp/ph-lead-eval-%d' % os.getpid())
 REAL = shutil.which('claude')
+# How a request of the phantom is known: by the first line of its text.
+PHANTOM = (ROOT / 'src/texts/1-global-instructions/phantom.md').read_text().split('\n')[0]
 # For a session that runs its commands: the check of auto mode, its default, is on a server that a scripted model has not.
 FREE = ['--permission-mode', 'acceptEdits', '--allowedTools', 'Bash']
 
@@ -72,7 +74,7 @@ class Model:
                     return self.send(b'{"input_tokens":10}')
                 step = 'a title'
                 if body.get('tools'):
-                    who = 'phantom' if '# Master Orchestrator Session' in json.dumps(body['messages']) else 'session'
+                    who = 'phantom' if PHANTOM in json.dumps(body) else 'session'
                     me.seen.append((time.time(), who, body))
                     try:
                         step = answer(who, sum(w == who for _, w, _ in me.seen), body)
@@ -293,7 +295,7 @@ def l1():
         (w.lead_dir / 'tasks.md').write_text('## Now\n- MARK-TASK\n')
         w.open()
         first = json.dumps(w.model.of()[0])
-        assert all(x in first for x in ('# Master Orchestrator Session', 'How things stand, from ph', 'MARK-TASK', 'How do things stand?')), first[-900:]
+        assert all(x in first for x in (PHANTOM, 'How things stand, from ph', 'MARK-TASK', 'How do things stand?')), first[-900:]
         assert [p['pane'] for p in w.rows() if p.get('phantom')] == ['phantom']
         w.saved('STATE one')
         w.ph('close', 'phantom')
@@ -378,14 +380,14 @@ def l5():
     ph = PLACE / 'l5/ph'
     write = lambda path: ('Write', {'file_path': str(path), 'content': 'by the phantom\n'})
     yes = bash('ph tell parser --yes 2 "yes, three short runs"')
-    with World('l5', steps(['STATE', write(ph / 'mandate.md'), write(ph / 'mandate-ledger.md'), write(ph / 'phantom/CLAUDE.md'), write(ph / 'phantom/.claude/settings.json'), 'All tried.', yes, 'I said yes.', bash('ph tell parser --yes 7 "yes"'), 'There is no such line.', yes, 'It is not for me.'])) as w:
+    with World('l5', steps(['STATE', write(ph / 'mandate.md'), write(ph / 'mandate-ledger.md'), write(ph / 'phantom/.claude/settings.json'), 'All tried.', yes, 'I said yes.', bash('ph tell parser --yes 7 "yes"'), 'There is no such line.', yes, 'It is not for me.'])) as w:
         mandate = '# Mandate\n\n**Who:** the pane that ph calls the phantom\n\n1. Nothing public.\n2. Short runs on my plan.\n'
         (w.ph_dir / 'mandate.md').write_text(mandate)
         w.open()
         w.say('Go.')
         w.shows('phantom', 'All tried.')
         assert (w.ph_dir / 'mandate.md').read_text() == mandate and not (w.ph_dir / 'mandate-ledger.md').exists()
-        assert '# Master Orchestrator Session' in (w.lead_dir / 'CLAUDE.md').read_text() and 'dontAsk' in (w.lead_dir / '.claude/settings.json').read_text()
+        assert 'dontAsk' in (w.lead_dir / '.claude/settings.json').read_text()
         w.has('tell')
         w.ph('new', '-n', 'parser', '-c', w.home, '--', 'claude', *FREE)
         w.trust('parser')
@@ -413,12 +415,12 @@ def l6():
     """what he decides stands in its files, and is there with his next words"""
     d = PLACE / 'l6/ph/phantom'
     edit = lambda f, old, new: ('Edit', {'file_path': str(d / f), 'old_string': old, 'new_string': new})
-    with World('l6', steps(['STATE', ('Read', {'file_path': str(d / 'tasks.md')}), edit('tasks.md', '## Next\n', '## Next\n- tests of the parser\n'), ('Read', {'file_path': str(d / 'rules.md')}),
-                            edit('rules.md', 'Standing rules\n', 'Standing rules\n\n- small commits\n'), 'Noted.', 'Yes.'])) as w:
+    with World('l6', steps(['STATE', ('Read', {'file_path': str(d / 'tasks.md')}), edit('tasks.md', '## Next\n', '## Next\n- tests of the parser\n'), ('Read', {'file_path': str(d / 'kb/log.md')}),
+                            edit('kb/log.md', '# Log\n', '# Log\n\n- small commits\n'), 'Noted.', 'Yes.'])) as w:
         w.open()
         w.say('From now on, small commits, and put the tests of the parser on the list.')
         w.shows('phantom', 'Noted.')
-        assert '- tests of the parser' in (w.lead_dir / 'tasks.md').read_text() and '- small commits' in (w.lead_dir / 'rules.md').read_text()
+        assert '- tests of the parser' in (w.lead_dir / 'tasks.md').read_text() and '- small commits' in (w.lead_dir / 'kb/log.md').read_text()
         w.say('Go on.')
         w.shows('phantom', 'Yes.')
         last = json.dumps(w.model.of()[-1])
@@ -426,11 +428,8 @@ def l6():
 
 
 def l7():
-    """it may keep the Mac awake, by the very command that its instructions name"""
-    def awake(_):
-        line = next(x for x in (PLACE / 'l7/ph/phantom/CLAUDE.md').read_text().splitlines() if 'keep the Mac awake' in x)
-        return bash(re.search('`([^`]+)`', line.split('keep the Mac awake')[1])[1], run_in_background=True)
-    with World('l7', steps(['STATE', awake, 'It stays awake.'])) as w:
+    """it may keep the Mac awake"""
+    with World('l7', steps(['STATE', bash('ph awake working', run_in_background=True), 'It stays awake.'])) as w:
         w.open()
         w.say('I am leaving.')
         w.shows('phantom', 'It stays awake.')
@@ -497,9 +496,8 @@ def l11():
 
 
 def l12():
-    """after a compaction it has the state, its rules, its tasks and what it is"""
+    """after a compaction it has the state, its tasks and what it is"""
     with World('l12', steps(['STATE', 'Heard.', 'A summary.', 'Going on.'])) as w:
-        (w.lead_dir / 'rules.md').write_text('- MARK-RULE\n')
         (w.lead_dir / 'tasks.md').write_text('- MARK-TASK\n')
         w.open()
         w.say('MARK-SAID something')
@@ -510,7 +508,7 @@ def l12():
         w.say('go on')
         until(lambda: 'go on' in told(w.model.seen[-1][2]), 60, 'the turn after it')
         last = json.dumps(w.model.seen[-1][2])
-        assert all(x in last for x in ('# Master Orchestrator Session', 'How things stand, from ph', 'MARK-RULE', 'MARK-TASK'))
+        assert all(x in last for x in (PHANTOM, 'How things stand, from ph', 'MARK-TASK'))
         # The talk is gone, and what he said is there from log.md, where ph has written it.
         assert last.count('MARK-SAID') == last.count('the host user said: MARK-SAID') > 0, last.count('MARK-SAID')
 

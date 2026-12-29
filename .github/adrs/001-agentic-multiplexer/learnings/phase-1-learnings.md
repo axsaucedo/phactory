@@ -546,3 +546,8 @@ Appended as they happen, newest last.
 - 2026-12-29: a line for the status line that a timer sets, and not a key, is never drawn if the timer does not say that the picture has changed. Both rounds of reading missed it, and only a workflow that looks at the screen of the window showed it.
 - 2026-12-29: in a workflow the time between two `advance` counts too, and on a busy Mac that is a second or more. A step that stops 1.5 s short of a limit fails one time in a few; 3 s have held.
 - 2026-12-29: 519 green workflows said nothing of three faults in four small mends, and a critic who only read them found all three in two minutes. A workflow of the builder holds what the builder thought of.
+- 2026-12-29: Claude Code cuts the output of a hook at 10,000 letters for each hook and not for all together (2.1.358, three of 9,500 arrive whole), so a long state goes over several hooks and needs no cut.
+- 2026-12-29: Each of the three agents takes a hook for one session by a flag (, , ), beside those of the user. Codex keys the trust by the command line of the hook, so nothing that changes may stand in it. In Copilot  ignores : only  arrives.
+- 2026-12-29: Copilot 1.0.130 forgets what its `sessionStart` hook said when a turn is broken off, as by a no to a command. What must hold for a whole session is therefore also named in the reminder at each prompt.
+- 2026-12-29: several Codex sessions that start at once each ask for the trust in a new hook, and a yes in one does not close the question in the others. Once it is given, none asks again, also not after a restart of ph.
+- 2026-12-29: `tools/lead-eval/accept.py` L1, L5 and L6 fail, and they fail the same with the ph and the script of before the three layers. No make target runs it, so nobody had seen it.

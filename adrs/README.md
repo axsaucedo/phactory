@@ -82,7 +82,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 flowchart TD
   main --> added & apply & auto & client & find & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & told & view & waiting
   added --> client & index & plug & quick
-  agents --> proc
+  agents --> proc & told
   apply --> client & find
   auto --> agents & client & quick & rows
   client --> fx & permit & proto & server
@@ -110,15 +110,15 @@ flowchart TD
   proto
   pty
   quick --> agents & auto & client & clock & draw & find & input & look & rows & state & temp & vt
-  rows --> layout & state
+  rows --> layout & state & told
   screen --> vt
-  server --> core & ended & proc & proto & pty
+  server --> client & core & ended & proc & proto & pty & told
   setup --> client & fx & lead & marks & notify & permit & proc & told
   state
   stream --> layout
   tell --> client & rows
   temp --> agents & client & told
-  told --> agents & client
+  told --> agents & client & lead
   view --> agents & client & find & look & notes & plug & rows & temp
   vt
   waiting --> agents & auto & client & clock & disk & find & rows
@@ -139,7 +139,7 @@ flowchart TD
 - `heavy`: `ph heavy`: a build or a test suite waits for its turn and runs at low priority.
 - `permit`: the hook that holds a permission until it is answered on the Phactory Floor, and which acts those are.
 - `plug`: what a plugin's `plugin.conf` says, `ph plugins`, and its test.
-- `told`: what an agent that ph starts gets at the end of its system prompt: the text of its level, who started it and its brief.
+- `told`: the texts for agents (`src/texts/`): as files in ph's folder, and by flags to each agent that ph starts: the text of its level with who started it and its brief, and the reminder at its prompts (`ph remind`).
 - `quick`: the box of the quick prompt and the quick shell, and `ph quick`.
 - `tell`: `ph tell` for several panes, all at the same time. The typing is in `core`.
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.

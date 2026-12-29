@@ -57,7 +57,7 @@ term U 200 45 +shader
 expect@20 tab.3.panes=phantom,p5 U.screen~="FLOOR" phantom.text~="ready"
 write rights.sh "grep -o 'Bash([^)]*board .*)' phantom/.claude/settings.json | sed \"s@$PH_DIR@DIR@\"; echo rights-$((1+1))"
 say S clear; sh rights.sh
-expect@10 S.text~="Bash(DIR/shipped/floor/bin/board add *)\nBash(DIR/shipped/floor/bin/board end *)\nBash(DIR/shipped/floor/bin/board ls)\nrights-2"
+expect@10 S.text~="Bash(DIR/shipped/floor/bin/board add *)\nBash(DIR/shipped/floor/bin/board end *)\nBash(DIR/shipped/floor/bin/board ls)\nBash(DIR/shipped/floor/bin/board top *)\nBash(DIR/shipped/floor/bin/board back *)\nrights-2"
 # The command ph floor stays ph's, and ph says so of the folder.
 phrun L plugins
 expect L.code=0 L.out~="ph floor is ph's own command; rename the folder"
