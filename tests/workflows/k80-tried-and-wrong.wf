@@ -1,0 +1,48 @@
+# What was ready can turn out wrong, also after somebody had tried it. `ph tried PANE --wrong WHAT` opens its check again: the row goes, who
+# started the builder hears it, and it is ready again only once somebody tries it anew. The host user can say it too, from any shell.
+ref: a done that a person finds wrong went on standing there as ready
+size 220 45
+newtab S /bin/sh
+newtab A fake:claude agent --paste --session-id s-a
+newtab B fake:claude agent --paste --session-id s-b
+expect@10 A.state=idle B.state=idle
+write as.sh "p=$1; shift; clear; $PH_FAKE as $p $PH_BIN \"$@\"; echo \"$p $1 code $?\""
+focus S
+say S sh as.sh A new --hidden -n one claude agent --paste --session-id s-one
+expect@20 one.state=idle S.text~="A new code 0"
+# Nothing was called done, so nothing can be wrong.
+say S sh as.sh B tried one --wrong 'no list'
+expect S.text~="nothing of one waits to be tried" S.text~="B tried code 1"
+say one work
+expect one.state=working
+say S sh as.sh one done 'the list opens' --try 'ph list'
+expect S.text~="one done code 0"
+say one finish
+expect@5 one.state=done
+say S sh as.sh B tried one 'it opens'
+expect S.text~="B tried code 0"
+phrun R waiting
+expect R.out~="the list opens | tried by B, ph list" R.out~="it opens"
+# Who built it cannot say it, and it needs words.
+say S sh as.sh one tried one --wrong 'no'
+expect S.text~="who built it cannot say that it was tried" S.text~="one tried code 1"
+say S sh as.sh B tried one --wrong
+expect S.text~="B tried code 1"
+# Wrong after all: no row says that it is ready, and A hears it.
+say S sh as.sh B tried one --wrong 'Tab does nothing'
+expect S.text~="B tried code 0"
+expect@10 A.text~="is wrong, says B: Tab does nothing" one.msg="the list opens | it is wrong, says B: Tab does nothing"
+phrun R waiting
+expect R.out!~="the list opens"
+phrun J ls --json
+expect J.out~="\"to_try\":"
+# Tried anew, it is ready again, and nothing of before stands beside it.
+say S sh as.sh B tried one 'Tab works now'
+expect S.text~="B tried code 0"
+expect one.msg~="the list opens | tried by B" one.msg~="Tab works now" one.msg!~="wrong"
+phrun R waiting
+expect R.out~="Tab works now"
+# From the host user's own shell.
+say S clear; $PH_BIN tried one --wrong 'it is too slow'; echo "own code $?"
+expect S.text~="own code 0" one.msg~="it is wrong, says "
+expect one.msg~="it is too slow"
