@@ -587,7 +587,8 @@ fn quick_echo(name: &str, mux: &mut Mux, out: &mut Vec<Row>) -> Result<(), Strin
 }
 
 /// One of the lanes, with a daemon of its own that has one pane and a client.
-fn lane(cmd: &str, f: impl FnOnce(&Daemon, &str, &str, &mut Mux, &mut Vec<Row>) -> Result<(), String>) -> Result<Vec<Row>, String> {
+fn lane(name: &str, cmd: &str, f: impl FnOnce(&Daemon, &str, &str, &mut Mux, &mut Vec<Row>) -> Result<(), String>) -> Result<Vec<Row>, String> {
+    let begun = Instant::now();
     let dir = make_temp("quick-");
     let pane = format!("{dir}/pane.sh");
     write_file(&pane, b"#!/bin/sh\nprintf '%s\\n' \"$1$1$1$1$1$1$1$1\"\nexec cat\n", 0o755).map_err(|e| e.to_string())?;
@@ -605,6 +606,7 @@ fn lane(cmd: &str, f: impl FnOnce(&Daemon, &str, &str, &mut Mux, &mut Vec<Row>) 
     });
     d.close();
     let _ = std::fs::remove_dir_all(&dir);
+    println!("lane {name}: {:.2} s", begun.elapsed().as_secs_f64());
     done.map(|()| out)
 }
 
@@ -623,7 +625,7 @@ fn panes_22(d: &Daemon, pane: &str, mux: &mut Mux) -> Result<(), String> {
 
 pub fn run_quick(cmd: &str) -> Result<(Value, usize, usize), String> {
     let all = std::thread::scope(|s| {
-        let one = s.spawn(|| lane(cmd, |_, _, pane, mux, out| {
+        let one = s.spawn(|| lane("one pane", cmd, |_, _, pane, mux, out| {
             quick_echo("echo, 1 pane", mux, out)?;
             quick("open a pane", 5, mux, out, |_, mux| {
                 mux.client().settle();
@@ -650,7 +652,7 @@ pub fn run_quick(cmd: &str) -> Result<(Value, usize, usize), String> {
             out.push(("attach".into(), json!({"ms": v[0], "median": at(&v, 0.5), "daemon": (work(d)[0] - before) / 6.0, "client": c})));
             Ok(())
         }));
-        let many = s.spawn(|| lane(cmd, |d, _, pane, mux, out| {
+        let many = s.spawn(|| lane("22 panes", cmd, |d, _, pane, mux, out| {
             let before = usage(d.pid()).1;
             panes_22(d, pane, mux)?;
             quick_echo("echo, 22 panes", mux, out)?;
@@ -663,7 +665,7 @@ pub fn run_quick(cmd: &str) -> Result<(Value, usize, usize), String> {
             out.push(("memory, 22 panes".into(), json!({"MB": now, "each": (now - before) / 21.0})));
             Ok(())
         }));
-        let flood = s.spawn(|| lane(cmd, |d, dir, _, mux, out| {
+        let flood = s.spawn(|| lane("flood", cmd, |d, dir, _, mux, out| {
             let flood = format!("{dir}/flood.sh");
             write_file(&flood, b"#!/bin/sh\nwhile read -r f; do cat \"$1/lines\"; echo \"done-$f\"; : > \"$1/$f\"; done\n", 0o755).map_err(|e| e.to_string())?;
             let lines: String = (0..FLOOD_LINES).map(|i| format!("line {i:06} {}\n", "x".repeat(48))).collect();
@@ -675,7 +677,7 @@ pub fn run_quick(cmd: &str) -> Result<(Value, usize, usize), String> {
             Ok(())
         }));
         // Nothing happens here. A second after the last output ph looks at what runs in a pane, so that is waited for.
-        let still = s.spawn(|| lane(cmd, |d, _, pane, mux, out| {
+        let still = s.spawn(|| lane("at rest", cmd, |d, _, pane, mux, out| {
             panes_22(d, pane, mux)?;
             sleep_ms(1250);
             let (a, cpu) = (work(d.pid()), usage(d.pid()).0);
