@@ -134,22 +134,22 @@ fn of_copilot(rows: &[&str]) -> Option<Shown> {
     let inner: Vec<&str> = rows[start + 1..end].iter().map(|r| r.trim_matches('│').trim_end()).collect();
     inner.last().filter(|r| r.ends_with("enter to select · esc to cancel"))?;
     let (first, all) = numbered(&inner, 3)?;
-    // The first row of a command is the model's own words, so what is asked is known by the row above the answers too.
-    // Between the two stands at most the row of Copilot that says that the command is cut.
-    let asks = inner[..first].iter().rev().map(|r| r.trim()).find(|r| !["", "review full tool output before approving"].contains(r))?;
+    // The row above the answers says what is asked, and nothing further up does: the first row is a title that the session writes itself
+    // for a command (at27, at28). Between the two stands at most Copilot's row that the command is cut.
+    let asks = inner.get(1..first)?.iter().rev().map(|r| r.trim()).find(|r| !["", "review full tool output before approving"].contains(r))?;
+    let command = asks == "Do you want to run this command?";
     // A no to these two does not end the turn: an extension is left out, and the session goes on.
-    let trust = inner[0].trim() == "Confirm folder trust" && inner.iter().any(|r| r.trim() == "Do you trust the files in this folder?")
-        || inner[0].starts_with(" Launch extension \"") && asks == "It can access this session and influence session permissions.";
-    let more = IN_ITS_TAB.contains(&inner[0].trim());
-    if !trust && !more && asks != "Do you want to run this command?" {
+    let trust = asks == "Do you trust the files in this folder?" || asks == "It can access this session and influence session permissions." && inner[0].starts_with(" Launch extension \"");
+    let more = !command && IN_ITS_TAB.contains(&inner[0].trim());
+    if !command && !trust && !more {
         return None;
     }
     let Some(yes) = all.iter().position(|a| a.1 == "Yes").filter(|_| !more) else {
-        return Some(Shown { text: inner.join("\n"), no: Vec::new(), ends: !trust && !more, ..Default::default() });
+        return Some(Shown { text: inner.join("\n"), no: Vec::new(), ends: command, ..Default::default() });
     };
     let yes = choose(&all, yes)?;
     let cut = inner[..first].iter().any(|r| r.contains('…') || r.trim_start().starts_with(['↓', '↑']));
-    Some(Shown { text: inner.join("\n"), yes: if cut { Vec::new() } else { yes }, ends: !trust, cut, ..Default::default() })
+    Some(Shown { text: inner.join("\n"), yes: if cut { Vec::new() } else { yes }, ends: command, cut, ..Default::default() })
 }
 
 /// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with its answers, mostly numbered, of which the
@@ -264,10 +264,11 @@ impl Core {
     }
 
     /// Copilot asks whether to trust a folder and says `idle`, and for an extension `blocked` without a word: the pane waits for them all the same, for as long as the question is there.
+    /// One that has said no state yet draws nothing: what stands there is from before it, and a yes would go to what it asks first (at26).
     pub(super) fn copilot_asks(&mut self, id: PaneId) {
         const ASKS: [&str; 3] = ["trust this folder", "start an extension", "a question for its tab"];
         let Some(p) = self.panes.get_mut(&id) else { return };
-        let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).filter(|d| !d.ends);
+        let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).filter(|d| !d.ends && p.own.0 != State::None);
         if let Some(d) = asks {
             let which = if d.yes.is_empty() && !d.cut { 2 } else { d.text.starts_with(" Launch extension") as usize };
             self.prompts(id, ASKS[which]);
@@ -401,8 +402,9 @@ impl Core {
     }
 
     /// Whether Copilot asks something in that pane, so that a yes for it is a key there and no message.
+    /// Not one that has said no state yet: what stands there is from before it (at26).
     pub(super) fn copilot_shows(&self, id: PaneId) -> bool {
-        self.panes.get(&id).is_some_and(|p| p.exit.is_empty() && self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot") && (p.at_prompt() || dialog(&screen_text(&p.term)).is_some()))
+        self.panes.get(&id).is_some_and(|p| p.exit.is_empty() && p.own.0 != State::None && self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot") && (p.at_prompt() || dialog(&screen_text(&p.term)).is_some()))
     }
 
     /// The phantom's yes to a permission question of Copilot, by a line of the mandate that names these: the plain yes is pressed, for this

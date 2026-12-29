@@ -43,6 +43,9 @@ struct Saved {
     facts: Facts,
     #[serde(default)]
     notify: notify::Saved,
+    /// A window that shows pictures was there.
+    #[serde(default)]
+    pictures: bool,
     /// The pid and start time of what runs in the popup. It does not come
     /// back, but must not outlive a daemon that died.
     #[serde(default)]
@@ -251,6 +254,7 @@ impl Core {
         let popup = self.running().or(self.popup.as_ref().map(|p| p.id));
         Saved {
             sock: self.cfg.sock_path.clone(),
+            pictures: self.ui.iter().any(|c| c.pictures),
             popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
             popup_temp: popup.and_then(|id| self.panes.get(&id)).and_then(|p| p.temp.clone()),
             // A page does not come back, and a zoom that began with it not either.
@@ -401,6 +405,8 @@ impl Core {
         let lead = self.tabs.iter().map(of).find(|ids| ids.iter().any(|i| s.panes[i].name == crate::client::PHANTOM)).unwrap_or_default();
         let beside = lead.iter().copied().find(|i| s.panes[i].argv.get(1) == page.get(1));
         let floor = beside.or_else(|| self.tabs.iter().flat_map(of).find(|i| !lead.is_empty() && s.panes[i].argv == page));
+        let agents = used.iter().filter_map(|i| Some((*i, s.panes.get(i)?))).filter(|(_, p)| p.agent.is_some() && !p.running && p.feed.is_empty());
+        self.look_later(agents.map(|(i, p)| (i, p.name.clone(), p.spoke)).collect(), floor.is_some(), s.pictures);
         for ti in 0..self.tabs.len() {
             let mut ids = Vec::new();
             self.tabs[ti].root.leaves(&mut ids);
