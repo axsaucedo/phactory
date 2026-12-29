@@ -83,7 +83,7 @@ impl Mux<'_> {
         let mut cmd = self.command(if self.ph.is_some() { &[] } else { &["attach"] });
         cmd.env("TERM", "xterm-256color").env("LANG", "en_US.UTF-8");
         let (pty, proc) = spawn_in_pty(cmd, COLS, ROWS)?;
-        self.client = Some(Client { pty, proc, got: Vec::new() });
+        self.client = Some(Client { pty, proc, got: Vec::new(), drawn: 0 });
         Ok(())
     }
 
@@ -135,6 +135,7 @@ struct Client {
     pty: File,
     proc: Arc<Proc>,
     got: Vec<u8>, // since the last settle
+    drawn: usize, // all bytes that ever came
 }
 
 impl Drop for Client {
@@ -151,6 +152,7 @@ impl Client {
         let Ok(n) = self.pty.read(&mut buf) else { return false };
         answer(&self.pty, &buf[..n]);
         self.got.extend_from_slice(&buf[..n]);
+        self.drawn += n;
         n > 0
     }
 
@@ -295,6 +297,13 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
     write_file(&format!("{dir}/lines"), lines.as_bytes(), 0o600).map_err(|e| e.to_string())?;
 
     let mut out = Results::new();
+    let mut clock = Instant::now();
+    let mut part = |name: &str| {
+        if std::env::var_os("BENCH_PARTS").is_some() {
+            println!("part {name}: {:.2} s", clock.elapsed().as_secs_f64());
+        }
+        clock = Instant::now();
+    };
     let first = d.request(&Req { argv: vec![pane.clone(), "A".into()], ..op("newtab") });
     if !first.ok {
         return Err(first.err);
@@ -314,8 +323,11 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
         Ok(ms(t))
     })?;
     out.insert("attach", times(&v));
+    part("attach");
     at_rest(&mut out, &mut m, "memory, 1 pane", "idle CPU, 1 pane")?;
+    part("at rest, 1 pane");
     out.insert("echo, 1 pane", echo(&mut m)?);
+    part("echo, 1 pane");
 
     let v = samples(16, &mut m, |_, mux| {
         mux.client().settle();
@@ -327,6 +339,7 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
         Ok(t)
     })?;
     out.insert("open a pane", times(&v));
+    part("open a pane");
 
     // 22 panes: the first tab's one and 7 tabs of 3.
     for mux in &mut m {
@@ -337,8 +350,11 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
         }
         mux.client().settle();
     }
+    part("make 22 panes");
     at_rest(&mut out, &mut m, "memory, 22 panes", "idle CPU, 22 panes")?;
+    part("at rest, 22 panes");
     out.insert("echo, 22 panes", echo(&mut m)?);
+    part("echo, 22 panes");
     let of = |name: &str, i: usize| out[name].judged[i];
     let over = [0, 1].map(|i| of("echo, 22 panes", i) / of("echo, 1 pane", i));
     let each = [0, 1].map(|i| (of("memory, 22 panes", i) - of("memory, 1 pane", i)) / 21.0);
@@ -351,11 +367,13 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
         mux.client().time(&next, &mark)
     })?;
     out.insert("switch tab", times(&v));
+    part("switch tab");
     let v = samples(40, &mut m, |_, mux| {
         let next = if mux.ph.is_some() { "\x0c" } else { "\x02o" };
         mux.client().time(next, "")
     })?;
     out.insert("switch focus", times(&v));
+    part("switch focus");
 
     // Last, since tmux keeps the memory of a history that has gone.
     for mux in &mut m {
@@ -363,8 +381,10 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
     }
     let v = samples(FLOODS, &mut m, |i, mux| mux.client().time(&format!("seen{i}\r"), &format!("done-seen{i}")))?;
     out.insert("print 200,000 lines, attached", times(&v));
+    part("print 200,000 lines, attached");
     let v = samples(30, &mut m, |_, mux| mux.client().time("\x1b[<64;20;20M", ""))?;
     out.insert("wheel through history", times(&v));
+    part("wheel through history");
     for mux in &mut m {
         mux.client().time(&"\x1b[<65;20;20M".repeat(40), &format!("done-seen{}", FLOODS - 1))?; // back to the bottom
         mux.client().settle();
@@ -384,6 +404,7 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
         Ok(ms(t))
     })?;
     out.insert("print 200,000 lines, no client", times(&v));
+    part("print 200,000 lines, no client");
     Ok(out)
 }
 
@@ -525,4 +546,147 @@ pub fn run_bench(cmd: &str, baseline: &str, update: bool) -> Result<(Value, usiz
         return Err(format!("no baseline in {baseline}: run make bench-update"));
     }
     Ok((all, passed, failed))
+}
+
+// ---- The trial of a bench that takes two seconds. ph alone, against fixed limits. Beside the times it counts
+// what has next to no noise: the instructions of the daemon and of the client, and the bytes that are drawn.
+
+/// Instructions that a process has run, and how often it was woken.
+fn work(pid: i32) -> [f64; 2] {
+    // SAFETY: plain data, filled by a call that writes one of it.
+    unsafe {
+        let mut r: libc::rusage_info_v4 = std::mem::zeroed();
+        libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V4, (&raw mut r).cast());
+        [r.ri_instructions as f64, (r.ri_pkg_idle_wkups + r.ri_interrupt_wkups) as f64]
+    }
+}
+
+type Row = (String, Value);
+
+/// `n` times the same: the fast tenth and the median in ms, and for each time the instructions and the bytes.
+fn quick(name: &str, n: usize, mux: &mut Mux, out: &mut Vec<Row>, mut f: impl FnMut(usize, &mut Mux) -> Result<f64, String>) -> Result<(), String> {
+    let d = mux.pid()?;
+    let c = mux.client().proc.pid;
+    mux.client().settle();
+    let (d0, c0, b0) = (work(d), work(c), mux.client().drawn);
+    let mut v = (0..n).map(|i| f(i, mux)).collect::<Result<Vec<_>, _>>().map_err(|e| format!("{name}: {e}"))?;
+    mux.client().settle();
+    let (d1, c1, b1) = (work(d), work(c), mux.client().drawn);
+    v.sort_by(f64::total_cmp);
+    let each = |x: f64| x / n as f64;
+    out.push((name.into(), json!({"ms": at(&v, 0.1), "median": at(&v, 0.5), "daemon": each(d1[0] - d0[0]), "client": each(c1[0] - c0[0]), "bytes": each((b1 - b0) as f64)})));
+    Ok(())
+}
+
+fn quick_echo(name: &str, mux: &mut Mux, out: &mut Vec<Row>) -> Result<(), String> {
+    quick(name, 20, mux, out, |_, mux| {
+        let t = mux.client().time("%", "%")?;
+        mux.client().write("\x7f")?;
+        Ok(t)
+    })
+}
+
+/// One of the lanes, with a daemon of its own that has one pane and a client.
+fn lane(cmd: &str, f: impl FnOnce(&Daemon, &str, &str, &mut Mux, &mut Vec<Row>) -> Result<(), String>) -> Result<Vec<Row>, String> {
+    let dir = make_temp("quick-");
+    let pane = format!("{dir}/pane.sh");
+    write_file(&pane, b"#!/bin/sh\nprintf '%s\\n' \"$1$1$1$1$1$1$1$1\"\nexec cat\n", 0o755).map_err(|e| e.to_string())?;
+    let d = Daemon::new(&format!("{}PH_SCROLLBACK_BYTES=50331648 {cmd}", std::env::var("QUICK_ENV").unwrap_or("env -u PH_NOW_FILE ".into())), new_sock(), &dir, &fake_path(), Duration::from_secs(5));
+    let mut out = Vec::new();
+    let done = d.start(false).and_then(|()| {
+        let first = d.request(&Req { argv: vec![pane.clone(), "A".into()], ..op("newtab") });
+        if !first.ok {
+            return Err(first.err);
+        }
+        let mut mux = Mux { ph: Some(&d), client: None, prefix: "\x01" };
+        mux.attach()?;
+        mux.client().wait("AAAAAAAA")?;
+        f(&d, &dir, &pane, &mut mux, &mut out)
+    });
+    d.close();
+    let _ = std::fs::remove_dir_all(&dir);
+    done.map(|()| out)
+}
+
+fn panes_22(d: &Daemon, pane: &str, mux: &mut Mux) -> Result<(), String> {
+    for mark in ["B", "C", "D", "E", "F", "G", "H"] {
+        let new = d.request(&Req { argv: vec![pane.into(), mark.into()], ..op("newtab") });
+        if !new.ok {
+            return Err(new.err);
+        }
+        mux.split("h", &[pane, "."])?;
+        mux.split("v", &[pane, "."])?;
+    }
+    mux.client().settle();
+    Ok(())
+}
+
+pub fn run_quick(cmd: &str) -> Result<(Value, usize, usize), String> {
+    let all = std::thread::scope(|s| {
+        let one = s.spawn(|| lane(cmd, |_, _, pane, mux, out| {
+            quick_echo("echo, 1 pane", mux, out)?;
+            quick("open a pane", 5, mux, out, |_, mux| {
+                mux.client().settle();
+                let t = Instant::now();
+                mux.open(&[pane, "Z"])?;
+                mux.client().wait("ZZZZZZZZ")?;
+                let t = ms(t);
+                mux.client().time("\x04", "AAAAAAAA")?;
+                Ok(t)
+            })?;
+            // Each client is a program of its own, so its instructions are read before it ends.
+            let (d, mut v, mut c, before) = (mux.pid()?, Vec::new(), 0.0, work(mux.pid()?)[0]);
+            for _ in 0..6 {
+                mux.client = None;
+                sleep_ms(10);
+                let t = Instant::now();
+                mux.attach()?;
+                mux.client().wait("AAAAAAAA")?;
+                v.push(ms(t));
+                mux.client().settle();
+                c += work(mux.client().proc.pid)[0] / 6.0;
+            }
+            v.sort_by(f64::total_cmp);
+            out.push(("attach".into(), json!({"ms": v[0], "median": at(&v, 0.5), "daemon": (work(d)[0] - before) / 6.0, "client": c})));
+            Ok(())
+        }));
+        let many = s.spawn(|| lane(cmd, |d, _, pane, mux, out| {
+            let before = usage(d.pid()).1;
+            panes_22(d, pane, mux)?;
+            quick_echo("echo, 22 panes", mux, out)?;
+            quick("switch tab", 16, mux, out, |i, mux| {
+                let mark = ["A", "B", "C", "D", "E", "F", "G", "H"][i % 8].repeat(8);
+                mux.client().time(&format!("\x01{}", i % 8 + 1), &mark)
+            })?;
+            quick("switch focus", 16, mux, out, |_, mux| mux.client().time("\x0c", ""))?;
+            let now = usage(d.pid()).1;
+            out.push(("memory, 22 panes".into(), json!({"MB": now, "each": (now - before) / 21.0})));
+            Ok(())
+        }));
+        let flood = s.spawn(|| lane(cmd, |d, dir, _, mux, out| {
+            let flood = format!("{dir}/flood.sh");
+            write_file(&flood, b"#!/bin/sh\nwhile read -r f; do cat \"$1/lines\"; echo \"done-$f\"; : > \"$1/$f\"; done\n", 0o755).map_err(|e| e.to_string())?;
+            let lines: String = (0..FLOOD_LINES).map(|i| format!("line {i:06} {}\n", "x".repeat(48))).collect();
+            write_file(&format!("{dir}/lines"), lines.as_bytes(), 0o600).map_err(|e| e.to_string())?;
+            mux.open(&[&flood, dir])?;
+            quick("print 200,000 lines, attached", 2, mux, out, |i, mux| mux.client().time(&format!("seen{i}\r"), &format!("done-seen{i}")))?;
+            quick("wheel through history", 12, mux, out, |_, mux| mux.client().time("\x1b[<64;20;20M", ""))?;
+            out.push(("memory after the flood".into(), json!({"MB": usage(d.pid()).1})));
+            Ok(())
+        }));
+        // Nothing happens here. A second after the last output ph looks at what runs in a pane, so that is waited for.
+        let still = s.spawn(|| lane(cmd, |d, _, pane, mux, out| {
+            panes_22(d, pane, mux)?;
+            sleep_ms(1250);
+            let (a, cpu) = (work(d.pid()), usage(d.pid()).0);
+            sleep_ms(400);
+            let b = work(d.pid());
+            out.push(("at rest, 22 panes".into(), json!({"daemon": (b[0] - a[0]) / 0.4, "woken": (b[1] - a[1]) / 0.4, "cpu": (usage(d.pid()).0 - cpu) / 0.4 * 100.0})));
+            Ok(())
+        }));
+        [one, many, flood, still].map(|t| t.join().unwrap_or_else(|_| Err("a lane ended".into())))
+    });
+    let rows = all.into_iter().collect::<Result<Vec<_>, String>>()?.concat();
+    let n = rows.len();
+    Ok((json!({"load": load(), "rows": rows.into_iter().collect::<Map<_, _>>()}), n, 0))
 }

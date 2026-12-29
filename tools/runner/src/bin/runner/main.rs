@@ -198,6 +198,13 @@ fn main() {
                 finish(1);
             }
         },
+        "quick" | "counts" => match if command == "quick" { bench::run_quick(&cmd) } else { drive::run_counts(&cmd, &baseline) } {
+            Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
+            Err(e) => {
+                eprintln!("{command}: {e}");
+                finish(1);
+            }
+        },
         "answers" => match answers::run_answers(&cmd, &only, repeat) {
             Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
             Err(e) => {
