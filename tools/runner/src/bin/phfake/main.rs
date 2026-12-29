@@ -18,7 +18,7 @@
 //!                   plain words; asks ID COMMAND runs the hook of a subagent's permission,
 //!                   prompts TEXT that of a prompt that no record tells of, and
 //!                   permit [ID] TOOL {JSON} asks for a permission with the hook that waits
-//!                   for the answer, and prints what that says.
+//!                   for the answer, and prints what that says. With a file "asks-next" in PH_DIR it asks something else in the same moment.
 //!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
@@ -406,7 +406,8 @@ fn permit(event: &str, about: &str) -> String {
     if said.trim().is_empty() {
         return format!("no word from it: {about}\r\n");
     }
-    osc7501("working", "") + &format!("hook: {}\r\n", said.trim())
+    let next = if in_dir("asks-next") { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } else { String::new() };
+    osc7501("working", "") + &format!("hook: {}\r\n", said.trim()) + &next
 }
 
 const PROMPT: &str = "\x1b]133;A\x07$ ";

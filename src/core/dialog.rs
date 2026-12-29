@@ -210,7 +210,7 @@ impl Core {
         let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
         self.permits.dialogs.iter_mut().filter(|d| d.code == r.name).for_each(|d| d.given = true);
         self.log(json!({"pane": name, "permit": r.name, "answer": r.text}));
-        self.answer_pressed(&r.id, id, effect);
+        self.answer_pressed(&r.id, id, effect, r.text == "no");
         Ok(format!("{name} has the {}", r.text))
     }
 }

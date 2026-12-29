@@ -79,6 +79,8 @@ struct Watch {
     until: Instant,
     /// The session has said since that it works.
     went: bool,
+    /// Their no: if the session ends for it, as for a folder that it is not to trust, that is what they asked for.
+    no: bool,
     /// Something else was entered there before that, by the host user or another session, so it may work for that.
     other: bool,
 }
@@ -234,8 +236,8 @@ impl Core {
     }
 
     /// The keys of their answer were pressed in that pane. Now ph looks what comes of it.
-    pub(super) fn answer_pressed(&mut self, id: &str, pane: PaneId, effect: Effect) {
-        self.answers.watched.push(Watch { id: id.into(), pane, effect, until: Instant::now() + LIMIT, went: false, other: false });
+    pub(super) fn answer_pressed(&mut self, id: &str, pane: PaneId, effect: Effect, no: bool) {
+        self.answers.watched.push(Watch { id: id.into(), pane, effect, until: Instant::now() + LIMIT, went: false, no, other: false });
         if let Some(a) = self.answers.answers.iter_mut().find(|a| a.id == id && !id.is_empty()) {
             a.is(PRESSED, "");
             self.answers_changed();
@@ -262,11 +264,12 @@ impl Core {
                 self.answers.watched.push(Watch { until: Instant::now() + AGAIN, ..w });
                 continue;
             }
-            let came = blocked.is_some() && match &w.effect {
+            let ended = blocked.is_none() && w.no;
+            let came = ended || blocked.is_some() && match &w.effect {
                 // The same words on the screen after the session has worked are another question.
                 Effect::Left(code) => w.went || left(code).is_none_or(|l| l.is_some_and(|t| t.elapsed() >= LEFT)),
                 Effect::GoesOn(_) => w.went,
-                Effect::Taken { hook, child } => (hook.1.is_none() || proc::start_time(hook.0) != hook.1) && (*child || blocked != Some(true)),
+                Effect::Taken { hook, child } => (hook.1.is_none() || proc::start_time(hook.0) != hook.1) && (*child || w.went || blocked != Some(true)),
             };
             // It works, and nobody can tell whether for their yes or for what else was entered there.
             let open = w.other && came && matches!(w.effect, Effect::GoesOn(_));
@@ -295,6 +298,7 @@ impl Core {
                 }
             }
             let seen = match &w.effect {
+                _ if ended => "its session has ended for the no",
                 Effect::Left(_) => "the question has left its screen",
                 Effect::GoesOn(_) => "its session goes on",
                 Effect::Taken { .. } => "Claude Code has taken it",

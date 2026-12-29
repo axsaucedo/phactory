@@ -222,7 +222,7 @@ impl Core {
         // First the ledger, and no more than ph knows: that keys came from a window of a terminal app, and not who pressed them.
         self.ledger(&format!("{name} asked for a permission ({}), {word}{why} on its card of the Phactory Floor, by keys from a terminal window: {}", a.code, json!(a.text)))?;
         let a = self.permits.asks.remove(i);
-        self.answer_pressed(&r.id, a.pane, Effect::Taken { hook: a.hook, child: !a.child.is_empty() });
+        self.answer_pressed(&r.id, a.pane, Effect::Taken { hook: a.hook, child: !a.child.is_empty() }, r.text == "no");
         let _ = a.reply.send(Some(Reply::text(if r.title.is_empty() { word.clone() } else { format!("{word}\n{}", r.title) })));
         self.child_heard(a.pane, &a.child, &a.words);
         self.log(json!({"pane": name, "permit": a.code, "answer": word}));
