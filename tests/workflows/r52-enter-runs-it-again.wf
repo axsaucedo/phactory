@@ -1,0 +1,40 @@
+# A pane that was started with a command is an empty shell after a restart, and a watcher that was gone was noticed only hours later. So
+# the pane says that the command ran there, and it stands at the prompt: Enter runs it, once, and in the folder it was started in (E had
+# gone to another one). A second restart before that says it again. One of two lines (D) is named and not typed. What another program
+# sends there is not joined to it, neither text (B) nor a key (F), and ph tell is refused. A shell (P) and an agent (G) say nothing.
+# By the keyboard it is the same: letters (K) and a paste (M) take it away, Enter alone runs it (L), and Backspace first edits it (N).
+# The daemon of the first part is one of the script's own, with a real shell in its panes, stopped by the pid that it has from its start.
+ref: own
+size 150 40
+write job.sh "echo B >> runs; exec cat"
+write away.sh "cd away; echo E >> ../runs; exec cat"
+write count "#!/bin/sh\necho \"C-$1\" >> runs; exec cat"
+write again.sh "export PH_SOCK=$PH_RUN_DIR/again-$$.sock PH_DIR=$PWD/again PH_DEFAULT_CMD=/bin/sh; unset PH_PANE; mkdir -p again away; chmod +x count\nahead() { $PH_BIN do $PH_SOCK '{\"op\":\"advance\",\"a\":3000}' > /dev/null; for i in $(seq 100); do cmp -s again/layout.json again/layout.json.good && break; sleep 0.1; done; }\nstart() { $PH_BIN daemon $PH_SOCK again/layout.json again/log restore 2>> again/err & d=$!; for i in $(seq 100); do $PH_BIN ls >/dev/null 2>&1 && break; sleep 0.05; done; }\nstop() { ahead; kill -9 $d; wait $d 2>/dev/null; }\nran() { for i in $(seq 100); do [ $(cat runs | wc -l) -ge $2 ] && break; sleep 0.1; done; sleep 0.5; echo $1: $(sort runs); }\nsays() { $PH_BIN wait A B C D E F --all --text 'by itself' --timeout 10 >/dev/null; echo $1 $?; }\nnew() { n=$1; shift; $PH_BIN new -n $n -- \"$@\" >/dev/null; }\nstart; new A sh -c 'echo A >> runs; exec cat'; new B sh job.sh; new C ./count \"it's two\"; new D sh -c 'echo D >> runs\nexec cat'; new E sh away.sh; new F sh -c 'echo F >> runs; exec cat'; new P /bin/sh; new G claude; ran first 6\nstop; start; says back; stop; start; says twice; ran still 6\n$PH_BIN wait A --text \"sh -c 'echo A >> runs; exec cat'\" --timeout 10 >/dev/null; echo typed $?; $PH_BIN wait C --text \"./count 'it'\" --timeout 10 >/dev/null; echo quoted $?; echo others $($PH_BIN read P G | grep -c 'by itself')\n$PH_BIN tell F hello >/dev/null 2>&1; echo told $?; $PH_BIN send F --key : --enter\n$PH_BIN send B 'echo B2 >> runs' --enter; $PH_BIN send A,C,D,E --enter; ran enter 10\nstop; start; $PH_BIN wait A B C D E F --all --text '$' --timeout 10 >/dev/null; echo quiet $($PH_BIN read A B C D E F | grep -c 'by itself'); ran end 10\n$PH_BIN kill-server --force; wait; rm -f $PH_SOCK*; echo over"
+newtab S /bin/sh
+say S clear; sh again.sh
+expect@90 S.text~="\nover"
+expect S.text~="first: A B C-it's two D E F\nback 0\ntwice 0\nstill: A B C-it's two D E F\ntyped 0\nquoted 0\nothers 0\ntold 1\nenter: A A B B2 C-it's two C-it's two D E E F\nquiet 0\nend: A A B B2 C-it's two C-it's two D E E F\nover" unhandled=0
+# By the keyboard. The shell is phfake's here, which knows echo and says of any other command that it is not found.
+write quiet.sh "exec cat"
+newtab K /bin/sh quiet.sh
+newtab L /bin/sh quiet.sh
+newtab M /bin/sh quiet.sh
+newtab N /bin/sh quiet.sh
+crash
+expect@10 K.text~="$ /bin/sh quiet.sh" L.text~="$ /bin/sh quiet.sh" M.text~="$ /bin/sh quiet.sh" N.text~="$ /bin/sh quiet.sh"
+expect K.text~="Enter runs it, typing takes it away"
+focus K
+keys e c h o Space t y p e d Enter
+expect K.text~="\ntyped" K.text!~="not found"
+focus L
+keys Enter
+expect L.text~="/bin/sh: not found"
+focus M
+term T 150 40
+termpaste T "echo pasted"
+expect M.text~="echo pasted"
+keys Enter
+expect M.text~="\npasted" M.text!~="not found"
+focus N
+keys Backspace Backspace x Enter
+expect N.text~="$ /bin/sh quiet.x" N.text~="/bin/sh: not found"

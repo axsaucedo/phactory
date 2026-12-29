@@ -225,6 +225,7 @@ impl Core {
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
             let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
+            let gone = p.makes_room(&e);
             match e {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
                 Ev::Key(k) => {
@@ -245,6 +246,9 @@ impl Core {
                 _ => self.unhandled += 1,
             }
             self.typed_in(id, enter, true);
+            if gone {
+                self.save();
+            }
             if !self.visible(id) {
                 self.opened_item(id); // he is there, though his window has not said so
             }
@@ -305,8 +309,12 @@ impl Core {
         let (hand, id) = (self.hand, pane.or(self.focus()));
         let no_line = !hand && id.is_some_and(|id| self.no_line(id));
         if let Some(p) = id.and_then(|id| self.panes.get_mut(&id)).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt() && !no_line)) {
+            let gone = p.makes_room(&Ev::Key(k.clone()));
             p.his_key(k);
             p.his(input::encode_for(&p.term, k));
+            if gone {
+                self.save();
+            }
         }
     }
 

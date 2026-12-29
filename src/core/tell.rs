@@ -11,7 +11,7 @@ use super::requests::{REACTS, one_line};
 use crate::client::PHANTOM;
 use crate::state::State;
 use crate::clock::Instant;
-use crate::input::{self, KeyEv};
+use crate::input::{self, Ev, KeyEv};
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
 use crate::screen::screen_text;
@@ -503,6 +503,34 @@ impl Pane {
     /// Bytes that he typed: after a message that is being typed there now, and never into it.
     pub(super) fn his(&mut self, b: Vec<u8>) {
         if self.telling.is_some() { self.later.push(b) } else { self.input.send(b) }
+    }
+
+    /// A command that ran here before a restart may wait for Enter (saved.rs). Who types or pastes without a look at it does not
+    /// want it joined to that, so C-u takes it away first. A key that moves in it or takes a letter out begins to edit it, and
+    /// then it stays. True if it has gone.
+    pub(super) fn makes_room(&mut self, e: &Ev) -> bool {
+        if self.ran.is_empty() || self.edits {
+            return false;
+        }
+        let types = match e {
+            // These run it, or take it away themselves.
+            Ev::Key(k) if k.key == Key::Enter || k.mods == Mods::CTRL && "ucjm".contains(k.cp) => {
+                self.ran.clear();
+                return true;
+            }
+            Ev::Key(k) => {
+                let moves = matches!(k.key, Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown | Key::Home | Key::End | Key::Backspace | Key::Delete | Key::Tab);
+                self.edits = moves || k.mods == Mods::CTRL && "aebfwr".contains(k.cp);
+                !self.edits && !k.mods.contains(Mods::CTRL) && !k.text.is_empty()
+            }
+            Ev::Paste(_) => true,
+            _ => false,
+        };
+        if types {
+            self.his(b"\x15".to_vec());
+            self.ran.clear();
+        }
+        types
     }
 
     /// What a key of his does to his line. Only what puts text there makes one: letters, a paste, and

@@ -111,6 +111,12 @@ struct SavedPane {
     /// The plugin whose view it is.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     plugin: String,
+    /// The folder it was started in, if it was last seen in another one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    from: String,
+    /// `Pane::ran`
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    ran: String,
 }
 
 fn is_never(minutes: &i64) -> bool {
@@ -269,7 +275,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() }, from: if p.here.is_empty() || p.here == p.cwd { String::new() } else { p.cwd.clone() }, ran: p.ran.clone() }))
                 .collect(),
         }
     }
@@ -430,6 +436,7 @@ impl Core {
                 let resumed = if floor == Some(id) { Some(page.clone()) } else { resume_argv(&sp.argv, sp.agent.as_ref()) };
                 // A plugin's view runs again, as its manifest says now. Without that it is a shell.
                 let view = dir.as_ref().and_then(|d| plug::read(d, &sp.plugin).ok()).and_then(|p| Some((p.argv("view").ok()?, p.env())));
+                let mut ran = String::new();
                 let (argv, run, typed) = if let Some((view, _)) = &view {
                     (view.clone(), view.clone(), None)
                 } else if let Some(resumed) = resumed {
@@ -438,7 +445,12 @@ impl Core {
                     // The command that opens a row is there to be run again.
                     (sp.argv.clone(), sp.argv.clone(), None)
                 } else {
-                    let shell = if sp.plugin.is_empty() && (is_shell(&sp.argv) && !runs_something(&sp.argv) || sp.argv == self.cfg.default_argv) { sp.argv.clone() } else { self.cfg.default_argv.clone() };
+                    let own = is_shell(&sp.argv) && !runs_something(&sp.argv) || sp.argv == self.cfg.default_argv;
+                    let agent = sp.agent.is_some() || sp.argv.first().and_then(|a| agents::kind(a.rsplit('/').next()?)).is_some();
+                    if !agent && sp.plugin.is_empty() && sp.auto.is_empty() && sp.argv.get(1) != page.get(1) {
+                        ran = if own { sp.ran.clone() } else { command_line(&sp.argv, if sp.from.is_empty() { &sp.cwd } else { &sp.from }, &cwd) };
+                    }
+                    let shell = if sp.plugin.is_empty() && own { sp.argv.clone() } else { self.cfg.default_argv.clone() };
                     (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
                 };
                 let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(self.run_env(&sp.auto)).chain(view.iter().flat_map(|v| v.1.clone())).collect();
@@ -463,6 +475,16 @@ impl Core {
                     // The path goes last: it can be any length, and must not push
                     // what happened off a narrow pane's first row.
                     p.term.vt_write(format!("\x1b[33mph: folder no longer exists, opened in home instead: {}\x1b[0m\r\n", draw::plain(&sp.cwd)).as_bytes());
+                }
+                if !ran.is_empty() {
+                    // A terminal keeps 1024 bytes of what nobody has read yet, and half a command must not wait for an Enter.
+                    let fits = ran.len() <= 1000 && !ran.contains(|c: char| c.is_control());
+                    let said = if fits { "this ran here and is not run again by itself: Enter runs it, typing takes it away.".into() } else { format!("what ran here is not run again by itself: {}", ran.chars().take(200).map(|c| if c.is_control() { ' ' } else { c }).collect::<String>()) };
+                    p.term.vt_write(format!("\x1b[33mph: {said}\x1b[0m\r\n").as_bytes());
+                    if fits {
+                        p.input.send(ran.clone().into_bytes());
+                    }
+                    p.ran = ran;
                 }
                 // Noted until it is seen, or a second stop before that would bring back the one of its command line.
                 if typed.is_none() && view.is_none() && p.argv.first().and_then(|a| agents::kind(a.rsplit('/').next()?)).is_some() {
@@ -519,6 +541,14 @@ fn runs_something(argv: &[String]) -> bool {
     let file = |w: &String| ["--rcfile", "--init-file", "-o", "-O"].contains(&w.as_str());
     let command = |w: &str| w == "--command" || w.starts_with("--command=") || w.starts_with('-') && !w.starts_with("--") && w.contains('c');
     argv.windows(2).any(|w| command(&w[1]) || !w[1].starts_with('-') && !file(&w[0]))
+}
+
+/// A command as one types it in `cwd`, for one that was started in the folder `from`.
+fn command_line(argv: &[String], from: &str, cwd: &str) -> String {
+    let words = argv.iter().map(|w| agents::word(w)).collect::<Vec<_>>().join(" ");
+    // Also if that folder is gone: then the cd fails, and nothing runs in a folder that it was not meant for.
+    let same = from.is_empty() || std::fs::canonicalize(from).ok() == std::fs::canonicalize(cwd).ok();
+    if same { words } else { format!("cd {} && {words}", agents::word(from)) }
 }
 
 /// An agent started with --session-id X comes back with --resume and the session it
