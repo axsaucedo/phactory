@@ -91,6 +91,7 @@ def main():
     # How long each takes is best known from the last make test-all, whose ph does not count its lines.
     if (all := ROOT / 'tmp/test.json').exists(): took = {**took, **times(all)}
     before = json.loads((T / 'workflows.json').read_text())
+    if len(names) < len(before): say('the map knows only %d of %d workflows (make fast-map makes it anew)' % (len(names), len(before)))
     for f in sorted((ROOT / 'tests/workflows').glob('*.wf')):
         if before.get(f.stem) != f.read_text(): chosen[f.stem] = 'its own text'
     def ran(f):
