@@ -108,7 +108,16 @@ pub unsafe extern "C" fn execvp(file: *const c_char, argv: *const *const c_char)
         let what = which(&path).filter(|w| !own.is_empty() && path.starts_with(&own) && AM.load(Ordering::SeqCst) & w == 0 && std::env::var_os("FAST_REAL").is_none());
         let Some(what) = what else {
             let search = std::env::var_os("PATH").and_then(|p| CString::new(p.as_bytes()).ok()).unwrap_or_default();
-            return execvP(file, search.as_ptr(), argv);
+            // It is no fork of ours from here on: ph asks macOS who it is, or finds what one of ours writes down as it starts.
+            let me = format!("{own}forks/{}", std::process::id());
+            let was = std::fs::read(&me).ok().filter(|_| !own.is_empty() && std::fs::remove_file(&me).is_ok());
+            let no = execvP(file, search.as_ptr(), argv);
+            let why = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            if let Some(was) = was {
+                let _ = std::fs::write(&me, was);
+            }
+            *libc::__error() = why;
+            return no;
         };
         // Before the parent hears that it is there.
         who(&own, &path, &all.iter().map(|a| a.to_bytes()).collect::<Vec<_>>());
