@@ -1,6 +1,7 @@
 # What looks as if something had come of a yes and is none: the same question in rows of another width, one that another screen hides
 # for a moment, a session that works for a line of the host user's own. And a session that hangs gets no second yes on top of the first.
 ref: a yes does what it says, or its card says that it did not (adrs/agents.md, "Something has to come of a yes")
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent

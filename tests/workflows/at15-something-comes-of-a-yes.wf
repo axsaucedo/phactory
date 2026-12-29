@@ -2,6 +2,7 @@
 # phantom has read it. If nothing has within a minute, the answer says so with the reason, its card is back, and the phantom is told
 # once. ph never presses again for that. One way after the other, each with the effect and with the effect held back.
 ref: a yes does what it says, or its card says that it did not (adrs/agents.md, "An answer on the Floor has a state")
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent
