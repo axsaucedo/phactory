@@ -543,9 +543,9 @@ impl Core {
         c
     }
 
-    /// The answer to a request that ph refuses, with its reason in the log.
-    fn refuse(&mut self, op: &str, pane: &str, why: String) -> Reply {
-        self.log(serde_json::json!({"op": op, "pane": self.pane_word(pane), "ok": false, "why": reason(&why, &self.typed_for(&[pane]))}));
+    /// The answer to a request that ph refuses, with its reason in the log. `word` is what else was typed that `why` can repeat.
+    fn refuse(&mut self, op: &str, pane: &str, word: &str, why: String) -> Reply {
+        self.log(serde_json::json!({"op": op, "pane": self.pane_word(pane), "ok": false, "why": reason(&why, &self.typed_for(&[pane, word]))}));
         Reply::err(why)
     }
 
@@ -775,7 +775,7 @@ impl Core {
             Msg::Req(r, _, reply) if r.op == "permit" => self.permit(*r, reply),
             Msg::Req(r, _, reply) if r.op == "enter" => self.enter(*r, reply),
             Msg::Req(r, _, reply) if r.op == "answer" => {
-                let said = self.answer(&r).map_or_else(|e| self.refuse("answer", &r.pane, e), Reply::text);
+                let said = self.answer(&r).map_or_else(|e| self.refuse("answer", &r.pane, "", e), Reply::text);
                 // One that has to look into Claude Code's list first answers when it has.
                 match self.permits.visit.as_mut().filter(|v| v.reply.is_none()) {
                     Some(v) => v.reply = Some(reply),
