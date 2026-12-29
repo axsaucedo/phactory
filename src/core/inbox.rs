@@ -359,6 +359,29 @@ impl Core {
         self.inbox.open.iter().rfind(|i| i.pane == name && i.run.is_empty() && i.kind == NEEDS).map(|i| i.said().to_string()).unwrap_or_default()
     }
 
+    /// The need of the session that an answer on its card ends, if it still waits for what the card says. Nothing for what the phantom has
+    /// put up, which leaves the session's own need. `title` is as the Floor makes it (waits() in its store.py): one line, cut above 180 characters.
+    pub(super) fn still_asks(&self, p: &Pane, title: &str) -> Result<String, String> {
+        let is = |says: &str| {
+            let all = says.split_whitespace().collect::<Vec<_>>().join(" ");
+            match all.chars().count() {
+                0 => title == "It waits for you",
+                1..=180 => title == all,
+                _ => title.strip_suffix("...").is_some_and(|t| t.chars().count() == 177 && all.starts_with(t)),
+            }
+        };
+        let rows = || self.inbox.open.iter().filter(|i| i.pane == p.name && i.run.is_empty());
+        // The phantom may have put it in other words.
+        if !p.needs.is_empty() && (is(&p.needs) || rows().any(|i| i.kind == NEEDS && i.said() == p.needs && is(&i.says))) {
+            return Ok(p.needs.clone());
+        }
+        if rows().any(|i| i.kind == ASKED && is(&i.says)) {
+            return Ok(String::new());
+        }
+        let now = Some(&p.needs).filter(|n| !n.is_empty()).or_else(|| rows().rfind(|i| i.kind == ASKED).map(|i| &i.says));
+        Err(now.map_or("what the card asks is over, and the session waits for nothing now".into(), |n| format!("it asks something else by now than the card says: {n}")))
+    }
+
     /// The pane goes, and its rows are read, whoever closed it. If its program was killed or failed
     /// they stay unread, and lead back to its session.
     pub(super) fn item_pane_gone(&mut self, id: PaneId) {

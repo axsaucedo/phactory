@@ -144,9 +144,8 @@ impl Core {
         }
         match self.line_of_card(&r) {
             // As a yes: never held for later, and what the session needed them for is over once it is taken.
-            Ok((id, text)) => {
-                let needs = self.panes.get(&id).map(|p| p.needs.clone());
-                self.tells.push(Tell { yes: needs, reply: Some(reply), id: r.id, ..Tell::of_ph(id, text) });
+            Ok((id, text, need)) => {
+                self.tells.push(Tell { yes: Some(need), reply: Some(reply), id: r.id, ..Tell::of_ph(id, text) });
                 self.go_on_telling();
             }
             Err(e) => {
@@ -156,8 +155,8 @@ impl Core {
         }
     }
 
-    /// Where the answer goes and all that is typed, once it is sure that it can be, that a key of theirs sent it, and that the ledger has it.
-    fn line_of_card(&mut self, r: &Req) -> Result<(PaneId, String), String> {
+    /// Where the answer goes, all that is typed and the need that it ends, once it is sure that it can be, that a key of theirs sent it, and that the ledger has it.
+    fn line_of_card(&mut self, r: &Req) -> Result<(PaneId, String, String), String> {
         self.by_their_key(r)?;
         let id = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()).ok_or(format!("no such pane {}", r.pane))?;
         // The name of a pane that is closed can be that of another one now.
@@ -173,12 +172,15 @@ impl Core {
         if !["yes", "no"].contains(&r.text.as_str()) || r.name.is_empty() || !r.name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
             return Err("it needs yes or no, and the name of its card".into());
         }
-        if let Some(why) = self.keeps_out(&self.panes[&id], false) {
+        // The Floor shows what waited some seconds ago. What comes without an id is a comment to a dialog that is over, and no answer.
+        let p = &self.panes[&id];
+        let need = if r.name == r.pane && !r.id.is_empty() { self.still_asks(p, &r.title)? } else { p.needs.clone() };
+        if let Some(why) = self.keeps_out(p, false) {
             return Err(why);
         }
         let card = if r.name == r.pane { "the card of this session".into() } else { format!("card {}", r.name) };
         self.ledger(&format!("{}, {} on {card} of the Phactory Floor (\"{}\"), by keys from a terminal window, typed there: {}", r.pane, r.text, one_line(&r.title), serde_json::json!(said)))?;
-        Ok((id, format!("{said}\n(Given by the host user with their own key on {card} of the Phactory Floor.)")))
+        Ok((id, format!("{said}\n(Given by the host user with their own key on {card} of the Phactory Floor.)"), need))
     }
 
     /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session
