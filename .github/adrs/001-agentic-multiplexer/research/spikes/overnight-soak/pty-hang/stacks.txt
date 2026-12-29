@@ -1,3 +1,4 @@
+Two stacks from macOS's own hang report of 2026-12-24 (30 samples over 3 s), kernel 27.3.0 xnu-13432.61.2.
 
 Process:          phfake [77986] [unique pid 12061169] (zombie)
 Shared Cache:     None
@@ -26,6 +27,7 @@ Num threads:      1
                              *30  ??? (kernel.release.t6000 + 618432) [0xfffffe000bcbefc0] (suspended) 1-30
 
 
+Process:          ls [23423], waiting ever since
 
   Thread 0x4e34f3c    30 samples (1-30)    priority 31 (base 31)    last ran 19951.233s ago
   <thread QoS default (requested user interactive), process unclamped, jetsam priority 180 (requested 180, assertion 0), process memory limit 0MB, IO tier 0>

@@ -48,6 +48,7 @@ You asked for "practical not theoretical". This is one day as the design would h
 
 1. **08:55.** The 2D engine's main session has a proposal ready. It ends its turn with a call: "asks: may round 2 start as proposed?". Its row goes to the top of your sidebar with its age. The global session is woken at once.
 2. **It reads the mandate.** A plan that downloads and spends nothing is line 1, so it says yes at once and you see "yes given under line 1". If the plan has a download, it is yours: you get one question, alone, with what a yes and a no change.
+3. **09:15.** You have not answered. It is said once more, and then each hour.
 4. **Meanwhile** two workers of the harness project finish. That wakes nobody at once: the two ends are gathered and read together.
 5. **You say "show me the engine".** Its main session, which ran without a tab, opens in front of you. You type to it, close it, and it runs on.
 6. **You say "I am leaving".** The global session asks for every yes it will need, shortens its own conversation, and keeps the Mac awake while something works.
@@ -71,6 +72,7 @@ You asked for "practical not theoretical". This is one day as the design would h
 
 | Option | In one line | For | Against |
 |---|---|---|---|
+| A. An ordinary session | A plain Claude Code session | Nothing to build | 34 of 51. Good or bad by luck: with the same words it once read 13 screens and once 4 |
 | **B. Claude Code, set up** | Claude Code with one page of text, a few hooks and its rights | 49 and 49.25. 278 lines, built. Typing, scrolling, breaking off, subagents, web and your skills come for nothing | Its conversation grows. It follows Claude Code's changes. Claude only |
 | C. The wrapper with tools | Our program keeps state and screen, and asks `claude -p` afresh for each thought | 49 and 50.5, the best single score. Cannot get worse as a talk grows. Your words are logged by the program | 1,291 lines, built. Every comfort of typing is ours to build. A later `claude -p` may start in a mode that cannot use your plan (read) |
 | D. A harness of our own | Our loop, our rules, any model | Cheapest on the case, 0.33 dollars, and the limits are code | 46.75 as a 109-line trial. 1,000 to 1,300 lines for daily use (guess), most of it a screen, login and upkeep: "that is version C again" (Q1) |
@@ -146,10 +148,12 @@ You asked for "practical not theoretical". This is one day as the design would h
 
 **The question.** When a session ends its turn, how do ph and the global session know what kind of end it was? This is the fault behind both cases in which you were not told.
 
+**What happened.** Stops reached the person late: a session asked in words, ended its turn and looked idle. You: "this is where it's bad".
 
 | Option | In one line | For | Against |
 |---|---|---|---|
 | A. Its last words | As today when nothing is called | Nothing to do | In Claude's subagents, Codex, Hermes and OpenClaw a worker that wrote "I am stuck" counted as completed or ok (measured, Q4) |
+| **B. A call: done, stuck or asks** | The session says how it ends; `ph needs "why"` is that call for "asks" | 8 of 8 that ended waiting said so, and none of 12 finished ones did (measured, 20 short real runs) | A session can forget. Long sessions were not tried |
 | **C. A cheap model reads the last words** of an end without a call | Catches the forgotten call | Right 16 of 20 times on the last message alone (measured) | Wrong 4 of 20 times. So it may put something on your list, never take it off |
 | D. The program refuses an end without a call | A reminder, as on Hermes' board, twice at most | Nothing ends silently | It costs a turn each time. A silent but right worker was counted as crashed there (measured, scripted, Q4) |
 
@@ -173,6 +177,7 @@ You asked for "practical not theoretical". This is one day as the design would h
 
 **What you said.** 26 December, on the report's line "Your picture is the second": "so why not the second? i feel like we should be able to understand what is running. perhaps through a viz or panel or etc. But the global sess should tell us what's there" (typos mended). And earlier: "as long as its running, and the main session is monitoring it [...] and bring it as an attach session for whenever the user needs to action it".
 
+**The honest answer to "why not the second?"** Because each way was tried once, and in that one run the pane had fewer gaps. That is thin. And after a restart a pane brings the conversation back and **not the work that was running**.
 
 | | A. A pane in a tab | **B. A hidden ph session** | **C. Claude's background, attached on demand** | D. Headless, `claude -p` |
 |---|---|---|---|---|
@@ -203,11 +208,13 @@ Numbers from Q2 and Q4, measured, one run for each cell where no count is given.
 | Hours, must outlive ph | Claude's background | The only one that went on |
 | One question, one answer | Headless | 10,000 tokens less at the start (Q2) |
 
+**Two things to know.** `nohup claude -p` does not protect a worker: a restart of ph cut 2 of 2 (Q2). And no rule can force agents into one way, since a shell can always start another agent (measured, scripted). It is a habit to teach, not a wall.
 
 **The trade-off.** With B you give up that work goes on through a restart of ph. With C you give up one way for all agents, and take on Claude's own ideas about git. Using B first and C for long work gives you your picture with the parts we know best.
 
 **Recommended: your second option, in two steps.** Hidden ph sessions for main sessions and workers (B), and C for work that must outlive ph. **This departs from the report,** which wanted a pane or first another comparison. What you described needs no visible tab, and nothing in the trial spoke for the tab itself.
 
+**Not known.** Which of B and C is better day to day. Whether C also lives on when the whole terminal is killed from outside. To settle it: two of your projects for two real days, one main session each way, counting cut work, wrong states and times you could not see what ran. About 10 more runs for C's manners (worktree, no push, a row that wakes) (guess). If restarts cut real work in those days, C becomes the normal way.
 
 **What it takes.** Until B is built, one tab named `background` holds them: 12 tabs became 5 in the trial, with today's commands (Q10). `ph hide` about 80 lines. The feeder about 25 lines beside the 67 that are there.
 
@@ -238,6 +245,7 @@ Defaults, not laws. His word goes first, and use your judgement.
 | Choice | Options | For and against | Recommended |
 |---|---|---|---|
 | **Going on or starting afresh** | Continue; fresh with a handover | Stopped and resumed knew 8 of 8, fresh with a handover 7 of 8 (Q2, measured once). Fresh is cheaper after a pause of more than an hour: about 0.12 dollars against 0.29 on Sonnet (worked out) | Continue |
+| **A separate history** | Branch the conversation; fresh with a note; never | A branch keeps all it knew. Two lines may then both think they are the main one, so the line in the notes decides | Branch when you say so |
 | **A long conversation** | Let it grow to about 400,000 tokens; shorten at 100,000; shorten in the evening | After two shortenings it knew 15 of 15 facts (Q8, measured). Writing 200,000 tokens again after a pause costs 1.60 dollars on Opus, after a shortening 0.23 (worked out) | At 100,000, and when you leave |
 | **An idle one** | Leave it; stop it after N days; stop when tidying | Idle asks nothing of the model and holds about 85 MB. Coming back took 2.5 s (measured). Claude's background may stop one after an hour by itself and brings it back when opened (read) | When tidying, no number of days |
 | **After a restart** | Each session looks; the global session looks | One place that looks costs less and can tell you once | The global session, as you said |
@@ -248,6 +256,7 @@ Defaults, not laws. His word goes first, and use your judgement.
 
 **Recommended:** the five defaults, tried for two days and then changed from what went wrong.
 
+**Not known.** Branching was **not researched**: what a branch still knows and costs. One trial of about 6 runs (guess). A safe restart, in which sessions first save and the same ones go on, is **not built**: about 100 lines (guess). Until then the global session does it by hand with `ph tell`, which now reaches 15 sessions in 0.3 s (measured, fakes).
 
 **What it takes.** Text. Continuing, finding and resuming exist. A resumed session loses its name and its line of what it is about: about 30 lines to mend (guess, Q10).
 
@@ -273,6 +282,7 @@ Defaults, not laws. His word goes first, and use your judgement.
 - **The main session** sits at the top of the repository. It reads, plans, hands out and merges, and changes no files there but its notes.
 - **It keeps the repository up to date:** a fetch and a fast-forward before each new worktree. If that fails, it says so.
 - **A worker** changes files in its own worktree only, commits often, and does not push unless told.
+- **Whoever merges removes the worktree,** after looking that nobody still runs in it.
 - **The global session** touches no repository. It only asks a main session how things stand.
 
 **The trade-off.** You give up a guarantee for simplicity. A forgotten worktree shows as two sessions changing one folder, which the global session can look for.
@@ -347,6 +357,7 @@ Defaults, not laws. His word goes first, and use your judgement.
 
 **What you decided on 26 December.** "all notifications should go to the master session, except perhaps some obvious ones, like the master session notifications and perhaps main sessions for projects, let's see. and also unless the global session is disabled" (typos mended). The aim, in your words: "notifications that dont get missed but then not get overwhelmed".
 
+**What happens today.** On a made-up night ph sent 34 banners and missed 2 of 5 urgent things. By morning 9 of 22 things you should have seen were gone from the waiting list, covered by something later (Q7).
 
 ### First choice: who may hold something back
 
@@ -363,19 +374,26 @@ Defaults, not laws. His word goes first, and use your judgement.
 3. A question, a permission or a need stays listed until you answer, or a yes under your mandate closes it. Its "no" or "wait" does not close it.
 4. A failed run or program is at least listed.
 5. If the global session is off, slow or at a plan limit, everything reaches you as today.
+6. New: **a question that holds up work is told again as it ages.**
 
 Your exceptions: its own needs, and those of a main session, reach you directly **and** go to it. Their "finished" goes only to it. That is my reading of "let's see".
 
 ### Second choice: whether you are told again
 
+The master session proposed a rule: a decision that blocks a stream is asked alone and first, with what a yes and a no change, told again after 20 minutes and then hourly, shown with its age, and approved at once if the mandate covers it. That is its wording, not yours. Against the other ways:
 
+| Option | When a question waits | For | Against |
 |---|---|---|---|
 | A. A list, no repeats | It stands on the list with its age. You see it if you look | Quiet. One place | Rests on you looking. Nobody has measured where you look |
+| B. Everything that waits is repeated | Told again each hour | Nothing to judge | 22 open things would mean 22 reminders an hour (worked out from the made-up night). You would switch it off |
+| **C. Only what holds up work is repeated** | The same, and nothing else with it | Loud where time is lost | Somebody must know what holds up work |
+| D. No reminder, the global session raises it in its next answer | You hear it when you next talk to it | No banners | It comes at the end of long messages |
 
 **Who judges "holds up work"?**
 
 | Judge | For | Against |
 |---|---|---|
+| The global session | Knows the whole picture | It can misjudge |
 | The asking session says so | Knows best what it needs | May forget, or call everything urgent |
 | **ph, from what it sees** | The asker stands still and nothing works behind it: a fact, no opinion | Misses a session that goes on with side work while its main road is shut |
 
@@ -390,6 +408,7 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 
 **What was held back** stays in a list you can open, each with one line of why, and one key to bring it up. Your correction is written into the text that sorts, in words you can read (Q7's design).
 
+**Not known.** The numbers 20 and 60 are the master session's proposal. Nobody measured them. The night was made up and marked by the one who tested it. **The list matters more than any banner.**
 
 **What it takes.** The rules and reminders about 100 lines, "many ended at once" about 30 (guess, partly Q7). The text for the global session about 20 lines. The list is decision 9.
 
@@ -403,9 +422,13 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 
 **What is there today** (read, not looked at in a window): the entries New, Automations and Projects on top; then all sessions under projects or tabs; the switch, settings and keys at the bottom. The global session stands first. A project with a session that needs you moves up, the longest wait first, with its reason in amber. So a part of your idea exists. But the project's other sessions come with it, and one heading after the other fills the list.
 
+| Option | For | Against | A question that waits |
 |---|---|---|---|
+| A. As today, with a count | Built. The same list as the overview, which you once asked to be "1-1" | You do not use it. A need is one row among 22 | A grey idle row. |
+| **B. The list of what needs you and what stalled** (your proposal) | Few rows. An empty bar means that nothing waits. Works with the global session switched off | The list of sessions needs another way in | A row on top: "2D engine asks: may round 2 start?  40 min" |
 | C. Both, needs above and sessions below | Nothing is lost. Close to what exists | Keeps the half you call useless, and pushes the needs into a few lines of a 34-column bar | The same row as B, with 20 others under it |
 
+**An honest warning:** B alone shows nothing for a session that never said that it needed you. It takes the call or the cheap reader of decision 3 to fill it. The sidebar is where it shows, not how it is found.
 
 **Recommended: B, with one closed line at the bottom for the sessions.**
 
@@ -450,21 +473,10 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 | Option | For | Against |
 |---|---|---|
 | A. Advice only: you answer all in one list | Safest. What Q6 recommended | You decided for more. You still answer all that is new |
+| **B. A yes under a line of the mandate, in its own name** | Sessions read the file and went on (seen) | The model judges whether a line fits. |
 | **C. As you, for lines you mark "as me"** | Nothing to believe: it is your answer | The other agent cannot tell you apart. A wrong reading is a yes that looks like yours |
 
-
-|---|---|---|
-
-
-
-
-
-| Option | For | Against |
-|---|---|---|
-
-
-
-
+**Recommended: B now, C for few marked lines after a trial.** A yes counts only under a line of the mandate, and each yes is one line in the ledger.
 
 ---
 
@@ -495,6 +507,7 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 - **All of it is about 16 KB at the start,** about 6,000 tokens beside the 19,000 of Claude Code itself (Q8).
 - **What it still knew:** 15 of 15 facts after two shortenings; 13 of 15 in a fresh session with only the notes (Q8, measured once). So the notes are for a new start and for you, not against shortening.
 - **Your words go into the log by the program.** In Q1 it forgot after a new start that you had told a session to stop. A sentence, or about 10 lines in the hook that sees your words. I recommend the lines: this is what a model forgets.
+- **Your knowledge bases, asked for on the 25th and dropped since:** ph's page on other tools, a wiki, each project's decisions, notes by search, and earlier sessions by `ph find`. It opens the index first and names the page. Read only, except ph's own by a commit on a branch. The first two are already in the style of Karpathy's wiki: an index, linked pages, a log.
 
 **The trade-off.** You give up a memory that grows by itself for one that you can read in two minutes.
 
@@ -518,11 +531,13 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 | Sonnet for everything | 5.0 | Cheap | You want a strong one on top. On 3 turns Opus opened 5 screens by itself where Sonnet opened 1 |
 | Codex, Copilot or a local model beneath | - | Another maker does not share blind spots | A second login, a second way to fail. All read, nothing run |
 
+On your plan you do not pay these prices. They show the proportions. The biggest saving is none of these: not to look on a clock whether something has changed (Q8).
 
 **Recommended:** Opus 5.6 on top, Fable 5.2 as a setting for the days you want it, Haiku 5.5 to read screens and endings, and for the sessions whatever you choose in each. Tell it to look at **all** screens that changed. **Claude only at first,** as you found fine. The first place for another maker is a second opinion by Codex on finished work: it cannot write unless told, and needs no code.
 
 **The trade-off.** You save about half of the day's cost and accept that a small model can overlook something. That is why Haiku may add to your list and never take away.
 
+**Not known.** Fable on top, and Haiku on your long muddy screens. A day with each tells. For the makers beside Claude: what the plans allow a program to do was read. Codex works on a ChatGPT login, Copilot spends credits, a local model loads the Mac.
 
 **What it takes.** One file that describes the reader, one sentence, one setting for shortening. No code (Q8).
 
@@ -605,7 +620,9 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 | **B. An automation runs it, and reports to the global session** | Comes back after a restart, has a log, can skip when nothing changed and then wakes no model | Its result must be told in one line |
 | C. A person looks at the runs | - | The dependency check's question was lost that way |
 
+**Recommended: B.** An automation ends with one word and one line: ok, nothing to do, failed, or needs you. "Nothing to do" wakes nobody. The rest goes the way of decisions 7 and 8.
 
+**Mended today,** on stand-ins only: a run that stopped short stays on your list until it is finished or dismissed. `ph auto continue` goes on in the same conversation with your answer. The log shows every step. The lesson is that of this page: **an outcome is an event, a question is a state.**
 
 **The other parts:**
 
@@ -621,6 +638,7 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 
 **The trade-off.** You give up that the global session does everything itself. Work that repeats becomes a file you can read.
 
+**Not known.** No real run has been continued that way yet.
 
 **What it takes.** About 45 lines in small mends (guess).
 
@@ -636,6 +654,7 @@ Your exceptions: its own needs, and those of a main session, reach you directly 
 | **An agent that finds a session** when search does not (21 December) | Later. **Not researched** | The global session can search with `ph find` today, so try asking it first |
 | **The global session as the way ph improves** | Later. **Not researched** | You asked to treat it separately. It can already steer ph's main session as any other. First step: it writes what went wrong with ph into its log, and that session reads it |
 | **Notifications on your phone** | Later. You said "not for now" on the 23rd | Claude Code can show a session on your phone (read). The to-do list still asks and should not |
+| **More than one global session** | No, as you lean: "probably not" | With two leads a message can go to the wrong one |
 | **Claude's agent teams in ph panes** | No | A lead that cannot be resumed with its team. Ordinary sessions do the same (Q4) |
 | **Your own knowledge-base project** | Later, as you said | Decision 11 leaves the map open for it |
 
@@ -725,6 +744,7 @@ You wrote: "mising insights on many things i had asked. Where are they?" This is
 | 43 | No memory system, but Markdown | Settled by you | You said so. Decision 11 names the files |
 | 44 | Are these the right files, who else has them | Decided here | Decision 11. They came from your own two days |
 | 45 | Linked to your knowledge bases (was dropped) | Decided here | Decision 11. The list is proposed, you say what is missing |
+| 46 | A knowledge base in Karpathy's style | Decided here | Decision 11. Two are that already |
 | 47 | Your own knowledge-base project | Settled by you | Later. Decision 16 |
 | 48 | A profile of you that builds itself | Decided here | Decision 11, option D. Not recommended |
 | 49 | What survives when a long talk is shortened | Decided here | Decision 5, 11. 15 of 15 after two |
@@ -793,6 +813,7 @@ You wrote: "mising insights on many things i had asked. Where are they?" This is
 | 92 | Haiku in front before the main session wakes | Decided here | Decision 7 |
 | 93 | What the insights on the harness are | Decided here | Decision 1 |
 | 94 | A long real day with it | **NOT RESEARCHED** | Decision 1. Two real days of use, or about 40 runs |
+| 95 | The question that waited, and the sidebar as a notification bar | Decided here | Decision 3, 8, 9. Nobody has measured what you look at |
 | 96 | The dependency check goes on where it stopped | Decided here | Decision 15. Built, not yet used on the real one |
 | 97 | The load warning says the wrong thing | Settled by you | You corrected it. The wording in ph is still to change |
 
@@ -857,6 +878,7 @@ In this order if you accept the recommendations. Sizes are guesses. Nothing here
 | 2 | Every end says done, stuck or asks; the reader for the ends that do not | About 30 lines, and text for the skill | 3 |
 | 3 | The sidebar as the list, kept apart from the state of a pane, with the repeats | About 250 lines | 8, 9 |
 | 4 | Your words into the log, and three notes files | About 10 lines, and text | 11 |
+| 5 | The mandate names the global session. | One line | 10 |
 | 6 | **Use it for two real days,** and count what decisions 1, 3, 4 and 7 leave open | None | 1 |
 | 7 | Hidden sessions, and the real rows for background ones | About 105 lines | 4, 13 |
 | 8 | Gathered wakes | About 30 lines | 7 |
@@ -864,6 +886,7 @@ In this order if you accept the recommendations. Sizes are guesses. Nothing here
 | 10 | The waiting hook for permissions, after its trial | About 250 lines | 10 |
 | 11 | The picture beside the talk; the page with a subagent's record | About 50 lines; not sized | 13 |
 
+Numbers 1 to 3 come first. Number 3 needs no global session and can start on its own.
 
 **What I need from you:** a yes, a no or another option for each of the 16. The three that shape the rest are **4** (hidden, or in Claude's background), **9** (the sidebar) and **10** (what may be done as you).
 
@@ -874,6 +897,7 @@ In this order if you accept the recommendations. Sizes are guesses. Nothing here
 | The full report | `../research/ROUND-3-REPORT.md` |
 | Q1, with every answer in full | `../research/round-3/q1-which-shape.md` |
 | Q2 | `../research/round-3/q2-q3-holding-sessions.md` |
+| Q4, Q7 | `q4-how-others-orchestrate.md`, `q7-what-reaches-him.md` in the same folder |
 | Q8, Q10 | `q8-cost-and-memory.md`, `q10-screen-and-state.md` in the same folder |
 | The desk research | `../research/desk-research.md` |
 | The meta-harness trial, the loop on a cheap model | `../research/spikes/meta-harness/REPORT.md` |
@@ -881,3 +905,5 @@ In this order if you accept the recommendations. Sizes are guesses. Nothing here
 | The features page | `../features.md` |
 | Driving ph from a program; automations that end unfinished | `../../001-agentic-multiplexer/research/` |
 | The plugins record | `../../003-plugins/research/round-1-findings.md` |
+| The runner, the first harness, the bench of ten tools | In another repository of ours |
+| The meta-harness rounds, the subagents and rules trials, the 20 short runs | In another repository of ours |

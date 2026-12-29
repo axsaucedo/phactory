@@ -37,6 +37,7 @@ Opus and Sonnet workers, one step per brief, each in its own worktree, committin
 
 ## What the owner does
 
+- Adds one condition to a shell rc that attaches to tmux, so a shell in a pane does not attach to tmux.
 - Runs it, and marks each feature accepted or not in `TODO.md`.
 
 ## Phase 1, first step: scrollback, copy mode and zoom

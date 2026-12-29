@@ -8,7 +8,7 @@ newtab A fake agent
 newtab B fake agent
 expect A.state=idle B.state=idle
 newtab F /bin/sh -c "exec $PH_BIN feed < /dev/null > heard.jsonl"
-sleep 300
+expect@10 feeds~="-"
 say A ask
 expect A.state=blocked
 sleep 300

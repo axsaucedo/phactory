@@ -3,6 +3,7 @@
 # since the phantom may be at it.
 ref: the owner, 26 December 2026, of what a restart cut, that checking it and resuming it is the phantom's job, and their ok to "what a restart cut goes on again" on 27 December 2026 (briefs of the phantom)
 ref: the owner, 27 December 2026, in the phantom's brief six-rpis.md: "each one that was cut is told to go on", and their "yes." to the plan in .github/adrs/005-crash/README.md, with "4 at a time and the phantom first". Until then the phantom sent them all on ("what a restart cut goes on again", 27 December 2026)
+write phantom/.transcript "/an-older-talk"
 size 200 40
 newtab A /bin/sh
 say A claude --session-id lost-a

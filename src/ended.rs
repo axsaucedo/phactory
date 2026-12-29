@@ -89,6 +89,10 @@ pub fn wait(blocked: &libc::sigset_t, leaving: &Leaving) -> bool {
 
 /// The file of a program that runs, also of another user. Empty if it is gone: then nobody knows who it was.
 fn program(pid: i32) -> String {
+    #[cfg(feature = "forks")]
+    if let Some(f) = crate::proc::forked(pid) {
+        return f.0;
+    }
     let mut buf = [0u8; 4096];
     // SAFETY: proc_pidpath writes at most the given size, and ends it with a NUL.
     let n = unsafe { proc_pidpath(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };

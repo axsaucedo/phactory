@@ -1,4 +1,5 @@
 10:27:57 ghostty pid 73397, window ['1071', '0', '1', '0', '30', '1352', '848']
+                      state    sent/s  bytes/s  drawn/s  GPU ms/s  GPU %  ms/sent ms/drawn  CPU %   others %
 today                 rest       27.6     1050      nan     113.9   11.4     4.12      nan   10.3       27.6
 today                 work       54.0     2052      nan     226.1   22.6     4.19      nan   20.3       22.0
 today                 tab       122.4    52299      nan     254.0   25.4     2.08      nan   26.3       19.0

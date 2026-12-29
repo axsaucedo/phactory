@@ -1,6 +1,8 @@
 # The global session, built twice overnight: the report
 
+Written 2026-12-26 03:12 UTC by the phactory creation session. Everything it rests on is in this folder: `plan/ab-plan.md` (your order), `features.md`, `acceptance.md`, `reports/parity.md` (a worker that built neither), `reports/lead-a.md`.
 
+**On this page:** [in short](#in-short), [try them](#try-them), [what each can do](#what-each-can-do), [the comparison](#the-comparison), [which I would keep](#which-i-would-keep), [what is not finished](#what-is-not-finished), [what was built in ph for both](#what-was-built-in-ph-for-both), [choices made without you](#choices-made-without-you)
 
 ## In short
 
@@ -32,6 +34,7 @@ And back to B: `ph close lead`, `ph setup --lead`, `ph lead`. The notes in `~/.p
 
 Ten minutes that show the difference: say "start a session on DIR, research first, stop at the ADRs", then "tell me when it is done", then go to another tab. Then "I am leaving", and "what happened?".
 
+Both refuse every yes in your name until the Who line of the mandate says "the lead". In the staging copy the mandate is `~/.ph-dev/mandate.md`.
 
 ## What each can do
 
@@ -112,5 +115,4 @@ Each can be undone, and how is in `features.md`, under "Chosen without you".
 6. **Space opens a row's workers.**
 7. **The bench starts ph without the test's clock.** It measured a cost that only the bench paid. The limit and the baseline are untouched.
 
-
-
+**After this report was first written** (03:20 UTC) the faults of lead A in the table above were mended and seen again, and `reports/parity.md` was corrected with new columns beside the old ones. My recommendation stands, with one change of weight: A no longer has a known fault with a real model, so the choice is between what each is, not between one that works and one that does not.

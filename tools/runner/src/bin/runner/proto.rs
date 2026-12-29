@@ -122,6 +122,10 @@ pub struct Snap {
     pub looking: bool, // a client is attached and its window has focus
     pub clients: i64,
     pub subs: i64,
+    pub waits: i64, // how many `ph wait` listen
+    pub feeds: Vec<String>,
+    pub asks: Vec<String>, // `A held`, `A dialog`, `A gone`
+    pub unopened: Vec<SPane>, // the rows of feeds that nobody has gone to
     pub drops: i64,
     pub unhandled: i64,
     pub forced: i64,

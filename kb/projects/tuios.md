@@ -53,6 +53,7 @@ None of these has been followed up in phactory unless it says so.
 4. **Mouse movement sent to programs that asked only for clicks.** It looked like key presses in kakoune. We check the mode before sending motion. [#78](https://github.com/Gaurav-Gosain/tuios/issues/78) `[issue]`
 5. **Two agents left waiting about 7 hours,** because a Codex update added a footer row and an empty input box read as a draft. [#1588](https://github.com/Gaurav-Gosain/tuios/issues/1588) `[issue]`
 6. **Hover running seconds behind the mouse.** The limit between frames was counted from the start of a frame, so slow frames ate it. Count from the end. [#1123](https://github.com/Gaurav-Gosain/tuios/pull/1123), [#1137](https://github.com/Gaurav-Gosain/tuios/pull/1137) `[issue]`
+7. **A program in a pane could take every connection** and lock out the person. Some are now reserved for the person, with a cap per pane. [#2170](https://github.com/Gaurav-Gosain/tuios/pull/2170) `[issue]`
 8. **Prompt marks that could fill the daemon's memory,** because each one kept a copy of the text. [#2163](https://github.com/Gaurav-Gosain/tuios/pull/2163) `[issue]`
 9. **A cursor that blinked fast** in an old WezTerm. Redraws restarted the blink, and it was the first thing a new user saw. [#1140](https://github.com/Gaurav-Gosain/tuios/issues/1140) `[issue]`
 10. **Background agents flooding the inbox.** A pane can now be quiet, but its permission requests still show. [#921](https://github.com/Gaurav-Gosain/tuios/issues/921) `[issue]`

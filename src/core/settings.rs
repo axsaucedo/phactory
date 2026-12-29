@@ -33,8 +33,9 @@ impl Core {
             set("Phantom", "phantom", "Claude Code itself, or none", &super::lead::USE, "a command of your own", self.lead_use()),
             set("Phantom", "check", "minutes until it looks at a session that ended and did not say how", &["off", "5", "15", "30"], "minutes up to 1440", &if l.check == 0 { "off".to_string() } else { l.check.to_string() }),
             set("Phantom", "model", "the model it starts with", &[], "the whole id of a model", &or_else(&l.model, crate::lead::MODEL)),
-            set("Phantom", "panel", "the page of its tasks on the right of its tab", &["on", "off"], "a command with its path, for a program of your own there", &or_else(&l.panel, "on")),
+            set("Phantom", "panel", "what stands on the right of its tab: the page of its tasks, nothing, or the Phactory Floor", &["on", "off", "floor"], "a command with its path, for a program of your own there", &or_else(&l.panel, "on")),
             set("Phantom", "map", "what Tab shows on that page", &[], "a command, or off", &or_else(&l.map, "off")),
+            set("Phantom", "backup", "a private repository that gets the history of its notes", &[], "off here; an address with ph set backup=ADDRESS in a shell", &or_else(&l.backup, "off")),
             set("Mac", "awake", "the Mac stays awake: always, or while an agent works", &["off", "working", "on"], "", &or_else(&self.awake.mode, "off")),
             set("Keys", "prefix", "the key before ph's own", &[], "ctrl and a letter, as C-b", &format!("C-{}", self.leader)),
         ];
@@ -112,9 +113,12 @@ impl Core {
 
     /// The same by a key or a click: in the log like the command, and what is wrong is said in the status line.
     pub(super) fn set_here(&mut self, word: &str) {
-        self.log(json!({"op": "set", "argv": [word], "from": format!("client {}", self.from.unwrap_or(0))}));
+        // An address may have a password in it, and so may a command: neither is said again, and the log has no value at all.
+        let shown = if word.starts_with("backup=") { "backup=..." } else { word };
+        let name = word.split_once('=').map_or("...".into(), |w| format!("{}=...", w.0));
+        self.log(json!({"op": "set", "argv": [name], "from": format!("client {}", self.from.unwrap_or(0))}));
         if let Err(e) = self.set(&[word.into()]) {
-            self.say(&format!("ph set {word}"), e);
+            self.say(&format!("ph set {shown}"), e);
         }
     }
 }

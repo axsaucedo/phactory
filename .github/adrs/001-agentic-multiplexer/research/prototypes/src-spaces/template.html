@@ -90,6 +90,7 @@ search
 ops             parked</pre>
     <p><b>One clash to settle:</b> a pane can have a name of its own today (<code>ph new -n</code>), so a pane and a space could both be called search. We'd refuse the second one.</p></div>
   <div class="cards2" style="margin-top:14px">
+    <div class="card"><span class="eye">What agents see</span><h3>Agents</h3><p>An agent still sees every pane's status, and pane names stay unique across spaces, so nothing in its commands breaks when you move a tab. It can look up its own space with <code>ph ls --json</code>. We wouldn't put the space in its environment, because that would be wrong as soon as you moved the tab.</p></div>
     <div class="card"><span class="eye">What the sidebar costs</span><h3>Room and redraws</h3><p>Open, it takes 34 columns, and folded it takes 6. When it opens beside your panes, every program in view is resized once and draws itself again. When it lies over them, as with <kbd>C-a w</kbd> from the strip, nothing is resized.</p><p>The times change once a minute, and only while a window is attached, so an idle daemon can still sleep.</p></div>
   </div>
   <div class="card"><span class="eye">Where each thing in the sidebar comes from</span><h3>What we know today, and what we don't</h3>
@@ -98,6 +99,7 @@ ops             parked</pre>
     <tr><td>how long in that state</td><td>the daemon keeps the order in which agents started waiting, and would have to keep the time too</td><td><span class="new">small</span></td></tr>
     <tr><td>branch</td><td>read from the folder's git files when the folder changes</td><td><span class="new">small</span></td></tr>
     <tr><td>model, context, Claude plan limits</td><td>Claude Code gives these numbers only to your statusline script. The script would have to pass them on to us, which is one line that you add yourself, because we don't touch your agent settings</td><td><span class="new">needs you</span></td></tr>
+    <tr><td>Codex context and plan limits</td><td>Codex writes token counts to its session files. We haven't traced where the plan limit comes from</td><td><span class="new">to find out</span></td></tr></table></div></div>
   <div class="card"><span class="eye">What other tools put there</span><h3>What we take and what we leave</h3>
     <div class="tw"><table><tr><th>Tool</th><th>What it has</th><th>We take</th><th>We leave</th></tr>
     <tr><td>cmux</td><td>a vertical list of workspaces with branch, folder and the latest notification, and a separate list of requests you can answer in place</td><td>the agent's own message on the row, and the branch</td><td>answering from the list, for now. Users also report previews that stay after they've been read, so our rows go away with the state that caused them</td></tr>

@@ -5,10 +5,10 @@ ref: own
 newtab S /bin/sh
 write feed.sh "stty -echo; $PH_BIN feed shop; echo it ended; exec cat"
 newtab F /bin/sh feed.sh
-sleep 300
+expect@10 feeds~="shop"
 type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"boss\",\"name\":\"the boss\",\"state\":\"idle\"}\r"
 type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"cart\",\"name\":\"fix the cart\",\"state\":\"blocked\",\"text\":\"which shop?\",\"parent\":\"S\"}\r"
-sleep 300
+expect@10 unopened~="cart"
 focus cart
 expect tabs=3 cart.text~="opened cart as two" cart.state=blocked
 kill F
@@ -16,7 +16,7 @@ expect cart.state=unknown cart.msg="shop is gone"
 restart
 expect tabs=2 cart.tab=2 tab.2.name="fix the cart" cart.text~="opened cart as two" cart.state=unknown
 newtab G /bin/sh feed.sh
-sleep 300
+expect@10 feeds~="shop"
 type G "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"cart\",\"name\":\"fix the cart\",\"state\":\"working\",\"text\":\"on it\",\"parent\":\"S\"}\r"
 expect tabs=3 cart.state=working cart.msg="on it"
 phrun L ls

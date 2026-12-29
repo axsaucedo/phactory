@@ -3,6 +3,7 @@
 # Nothing is typed into a half written line or a question, and then nothing is lost: the Floor hears why and keeps the answer.
 # The Floor is a stand-in here (phfake floor).
 ref: the host user, 28 December 2026: a yes on the card presses what is needed
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent

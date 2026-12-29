@@ -9,6 +9,7 @@ Written 2026-12-21, round 4. Grades: **measured** (I ran it, command given), **r
 - **The Ghostty binding is the one factor with a clear shape.** The Go binding is written and kept up by Mitchell Hashimoto, who writes Ghostty itself (95 of 103 commits, and it followed the last four library releases within days). The Rust binding is a community project (two main authors, very active, 14 open issues) that needed a one-line patch and a build-script workaround here. Neither is a blocker. The Go one is closer to the source.
 - **The agent-built tools in each language look the same.** Go: tuios, 933k lines, builds in about 15 s per change. Rust: herdr 266k, Zellij 607k, cmux's daemon 443k. All are large because agents add features without limit, not because of the language. The one visible difference is the loop time: a small Go change rebuilds in 1 to 15 s, a Rust change in 1 to 40 s (and minutes for a release build with full link-time optimisation, which agents do not need while iterating).
 - **Published evidence does not separate them.** The multi-language benchmarks I found disagree with each other about which of the two agents handle better. Practitioners split: Rust's compiler is praised as free feedback, Go is praised as less to get wrong. Nobody has run the same task in both. Graded **reported**.
+- **Recommendation (opinion): Go**, mainly for whoever reviews the code and the shorter distance to the Ghostty binding, and because the testing rule (fast multi-step workflow tests) is something Go makes cheap and Rust's compiler does not replace. It is close. Section 9 says what would flip it, and a half-day experiment that would settle the part we cannot read from the spikes.
 
 ## 1. The decision, and what does not depend on it
 
@@ -21,6 +22,7 @@ The question (ADR-002 section 2): which language is phactory's code written in. 
 - **Speed.** Echo round trip through the daemon: Go median 0.11 ms (p99 0.35), Rust median 0.17 ms (p99 0.81) in the spikes (**measured**, different machines load, so read this as "equal"). Both are far below what a person can feel. A 37 MB `cat` through the fixed Go daemon took 1.09 s against 3.57 s in tmux.
 - **The protocol, the layout idea, the status model, the tests we want.** All are plain design and look the same in either language.
 
+**What does depend on it:** how mistakes are caught, how agents write and repair the code, how fast they loop, how easily a person reads it, what libraries are on hand for drawing, the session index and tests, and a few shipping details.
 
 ## 2. The same code in both languages
 
@@ -250,6 +252,7 @@ The daemon is perhaps a third of the tool. The rest is drawing, search, the CLI 
 
 | Need | Go | Rust | Who wins |
 |---|---|---|---|
+| **Drawing the interface and popup** | Bubble Tea v2 and Lip Gloss v2 (charm.land), the stack behind tuios (**read**, tuios `go.mod`: bubbletea v2.1.1, lipgloss v2.1.1, plus Charm's `ultraviolet` cell buffer and `x/ansi`). The round 3 spike did not use Bubble Tea: it hand-drew from the emulator's cells (`ui.go`, 898 lines). My round 2 note guessed Bubble Tea's string views fit per-cell blitting poorly (**untested**); tuios shows a cell buffer underneath works | ratatui 0.30 with crossterm (**read**, workmux and herdr `Cargo.toml`). Its model is a buffer of cells that is diffed each frame, which is the same shape as "blit a pane's cells" | **Roughly a wash.** Lip Gloss gives the look of tuios cheaply (styles, borders, themes); ratatui is the more natural fit for pane grids. The popup/navigator (mockups were drawn in the Charm style) is easier in Go |
 | **SQLite with full-text search** (the session index) | `modernc.org/sqlite`, pure Go, no C compiler: used by agent-deck (**read**). **Measured:** an FTS5 index and `match` query built with `CGO_ENABLED=0` in 10 s into a 9.8 MB binary and returned the right row. The cgo option is `mattn/go-sqlite3` (not run) | `rusqlite` with `bundled` feature compiles SQLite from C. **Measured:** the same FTS5 query worked; 27.6 s build on a busy machine, 2.2 MB binary | **Wash.** Both work first time. The pure-Go driver is slower than C SQLite (**reported**, not measured), irrelevant for a session index |
 | **Pty handling** | `creack/pty` (standard, quiet but stable, **reported** 1,263 importers) or Charm's `x/xpty` (tuios) or the 40 lines in the spike | `portable-pty` (WezTerm's; herdr vendors and patches it: 2,571 lines) or `nix` or the 65 lines in the spike | **Go slightly**: nothing needed patching in the spikes. Rust's best crate needed a patched copy in herdr |
 | **JSON and the socket protocol** | `encoding/json` and `net` in the standard library; typed structs; zero dependencies | `serde` and `serde_json` (the spike has 4 direct dependencies); typed enums give exhaustive request handling | **Rust slightly** on type checking of every message; **Go slightly** on zero setup. A wash for JSON lines |
@@ -257,6 +260,7 @@ The daemon is perhaps a third of the tool. The rest is drawing, search, the CLI 
 | **A second emulator as referee in tests** | `charm.land/cvt` (Charm's emulator, v1.0 on 2026-12-04, 20.7k lines, 209 tests; 67 of its 71 commits from one community contributor) is the pure-Go one (**reported**). `vt10x` is dead | `alacritty_terminal`, used by Zellij as its referee in cell-by-cell comparisons (**read**), also `wezterm-term`, `vt100` | **Rust wins.** `alacritty_terminal` is mature and is what Zellij's own test oracle uses. For Go, either use cvt (young) or run `alacritty_terminal` as a small separate helper program (a tiny Rust binary that reads bytes and prints cells), which works from either language. Opinion: the helper is the sounder design anyway, since a referee that shares no code with the daemon is a better referee |
 | **Plain CLI (`ph list`, `ph new`)** | `cobra` or the standard `flag` package | `clap` | Wash |
 
+**Where one language has a clear advantage:** Rust for the referee emulator and snapshot testing; Go for the drawing style of tuios. Everything else is a wash.
 
 ## 6. Built by agents
 
@@ -303,6 +307,7 @@ Reading it:
 
 - **Both stay fast while the project is small.** The spikes are equal.
 - **At large size, a Go change stays in the seconds** (tuios, 933k lines: 15 s). **Rust's quick checking stays in the seconds too** (`cargo check` 5 s on workmux), **but a release build can take minutes** because workmux asks for full link-time optimisation. Agents can use `cargo check`, debug builds or a release profile with `lto = false`, so this is a setting, not a law. (**opinion**: but the setting has to be chosen and held; Go has no such setting to forget.)
+- CI wall time (**read** via `gh run list`, rough): herdr's CI about 7 minutes on a success; tuios about 11 minutes for CI and 4 for its end-to-end terminal tests (and its main branch was red on 2026-12-21, which shows tests being used, not that they are slow); Zellij's integration job 21 minutes, unit tests 10 (Linux) and 19 (macOS) (**read**, `codebases/zellij.md`). Bigger codebases have longer test loops in either language. The rule here (fast verification) is about what we choose to run per edit, not which language.
 - The tuios `session` package alone (64,894 lines of tests) took about 4 minutes to run (**measured**, 3:58 on a busy machine, `go test ./internal/session/`) (a warning about volume of tests, not about Go).
 
 ### Bug classes in the trackers (reported)
@@ -315,6 +320,7 @@ Crude counts of issues whose title contains the word, from `gh issue list --sear
 | herdr (Rust) | 3,183 | 8 | 1 | 32 |
 | tuios (Go) | 452 | 2 | 1 | 1 |
 
+These are small and cannot be compared fairly (different ages, users, sizes). They do say: panics are a real class in Rust tools (usually an `unwrap` on something unexpected), and freezes and lag are the class in the one-main-loop designs. The dominant bug class in all of them is the same and has nothing to do with language: terminal behaviour (keys, paste, status detection, drawing) - see the round 1 landscape. Matches the rule that tests should be workflows, not component checks.
 
 ### What the published evidence says (all **reported**: search summaries, not opened in full)
 
@@ -328,10 +334,13 @@ Crude counts of issues whose title contains the word, from `gh issue list --sear
 ### Strictness and a factory
 
 - **Rust's compiler catches more before any test runs:** thread misuse, forgotten frees, forgotten match cases, type slips. In a factory where agents work without the owner watching, this is a free reviewer. The cost is iterations: 5 compile errors in 4 rounds of new code here, each cheap. Agents sometimes fight the borrow checker with clones and reference-counted boxes (`Rc<RefCell>` above is an example), which compiles and quietly adds run-time checks (**opinion**).
+- **Go compiles almost anything**, so correctness leans on tests, the race detector and review. Verification by fast multi-step workflows is planned anyway. The Go spike's three real bugs were found by workflow tests (kill the daemon; push 37 MB through; close a pane and check memory), not by unit tests.
 - **Neither language checks the thing that hurt most**: what real terminals and agents send. Only workflows against a real terminal, and the oracle against tmux, catch that, in either language.
+- Opinion: with that rule, the strictness of Rust is worth more to a project made of many small pure functions and less to one made of long-lived processes, sockets and C callbacks, where most bugs are about timing and protocol. Phactory is the second kind.
 
 ## 7. Reading and owning it
 
+**Which is easier to review (opinion).** Go: no lifetimes, no traits, errors as ordinary values, one way to do most things. The Rust spike shows what costs attention in review: `Rc<RefCell<...>>`, `.unwrap_or(0)` chains on JSON, lifetime marks, `unsafe` blocks, and a heavy `match`. The less syntax stands between a reviewer and the design the better. Against that, a Rust compile success tells more than a Go one.
 
 **Concurrency in a daemon with one goroutine or thread per pane.**
 
@@ -340,10 +349,13 @@ Crude counts of issues whose title contains the word, from `gh issue list --sear
 
 **Error handling.** Go: `if err != nil` everywhere, verbose, easy to ignore (the spikes ignore many errors with `_ =`). Rust: `Result` and `?`, shorter, and unused results are warned. The Rust spike also ignores errors (`let _ =`) in the same places. A wash in practice; Rust marginally harder to ignore silently.
 
+**How large the first version is likely to get.** From the round 3 findings: the daemon core about 640 lines (Go) and 3,500 lines for the whole product somebody could live in (daemon plus client plus a few features, **estimate** from round 2 and round 3, Go, images left out). Rust spike was 22% smaller than Go for the same spec (1,069 against 1,370). Do not take this literally; the Rust spike had no benchmark file and the Go one did. Opinion: the first version is 4,000 to 6,000 lines in either language once search, notifications and the CLI are in, and it will not be the language that decides whether it grows to 100,000.
 
+**Reuse with tmuxwright.** I read its README and layout, read-only (at its commit of 2026-04-26). It is a Playwright-style test framework for terminal apps: a Rust engine daemon (`tmuxwright-engine`) with a TypeScript SDK over JSON-RPC on stdio. Seven crates, about 7,500 Rust lines: core 2,130, rpc 1,558, tmux 1,494, term 1,359 (a screen model that parses captured output with `vte`), engine 919. Honest assessment:
 
 - **It drives tmux as its substrate** (starts panes in tmux, sends keys, captures screens). Phactory replaces tmux, so tmuxwright cannot run phactory as it is. Phactory would be a *client of its command line* in either language: a test script calls `ph new`, `ph send`, `ph text` and asserts on what comes back, which any language does.
 - **Shareable in Rust:** its screen model (`tmuxwright-term`) overlaps the job of a second emulator, but it is a parser of tmux captures, not a referee of Ghostty; the JSON-RPC crate and the "wait until stable, with a deadline, not sleeps" idea (`stability.rs`) are the pieces worth borrowing. That is perhaps 1,500 to 2,000 lines of reusable thought, not code that drops in unchanged, and it points back at the testing idea more than the language.
+- **Verdict (opinion):** choosing Rust would make borrowing from tmuxwright easier, but this alone is not a reason. Sharing is under 10% of the tool in the best case. A cheaper link: use tmuxwright, unchanged, as an extra black-box test layer that attaches the *client* running inside a tmux pane, which works whatever language phactory is in.
 
 ## 8. Shipping it
 
@@ -352,6 +364,7 @@ Crude counts of issues whose title contains the word, from `gh issue list --sear
 | One binary | Yes. Statically linked Ghostty library, only system libraries (**measured**, round 2) | Yes (**measured**) |
 | Size, stripped | 5.5 MB (**measured**, `-ldflags='-s -w'`); 10.4 MB unstripped. A pure-Go SQLite adds about 4 MB (9.8 MB test program) | 2.1 MB (**measured**); rusqlite adds little (2.2 MB test program) |
 | Homebrew | A formula builds from source with `go build` (needs the C compiler and the prebuilt library), or ships a prebuilt bottle per platform; tuios ships through Homebrew (**read**) | Same; herdr and Zellij ship through Homebrew and a curl installer (**read**) |
+| macOS signing and notarisation with a C library linked in | Not tested by anyone here. A statically linked library is just part of the executable, so signing treats it as one binary in both cases (**reasoned**, not tested). The AMFI log shows harmless ad-hoc-signature lines in both (**measured**, machine spike) | Same |
 | Linux builds | The library ships no Linux prebuilt: build it with Zig 0.17 in CI, then cgo needs a C cross-toolchain or a Linux runner | Same library step; Rust cross-builds need a linker and often `cargo-zigbuild` or a Linux runner. herdr builds the library inside its Cargo build, with Zig |
 | Startup of a short-lived `ph list` | Go starts in roughly 5 to 10 ms (**estimate**, not measured for these binaries). The runtime spins up several threads | Rust starts in roughly 1 to 3 ms (**estimate**). Both are far below the cost of the round trip to the daemon; **I did not measure** the real `ph` command because the spikes' CLI includes the daemon |
 
@@ -366,6 +379,7 @@ For agents calling `ph` hundreds of times a day, 5 ms or 2 ms is invisible next 
 | Bugs the compiler removes before running (threads, frees, matches) | Rust | **High** in a factory with little human review |
 | Bugs only found when running (signals, pacing, protocol, terminal behaviour) | Neither | **High**: the dominant class, and tests of workflows catch them either way |
 | Build and check loop time | Go slightly, at large size; equal while small | Medium. Rust needs a disciplined profile |
+| Reading by a person | Go | **High**: a person reviews rather than writes |
 | Agent writing and repair | Not separable on the evidence | Medium, unknown |
 | Drawing the interface and popup | Go (Charm's look, tuios shows it) | Medium: the navigation is the product's face |
 | Referee emulator and snapshot tooling | Rust | Medium: the referee can be a helper in either language |
@@ -378,6 +392,7 @@ For agents calling `ph` hundreds of times a day, 5 ms or 2 ms is invisible next 
 
 **The three factors that should decide it:**
 
+1. **Who reviews, and how.** A person mostly reads and judges. Go has less syntax to read past. This points to Go.
 2. **How mistakes are caught in an agent factory.** Rust's compiler removes the recurring Go classes (free what C gave you, lock discipline). This points to Rust. It is the strongest argument for Rust, and it is real, but narrower than it sounds: of Go's three spike bugs only one (the forgotten free) is a class Rust's rules remove. The inherited signal and the sleep would bite in either language. So the compiler's advantage covered about one of the three.
 3. **Distance to the Ghostty library and the drawing look.** Go has the library author's own binding and the Charm stack that gave tuios its look. This points to Go.
 
@@ -392,6 +407,7 @@ For agents calling `ph` hundreds of times a day, 5 ms or 2 ms is invisible next 
 **What would make Rust the right choice:**
 
 - The go-libghostty binding stalls, or the author changes the API faster than we can follow (check: the last 3 months of commits and whether tuios keeps pinning forward).
+- Race bugs appear in the Go daemon that the race detector and tests do not catch within the first two or three weeks of the factory. That would show the compiler's checks matter more than reading comfort.
 - The owner decides to reuse tmuxwright's engine code directly, or to build a single binary that also acts as a test driver.
 - A real need for very low memory per pane or startup time appears (not seen so far).
 
@@ -402,6 +418,7 @@ For agents calling `ph` hundreds of times a day, 5 ms or 2 ms is invisible next 
 - Choose Go unless the experiment above, or a binding stall, says otherwise; it is a reversible choice because the protocol is the contract. Any client or helper can be written in the other language later without touching the daemon.
 - Keep the Ghostty-touching code in one small package (create, write, resize, redraw, encode, callbacks, `Close`) with a pinned binding commit, so a language change or a binding change is a few hundred lines.
 - Put the daemon's state behind a single owner where possible, and write the request and event types as typed structs, for the compile-time checks that Go can give.
+- Test as the rule says: in-process workflows with fake programs behind an interface (milliseconds), plus a few real-terminal runs. Do not add per-function tests as a language workaround.
 - Use the second emulator as a separate helper program, so the referee is independent of the daemon's language.
 - Do not move to async or a plugin system in the first version, in either language.
 

@@ -69,6 +69,7 @@ shader=$W/shader/phactory.glsl; id=$(gzip -c "$shader" | tail -c 8 | head -c 4 |
 if [ "$how" = tmux ]; then
     printf 'exec env -u TMUX tmux -S "%s" -f /dev/null -u new-session "%s %s attach" \\; set status off \\; set -s escape-time 0 \\; set -as terminal-features ",*:RGB"\n' "$HOME/.ph-logos2-tmux.sock" "$ours" "$PH" >"$D/run.sh"
 else echo "exec $ours PH_SHADER=$id TERM=\$TERM $PH attach" >"$D/run.sh"; fi
+cfg=$D/ghostty.config
 {
     if [ -n "$PLAY_BACK" ]; then printf 'font-family = "MesloLGS NF"\nfont-size = 13\nbackground = #000000\nforeground = #bbbbbb\n'   # for the captures: nothing of yours in them
     fi

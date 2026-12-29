@@ -260,6 +260,7 @@ details.notes p, details.notes li { margin:4px 0; }
 <nav class="toc"><div id="toc"></div></nav>
 <main>
   <div class="intro">
+    <p><b>How to read a screen.</b> The tabs are at the top. We give every agent pane a mark on its tab and a small face on its bottom border (<code>(•ᴗ•)</code> with the state added). Both change with the state, so you can tell the states apart by their shape and don't have to rely on colour. A tab's underline shows the most urgent state of its panes, in this order: blocked, error, done, working and idle.</p>
     <div class="legend" id="legend"></div>
     <p style="color:var(--muted);font-size:13.5px;margin-top:8px">The 6 states come from ADR-003 section 2. <b>We never show unknown as idle</b>, so a pane that hasn't told us anything gets a question mark instead of the grey idle circle.</p>
   </div>
@@ -582,6 +583,7 @@ scene((() => {
     { id: "hooks", label: "+ hooks we install",
       gain: "Our hooks add the tool name, the Codex command text, the session id and API errors (StopFailure) on top of the same instant states.",
       lose: "We'd put an entry of ours in your ~/.claude/settings.json and ~/.codex/hooks.json, and Codex asks you to trust it again every time it changes.",
+      from: "tuios writes 14 hook events into your settings and herdr has a built-in hook integration." },
     { id: "hooksfirst", label: "Hooks first",
       gain: "You get the most detail, and it works the same way for 20 agents.",
       lose: "Working shows up 0.3 to 1.7 s late (3 s for Codex's first prompt). It's also the option where we install the most, and it breaks silently when an agent renames an event.",
@@ -590,8 +592,10 @@ scene((() => {
       gain: "It works for any program, and the program doesn't have to cooperate.",
       lose: "A dialog shape it hasn't seen before reads as idle, a quiet pane reads as done and a crashed agent reads as an idle shell.",
       from: "herdr has screen rules per agent and about a dozen open issues where a blocked agent shows as idle or done. agent-deck reads the screen too." },
+    { id: "tmux", label: "tmux with hooks",
       gain: "It already works, so we don't have to build anything.",
       lose: "You get one glyph per window instead of one per pane. The permission notice arrives 6 s late, a question shows as a permission, Codex mostly shows nothing and a crashed agent looks like it's working forever.",
+      from: "A tmux setup with status scripts on hooks." },
   ];
   const SID = { p1: "a41f…", p2: "019b…", p3: "7c1e…", p4: "e09d…" };
   function init(o) {
@@ -685,6 +689,7 @@ scene((() => {
       if (o === "screen") logE(S, "screen", "p5 aider: no rule for this program, guessed idle", "bad");
       if (o === "tmux") logE(S, "tmux", "codex in tab 1 and aider in tab 3 have no status path", "bad");
       if (o === "hooks") logE(S, "hook", "SessionStart events gave a session id for every Claude and Codex pane");
+    }, { ph: "You have 4 agents in 3 tabs, and 3 of them are working. You're in price-svc and about to type. The fifth pane runs a program that never reports its state, so it shows a question mark.", screen: "You have 4 agents in 3 tabs. The screen reader has no rule for the aider pane, so it has already guessed that it's idle.", tmux: "This is tmux 3.4 with hooks that set one glyph per window. The Codex pane and the aider pane have no way to report their status." }[ph ? "ph" : o]);
     // E1: typing a prompt in p1
     const prompt = "add a cache to the price lookup";
     for (let i = 1; i <= prompt.length; i++) at(0.6 + i * 0.045, S => { S.P.p1.typing = prompt.slice(0, i); });
@@ -708,6 +713,7 @@ scene((() => {
     // E3: p4 done while away
     ev(6.5, "p4", {
       content: S => { S.P.p4.body = K.cDone("publish the draft about tide tables", ["⏺ Bash(make build)", "dim|  ⎿ built 41 pages", "⏺ Bash(make publish)", "dim|  ⎿ uploaded 3 changed files"], "Published. The tide tables draft is live; 3 files changed."); },
+      cap: { ph: "notes-site finishes while you're in another tab. We mark it as <b>done, not yet seen</b>, which is a green dot that stays until you look at it.", screen: "notes-site finishes. herdr waits for the screen to go quiet, then calls it done and plays a sound.", tmux: "notes-site finishes. The Stop hook sets the window back to plain, as such hooks only know idle and no 'done and not seen'." },
       osc: { st: "done" },
       hook: { name: "Stop", d: 0 },
       screen: { d: 1.2, st: "done", note: "p4: no spinner, prompt back, quiet → done ♪", sound: true },
@@ -725,6 +731,7 @@ scene((() => {
     // E5: p2 codex permission
     ev(11.0, "p2", {
       content: S => { S.P.p2.body = K.xPerm("make the basket tests pass", ["• Edited src/basket/total.ts (+6 -2)"], "npm test -- --runInBand"); },
+      cap: { osc: "Codex, in the pane next to you, asks to run a command. Its record just says blocked, kind permission, with no message and no command.", hooks: "Codex asks to run a command. 7501 says blocked, and the PermissionRequest hook adds the command text and the tool name.", hooksfirst: "Codex asks to run a command. Its PermissionRequest hook carries the command, and we measured it arriving 0.07 s before the screen changed.", screen: "Codex asks to run a command. Its newer footer row confuses the rule, so herdr reads it as idle.", tmux: "Codex asks to run a command. Nothing changes, because the hook for Codex doesn't reach this pane." },
       osc: { st: "blocked", kind: "permission" },
       hook: { name: "PermissionRequest", d: 0, hf: 0, tool: "shell", msg: "npm test -- --runInBand" },
       screen: { d: 1.0, st: "idle", note: "p2: Codex footer has an extra row → prompt box read as idle", bad: true },
@@ -789,6 +796,7 @@ scene((() => {
     side: (S, o) => sideLog(S, "What the tool heard", o === "hooks" || o === "hooksfirst"
       ? `<h4>Added to ~/.claude/settings.json</h4><pre>${esc(o === "hooks" ? HOOKJSON : HOOKJSON.replace("SessionStart", "UserPromptSubmit, PostToolUse,\n  SubagentStart, SubagentStop, SessionEnd,\n  Interrupt, Notification, SessionStart"))}</pre><p style="margin:4px 0;color:var(--muted)">We install one script file and add one line per event. Codex gets the same in ~/.codex/hooks.json and asks you to trust it once.</p>`
       : o === "osc" ? `<p style="margin:0;color:var(--muted)">We don't install anything. phactory answers Claude's <code>OSC 7501 ; ?</code> probe, and Codex sends its records without being asked. We get the session id by launching the agent with an id we choose.</p>`
+      : o === "tmux" ? `<p style="margin:0;color:var(--muted)">The glyphs stand in the window names. A restore loses the status.</p>` : ""),
     notes: `<ul><li><b>Measured</b> (spikes/agent-state.md): OSC 7501 arrived first or tied on every transition. Claude's records carry the message and Codex's don't, and Claude needs us to answer its probe. We measured the hook delays (UserPromptSubmit +0.07 to +0.26 s, PermissionRequest +0.05 s, Codex working +0.4 to +1.2 s, first prompt up to 3 s). permission_prompt arrived 6 s late and also fired for a question, and no agent reported its own crash.</li>
       <li><b>Read</b> (notifications.md, codebases/herdr.md): herdr reads the screen and has open issues where blocked shows as idle or done. tuios misread a Codex footer change in #1588.</li>
       <li><b>Made up</b>: the projects, the prompts and the exact screen-reader mistakes in this run (each is a kind of mistake people have reported, but we didn't reproduce them). We also made up what Claude's record says on an API error, as we didn't trigger one in the spike.</li></ul>`,
@@ -876,6 +884,7 @@ scene((() => {
       from: "herdr, cmux, tty7 and tuios's agents view. It's the most common setup across the tools we looked at." },
   ];
   const TG = [
+    { id: "n", label: "Sessions", values: [{ id: "7", label: "7 (an example)" }, { id: "30", label: "30 (a larger example)" }] },
     { id: "life", label: "Active / paused / dormant", short: "Lifecycle", values: [{ id: "off", label: "off" }, { id: "on", label: "derived from state and time", note: "A session is active when it's working, waiting or was used in the last hour. It's paused when it's been idle for 1 to 24 h, and dormant (and folded away) when it's been idle for over a day. We compute this, so there's nothing for you to manage. It was your idea, and tuios folds agents that have been at rest for over an hour in the same way." }] },
     { id: "acts", label: "Snooze / settle / quiet", short: "Actions", values: [{ id: "off", label: "not in v1" }, { id: "on", label: "shown", note: "z snoozes a session (for an hour, or until tomorrow), D settles it (shelves it until it needs you) and q makes it quiet (no items for a background worker, but never for a permission). We took these from tuios, and T3 Code archives threads in a similar way." }] },
   ];
@@ -984,6 +993,7 @@ scene((() => {
     optLabel: "Interrupt by", options: OPTS, toggles: TG, build,
     render: (S, o, tg) => desk(term(S, { mode: "ph", maxTabs: tg.n === "30" ? (o === "sidebar" ? 5 : 7) : 99, sidebar: o === "sidebar" ? sidebarHtml(S, { life: tg.life === "on", cap: 6 }) : null }), S),
     notes: `<ul><li><b>Read</b>: we read tuios's Inbox, its held approvals (off by default because the pane shows nothing), snooze, settle, quiet and burst grouping in codebases/tuios.md. cmux's Feed parks the PermissionRequest hook for up to 120 s (codebases/cmux.md), and the once-per-pane banner and grace rules come from notifications.md.</li>
+      <li><b>Examples</b>: both loads, 7 agents and 30 sessions.</li>
       <li><b>Made up</b>: the 30-session day, the names and the exact keys (<code>^a n</code>, <code>^a i</code>, <code>z</code>, <code>D</code>).</li></ul>`,
   };
 })());
@@ -993,10 +1003,13 @@ scene((() => {
 scene((() => {
   const OPTS = [
     { id: "tn", label: "terminal-notifier", rec: true,
+      gain: "It works wherever it's authorised to show banners. A click runs a command, so it can run ph focus and bring Ghostty forward on the right pane.",
       lose: "The banner shows terminal-notifier's icon and name instead of ours. We haven't tried the click-to-pane path yet, and a process outside your login session may not be able to reach notifications (herdr#5905).",
+      from: "It's a common choice, and herdr and a bunch of small tools shell out to it in the same way." },
     { id: "app", label: "A small signed helper app",
       gain: "The banner shows our name and icon with buttons we control. The click arrives inside our own code, so we can be sure it focuses the pane, and later we could add a menu bar list or a dock count.",
       lose: "We'd need an Apple Developer ID (a yearly fee) and to sign every build, and it's one more program to keep running.",
+      from: "cmux has its own app. If phactory ever gets a native window, it would get this for free." },
     { id: "mark", label: "In-terminal mark only",
       gain: "There's nothing to install or allow, it works over ssh and it never interrupts you.",
       lose: "If you're in another app you only find out when you come back, unless you set Ghostty to bounce its dock icon on a bell.",
@@ -1004,6 +1017,7 @@ scene((() => {
     { id: "phone", label: "A phone message",
       gain: "It reaches you when you're away from the desk. We only send it after a quiet spell (no keys for 60 s), so it never fires while you're typing.",
       lose: "It's a third place to look. Claude's own app already pushes for Claude, so it's easy to get 2 messages for one event.",
+      from: "ntfy-based approvers (hookline waits 20 s), Claude Code's Remote Control push and a chat webhook." },
   ];
   function init() {
     return {
@@ -1056,6 +1070,7 @@ scene((() => {
     id: "s3", short: "How a notification reaches me", title: "How a notification reaches me", adr: "ADR-003 section 4",
     lede: "An agent asks for a permission while you're in another app. We show 4 ways you could hear about it and what a click on each does. We draw the banners in the page, so nothing is actually sent.",
     optLabel: "Delivered by", options: OPTS, build, render,
+    notes: `<ul><li><b>Measured</b> (notifications.md): terminal-notifier 3.1.0 has <code>-group</code> to replace a banner instead of stacking it and <code>-execute</code> to run a command on click, but it's an unsigned wrapper and can't show our icon.</li>
       <li><b>Read</b>: tuios never raises a desktop notification itself, and cmux has its own app with buttons. herdr#5905 covers processes outside the login session, and anthropics/claude-code#76900 covers the Claude push not being withdrawn.</li>
       <li><b>Not tried</b>: we haven't tried click-to-pane through <code>-execute ph focus</code>, a signed helper or Ghostty's bell bouncing the dock yet. We'll spike these as you asked.</li></ul>`,
   };
@@ -1149,16 +1164,21 @@ scene((() => {
       from: "tuios marks each entry, keeps a .bak copy and only removes its own entries on uninstall, but it repeats a 700-character inline script 14 times. herdr installs hooks too." },
     { id: "wrap", label: "A wrapper on PATH",
       gain: "We don't write anything in ~/.claude. Inside phactory panes 'claude' runs our wrapper, and it adds the hooks to each run with --settings.",
+      lose: "cmux's wrapper is 2,400 lines. With a shell function that passes --settings there would be 2 layers fighting over one flag. Codex still needs its file.",
       from: "cmux's cmux-claude-wrapper injects 33 KB of hook settings on every launch." },
   ];
+  const Z_BEFORE = `# An example: start every new shell in tmux.`;
   function files(o, phase, removed) {
     const add = s => `<span class="add">${esc(s)}</span>`, del = s => `<span class="del">${esc(s)}</span>`, cm = s => `<span class="cm">${esc(s)}</span>`;
     const installed = phase === "after";
     const F = [];
     // .zshrc
     let z = cm(Z_BEFORE) + "\n";
+    if (installed) z += del("[[ -z $TMUX ]] && tmux new -A -s main") + add("[[ -z $TMUX && -z $PH_PANE ]] && tmux new -A -s main");
+    else z += "[[ -z $TMUX ]] && tmux new -A -s main";
     F.push({ fn: "~/.zshrc", tag: installed ? "1 line changed" : "", body: z + (installed ? "\n" + cm("# phactory sets PH_PANE in its panes, so they no longer attach to tmux.\n# When you stop using tmux, this line becomes: ph attach") : "") });
     // claude settings
+    let c = cm('{ …your existing keys and hooks… ,') + "\n";
     if (installed && o === "plugin") c += add('  "hooks": { "PermissionRequest": [ …yours…, { "hooks": [{ "type": "command",') + add('      "command": "~/.local/share/phactory/hook claude" }] } ],') + add('    …the same one line under PreToolUse, Stop, StopFailure, SessionStart } }');
     c += cm("}");
     F.push({ fn: "~/.claude/settings.json", tag: installed && o === "plugin" ? "5 entries added" : "unchanged", body: c, none: !(installed && o === "plugin") });
@@ -1176,6 +1196,7 @@ scene((() => {
   }
   function build(o) {
     const steps = [];
+    steps.push({ t: 0, fn: S => S.phase = "before", cap: "These are example files, before you install phactory." });
     steps.push({ t: 3, fn: S => S.phase = "after", cap: { none: "After you install with nothing in agent settings, you have one changed line in .zshrc and phactory's own folder.", plugin: "After you install with hooks, our lines show up in 2 of your agent files.", wrap: "After you install with a wrapper, your agent files stay untouched, but 'claude' in a phactory pane is no longer the program you think it is." }[o] });
     steps.push({ t: 7, fn: S => S.phase = "removed", cap: "This is how you remove it again." });
     return { dur: 10, init: () => ({ P: {}, tabs: [], log: [] }), steps };
@@ -1186,7 +1207,10 @@ scene((() => {
   }
   return {
     id: "s5", short: "What gets installed", title: "What gets installed in my configuration", adr: "ADR-003 section 7",
+    lede: "We show your files before and after installing under each option, and how you remove each one again. Press play or step through before, after and removal. The .zshrc line is one that attaches every new shell to tmux, and the condition lets phactory panes start a shell without that. Without it every pane would show tmux inside itself.",
     optLabel: "Install", options: OPTS, build, render,
+    notes: `<ul><li><b>Read</b> (codebases/*.md, spikes/agent-state.md): tuios's installer (one marker per entry, a .bak and an atomic replace), cmux's wrapper with its 33 KB of injected settings, and Codex's per-hash trust.</li>
+      <li><b>Made up</b>: the .zshrc lines, phactory's own paths and the hook file name. We also shortened the hook entries.</li></ul>`,
   };
 })());
 /* ---------------------------------------------------------------------
@@ -1197,8 +1221,11 @@ scene((() => {
   const OPTS = [
     { id: "none", label: "No groups, just tabs", rec: true,
       gain: "There's nothing new to learn, as tabs work like they do today. You see the domain where you search (the popup's filter and column), and as a faint label on each tab if you want it.",
+      lose: "With many panes the tab bar gets long, so you rely on the popup to get around.",
+      from: "Tabs as in tmux, and the A plus D layout from the navigation spike." },
     { id: "auto", label: "Grouped by project, automatically",
       gain: "There's no setup. Tabs line up under their repository, and worktrees under their repo.",
+      lose: "A split tab can hold 2 projects, so a tab has to pick one. Here it follows the focused pane, so the tab jumps to another group when you change pane.",
       from: "tty7 works out the groups from each tab's folder every time it draws them, and you can pin a group to keep it." },
     { id: "autodom", label: "Grouped by domain, automatically",
       gain: "There's no setup, and a mixed tab stays put, as webshop's 2 panes are different projects in the same domain. It also gives the domain a place on screen.",
@@ -1206,9 +1233,11 @@ scene((() => {
       from: "We came up with this one by keying tty7's automatic grouping on the domain instead of the repository." },
     { id: "named", label: "Named groups you switch between",
       gain: "You get separate groups (work, side projects, reading), each with a short tab bar, and the switcher still shows the marks of the hidden groups.",
+      lose: "It adds one more level above a tab, and you have to assign tabs to groups yourself.",
       from: "herdr's spaces, Zellij sessions, and tab groups in Ghostty and in browsers." },
   ];
   const TG = [
+    { id: "size", label: "Load", values: [{ id: "9", label: "an example: 5 tabs, 9 panes" }, { id: "22", label: "a larger example: 7 tabs, 22 panes" }] },
     { id: "dom", label: "Domain on tabs", short: "Domain", values: [{ id: "off", label: "only in the popup" }, { id: "on", label: "faint label on each tab", note: "We show the domain of the tab's focused pane in small dim text before the name. It takes about 6 columns per tab." }] },
   ];
   function init(o, tg) {
@@ -1223,6 +1252,7 @@ scene((() => {
         a2: { agent: "claude", proj: "webshop-ui", st: "idle", body: K.cIdle() },
         a3: { agent: "claude", proj: "infra-tf", st: "working", body: K.cWork("tidy the modules", ["⏺ Read(main.tf)"]) },
         a4: { agent: "shell", proj: "infra-tf", body: K.shell([]) },
+        a5: { agent: "shell", proj: "notes", body: K.shell(["dim|notes app running on :3000"]) },
         a6: { agent: "codex", proj: "paper-scan", st: "done", since: 0, body: K.xIdle() },
         a7: { agent: "claude", proj: "reading-list", st: "idle", body: K.cIdle() },
         a8: { agent: "claude", proj: "tide-app", st: "working", body: K.cWork("draw the tide chart", ["⏺ Update(src/chart.tsx)"]) },
@@ -1246,6 +1276,8 @@ scene((() => {
   };
   function build(o, tg) {
     const steps = []; const at = (t, fn, cap) => steps.push({ t, fn, cap });
+    at(0, null, { none: "This is the example with plain tabs. The domain isn't on screen unless you turn on the tab label.", auto: "We group tabs under a project heading, which we work out from the focused pane's folder.", autodom: "We group tabs under their domain, which we work out from the focused pane's project.", named: "You have 3 named groups. You see the 'work' tabs, and the switcher on the left shows the others and their marks." }[o]);
+    at(2.0, S => { S.popup = { title: "ᗣ go", rows: [{ sec: "needs you (0) · done, not seen (1)" }, { cols: [col(mark("done"), "", 2), col("paper-scan", "", 13), col("@research", "dom", 10), col("codex · summarised 3 papers", "dim")] }, { sec: "recent projects" }, ...projRows(null, "price-svc").slice(0, 7)], count: "12 projects · 80 sessions" }; },
       "<b>^a g</b> opens the popup. Before you type anything it shows who needs you and then your recent projects. <b>This is where you see the domain</b>, as a column next to how we worked it out (folder or git remote).");
     const q = "@shop";
     for (let i = 1; i <= q.length; i++) at(4 + i * 0.1, S => { S.popup.query = q.slice(0, i); });
@@ -1266,6 +1298,7 @@ scene((() => {
       at(17.0, S => { S.focus = "a1"; }, "The group headings are domains (shop, ops, personal, research). We work them out the same way as in the popup, and you fix them with the same one-key tag.");
     } else if (o === "auto") {
       at(14.0, S => { S.focus = "a2"; }, "Now you move to the right-hand pane in the webshop tab. Its project is webshop-ui instead of price-svc, so the tab jumps to another group.");
+      at(17.0, S => { S.focus = "a1"; }, "You move back. tty7 does this with one folder per tab, but a tab can hold 2 projects. If we grouped by domain instead, this tab would stay still.");
     } else if (o === "named") {
       at(14.0, S => { S.P.a8.body = K.cQ("draw the tide chart", [], "Chart", "Curve or table?", ["Curve", "Table"]); setSt(S, "a8", "blocked", { kind: "question", msg: "Curve or table?", since: S.now }); notify(S, "a8"); }, "tide-app, in the hidden 'side' group, asks a question, and the switcher shows the triangle next to 'side'.");
       at(16.0, S => { S.grp = "side"; goTab(S, 4, "a8"); }, "<b>^a n</b> works across groups, so you land in 'side' on tide-app. The tab bar now only shows side's tabs.");
@@ -1297,7 +1330,9 @@ scene((() => {
   }
   return {
     id: "s6", short: "Projects, domains, groups", title: "Projects, domains and groups", adr: "ADR-001 sections 2 to 4",
+    lede: "This scene shows where you'd actually see a domain, and 3 ways to group tabs. The smaller example has 5 tabs and 9 panes, the larger one 22 panes, and in several split tabs the 2 panes belong to different projects.",
     optLabel: "Group tabs", options: OPTS, toggles: TG, build, render,
+    notes: `<ul><li><b>Examples</b>: the loads and the mix of projects in the tabs. A rule that works out the domain from the folder is often wrong, so you can set it by a tag.</li>
       <li><b>Read</b>: tty7's automatic repo groups (codebases/small-and-adjacent.md) and herdr's spaces (your trial notes).</li>
       <li><b>Made up</b>: the project and domain names, the session titles and the keys (<code>@</code> filter, <code>m</code> to move).</li></ul>`,
   };
@@ -1314,6 +1349,7 @@ scene((() => {
     { id: "tree", label: "A small tree in the preview",
       gain: "The list stays flat and quick to scan, and when you select a session its whole family shows up on the right.",
       lose: "It takes one more step to see it, and the preview takes width away from the list.",
+      from: "A preview pane beside a list, and tty7's Search Everywhere preview." },
     { id: "crumb", label: "A breadcrumb on the pane",
       gain: "It's always on screen, as the pane border says where the pane came from (project › brainstorm › worker).",
       lose: "It takes the border space we use for state and message, and it doesn't tell you anything about siblings.",
@@ -1403,6 +1439,7 @@ scene((() => {
     lede: "We wipe a temporary session unless you keep it, and it can sit outside any project or inside one. Some of them become projects. You can watch one start, spawn helpers and get promoted, and then compare 3 ways to see which session came from which.",
     optLabel: "Show relations", options: OPTS, toggles: TG, build,
     render: (S, o) => desk(term(S, { mode: "ph", crumbs: o === "crumb" }), S),
+    notes: `<ul><li><b>Why</b>: a new idea often starts in a /tmp folder, macOS clears that folder, and some of those sessions grow into real work.</li>
       <li><b>Read</b> (codebases/small-and-adjacent.md, ADR-001 section 5): T3 Code's scratch threads and promote, Claude Code's /cd carrying the history over, and tty7's grouping.</li>
       <li><b>Made up</b>: the 7-day rule, the keys (<code>^a t</code>, <code>p</code>, <code>k</code>, <code>x</code>), the paths and the names. The parent link needs one field per session record, as ADR-001 section 6 already says.</li></ul>`,
   };
@@ -1418,6 +1455,7 @@ scene((() => {
       at: 0, focus: "p1", log: [], sess: "main",
       P: {
         p1: { agent: "claude", proj: "price-svc" }, p2: { agent: "claude", proj: "webshop-ui" }, p3: { agent: "claude", proj: "infra-tf" }, p4: { agent: "shell", proj: "infra-tf", body: K.shell([]) },
+        p5: { agent: "shell", proj: "notes", body: K.shell(["dim|notes app running on :3000"]) }, p6: { agent: "codex", proj: "paper-scan" }, p7: { agent: "claude", proj: "reading-list" },
         p8: { agent: "claude", proj: "tide-app" }, p9: { agent: "claude", proj: "tide-api" },
       },
     };
@@ -1455,6 +1493,7 @@ scene((() => {
     at(62, S => { S.clock = "11:30"; S.popup = { title: "ᗣ go", rows: [{ sec: "done, not seen (1)" }, { cols: [col(mark("done"), "", 2), col("tide-app", "", 13), col("chart sketched", "dim")] }, { sec: "recent projects" }, { cols: [col("▸", "dim", 2), col("price-svc", "", 13), col("@shop", "dom", 9), col("live, tab 1", "dim")] }, { cols: [col("▸", "dim", 2), col("infra-tf", "", 13), col("@ops", "dom", 9), col("live, tab 2", "dim")] }] }; }, "<b>Finding an old session.</b> You remember fixing a flaky retry somewhere a few days ago, so you press <b>^a g</b>.");
     const q = "flaky retry";
     for (let i = 1; i <= q.length; i++) at(64 + i * 0.12, S => { S.popup.query = q.slice(0, i); });
+    at(65.6, S => { S.popup.count = "3 of 80 sessions · 4 ms"; S.popup.rows = [{ sec: "sessions" },
       { sel: true, cols: [col(GL.none, "dim", 2), col("basket-api", "", 12), col("why the checkout retry is flaky", "", 34), col("17 Dec", "dim", 7)] },
       { cols: [col("", "", 2), col("", "", 12), col('… "the retry is <b>flaky</b> because the timeout is shorter than…"', "dim")] },
       { cols: [col(GL.none, "dim", 2), col("price-svc", "", 12), col("retry budget for the price client", "", 34), col("2 Dec", "dim", 7)] },
@@ -1486,6 +1525,7 @@ scene((() => {
     id: "s8", short: "A day in phactory", title: "A day in phactory", adr: "the recommended defaults together",
     lede: "We strung the defaults this page recommends into one day, from attaching in the morning to detaching in the evening. Status comes from the agents' own reports, and you get marks and one key to who needs you, a quiet terminal-notifier banner, no groups with domains in the popup, temporary sessions you can promote and relations shown as indentation.",
     build, render,
+    notes: `<p>This is the same mock as the scenes above, with the clock compressed. The restore and resume step follows the design in ADR-002 section 6 (one daemon that resumes each agent by session id), and the search speed comes from the sessions spike (hundreds of sessions, searched in milliseconds).</p>`,
   };
 })());
 /* ---------------------------------------------------------------------
@@ -1522,6 +1562,7 @@ function initPicks() {
   const host = document.getElementById("picks");
   host.innerHTML = PICKS.map(p => `<div class="pick" data-p="${p.id}"><div class="q">${esc(p.title)}<small><a href="#${p.scene}">replay the scene</a></small></div><div>` +
     p.qs.map(q => `<div style="margin-bottom:4px"><span style="color:var(--muted);font-size:13px;margin-right:8px">${esc(q.q)}:</span>` +
+      q.opts.map((o, i) => `<label><input type="radio" name="pk-${p.id}-${q.id}" value="${i}" ${pstate[p.id + "." + q.id] === i ? "checked" : ""}>${esc(o)}${i === q.rec ? ' <span style="color:var(--accent);font-size:11px">sea.</span>' : ""}</label>`).join("") + `</div>`).join("") +
     `<textarea placeholder="Comment (optional): why, what's missing, what you'd change" data-c="${p.id}">${esc(pstate[p.id + ".comment"] || "")}</textarea></div></div>`).join("");
   host.querySelectorAll("input[type=radio]").forEach(r => r.onchange = () => { const [, pid, qid] = r.name.split("-"); pstate[pid + "." + qid] = +r.value; save(); updatePicks(); });
   host.querySelectorAll("textarea").forEach(t => t.oninput = () => { pstate[t.dataset.c + ".comment"] = t.value; save(); updatePicks(); });

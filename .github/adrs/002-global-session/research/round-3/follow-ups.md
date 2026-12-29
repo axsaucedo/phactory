@@ -41,6 +41,7 @@ flowchart LR
 > 1. As soon as you know what the work is, say it: `ph about "WHAT, ends at WHERE"`. Say it again when the work changes.
 > 2. Begin the last message of each piece of work with Done and the proof, Stuck and the reason, or Question.
 > 3. Before you end a turn on Stuck or Question: `ph needs "THE QUESTION IN ONE LINE"`. Without it the turn looks finished to him. Leave it out if you ask with your own question tool.
+> 4. Before you run a program from a stranger or one that drives a browser: ask first, as in 3.
 > 5. Before you open a pane, run something beside you, start or ask another agent, or show him a file, run `ph skill`: it says how.
 
 It costs about 210 tokens in every session, against about 105 for today's paragraph (worked out, 4 characters a token).
@@ -68,6 +69,7 @@ Measured, one run each. The last two had rules 1 to 4 and found the new skill by
 | Hook at the start that adds text | Yes | Yes, once you have trusted it, and again after each change | Yes |
 | From the environment alone | Nothing found | Nothing found | `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` names more folders |
 
+All read. **When you type `claude` yourself,** ph does not start it, so no flag of ph's is there. The file and the hook work however it was started.
 
 | Option | For | Against |
 |---|---|---|
@@ -159,6 +161,7 @@ Measured, one run each. The hook's run also had 2 questions left over from anoth
 
 You asked: "We still need to think about how to do backlog management btw. This has not yet been done. projects like beads and other task managers. did this get answered?" It had not been.
 
+A plain file is enough to start with; what fails is keeping it tidy.
 
 | Tool | Where it keeps work | How the next item is found | What it costs, or the catch |
 |---|---|---|---|

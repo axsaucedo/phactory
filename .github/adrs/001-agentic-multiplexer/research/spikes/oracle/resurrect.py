@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Save, kill, restore as a metamorphic check on tmux, in the tmux-resurrect file format.
 
+For each snapshot (read-only): restore it into a private tmux server with
 folders mapped to scratch folders and every command replaced by a harmless one, save, kill the
 server, restore from our own save, save again. Checks: restore(snapshot) keeps windows, panes,
 layouts and folders; and save(restore(save)) == save.

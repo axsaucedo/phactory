@@ -456,7 +456,7 @@ impl Core {
                 }
             }
             Some(What::Settings) => match self.plugin_at(id).map(|p| p.is) {
-                Some(is) if is.button().is_empty() => self.say("plugins", if is == Is::Ships { "it comes with ph and stays on; a plugin of your own that opens the same files goes before it" } else { "it cannot be used as it is; its row says why" }.into()),
+                Some(is) if is.button().is_empty() => self.say("plugins", if is == Is::Ships { "it comes with ph and stays on; where it opens files, a plugin of your own that opens the same goes before it" } else { "it cannot be used as it is; its row says why" }.into()),
                 Some(is) => self.press_button(id, is.button()),
                 None => self.turn(id, 1),
             },
@@ -532,7 +532,7 @@ impl Core {
         let auto = if env.first().is_some_and(|e| e.1 == r.run_id) { r.name.clone() } else { String::new() };
         match self.open(None, super::Dir::H, "", Vec::new(), &r.folder, if auto.is_empty() { &[] } else { &env }) {
             Ok(id) => {
-                let line = crate::told::again(s.back(), &s.agent, !auto.is_empty());
+                let line = crate::told::again(s.back(), &s.agent, !auto.is_empty(), true);
                 self.panes.entry(id).and_modify(|p| p.auto = auto);
                 self.panes[&id].input.send((line + "\r").into_bytes());
             }

@@ -36,7 +36,9 @@ There are no tests of one small component in isolation, unless one is needed to 
 
 The daemon writes down commands and state changes, never pane output, so a bug he hits can be exported as a workflow.
 
+## Panes and the shell
 
+The daemon sets a variable in each pane. A shell that attaches to tmux by itself needs one added condition, so that it does not in a pane.
 
 ## Where the code starts
 

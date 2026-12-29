@@ -3,12 +3,16 @@
 //! ph; src/lib.rs says why.
 //!
 //!   runner run --daemon-cmd 'CMD' --workflows DIR [--workflows DIR2] [--only NAME,'PREFIX*'] [--jobs N] [--repeat N] [--json FILE] [--passed FILE --inputs A,B,... [--all yes]]
-//!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 600] [--seed N] [--for-seconds N] [--json FILE]
+//!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--seed N] [--for-seconds N] [--json FILE]
 //!   runner bench --daemon-cmd 'CMD' --baseline FILE [--json FILE]          compare with the baseline
 //!   runner bench-update --daemon-cmd 'CMD' --baseline FILE [--json FILE]   write it
+//!   runner quick --daemon-cmd 'CMD' --baseline FILE [--json FILE]          ph alone, in seconds: what it does, not how long it takes
+//!   runner quick-set --daemon-cmd 'CMD' --baseline FILE                    set its limits, once: it never changes a file that is there
 //!   runner drive --daemon-cmd 'CMD' --baseline FILE [--json FILE]          driving ph from a program (drive.rs)
 //!   runner drive-update --daemon-cmd 'CMD' --baseline FILE                 write its baseline
 //!   runner drive-table --daemon-cmd 'CMD' [--panes 5,15,30]                its long table, which judges nothing
+//!   runner answers --daemon-cmd 'CMD' [--only GROUP] [--repeat 3] [--json FILE]  how soon each action shows something (answers.rs)
+//!   runner answers-broken --daemon-cmd 'CMD' [--only CASE] [--json FILE]     what is said when something fails, to read; judges nothing
 //!   runner one --daemon-cmd 'CMD' --workflows DIR --only NAME --json FILE  one workflow; what `run` starts for each
 //!
 //! --passed is where `run` keeps what each workflow last passed with: the workflow and every
@@ -18,6 +22,7 @@
 //! CMD starts a daemon in the foreground: words between spaces, no shell. It may use {sock} {state} {log} {dir}
 //! and {restore} ("restore" when the runner restarts it after a crash, else empty).
 //! See docs/protocol.md for what the daemon must speak.
+mod answers;
 mod battery;
 mod bench;
 mod daemon;
@@ -129,14 +134,15 @@ fn number<T: std::str::FromStr>(flag: &str, value: &str) -> T {
     value.parse().unwrap_or_else(|_| usage(&format!("{flag}: not a number: {value}")))
 }
 
-fn main() {
+/// Public for the program that is ph and the test tools in one (tools/fast).
+pub fn main() {
     leave_his_ph();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args.first() else { usage("no command") };
     let (mut cmd, mut dirs, mut only, mut jobs, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, 1, String::new());
     let (mut baseline, mut before) = (String::new(), Before::default());
     let mut sizes = vec![5, 15, 30];
-    let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0, for_seconds: 0 };
+    let mut opts = battery::Opts { seed: 0, for_seconds: 0 };
     if let ("client-read", Some(sock)) = (command.as_str(), args.get(1)) {
         return battery::client_read(sock); // battery helper: a stream client to kill -9
     }
@@ -160,8 +166,6 @@ fn main() {
             "passed" => before.file = value,
             "inputs" => before.inputs = value.split(',').map(String::from).collect(),
             "all" => before.all = true,
-            "soak-seconds" => opts.soak_seconds = number(a, &value),
-            "scale" => opts.scale = number(a, &value), // 0.1 for a quick check
             "seed" => opts.seed = number(a, &value),
             "for-seconds" => opts.for_seconds = number(a, &value), // repeat the parts, a new seed a round
             _ => usage(&format!("unknown flag {a}")),
@@ -174,18 +178,26 @@ fn main() {
     if command == "one" {
         finish(one_workflow(&cmd, &dirs[0], &only, &json));
     }
-    if let Some(why) = Some(command).filter(|c| c.starts_with("bench") || c.starts_with("drive")).and_then(|_| bench::low_priority()) {
+    if let Some(why) = Some(command).filter(|c| ["bench", "drive", "answers"].iter().any(|b| c.starts_with(b))).and_then(|_| bench::low_priority()) {
         eprintln!("{command}: {why}");
         finish(2);
     }
     let load = bench::load();
     let start = Instant::now();
+    let mut late = Vec::new();
     let (summary, passed, failed) = match command.as_str() {
         "run" => {
             let s = run_workflows(&cmd, &dirs, &only, jobs, repeat, &json, &before);
+            for r in &s.results {
+                late.extend(r["late"].as_array().into_iter().flatten().filter_map(|l| Some(format!("late: {} {}", r["name"].as_str()?, l.as_str()?))));
+            }
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
         "battery" => {
+            // Few odd requests in a run, so each run has others. The seed stands in its lines, and --seed plays it again.
+            if opts.seed == 0 {
+                opts.seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |t| t.as_millis() as u64 % 100_000 + 1);
+            }
             let s = battery::run_battery(&cmd, &only, &opts);
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
@@ -195,6 +207,24 @@ fn main() {
                 eprintln!("bench: {e}");
                 finish(1);
             }
+        },
+        "quick" | "quick-set" => match bench::run_quick(&cmd, &baseline, command == "quick-set") {
+            Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
+            Err(e) => {
+                eprintln!("{command}: {e}");
+                finish(1);
+            }
+        },
+        "answers" => match answers::run_answers(&cmd, &only, repeat) {
+            Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
+            Err(e) => {
+                eprintln!("answers: {e}");
+                finish(1);
+            }
+        },
+        "answers-broken" => match answers::run_broken(&cmd, &only) {
+            Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
+            Err(_) => finish(1),
         },
         "drive" | "drive-update" | "drive-table" => match if command == "drive-table" { drive::run_table(&cmd, &sizes) } else { drive::run_drive(&cmd, &baseline, command == "drive-update") } {
             Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
@@ -215,6 +245,9 @@ fn main() {
     }
     println!("{passed} passed, {failed} failed in {:.1} s", start.elapsed().as_secs_f64());
     before.say();
+    for l in late {
+        println!("{l}");
+    }
     if load > BUSY {
         println!("The machine was busy when this began, with {load:.1} programs for each processor: its times are not comparable.");
     }
@@ -362,8 +395,16 @@ fn start_one(cmd: &str, dir: &str, name: &str) -> serde_json::Value {
     let json = format!("{tmp}/result.json");
     let mut one = Command::new(std::env::current_exe().unwrap_or_default());
     one.args(["one", "--daemon-cmd", cmd, "--workflows", dir, "--only", name, "--json", &json]);
+    // By name, those that ask macOS itself what runs, by ps: of a fork it says the program that forked (tools/fast).
+    if ["f1g-program-does-not-end"].contains(&name) {
+        one.env("FAST_REAL", "1");
+    }
+    if let Ok(dir) = std::env::var("FAST_TRACE") {
+        // All that this workflow starts counts into one file, also what is killed (tools/fast/choose.py).
+        one.env("LLVM_PROFILE_FILE", format!("{dir}/{name}-%m%c.profraw"));
+    }
     let starting = STARTING.lock();
-    let child = one.spawn().map(Proc::watch);
+    let child = daemon::by_fork(&mut one).spawn().map(Proc::watch);
     drop(starting);
     let how = child.map_or_else(|e| e.to_string(), |p| {
         p.wait(Duration::MAX);

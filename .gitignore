@@ -3,3 +3,5 @@ tmp/
 target/
 deps/
 __pycache__/
+shipped/floor/*
+!shipped/floor/plugin.conf

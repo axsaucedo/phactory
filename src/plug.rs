@@ -2,7 +2,7 @@
 // `ph NAME` runs, what a key opens and which files it is for. The files are read each time and nothing
 // is kept, so a change counts at once. To list plugins runs nothing of them. Not here: opening a
 // view (core/popup.rs) and a file (view.rs).
-use crate::{added, client, layout, rows};
+use crate::{added, agents, client, layout, rows};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -115,7 +115,7 @@ impl Is {
     }
 }
 
-/// What is installed, what comes with ph and what is on its list, from the files alone: nothing of them runs, and no network.
+/// What is installed, what comes with ph and has its program, and what is on its list, from the files alone: nothing of them runs, and no network.
 pub fn known(ph_dir: &str) -> Vec<Row> {
     let mine = names(ph_dir);
     let row = |n: &String| match read(ph_dir, n) {
@@ -131,7 +131,7 @@ pub fn known(ph_dir: &str) -> Vec<Row> {
         Row { name: p.name, what, is: Is::Ships, added: false, newer: false }
     };
     let new = added::listed_ones(ph_dir).into_iter().filter(|n| !mine.contains(&n.0)).map(|(name, what)| Row { name, what, is: Is::New, added: false, newer: false });
-    mine.iter().map(|n| { let (what, is) = row(n); Row { name: n.clone(), what, is, added: added::record(ph_dir, n).is_some(), newer: added::is_newer(ph_dir, n) } }).chain(shipped_ones().map(ships)).chain(new).collect()
+    mine.iter().map(|n| { let (what, is) = row(n); Row { name: n.clone(), what, is, added: added::record(ph_dir, n).is_some(), newer: added::is_newer(ph_dir, n) } }).chain(shipped_ones().filter(|p| p.argv("view").is_ok()).map(ships)).chain(new).collect()
 }
 
 /// What the plugin.conf in this folder says.
@@ -306,11 +306,13 @@ pub fn opener(ph_dir: &str, file: &str) -> Option<Plugin> {
     all(ph_dir).into_iter().find(|p| !p.asleep && p.opens().any(|k| k == kind))
 }
 
-/// Where those are that come with ph: beside md-editor, in the staging copy's folder for that one.
+/// Where those are that come with ph: beside md-editor, in the staging copy's folder for that one. The tests have theirs in ph's folder too, and
+/// `PH_SHIPPED` says so. In the ph of the host user, which heeds no such variable (proc::real), that folder never counts: any session can make it.
 fn shipped() -> Option<PathBuf> {
     let home = std::env::var("HOME").unwrap_or_default();
     let tests = std::env::var_os("PH_SHIPPED").map(PathBuf::from);
-    [PathBuf::from(client::dir()).join("shipped")].into_iter().chain(tests).chain([PathBuf::from(home).join(".local/share/ph/shipped")]).find(|d| d.is_dir())
+    let beside = (client::staging() || tests.is_some()).then(|| PathBuf::from(client::dir()).join("shipped"));
+    beside.into_iter().chain(tests).chain([PathBuf::from(home).join(".local/share/ph/shipped")]).find(|d| d.is_dir())
 }
 
 fn shipped_ones() -> impl Iterator<Item = Plugin> {
@@ -322,6 +324,15 @@ fn shipped_ones() -> impl Iterator<Item = Plugin> {
 pub fn ours(file: &str) -> Option<Plugin> {
     let kind = Path::new(file).extension()?.to_string_lossy().to_lowercase();
     shipped_ones().find(|p| p.opens().any(|k| k == kind))
+}
+
+/// The command of the Phactory Floor that came with ph. Never a folder in `plugins/`: what stands beside the phantom gets the keys that
+/// answer a permission, and any session can make one there.
+pub fn floor() -> Result<String, String> {
+    let dir = shipped().ok_or("no folder of plugins is beside it".to_string());
+    let argv = dir.and_then(|d| load(d.join("floor"), "floor")).and_then(|p| p.argv("view"));
+    let word = |w: &String| if w.contains(' ') { agents::quoted(w) } else { w.clone() };
+    argv.map(|a| a.iter().map(word).collect::<Vec<_>>().join(" ")).map_err(|e| format!("the Phactory Floor did not come with this ph: {e}. make install in ph's repository puts it there, if it can fetch the Floor's; ph set panel=on shows the page of tasks"))
 }
 
 /// The keys that plugins have, as `rows::KEYS` has those of ph: the key and what it does.

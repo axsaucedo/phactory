@@ -25,8 +25,8 @@ expect@15 focus=phantom T.screen~="FLOOR"
 # Of Codex: a card that says so, a yes that is refused, and nothing in the ledger.
 say X dialog longcx
 expect@5 X.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="X dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="card X cut=true yes=[] no=Escape" S.text~="view all" S.text~="listed-2"
 type p6 "yes\r"
@@ -37,8 +37,8 @@ say X finish
 # Of Copilot the same.
 say C dialog longcp
 expect@5 C.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="C dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="card C cut=true yes=[] no=Escape" S.text~="listed-2"
 type p6 "yes\r"
@@ -49,8 +49,8 @@ say C finish
 # Rows of a quoted command that look like answers are none: the yes stays the plain one, and not "don't ask again".
 say X dialog quote
 expect@5 X.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="X dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="card X cut=false yes=[Enter] no=Escape" S.text~="listed-2"
 type p6 "no\r"
@@ -58,8 +58,8 @@ expect@5 X.text~="pressed" mandate-ledger.md.lines=3
 say X finish
 say X dialog turned
 expect@5 X.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="X dialog"
 say S clear; sh asks.sh
 # Neither the sign that turns the direction nor the blank gets past the terminal of ph.
 expect@5 S.text~="echo ab cd" S.text~="listed-2"
@@ -69,14 +69,14 @@ say S clear; sh put.sh ask
 expect@5 S.text~="put-ask-2"
 say A dialog now
 expect@5 A.state=done
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh put.sh went
 expect@5 S.text~="put-went-2" A.text~="Went on"
 say X dialog longcx
 expect@5 X.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="X dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="card A cut=false yes=[/permissions r]" S.text~="card X cut=true" S.text~="listed-2"
 type X "y\r"
@@ -91,7 +91,7 @@ expect@5 A.text~="pressed"
 say A finish
 say A dialog perm
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="card A cut=true yes=[] no=Down Enter" S.text~="listed-2"

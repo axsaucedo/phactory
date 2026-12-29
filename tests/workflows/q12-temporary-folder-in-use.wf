@@ -1,7 +1,7 @@
 # Closing a temporary pane while another one works in its folder: a worker that its session started there, or a shell. The
 # folder stays where that one has it, with what it writes, and nothing is held that would be deleted a day later. It is
 # then one that was left behind: ph tmp list says which pane is in it, and ph tmp clean takes it once nobody is.
-ref: "Closing a temporary pane takes its folder from other panes in it"
+ref: finding 4 of the bug hunt of 2026-12-27: "Closing a temporary pane takes its folder from other panes in it"
 size 160 40
 term T 160 40
 newtab S /bin/sh
@@ -14,7 +14,7 @@ kill p3
 expect T.row.39~="not discarded, worker works in its folder"
 gone p3
 say worker echo hours > work.md; cd "$PWD" && ls
-expect worker.text~="work.md" worker.cwd~="/tmp/"
+expect worker.text~="\nwork.md\n" worker.cwd~="/tmp/"
 say S clear; ls tmp/*-the-basket-id*/ held 2>&1
 expect S.text~="work.md" S.text!~="files"
 phrun L tmp list

@@ -3,7 +3,7 @@
 // owner or stands still, at a time that tasks.md names, and with `ph set check=5` to look at what ended without a word on how. What has merely ended is kept, and told with that or with his next
 // words. Not here: what counts as news (core/news.rs).
 use super::{dir, panes, snapshot};
-use crate::{auto, client};
+use crate::{auto, client, clock};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs;
@@ -13,9 +13,9 @@ use std::time::Duration;
 /// How a turn that it began reads, for the model and for the log.
 pub const WOKE: &str = "ph woke you:";
 /// Each look at ph waits so long at most: then it sees that it is no longer the last one, or that Claude Code is gone.
-const LOOK: i64 = 5000;
+const LOOK: u64 = 5000;
 /// A question that he answers at once is none, and what several sessions ask at once is one turn.
-const SETTLE: Duration = Duration::from_secs(4);
+const SETTLE: u64 = 4000;
 /// So many ends are kept for his next words. The rest is in the state.
 const KEPT: usize = 40;
 
@@ -248,7 +248,7 @@ pub fn hook() -> i32 {
         let rings = super::alarm::rings().map(|r| format!("- {r}"));
         let mut events = Vec::new();
         if rings.is_none() && !due {
-            match ask(since, LOOK) {
+            match ask(since, clock::paced(LOOK).as_millis() as i64) {
                 Ok(first) => {
                     let mut take = |r: String| {
                         let v: Value = serde_json::from_str(&r).unwrap_or_default();
@@ -257,7 +257,7 @@ pub fn hook() -> i32 {
                         since
                     };
                     let from = take(first);
-                    std::thread::sleep(SETTLE);
+                    std::thread::sleep(clock::paced(SETTLE));
                     let _ = ask(from, 1).map(take);
                 }
                 Err(e) if e.starts_with("timed out") => continue,

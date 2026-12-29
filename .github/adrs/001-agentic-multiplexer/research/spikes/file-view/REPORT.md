@@ -1,5 +1,6 @@
 # Spike: open a file here, to read and to review
 
+24 December 2026. A file that an agent opens for review opens in an external editor today. The owner wants it here, in a popup of ph over what he is doing, and if possible with the Markdown rendered.
 
 **Answer: yes, and it works with the ph he has.** `view FILE` in this folder opens a file in a popup, with Markdown rendered, tables included, in about half a second. He reads, leaves notes on lines, and closes it with `q`. The agent gets the notes. To try it, run this in a pane of ph, from the repository:
 
@@ -15,12 +16,14 @@ Open these three first:
 2. `2-note.png`: a note left on a line.
 3. `6-html-as-pictures.png`: the same file as real HTML in a popup, with the patched ph.
 
+All captures are of a real Ghostty window with ph's shader.
 
 ## Recommendation
 
 | Kind of file | What shows it | Why |
 |---|---|---|
 | Markdown | Neovim with `render-markdown.nvim`, in a private setup | It wraps inside the cells of a table. The buffer is still the file, so search, line numbers and notes are those of the file. |
+| Code | the same Neovim, with line numbers and a colour scheme of your own | One set of keys for everything. |
 | A diff | the same Neovim on `git diff REF` | As above. Long lines wrap. |
 | HTML, pictures, PDF | `open`, so his browser or Preview | A popup can show them as pictures only after ph passes pictures on, and then he can only look. |
 
@@ -36,16 +39,19 @@ Time is from the command to text on the screen, measured by asking ph for the pa
 |---|---|---|---|---|---|---|
 | Neovim with render-markdown.nvim | wraps in the cells, with borders | yes | yes, with a few lines of our own | yes | 0.2 to 0.6 s | 1 plugin |
 | Neovim with markview.nvim | cuts them at the edge | yes | yes | yes | 0.4 s | 1 plugin |
+| Neovim with a config of one's own | source, rows run together; a spell check marks half the names | yes | by hand | by hand | 0.7 s | nothing |
 | `glow` | wraps in the cells, no line between rows | in its pager | no | no | 0.6 s | 1 program |
 | `frogmouth` | wraps, but gives the first column the least room | no | yes | no | over 2 s | Python program |
 | `bat`, `less` | source, rows run together | yes | no | no | 0.3 s, 0.05 s | nothing |
 | `mdcat`, `pandoc`, `rich` | too wide, or no table at all | in `less` | no | no | up to 3 s | 1 program each |
 
+`8-other-viewers.png` has Neovim with a config of one's own, `glow`, `bat` and `mdcat`. `headlines.nvim` and `vim-markdown` do not draw tables.
 
 **What is not perfect in the one we picked:**
 
 - The row that the cursor is on shows as source, if it is a row that wraps. The plugin has to do that, because a wrapped row has no cells of its own for a cursor.
 - Every column gets the same width, so a short column wastes room.
+- The plugin need not be installed. `view` loads it from `tmp/` of the repository, and reads the scheme and the parsers that are there, and writes nothing there.
 
 ## How it is asked for
 

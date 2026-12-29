@@ -1,5 +1,6 @@
 # Looks spike: light behind the panes that knows nothing of your picture
 
+You said: the smoke goes, leave the picture as it is, and look for motion that works over any picture or none, like the waves at the top right, rising from the bottom towards the tabs. This is that. 2026-12-23, M1 Max, over a picture at low opacity. "Measured" means a script here printed it. "Seen" means we looked at stills. "Reasoned" means not tested.
 
 - [Verdict](#verdict)
 - [See it](#see-it)
@@ -14,6 +15,7 @@
 ## Verdict
 
 1. **We would build `rise`.** The strings of the top row come down into the window. They run along its foot and climb to the right, up to where the waves are. Each agent at work lights one more. A pane that has news gets light that climbs its own sides from its foot.
+2. **It needs nothing from the picture.** No masks, no places, no opacity to know. The same shader ran over a dark picture, a loud picture and no picture.
 3. **The contrast is close to the third iteration:** 1.4, 1.9 and 2.1 times the picture on low, medium and high in the worst spots. The third iteration had 1.3, 1.6 and 2.0, so medium is a little stronger now. `low` is the safe one if it is too much.
 4. **It is far smaller:** about 90 lines of shader and 6 of Rust, against 215 lines plus a tool that reads the picture. All 20 panes stay.
 5. **At rest nothing is sent.** 0 bytes in 20 s, measured on battery and with `motion=off`.
@@ -28,6 +30,7 @@ It builds a copy of `ph` in `tmp/` and opens one window. Your `ph`, your config 
 
 Start with `e`, then press `g` twice.
 
+Without a window: `media/overview-plain.jpg` (every idea in every state), `media/overview-busy.jpg`, `media/sheet-rise-plain.jpg`, and the stories `media/rise-plain.mp4` and `media/tide-plain.mp4` (42 s each: quiet, 1 works, 3 work, one waits, it is answered, one is done, one fails, one waits in another tab). What `film.py` draws over the dark picture goes to `tmp/bg4/out/` and is not committed.
 
 The clips are drawn off screen from what a real daemon sent. The `window-*.png` stills are from a real Ghostty window.
 
@@ -51,6 +54,7 @@ The colours are the theme's, the same amber, green and red as the lines, on the 
 | 1 | `rise`: strings for the work, tide for the news | One motion for the whole window and one place for each piece of news. It is the only one where the two do not compete |
 | 2 | `tide`: light climbs the sides of each pane | Clearest of all for where something happens, and it stays off the text. But work in other tabs does not show, and the window never moves as one |
 | 3 | `strings`: strings for the news too | The nicest link to the waves. News as a string is too thin over a picture |
+| 4 | `swell`: three slow surfaces rise from the foot | Best sense of how much goes on. The edge of a wave crosses the picture as a line, and amber turns to a dull rose on blue |
 | 5 | `aurora`: curtains with fine rays | Pretty without a picture. Over one it only makes it look washed |
 | 6 | `dots`: points on the corners of the cells | Very crisp and never on a letter. At a contrast you would accept one hardly sees it |
 | 7 | `contours`: the lines of a map that drift | The rings round a waiting pane are good. The rest is busy, and lost over a picture with lines of its own |
@@ -61,6 +65,7 @@ One trick helps all of them: a wide soft light under the shape. It has no edge, 
 
 Measured as for the third iteration: how far lightness spreads within 1.5 cells, against the same spot without the light, for the 1% of spots that grew most, the worst of 11 moments of the story. `check.py tone` prints it. It leaves out spots near letters and lines, so the brightest part of the tide, right at the line, is not in these numbers.
 
+| Times the picture's contrast: low / medium / high | The dark picture | The loud picture | Brightest over the dark picture, medium |
 |---|---|---|---|
 | Third iteration, for comparison | 1.3 / 1.6 / 2.0 | | 47 |
 | **`rise`** | 1.4 / 1.9 / 2.1 | 1.5 / 2.1 / 2.4 | 51 |
@@ -71,9 +76,11 @@ Measured as for the third iteration: how far lightness spreads within 1.5 cells,
 | `dots` | 1.4 / 1.9 / 2.2 | 1.3 / 1.8 / 2.0 | 48 |
 | `contours` | 1.3 / 1.8 / 2.0 | 1.3 / 1.7 / 1.9 | 48 |
 
+Over no picture that ratio means nothing, so there the number to read is the brightest: `rise` reaches 17, 29 and 35 of 255 on low, medium and high, where the dark picture has 36.
 
 ## Text, jumps and cost
 
+**Text.** Letters are not touched: light is only added where there is none, and it drops by three quarters round them. The median contrast of letters over the dark picture goes from 9.24 to 9.17 on medium, over black from 10.78 to 10.60. The worst 1% does not change. This was measured before two last small changes to the brightness of one string and to how news fades in.
 
 **Jumps.** The most a spot of 4 x 4 pixels changes in 33 ms, of 255: `rise` has 2 when all is quiet, 11 to 18 when agents start or ask, and up to 29 when one is answered or done. The third iteration had 9 at most, so ours is quicker. Done is meant to be: it goes up a pane in half a second. Part of ours is the light that runs round a working pane, which was there before and is counted where it crosses this one. The first try had 43, when news in another tab came in at once; now it takes a third of a second.
 
@@ -104,12 +111,15 @@ So: no CPU that we can see, and up to about 10 points of GPU while something mov
 ## What is weaker than the picture-aware versions
 
 - **The light lies over the picture and is not in it.** The third iteration lit the lines of the picture itself. That looked as if it belonged there, and this does not.
+- **Work is quieter over the dark picture.** The strings are easy to see on black. Over the picture, one or three agents is hard to tell at medium within a second. The marks on the tabs still count.
+- **Amber mixes with what is behind it.** Near the line it is amber. Further in, over blue, it goes towards rose, since we only add light.
 - **Behind a pane full of text there is little of it,** only at the sides and in empty rows.
 
 ## What we did not try, and what is open
 
 - **Nobody has sat in front of it.** We looked at stills and frames of clips, never at the motion for minutes.
 - `play.sh` was built and its window code ran through `cost.py`, but its keys were not pressed: it only starts from a terminal of yours, and it comes to the front.
+- **Not looked at:** the sidebar, the overview, a zoomed pane that floats, panes that move, a tab switch, more than 3 panes, `pad=1` and `2`, the themes `three` and `ice`, and other shaders under it (key `o`).
 - When you visit a tab with news, the light under it goes at once and does not fade.
 - Currents that drift towards the waiting pane are not here as an idea of their own. The rings of `contours` come nearest.
 - Light in the gaps between panes: there is one cell at most, so all of this lives inside the panes.

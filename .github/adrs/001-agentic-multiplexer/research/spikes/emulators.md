@@ -2,16 +2,21 @@
 
 **Hypothesis:** one emulator library is clearly the best fit to sit inside each pane of our multiplexer.
 
+**Verdict: held.** libghostty-vt is clearly ahead. On the usual sessions (Claude Code, Codex, Neovim, htop, a shell) it shows the same screen as tmux, it is the fastest by 2 to 5 times, it is among the lightest in memory, and it is the only candidate whose built-in serialiser recreates a pane exactly, scrollback and modes included. It also answers the agents' status query and hands OSC 7501 status to the host as a callback. alacritty_terminal is a sound second and the natural test oracle. vt100, avt, wezterm-term and libvterm each fail on something a multiplexer needs.
 
 What matters for the design:
 
 - Screen text agreed with tmux at every checkpoint for Neovim, htop, Claude Code and Codex in libghostty-vt and alacritty_terminal. The only disagreements anywhere are emoji with a variation selector, faint text, and reflow on resize. **measured**
 - Reattach is the deciding feature, and only libghostty-vt has it complete: its VT formatter round-tripped all five recordings with 0 differing cells, the cursor, 114 lines of scrollback, kitty keyboard flags, mouse, focus, bracketed paste and the alternate screen. vt100 and avt recreate the visible screen but drop scrollback and some modes. alacritty, wezterm and libvterm have no serialiser at all. **measured**
 - libghostty-vt was usable here in minutes, without Zig, from the signed prebuilt xcframework of the vt-1.1.0 release. It adds 2.3 MB to a stripped binary. **measured**
+- Claude Code only emits OSC 7501 status when the terminal answers its `OSC 7501 ; ?` query. libghostty-vt answers it by itself once the status callback is set. Codex emits it without asking. tmux answers nothing, so neither tmux nor a tmux-based engine ever sees Claude's status. **measured**
+- Memory is the real per-pane cost. With 50,000 lines of coloured scrollback, a tmux pane grew its server by 168 MB, alacritty used 177 MB and libghostty-vt 61 MB. At 22 panes and a 50,000-line history, that is the difference between about 1.3 GB and 3.7 GB worst case. **measured** (one synthetic stream; real panes hold less)
 
 ## What was run
 
+All on 2026-12-20 on a Mac (Apple silicon, macOS 27.2), in the worktree `r1/spike-emulators`. Code is in `research/spikes/emulators/`; the recording and dump format is in `emulators/FORMAT.md`.
 
+**Recording.** `record/drive.py` starts each program in our own tmux server (`tmux -L emulators`), with tmux-256color, extended keys and escape-time 0. `pipe-pane -O` copies every byte the program writes; tmux answers the program's terminal queries like a real terminal would. The driver types into the pane, marks checkpoints, and resizes the window from 120x40 to 80x24 and back. Recordings:
 
 | Recording | What happens | Bytes | Kept where |
 |---|---|---|---|
@@ -21,6 +26,7 @@ What matters for the design:
 | Claude Code | throwaway git folder, trust dialog, one prompt (list files, write a 30-line `notes.txt`), streaming, tool calls, resize | 20 KB | `./tmp` only (status line shows account details) |
 | Codex | same prompt, streaming, tool call, resize | 60 KB | `./tmp` only |
 
+Claude Code ran in auto mode, so the recorded session has no permission prompt; the raw-pty probe below does have one. Claude Code 2.x drew in the alternate screen with mouse tracking here (its fullscreen renderer), so "classic" inline mode was not recorded. vttest was installed but not driven, for time.
 
 **Replaying.** Each candidate gets a small replayer with the same CLI (`dump`, `bench`, `scroll`, `roundtrip`) that feeds the bytes, applies the resizes at the same offsets, and dumps screen text, per-cell attributes (colours, bold, faint, italic, underline, inverse), cursor and history size at every checkpoint.
 
@@ -126,12 +132,14 @@ The pty and process handling (spawn, SIGWINCH, exit), the per-pane read loop and
 - Keep alacritty_terminal and tmux as oracles in the test harness, and the five recordings plus `compare.py` as its first regression suite. Re-record when Claude Code or Codex change their renderer.
 - Attach = libghostty-vt formatter output with all extras. That one call replaces the whole class of redraw bugs shown in the tmux row above.
 - Answer `OSC 7501 ; ?` in every pane, always (libghostty-vt does it once the callback is set). That is how Claude Code status arrives without hooks; hooks are still needed for session ids.
+- Default scrollback much lower than 50,000, or store old history compressed or on disk: memory per pane, not CPU, is the cost at 22 panes.
 - Decide VS16 emoji width deliberately (follow Ghostty, mode 2027) and test it, since that is where engines and tmux still disagree.
 
 ## Not done / could not read
 
 - Building libghostty-vt from source with Zig 0.17, and linking it through libghostty-rs or go-libghostty. The prebuilt xcframework made it unnecessary for the spike; a source build is needed only for patches.
 - libghostty-vt binary snapshot encode and decode; damage-tracking cost; a soak with 22 live panes.
+- vttest and esctest runs; classic (non-fullscreen) Claude Code; a Claude Code permission prompt inside the tmux recording (auto mode skipped it).
 - xterm.js headless, charm cvt and other Go engines.
 - Comparing against the Ghostty app's own rendering (only tmux was the reference).
 - Hook-versus-OSC-7501 latency, `StopFailure` and notification delays: those belong to the agent-state spike.

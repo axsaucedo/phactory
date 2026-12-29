@@ -1,5 +1,6 @@
 # The owner's notes on the mascot candidates
 
+Read in ph view on 2026-12-26. His words, as typed, each with the line of `branding/README.md` it hangs on.
 
 ```
 branding/README.md:20: i like a. b looks like a sludge.

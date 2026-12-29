@@ -1,5 +1,6 @@
 # Baseline: what the Go starting point scores today
 
+The Go contestant starts from `research/spikes/verification/` as it is at commit b1bb12b. Everything here is **measured** on 2026-12-21 on a Mac against `verification/bin/ph` (built with `./build.sh build -o bin/ph .`), with the daemon command `ph daemon {sock} {state} {log} {restore}`. Nothing in the Go core was changed. Raw outputs were in the worktree's `tmp/` (`battery-go*.txt`, `features-go.json`).
 
 **Summary.** The Go core passes all 12 core workflows through the new runner and fails all 18 feature and hold-out workflows at the step that needs the missing feature, as it should. Under the battery it is steady over a 10-minute soak at 22 panes (memory flat around 46 MB, no fd or thread growth, worst request 62 ms) and survives hostile pane output and input fuzz. But a single 30-byte request kills it, a 9-byte request header makes it allocate up to 4 GiB, stream clients that disconnect or stop reading are never cleaned up, a second daemon silently steals its socket, and programs that ignore hangup pile up across crashes. These are the Go contestant's starting bugs. None of them is about the language; they are what a spike skips.
 

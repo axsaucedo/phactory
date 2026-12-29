@@ -50,8 +50,8 @@
 // then, and "now" at the end while they do. N.fx.since.ticks is how many times the clock was
 // sent since then, each of which is a picture in Ghostty, N.since.first the ms from that key
 // to the first thing written after it, and N.since.over to the end of the flight of the light in front.
-use crate::daemon::{Daemon, Keys, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
-use crate::proto::{Req, Snap, call, op};
+use crate::daemon::{Daemon, Keys, PACE, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
+use crate::proto::{Reply, Req, Snap, call, op};
 use crate::wf::{NO_FOCUS, PATIENCE, Step, outer_key, settle, timed};
 use ph_tools::{b64_decode, lossy, quote};
 use serde_json::Value;
@@ -588,7 +588,7 @@ fn pressed_since(out: &[u8], keyed: usize) -> String {
 }
 
 /// The kind of terminal a client runs in, for what it answers.
-fn answer_as(m: &File, q: &[u8], kind: &str) {
+pub fn answer_as(m: &File, q: &[u8], kind: &str) {
     let name = match kind {
         "+shader" | "+killed" | "+oldshader" | "+ghostty" | "+late" => "ghostty 1.4.0",
         "+tmux" => "tmux 3.4",
@@ -710,7 +710,7 @@ impl Term {
             (s.out[shows.as_ref().map_or(0, |e| e.fed)..].to_vec(), size)
         };
         if shows.is_none() {
-            let child = Command::new(ph_bin())
+            let child = crate::daemon::by_fork(&mut Command::new(ph_bin()))
                 .args(["screen-text", &size.0.to_string(), &size.1.to_string(), "follow"])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -814,7 +814,7 @@ impl Term {
 }
 
 /// Give the emulator `b` and read the line that it answers with.
-fn ask(c: &mut std::process::Child, b: &[u8]) -> Result<Vec<u8>, String> {
+pub fn ask(c: &mut std::process::Child, b: &[u8]) -> Result<Vec<u8>, String> {
     let (Some(to), Some(from)) = (&mut c.stdin, &mut c.stdout) else { return Err("no pipes".into()) };
     to.write_all(&[&(b.len() as u32).to_be_bytes(), b].concat()).map_err(|e| e.to_string())?;
     let (mut line, mut buf) = (Vec::new(), vec![0; 64 << 10]);
@@ -860,12 +860,13 @@ impl Daemon {
         cmd.env("PH_NOTIFY_DRY", format!("{}/banners", self.dir)); // never the owner's screen
         cmd.env("PH_NOW_FILE", format!("{}/now", self.dir)).env("PH_CAFFEINATE", format!("{}/caffeinate", crate::daemon::fake_bin(&self.fake)));
         cmd.env("PH_LOAD_FILE", format!("{}/load", self.dir)).env("PH_LOGIN_FILE", format!("{}/login", self.dir)).env("HEAVY_DIR", format!("{}/heavy", self.dir));
-        cmd.env("PH_RUN_DIR", run_dir());
+        cmd.env("PH_RUN_DIR", run_dir()).env("PH_PACE", PACE);
         // What an own one starts is a stand-in too, as in the main one: k52 had the real Claude Code of whoever ran the suite.
         if !target.is_empty() {
             cmd.env("PATH", format!("{}:{}", crate::daemon::fake_bin(&self.fake), crate::daemon::env_or("PATH", "")));
         }
         crate::daemon::no_phantom(&mut cmd, &self.dir);
+        crate::daemon::by_fork(&mut cmd);
         cmd
     }
 
@@ -1043,7 +1044,8 @@ impl Daemon {
         let marks = |t: &Term| t.seen.lock().unwrap().marks;
         let before: Vec<usize> = terms.iter().map(|t| marks(t)).collect();
         AHEAD.fetch_add(ms, Ordering::SeqCst);
-        let rep = self.request(&Req { a: ms as i64, data: MARK.into(), ..op("advance") });
+        // Hours of the clock are much work, for a ph that has little of a busy Mac. Over 5 s it is late (own_patience).
+        let rep = call(&self.sock, &Req { a: ms as i64, data: MARK.into(), ..op("advance") }, PATIENCE).map_or_else(|e| Reply { err: e.to_string(), ..Default::default() }, |r| r.0);
         if !rep.ok {
             return Err(format!("command advance failed: {}", rep.err));
         }

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""measure.py place | cost [knob=value...] | load | mask       Each opens one window of ours at a large size, behind what he does.
 place: is the picture where the shader thinks it is, and how bright does it get.   cost: CPU and GPU of our own Ghostty.
 load: how long Ghostty takes to show a new shader of ours, and a new window developing the characters.
 mask: the same for masks of growing size, and how long Ghostty takes to start showing one."""
@@ -40,6 +41,7 @@ def cost_():
         for yours, loop in ((False, "false"), (True, "always")):
             w.yours, w.loop = yours, loop
             for light in (False, True):
+                w.light = light; w.change(**knobs); d.look(f"wallpaper={'medium' if light else 'off'}"); tag = ("other shaders + " if yours else "") + "ph" + (" + picture light" if light else "")
                 for p in ("a", "b"): d.say(p, "finish")
                 time.sleep(16); cost(w, f"{tag}: at rest"); d.look("colours=always"); time.sleep(1)
                 cost(w, f"{tag}: you are active"); d.look("colours=active")

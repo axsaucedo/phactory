@@ -1,5 +1,6 @@
 # Looks spike: stock Ghostty, one shader, driven by the daemon
 
+Date: 2026-12-22. An M1 Max with a 120 Hz screen, Ghostty 1.4.0 unmodified. "Measured" means a script here printed it. "Seen" means we looked at a recording or a screenshot. "Read" means Ghostty's source or docs. "Reasoned" means we did not test it.
 
 - [Verdict](#verdict)
 - [Showpieces](#showpieces)
@@ -16,6 +17,7 @@
 1. Stock Ghostty can do nearly all of the look you described. Every pane moves on its own, several at once, with sharp text. The first visual spike said one pane at a time with smeared text. That was wrong.
 2. The daemon can tell the shader everything: the box, old box, state and event times of 30 panes, 20 tabs, a popup and a sidebar. It uses 720 bytes of colour palette and no pixel of the screen.
 3. Typing stays as fast: 0.7 ms median with 22 panes while things animate, against 0.5 ms without any of this.
+4. At rest it costs nothing: 0% GPU and 0% CPU, if Ghostty's own animation loop is off. While something moves it costs 18 to 34% of GPU time in our small window. Three other shaders keep that loop on, and they alone cost 25 to 33% all the time.
 5. It stops at what the picture does not contain. A closed pane or popup cannot fade out its own text, because Ghostty gives a shader no previous frame.
 
 ## Showpieces
@@ -25,6 +27,7 @@ Build once with `./build.sh` (a copy of ph in `./tmp`, nothing installed). Then 
 | Run | Watch | What you see |
 |---|---|---|
 | `./run.py tabs` | `media/tabs.mp4` | The active tab's light slides and stretches to the next tab. A blocked tab opens an amber line and breathes. A done tab gets a green line. |
+| `./run.py focus` | `media/focus.mp4` | The ring round the pane in front leaps to the next pane. Its leading edge arrives first and its trailing edge catches up, like a cursor smear. |
 | `./run.py split` | `media/split.mp4` | A pane slides in from its edge with its text. A closed one leaves a fading light as the neighbour grows over it. |
 | `./run.py zoom` | `media/zoom.mp4` | A pane grows to fill the tab and goes back over the others. Then a divider moves. |
 | `./run.py states` | `media/states.mp4` | Blocked breathes amber for 6 s, then stays bright. Done runs a green light round the edge once. Error blinks red twice. |
@@ -34,7 +37,9 @@ Build once with `./build.sh` (a copy of ph in `./tmp`, nothing installed). Then 
 | `./run.py play` | | A window with your keys, to feel it. |
 | `./run.py all` | | All of them in a row. |
 
+Options: `--yours` adds the shaders whose files `SHADERS` names, with `:` between them (`media/focus-yours.mp4`, `media/split-yours.mp4`). `--light` uses a light theme. `--live` keeps a small light moving round working panes. `--stamp` lets Ghostty run the clock.
 
+The clips were made before the last three changes: light no longer crosses the labels, panes are skipped faster, and large window padding is handled. `media/still-focused-pane.jpg` shows the final shader. We did not record again, since each recording takes the focus.
 
 ## How it works
 
@@ -72,6 +77,7 @@ Most of these reach the shader only when some cell also changed.
 
 ## Measurements
 
+Our window was 1920 x 1130 pixels. A full screen has more pixels, so expect more GPU there (reasoned). GPU is our Ghostty's own GPU time as a share of the clock. The chip slows down when idle, so these shares look high, and they varied by about 10 points between runs. Two other spikes were running.
 
 **Cost** (`./measure.py cost`). "Moving" is a worst case: focus or tab changes 5 times a second without a pause.
 
@@ -87,9 +93,12 @@ Most of these reach the shader only when some cell also changed.
 | | 22 | 3% / 12% | 10% / 41% |
 | Ours, Ghostty's loop on (final loops) | 1 | 8% / 19% | 7% / 20% |
 | | 22 | 5% / 42% | 6% / 44% |
+| Three other shaders, loop on | 1 | 6% / 32% | 7% / 42% |
 | | 22 | 7% / 33% | 6% / 40% |
+| Ours and the three others, loop on (earlier shader) | 1 | 6% / 42% | 12% / 45% |
 | | 22 | 7% / 51% | 12% / 55% |
 
+The daemon used 0 to 1.6% CPU. "Earlier shader" means before the last speed-up, so those rows are on the high side. A first run of the three others gave 25% and 12% at rest, which shows the spread.
 
 **Typing echo** (`./measure.py echo`), from key to frame at the socket, 150 keys each, last run:
 
@@ -136,6 +145,8 @@ One thing we could not explain: in our second launch the window's content stayed
 
 ## Your own shaders, reloading and shipping
 
+- **Chaining works.** Ours ran first and last in the chain with three others, and a cursor smear flies with our ring (seen). Ours reads numbers and not colours, so a bloom cannot confuse it. Put ours first: then the smear is drawn over finished panes.
+- **The catch is the loop.** A smear needs `custom-shader-animation` on, so the GPU never rests. Our shader could draw a smear itself from the same numbers, and then the loop could go off. That is worth trying.
 - **Reload works live.** Sending SIGUSR2 to Ghostty reloads the config. It picked up an edited shader, a new one and a removed one, with ph still attached (`probes/ship.py`, measured).
 - **Shipping needs one line from you, once:** `config-file = ?~/.ph/ghostty.conf`. The `?` means a missing file is fine. After that ph can add, change or remove its shader by itself. No escape sequence can do it (read). Other Ghostty windows run the shader too, but it passes them through untouched.
 
@@ -154,8 +165,10 @@ One thing we could not explain: in our second launch the window's content stayed
 2. Ship first: ring, tab line, state colours, focus move, split, close, zoom. Then the sidebar and popup when those exist.
 3. Rest by default. Let the slow light on working panes be a setting, off.
 4. Keep the cells complete without the shader.
+5. Try our own cursor smear in the same shader, so the loop can go off.
 
 **Three ideas worth keeping**
 
 1. The palette as a 720 byte message, with every event carrying its own time.
 2. Move whole pixels of finished panes instead of scaling them.
+3. Leading and trailing edges with different speeds. That one trick makes the ring and the tab feel like a cursor smear.

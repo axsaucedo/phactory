@@ -49,11 +49,11 @@ Every session may read every pane, read ph's paste buffer, open tabs, splits and
 All of it is in `~/.ph`, which only you, your programs and an administrator can read. Nothing is encrypted.
 
 - `layout.json` has the tabs, folders, commands and variables of the panes, **in plain text**. Give no password with `ph new`.
-- `log.jsonl` has what was asked of ph, with folders, and not what was typed or the arguments.
+- `log.jsonl`, and a packed file for each day before, has what was asked of ph, with folders, and not what was typed or the arguments.
 - `mandate-ledger.md` has the whole text of what was approved. The folder `phantom/` has your words to the phantom, and `notes/` your comments on pages.
 - `held/` keeps temporary folders of closed sessions for 24 hours.
 
-ph itself sends nothing over the network, except that `ph plugins` fetches a plugin with `git` when you say so.
+ph itself sends nothing over the network but the notes of the phantom, and those only to an address that you said yes to by a key, on the page that `ph set backup=ADDRESS` opens. A line in `settings.json` is no yes. This guards against an agent that was misled, and is no wall: a program that runs as you can read and send those files itself. ph asks the address without a login before each sending, and sends nothing if a stranger can read it, or if its server does not say so and you did not say yes to that. It runs none of your git hooks, and refuses an address that your git settings lead elsewhere. `ph plugins` and `ph phantom restore` fetch with `git` when you say so. A line of a note that looks like a secret keeps that file out, but no check finds every secret, also not each one with a word like password beside it.
 
 ## What ph does not protect against, on purpose
 

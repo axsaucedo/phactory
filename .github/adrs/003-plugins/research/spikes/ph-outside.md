@@ -1,5 +1,6 @@
 # Spike 5: micro plugins on ph as it is
 
+**The hypothesis holds, with one correction in ph's favour.** From outside, commands, views, drawing and reported state work with no change to ph. The sidebar's entries, the status line, keys and `ph NAME` are closed. A new agent is half open: any program that reports by OSC 7501 is treated as an agent everywhere, and one started with `--session-id X` even comes back with `--resume X` after a restart. **A single program can always be closed with `C-a x`.**
 
 **A bug in ph, found on the way, also in `main`.** Every pane or popup whose program ends with 0 is, 11 s later, reported as stuck, and the status line stays red: `4 programs of closed panes do not end (pids ...): save your work and restart the Mac`. The programs were long gone. `Core::exited` (`src/core.rs:943`) calls `discard` while the pane still has its pid, so `close_pane` puts a pid that was already reaped on the list of dying ones, and after 1 s sends SIGKILL to that process group. Seen for all 14 such panes in the log of the run. Not fixed here. Views end this way all day, so this comes before any plugin.
 
@@ -41,6 +42,7 @@ Run on 2026-12-25 with `target/release/ph` of this branch, protocol 4, in a sand
 | Exits with 1 | The pane or popup stays with the error text and `ended with status 1, C-a x closes` | fine |
 | Hangs | The popup; Escape closes it | echo 0.7 ms, `ls` 7 ms |
 | Floods, 200 MB | Text racing by; Escape closes the popup at once | echo 0.8 to 1.0 ms, `ls` 7 to 20 ms, one core busy for 6 to 9 s, 66 MB, then back to 17 MB |
+| Leaves a child | Nothing. One in the job is ended | fine |
 | Broken, 4 GB and half frames | A clear error each, or closed after 5 s | fine |
 | 200 connections | Nothing | fine |
 
@@ -54,6 +56,7 @@ Seven kinds of popup: on the normal and the alternate screen, with kitty keys, i
 - **`C-a x` closed all seven**, and nothing was left after 1.5 s, also of those that ignore the hangup. It closed the same program in a pane.
 - On the worst one (all three) `C-a` with `n 1 w f ? m a S p c s z N` closed it too, and so did a click outside. `C-a d` detaches and leaves it.
 
+So no single program can.
 
 ## Floods and the one core thread
 
@@ -79,8 +82,11 @@ Neither a flood nor a hang delays the others. A pane's reader waits for credit f
 
 ## What ph should avoid
 
+- Popups from a program without a limit.
+- A plugin without a mark. With one it takes no focus.
 - A log that grows with each question a plugin asks.
 - Running `sh -c` commands again after a restart without saying so. A plugin's one-time command would run twice.
 
 ## Not run
 
+A real Ghostty, a real agent, notifications on the screen (only the log of decisions), two windows, and the `e` key of `todo`.

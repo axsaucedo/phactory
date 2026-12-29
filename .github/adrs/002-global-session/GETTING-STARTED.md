@@ -12,6 +12,7 @@ A word about a word: the commands still say `lead` (`ph lead`, `ph setup --lead`
 
 ## 2. The idea, and the big decisions
 
+**The analogy.** A common way is to keep one Claude Code session as a "master" and ask it "what is running?", "tell that session yes", "start one on the parser". It does this by hand: it looks at ph every two minutes, types into other panes, and keeps notes in files. The global session is that same job, made a part of ph. ph does the routine (looking, waking, delivering, writing down), and the model only does the judgement.
 
 **How it is put together.** ph is a Rust program: a daemon that owns every pane, and a thin window that draws them. The global session adds three things to it, all in Rust, all ours: a set of commands that any session can call, a place for it in the screen (the φ, the top of the lists), and two programs that can sit in that place. What is borrowed: Claude Code, on your plan, does the thinking in both.
 
@@ -31,6 +32,7 @@ flowchart TD
 
 **The decisions that shape it.**
 
+1. **A session you talk to, not a dashboard.** The state is shown by ph in its lists, and the global session is for what a table cannot do: starting, steering, deciding. *What lost:* a control panel in ph. It would show state and still leave you to type into every pane.
 
 2. **Built twice, on purpose.** A is ph's own program: a loop in Rust in which each thought is one `claude -p` with no tools, and ph carries out or refuses each act the answer asks for. B is Claude Code itself with instructions, hooks and settings that let it read everywhere and write only in its own folder. *What lost:* a loop on the API (you said "using my plan"), and taking one of the open harness projects as the base (more to learn and own than either of these).
 
@@ -38,9 +40,11 @@ flowchart TD
 
 4. **A session says that it needs you, with a reason.** `ph needs "may I download X"`. ph's plain rules then decide what reaches you. *What lost:* a model that reads every stop and judges whether you are needed. Tried on 20 endings, it was right 16 times, with 3 false alarms; sessions that were simply told to say it were right 20 of 20.
 
+5. **A yes in your name comes from a file only you write.** The mandate lists what may be approved. The command that says yes checks the file itself and writes each yes to a ledger. *What lost:* a relayed word.
 
 6. **What it knows is five Markdown files.** Rules, tasks, what was learned, a log per day, and its instructions. You can read and edit them. *What lost:* a memory system or a search index. Your own words: vector memory is "useless" here.
 
+7. **It never does a project's work.** It starts or steers a session for it, and it speaks to sessions, not to their workers. That keeps the number of things to follow small. *What lost:* one agent that does everything, which fills its own context with other people's files.
 
 8. **One list of what both must do, checked by someone who built neither.** Sixteen things a person does, each with what must then be true in ph. *What lost:* each builder testing its own work only.
 
@@ -79,6 +83,7 @@ flowchart TD
 2. Short runs on my Claude plan for a named spike, up to 20 a spike.
 ```
 
+- `**Who:**` names who may use it. The command checks for these words. Until it names the global session, both versions refuse every yes.
 - Each numbered line is one kind of thing that may be approved. `ph tell parser --yes 2 "go ahead"` means "yes, under line 2".
 - Anything not on a line is yours. The global session then tells the session so, and tells you.
 
@@ -154,7 +159,9 @@ flowchart TD
 - **Most of the 16 things were checked with a scripted model.** That proves the wiring, not the judgement. With a real model, B was seen on 7 of the 16 and A on 6. The rest were never run with a real model.
 - **B's pass rests on two changes at once.** It failed 5 of 9 with the cheapest model. After its instructions and hooks were mended, it passed 7 of 7 with a larger model. Nobody ran the mended version with the small model, so we do not know which change helped.
 - **The scripted checks are hardcoded.** Each one types a fixed sentence and looks for fixed words. Change a wording and a check breaks; behave wrongly in a way nobody thought of and it passes. The two readers proved that: they found 8 faults that all the checks had passed, such as a first wait that missed a session already waiting for you.
+- **Nothing was run for a whole night, with more than three sessions, or in a real Ghostty window.**
 
+**What a better way would be.** A week of real use, with the ledger and the daily log as the record, and a count of how often you had to ask "what is running?". It should be near zero.
 
 ## 6. What the trials taught
 
@@ -167,16 +174,21 @@ flowchart TD
 
 ## 7. Limits
 
+- **Neither version says yes for you until the mandate's Who line names it.** Until then every question of every session comes to you.
 - **"I am leaving" keeps the Mac awake only while a session works.** If all that is left is "wake me at 07:30", the Mac may sleep through it. You would notice in the morning.
 - **A wait does not outlive a restart of ph.** After one, B has to start waiting again; it is told to. A keeps its wake time in its notes.
 - **B grows as you talk to it,** until Claude Code compacts the talk. A does not: each thought is told the state fresh. Over a long day B costs about three times as many requests.
 - **A cannot use the web, paste a picture, or run a subagent.** Its model has no tools. That is the price of its limits being code.
 - **Changing B's settings by hand is overwritten** at the next `ph setup --lead`.
+- **Any Enter of yours in a pane ends its "needs you".**
 
 ## 8. What we learned
 
 - A real model forgets the routine. Put the routine in the program.
+- Authority lives in a file that only the person writes.
 - Tests that pass tell you less than one person following the steps.
+- "It failed once" was never the load. In one night, five such failures were five real faults.
+- ph has a way to run heavy work that waits its turn.
 
 ## 9. What could come next
 
@@ -212,6 +224,7 @@ flowchart TD
 1. **Which stays: B, A, or B with A's screen beside it?** With B you have Claude Code's whole reach and a growing talk. With A you have a cheap, fixed, visible session that cannot browse or use subagents. With B and A's screen you have B's reach and A's picture, and two things to keep working. *I recommend the last.* You answer on the review page, card 79, or here in words.
 2. **May it say yes for you?** With yes (you add it to the mandate's Who line), it approves what your 5 lines name and you read the ledger afterwards. With no, it asks you everything, which is safe and slower.
 3. **Is it called "global" in the commands?** With yes, `ph lead` becomes `ph global` and the folder moves; anything written against the old name changes once. With no, the commands keep a word you told me not to use.
+4. **Should a model ever decide that something does not reach you?** Today: never. With yes, fewer interruptions and a risk of a missed one. With no, as built.
 
 **Small choices, to keep or undo.**
 

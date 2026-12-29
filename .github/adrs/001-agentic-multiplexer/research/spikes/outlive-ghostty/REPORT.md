@@ -1,6 +1,6 @@
 # Can ph outlive the Ghostty it was started from?
 
-2026-12-24, macOS 27.3.1, Ghostty 1.4.0, ph at `793da6d`. No code of ph was changed.
+2026-12-24, macOS 27.3.1, Ghostty 1.4.0, ph at `307a6f5`. No code of ph was changed.
 
 **Short answer.** macOS does this on purpose. When an app is gone, macOS ends what the app left running, unless the app is allowed to run in the background, and Ghostty is recorded as not allowed. The switch for that should be in System Settings, and it needs no code. We have not tried it. One way of starting the daemon also gets past it, but it costs the access to Documents, Desktop and Downloads, and it goes around that setting. Both need the owner's word, so nothing is built.
 
@@ -8,13 +8,16 @@
 
 `loginwindow` sends SIGTERM (`si_pid` 497, uid 0), 1.2 s after Ghostty is gone (`ways.log`). Its own log says why (`loginwindow.log`):
 
+1. An app dies. loginwindow lists the processes left in the app's *coalition*, a group the kernel keeps for each app. A child is born into it. `setsid`, a double fork and being launchd's child do not leave it. A daemon in daily use is in the coalition of its Ghostty too.
 2. It also asks launchd which jobs came from that coalition.
 3. It asks the background task manager (BTM) whether the app may run in the background. The answer: "BTM said this application is not allowed to run background processes".
 4. It sends SIGTERM to every process of the coalition, one by one, so the programs in the panes get it too and not only the daemon. It unloads the jobs.
 
 It is not Ghostty: `killPid` in its `src/termio/Exec.zig` (tag v1.4.0) sends SIGHUP, and only to the process group of the program in each window.
 
+The first time it is slower, by the same mechanism; we saw this once. While BTM does not know Ghostty yet, what is left is "temporarily allowed", with a check 31 s later. Then Ghostty "was just added by BTM to the database and is not allowed to run in the background", and everything is ended. macOS posts a notification about it then. From that moment the record exists, and the end comes after one second instead of 33.
 
+The "no" looks like the default of macOS. That is our reading of "just added".
 
 ## What we tried
 

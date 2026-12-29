@@ -1,5 +1,6 @@
 # Why the Mac could not open a terminal, 2026-12-24
 
+Second task, analysis on the morning after. Model: Opus 5.6 (claude-opus-5-6). Nothing was reproduced, on purpose: a second hang would have cost every open session.
 
 ## In plain words
 
@@ -13,8 +14,10 @@ This is a fault in macOS. Our test ran into it by closing panes about 900,000 ti
 
 ## The evidence
 
+macOS wrote a hang report about Ghostty before the restart, with the kernel stack of every thread on the machine (a `.hang` file in `/Library/Logs/DiagnosticReports`). The two stacks that matter are in `pty-hang/stacks.txt`. The kernel file on disk has the same UUID, so I could name the frames from its own code with `pty-hang/kernel-frame.py`.
 
 - **The stuck program** (phfake, pid 77986) sits in: process exit, `vn_revoke`, and a sleep whose label in the kernel is `vnode_drain`. That sleep has no time limit and no signal ends it. It last ran 23,803 s before the report, at 00:23:58.
+- **Ten others** wait in the lookup of a `/dev` entry: `ls`, a `login` (a new window) and eight `ps`. The first is a `ps` in a shell script at 00:30.
 - **What it waits for**: `vnode_drain` waits until the entry has one short-term user left, itself. Each user wakes it when it leaves.
 - **Nobody was that user.** Of 4,962 threads, only phfake went to sleep between 00:23:35 and 00:30. So the use was not held by a program asleep. It was miscounted or never given back inside the kernel, or held by something that is not a thread.
 - **It was opening and killing.** ph's log of that second has 347 events: a pane opened, and killed about 1 ms after its program had started, over and over.
@@ -41,6 +44,7 @@ This is a fault in macOS. Our test ran into it by closing panes about 900,000 ti
 
 ## How likely it is for the owner
 
+Before it happened, the night's tests had opened and closed about 900,000 panes: 565,000 by churn, 89,000 by the restart part, 124,000 by my restart loops, and about 100,000 by the fuzzers (that last one is an estimate). About 400,000 more came after it without a second one. For somebody who opens 50 panes a day that is once in many decades. One event is thin: with bad luck the true rate is about 1 in 235,000, once in 13 years. Real panes also live for minutes, not for 1 ms, on a machine that is not at load 30. Against that, real shells use their terminal more than phfake does, so the number is a guide and not a promise. tmux and every other terminal end programs through the same code.
 
 ## What changed
 
@@ -49,10 +53,13 @@ This is a fault in macOS. Our test ran into it by closing panes about 900,000 ti
 
 ## Worth considering
 
+- **ph could say it.** When a closed pane's program is still there 10 s after SIGKILL, the status line could say: "a program is stuck in macOS; new terminals may hang; restart when it suits you". It is a small feature, and not decided.
+- **Report it to Apple** with Feedback Assistant, attaching the `.hang` file and the report of the stalled shutdown. They list every program that ran, so that is for the host user to decide.
 - `ph` itself asks for its terminal's name when it attaches (`ttyname` in `src/client.rs`), so in this state a new `ph` would hang too, like any shell.
 
 ## Review card
 
+**Why the Mac could not open a terminal.** A fault in macOS that our overnight tests ran into. When the program in a terminal ends, macOS removes that terminal's entry from `/dev`. At 00:23:58 one such removal got stuck, after about 900,000 panes opened and closed by the tests. Every new shell looks through `/dev` for its own name, came to the stuck entry and waited behind it. We know this from the report macOS wrote before the restart. Why macOS lost count we don't know; kitty users saw the same end on macOS 15. Normal use closes far fewer panes, so we expect you never to see it, but we can't promise it. Nothing in ph changes, since nothing we could change touches this. Our tests now open hundreds of panes and stop at the first program that does not end.
 
 If it ever comes back: a new window stays empty while the open ones work, and `ls /dev` hangs. Save your work and restart.
 

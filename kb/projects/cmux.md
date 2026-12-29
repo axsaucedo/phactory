@@ -52,6 +52,7 @@ None of these has been followed up in phactory unless it says so.
 4. **"Would like to access data from other apps"** on every agent start, because the socket was under `~/Library/Application Support`. Ours is in `~/.ph`, so leave it there. [#5176](https://github.com/manaflow-ai/cmux/pull/5176) `[issue]`
 5. **Slow typing from titles that change all the time.** Agents animate their title. Each change did work across the app. They now keep the last title and act every 50 ms. [#8084](https://github.com/manaflow-ai/cmux/pull/8084) `[issue]`
 6. **Background subagents marked as ended** when the parent's turn ended. [#20346](https://github.com/manaflow-ai/cmux/pull/20346) `[issue]`
+7. **Permission hooks that wait used up the control socket,** and every other command timed out. Waiting requests now have a limit of their own. [#16404](https://github.com/manaflow-ai/cmux/issues/16404) `[issue]`
 8. **70 GB of memory.** One user traced it to hooks that waited 120 seconds each, started without a limit. [#2871](https://github.com/manaflow-ai/cmux/issues/2871) `[issue]`
 9. **Claude Code forced into bypassing permissions** by a flag the wrapper added. Never change the flags an agent was started with. [#3547](https://github.com/manaflow-ai/cmux/issues/3547) `[issue]`
 10. **A sidebar that costs CPU.** Each status, branch or folder change worked out every row again: one user measured 65 to 101% with it open and 4 to 12% with it hidden. Still open. [#2487](https://github.com/manaflow-ai/cmux/issues/2487) `[issue]`

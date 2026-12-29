@@ -12,4 +12,3 @@
 2026-12-24 16:10:40.820 Db loginwindow[497:deb9cf] [com.apple.launchservices:quitsupport] _LSForceQuitApplication: asn=0x0-0x550550 "Ghostty" (34179) killing coalition pid 34263 
 2026-12-24 16:10:40.834 Db loginwindow[497:deb9cf] [com.apple.launchservices:quitsupport] _LSForceQuitApplication: asn=0x0-0x550550 "Ghostty" (34179) killing coalition pid 34271 
 2026-12-24 16:10:40.834 Db loginwindow[497:deb9cf] [com.apple.launchservices:quitsupport] _LSForceQuitApplication: asn=0x0-0x550550 "Ghostty" (34179) killing coalition pid 34272 
-

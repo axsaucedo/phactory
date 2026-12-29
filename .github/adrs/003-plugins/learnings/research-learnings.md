@@ -28,7 +28,9 @@
 - 2026-12-25: ph calls every program that ended with 0 in a closed pane stuck, 11 s later, and tells the owner to restart the Mac. The pid was already reaped when it went on the list of dying ones. Also in `main`. Found only because a view that is left with `q` ends with 0.
 - 2026-12-25: `--session-id X` in a pane's command becomes `--resume X` after a restart for any program, not only for known agents. It also keeps an `/usr/bin/env NAME=value` before it.
 - 2026-12-25: ph runs a pane's `/bin/sh -c '...'` again after a restart, because its program is a shell. Any other program is not run again.
+- 2026-12-25: Refused requests are logged too, in `log.jsonl`.
 - 2026-12-25: A plugin that read `log.jsonl` took another plugin's `wait` for `blocked` for a blocked pane. A log of requests and events in one file is no event stream.
+- 2026-12-25: A sandbox below a repository is inside that repository for every tool that looks upwards. `wtt` found the real worktrees above it. Put throwaway repositories, and the folder a tool starts in, outside of any real one.
 - 2026-12-25: A sidebar row for a session without a pane is cheapest as a pane that has not begun: a shell waits in it and becomes the program when he goes there. Everything that ph does for an agent's pane then holds for it.
 - 2026-12-25: OSC 7501 carries `app` and `title`, and ph dropped both. An unknown agent was called `bash` only for that reason.
 - 2026-12-25: On macOS `set_read_timeout` fails on a socket whose peer has closed, though an answer still waits in its buffer. ph's `read_full` gave up there and said "no answer from the daemon" for a refusal. Fixed in patch 03.

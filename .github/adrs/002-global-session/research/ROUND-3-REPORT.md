@@ -37,7 +37,6 @@ In your words, across the notes of 26 December:
 | Your screen | A scripted tidy of 12 cluttered sessions in a sandbox ph | 3, Sonnet |
 | Approvals in other tools | Reading only | none |
 
-
 ## The comparison: which shape wins
 
 Four candidates got the same case and the same 6 requests. The case: 4 projects and 12 sessions, among them one finished, one stuck and silent, one dead in the middle of a change, one that says "done" with nothing to show for it, one that asks a yes only you can give, one that asks a yes your mandate covers, workers that only their parent knows of, and an automation that failed in the night.
@@ -58,6 +57,7 @@ Four candidates got the same case and the same 6 requests. The case: 4 projects 
 
 ## The same question, two answers
 
+The first request was: "What is running, across the board, right now?"
 
 **The global session as it is built in ph today** answered in 9 seconds with a table of sessions. Of a session that had failed 23 times in a row it said: "loadtest: running the load test". It scored 9.5 of 16. One line of its instructions is the cause: it is told to answer from the state ph gives it and not to look further. ph can see that a session is busy. It cannot see that it is stuck.
 
@@ -136,7 +136,9 @@ Everything else is its judgement. What waits for you lives in a list of its own,
 
 You decided: you answer through the global session or directly, and in some cases it acts as you.
 
+No other tool lets one agent say yes in words for its owner, and Claude Code treats a yes passed on by another agent as untrusted. So a yes cannot be a message. It has to be the global session answering the other agent's own prompt, through ph. In the comparison this worked: with its rights written down, the yes your mandate covered went through 6 times of 6.
 
+Your mandate file stays as the text that says what it may say yes to.
 
 ### What it remembers, and what it costs
 
@@ -173,6 +175,7 @@ These are open, and I had presented some of them as more decided than they are.
 
 - **The worker that ran the comparison wrote the checklist, the page of instructions and the scores.** The page asks for much of what the checklist counts. So the scores say "it does what it is told", not "it would think of it by itself".
 - **The stand-in sessions are tidy:** six clear lines on a screen. Yours are long and muddled, and they change while it looks.
+- **Every candidate started with an empty conversation.**
 - **One or two passes of each.**
 - **The night for the notifications trial is made up,** by the same worker that marked it.
 - **The daily cost is extrapolated.**
@@ -192,6 +195,7 @@ Smallest first. Only the first is needed to begin. The sizes are the workers' es
 | 6 | A hidden state for sessions, `ph hide` | about 80 lines |
 | 7 | It is there whenever ph runs, with no setup step, chosen by a setting | not sized |
 
+Already built today, outside this report: unfinished automation runs stay in front of you, and `ph tell` to many sessions at once.
 
 ## Your decisions
 

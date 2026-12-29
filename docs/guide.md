@@ -40,7 +40,7 @@ make upgrade    # install, do again what ph setup did, and restart ph
 
 ## What you see
 
-Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, with the name at its left end, or only its φ where the tabs need the room (with the shader, the strings that swing at its right end are livelier while agents work and warmer while one waits for you), and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row counts, on its right, how many agents are blocked, failed, or done and not looked at yet (`▲ 1 blocked`). When nobody waits it is empty. If it says in red that a program of a closed pane does not end, macOS is stuck with it: save your work and restart before you open more, because new terminals may hang, in ph and elsewhere. `C-a n` goes to the next that waits: questions first, then what broke off, then what is to read, and in each the longest wait first. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
+Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, with the name at its left end, or only its φ where the tabs need the room (with the shader, the strings that swing at its right end are livelier while agents work and warmer while one waits for you), and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row counts, on its right, how many agents are blocked, failed, or done and not looked at yet (`▲ 1 blocked`). When nobody waits it is empty. If it says in red that a program of a closed pane does not end, macOS is stuck with it: save your work and restart before you open more, because new terminals may hang, in ph and elsewhere. `ph focus --waiting` goes to the next that waits: questions first, then what broke off, then what is to read, and in each the longest wait first. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
 
 A pane running an agent shows a face, the logo of its tool and a word for what the agent says it is doing. The logo has the colour of the state. A known agent (Claude Code, Codex or Copilot) that has not said anything yet is unknown. A shell, an editor or anything else shows none of that. Each tab shows the logo of every agent in it, each in the colour of its own state; of more than 6, those that need you least are a number (`+2`). A tab you are not on has its name in amber, red or green too while an agent in it is blocked, failed or done and not looked at, the most urgent of them first. The tab in front stands out of the line and has a bright name instead; its logos say the rest.
 
@@ -86,7 +86,7 @@ A page of `ph view` belongs to the pane it covers, so going back to that pane sh
 ## The phantom
 
 The phantom is one session that is always there: ph starts it with itself. `C-a g`, `M-0` or a click on the φ goes to it, and from it back to where you were. `ph phantom` does the same. It has no number and no place in the tab row; the φ is white while it is open and has the colour of its state when it waits for you.
-It is Claude Code in `~/.ph/phantom`, which ph sets up by itself the first time; Claude Code then asks once whether you trust that folder. It starts on Opus 5.6, whatever your own default is. ph wakes it only for what needs you or stands still, and what has merely ended it hears with your next words.
+It is Claude Code in `~/.ph/phantom`, which ph sets up by itself. The first time a card stands there and nothing runs: `Enter` starts the phantom, on your own plan, and `n` turns it off (`ph set phantom=claude` brings it back). Claude Code then asks once whether you trust that folder: go down to "Yes, I trust this folder", since "No" is marked, and with it the phantom may not run ph. It starts on Opus 5.6, whatever your own default is; `ph set model=ID` names another. ph wakes it only for what needs you or stands still, and what has merely ended it hears with your next words.
 
 Neither it nor the page beside it can be closed: `C-a x` says so, and when Claude Code ends, by `/exit`, `Ctrl-C` twice or a crash, ph starts it again at once in the same talk. A line that you had not sent and an answer that was being written are lost with it. If it fails three times in a minute ph stops, the pane says why, and `C-a x` there tries again. `ph close phantom` starts it anew.
 
@@ -96,9 +96,30 @@ For a night without you there is `ph set check=5`: 5 minutes after a session end
 
 What you can set, as its model, the page and a second view beside it, is in the settings: `ph set`, or `C-a S`.
 
+### The notes of the phantom
+
+They are plain Markdown in `~/.ph/phantom`: `tasks.md` and `tasks/`, `backlog.md`, and `kb/` (what it knows, and why). You may change them in any editor. ph makes them empty the first time and never writes over them.
+
+**A history on this Mac.** At the end of each turn of the phantom ph saves those that changed, in `~/.ph/phantom.git`. To look, and to bring one back as it was before the last change:
+
+```sh
+git --git-dir ~/.ph/phantom.git log --stat main
+git --git-dir ~/.ph/phantom.git show main~1:tasks.md > ~/.ph/phantom/tasks.md
+```
+
+**A backup.** Make an empty private repository, then `ph set backup=ADDRESS`, for example `git@github.com:YOU/phantom-notes.git`. git needs a login for it that does not ask, such as an ssh key. That opens a page: what goes there, and whether a stranger can read the address. `y` there sends the history at once and says how that went, and from then on ph sends at the end of the phantom's turns, at most every 10 minutes. ph can prove that a stranger cannot read it only for an `https` address whose server wants a login. For the others, such as `git@...`, say yes only if you know that it is private. Who else has a login for it ph does not see. If anybody can read it later, or nothing arrives for a day, ph stops or tries on, and it stands in `ph waiting`. ph looks at that once a day at the end of a turn of the phantom, so not while the phantom is off or has nothing to do. The same command again sends what is new at once, for example before you leave this Mac. `ph set backup=off` ends it.
+
+**On a new Mac:** `ph phantom restore ADDRESS`, before the phantom there has notes of its own. Its rules, tasks and knowledge come back. Then `ph set backup=ADDRESS` once more, so that this Mac sends them from now on. What it may approve for you, `~/.ph/mandate.md`, does not: that you give anew on each Mac. The phantom reads these notes as your rules, so bring them back only from a repository that nobody else can write to.
+
+**What goes along:** `rules.md`, `tasks.md`, `backlog.md` and each `.md` file in `tasks/` and `kb/`, also later ones. They quote you, name your projects and hold what the phantom knows of them. All that ever stood in them goes too, also what was deleted: to begin anew, delete `~/.ph/phantom.git` before you give an address.
+
+**What stays out:** the whole of what you typed to the phantom (`log.md`), the briefs, the talk itself, and each file with a line that looks like a secret. The phantom is told which file and line, and its last good version stays in the history. No check finds every secret. If one got through: change that secret first, take it out of the note, delete the repository and `~/.ph/phantom.git`, and make a new one with `ph set backup=ADDRESS`. ph begins a new history.
+
+If `~/.ph/phantom` has a git of its own, ph leaves it alone and does none of this.
+
 ## Who is waiting
 
-`C-a w` opens the overview over what you are doing: every pane under its project or its tab, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their group. Beside the list is the end of the selected pane's screen. The cursor is in the search, so type what you look for. The first one that `C-a n` would go to is selected, so Enter goes straight to it. An arrow leads into the list, and there `j` and `k` or the arrows move, `l` goes into what is selected and `h` out of it, and `/` searches again. Escape closes it. A number is a search for that tab, which is how you get to one past the ninth: `C-a w 1 2` and Enter.
+`C-a w` opens the overview over what you are doing: every pane under its project or its tab, and for each what runs in it, its state, since when, and what it asks. Those that wait for you come first in their group. Beside the list is the end of the selected pane's screen. The cursor is in the search, so type what you look for. A few letters are enough: `lntn` finds `lantern-app`, and `kmp chk` finds `checks` in the project `kompass`. The first one that `ph focus --waiting` would go to is selected, so Enter goes straight to it. An arrow leads into the list, and there `j` and `k` or the arrows move, `l` goes into what is selected and `h` out of it, and `/` searches again. Escape closes it. A number is a search for that tab, which is how you get to one past the ninth: `C-a w 1 2` and Enter.
 
 In the overview the panes are by project, whichever tab they are in. A project is a repository with its worktrees. A shell belongs to the one it was opened in, also after a `cd`, and an agent to the one it was started in, also if you start it by hand; when it quits the pane is with its shell's project again. What was started in none, temporary work too, is under `misc` at the end. Tab changes to the tabs, where each has its own panes under it. Enter or a click on a heading closes it to one line with the number of its panes and the mark of one that waits, and again opens it. `p` pins the project of what is selected: it stays at the top, also with nothing open in it, and then Enter opens a shell there. A `← factory` after a pane's name says that factory's command opened it.
 
@@ -108,7 +129,7 @@ In the overview the panes are by project, whichever tab they are in. A project i
 - **Red:** a session that failed, or ended or was killed while it worked.
 - **Green:** a session that has finished, and you have not looked.
 
-Each row has its age, who it is, and the question in its own words. Three lines of them are there, and the rest when you select the row. Enter or a click brings that session in front of you, and resumes it if its pane is gone. A row that is dealt with goes dim and stays in its place: it is read. That is so once you open it with Enter, when you answer the question or the session settles it, when what broke off goes on, and when the session is closed. A restart changes nothing. It never leaves: the list is its own history, the newest at the top and the older rows further down. `ph waiting`, the counts at the bottom right and `C-a n` have only what is unread.
+Each row has its age, who it is, and the question in its own words. Three lines of them are there, and the rest when you select the row. Enter or a click brings that session in front of you, and resumes it if its pane is gone. A row that is dealt with goes dim and stays in its place: it is read. That is so once you open it with Enter, when you answer the question or the session settles it, when what broke off goes on, and when the session is closed. A restart changes nothing. It never leaves: the list is its own history, the newest at the top and the older rows further down. `ph waiting`, the counts at the bottom right and `ph focus --waiting` have only what is unread.
 
 While the phantom runs, a session that needs something, broke off or is done tells the phantom, and you see only what it puts there, dialogs that ask you, pages for you and trouble with the Mac. What it has not seen to after 10 minutes comes to you by itself. `ph waiting --history held back` says what it kept from you and why.
 
@@ -131,10 +152,10 @@ What hiding is for: work that you do not watch.
 
 - A session starts five others. You need to hear from them, and not to have five more tabs.
 - `C-a b` puts one away. It works on, and you are back in the tab you came from.
-- It comes to you when it needs you: `C-a n`, the sidebar, a notification. When it has finished it is to read, and it stays under `hidden` until you close it.
+- It comes to you when it needs you: the sidebar, a notification. When it has finished it is to read, and it stays under `hidden` until you close it.
 - `C-a b` while you visit it brings it back as a tab.
 
-They are in the sidebar's tabs and in the overview under `hidden`, there by project, each worker under the session that opened it, and in the palette with the word `hidden`. Enter there or on its row in the sidebar, or `C-a n`, visits it: it fills the window and stands at the end of the tab row with a dot. To leave, go anywhere else, and it is hidden again. What you open beside it is hidden with it. `C-a b` there, or `ph show p3`, gives it a tab for good. `C-a x` ends it, as everywhere. After a restart it is hidden as before.
+They are in the sidebar's tabs and in the overview under `hidden`, there by project, each worker under the session that opened it, and in the palette with the word `hidden`. Enter there or on its row in the sidebar visits it: it fills the window and stands at the end of the tab row with a dot. To leave, go anywhere else, and it is hidden again. What you open beside it is hidden with it. `C-a b` there, or `ph show p3`, gives it a tab for good. `C-a x` ends it, as everywhere. After a restart it is hidden as before.
 
 The list has all that you have not seen and the last 500 rows that you have. What is older, and what the phantom kept from you, is still to be found, with when it was dealt with, how, and how long it had waited: `ph waiting --history`, or with a word only what has that, `ph waiting --history shop`. In the palette it is after a `!`: `C-a f`, then `!shop`, and Enter goes to that session.
 
@@ -172,7 +193,7 @@ Reading never changes the page: `dd` and `x` take a comment away and nothing els
 
 A block marked `mermaid` is drawn as a picture if it is a flowchart, a sequence or a state diagram. A table or a diagram that is wider than the page is moved with the left and right arrow keys. Any other block stays as it is written, under a line that says why it was not drawn.
 
-The page covers only the pane that you opened it from, and the program there runs on. Your other panes stay in view: go to them with `C-h/j/k/l` or a click as always, and come back to the page in the same way. When you close it the pane is there as it was. Over a pane of under 60 columns it has the whole window as soon as you are in it, since it could not be read there. `C-a z` gives the page the whole window, and again its pane's place. `C-a s` and `C-a i` move the page beside or below the pane, and `C-a c` into a tab of its own, so you can put it aside. The page stays where you were, with your notes. When an agent opens a page for you and you are somewhere else, nothing comes in front of you. The page waits over the agent's own pane, its row says `read plan.md`, you get the notification of an agent that needs you, and `C-a n` takes you there. The row says it until you close the page.
+The page covers only the pane that you opened it from, and the program there runs on. Your other panes stay in view: go to them with `C-h/j/k/l` or a click as always, and come back to the page in the same way. When you close it the pane is there as it was. Over a pane of under 60 columns it has the whole window as soon as you are in it, since it could not be read there. `C-a z` gives the page the whole window, and again its pane's place. `C-a s` and `C-a i` move the page beside or below the pane, and `C-a c` into a tab of its own, so you can put it aside. The page stays where you were, with your notes. When an agent opens a page for you and you are somewhere else, nothing comes in front of you. The page waits over the agent's own pane, its row says `read plan.md`, you get the notification of an agent that needs you, and `ph focus --waiting` takes you there. The row says it until you close the page.
 
 `ph view --full` opens it in a popup over the whole tab instead, which takes all keys until you close it.
 
@@ -217,7 +238,7 @@ A temporary session says `temporary` on its border, and `ph ls`, `ph find` and t
 
 If the daemon was stopped with `ph kill-server`, the folders of what was open are left behind. `ph tmp list` shows them, `ph keep <session>` still keeps one, and `ph tmp clean` discards those older than a week (`--older-than 1d`).
 
-**Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. `ph setup --trust` settles that once for every folder below `~/.ph`.
+**Claude Code asks whether you trust a folder** the first time it runs in one, and a temporary folder is always new. `ph setup --trust` settles that once for every folder below `~/.ph` but the phantom's, which has rights of its own to agree to.
 
 ## Automations
 
@@ -299,6 +320,7 @@ The first line is the folder that most of your projects are in, `~/Programming` 
 
 In it, Enter goes there, and `C-t`, `C-s` and `C-i` open the project in a new tab, to the right or below instead.
 
+The index behind all this is in `~/.ph/index/`. It holds your prompts, so only you can read it, and it stays on this machine. You can delete it at any time; the next search makes it again, in about 5 seconds for several thousand sessions.
 
 ## The look
 
@@ -331,7 +353,7 @@ Inside tmux there is no shader, because tmux does not let its numbers through. I
 
 ## Commands
 
-The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, `ph help COMMAND` tells all of one, and `ph skill` has the steps for whole jobs, such as starting a worker and waiting for it. What returns facts prints JSON with `--json`. A few to begin with are in [the README](../README.md#what-agents-get).
+The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, `ph help COMMAND` tells all of one, and `ph skill` names the guides for whole jobs, such as starting a session and checking its work. What returns facts prints JSON with `--json`. A few to begin with are in [the README](../README.md#what-agents-get).
 
 There is one session, the daemon's; `ph ls` shows it with its tabs and the panes in each. `*` is the pane in focus, a tab carries its most urgent state, and what a blocked agent asks stands under its pane:
 
@@ -347,7 +369,7 @@ session: 2 tabs, 3 panes (attached)
 
 `ph new`'s own options come before the program; everything after it is the program's (`ph new -n build /bin/sh -c 'make; exec sh'`), and `--` ends them too. It runs a program, not a shell function, and with a small environment (`PATH`, your locale and little else), not that of the shell you typed it in. To start Claude Code with your profile function, open a pane and type `claude` in it as usual.
 
-Agents may do this too, but type into, close and hide only the sessions that they started, or that those started; `ph level PANE worker --under PANE` puts one under another. Only you attach, press ph's keys (`ph press`) and stop ph. `ph setup --agents` (a part of `standard` and `full`) adds the standing rules to what Claude Code, Codex and Copilot CLI read at every start (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.copilot/copilot-instructions.md`). They count when `PH_PANE` is set, and their last lines say when to run `ph skill`, which tells them how to do a job in ph. An agent that a session starts with `ph new` or `ph quick` also has the text of its level at the end of its system prompt: a coordinator, the main session of a project, or a worker, which does one piece of work. `ph new --level coordinator` or `--level worker` says which; what you start yourself gets none. `ph level p3,p4 coordinator` gives sessions that are there already their level, under the phantom, and `ph level p5 worker --under p3` puts one under another; `none` takes it away. Their agents have the text from their next start, as after `ph restart`, but Claude Code goes on with the old one in a conversation until you type `/compact` in it. `ph ls` shows the level. `ph ls --screens` shows all that runs in one call. `ph setup --undo agents` takes the lines out. A pane that an agent opened is listed under the agent's in the sidebar and the overview. The same text is a skill folder in `skills/ph/`, if you want it as one.
+Agents may do this too, but type into, close and hide only the sessions that they started, or that those started; `ph level PANE worker --under PANE` puts one under another. Only you attach, press ph's keys (`ph press`) and stop ph. `ph setup --agents` (a part of `standard` and `full`) adds the standing rules to what Claude Code, Codex and Copilot CLI read at every start (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.copilot/copilot-instructions.md`). They count when `PH_PANE` is set, and name the guides for whole jobs in `~/.ph/guides`. An agent that a session starts with `ph new` or `ph quick` also has the text of its level, a coordinator, the main session of a project, or a worker, which does one piece of work, and a few lines to remind it at each prompt. Both come by flags for that session, so your settings stay as they are. Codex asks once whether you trust the hook of ph that prints those lines: `Trust all and continue`, and until then that session waits. `ph new --level coordinator` or `--level worker` says which; what you start yourself gets none. `ph level p3,p4 coordinator` gives sessions that are there already their level, under the phantom, and `ph level p5 worker --under p3` puts one under another; `none` takes it away. Their agents have the text from their next start, as after `ph restart`, but Claude Code goes on with the old one in a conversation until you type `/compact` in it. `ph ls` shows the level. `ph ls --screens` shows all that runs in one call. `ph setup --undo agents` takes the lines out. A pane that an agent opened is listed under the agent's in the sidebar and the overview. The same text is a skill folder in `skills/ph/`, if you want it as one.
 
 ## Notifications when an agent needs you
 
@@ -411,7 +433,7 @@ What does not come back: any other program that was running (an editor, a build,
 When you lose panes, whatever the cause, ph keeps the layout from before as `~/.ph/layout.json.1`, and the four before that as `.2` to `.5`. To go back to one, outside of ph, since this ends everything that runs in it:
 
 ```sh
-ph kill-server
+ph kill-server --force
 cp ~/.ph/layout.json.1 ~/.ph/layout.json
 ph
 ```
@@ -441,4 +463,4 @@ codex    *                    codex resume {id}
 
 **The mouse.** In a pane whose program did not ask for the mouse, a drag selects inside that pane only and copies when you let go. That is all it does: a live pane stays live, a pane that was scrolled back stays where it is. A light runs through the text so you see what you got. A double click copies a word, a triple click a line. Drag past the top or bottom edge to select more than fits. In Claude Code, Neovim and other programs that take the mouse, the drag goes to the program; hold Shift to use Ghostty's own selection instead, which runs across pane borders. A program's selection looks like ph's if its background is `#32224d`: set that in the program's theme. `ph read <pane> --history` prints a pane's whole text if you want it elsewhere.
 
-**Zoom.** `C-a z` lets the focused pane float over the tab at nearly its full size, and again puts it back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, `C-a n`) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart. The sidebar stays beside it. **Full screen** is `C-a Z`: the pane or page has the whole window, over the sidebar too, and again puts it back.
+**Zoom.** `C-a z` lets the focused pane float over the tab at nearly its full size, and again puts it back. The tab shows a `Z` while zoomed. Moving to another pane (`C-h/j/k/l`, a tab) or splitting unzooms, as in tmux. A zoomed tab stays zoomed after a restart. The sidebar stays beside it. **Full screen** is `C-a Z`: the pane or page has the whole window, over the sidebar too, and again puts it back.

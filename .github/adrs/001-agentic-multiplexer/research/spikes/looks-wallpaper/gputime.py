@@ -13,6 +13,7 @@ def main():
     rows += [(f"  only {k}", build(**{**dict(eyes=0, discs=0, wave=0, pads=0), k: 1})) for k in ("eyes", "discs", "wave", "pads")] + [("  all, no room for letters", build(guard=0))]
     if (m := TMP / "mask.png").exists(): rows += [(f"mask {x}x{y}", masks.build(m, x, y, (1200, 675))) for x, y in ((64, 36), (160, 90), (320, 180), (640, 360))]
     uni = "uniform float iTime, iTimeCursorChange, iTimeFocus; uniform vec4 iPreviousCursor, iCurrentCursorColor, iPreviousCursorColor;\n"
+    rows += [(f"yours: {y.name}, while it glows", uni + y.read_text()) for y in YOURS[:1]]
     t = ctx.texture(f.size, 3, f.tobytes(), alignment=1); t.use(0); fb = ctx.simple_framebuffer(f.size, 4); fb.use()
     for name, text in rows:
         t0 = time.time(); s = Shader(text, ctx); fill = dict(iResolution=(*f.size, 1.0), iPalette=[((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255) for v in c.pal])

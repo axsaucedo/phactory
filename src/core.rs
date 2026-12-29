@@ -15,6 +15,7 @@ mod answers;
 mod asks;
 mod auto;
 mod children;
+mod commands;
 mod comments;
 mod cut;
 mod dialog;
@@ -26,6 +27,7 @@ mod lead;
 mod links;
 mod list;
 mod mac;
+mod missing;
 mod news;
 mod pane;
 mod permit;
@@ -82,6 +84,8 @@ const LONGEST: usize = 100;
 const NOTICE: Duration = Duration::from_secs(2);
 /// A pane that he steps out of sooner than this, with nothing typed in it, was only on the way.
 const STAYED: Duration = Duration::from_millis(500);
+/// So long ph waits for more sessions to begin before it looks for them on the disk.
+const INDEX_WAITS: Duration = Duration::from_secs(3);
 /// Requests to stop whose answer is not written yet: server.rs writes it on a thread of its own.
 pub static OWED: AtomicUsize = AtomicUsize::new(0);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
@@ -279,6 +283,10 @@ pub struct Core {
     /// What waits for him.
     inbox: inbox::Inbox,
     cuts: cut::Cuts,
+    /// What has to be back after a start, and when ph looks for it.
+    missing: missing::Missing,
+    /// The commands of sessions that run, for the line in the log when one ends.
+    commands: commands::Commands,
     tells: Vec<tell::Tell>,
     permits: permit::Permits,
     answers: answers::Answers,
@@ -287,7 +295,9 @@ pub struct Core {
     news: news::News,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
-    /// The pane `C-a n` went to last, and since when it was waiting then.
+    /// The day that its lines are of, in UTC.
+    log_day: String,
+    /// The pane `ph focus --waiting` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, (usize, i64, u64))>,
     /// When to interrupt him with a notification.
     notify: Notify,
@@ -309,6 +319,8 @@ pub struct Core {
     drag: Option<Drag>,
     /// A press on a link to a file, until it is known whether it is a click.
     held: Option<links::Held>,
+    /// The cards of the Floor that can be opened by their IDs.
+    cards: links::Cards,
     /// The pane that was last told where the pointer is with no button down.
     hovered: Option<PaneId>,
     /// When and where a click on a link last opened a file.
@@ -340,6 +352,8 @@ pub struct Core {
     look_due: Option<Instant>,
     /// When a window that he is not in gets the frame that it was not given.
     behind_due: Option<Instant>,
+    /// When the index of sessions is brought up to date, once for all that began until then.
+    index_due: Option<Instant>,
     /// When we last asked what powers the machine.
     power_seen: Instant,
     front_seen: Instant,
@@ -372,6 +386,35 @@ pub struct Core {
     checks: Vec<auto::Check>,
     /// What the views and the sidebar show of them, read when it is drawn after a change.
     autos: Autos,
+}
+
+/// The program that was asked for, as it may stand in the log: only one that there is. Anything else is a word that somebody typed.
+fn program_word(word: &str) -> String {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let there = !word.is_empty() && if word.contains('/') { std::path::Path::new(word).is_file() } else { std::env::split_paths(&path).any(|d| d.join(word).is_file()) };
+    if there { word.into() } else { "...".into() }
+}
+
+/// Why ph refused something, for the log: without any word that was typed for it, since each can be a password.
+fn reason(why: &str, typed: &[String]) -> String {
+    let mut why = why.to_string();
+    for w in typed.iter().flat_map(|t| t.split_whitespace()).filter(|w| w.len() > 3 && w.contains(|c: char| !c.is_alphanumeric())) {
+        why = why.replace(w, "...");
+    }
+    // And what a sentence of ph has made of one: in quotes, in small letters or cut short.
+    let bare: Vec<String> = typed.iter().flat_map(|t| t.split(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    let hides = |run: &str| {
+        let run = run.to_lowercase();
+        bare.iter().any(|w| *w == run || run.len() > 3 && w.contains(&run) || w.len() > 3 && run.contains(w.as_str()))
+    };
+    let (mut said, mut rest) = (String::new(), why.as_str());
+    while !rest.is_empty() {
+        let word = rest.starts_with(char::is_alphanumeric);
+        let (run, after) = rest.split_at(rest.find(|c: char| c.is_alphanumeric() != word).unwrap_or(rest.len()));
+        said += if word && hides(run) { "..." } else { run };
+        rest = after;
+    }
+    feed::short(&said, 300)
 }
 
 impl Core {
@@ -431,12 +474,15 @@ impl Core {
             waits: Vec::new(),
             inbox: Default::default(),
             cuts: Default::default(),
+            missing: Default::default(),
+            commands: Default::default(),
             tells: Vec::new(),
             permits: Default::default(),
             answers: Default::default(),
             owed: Default::default(),
             news: news::News::new(),
             log: None,
+            log_day: String::new(),
             last: None,
             trail: Trail::default(),
             visit: None,
@@ -449,6 +495,7 @@ impl Core {
             logos: Logos::default(),
             look_due: None,
             behind_due: None,
+            index_due: None,
             ahead: None,
             power_seen: Instant::now(),
             front_seen: Instant::now(),
@@ -476,6 +523,7 @@ impl Core {
             clip: None,
             drag: None,
             held: None,
+            cards: Default::default(),
             hovered: None,
             opened_file: None,
             pages: Vec::new(),
@@ -484,6 +532,9 @@ impl Core {
             tab_title: String::new(),
             staging: false,
         };
+        // Of a ph that last ran some days ago: its lines are of the day of the last one.
+        let last = log.as_ref().and_then(|f| f.metadata().ok()).filter(|m| m.len() > 0).and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+        c.log_day = clock::day(last.map_or_else(clock::epoch, |t| t.as_secs() as i64));
         c.log = log;
         c.inbox = inbox::Inbox::load(c.dir());
         c.answers = answers::Answers::load(c.dir());
@@ -492,14 +543,60 @@ impl Core {
         c
     }
 
+    /// The answer to a request that ph refuses, with its reason in the log.
+    fn refuse(&mut self, op: &str, pane: &str, why: String) -> Reply {
+        self.log(serde_json::json!({"op": op, "pane": self.pane_word(pane), "ok": false, "why": reason(&why, &self.typed_for(&[pane]))}));
+        Reply::err(why)
+    }
+
+    /// The name of a pane as it may stand in the log: only one that there is.
+    fn pane_word<'a>(&self, name: &'a str) -> &'a str {
+        if name.is_empty() || self.pane_by_name(name).is_some() { name } else { "..." }
+    }
+
+    /// Of these words those that no reason in the log may repeat: all but the names of panes. And what such a pane asks, which ph says
+    /// when it refuses to type there: that can be a whole command.
+    fn typed_for(&self, words: &[&str]) -> Vec<String> {
+        let there = |w: &&&str| !w.is_empty() && self.pane_by_name(w).is_some();
+        let asks = words.iter().filter(there).filter_map(|w| self.panes.get(&self.pane_by_name(w)?)).map(|p| p.msg.clone());
+        words.iter().filter(|w| !there(w)).map(|w| w.to_string()).chain(asks).collect()
+    }
+
     /// One line in the log: what happened, when. Never pane output or
     /// typed text: callers log the length of what was typed, not the bytes.
     fn log(&mut self, mut v: serde_json::Value) {
+        self.log_by_day();
         let Some(f) = self.log.as_mut() else { return };
         let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
         v["t"] = serde_json::json!(ms as u64);
         use std::io::Write;
         let _ = writeln!(f, "{v}");
+    }
+
+    /// With the first line of a new day the log of the last one gets that day's name, in one step, and is packed beside it: in one file it
+    /// grew by some megabytes a day for ever. A file of that name that is there already is never written over.
+    fn log_by_day(&mut self) {
+        let day = clock::day(clock::epoch());
+        if self.log.is_none() && !self.cfg.log_path.is_empty() {
+            // It could not be opened, perhaps for a moment only.
+            self.log = std::fs::OpenOptions::new().create(true).append(true).open(&self.cfg.log_path).ok();
+        }
+        if self.log.is_none() || day == self.log_day {
+            return;
+        }
+        let old = std::mem::replace(&mut self.log_day, day);
+        let Some((start, end)) = self.cfg.log_path.rsplit_once('.') else { return };
+        let kept = format!("{start}-{old}.{end}");
+        if [kept.clone(), format!("{kept}.gz")].iter().any(|f| std::path::Path::new(f).exists()) || std::fs::rename(&self.cfg.log_path, &kept).is_err() {
+            return;
+        }
+        self.log = std::fs::OpenOptions::new().create(true).append(true).open(&self.cfg.log_path).ok();
+        // One that a stop cut off while it was packed is still there whole, and is packed now.
+        let pack = "exec /usr/bin/gzip -f \"$1\"-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].\"$2\"";
+        let null = std::process::Stdio::null;
+        if let Err(e) = std::process::Command::new("/bin/sh").args(["-c", pack, "sh", start, end]).stdin(null()).stdout(null()).spawn() {
+            eprintln!("ph: cannot pack {kept}: {e}");
+        }
     }
 
     /// The layout after a change, as pane names per tab and the focus.
@@ -556,6 +653,8 @@ impl Core {
             for m in batch {
                 match m {
                     Msg::PtyOut(id, b) => {
+                        #[cfg(feature = "forks")]
+                        self.panes.get(&id).inspect(|p| crate::tape::add(&p.name, "out", &b));
                         let e = out.entry(id).or_default();
                         e.0.extend_from_slice(&b);
                         e.1 += 1;
@@ -666,17 +765,17 @@ impl Core {
                 let _ = done.send(());
             }
             Msg::Req(r, conn, reply) if r.op == "wait" => {
-                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { r.pane.clone() } else { r.panes.join(",") }, "state": r.state, "len": r.text.len()}));
+                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { self.pane_word(&r.pane).to_string() } else { r.panes.iter().map(|p| self.pane_word(p)).collect::<Vec<_>>().join(",") }, "state": r.state.split(',').map(|s| if requests::waits_for(s.trim()) { s } else { "..." }).collect::<Vec<_>>().join(","), "len": r.text.len()}));
                 self.wait(*r, conn.map_or(0, |c| c.0), reply)
             }
             Msg::Req(r, _, reply) if r.op == "tell" => {
-                self.log(serde_json::json!({"op": "tell", "from": r.from, "pane": r.pane, "len": r.text.len()}));
+                self.log(serde_json::json!({"op": "tell", "from": r.from, "pane": self.pane_word(&r.pane), "len": r.text.len()}));
                 self.tell(*r, reply)
             }
             Msg::Req(r, _, reply) if r.op == "permit" => self.permit(*r, reply),
             Msg::Req(r, _, reply) if r.op == "enter" => self.enter(*r, reply),
             Msg::Req(r, _, reply) if r.op == "answer" => {
-                let said = self.answer(&r).map_or_else(Reply::err, Reply::text);
+                let said = self.answer(&r).map_or_else(|e| self.refuse("answer", &r.pane, e), Reply::text);
                 // One that has to look into Claude Code's list first answers when it has.
                 match self.permits.visit.as_mut().filter(|v| v.reply.is_none()) {
                     Some(v) => v.reply = Some(reply),
@@ -693,9 +792,13 @@ impl Core {
                     self.back = None;
                 }
                 let mut entry = (!matches!(op.as_str(), "version" | "state" | "frames" | "panes")).then(|| {
-                    serde_json::json!({"op": op, "from": r.from, "pane": r.pane, "len": r.data.len(),
-                        "argv0": r.argv.first(), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
+                    serde_json::json!({"op": op, "from": r.from, "pane": self.pane_word(&r.pane), "len": r.data.len(),
+                        "argv0": r.argv.first().map(|a| program_word(a)), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
                 });
+                let set = r.argv.first().filter(|_| op == "set").and_then(|a| Some(a.split_once('=')?.0.to_string()));
+                let mut typed = self.typed_for(&[&r.pane, &r.name, &r.cwd, &r.dir, &r.state, &r.kind, &r.about, &r.yes, &r.no, &r.size, &r.at, &r.title, &r.level, &r.under, &r.session, &r.text]);
+                typed.extend(self.typed_for(&r.argv.iter().chain(&r.panes).chain(r.env.values()).map(String::as_str).collect::<Vec<_>>()));
+                typed.push(String::from_utf8_lossy(&r.data).into_owned());
                 let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.request(*r, conn)));
                 let rep = match res {
                     Ok(rep) => rep,
@@ -710,6 +813,14 @@ impl Core {
                 }
                 if let Some(e) = entry.as_mut() {
                     e["ok"] = serde_json::json!(rep.as_ref().is_none_or(|r| r.ok));
+                    if let Some(r) = rep.as_ref().filter(|r| !r.ok) {
+                        e["why"] = reason(&r.err, &typed).into();
+                        // Of a folder nobody knows then whether it is one.
+                        e["cwd"] = "...".into();
+                    } else if let Some(name) = set {
+                        // It is one of ph's settings. What it is set to can be an address or a command with a password.
+                        e["argv0"] = format!("{name}=...").into();
+                    }
                     e["layout"] = self.layout_log();
                     let e = e.take();
                     self.log(e);
@@ -755,11 +866,12 @@ impl Core {
         }
         self.note_place();
         self.come_back();
+        self.see_to_lent();
     }
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.missing_due()).chain(self.commands_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -779,11 +891,13 @@ impl Core {
             self.learn(id);
         }
         self.see_to_panel();
+        self.see_to_lent();
         self.end_waits();
         self.go_on_telling();
         self.go_on_visiting();
         self.see_to_permits();
         self.see_to_answers();
+        self.see_to_effects();
         if self.unsaved.is_some_and(|t| now >= t) || self.worked.is_some_and(|t| now >= t) {
             self.unsaved = self.unsaved.filter(|t| now < *t);
             self.worked = self.worked.filter(|t| now < *t);
@@ -791,6 +905,11 @@ impl Core {
         }
         if self.stamp_due().is_some_and(|t| now >= t) {
             self.stamp();
+        }
+        if self.index_due.is_some_and(|t| now >= t) {
+            self.index_due = None;
+            self.log(serde_json::json!({"op": "index"}));
+            self.index();
         }
         if self.behind_due.is_some_and(|t| now >= t) {
             self.behind_due = None;
@@ -862,6 +981,8 @@ impl Core {
         self.end_snoozes();
         self.see_to_cut();
         self.see_to_owed();
+        self.see_what_is_missing();
+        self.see_to_commands();
         self.see_to_rows();
         let evs = self.dec.flush_stale(now);
         self.hand = self.dec_hand;
@@ -1130,7 +1251,12 @@ impl Core {
     /// Bring the index of sessions up to date (index.rs), in a process of its
     /// own: it can read many files, and must not hold up this thread or leave
     /// its memory behind. Not on a timer: at the start, and for a new session.
-    pub fn index(&self) {
+    /// After a restart thirty of them begin within seconds, and each run looks at every file: so one for all, a moment later.
+    pub fn index_soon(&mut self) {
+        self.index_due.get_or_insert(Instant::now() + INDEX_WAITS);
+    }
+
+    fn index(&self) {
         let (Ok(ph), Some(dir)) = (std::env::current_exe(), self.dir()) else { return };
         let mut cmd = std::process::Command::new(ph);
         cmd.arg("index").env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
@@ -1168,6 +1294,7 @@ impl Core {
         }
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
+            self.not_missed(id);
             if self.panes.get(&id).is_some_and(|p| p.state != State::None) {
                 self.event(id, "closed", String::new());
             }
@@ -1458,6 +1585,9 @@ impl Core {
     /// hook has told us which it is (`turn_ended`), and holds until the next turn.
     fn reported(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
+        if state == State::Working {
+            self.answers.went_on(id);
+        }
         if !matches!(state, State::Blocked | State::Working) {
             self.permits.over(id);
         } else if p.own.0 == State::Blocked && (state != State::Blocked || p.own.1 != msg) {
@@ -1508,7 +1638,11 @@ impl Core {
     fn set_status(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         if state == State::Working && matches!(p.own.0, State::Done | State::Idle) {
-            p.proof.clear();
+            p.said = false;
+            // One that waits to be tried stands until it is: whoever tries it may ask its builder something first.
+            if p.to_try.is_empty() {
+                p.proof.clear();
+            }
         }
         if state != State::None && p.feed.is_empty() {
             p.spoke = true;
@@ -1519,6 +1653,10 @@ impl Core {
         // It is back, so whether to resume is answered. The key that did it left a pane with no state, which answers nothing.
         let back = p.spoke.then(|| p.name.clone());
         p.own = (state, msg.into(), kind.into());
+        // That its program ended is no word of its own.
+        if state != State::None && p.exit.is_empty() {
+            self.missing.came_back(id);
+        }
         if let Some(name) = back.filter(|_| state != State::None) {
             self.is_read("answered", |i| i.pane == name && i.says == cut::ASKS);
         }
@@ -1667,7 +1805,7 @@ impl Core {
         self.focus_moved(old);
     }
 
-    /// `C-a n`: go to the next session that waits for the owner, as the status
+    /// `ph focus --waiting`: go to the next session that waits for the owner, as the status
     /// line counts them, in the order of the sidebar, and round again. The place in
     /// the round is what the pane jumped to last waits for and since when, not which
     /// panes still wait, since looking at a finished one takes it off.
@@ -1682,7 +1820,7 @@ impl Core {
         } else {
             let here = f.and_then(|id| since(self.panes.get(&id)?)).is_some();
             let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
-            self.say(&rows::keyed("C-a n", self.leader), say.into());
+            self.say("waiting", say.into());
         }
     }
 

@@ -17,7 +17,7 @@ use std::time::Duration;
 /// All files of a plugin are read each time it is used, so it cannot be of any size.
 const MOST: u64 = 20 << 20;
 /// So long the page about a plugin stands before a key on it counts.
-const STANDS: Duration = Duration::from_secs(1);
+pub const STANDS: Duration = Duration::from_secs(1);
 const BOLD: &str = "\x1b[1m";
 const RED: &str = "\x1b[31m";
 const YELLOW: &str = "\x1b[33m";
@@ -78,9 +78,10 @@ fn path(ph_dir: &str, name: &str) -> String {
 }
 
 /// The plugins on the list, by name. One without a yes of the owner is only proposed, and not here. A file
-/// `plugins/.list` in ph's folder takes its place, for the tests.
+/// `plugins/.list` in ph's folder takes its place in a test, which is where `PH_NOW_FILE` is set. That is against mistakes, and not against a program that sets it.
 fn list(ph_dir: &str) -> Vec<(String, Record)> {
-    let text = fs::read_to_string(format!("{ph_dir}/plugins/.list")).unwrap_or(LIST.into());
+    let test = std::env::var_os("PH_NOW_FILE").and_then(|_| fs::read_to_string(format!("{ph_dir}/plugins/.list")).ok());
+    let text = test.unwrap_or(LIST.into());
     let text = format!("\n{text}");
     let each = text.split("\n== ").filter_map(|e| e.split_once('\n')).map(|(name, e)| (name.to_string(), Record::parse(e)));
     each.filter(|e| !e.1.approved.is_empty()).collect()
@@ -453,7 +454,7 @@ fn ask(stage: &str, name: &str) -> Result<String, String> {
 }
 
 /// What was typed before a page can be read is no answer to it.
-fn forget_typed() {
+pub fn forget_typed() {
     // SAFETY: only drops what has come in on the terminal of this page.
     unsafe { libc::tcflush(0, libc::TCIFLUSH) };
 }
@@ -647,7 +648,7 @@ fn read(tty: Raw, stage: &str, t: &str) -> Result<Raw, String> {
 }
 
 /// The lines, cut to the window, and the keys always in sight below them.
-fn draw(lines: &[String], keys: &[(&str, &str)]) {
+pub fn draw(lines: &[String], keys: &[(&str, &str)]) {
     let (cols, rows) = quick::size();
     let all: Vec<String> = lines.iter().flat_map(|l| wrap(l, cols.saturating_sub(4).max(20))).collect();
     let room = rows.saturating_sub(4).max(1);
@@ -686,7 +687,7 @@ fn wrap(l: &str, cols: usize) -> Vec<String> {
 }
 
 /// The next key that this page knows, Escape when nobody is there any more.
-fn key() -> char {
+pub fn key() -> char {
     let mut b = [0u8; 64];
     loop {
         match std::io::stdin().read(&mut b) {

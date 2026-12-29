@@ -84,6 +84,7 @@ It names the step, says what was expected and what was found, shows the steps th
 
 ## 2. The workflow catalogue
 
+Written before the harness, from a list of what tmux does and the ADR-001 first-version list. "Ref" says whether tmux does the same thing and can serve as an outside reference (**tmux**), or whether only our stated expectation judges it (**own**). "Built" marks the 12 implemented here plus the 3 hold-outs; the rest need features the spike code does not have yet (popup, sessions, copy mode).
 
 | # | Story: steps, and the state that must hold | Ref | Built |
 |---|---|---|---|
@@ -98,8 +99,10 @@ It names the step, says what was expected and what was found, shows the steps th
 | 9 | Three panes want the owner: two blocked, one done. Next-needs-me visits the one blocked longest, then the other, then the done one, then stops. | own | w09 |
 | 10 | One client stops reading, another vanishes. A pane prints 20,000 lines: the daemon stays responsive, drops both clients, the pane keeps working. | own | w10 |
 | 11 | The outer terminal's answers to the client's own questions arrive mixed with typing: none of them reach the pane. A program asking the terminal a question gets exactly one answer. | own | w11, h02 |
+| 12 | Tabs and panes from the prefix table: C-a 1, C-a n, C-a p, C-a c, C-a s, C-a x behave as in tmux. | tmux | w12 |
 | 13 | Crash while working in the second tab; after restore keep working there: close a pane, split again. | own | h01 |
 | 14 | A tab with a working, a done and a blocked pane shows blocked; approving shows done. | own | h03 |
+| 15 | Twenty-two panes over eight tabs: open, switch through every tab, every pane box valid, typing reaches the right pane. | tmux | |
 | 16 | Resize a divider with C-a and arrow keys, holding to repeat: sizes move by the step, programs told, clamped at the edges. | tmux | |
 | 17 | Rename a tab and a pane; detach, reattach, restart: names kept. | tmux | |
 | 18 | Mouse: click a pane to focus it, drag a divider, scroll a program that asked for mouse reports and one that did not. | tmux | |
@@ -115,6 +118,7 @@ It names the step, says what was expected and what was found, shows the steps th
 | 28 | Hide a session from search; it no longer appears; unhide brings it back. | own | |
 | 29 | Ten notifications in a minute from agents in tabs he is looking at: none interrupt him; one from a hidden tab blocked on a permission does. | own | |
 | 30 | A program with a bad escape sequence, a very long line, wide characters and emoji: the pane and its neighbours stay intact. | tmux | |
+| 31 | Ctrl-c, ctrl-d, ctrl-z, alt-arrow and the other keys in the key table reach a pane exactly as a bare Ghostty would send them. | tmux | (round 2 oracle) |
 | 32 | The machine reboots. On first `ph`, the layout comes back and agents resume; panes that ran plain commands show where they were. | own | |
 | 33 | Two clients attached at different sizes: the layout follows the most recent one, the other shows it without breaking. | tmux | |
 | 34 | A pane's program exits: the pane closes as in tmux, focus moves to the neighbour, and an agent pane that exits with an error shows error first. | tmux | |
@@ -242,6 +246,7 @@ Not layout arithmetic, not the status state machine, not input decoding: workflo
 
 **Split.** The visible workflows live in the repo (`workflows/`), where the building agents read and run them. The hold-out workflows live where the building agents cannot read them: a separate private repository or the factory gate's own storage, mounted only for the gate run. In this spike they sit in `seed/holdout/` only to be runnable.
 
+**What builders see when a hold-out fails.** Only that a hidden workflow failed and which invariant or which pane property was wrong, not the steps. The full message goes to the owner and the slow brain. Otherwise the hold-out becomes a visible test with extra steps (research on this in research-wiki `sinks/gaming-the-check.md`, **read** as background).
 
 **Tracking the false-pass rate.** The seeded bug list grows: every real bug found becomes a new entry in `seed/bugs.txt` (as text substitutions against the code where it was found, re-anchored when the code moves). On a schedule, the gate plants each one against the current code and runs the visible set. False-pass rate = bugs the visible set misses / all bugs. Today it is 4 of 19 (21 %), **measured**. Each bug the hold-outs catch and the visible set misses is a candidate for a new visible workflow, and the hold-out that caught it is then replaced by a fresh one. A rising rate means the visible workflows are being fitted to the code rather than to the behaviour.
 

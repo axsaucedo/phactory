@@ -6,6 +6,7 @@ use super::Core;
 use super::feed::short;
 use super::pane::{Pane, Report};
 use crate::state::State;
+use crate::waiting::READ;
 use crate::clock::Instant;
 use crate::layout::PaneId;
 use crate::proto;
@@ -82,6 +83,13 @@ impl Pane {
     }
 }
 
+/// What stands beside a proof until somebody else has tried it.
+const UNTRIED: &str = "nobody has tried it yet";
+/// And once somebody has said that it is not right, before who that was.
+const WRONG: &str = "it is wrong, says ";
+/// The same beside what its builder said later.
+const CALLED: &str = "called wrong by ";
+
 impl Core {
     /// A record with an id: of a child of the pane's agent.
     pub(super) fn child_says(&mut self, id: PaneId, r: Report) {
@@ -147,13 +155,66 @@ impl Core {
 
     /// Its session says that the work is done, and what shows it (`ph done`). A trial of 26 December 2026, to be looked at
     /// again in a day or two: with `Pane::proof` and the request `done` it is all there is of it.
-    pub(super) fn says_done(&mut self, id: PaneId, proof: &str) {
+    /// With `to_try` there is something in it that the host user will see or use, and it is not ready until somebody else has tried it.
+    pub(super) fn says_done(&mut self, id: PaneId, proof: &str, to_try: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
-        p.proof = proof.into();
-        let e = serde_json::json!({"pane": p.name, "done": proof});
+        // An open trial is over once somebody has tried it, and not by the next thing that its builder says.
+        if !to_try.is_empty() {
+            p.tried.clear();
+        }
+        let to_try = if to_try.is_empty() { std::mem::take(&mut p.to_try) } else { to_try.into() };
+        let to_try = to_try.as_str();
+        p.said = true;
+        (p.to_try, p.proof) = (to_try.into(), if to_try.is_empty() { proof.into() } else if p.wrong.is_empty() { format!("{proof} | {UNTRIED}: {to_try}") } else { format!("{proof} | {CALLED}{}, not tried again since: {to_try}", p.wrong) });
+        let e = serde_json::json!({"pane": p.name, "done": proof, "try": to_try});
         self.log(e);
         self.needs(id, "");
-        self.tell_starter(id, proof);
+        self.tell_starter(id, proof, to_try);
+    }
+
+    /// `ph tried`: `by`, a session that did not build it or the host user, says what came of trying it.
+    pub(super) fn was_tried(&mut self, id: PaneId, by: &str, came: &str, wrong: bool) -> Result<(), String> {
+        let who = if by.is_empty() { "the host user" } else { by };
+        let Some(p) = self.panes.get_mut(&id).filter(|p| !p.to_try.is_empty() || wrong && !(p.proof.is_empty() && p.tried.is_empty())) else {
+            return Err(format!("nothing of {} waits to be tried: ph done with --try says that", self.name_of(Some(id))));
+        };
+        let what = std::mem::take(&mut p.to_try);
+        // What was said of it before goes, but for the builder's own words.
+        let own = [UNTRIED, "tried by ", WRONG, CALLED].iter().filter_map(|w| p.proof.find(&format!(" | {w}"))).min().unwrap_or(p.proof.len());
+        p.proof.truncate(own);
+        let last = std::mem::take(&mut p.tried);
+        if p.proof.is_empty() {
+            p.proof = last.clone(); // a later turn has taken the words of its builder
+        }
+        p.wrong = if wrong { who.into() } else { String::new() };
+        let verdict = if wrong {
+            // Its check is open again: it is not ready until somebody has tried it anew.
+            p.to_try = [&what, &last].into_iter().find(|w| !w.is_empty()).map_or(came.into(), |w| w.clone());
+            format!("{WRONG}{who}: {came}")
+        } else {
+            p.tried = what.clone();
+            format!("tried by {who}, {what}: {came}")
+        };
+        p.proof += &format!(" | {verdict}");
+        let name = p.name.clone();
+        let e = serde_json::json!({"pane": name, "tried": came, "by": who, "try": what, "wrong": wrong});
+        self.log(e);
+        if wrong {
+            self.is_read("wrong", |i| i.pane == name && i.group == READ);
+        }
+        self.settle(id);
+        // Its state is the same, so this says it to the phantom and to whoever waits, and puts it in the list.
+        if let Some(p) = self.panes.get(&id).filter(|p| matches!(p.state, State::Done | State::Idle)) {
+            self.event(id, "done", p.msg.clone());
+            if !wrong {
+                self.is_to_read(id);
+            }
+        }
+        self.tell_tried(id, who, came, wrong);
+        if wrong && let Some(p) = self.panes.get(&id).filter(|p| p.own.0 != State::None) {
+            self.tell_of_ph(id, format!("From ph: what you built is wrong, says {who}: {came}\nMend it. It is ready only once a session that did not build it has tried it again: {}", p.to_try));
+        }
+        Ok(())
     }
 
     /// The lead has said yes in his name and the agent has it, so its session does not need him
@@ -179,6 +240,7 @@ impl Core {
     pub(super) fn typed_in(&mut self, id: PaneId, enter: bool, he: bool) {
         if enter {
             self.notify.asked(&self.name_of(Some(id)));
+            self.answers.also_entered(id);
         }
         if enter && he && self.panes.get(&id).is_some_and(|p| !p.at_prompt()) {
             self.answers(id);

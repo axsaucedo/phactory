@@ -47,6 +47,7 @@ S = {
     'The same as today, and every tab comes back in its project. The project is saved with the tab.',
     'Projects, tabs and panes, which project is in front, and that <code>M-3</code> means another tab in each project.',
     '<b>Large.</b> Kept: panes, splits, headings. Changed: a tab gets a project and each project a tab in front; the tab row, <code>M-1..9</code>, <code>C-a n</code> and <code>p</code>; the saved layout, with a step for the old one; the numbers for the shader. Every command that takes a tab by its number (<code>focus --tab</code>, <code>close-tab</code>, <code>move-tab</code>, <code>rename-tab</code>, <code>move-pane</code>) needs to know of which project, and so does the protocol. <code>ph new</code> needs a rule for which project it opens in. Removed: the switch. 124 of the 223 workflows check tab numbers or counts.',
+    'It is the model of tmux with several sessions. Whoever keeps everything in one session would find the tabs spread over several rows of tabs.',
     f'{R["3"][1]} rows, and 3 tab rows with 1 tab each.',
     f'{R["3"][2]} rows, and each tab row stays short. This is where it begins to pay.',
     f'{R["3"][3]} rows. The 12 tabs are in the tab row of one project, where {gone3} of them does not fit either. Your other tabs are not pushed away.']),
@@ -62,19 +63,31 @@ S = {
     f'By project {R["4"][3]} rows, by tab {R["4t"][3]}, because there each tab with one pane takes 3.'])}
 A = {  # what he sees after each: for the strips
 '1': ['A tab of its own, 10, called after the folder. If you type <code>cd ~</code> there it stays tab 10.',
+      '<code>ph move-pane blog 2</code>. It goes to the tab, and as that tab is lantern the word is not needed any more.',
+      'You close laps. The tab sea stays with ranking, and says now which project it is. sports-app is not in the list, and <b>Projects</b> opens it again.',
+      'Same tabs, same rows. Agents are back as themselves and idle. garden and nvim are shells now. The run that was cut off goes on.',
       'fuzz asks something. It says so in its own place, tab 7.'],
 '2': ['Under agentic-multiplexer, with tab 10. If you type <code>cd ~</code> it has to stay there, which needs the saved origin.',
       '<code>ph move-pane blog 2</code>. Its row stays and only says tab 2. A move between tabs is hardly seen here.',
+      'You close laps, and the heading sports-app goes with it. The tab sea has one pane less.',
+      'The same headings. garden is a shell in <code>~</code> under <code>other</code>. inbox and travel are still with factory, since their tab is.',
       'One heading with 12 panes. fuzz rises to the top of it.'],
 '3': ['A tab of this project, 5. If you type <code>cd ~</code> it stays there.',
+      '<code>ph move-pane blog lantern:1</code>. It leaves this project for the other one, and is gone from your tab row.',
+      'You close laps in sea. No heading goes, because sports-app never had one. It was hidden in search-api.',
+      'The same projects with the same tabs. garden is an empty shell in home.',
       '12 tabs of one project. The others are not pushed off the tab row, but you do not see them there at all.'],
 '4': ['Under agentic-multiplexer, with tab 10. If you type <code>cd ~</code> it moves down to <code>other</code>, although you did not move it.',
       '<code>ph move-pane blog 2</code>. As in 2, the row stays and says tab 2.',
       'You close laps, and the heading sports-app goes, unless it is pinned.',
+      'The same headings. garden is a shell in <code>~</code> under <code>other</code>, beside inbox and travel.',
       'One heading with 12 panes, as in 2.']}
 INTRO = {
 '1': 'The sidebar is the tab row, with more room to say things. The tab says its project if it has another name than the tab, and a pane says its own if that differs, in dim letters. A tab with 1 pane is 1 row, and if another pane opened it, it says that in place of the project.',
+'2': f'The headings are projects, and the tab is a dim word on the row. inbox and travel are in <code>~</code>, and they stand with factory because their tab is about that project. {torn2} of the 9 tabs (sea, release and auto) are in 2 places in the list.',
 '3': 'The tab row shows only the project in front, with its name before the tabs. The list has 3 levels. Tab numbers begin at 1 in each project.',
+'4': f'What is merged today, by project, with <code>other</code> in place of a heading <code>~</code>. inbox and travel are in the tab factory but far from it in the list. {torn4} of the 9 tabs (sea, factory, release and auto) are in 2 places.'}
+CASES = [('A shell', '<code>C-a c</code> from factory', D.opens_shell), ('A move', 'blog goes to the tab lantern', D.moves), ('The last agent', 'of sports-app is closed', D.closes), ('A restart', '<code>ph restart</code>', D.restarts)]
 
 o = []
 h = o.append
@@ -94,20 +107,26 @@ def section(k):
     strips([(D.strip(k, d, m), f'<b>{c[0]}.</b> {t}') for d, m, c, t in zip(days, marks, CASES, A[k])] + [(D.strip(k, D.eleven(), {'fuzz'}), f'<b>11 others.</b> {A[k][4]}')])
     if k == '1':
         h('<h4>One project, wherever it is</h4>')
+        strips([(D.strip('1', D.the_day(), sel='newsletter', typed='lantern'), 'Typing <b>lantern</b> in the list leaves its tab and blog, which is in the tab release. This takes the place of a second view.')])
     if k == '3':
         d = D.the_day()
         for t in d:
             for p in t.panes: p.front = p.name == 'checkout'
         h('<h4>From one project to another</h4>')
         tabrows([('<b>Before</b>', D.tabrow('3', D.the_day())), ('<b>After</b><br><code>C-a )</code>, as in tmux', D.tabrow('3', d))])
+        e = D.the_day(); e.insert(2, D.Tab('voice', [D.Pane('voice', 'claude', 'working', D.ETH, '', 'Read notes.md', 'factory')], D.ETH))
         strips([(D.strip('3', D.the_day(), sel='# shop'), '<b>The sidebar.</b> <code>C-a g</code>, then <code>j</code> to the heading shop and Enter. The tab row changes with it.'),
                 (D.palette(), '<b>The palette.</b> <code>C-p</code>, then the name. A project is a line of its own over its panes.'),
+                (D.strip('3', e, {'voice'}), '<b>An agent opens one elsewhere.</b> factory runs <code>ph new -n voice -c ~/code/lantern claude</code>. The new tab goes to lantern, where its folder is. Nothing moves in your tab row, so only the list says it is there. With <code>--right</code> it stays in the tab, like blog.')])
+        h('<p><b>What becomes of sea.</b> It has 2 projects in it. It has to live in one of them, here search-api, and then sports-app is not a heading although an agent works there. Or it is split into 2 tabs in 2 projects, and you do not see the 2 agents beside each other any more.</p>')
     if k == '4':
         h('<h4>The other side of the switch</h4>')
         strips([(D.strip('4t', D.the_day()), 'By tab, as it is merged. It is nearly 1 already: it has the folder where 1 has the project, and a tab with 1 pane takes 2 rows and a blank.')])
     h('<div class=cap2><table>' + ''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in zip(FACTS, facts)) + '</table></div></section>')
 FIVE = ['I drew no fifth. After drawing the four I looked at 3 more, and none is simpler than 1.',
     '<b>Tabs only, who waits first.</b> The list would jump while you read it, and it would not have the order of the tab row. <code>C-n</code>, <code>C-a w</code> and the status line do this job already.',
+    '<b>Tabs under a heading for their project,</b> as tty7 does. No tab is ever torn in 2, and a shell stays in its tab. But it is 1 with one more level, the order is not that of the tab row, and a tab like sea has no right heading.',
+    '<b>Tabs only, with no word for the project.</b> It is 1 less a word. The word costs nothing to learn, and without it you cannot see that blog is about lantern.']
 CMP_HEAD = ['', '1. By tab', '2. By project', '3. Projects own tabs', '4. Switch']
 CMP = [
     ['Things to hold in your head', '2: tab, pane', '3: project, tab, pane, and a rule of 4 steps', '3: project, tab, pane, and which project is in front', '4: tab, pane, project and the switch, and 2 groups that are no project'],
@@ -121,6 +140,7 @@ CMP = [
     ['Rows, 11 opened by one', *[str(R[k][3]) for k in '123'], f'{R["4"][3]} by project, {R["4t"][3]} by tab']]
 TOOLS_HEAD = ['Tool', 'Its levels', 'Closest to', 'What it gave up']
 TOOLS = [
+    ['tmux', 'session, window, pane', '3, but a session is not tied to a folder', 'What waits in another session is out of sight.'],
     ['Zellij', 'session, tab, pane', '3, with a server for each session', 'One view of everything. Its sessions have to ask each other who needs you.'],
     ['herdr', 'session, workspace, tab, pane', '3, with workspaces in a sidebar', 'Simple words. A workspace is called a space on the screen, and its panes can be in any folder.'],
     ['cmux', 'window, workspace, pane, surface', '1. A row of its sidebar is a place with splits, like our tab', 'Projects. It has no list of them, only groups you can make of workspaces.'],
@@ -131,6 +151,7 @@ REC_TEXT = 'Build 1 and remove the switch, although it was built today. Your tab
 assert REC_TEXT.count('. ') + 1 <= 6
 QUESTION = 'When a project is spread over several tabs, do you want to see it together all the time, or is it enough to type its name? If all the time, it is 2.'
 
+h('<section><p class=cap>You asked whether tabs and projects should be 2 views at all. Here is one busy day in 4 structures. An example: 9 tabs, 19 panes, 16 agents. One agent is blocked and one is done. factory opened 4 agents in the tabs icons and release, and one of them, blog, works in lantern. inbox, travel and garden are in <code>~</code>. auto has 2 runs, and regex is temporary.</p>')
 h(f'<p class=dim>The window is 160 by {H} cells, so that every row of the day is in view. In a window of 45 rows the list has {ROOM} rows and scrolls. What is said of a restart is what ph does today: an agent comes back as itself, any other program as a new shell in the same place and folder.</p></section>')
 for k in '1234': section(k)
 h('<section id=s5><h2>5. No fifth</h2>' + ''.join(f'<p>{t}</p>' for t in FIVE) + '</section>')

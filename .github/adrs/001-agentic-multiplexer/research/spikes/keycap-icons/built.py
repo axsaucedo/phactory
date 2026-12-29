@@ -1,6 +1,6 @@
 """The icons as they are built into ph: its own daemon, its cells drawn as pixels, its shader run over them.
   <the venv of make shader-check>/bin/python built.py          pictures of one window, into built/
-What was tried on the way and not chosen (frosted-colour, tab-heading, switch, narrow) was drawn by this file as it was in dfcf416."""
+What was tried on the way and not chosen (frosted-colour, tab-heading, switch, narrow) was drawn by this file as it was in da4f661."""
 import numpy as np
 from PIL import Image
 import window as W

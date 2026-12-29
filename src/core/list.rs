@@ -21,10 +21,10 @@ use crate::input::{self, Ev, KeyEv, MouseEv};
 use crate::layout::{self, PaneId, Rect};
 use crate::look::{self, mix};
 use crate::proc;
-use crate::rows::{self, Filter, Row};
+use crate::rows::{self, Filter, Hit, Row};
 use crate::temp;
 use crate::waiting::Item;
-use crate::vt::{Key, Mods, Style, columns};
+use crate::vt::{Key, Mods, Style, clusters, columns};
 use std::path::Path;
 use crate::clock::Instant;
 use std::time::Duration;
@@ -170,6 +170,8 @@ pub(super) struct Open {
     by: String,
     /// Under `hidden`: how many hidden sessions there are over it, each opened by the one before.
     depth: usize,
+    /// How each word that he typed hits it.
+    hits: Vec<Hit>,
 }
 
 /// A heading of the overview and the panes under it: a project, or a tab.
@@ -244,7 +246,7 @@ impl Core {
         self.tabs.iter().for_each(|t| t.root.leaves(&mut ids));
         ids.extend(self.panes.values().filter(|p| p.unopened).map(|p| p.id));
         let panes: Vec<&Pane> = ids.iter().filter_map(|id| self.panes.get(id)).collect();
-        let mut all: Vec<Open> = panes.iter().map(|p| self.row(p)).map(|row| Open { project: self.project_of(&self.panes[&row.id]).into(), row, by: String::new(), depth: 0 }).collect();
+        let mut all: Vec<Open> = panes.iter().map(|p| self.row(p)).map(|row| Open { project: self.project_of(&self.panes[&row.id]).into(), row, by: String::new(), depth: 0, hits: Vec::new() }).collect();
         for (i, p) in panes.iter().enumerate().filter(|(_, p)| p.by > 0) {
             // An agent by its name, a shell by its tab's.
             let called = |r: &Row| if r.agent.is_empty() && !r.tab_name.is_empty() { r.tab_name.clone() } else { r.name.clone() };
@@ -322,17 +324,21 @@ impl Core {
         let mut out: Vec<Group> = self.pins.iter().filter(|_| !by_tab).map(|p| new(p, None)).collect();
         // The number of its tab is among what a pane is found by, and the name of its project,
         // whose path would have every word in it that his folders do.
-        let found = |o: &Open| o.row.is_in(&format!("{} {}", if o.row.hidden { HIDDEN.into() } else { o.row.number().to_string() }, if by_tab { String::new() } else { folder_name(&o.project) }), &filter);
-        for o in all.iter().filter(|o| typed.is_empty() || found(o)) {
+        let found = |o: &Open| {
+            let tab = if o.row.hidden { HIDDEN.into() } else { o.row.number().to_string() };
+            let hits = o.row.hits(&tab, &if by_tab { String::new() } else { folder_name(&o.project) }, &filter)?;
+            Some(Open { hits, ..o.clone() })
+        };
+        for o in all.iter().filter_map(found) {
             let key = self.group_of(o.row.id, &o.project);
             let i = out.iter().position(|g| g.key == key).unwrap_or_else(|| {
-                out.push(new(&key, Some(&o.row).filter(|r| by_tab && r.tab != usize::MAX && !r.hidden)));
+                out.push(new(&key, Some(&o.row).filter(|r| by_tab && r.tab != usize::MAX && !r.hidden && key != LEAD)));
                 out.len() - 1
             });
-            out[i].panes.push(o.clone());
+            out[i].panes.push(o);
         }
         out.sort_by_key(|g| [MISC, HIDDEN].iter().position(|k| g.key == *k).map_or(0, |i| i + 1));
-        let named = |g: &Group| !filter.agents && filter.words.iter().all(|w| g.key.to_lowercase().contains(w.as_str()));
+        let named = |g: &Group| !filter.agents && filter.words.iter().all(|w| g.key.to_lowercase().contains(w.as_str()) || rows::hit(&g.name, w, true).is_some());
         out.retain(|g| !g.panes.is_empty() || named(g));
         for g in &mut out {
             g.panes.sort_by_key(|o| (!o.row.waits, self.urgency(&self.panes[&o.row.id])));
@@ -343,6 +349,24 @@ impl Core {
         // While he moves a pane the tabs stand by number, which is how he picks one.
         let first = |g: &Group| g.panes.iter().filter(|_| !g.pinned && self.held().is_none()).filter_map(|o| self.urgency(&self.panes[&o.row.id])).min();
         out.sort_by_key(|g| (g.key != LEAD, !g.pinned, first(g).is_none(), first(g)));
+        // The best hit is first, and of equals the one that would be without a search.
+        if !filter.words.is_empty() {
+            let far = |o: &Open| o.hits.iter().map(rows::far).sum::<usize>();
+            for g in &mut out {
+                // The hidden ones are a tree by project, which holds as long as all are hit alike.
+                if g.key == HIDDEN && g.panes.iter().any(|o| far(o) != far(&g.panes[0])) {
+                    g.panes.iter_mut().for_each(|o| o.depth = 0);
+                    let of: Vec<_> = g.panes.iter().map(|o| (o.project.clone(), far(o))).collect();
+                    g.panes.sort_by_cached_key(|o| (of.iter().filter(|p| p.0 == o.project).map(|p| p.1).min(), o.project.clone()));
+                    g.panes.chunk_by_mut(|a, b| a.project == b.project).for_each(|p| p.sort_by_key(far));
+                } else if g.key != HIDDEN {
+                    g.panes.sort_by_key(far);
+                }
+            }
+            // A project without a pane is hit by its own name, or by its path.
+            let own = |g: &Group| filter.words.iter().map(|w| rows::far(&rows::hit(&g.name, w, true).map_or((rows::How::Part, true), |h| (h.0, false)))).sum();
+            out.sort_by_key(|g| (g.panes.iter().map(far).min().unwrap_or_else(|| own(g)), g.panes.is_empty()));
+        }
         // A number is first of all the tab that has it, and there the pane in front, before
         // others with it somewhere.
         if let Ok(n) = typed.trim().parse::<usize>() {
@@ -1120,7 +1144,7 @@ impl Core {
         if l.what != What::Panes {
             return self.view_lines(l, at, w, b);
         }
-        let mut lines = group_lines(&self.groups(&self.side_panes(), &l.filter), at, self.by_tab(), !l.filter.is_empty(), w, b);
+        let mut lines = group_lines(&self.groups(&self.side_panes(), &l.filter), at, self.by_tab(), &l.filter, w, b);
         self.held_lines(&mut lines, at);
         lines
     }
@@ -1458,7 +1482,8 @@ fn mark_more(lines: &mut [Line], h: usize, top: usize, names: bool, b: &Brush) {
 /// The groups as lines: a heading, and under it its panes, unless it is
 /// closed. Then it says how many there are, and has the mark of the first that waits.
 /// At its right a sign says whether it is open.
-fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, b: &Brush) -> Vec<Line> {
+fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: &str, w: i32, b: &Brush) -> Vec<Line> {
+    let words = Filter::new(typed).words;
     let (lead, plain) = (look::THEME[0], |c| draw::fg(c));
     let dot = if b.ascii { " - " } else { " · " };
     let mut out: Vec<Line> = Vec::new();
@@ -1469,7 +1494,8 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
             out.push(Line::default());
         }
         let (id, front) = (g.id(), g.panes.iter().any(|o| o.row.front));
-        let mut text = vec![(format!(" {}", g.name), Style { bold: true, ..plain(if front { look::bright(lead) } else { draw::DIM }) })];
+        let name = Style { bold: true, ..plain(if front { look::bright(lead) } else { draw::DIM }) };
+        let mut text = vec![(format!(" {}", g.name), name)];
         let of = if g.key == MISC { MISC_NOTE } else { &g.of };
         text.push((if of.is_empty() { String::new() } else { format!("{dot}{of}") }, plain(draw::DIM)));
         text.push((if g.pinned { " *".into() } else { String::new() }, plain(lead)));
@@ -1493,43 +1519,84 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: bool, w: i32, 
             text[1].0.clear();
         }
         // While he types, Enter is for what he finds and not for what that is under.
-        let pane = Some(id).filter(|_| !typed || g.panes.is_empty());
-        if g.key != LEAD {
+        let pane = Some(id).filter(|_| typed.is_empty() || g.panes.is_empty());
+        // The words that hit a pane under it by this.
+        let own = || words.iter().filter_map(|w| Some((w.as_str(), rows::hit(&g.name, w, true)?.0)));
+        let hit: Vec<_> = if g.panes.is_empty() { own().collect() } else { g.panes.iter().flat_map(|o| marks(&words, &o.hits)).collect() };
+        // The number of a tab and its name are searched apart, and what ph itself calls a group is not.
+        let (number, called) = g.name.split_once(' ').filter(|_| by_tab).unwrap_or(("", &g.name));
+        let searched = ![MISC, LEAD].contains(&g.key.as_str());
+        text.splice(..1, light(&[(" ", false), (number, true), (if number.is_empty() { "" } else { " " }, false), (called, searched)], name, true, &hit));
+        // The best hit is first, so the phantom's panes may stand under another project's then.
+        if g.key != LEAD || !words.is_empty() {
             out.push(Line { pane, head: true, text, right, wash: if id == at { 2 } else { (front && g.closed) as u8 }, ..Default::default() });
         }
         let mut project = None;
-        for Open { row: r, by, project: of, depth } in g.panes.iter().filter(|_| !g.closed) {
+        for Open { row: r, by, project: of, depth, hits } in g.panes.iter().filter(|_| !g.closed) {
             let named = if of.is_empty() { MISC.into() } else { folder_name(of) };
             if g.key == HIDDEN && project.replace(of) != Some(of) {
                 out.push(Line { text: vec![(format!("  {named}"), plain(draw::DIM))], ..Default::default() });
             }
-            let mut more = if r.temporary { format!("{dot}temporary") } else { String::new() };
-            if r.tab == usize::MAX {
-                more += &format!("{dot}not open");
-            } else if !by_tab && !r.lead && !r.hidden {
-                more += &format!("{dot}tab {}", r.number());
-            }
-            if !by.is_empty() {
-                more += &format!(" {} {by}", if b.ascii { "<-" } else { "←" });
-            }
+            // What is said after the name, and which of it is searched.
+            let (mut more, number): (Vec<(&str, bool)>, _) = (Vec::new(), r.number().to_string());
             // A shell or an editor by its name says what runs in it. Of an agent the logo does.
             if r.agent.is_empty() && r.name != r.program && !r.lead {
-                more = format!("{dot}{}{more}", r.program);
+                more.extend([(dot, false), (r.program.as_str(), true)]);
+            }
+            if r.temporary {
+                more.extend([(dot, false), ("temporary", true)]);
+            }
+            if r.tab == usize::MAX {
+                more.extend([(dot, false), ("not open", false)]);
+            } else if !by_tab && !r.lead && !r.hidden {
+                more.extend([(dot, false), ("tab ", false), (number.as_str(), true)]);
+            }
+            if !by.is_empty() {
+                more.extend([(if b.ascii { " <- " } else { " ← " }, false), (by.as_str(), false)]);
             }
             if r.folder != *(if r.hidden { &named } else if by_tab { &r.tab_name } else { &g.name }) {
-                more += &format!("{dot}{}", r.folder);
+                more.extend([(dot, false), (r.folder.as_str(), true)]);
             }
             let from = out.len();
             let indent = if r.hidden { 1 + 2 * depth } else { 0 };
-            out.extend(pane_lines(r, more, at, w - indent as i32, b));
+            out.extend(pane_lines(r, &more, at, w - indent as i32, b, &marks(&words, hits)));
             out[from..].iter_mut().for_each(|l| l.text.insert(0, (" ".repeat(indent), Style::default())));
         }
     }
     out
 }
 
+/// The words that he typed, each with how it hits a pane.
+fn marks<'a>(words: &'a [String], hits: &[Hit]) -> Vec<(&'a str, rows::How)> {
+    words.iter().map(String::as_str).zip(hits.iter().map(|h| h.0)).collect()
+}
+
+/// Pieces of a row in which the letters that hit are lit, in the colour that fzf has for them in the palette. Each piece alone, as it is
+/// searched, if it is; and only where a word hits as well as it does anywhere in the row.
+fn light(pieces: &[(&str, bool)], ink: Style, name: bool, marks: &[(&str, rows::How)]) -> Vec<(String, Style)> {
+    let mut out: Vec<(String, Style)> = Vec::new();
+    for (text, searched) in pieces {
+        // All of a piece is no better here than a whole word in it: a row breaks what is said into several.
+        let as_well = |a: rows::How, b: rows::How| a.max(rows::How::Whole) == b.max(rows::How::Whole);
+        let hit = |(w, how): &(&str, rows::How)| rows::hit(text, w, name).filter(|h| as_well(h.0, *how));
+        let on: Vec<usize> = marks.iter().filter(|_| *searched).filter_map(hit).flat_map(|h| h.1).collect();
+        let mut at = 0;
+        // A letter with its accent, which may be a character of its own, is one.
+        for (t, _) in clusters(text) {
+            let to = at + t.chars().count();
+            let st = if on.iter().any(|i| (at..to).contains(i)) { Style { bold: ink.bold, ..draw::fg(look::THEME[1]) } } else { ink };
+            at = to;
+            match out.last_mut().filter(|l| l.1 == st) {
+                Some(l) => l.0.push_str(t),
+                None => out.push((t.into(), st)),
+            }
+        }
+    }
+    out
+}
+
 /// A pane's lines. `more` is said after its name.
-fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line> {
+fn pane_lines(r: &Row, more: &[(&str, bool)], at: PaneId, w: i32, b: &Brush, marks: &[(&str, rows::How)]) -> Vec<Line> {
     let (lead, plain) = (look::THEME[0], |c| draw::fg(c));
     let mut out = Vec::new();
     let wash = if r.id == at { 2 } else { r.front as u8 };
@@ -1545,18 +1612,18 @@ fn pane_lines(r: &Row, more: String, at: PaneId, w: i32, b: &Brush) -> Vec<Line>
     };
     out.push(Line {
         pane: Some(r.id),
-        text: vec![("  ".to_string(), state), sign, (icon, plain(lead)), (r.name.clone(), name), (more, plain(draw::DIM))],
+        text: [vec![("  ".to_string(), state), sign, (icon, plain(lead))], light(&[(&r.name, true)], name, true, marks), light(more, plain(draw::DIM), true, marks)].concat(),
         right: vec![(many, plain(draw::DIM)), (r.age.clone(), if r.waits { state } else { plain(draw::GREY) })],
         wash,
         ..Default::default()
     });
     // Two lines, since its start says what it is and its end where it stops.
     for l in wrap(&r.about, w - 5, 2) {
-        out.push(Line { pane: Some(r.id), text: vec![(format!("    {l}"), plain(draw::DIM))], wash, ..Default::default() });
+        out.push(Line { pane: Some(r.id), text: light(&[("    ", false), (&l, true)], plain(draw::DIM), false, marks), wash, ..Default::default() });
     }
     let words = plain(if r.waits { draw::BRIGHT } else { draw::DIM });
     for l in wrap(&r.says, w - 5, if r.waits { 3 } else { 1 }) {
-        out.push(Line { pane: Some(r.id), text: vec![(format!("    {l}"), words)], wash, ..Default::default() });
+        out.push(Line { pane: Some(r.id), text: light(&[("    ", false), (&l, true)], words, false, marks), wash, ..Default::default() });
     }
     for &(ref name, state, ref age) in r.workers.iter().take(WORKERS) {
         let text = vec![(format!("    {} ", b.mark(state)), b.state(state)), (name.clone(), plain(draw::DIM))];

@@ -10,6 +10,7 @@ scene((() => {
     { id: "hooks", label: "+ hooks we install",
       gain: "Our hooks add the tool name, the Codex command text, the session id and API errors (StopFailure) on top of the same instant states.",
       lose: "We'd put an entry of ours in your ~/.claude/settings.json and ~/.codex/hooks.json, and Codex asks you to trust it again every time it changes.",
+      from: "tuios writes 14 hook events into your settings and herdr has a built-in hook integration." },
     { id: "hooksfirst", label: "Hooks first",
       gain: "You get the most detail, and it works the same way for 20 agents.",
       lose: "Working shows up 0.3 to 1.7 s late (3 s for Codex's first prompt). It's also the option where we install the most, and it breaks silently when an agent renames an event.",
@@ -18,8 +19,10 @@ scene((() => {
       gain: "It works for any program, and the program doesn't have to cooperate.",
       lose: "A dialog shape it hasn't seen before reads as idle, a quiet pane reads as done and a crashed agent reads as an idle shell.",
       from: "herdr has screen rules per agent and about a dozen open issues where a blocked agent shows as idle or done. agent-deck reads the screen too." },
+    { id: "tmux", label: "tmux with hooks",
       gain: "It already works, so we don't have to build anything.",
       lose: "You get one glyph per window instead of one per pane. The permission notice arrives 6 s late, a question shows as a permission, Codex mostly shows nothing and a crashed agent looks like it's working forever.",
+      from: "A tmux setup with status scripts on hooks." },
   ];
   const SID = { p1: "a41f…", p2: "019b…", p3: "7c1e…", p4: "e09d…" };
   function init(o) {
@@ -113,6 +116,7 @@ scene((() => {
       if (o === "screen") logE(S, "screen", "p5 aider: no rule for this program, guessed idle", "bad");
       if (o === "tmux") logE(S, "tmux", "codex in tab 1 and aider in tab 3 have no status path", "bad");
       if (o === "hooks") logE(S, "hook", "SessionStart events gave a session id for every Claude and Codex pane");
+    }, { ph: "You have 4 agents in 3 tabs, and 3 of them are working. You're in price-svc and about to type. The fifth pane runs a program that never reports its state, so it shows a question mark.", screen: "You have 4 agents in 3 tabs. The screen reader has no rule for the aider pane, so it has already guessed that it's idle.", tmux: "This is tmux 3.4 with hooks that set one glyph per window. The Codex pane and the aider pane have no way to report their status." }[ph ? "ph" : o]);
     // E1: typing a prompt in p1
     const prompt = "add a cache to the price lookup";
     for (let i = 1; i <= prompt.length; i++) at(0.6 + i * 0.045, S => { S.P.p1.typing = prompt.slice(0, i); });
@@ -136,6 +140,7 @@ scene((() => {
     // E3: p4 done while away
     ev(6.5, "p4", {
       content: S => { S.P.p4.body = K.cDone("publish the draft about tide tables", ["⏺ Bash(make build)", "dim|  ⎿ built 41 pages", "⏺ Bash(make publish)", "dim|  ⎿ uploaded 3 changed files"], "Published. The tide tables draft is live; 3 files changed."); },
+      cap: { ph: "notes-site finishes while you're in another tab. We mark it as <b>done, not yet seen</b>, which is a green dot that stays until you look at it.", screen: "notes-site finishes. herdr waits for the screen to go quiet, then calls it done and plays a sound.", tmux: "notes-site finishes. The Stop hook sets the window back to plain, as such hooks only know idle and no 'done and not seen'." },
       osc: { st: "done" },
       hook: { name: "Stop", d: 0 },
       screen: { d: 1.2, st: "done", note: "p4: no spinner, prompt back, quiet → done ♪", sound: true },
@@ -153,6 +158,7 @@ scene((() => {
     // E5: p2 codex permission
     ev(11.0, "p2", {
       content: S => { S.P.p2.body = K.xPerm("make the basket tests pass", ["• Edited src/basket/total.ts (+6 -2)"], "npm test -- --runInBand"); },
+      cap: { osc: "Codex, in the pane next to you, asks to run a command. Its record just says blocked, kind permission, with no message and no command.", hooks: "Codex asks to run a command. 7501 says blocked, and the PermissionRequest hook adds the command text and the tool name.", hooksfirst: "Codex asks to run a command. Its PermissionRequest hook carries the command, and we measured it arriving 0.07 s before the screen changed.", screen: "Codex asks to run a command. Its newer footer row confuses the rule, so herdr reads it as idle.", tmux: "Codex asks to run a command. Nothing changes, because the hook for Codex doesn't reach this pane." },
       osc: { st: "blocked", kind: "permission" },
       hook: { name: "PermissionRequest", d: 0, hf: 0, tool: "shell", msg: "npm test -- --runInBand" },
       screen: { d: 1.0, st: "idle", note: "p2: Codex footer has an extra row → prompt box read as idle", bad: true },
@@ -217,6 +223,7 @@ scene((() => {
     side: (S, o) => sideLog(S, "What the tool heard", o === "hooks" || o === "hooksfirst"
       ? `<h4>Added to ~/.claude/settings.json</h4><pre>${esc(o === "hooks" ? HOOKJSON : HOOKJSON.replace("SessionStart", "UserPromptSubmit, PostToolUse,\n  SubagentStart, SubagentStop, SessionEnd,\n  Interrupt, Notification, SessionStart"))}</pre><p style="margin:4px 0;color:var(--muted)">We install one script file and add one line per event. Codex gets the same in ~/.codex/hooks.json and asks you to trust it once.</p>`
       : o === "osc" ? `<p style="margin:0;color:var(--muted)">We don't install anything. phactory answers Claude's <code>OSC 7501 ; ?</code> probe, and Codex sends its records without being asked. We get the session id by launching the agent with an id we choose.</p>`
+      : o === "tmux" ? `<p style="margin:0;color:var(--muted)">The glyphs stand in the window names. A restore loses the status.</p>` : ""),
     notes: `<ul><li><b>Measured</b> (spikes/agent-state.md): OSC 7501 arrived first or tied on every transition. Claude's records carry the message and Codex's don't, and Claude needs us to answer its probe. We measured the hook delays (UserPromptSubmit +0.07 to +0.26 s, PermissionRequest +0.05 s, Codex working +0.4 to +1.2 s, first prompt up to 3 s). permission_prompt arrived 6 s late and also fired for a question, and no agent reported its own crash.</li>
       <li><b>Read</b> (notifications.md, codebases/herdr.md): herdr reads the screen and has open issues where blocked shows as idle or done. tuios misread a Codex footer change in #1588.</li>
       <li><b>Made up</b>: the projects, the prompts and the exact screen-reader mistakes in this run (each is a kind of mistake people have reported, but we didn't reproduce them). We also made up what Claude's record says on an API error, as we didn't trigger one in the spike.</li></ul>`,

@@ -3,6 +3,7 @@
 # at once; mere progress comes with the next turn, or after 15 minutes. A restart loses none. Another session's pane is as before (j34).
 # Here ph's own command is run as Claude Code runs it. That his draft stays to the letter was tried with the real one, 28 December 2026.
 ref: the owner, 28 December 2026: "there may be an issue. that sometimes if i have a draft message", and their yes to way B of the page on it. Then their yes to: always by the hook, also when the input is empty
+write phantom/.transcript "/an-older-talk"
 size 200 40
 newtab S /bin/sh
 newtab U /bin/sh
@@ -26,7 +27,7 @@ expect phantom.text~="> my"
 phrun T tell phantom "half of it is built" --json
 expect@10 T.code=0 T.out="[{\"answer\":\"taken\",\"pane\":\"phantom\",\"why\":\"\"}]"
 say S clear; $PH_FAKE as phantom sh wait.sh 1
-sleep 6500
+sleep 2300
 expect S.text!~="code" phantom.text!~="half of it" phantom.state=done
 # A question wakes it, with both, in their order, each with its sender.
 phrun T tell phantom "may I merge?"
@@ -52,9 +53,13 @@ phrun T tell phantom "nearly there"
 expect@10 T.out="phantom taken"
 restart
 expect@15 phantom.state=working
-write later.sh "date -v+$1M '+%Y-%m-%d %H:%M' > now; PH_NOW_FILE=$PWD/now $PH_FAKE as phantom sh wait.sh 4"
-say S clear; sh later.sh 13
-sleep 5500
-expect S.text!~="code"
-say U sh later.sh 16
-expect@15 U.text~="code 2\n" U.text~="\nnearly there\n" S.text~="code 0\n"
+write later.sh "date -v+$1M '+%Y-%m-%d %H:%M' > now; echo now-$1"
+say S clear; sh later.sh 13; $PH_FAKE as phantom sh wait.sh 4
+expect@10 waits>=1
+sleep 1900
+expect S.text~="now-13" S.text!~="code"
+# The hook of a later turn takes over, and only then have the 15 minutes passed: it alone has the message.
+say U $PH_FAKE as phantom sh wait.sh 5
+expect@10 S.text~="code 0\n" U.text!~="code"
+say S clear; sh later.sh 16
+expect@15 U.text~="code 2\n" U.text~="\nnearly there\n"

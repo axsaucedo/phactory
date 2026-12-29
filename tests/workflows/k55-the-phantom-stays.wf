@@ -2,6 +2,7 @@
 # ends is there again in the same place, and `ph close` starts it anew. On purpose both are switched off. The splits in its tab
 # are panes like any other. A window that is too narrow hides the page with its program, and a wide one brings it back.
 ref: the host user, 27 December 2026: "we need to make sure that neither the phantom session can be quit nor the panel completely closed. I think it's ok that we can open split panels", and of the build that had it "it's looking good [...] we can just upgrade to it"
+write phantom/.transcript "/an-older-talk"
 newtab S /bin/sh
 term T 200 45 +shader
 expect clients=1 tabs=1
@@ -50,13 +51,13 @@ termkeys T C-a g
 expect@15 tabs=2 focus=phantom
 # One that cannot start is tried three times, and then the pane says what is wrong and what he can do. Here it cannot write one
 # of its files.
-say S clear; rm phantom/CLAUDE.md; mkdir phantom/CLAUDE.md; echo broken-$((1+1))
+say S clear; rm phantom/.claude/settings.json; mkdir phantom/.claude/settings.json; echo broken-$((1+1))
 expect S.text~="broken-2"
 kill phantom
 expect@15 phantom.exit=1 phantom.state=error phantom.text~="cannot write" phantom.text~="it ended 3 times in a minute" phantom.text~="C-a x here starts it, ph set phantom=off turns it off"
 sleep 1500
 expect phantom.exit=1 tabs=2
-say S clear; rmdir phantom/CLAUDE.md; echo mended-$((1+1))
+say S clear; rmdir phantom/.claude/settings.json; echo mended-$((1+1))
 expect S.text~="mended-2"
 focus phantom
 termkeys T C-a x

@@ -49,9 +49,9 @@ Words are split at spaces and no shell reads them, so quotes, `~` and `$HOME` do
 
 `PH_BIN` (this ph: call it and not `ph`), `PH_PLUGIN` (NAME), `PH_DIR` and `PH_SOCK`, and in a pane `PH_PANE` (its name). A program that a command started outside of ph has no `PH_PANE`. Every command of ph works from a plugin: `$PH_BIN help` lists them, `$PH_BIN help COMMAND` tells of one. Often used: `ls --json` (every pane with its state, folder and program), `read PANE`, `new COMMAND`, `send PANE TEXT`, `view FILE`.
 
+**It may not get in the person's way.** A popup, the focus, a tab, a zoom, a pressed key, a moved pane or tab, or another layout is refused with exit code 1, unless the person has typed in the plugin's own pane since the last of these, and that pane is in front. The key that opened a view counts as typing. What `new` opens leaves the focus where it is. This is against mistakes, not against a program that means harm: a plugin runs with all the rights of the person, so read one before you use it. Do not open a popup from a command that goes on in the background. One thing that the rule does not do:
 
 - A pane that a plugin opens with `new` is an ordinary pane: its program has no `PH_BIN` or `PH_PLUGIN` and is not held back, so that an agent can be started there. Call `ph` in it.
-
 A view beside a pane or in a tab runs again after a restart of ph, as `plugin.conf` says then, and one in a popup does not. So a view that does something, and does not only show it, does it a second time: a build monitor would start its build again. Put such a program in `run`, or let it ask before it begins. A view closes when its program ends. If it fails, it stays and shows what it printed, with its exit code. Let `q` and Escape end it: in a popup ph closes on Escape itself only when the program is on the normal screen. Read the size of the terminal again when it changes, and try it in 60 columns and 15 rows. Keep files of your own in `$PH_DIR/plugins-data/NAME/`, which you make, and not in the plugin's folder.
 
 A pane can be given variables: `ph new --env NAME=VALUE COMMAND`, and `ph popup` too. Those of a pane in a tab come back after a restart of ph, so they are saved in plain text: no passwords.
@@ -70,6 +70,12 @@ A program that `ph view` starts for a line `opens` has the file as its last argu
 | `VIEW_RUN` | A command that takes a block for a shell on its input and runs it beside the page. ph refuses it unless the person has just pressed a key there |
 
 `shipped/editor/` in ph's repository uses all of them: it comes with ph and shows Markdown, by a script of one line. Your own plugin with `opens = md` goes before it.
+
+## Beside the phantom
+
+The host user names what stands on the right of the phantom, and only two things can: a plugin that comes with ph, which today is the Phactory Floor (`ph set panel=floor`, in `shipped/floor/`), or a program by its path (`ph set panel=/path/to/program`). A plugin in `~/.ph/plugins` cannot be named there, also not one called `floor`: that pane gets the keys that answer a permission, and any session can put a folder there. `ph floor` is ph's own command, so `ph plugins` tells you to rename such a folder. What a program there is told, and how it hands on an answer, is in `docs/protocol.md`, "The page of its tasks".
+
+The phantom puts a card up with the same program, by its whole path, which ph tells it at each start: `~/.local/share/ph/shipped/floor/bin/board add`.
 
 ## Show something all the time: a feed
 
@@ -193,6 +199,7 @@ A folder that you made or copied there yourself has no fingerprints. You change 
 
 **The list** is the folder `plugin-list/` in ph's repository, with a file for each plugin that somebody has read, and is built into `ph`. Its README says how to propose one: `ph plugins check ADDRESS [FOLDER]` writes the file, a reader adds one sentence on what the programs really do, and the owner of ph says yes to each. If the files that come are not those, nothing is added. `update` takes the version of the list and nothing newer.
 
+This is no cage: a plugin runs with all the person's rights. The check is against a plugin that changes after the yes.
 
 ## Check it
 
@@ -208,4 +215,4 @@ ph read PANE            # what it shows
 ph send PANE --key Enter
 ```
 
-Four are in `plugins/` of ph's repository: `models` is only a manifest, `disk` and `worktrees` have a view and an entry, and `detached` has rows, from a file of made-up sessions. `worktrees` counts at the start and then at most every 15 minutes, since a look at many worktrees is slow. Copy a folder to `~/.ph/plugins/` to use it; the first line of each says which program it needs.
+Five are in `plugins/` of ph's repository: `models` and `phossil` are only a manifest, `disk` and `worktrees` have a view and an entry, and `detached` has rows, from a file of made-up sessions. `worktrees` counts at the start and then at most every 15 minutes, since a look at many worktrees is slow. Copy a folder to `~/.ph/plugins/` to use it; the first line of each says which program it needs.

@@ -1,7 +1,7 @@
 # A session that hears of a restart and has work left leaves itself a line, ph then "TEXT", and ends its turn. After the restart it has that
 # line as a message, once, with when it was left and when ph stopped. The last one counts, "" takes it back, and it holds after a
 # crash too. One that rests without a line is told nothing. A shell and a pane that is none cannot leave one, nor can one session for another.
-ref: the coordinator of ph, 28 December 2026: "the phantom had to send three on by hand today"
+ref: the coordinator of ph, 28 December 2026: the phantom had to send some on by hand
 size 160 40
 newtab S /bin/sh
 newtab A fake:claude agent --session-id s-a

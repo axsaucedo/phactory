@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Screen-parity check: run scenarios from the parity list (scenarios.json) on tmux
+(the reference, driven by its keys) and another target (driven by its CLI), then
 compare normalised state: pane geometry as fractions of the tab area, tab count and active tab,
 and what each scenario expects on screen or in the clipboard file.
 
@@ -12,6 +14,7 @@ S, C, A = 1, 2, 4
 
 
 class TmuxKeys:
+    """tmux driven with key bindings through the outer terminal."""
     def __init__(self, t): self.t = t; self.o = t.run.outer
     def prefix(self, ch): self.t.send(self.o.key(20, C, "a") + ch.encode())
     def act(self, name, arg=None):

@@ -4,6 +4,7 @@
 
 ## The answer
 
+1. **ph was not what made the recovery slow.** The same recovery, with the same commands and without the sleeps, takes 0.8 s for 15 sessions (measured). With today's commands at their best it takes 0.5 s, and 0.3 s of that is the agents starting. The rest was sleeps and the turns of a model between commands (reasoned: nobody timed them one by one).
 2. **One command is really slow: `ph tell` to many.** 4.6 s for 15 panes, 9.2 s for 30, since it finishes one pane before it begins the next. It now tells them all at once: 0.3 s for 15. Built on this branch, 6 more lines.
 3. **The document: one-off, as you lean.** The spike supports it. Applied once it brought the 15 back in 0.5 s, and a second apply did nothing. Kept as the wanted state it undid what you did by hand within a second. An agent needed nothing that only the kept one has.
 4. **What the document saves is turns of the model and mistakes, not computer time.** One call in place of about 32 commands and the sums about which tab has which number now.
@@ -16,6 +17,7 @@ A script over today's commands, [`apply.py`](spikes/driving-ph/apply.py), and th
 |---|---|---|
 | The recovery, nothing open | 0.5 s | The same, it is the same code |
 | Applied again, at once and later | "nothing to do". No duplicates, also while the agents were still starting | The same |
+| Some sessions left | Opens the others and puts them in place, 0.3 s | The same |
 | You move a tab, rename one, close one | It stays as you left it | **ph fights you.** Within a second the closed session was open again, the name was back and the tab was back |
 | ph stops and starts | ph brings back what you had, with your 3 changes, from its own layout. The document is not needed | The same, and then the document undoes your 3 changes |
 | Lines | The script: about 80 for the apply. In `src`: about 130 (reasoned) | A, and about 120 more (reasoned): keeping it, saving it, showing and ending it, and a rule for when your hand wins |
@@ -40,6 +42,7 @@ A script over today's commands, [`apply.py`](spikes/driving-ph/apply.py), and th
 | **`ph tell` to each** | **4577 (4557-4592)** | 316 (314-337) | 309 (306-310) | 1 | 30 |
 | Wait for all: from the last one's end until you know | 1 | 1 | 0 | 1 | 2 |
 | The recovery, at its best | 491 (470-677) | 443 (436-632) | 498 (436-700) | 32 | 64 |
+| A recovery one command at a time, without sleeps | 835 (797-943) | | | 61 | 152 |
 
 With 5 and 30 panes: the recovery at its best 411 and 673, as it was done 525 and 1361, `ph tell` 1543 and 9154, sending 28 and 191, reading 28 and 183, arranging 69 and 414. `make bench-drive-table` prints all of it.
 
@@ -73,6 +76,7 @@ while read -r name folder id; do ph new -n "$name" -c "$folder" claude --resume 
 ph wait $(cut -d' ' -f1 sessions.txt) --all --state idle --timeout 120
 ```
 
+The tabs open in the order of the file, so none has to be moved, and each is called after its folder. Not tried with the real Claude Code: whether it says `idle` when it is back, or stands at a question. **Simpler and rejected:** leaving it as it is.
 
 ### 2. `ph tell` at the same time (built)
 
@@ -102,6 +106,8 @@ moved tab 5 to 2
 
 - It opens what is missing, all at once, moves what is in another tab, names the tabs, and puts them in the document's order among the places they have. Tabs that it does not name stay where they are. It closes nothing.
 - A pane without a name is refused, or a second apply would open it again. A session that runs already is not opened twice, as with `ph open`.
+- **One format or two?** Keep two, with one way between them. What ph saves has pids, start times, the sizes of splits and your settings, which nobody should write by hand, and reading it back is what brings panes back. `ph ls --tabs` prints the short document from what is open, and applying that did nothing, as it should (measured). If ph keeps copies of its layout, as the other worker proposes, `ph apply` could read such a copy too, for about 15 lines: then a recovery is `ph apply COPY`.
+- **Simpler and rejected:** only the shell lines above. They are enough for a recovery into an empty window. They are not when something is open already: that needs the comparison that agents get wrong.
 
 **JSON, TOML or YAML, for an agent that writes it:**
 1. JSON: every model writes it without a mistake, `ph ls --json` is JSON already, and ph has the parser: 0 new crates.
@@ -112,6 +118,7 @@ moved tab 5 to 2
 
 ### 4 and 5. Names for tabs, several panes in one command
 
+`ph move-tab infra 1`, `ph move-tab infra last`, `ph new --tab infra`: what is awkward for an agent today. `ph read p1 p2 p3 --json` gives a list. **Simpler and rejected for 5:** `&` and `wait` in the shell, 21 ms today, but the outputs mix.
 
 ### Looked at and not proposed
 

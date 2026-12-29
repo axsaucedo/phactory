@@ -17,7 +17,7 @@ use crate::pty;
 use crate::screen;
 use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -125,6 +125,8 @@ impl InputQ {
         if b.is_empty() {
             return;
         }
+        #[cfg(feature = "forks")]
+        crate::tape::sent(self.pty.as_raw_fd(), &b);
         let n = b.len();
         if n == 1 && self.pending.load(Ordering::SeqCst) == 0 && self.ready.get() && pty::write_byte(self.pty.as_raw_fd(), b[0]) {
             return; // a letter typed: its echo need not wait for a thread to wake up
@@ -199,6 +201,14 @@ pub struct Pane {
     pub(super) either: [String; 2],
     /// How its session said that this turn's work ended (`ph done`), until the next one begins.
     pub(super) proof: String,
+    /// What others can try of it, with the commit it is at, as long as nobody but its builder has (`ph done --try`, `ph tried`).
+    pub(super) to_try: String,
+    /// What somebody has tried since, for one who finds later that it is wrong.
+    pub(super) tried: String,
+    /// Who said that it is wrong, until somebody has tried it again.
+    pub(super) wrong: String,
+    /// `ph done` was said in this turn, or in the one that has ended. What stands in `proof` can be of an older one.
+    pub(super) said: bool,
     /// A yes that is in its box: the need that it answers.
     pub(super) yes: Option<String>,
     pub(super) prompt: String,
@@ -240,11 +250,13 @@ pub struct Pane {
     /// The pane as last read for drawing, while its tab is in front. While its
     /// program holds the screen this stays the last whole frame.
     pub(super) drawn: Option<Drawn>,
+    /// The IDs that are links in it: those of the cards, in the pane of the phantom only.
+    pub(super) cards: Rc<BTreeSet<String>>,
     /// Its terminal changed since `drawn` was read.
     pub(super) stale: bool,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
     pub(super) shape: u8,
-    /// The folder the program in front was last seen in, saved for restore.
+    /// The folder of its own shell, or of the agent in it, as last seen: where it comes back. Not that of what the shell runs.
     pub(super) here: String,
     /// The agent session last seen running in the pane, saved for restore.
     pub(super) agent: Option<Session>,
@@ -329,6 +341,15 @@ pub struct Pane {
     pub(super) env: BTreeMap<String, String>,
     /// When to look again at the pane's processes (after output settles).
     pub(super) learn_due: Option<Instant>,
+    /// It is a page of ph's own that takes a yes of the person. Decided once, before its program starts: a link can lead elsewhere later.
+    pub(super) adds: bool,
+}
+
+/// A command that is ph's page about a plugin (added.rs), or about where the phantom's notes may go (lead/keep.rs): ph's own program, not another
+/// one with the same words behind it.
+pub(super) fn takes_a_yes(argv: &[String]) -> bool {
+    let real = |p: &str| std::fs::canonicalize(p).ok();
+    argv.get(1..3).is_some_and(|a| a == ["plugins", "yes"] || a == ["phantom", "yes"]) && real(&argv[0]).is_some_and(|p| Some(p) == real(&super::popup::ph()))
 }
 
 impl Pane {
@@ -365,7 +386,7 @@ impl Pane {
             if std::mem::take(&mut self.pics.changed) {
                 self.drawn = None; // the same characters may show another picture
             }
-            draw::read_pane(self.id, &mut self.drawn, &mut self.term, &self.pics);
+            draw::read_pane(self.id, &mut self.drawn, &mut self.term, &self.pics, &self.cards);
             self.stale = false;
         }
     }
@@ -451,9 +472,11 @@ impl Pane {
         self.pics.text(&self.term, text, s, e.1)
     }
 
-    /// It is the page that asks the person about a plugin (added.rs).
-    pub(super) fn adds(&self) -> bool {
-        self.argv.get(1..3).is_some_and(|a| a == ["plugins", "yes"])
+    /// Nothing is pressed for them while keys wait there unread: the program hangs, and once it goes on it would take both, the second
+    /// for whatever it asks next.
+    pub(super) fn hears(&self) -> Result<(), String> {
+        let waits = pty::unread(self.master.as_raw_fd()) > 0;
+        if waits { Err(format!("{} has not read the keys that were typed there before, and they still wait; nothing was pressed. Try it again in a moment", self.name)) } else { Ok(()) }
     }
 
     /// Why nothing types here but the keyboard of the host user: a question is open, which any key could answer, or it is a
@@ -485,7 +508,7 @@ impl Pane {
         self.state == State::Blocked && self.kind != NEEDS
     }
 
-    /// It waits for the owner: what the status line counts and C-a n visits.
+    /// It waits for the owner: what the status line counts and `ph focus --waiting` visits.
     pub(super) fn waits(&self) -> bool {
         matches!(self.state, State::Blocked | State::Error) || (self.state == State::Done && self.unseen) || self.kind == NEEDS
     }
@@ -536,7 +559,11 @@ impl Core {
         let mut env = vec![("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into()), ("PH_DIR", self.dir().unwrap_or_default())];
         env.extend_from_slice(more);
         // Not in argv, which is what he and a restart know of it.
-        let run = crate::told::with(run, &env);
+        let mut run = crate::told::with(run, &env);
+        let adds = takes_a_yes(&run);
+        if adds {
+            run[0] = super::popup::ph(); // and not a link that can lead elsewhere by now
+        }
         let sp = pty::spawn(&run, &cwd, &env, cols, rows).map_err(|e| format!("start {}: {e}", run.first().map(String::as_str).unwrap_or("")))?;
         let pid = sp.pid;
         let start = proc::start_time(pid).unwrap_or(0);
@@ -554,6 +581,8 @@ impl Core {
         let pending = Arc::new(AtomicUsize::new(0));
         let mut wf = std::fs::File::from(sp.master.try_clone().map_err(fail)?);
         let master = Rc::new(sp.master);
+        #[cfg(feature = "forks")]
+        crate::tape::begin(master.as_raw_fd(), &name, cols, rows);
         let wpending = pending.clone();
         let wait = if run.first() == Some(&super::popup::ph()) { OWN_WAIT } else { READY_WAIT };
         std::thread::Builder::new()
@@ -621,7 +650,7 @@ impl Core {
                 state: State::None,
                 kind: String::new(),
                 own: Default::default(),
-                children: Vec::new(), needs: String::new(), either: Default::default(), proof: String::new(), yes: None, prompt: String::new(),
+                children: Vec::new(), needs: String::new(), either: Default::default(), proof: String::new(), to_try: String::new(), tried: String::new(), wrong: String::new(), said: false, yes: None, prompt: String::new(),
                 count: 0,
                 opened: false,
                 unseen: false,
@@ -641,6 +670,7 @@ impl Core {
                 msg: String::new(),
                 behind: 0,
                 drawn: None,
+                cards: Default::default(),
                 stale: true,
                 shape: 0,
                 here: String::new(),
@@ -681,6 +711,7 @@ impl Core {
                 under: String::new(),
                 env: more.iter().filter(|(k, _)| crate::told::kept(k)).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
+                adds,
             },
         );
         self.apply_facts(id);
@@ -703,7 +734,7 @@ impl Core {
             name = p.called.clone();
         }
         let prog = name.strip_suffix(".exe").unwrap_or(&name).to_string();
-        let cwd = (pid > 0).then(|| proc::cwd(pid)).flatten().unwrap_or_else(|| p.cwd.clone());
+        let cwd = (pid > 0).then(|| proc::cwd(pid)).flatten().unwrap_or_else(|| if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() });
         Fg { prog, cwd, agent }
     }
 
@@ -763,7 +794,7 @@ impl Core {
         }
     }
 
-    /// Look at what runs in a pane now: the folder of the program in front
+    /// Look at what runs in a pane now: the folder of its shell or agent
     /// and the agent session in its foreground job, both kept for restore.
     /// Done after output settles and on status changes, never on a timer, so
     /// an idle daemon stays idle.
@@ -775,11 +806,13 @@ impl Core {
         let found = p.exit.is_empty().then(|| {
             let fg = self.fg_info(p);
             let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref()));
-            (fg, agent)
+            // What its shell runs may work anywhere, and be another shell, or one that macOS says nothing of, as sudo.
+            let own = fg.agent.map_or(p.pid, |a| a.0);
+            (fg, agent, proc::cwd(own).filter(|_| own > 0))
         });
         let Some(p) = self.panes.get_mut(&id) else { return };
-        if let Some((fg, agent)) = found {
-            p.here = fg.cwd.clone();
+        if let Some((fg, agent, own)) = found {
+            p.here = own.unwrap_or(std::mem::take(&mut p.here));
             let pid = fg.agent.filter(|_| agent.is_some()).map(|a| a.0);
             // Not every shell prints a mark with its prompt, and without one an
             // agent that has quit would keep its last state.
@@ -824,7 +857,7 @@ impl Core {
             }
             self.save();
             if new {
-                self.index();
+                self.index_soon();
                 self.note_level(id, false);
                 self.run_session(id);
             }

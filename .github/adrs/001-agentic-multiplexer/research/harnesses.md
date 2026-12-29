@@ -7,6 +7,8 @@ How claims are graded: **measured** (I ran it on this machine, command given), *
 ## Summary
 
 - **Claude Code and Codex both give a wrapper official, supported ways to learn status, identity and resume, without reading the screen.** The two sets look alike: lifecycle hooks that run a command with JSON on stdin, a way to list live sessions, and a supported way to resume by id.
+- **Claude Code has a supported JSON listing of live sessions: `claude agents --json`.** It returns pid, cwd, session id, name and a status (`idle` or `busy`, plus `waiting` with a reason for background sessions) for every interactive and background session. Measured: it matched the sessions that were running. The docs call polling it "the supported way to monitor sessions". This alone replaces most of a tmux status script.
+- **Claude Code also writes `~/.claude/sessions/<pid>.json` per live process, with the tmux pane (`0:@4.%8`) in it.** A script can read it. It is not documented as an interface. Prefer `claude agents --json`, keep the file as a fallback.
 - **Codex has a real protocol, `codex app-server` (JSON-RPC over stdio, WebSocket or a Unix socket), and `codex --remote <addr>` lets the normal terminal UI attach to one.** That is the strongest surface in this survey: a multiplexer could own one app-server, run each Codex pane as `codex --remote unix://...`, and get `thread/status/changed` (including a `waitingOnApproval` flag), turn events, interrupt and steer from the same connection. Marked experimental, not yet tested here.
 - **Status needs three signals combined, because no single one is complete.** Hooks cover turn start, tool use, permission request and stop. The session listing covers liveness and idle/busy. The statusline payload carries context use, cost, rate limits, worktree and PR, but only runs while the UI is drawing. Known bugs: the Claude `Notification` hook does not fire in the VS Code extension and `idle_prompt` fires while background subagents still run (reported).
 - **Transcript files are explicitly unstable.** Claude's docs say entry format "changes between versions"; Codex's docs say the transcript is "not a stable interface". Use them for search and indexing, never for live status.
@@ -24,6 +26,7 @@ How claims are graded: **measured** (I ran it on this machine, command given), *
 | `CLAUDE_CODE_SESSION_ID` env | Set in hooks, Bash tool and MCP subprocesses. Updated on `/clear`. | read, env-vars page |
 | `--resume <id>`, `--continue`, `--fork-session`, `/branch` | Resume and fork. Each fork gets a new id. Two terminals resuming the same id write to one transcript and can lose messages. | read, sessions page |
 | `claude -p`, `--output-format json\|stream-json`, `--input-format stream-json`, `--include-hook-events`, `--include-partial-messages` | Headless mode. The first stream event is `system/init` (model, tools, MCP servers, plugins, a `capabilities` array to feature-detect). | read, https://code.claude.com/docs/en/headless |
+| `--settings <file-or-json>` | Extra settings for one launch. Hook entries merge across user, project, local, plugin and managed levels, so a wrapper can add its hooks per launch without editing `~/.claude`. | read (hooks page, merge rule) |
 | `--bg`, `claude agents`, `attach`, `logs`, `stop`, `respawn`, `rm` | Background sessions hosted by a supervisor daemon. Sessions survive closing the terminal. Research preview. | read, https://code.claude.com/docs/en/agent-view; measured (`claude --help`) |
 | `--worktree [name]`, `--tmux` | Native git worktree for a session. `--tmux` creates a tmux session for the worktree. | measured, `claude --help` |
 | `--remote-control [name]`, `claude remote-control` | Drive a local session from claude.ai or the phone. Needs claude.ai login. Not available behind a custom `ANTHROPIC_BASE_URL`, Bedrock, Vertex or Foundry. | read, https://code.claude.com/docs/en/remote-control |
@@ -50,12 +53,17 @@ How a wrapper learns the id of a process it started: pass `--session-id` (best),
 | `PreCompact` / `PostCompact`, `PreModelSwitch` / `PostModelSwitch` | compaction and model change | context and model label | pre: yes |
 | `SessionEnd` | `clear`, `resume`, `logout`, `prompt_input_exit`, `other` | release the pane | no |
 
+HTTP hooks exist for nearly every event except `SessionStart` and `Setup` (command or MCP tool only). That matters: a daemon can receive hooks over loopback HTTP instead of forking a script per event, except for the one event that carries the new id. The `Stop` payload's `background_tasks` array is the official way to tell "turn ended but work is still running" from "really idle". Without it a script has to look for a Codex process in the folder.
 
+Hook gotchas for a wrapper: child `claude -p` or SDK runs inherit the hooks and `TMUX_PANE` (guard on `CLAUDE_CODE_ENTRYPOINT`); `--bare` and `--safe-mode` skip hooks; `disableAllHooks` also turns off the statusline.
 
+**Statusline script** (read, https://code.claude.com/docs/en/statusline). Claude Code runs a configured command and pipes it one JSON object on stdin. Fields: `session_id`, `session_name`, `transcript_path`, `model.id/display_name`, `workspace.current_dir/project_dir/added_dirs/git_worktree/repo.{host,owner,name}`, `cost.total_cost_usd/total_duration_ms/total_lines_added/removed`, `context_window.used_percentage/remaining_percentage/context_window_size/current_usage`, `rate_limits.five_hour` and `seven_day` (`used_percentage`, `resets_at`), `prompt_cache`, `effort.level`, `thinking.enabled`, `fast_mode`, `agent.name`, `pr.number/url/review_state`, `worktree.name/path/branch/original_cwd`, `vim.mode`, `version`, `prompt_id`. Rate-limit fields appear only for Pro and Max plans after the first API response. This is the only place context use, cost, PR and rate limits are given as numbers, so the multiplexer should install a statusline script that forwards the payload (see the contract below). Cost: it only updates while the UI renders, and there is exactly one statusline per user config (so the wrapper must wrap an existing one, not replace it, or use `--settings` for a per-launch override).
 
+**OpenTelemetry** (read, https://code.claude.com/docs/en/monitoring-usage). Metrics and log events over OTLP, Prometheus (`:9464`) or console. Events: `user_prompt`, `tool_result`, `tool_decision`, `api_request`, `api_error`, `subagent_completed` and more, all tagged `session.id` and `prompt.id`. Cost, tokens, active time and lines-of-code counters. There is no file exporter, so a local collector would be needed. It is heavy for one machine and offers nothing the hooks and statusline do not, except exact token counts per request. Not recommended for v1.
 
 **Terminal title and OSC.** Claude Code sets the terminal tab title to the session title, with a status glyph in front, unless `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`. It also reports working, waiting or done through "OSC 7501 Program Status Protocol", but only to a terminal that implements it, and inside tmux it asks tmux instead. (read, https://code.claude.com/docs/en/terminal-config.) I could not find the protocol spec anywhere (see open questions). If the spec is simple, a multiplexer that implements it gets status from Claude Code with no hooks at all. For notifications Claude Code sends a bell or iTerm2, Kitty or Ghostty notification sequences (`preferredNotifChannel`); inside tmux it needs `allow-passthrough on`.
 
+**Transcripts.** `~/.claude/projects/<cwd with non-alphanumerics as ->/<session-id>.jsonl`, 30-day default retention (`cleanupPeriodDays`). The docs say the entry format is internal and changes between versions. Good for an index, bad for live state.
 
 ### Control in
 
@@ -67,6 +75,7 @@ How a wrapper learns the id of a process it started: pass `--session-id` (best),
 - **Interrupt:** SIGINT or Esc to the pty; in headless mode, a control message with the `interrupt_receipt_v1` capability (read, headless page).
 - **Permission answers from outside:** the `PermissionRequest` hook can return allow or deny (with `updatedInput`, and `updatedPermissions` that persist a rule). A hook can also be an HTTP hook, so a daemon can hold the request open and decide. Note that a hook cannot override a deny rule.
 - **A multiplexer offering an MCP server** so agents can open panes, name themselves, report status: supported, since Claude Code loads any stdio or HTTP MCP server from `--mcp-config` or a plugin. No special permission is needed. This is the herdr and cmux approach (they ship a CLI and a socket API plus a skill). The agent calls the tool voluntarily, so it is complementary to hooks, never a source of truth for status.
+- **IDE protocol** (read, https://code.claude.com/docs/en/vs-code-settings): the VS Code extension runs a local MCP server over `ws://127.0.0.1:<random port 10000-65535>`, writes `~/.claude/ide/<port>.lock` (0600) with an auth token, and the CLI sends `X-Claude-Code-Ide-Authorization`. The CLI sends the selection and active file with each prompt; tools `getDiagnostics` and `executeCode` are exposed to the model. Gemini CLI uses the same idea (MCP over HTTP plus a port file in `$TMPDIR/gemini-ide-<uid>/`, read, its `ide-companion-spec.md`). A multiplexer that wants "open this file in the editor" or "send my selection" could act as an IDE companion by writing the lock file and serving MCP. Not needed for v1.
 
 ### Structure inside a session
 
@@ -85,9 +94,11 @@ So "visualise the features of each session" can be built from supported surfaces
 
 ### Usage and limits
 
+Per session: statusline `cost`, `context_window`, and `claude -p --output-format json` for headless runs. Plan limits: statusline `rate_limits` (Pro and Max only, after the first API response). Account totals: `/usage` in the UI; `~/.claude/stats-cache.json` exists (measured, unread, internal). A statusline script can merge Claude plan limits with Codex plan limits.
 
 ### Plugins and extension points
 
+A plugin can ship `hooks/hooks.json`, skills, agents, MCP servers and (on this version) "mods" that change the interface (read, hooks page and plugin docs). `--plugin-dir` loads one for a single launch. So the multiplexer can ship a Claude plugin that installs its hooks, its statusline forwarder and its MCP server, and the multiplexer can load it per launch with `--plugin-dir`, leaving the user's config untouched. Plugin hooks merge with user hooks, not replace them (read, hooks page line on plugin hooks). Open point: whether a plugin may set the statusline command (settings key `statusLine` is listed as "any file"; plugin-level statusline not checked).
 
 ### Stability
 
@@ -114,10 +125,13 @@ Naming: `thread/name/set` over the protocol; `session_index.jsonl` maps id to `t
 
 ### Events out
 
+- **Hooks** (read, https://developers.openai.com/codex/hooks). Same shape as Claude's: `hooks.json` at `/etc/codex/`, `$CODEX_HOME/` or a trusted project `.codex/`, or inline `[hooks]` in `config.toml`. Events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PostToolUse`, `PreCompact`, `PostCompact`, `PreModelRequest`, `PostModelRequest`, `SubagentStart`, `SubagentStop`, `Stop`, `Interrupt`, `SessionEnd`. Common stdin fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `model`, `permission_mode`, plus `turn_id`. Handler types: command and `mcp_tool` (prompt and agent are parsed and skipped). Timeouts: 600 s, but `SessionEnd` and `Interrupt` get 1 s (max 3), so they must be fast. **Codex requires the user to review and trust every non-managed hook by hash; a changed hook is skipped until trusted** (`/hooks`, or `--dangerously-bypass-hook-trust`). That is a first-run step a multiplexer's installer must handle or explain. There is no `Notification` event; blocked is `PermissionRequest`. The payloads are close enough that one adapter can serve both.
+- **`notify`** in `config.toml`: runs a program on `agent-turn-complete` only (read, config docs). Hooks supersede it for our purposes.
 - **`tui.notifications`**: built-in terminal notifications as OSC 9 or BEL, "unfocused" or "always". (read)
 - **OpenTelemetry**: `[otel]` table, OTLP log export of API requests, prompts, tool approvals and results, plus metrics. Off by default. Same verdict as Claude: too heavy for v1.
 - **Statusline**: config has a `status_line` and an experimental `tui_extensions_statusline` feature, off here (measured, `codex features list`). Codex gives no statusline JSON payload like Claude's that I found. Context and token use come from `token_count` events in the rollout and from app-server events. Not read in detail.
 - **Rollout files**: `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`, with `session_meta`, `turn_context`, `event_msg` (`task_started`, `token_count`, `turn_aborted`, `item_completed`), `response_item`. Includes subagent threads, with `forked_from_id`, `parent_thread_id`, `agent_nickname`, `agent_path`, `thread_source: subagent` (measured on one file). Docs say the transcript format is not stable.
+- **State database**: `~/.codex/state_5.sqlite`, table `threads`: id, cwd, title, name, `tokens_used`, `git_sha`, `git_branch`, `git_origin_url`, `model`, `reasoning_effort`, `sandbox_policy`, `approval_mode`, `archived`, `is_pinned`, `project_id`, `attached_thread_parent_id`, `agent_nickname`, `first_user_message`, timestamps (measured with `sqlite3 -readonly`). This is by far the best index source for Codex sessions: one query gives every thread with branch and folder. It is internal (the filename carries a schema number, `state_5`), so isolate it behind one adapter function and prefer `thread/list` over the protocol when a server is running.
 
 ### Control in: app-server
 
@@ -128,6 +142,7 @@ Naming: `thread/name/set` over the protocol; `session_index.jsonl` maps id to `t
 - `turn/start`, `turn/steer` (add input to a running turn), `turn/interrupt`
 - notification `thread/status/changed` and `item/*`, `turn/*` streams
 - `item/*/requestApproval` server requests, which a client answers (so approval from outside is first class)
+- `thread/backgroundTerminals/list` and `terminate` (experimental): the background shells a session started, which a script otherwise has to detect by pgrep
 - `hooks/list`, `skills/list`, `mcpServer/*`, `command/exec`, `process/spawn`
 
 `codex exec --remote <addr>` also takes the address. A WebSocket on a non-loopback address is unauthenticated by default during rollout (read). There is also a TypeScript and Python SDK (`@openai/codex-sdk`: `startThread`, `resumeThread`) that wraps this, and `codex app-server generate-json-schema` / `generate-ts` produce the exact schema for the installed version (measured `--help`), which is how to avoid guessing. Experimental methods need `capabilities.experimentalApi: true`.
@@ -140,6 +155,7 @@ Subagents: `SubagentStart/Stop` hooks and `attached_thread_parent_id` / `thread/
 
 ### Usage and limits
 
+`turn.completed` usage in `exec --json`; `token_count` events in rollouts; `tokens_used` per thread in the database. Plan limits: no documented local surface found. Open question.
 
 ### Plugins and extension points
 
@@ -155,6 +171,8 @@ Documented: hooks, `exec --json`, config, SDK. Experimental: app-server WebSocke
 - **Headless:** `-p`, `--output-format json` (JSONL), `--usage-output-file`, `--share`. (measured)
 - **ACP:** `copilot --acp` starts it as an Agent Client Protocol server. (measured)
 - **Hooks** (read, https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-hooks-reference): JSON files in `.github/hooks/*.json` or `~/.copilot/hooks/`, event names in camelCase or PascalCase (the PascalCase form is compatible with VS Code's Copilot extension, with snake_case fields). Events: `sessionStart`, `sessionEnd`, `userPromptSubmitted`, `userPromptTransformed`, `preToolUse`, `permissionRequest`, `postToolUse`, `postToolUseFailure`, `agentStop`, `subagentStart`, `subagentStop`, `preCompact`, `errorOccurred`, `notification` (async, fire and forget). Handlers: command, HTTP (https required for pre-tool and permission hooks), prompt (only on `sessionStart`). Subagent hooks add `agentId`. Policy hooks can be deployed machine wide.
+- **Statusline:** a `statusLine` command in `settings.json` plus a `footer` block of toggles (`showContextWindow`, `showQuota`, `showAiUsed`, ...). Payload not read.
+- **Files:** `~/.copilot/session-state/<id>/{events.jsonl, workspace.yaml, checkpoints, ...}`. `workspace.yaml` has id, cwd, name, `user_named`, created and updated times. `events.jsonl` has typed events; the types seen in one session: `tool.execution_start/complete`, `assistant.turn_start/end`, `hook.start/end`, `permission.requested/completed`, `subagent.started/completed`, `session.compaction_start/complete`, `session.context_changed`, `session.model_change`, `session.shutdown`, `system.notification`, `abort`, `skill.invoked` (measured). A SQLite `session-store.db` with `sessions`, `turns`, `checkpoints`, `search_index` and `assistant_usage_events` tables (measured: names only). So Copilot ships its own full-text search index. `open-sessions-state.json` tracks which sessions are open with a `working` flag (measured).
 - **Other:** `run/` holds a `ws.port` and `ws.token` (measured, names only), so a local WebSocket server exists; not read. OTel directory exists (`~/.copilot/otel`).
 - **Stability:** hooks and ACP are documented; the files and database are internal. Copilot's CLI is versioned fast (1.0.96 to 1.0.124 in the data seen here).
 
@@ -170,6 +188,7 @@ Documented: hooks, `exec --json`, config, SDK. Experimental: app-server WebSocke
 
 Read, https://agentclientprotocol.com/protocol/overview. JSON-RPC 2.0, the client launches the agent as a subprocess. Methods: `initialize`, `session/new`, `session/load` (if the agent supports it), `session/resume`, `session/list` (optional capability), `session/prompt`, `session/cancel`, and the client-side `session/request_permission`. `session/update` notifications carry message chunks, tool calls, plans, mode changes, session info, usage, compactions and subagent sessions. Who speaks it: Zed, JetBrains and others as clients; Copilot CLI, Gemini CLI, opencode, Codex (adapter), Claude (adapter) as agents.
 
+What it is not: it does not attach to an already running agent process, and the agent runs as a child of the client. So ACP suits a multiplexer that launches the agent headlessly and draws its own UI. It does not help a multiplexer whose job is to host the real terminal UI of Claude Code or Codex and show state around it. Since the real TUIs are wanted, with their keybindings, slash commands and plugins, ACP is not the core. It is the clean answer for the later "native window with a rich chat view" idea and for harnesses that have no terminal UI worth hosting. Do not build on it in v1.
 
 ## 6. How existing wrappers integrate
 
@@ -215,6 +234,7 @@ E = exists, D = documented, S = stable (not research preview, not internal forma
 
 1. **Identity.** Primary: the id we pass in (`claude --session-id <uuid>`; for Codex the id from `SessionStart` or `thread.started`). Fallback: hook `session_id`, then pid plus cwd matched against `claude agents --json` or the Codex `threads` table. Rule: a pane owns a harness kind, a cwd and a current session id that may change (`/clear`, `/branch`); update it on `SessionStart`.
 2. **Status.** Three states, as herdr does: `working`, `blocked`, `idle`, plus `gone`. Primary: hooks (`UserPromptSubmit` and tool events mean working; `PermissionRequest` means blocked; `Stop` or `Interrupt` means idle; `SessionEnd` means gone). Cross-check on a slow timer with `claude agents --json` or the app-server `thread/status/changed`, so a lost hook cannot leave a pane stuck on working. Derive "working with background tasks" from `Stop.background_tasks`. Do not use `Notification` as the main signal.
+3. **Resume.** A pane stores a resume command, not a session model: `claude --resume <id>` plus the launch flags it needs; `codex resume <id>`. Scripts beside tmux-resurrect do the same. After a restart the multiplexer re-runs it in the pane's cwd.
 4. **Per-session detail.** From the Claude statusline payload (model, effort, context %, cost, repo, branch, worktree, PR, rate limits), from the last `Stop` payload (last message, background task count), and from subagent hooks (count). For Codex, from the `threads` row (branch, tokens, model, name) and, with a server, from `thread/read`. Show only what each harness provides; a missing field is blank, not guessed.
 
 **A harness-neutral adapter, kept small.** One tiny CLI that the multiplexer ships, say `mux report`, called by every harness hook. It reads the harness's JSON from stdin and sends one line to the daemon's Unix socket:
@@ -223,21 +243,26 @@ E = exists, D = documented, S = stable (not research preview, not internal forma
 report { pane, harness, session_id, state, resume_cmd, cwd, title?, detail{...}, seq }
 ```
 
+Each harness gets about 30 lines of mapping (event name to state, fields to detail) and nothing else. The daemon needs no per-harness code beyond a `list()` fallback (Claude: `claude agents --json`; Codex: the `threads` table or `thread/list`). The pane id comes from an environment variable the daemon sets in each pane (like `HERDR_PANE_ID`), so a hook knows which pane it belongs to without any tmux query. This is what hooks that call a status script with a glyph do, minus tmux window names, plus a seq number so late events cannot overwrite newer ones.
 
+**How the hooks get installed.** Claude Code: ship a plugin (or `--settings` JSON) and launch with it, so the user's own settings stay untouched and hooks merge in. Codex: write one `hooks.json` entry set and tell the user to trust it once; if there is such a file already, merge into it, do not replace. Make the installer idempotent and print exactly what it adds.
 
 **Things to avoid.** Do not build on transcript files for status. Do not use OpenTelemetry in v1. Do not use channels or Remote Control as core (preview, login-bound, not available behind a custom base URL). Do not use ACP to host the real TUIs. Do not scrape the screen except as a debug aid.
 
+**Things worth doing early because they are cheap.** (a) Look names up with `claude agents --json`. (b) Forward the statusline payload to the daemon from a wrapper of the current statusline. (c) Offer an MCP server later so agents can name themselves and open panes; it is additive.
 
 **Where the product can go beyond tmux, using these surfaces.** A per-session card (model, context bar, cost, PR, worktree, subagents, background tasks, last message) is entirely supported. An approval queue ("who needs me", with the pending tool and its input, answerable from the queue) is supported through `PermissionRequest` hooks (both harnesses) and app-server approvals. Pending-input text is in the hook payload, so no screen reading is needed for "what is it asking".
 
 ## Open questions for spikes
 
 1. **Hook latency and loss.** How late or wrong is hook-derived state against the screen over a working day, with and without `claude agents --json` as a cross-check? (This is the planned agent-state spike. Add: does `PostToolUse` async mode matter? How often does `Stop` miss when the user interrupts?)
+2. **`claude agents --json` cost and cadence.** How long does one call take, does it start the supervisor daemon as a side effect, and can it run once a second for a month? (Measured once: it returned within the call and showed every live session, but I did not time it or check for a daemon.)
 3. **OSC 7501.** What is the exact sequence? If a multiplexer announces support, does Claude Code then stop writing hooks-equivalent status and send the working, waiting, done signal on the pty? I could not find the spec; ask the Claude Code docs search or read the binary's strings, or test with a pty and log the bytes.
 4. **Codex app-server as the host.** Can `codex --remote unix://...` run in a pane with the normal TUI, do two panes share one server, does `thread/status/changed` report `waitingOnApproval` reliably, and what happens to panes when the server dies? Compare with plain `codex` plus hooks.
 5. **Cross-session socket.** Can a daemon post a prompt into a running idle Claude session through `CLAUDE_CODE_MESSAGING_SOCKET` (the wire format is only partly documented), and does `crossSessionInbound` block it by default for a non-child sender?
 6. **Folder moves.** Does a Claude session resume after its folder is moved or deleted (docs: "resumes in your current directory" if the worktree is gone; transcripts are keyed by cwd path)? Does `/cd` do the "upgrade a throwaway session" move for us? Does Codex survive it (its database stores `cwd`)? This decides the throwaway-to-kept design.
 7. **Hook trust in Codex.** What does the user see on first launch with a new hook, and can the installer record trust itself?
+8. **Statusline coexistence.** Can the multiplexer get the statusline JSON without replacing the user's statusline, for example by wrapping it, or by setting it per launch with `--settings`? Does a plugin's statusline apply?
 9. **Codex plan limits and context use** with no statusline payload: where do they come from locally?
 10. **Copilot** `run/ws.port` server and `--connect`: what are they, and is there a status surface better than hooks?
 11. **Session list for Codex without a server:** is the `threads` table safe to read while Codex writes it (WAL mode; I only opened it read-only for a count and schema)?

@@ -12,7 +12,7 @@ say R work
 expect L.state=working R.state=working tab.1.mark=working
 say L ask
 expect L.state=blocked L.kind=permission tab.1.mark=blocked
-keys C-a n
+phrun GO focus --waiting
 expect focus=L
 say L y
 expect L.state=working tab.1.mark=working
@@ -21,5 +21,5 @@ expect L.state=done L.unseen=false
 newtab T
 say R finish
 expect R.state=done R.unseen=true tab.1.mark=done
-keys C-a n
+phrun GO focus --waiting
 expect focus=R active=1 R.unseen=false tab.1.mark=

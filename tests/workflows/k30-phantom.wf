@@ -3,6 +3,7 @@
 # like more of a settings flag than something with a lead command", and "It shouldnt be a setup". With off there is none.
 ref: decision 14 of the ADRs of round 3, and section a of its second page: "a setting says which one opens"
 ref: the host user, 27 December 2026: "neither the phantom session can be quit nor the panel completely closed", and of the build that had it "it's looking good [...] we can just upgrade to it"
+write phantom/.transcript "/an-older-talk"
 term T 140 40
 newtab A
 newtab S /bin/sh
@@ -10,17 +11,17 @@ termkeys T C-a g
 expect@15 focus=phantom tabs=4 phantom.tab=4 phantom.text~="ready"
 termkeys T C-a g
 expect focus=S
-say S clear; ls phantom; head -1 phantom/CLAUDE.md; grep -c allow phantom/.claude/settings.json
-expect@5 S.text~="log.md" S.text~="tasks.md" S.text~="# Master Orchestrator Session"
+say S clear; ls phantom; [ -e phantom/CLAUDE.md ] || echo no''page; grep -c allow phantom/.claude/settings.json
+expect@5 S.text~="log.md" S.text~="tasks.md" S.text~="nopage\n1\n"
 # An old text of ph's is written anew when it is opened again, and what he keeps is not.
-say S echo old > phantom/CLAUDE.md; echo mine > phantom/tasks.md; echo ok1
+say S echo old > phantom/.claude/settings.json; echo mine > phantom/tasks.md; echo ok1
 expect S.text~="\nok1"
 kill phantom
 termkeys T M-0
 expect@15 focus=phantom phantom.text~="ready"
 termkeys T M-0
-say S clear; cat phantom/CLAUDE.md | head -1; cat phantom/tasks.md
-expect S.text~="# Master Orchestrator Session" S.text~="\nmine"
+say S clear; grep -c allow phantom/.claude/settings.json; cat phantom/tasks.md
+expect S.text~="1\nmine"
 # Off: each way in says how to have it again, and no pane has the place. Only then its pane can be closed.
 phrun G set phantom=off
 kill phantom

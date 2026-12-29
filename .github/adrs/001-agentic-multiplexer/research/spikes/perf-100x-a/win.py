@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""One Ghostty window of ours at a large size, behind the other windows, with play.py in it; and what it costs.
 A watcher writes the name of the app in front to tmp/front.log every second for as long as the window is open."""
 import json, os, pathlib, re, subprocess, sys, threading, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parents[5]; TMP = ROOT / "tmp"; PLAY = TMP / "play"
@@ -30,6 +31,7 @@ class Window:
             except Exception as e: self.log.write(f"{e}\n")
             time.sleep(1)
     def write(self, shaders):
+        self.cfg.write_text("\n".join(["font-family = MesloLGS NF", "font-feature = -dlig", "font-size = 13", "adjust-underline-position = 8", "macos-titlebar-style = hidden", "window-width = 169", "window-height = 52", 
             "window-padding-balance = true", "window-padding-color = extend", "window-padding-x = 0", "window-padding-y = 0", "window-theme = dark", "window-save-state = always", "shell-integration = none", "confirm-close-surface = false", "auto-update = off", "quit-after-last-window-closed = true",
             "custom-shader-animation = false"] + [f"custom-shader = {pathlib.Path(s).resolve()}" for s in shaders] + [self.extra, f"command = direct:{self.command}"]) + "\n")
     def shaders(self, s): self.write(s); os.kill(self.pid, 31); time.sleep(1.6)      # SIGUSR2: read the config again

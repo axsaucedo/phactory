@@ -38,6 +38,7 @@ All use 2 cells and a blank. Two cells are 32 by 33 pixels, so nearly a square. 
 ## What we learned about pictures
 
 - **The shader's tab bar recolours what it finds.** Without a rule it would turn the picture into the name's turning colours. One spare bit per tab tells it to leave those two cells alone. The sidebar, the overview and the titles needed no rule. **seen**, the first sentence **read**.
+- **The glow and the neon do not touch it.** Another shader before ours leaves it as it is too. **seen**
 - **A popup covers it and blurs it** with the pane it is in. **seen**
 - **Send it at the exact size.** A picture made for font size 13 is a little soft at 17. One sent 4 times too large is rougher than an exact one. So ph sends them again when the size of a cell changes. **seen**
 - **The alternate screen has its own pictures** in Ghostty, so they must be sent after ph switches to it. The patch sends them with a client's first frame. **reasoned** from how Ghostty works, and that order works. **seen**
@@ -56,6 +57,7 @@ All use 2 cells and a blank. Two cells are 32 by 33 pixels, so nearly a square. 
 
 By the name of the processes in a pane's foreground job (`agents::kind`): `claude`, `claude.exe` and `codex`. **read**
 
+- **Copilot is not known.** Its process is called `copilot`, so one line in `agents::kind` is enough to know it. Today it gets a state only if something reports one for it. Resuming its sessions is a separate piece of work, already in `TODO.md`. **seen** with a fake of that name, not with the real one in a pane.
 - One started by a script may show as `node`. Then there is no mark. **reasoned**
 - A shell is known by its name (`zsh`, `bash`, `fish`, `sh`). This is only in the patch.
 - A tool inside ssh or a container is not seen. **reasoned**

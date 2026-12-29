@@ -7,7 +7,7 @@
 #
 # HOME is a folder of the test, as in s02: S is a shell that has it.
 ref: own
-size 140 70
+size 140 190
 newtab S /bin/sh
 write rc "source ~/.aliases\n[[ -z $TMUX ]] && { tmux attach || tmux new; }\n"
 write fresh.sh "rm -rf home; mkdir -p home/.config/ghostty home/.config/nvim bin; cp rc home/.zshrc; echo 'font-size = 14' > home/.config/ghostty/config\necho 'alias cdp=\"cd ~/code\"' > home/.aliases; echo '{}' > home/.claude.json\nprintf '#!/bin/sh\\npwd > %s/ran\\necho \"{\\\\\"projects\\\\\":{\\\\\"$(pwd -P)\\\\\":{\\\\\"hasTrustDialogAccepted\\\\\":true}}}\" > ~/.claude.json\\n' $PWD > bin/claude; printf '#!/bin/sh\\necho \"  1) ABC \\\\\"Apple Development: Ada Example (T1)\\\\\"\"\\n' > bin/security; printf '#!/bin/sh\\nfor a; do :; done; [ $1 = -dv ] && [ ! -e \"$a/signed\" ] && echo Signature=adhoc >&2; [ $1 = --force ] && touch \"$a/signed\"; true\\n' > bin/codesign; chmod +x bin/*\nb=target/helper/φactory.app/Contents/MacOS; mkdir -p $b; cp $PH_NOTIFY_HELPER $b/phactory-notify; cp -Rp home/ was"

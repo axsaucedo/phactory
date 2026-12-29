@@ -1,5 +1,6 @@
 # Proposed research, round 3, second proposal: the global session
 
+Written on 2026-12-26 after your notes on the first proposal. You wrote "review and re propose", "which 6 questions", and that topics we explored in parallel were missing. This page replaces the first proposal. It was written from an inventory of all 75 topics, not from memory. Nothing in it starts before you say yes.
 
 ## The nine questions
 
@@ -47,6 +48,7 @@ flowchart TD
 
 **Known.** (b) passed 7 of 7 scripted lines on Sonnet. (c) passed 4 of 5 with no tools, then 3 of 3 on the line that failed. (d) is not built. No winner was ever named, because the three were never run on the same day's work.
 
+**What would be done.** A night with many sessions is first written down as a case: what waited, what was approved pane by pane, what was missed. Then each candidate runs that case in throwaway repositories. Sonnet, as you allowed; one line again on Opus 5.6 to see if the model changes the ranking.
 
 **You get.** One table: per candidate, what it handled, what it missed, what it cost, and which I would pick and why.
 
@@ -90,6 +92,7 @@ This is its own question, as you said. It is answered last, from 1 to 4.
 
 ### 6. How does it act for you?
 
+**Known.** You are "not convinced" by the mandate. Copilot hands a question to a port, which you named as a way to answer approvals in one place.
 
 **What would be done.** Read how Hermes, OpenClaw, Codex and Copilot let a person delegate a yes. Try one place that answers both kinds: a permission prompt of an agent, and a session that says it needs you. Propose again what replaces or keeps the mandate.
 
@@ -105,6 +108,7 @@ This is its own question, as you said. It is answered last, from 1 to 4.
 
 ### 8. What does it know, and what does it cost?
 
+**Known.** Claude Code sends 53,389 bytes before the first word in an empty home. The wrapper made 3 times fewer requests in a run. The built versions keep 5 notes files and know of no knowledge base. Three spikes were never run: what a day costs in tokens, what a real model still knows after a long day is shortened, and reaching the global session by one line from anywhere.
 
 **What would be done.** Those 3 spikes are run. One day's cost is measured with Opus on top and Haiku or Sonnet underneath, against Opus everywhere. Where the notes come from and how they are loaded is written down against how Hermes and the Markdown style you named do it. The link to your knowledge bases is a list in its instructions: you say which bases.
 
@@ -137,10 +141,13 @@ This is its own question, as you said. It is answered last, from 1 to 4.
 - **Your knowledge-base project.** You said later.
 - **More than one global session.** You said probably not.
 
+## One thing you were never shown
 
+**`claude -p` may change.** Its documentation says a later version starts in a bare mode by default, and that mode cannot use your subscription. Candidates (c) and (d) stand on it. Question 1 weighs this.
 
 ## What it takes
 
+- **Runs on your plan:** questions 1, 2, 3, 4 and 8 use real models. Sonnet unless said.
 - **Installs:** Hermes and OpenClaw, into `./tmp` of a worktree, run in a home of their own. You wrote "yes" and "try them" on this; I read that as your approval of these two installs and name each before it happens.
 - **Order:** 4 first, since reading and running the others informs 2 and 3. Then 2 and 3 together. 1 after them, on what they found. 6, 7 and 8 beside these. 5 and 9 are written last.
 - **Workers:** one per question, Opus 5.6 or Sonnet 5.6, each with its own report in `research/`. I merge and write the findings.
@@ -153,6 +160,7 @@ This is its own question, as you said. It is answered last, from 1 to 4.
 
 ## After your notes, 2026-12-26 10:24 UTC
 
+You read this page and wrote "ok proceed with this". What they change:
 
 - **A tenth question: the global session runs your ph screen.** Which sessions are open in tabs and grouped, and which run hidden in the background, still found by search and opened when wanted. You wrote that your tabs are cluttered and that it should be "the master controller of my ph viewer for the human". With it comes how it keeps track: a database or not, and which pattern, such as reconciliation.
 - **A principle for all of it:** as much as possible goes through the agent's own loop and not through hard-coded parts. Tools are there to help it, for debugging and deep dives. They are built when needed, tested, and kept clear.

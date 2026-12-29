@@ -101,6 +101,7 @@ for g, title, desc in GROUPS:
     out.append("<div class=grid>")
     fs = sorted(os.listdir(d)) if os.path.isdir(d) else []
     clips = [f for f in fs if f.endswith(".mp4")] + [f for f in fs if f.endswith((".jpg", ".png", ".gif"))]
+    # No light theme, and none of the -yours and -stamp takes, which look like the plain ones.
     clips = [f for f in clips if not any(x in f for x in ("-light", "-yours", "-stamp"))]
     for f in clips:
         name = os.path.splitext(f)[0].replace("still-", "").replace("-", " ")

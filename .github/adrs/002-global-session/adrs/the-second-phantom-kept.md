@@ -6,6 +6,7 @@
 
 ## Why they went
 
+The owner, 27 December 2026, of "the second phantom, the wrapper and `wakes=off`": "let's remove for now, but i do want to revisit. so keep in historical. an dmake sure we can follow".
 
 What stood behind the proposal, from the two reviews of that day:
 
@@ -39,6 +40,7 @@ It shared with the first form the page of text (`src/lead.md`, lines marked `[wr
 The wrapper:
 
 1. **No talk that grows.** Each thought was a new `claude -p`, told everything again. There is no compaction, and a restart loses nothing of a talk because there is none.
+2. **Its limits were code.** It had Bash for `ph`, Read, Glob and Grep, and no Edit. It acted by its answer, and `hands::act` did or refused each action: close only what it started, write only its notes, read nothing hidden.
 3. **First words that cost nothing.** Who waits, who works and what landed were put together from ph, by no model.
 4. **It thought only for a reason, and the end of a session was one.** The first form is not woken for what has merely ended.
 5. **The sessions beside the talk,** under their projects with their workers, and a key to go to one. The first form has the page of its tasks there.
@@ -55,6 +57,7 @@ What the first form has and the wrapper never got: the page of tasks beside it, 
 
 ## How to bring it back
 
+Commit ids may not hold. Find the commits by subject and date:
 
 | What | Subject | Date |
 |---|---|---|
@@ -93,3 +96,4 @@ Each of the two can come back alone. `wakes=off` is the small one, about 70 line
 - The state that the phantom hears, the words for the owner in the texts, the settings and the help were all changed on 27 December 2026, after it left. Its texts are from before.
 - `make modgraph` and `make skill` after it, and its rows in [adrs/features.md](../../../../adrs/features.md) and [adrs/agents.md](../../../../adrs/agents.md).
 
+If the branch is gone, the commits are still found by the subjects above in `git log --all`.

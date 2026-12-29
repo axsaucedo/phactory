@@ -56,6 +56,7 @@ As drawn. The phantom is not open here, so 3 are idle and not 4.
 │   │    green                        │                                           │    │
 │   │                                 │                                           │    │
 │   │ hidden                       ▾  │                                           │    │
+│   │  engine-2d                      │                                           │    │
 │   │   ✻ 2D engine                   │                                           │    │
 │   │     round 3, ends at a          │                                           │    │
 │   │     playable level              │                                           │    │
@@ -142,8 +143,10 @@ The overview at that moment, with the whole heading above your tabs. The order u
 ╭─ overview ───────╮╭─ (-ᴗ-) ✻ idle · claude · phactory ───────────────────────────────╮
 │ /  search        ││agent s-guide ready                                               │
 │ + ╭─ overview ──────────────────────────────────────────────────────────────────╮    │
+│ @ │ /  search                       │ claude  ~/code/engine-2d                  │    │
 │ # │                                 │ ✻ working · 4m                            │    │
 │ ──│ hidden                       ▾  │ Keep the old mixer as a fallback, or drop │    │
+│ HO│  engine-2d                      │ it?                                       │    │
 │ ✻ │   ✻ 2D engine               4m  │                                           │    │
 │  K│     round 3, ends at a          │ agent s-sound ready                       │    │
 │  m│     playable level              │ > work                                    │    │
@@ -244,6 +247,7 @@ Different: it says `C-a O`, since you left with `C-a o`, which would lead one fu
 │ ──│  first type @ agents (project=… harness=…) · / files · ! what waited · > ·· │    │
 │ HO│  enter tab · ^s right · ^i below · ^o here                                  │    │
 │ ✻ │  ^t projects · ^r this project · ^e agents' own too                         │    │
+│  K│▌  ✻ 2D engine  engine-2d · hidden · 4m                                      │    │
 │  m│                                                                             │    │
 │  f│                                                                             │    │
 │   │                                                                             │    │

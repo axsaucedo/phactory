@@ -12,6 +12,7 @@ You decided to start with one file, `backlog.md`, that the phantom writes. Of a 
 | 4 | He can see what waits for his word (`ask`) apart from what may start (`go`) | must | File |
 | 5 | A session can hand in what it found and left, without writing the file itself | must | File: it tells the phantom |
 | 6 | A session can be given the next item when it ends, and no two get the same one | must | Partly: the phantom hands out |
+| 7 | He can trust that a finished item is gone from the list, with its proof kept | must | Partly. This is what failed in `TODO.md` |
 | 8 | He can lose nothing in a crash, a restart or a compaction | must | File. A line said but not yet written is lost |
 | 9 | He can see where an item came from: his own words, or which session | should | Partly |
 | 10 | A session can read how it is known that an item is finished | should | Partly: "Ends at ..." in the line |

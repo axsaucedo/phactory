@@ -2,6 +2,7 @@
 """Key table in a two-pane split, for our UI client (amux) and tmux 3.4, against `direct`.
 
 Uses the round 2 oracle (../oracle): libghostty-vt as the outer terminal, probe.py in the
+panes. Both targets get tmux-like keys through the outer terminal: C-a s splits left/right,
 C-h / C-l move between panes. Left pane: probe in kitty mode. Right pane: probe in legacy mode.
 Both probes run at once, so every row also records whether anything leaked into the OTHER pane.
 The events run puts an events probe (paste, SGR mouse, focus) in both panes.

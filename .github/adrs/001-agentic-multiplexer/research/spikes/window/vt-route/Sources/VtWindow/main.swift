@@ -8,6 +8,7 @@ final class VtView: NSView {
     var vt: UnsafeMutableRawPointer!
     var fd: Int32 = -1
     var cols = 80, rows = 24
+    let font = NSFontManager.shared.font(withFamily: "Menlo", traits: [], weight: 5, size: 12)
         ?? NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
     lazy var cw: CGFloat = ceil(("M" as NSString).size(withAttributes: [.font: font]).width)
     lazy var ch: CGFloat = ceil(font.ascender - font.descender + font.leading)

@@ -7,7 +7,8 @@ ref: own
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent
-write look.sh "mkdir -p own; rm -f own/phfake-terminal; cp $PH_FAKE own/phfake-terminal; (sleep $2; printf 'y\\r'; sleep $3; printf 'y\\r'; sleep 1; printf '\\001d'; sleep 1) | env -u PH_PANE own/phfake-terminal ghostty $PH_BIN attach A > /dev/null 2>&1; echo $1-$((1+1))"
+# What is typed before the window is there is thrown away (client.rs), so the first key comes once ph has it in its log.
+write look.sh "mkdir -p own; rm -f own/phfake-terminal; cp $PH_FAKE own/phfake-terminal; n=$(grep -c '\"op\":\"ui\"' ph.log); (for i in $(seq 200); do [ $(grep -c '\"op\":\"ui\"' ph.log) -gt $n ] && break; sleep 0.1; done; printf 'y\\r'; sleep 1; printf 'y\\r'; sleep 1; printf '\\001d'; sleep 1) | env -u PH_PANE own/phfake-terminal ghostty $PH_BIN attach A > /dev/null 2>&1; echo $1-$((1+1))"
 write says.sh "rm -f codesign; printf '#!/bin/sh\\necho \"$*\" >> asked\\n%s\\n' \"$1\" > codesign; chmod +x codesign; echo says-$((1+1))"
 term T 200 45
 expect clients=1
@@ -16,23 +17,25 @@ say S clear; ln -s /usr/bin/codesign codesign; echo real-$((1+1))
 expect S.text~="real-2"
 say A ask
 expect@5 A.state=blocked
-say S clear; sh look.sh first 1.5 1
+say S clear; sh look.sh first
 expect@20 S.text~="first-2"
 expect A.state=blocked A.text!~="approved"
 # It could not say: ph tells it, and asks again at the next key, which is not the one that counts.
 say S clear; sh says.sh 'exit 1'
 expect S.text~="says-2"
-say S clear; sh look.sh second 1.5 1
+say S clear; sh look.sh second
 expect@20 T.screen~="macOS could not say who signed the app of this window"
 expect@20 S.text~="second-2"
 expect A.state=blocked A.text!~="approved"
 say S clear; wc -l < asked | tr -d ' '
 expect S.text~="3"
-# It says it late: a key before that is told so, the next one counts.
-say S clear; sh says.sh 'sleep 2; exit 0'
+# It says it late, when the file is there: a key before that is told so, the next one counts, which is typed once ph has heard it.
+write late.sh "mkdir -p own; rm -f own/phfake-terminal; cp $PH_FAKE own/phfake-terminal; n=$(grep -c '\"op\":\"ui\"' ph.log); (for i in $(seq 200); do [ $(grep -c '\"op\":\"ui\"' ph.log) -gt $n ] && break; sleep 0.1; done; printf 'y\\r'; until grep -q '\"terminal\":true' ph.log; do sleep 0.1; done; printf 'y\\r'; sleep 1; printf '\\001d'; sleep 1) | env -u PH_PANE own/phfake-terminal ghostty $PH_BIN attach A > /dev/null 2>&1; echo third-$((1+1))"
+say S clear; sh says.sh 'until [ -e tell ]; do sleep 0.1; done; exit 0'
 expect S.text~="says-2"
-say S clear; sh look.sh third 1 2.5
+say S clear; sh late.sh
 expect@20 T.screen~="macOS has not said yet who signed the app of this window; press it again in a moment"
+write tell yes
 expect@20 S.text~="third-2"
 expect A.state=working A.text~="approved"
 # What it is asked: the running program, by its team and its name.

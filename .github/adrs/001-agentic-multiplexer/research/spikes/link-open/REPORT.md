@@ -6,6 +6,7 @@ Spike of 2026-12-25, on branch `spike/link-open`, not merged. The owner: "Could 
 
 ## 1. Who gets the click
 
+**Read in the source of Ghostty 1.4.0, the version installed, and not seen.** A real click in a test window needs either his hand or the macOS Accessibility permission, so nobody clicked. The defaults (`ghostty +show-config`): `link-url = true`, `link-osc8 = true`, `mouse-shift-capture = false`, `mouse-reporting = true`. ph always asks for the mouse (modes 1000, 1002, 1006), and tmux does with `mouse on`, so both are the same to Ghostty.
 
 | On a link, with ph running | What Ghostty does | What ph gets |
 |---|---|---|

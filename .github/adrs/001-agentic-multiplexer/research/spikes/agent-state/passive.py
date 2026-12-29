@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
+"""Passive, read-only recorder for real sessions.
 
 Every second, logs changes in:
   - ~/.claude/sessions/<pid>.json: status, entrypoint, tmux pane, and whether the pid is alive
+  - the default tmux server's per-pane @agent_status option (set by hooks), via list-panes only
 Writes nothing except the log. Usage: passive.py <log>. Stop it with: kill <pid>.
 """
 import glob

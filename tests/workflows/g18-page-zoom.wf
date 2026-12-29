@@ -20,7 +20,7 @@ expect clients=1 tabs=2 active=1
 split S h B /bin/sh
 focus S
 phrun V view doc.md
-expect focus=p4 p4.over=S p4.size=78x36
+expect focus=p4 p4.over=S p4.size=78x36 G.screen~="q closes"
 type p4 "\rin the"
 expect G.screen~="COMMENT"
 termkeys G C-a z
@@ -47,7 +47,7 @@ expect focus=S tab.1.zoom= S.size=78x36 tab.1.panes=S,B
 termkeys G C-a z
 expect tab.1.zoom=S S.size=148x32
 say S $PH_BIN view doc.md
-expect focus=p5 p5.size=158x36 tab.1.zoom=S
+expect focus=p5 p5.size=158x36 tab.1.zoom=S G.screen~="q closes"
 termkeys G q
 expect focus=S tab.1.zoom=S S.size=148x32
 termkeys G C-a z

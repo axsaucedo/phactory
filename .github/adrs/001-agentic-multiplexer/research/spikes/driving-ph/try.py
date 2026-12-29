@@ -1,3 +1,4 @@
+"""Try both readings of the document (apply.py) on a recovery of many sessions, in a ph of its own with fake agents.
 
     python3 try.py        from the top of the repository, after make build tools
 """
@@ -85,10 +86,12 @@ try:
     json.dump(doc, open(file, "w"))
 
     say("A. dry run on an empty window", apply(file, "--dry-run"))
+    say("A. the recovery of many sessions", apply(file))
     say("A. again at once, before the agents have started", apply(file))
     print("   ", ph("wait", *names, "--all", "--state", "idle", "--timeout", "20").count("idle"), "idle;", ids())
     say("A. again when all run", apply(file))
     ph("close", *names[5:])
+    say("only some are left, and it is applied", apply(file))
     ph("wait", *names, "--all", "--state", "idle", "--timeout", "20")
     print("   ", ids())
 

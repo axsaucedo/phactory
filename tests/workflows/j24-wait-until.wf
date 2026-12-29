@@ -7,7 +7,7 @@ expect A.state=idle
 write now "2026-12-26 23:50"
 phbg W wait --any --until 07:30
 phbg J wait --any --json --until "2026-12-27 07:30"
-sleep 300
+expect@10 waits>=2
 advance 61000
 write now "2026-12-27 07:29"
 advance 61000
@@ -17,7 +17,7 @@ advance 61000
 expect W.code=0 W.out~="time: 07:30\nsince " J.code=0 J.out~="\"why\":\"time\"" J.out~="\"pane\":\"\"" J.out~="\"message\":\"07:30\"" J.out~="\"since\":"
 # What happens before that ends it as ever.
 phbg W wait --any --until 08:00
-sleep 300
+expect@10 waits>=1
 say A work
 say A finish
 expect W.code=0 W.out~="A done" W.out!~="time"
@@ -26,12 +26,12 @@ expect W.code=0 W.out~="A done" W.out!~="time"
 expect W.out~="\nwith --until \"2026-12-27 08:00\""
 expect W.out!~="stall"
 phbg W wait --any --until 08:00 --stall 600
-sleep 300
+expect@10 waits>=1
 say A work
 say A finish
 expect W.code=0 W.out~="\nwith --stall 600 --until \"2026-12-27 08:00\""
 phbg W wait --any
-sleep 300
+expect@10 waits>=1
 say A work
 say A finish
 expect W.code=0 W.out~="A done" W.out!~="with"

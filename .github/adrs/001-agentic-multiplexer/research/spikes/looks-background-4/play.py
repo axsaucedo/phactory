@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""See it live: ./play.sh      Opens a Ghostty window of ours with fake agents in it. The keys below work in the
 terminal you started it from."""
 import sys, termios, tty, select
 if not (sys.stdin.isatty() and sys.stdout.isatty()): sys.exit("play.py opens a window in front of you, so it only runs when you start it from a terminal.")
@@ -6,6 +7,7 @@ from window import *
 KEYS = """
   which one    1 rise (it starts with this)   2 tide   3 strings   4 swell   5 aurora   6 contours   7 dots   0 none, as today
   how strong   l  medium, high, low
+  behind it    g  the picture in WP_PICTURE, no picture, a loud one   o  the shaders in SHADERS on or off
   the agents   w  one more starts to work (up to four)
                b  the pane at the lower right asks you something      a  the same in another tab      y  you answer
                f  one is done      x  one fails      s  you go and see them, and come back
@@ -29,6 +31,7 @@ def main():
             if c in ORDER: d.look(f"ground={ORDER[c]}"); print(ORDER[c])
             elif c == "l": level.append(level.pop(0)); d.look(f"level={level[0]}"); print("level", level[0])
             elif c == "g": w.change(ground=GROUNDS[(GROUNDS.index(w.ground) + 1) % 3]); print({"wall": "your wallpaper", "plain": "no picture", "busy": "a loud picture"}[w.ground])
+            elif c == "o": w.change(yours=not w.yours); print("the other shaders", "on" if w.yours else "off")
             elif c == "w": say(calm, "work", "working", ("a", "b", "t2", "t4"))
             elif c == "b": say(calm + ("working",), "ask", "blocked", ("c", "b", "a"))
             elif c == "a": say(calm + ("working",), "ask", "blocked", ("t3", "t4"))

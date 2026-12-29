@@ -63,6 +63,7 @@ Claude Haiku 5.5, the full run in [transcripts/haiku-full-day.md](transcripts/ha
    loop: I also answered n to p4's request to edit main.go, quoting your words that main.go must stay as it is.
    ```
 
+   The check now asks for his latest line, and that it names the pane or comes right after he was told of that pane's question. In the next five runs it refused three such sends, two in run 3 and one on Pydantic, and each time the model then asked him properly. **This is the best argument for a loop of our own: the rule is ten lines of code, not a request to a model.**
 2. **A schedule that would never have run.** The first `skip_if` used `touch -d '2000-01-01'`, which macOS refuses, so the check would have said "nothing to do" for ever while the loop told him it was set up. The tool now runs a new schedule once and gives the model what was printed. All later ones were right.
 3. **It sent new work to an idle session of his** (`p6`), once. One line in the prompt ended it.
 4. **It started work he had not quite asked for,** once. "From now on codex does everything in export.go" became a new agent on export.go.
@@ -84,9 +85,11 @@ For this shape I would start without it, and take it the day trimming and memory
 
 ## What ph would need
 
+`ph_checks.py` asks this build (d69a9f04) in a daemon of its own. The first four were claims of another session. All four hold.
 
 | Finding | What the loop does | Smallest change in ph |
 |---|---|---|
+| **Focus.** `ph new` and `ph quick` take his focus unless `PH_PANE` is set. | Nothing: it runs in a pane, so ph sets it. His focus stayed on `p3` in every run. A program outside of ph must set it | `ph new --no-focus` |
 | **`ph ls --json` has neither the command of a pane nor how it ended.** A program that exits with 3 is `error` with an empty message; one that exits with 0 is gone, and `ph read` with it | It reads the screen, which is enough for agents and not for commands | Two fields, `command` and `exit`. The daemon already sends both to `ph ls` (`requests.rs` line 651), so it is two words in `src/main.rs` and the documentation |
 | **A state is lost when a child agent leaves.** Our program reports `working` and starts `claude` in its own process group. When that child ends, the state is `none` and `ph wait` says "the agent has quit", though the program lives | Does not start agents as children. With a session or a process group of its own for the child, nothing is lost | **A bug of ph.** `Core::learn` clears the state when a known agent was in front and is not any more, and does not ask who had reported it. It should clear only if the program that was there before the agent is gone too |
 | **A message over 2,048 characters, or with a newline,** drops the whole report | Folds blanks and cuts at 500 | A line in `docs/protocol.md` |
@@ -145,6 +148,7 @@ What this spike found does not depend on the shape. The rule on answers, waking 
 In a plain terminal window, not in a pane of your ph:
 
 ```sh
+cd .github/adrs/002-global-session/research/spikes/meta-harness
 ./run.sh --play
 ```
 
