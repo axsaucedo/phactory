@@ -17,6 +17,13 @@ use std::time::{Duration, Instant};
 
 /// A connection that has not sent a whole request by then is closed.
 const REQUEST_DEADLINE: Duration = Duration::from_secs(5);
+
+/// How long ph is patient with somebody who stops in the middle. A test makes it short, so that it need not wait the 5 s out.
+fn patience(usual: Duration) -> Duration {
+    static SHORT: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    SHORT.get_or_init(|| std::env::var("PH_PATIENCE_MS").ok()?.parse().ok()).map_or(usual, Duration::from_millis)
+}
+
 /// How long a new daemon waits for another one that has the lock and does not answer.
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 /// And for one that says it is stopping. On a busy Mac that takes seconds, and nobody tries again.
@@ -223,7 +230,7 @@ fn accept_loop(l: UnixListener, tx: Sender<Msg>) {
 }
 
 fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
-    let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
+    let _ = s.set_write_timeout(Some(patience(Duration::from_secs(5))));
     let reply = |s: &mut UnixStream, mut r: Reply| {
         r.v = proto::PROTO;
         let _ = proto::write_json(s, &r);
@@ -232,7 +239,7 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
         // that follows it keeps one for as long as it is open.
         let _ = s.shutdown(std::net::Shutdown::Write);
     };
-    let (kind, payload) = match proto::read_frame(&mut s, Instant::now() + REQUEST_DEADLINE) {
+    let (kind, payload) = match proto::read_frame(&mut s, Instant::now() + patience(REQUEST_DEADLINE)) {
         Ok(f) => f,
         Err(ReadErr::Gone) => return,
         Err(ReadErr::Bad(e)) => return reply(&mut s, Reply::err(e)),

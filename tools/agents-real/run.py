@@ -243,6 +243,11 @@ class Agent:
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
+    if len(agents) > 1:
+        # Side by side: each has a ph, a window and a folder of its own, and mostly waits.
+        runs = [subprocess.Popen([sys.executable, __file__, name], stdout=subprocess.PIPE, text=True) for name in agents]
+        for r in runs: print(r.communicate()[0], end='', flush=True)
+        return any(r.returncode for r in runs)
     for name in agents:
         if not shutil.which(name): print('%-8s is not installed' % name); bad += 1; continue
         version = subprocess.run([shutil.which(name), '--version'], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split('\n')[0]
