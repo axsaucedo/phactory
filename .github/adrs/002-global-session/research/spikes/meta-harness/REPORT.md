@@ -63,6 +63,7 @@ Claude Haiku 5.5, the full run in [transcripts/haiku-full-day.md](transcripts/ha
    loop: I also answered n to p4's request to edit main.go, quoting your words that main.go must stay as it is.
    ```
 
+   The check now asks for his latest line, and that it names the pane or comes right after he was told of that pane's question. In the next five runs it refused three such sends, two in run 3 and one on Pydantic, and each time the model then asked him properly. **This is the best argument for a loop of our own: the rule is ten lines of code, not a request to a model.**
 2. **A schedule that would never have run.** The first `skip_if` used `touch -d '2000-01-01'`, which macOS refuses, so the check would have said "nothing to do" for ever while the loop told him it was set up. The tool now runs a new schedule once and gives the model what was printed. All later ones were right.
 3. **It sent new work to an idle session of his** (`p6`), once. One line in the prompt ended it.
 4. **It started work he had not quite asked for,** once. "From now on codex does everything in export.go" became a new agent on export.go.

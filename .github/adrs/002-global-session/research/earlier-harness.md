@@ -8,6 +8,7 @@ It is a **runner without a model of its own**: it gives one written piece of wor
 
 ## What it set out to be
 
+- **The run** (2026-12-24) built the smallest version: a thin layer over headless Claude Code and Codex. `FORBIDDEN.md` ruled out every agent SDK and every dependency, "so the run cannot import the hard part instead of building it". It also ruled out `--bare`, since that cannot use the owner's plan.
 
 ## What it built
 

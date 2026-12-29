@@ -2,9 +2,12 @@
 """Measurements: ./measure.py echo | pace | cost | bytes | slow
 Prints one line per setup. `cost` opens our own windows; the others need none.
 CPU is our Ghostty's cputime, GPU is our Ghostty's own GPU time (IORegistry AppUsage), both as a
+share of one second, so other work on the machine does not count. The setups with other shaders take their files from SHADERS,
+with : between them."""
 import base64, json, os, pathlib, re, select, socket, statistics as st, struct, subprocess, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "tools"))
 from stage import HERE, Stage
+OURS = str(HERE / "phactory.glsl"); OTHERS = [x for x in os.environ.get("SHADERS", "").split(":") if x]
 
 def gpu(pid):
     out = subprocess.run(["ioreg", "-r", "-c", "AGXDeviceUserClient", "-l", "-w0"], capture_output=True, text=True).stdout
@@ -28,6 +31,8 @@ def cost():
               ("ours, loop off, slow lights at 15 fps", dict(mode="tick", idle=15)), ("ours, loop off, slow lights at 30 fps", dict(mode="tick", idle=30)),
               ("ours, loop off, daemon pokes a cell 8 ms", dict(mode="poke")), ("ours, loop off, pokes, slow lights 15 fps", dict(mode="poke", idle=15)),
               ("ours, Ghostty's loop always on", dict(mode="stamp", loop="always")),
+              ("the others, loop always on", dict(mode="off", shaders=OTHERS, loop="always")), ("ours + the others, loop always on", dict(mode="tick", shaders=[OURS] + OTHERS, loop="always")),
+              ("ours + the others, loop on, stamped", dict(mode="stamp", shaders=[OURS] + OTHERS, loop="always"))]
     want = sys.argv[2:]
     for i, (name, kw) in enumerate(setups):
         if want and str(i) not in want: continue

@@ -281,3 +281,4 @@ It looks beautiful and fully set up. Here is what produces that, by layer, with 
 - Not read in depth: `internal/federation`, `trp`, `internal/hostsync`, `plugins`, `loom`/`tml`, the SSH and web servers, `cmd/guios*`, `internal/review`, the `[hosts]` link security model, the full list of 19 harness manifests, 2,000+ lines of `docs/AGENT_STATE.md` about metadata, subagents and queued messages. The `mygo` dependency (a fork under the author's account) I did not identify.
 - Per-month commit counts come from the unshallowed clone; "agent-written" is an estimate from rate and artefacts, not from trailers.
 - GitHub stars, contributors and issue counts are from `gh api` on 2026-12-20.
+- The `tuios daemon` I started ran with a scratch HOME and runtime dir (`~/.r2tu`), was stopped with `tuios kill-server` in that environment, and no other daemon was contacted by my commands (checked: the socket of my commands was under my runtime dir).

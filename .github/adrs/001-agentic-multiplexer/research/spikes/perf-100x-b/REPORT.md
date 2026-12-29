@@ -73,6 +73,7 @@ Started and stopped, all by pid: 4 Ghostty (22569, 23574, 73397, 14427), 4 daemo
 
 ## Run it again
 
+From the root of this worktree, with the packages of `make shader-check`:
 
 ```sh
 PY=/path/to/venv/bin/python; S=.github/adrs/001-agentic-multiplexer/research/spikes/perf-100x-b

@@ -10,6 +10,7 @@ Written 2026-12-20. Round 1 broad read. Grades: **read** = I opened the primary 
 - **Cleanup is where they differ and where users get hurt.** Worktrees pile up (Cursor users reached hundreds, reported). Good designs tie the worktree to the session and remove it when the session is marked done, after saving a snapshot (Codex, VS Code, JetBrains Air, Zed). Archive is reversible, delete is not.
 - **Throwaway work has a name in only two places.** VS Code "quick chats" (not tied to a project, no files or changes) and ChatGPT/Codex "chats" outside a project. Nobody documents promoting a throwaway to a project. That gap is open ground.
 - **Almost all of it fits a character grid.** The things that need a native window are images and rendered artifacts, rich diff review with inline comments, drag-and-drop panes, a browser pane and OS-level notifications. The list, the grouping, the status, the inbox, the switcher and the palette all fit in a terminal.
+- **Search of past sessions is weak everywhere.** Zed fuzzy-matches titles, JetBrains Air has a search field over recent sessions grouped by date, Warp filters live tabs. Nobody documents full-text search over transcripts. For a user with many transcripts this is where a terminal tool can win.
 
 ## The tools, one by one
 
@@ -237,6 +238,7 @@ Most of what is asked for (navigation, finding, throwaway, attention) is in the 
 
 ## Against the three pains
 
+- **Many projects.** Every app assumes you *add* a project (Conductor "open it", Codex "add a project", Zed "Add Project"). None derive the list. The only auto-derived grouping is JetBrains grouping cloud runs under the project of their git remote. Grouping by project in the sidebar is universal, but with many projects a flat grouped list is too long; no app has solved it, and they all rely on search plus "recent". The multiplexer should start with recency and fuzzy search, and show only projects with a live or recent session by default.
 - **Finding old sessions.** The best available is title fuzzy search (Zed), a date-grouped list with a search box (Air), and archive tabs (Claude, VS Code). VS Code's docs say to look through history by topic, file or PR, and offer no search. Full-text search across transcripts is not in any product I read. A local index here would be better than all of them.
 - **Throwaway sessions that may be kept.** VS Code's quick chat (not tied to a project, no files) and ChatGPT-style chats outside a project are the only precedent; promotion is undocumented. A temporary folder is more honest: a session always has a folder. The design question is only what "upgrade" moves.
 - **Tabs holding two agents side by side.** Warp's "View as: Tabs vs Panes" and "Summary" row is the best precedent: the list can show a tab as one row summarising its panes, or each pane as a row. A project-per-tab layout can therefore also drive a sidebar, without giving up tabs.

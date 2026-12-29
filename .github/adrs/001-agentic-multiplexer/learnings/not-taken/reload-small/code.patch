@@ -141,7 +141,9 @@ index 4f0e803..73a1703 100644
  
  Why: after an upgrade the old daemon keeps running, and a new client must not send it requests it would misread.
  
+@@ -86,6 +86,29 @@ Why: the default holds about a 50,000-line history at 118 columns
  
+ Why: the machine gets rebooted and the owner wants his agents back; a shell in the right folder is a safe base for anything else.
  
 +## `ph reload` replaces the daemon and keeps the panes' programs
 +
@@ -200,6 +202,7 @@ index 3d74603..16bd845 100644
 -`make battery` runs seven parts (`ALL_PARTS` in `tools/runner/src/bin/runner/battery.rs`), each against its own daemon: a soak of 22 panes over 8 tabs with agents cycling states for ten minutes, churn of thousands of opens and closes, faults (killed programs, stalled and half-open clients, an unwritable state file, a second daemon on a live socket), protocol fuzzing, hostile program output, input fuzzing and a restart loop. Each part passes or fails on a rule written next to it, and a watchdog kills a daemon that grows past 3 GB. `make battery-quick` is the same with a one-minute soak and a tenth of the iterations, for use while developing.
 +`make battery` runs eight parts (`ALL_PARTS` in `tools/runner/src/bin/runner/battery.rs`), each against its own daemon: a soak of 22 panes over 8 tabs with agents cycling states for ten minutes, churn of thousands of opens and closes, faults (killed programs, stalled and half-open clients, an unwritable state file, a second daemon on a live socket), protocol fuzzing, hostile program output, input fuzzing, a restart loop, and 200 reloads under 20 panes that print while a client types. Each part passes or fails on a rule written next to it, and a watchdog kills a daemon that grows past 3 GB. `make battery-quick` is the same with a one-minute soak and a tenth of the iterations, for use while developing.
  
+ Why: ph is meant to run twenty or more panes for weeks; leaks, hangs and crashes show up only under time and abuse.
  
 diff --git a/docs/protocol.md b/docs/protocol.md
 index 5a51fb6..fe53a4a 100644

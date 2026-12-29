@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""check.py tone [IDEA...]    how bright and how contrasty the light is, over a dark picture, the loud picture and the plain ground
 check.py text                 letters against what is behind them
 check.py steps [IDEA...]      the most any spot changes in 33 ms in the story
 check.py gpu                  GPU time of one picture. All off screen, from tmp/bg4/story.log (film.py log)."""

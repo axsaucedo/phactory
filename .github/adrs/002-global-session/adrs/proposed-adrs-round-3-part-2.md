@@ -290,6 +290,8 @@ The rows are examples, and the questions are shortened.
 │   May round 2 start as         │
 │   proposed?                    │
 │ ! deps-check              3h24 │
+│   Take the new versions, or    │
+│   wait a week?                 │
 │                                │
 │ BROKE OFF                    1 │
 │ x harness                 3h08 │
@@ -355,6 +357,7 @@ The rows are examples, and the questions are shortened.
 │ o phactory  6h05 │
 │   guide is       │
 │   ready          │
+│ o shop       22m │
 │   done, tests    │
 │   pass           │
 │ ──────────────── │
@@ -372,6 +375,8 @@ The rows are examples, and the questions are shortened.
 │   May round 2 start as         │
 │   proposed?                    │
 │ ! deps-check              3h24 │
+│   Take the new versions, or    │
+│   wait a week?                 │
 │ x harness                 3h08 │
 │   killed at 10:59, work was    │
 │   running                      │

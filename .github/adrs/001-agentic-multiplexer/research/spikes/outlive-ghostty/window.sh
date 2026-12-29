@@ -1,6 +1,7 @@
 #!/bin/bash
 # Open a small Ghostty of our own behind everything, run a script in it, and quit it by its pid.
 # usage: window.sh NAME SECONDS_BEFORE_QUIT SCRIPT [ARG...]    from the worktree's root; logs go to ./tmp
+# window-save-state must be the same as in the Ghostty in use: every Ghostty that starts writes it into the defaults they all share.
 # The environment is empty but for the basics, so nothing in it can reach the real ph.
 set -u
 root=$PWD; name=$1; secs=$2; shift 2

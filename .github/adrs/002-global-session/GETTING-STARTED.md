@@ -12,6 +12,7 @@ A word about a word: the commands still say `lead` (`ph lead`, `ph setup --lead`
 
 ## 2. The idea, and the big decisions
 
+**The analogy.** A common way is to keep one Claude Code session as a "master" and ask it "what is running?", "tell that session yes", "start one on the parser". It does this by hand: it looks at ph every two minutes, types into other panes, and keeps notes in files. The global session is that same job, made a part of ph. ph does the routine (looking, waking, delivering, writing down), and the model only does the judgement.
 
 **How it is put together.** ph is a Rust program: a daemon that owns every pane, and a thin window that draws them. The global session adds three things to it, all in Rust, all ours: a set of commands that any session can call, a place for it in the screen (the φ, the top of the lists), and two programs that can sit in that place. What is borrowed: Claude Code, on your plan, does the thinking in both.
 
@@ -223,6 +224,7 @@ flowchart TD
 1. **Which stays: B, A, or B with A's screen beside it?** With B you have Claude Code's whole reach and a growing talk. With A you have a cheap, fixed, visible session that cannot browse or use subagents. With B and A's screen you have B's reach and A's picture, and two things to keep working. *I recommend the last.* You answer on the review page, card 79, or here in words.
 2. **May it say yes for you?** With yes (you add it to the mandate's Who line), it approves what your 5 lines name and you read the ledger afterwards. With no, it asks you everything, which is safe and slower.
 3. **Is it called "global" in the commands?** With yes, `ph lead` becomes `ph global` and the folder moves; anything written against the old name changes once. With no, the commands keep a word you told me not to use.
+4. **Should a model ever decide that something does not reach you?** Today: never. With yes, fewer interruptions and a risk of a missed one. With no, as built.
 
 **Small choices, to keep or undo.**
 

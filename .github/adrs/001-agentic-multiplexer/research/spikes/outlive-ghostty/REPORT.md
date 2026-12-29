@@ -8,13 +8,16 @@
 
 `loginwindow` sends SIGTERM (`si_pid` 497, uid 0), 1.2 s after Ghostty is gone (`ways.log`). Its own log says why (`loginwindow.log`):
 
+1. An app dies. loginwindow lists the processes left in the app's *coalition*, a group the kernel keeps for each app. A child is born into it. `setsid`, a double fork and being launchd's child do not leave it. A daemon in daily use is in the coalition of its Ghostty too.
 2. It also asks launchd which jobs came from that coalition.
 3. It asks the background task manager (BTM) whether the app may run in the background. The answer: "BTM said this application is not allowed to run background processes".
 4. It sends SIGTERM to every process of the coalition, one by one, so the programs in the panes get it too and not only the daemon. It unloads the jobs.
 
 It is not Ghostty: `killPid` in its `src/termio/Exec.zig` (tag v1.4.0) sends SIGHUP, and only to the process group of the program in each window.
 
+The first time it is slower, by the same mechanism; we saw this once. While BTM does not know Ghostty yet, what is left is "temporarily allowed", with a check 31 s later. Then Ghostty "was just added by BTM to the database and is not allowed to run in the background", and everything is ended. macOS posts a notification about it then. From that moment the record exists, and the end comes after one second instead of 33.
 
+The "no" looks like the default of macOS. That is our reading of "just added".
 
 ## What we tried
 

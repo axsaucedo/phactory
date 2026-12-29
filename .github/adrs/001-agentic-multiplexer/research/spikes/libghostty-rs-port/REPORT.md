@@ -2,6 +2,7 @@
 
 **The port is written but it was never compiled.** Claude Code's auto mode refused to build the wrapper in this session (it is third-party code, and it suspected planted instructions in something just read). We did not go round that. So the line counts are of a real port, read against the wrapper's source at `2ebb50d`, and nothing here shows that it builds, passes the tests or is as fast. Fixing compile errors may move the counts a little.
 
+Three words for how we know a thing: **measured** today, **read** in source, **earlier** for what the studies of 2026-12-21 measured (`../language-experiment/OWN-BINDING.md`).
 
 ## The numbers
 

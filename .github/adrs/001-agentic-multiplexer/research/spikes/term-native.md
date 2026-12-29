@@ -31,6 +31,7 @@ Grades: **ran** = I ran it here; **read** = primary docs or source opened this s
 | Badge, tab colour, attention | OSC 1337 SetBadgeFormat, OSC 6 tab colour, RequestAttention. Tab colour **ran**; badge and attention sent, not looked at | None of these. **read** (listed as unimplemented in its parser) |
 | Desktop notification from a pane | OSC 9. **read**, sent but banner not checked | OSC 9 and 777. **read**, sent but banner not checked |
 | Agent status sequence (OSC 7501) | Shown natively on the tab since 3.7.7. **ran** | No. **read** |
+| Events when the user changes the layout | Python API: layout change, new session, session ended, focus. **read**, not run | None. Polling AppleScript only. **read** |
 | Key binding that runs a command | Profile per split (our `here` command), coprocess action. **read** | No keybind action runs a command. **read** |
 | New split starts in the current folder | Profile "reuse previous session's directory"; our client `chdir`s to the pane's folder and sends OSC 7. **ran** | Inherits the focused split's OSC 7 folder. **ran** |
 | Status bar | Interpolated-string component can show user variables. **read** | None. **read** |
@@ -113,6 +114,7 @@ Screenshots: `shots/iterm-agent-tab-done.png` (tab with status), `shots/iterm-ed
 ## Permissions the owner must grant
 
 - **Automation** for the app that runs `amux` (the terminal) to control iTerm2 and Ghostty. Here no prompt appeared, because the shell already had it or the terminal was scripting itself; on a fresh machine macOS will ask once per pair.
+- **Nothing for the Python API** for what I built (AppleScript only). A script started outside iTerm2 would get an extra prompt.
 - **Accessibility is not needed.** I used it once, to read and dismiss my own profile's warning dialog.
 - The separate iTerm2 profile is one file I added: `~/Library/Application Support/iTerm2/DynamicProfiles/amux-spike.json`. Delete it to remove the profile.
 
@@ -158,6 +160,8 @@ Ten minutes of things to notice:
 3. In iTerm2, in pane 2, `cd /tmp`, then make a split with Shell > Split Vertically with "amux-spike" (or ⌘D, and note whether it mirrors pane 2 or makes a new pane). `$A tabs` should show a new pane in the same tab, started in /tmp.
 4. Close the iTerm2 window with the red button. Run `$A tabs`: every pane is still there. Run `$A open -t iterm` again: the same layout comes back.
 5. Scroll, select and copy in a split: it is all the terminal's own.
+6. Compare how it looks in iTerm2 and in Ghostty.
+7. Notice what is missing beside tmux: the prefix keys, a sidebar, zoom from a key.
 
 Stop it:
 
@@ -169,6 +173,7 @@ rm ~/Library/Application\ Support/iTerm2/DynamicProfiles/amux-spike.json   # rem
 ## Not done / could not read
 
 - Ghostty's 20-cycle run was cut to 10 for time (10 of 10 clean); its views column is meaningless because Ghostty views are never removed (see stale views), so read the "detached" and "panes alive" columns.
+- The profile approach in a separate Ghostty instance with its own config file was not run: a second Ghostty instance cannot be told apart from the shared one by AppleScript, and the shared one would run the user's shell for a native split.
 - The status TUI split, the hotkey window or quick terminal with the navigation mockup, images, ssh, quitting either app, and a daemon kill with real windows open were not run.
 - Badges, attention requests and notification banners were sent but not looked at on screen.
 - The bytes of the double-answered OSC 7501 query were not captured.

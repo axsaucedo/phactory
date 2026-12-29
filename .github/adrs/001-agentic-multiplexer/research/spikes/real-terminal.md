@@ -101,6 +101,7 @@ Captured by the daemon's log of removed queries (`pane N query ...`), with each 
 
 ## 2. Keyboard
 
+The key battery (`keys.sh`, `ikeys.sh`) went to `oracle/probe.py` in a pane of the fixed daemon, attached through the real terminal. "legacy" is a program that enables nothing; "kitty" enables kitty keyboard flag 1. In both terminals the option keys send Esc+. In iTerm2 Cmd-Left and Cmd-Right are mapped to `ESC[9000~` and `ESC[9001~`, as an example of codes made for tmux.
 
 | key | Ghostty legacy | Ghostty kitty | iTerm2 legacy | iTerm2 kitty |
 |---|---|---|---|---|
@@ -221,6 +222,7 @@ For the first version: **target Ghostty** for correctness (widths match the daem
 ## What somebody would notice on day one, against tmux
 
 - Shift-enter makes a newline in Claude Code. In tmux it does nothing.
+- Where a terminal sends codes for Cmd-Left and Cmd-Right, they no longer move tabs; the program gets a stray key instead, until our client binds them.
 - Big outputs finish about three times faster than in tmux.
 - A static image printed by a program (not Claude, which redraws its own) is gone after a reattach.
 - In iTerm2, a line with complex emoji can wrap differently after a reattach.
@@ -270,6 +272,7 @@ rm -f ~/.r3-rt-go.sock ~/.r3-rt-go.sock.facts
 
 ## Incidents on this machine
 
+- **iTerm2 was not running; my first AppleScript call started it**, which opened the default window with a login shell. macOS then asked whether "iTerm" may control "iTerm"; once that was allowed, AppleScript worked. iTerm2 is still running because other spikes now use it. I closed the extra window it opened; one empty iTerm2 window with no session (id 44580, probably mine) refused to close.
 - **I closed a window that was not mine.** While cleaning up iTerm2 windows I closed window 44628, titled "amux", which I took for one of mine; it belonged to another spike (two `amux` tabs with shells). A second close request on another of its windows raised a "Close Window #2?" sheet, which I cancelled. After that I closed only windows whose id my launcher had saved.
 - **Stray keys and windows in Ghostty.** My key tool built events from the system's modifier state, and a Command modifier ended up applied to typed letters for a few bursts. In my own Ghostty processes this turned letters into shortcuts: new windows and tabs (each ran my attach command; one process reached 44 windows) and possibly a Cmd-W. Another spike's Ghostty windows had been created inside one of those processes at the time (Ghostty scripting picked my process), so one of their windows may have received those shortcuts. All my Ghostty processes were then closed; the other spike's windows moved to the main Ghostty process, which I did not touch. The tool now uses its own event source and explicit modifiers.
 - **Focus.** Each launched window takes focus for about a second and focus is handed back to the previous app; iTerm2 and Ghostty were briefly frontmost several times during the run.
@@ -280,6 +283,7 @@ rm -f ~/.r3-rt-go.sock ~/.r3-rt-go.sock.facts
 - **Never drop a slow pass-through client on a full queue.** Apply back-pressure (or, like tmux, drop frames and redraw), because real terminals draw slower than the daemon reads.
 - **Replay title and cursor shape on attach** (done here, 20 lines). Decide whether images are replayed; Claude Code redraws its own, other programs' images are lost.
 - **Target Ghostty first**; support iTerm2 through the kitty protocol and test grapheme widths against it.
+- **The client owns the Cmd-Left/Right codes that a terminal may send for tmux** (`ESC[9000~`, `ESC[9001~`) from day one, mapped to our own tab moves.
 - **For the "terminal's own tabs" shape, scripting is the risk**, not drawing: Ghostty asks before running commands and picks a process when several run, and iTerm2 asks once per scripting app. A product built on that shape needs a single long-lived terminal process and must expect the owner to grant permissions once.
 - Keep using pass-through as the default view. Nothing here argued for composing in the terminal.
 

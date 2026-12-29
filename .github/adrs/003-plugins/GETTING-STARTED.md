@@ -187,6 +187,7 @@ done | "$PH_BIN" feed disk > /dev/null
 ```
 
 - **`while :; do ... sleep 60 ... done`** does the same once a minute, for as long as ph runs.
+- **`df -h "$HOME"`** is the Mac's own command for free space, and **`awk`** takes the fourth word of its second line. Out comes `{"op":"entry","text":"120Gi free"}`.
 - **`"op":"entry"`** means: this is my line in the sidebar. There are two more, `status` for the status line and `row` for work without a pane.
 - **`| "$PH_BIN" feed disk`** sends each line to ph. The line in the sidebar lives as long as this program does.
 - **`> /dev/null`** throws away what ph tells back, since this plugin does not care what happens in ph.

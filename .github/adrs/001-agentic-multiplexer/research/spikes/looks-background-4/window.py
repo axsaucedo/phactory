@@ -1,6 +1,8 @@
+"""A Ghostty of our own with a config of its own, on our daemon. It opens behind what he does
 and takes no focus; front=True only when he starts it himself."""
 import re, signal, subprocess, threading, zlib
 from bench import *
+YOURS = [pathlib.Path(f) for f in os.environ.get("SHADERS", "").split(":") if f]      # other shaders to run under ours
 CHROME = PHSRC / "shader/phactory.glsl"; GROUNDS = ["wall", "plain", "busy"]
 def tool(name):
     b = TMP / name
@@ -30,6 +32,9 @@ class Window:
     def write(self):
         if self.ground == "busy" and not (TMP / "busy.png").exists(): busy().save(TMP / "busy.png")
         back = {"wall": f"background-image = {WALL}\nbackground-image-opacity = 0.14", "busy": f"background-image = {TMP / 'busy.png'}\nbackground-image-opacity = 0.14", "plain": "background-image ="}[self.ground]
+        self.cfg.write_text(f"""font-size = 13
+background = #000000
+foreground = #bbbbbb
 {back}
 window-save-state = never
 quit-after-last-window-closed = true

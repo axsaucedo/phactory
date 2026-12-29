@@ -151,6 +151,7 @@ sh -c 'trap : INT; s=$(stty -g); stty -icanon -echo; printf "\033[?1000h\033[?10
 At 169 columns with 15 tabs, one agent each (`>` stands for its logo). Copied from a run, blanks shortened.
 
 ```
+today    φ   1 ga… >   2 la… >   3 sea >   4 fa… >   5 ph… >   6 ph… >   7 ph… >   8 au… > ...   15 ph… >
 at rest  φ   1 garden >   2 lantern >   3 sea >   4 factory >   5 phactory > ...   11 notes >           4›
 scrolled φ  ‹2    3 sea >   4 factory >   5 phactory > ...   12 phactory >   13 lantern >               2›
 blocked  φ   1 garden >   2 lantern >   3 sea > ...   11 notes >                                       [4›]  amber: one of the 4 waits
@@ -187,6 +188,7 @@ One agent in each tab, 169 columns, names of up to 8 letters. From `tab_width`; 
 | 12 | 7 letters: `phacto…` | 11 in view |
 | 13 | 5: `phac…` | 11 |
 | 14 | 4: `pha…` | 11 |
+| 15 | 3: `ph…`, `ga…` | 11 |
 | 16 | does not fit: the last one is cut | 11 |
 | 17 | the 17th is not there, and nothing says so, also when it is blocked | 11 |
 
@@ -225,6 +227,7 @@ So names go bad at 13 and are gone at 15. More agents in a tab, or longer names,
 
 > Pick one. First swipe over a pane for a minute, so we know what your trackpad sends.
 
+You asked how hard it is to scroll the tabs sideways. It is not: a sketch runs. At this width names stay whole up to 11 tabs. With 15 they are `ph…` and `ga…` today, and a 17th tab isn't shown at all, even when it waits for you.
 
 With scrolling the names stay whole and 11 tabs are in view. `‹2` and `4›` at the ends say how many are further on, in amber if one of them waits. A swipe sideways or the wheel over the row moves it, and the tab you're in stays. The price: you no longer see all the numbers at once, which you asked for on 25 December.
 

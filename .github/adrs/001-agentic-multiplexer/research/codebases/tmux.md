@@ -5,6 +5,7 @@ Written 2026-12-20 from a clone of github.com/tmux/tmux at `edb37cce` (master, 2
 ## 1. Summary
 
 - **tmux is a single-threaded C server that owns every pty and writes straight to each client's terminal.** The client hands its terminal file descriptors to the server over a Unix socket and then only relays signals and resizes. There is no rendered frame sent between processes. One bad pointer anywhere kills every pane, which is the bug class that keeps biting.
+- **A crash seen in a spike is understood.** It hit the private servers of the round 1 emulators spike: `set -g window-size manual` plus a detached `new-session` dereferences a NULL window in `clients_calculate_size` on 3.4 and kills the whole server. I reproduced it on 3.4 and confirmed 3.8a does not crash. It was fixed in 3.7 (June 2026).
 - **3.4 is from February 2024; current is 3.8a.** 3.7 fixed both the control mode NULL dereference that agent-deck warns about (issue 4980) and this crash. Whoever still runs 3.4 should upgrade.
 - **OSC 7501 status is now in tmux master, unreleased.** The maintainer first declined it as premature and heavyweight (issue 5713), then accepted a narrow version: one root status record per pane, exposed as formats, and forwarded for the active pane only (PRs 5830 and 5907, merged November 2026, listed for 3.9). On 3.4 the probe goes unanswered, so Claude Code never reports inside tmux.
 - **Control mode already carries raw pane bytes.** On 3.4 and 3.8a, `%output` passes OSC 7501 through untouched (measured). An oracle or observer on control mode sees what programs emit, even when tmux itself ignores it.
@@ -138,8 +139,11 @@ Status line and borders are drawn from format strings with `#[style]` blocks (re
 - **Layout strings moved to JSON** in 3.8, keeping the old format for old control clients: a versioned flag rather than a break.
 - **The maintainer prefers the smallest version of every protocol.** OSC 7501 went from rejected to accepted once it was cut to one record per pane and no option.
 
+### Why tmux 3.4 crashed in the spike
 
+The crash report (read, parsed with Python): tmux 3.4, `EXC_BAD_ACCESS` at address `0x208`, stack `clients_calculate_size + 100 ← default_window_size ← spawn_window ← cmd_new_session_exec ← cmdq_next ← server_loop ← server_start ← client_main`, parent launchd. The server had just been started by that very command.
 
+At 3.4, `clients_calculate_size` begins with `if (type == WINDOW_SIZE_MANUAL) { *sx = w->manual_sx; ...}`, and `spawn_window` calls `default_window_size(..., NULL, ...)` for a new session, so `w` is NULL and `w->manual_sx` reads a small offset from zero (read: `git show 3.4:resize.c` lines 127-133, 319; `git show 3.4:spawn.c` line 155). The trigger is `window-size manual`, which the round 1 emulators spike set in `spikes/emulators/record/tmux.conf` and `replay/tmux_replay.py` (read). Upstream fixed it in two steps: `6234d798` (2026-01-08, guard the NULL) and `7d41761e` (2026-02-10, fall back to `default-size`, issue 4849), both first released in 3.7 (measured, `git tag --contains`).
 
 Reproduced (measured, `tmp/crash/manual.conf` is one line, `set -g window-size manual`):
 

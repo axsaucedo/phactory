@@ -136,11 +136,17 @@ Caught 10 of 10, each by the row you would expect. The false-pass rate on this s
 - Five repeated runs of all five targets: runs 3, 4 and 5 took 79 to 80 s and gave identical tables except one tuios focus row in run 4 (one `^[[O` instead of `^[[O^[[I`). Runs 1 and 2 failed at tuios because my cleanup missed the tuios daemon (its process name is the full path); fixed, and a rerun left nothing behind. So: target flakiness 1 row in 210 tuios rows; harness flakiness 2 of 5 runs before the fix.
 - Screens: 0.7 to 1.8 s per scenario per target, 52 s for 12 scenarios on two targets.
 - Resurrect: about 1.8 s per snapshot.
+- A whole suite (keys on five targets, screens on two, resurrect on the snapshots) is about 2.5 minutes serial. Targets are independent, so in parallel it is the slowest target, about 20 s for keys.
 
 ## Save, kill, restore (tmux, resurrect format)
 
+A set of saved snapshots, read-only. Folders were mapped to scratch folders (a hash of the real path), every command replaced by `sh`, window sizes taken from the layout string. **measured**
 
-|---|---|---|
+| | Kept |
+|---|---|
+| Snapshots | save-restore-save identical in all |
+| Windows (layout geometry, pane ids ignored) | all |
+| Panes (folder) | all |
 
 Snapshots taken close together are near duplicates; a corpus should pick distinct layouts across months. Pane ids and the layout checksum legitimately change on restore and are normalised away.
 

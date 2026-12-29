@@ -22,6 +22,7 @@ scene((() => {
     { id: "tmux", label: "tmux with hooks",
       gain: "It already works, so we don't have to build anything.",
       lose: "You get one glyph per window instead of one per pane. The permission notice arrives 6 s late, a question shows as a permission, Codex mostly shows nothing and a crashed agent looks like it's working forever.",
+      from: "A tmux setup with status scripts on hooks." },
   ];
   const SID = { p1: "a41f…", p2: "019b…", p3: "7c1e…", p4: "e09d…" };
   function init(o) {

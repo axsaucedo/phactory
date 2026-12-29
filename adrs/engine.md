@@ -70,6 +70,7 @@ Why: `PH_PANE` is a word that any program can set, and with it one could speak a
 
 A command that leads to no pane because its parents have ended may still say which pane it is of (`Req::says`, `Req::claims`). That gives it less than to say nothing: it tells, reads and waits. Claude Code gives each tool call a session of its own, so `nohup` in one is such a command, and without this it would count as the owner by accident.
 
+This guards against mistakes and misled agents, and is no wall: every program in a pane runs as him. Only another user account, a sandbox or a container is one.
 
 ## The daemon checks the protocol version of each request
 
@@ -107,11 +108,13 @@ Why: a whole box lets the focused pane's border be one unbroken line in the acti
 
 `pty::spawn` starts each program on a new pty as a session leader with the pty as its controlling terminal, no signal blocked and every signal at its default: the daemon blocks its stop signals for its signal thread, and a child inherits that. Every pane gets `PH_PANE` (its name), `PH_SOCK`, `PH_DIR`, `TERM=xterm-256color` and `COLORTERM=truecolor`, and never `TMUX` or `TMUX_PANE`. A pane opened without a program runs `PH_DEFAULT_CMD`, else `$SHELL -l -i`. Closing a pane sends SIGHUP to its process group and SIGKILL after `KILL_GRACE` (1 s). When SIGCHLD says that something ended, the core reaps all that did (`pty::reap`, `Core::exited`), so no program is left a zombie; nobody else reaps, so a pid is not another process's before the core has found its pane. A program that is still there `MUST_END` (10 s) after SIGKILL is stuck in macOS, as one was on 24 December 2026 (`research/spikes/overnight-soak/PTY-HANG.md` in the design record): nothing can refuse that signal. The status line and `ph ls` then say so until it is gone, by the owner's pick of 25 December: "so that you save your work and restart before opening more". It costs one wake-up of the core for a pane that does not end in time, and nothing for the others; its end comes by SIGCHLD. There is no notification: the line stays until he has seen it, and he is told where he would open the next pane. A pane opened without a program closes on any exit. A pane started with a program (`Pane::explicit`: `ph new <program>`, or a request with an `argv`) closes on a clean exit; a non-zero exit or a signal keeps it with its last screen and state `error` until it is closed. `explicit` is saved with the layout; a program that comes back from a restore as the default shell is a default pane from then on.
 
+Why: a shell config may attach to tmux whenever `TMUX` is unset, so panes carry `PH_PANE` for it to test; a crashed program's last screen is what he needs to see. A shell exits with the status of its last command, so its status says nothing and keeping its pane only leaves a dead one behind; tmux closes it too.
 
 ## Scrollback is capped in bytes per pane
 
 Each terminal keeps history up to `PH_SCROLLBACK_BYTES` (`Config::scrollback_bytes`, default 48 MiB in `server.rs`) with no line limit; the oldest rows go first. `ph read --history` returns it as text (`screen::history_text`).
 
+Why: the default holds about 50,000 lines at a common width, and memory grows with width, so a byte cap bounds a wide pane where a line cap would not.
 
 ## The layout is saved after every change and restored on start
 
@@ -119,6 +122,7 @@ Each terminal keeps history up to `PH_SCROLLBACK_BYTES` (`Config::scrollback_byt
 
 **What ph keeps reaches the disk within about a second** (`src/disk.rs`): the layout, the settings, who is at work and what waits. A rename keeps a file whole when ph dies, but what macOS still holds in memory is gone when the Mac loses its power. Forcing each write on the daemon's thread was measured on 27 December 2026: 13 to 15 ms in the median and 492 ms at worst, 3.1 s in a busy minute. So a thread does it, for all files that were written since the last time, once a second at most, and sleeps while nothing changes. The owner: yes to once a second, on a thread. What it does not cover: the last second.
 
+Why: the machine gets rebooted and the owner wants his agents back; a shell in the right folder is a safe base for anything else.
 
 ## Who is in a turn is on disk while it works
 

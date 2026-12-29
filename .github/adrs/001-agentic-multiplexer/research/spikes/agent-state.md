@@ -94,6 +94,7 @@ All three are within about 0.1 s of each other for Claude, so for Claude the cho
 
 ## Follow-up: `claude agents --json` (not run)
 
+The CLI help says `--json` prints "active sessions (interactive and background) as a JSON array and exit". The agent-view docs (read: https://code.claude.com/docs/en/agent-view) list the fields: `cwd`, `kind`, `startedAt`; `pid` and `status` (`busy`, `waiting`, `idle`) while the process lives; `waitingFor` (`permission prompt`, `input needed`, `sandbox request`, `worker request`, `dialog open`); `state` for background sessions. That makes it the documented face of the same `status` the session file holds, plus a `waitingFor` reason. The docs say the supervisor starts "the first time you background a session or open agent view" and do not say whether `--json` starts it. `claude daemon status` (measured, 0.22 s, read-only) reported the supervisor not running and its control socket unreachable. Because `--json` might start a supervisor that is not running now, I did not run it, as instructed. To settle it safely: run it once with the owner present and check `claude daemon status` and the log before and after.
 
 ## The state machine (rewritten after the follow-up)
 

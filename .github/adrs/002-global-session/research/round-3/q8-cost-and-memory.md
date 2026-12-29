@@ -47,6 +47,7 @@ The code is in [spikes/q8-cost-and-memory](spikes/q8-cost-and-memory): `world.py
 
 ### Measured: the 7 turns on Sonnet
 
+Dollars are list prices of 26 December. On a subscription plan you do not pay them. They are the yardstick, because they weigh cached and new tokens as the maker does.
 
 | Turn | What you said | Requests | Context at its end | New tokens | From the cache | Written by it | Dollars |
 |---|---|---|---|---|---|---|---|
@@ -61,6 +62,7 @@ The code is in [spikes/q8-cost-and-memory](spikes/q8-cost-and-memory): `world.py
 
 - The first request holds 26,100 tokens. About 19,000 are Claude Code itself.
 - 95% of what was sent came from the cache.
+- The cache lasts 1 hour on a subscription plan. Every write in these runs was of that kind.
 
 ### Measured: 2 ways to arrange what it knows
 
@@ -263,6 +265,9 @@ All read, nothing run.
 
 | | Without a screen | On which plan | The catch |
 |---|---|---|---|
+| **Claude** (`claude -p`) | Yes | A subscription plan. The notice of 7 October says it still draws from the plan's limits | A later version may start in a bare mode, which cannot use the plan |
+| **Codex** (`codex exec`) | Yes, resumable, reads only unless told more, answers in a given form | It uses the saved ChatGPT login. The price page lists it for Plus, Pro and Business | OpenAI calls an API key "the right default for automation". Limits are shared with other Codex use |
+| **Copilot** (`copilot -p`) | Yes | AI credits of a Copilot plan, by tokens | Each use counts against the credits |
 | **A local model** (Ollama) | Through Copilot's own setting for another provider | None, it runs on the Mac | Loads the Mac. It must be able to call tools |
 | **An OpenAI-compatible endpoint** | The same setting in Copilot, or a small program | Whoever runs the endpoint | Claude Code does not support models that are not Claude, by its own documentation |
 

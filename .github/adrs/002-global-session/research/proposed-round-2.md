@@ -14,6 +14,7 @@ So the first round's "an ordinary session with a fixed place" is not decided. Fo
 
 4. **A meta-harness that calls other harnesses.** Added by the owner the same day: "it may be that having a metaharness that just calls sub harnesses may be ok enough. This is where we can explore and do spikes. to explore what is possible." A small loop of our own that thinks and decides, and does its work by starting Claude Code, Codex or Copilot in panes through ph and reading what they did. It owns the orchestration and the knowledge; it never edits a file itself, so it needs none of what a coding harness is made of.
 
+The model for our own code: an OpenAI-compatible endpoint. No key is written to a file.
 
 The same question is explored a second time ("it may be a diff version"): what is found there goes into the findings note beside ours, and differences are named, not merged away.
 
@@ -60,3 +61,4 @@ A findings note with the three shapes side by side: what he would see, the lines
 
 ## Defaults that stand
 
+A folder of its own, it writes its own notes and proposes the rest, ph's kb and another wiki, and it does not act unasked.

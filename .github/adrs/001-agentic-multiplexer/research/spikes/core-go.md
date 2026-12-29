@@ -129,6 +129,7 @@ So pass-through is the right default when one pane fills the screen, which is co
 
 This spike has one process, so a SIGKILL takes every pane down with it; only agents that keep their own state come back, through `--resume`. The coordinator asked me to assess two alternatives (neither was built here):
 
+- **A host process per pane (cmux).** The chain becomes server, then terminal host, then shell. In Go this is a `host` subcommand of the same binary, roughly 200 to 300 extra lines. The host owns the pty and the libghostty terminal and listens on its own socket in a known folder. The server becomes a router that re-adopts the hosts' sockets when it starts. The screen survives because the host keeps the terminal. The cost is about 9 to 10 MB of RSS per pane: this daemon idled at 9.4 MB with no panes, and Go's runtime is that floor. At about 20 panes that is roughly 200 MB before scrollback (an estimate). There is also one more socket hop per byte, probably tens of microseconds (not measured).
 - **Passing pty descriptors with SCM_RIGHTS (herdr).** Go supports this directly (`syscall.UnixRights` with `WriteMsgUnix` / `ReadMsgUnix`), so it is perhaps 60 to 100 lines. The new daemon also needs each terminal's state, sent as formatter or snapshot bytes. It only works for a planned handoff such as an upgrade; it does nothing for a SIGKILL or a crash, because nobody is left to send the descriptors.
 
 **My pick:** the host process per pane, because it is the only one of the two that survives a crash, and in Go it is cheap to write. The memory cost is real, though. For a first version I would ship the single daemon plus `--resume` for agents, with metadata persisted. I would keep the protocol per pane so that the host split can come later without changing clients.
@@ -137,11 +138,13 @@ This spike has one process, so a SIGKILL takes every pane down with it; only age
 
 Each pane gets these variables: `AMUX_PANE=<id>`, `AMUX_SOCK=<socket>`, `TERM=xterm-256color` and `COLORTERM=truecolor`. It loses `TMUX`, `TMUX_PANE`, `TERM_PROGRAM*`, `ITERM_SESSION_ID`, `TERM_SESSION_ID` and `LC_TERMINAL*`. Otherwise apps think they are inside tmux or iTerm2 and wrap their escape sequences for them.
 
+A `~/.zshrc` may end with a line that attaches to tmux whenever `TMUX` is empty. I ran a full interactive login zsh (`zsh -i -l`) in a pane, and its prompt and plugins all loaded. `ZDOTDIR` pointed at a copy of the rc files whose last line reads `[[ -z $TMUX && -z $AMUX_PANE ]] && ...`. In the shell, `TMUX` was empty and `AMUX_PANE` was set, and `tmux list-clients` showed the same clients before and after. **measured**. The real files were not changed.
 
 Options considered:
 
 - **Recommended:** document a one-line change to the rc (`&& -z $AMUX_PANE`). It is honest, and somebody who leaves tmux makes that change anyway.
 - **A fake non-empty `TMUX`:** stops the attach, but Neovim, Claude Code and others then believe they are in tmux and change their output (escape wrapping, clipboard, notifications). Rejected.
+- **A `tmux` shim first on PATH that refuses `attach`:** tested, but the rc rebuilt PATH, so the real tmux was found again. Rejected.
 
 ## Day-long run (left running)
 
@@ -188,3 +191,4 @@ Options considered:
 - Bubble Tea and tcell were not tried, and the host-per-pane and SCM_RIGHTS designs were assessed, not built.
 - Codex was not run in a pane.
 - CPU wakeups under heavy output were not measured after I removed the pause. Round 1's warning was 45,000 wakeups in 300 s at 100 MB, and my throughput test was too short to trigger that report.
+- Also not done: a Linux build, Developer ID signing, and a soak test with many live panes.

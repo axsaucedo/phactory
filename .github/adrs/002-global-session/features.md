@@ -89,6 +89,7 @@ If none starts, the lead stands alone and nothing else changes. Its `PH-FEEDBACK
 | D1 | Work in peace, and be told when it is your turn. | A banner with a reason, "intent-log: 3 decisions wait for you", with a sound. It stays in the list until you answer. | The six changes: quiet for what is in front of you, `ph needs REASON`, the end alerts and not the first reply, a sound for those that need you, `ph waiting`, and the one that asked is told. | Being built, `feat/notifications-that-reach-him`. Slice 1 |
 | D2 | The same. | No banner from a pane you can see. | **One change to D1:** quiet for all panes of the tab in front, not only for the one with the focus. `acceptance.md` asks for this. The branch began with the one pane. | In D1. Slice 1 |
 | D3 | A need that does not stop the work: "I go on, but I want 4 downloads". | The reason in the list, on a session that is still blue. | `ph needs` also while the agent works. It ends when you type there, or by `ph needs --done` from the session. | In D1, to be checked there. Slice 1 |
+| D4 | Hear of what no rule covers. | A banner from the lead: "checkout is in a test that would take 20 hours. I told it to take a sample." | Nothing new: the lead calls `ph needs` for itself. Its instructions name the cases: a session that stalls, a rule of yours that was broken, a plan limit, a promise it made to you. **It only adds. It never holds back what ph sends.** | Only text, in B1. Slice 1 |
 | D5 | Come back and ask "what happened?" | What landed, what waits, what was decided for you, what failed. Longest wait first. | Nothing new: from its log of the day (F), the ledger and `ph waiting`. | Only text, in B1. Slice 1 |
 
 ## E. Acting for you
@@ -129,7 +130,9 @@ What a project knows stays in the project: `STATUS.md`, `DECISIONS.md`, its ADRs
 | | What you do, and why | What you see | What ph does | Size |
 |---|---|---|---|---|
 | G1 | Let many sessions build and test without the Mac going down. | Nothing. A command that waits says so. | `ph heavy CMD`: waits while the load is high, takes one of 4 slots, runs at low priority, gives back the exit code. The skill tells agents to use it for builds and tests, and not for commands that wait for a model. It is the script of tonight. | Small: 60 lines. Slice 2, the script does until then |
+| G2 | Leave, and find the Mac awake and unlocked. | "awake" at the bottom right while it is on. | `ph awake on`, `off`, or `working`: only while an agent works. ph holds `caffeinate`. The lead turns it on when you say you leave. | Small: 40 lines. Slice 2, the script does until then |
 | G3 | Restart ph when you like, and lose nothing. | "3 sessions are saving their work", then the restart, then "all 7 go on" or "2 stand at a question". | `ph restart --safe`: asks the ones that work to commit and say where to go on, waits for them up to a limit, restarts, and tells the same ones to go on. | Medium: 100 lines. Slice 2 |
+| G4 | Be told when the Mac is in trouble. | "Load 90, and rising: 20 loops from the pane p8", or "ph lost your login: run `ph restart` in a new window". | Looks once a minute, says it like any need, and `ph wait --any` ends on it. How ph can tell that its login is gone has to be tried first. Until then the lead asks `claude auth status` when something fails. | Small: 50 lines. Slice 2 |
 
 ## What we do not build
 

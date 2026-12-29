@@ -17,6 +17,7 @@
 
 Branch `spike/perf-100x-b`, from `6d2afc0`. They are in main's history through the merge of this folder.
 
+- `3704caf` test: scenes at a large window size and a GPU timing of shader chains, off screen
 - `1be5982` test: a real window measured, and a scratch daemon with paces and a gate to try
 - `58f3a0f` test: paces and the gate measured in a window; what the daemon sends after each event
 - `4e38a0a` docs: the report of the perf-100x-b spike, its third run, the clips and the learnings

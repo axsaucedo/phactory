@@ -44,6 +44,7 @@ Memory is the physical footprint. "Growth per hour" is the slope of the footprin
 
 **Nothing else.** termfuzz: 6,334 rounds, every pane back to exactly the known screen after hostile output, peak 51 MB. No daemon death in any part. No zombies. No descriptor or thread growth in any daemon that lived for hours.
 
+**Observation.** `ph.log` and `notify.jsonl` grow without a cap: 18 MB and 5 MB here in 5 hours of a compressed day. Not worth acting on yet.
 
 ## What I changed (branch `spike/overnight-soak`, not pushed, not merged)
 

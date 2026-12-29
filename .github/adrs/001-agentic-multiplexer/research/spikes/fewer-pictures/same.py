@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Whether two shaders draw the same, through every transition: pictures in Metal, as Ghostty makes them, of what a real ph
+sends, at a large window size. One command: same.py OLD.glsl [NEW.glsl]   (NEW is the worktree's own by default)
   GHOSTTY_SRC   Ghostty's source, for src/renderer/shaders/shadertoy_prefix.glsl alone
   it needs glslangValidator, spirv-cross and swiftc, and the packages of `make shader-check`
 Every transition is drawn at several ages of its newest event; then rows of what stands: icons on and off, a popup, C-a waiting,

@@ -1,6 +1,8 @@
 # What agents are told
 
+For you, 26 December 2026, second version, by your notes. Written by Claude Opus 5.6 on the branch `docs/what-agents-are-told`. Not merged, and nothing of yours is changed yet. **No model has read the new texts yet.**
 
+**Summary, by your later notes. It is the only part of this page that is up to date:** the picture, the decisions and the texts quoted below it have the names and the wording from before. The files have the texts as they are now. Tokens are worked out at 2.7 letters each.
 
 | Text | Who gets it | File | Size |
 |---|---|---|---|
@@ -328,6 +330,7 @@ flowchart TD
 - sound "engine" (engine, waits 0 min): the mixer, ends at tests green | it did not say how it ended
 ```
 
+**"remind me, how does this compare vs eg hermes / openclaw"**, of its notes files. From a knowledge base, read on 25 December:
 
 | | The phantom | Hermes | OpenClaw |
 |---|---|---|---|
@@ -340,6 +343,7 @@ flowchart TD
 
 ## Tried with real sessions
 
+**These runs are from before your notes.** The texts have changed since, and no model has read them as they are now. Eight runs on Sonnet, in a ph of its own with stand-ins, about 1.3 dollars at list price. **One or two tries each show what can happen, not how often.** I wrote the texts and read the results myself.
 
 **A project master with a task for two others,** 2 runs before and 2 after. All 4 started them as sessions in ph and checked the proof. Only after did each worker have a name and a brief, and did the session end with `ph done` and the proof: 2 of 2, against 0 of 2. Hidden: 1 of 2 after.
 

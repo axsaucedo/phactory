@@ -113,6 +113,7 @@ Rex is a terminal and multiplexer from Superlogical, the Ghostty team, built on 
 - **OSC 7501, program status.** An escape sequence a program prints to say `idle`, `working`, `done`, `blocked` (with kind `permission`, `question` or `auth`), or `error`, with an optional message and progress, and nested ids for subtasks. Terminals "should rate-limit external effects such as notifications". Claude Code already emits it (read, anthropics/claude-code#112408).
 - **OSC 7577, program resume.** A program reports its argv and folder, signed with a per-terminal token from the environment so that text printed by `cat` cannot plant a resume command. The terminal reruns it after a restart. There is an open request for Claude Code to emit it (#112408, opened 2026-12-18).
 
+Together these replace most of a tmux status and resume script with something the agents speak themselves.
 
 ### Kenn Software: Ghosthub, kwt and agentsview
 
@@ -120,6 +121,7 @@ Kenn's bet is the opposite of ours: sit **above** tmux rather than replace it (r
 
 - **Ghosthub** is a native Mac app (Swift, libghostty 1.4.0 for drawing) that attaches to existing tmux, herdr, Rex and Zellij sessions, local or over SSH, plus T3 Code threads, in one sidebar. Badges: Approval, Input, Done (clears when viewed), Working. A "Needs Attention" sort floats blocked agents to the top across hosts. No content search (the palette searches names), no throwaway concept, no documented jump-to-next-waiting key. Complaints: sessions dropped on collapse and expand (#250), cold-boot sidebar failure (#225), reads only the default tmux socket (#256). (read: README, https://ghosthub.ai/docs/sessions/; measured: issue list)
 - **kwt** is the engine under it: a Go CLI with a daemon that manages worktrees and their tmux sessions, records `working | approval | input | done` through hooks, and restores everything after a reboot with `kwt session restore --all --continue`. After a reboot Ghosthub shows dimmed "saved" rows you click to restore. This is tmux-resurrect plus `claude --resume`, turned into a product. A lesson from its issues: tying a session's identity to a branch name breaks when the branch is renamed (#148, #109). (read: README; measured: issues)
+- **agentsview** is the one real cross-agent transcript index: a daemon watches the agents' folders into SQLite with full-text search (FTS5), optional embeddings, a web UI, cost analytics and an MCP server (read, https://agentsview.io/docs/). Its docs warn the first embedding build of a large archive "can take hours". For a large archive the useful slice is the keyword index over folder, branch, first prompt, last activity and resume id; the analytics, embeddings and sync are more than we need.
 - **Measured here.** Ghosthub 0.15.0 (notarised, Kenn Software Inc.) and kwt 0.11.1 were downloaded into the worktree and verified; I did not launch Ghosthub because it would attach to a live tmux server.
 
 ### Claude Code's own views

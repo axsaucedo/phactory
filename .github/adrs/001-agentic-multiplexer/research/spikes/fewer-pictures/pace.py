@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """How many pictures ph asks Ghostty for in each state, and how long a key takes to its first picture and to the end of its
+glide, awake and resting. No window: the headless client of tools/shadercheck.py at a large window size, 10 panes, the sidebar.
 
   tmp/venv/bin/python -B pace.py [PH] [SETTINGS...]     PH is the binary, so that an older one can be compared;
                                                         SETTINGS are given to `ph look` first

@@ -114,8 +114,10 @@ def section(k):
             for p in t.panes: p.front = p.name == 'checkout'
         h('<h4>From one project to another</h4>')
         tabrows([('<b>Before</b>', D.tabrow('3', D.the_day())), ('<b>After</b><br><code>C-a )</code>, as in tmux', D.tabrow('3', d))])
+        e = D.the_day(); e.insert(2, D.Tab('voice', [D.Pane('voice', 'claude', 'working', D.ETH, '', 'Read notes.md', 'factory')], D.ETH))
         strips([(D.strip('3', D.the_day(), sel='# shop'), '<b>The sidebar.</b> <code>C-a g</code>, then <code>j</code> to the heading shop and Enter. The tab row changes with it.'),
                 (D.palette(), '<b>The palette.</b> <code>C-p</code>, then the name. A project is a line of its own over its panes.'),
+                (D.strip('3', e, {'voice'}), '<b>An agent opens one elsewhere.</b> factory runs <code>ph new -n voice -c ~/code/lantern claude</code>. The new tab goes to lantern, where its folder is. Nothing moves in your tab row, so only the list says it is there. With <code>--right</code> it stays in the tab, like blog.')])
         h('<p><b>What becomes of sea.</b> It has 2 projects in it. It has to live in one of them, here search-api, and then sports-app is not a heading although an agent works there. Or it is split into 2 tabs in 2 projects, and you do not see the 2 agents beside each other any more.</p>')
     if k == '4':
         h('<h4>The other side of the switch</h4>')

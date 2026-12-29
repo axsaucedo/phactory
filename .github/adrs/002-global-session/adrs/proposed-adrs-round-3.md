@@ -507,6 +507,7 @@ The master session proposed a rule: a decision that blocks a stream is asked alo
 - **All of it is about 16 KB at the start,** about 6,000 tokens beside the 19,000 of Claude Code itself (Q8).
 - **What it still knew:** 15 of 15 facts after two shortenings; 13 of 15 in a fresh session with only the notes (Q8, measured once). So the notes are for a new start and for you, not against shortening.
 - **Your words go into the log by the program.** In Q1 it forgot after a new start that you had told a session to stop. A sentence, or about 10 lines in the hook that sees your words. I recommend the lines: this is what a model forgets.
+- **Your knowledge bases, asked for on the 25th and dropped since:** ph's page on other tools, a wiki, each project's decisions, notes by search, and earlier sessions by `ph find`. It opens the index first and names the page. Read only, except ph's own by a commit on a branch. The first two are already in the style of Karpathy's wiki: an index, linked pages, a log.
 
 **The trade-off.** You give up a memory that grows by itself for one that you can read in two minutes.
 
@@ -536,6 +537,7 @@ On your plan you do not pay these prices. They show the proportions. The biggest
 
 **The trade-off.** You save about half of the day's cost and accept that a small model can overlook something. That is why Haiku may add to your list and never take away.
 
+**Not known.** Fable on top, and Haiku on your long muddy screens. A day with each tells. For the makers beside Claude: what the plans allow a program to do was read. Codex works on a ChatGPT login, Copilot spends credits, a local model loads the Mac.
 
 **What it takes.** One file that describes the reader, one sentence, one setting for shortening. No code (Q8).
 
@@ -742,6 +744,7 @@ You wrote: "mising insights on many things i had asked. Where are they?" This is
 | 43 | No memory system, but Markdown | Settled by you | You said so. Decision 11 names the files |
 | 44 | Are these the right files, who else has them | Decided here | Decision 11. They came from your own two days |
 | 45 | Linked to your knowledge bases (was dropped) | Decided here | Decision 11. The list is proposed, you say what is missing |
+| 46 | A knowledge base in Karpathy's style | Decided here | Decision 11. Two are that already |
 | 47 | Your own knowledge-base project | Settled by you | Later. Decision 16 |
 | 48 | A profile of you that builds itself | Decided here | Decision 11, option D. Not recommended |
 | 49 | What survives when a long talk is shortened | Decided here | Decision 5, 11. 15 of 15 after two |

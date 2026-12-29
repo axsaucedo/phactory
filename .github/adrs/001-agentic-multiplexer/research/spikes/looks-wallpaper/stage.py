@@ -11,6 +11,7 @@ import shadercheck as sc                      # its daemon, its headless client,
 _s = importlib.util.spec_from_file_location("make_shader", HERE / "make-shader.py"); make = importlib.util.module_from_spec(_s); _s.loader.exec_module(make)
 if (eased := TMP / "ph-src/target/release/ph").exists(): sc.PH = eased      # ph with fx.patch (play.sh builds it): it eases the levels of the light
 CHROME = eased.parents[2] / "shader/phactory.glsl" if eased.exists() else ROOT / "shader/phactory.glsl"      # the one that goes with that ph
+PICTURE = pathlib.Path(os.environ.get("WP_PICTURE", "wallpaper.png")).expanduser().resolve()
 REGIONS = pathlib.Path(os.environ.get("WP_REGIONS", HERE / "regions-dj.txt"))
 
 def shader(knobs):
@@ -56,11 +57,13 @@ def scene(d, panes=3):
     d.do("focus", pane="a")
 
 import signal, time, zlib
+YOURS = [pathlib.Path(f) for f in os.environ.get("SHADERS", "").split(":") if f]      # other shaders to run before ours
 def tool(name):
     b = TMP / name
     if not b.exists(): subprocess.run(["swiftc", "-O", str(HERE.parent / f"looks-shader-2/tools/{name}.swift"), "-o", str(b)], check=True)
     return b
 class Window:
+    """A Ghostty of our own with a config of its own and the picture, on our daemon.
     It opens behind what he does and takes no focus (looks-cells/open.sh); front=True when he starts it himself."""
     def __init__(self, d, knobs=None, yours=True, loop="true", front=False, size=(169, 51), at=(0, 0), light=True, chrome=True, command=None):
         self.d, self.dir, self.yours, self.light, self.chrome = d, TMP / "window", yours, light, chrome; self.dir.mkdir(exist_ok=True)
@@ -80,6 +83,10 @@ class Window:
     def write(self, knobs):
         ours = self.dir / f"wallpaper-{os.getpid()}.glsl"; ours.write_text(shader(knobs))
         shaders = (YOURS if self.yours else []) + ([ours] if self.light else []) + ([CHROME] if self.chrome else [])
+        op = f"background-image-opacity = {getattr(self, 'opacity', None) or 0.14}\n"
+        self.cfg.write_text(op + f"""font-size = 13
+background = #000000
+foreground = #bbbbbb
 window-save-state = never
 quit-after-last-window-closed = true
 confirm-close-surface = false
@@ -96,6 +103,7 @@ window-position-x = {self.at[0]}
 window-position-y = {self.at[1]}
 custom-shader-animation = {self.loop}
 command = direct:/bin/bash {self.dir}/cmd.sh
+""" + f"background-image = {PICTURE}\nbackground-image-fit = cover\n" + "".join(f"custom-shader = {s}\n" for s in shaders))
     def change(self, **knobs): self.write(knobs); os.kill(self.pid, signal.SIGUSR2)   # Ghostty reads its config again, on ours only
     def alive(self): return subprocess.run(["kill", "-0", str(self.pid)], capture_output=True).returncode == 0
     def shot(self, out): subprocess.run(["screencapture", "-x", "-o", "-l", self.id, str(out)], check=True, timeout=20)

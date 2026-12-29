@@ -52,6 +52,8 @@ type ui struct {
 	lastChrome string
 }
 
+// Looks: status bar colour235, active tab white on colour234, accent
+// colour39, and a smiley on the pane border.
 const (
 	cBar    = "\x1b[0;38;5;250;48;5;235m"
 	cTabOn  = "\x1b[0;1;38;5;234;48;5;255m"

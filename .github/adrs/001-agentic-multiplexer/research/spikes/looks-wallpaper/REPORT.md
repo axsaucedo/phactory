@@ -1,4 +1,6 @@
+# Looks spike: light and motion in a background picture
 
+Three iterations, on 2026-12-22 and 23. The newest comes first, because it replaces the ones before. M1 Max, Ghostty 1.4.0 unmodified, a large window and a test picture at an opacity of 0.14. "Measured" means a script here printed it. "Seen" means we looked at stills or frames of a clip. "Read" means Ghostty's source. "Reasoned" means not tested.
 
 - [Third iteration: the picture breathes](#third-iteration-the-picture-breathes)
 - [Second iteration: the picture's own light](#second-iteration-the-pictures-own-light)
@@ -21,6 +23,7 @@ You said of the second one: even on low the contrast is too high and the origina
 .github/adrs/001-agentic-multiplexer/research/spikes/looks-wallpaper/play.sh
 ```
 
+One window opens, and the keys are listed in the terminal you started it from. `3`, `2` and `0` switch between this one, the last one and the picture as it is. `l` is the level, `v` the breath, `k` all states at once, `p` one pane or three. Start with `p`: with two panes side by side the line between them covers the nose.
 
 Stills and clips are in `tmp/wallpaper/iter3/` of the main checkout, not committed. Start with `overview.jpg`, then `story.mp4` (46 s: calm, working, waiting, done).
 
@@ -32,6 +35,7 @@ Banding was not the cause. We measured it and it is the same in all versions.
 
 | Measured off screen, the worst of three moments | Brightest, of 255 | Contrast in a spot, typical / strongest 1% | Most that a spot grew |
 |---|---|---|---|
+| The picture as it is | 36 | 1.43 / 3.80 | 1.0 |
 | Second iteration, low | 76 | 3.13 / 8.81 | 3.7 |
 | Second iteration, medium | 98 | 4.10 / 11.33 | 5.3 |
 | **Third iteration, low** | **43** | **1.63 / 4.13** | **1.3** |
@@ -94,6 +98,7 @@ From blue to amber the short way leads through grey, which was the dull ring you
 
 Contrast of letters against what is behind them, worst 1% and median, higher is better, the worst of three moments with a breath in the air:
 
+| | The picture as it is | Second | Third, medium | Third, high | Third, amber | Third, green wave |
 |---|---|---|---|---|---|---|
 | Three panes | 2.09 / 9.42 | 2.08 / 9.35 | 2.06 / 9.31 | 2.05 / 9.25 | 2.05 / 9.34 | 2.03 / 9.16 |
 | Full of text | 8.53 / 10.06 | 8.36 / 10.02 | 8.49 / 9.98 | 8.43 / 9.95 | 8.69 / 9.97 | 8.36 / 9.89 |
@@ -120,8 +125,11 @@ CPU as a share of one core, GPU as a share of the clock. 6 s each, on a machine 
 |---|---|---|---|
 | ph | 0.8% / 0.9% | 9.5% / 9.4% | 9.0% / 14.7% |
 | **ph and the light** | **0.8% / 1.5%** | **8.8% / 20.2%** | **9.2% / 19.4%** |
+| Three other shaders and ph | 10.3% / 57% | 18.6% / 60% | 24.4% / 59% |
+| Three other shaders, ph and the light | 3.5% / 64% | 5.4% / 65% | 5.6% / 60% |
 
 - **Nothing at rest, and about 5 to 10 points of GPU while it moves.** The second iteration cost the same 10 points when measured beside it today, not the 2 we wrote before.
+- With three other shaders on, they are nearly all of the cost, and the difference is about the size of the noise.
 - "At rest" is `colours=active`. On mains power with `colours=auto` it never rests, so the middle column is the usual one there.
 - One picture off screen at full speed: 0.12 ms, against 0.09 for the second iteration and 0.06 for `phactory.glsl`.
 - A reload with this shader took 0.8 and 2.0 s, of which 0.3 to 0.4 s CPU. The finished shader is 68 kB, much of it the numbers of the field.
@@ -136,7 +144,9 @@ CPU as a share of one core, GPU as a share of the clock. 6 s each, on a machine 
 
 1. Read the picture. `sips`, which every Mac has, turns any format into one that needs no decoder of our own.
 2. Find the lights and write `~/.ph/wallpaper-<id>.glsl`, where the id comes from the contents. This is `find`, `along` and `field` of `bright.py`, about 150 lines of Rust (a guess).
+3. Add the picture, its opacity, `cover` and the shader to `~/.ph/ghostty.conf`, before our own shader. Ghostty reads that file last, so the theme stays untouched and the shader always knows the opacity.
 
+**Marks.** Without them a picture gets the light, the wave and all state colours. Three optional lines in `~/.ph/wallpaper.txt` add the rest: `nose x y half`, `eye`, `disc`. We would give that a flag (`--nose 600,257,10`) and no tool to click on a picture. For the test picture the lines exist.
 
 **Workflows.** With the patch in a scratch copy of `main`: 141 of 141 pass, and `make lint` and `make shader-check` too. Four of them had to follow the change, and the patch has those edits: `l01` and `p05` expect version 7, `l12` expects 18 panes, and `l14` has a window 4 rows taller, because `ph look` prints 4 more lines and its first ones scrolled away. There is no workflow for the levels yet. A real change needs one: the runner has to read entries 196 to 204, and then one file can walk through all states.
 
@@ -144,6 +154,7 @@ We guess a day of agent work, most of it the finder in Rust.
 
 ## What is still not good enough, third iteration
 
+- **Nobody has lived with it.** We looked at stills, strips of frames and numbers in a window in the background, never for an hour in front of it.
 - **The line between two panes side by side covers the nose.** You then see one half of the breath in each pane, and behind text there is little of it.
 - **Amber is flatter than in the second iteration.** That is the price of the smoother light. If you miss the glowing lines there, that one place could have more.
 - **Orange and pink parts turn olive while the green wave passes.**
@@ -178,12 +189,15 @@ You said the first one was gimmicky and not polished enough, and that it may be 
 .github/adrs/001-agentic-multiplexer/research/spikes/looks-wallpaper/play.sh
 ```
 
+It opens one window in front of you and lists its keys: the three rounds, two other treatments, characters, dots, the first iteration, and nothing. Other keys make the fake agents work, ask and finish. The first start builds a ph of its own in `tmp/`. Your ph and config are not touched.
 
 Clips and stills show the picture, so they are not committed. They are in `tmp/wallpaper/iter2/` of the main checkout. Start with `overview.jpg` and `pass3/story.mp4`.
 
 ## What counts as bright
 
+`bright.py` finds it in about a second, from the picture alone. A pixel counts if it is brighter than what is round it, and also bright enough itself. So a thin neon line counts, and a flat bright area does not swamp it. In the test picture that gives 649 separate parts, 17% of the picture.
 
+Three things go into the shader as numbers: how bright the surroundings are, the glow the bright parts throw round them, and for each part how far along it a place is. The last one keeps the light where it belongs. Light travels along a line and stops where the line stops, so no wave runs across the dog or the desk. The detail and the colours still come from the picture on the screen, as in the first iteration.
 
 These numbers are made from the artwork, so the finished shader is built on your machine and never committed.
 
@@ -252,6 +266,7 @@ A shader remembers nothing between two pictures. The daemon does say when a stat
 
 Contrast of letters against what is behind them, worst 1% and median, higher is better. "Lit" takes the worst of three moments for each letter.
 
+| | The picture as it is | Lit |
 |---|---|---|
 | Three panes, the pick | 2.09 / 9.42 | 2.08 / 9.35 |
 | Three panes, amber | 2.09 / 9.42 | 2.07 / 9.60 |
@@ -268,6 +283,8 @@ CPU is a share of one core, GPU a share of the clock. One run of 6 s each on a b
 |---|---|---|---|
 | ph | 0.7% / 0.6% | 9.2% / 9.2% | 8.3% / 8.8% |
 | **ph and the light** | **0.8% / 0.7%** | **8.7% / 10.9%** | **8.3% / 10.6%** |
+| Three other shaders and ph | 11.8% / 36.6% | 17.0% / 37.0% | 16.7% / 37.0% |
+| Three other shaders, ph and the light | 3.9% / 39.7% | 5.7% / 36.0% | 5.6% / 37.2% |
 
 - **It costs next to nothing at rest, and about 2 points of GPU while it moves.** Beside three other shaders the difference is within the noise. The lower CPU in the last row is not a saving by us, and we did not find out where it comes from.
 - One picture off screen: 0.26 ms, against 0.09 for the first iteration and 0.09 for `phactory.glsl`.
@@ -277,6 +294,7 @@ CPU is a share of one core, GPU a share of the clock. One run of 6 s each on a b
 
 ```sh
 bright.py picture.png out.glsl            # no hand work, about a second
+WP_PICTURE=picture.png ./play.sh          # look at it, and press e: the eyes are the test picture's
 ```
 
 | Knob | Default | What it does |
@@ -308,6 +326,7 @@ Build round 3 as a setting that is off by default. Leave out breath, embers and 
 - **In `ph look install`:** `wallpaper=<picture>` finds the bright parts, writes the shader, and sets the picture and its opacity together, as we proposed after the first iteration. The finder is Python today and would have to become Rust.
 - **Later, if you like the clip:** the picture in characters, for an empty pane or a start screen.
 
+**Decisions we took:** the eyes stay, as a reflection. Amber reaches a little beyond its own pane, since a pane's light should not end in a hard line. An error gets no light. The daemon change stays a patch file here, so nothing in `src/` changes before you have chosen.
 
 ## Files
 
@@ -320,6 +339,7 @@ You saw this one and turned it down. Its findings on where the picture lies and 
 ## Verdict, first iteration
 
 1. Yes. Stock Ghostty and one more small shader can make the eyes glow and look around, the records turn, and light run through the lines behind the dog.
+2. The shader needs no copy of the picture. It turns up the picture that is already behind the text, so the glow has every detail of the artwork.
 3. Letters lose nothing you can see: contrast in a pane full of text goes from 10.10 to 10.09 at the median.
 4. Without three other shaders it costs nothing at rest, and no measurable extra while things move. With them it added roughly 3 to 16 points of GPU, because they keep Ghostty drawing all the time.
 5. The best version is tied to the factory: a record turns for each working agent, and amber eyes look at the pane that waits for you.
@@ -340,13 +360,16 @@ The clips show the picture, so they are not committed. They are in `tmp/wallpape
 
 | Part | What it does | Why this part |
 |---|---|---|
+| The two eyes | An iris in the theme's colours that breathes, blinks, and looks towards the cursor or the pane in front | You asked. They are plain black in the picture, so there is room for an iris |
 | The four records | They turn, with a sheen | They are made to turn, and there are four, which is enough to count agents |
 | The lines behind the dog | Waves of light run outward | They are rings around its head, like sound |
 | The small lamps on the desk | They shimmer | Small and bright, far from most text |
 
 ## The trick
 
+A shader sees one finished picture: letters over the background at 14%. At 14% nothing of the background can be brighter than 36 of 255 (measured: exactly 36). Anything brighter is a letter. So the shader can tell the two apart, and it gets the original colours back by dividing by 0.14. A region only says *where* to turn it up.
 
+Where the picture lies is the same sum that Ghostty uses for `background-image-fit = cover` (read). We compared real windows with that sum at three sizes: 0 pixels off, match 0.996 (measured). It follows from the window size, so a resize needs nothing (reasoned; we did not drag a window).
 
 ## The approaches
 
@@ -359,6 +382,7 @@ The clips show the picture, so they are not committed. They are in `tmp/wallpape
 
 We use 1 with a bit of 2: the iris only appears where the eye is black, and the lamps only where the desk is bright. Approach 3 is worth adding when a picture needs a shape that ovals cannot make.
 
+**A separate shader, not part of `phactory.glsl`.** It has to run before ours, on the bare picture. It is different for each picture, and whoever has no picture should not pay for it. The order is: any other shaders, this one, `phactory.glsl`.
 
 ## The picture says how the factory is doing
 
@@ -399,6 +423,8 @@ CPU is a share of one core. GPU is our own Ghostty's GPU time as a share of the 
 |---|---|---|---|
 | ph | 0.8% / 0.7% | 10.6% / 9.4% | 10.1% / 9.6% |
 | **ph and the picture** | **1.0% / 0.5%** | **9.3% / 8.9%** | **8.8% / 7.8%** |
+| Three other shaders and ph | 10.2% / 36.9% | 16.2% / 34.8% | 17.6% / 32.6% |
+| Three other shaders, ph and the picture | 4.4% / 40.1% | 12.7% / 51.3% | 15.8% / 46.1% |
 
 - "You are active" was measured with `colours=always`, which draws the same 30 pictures a second.
 - **Most of the GPU goes to three other shaders**, with or without this. They need Ghostty's loop, which draws all the time while the window has the focus.
@@ -423,6 +449,7 @@ Not every picture works. It needs dark and bright parts, and bright lines on dar
 - **A divider in the middle covers the nose.** With two panes side by side each has one eye. An eye under text goes out.
 - **A record jumps back** when its agent stops, since the daemon does not send how far to fade it. With `t` in `play.sh` only the light turns, and then nothing jumps.
 - **The waves cross the dog and the desk** too. A mask would fix it.
+- The test picture is somebody's artwork. Lighting it on a screen changes no file. We commit coordinates only, and ph should not ship the picture.
 
 ## Recommendation, and what it takes to build
 
@@ -433,6 +460,7 @@ Build eyes, records and waves as a setting that is off by default. Leave the lam
 - **Installing:** `ph look install` already owns `~/.ph/ghostty.conf`, which Ghostty reads last. It would add `background-image`, `background-image-opacity`, `background-image-fit` and one more `custom-shader` line before ours. An opacity set there wins over the theme (seen). So nobody edits a config, the shader always knows the right opacity, and `uninstall` gives back the picture of the theme.
 - **Work:** about 60 lines of Rust to read the file and fill in the shader, 150 lines of shader, the check in `tools/shadercheck.py` for it, and workflows for the setting and the install. We guess half a day to a day of agent work. No new numbers from the daemon. Two would be nice later: how long ago an agent stopped, so a record can slow down, and which tab waits, so the eyes can look at it.
 
+**Your calls:** do the eyes and records tell you something, or only please you? And should other shaders stay on beside it, when they are most of the cost?
 
 ## Files, first iteration
 

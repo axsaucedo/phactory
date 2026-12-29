@@ -27,6 +27,7 @@ Hypothesis: a native window that is only a viewer of daemon-owned panes is small
 |---|---|---|
 | `Daemon.swift` | 117 | Shells out to `amux` (list, new, layout, `events -stdin`), the layout tree (tabs of nested splits) and the process folder lookup for "new pane here" |
 | `main.swift` | 386 | Window, pane views running the relay, tabs and splits from the layout, keys, sidebar, notifications, web pane |
+| `Switcher.swift` | 94 | Cmd-K: panes first, then past Claude sessions from the round 2 index (read-only SQLite) |
 | `Theme.swift` | 82 | The Ghostty font, colours and option-as-alt, reused from round 2 |
 | `Script.swift` | 242 | Scripted checks: real key events, screenshots, view text compared with the daemon's |
 | `ghostty-probe/` | 204 | One full-libghostty surface showing a daemon pane, by relay or by host-managed IO |
@@ -67,6 +68,7 @@ All runs on 2026-12-20 against my own daemon on `~/.r3-nc-test.sock`. Each case 
 | Window resize | the daemon's pane went to 96x31 through the relay's own SIGWINCH | measured |
 | CJK and emoji width | aligned; the ZWJ family draws as one boxed glyph, same as round 2 | measured |
 | Web pane | a local page with JavaScript beside a shell; restored after reopening (it is a layout node) | measured |
+| Cmd-K past sessions | past Claude sessions listed, a filter narrowed them; picking one opens a shell tab in its folder with `claude --resume <id>` typed, not run. Not screenshotted | measured |
 | Selection and copy | select-all and reading the selection work; copy to a pasteboard skipped, because SwiftTerm only writes the general pasteboard and that is the user's clipboard | measured / skipped |
 | Input methods (Japanese, Korean, dead keys), trackpad, mouse selection | not tested | - |
 
@@ -93,6 +95,7 @@ Answered by reading and by a build; not by running.
 - **Upstream publishes no GhosttyKit.** `gh release list --repo ghostty-org/ghostty` shows only `tip`, whose assets are the app, libghostty-vt and source. Ghostty.app links libghostty statically (`otool -L`). `include/ghostty.h` calls itself an internal API "not designed for external use". **read** and **measured** (by a helper agent)
 - **cmux** downloads its own prebuilt from its fork's releases (`scripts/download-prebuilt-ghosttykit.sh`, 129 MB, checksum-pinned); its fork needs Zig 0.16. **read**
 - **Lakr233/libghostty-spm** (MIT, weekly releases) tracks upstream main, builds with Zig 0.17.1, applies its own patches, and publishes `GhosttyKit.xcframework.zip` as a SwiftPM binary target. Its header has `GHOSTTY_SURFACE_IO_BACKEND_HOST_MANAGED`, `ghostty_surface_write_buffer` and a `receive_buffer` callback: exactly the "feed it bytes" mode that round 2 said upstream lacks. **read** (header in the downloaded archive, checksum matched `a80aeef0...97aa` from its Package.swift)
+- **Embedding works from SwiftPM** with `.binaryTarget(path:)` and `-lc++` plus Metal, QuartzCore, IOSurface, UniformTypeIdentifiers, Carbon and CoreText. The probe builds in 2.8 s. It loads the config with `ghostty_config_load_default_files`. **measured** (build only)
 - **Not run.** Launching the probe was refused by Claude Code's auto mode as running an unreviewed third-party binary. To run it, the owner would approve this exact command (it opens one window on my test daemon's pane 11 and quits after 4 seconds):
 
   ```sh
@@ -111,6 +114,7 @@ Can:
 - A sidebar in a proportional font with a dot and the agent's own message per pane, sorted by who needs you, without stealing terminal columns.
 - Notifications with the pane in them, and a click that lands on that pane, from the same process that draws it. (A helper app can do this for iTerm too, but then it has to drive iTerm to focus the right tab.)
 - A web pane beside a terminal, kept in the layout and restored on reopen.
+- A Spotlight-style switcher over live panes and past sessions in one list.
 - Later: Ghostty shaders and GPU drawing, if the libghostty route is taken.
 
 Worse, or not yet:

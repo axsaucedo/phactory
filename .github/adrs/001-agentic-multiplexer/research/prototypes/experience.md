@@ -4,6 +4,7 @@ Written 2026-12-21 for round 4. The page is [experience.html](experience.html): 
 
 ## Summary
 
+- **What it is.** A simulated phactory screen in the browser (tab bar, panes whose divider has grown into a state face, a status line, the popup, macOS-style banners) driven by scripted scenes with play, pause, step, scrub and speed. Each scene replays the same moment under each option, so the difference is the only thing that changes. About twenty minutes end to end.
 - **Eight scenes**, one per open decision: where status comes from, what interrupts you, how a notification reaches you, an agent driving phactory, what gets installed, projects and domains and groups, temporary sessions and relations, and a three-minute day with the recommended defaults.
 - **Every option states what is gained, what is lost, and where it comes from** (which existing tool does it that way, or "new"), which answers your question about what we take from each tool and what is new here.
 - **A picks panel** at the bottom saves your choices and comments in the browser and copies them as plain text.
@@ -39,6 +40,7 @@ The page is built from the sources in [src/](src/): `template.html` holds the pa
 Everything on screen is a mock: project names, prompts, pane contents, keys and command names are invented, and the numbers are examples. The behaviour under each option is taken from earlier research, graded as there:
 
 - **Measured** ([spikes/agent-state.md](../spikes/agent-state.md)): OSC 7501 arrives first or tied on every transition; Claude Code's records carry the permission or question text and Codex's carry no message; Claude only reports after its probe is answered; hook delays (UserPromptSubmit +0.07 to +0.26 s after the record, PermissionRequest +0.05 s, Codex working up to +1.2 s, the first prompt up to 3 s); `permission_prompt` arrives 6 s late and also fires for a question; no agent reports its own crash. Scene 1 uses these numbers as its delays.
+- **Measured** ([notifications.md](../notifications.md)): terminal-notifier 3.1.0 supports `-group` and `-execute`.
 - **Read** in the codebase dives: tuios's Inbox, held approvals, snooze, settle, quiet and burst grouping; cmux's Feed and wrapper; herdr's screen reading and its blocked-shown-as-idle issues; tty7's automatic groups; T3 Code's scratch and promote.
 - **Not measured, drawn anyway and labelled on the page**: what Claude's 7501 record says on an API error (drawn as done, flagged "may be error"); the exact mistakes the screen reader makes in this run (each is a kind of mistake reported in herdr's issues, not reproduced); click-to-pane through `terminal-notifier -execute ph focus`; Ghostty's dock bounce on a bell; the signed helper.
 
@@ -54,6 +56,7 @@ How it was checked (measured): headless Firefox through Python Playwright steps 
 - **Groups: no groups,** with the domain in the popup. If you want grouping, grouped by domain automatically is the variant that fits mixed tabs; grouped by project breaks on them, and named groups add one more level above a tab.
 - **Temporary sessions: both outside and inside a project.** The inside case costs one flag on the session record and covers your "find another session" throwaways well. Relations as indentation in the popup cost nothing on screen; the breadcrumb takes border space from the state and message, which matter more.
 
+Over-engineering flags, from building it: the inbox with held approvals, snooze, settle and quiet, named groups, and the wrapper are each real features in some tool, and each adds keys, state or risk that the scenes do not show you needing at a few sessions.
 
 ## What a mock cannot show
 

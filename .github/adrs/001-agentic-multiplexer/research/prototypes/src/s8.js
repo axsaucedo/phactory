@@ -9,6 +9,7 @@ scene((() => {
       at: 0, focus: "p1", log: [], sess: "main",
       P: {
         p1: { agent: "claude", proj: "price-svc" }, p2: { agent: "claude", proj: "webshop-ui" }, p3: { agent: "claude", proj: "infra-tf" }, p4: { agent: "shell", proj: "infra-tf", body: K.shell([]) },
+        p5: { agent: "shell", proj: "notes", body: K.shell(["dim|notes app running on :3000"]) }, p6: { agent: "codex", proj: "paper-scan" }, p7: { agent: "claude", proj: "reading-list" },
         p8: { agent: "claude", proj: "tide-app" }, p9: { agent: "claude", proj: "tide-api" },
       },
     };
@@ -46,6 +47,7 @@ scene((() => {
     at(62, S => { S.clock = "11:30"; S.popup = { title: "ᗣ go", rows: [{ sec: "done, not seen (1)" }, { cols: [col(mark("done"), "", 2), col("tide-app", "", 13), col("chart sketched", "dim")] }, { sec: "recent projects" }, { cols: [col("▸", "dim", 2), col("price-svc", "", 13), col("@shop", "dom", 9), col("live, tab 1", "dim")] }, { cols: [col("▸", "dim", 2), col("infra-tf", "", 13), col("@ops", "dom", 9), col("live, tab 2", "dim")] }] }; }, "<b>Finding an old session.</b> You remember fixing a flaky retry somewhere a few days ago, so you press <b>^a g</b>.");
     const q = "flaky retry";
     for (let i = 1; i <= q.length; i++) at(64 + i * 0.12, S => { S.popup.query = q.slice(0, i); });
+    at(65.6, S => { S.popup.count = "3 of 80 sessions · 4 ms"; S.popup.rows = [{ sec: "sessions" },
       { sel: true, cols: [col(GL.none, "dim", 2), col("basket-api", "", 12), col("why the checkout retry is flaky", "", 34), col("17 Dec", "dim", 7)] },
       { cols: [col("", "", 2), col("", "", 12), col('… "the retry is <b>flaky</b> because the timeout is shorter than…"', "dim")] },
       { cols: [col(GL.none, "dim", 2), col("price-svc", "", 12), col("retry budget for the price client", "", 34), col("2 Dec", "dim", 7)] },

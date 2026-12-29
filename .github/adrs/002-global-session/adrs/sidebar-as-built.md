@@ -59,6 +59,10 @@ What ph draws, captured as text from a ph of its own with made-up sessions (`phf
 │  May round 2     │    │   May round 2 start as         │
 │  start as        │    │   proposed?                    │
 │  proposed?       │    │ ✻ deps-check              3h24 │
+│ ✻ deps-check  3h │    │   Take the new versions, or    │
+│  Take the new    │    │   wait a week?                 │
+│  versions, or    │    │                                │
+│  wait a week?    │    │ BROKE OFF                    1 │
 │                  │    │ ✻ harness                 3h08 │
 │ BROKE OFF      1 │    │   killed at 19:33, work was    │
 │ ✻ harness     3h │    │   running                      │
@@ -70,6 +74,7 @@ What ph draws, captured as text from a ph of its own with made-up sessions (`phf
 │ ✻ phactory    6h │    │   done. 14 tests pass          │
 │  the guide is    │    │                                │
 │  ready           │    │                                │
+│ ✻ shop       22m │    │                                │
 │  done. 14 tests  │    │                                │
 │  pass            │    │                                │
 │                  │    │                                │
@@ -101,6 +106,15 @@ Here the second question is longer than in the drawing. Not selected it ends aft
 │  May round 2     │    │   May round 2 start as         │
 │  start as        │    │   proposed?                    │
 │  proposed?       │    │▌✻ deps-check              3h24 │
+│▌✻ deps-check  3h │    │▌  Take the new versions, or    │
+│▌ Take the new    │    │▌  wait a week? There are 3 of  │
+│▌ versions, or    │    │▌  them, and 1 changes a call.  │
+│▌ wait a week?    │    │▌  The tests pass with all      │
+│▌ There are 3 of  │    │▌  three.                       │
+│▌ them, and 1     │    │                                │
+│▌ changes a call. │    │ BROKE OFF                    1 │
+│▌ The tests pass  │    │ ✻ harness                 3h08 │
+│▌ with all three. │    │   killed at 19:34, work was    │
 │                  │    │   running                      │
 │ BROKE OFF      1 │    │                                │
 │ ✻ harness     3h │    │ TO READ                      2 │
@@ -112,6 +126,7 @@ Here the second question is longer than in the drawing. Not selected it ends aft
 │ ✻ phactory    6h │    │                                │
 │  the guide is    │    │                                │
 │  ready           │    │                                │
+│ ✻ shop       22m │    │                                │
 │ ↓  1 more below  │    │ ────────────────────────────── │
 │ ──────────────── │    │ 6 sessions                     │
 │ 1 work, 0 idle   │    │ 1 work, 0 idle           C-a w │

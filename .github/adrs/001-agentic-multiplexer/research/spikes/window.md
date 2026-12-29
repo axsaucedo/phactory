@@ -14,7 +14,9 @@ What matters for the design:
 
 ## What was built and run
 
+Everything ran on 2026-12-20 on a Mac (Apple silicon, macOS 27.2, Xcode 27.3, Swift 6.4.4: `xcodebuild -version`, `swift --version`). Nothing needed a full Xcode: both apps build with `swift build` from the command line. Code is in `spikes/window/`.
 
+**Route A, SwiftTerm** (`window/Sources/RoostWindow/`, `window/build-app.sh`). One AppKit window holds a split view: a sidebar, two `LocalProcessTerminalView` panes running `/bin/zsh -f` (never the user's rc), and a `WKWebView` pane. A small reader follows the Ghostty config: `config`, its `config-file` includes, `config.ghostty` in Application Support, and the theme. It applies font family and size, foreground, background, cursor, selection, the 16-colour palette and `macos-option-as-alt`. The sidebar lists panes with a coloured dot fed by SwiftTerm's OSC 7501 callback. A status change to blocked or done, or an OSC 777 notify, posts a `UNUserNotification` carrying the pane id; a click on the banner focuses that pane. `build-app.sh` wraps the binary in a minimal `.app` with a bundle id and signs it ad hoc. The notification API needs that bundle.
 
 **Route B, libghostty-vt plus a hand-made renderer** (`window/vt-route/`). About 60 lines of C glue flatten the libghostty-vt 1.1.0 render-state API into one struct per cell, plus `forkpty`. A 160-line Swift `NSView` draws each cell with CoreText. It handles typing, arrow keys and option-as-alt, and resizes through `TIOCSWINSZ`. The prebuilt signed xcframework comes from `fetch-vt.sh`, which checks it against the release SHA256SUMS (measured: match).
 
@@ -139,3 +141,4 @@ An estimate, not measured. It would be a pass-through client of the daemon on Sw
 - Input methods, real mouse selection and clipboard, scrolling, SwiftTerm's Metal renderer, Developer ID signing and notarisation, a day of use.
 - xterm.js in a webview was not built. That row is from round 1 and secondary sources.
 - cmux internals beyond the embedding question were left to the cmux source dive.
+- Side effects of a run: a throwaway git folder, a notification permission entry for bundle id `dev.roost.window-spike` and a SwiftPM cache of swift-png. No windows or processes were left running.

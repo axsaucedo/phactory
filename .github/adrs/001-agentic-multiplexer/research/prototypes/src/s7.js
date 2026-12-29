@@ -10,6 +10,7 @@ scene((() => {
     { id: "tree", label: "A small tree in the preview",
       gain: "The list stays flat and quick to scan, and when you select a session its whole family shows up on the right.",
       lose: "It takes one more step to see it, and the preview takes width away from the list.",
+      from: "A preview pane beside a list, and tty7's Search Everywhere preview." },
     { id: "crumb", label: "A breadcrumb on the pane",
       gain: "It's always on screen, as the pane border says where the pane came from (project › brainstorm › worker).",
       lose: "It takes the border space we use for state and message, and it doesn't tell you anything about siblings.",

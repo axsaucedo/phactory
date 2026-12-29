@@ -13,16 +13,21 @@ scene((() => {
       from: "tuios marks each entry, keeps a .bak copy and only removes its own entries on uninstall, but it repeats a 700-character inline script 14 times. herdr installs hooks too." },
     { id: "wrap", label: "A wrapper on PATH",
       gain: "We don't write anything in ~/.claude. Inside phactory panes 'claude' runs our wrapper, and it adds the hooks to each run with --settings.",
+      lose: "cmux's wrapper is 2,400 lines. With a shell function that passes --settings there would be 2 layers fighting over one flag. Codex still needs its file.",
       from: "cmux's cmux-claude-wrapper injects 33 KB of hook settings on every launch." },
   ];
+  const Z_BEFORE = `# An example: start every new shell in tmux.`;
   function files(o, phase, removed) {
     const add = s => `<span class="add">${esc(s)}</span>`, del = s => `<span class="del">${esc(s)}</span>`, cm = s => `<span class="cm">${esc(s)}</span>`;
     const installed = phase === "after";
     const F = [];
     // .zshrc
     let z = cm(Z_BEFORE) + "\n";
+    if (installed) z += del("[[ -z $TMUX ]] && tmux new -A -s main") + add("[[ -z $TMUX && -z $PH_PANE ]] && tmux new -A -s main");
+    else z += "[[ -z $TMUX ]] && tmux new -A -s main";
     F.push({ fn: "~/.zshrc", tag: installed ? "1 line changed" : "", body: z + (installed ? "\n" + cm("# phactory sets PH_PANE in its panes, so they no longer attach to tmux.\n# When you stop using tmux, this line becomes: ph attach") : "") });
     // claude settings
+    let c = cm('{ …your existing keys and hooks… ,') + "\n";
     if (installed && o === "plugin") c += add('  "hooks": { "PermissionRequest": [ …yours…, { "hooks": [{ "type": "command",') + add('      "command": "~/.local/share/phactory/hook claude" }] } ],') + add('    …the same one line under PreToolUse, Stop, StopFailure, SessionStart } }');
     c += cm("}");
     F.push({ fn: "~/.claude/settings.json", tag: installed && o === "plugin" ? "5 entries added" : "unchanged", body: c, none: !(installed && o === "plugin") });
@@ -40,6 +45,7 @@ scene((() => {
   }
   function build(o) {
     const steps = [];
+    steps.push({ t: 0, fn: S => S.phase = "before", cap: "These are example files, before you install phactory." });
     steps.push({ t: 3, fn: S => S.phase = "after", cap: { none: "After you install with nothing in agent settings, you have one changed line in .zshrc and phactory's own folder.", plugin: "After you install with hooks, our lines show up in 2 of your agent files.", wrap: "After you install with a wrapper, your agent files stay untouched, but 'claude' in a phactory pane is no longer the program you think it is." }[o] });
     steps.push({ t: 7, fn: S => S.phase = "removed", cap: "This is how you remove it again." });
     return { dur: 10, init: () => ({ P: {}, tabs: [], log: [] }), steps };
@@ -53,5 +59,6 @@ scene((() => {
     lede: "We show your files before and after installing under each option, and how you remove each one again. Press play or step through before, after and removal. The .zshrc line is one that attaches every new shell to tmux, and the condition lets phactory panes start a shell without that. Without it every pane would show tmux inside itself.",
     optLabel: "Install", options: OPTS, build, render,
     notes: `<ul><li><b>Read</b> (codebases/*.md, spikes/agent-state.md): tuios's installer (one marker per entry, a .bak and an atomic replace), cmux's wrapper with its 33 KB of injected settings, and Codex's per-hash trust.</li>
+      <li><b>Made up</b>: the .zshrc lines, phactory's own paths and the hook file name. We also shortened the hook entries.</li></ul>`,
   };
 })());

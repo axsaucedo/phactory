@@ -8,6 +8,7 @@
 
 ## The 6 failing readings
 
+They were taken with `heavy make bench`. 2.97, 2.13, 2.98, 1.92, 1.86 and 3.66 are its 6 results, with typical echoes of 31, 28, 36, 14, 25 and 32 ms. The learnings had this already, on the same day: "`make bench` cannot be judged under the `heavy` wrapper. An echo has a median near 60 ms there".
 
 The 15 of 15 in the morning were taken at normal priority (`echo.md`). So the two were never the same measurement.
 

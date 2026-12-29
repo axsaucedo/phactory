@@ -1,4 +1,5 @@
 // The bright parts of the picture behind the terminal, brought to life. Second iteration; the first is
+// wallpaper-1.glsl. Runs after any other shaders and before phactory.glsl. bright.py fills in the constants
 // from the picture, with no hand work.
 //
 // Behind the text the frame IS the picture, at background-image-opacity: nothing of it is brighter than that and

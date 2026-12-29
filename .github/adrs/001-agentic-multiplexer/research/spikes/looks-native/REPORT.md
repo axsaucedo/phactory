@@ -77,6 +77,7 @@ Read in the source at v1.4.0, not built. The shader path is the same on main as 
 
 **What I built.** `phwin/`, a Mac window in Rust. It follows each pane's stream, parses it with libghostty-vt through our own binding, draws each row with CoreText into a small bitmap, and gives every movement to Core Animation as a spring.
 
+**This is not Ghostty's renderer.** The parser is Ghostty's; the text drawing is ours, about 200 lines. It has no ligatures, no images, no composed emoji, and it cannot run shaders. The glow is rebuilt with layers instead.
 
 **What the terminal cannot match:**
 
@@ -89,6 +90,7 @@ Read in the source at v1.4.0, not built. The shader path is the same on main as 
 **What Ghostty's library allows on macOS today** (read):
 
 - `libghostty-vt`: public, documented, what we use. Parser, state, key encoding. No drawing.
+- `ghostty.h`: the full one, with renderer and shaders. Its own header says it is internal and not for outside use. It insists on starting the program itself, so a daemon-owned pane needs a relay process per pane or a fork. No official prebuilt exists.
 - A third party publishes a patched prebuilt that accepts bytes (Lakr233/libghostty-spm, last release 2026-12-14). An earlier spike built against it and was not allowed to run it. I did not try.
 - Ghostty's surface is itself a Core Animation layer, so all the motion here would work around it later. The renderer is a separate choice from the window.
 
@@ -119,6 +121,7 @@ All of the native window unless marked.
 
 - **It is a Mac app.** No ssh, no iTerm2, no Linux, no tmux in between, no use from your phone. The terminal client must stay the main one for those.
 - **Not built:** input methods and dead keys, mouse reporting to programs (so the wheel does nothing in Neovim or full-screen Claude), copy mode, search, links, images, ligatures, composed emoji, light theme, font size changes, display scaling other than 2x, accessibility, settings, reconnecting after the daemon drops it or restarts.
+- **Fixed in code:** one font and the 16 colours of one dark theme. It does not read your Ghostty configuration.
 - **Resizing the window** goes through the daemon and works by code; I did not record or measure a live drag.
 - **Two emulators can disagree for a moment.** The stream does not say when a pane was resized, so output on either side of a resize can wrap wrongly until the program redraws.
 - **A slow window:** the daemon drops a pane stream that is 8 MB behind. Mine would then show a frozen pane. I did not force this.
@@ -144,3 +147,6 @@ Reasoned, not measured.
 
 ## Something you should know
 
+- **`osascript` by process id reached another Ghostty** than the one it named, so that script was dropped. Keys posted to the process itself are used instead.
+- **The showpieces start `zsh -f`,** since the rc of a full shell can attach to tmux.
+- **The window shows itself in front of others.** The scripted runs never take the keyboard. `live` does.

@@ -49,6 +49,7 @@ The socket is `~/.r2-core-rust.sock`. `list` returns, per pane: id, pid, argv, f
 | Client SIGKILL | `tests/kill_test.sh` | Daemon and panes unaffected, client count drops to 0, reattach possible. **measured** |
 | Daemon SIGKILL | same | A pane child that keeps SIGHUP default died; one that ignores SIGHUP lived on with no pty. The socket file was left behind. A restarted daemon has no panes. **measured** |
 | Composing screen | `tests/compose_test.py`: Claude pane and a zsh pane with red text, CJK and an emoji, 161x41 outer | Both halves match the daemon's panes row for row; outer cursor is the focused pane's cursor plus the offset; focus switch and typing went to the right pane. Colours not compared. **measured** |
+| A shell whose rc starts tmux, in a pane | `zsh -i` with `TMUX=/nonexistent/core-rust-pane,0,0`; a second with TMUX unset and `TMUX_TMPDIR` redirected to `./tmp` | `tmux list-clients` of the outer tmux identical before and after. First pane: prompt loaded, `TMUX_PANE` unset, `tmux display` fails with "error connecting". Second: the rc's `tmux new` tried to start a server in our folder and failed on the socket path length, so the trap is real. **measured** |
 | Day-long run | `tests/dayrun.sh start <session-id>` | Running; see below. |
 
 ### The status records seen
@@ -92,6 +93,7 @@ The daemon removes `TMUX`, `TMUX_PANE`, `TERM_PROGRAM`, `TERM_PROGRAM_VERSION`, 
 A zshrc that attaches to tmux whenever `TMUX` is empty cannot run in our panes as is. Two ways:
 
 1. **Interim, no change to any file:** the tool sets `TMUX` to a socket path that does not exist. Tested: no attach, and every `tmux` call from the rc and scripts fails quietly with "error connecting". The cost is that programs believe they are inside tmux. Claude Code still probes the pty in that case (round 1, one run), and in our test status still arrived.
+2. **Proper:** one condition in the rc, attach only when `TMUX` and our pane variable are both empty.
 
 Use 1 until 2 is made. The pane id variable should get the product name (`ROOST_PANE` if the name holds).
 

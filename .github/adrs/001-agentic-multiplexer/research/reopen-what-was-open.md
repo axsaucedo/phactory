@@ -6,12 +6,14 @@ A proposal of 2026-12-26. Nothing of it is built. After a kill from outside, pan
 
 ```
 $ ph reopen
+Lost at 09:30, 12 panes. Not open now:
   lantern          ~/Programming/lantern    claude  "Voice rules"
   p1               ~/notes                  a shell
   another-project  ~/code/other             claude  "The index"
   ...
 ph reopen --all opens them, ph reopen NAME... only some.
 $ ph reopen --all
+12 panes are back.
 ```
 
 The words are an example. Panes that are open now stay as they are, and a session that is open in any pane is left out, so it can be typed twice.
@@ -43,9 +45,8 @@ By hand, in `docs/guide.md`: `ph kill-server`, copy `layout.json.1` over `layout
 
 Also asked for, and not built. The rule was: if the layout has far fewer panes than the newest kept one and the daemon did not end cleanly, restore the larger one.
 
+- ph cannot tell panes that were lost from panes that he closed. Somebody closes many panes, the Mac stops, and at the next start the agents that they were done with are resumed.
 - A limit on time makes that rarer, but nothing writes down when the daemon died, and a layout that does not change is not written.
 - A kill from outside is covered without it: the layout is not saved for 10 s after a shell was ended by a signal.
 
-
-
-
+A line instead of a guess would do: when ph starts after an end that was not clean and a kept layout has more panes, the status line says `12 panes fewer than at 09:30: ph reopen`. It belongs to the command above, about 15 lines.

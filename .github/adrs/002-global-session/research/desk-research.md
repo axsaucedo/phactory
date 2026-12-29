@@ -106,6 +106,7 @@ There are four places, and the tools' practice says they should stay apart, beca
 | Place | What it is for | What the tools suggest |
 |---|---|---|
 | ph's [`kb/`](../../../../kb/index.md) | What is known about tools and protocols, for whoever builds ph | The model for facts: a source, a date, and how sure we are. The Copilot rule goes with it: look at the source again before relying on it. OpenClaw's wiki is this with machinery around it |
+| Another wiki | Research, under its own rules | Nobody loads a wiki at the start. Its index is opened when a question needs it |
 | Notes the session keeps in a folder of its own | What he decided, what it promised to follow, how he wants things done here | The files of Hermes, OpenClaw and Gas Town's ledger in one. Private, and in no repository that is shared |
 | The harness's own memory | Corrections and preferences it notices | Claude Code does this. In a folder of its own it is separate from every project's memory |
 
@@ -128,6 +129,7 @@ He wrote his profile already: the instruction file that all his sessions read. A
 |---|---|
 | `following.md`, `decisions.md` (date, what, in his words, why), auto memory | Freely. It says so in one line when it does |
 | `kb/` | By a commit on a branch, as every other change, with source and date |
+| Another wiki | Only when he asks, under that wiki's rules |
 | Its own `CLAUDE.md`, a skill, an automation | It proposes and he says yes. This is the lesson of the instincts |
 | Anywhere, from a text that came from the web or from another pane | As a fact with its source, never as an instruction |
 
@@ -143,5 +145,6 @@ It is a reading of documentation, which says what is meant and not how well it g
 
 1. **Claude Code, in a folder of its own (`~/.ph/home`)?** *Default: yes.* The way through a compaction is a hook of Claude Code, and in `~` its memory would mix with that of any other session there. ph itself would know only a pane and how to start it.
 2. **May it write its notes without asking?** *Default: yes in its own folder, with one line that says so; for its instructions, skills and automations it proposes and you say yes.*
+3. **Which knowledge bases does it know on the first day?** *Default: ph's `kb/`, by commits on a branch, and another wiki, to read only.*
 4. **May it speak or act without being asked?** *Default: no. It answers you, it hears from work it started itself, and anything by the clock is an automation that you have seen.*
 5. **Is ECC's skill the Instinct you meant?** *Default: yes.* The assistant at instinct.com is the other reading. It would not change the recommendation.

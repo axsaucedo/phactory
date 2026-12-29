@@ -107,3 +107,4 @@ The lines are equal, and a folder with both files is also one folder. Moving to 
 - Anything after a login: the skill in use, other hook events, publishing.
 - Claude Code's own screens. It first asks to trust the folder, and I do not approve prompts in Claude apps. So its "Will install" list and how it shows a failed hook are not seen.
 - Other versions of either program, and Claude Code's automatic updates.
+- The Node wrapper of Codex. I ran the program it starts.

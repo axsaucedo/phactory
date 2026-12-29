@@ -25,6 +25,7 @@ The architecture is sound. One daemon, one core thread, Ghostty's emulator behin
 
 We found these while checking the design. All four are **measured** on the binary built from this commit, with `sigmask.py`, `probes.py` and `lookups.py`.
 
+**Ctrl-C and hangups are blocked in panes.** `server::run` blocks SIGTERM, SIGINT and SIGHUP for its signal thread. A comment there says panes get a clean mask from Rust's standard library. They do not: a pane's program starts with all three blocked. zsh clears the mask for its children, so nobody notices at its prompt. In bash or sh, and for a program started directly by `ph new`, Ctrl-C did nothing. Hangups are lost too: after `ph kill-server`, 22 of 23 process groups with background programs were still running. This is very likely the open TODO item "a program can outlive the daemon". The fix is to clear the mask before `setsid` in `pty::spawn`. herdr's pty library has that same line (read, `vendor/portable-pty/src/unix.rs:254`).
 
 **A panic while handling typing, the mouse or a frame ends the daemon.** Only requests are guarded. We stacked two panes that use the mouse, made the window 5 rows high and sent one wheel notch. The daemon exited with code 101 at `core.rs:1868`, because a pane squeezed to no rows makes `clamp(0, -2)`. Lines 1914, 1915 and 2176 have the same shape. Fix the four lines, and put the guard that requests have around every message, the tick and the frame. A crash inside the C library would still get through.
 

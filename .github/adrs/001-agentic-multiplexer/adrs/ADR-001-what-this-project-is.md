@@ -43,6 +43,7 @@ Restore sits in phase 0 because nobody moves to a tool that forgets on a reboot,
 |---|---|
 | A slow brain that reads what sessions did | An append-only file of commands and state changes |
 | Machines, sources and sinks | A host field, always local for now |
+| Knowledge bases, and a notes app beyond a pinned pane | A list of extra places the finder also searches |
 | Built-in workflows | The command line |
 | A native window, or our own build of Ghostty | "Attach to one pane", and animation state kept in the daemon |
 

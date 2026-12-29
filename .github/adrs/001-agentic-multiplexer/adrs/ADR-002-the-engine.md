@@ -38,6 +38,7 @@ The daemon writes down commands and state changes, never pane output, so a bug h
 
 ## Panes and the shell
 
+The daemon sets a variable in each pane. A shell that attaches to tmux by itself needs one added condition, so that it does not in a pane.
 
 ## Where the code starts
 

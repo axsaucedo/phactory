@@ -69,6 +69,7 @@ All go under `./tmp` in this worktree. Each release file is checked against the 
 | DuckDB's C extension template | commit `e1a633c74501` | github.com/duckdb/extension-template-c | under 1 MB |
 | The script that marks a DuckDB extension | commit `7121a8bdaa56` | github.com/duckdb/extension-ci-tools | under 1 MB |
 
+Versions used, each with a settings folder of its own under `./tmp`: tmux 3.4, DuckDB 1.5.5, gh 2.86.0, git, Rust 1.95.0, Claude Code 2.1.358, Codex 0.180.0. ph's terminal library is copied from the main checkout.
 
 ## Limits
 

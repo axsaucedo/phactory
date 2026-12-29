@@ -5,6 +5,7 @@ Written 2026-12-20. A hands-on guide to four tools from [landscape.md](landscape
 **Summary.**
 
 - The four: **herdr** (agent sidebar, TUI in iTerm, closest to tmux), **tuios** (attention inbox with "oldest first" jump, TUI in iTerm), **cmux** (native Mac app with the best notification and unread queue), **tty7** (native app that groups tabs by repo and searches past agent sessions). Optional: **Zellij 0.46** (mature multiplexer with an Attention Inbox) and **Ghosthub with kwt** (Kenn's hub over your existing tmux).
+- All of them were installed and launched on a test Mac on 2026-12-20 (measured, details per tool). None of them was given access to the Claude settings or the tmux server.
 - Each one runs beside tmux. Your default tmux server, `~/.tmux.conf` and `~/.claude` were not touched. Start each in a **new iTerm tab, outside tmux**, so prefix keys do not collide.
 - **One thing to decide before you try.** herdr, tuios and Ghosthub (through kwt) can install "integrations" that **write hook entries into `~/.claude/settings.json`** and a hook script into `~/.claude/hooks/` (read: https://herdr.dev/docs/integrations/, `tuios integration --help`). Without them, herdr and tuios still detect Claude by reading the screen, which is enough for a first try. If you want the full experience, back up first (`cp ~/.claude/settings.json ~/.claude/settings.json.bak`) and uninstall afterwards with the command given per tool. cmux needs no install: its `claude` wrapper adds hooks per launch with `--settings` (measured: read the wrapper script in the app bundle).
 
@@ -28,6 +29,7 @@ A useful setup for all of them: two real projects you use daily, plus a throwawa
 **Start.**
 
 ```sh
+cd ~/code/<a-project> && herdr
 ```
 
 **Five minutes.**
@@ -39,6 +41,7 @@ A useful setup for all of them: two real projects you use daily, plus a throwawa
 5. Pain 3: open a workspace in the `/private/tmp/try-...` folder and start a session. Notice there is no way to mark it throwaway or promote it.
 6. Detach with `ctrl+b` then `q`, run `herdr` again: everything is still there. `ctrl+b` then `?` shows every key.
 
+**Compare.** The sidebar as the main way to see "who needs me", against a tmux popup. Typing latency with several busy agents (a known complaint, herdr #1134). Whether mouse first suits you.
 
 **Remove.**
 
@@ -57,6 +60,7 @@ brew uninstall herdr && rm -rf ~/.config/herdr ~/.local/state/herdr
 **Start.**
 
 ```sh
+cd ~/code/<a-project> && tuios
 ```
 
 **Five minutes.**
@@ -83,6 +87,7 @@ brew uninstall tuios && rm -rf ~/Library/Application\ Support/tuios
 
 **Installed (measured).** `brew install --cask cmux` put cmux 0.65.2 in `/Applications/cmux.app` (signed) and a `cmux` command in `/opt/homebrew/bin`. I launched it in the background, confirmed it ran, and quit it. The bundle includes a PostHog analytics component; look in its settings if you want telemetry off.
 
+**Start.** `open -a cmux`, or `cmux ~/code/<a-project>` to open a folder as a workspace.
 
 **Five minutes.**
 
@@ -125,6 +130,7 @@ unzip -q tty7-26.10.0-macos-arm64.zip && mv tty7.app /Applications/
 5. Pain 3: open a tab in the `/private/tmp/try-...` folder. Note how it is grouped (by folder, not a repo) and that there is no promote.
 6. Quit the app and reopen it: the shells are still running.
 
+**Compare.** Whether the Sessions tab finds what you look for when you ask Claude to find a session today.
 
 **Remove.** Quit the app, then `pkill -f 'tty7-app --daemon'`, then delete `/Applications/tty7.app`, and look for its settings under `~/Library/Application Support` and `~/.config` (not checked which it uses).
 
@@ -136,6 +142,7 @@ unzip -q tty7-26.10.0-macos-arm64.zip && mv tty7.app /Applications/
 
 **Start.** `zellij` in a new iTerm tab. Dismiss the first-run offer to install Zellij.app unless you want it.
 
+**Try.** Start two agents in tabs; open `Ctrl-o w` and look at the Inbox; type a session name to search or create; use previews to look into another session without switching. Its keybindings collide with editors (#1399), which you will feel coming from tmux.
 
 **Remove.** `zellij kill-all-sessions -y && zellij delete-all-sessions -y`, then `brew uninstall zellij && rm -rf ~/.config/zellij ~/Library/Application\ Support/org.Zellij-Contributors.Zellij ~/Library/Caches/org.Zellij-Contributors.Zellij`.
 
@@ -143,6 +150,7 @@ unzip -q tty7-26.10.0-macos-arm64.zip && mv tty7.app /Applications/
 
 **What it is.** A native Mac hub that attaches to your **existing** tmux sessions and shows agent badges and a "needs attention" sort, with kwt restoring sessions and conversations after a reboot. It is the "keep tmux, add a better window" option.
 
+**Downloaded, not launched (measured).** Ghosthub 0.15.0 (notarised, Kenn Software Inc., checksum verified) and kwt 0.11.1 (`kwt version v0.11.1`) are in `./tmp/tools/` in this worktree, which disappears with the worktree. I did not launch Ghosthub, because it would attach to a live tmux server.
 
 **Before trying, know that** Ghosthub will list and attach to the sessions of your default tmux server, and its agent badges come from `kwt agent-hook install`, which writes hooks into your Claude settings. Try it read-only first: open it, look at your sessions, and do not install the agent hooks until you have the backup.
 
@@ -152,6 +160,7 @@ unzip -q tty7-26.10.0-macos-arm64.zip && mv tty7.app /Applications/
 brew install kenn-io/tap/ghosthub kenn-io/tap/kwt
 ```
 
+**Try.** Open it and look at how your current tmux session appears in the sidebar. Click into a pane. Open its Command palette (`Cmd+Shift+P`). If you install hooks, see the Approval, Input, Done and Working badges and the attention sort.
 
 **Remove.** `brew uninstall kenn-io/tap/ghosthub kenn-io/tap/kwt`; `kwt agent-hook uninstall` if you installed hooks (check `kwt agent-hook --help` for the exact command).
 

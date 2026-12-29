@@ -93,6 +93,7 @@ The probe rows above show the wheel reaching the pane under the pointer. In the 
 
 What it does now (all **measured** by the harness smoke run unless marked):
 
+- **Tab bar** on the top row (colour235 bar, active tab white on colour234, accent colour39), each tab's number, the folder name of its active pane, and **one status glyph per pane**: `◐` working, `●` blocked, `✓` done, `○` idle, `✗` error, `·` unknown. Shapes and colours both, borrowed from tuios; a pane that never reported is `·` (unknown), never `○` (idle). On the right: `● N needs you` when anything is blocked, then `(•ᴗ•) amux`. A `^A` marker shows while the prefix is armed. Glyph text came from the daemon's OSC 7501 status (idle was seen live; working and blocked were shown by core-go and not re-run here).
 - **Splits** left/right and top/bottom with a one-column divider and, as in tmux with `pane-border-status bottom`, a border line under every pane of a split: `─ (•ᴗ•) ○ claude ~/proj ─────`, blue and bold for the focused pane, grey otherwise. When a pane is blocked the border also shows the agent's message. A pane alone in its tab has no border.
 - **Keys:** prefix `C-a`; `s` split left/right and `i` top/bottom in the current pane's folder; `c` new tab in that folder; `x` close pane; `d` detach; `N` next pane that is blocked, else done; arrows or `h/j/k/l` resize by 5 cells, repeatable for 600 ms like tmux's `-r`; `C-a C-a` next pane. Root: `M-1..9` tab, `C-PageUp/PageDown` previous/next tab, `C-h/j/k/l` move between panes, `Ctrl-\` detach. Smoke-tested: split s, split i, resize twice with one prefix, new tab, `M-1`, `C-PageDown`, close, detach (the daemon kept all panes). `N`, `C-a C-a` and the tab-bar click were not exercised by a test.
 - **Resizing the outer terminal reflows the layout:** 100x30 to 80x24 gave 32/47 columns and 11/10 rows, ratios kept.
@@ -173,12 +174,15 @@ So a client the owner could live in is roughly **2,500 to 3,500 lines** of Go wi
 
 A daemon is left running for you with two panes side by side in one tab: a `zsh -f` shell on the left and an idle Claude Code session (Haiku, in a throwaway folder, no pending prompt) on the right. Daemon pid 17327, socket `~/.r3-tui.sock`, binary `tmp/try/amux`.
 
+Run the client **outside tmux**, because tmux 3.4 drops shift-enter before it reaches us. Ghostty is simplest, since it runs the command itself:
 
 ```sh
 /Applications/Ghostty.app/Contents/MacOS/ghostty -e tmp/try/amux ui
 ```
 
+In iTerm2, a new window whose profile command is the same `.../tmp/try/amux ui` works too. Running it inside tmux also works for everything except shift-enter and ctrl-enter.
 
+What to press: tmux-like keys. `C-a s` and `C-a i` split, `C-a c` new tab, `M-1..9` and `C-PageUp/PageDown` switch tabs, `C-h/j/k/l` move, `C-a` then arrows or `h/j/k/l` resize (press again quickly to repeat), `C-a x` closes a pane, `C-a N` jumps to an agent that needs you, `C-a d` or `Ctrl-\` detaches. Click a pane to focus it; click a tab to switch.
 
 Ten minutes of things to notice:
 
@@ -188,6 +192,8 @@ Ten minutes of things to notice:
 4. Scroll the wheel over the pane you are not focused on: that pane scrolls, focus stays put. Over the shell pane the wheel scrolls our own view of its history; any key returns to the bottom.
 5. Resize the window: the panes reflow and keep their proportions.
 6. Detach (`C-a d`), run the same command again: tabs, splits and focus come back.
+7. Typing feel: compare with tmux in another window. Is there any lag you can feel? (Measured: about 2 ms median, up to 20 ms worst.)
+8. Looks: the colours are tmux-like; the borders carry a smiley. Tell me what you would change.
 9. Selection: drag with the mouse does nothing native while the client has the mouse; Option-drag in iTerm2 or Shift-drag in Ghostty should select (across both panes). There is no copy mode yet.
 10. Note any key you press that does not do what you expect.
 

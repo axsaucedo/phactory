@@ -110,6 +110,8 @@ index ae9e7d77..7df8642d 100644
      }
  
 +    /// Whether a plugin may take him somewhere or open a popup: once for each time that he
++    /// typed in its pane, and only while that is in front. This is against mistakes.
++    /// It is no wall.
 +    pub(super) fn may_move(&mut self, r: &Req) -> bool {
 +        let front = self.focus();
 +        let Some(p) = self.panes.values_mut().find(|p| p.name == r.from && Some(p.id) == front) else { return false };

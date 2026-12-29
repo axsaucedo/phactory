@@ -42,6 +42,7 @@ Read how each of these does its one "main" session, and write a page per tool in
 
 "i would also link it to knowledgebase, do research on muse, and instinct and grok and all these like openclaw that build knowledge as they build and profile and etc."
 
+- **The knowledge base.** The session reads and keeps a knowledge base, and the research asks what that should be: ph's own `kb/`, another wiki, or notes the session writes for itself. How it is linked to the session is part of every tool's page.
 - **Tools that build knowledge as they work.** Besides Hermes and OpenClaw: Muse, Instinct and Grok, as he named them, and any other that keeps a profile of its user and a memory that grows by itself. For each: what it writes down without being asked, in what form, how it finds it again, how it forgets or corrects, and what the user can see and edit. The first task of the desk research is to say exactly which products these names are, since each is used by more than one.
 
 ## Spikes

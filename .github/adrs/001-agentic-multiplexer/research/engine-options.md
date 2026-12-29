@@ -126,6 +126,7 @@ The direction is clear either way: **every feature the outer terminal has must b
 
 Claude Code and Codex are the heaviest users of a terminal here. What they ask of the emulator under them:
 
+- **Synchronised output (DEC mode 2026).** The program says "begin frame", draws, then "end frame", and the terminal shows the whole frame at once. Without it a full redraw tears and flickers. Claude Code probes for it at start and uses it when the terminal says yes. Its changelog first claimed 2.1.200 "fixed flicker under tmux 3.4+ by enabling sync output", then corrected in 2.1.212 that tmux through the 3.6 series does not implement it (**reported**, sub-worker reading of https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md and https://code.claude.com/docs/en/fullscreen).
 - **Heavy redraw.** Claude Code has two renderers. "Classic" draws on the main screen and leaves the conversation in the terminal's native scrollback, which is what makes resize and Ctrl-L duplicate or flood scrollback. "Fullscreen" (once called no-flicker mode) uses the alternate screen like Neovim, sends only changed cells, captures the mouse and scrolls in-app; it is the default for new users since 2026 and is turned off under iTerm's tmux `-CC` mode, which the docs call incompatible (**reported**, same sources). Codex's TUI (Rust, ratatui and crossterm) uses an inline viewport with history in normal scrollback, wraps frames in synchronised updates, and has an `alternate_screen = always | never | auto` setting whose auto mode looks for multiplexers (**reported**, sub-worker reading of `codex-rs/tui` in openai/codex). So the emulator has to be good at both styles: a flood of main-screen redraws feeding scrollback, and an alternate-screen app with the mouse.
 - **Wide and emoji characters.** Spinners, emoji and box drawing. If the multiplexer and the outer terminal disagree on a character's width (1 or 2 columns), every later cell on the line shifts and the screen garbles. Mode 2027 (grapheme clustering) lets program and terminal agree; herdr configures it through libghostty-vt (**read**, `vendor/libghostty-vt.patches.md` in https://github.com/herdrdev/herdr).
 - **Bracketed paste.** Pasted text arrives wrapped in markers so the agent does not treat a pasted newline as "submit". A multiplexer that loses the mode on reattach turns a paste into a burst of submitted prompts. Codex has a tmux issue where paste plus Enter wedges the composer (#28167, **reported**).
@@ -227,6 +228,7 @@ For a multiplexer server, not for a terminal app, these are the questions that m
 
 **What it gives.** Persistence, sessions, layouts, and a mature server (tmux 3.8a, very active), with zero emulator work on our side for the server. The client still needs its own emulator for each pane, because `%output` is raw bytes. On attach the client must ask `capture-pane` for each pane's screen, which is tmux's 3.4-era emulator speaking.
 
+**What it costs.** Everything in 1.6 stays true, because tmux's own emulator is still the one that keeps state and answers queries: no kitty keyboard, notifications swallowed, images not kept. iTerm2 is the only mature client after many years; WezTerm's control-mode support has been an open tracking issue since 2020 with latency, deadlock and broken-pipe bugs; Ghostty's is an open issue, though it has a parser (**reported**). Claude Code turns its fullscreen renderer off under `-CC` and once flooded the control pipe enough to pause the terminal (**reported**, changelog). Agent features would be scraped from tmux formats and hooks.
 
 **Verdict.** A credible fallback and the fastest path to a native-looking client, but it ties the product to the emulator we are trying to get away from. Its best use is as the **test oracle** (the prior research's plan) rather than the engine.
 
@@ -434,6 +436,7 @@ What the spike confirmed from the list below: 2 (screen text, for tmux as refere
 2. Replaying recorded Claude Code (classic and fullscreen), Codex, Neovim and shell sessions gives the same screen text as tmux `capture-pane` and as Ghostty, cell for cell, including wide characters and emoji.
 3. A VT redraw from the formatter with all extras, written into a fresh terminal, recreates the screen and the modes (bracketed paste, mouse, kitty keyboard, cursor) for a session mid-flight. Compare with vt100's `contents_formatted` and cvt's `Render()`.
 4. Snapshot encode and decode round-trips a long session, and how big it is; whether a VT dump plus scrollback text is an adequate persistence format given that the snapshot format is not yet stable.
+5. Throughput and memory per pane at about 20 panes, with a long scrollback.
 6. The desktop notification and progress callbacks fire for Claude Code and Codex, so they can feed agent status.
 7. Rust and Go incremental build times for a small daemon linking the library.
 
@@ -441,6 +444,7 @@ What the spike confirmed from the list below: 2 (screen text, for tmux as refere
 
 - Treat **pass-through versus compose** as a design decision of its own. It decides which modern features survive more than the choice of emulator does. Compose in the TUI client for now; keep the protocol byte-oriented so a pass-through native client stays cheap.
 - **The daemon is the product's spine.** It owns ptys, emulator state, agent status and the session index, and every client, including scripts and agents, talks to it over one small protocol. Nobody in the landscape regretted this split.
+- **Persistence: save layouts, commands and agent session ids in plain files, and pane screens as VT text dumps.** Do not bet the restore path on the binary snapshot format until it is stable. A program never survives a server restart anyway; the agent is resumed.
 - **Use the emulator's side effects as status signals.** OSC 9/777 notifications, OSC 9;4 progress, titles and OSC 7 cwd arrive as callbacks in libghostty-vt; combined with hooks they give "needs you" without reading the screen. The agent-state spike should test this.
 - **Log what we do not understand.** libghostty-vt's unknown-sequence callback gives a running list of gaps from real use, recording sequence types only, never content.
 - **Keep tmux as the oracle, not the engine.** Same input to both, compare screens.

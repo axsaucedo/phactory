@@ -47,6 +47,7 @@ printf '\e]104\e\\'
 
 ## Logos
 
+`src/marks.rs` makes the pictures: 70% of a cell's height, at the left of two cells, so that what they have to spare is the blank before the next thing. At a common font size that is 23 pixels, and 15 where the tabs leave each logo one cell. A mark of our own is a function that says how far a pixel is from the figure (`own`): a diamond for Claude Code, a square in a square for Codex, two chevrons for Copilot, a prompt for any other program that tells ph a state. They are plain on purpose and remind of no company's logo.
 
 An official one is `~/.ph/logos/claude.pam`, `codex.pam` or `copilot.pam`: a PAM file of 8 bits with an alpha channel (`RGB_ALPHA` or `GRAYSCALE_ALPHA`), square, 64 pixels or more. Only its alpha is used, so the ground has to be clear and holes in the logo have to be holes in it. `magick logo.png claude.pam` makes one from a PNG. ph reads them when a window attaches. Never commit one, nor a picture that shows one.
 
@@ -58,7 +59,9 @@ A program that wants the look draws in `draw::NEON` or, for a ground under it, `
 
 How it finds them. The edge of a letter is a mix of the letter and what is behind it, so on black it is the same hue, only darker. The shader measures how far a pixel is from the line between black and the neon colour, for its brightness. Ghostty on macOS hands over the picture in Display P3, or as it was with other settings, so it looks for both forms of the hue. The daemon sees every colour a program uses and moves those off that come within 10 of 255 (`near_neon`; none of xterm's 256 is that close, nor the usual purples of themes), so no text is taken for neon by mistake. It asks for the hue and not for a place, so it goes along with panes that move, and it costs nothing in a pane without neon.
 
+A ground in the deep form is a segment: the shader treats everything in its cells as one (`onDeep`). It finds such a cell by its two sides, not by the pixel, because another shader that runs before ours can change the pixel. A shader for an old screen may put light round every letter for a second or two after the cursor moves, so at every change of pane. That took the ground off the hue near the letters, and it stayed the dark purple it was sent in: a dark aura round every letter. Letters of other colours on a deep ground are dimmed with it at rest, and no light falls on it, neither ours nor that of the other shader. Purple light that another shader leaves outside a neon segment is taken back, but for a faint rest.
 
+A resting deep ground is a pale tint and not a dim colour. A ground is an opaque cell, so the wallpaper under it is not in the picture and no shader can show it. A dim colour has nothing in the channels it lacks and looks darker than a faint wallpaper, as a dark box; the pale tint is as bright as the brightest such wallpaper. `make shader-check` holds all of this, at rest and at four moments of the change (`rests`).
 
 What it cannot do. A program's own ground that is nearly the deep one (within about 0.1 in green, a little more above it in red and blue) in a pane with neon is taken for it. A picture, or the blend of two other colours at the edge of a letter, can hit the hue for a pixel. Neon letters on a ground that is neither black nor the deep one keep a purple fringe, since their edges are a mix with that. Another shader that tints bright letters before ours takes them off the hue, and they are the plain purple there. Dark backgrounds only, as everything here.
 
@@ -78,7 +81,9 @@ The mark at the right end of the status line (`powerMark`) is a battery, as high
 
 ## Colours
 
+A theme is three colours in `src/look.rs`, the first of which leads. Every line in the window takes its colour from the place it is at (`field` in the shader): `(x + y) / SPAN` turns, so lines that meet agree and none has a seam. `SPAN` in `src/look.rs` is one number for all themes, the cells that one turn takes: 56. A smaller number brings the colours closer together.
 
+This follows an example that the owner sent. Measured in it: a line of 2 pixels, sharp, with a tenth of its light on the pixel beside it and nothing after that; 900 pixels from blue to blue; blue (0,176,255), hot pink (254,94,136), purple (176,135,255), in that order going down; and in one part exactly half as bright as at its brightest. So a line is 2 whole pixels (`HAIR`), the stops are his (the purple a little deeper, since it is also the logo's), the pane in front has them in full with a faint light (`halo`), and every other pane has the same line at half (`DIMMED`).
 
 Amber, green and red mean blocked, done and error, and no theme uses them. They drift too, each within its own range: amber between deep orange and gold, green between emerald and mint, red between crimson and coral. A state is a word in a title and a shape in the status line as well, but on a tab only the colour of a logo (`adrs/client.md` says why).
 
@@ -124,6 +129,7 @@ The size of the letters is the terminal's, so room comes from two places.
 
 Inside the cells there are, for nothing: `lineOf` in the shader says where in its border cells a pane's line runs, `base` and `ridge` in `tabBar` where the line of the tabs and the top of a folder are, `statusBar` how far a capsule reaches out of its row, and `edge` keeps a pane's light off its text. In cells, `draw::pane_box` keeps a blank between a title and the line.
 
+With blank cells: `pad`. `layout::inner` is the only place that knows what it takes, and the shader has the same limits in `textOf`; change them together. Level 0 is the default: the owner tried all three and chose it. There is no blank row under the tab bar or above the status line at any level: with one, the owner found the gap massive. The shader makes that room inside the cells. From level 1 the tabs' line runs a little into the row below (`SHELF`), and the panes right under the tab bar have their title and top line lower, in the blank row under the title (`dropOf`). The look in cells cannot do that, so it is tighter there. For cells of 16 by 33 pixels, from line to letters (measured in a real window):
 
 | Pixels between | before | `pad=0` | `pad=1` | `pad=2` |
 |---|---|---|---|---|

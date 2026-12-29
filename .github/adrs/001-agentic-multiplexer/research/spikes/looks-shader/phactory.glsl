@@ -50,6 +50,7 @@ float around(vec2 p, vec4 e) {
     return a / (2.0 * (s.x + s.y));
 }
 
+vec3 cycle(float k) {           // blue, pink, purple
     vec3 a = vec3(0.10, 0.70, 1.0), b = vec3(1.0, 0.36, 0.56), c = vec3(0.66, 0.50, 1.0);
     k = fract(k) * 3.0;
     if (k < 1.0) return mix(a, b, smoothstep(0.0, 1.0, k));

@@ -4,6 +4,7 @@
 scene((() => {
   const OPTS = [
     { id: "tn", label: "terminal-notifier", rec: true,
+      gain: "It works wherever it's authorised to show banners. A click runs a command, so it can run ph focus and bring Ghostty forward on the right pane.",
       lose: "The banner shows terminal-notifier's icon and name instead of ours. We haven't tried the click-to-pane path yet, and a process outside your login session may not be able to reach notifications (herdr#5905).",
       from: "It's a common choice, and herdr and a bunch of small tools shell out to it in the same way." },
     { id: "app", label: "A small signed helper app",
@@ -70,6 +71,7 @@ scene((() => {
     id: "s3", short: "How a notification reaches me", title: "How a notification reaches me", adr: "ADR-003 section 4",
     lede: "An agent asks for a permission while you're in another app. We show 4 ways you could hear about it and what a click on each does. We draw the banners in the page, so nothing is actually sent.",
     optLabel: "Delivered by", options: OPTS, build, render,
+    notes: `<ul><li><b>Measured</b> (notifications.md): terminal-notifier 3.1.0 has <code>-group</code> to replace a banner instead of stacking it and <code>-execute</code> to run a command on click, but it's an unsigned wrapper and can't show our icon.</li>
       <li><b>Read</b>: tuios never raises a desktop notification itself, and cmux has its own app with buttons. herdr#5905 covers processes outside the login session, and anthropics/claude-code#76900 covers the Claude push not being withdrawn.</li>
       <li><b>Not tried</b>: we haven't tried click-to-pane through <code>-execute ph focus</code>, a signed helper or Ghostty's bell bouncing the dock yet. We'll spike these as you asked.</li></ul>`,
   };
