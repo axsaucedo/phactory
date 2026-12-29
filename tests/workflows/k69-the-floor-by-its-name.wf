@@ -39,7 +39,7 @@ expect@15 tab.3.panes~="phantom,p" T.screen~="FLOOR" T.screen!~="A FALSE ONE"
 focus phantom
 say A "permit Bash {\"command\":\"gh repo delete one\"}"
 expect@5 A.state=blocked A.msg="approve Bash: gh repo delete one"
-sleep 1000
+expect@10 asks~="A held"
 type p5 "yes\r"
 expect@10 p5.text~="A has the yes" A.state=working A.text~="\"behavior\":\"allow\"" mandate-ledger.md.lines=1
 # The settings have it among the plugins that come with ph, and as a choice for that place.

@@ -24,7 +24,7 @@ expect T.screen~="only to read"
 phbg W phantom-wait
 type p3 "\rdo this first"
 expect T.screen~="COMMENT"
-sleep 6000
+sleep 2100
 expect W.code=
 type p3 "\r"
 expect@15 W.code=2 W.err~="ph woke you: The host user left notes on the page of your tasks." W.err~="tasks.md:5: do this first\n    > a new task\n" W.err!~="unfinished"

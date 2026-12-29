@@ -17,7 +17,7 @@ sleep 1500
 # The next output, at which ph looks who runs there. The fork is gone by then.
 type X "\r"
 type Y "\r"
-sleep 6500
+sleep 2300
 expect W.code=
 expect X.state=working X.shown=working Y.state=working Y.shown=working
 # It quits in its work, and is started again at once.
@@ -29,7 +29,7 @@ say S quit
 expect@5 S.text~="bye" S.state=none
 say S claude --session-id one-2
 expect@3 S.session=one-2 S.state=idle
-sleep 5500
+sleep 1900
 expect W.code=
 # It quits and stays away.
 say S work

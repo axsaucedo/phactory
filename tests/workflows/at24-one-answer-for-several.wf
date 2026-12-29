@@ -20,7 +20,7 @@ expect@20 A.text~="Resume full session as-is" B.text~="Resume full session as-is
 advance 31000
 expect@10 A.state=blocked B.state=blocked C.state=blocked D.state=blocked
 advance 1500
-sleep 300
+expect@10 asks~="A dialog" asks~="B dialog" asks~="C dialog" asks~="D dialog"
 # "Don't ask again" is for good: not without a second press, and no other answer has one.
 type p7 "3 A\r"
 expect@5 p7.text~="this answer lasts beyond this question, so it needs a second press; nothing was answered"

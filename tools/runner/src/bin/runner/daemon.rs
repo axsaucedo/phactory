@@ -250,6 +250,8 @@ impl Daemon {
             // `write login gone`: the Mac no longer knows who ph is.
             .env("PH_LOGIN_FILE", format!("{}/login", self.dir))
             .env("PH_LOAD_FILE", format!("{}/load", self.dir))
+            // The hook that wakes the phantom looks and settles so many times as fast.
+            .env("PH_WAIT_PACE", "4")
             .env("HEAVY_DIR", format!("{}/heavy", self.dir))
             // A bash in a pane would write what was typed to his own.
             .env("HISTFILE", "/dev/null")

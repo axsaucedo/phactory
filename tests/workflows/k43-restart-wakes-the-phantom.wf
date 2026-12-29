@@ -48,7 +48,7 @@ expect@10 C.state=idle C.text!~="From ph"
 phrun N tell C "go on"
 expect N.code=0 C.state=working
 advance 601000
-sleep 6000
+sleep 2100
 expect S.text!~="code"
 phrun W waiting
 expect W.out!~="work was running" W.out!~="cut by" unhandled=0

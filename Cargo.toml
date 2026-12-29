@@ -16,3 +16,12 @@ base64 = "0.22"
 
 [profile.release]
 strip = true
+
+# The ph of the tests while one works (make test-quick), there 3 to 4 s after a change. The macros and the crates of others are built
+# with optimisation once: that is where a build without it takes its time.
+[profile.dev]
+debug = 0
+[profile.dev.build-override]
+opt-level = 3
+[profile.dev.package."*"]
+opt-level = 3
