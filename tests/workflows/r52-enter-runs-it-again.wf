@@ -27,11 +27,11 @@ newtab M /bin/sh quiet.sh
 newtab N /bin/sh quiet.sh
 newtab O /bin/sh quiet.sh
 write gone/quiet.sh "exec cat"
-say S clear; cd gone; $PH_BIN new -n U -- /bin/sh quiet.sh; cd ..; echo opened-$((1+1))
+say S clear; $PH_BIN new -n U -c $PWD/gone -- /bin/sh quiet.sh; echo opened-$((1+1))
 expect S.text~="opened-2"
 crash
 expect@10 K.text~="Enter as the first key runs it: /bin/sh quiet.sh" L.text~="runs it: /bin/sh quiet.sh" M.text~="runs it: /bin/sh quiet.sh" N.text~="runs it: /bin/sh quiet.sh" O.text~="runs it: /bin/sh quiet.sh" U.text~="runs it: /bin/sh quiet.sh"
-say S clear; rm -r gone; echo away-$((1+1))
+say S clear; rm -r gone && echo away-$((1+1))
 expect S.text~="away-2"
 crash
 expect@10 O.text~="runs it: /bin/sh quiet.sh" U.text~="/gone && /bin/sh quiet.sh"
