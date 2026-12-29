@@ -636,6 +636,9 @@ impl Core {
                     // A quick prompt's agent or a page leaves the popup or its pane first.
                     let out = self.leaves() == Some(id) || self.under(id) != id;
                     if out {
+                        if let Err(e) = self.joins(id, r.tab, dir) {
+                            return Some(Reply::err(e));
+                        }
                         self.take_out(id, None);
                     }
                     match if out && r.tab == 0 { Ok(()) } else { self.move_pane(id, r.tab, dir) } {

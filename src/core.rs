@@ -1483,14 +1483,30 @@ impl Core {
         Ok(names[k])
     }
 
+    /// The pane that `id` is put beside when it goes to `tab`, none for a tab of its own, or why it cannot go there.
+    fn joins(&self, id: PaneId, tab: i64, dir: Dir) -> Result<Option<PaneId>, String> {
+        if tab < 0 || tab as usize > self.numbered() {
+            return Err(format!("no tab {tab}"));
+        }
+        if tab == 0 {
+            return Ok(None);
+        }
+        let ti = tab as usize - 1;
+        let to = self.tabs[ti].active;
+        if to != id && self.rects(ti).get(&to).is_some_and(|r| (if dir == Dir::H { r.w } else { r.h }) < 4) {
+            return Err("target pane too small to split".into());
+        }
+        Ok(Some(to))
+    }
+
     /// Move a pane next to the active pane of tab `tab` (1-based), or into a
     /// new tab at the end when `tab` is 0. It leaves its tree as if closed;
     /// its program, screen and process stay; it is focused.
     fn move_pane(&mut self, id: PaneId, tab: i64, dir: Dir) -> Result<(), String> {
         let src = self.tab_of(id).ok_or("pane not in a tab")?;
-        if tab < 0 || tab as usize > self.numbered() {
-            return Err(format!("no tab {tab}"));
-        }
+        // Kept as a pane and not as a number, since removing the pane may
+        // remove its tab and shift the numbers.
+        let target_pane = self.joins(id, tab, dir)?;
         if self.stays(id) || tab > 0 && self.lead() == Some(id) {
             return Err("the phantom keeps a tab of its own, with the page of its tasks".into());
         }
@@ -1501,16 +1517,6 @@ impl Core {
         if tab == 0 && alone && self.tabs[src].hidden {
             self.focus_pane(id);
             return self.unhide(id);
-        }
-        // Remember the target tab by identity, since removing the pane may
-        // remove its tab and shift the numbers.
-        let target_pane = if tab == 0 { None } else { Some(self.tabs[tab as usize - 1].active) };
-        if let Some(t) = target_pane.filter(|t| *t != id)
-            && let Some(ti) = self.tab_of(t)
-            && let Some(r) = self.rects(ti).get(&t)
-            && (if dir == Dir::H { r.w < 4 } else { r.h < 4 })
-        {
-            return Err("target pane too small to split".into());
         }
         // Leave the old tree.
         if alone {
