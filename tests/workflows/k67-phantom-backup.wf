@@ -46,12 +46,13 @@ expect W.out~="the notes of the phantom have not reached " W.out~="for a day: "
 say S clear; mv away.git there.git; sh turn.sh '2026-12-29 10:03' nine; sh until.sh 11 sh there.sh; sh until.sh 11 sh state.sh .sent
 expect@15 S.text~="got 11\ngot 11\n"
 # The same address again asks nothing, sends what is new at once, as before one leaves a Mac, and says how that went.
-say S clear; sh turn.sh '2026-12-29 10:05' more; sleep 1; sh there.sh; $PH_BIN set backup=$PWD/there.git; sh there.sh
-expect@15 S.text~="11\nthe history of the notes has arrived at " S.text~="/there.git\n12\n" popup=
+say S clear; sh turn.sh '2026-12-29 10:05' more; sleep 1; sh there.sh; $PH_BIN set backup=$PWD/there.git | grep -c 'the history of the notes has arrived at .*/there.git'; sh there.sh
+expect@15 S.text~="11\n1\n12\n" popup=
 # Another address in the file is no yes: not while ph runs, and not after a restart, and then the host user has a row.
-say S clear; git init -q --bare other.git; jq -c ".backup=\"$PWD/other.git\"" settings.json > s && cp s settings.json; sh turn.sh '2026-12-29 11:00' moved; sh until.sh 13 sh there.sh; git --git-dir=other.git rev-list --all --count
-expect@15 S.text~="got 13\n0\n"
-restart
+say S clear; git init -q --bare other.git; sed 's|/there.git|/other.git|' settings.json > s; cp s settings.json; sh turn.sh '2026-12-29 11:00' moved; sh until.sh 13 sh there.sh; git --git-dir=other.git rev-list --all --count; cp s settings.json; grep -c other.git settings.json
+expect@15 S.text~="got 13\n0\n1\n"
+# A clean stop would write the settings as the daemon knows them.
+crash
 say S clear; export PH_NOW_FILE=$PWD/clock; jq -r .backup settings.json | grep -c other.git; sh turn.sh '2026-12-29 11:20' again; sleep 1; sh there.sh; git --git-dir=other.git rev-list --all --count
 expect@15 S.text~="1\n13\n0\n"
 phrun W waiting

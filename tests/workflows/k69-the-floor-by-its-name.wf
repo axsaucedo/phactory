@@ -3,6 +3,7 @@
 # what stands beside the phantom gets the keys that answer a permission. The Floor is a stand-in here (phfake floor), started through
 # two scripts as the real one is, and it is the program that ph takes the yes from.
 ref: the host user's yes to ADR-004 of the plugins, 28 December 2026: they name what stands there, and ph lets nobody else do that
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent

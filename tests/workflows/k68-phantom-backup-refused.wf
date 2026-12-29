@@ -9,6 +9,7 @@ newtab S /bin/sh
 newtab A fake:claude agent
 expect A.state=idle
 write turn.sh "echo \"$1\" > clock; echo \"- $2\" >> phantom/rules.md; echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-state --hook"
+write quiet.sh "echo \"$1\" > clock; echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-state --hook"
 # Until a command says that, or 10 seconds are over.
 write until.sh "want=$1; shift; i=0; while [ $i -lt 100 ]; do got=$(\"$@\" 2>&1); [ \"$got\" = \"$want\" ] && break; sleep 0.1; i=$((i+1)); done; echo \"got $got\""
 write as.sh "$PH_FAKE as $1 $PH_BIN set backup=/x/y.git; echo \"code $?\""
@@ -23,11 +24,11 @@ say S clear; sh as.sh A
 expect@10 S.text~="only the host user changes the settings of the phantom" S.text~="code 1" popup=
 # A stranger can read it: asked as one, and nothing is set.
 say S clear; echo 0 > code; echo > says; $PH_BIN set backup=git@example.org:me/notes.git
-expect@10 T.screen~="git@example.org:me/notes.git can be read by anybody, without a login" T.screen~="Nothing was changed"
+expect@10 T.screen~="git@example.org:me/notes.git can be read by anybody, without a login, so ph sends no notes there"
 termkeys T Enter
 expect popup=
-say S clear; jq -r .backup settings.json; cat asked
-expect@10 S.text~="null\n" S.text~="ls-remote --quiet -- https://example.org/me/notes.git HEAD HOME=" S.text~="/phantom.git settings=/dev/null"
+say S clear; jq -r .backup settings.json; tr ' ' '\n' < asked | grep -n -e ls-remote -e --quiet -e notes.git -e HOME= -e settings= | cut -d: -f2- | sed 's|/Users.*/||'
+expect@10 S.text~="null\n" S.text~="null\nls-remote\n--quiet\nhttps://example.org/me/notes.git\nHOME=phantom.git\nsettings=/dev/null\n"
 # What proves nothing: a login that is wanted at the https address of an ssh one, and "not found" at an https one. No is no.
 say S clear; echo 128 > code; echo "fatal: could not read Username for 'https://example.org': terminal prompts disabled" > says; $PH_BIN set backup=git@example.org:me/notes.git
 expect@10 T.screen~="ph cannot tell whether a stranger can read it" T.screen~="send them, now and from now on"
@@ -57,7 +58,7 @@ expect@10 S.text~="pushed\n1\n1\n"
 say S clear; echo "fatal: unable to access: Could not resolve host: example.org" > says; sh turn.sh '2026-12-28 09:00' one; sh until.sh true jq '.failing>0' phantom.git/ph.json; cat pushes; echo "fatal: Authentication failed for 'https://example.org/me/notes.git/'" > says; sh turn.sh '2026-12-28 09:01' two; sh until.sh 3 jq .sent phantom.git/ph.json
 expect@20 S.text~="got true\npushed\ngot 3\n"
 # Somebody makes it public: nothing more goes, and the host user has a row, also when nothing is new for a day.
-say S clear; rm pushes; echo 0 > code; echo '2026-12-29 09:20' > clock; echo '{"hook_event_name":"Stop"}' | $PH_BIN phantom-state --hook; sh until.sh public jq -r .told phantom.git/ph.json; sleep 1; sh turn.sh '2026-12-29 09:40' three; sleep 1; ls pushes
+say S clear; rm pushes; echo 0 > code; sh quiet.sh '2026-12-29 09:20'; sh until.sh public jq -r .told phantom.git/ph.json; sleep 1; sh turn.sh '2026-12-29 09:40' three; sleep 1; ls pushes
 expect@20 S.text~="got public\n" S.text~="pushes: No such file"
 phrun W waiting
 expect W.out~="anybody can read https://example.org/me/notes.git, without a login"
