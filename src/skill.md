@@ -1,6 +1,6 @@
 ---
 name: ph
-description: Start another agent as a session of its own in ph, wait for it, and do every other job that needs more than your own pane, whenever PH_PANE is set. Use it when you want to delegate work to a worker session, a subagent or another Claude, Codex or Copilot that may outlast your turn, or run several agents in parallel; run a server, a build, tests or another long command beside you and learn how it ended; ask, steer or read a session that is open; find and resume a past session; open and arrange many sessions or tabs at once; hide a session or show it again; show the host user a page or a plan and act on their comments; lead several sessions and see which is blocked, stuck or done; or run something at set times, as every morning. Also when anyone says master, coordinator, worker, delegate, spawn, in the background, in parallel, beside you, pane, tab, split or tmux.
+description: Work with ph, the program that your session runs in, whenever PH_PANE is set. Use it to start, brief, check or follow another session in place of a headless run or a long subagent, or to put up a card on the Phactory Floor. It also names ph help, which covers the rest: long commands and servers beside you, messages to a session, pages for the host user, and runs at set times. Also when anyone says master, coordinator, worker, delegate, spawn, in the background, in parallel, beside you, pane, tab, split or tmux.
 ---
 
 # Do a job in ph
