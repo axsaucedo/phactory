@@ -61,6 +61,7 @@ expect p7.over=A
 say S sh cue.sh work
 expect A.state=working
 phrun GO focus --waiting
+expect focus=p7 G.screen~="q closes"
 type p7 "\rwhile it works\r"
 expect@10 G.screen~="kept in doc-4.txt"
 type p7 "q"
@@ -73,7 +74,7 @@ phrun F5 send A finish --enter
 expect@10 A.state=done
 # Closed by a command, by its tab, and by a signal: they reach it each time, with why.
 say S clear; sh view.sh A --tab
-expect tabs=4 focus=p8
+expect tabs=4 focus=p8 G.screen~="q closes"
 type p8 "\rby a command\r"
 expect G.screen~="kept in doc-5.txt"
 phrun C close p8
@@ -83,7 +84,7 @@ expect@10 A.state=working
 phrun F3 send A finish --enter
 expect@10 A.state=done
 say S clear; sh view.sh A --tab
-expect tabs=4 focus=p9
+expect tabs=4 focus=p9 G.screen~="q closes"
 type p9 "\rhalf a comm"
 expect G.screen~="COMMENT"
 signal p9 9
@@ -94,7 +95,7 @@ phrun F4 send A finish --enter
 expect@10 A.state=done
 # ph is killed with the page open: the session has them once it is back.
 say S clear; sh view.sh A --tab
-expect tabs=4 focus=p10
+expect tabs=4 focus=p10 G.screen~="q closes"
 type p10 "\rover a crash\r"
 expect G.screen~="kept in doc-7.txt"
 crash
