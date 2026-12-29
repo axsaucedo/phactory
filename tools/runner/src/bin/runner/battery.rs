@@ -99,11 +99,10 @@ fn run_fake() -> String {
 
 pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
     let mut sum = BatterySummary::default();
-    let fake = run_fake();
     let began = Instant::now();
     let mut opts = Opts { ..*opts };
     loop {
-        let stuck = round(cmd, only, &opts, &fake, &mut sum);
+        let stuck = round(cmd, only, &opts, &mut sum);
         if stuck || began.elapsed() >= Duration::from_secs(opts.for_seconds) {
             return sum;
         }
@@ -115,11 +114,29 @@ pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
     }
 }
 
-/// Run the chosen parts once. True if a program got stuck: nothing more may
-/// be opened then, so the parts after it do not run.
-fn round(cmd: &str, only: &str, opts: &Opts, fake: &str, sum: &mut BatterySummary) -> bool {
+/// Run the chosen parts once: the soak, which mostly waits, beside all others one after the other. True if a program got
+/// stuck: nothing more may be opened then, so the parts after it do not run.
+fn round(cmd: &str, only: &str, opts: &Opts, sum: &mut BatterySummary) -> bool {
     // `make crash` is minutes of its own, so it runs only when it is named.
-    for (name, part) in ALL_PARTS.iter().filter(|(name, _)| chosen(only, name) && (*name != "crash" || !only.is_empty())) {
+    let (soak, others): (Vec<_>, Vec<_>) = ALL_PARTS.iter().filter(|(name, _)| chosen(only, name) && (*name != "crash" || !only.is_empty())).partition(|p| p.0 == "soak");
+    let (a, b) = std::thread::scope(|s| {
+        let soak = s.spawn(|| one_by_one(cmd, &soak, opts));
+        (one_by_one(cmd, &others, opts), soak.join().unwrap_or_default())
+    });
+    let stuck = a.parts.iter().chain(&b.parts).any(|p| p.stuck);
+    for part in [b, a] {
+        sum.passed += part.passed;
+        sum.failed += part.failed;
+        sum.parts.extend(part.parts);
+    }
+    stuck
+}
+
+fn one_by_one(cmd: &str, parts: &[&(&str, Run)], opts: &Opts) -> BatterySummary {
+    let mut sum = BatterySummary::default();
+    for (name, part) in parts {
+        // Its own, since one part counts and ends the programs of its copy.
+        let fake = &run_fake();
         let dir = make_temp(&format!("battery-{name}-"));
         let mut p = Part { name: name.to_string(), seed: opts.seed, ..Default::default() };
         let start = Instant::now();
@@ -154,10 +171,10 @@ fn round(cmd: &str, only: &str, opts: &Opts, fake: &str, sum: &mut BatterySummar
         sum.parts.push(p);
         if stuck {
             println!("battery: stopped, a closed pane's program did not end; look at it with ps before opening more terminals");
-            return true;
+            return sum;
         }
     }
-    false
+    sum
 }
 
 /// Kill a daemon that passes 3 GB resident, to protect the machine. Returns
@@ -256,6 +273,10 @@ fn take(d: &Daemon, t0: Instant) -> Sample {
     }
 }
 
+/// So many times as fast as agents do it in earnest: what leaks with each change of a state or each row leaks as much in 2 minutes
+/// as at their own pace in 10. What leaks with time alone needs the long soak (`--soak-seconds 600`).
+const PACE: u64 = 5;
+
 /// Soak: 22 panes over 8 tabs, agents cycling states with bursts.
 /// Rule: alive; no state request over 1 s; from the second quarter to the
 /// last, the physical footprint grows less than 5 MB, fds by at most 2,
@@ -277,7 +298,7 @@ fn soak(d: &Daemon, p: &mut Part, o: &Opts) {
             n += 1;
             let (name, before, seed) = (format!("s{n}"), format!("s{}", n - 1), n.to_string());
             let r = if i == 0 { newtab(&name) } else { split(&before, &name, if i == 2 { "v" } else { "h" }) };
-            d.open(r, &["soak", &seed]);
+            d.open(r, &["soak", &seed, &PACE.to_string()]);
         }
     }
     // one client reading everything, as the owner's attached terminal would
@@ -289,7 +310,7 @@ fn soak(d: &Daemon, p: &mut Part, o: &Opts) {
     let t0 = Instant::now();
     let mut ss: Vec<Sample> = Vec::new();
     while t0.elapsed() < Duration::from_secs(o.soak_seconds) {
-        sleep_ms(5000);
+        sleep_ms(5000 / PACE);
         if d.crash_note(p, "soak") {
             break;
         }

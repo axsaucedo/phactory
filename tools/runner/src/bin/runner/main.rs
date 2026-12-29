@@ -3,7 +3,7 @@
 //! ph; src/lib.rs says why.
 //!
 //!   runner run --daemon-cmd 'CMD' --workflows DIR [--workflows DIR2] [--only NAME,'PREFIX*'] [--jobs N] [--repeat N] [--json FILE] [--passed FILE --inputs A,B,... [--all yes]]
-//!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 600] [--seed N] [--for-seconds N] [--json FILE]
+//!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 120] [--seed N] [--for-seconds N] [--json FILE]
 //!   runner bench --daemon-cmd 'CMD' --baseline FILE [--json FILE]          compare with the baseline
 //!   runner bench-update --daemon-cmd 'CMD' --baseline FILE [--json FILE]   write it
 //!   runner drive --daemon-cmd 'CMD' --baseline FILE [--json FILE]          driving ph from a program (drive.rs)
@@ -139,7 +139,7 @@ fn main() {
     let (mut cmd, mut dirs, mut only, mut jobs, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, 1, String::new());
     let (mut baseline, mut before) = (String::new(), Before::default());
     let mut sizes = vec![5, 15, 30];
-    let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0, for_seconds: 0 };
+    let mut opts = battery::Opts { soak_seconds: 120, scale: 1.0, seed: 0, for_seconds: 0 };
     if let ("client-read", Some(sock)) = (command.as_str(), args.get(1)) {
         return battery::client_read(sock); // battery helper: a stream client to kill -9
     }
