@@ -36,7 +36,7 @@ expect@10 asks~="B dialog"
 type p5 "no@t1 B\r"
 expect@5 p5.text~="B has the no"
 kill B
-sleep 500
+gone B
 advance 1500
 say S clear; sh see.sh
 expect@5 S.text~="t1 done its session has ended for the no\nseen-2"

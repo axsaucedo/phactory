@@ -43,8 +43,7 @@ say A ask
 expect A.state=blocked
 write wait.sh "jq -c '[.hooks.SessionStart[] | select(.hooks[0].asyncRewake) | .matcher]' phantom/.claude/settings.json; echo '{\"hook_event_name\":\"SessionStart\"}' | $PH_BIN phantom-wait 2> woke; echo \"code $?\"; grep -c blocked woke; grep -c '4 downloads' woke"
 say S clear; sh wait.sh
-expect S.text~="[\"resume\"]"
-sleep 1000
+expect S.text~="[\"resume\"]" waits>=1
 say A y
 expect A.state=working
 say A needs 4 downloads

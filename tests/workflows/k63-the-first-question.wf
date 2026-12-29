@@ -28,6 +28,8 @@ expect@30 S.text~="1\n1\nend"
 write back.sh "clear; rm -r none; mkdir none; (sleep 1; echo '- small commits' >> none/phantom/rules.md; echo back > none/there) & PATH=$PWD/b:$PATH PH_DIR=$PWD/none PH_STORES=$PWD/none $PH_BIN phantom-run; cat none/phantom/asked | grep -c 'How do things stand?'; echo end"
 say S sh back.sh
 expect@10 S.text~="Enter  start it"
-sleep 1500
+newtab W /bin/sh -c "until [ -e none/there ]; do sleep 0.1; done; echo they are back; exec cat"
+expect W.text~="they are back"
+focus S
 type S "\r"
 expect@30 S.text~="1\nend"

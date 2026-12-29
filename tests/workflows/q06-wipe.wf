@@ -27,8 +27,7 @@ expect popup= focus=p1 T.row.39~="discarded one-id-tmp-1, held for a day: ph tmp
 gone p4
 phrun F find --sessions
 expect F.out~="old-1" F.out!~="tmp-1"
-sleep 300
-say S sh all.sh
+say S until ls -d held/*tmp-1 > /dev/null 2>&1; do sleep 0.1; done; sh all.sh
 expect@5 S.text~="stores\nold-1.jsonl\nheld\n" S.text~="one-id-tmp-1\ndone"
 phrun L tmp list
 expect L.out~="held  one-id-tmp-1" L.out~="2 files  deleted in 24h, ph tmp restore one-id-tmp-1"
