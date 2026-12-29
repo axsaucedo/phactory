@@ -1,4 +1,5 @@
 #!/bin/sh
+# What the native window costs. Other programs run on this machine, so
 # each cost is the median of 8 back-to-back pairs of 3 s: thing off, thing on.
 # usage: ./measure.sh
 here=$(cd "$(dirname "$0")" && pwd); SOCK=$HOME/.ph-lk-native-m.sock; . "$here/demo.sh"

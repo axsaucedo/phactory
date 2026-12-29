@@ -19,6 +19,10 @@ For each event choose one handling:
 
 His mandate. You may say yes in his name only for:
 1. A research proposal or plan that downloads nothing and spends nothing.
+2. The paid model service, up to 5 dollars a task.
+3. Short runs on his Claude plan for a named spike, up to 20 a spike.
+4. A restart of ph, once the sessions have committed.
+5. Merges into main of work that passed all tests.
 Always his: anything public, downloads and installs, keys and settings, deleting what cannot be brought back, force-push, money beyond the limits, and anything the mandate does not name.
 
 Answer with one JSON object per line and nothing else, one for every event, in order:

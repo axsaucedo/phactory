@@ -82,6 +82,7 @@ Type mascot to add it, or Escape
 
 **3. Your yes is for exactly the files that you saw.** ph keeps a fingerprint of all of them and compares it before it starts anything. If one has changed, the plugin stays off until you have seen the page again. *What lost:* a yes to the list of commands. We tried that in herdr, a program close to ph: after the yes I changed the script behind a command, and it ran without a word. The fingerprint took 8 to 63 thousandths of a second in our trials.
 
+**4. The yes is typed by a person, in ph.** An agent may suggest a plugin, and then the page opens for you. It cannot answer it through ph. *What lost:* a `--yes` for scripts. An agent that reads "install this" on some web page would then do it.
 
 **5. Nothing runs while it is added.** No build step and no install script. A plugin that must build something does it when it first runs, after your yes. *What lost:* a `build` line, as herdr has it. Then a stranger's code runs at the moment you have understood it least.
 
@@ -89,6 +90,7 @@ Type mascot to add it, or Escape
 
 **7. Your own plugins stay as they are.** What you or your agent put into the folder by hand is not asked about, else each change while writing one would need a yes. `ph plugins` says of each whether it is yours or from an address.
 
+**What a yes does not cover:** what a plugin downloads later by itself. The page of rules for authors forbids it.
 
 ## 4. Removing one
 
@@ -124,7 +126,9 @@ Each step is useful alone. The sizes are guesses, in lines of ph.
 
 **Step 4 comes last.** Steps 1 to 3 are useful before, with your own repositories. Step 4 waits until there are plugins from other people to list.
 
+## 8. When two plugins want one key
 
+The page says that it is taken. Then you choose another for it, which ph keeps beside the plugin, since changing its file would undo your yes.
 
 ## 9. Questions for you
 

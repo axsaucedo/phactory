@@ -323,6 +323,7 @@ impl Core {
     /// nothing for drawing, which is most of what 22 quiet panes would hold,
     /// and are read whole when their tab comes to the front.
     fn read_front(&mut self) {
+        self.see_to_cards();
         let mut front = self.tabs.get(self.cur).map(|_| self.boxes(self.cur)).unwrap_or_default();
         front.extend(self.popup_box());
         front.extend(self.list.as_ref().and_then(|_| self.list_at()).map(|at| (at, Default::default()))); // seen beside the list

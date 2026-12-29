@@ -28,5 +28,6 @@ One Opus 5.6 worker builds, one pull request at a time, in a worktree of its own
 
 ## What stays his
 
+- Putting plugins, and the programs they need, into his own `~/.ph`. I give him the lines to paste.
 - How it looks in his real Ghostty window. No test shows that.
 - Downloads: none are planned.

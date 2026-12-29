@@ -14,6 +14,7 @@ One state per pane: working, blocked (with a kind and the agent's own message), 
 
 ## Notifications
 
+Decided, built in phase 3. A small helper app of our own, signed with an Apple Development identity. A banner is sent when an agent is blocked or errors, and when it finishes only after at least 2 minutes of work. A blocked banner waits 6 seconds. No banner is sent for the pane he is looking at. The first week only logs what it would have sent.
 
 ## The control surface
 
@@ -31,5 +32,6 @@ Whether an inbox with answering in place is built. Whether hooks are ever instal
 
 Found on 2026-12-22 when the living architecture files were written from the code. The decisions above stand; the code does not do these yet.
 
+- **The rule between agents stands in the skill.** The daemon records who sent a request.
 - **An agent's exit is not always noticed.** A state ends when the shell prints its prompt mark or when the pane's own program exits. An agent that exits inside a shell with no prompt mark keeps its last reported state.
 

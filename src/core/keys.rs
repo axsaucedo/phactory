@@ -93,7 +93,9 @@ impl Core {
                         Ev::Key(k) if k.is(self.leader, Mods::CTRL) => self.type_key(only, k),
                         _ => self.unhandled += 1,
                     }
-                } else {
+                    continue;
+                }
+                if !self.floor_takes(&e) {
                     self.binding(&e);
                 }
                 continue;
@@ -102,6 +104,9 @@ impl Core {
                 if k.is(self.leader, Mods::CTRL) {
                     self.prefix = true;
                     self.repeat = None;
+                    if only.is_none() {
+                        self.lend();
+                    }
                     continue;
                 }
                 // In the sidebar j and k move again at once: only its width repeats.
@@ -204,7 +209,7 @@ impl Core {
             if !p.exit.is_empty() {
                 continue; // an ended pane takes no input
             }
-            if !self.hand && (p.at_prompt() || p.adds() || no_line) {
+            if !self.hand && (p.at_prompt() || p.adds || no_line) {
                 self.say("not typed", self.not_his().into());
                 continue;
             }
@@ -473,7 +478,9 @@ impl Core {
             return;
         }
         self.log_key(&format!("C-{}", self.leader), k);
-        self.back = None; // a key goes where it says
+        if !(self.popup.is_some() && k.is('x', Mods::empty())) {
+            self.back = None; // a key goes where it says, but the one that closes what floats
+        }
         let none = Mods::empty();
         let k: &KeyEv = k;
         // A quick prompt's agent in the popup, or a page, goes where a new pane would.
@@ -622,8 +629,6 @@ impl Core {
             self.toggle_popup('p', "project", "projects", LIST);
         } else if k.is('m', none) {
             self.toggle_side();
-        } else if k.is('n', none) {
-            self.next_needy();
         } else if k.is('o', none) || k.text == "O" {
             self.retrace(k.text != "O");
         } else if k.is('g', none) {

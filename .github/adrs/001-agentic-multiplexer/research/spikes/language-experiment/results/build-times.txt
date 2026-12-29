@@ -10,3 +10,7 @@ go incremental (one-line edit) 2: 2.5 s
 rust clean release 2: 9.3 s
 rust incremental release (one-line edit) 2: 3.8 s
 rust incremental debug (one-line edit) 2: 1.1 s
+go binary bytes: 10393122
+rust binary bytes: 2281168
+go clean binary bytes: 10393122
+go stripped binary bytes: 9804944

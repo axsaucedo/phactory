@@ -100,7 +100,6 @@ They stay as planned, with these changes. One more fits in front and is cheap.
 5. **The drawings.** The one that matters: the lead in the first tab, three workers in others, one of them blocked. Where does he answer? The pattern above says: in the worker.
 6. **The live picture,** common to all, first of all to be written. Its size in bytes is part of the result.
 
-
 ## The verdict
 
 **Shape 4, on Pydantic's harness, with Pax as its face, as the thing to try first. Shape 2 built as well as it can be beside it, as the measure.**
@@ -118,6 +117,7 @@ The reasons, in order. Of the products of round 1, those that say anything on it
 ## Questions for the owner
 
 1. **Is it enough that the session only leads,** and that even a small change goes to an agent in a pane? *Default: yes, with "open it for me here" as the answer to small things.*
+2. **May the lead run on that endpoint every day,** and not only in a spike? It sees the titles, questions and last lines of all panes. *Default: yes for the spike with stand-ins only; for daily use he says so.*
 3. **Python beside ph?** Pax and the harness come with some 25 packages, installed apart from ph by `uv`. *Default: yes for the spikes. If it stays, decide again: about 800 to 1,000 lines without a library is the other way.*
 4. **Who answers a worker's question?** *Default: he does, in the worker's pane. The lead says who asks, and may answer only what he has already decided. It never gives a permission.*
 5. **May anything wake it?** *Default: no. It waits for work it started within its turn. Everything else waits for his next word or is an automation.*

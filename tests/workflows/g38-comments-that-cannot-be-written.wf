@@ -12,7 +12,7 @@ expect clients=1 tabs=2 A.state=idle
 tab 1
 say S clear; sh view.sh A
 expect p3.over=A
-termkeys G C-a n
+phrun GO focus --waiting
 expect focus=p3 G.screen~="q closes"
 type p3 "\rfirst\r"
 expect G.screen~="kept in doc-1.txt"
@@ -59,7 +59,8 @@ focus p4
 type p4 "q"
 expect tabs=2 G.row.39~="/notes/open/doc-2.txt"
 restart
-expect@20 S.text~="$" A.state=idle
+# A is idle for a moment only, until it hears it, so what is waited for is what it hears.
+expect@20 S.text~="$"
 expect@30 A.text~="From ph: doc.md is closed, and the comments cannot be written to "
 say S clear; chmod 700 notes; ls notes/owed; echo open-$((1+2))
 expect S.text~="doc-2.json\nopen-3"

@@ -8,6 +8,7 @@ Written 2026-12-25 22:40 UTC by the phactory creation session, on the owner's wo
 
 ## What is decided
 
+His notes on the proposed ADR are the ADR. `features.md` is what both build. Neither waits for him.
 
 ## Three tracks
 
@@ -15,6 +16,7 @@ Written 2026-12-25 22:40 UTC by the phactory creation session, on the owner's wo
 |---|---|---|---|
 | **S, the shared part in ph** | Workers of this session | Everything both leads stand on: the way in (φ, `C-a g`, `M-0`), the six notification changes and "needs you", the fleet view, the picture of the fleet as a command, the knowledge base's place and files, starting a worker with a brief and a check | ph, branches merged into main as they pass |
 | **A, the custom harness** | The meta-harness session | A lead that is our own program: its own loop, state and context kept by ph, embedded in ph's screen. For its thinking it runs `claude -p` or the like on his plan, never the API | ph, branch `global/a-harness` |
+| **B, Claude directly** | Another session | A lead that is interactive Claude Code in the lead's pane, configured: standing instructions, hooks, the same commands of ph. Its first iteration exists | ph, branch `global/b-claude` |
 
 A and B have different builders on purpose: each is the other's check.
 
@@ -30,5 +32,3 @@ Both pass the same acceptance file, `acceptance.md` beside `features.md`: one sc
 4. **Parity**: a fresh worker runs every scenario against A and against B and writes the table.
 5. **Integration**: what passed is merged into main, the staging copy is rebuilt with it, and the lead is one key away in `ph --dev`.
 6. **The report** for the morning: what each can do, where they differ, which I would keep, what is not finished.
-
-

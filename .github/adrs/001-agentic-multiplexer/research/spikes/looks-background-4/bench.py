@@ -6,6 +6,8 @@ os.environ["PH_SHADER_SOCK"] = "~/.ph-bg4"
 sys.path[:0] = [str(PHSRC / "tools")]
 import shadercheck as sc, moderngl, numpy as np
 from PIL import Image
+sc.COLS, sc.ROWS = 169, 51
+WALL = pathlib.Path(os.environ.get("WP_PICTURE", "wallpaper.png")).expanduser().resolve()   # a dark picture
 IDEAS = "swell aurora strings tide contours dots rise".split()
 sys.path.append(str(HERE.parent / "looks-wallpaper"))
 def talk():

@@ -1,3 +1,4 @@
+// The picture behind the terminal, breathing. Third iteration; wallpaper.glsl is the second. Runs after any other
 // shaders and before phactory.glsl. bright.py fills in the constants from the picture; regions-dj.txt has the few places
 // that no script can find (muzzle, eyes, records), and without them the rest works.
 //
@@ -21,6 +22,7 @@ vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), st
 vec3 enc(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 vec3 src(vec2 p) { return texture(iChannel0, p / iResolution.xy).rgb; }
 // 1 where the frame shows the picture, 0 on a letter or a ground of a program's own (those are greys, or brighter).
+// Soft on both sides: a glow shader that runs before lifts the picture round a letter a little over the picture's top.
 float bare(vec3 c) {
     float k = inkOf(c), low = min(c.r, min(c.g, c.b));
     return (1.0 - smoothstep(OPACITY + 0.012, OPACITY + 0.07, k)) * (1.0 - smoothstep(0.04, 0.06, k) * (1.0 - smoothstep(0.05, 0.12, (k - low) / max(k, 0.001))));

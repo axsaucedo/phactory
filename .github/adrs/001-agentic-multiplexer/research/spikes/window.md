@@ -2,6 +2,7 @@
 
 **Hypothesis:** a native Mac window is worth its cost. A small Swift app can draw terminal panes well enough to live in, and it can do things a TUI inside iTerm cannot.
 
+**Verdict: half held.** The window was cheap to build. On the SwiftTerm route, 291 lines of Swift gave a window with two shell panes in a split, the Ghostty font and theme, a sidebar with a status dot per pane, a browser pane, and notifications posted from agent status. A real Claude Code session turned its dot orange with "trust this folder" and sent a notification, without hooks. That much took under an hour. Being able to live in it is a different matter. The things that make a terminal livable (input methods, focus, fonts, emoji, selection, scrolling) are where cmux and Ghostty carry hundreds of issues, and this spike could not test most of them from a script. A native window also needs a daemon to survive being quit, signing to pass Gatekeeper, and on the libghostty route either a Ghostty fork or a relay process per pane.
 
 What matters for the design:
 
@@ -13,7 +14,9 @@ What matters for the design:
 
 ## What was built and run
 
+Everything ran on 2026-12-20 on a Mac (Apple silicon, macOS 27.2, Xcode 27.3, Swift 6.4.4: `xcodebuild -version`, `swift --version`). Nothing needed a full Xcode: both apps build with `swift build` from the command line. Code is in `spikes/window/`.
 
+**Route A, SwiftTerm** (`window/Sources/RoostWindow/`, `window/build-app.sh`). One AppKit window holds a split view: a sidebar, two `LocalProcessTerminalView` panes running `/bin/zsh -f` (never the user's rc), and a `WKWebView` pane. A small reader follows the Ghostty config: `config`, its `config-file` includes, `config.ghostty` in Application Support, and the theme. It applies font family and size, foreground, background, cursor, selection, the 16-colour palette and `macos-option-as-alt`. The sidebar lists panes with a coloured dot fed by SwiftTerm's OSC 7501 callback. A status change to blocked or done, or an OSC 777 notify, posts a `UNUserNotification` carrying the pane id; a click on the banner focuses that pane. `build-app.sh` wraps the binary in a minimal `.app` with a bundle id and signs it ad hoc. The notification API needs that bundle.
 
 **Route B, libghostty-vt plus a hand-made renderer** (`window/vt-route/`). About 60 lines of C glue flatten the libghostty-vt 1.1.0 render-state API into one struct per cell, plus `forkpty`. A 160-line Swift `NSView` draws each cell with CoreText. It handles typing, arrow keys and option-as-alt, and resizes through `TIOCSWINSZ`. The prebuilt signed xcframework comes from `fetch-vt.sh`, which checks it against the release SHA256SUMS (measured: match).
 
@@ -26,6 +29,8 @@ What matters for the design:
 | Colours, bold, faint, italic, underline, inverse, 256 and truecolor | right | measured, screenshot 1 |
 | CJK width | right (`日本語 中文 한국어|` aligned) | measured, screenshot 1 |
 | Emoji | thumbs, heart with VS16, flag and atom right; the ZWJ family drew as one glyph in a box (route A) or three faces (route B) | measured, screenshots |
+| Ligatures | the arrows of a font with ligatures rendered in route A (only `dlig` was off); none in route B, which draws per cell | measured |
+| Font and theme from the Ghostty config | route A: both applied. Route B: hard-coded font, libghostty's default palette | measured, events log |
 | Key chords (route A) | option-b gives `ESC b`, ctrl-a 001, escape 033; shift-return and ctrl-shift-a are indistinguishable from return and ctrl-a in legacy mode | measured, `od -c` in a pane |
 | Fake status to sidebar dot | none, working, blocked; dot turned orange | measured |
 | Real Claude Code status | `claude --setting-sources project,local` in a throwaway git folder: `blocked` with message "trust this folder" arrived through SwiftTerm's `OSC 7501;?` reply; dot and notification fired. The trust dialog was not answered, and Claude was interrupted | measured |
@@ -37,11 +42,13 @@ What matters for the design:
 
 Screenshots (nothing private: neutral prompt, local demo page): ![two panes, sidebar, web pane](window/shots/1-two-panes.png) ![after resize](window/shots/2-resized.png) ![route B](window/shots/3-vt-route.png)
 
+The notification denial: the first run asked for permission and quit 10 seconds later without the callback firing. Every later run reported "denied". The prompt was probably shown and dismissed or declined. That cannot be told apart from macOS refusing an ad-hoc app. To test the click, allow "RoostWindow" in System Settings > Notifications and run `RoostWindow.app` by hand.
 
 ## Ways to draw a terminal pane natively
 
 | Route | Lines to a working pane | Free with it | Build here | Feeds from a daemon? | Who uses it |
 |---|---|---|---|---|---|
+| **Full libghostty** (`ghostty.h`, Metal renderer, surfaces) | A few hundred lines for a window, about 2,000 for correct text input as in Ghostty's view (**read**, cmux page); cmux's terminal embedding is about 55k lines | Everything Ghostty draws: GPU, ligatures, emoji, IME, selection, search, kitty graphics, the user's config through `ghostty_config_load_default_files`, shaders | Needs Zig 0.17 (`build.zig.zon`); 0.15.2 is installed. Upstream publishes no prebuilt GhosttyKit; cmux builds its own from its fork | **No upstream.** The only termio backend is `exec`, which owns the pty (`src/termio/backend.zig`: `Kind = enum { exec }`). Surface config takes a command, env and initial input, no IO callbacks. cmux added "manual mirror IO" and an external Metal presenter in a fork of about 50 patches, 787 commits ahead and 2,551 behind upstream | Ghostty, cmux (fork) |
 | **libghostty-vt plus own renderer** | 225 lines here (C glue 60, view 165) for a usable but naive pane; Ghostling, the upstream demo, is 1,618 lines of C with Raylib | Parsing, state, reflow, scrollback, render-state rows with dirty tracking, key and mouse encoders, selection and search internals, kitty graphics data, OSC 7501. **Not** fonts, shaping, ligatures, grapheme drawing, IME, GPU | 15 s build against the prebuilt signed xcframework, no Zig | Yes: it is just bytes in | Ghostling, herdr, Neovim (as engine), round 1's choice for the daemon |
 | **SwiftTerm** | 291 lines here for split, sidebar, web pane and notifications | AppKit view with CoreText and optional Metal renderer, selection, find bar, scrollback, mouse, kitty keyboard and graphics, sixel, OSC 7501, OSC 777, OSC 9;4 progress, accessibility | 97 s cold release build, 5 s incremental, `swift build`; first package fetch took 7 min because a dependency (swift-png, 170 MB) is cloned whole | Yes: `TerminalView.feed(byteArray:)`, input comes back through a delegate | Secure ShellFish, La Terminal, CodeEdit, Tecolot (**read**, README). One dominant author (1,266 of about 1,400 commits); main is the 2.0 API, tags are still 1.99.x |
 | **Webview with xterm.js** (Tauri, Electron, or WKWebView) | Small page plus a bridge | Mature selection, addons for ligatures, images and search; HTML for everything around it | Electron needs Node; Tauri needs Rust plus a bundled JS file; a WKWebView pane inside a Swift app needs neither | Yes | VS Code, Wave, Tabby, Superset; Hyper archived; OpenCode left Tauri, then Electron (**reported**, engine-options 3.2) |
@@ -56,15 +63,20 @@ Grades: the lines, build times and behaviour in the libghostty-vt and SwiftTerm 
 
 ## What a native client can show that a TUI client cannot
 
+Each item is marked by whether it matters for what is needed.
 
 | Native-only, or much better native | Matters? | Why |
 |---|---|---|
 | Clickable OS notifications that focus the right pane | **Yes, headline** | But this does not need a native terminal. A small helper app with a bundle id can post them and tell the daemon or iTerm to focus a pane. iTerm passes OSC 9 today |
 | A permanent sidebar of sessions with real status dots, badges and hover previews, beside full-width panes | Yes (session management) | A TUI can draw the list; it cannot keep a proportional-font, pixel-aligned sidebar beside panes without stealing columns. Moderate gain |
 | Browser pane: preview an agent's dev server, show an HTML artifact or report it wrote, let an agent drive it | Yes, he asked | Genuinely impossible in a character grid. The demo worked in a few lines. Driving it from an agent needs a control API (the control track), and cmux's heaviest bug is here: a browser pane reaching 70 GB (#2962, **reported**) |
+| GPU drawing, Ghostty shaders (cursor effects), smooth fonts, true pixel dividers and smileys | Yes (good looks) | Only full libghostty brings shaders for free. SwiftTerm and route B do not |
+| Images inline (kitty graphics) and sixel | Low | Not needed |
 | Menu bar icon with a waiting count, Dock badge, global hotkey to summon a session picker | Medium (attention, search) | A helper app does these too, without a terminal renderer |
 | Proper search UI, Spotlight-style project and session picker | Medium (search, projects) | A TUI picker covers it. Native is prettier, not more capable |
+| Drag panes and tabs, native full screen, window restore | Low | Keyboard and tabs come first |
 | Throwaway sessions, promoting a session to a project | No difference | A daemon command; any client can show it |
+| Works over ssh, with terminal habits | **TUI wins** | Native needs a remote protocol |
 
 ## Sketch: the window as a client of the core daemon
 
@@ -91,6 +103,7 @@ Pass-through is simpler for us, because the daemon already needs the formatter f
 - Signing: the spike is ad-hoc signed (`codesign -dv`: `Signature=adhoc`), and Gatekeeper rejects it (`spctl -a`: rejected). It runs only because a local build carries no quarantine flag. Daily use therefore needs a Developer ID certificate (paid Apple Developer membership) and notarisation. That was not tested.
 - Automated testing: the in-app script (synthetic key events, window screenshots, text read back through selection) worked without any permission prompt. It needs a logged-in GUI session and briefly takes focus, so it cannot run headless in CI. XCUITest needs an Xcode project and accessibility permission. The terminal logic can be tested headless (SwiftTerm has a headless terminal; libghostty-vt is the daemon's).
 
+**Could not be tested from the command line:** input methods (Japanese, Korean, dead keys), real mouse selection and copy to the clipboard (avoided on purpose, so as not to touch the clipboard), scroll wheel and trackpad, kitty keyboard disambiguation of shift-return inside Claude Code, focus under real clicks between the web pane and terminals, the notification banner and its click, SwiftTerm's Metal renderer (left at its CoreGraphics default), and how it feels over a day.
 
 **Bug classes native apps carry** (issue titles searched with `gh api search/issues ... in:title`, 2026-12-20):
 
@@ -106,21 +119,26 @@ Pass-through is simpler for us, because the daemon already needs the formatter f
 | emoji | 10 | 25 |
 | browser | 700 | 3 |
 
+cmux's tracker has 13,531 issues, many filed by bots (nightly compile breaks, flaky tests), so treat its counts as volume rather than severity. Its own source dive counts native-only classes the same way: focus 210, blank 104, CJK 65, font 61, freeze 53, IME 37 (**read**, codebases/cmux.md). Ghostty's open IME titles are all Korean, Chinese and Japanese composition bugs on macOS (#15108, #15105, #15104, #14797, #13235). cmux's browser pane alone draws more issues than anything else. One recent cmux issue joins two classes: a terminal pane fails to regain focus after using the browser pane, and voice input is silently lost (#81457).
 
 ## The smallest native client he could live in
 
+An estimate, not measured. It would be a pass-through client of the daemon on SwiftTerm, the cheapest route that takes bytes. It would have tabs and splits, the sidebar with status and an inbox, notifications with click to focus, the Ghostty font and theme, the usual keys, a session picker, and a browser pane: roughly 2,000 to 3,000 lines of Swift, two to four weeks to first daily use. Upkeep would be steady. Each macOS and SwiftTerm release brings input, focus and font regressions of the kind in the table above. Ghostty-level polish (shaders, GPU) means full libghostty plus either a fork or the relay. Once restore, remote and browser cases are covered, cmux's 55k lines suggest where that ends. A TUI client inherits iTerm's input methods, fonts, selection and signing for free.
 
 ## What this means for the design
 
 - **Native does not belong in the first version.** Build the daemon and a TUI client. The headline (notifications and session management) is served by the daemon plus a tiny signed helper app, or by iTerm's own notifications, not by a terminal renderer.
 - **Keep the pane protocol as raw bytes with a VT redraw on attach.** That keeps the native door open for every route: SwiftTerm, libghostty-vt, or a Ghostty surface running `roost attach`. Do not design cell frames.
 - **Make `roost attach <pane>` a real command early.** It is the TUI's single-pane mode. It also lets stock Ghostty, iTerm or cmux show a daemon pane, and it is the no-fork path to full libghostty later.
+- **If a native client comes, start it as a viewer, never the pty owner.** First prototype on SwiftTerm, 291 lines proved the shape. Switch to full libghostty only if shaders and GPU looks are the reason to go native.
 - **The browser pane is the one thing only a window can do.** Decide whether it is worth a second app at all. A browser window opened by the tool beside the terminal may cover the dev-server and artifact cases at none of the cost.
 - **Budget signing before daily use:** Developer ID plus notarisation.
 
 ## Not done / could not read
 
 - Full libghostty was not built or embedded: no Zig 0.17, no upstream prebuilt. Using cmux's fork prebuilt was skipped on purpose. The relay idea was not built.
+- The notification click was not verified (permission denied, see above).
 - Input methods, real mouse selection and clipboard, scrolling, SwiftTerm's Metal renderer, Developer ID signing and notarisation, a day of use.
 - xterm.js in a webview was not built. That row is from round 1 and secondary sources.
 - cmux internals beyond the embedding question were left to the cmux source dive.
+- Side effects of a run: a throwaway git folder, a notification permission entry for bundle id `dev.roost.window-spike` and a SwiftPM cache of swift-png. No windows or processes were left running.

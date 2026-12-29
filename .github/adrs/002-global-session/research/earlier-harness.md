@@ -1,5 +1,6 @@
 # Our own earlier harness
 
+Read on 2026-12-25 in the source and records of our own earlier harness. Nothing was changed or run.
 
 ## In short
 
@@ -7,6 +8,7 @@ It is a **runner without a model of its own**: it gives one written piece of wor
 
 ## What it set out to be
 
+- **The run** (2026-12-24) built the smallest version: a thin layer over headless Claude Code and Codex. `FORBIDDEN.md` ruled out every agent SDK and every dependency, "so the run cannot import the hard part instead of building it". It also ruled out `--bare`, since that cannot use the owner's plan.
 
 ## What it built
 
@@ -52,7 +54,4 @@ The cause is one decision taken early and well argued: the loops are borrowed. W
 
 **Then the parts:** the run file and the verdict by checks (`run.py`, `runfile.py`, `tree.py`) as a tool that a lead calls for work that has a check: `ph auto` or a pane that runs `harness run FILE`. Nothing has to be merged for that. The scripted model is what the spikes of this round need for their tests. **Not** the look, the replays, or the process handling, which ph has.
 
-
-
-|---|---|---|
-
+For the global session: start workers in panes of their own through ph, never as children in the lead's pane.

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""The pictures and numbers that ph sends, at a large window (169 x 51 cells of 16 x 33, 2704 x 1698 pixels), kept
 in tmp/scenes for bench.swift and look.py: at rest, with agents at work, in a switch of tabs, between panes, under a popup.
 Run with tmp/venv/bin/python -B from the worktree's root."""
 import json, os, pathlib, sys
@@ -13,6 +14,7 @@ OUT = ROOT / "tmp/scenes"; OUT.mkdir(parents=True, exist_ok=True)
 
 def save(c, name, age=None):
     grid = np.asarray(c.image()).astype(int)
+    y, x = np.mgrid[0:H, 0:W]                    # a dim smooth picture behind the text, as a wallpaper at 14%
     back = np.stack([18 + 14 * np.sin(x / 300 + y / 500), 14 + 12 * np.sin(x / 410), 22 + 12 * np.cos(y / 350 + x / 900)], axis=2)
     im = back.copy(); g = im[ORGY:ORGY + 51 * 33]; ink = grid.max(axis=2, keepdims=True) > 0; np.copyto(g, grid, where=ink)
     np.dstack([im.clip(0, 255).astype(np.uint8), np.full((H, W), 255, np.uint8)]).tofile(OUT / f"{name}.rgba")

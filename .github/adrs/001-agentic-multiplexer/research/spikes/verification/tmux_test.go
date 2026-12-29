@@ -3,6 +3,7 @@ package main
 // Way C: the same workflow files run against tmux, for the ones marked
 // "ref: tmux". tmux has no status marks, crash restore or client steps, so
 // those steps report "n/a" and the workflow is skipped. Prefix keys are
+// translated to the tmux commands that match them.
 
 import (
 	"fmt"

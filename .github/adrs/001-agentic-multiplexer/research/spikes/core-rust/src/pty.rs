@@ -24,6 +24,7 @@ pub fn spawn(argv: &[String], cwd: &str, env: &[(String, String)], cols: u16, ro
     let slave = unsafe { File::from_raw_fd(s) };
     let mut cmd = Command::new(&argv[0]);
     cmd.args(&argv[1..]).current_dir(cwd);
+    // Never inherit the outer multiplexer: shell rc files and Claude hooks may key on these.
     for k in ["TMUX", "TMUX_PANE", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "ITERM_SESSION_ID", "LC_TERMINAL", "LC_TERMINAL_VERSION"] {
         cmd.env_remove(k);
     }

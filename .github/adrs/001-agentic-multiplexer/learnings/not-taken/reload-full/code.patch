@@ -178,7 +178,9 @@ index 4f0e803..0df64a0 100644
  
  ## Each tab is a binary split tree, and every pane has a whole box
  
+@@ -86,6 +86,27 @@ Why: the default holds about a 50,000-line history at 118 columns
  
+ Why: the machine gets rebooted and the owner wants his agents back; a shell in the right folder is a safe base for anything else.
  
 +## `ph reload` replaces the daemon and stops nothing
 +
@@ -235,6 +237,7 @@ index 3d74603..16bd845 100644
 -`make battery` runs seven parts (`ALL_PARTS` in `tools/runner/src/bin/runner/battery.rs`), each against its own daemon: a soak of 22 panes over 8 tabs with agents cycling states for ten minutes, churn of thousands of opens and closes, faults (killed programs, stalled and half-open clients, an unwritable state file, a second daemon on a live socket), protocol fuzzing, hostile program output, input fuzzing and a restart loop. Each part passes or fails on a rule written next to it, and a watchdog kills a daemon that grows past 3 GB. `make battery-quick` is the same with a one-minute soak and a tenth of the iterations, for use while developing.
 +`make battery` runs eight parts (`ALL_PARTS` in `tools/runner/src/bin/runner/battery.rs`), each against its own daemon: a soak of 22 panes over 8 tabs with agents cycling states for ten minutes, churn of thousands of opens and closes, faults (killed programs, stalled and half-open clients, an unwritable state file, a second daemon on a live socket), protocol fuzzing, hostile program output, input fuzzing, a restart loop, and 200 reloads under 20 panes that print while a client types. Each part passes or fails on a rule written next to it, and a watchdog kills a daemon that grows past 3 GB. `make battery-quick` is the same with a one-minute soak and a tenth of the iterations, for use while developing.
  
+ Why: ph is meant to run twenty or more panes for weeks; leaks, hangs and crashes show up only under time and abuse.
  
 diff --git a/docs/protocol.md b/docs/protocol.md
 index 5a51fb6..e00c1b8 100644
@@ -1955,6 +1958,7 @@ index e501a42..d705139 100644
 +        sock_path: a.sock.clone(),
 +        dir,
 +        default_argv,
++        // About 50,000 rows of a 118-column pane:
 +        // libghostty-vt keeps about 1 KiB per row at that width.
 +        scrollback_bytes: num("PH_SCROLLBACK_BYTES", 48 << 20),
 +        client_buffer: num("PH_CLIENT_BUFFER", 8 << 20),
@@ -2019,6 +2023,7 @@ index e501a42..d705139 100644
 -        sock_path: a.sock.clone(),
 -        dir,
 -        default_argv,
+-        // About 50,000 rows of a 118-column pane:
 -        // libghostty-vt keeps about 1 KiB per row at that width.
 -        scrollback_bytes: num("PH_SCROLLBACK_BYTES", 48 << 20),
 -        client_buffer: num("PH_CLIENT_BUFFER", 8 << 20),

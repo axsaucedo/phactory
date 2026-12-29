@@ -2,6 +2,7 @@
 
 For your review before anything is built. You said of the map of menus: "let's make sure this is clear for review i want to go through this." 5 choices wait for you in part 4. The rest follows from them.
 
+**The screens:** captured from today's ph with stand-in sessions, in a window of 88 columns with a sidebar of 20, then edited, with empty rows cut. **Nothing in them that concerns hiding exists yet.** Each step says what was drawn in. `✻` is the logo of Claude Code. The questions, times and what the sessions do are made up, and today's ph still calls the phantom `lead`.
 
 **On this page:** [1. What hidden means](#1-what-hidden-means), [2. One morning](#2-one-morning), [3. Every place](#3-every-place), [4. Your 5 choices](#4-your-5-choices), [5. What it takes](#5-what-it-takes).
 
@@ -53,6 +54,7 @@ Drawn in: the line `5 hidden`, and the tab that held the 5 is taken out of the r
 
 ```
 ╭─ overview ──────────────────────────────────────────────────────────────────╮
+│ /  search                       │ claude  ~/code/phactory                   │
 │                                 │ ✻ idle · 3m                               │
 │  ✻ phantom                  3m  │                                           │
 │                                 │ > where does the guide stand?             │
@@ -223,7 +225,10 @@ You type `engine`.
 │  first type @ agents (project=… harness=…) · / files · ! what waited · > ·· │
 │  enter tab · ^s right · ^i below · ^o here                                  │
 │  ^t projects · ^r this project · ^e agents' own too                         │
+│▌  ✻ 2D engine  engine-2d · hidden · 9m                                      │
+│   ✻ engine round 2, the renderer  engine-2d · 2d                            │
 │   ✻ deploy the engine docs to the cluster  docs · 3d                        │
+│   ✻ compare three 2D engines  engine-2d · 5d                                │
 │─────────────────────────────────────────────────────────────────────────────│
 │2D engine                                                                    │
 │claude working 9m                                                            │
@@ -273,6 +278,7 @@ Drawn in: `hidden` in place of `tab 3`.
 The same as commands, which is how the phantom does it:
 
 ```sh
+ph hide shop                      # hide a session
 ph move-pane sound                # give it a tab again; exists today
 ph new --hidden -n sound claude   # start one hidden
 ```
@@ -302,6 +308,7 @@ Drawn in: the whole of it. Only the frame is captured.
 │ #  Projects      ││  against ph, 6 are done.                                         │
 │ ──────────────── ││                                                                  │
 │ BROKE OFF      3 ││>                                                                 │
+│ ✻ shop       15m ││                                                                  │
 │  ph stopped or   ││                                                                  │
 │  was killed,     ││                                                                  │
 │  work was runni… ││                                                                  │
@@ -354,12 +361,14 @@ Drawn in: `4 hidden`, and the tabs of the 4 are taken out of the row. The words 
 **Recommended: the word `hidden`,** where the tab's number stands, or as the heading.
 
 ```
+ ✻ 2D engine  engine-2d · hidden · 9m
  ✻ shop         shop · tab 2 · 9m
 ```
 
 The other options are a sign, which you would have to learn, or a dimmed row. Dimmed costs no room, but in ph dim already means idle or stopped:
 
 ```
+ ✻ 2D engine  engine-2d · ◌ · 9m
  ✻ shop         shop · tab 2 · 9m
 ```
 
@@ -372,6 +381,7 @@ The other option is by project, with a worker beside its main session. It keeps 
 ```
 │  ✻ phantom                  9m  │
 │                                 │
+│ engine-2d                    ▾  │
 │▌ ✻ water · hidden ← 2D eng… 5m  │
 │▌   water, ends at 60 frames     │
 │▌   60 frames on the test level  │

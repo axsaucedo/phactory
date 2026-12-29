@@ -23,9 +23,8 @@ say A ask
 expect A.state=blocked T.screen~="   round 3, ends at the ADRs"
 # Its own pane is meant where none is named. One line, whatever was sent.
 newtab B /bin/sh
-say B $PH_BIN about "$(printf 'the parser,\n research  first')"
-phrun J ls --json
-sleep 500
+say B $PH_BIN about "$(printf 'the parser,\n research  first')"; echo told-$((1+1))
+expect B.text~="told-2"
 phrun J ls --json
 expect J.out~="\"about\":\"the parser, research first\"" J.out~="\"about\":\"round 3, ends at the ADRs\""
 # With the pane from the start.

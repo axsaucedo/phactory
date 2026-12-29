@@ -10,6 +10,7 @@ from cells import *
 from scenes import L, wrap, cut, draw, typing, content, pane_title, WAITS, AMBER, TOOL, FACE
 
 W = 160
+AM, ETH, ES, ROW, SHOP = 'agentic-multiplexer', 'lantern', 'search-api', 'sports-app', 'shop'
 OTHER, HOME = 'other', 'home'
 
 class Pane:
@@ -22,8 +23,12 @@ class Tab:
 def the_day():
     P = Pane
     return [
+        Tab('garden', [P('garden')], HOME),
+        Tab('lantern', [P('newsletter', 'claude', 'working', ETH, '6m', 'Edit content/2026-12.md'), P('talks', 'claude', 'idle', ETH, '2h'), P('zsh', proj=ETH)], ETH),
+        Tab('sea', [P('ranking', 'claude', 'working', ES, '3m', 'Run make eval'), P('laps', 'claude', 'idle', ROW, '1h')], ES),
         Tab('factory', [P('factory', 'claude', 'working', AM, '12m', 'waits for 4 agents', front=True), P('inbox', 'claude', 'idle', None, '40m'), P('travel', 'claude', 'idle', None, '3h')], AM),
         Tab('icons', [P('icons', 'claude', 'working', AM, '8m', 'Edit src/marks.rs', 'factory', sub='icons'), P('glyphs', 'codex', 'working', AM, '7m', '', 'factory', sub='glyphs')], AM),
+        Tab('release', [P('bench', 'codex', 'working', AM, '9m', 'Run make bench', 'factory', sub='bench'), P('blog', 'claude', 'working', ETH, '', 'Read notes.md', 'factory')], AM),
         Tab('shop', [P('checkout', 'claude', 'done', SHOP, '5m', '71 tests pass'), P('e2e', 'codex', 'blocked', SHOP, '2m', 'permission: make test-e2e'), P('nvim', proj=SHOP)], SHOP),
         Tab('auto', [P('pr-digest', 'claude', 'working', SHOP, '4m', 'reads 7 pull requests'), P('deps-check', 'claude', 'idle', ES, '1h')], HOME),
         Tab('regex', [P('regex', 'claude', 'idle', None, '20m', by='', temp=True)], AM),
@@ -40,8 +45,10 @@ def opens_shell(day):
     return {'zsh@' + AM}
 def moves(day):
     src = next(t for t in day if t.name == 'release'); p = pane(day, 'blog')
+    src.panes.remove(p); next(t for t in day if t.name == 'lantern').panes.append(p)
     return {'blog'}
 def closes(day):
+    t = next(t for t in day if t.name == 'sea'); t.panes = [p for p in t.panes if p.name != 'laps']
     return {'ranking'}
 def restarts(day):
     out = set()
@@ -56,6 +63,7 @@ def restarts(day):
 def eleven():
     P = Pane
     names = 'icons look docs fuzz view copy find keys logs bench input'.split()
+    return [Tab('lantern', [P('newsletter', 'claude', 'working', ETH, '6m'), P('zsh', proj=ETH)], ETH),
             Tab('factory', [P('factory', 'claude', 'working', AM, '12m', 'waits for 11 agents', front=True)], AM),
             Tab('shop', [P('checkout', 'claude', 'idle', SHOP, '1h'), P('nvim', proj=SHOP)], SHOP)] + [
             Tab(n, [P(n, 'claude', 'blocked' if n == 'fuzz' else 'working', AM, '2m' if n == 'fuzz' else '8m', 'permission: make battery' if n == 'fuzz' else '', 'factory', sub=n)], AM) for n in names]
@@ -232,6 +240,7 @@ def side(s, kind, day, h):
     if kind[0] == '4': foot.insert(0, L([(' ( |o)' if kind == '4' else ' (o| )', LEAD), (' projects' if kind == '4' else ' tabs', NAME)], tag='switch'))
     s.rule(2, h - len(foot) - 1, 28); draw(s, 1, h - len(foot), 30, foot)
 
+FACTORY = [('› give logos, bench and the post to agents of their own', BRIGHT), '', [('● ', TOOL), ('Run ph new -c .github/worktrees/icons -n icons claude', BRIGHT)], ('  ⎿  p11', GREY), [('● ', TOOL), ('Run ph new --right p11 -c .github/worktrees/glyphs codex', BRIGHT)], ('  ⎿  p12', GREY), [('● ', TOOL), ('Run ph new -c .github/worktrees/bench -n bench codex', BRIGHT)], ('  ⎿  p13', GREY), [('● ', TOOL), ('Run ph new --right p13 -c ~/code/lantern', BRIGHT)], ('  ⎿  p14', GREY), '',
     ('Four agents work. I wait until one of them is done or', BRIGHT), ('asks something, and then read what it did.', BRIGHT), '', [('● ', TOOL), ('Run ph wait p11 p12 p13 p14 --any', BRIGHT)], '', [('✻ ', LEAD), ('Waiting for 4 agents', LEAD), (' 12m 40s · esc to stop', GREY)]]
 INBOX = [('› which letters of this week need an answer from me?', BRIGHT), '', ('Three. The bank wants a signature by Friday, the rest', BRIGHT), ('can wait until January.', BRIGHT)]
 TRAVEL = [('› trains to Lisbon in the first week of March', BRIGHT), '', ('There is one a day with a single change. It leaves at', BRIGHT), ('07:12 and takes 21 hours.', BRIGHT)]

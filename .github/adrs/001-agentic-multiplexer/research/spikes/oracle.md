@@ -9,10 +9,12 @@ What matters for the design:
 - **tmux 3.4 loses shift-enter and ctrl-enter completely** when the program in the pane asks for the kitty keyboard protocol (as Claude Code does), and also in plain mode. Nothing at all reaches the program. Zellij, herdr and tuios pass both through when the program asks for kitty keys, and turn them into a plain Enter otherwise. This is the landscape's top bug class, now measured. **measured** (`keys.py`)
 - **The key check is fast and stable.** 70 rows per target, 11 to 18 seconds per target, about 80 seconds for five targets. Three clean repeats gave identical tables except one tuios row (a focus event once arrived half). **measured**
 - **Seeded bugs were all caught:** 10 of 10 (six input faults, four tmux config faults). One scenario (`scrollback`) also flagged under every config fault, so it is a false alarm at exact tolerance and needs a looser check. **measured** (`seeded.py`)
+- **Restore from snapshots of tmux-resurrect works and round-trips:** every layout and folder kept, and save-restore-save identical every time, about 2 seconds each. Building it found a tmux 3.4 crash: with `window-size manual` and no client attached, `new-window` segfaults the server. **measured** (`resurrect.py`, crash report read)
 - **Our daemon needs one thing above all to be testable:** a way to ask for layout and pane state as data (geometry, folder, active tab, zoom). Keys and screens can go through the pty like any other target; the structural truth cannot be scraped reliably.
 
 ## What was built
 
+All in `research/spikes/oracle/`, run on 2026-12-20 on a Mac (macOS 27.2, Apple silicon). Scratch state lives under `./tmp/oracle` (or `$ORACLE_TMP`), sockets under short `~/.r2o-*` paths that are removed on stop.
 
 | File | What it does | Lines |
 |---|---|---|
@@ -20,7 +22,10 @@ What matters for the design:
 | `harness.py` | Runs a target in a pty, pumps its output into `vtterm`, writes query replies back. Wait conditions (`wait_text`, `wait_stable`, `ready`) instead of sleeps. One adapter class per target. | 274 Python |
 | `probe.py` | The program in the pane: raw mode, optionally enables kitty keys, bracketed paste, SGR mouse and focus events, then logs every chunk it reads as hex. | 32 |
 | `keys.py` | Key-delivery table: 32 keys in legacy and kitty modes, plus paste, click, wheel and focus. `direct` (no multiplexer) is the reference. | 115 |
+| `scenarios.json`, `screens.py` | 12 scenarios from the parity list, run on tmux with its keys and on Zellij with its CLI; compares pane geometry as fractions of the tab area, tab count, active tab, zoom, expected text and the copied text. | 14 + 135 |
 | `seeded.py` | Known bugs injected as input filters (between outer terminal and target) or as one broken line in the tmux config. | 51 |
+| `resurrect.py` | Restore tmux-resurrect snapshots into a private server, save, kill, restore, save again. | 108 |
+| `tmux.conf` | A small tmux config without plugins and popups; copy goes to a scratch file instead of `pbcopy`. | 62 |
 
 Build: `clang -O2 -I<xcframework>/Headers -o tmp/bin/vtterm vtterm.c <xcframework>/libghostty-vt.a -lc++` (0.2 s). The download URL in the emulators page is wrong: the prebuilt is at `https://release.files.ghostty.org/libghostty-vt/1.1.0/ghostty-vt-1.1.0.xcframework.zip` (checksum matched `SHA256SUMS` from the same folder). **measured**
 
@@ -50,10 +55,14 @@ Traps hit and fixed: Zellij and tuios drop keys typed in the first moments after
 
 Read it as: the `direct` column is what the program gets with no multiplexer (Ghostty straight into the program). `same` means the target delivered identical bytes. `^[` is Escape. Legacy mode means the program asked for nothing; kitty mode means it pushed kitty keyboard flag 1 (disambiguate), as Claude Code and Neovim do. Run 3 of 5 shown (`tmp/flake/3/table.md`); all **measured**.
 
+| mode | key | direct | tmux 3.4 (this config) | Zellij 0.46.1 | herdr 0.9.5 | tuios 0.13.3 |
 |---|---|---|---|---|---|---|
 | legacy | shift-enter | `^[[27;2;13~` | **nothing** | `^M` | `^M` | `^M` |
 | legacy | ctrl-enter | `^[[27;5;13~` | **nothing** | `^M` | `^M` | `^J` |
 | legacy | alt-enter | `^[^M` | same | same | same | `^M` |
+| legacy | ctrl-l | `^L` | nothing (`C-l` is a pane binding) | same | same | same |
+| legacy | ctrl-a | `^A` | nothing (the prefix) | same | same | same |
+| legacy | alt-1 | `^[1` | nothing (a tab key) | same | same | nothing |
 | legacy | shift-up | `^[[1;2A` | same | same | same | nothing |
 | legacy | alt-left | `^[[1;3D` | same | nothing | same | nothing |
 | legacy | home / end | `^[[H` / `^[[F` | `^[[1~` / `^[[4~` | same | same | same |
@@ -75,16 +84,19 @@ Which are bugs and which are legitimate:
 - **tmux 3.4 dropping shift-enter and ctrl-enter: a bug** (or at least a hostile default). tmux turns on modifyOtherKeys on the outer terminal, so Ghostty sends `CSI 27;2;13~`; tmux 3.4 then has nothing it is willing to forward to a program that did not ask for modifyOtherKeys, and kitty mode is something 3.4 does not know. The key simply vanishes. Newer tmux has `extended-keys-format csi-u`; I did not test 3.8.
 - **tmux translating kitty keys back to legacy: expected for 3.4**, which has no kitty protocol. Programs that rely on it (telling esc from alt, ctrl-i from tab) lose that under tmux.
 - **Zellij, herdr, tuios turning shift-enter into Enter in legacy mode: a reasonable choice**, better than dropping it, but a TUI that wants shift-enter must ask for kitty keys.
+- **Keys taken by the multiplexer** (tmux: ctrl-a, ctrl-l, alt-1 from this config; tuios: alt-1, shift-up, alt-left; Zellij: alt-left; herdr: pgup) are bindings, not bugs. They are still a finding: each tool has a few keys a program in the pane can never get, and a `C-l` binding means clear-screen never reaches the shells.
 - **tmux's home/end as `^[[1~`/`^[[4~`: legitimate**, from `tmux-256color` terminfo.
 - **tuios sending three wheel events per notch and alt-enter as plain Enter: tuios quirks** worth reporting upstream; alt-enter is a real loss.
 
 ## (b) Screen parity: tmux against Zellij
 
+12 scenarios from the parity list. tmux is driven with keys through the outer terminal (`C-a s`, `C-a i`, `C-a c`, `M-1`, `C-S-Left`, `Cmd-Right` as iTerm's `ESC[9001~`, `C-a z`, `C-h`, vi copy mode). Zellij is driven through `zellij action`, the way an agent would. **measured** (`screens.py zellij`, one run, 52 s for both targets)
 
 | Scenario | tmux s | Zellij s | Result | Bug or legitimate |
 |---|---|---|---|---|
 | split right, new pane in same folder | 0.8 | 0.8 | same (50/50) | |
 | split down, same folder | 0.8 | 0.8 | same | |
+| new tab in the pane's folder | 0.8 | 4.8 | **diff**: Zellij's new tab opens in the session folder | legitimate default, but it breaks the tmux habit; `new-tab --cwd` would fix it |
 | switch tab by number | 1.6 | 1.7 | same | |
 | resize pane by two steps | 1.2 | 1.4 | **diff**: tmux 42/58, Zellij 30/70 | legitimate: Zellij resizes by percent, tmux by cells |
 | move tab right | 1.6 | 1.7 | same | |
@@ -124,12 +136,19 @@ Caught 10 of 10, each by the row you would expect. The false-pass rate on this s
 - Five repeated runs of all five targets: runs 3, 4 and 5 took 79 to 80 s and gave identical tables except one tuios focus row in run 4 (one `^[[O` instead of `^[[O^[[I`). Runs 1 and 2 failed at tuios because my cleanup missed the tuios daemon (its process name is the full path); fixed, and a rerun left nothing behind. So: target flakiness 1 row in 210 tuios rows; harness flakiness 2 of 5 runs before the fix.
 - Screens: 0.7 to 1.8 s per scenario per target, 52 s for 12 scenarios on two targets.
 - Resurrect: about 1.8 s per snapshot.
+- A whole suite (keys on five targets, screens on two, resurrect on the snapshots) is about 2.5 minutes serial. Targets are independent, so in parallel it is the slowest target, about 20 s for keys.
 
 ## Save, kill, restore (tmux, resurrect format)
 
+A set of saved snapshots, read-only. Folders were mapped to scratch folders (a hash of the real path), every command replaced by `sh`, window sizes taken from the layout string. **measured**
 
-|---|---|---|
+| | Kept |
+|---|---|
+| Snapshots | save-restore-save identical in all |
+| Windows (layout geometry, pane ids ignored) | all |
+| Panes (folder) | all |
 
+Snapshots taken close together are near duplicates; a corpus should pick distinct layouts across months. Pane ids and the layout checksum legitimately change on restore and are normalised away.
 
 The tmux crash: with `set -g window-size manual` and no client attached, `new-window -d` killed the private server. The macOS crash report shows SIGSEGV in `clients_calculate_size` called from `default_window_size` and `spawn_window`. **measured** (`~/Library/Logs/DiagnosticReports/tmux-2026-12-20-15*.ips`). The coordinator's tmux dive reports the same bug fixed upstream in 3.7, and notes that the round 1 emulators spike's tmux files use that setting. The restore here uses `default-size` instead. This is the kind of thing an oracle finds by accident: the reference itself crashes, so the harness must tell "target died" apart from "target differs".
 
@@ -158,11 +177,13 @@ The coordinator also pointed at tmux's own `regress/`: 35 input scripts that use
 
 ## What could not be automated
 
+How it feels: key latency as perceived, flicker, smoothness of resize, and whether a redraw tears. Looks: colours, faces in borders, glyph widths in the font, the theme. Anything that needs the Mac clipboard or the real Ghostty window (the copy check writes to a file instead). Mouse drag selection was not scripted. These need a person, or screenshots compared by eye.
 
 ## What this means for the design
 
 - Make this harness the test harness for our daemon. Add the daemon as a sixth target; it needs only the adapter above. Keep `direct` as the reference for keys and tmux as the reference for structure.
 - Ship with the kitty keyboard protocol passed through when the program asks, and with shift-enter turned into something rather than nothing when it does not. tmux 3.4's silent drop is the bug users blame on agents.
+- Never bind a key in the root table that a shell or agent needs without a way through (`C-l`); let the oracle list which keys a configuration takes.
 - Expose layout and pane state as JSON from day one. It is what made Zellij testable in minutes and what herdr and tuios would need wiring for.
 - Upgrade the tmux reference to 3.8 before relying on it for structure, and keep a check that tells "target crashed" from "target differs".
 - Keep geometry checks tolerant (fractions, 0.05) and text checks content-only; anything exact about scroll position is flaky.

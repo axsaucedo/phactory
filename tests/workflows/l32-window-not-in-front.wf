@@ -18,7 +18,7 @@ advance 900
 expect G.quiet>=600 G.fx.focus=0 G.fx.pane.2.state=working
 # News is there, and still.
 say W ask
-expect@2 G.fx.pane.2.state=blocked G.fx.pane.2.news=rest G.fx.tab.1.news=rest
+within@2 G.fx.pane.2.state=blocked G.fx.pane.2.news=rest G.fx.tab.1.news=rest
 advance 900
 expect G.quiet>=600
 # A program that prints up to 100 lines a second, for 6 seconds by the clock and not by its

@@ -2,11 +2,14 @@
 // the Phactory Floor, right after a key of the host user on it. Not that of a session, and not a line in the
 // phantom's chat, since what is typed there can be typed by a program. Each question has a code of its own.
 use super::Core;
+use super::answers::Effect;
 use super::dialog::Dialog;
 use super::recent::Visit;
 use crate::clock::Instant;
+use crate::input::Ev;
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
+use crate::vt::{Key, Mods};
 use crate::{clock, proc};
 use serde_json::{Value, json};
 use std::hash::{Hash, Hasher};
@@ -49,7 +52,27 @@ pub(super) struct Permits {
     pub(super) looked: Option<Instant>,
     /// The list of blocked actions that ph has open in a pane, for a yes (recent.rs).
     pub(super) visit: Option<Visit>,
+    /// The letters that the Floor takes after ph's prefix now, as it named them itself. `\r` is Enter.
+    letters: String,
+    /// The prefix was handed to the Floor, whose buttons glow.
+    lent: Option<Lent>,
 }
+
+/// In which pane, by which window, and until when it holds.
+struct Lent {
+    pane: PaneId,
+    from: Option<u64>,
+    until: Instant,
+}
+
+/// What the Floor gets for ph's prefix: `ESC [ N ~` with these, and `SIGN` and the code of a letter for that letter after it. Each says
+/// how it is and none switches over, so the Floor cannot get out of step, and no key or paste arrives there as one of them.
+const SIGN: u32 = 9000;
+const DARK: u32 = SIGN;
+const GLOW: u32 = SIGN + 1;
+
+/// So long the Floor's buttons glow with no key after the prefix.
+const GLOWS: Duration = Duration::from_secs(5);
 
 impl Permits {
     /// A key went to the pane, or its agent's turn is over: whatever it asked may have its answer there, and Claude Code does not
@@ -96,7 +119,7 @@ impl Core {
     pub(super) fn permit(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
         let Some(p) = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()).and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name) else {
             // No session may ask in the name of another.
-            let _ = reply.send(Some(Reply::err("no such pane, or the question does not come from it")));
+            let _ = reply.send(Some(self.refuse("permit", &r.pane, "no such pane, or the question does not come from it".into())));
             return;
         };
         let id = p.id;
@@ -118,9 +141,65 @@ impl Core {
         self.see_to_permits();
     }
 
+    /// The questions that ph has for the Floor, for `state`: `A held` for one that Claude Code waits for, `A dialog` for one on its screen,
+    /// `A gone` for one that has left it and can still be let through.
+    pub(super) fn asks_known(&self) -> Vec<String> {
+        let held = self.permits.asks.iter().map(|a| (a.pane, "held"));
+        let dialogs = self.permits.dialogs.iter().filter(|d| !d.given).map(|d| (d.pane, if d.gone { "gone" } else { "dialog" }));
+        held.chain(dialogs).map(|(id, how)| format!("{} {how}", self.name_of(Some(id)))).collect()
+    }
+
     /// A Floor stands beside the phantom that has said it can answer, and it is still the same program.
     pub(super) fn board_answers(&self) -> bool {
         self.permits.board.is_some_and(|(id, pid)| self.panel() == Some(id) && self.panes.get(&id).is_some_and(|p| p.pid == pid && p.exit.is_empty()))
+    }
+
+    /// ph's prefix was pressed, by the host user's own keyboard. A Floor that has the keys and has named letters hears of it, so that its
+    /// buttons glow with the tabs.
+    pub(super) fn lend(&mut self) {
+        let Some(pane) = self.focus().filter(|id| self.hand && self.board_answers() && self.panel() == Some(*id) && !self.permits.letters.is_empty()) else { return };
+        self.permits.lent = Some(Lent { pane, from: self.from, until: Instant::now() + GLOWS });
+        self.sign(pane, GLOW);
+    }
+
+    /// Whether what comes after the prefix is the Floor's: one of its letters. It gets that with a sign on it, and only so does a
+    /// letter answer there. For all else its buttons turn dark, and ph does what it always does.
+    pub(super) fn floor_takes(&mut self, e: &Ev) -> bool {
+        let Some(l) = self.permits.lent.take() else { return false };
+        let letter = match e {
+            Ev::Key(k) if self.hand && Mods::SHIFT.contains(k.mods) && self.focus() == Some(l.pane) => {
+                let c = if k.key == Key::Enter && k.mods.is_empty() { Some('\r') } else { k.text.chars().next().filter(|_| k.text.len() == 1) };
+                c.filter(|c| self.permits.letters.contains(*c))
+            }
+            _ => None,
+        };
+        self.sign(l.pane, letter.map_or(DARK, |c| SIGN + c as u32));
+        if let Some(p) = self.panes.get_mut(&l.pane).filter(|_| letter.is_some()) {
+            p.hand = Some(Instant::now());
+        }
+        letter.is_some()
+    }
+
+    /// The prefix that the Floor heard of is over: something else is in front, that window has gone, or nobody pressed a key.
+    pub(super) fn see_to_lent(&mut self) {
+        let Some(l) = &self.permits.lent else { return };
+        let (pane, late) = (l.pane, Instant::now() >= l.until || l.from.is_some_and(|id| self.ui.iter().all(|c| c.sub.id != id)));
+        if late || !self.prefix || self.focus() != Some(pane) {
+            self.dirty |= late;
+            self.prefix &= !late;
+            self.permits.lent = None;
+            self.sign(pane, DARK);
+        }
+    }
+
+    pub(super) fn lent_due(&self) -> Option<Instant> {
+        self.permits.lent.as_ref().map(|l| l.until)
+    }
+
+    fn sign(&mut self, pane: PaneId, n: u32) {
+        if let Some(p) = self.panes.get_mut(&pane) {
+            p.his(format!("\x1b[{n}~").into_bytes());
+        }
     }
 
     /// They look at the pane, where its own dialog is.
@@ -149,7 +228,7 @@ impl Core {
         }
         let of = |a: &Ask| {
             let p = &self.panes[&a.pane];
-            json!({"code": a.code, "kind": "permission", "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "says": a.says, "text": a.text, "since": a.since})
+            json!({"code": a.code, "kind": "permission", "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "says": a.says, "text": a.text, "since": a.since, "options": [], "same": "", "age": "", "size": ""})
         };
         let all = Value::from(self.permits.asks.iter().map(of).chain(self.dialogs_for_floor()).collect::<Vec<_>>()).to_string();
         if let Some(dir) = self.dir().filter(|_| all != self.permits.wrote) {
@@ -178,14 +257,35 @@ impl Core {
         Ok(())
     }
 
-    /// The request `answer`.
+    /// The request `answer`. One with the `id` of an earlier one presses nothing, and says what became of that.
     pub(super) fn answer(&mut self, r: &Req) -> Result<String, String> {
+        self.floor_of(r)?;
+        let asked = self.permits.asks.iter().find(|a| a.code == r.name).map(|a| a.pane).or(self.permits.dialogs.iter().find(|d| d.code == r.name).map(|d| d.pane));
+        let pane = self.answers.pane_of(&r.id).or(asked.map(|id| self.name_of(Some(id))));
+        let Some(pane) = pane.filter(|_| !r.id.is_empty()) else { return self.answer_once(r) };
+        let words = format!("{} {} {}", r.text, r.name, String::from_utf8_lossy(&r.data));
+        if let Some(before) = self.answer_comes(r, &pane, &words).map_err(|e| format!("{e}; nothing was answered"))? {
+            return Ok(before);
+        }
+        let said = self.answer_once(r);
+        match &said {
+            Err(why) => self.answer_entered(&r.id, Err(why), false),
+            // Nothing was to be pressed for it.
+            Ok(_) if self.permits.visit.as_ref().is_none_or(|v| v.id != r.id) => self.answer_over(&r.id),
+            Ok(_) => {}
+        }
+        said
+    }
+
+    fn answer_once(&mut self, r: &Req) -> Result<String, String> {
         let board = self.floor_of(r)?;
         if r.text == "ready" {
-            self.permits.board = Some(board);
-            self.permits.wrote.clear();
+            if self.permits.board.replace(board) != Some(board) {
+                self.permits.wrote.clear();
+            }
+            self.permits.letters = r.data.iter().filter(|b| b.is_ascii_alphanumeric() || **b == b'\r').map(|b| *b as char).collect();
             self.see_to_permits();
-            return Ok(String::new());
+            return Ok(self.permits.letters.clone());
         }
         self.by_their_key(r)?;
         let Some(i) = self.permits.asks.iter().position(|a| a.code == r.name) else {
@@ -202,6 +302,7 @@ impl Core {
         // First the ledger, and no more than ph knows: that keys came from a window of a terminal app, and not who pressed them.
         self.ledger(&format!("{name} asked for a permission ({}), {word}{why} on its card of the Phactory Floor, by keys from a terminal window: {}", a.code, json!(a.text)))?;
         let a = self.permits.asks.remove(i);
+        self.answer_pressed(&r.id, a.pane, Effect::Taken { hook: a.hook, child: !a.child.is_empty() }, r.text == "no");
         let _ = a.reply.send(Some(Reply::text(if r.title.is_empty() { word.clone() } else { format!("{word}\n{}", r.title) })));
         self.child_heard(a.pane, &a.child, &a.words);
         self.log(json!({"pane": name, "permit": a.code, "answer": word}));

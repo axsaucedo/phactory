@@ -17,6 +17,7 @@ focus() { d "{\"op\":\"focus\",\"pane\":\"$1\"}" >/dev/null; }
 tab() { d "{\"op\":\"tab\",\"a\":$1}" >/dev/null; }
 shut() { d "{\"op\":\"kill\",\"pane\":\"$1\"}" >/dev/null; }
 up() {
+  # A new split runs a bare shell: the rc of a full one can start other programs.
   export PH_DEFAULT_CMD="/bin/zsh -f"
   "$PH" daemon "$SOCK" "$tmp/layout-$$.json" >"$tmp/daemon.log" 2>&1 & DPID=$!
   i=0; while [ ! -S "$SOCK" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done

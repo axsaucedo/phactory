@@ -75,6 +75,11 @@ fn said(r: Reply) -> Vec<u8> {
 }
 
 impl Core {
+    /// The feeds that are connected, by name, for `state`.
+    pub(super) fn feed_names(&self) -> Vec<&str> {
+        self.feeds.iter().map(|f| if f.name.is_empty() { "-" } else { f.name.as_str() }).collect()
+    }
+
     /// The first request of a connection. One of each name, so that two never fight over a line.
     pub(super) fn begin_feed(&mut self, r: &Req, conn: Option<(u64, UnixStream)>) -> Option<Reply> {
         let Some((id, sock)) = conn else { return Some(Reply::err("feed needs a connection")) };
@@ -210,7 +215,7 @@ impl Core {
         let fg = |p: &Pane| p.fg.clone().unwrap_or_else(|| self.fg_info(p));
         let tab = |p: &Pane| self.tab_of(p.id).unwrap_or_default().to_string();
         let now: BTreeMap<PaneId, [String; 7]> = self.panes.values().map(|p| (p.id, [p.name.clone(), Self::shown(p, &fg(p)).word().into(), p.kind.clone(), p.msg.clone(), p.called.clone(), tab(p), self.name_of(Some(p.by))])).collect();
-        let front = self.focus().and_then(|id| self.panes.get(&id)).map(|p| (p.id, p.name.clone(), if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() })).unwrap_or_default();
+        let front = self.focus().and_then(|id| self.panes.get(&id)).map(|p| (p.id, p.name.clone(), fg(p).cwd)).unwrap_or_default();
         let waiting = self.waiting_json();
         // By the daemon's clock, or a test that sends it ahead would make each row another one.
         let mut same = waiting.clone();
@@ -352,10 +357,10 @@ impl Core {
         self.dirty = true;
     }
 
-    /// Whether the yes to a plugin is the person's: from its page, in the popup, after a key of theirs. Nothing
-    /// else types there (`Pane::adds`).
+    /// Whether the yes to a plugin is the person's: from its page, in the popup, that no session opened, after a key of
+    /// theirs. Nothing else types there (`Pane::adds`).
     pub(super) fn may_add(&self, r: &Req) -> Result<(), String> {
-        let page = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).filter(|p| p.name == r.from && p.adds());
+        let page = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).filter(|p| p.name == r.from && p.adds && p.opener == 0 && !p.env.contains_key(crate::told::STARTED_BY));
         page.filter(|p| p.keyed).map(|_| ()).ok_or("only the person says yes to a plugin, on the page that ph plugins add opens".into())
     }
 
@@ -366,6 +371,12 @@ impl Core {
         s.again = (!s.second).then(|| Instant::now() + AGAIN);
         self.dirty = true;
         true
+    }
+
+    /// The plugins that ph has started and that are not there.
+    pub(super) fn feeds_missing(&self) -> Vec<String> {
+        let gone = self.started.iter().filter(|(name, s)| !s.ended.is_empty() && !self.feeds.iter().any(|f| f.name == **name));
+        gone.map(|(name, s)| format!("the plugin {name}: its feed {}", s.ended)).collect()
     }
 
     /// For `ph plugins`: how the feed of each plugin is, and what it shows.

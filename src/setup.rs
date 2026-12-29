@@ -48,9 +48,9 @@ const PROFILES: [(&str, &str); 3] = [
 const AD_HOC: &str = "Signed ad hoc means signed by nobody: fine on the Mac it was built on, but software that guards\na company's Mac may stop it.";
 const LEFT: &str = "\nWhat is left of ph is its programs, and ~/.ph with your settings, logs and temporary work. To be rid of all of it:
 
-  ph kill-server      ends every pane
-  make uninstall      in ph's repository: takes out what make install put there
-  rm -rf ~/.ph        look first at ~/.ph/kept and ~/.ph/tmp, where work of yours may be";
+  ph kill-server --force   ends every pane, with all agents and the phantom
+  make uninstall           in ph's repository: takes out what make install put there
+  rm -rf ~/.ph             look first at ~/.ph/kept and ~/.ph/tmp, where work of yours may be";
 const RELOAD: &str = "The first time: reload Ghostty's config (cmd+shift+,), open a new window and run ph in it.\nAfter that ph does it by itself: a window with an older shader gets this one when ph starts in it.";
 
 #[derive(Clone, Copy, PartialEq, Debug)]

@@ -216,6 +216,7 @@ class Win {
   sidebar(g, x, y, w, h) {
     const cfg = this.cfg, wd = this.world, inner = x + 2, xr = x + w - 2, sel = k => this.inside && this.sel === k;
     const bot = y + h, p = this.pane(); let yb = bot;
+    const plans = [["plan A", 71, "3d"], ["plan B", null, "$18 today"], ["plan C", 38, "5d"]];
     if (h >= 34) { yb -= 5; g.box(x, yb, w, 5, { fg: C.grey }); this.title(g, x, yb, w, [["plans", { fg: C.dim }]]); plans.forEach(([n, pc, r], i) => { g.put(inner, yb + 1 + i, n, { fg: C.dim }); if (pc != null) { this.meter(g, inner + 12, yb + 1 + i, 8, pc); g.put(inner + 21, yb + 1 + i, pc + "%", { fg: C.text }, xr); } g.put(xr - r.length, yb + 1 + i, r, { fg: C.faint }, xr); }); }
     if (h >= 26) {
       const s = isAgent(p), n = s ? 5 : 3; yb -= n; g.box(x, yb, w, n, { fg: C.grey }); this.title(g, x, yb, w, [["this pane", { fg: C.dim }]]);

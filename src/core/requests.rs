@@ -68,7 +68,7 @@ pub(super) const REACTS: Duration = Duration::from_secs(3);
 const LONGEST: Duration = Duration::from_secs(86400);
 
 /// Whether `ph wait --state` takes it: a state of `ph ls`, or one of the two ways to go.
-fn waits_for(word: &str) -> bool {
+pub(super) fn waits_for(word: &str) -> bool {
     State::of(word).is_some() || ["quit", "closed"].contains(&word)
 }
 
@@ -421,6 +421,8 @@ impl Core {
             // or without a name it shows a prompt that says `data`.
             "hook" => match need(target) {
                 Ok(id) => {
+                    #[cfg(feature = "forks")]
+                    crate::tape::add(&self.panes[&id].name, "hook", serde_json::json!({"text": r.text, "a": r.a, "name": r.name, "says": String::from_utf8_lossy(&r.data)}).to_string().as_bytes());
                     match r.text.as_str() {
                         "began" => self.turn_began(id),
                         "ended" => self.turn_ended(id, r.a.max(0) as usize),
@@ -450,9 +452,14 @@ impl Core {
             // `ph done`: the work of this turn is done, and `text` shows it.
             "done" => match need(target) {
                 Ok(id) => {
-                    self.says_done(id, &r.text);
+                    self.says_done(id, &r.text, r.argv.first().map_or("", String::as_str));
                     Reply::ok()
                 }
+                Err(e) => e,
+            },
+            // `ph tried`: what came of it when somebody else tried what the session in `pane` built.
+            "tried" => match need(target) {
+                Ok(id) => self.was_tried(id, if self.they_ask(&r) { "" } else { &r.from }, &r.text, r.all).map_or_else(Reply::err, |_| Reply::ok()),
                 Err(e) => e,
             },
             // `ph then`: what the session in `pane` is told after the next restart, or nothing if `text` is empty.
@@ -559,7 +566,9 @@ impl Core {
             "plugins" if r.text == "yes" => self.may_add(&r).map_or_else(Reply::err, |()| Reply::ok()),
             "plugins" if r.text == "failed" => {
                 let git = r.argv.join(" ");
-                self.log(serde_json::json!({"op": "plugin", "name": r.name, "git": git}));
+                // Git says the whole address again. What stands before its last @ is a login, whatever signs are in that.
+                let said: Vec<String> = git.split(' ').map(|w| w.rfind('@').filter(|_| w.contains("://")).map_or_else(|| w.to_string(), |at| format!("...{}", &w[at..]))).collect();
+                self.log(serde_json::json!({"op": "plugin", "name": r.name, "git": said.join(" ")}));
                 let here = crate::added::record(&self.dir().unwrap_or_default(), &r.name).is_some();
                 self.not_come.insert(r.name.clone(), crate::added::why_not(&r.name, &git, here));
                 Reply::ok()
@@ -676,9 +685,7 @@ impl Core {
                 }
             }
             "read" => match need(target) {
-                Ok(id) => {
-                    Reply::text(self.panes[&id].text(r.history))
-                }
+                Ok(id) => Reply::text(self.panes[&id].text(r.history)),
                 Err(e) => e,
             },
             // `ph set`: with `argv` (glow=high, pin=/path) change those and say what each does, else
@@ -713,6 +720,9 @@ impl Core {
             // `ph keys` in all its forms: what the prefix is.
             "keys" => Reply::text(format!("C-{}", self.leader)),
             // `ph phantom`: to the phantom and back.
+            // Only whether they may (asks.rs): the command itself brings the notes.
+            "phantom" if r.text == "restore" => Reply::text(String::new()),
+            "phantom" if r.text.starts_with("backup-") => self.backup(&r).map_or_else(Reply::err, Reply::text),
             "phantom" => match self.go_lead() {
                 Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
@@ -775,8 +785,8 @@ impl Core {
         if p.unopened {
             return Reply::err(p.not_open());
         }
-        if p.adds() {
-            return Reply::err("only the keyboard answers there: it asks the person about a plugin");
+        if p.adds {
+            return Reply::err("only the keyboard answers there: it asks the person");
         }
         if !hand && let Some(why) = p.keyboard_only() {
             return Reply::err(why);
@@ -887,7 +897,7 @@ impl Core {
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
                 "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "about": p.about, "children": children::json(p),
+                "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "to_try": p.to_try, "about": p.about, "children": children::json(p),
                 "session": p.session(),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 // The phantom's pane may be closed, and is another one when it is opened again.
@@ -939,7 +949,7 @@ impl Core {
         let mut s = json!({
             "cols": self.ui_cols, "rows": self.ui_rows, "area": [area.y, area.y + area.h], "focus": focus, "clients": self.clients, "pictures": self.ui.iter().any(|c| c.pictures),
             "subs": self.subs.len(), "drops": self.drops, "unhandled": self.unhandled, "tabs": tabs,
-            "looking": self.clients > 0 && self.term_focus, "awake": self.is_awake(),
+            "looking": self.clients > 0 && self.term_focus, "awake": self.is_awake(), "waits": self.waits.len(), "feeds": self.feed_names(), "asks": self.asks_known(),
         });
         // The overview: the columns of the sidebar, and what is selected in it
         // and in the popup while they have the keys, and which list that popup has.

@@ -80,6 +80,7 @@ scene((() => {
       from: "herdr, cmux, tty7 and tuios's agents view. It's the most common setup across the tools we looked at." },
   ];
   const TG = [
+    { id: "n", label: "Sessions", values: [{ id: "7", label: "7 (an example)" }, { id: "30", label: "30 (a larger example)" }] },
     { id: "life", label: "Active / paused / dormant", short: "Lifecycle", values: [{ id: "off", label: "off" }, { id: "on", label: "derived from state and time", note: "A session is active when it's working, waiting or was used in the last hour. It's paused when it's been idle for 1 to 24 h, and dormant (and folded away) when it's been idle for over a day. We compute this, so there's nothing for you to manage. It was your idea, and tuios folds agents that have been at rest for over an hour in the same way." }] },
     { id: "acts", label: "Snooze / settle / quiet", short: "Actions", values: [{ id: "off", label: "not in v1" }, { id: "on", label: "shown", note: "z snoozes a session (for an hour, or until tomorrow), D settles it (shelves it until it needs you) and q makes it quiet (no items for a background worker, but never for a permission). We took these from tuios, and T3 Code archives threads in a similar way." }] },
   ];
@@ -188,6 +189,7 @@ scene((() => {
     optLabel: "Interrupt by", options: OPTS, toggles: TG, build,
     render: (S, o, tg) => desk(term(S, { mode: "ph", maxTabs: tg.n === "30" ? (o === "sidebar" ? 5 : 7) : 99, sidebar: o === "sidebar" ? sidebarHtml(S, { life: tg.life === "on", cap: 6 }) : null }), S),
     notes: `<ul><li><b>Read</b>: we read tuios's Inbox, its held approvals (off by default because the pane shows nothing), snooze, settle, quiet and burst grouping in codebases/tuios.md. cmux's Feed parks the PermissionRequest hook for up to 120 s (codebases/cmux.md), and the once-per-pane banner and grace rules come from notifications.md.</li>
+      <li><b>Examples</b>: both loads, 7 agents and 30 sessions.</li>
       <li><b>Made up</b>: the 30-session day, the names and the exact keys (<code>^a n</code>, <code>^a i</code>, <code>z</code>, <code>D</code>).</li></ul>`,
   };
 })());

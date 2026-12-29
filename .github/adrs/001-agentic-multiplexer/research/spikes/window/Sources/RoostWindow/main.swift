@@ -176,6 +176,7 @@ final class App: NSObject, NSApplicationDelegate, LocalProcessTerminalViewDelega
         let p = Pane(id: "p\(panes.count + 1)", name: name, view: v)
         panes.append(p)
         content.addArrangedSubview(v)
+        // zsh -f: never load the user's rc here.
         var env = Terminal.getEnvironmentVariables(termName: "xterm-256color")
         env.append("ROOST_PANE=\(p.id)")
         env.append("PS1=%1~ %# ")

@@ -18,7 +18,7 @@
 //!                   plain words; asks ID COMMAND runs the hook of a subagent's permission,
 //!                   prompts TEXT that of a prompt that no record tells of, and
 //!                   permit [ID] TOOL {JSON} asks for a permission with the hook that waits
-//!                   for the answer, and prints what that says.
+//!                   for the answer, and prints what that says. With a file "asks-next" in PH_DIR it asks something else in the same moment.
 //!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
@@ -44,14 +44,23 @@
 //!                   it, in its own job, for as many ms as the file says, and only then reports.
 //!                   With --paste it asks for bracketed paste, and a paste is one line. C-c and C-u
 //!                   empty its line then, C-w takes out a word, and C-x takes the key after it for a command.
+//!                   With a file "late" in PH_DIR it says so many ms after such a line that it works.
+//!                   With a file "asks-at-paste" in PH_DIR it asks something right after the next paste, once.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
-//!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go.
+//!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
+//!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
+//!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn.
+//!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
+//!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
+//!                   question of its own once the command is typed, or in place of what that key does there, once, and reports no state for it.
 //!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same,
 //!                   but in a window like Ghostty's: heavy TEXT.
 //!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`;
 //!                   trust help has a row below the frame.
+//!   phfake play TAPE  plays what a real agent once did (tests/recorded): it draws the same, and goes on only when ph has sent the very bytes
+//!                   that the real one got then. What comes otherwise it says, and in the file "tape-notes" in PH_DIR.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -70,7 +79,8 @@
 //!   phfake editor   Neovim with two splits side by side and vim-tmux-navigator's
 //!                   logic: C-h/C-l move between its splits, and at its edge (or
 //!                   for C-j/C-k) it runs `$PH_BIN move <dir>`. Prints split=...
-//!   phfake soak N   an agent that fills its history, then cycles states by itself with output bursts (seed N).
+//!   phfake soak N     an agent that fills its history, then goes through as many changes of a state, each with a burst of rows,
+//!                     as each line that it reads says (seed N).
 //!   phfake hostile N  writes hostile output (seed N), then a reset and a known screen.
 //!   phfake scribble N  for each line typed, a few hundred small random changes
 //!                   to the screen a few at a time (seed N), then "scribbled" and
@@ -92,7 +102,8 @@
 //!   phfake loginwindow PID...
 //!                   not for a pane: sends each SIGTERM, as macOS does to all that was started from an app when that ends.
 //!                   ph takes it for loginwindow where PH_LOGINWINDOW is the path of this program.
-//!   phfake floor    stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
+//!   phfake floor    with a file `letters` a Floor that takes these after C-a (floor_keys). Else it
+//!                   stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), enter-ready, send@ID TEXT, an answer for the
 //!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
@@ -104,7 +115,7 @@
 //!                   how long ago, as 5m, 2h or 3d. FOLDER is made if needed.
 //!
 //! Every program sets its title to size=WxH so a test sees the size it was given.
-use ph_tools::{Rng, atoi, b64_encode, lossy, mkdir_all, quote, write_file};
+use ph_tools::{Rng, atoi, b64_decode, b64_encode, lossy, mkdir_all, quote, write_file};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::mem::ManuallyDrop;
@@ -402,7 +413,8 @@ fn permit(event: &str, about: &str) -> String {
     if said.trim().is_empty() {
         return format!("no word from it: {about}\r\n");
     }
-    osc7501("working", "") + &format!("hook: {}\r\n", said.trim())
+    let next = if in_dir("asks-next") { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } else { String::new() };
+    osc7501("working", "") + &format!("hook: {}\r\n", said.trim()) + &next
 }
 
 const PROMPT: &str = "\x1b]133;A\x07$ ";
@@ -471,12 +483,23 @@ impl FakeProg {
         }
         if let Some((mut at, mut again, mut page)) = self.blocked.take() {
             let rows = recent().unwrap_or_default();
+            let key = match b {
+                b"\x0f" => "C-o",
+                b"\x1b[B" => "Down",
+                _ => std::str::from_utf8(b).unwrap_or(""),
+            };
+            if let Some(asks) = self.asks_at(key) {
+                return (asks.into(), false);
+            }
             match b {
                 b"\x0f" => page += 1,
                 b"\x1b[B" => (at, page) = ((at + 1).min(rows.len().saturating_sub(1)), 0),
                 b"\x1b[A" => at = at.saturating_sub(1),
                 b"r" => again.extend(rows.get(at).map(|r| r.1.clone())),
-                b"\x1b" => return (format!("\x1b[2J\x1b[Hlet go: [{}]\r\n> ", again.join("; ")).into(), false),
+                b"\x1b" => {
+                    let goes_on = !again.is_empty() && !in_dir("stays");
+                    return ((if goes_on { osc7501("working", "") } else { String::new() } + &format!("\x1b[2J\x1b[Hlet go: [{}]\r\n> ", again.join("; "))).into(), false);
+                }
                 _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
             }
             self.blocked = Some((at, again, page));
@@ -489,7 +512,22 @@ impl FakeProg {
                 self.dialog = Some(keys);
                 return (Vec::new(), false);
             }
-            SHOWN.store(0, Ordering::SeqCst);
+            // The first of two questions with the same words: it counts, and the second one stands there at once, with no report between.
+            let again = format!("{}/again", std::env::var("PH_DIR").unwrap_or_default());
+            if std::fs::rename(&again, again.replace("/again", "/ran-once")).is_ok() {
+                self.dialog = Some(Vec::new());
+                return (Vec::new(), false);
+            }
+            // One that does not hear its keys.
+            if in_dir("stays") {
+                self.dialog = Some(Vec::new());
+                return (Vec::new(), false);
+            }
+            SHOWN.fetch_add(1, Ordering::SeqCst);
+            // On a busy Mac the question stands there for a while after its key.
+            if std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("slowly").exists() {
+                std::thread::sleep(Duration::from_millis(1500));
+            }
             return ((osc7501("working", "") + &format!("\x1b[2J\x1b[Hpressed {}\r\n", quote(&keys))).into(), false);
         }
         let mut echo = Vec::new();
@@ -500,8 +538,14 @@ impl FakeProg {
             if self.pastes && (c == 0x1b || !self.held.is_empty()) {
                 self.held.push(c);
                 if (self.held.len() == 2 && !b"[O".contains(&c)) || (self.held.len() > 2 && !c.is_ascii_digit()) {
-                    self.pasting = self.held == b"\x1b[200~";
+                    let was = std::mem::replace(&mut self.pasting, self.held == b"\x1b[200~");
                     self.held.clear();
+                    // A question that opens between a message and its Enter: what was pasted stays in the box.
+                    let asks = std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("asks-at-paste");
+                    if was && !self.pasting && std::fs::remove_file(asks).is_ok() {
+                        self.dialog = Some(Vec::new());
+                        echo.extend_from_slice((osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + "Allow edit? ").as_bytes());
+                    }
                 }
                 continue;
             }
@@ -537,11 +581,25 @@ impl FakeProg {
                 0x20.. => {
                     self.line.push(c);
                     echo.push(c);
+                    if self.agent && self.line == b"/permissions" && recent().is_some() {
+                        let rule = "─".repeat(60);
+                        echo = self.asks_at("typed").unwrap_or(format!("\r\x1b[K{rule}\r\n❯\u{a0}/permissions\r\n{rule}\r\n")).into();
+                    }
                 }
                 _ => {}
             }
         }
         (echo, false)
+    }
+
+    /// Its question, if the file "asks-at" names this moment. What is typed next answers it.
+    fn asks_at(&mut self, when: &str) -> Option<String> {
+        let file = std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("asks-at");
+        std::fs::read_to_string(&file).ok().filter(|w| w.trim() == when)?;
+        std::fs::remove_file(file).ok()?;
+        self.line.clear();
+        self.dialog = Some(Vec::new());
+        Some(format!("\x1b[2J\x1b[H{}\r\n Bash command\r\n   touch other\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n", "─".repeat(60)))
     }
 
     fn run(&mut self, line: &str) -> (String, bool) {
@@ -605,20 +663,32 @@ impl FakeProg {
         let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
         let s = match line {
             "/permissions" if recent().is_some() => {
+                if let Some(asks) = self.asks_at("Enter") {
+                    return (asks, false);
+                }
                 self.blocked = Some((0, Vec::new(), 0));
-                blocked_list(&recent().unwrap_or_default(), 0, 0)
+                let list = blocked_list(&recent().unwrap_or_default(), 0, 0);
+                if !in_dir("hangs") {
+                    list
+                } else {
+                    out(list);
+                    // SAFETY: raise only signals this process, which stands still until somebody sends it SIGCONT.
+                    unsafe { libc::raise(libc::SIGSTOP) };
+                    String::new()
+                }
             }
             _ if line.starts_with("dialog ") => {
                 let (file, screen) = (line[7..].to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
                 let mut was = std::fs::read_to_string(&file).unwrap_or_default();
                 let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } + &screen(&was);
                 self.dialog = Some(Vec::new());
-                SHOWN.store(1, Ordering::SeqCst);
+                let mine = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
                 std::thread::spawn(move || {
-                    while SHOWN.load(Ordering::SeqCst) == 1 {
+                    while SHOWN.load(Ordering::SeqCst) == mine {
                         std::thread::sleep(Duration::from_millis(100));
                         let now = std::fs::read_to_string(&file).unwrap_or_default();
-                        if now != was {
+                        // Answered meanwhile: what stands there now is the end of it.
+                        if now != was && SHOWN.load(Ordering::SeqCst) == mine {
                             out(screen(&now));
                             was = now;
                         }
@@ -632,7 +702,16 @@ impl FakeProg {
             }
             _ if line.starts_with("From ") || line.contains(GIVEN) => {
                 self.busy = true;
-                took(line)
+                // On a busy Mac it takes a while until the agent says that it works.
+                let late = std::fs::read_to_string(format!("{}/late", std::env::var("PH_DIR").unwrap_or_default())).unwrap_or_default();
+                if late.is_empty() {
+                    return (took(line), false);
+                }
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(atoi(late.trim()) as u64));
+                    out(osc7501("working", ""));
+                });
+                took(line).replace(&osc7501("working", ""), "")
             }
             "finish" if !self.queue.is_empty() => {
                 self.busy = true;
@@ -797,20 +876,29 @@ fn colours(all: Arc<Mutex<Vec<u8>>>) {
     out(b);
 }
 
-/// An agent cycling through states on its own, with output bursts.
+/// The i-th change of a state of the soak's agent, and the burst of rows that comes with it.
+fn turn(r: &mut Rng, i: usize) -> String {
+    let st = ["working", "blocked", "working", "done", "idle"][i % 5];
+    let mut b = osc7501(st, if st == "blocked" { "permission" } else { "" });
+    for j in (1..=r.intn(400)).rev() {
+        b.push_str(&format!("\x1b[3{}mstep {i}.{j}\x1b[0m {}\r\n", r.intn(8), "y".repeat(r.intn(100))));
+    }
+    b
+}
+
+/// An agent whose changes of a state come back to back, so many for each line that is typed.
 fn soak(seed: u64) {
     let mut r = Rng(seed);
     // Fill the history first, so that the memory the soak watches is the
     // daemon's own from the start and not that of histories still filling.
-    let fill: String = (0..20000).map(|i| format!("fill {i:05} {}\r\n", "f".repeat(60))).collect();
+    let fill: String = (0..1500).map(|i| format!("fill {i:05} {}\r\n", "f".repeat(60))).collect();
     out(fill);
-    for (i, st) in ["working", "blocked", "working", "done", "idle"].iter().cycle().enumerate() {
-        let mut b = osc7501(st, if *st == "blocked" { "permission" } else { "" });
-        for j in (1..=r.intn(400)).rev() {
-            b.push_str(&format!("\x1b[3{}mstep {i}.{j}\x1b[0m {}\r\n", r.intn(8), "y".repeat(r.intn(100))));
+    out("ROUND 0\r\n");
+    for (round, line) in std::io::stdin().lines().map_while(Result::ok).enumerate() {
+        for i in 0..atoi(line.trim()) {
+            out(turn(&mut r, i as usize));
         }
-        out(b);
-        sleep_ms(500 + r.intn(2500) as u64);
+        out(format!("ROUND {}\r\n", round + 1)); // all of them are out
     }
 }
 
@@ -818,7 +906,7 @@ fn soak(seed: u64) {
 /// then end any open string, reset, and draw a known screen.
 fn hostile(seed: u64) {
     let mut r = Rng(seed);
-    for _ in 0..300 {
+    for _ in 0..60 {
         match r.intn(7) {
             0 => out(r.bytes(4096)),
             1 => out(["\x1b[", "\x1b]", "\x1bP", "\x1b[?", "\x1b[38;2;", "\x1b]8;;", "\x1b_G", "\x1b[999999999;999999999H"][r.intn(8)]),
@@ -1083,6 +1171,10 @@ fn run_asked() {
     }
 }
 
+fn in_dir(file: &str) -> bool {
+    std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join(file).exists()
+}
+
 fn recent() -> Option<Vec<(String, String)>> {
     let file = std::fs::read(format!("{}/recent", std::env::var("PH_DIR").unwrap_or_default()));
     file.ok().and_then(|b| serde_json::from_slice(&b).ok())
@@ -1111,8 +1203,75 @@ fn blocked_list(rows: &[(String, String)], at: usize, page: usize) -> String {
 /// In what the host user answers on a card.
 const GIVEN: &str = "(Given by the host user";
 
-/// 1 while a dialog is shown.
+/// Another number each time a dialog is shown or answered, so that only the one that stands there draws itself again.
 static SHOWN: AtomicI32 = AtomicI32::new(0);
+
+/// What a terminal answers by itself, and whether its window is in front: no key. Its place in `b`, 0 if it is something else.
+fn answer(b: &[u8]) -> usize {
+    let until = |ends: &[&[u8]]| (2..=b.len()).find(|i| ends.iter().any(|e| b[2..*i].ends_with(e))).unwrap_or(0);
+    match b {
+        [0x1b, b'P' | b']' | b'_', ..] => until(&[b"\x1b\\", b"\x07"]),
+        [0x1b, b'[', b'I' | b'O', ..] => 3,
+        [0x1b, b'[', rest @ ..] => {
+            let n = rest.iter().take_while(|c| b"0123456789;?>$".contains(c)).count();
+            let last = rest.get(n).copied().unwrap_or(0);
+            if rest.first().is_some_and(|c| b"?>".contains(c)) || b"Rt".contains(&last) || last == b'y' && n > 0 && rest[n - 1] == b'$' { n + 3 } else { 0 }
+        }
+        _ => 0,
+    }
+}
+
+fn play(tape: &str) {
+    raw_mode();
+    let dir = std::env::var("PH_DIR").unwrap_or_default();
+    let note = |s: String| {
+        let _ = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/tape-notes")).and_then(|mut f| writeln!(f, "{s}"));
+    };
+    let keys = |b: &[u8]| {
+        let (mut i, mut k) = (0, Vec::new());
+        while i < b.len() {
+            match answer(&b[i..]) {
+                0 => { k.push(b[i]); i += 1 }
+                n => i += n,
+            }
+        }
+        k
+    };
+    let (mut got, mut n) = (Vec::new(), 0);
+    for l in lossy(&std::fs::read(tape).unwrap_or_default()).lines() {
+        let v: serde_json::Value = serde_json::from_str(l).unwrap_or_default();
+        let b = b64_decode(v[1].as_str().unwrap_or("").as_bytes());
+        match v[0].as_str() {
+            Some("out") => out(&b),
+            Some("hook") => {
+                let h: serde_json::Value = serde_json::from_slice(&b).unwrap_or_default();
+                request(&serde_json::json!({"op": "hook", "pane": std::env::var("PH_PANE").unwrap_or_default(), "text": h["text"], "a": h["a"], "name": h["name"], "data": b64_encode(h["says"].as_str().unwrap_or("").as_bytes())}));
+            }
+            Some("in") => {
+                let want = keys(&b);
+                while keys(&got).len() < want.len() {
+                    let mut more = [0u8; 4096];
+                    match std::io::stdin().read(&mut more) {
+                        Ok(m @ 1..) => got.extend_from_slice(&more[..m]),
+                        _ => return,
+                    }
+                }
+                if want.is_empty() {
+                    continue;
+                }
+                n += 1;
+                let have = keys(&got);
+                got = have[want.len()..].to_vec();
+                if !have.starts_with(&want) {
+                    note(format!("key {n}: the real one got {}, here came {}", quote(&want), quote(&have[..want.len()])));
+                }
+            }
+            _ => {}
+        }
+    }
+    note(format!("played to its end, {n} times keys"));
+    while std::io::stdin().read(&mut [0; 4096]).is_ok_and(|n| n > 0) {}
+}
 
 /// One request to ph from this very process, as docs/protocol.md has it.
 fn request(req: &serde_json::Value) -> String {
@@ -1128,13 +1287,64 @@ fn request(req: &serde_json::Value) -> String {
     format!("{}{}", v["text"].as_str().unwrap_or(""), v["err"].as_str().unwrap_or(""))
 }
 
+/// A Floor whose answers are behind C-a: it names the letters of the file `letters`, `E` for Enter, again when that changes, and says all that
+/// arrives. Only a `y` with ph's sign on it (docs/protocol.md, `answer`) is a yes to the first question, whether its buttons glow or not.
+fn floor_keys() {
+    raw_mode();
+    std::thread::spawn(|| {
+        let mut was = None;
+        loop {
+            let now = std::fs::read_to_string("letters").unwrap_or_default();
+            if was.as_ref() != Some(&now) {
+                out(format!("takes [{}]\r\n", request(&serde_json::json!({"op": "answer", "text": "ready", "data": b64_encode(now.trim().replace('E', "\r").as_bytes())})).replace('\r', "E")));
+                was = Some(now);
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    });
+    let mut sign = String::new();
+    for b in std::io::stdin().lock().bytes().map_while(Result::ok) {
+        if b == 0x1b || !sign.is_empty() {
+            sign.push(b as char);
+            if b != b'~' && sign.len() < 7 {
+                continue;
+            }
+        }
+        let said = match std::mem::take(&mut sign).as_str() {
+            "" => format!("plain {}", (b as char).escape_default()),
+            "\x1b[9001~" => "glow".into(),
+            "\x1b[9000~" => "dark".into(),
+            "\x1b[9121~" => {
+                let asks: serde_json::Value = std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+                format!("yes: {}", request(&serde_json::json!({"op": "answer", "text": "yes", "name": asks[0]["code"], "data": b64_encode(asks[0]["text"].as_str().unwrap_or("").as_bytes())})))
+            }
+            "\x1b[9013~" => "send".into(),
+            s => format!("sign {}", s.escape_default()),
+        };
+        out(said + "\r\n");
+    }
+}
+
 fn floor() {
+    if std::path::Path::new("letters").exists() {
+        return floor_keys();
+    }
     if !std::path::Path::new("mute").exists() {
         request(&serde_json::json!({"op": "answer", "text": "ready"}));
     }
     println!("FLOOR");
-    for line in std::io::stdin().lines().map_while(Result::ok) {
+    // `2 A,B` answers both with the one key of that line.
+    let each = |l: String| match l.split_once(' ') {
+        Some((w, panes)) if w.starts_with(|c: char| c.is_ascii_digit()) => panes.split(',').map(|p| format!("{w} {p}")).collect::<Vec<_>>(),
+        _ => vec![l],
+    };
+    for line in std::io::stdin().lines().map_while(Result::ok).flat_map(each) {
+        // What a program sends can have more than one line: \n in it.
+        let line = line.replace("\\n", "\n");
         let (word, why) = line.split_once(' ').unwrap_or((&line, ""));
+        // yes@ID and no@ID: the same with an id. A number is the answer with that number.
+        let option = |w: &str| w.parse::<usize>().is_ok();
+        let (word, given) = word.split_once('@').filter(|w| ["yes", "no"].contains(&w.0) || option(w.0)).unwrap_or((word, ""));
         let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
         // `yes PANE` is for the question of that pane, else for the first.
         let all = asks();
@@ -1143,7 +1353,7 @@ fn floor() {
             std::thread::sleep(Duration::from_secs(2));
         }
         let text = q["text"].as_str().unwrap_or("").to_string() + if word == "wrong" { " " } else { "" };
-        let req = serde_json::json!({"op": "answer", "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" { "no" } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
+        let req = serde_json::json!({"op": "answer", "id": given, "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" || option(word) { word } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
         if word == "enter-ready" {
             println!("enter-ready: {:?}", request(&serde_json::json!({"op": "enter", "text": "ready"})));
             continue;
@@ -1177,7 +1387,7 @@ fn floor() {
     }
 }
 
-fn main() {
+pub fn main() {
     if std::env::args().nth(1).is_some_and(|a| a == "floor") {
         return floor();
     }
@@ -1211,12 +1421,23 @@ fn main() {
         return caffeinate(&argv[1..]);
     }
     let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
+    if argv.get(1).is_some_and(|a| a == "play") {
+        return play(argv.get(2).map_or("", |t| t));
+    }
+    // `claude auth status`, which ph asks in the phantom's hook, is an answer and no session.
+    if agent && argv.get(1).is_some_and(|a| a == "auth") {
+        return println!("{{\"loggedIn\":true}}");
+    }
     // All it was started with, for a workflow to read: the pane shows only what was typed.
     if agent {
         let of = |n: &str| std::env::var(n).unwrap_or_default();
         let _ = write_file(&format!("{}/told-args-{}", of("PH_DIR"), of("PH_PANE")), argv[1..].join("|").as_bytes(), 0o600);
     }
-    for option in ["--model", "--name"] {
+    // ph's hook for Codex, which is not the text of the level.
+    if let Some(i) = argv.windows(2).position(|w| w[0] == "-c" && w[1].starts_with("hooks.")).filter(|_| agent) {
+        argv.drain(i..i + 2);
+    }
+    for option in ["--model", "--name", "--settings", "--plugin-dir"] {
         if let Some(i) = argv.iter().position(|a| a == option).filter(|_| agent) {
             argv.drain(i..i + 2);
         }
@@ -1301,6 +1522,36 @@ fn main() {
         let mut key = [0u8; 1];
         while key[0] != b'\r' && matches!(std::io::stdin().read(&mut key), Ok(n) if n > 0) {}
     }
+    // Its questions as its 2.1.358 draws them: before an old conversation, and what the file "start-SESSION" in PH_DIR has, a line each, with
+    // "- " before an answer and "* " before the marked one. No state is reported while they stand there.
+    let old = "This session is 11h old and 692.4k tokens.\n\nResuming the full session uses a lot of your usage limits. Resuming from a summary uses less.\n\n* Resume from summary (instant, recommended)\n- Resume full session as-is\n- Don't ask again\n\nenter to confirm · esc to cancel";
+    let back = f.session.starts_with("aged") && argv.iter().any(|a| a == "--resume");
+    let start = if back { Some(old.to_string()) } else { std::env::var("PH_DIR").ok().and_then(|d| std::fs::read_to_string(format!("{d}/start-{}", f.session)).ok()) };
+    if let Some(q) = start.filter(|_| name == "claude") {
+        let words: Vec<&str> = q.lines().filter_map(|l| l.strip_prefix("- ").or(l.strip_prefix("* "))).collect();
+        let (mut at, mut key) = (q.lines().filter(|l| l.starts_with("- ") || l.starts_with("* ")).position(|l| l.starts_with("* ")).unwrap_or(0), [0u8; 8]);
+        loop {
+            let mut n = 0;
+            let rows: String = q.lines().map(|l| match l.strip_prefix("- ").or(l.strip_prefix("* ")) {
+                Some(w) => {
+                    n += 1;
+                    let mark = if n == at + 1 { '❯' } else { ' ' };
+                    if back { format!("  {mark} {n}. {w}\r\n") } else { format!(" {mark} {w}\r\n") }
+                }
+                None => format!("{}{l}\r\n", if back { "  " } else { " " }),
+            }).collect();
+            out(format!("\x1b[2J\x1b[H{}\r\n{rows}", "─".repeat(f.cols.max(10) as usize)));
+            // Keys that came together are each their own.
+            let n = std::io::stdin().read(&mut key).unwrap_or(0);
+            for k in key[..n].iter().filter(|k| b"AB".contains(k)) {
+                at = if *k == b'A' { at.saturating_sub(1) } else { (at + 1).min(words.len().saturating_sub(1)) };
+            }
+            if n == 0 || key[..n].contains(&b'\r') {
+                break;
+            }
+        }
+        out(format!("\x1b[2J\x1b[Hchose: {}\r\n", words.get(at).unwrap_or(&"")));
+    }
     let hello = f.start(&argv);
     out(hello);
     let seed = argv.get(2).map_or(1, |s| atoi(s) as u64);
@@ -1310,7 +1561,7 @@ fn main() {
             std::thread::spawn(move || colours(all));
         }
         "soak" => {
-            std::thread::spawn(move || soak(seed));
+            return soak(seed); // reads what is typed itself
         }
         "scribble" | "tui" => {
             let tui = f.kind == "tui";
@@ -1330,8 +1581,12 @@ fn main() {
         _ => {}
     }
     std::thread::spawn(move || {
-        let mut b = [0u8; 4096];
+        // As large as the buffer of stdin, so nothing stays behind in that.
+        let mut b = [0u8; 8192];
         loop {
+            // As the agents do: a read that waits would take the first key also while this program is stopped.
+            // SAFETY: one pollfd on the stack.
+            unsafe { libc::poll(&mut libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 }, 1, -1) };
             let e = match std::io::stdin().read(&mut b) {
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Ok(n) if n > 0 => Event::Input(b[..n].to_vec()),

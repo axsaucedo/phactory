@@ -43,6 +43,9 @@ struct Saved {
     facts: Facts,
     #[serde(default)]
     notify: notify::Saved,
+    /// A window that shows pictures was there.
+    #[serde(default)]
+    pictures: bool,
     /// The pid and start time of what runs in the popup. It does not come
     /// back, but must not outlive a daemon that died.
     #[serde(default)]
@@ -89,6 +92,15 @@ struct SavedPane {
     /// What its session needs him for.
     #[serde(default)]
     needs: String,
+    /// How it said that its work ended, and what waits to be tried of that.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    proof: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    to_try: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    tried: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    wrong: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     env: BTreeMap<String, String>,
     /// A row of this feed that he opened, and what it is called.
@@ -130,12 +142,15 @@ struct Settings {
     /// The model of the phantom, empty for the one of ph. `ph phantom-run` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     model: String,
-    /// `off` if no page of its tasks stands beside the phantom, or the command of what does in its place. `ph phantom-panel` reads it here too.
+    /// `off` if no page of its tasks stands beside the phantom, or what does in its place: `floor`, or a command. `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     panel: String,
     /// What Tab shows on that page, if he has said. `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     map: String,
+    /// Where the history of the phantom's notes is sent, if they gave an address. `ph phantom-send` reads it here too.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    backup: String,
     /// `on` or `working`; empty while ph does not keep the Mac awake.
     #[serde(default)]
     awake: String,
@@ -161,6 +176,8 @@ impl Core {
         self.lead.model = s.model;
         self.lead.panel = s.panel;
         self.lead.map = s.map;
+        self.lead.backup = s.backup;
+        self.lead.agreed = crate::lead::keep::agreed();
         self.awake.mode = s.awake;
     }
 
@@ -190,7 +207,7 @@ impl Core {
 
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), backup: self.lead.backup.clone(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
@@ -237,6 +254,7 @@ impl Core {
         let popup = self.running().or(self.popup.as_ref().map(|p| p.id));
         Saved {
             sock: self.cfg.sock_path.clone(),
+            pictures: self.ui.iter().any(|c| c.pictures),
             popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
             popup_temp: popup.and_then(|id| self.panes.get(&id)).and_then(|p| p.temp.clone()),
             // A page does not come back, and a zoom that began with it not either.
@@ -251,7 +269,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
                 .collect(),
         }
     }
@@ -387,6 +405,8 @@ impl Core {
         let lead = self.tabs.iter().map(of).find(|ids| ids.iter().any(|i| s.panes[i].name == crate::client::PHANTOM)).unwrap_or_default();
         let beside = lead.iter().copied().find(|i| s.panes[i].argv.get(1) == page.get(1));
         let floor = beside.or_else(|| self.tabs.iter().flat_map(of).find(|i| !lead.is_empty() && s.panes[i].argv == page));
+        let agents = used.iter().filter_map(|i| Some((*i, s.panes.get(i)?))).filter(|(_, p)| p.agent.is_some() && !p.running && p.feed.is_empty());
+        self.look_later(agents.map(|(i, p)| (i, p.name.clone(), p.spoke)).collect(), floor.is_some(), s.pictures);
         for ti in 0..self.tabs.len() {
             let mut ids = Vec::new();
             self.tabs[ti].root.leaves(&mut ids);
@@ -435,6 +455,7 @@ impl Core {
                 p.floor = floor == Some(id);
                 p.parent = sp.parent.clone();
                 p.about = sp.about.clone();
+                (p.proof, p.to_try, p.tried, p.wrong) = (sp.proof.clone(), sp.to_try.clone(), sp.tried.clone(), sp.wrong.clone());
                 p.by = sp.by;
                 p.auto = sp.auto.clone();
                 p.project = sp.project.clone();
@@ -444,8 +465,9 @@ impl Core {
                     p.term.vt_write(format!("\x1b[33mph: folder no longer exists, opened in home instead: {}\x1b[0m\r\n", draw::plain(&sp.cwd)).as_bytes());
                 }
                 if let Some(t) = typed {
-                    let has = env.iter().any(|(k, _)| [crate::told::LEVEL, "PH_AUTO_NAME"].contains(k));
-                    let t = crate::told::again(t, sp.agent.as_ref().map_or("", |a| &a.agent), has);
+                    let has = |name: &str| env.iter().any(|(k, _)| *k == name);
+                    let auto = has("PH_AUTO_NAME");
+                    let t = crate::told::again(t, sp.agent.as_ref().map_or("", |a| &a.agent), auto || has(crate::told::LEVEL), auto);
                     p.agent = sp.agent.clone();
                     p.resuming = true;
                     // Until it is back, or its row would go to the shell's project and return.

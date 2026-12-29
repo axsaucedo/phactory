@@ -124,7 +124,9 @@ The direction is clear either way: **every feature the outer terminal has must b
 
 ### 1.7 What agent TUIs ask of an emulator
 
+Claude Code and Codex are the heaviest users of a terminal here. What they ask of the emulator under them:
 
+- **Synchronised output (DEC mode 2026).** The program says "begin frame", draws, then "end frame", and the terminal shows the whole frame at once. Without it a full redraw tears and flickers. Claude Code probes for it at start and uses it when the terminal says yes. Its changelog first claimed 2.1.200 "fixed flicker under tmux 3.4+ by enabling sync output", then corrected in 2.1.212 that tmux through the 3.6 series does not implement it (**reported**, sub-worker reading of https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md and https://code.claude.com/docs/en/fullscreen).
 - **Heavy redraw.** Claude Code has two renderers. "Classic" draws on the main screen and leaves the conversation in the terminal's native scrollback, which is what makes resize and Ctrl-L duplicate or flood scrollback. "Fullscreen" (once called no-flicker mode) uses the alternate screen like Neovim, sends only changed cells, captures the mouse and scrolls in-app; it is the default for new users since 2026 and is turned off under iTerm's tmux `-CC` mode, which the docs call incompatible (**reported**, same sources). Codex's TUI (Rust, ratatui and crossterm) uses an inline viewport with history in normal scrollback, wraps frames in synchronised updates, and has an `alternate_screen = always | never | auto` setting whose auto mode looks for multiplexers (**reported**, sub-worker reading of `codex-rs/tui` in openai/codex). So the emulator has to be good at both styles: a flood of main-screen redraws feeding scrollback, and an alternate-screen app with the mouse.
 - **Wide and emoji characters.** Spinners, emoji and box drawing. If the multiplexer and the outer terminal disagree on a character's width (1 or 2 columns), every later cell on the line shifts and the screen garbles. Mode 2027 (grapheme clustering) lets program and terminal agree; herdr configures it through libghostty-vt (**read**, `vendor/libghostty-vt.patches.md` in https://github.com/herdrdev/herdr).
 - **Bracketed paste.** Pasted text arrives wrapped in markers so the agent does not treat a pasted newline as "submit". A multiplexer that loses the mode on reattach turns a paste into a burst of submitted prompts. Codex has a tmux issue where paste plus Enter wedges the composer (#28167, **reported**).
@@ -226,6 +228,7 @@ For a multiplexer server, not for a terminal app, these are the questions that m
 
 **What it gives.** Persistence, sessions, layouts, and a mature server (tmux 3.8a, very active), with zero emulator work on our side for the server. The client still needs its own emulator for each pane, because `%output` is raw bytes. On attach the client must ask `capture-pane` for each pane's screen, which is tmux's 3.4-era emulator speaking.
 
+**What it costs.** Everything in 1.6 stays true, because tmux's own emulator is still the one that keeps state and answers queries: no kitty keyboard, notifications swallowed, images not kept. iTerm2 is the only mature client after many years; WezTerm's control-mode support has been an open tracking issue since 2020 with latency, deadlock and broken-pipe bugs; Ghostty's is an open issue, though it has a parser (**reported**). Claude Code turns its fullscreen renderer off under `-CC` and once flooded the control pipe enough to pause the terminal (**reported**, changelog). Agent features would be scraped from tmux formats and hooks.
 
 **Verdict.** A credible fallback and the fastest path to a native-looking client, but it ties the product to the emulator we are trying to get away from. Its best use is as the **test oracle** (the prior research's plan) rather than the engine.
 
@@ -237,6 +240,7 @@ For a multiplexer server, not for a terminal app, these are the questions that m
 
 **What it buys.** Full control and no Zig. Neither matters to the product the owner described. The strong conformance sinks (esctest, vttest) would make it verifiable, which is why the software-factory research liked it as a factory project, but that is a different goal from replacing tmux soon.
 
+**Verdict.** Not for this project. Revisit only if every library fails the emulators spike on recorded sessions.
 
 ### 2.6 alacritty_terminal (Rust)
 
@@ -341,6 +345,7 @@ A composing TUI can still be good, but every feature has to be carried across by
 | Images, fonts, ligatures | Only what the composer re-emits; fonts are iTerm's | Full, our renderer or libghostty's | Good in xterm.js addons | Per client |
 | Works over ssh | Yes | No, needs a remote protocol | Through a web server | The TUI client does |
 | Cost to build | Lowest: one binary | High: renderer, input methods, menus, signing | Medium, plus Electron or Tauri weight | Highest in total, but staged |
+| How it is tested | Screen snapshots (ratatui TestBackend plus insta, Zellij's 158 snapshot files), end-to-end on a real pty (Boo), and tmux as an oracle | XCTest and XCUITest (cmux, Ghostty), driving the app through its socket (cmux's Python tests); feel needs a person | Playwright; xterm.js headless | Daemon tested headlessly; clients thin |
 | Who | herdr TUI, Zellij, Boo, Claude Squad, cmux-tui | cmux, Ghostty, Rex, Paneflow (GPUI), Condr (GPUI), Warp, Zed | VS Code, Superset, Wave, Tabby, Hyper (archived), Conductor (Tauri) | Rex, Condr, herdr plus herdr-app, cmux plus cmux-tui, Zellij plus zellij-terminal, WezTerm |
 
 All rows **reported** by a sub-worker from `gh api` metadata, READMEs, package manifests and issue threads on 2026-12-20, except where marked above.
@@ -355,7 +360,9 @@ What changed course (**reported** unless marked):
 
 Nobody found regretted the daemon split. The regrets are about Electron's weight and about a native app arriving with different keys and new bugs than the TUI people already used.
 
+### 3.3 What this case asks
 
+Wanted is a better way to find who needs you, a session finder, and project navigation. A list, a preview and a status glyph fit a character grid well; a script in a tmux popup can do them already. Things a grid does poorly: clickable notifications, a persistent sidebar beside full-width panes, images, smooth fonts. Whether those matter is round 2's navigation spike, not this page. The engine answer is to keep both doors open: a daemon whose state and protocol do not assume a TUI.
 
 ### 3.4 The server protocol
 
@@ -393,6 +400,7 @@ Sources: rows on bindings and picks **reported** by a sub-worker from READMEs an
 
 ## Measured results (from the emulators spike)
 
+Filled from [spikes/emulators.md](spikes/emulators.md), run on 2026-12-20 on a Mac. All **measured**. Five recordings (shell, Neovim, htop, Claude Code, Codex; 30 checkpoints including a resize to 80x24 and back) were replayed through each engine and through a tmux 3.4 pane. "Rows differing" is summed over all 30 checkpoints; the 3 rows every library shares are one emoji line where tmux's `capture-pane` text differs by a space while cursors agree. Memory is a 120x40 pane after 60,000 coloured lines with 50,000 lines of scrollback. The Ghostty app itself was not used as a reference.
 
 | Engine | Screen matches tmux on recorded Claude Code, Codex, Neovim, shell | Throughput (MB/s, 6.6 MB scroll stream / Claude / Codex) | Memory per pane | Reattach redraw correct (modes, cursor, wide chars) | Snapshot or dump size | Build effort here |
 |---|---|---|---|---|---|---|
@@ -414,8 +422,11 @@ What the spike confirmed from the list below: 2 (screen text, for tmux as refere
 
 **Language: Rust**, with libghostty-rs or a thin `-sys` binding of our own. Reasons: the closest product to ours (herdr) is Rust on libghostty-vt, so its patches and bugs are a map; there is a pure-Rust fallback engine and test oracle in the same language (alacritty_terminal, as Zellij uses it); ratatui plus insta snapshots is a proven way to test a TUI client; portable-pty is mature; and the compiler catches more of an agent's mistakes. Go is close behind (see runner-up 1). Zig is not recommended for our own code: the engine is Zig, but our code is a daemon, an index and a CLI, and Zig's churn and weak agent support would tax all of it.
 
+**Where it is drawn: a daemon plus a TUI client inside iTerm first, designed so a native client can be added.** The daemon owns ptys and one libghostty-vt terminal per pane, answers queries while detached, and emits notifications itself. The TUI client composes panes like tmux, because two agents side by side in one window is the common case. The protocol is the simple one in 3.4: JSON control messages and raw pane bytes, with a VT redraw on attach. A native Mac client (round 2, spike 8) then only has to feed the same bytes into libghostty surfaces and draw its own sidebar.
 
+**Runner-up 1: the same design in Go with go-libghostty.** Simplest code for agents, build loop in seconds, Rex reportedly made this choice. Flips to first if: libghostty-rs stops tracking the 1.x ABI; the spike finds Rust build times hurt the agent loop (for example over a minute for an incremental change). The pure-Go fallback is charm cvt.
 
+**Runner-up 2: keep tmux as the engine through control mode, and build only the agent layer and a client.** Fastest to something usable, and tmux stays the oracle. Flips to first if: the emulators spike shows libghostty-vt reattach or rendering of real sessions is worse than tmux's. Costs: the notification, keyboard and image losses of 1.6 stay, and iTerm2 is the only mature control-mode client to learn from.
 
 **Not recommended:** writing our own emulator, libvterm, xterm.js on the server, wezterm-term, and a Zig codebase of our own.
 
@@ -425,13 +436,17 @@ What the spike confirmed from the list below: 2 (screen text, for tmux as refere
 2. Replaying recorded Claude Code (classic and fullscreen), Codex, Neovim and shell sessions gives the same screen text as tmux `capture-pane` and as Ghostty, cell for cell, including wide characters and emoji.
 3. A VT redraw from the formatter with all extras, written into a fresh terminal, recreates the screen and the modes (bracketed paste, mouse, kitty keyboard, cursor) for a session mid-flight. Compare with vt100's `contents_formatted` and cvt's `Render()`.
 4. Snapshot encode and decode round-trips a long session, and how big it is; whether a VT dump plus scrollback text is an adequate persistence format given that the snapshot format is not yet stable.
+5. Throughput and memory per pane at about 20 panes, with a long scrollback.
 6. The desktop notification and progress callbacks fire for Claude Code and Codex, so they can feed agent status.
 7. Rust and Go incremental build times for a small daemon linking the library.
 
 ## What this means for the design
 
+- Treat **pass-through versus compose** as a design decision of its own. It decides which modern features survive more than the choice of emulator does. Compose in the TUI client for now; keep the protocol byte-oriented so a pass-through native client stays cheap.
 - **The daemon is the product's spine.** It owns ptys, emulator state, agent status and the session index, and every client, including scripts and agents, talks to it over one small protocol. Nobody in the landscape regretted this split.
+- **Persistence: save layouts, commands and agent session ids in plain files, and pane screens as VT text dumps.** Do not bet the restore path on the binary snapshot format until it is stable. A program never survives a server restart anyway; the agent is resumed.
 - **Use the emulator's side effects as status signals.** OSC 9/777 notifications, OSC 9;4 progress, titles and OSC 7 cwd arrive as callbacks in libghostty-vt; combined with hooks they give "needs you" without reading the screen. The agent-state spike should test this.
+- **Log what we do not understand.** libghostty-vt's unknown-sequence callback gives a running list of gaps from real use, recording sequence types only, never content.
 - **Keep tmux as the oracle, not the engine.** Same input to both, compare screens.
 - **Pin and vendor.** Pin a vt-1.x release, build it in one place with a pinned Zig, and keep any local patches in a tracked file, as herdr does.
 

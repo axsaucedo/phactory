@@ -1,5 +1,6 @@
 # The ghost as a plugin
 
+A small ghost floats over the panes of ph. When a session waits for you it says who and what in a speech bubble, and you can drag it out of the way. You named it a use case for plugins on 2026-12-26 (your words).
 
 **It is a plugin now, by a detour.** Its session wrote it the same evening: it brings a macOS window of its own and lays that over Ghostty. The line for the list of plugins:
 
@@ -49,6 +50,7 @@ One more kind of line for a feed. **It does not exist:**
 - **Who else would use it?** A timer, or the progress of a long build. Nobody has asked for those. So today it is one feature for one use, and that is the honest argument against it.
 - **One for each plugin, or one in all?** The ghost's session says one for each plugin. I would begin with one in all of ph, since each needs room in the shader's numbers, which are used up.
 
+**The option that I would not take** is a free layer, where any plugin draws anywhere and gets the mouse.
 
 **The other options** are to leave the ghost as it is, with its own window, or to build it into ph. Building it in needs the same work on the layer, the mouse and the shader.
 

@@ -19,22 +19,24 @@ The owner chose our own renderer and asked for it in ph ("i like the idea of the
 - **The WebKit route for HTML.** It worked, and his review page could be ticked and typed into in a popup, but each key took about 0.12 s, there is no cursor or hover, and his saved answers are not there. It runs the page's JavaScript without a window, dozens of starts in a quarter of an hour, which is too much for a popup. It waits. `ph view` hands HTML to the browser.
 - **Quick Look over ph.** Apple's header describes an ordinary panel with a delegate, so an app of ours should be able to place it over ph. Not tried.
 
+## What the test windows need
 
+`open` passes `PH_SOCK` on, so a test window can attach to the real ph. The test runner now drops those variables; a window opened by hand still inherits them.
 
 The full write-up and captures are in `research/spikes/rich-view/` (`REPORT.md`).
 
 ## Its commits
 
-Branch `spike/rich-view`, from `b3ad069`. They are in main's history through the merge of this folder.
+Branch `spike/rich-view`, from `f80fb60`. They are in main's history through the merge of this folder.
 
-- `ffc601d` feat: pictures that programs in panes send reach the terminal
-- `1e26b56` feat: ph view --rich shows Markdown or HTML as a page in a popup
-- `75c1cc9` build: make dev-reinstall puts ph-view beside the staging copy, and a page to try it on
-- `7f206c9` feat: ph-view takes clicks and typing in a page, notes on a block, and lets go of its pictures
-- `026f942` fix: a table of our own renderer leaves room for code at the end of a cell
-- `21ee5d6` docs: report on pages as pictures in a popup, with captures and what surprised us
-- `ec9a3db` docs: the report says which numbers are from before the last fix
+- `d3f75a4` feat: pictures that programs in panes send reach the terminal
+- `b2a9a3b` feat: ph view --rich shows Markdown or HTML as a page in a popup
+- `13b58d4` build: make dev-reinstall puts ph-view beside the staging copy, and a page to try it on
+- `27880db` feat: ph-view takes clicks and typing in a page, notes on a block, and lets go of its pictures
+- `0d53593` fix: a table of our own renderer leaves room for code at the end of a cell
+- `9677174` docs: report on pages as pictures in a popup, with captures and what surprised us
+- `5fe6575` docs: the report says which numbers are from before the last fix
 
 ## The code
 
-`code.patch` is everything the branch changed outside its own spike folder, against `b3ad069`: 3123 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.
+`code.patch` is everything the branch changed outside its own spike folder, against `f80fb60`: 3123 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.

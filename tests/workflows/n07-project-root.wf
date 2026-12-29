@@ -24,7 +24,7 @@ expect@10 S.text~="held"
 say S clear
 expect S.text!~="held"
 say S cdp
-expect@2 S.text~="projects>" S.text~="▌      folder Code"
+within@2 S.text~="projects>" S.text~="▌      folder Code"
 expect S.text!~="Code/notes"
 type S "\r"
-expect@2 S.cwd~="/home/Code" S.cwd!~="/Code/"
+within@2 S.cwd~="/home/Code" S.cwd!~="/Code/"

@@ -81,6 +81,7 @@ Pick one, and the item is ticked. A comment works as an answer too.
 
 > Pick one.
 
+They're on after `ph setup full`. You can leave them on and adjust as they annoy you, or go back to only the list from card 13 until you've read it.
 
 #### Good to know
 
@@ -116,8 +117,8 @@ We found three things worth sending upstream. You send them yourself, and ph doe
 
 #### How
 
-   ```sh
-   ```
+1. Read what each of the three changes, and why.
+2. Start with the smallest, a one-line fix of the minimum Rust version. Run its checks yourself before you send it.
 3. Replace the author in the patch files with your GitHub no-reply address.
 
 #### Good to know

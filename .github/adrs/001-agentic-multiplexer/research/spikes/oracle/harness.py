@@ -1,6 +1,8 @@
 """Oracle harness: run a multiplexer client in a pty we own, with libghostty-vt as the outer
 terminal, and drive it like a user would. Targets share one adapter shape (see Target).
 
+Every target starts its panes in /bin/sh with a scratch HOME, so a zsh that
+attaches to tmux never runs, and nothing touches other tmux, herdr or tuios servers.
 """
 import json, os, pty, select, shutil, signal, struct, subprocess, termios, fcntl, threading, time
 

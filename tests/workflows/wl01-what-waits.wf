@@ -1,7 +1,6 @@
 # The sidebar is the list of what waits for him, and nothing else is in it: what holds up work, what broke off, what is
 # to read, in each the longest wait first with its age, who it is and its words. The four states of the drawing
-# (the second ADR page of round 3), at 34 columns and at 20. The owner, 26 December 2026, of the variant by urgency: "ok"; before
-# that day the sidebar had every pane under its project or tab.
+# (the second ADR page of round 3), at 34 columns and at 20. The owner, 26 December 2026, of the variant by urgency: "ok".
 # 26 December 2026: what holds up work is amber and no age is red. The owner, after his first trial: "first they are red and shoul dbe yellow".
 # 26 December 2026: History is a row over that of the sessions, so the list has one row less and C-j comes to it first. The owner, after his first trial: "we should also have the hidden available somehow or history in the sidebar".
 # 26 December 2026: the sidebar says which of its two lists it has, what waits or the tabs, and not `overview`. The owner, after his first trial: "that's what the tab can do for toggling".
@@ -24,7 +23,7 @@ newtab jobs fake:claude agent --session-id s-jobs
 newtab harness fake:claude agent --session-id s-harness
 newtab exec fake:claude agent --session-id s-exec
 newtab other fake:claude agent --session-id lost-other
-phrun R rename-tab 2 phactory
+phrun R rename-tab 2 notebook
 phrun R rename-tab 3 "2D engine"
 phrun R rename-tab 4 kiln-shop
 phrun R rename-tab 5 harness
@@ -53,7 +52,7 @@ advance 1320000
 say other work
 expect other.state=working
 expect T.row.1~="╭─ waiting ─" T.row.7~="│ NEEDS YOU                    5 │" T.row.8~="seed-garden              22m │" T.row.9~="│   done. 14 tests pass" T.row.10~="harness                 3h08 │" T.row.11~="│   killed at " T.row.11~=", work was" T.row.12~="│   running"
-expect T.row.13~="kiln-shop               3h24 │" T.row.14~="│   Import what was read, or" T.row.15~="│   finish Lakeside first?" T.row.16~="2D engine               5h12 │" T.row.17~="│   May round 2 start as         │" T.row.18~="│   proposed?  " T.row.19~="phactory                6h05 │" T.row.20~="│   the guide is ready"
+expect T.row.13~="kiln-shop               3h24 │" T.row.14~="│   Import what was read, or" T.row.15~="│   finish Lakeside first?" T.row.16~="2D engine               5h12 │" T.row.17~="│   May round 2 start as         │" T.row.18~="│   proposed?  " T.row.19~="notebook                6h05 │" T.row.20~="│   the guide is ready"
 expect T.row.34~="│ 6 sessions  " T.row.35~="│ 1 work, 0 idle"
 # The colours are those of the states: amber for what holds up work, red for what broke off, green for what is done, and in a
 # heading the light of the first. The age of a question turns from grey to amber in an hour, and the others have the colour of their state.
@@ -70,7 +69,7 @@ expect@5 S.text~="exec harness jobs engine guide"
 # 3. At 20 columns, too (the owner, 26 December 2026: "look at my currnt sidebar"): short headings and ages, the
 # words in at most 3 lines, and one line for the sessions. The whole of the words is there once the row is selected.
 phrun L set width=20
-expect T.row.7~="│ NEEDS YOU      5 │" T.row.8~="seed-gard… 22m │" T.row.11~="harness     3h │" T.row.15~="kiln-shop   3h │" T.row.16~="│  Import what was │" T.row.18~="│  Lakeside first? │" T.row.19~="2D engine   5h │" T.row.20~="│  May round 2     │" T.row.21~="│  start as        │" T.row.22~="│  proposed?       │" T.row.23~="phactory    6h │" T.row.35~="│ 1 work, 0 idle   │" T.screen!~="6 sessions"
+expect T.row.7~="│ NEEDS YOU      5 │" T.row.8~="seed-gard… 22m │" T.row.11~="harness     3h │" T.row.15~="kiln-shop   3h │" T.row.16~="│  Import what was │" T.row.18~="│  Lakeside first? │" T.row.19~="2D engine   5h │" T.row.20~="│  May round 2     │" T.row.21~="│  start as        │" T.row.22~="│  proposed?       │" T.row.23~="notebook    6h │" T.row.35~="│ 1 work, 0 idle   │" T.screen!~="6 sessions"
 write cue.sh "PH_PANE=exec $PH_BIN send other \"$*\" --enter"
 say S clear; sh cue.sh needs May I download the four large models tonight, or do you want to pick them one by one tomorrow?
 expect@5 T.screen~="│  May I download  │" T.screen~="│  the four large  │" T.screen~="│  models tonight… │" T.screen!~="tomorrow?  │"

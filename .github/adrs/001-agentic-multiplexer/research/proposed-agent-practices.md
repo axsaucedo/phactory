@@ -20,7 +20,10 @@ Each line is as it would stand in the file, then why.
 | 3 | **Before a merge also: `make bench-drive`** when the change touches a command an agent calls. | Driving ph from a program now has a bench; nothing tells an agent to run it. |
 | 4 | **Look before you show.** A page or picture made by a script is opened and checked before the owner is pointed at it. What is missing or refused is said at its top. | The page of 36 diagrams showed 5 refusals as pictures. |
 | 5 | **Say what was run, what was only read, and what nobody ran,** in every report, as three separate things. | Reports mixed measured numbers with estimates, and you could not tell which. |
+| 6 | **A tool that is not ours is never installed or run from a ph pane.** It runs outside ph, in a container where it can. | A kill of the terminal from outside takes every session with it. |
+| 7 | **No workflow files for GitHub Actions.** | Failing runs cost minutes. |
 | 8 | **His words are kept.** When the owner gives notes on a topic that has a design record, they go word for word into that record's `notes/`, and each ask onto its list of what is owed, committed before anything else is done with them. | Topics you raised went missing from a proposal written from memory. |
+| 9 | **Drive ph as the skill says:** open sessions together and wait once; no sleeps between commands; several panes in one call where a command takes them. This holds for tests and tools in this repository too. | Opening many panes one at a time with waits is slow. |
 
 **Lines already there that today confirmed,** so no change: commit eagerly; a process is stopped only by its recorded pid; never weaken a workflow; temp files in `./tmp`.
 
@@ -32,9 +35,12 @@ A worker is already adding the first two, since you asked for them today. They a
 
 | # | Proposed | Why | State |
 |---|---|---|---|
+| 1 | **Open together, wait once.** To start several sessions: start them all, then one wait for all. Never one by one with a sleep between. How to know a pane is ready without sleeping. | The waits between commands | Being added |
 | 2 | **Timed runs do not go through `ph heavy`.** Today the skill says benches do. | The echo miss | Being added |
 | 3 | **End every piece of work with one of three:** done with the evidence, stuck with the reason, or a question through `ph needs`. Never a question only in the last sentence of a message. | In the trials a worker that said "I am stuck" counted as completed in every tool but one. | Proposed |
 | 4 | **When you hand out work:** a worker that says "done" is checked against the task before it is believed. | 8 of 10 tools believe "done". | Proposed |
+| 5 | **A worker that must outlive your turn** is a session in a pane or a Claude background session, not `nohup claude -p`: that one was cut by a restart of ph in 2 of 2 tries. | The trial of questions 2 and 3 | Proposed |
+| 6 | **Risky runs do not belong in a pane:** a tool that is not the owner's, an install of an unknown package, anything that drives a browser. A kill of the terminal from outside takes every session. Say so and ask how it should run. | Practice 6 of Part 1 | Proposed |
 | 7 | **Say what you are about, and again when it changes:** `ph about`. | "What is running" could not be answered. | Already in the skill. Proposed: move it up, to the first screen. |
 | 8 | **`ph apply`** for opening and arranging many at once, and `ph tell` to several panes. | The speed work | With `ph apply`, when it is built |
 | 9 | **An automation that cannot finish** writes its outcome and its reason, and says `ph needs`, so that it stays in front of the owner. | The dependency check stopped and nothing brought it back. | With the automations fix, when it is built |
@@ -50,6 +56,7 @@ A worker is already adding the first two, since you asked for them today. They a
 1. Which lines of Part 1 go into the repository's instructions. I recommend all 9 and the correction.
 2. Which of Part 2's proposed lines (3, 4, 5, 6, and moving 7 up) go into the skill. I recommend 3, 4, 6 and 7 now, and 5 after one more trial, since it rests on 2 runs.
 
+## The owner's notes on the proposed file, word for word
 
 ```
 .github/worktrees/agents-md/.github/copilot-instructions.md:9: This seems way tooo exggerated no? Entire checks for every commit? Sounds a bti intense. I'd say it's beter to run checks before submitting a change, not every commit. OTherwise we'd take AGES on any deveopment piece. And there's no way to run this. If htere is actualyl an issue, then it can be fixed. no?

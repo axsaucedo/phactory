@@ -1,6 +1,5 @@
 # A question that a session asks is answered by the keyboard of the host user and by nothing else. The host user, on whether a session may press keys in another's open
 # question: it may not. Each attack here has to leave the question open. In a test the runner is their terminal, so what
-# question: it may not. Each attack here has to leave the question open. In a test the runner is their terminal, so what
 # `say` and `keys` type is theirs, and what a pane's shell or `phrun` runs is not.
 ref: the design record 005-asks, step 2 and the file of attacks
 size 160 40

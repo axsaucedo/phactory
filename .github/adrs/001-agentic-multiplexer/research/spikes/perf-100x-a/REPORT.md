@@ -1,5 +1,6 @@
 # How much faster can ph's drawing get
 
+Written by claude-opus-5-6 on 2026-12-24. Branch `spike/perf-100x-a`. Nothing here is merged. Measured on an M1 Max in use, in Ghostty 1.4.0 test windows (2704 by 1698 pixels, sidebar on, 10 panes, a background picture).
 
 ## 1. Verdict
 
@@ -18,6 +19,7 @@
 | 3 | **A question stops costing 104 pictures a second.** When an agent asks, ph ticks every 8 ms for 6 s, though only the first 0.7 s need it | 104 to 33 pictures a second over 7 s | Not visible, I expect: the breath steps by about 4% | 1 line | Low | Do now, even if nothing else |
 | 4 | **Typing at 30 pictures a second** instead of 60, for the sparks | 61 to 32 pictures a second; CPU 19.5% to 7.5% (with 1 and 2) | Sparks move in larger steps | 1 line | Low | Do with 1, if you like the sparks |
 | 5 | **Rest while you are away.** After a minute without a key, one picture every 2 s or none | 2 a second: 0.59% GPU. 1 a second: 0.23%. None: 0 to 0.2% | The light stands still when you only watch | About 10 lines | Low | Do later; your choice |
+| 6 | **No background picture** | Ghostty's own part of a picture about a third cheaper (6.6% to 4.7%, 8.6% to 5.6%) | The wallpaper is gone | None, a setting of Ghostty | None | Your choice; I would keep it |
 | 7 | **Look in cells and small pictures, no shader at rest** | At most what the lean shader still costs: 12.7% to 8.2% at 60 a second, so under 1 point at 10 a second | Loses the glow and smooth curves | Hundreds of lines (my estimate) | High | Do not |
 | 8 | **Clock in a cell's colour** instead of the palette | CPU 8.9% against 17.7%. The 3 bytes of idea 1 cost 8.4% | None | About 40 lines (my estimate) | Medium | Only if idea 1's bytes stop working |
 | 9 | **Own window, or ph as its own renderer** | Not measured here. `looks-native` found about 0 to 0.6% CPU for its own process | Better motion | 4,000 to 6,000 lines by that spike's estimate | High | Do not for speed |
@@ -88,12 +90,16 @@ What could break in calm rest:
 - **A window that truly has the focus.** A small program told ph it had, and dropped the real reports.
 - **ph's own energy.** Only the whole GPU's power can be read without root, and other work moved it by more than ours.
 - **The worst gap in a switch.** I counted pictures: 73 to 77 a second of 87 sent, with either shader.
+- **A clean "shared GPU" case.** Other Ghostty windows were open during the runs and I did not control them. In one busy stretch every number was 2 to 3 times higher, but the ratios were close: 33.5% to 5.9% GPU at work.
+- **The overlay idea** (lines in a clear window over Ghostty's). I wrote it and did not run it, because it would have drawn over other windows. It is not in the branch.
 
 ## 6. Windows and processes
 
 I opened 11 Ghostty windows, one at a time, all in the background, between 10:07 and 10:53. Two of them drew nothing because of a mistake in my script.
 
+No window of mine was in front when it opened.
 
+All windows and test daemons I started are closed, and no socket of mine is left.
 
 ## Files
 

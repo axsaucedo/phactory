@@ -14,5 +14,18 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 base64 = "0.22"
 
+# Only the ph of `make fast` has it, in a crate of its own (tools/fast/ph). Here it is known, so that lint lets it stand, and cannot be switched on.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("forks"))'] }
+
 [profile.release]
 strip = true
+
+# The ph of the tests while one works (make test-quick), there 3 to 4 s after a change. The macros and the crates of others are built
+# with optimisation once: that is where a build without it takes its time.
+[profile.dev]
+debug = 0
+[profile.dev.build-override]
+opt-level = 3
+[profile.dev.package."*"]
+opt-level = 3

@@ -39,7 +39,7 @@ termkeys T C-a z
 expect tab.3.zoom=
 say A ask
 expect A.state=blocked unhandled=0
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=A
 tab 3
 focus K

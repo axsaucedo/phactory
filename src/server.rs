@@ -17,6 +17,13 @@ use std::time::{Duration, Instant};
 
 /// A connection that has not sent a whole request by then is closed.
 const REQUEST_DEADLINE: Duration = Duration::from_secs(5);
+
+/// How long ph is patient with somebody who stops in the middle. A test makes it short, so that it need not wait the 5 s out.
+fn patience(usual: Duration) -> Duration {
+    static SHORT: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    SHORT.get_or_init(|| std::env::var("PH_PATIENCE_MS").ok()?.parse().ok()).map_or(usual, Duration::from_millis)
+}
+
 /// How long a new daemon waits for another one that has the lock and does not answer.
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 /// And for one that says it is stopping. On a busy Mac that takes seconds, and nobody tries again.
@@ -32,6 +39,9 @@ pub struct Args {
 }
 
 pub fn run(a: Args) -> i32 {
+    // Each start says how far it is: one that once said nothing for 15 s left no trace of where it stood.
+    let (began, pid) = (std::time::Instant::now(), std::process::id());
+    eprintln!("ph: pid {pid} begins");
     // Block the stop signals and SIGCHLD before any thread exists, so only the
     // two signal threads below see them. A child inherits the mask, so pty::spawn
     // clears it for pane programs.
@@ -75,14 +85,20 @@ pub fn run(a: Args) -> i32 {
         let _ = std::fs::remove_file(&a.sock);
     }
     Core::kill_orphans(&a.state, &a.sock);
-    let listener = match UnixListener::bind(&a.sock) {
+    // Nobody else's from the first moment on. No other thread makes a file yet.
+    // SAFETY: umask only sets the mask of this process, which is put back at once.
+    let mask = unsafe { libc::umask(0o177) };
+    let bound = UnixListener::bind(&a.sock).and_then(|l| std::fs::set_permissions(&a.sock, std::fs::Permissions::from_mode(0o600)).map(|_| l));
+    // SAFETY: as above.
+    unsafe { libc::umask(mask) };
+    let listener = match bound {
         Ok(l) => l,
         Err(e) => {
             eprintln!("ph: cannot listen on {}: {e}", a.sock);
             return 1;
         }
     };
-    let _ = std::fs::set_permissions(&a.sock, std::fs::Permissions::from_mode(0o600));
+    eprintln!("ph: pid {pid} has its socket after {} ms", began.elapsed().as_millis());
 
     let (tx, rx) = std::sync::mpsc::channel::<Msg>();
     let stx = tx.clone();
@@ -122,13 +138,17 @@ pub fn run(a: Args) -> i32 {
         // libghostty-vt keeps about 1 KiB per row at that width.
         scrollback_bytes: num("PH_SCROLLBACK_BYTES", 48 << 20),
     };
+    // Before a session comes back, which is started with them. Not by a ph that keeps its state elsewhere than its clients look.
+    if std::path::Path::new(&a.state).parent().is_some_and(|d| d == std::path::Path::new(&crate::client::dir())) && let Err(e) = crate::told::write() {
+        eprintln!("ph: {e}");
+    }
     let mut core = Core::new(cfg, tx.clone());
     core.load_settings();
     if a.restore {
         core.restore();
     }
     core.check_items();
-    core.index();
+    core.index_soon();
     core.drop_held();
     core.end_left_notes();
     core.see_to_cut();
@@ -139,7 +159,7 @@ pub fn run(a: Args) -> i32 {
     core.start_feeds();
     let ltx = tx.clone();
     std::thread::spawn(move || accept_loop(listener, ltx));
-    eprintln!("ph: daemon pid {} on {}", std::process::id(), a.sock);
+    eprintln!("ph: daemon pid {pid} on {} after {} ms", a.sock, began.elapsed().as_millis());
     drop(tx);
     core.run(rx);
     0
@@ -187,6 +207,11 @@ fn accept_loop(l: UnixListener, tx: Sender<Msg>) {
             std::thread::sleep(Duration::from_millis(10)); // EMFILE and friends
             continue;
         };
+        if !proto::is_ours(&s) {
+            // Said, as below.
+            let _ = proto::write_json(&mut s, &Reply { v: proto::PROTO, ..Reply::err("this ph belongs to another user; nothing was done") });
+            continue;
+        }
         if live.load(Ordering::SeqCst) >= MAX_CONNS {
             // Said, or it would look as if no daemon ran. So short an answer never waits for its reader.
             let _ = proto::write_json(&mut s, &Reply { v: proto::PROTO, ..Reply::err(format!("ph has {MAX_CONNS} connections open and takes no more; nothing was done")) });
@@ -205,7 +230,7 @@ fn accept_loop(l: UnixListener, tx: Sender<Msg>) {
 }
 
 fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
-    let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
+    let _ = s.set_write_timeout(Some(patience(Duration::from_secs(5))));
     let reply = |s: &mut UnixStream, mut r: Reply| {
         r.v = proto::PROTO;
         let _ = proto::write_json(s, &r);
@@ -214,7 +239,7 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
         // that follows it keeps one for as long as it is open.
         let _ = s.shutdown(std::net::Shutdown::Write);
     };
-    let (kind, payload) = match proto::read_frame(&mut s, Instant::now() + REQUEST_DEADLINE) {
+    let (kind, payload) = match proto::read_frame(&mut s, Instant::now() + patience(REQUEST_DEADLINE)) {
         Ok(f) => f,
         Err(ReadErr::Gone) => return,
         Err(ReadErr::Bad(e)) => return reply(&mut s, Reply::err(e)),

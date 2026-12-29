@@ -104,6 +104,7 @@ vec3 cycle(float k) {           // the three colours of the theme, as look::cycl
 // it has no seam. In front it is bright, elsewhere it is the same dimmed.
 vec3 field(vec2 p) { return cycle(DRIFT + (p.x + p.y) / SPAN); }
 const float DIMMED = 0.50;
+const float HAIR = 1.0;         // half of a line: two sharp pixels, one point on a high-density screen
 // The light round a line in front: close and faint. A line is seen by its colour, not by its glow.
 float halo(float d) { return (exp(-d / (2.2 * REACH)) * 0.24 + exp(-d * d / (90.0 * REACH * REACH)) * 0.07) * GLOW; }
 const vec3 BLUE = vec3(0.36, 0.66, 1.0);
@@ -281,6 +282,7 @@ vec3 logoOf(vec3 pic, float u, int st) {
     return min(pic * 0.70 + smoothstep(0.0, 0.30, inkOf(pic)) * mix(BLUE, vec3(1.0), 0.6) * exp(-d * d) * 0.75 * inkOf(pic), vec3(1.0));
 }
 // Its pane's line: a light going round, white at its head. The same on the pane in front, over the ring that
+// has the line there: one mostly watches the agent in front.
 vec3 workLine(vec3 col, float d, float per, bool act, float free, float w, int i) {
     float h = STILL ? 0.06 : fract(NOW / 5200.0 - per + float(i) * 0.37), t = exp(-h * 9.0) * (STILL ? 1.0 : smoothstep(0.0, 0.012, h));
     vec3 c = mix(BLUE, vec3(1.0), 0.75 * exp(-h * 30.0));

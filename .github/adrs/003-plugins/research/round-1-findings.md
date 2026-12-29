@@ -19,15 +19,18 @@
 | Seen in | What happened | ph |
 |---|---|---|
 | herdr | 32 hanging commands block all plugins | Commands run in the caller's terminal, not in the daemon, so there is nothing to block |
+| herdr, tmux | A popup that ignores ctrl+c locks the user in | `C-a x` closed all seven kinds tried. |
 | tmux | 1 MB of output freezes the server; a plugin that hangs while loading leaves a blank screen | Floods and hangs did not slow ph. Nothing of a plugin runs at start |
 | tmux | Removing a plugin leaves its key, hook and text behind | They are declared, or belong to a connection, and go with it |
 | DuckDB | An upgrade loses all extensions; a build for one version is rightly refused by another | Plugins are not stored per version. Calls have names, so a new ph refuses one unknown call and not the plugin |
+| Claude Code, herdr, DuckDB unsigned | A plugin changed after approval just runs | Approval comes with an install command |
 
 ## The three questions, with my recommendation
 
 They are the owner's to decide in the ADR.
 
 1. **The Agent Plugins format or ph's own? Ph's own.** One folder does install in both Claude Code and Codex, but neither runs or checks ph's part, so it brings ph no reach. The same folder can still hold an agent plugin beside `plugin.conf` ([agent plugins](spikes/agent-plugins.md)).
+2. **How much trust checking at first? None, as long as ph has no install command.** Then a plugin is a folder that he or his own agent put there, and that agent could do as much without ph. Installing from git and approval by the hash of all files come later and together, never one without the other. The hash costs 8 to 63 ms at a start.
 3. **Which plugins first? `worktree-tool` and `disk-usage`,** which need a manifest and no code. Then `detached`, for the meta-harness. ph's own views and `ph-view` stay where they are: `autos` showed that a view can move out, not that it should.
 
 ## What a first version could be

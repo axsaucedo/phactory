@@ -8,9 +8,14 @@ o.laststatus, o.showmode, o.ruler, o.ignorecase, o.smartcase = 0, false, false, 
 o.wrap, o.linebreak, o.scrolloff, o.mouse, o.clipboard = true, true, 3, "a", "unnamedplus"
 vim.g.clipboard = "osc52" -- a copy goes to the Mac's clipboard through ph, as in any pane
 
+-- Parsers from where Neovim keeps them, and a colour scheme from the file in VIEW_COLORS, if there are any. Only read.
+local config, data = vim.fn.stdpath("config"), vim.fn.stdpath("data")
+for _, d in ipairs({ data .. "/lazy/nvim-treesitter/runtime", data .. "/site", env.VIEW_RENDER }) do o.rtp:prepend(d) end
 package.path = package.path .. ";" .. config .. "/lua/?.lua"
+if not (env.VIEW_COLORS and pcall(dofile, env.VIEW_COLORS)) then vim.cmd.colorscheme("habamax") end
 vim.api.nvim_set_hl(0, "Normal", { fg = "#e4e4ea" })
 vim.api.nvim_set_hl(0, "CursorLine", { bg = "#1a1a26" })
+-- The gutter is neon, and ph dims a line with neon in it when the pane is not in front.
 for g, c in pairs({ LineNr = "#6b6480", CursorLineNr = "#b070ff", SignColumn = "#6b6480" }) do vim.api.nvim_set_hl(0, g, { fg = c }) end
 o.cursorline = true -- a wrapped row of a table is shown as its source while the cursor is on it
 

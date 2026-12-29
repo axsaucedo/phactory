@@ -1,5 +1,5 @@
 // What waits for him, as rows that nothing covers up: the one list that the sidebar, the
-// counts on the status line, C-a n and `ph waiting` have. A row comes when a pane begins to wait
+// counts on the status line, `ph focus --waiting` and `ph waiting` have. A row comes when a pane begins to wait
 // and leaves when he has dealt with it, not when the pane shows something else: a
 // question has waited for hours, because the pane that had it had gone on to another state.
 // It is in a file (waiting.rs) and not only in memory, since what waits has to be there after
@@ -249,6 +249,13 @@ impl Core {
         }
     }
 
+    /// What a pane says is to read, whether it said it just now or the host user has seen that pane since.
+    pub(super) fn is_to_read(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let new = self.item(p, READ, "", p.msg.clone());
+        self.comes(new);
+    }
+
     fn item(&self, p: &Pane, group: &str, kind: &str, says: String) -> Item {
         let mut row = self.row(p);
         // An agent that has just ended is still what broke off, and not the shell it leaves.
@@ -270,6 +277,8 @@ impl Core {
             State::Error if !p.exit.is_empty() && was.0 == State::Working => Some((BROKE, "", broke(&p.exit))),
             State::Error if !p.exit.is_empty() => Some((BROKE, "", format!("ended with {}", p.exit))),
             State::Error => Some((BROKE, "", if msg.is_empty() { "ended with an error".into() } else { msg.clone() })),
+            // Not ready, and who started it has been told that. Without one it is said in the row.
+            State::Done if !p.to_try.is_empty() && self.panes.get(&p.by).is_some_and(|s| s.own.0 != State::None) => None,
             State::Done if p.unseen => Some((READ, "", if msg.is_empty() { "finished".into() } else { msg.clone() })),
             State::None if was.0 == State::Working && p.run.is_none() => Some((BROKE, "", broke(""))),
             _ => None,
@@ -277,7 +286,7 @@ impl Core {
         let new = new.map(|(group, kind, says)| self.item(p, group, kind, says));
         let read = p.page.is_empty();
         // Its prompt is gone, or another one. Also when the agent itself is gone: nobody waits there for an answer, and the row led
-        // to an empty shell for two hours (The host user decided it on 28 December 2026).
+        // to an empty shell for two hours (the host user, 28 December 2026: "i clicke d that and nothing is urrning there").
         if was.0 == State::Blocked && was.1 != NEEDS && state != State::Error {
             self.is_read(if state == State::None { "ended" } else { "answered" }, |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && !(asks && i.says == msg));
         }
@@ -405,6 +414,9 @@ impl Core {
             return Ok(n.to_string());
         }
         let p = self.pane_named(&r.pane).filter(|_| r.state != "change").ok_or_else(|| format!("no row {} waits", r.a))?;
+        if r.state == "look" && !p.to_try.is_empty() {
+            return Err(format!("nobody but {} has tried it, so it is not ready for the host user: {}", p.name, p.to_try));
+        }
         let (group, kind) = if r.state == "look" { (READ, "") } else { (HOLDS, ASKED) };
         let new = self.item(p, group, kind, says);
         self.comes(new);
@@ -600,7 +612,7 @@ impl Core {
             Err(e) => return self.say(&i.who, e),
         };
         if there.is_none() {
-            self.panes[&id].input.send((crate::told::again(s.back(), &s.agent, !place.is_empty()) + "\r").into_bytes());
+            self.panes[&id].input.send((crate::told::again(s.back(), &s.agent, !place.is_empty(), false) + "\r").into_bytes());
         }
         let name = self.name_of(Some(id));
         self.change_items(|o| o.pane.is_empty() && o.session.as_ref().is_some_and(|o| o.id == s.id), |o| o.pane = name.clone());

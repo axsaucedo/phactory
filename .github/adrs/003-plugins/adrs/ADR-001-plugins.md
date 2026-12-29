@@ -16,6 +16,7 @@ What stays on the screen belongs to the connection, so it cannot outlive its pro
 ## Decisions, each with my recommendation
 
 1. **The format.** *ph's own `plugin.conf` (recommended, answered yes).* The format that Claude Code and Codex share brings ph nothing: neither runs or checks ph's part.
+2. **Trust.** *None in the first version, and no install command (recommended, answered yes).* A plugin is a folder that he or his agent put there. Installing from git and approval by content come later, together.
 3. **Who starts a feed.** *ph, by a line `feed = COMMAND`, when ph starts (recommended).* If it ends, the sidebar line says `ended`, and a minute later ph starts it once more, by the owner's word of 2026-12-26. After a second end it stays ended until `ph plugins restart NAME`. That way a broken plugin cannot loop. The other way, that a person starts each feed by hand, means that they are never running.
 4. **What an author or agent can check.** *`ph plugins` (recommended)* lists each plugin with its key, whether its feed runs, what it shows at this moment, and what is wrong with its file. The fresh agents could not see the sidebar by any command.
    - **Its own test,** by a line `test = COMMAND` and `ph plugins test NAME` (his yes of 2026-12-26). A program and not a list of steps, against a ph of its own that nobody sees.
@@ -61,5 +62,6 @@ These come from `engine-2d/PH-FEEDBACK.md` and from the answers of both engine s
 
 ## What we give up
 
+- A plugin runs with the rights of the person who put it there. It may take the focus or open a popup only after he has typed in its pane.
 - A plugin cannot draw in ph's own frame. It gives words, and ph draws them.
 - No list of plugins to browse, no updates, no versions.

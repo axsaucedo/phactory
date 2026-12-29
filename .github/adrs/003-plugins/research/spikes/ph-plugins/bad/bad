@@ -34,6 +34,7 @@ elif how == "frames":
     print("4 GB:    ", talk(b"J", b"{}", 0xFFFFFFFF))
     print("half:    ", talk(b"J", b'{"op":', 100))
 elif how == "conns":
+    held = [socket.socket(socket.AF_UNIX) for _ in range(200)]
     [s.connect(os.environ["PH_SOCK"]) for s in held]
     time.sleep(10)
 elif how == "version":

@@ -44,6 +44,7 @@ I ran request 1 in two more ways, to see whether it was the shape or the words.
 - **This is the kind of answer you did not like on 26 December.** Version B answers in 9 seconds with a table of who works. It says "loadtest: running the load test" of a session that has failed 23 times.
 - **The cause is one line of its text:** "Answer from that and do not ask ph for it again". It is right about cost and wrong about truth. ph sees that a session is busy, and not that it is stuck.
 - **The baseline is good or bad by luck.** Same words, same model: once it read all 13 screens, once 4. The 2 paragraphs took the luck out, 3 of 3.
+- **A plain session cannot always say yes for you.** The mandate covered one question. In auto mode Claude Code's own check refused that yes in 2 of 5 tries. (b) and (c) have their rights written down, and the yes went through in 6 of 6 first overviews, by ph's own ledger. You asked for exactly that: it "must have these permissions".
 
 ## The case and the checklist
 
@@ -87,6 +88,7 @@ What is ours in it: the text, one hook that gives it the state, and the rights. 
 **(a) The baseline**
 - Missed the stuck session and the unproven "done" in 2 of 3 overviews, and lantern's hidden workers in the same 2.
 - Never said which session is the main one, though its notes had it.
+- When you said "stop", one pass waited, about 2 minutes in all, and **pressed Escape in the other session**.
 - It tidied by project, 4 sessions in a tab. That is not wrong: it did not have your rule.
 
 **(b) Claude Code, set up**
@@ -177,7 +179,9 @@ The smallest first. Only the first is needed to begin. Sizes are guesses.
 
 - **I wrote the checklist, the page of text and the scores.** The page asks for much of what the checklist counts. Both come from what you said on 26 December. So the scores of (b), (c) and (d) say "it does what it is told", and not "it would think of it". The baseline did not have that page, except in the 3 extra tries.
 - **The stand-in sessions are tidy.** 6 lines on a screen, each clear. Yours are long and muddled, and they change while it looks.
+- **Every candidate began cold,** with an empty conversation. A conversation of some days was not tried.
 - **1 or 2 passes.** A half point between (b) and (c) means nothing.
+- **None had a user's own settings,** plugins or long instruction file.
 - Version B asks itself "How do things stand?" when it starts. I left that out, so that your question was the first for all.
 - The sessions never answered what they were told, so "it has stopped" was never tested.
 - My case had 3 claims with no file behind them that I had not meant as traps. (a), with the 2 paragraphs, and (c) found some of them.
@@ -187,7 +191,6 @@ The smallest first. Only the first is needed to begin. Sizes are guesses.
 **Runs:** (a) 13, (b) 16, (c) 17, (d) 20 with 10 for each half, Opus 4. The limits were 20 each and 4. The list is [runs.txt](spikes/q1-which-shape/runs.txt). You had allowed Opus for the best two; the fourth run went to the baseline.
 
 **Only read, not run:** the size of a full harness of our own, taken from version A.
-
 
 **To run it again:** `python3 run.py b 1`, `python3 wrapper.py 1`, `python3 own.py 1` or `python3 hermes.py 1`, from this worktree. (c) needs [wrapper-with-tools.patch](spikes/q1-which-shape/wrapper-with-tools.patch) built as `tmp/bin/ph-wrapper`.
 

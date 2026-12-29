@@ -27,6 +27,8 @@ use std::time::{Duration, Instant};
 
 /// How long an agent of this bench takes from its start until it can be typed to.
 const STARTS: u64 = 300;
+/// For the trial that only counts: agents start at once.
+static AT_ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Rounds that are timed, for each way.
 const ROUNDS: usize = 7;
 
@@ -116,7 +118,7 @@ impl Scene {
         // An agent that takes a moment, as the real ones do, and is then the fake one.
         let (bin, slow) = (fake_bin(&fake), format!("{dir}/slow"));
         mkdir_all(&slow, 0o700);
-        let script = format!("#!/bin/sh\nsleep 0.{STARTS}\nexec '{bin}/claude' \"$@\"\n");
+        let script = format!("#!/bin/sh\n{}exec '{bin}/claude' \"$@\"\n", if AT_ONCE.load(Ordering::SeqCst) { String::new() } else { format!("sleep 0.{STARTS}\n") });
         write_file(&format!("{slow}/claude"), script.as_bytes(), 0o755).map_err(|e| e.to_string())?;
         let path = format!("{slow}:{}", crate::daemon::env_or("PATH", ""));
         // The clock of the Mac and his own size of history, as in bench.rs.
@@ -338,7 +340,7 @@ fn jobs(cmd: &str, way: Way, n: usize, count: bool, out: &mut All) -> Result<(),
     s.time(&mut only, "wait", || {
         std::thread::scope(|t| {
             let ends = t.spawn(|| {
-                sleep_ms(500);
+                sleep_ms(if AT_ONCE.load(Ordering::SeqCst) { 50 } else { 500 });
                 for n in &names {
                     ask(&s.d.sock, &json!({"op": "send", "pane": n, "data": b64_encode(b"finish\r")}))?;
                 }
@@ -576,4 +578,24 @@ pub fn run_table(cmd: &str, sizes: &[usize]) -> Result<(Value, usize, usize), St
     }
     let n = all.len();
     Ok((Value::Object(all), n, 0))
+}
+
+/// For the quick bench: only the round that counts programs and requests, its four parts side by side. With 3 panes:
+/// how many requests a command makes shows with few as with many, and each program that starts slows the whole Mac.
+pub fn counts(cmd: &str) -> Result<Map<String, Value>, String> {
+    AT_ONCE.store(true, Ordering::SeqCst);
+    let parts: Vec<Result<All, String>> = std::thread::scope(|s| {
+        let of = |how: Option<Back>| s.spawn(move || {
+            let mut out = All::new();
+            match how {
+                None => jobs(cmd, Way::Commands, 3, true, &mut out),
+                Some(how) => recovery(cmd, Way::Commands, 3, true, how, &mut out),
+            }
+            .map(|()| out)
+        });
+        let all = [of(None), of(Some(Back::Best)), of(Some(Back::AsItWas)), of(Some(Back::Apply))];
+        all.into_iter().map(|t| t.join().unwrap_or_else(|_| Err("a part ended".into()))).collect()
+    });
+    let all = parts.into_iter().collect::<Result<Vec<_>, _>>()?;
+    Ok(all.into_iter().flatten().map(|(job, t)| (job, json!({"programs": t.programs, "requests": t.requests}))).collect())
 }

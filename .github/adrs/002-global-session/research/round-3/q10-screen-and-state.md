@@ -1,6 +1,6 @@
 # Question 10: the global session runs your ph screen, and how it keeps track
 
-2026-12-26, by a worker on Claude Opus 5.6. Source read at `9efb201e`. Everything was run in a ph of its own with fake agents, never in yours.
+2026-12-26, by a worker on Claude Opus 5.6. Source read at `01de4027`. Everything was run in a ph of its own with fake agents, never in yours.
 
 **On this page:** [the answer](#the-answer), [1. what ph can do today](#1-what-ph-can-do-today), [2. how it keeps track](#2-how-it-keeps-track), [3. the trial](#3-the-trial), [4. the rule for main sessions](#4-the-rule-for-main-sessions), [5. the parts you have built](#5-the-parts-you-have-built), [what to build](#what-to-build-in-order), [what you decide](#what-you-decide), [what was run and what was not](#what-was-run-and-what-was-not).
 
@@ -25,6 +25,7 @@
 | Find a session, `ph find` | Yes, running and stopped, by its title, its folder and what you typed | Not by its `about` line. A row of a plugin is not found either |
 | Open a stopped session, `ph open` | Yes, in its folder with its conversation. One that runs is not opened twice | It comes back as `p14`, without its name or `about` line |
 | See all sessions, `ph ls --json` | Yes | Nothing says how long one has been idle. `ph find --json` has when each last changed |
+| Bring something to the front, `ph focus` | Yes. It moves what you look at | Nothing. The rule must say: only when you asked |
 
 **Can a session run with no visible tab today?** Not one that you opened in ph. Every open pane is in a tab. There are two ways near it:
 

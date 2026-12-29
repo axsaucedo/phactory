@@ -54,8 +54,8 @@ pub type Rgb = (u8, u8, u8);
 /// come several times over a line.
 pub const SPAN: u32 = 56;
 
-/// The three colours that turn into each other and back: purple, blue and hot pink, the stops of the owner's own glow
-/// shader, the purple a little deeper. The first leads: what is selected, the caps, the logo, the line
+/// The three colours that turn into each other and back: purple, blue and hot pink.
+/// The first leads: what is selected, the caps, the logo, the line
 /// round the pane in front in cells. They keep off amber, green and red, which
 /// mean blocked, done and error.
 pub const THEME: [Rgb; 3] = [(168, 112, 255), (0, 176, 255), (255, 94, 135)];

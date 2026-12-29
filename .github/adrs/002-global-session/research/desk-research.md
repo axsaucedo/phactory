@@ -92,6 +92,7 @@ They did not all arrive there on their own. Muse's makers say that OpenClaw insp
 |---|---|---|
 | 1. What it is | **Answered in kind:** an ordinary pane with a fixed place, as everywhere else. The role can move to another pane, as Grok Bot's star does. ph need not care about the harness, but the way through a compaction rests on a hook of Claude Code | Spike 1: does "marked as this one" suffice, and what closes or restarts it |
 | 2. What more context means | **Sharpened:** small standing files, one page of what runs, the rest on demand. No tool measured which part helps | Spikes 2 and 3 |
+| 3. What it may do that others may not | **Answered:** only knowledge. OpenClaw says that talking to Home gives no extra access. The question that is left is what it may **write**, below | None |
 | 4. What stays when it restarts | **Answered for Claude Code on paper:** the root `CLAUDE.md`, the index of auto memory and the output of a SessionStart hook come back; what was only said does not | Spike 4: what is lost in practice, and whether the hook's page is followed after a compaction |
 | 5. Talking to it without going to it | **Sharpened:** a key that opens it over what he is doing, with what he looks at attached and visible (OpenClaw). From the phone Claude Code's Remote Control does it | Spike 5: a popup of the session itself, or a line sent to it |
 | 6. What it costs | **Sharpened:** the cost is the number of turns times the length of the conversation, and pauses longer than the cache lasts. No tool publishes a day | Spike 6, which must count what woke each turn, as the report on Claude Code's teams did |
@@ -105,6 +106,7 @@ There are four places, and the tools' practice says they should stay apart, beca
 | Place | What it is for | What the tools suggest |
 |---|---|---|
 | ph's [`kb/`](../../../../kb/index.md) | What is known about tools and protocols, for whoever builds ph | The model for facts: a source, a date, and how sure we are. The Copilot rule goes with it: look at the source again before relying on it. OpenClaw's wiki is this with machinery around it |
+| Another wiki | Research, under its own rules | Nobody loads a wiki at the start. Its index is opened when a question needs it |
 | Notes the session keeps in a folder of its own | What he decided, what it promised to follow, how he wants things done here | The files of Hermes, OpenClaw and Gas Town's ledger in one. Private, and in no repository that is shared |
 | The harness's own memory | Corrections and preferences it notices | Claude Code does this. In a folder of its own it is separate from every project's memory |
 
@@ -127,6 +129,7 @@ He wrote his profile already: the instruction file that all his sessions read. A
 |---|---|
 | `following.md`, `decisions.md` (date, what, in his words, why), auto memory | Freely. It says so in one line when it does |
 | `kb/` | By a commit on a branch, as every other change, with source and date |
+| Another wiki | Only when he asks, under that wiki's rules |
 | Its own `CLAUDE.md`, a skill, an automation | It proposes and he says yes. This is the lesson of the instincts |
 | Anywhere, from a text that came from the web or from another pane | As a fact with its source, never as an instruction |
 
@@ -142,5 +145,6 @@ It is a reading of documentation, which says what is meant and not how well it g
 
 1. **Claude Code, in a folder of its own (`~/.ph/home`)?** *Default: yes.* The way through a compaction is a hook of Claude Code, and in `~` its memory would mix with that of any other session there. ph itself would know only a pane and how to start it.
 2. **May it write its notes without asking?** *Default: yes in its own folder, with one line that says so; for its instructions, skills and automations it proposes and you say yes.*
+3. **Which knowledge bases does it know on the first day?** *Default: ph's `kb/`, by commits on a branch, and another wiki, to read only.*
 4. **May it speak or act without being asked?** *Default: no. It answers you, it hears from work it started itself, and anything by the clock is an automation that you have seen.*
 5. **Is ECC's skill the Instinct you meant?** *Default: yes.* The assistant at instinct.com is the other reading. It would not change the recommendation.

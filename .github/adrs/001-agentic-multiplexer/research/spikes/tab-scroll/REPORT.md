@@ -6,6 +6,7 @@
 
 **The rule:** names get shorter to 8 characters at least, the ellipsis among them, with every tab in view while that fits; from the first tab that would not fit like that, the row scrolls by whole tabs.
 
+One agent in each tab, 169 columns, no name longer than 8, so all are whole:
 
 | Tabs | In view at rest | Mark |
 |---|---|---|
@@ -22,7 +23,7 @@
 
 It replaces what he decided that morning, every tab's number in view. `adrs/client.md` says so. The code is that of part two with one constant changed, so its lines, state and guards hold, but for this: `o31` now checks that a scroll is one picture and that a hidden tab that waits stays lit while the lights rest.
 
-**Checks**, with `origin/main` of 2026-12-25 merged in (c13a539: lights that rest, the leaner shader, the reader's fix):
+**Checks**, with `origin/main` of 2026-12-25 merged in (62304d0: lights that rest, the leaner shader, the reader's fix):
 
 - `make lint` passes. `make test`: 252 of 252. A run just before, on a busier machine, had `q11-quick-shell` late by its 10 s; it then passed 5 of 5 alone. It has nothing of the tab row in it.
 - `make shader-check`: all 188 pass.
@@ -150,11 +151,16 @@ sh -c 'trap : INT; s=$(stty -g); stty -icanon -echo; printf "\033[?1000h\033[?10
 At 169 columns with 15 tabs, one agent each (`>` stands for its logo). Copied from a run, blanks shortened.
 
 ```
+today    φ   1 ga… >   2 la… >   3 sea >   4 fa… >   5 ph… >   6 ph… >   7 ph… >   8 au… > ...   15 ph… >
+at rest  φ   1 garden >   2 lantern >   3 sea >   4 factory >   5 phactory > ...   11 notes >           4›
+scrolled φ  ‹2    3 sea >   4 factory >   5 phactory > ...   12 phactory >   13 lantern >               2›
+blocked  φ   1 garden >   2 lantern >   3 sea > ...   11 notes >                                       [4›]  amber: one of the 4 waits
 at its end φ  ‹4    5 phactory >   6 phactory > ...   14 deploy >   15 phactory >
 ```
 
 `row.png` is the same through the shader, off screen: from the top today, at rest, a blocked tab out of view at the right, scrolled by two, half way through a glide, and at its end. The left and right ends of the row are side by side.
 
+- **Names** get shorter down to 8 letters, and then the row scrolls. 8 is the length of `phactory`, so that name is not cut. Firefox does it like that: tabs shrink to a least width and then scroll.
 - **By whole tabs, not by cells.** A click, the icon of a number and the shader all need a tab to be whole. The shader gives up on the whole row if a tab goes past the window, and a place left of 0 cannot be told to it.
 - **Six columns of the fingers' way are one tab**, and a row up or down counts as two. So one notch of a wheel, three reports, is one tab. One tab for each report would run through 15 tabs with a flick. Six is a guess to feel and change (`TAB_TURN`).
 - **The tab in front stays**, as in a browser. It comes into view whenever another one is in front (key, click, sidebar, `ph focus`), a tab opens or closes, or the window changes.
@@ -174,6 +180,7 @@ The shader gets, for each of the first 16 tabs, its first column and width now a
 
 ## 4. Is it the right fix?
 
+One agent in each tab, 169 columns, names of up to 8 letters. From `tab_width`; the rows for 11, 13, 15 and 17 were also run with today's build and with the sketch for 15.
 
 | Tabs | Today | Scrolling |
 |---|---|---|
@@ -181,6 +188,7 @@ The shader gets, for each of the first 16 tabs, its first column and width now a
 | 12 | 7 letters: `phacto…` | 11 in view |
 | 13 | 5: `phac…` | 11 |
 | 14 | 4: `pha…` | 11 |
+| 15 | 3: `ph…`, `ga…` | 11 |
 | 16 | does not fit: the last one is cut | 11 |
 | 17 | the 17th is not there, and nothing says so, also when it is blocked | 11 |
 
@@ -219,6 +227,7 @@ So names go bad at 13 and are gone at 15. More agents in a tab, or longer names,
 
 > Pick one. First swipe over a pane for a minute, so we know what your trackpad sends.
 
+You asked how hard it is to scroll the tabs sideways. It is not: a sketch runs. At this width names stay whole up to 11 tabs. With 15 they are `ph…` and `ga…` today, and a 17th tab isn't shown at all, even when it waits for you.
 
 With scrolling the names stay whole and 11 tabs are in view. `‹2` and `4›` at the ends say how many are further on, in amber if one of them waits. A swipe sideways or the wheel over the row moves it, and the tab you're in stays. The price: you no longer see all the numbers at once, which you asked for on 25 December.
 

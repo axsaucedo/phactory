@@ -10,6 +10,7 @@ scene((() => {
     { id: "tree", label: "A small tree in the preview",
       gain: "The list stays flat and quick to scan, and when you select a session its whole family shows up on the right.",
       lose: "It takes one more step to see it, and the preview takes width away from the list.",
+      from: "A preview pane beside a list, and tty7's Search Everywhere preview." },
     { id: "crumb", label: "A breadcrumb on the pane",
       gain: "It's always on screen, as the pane border says where the pane came from (project › brainstorm › worker).",
       lose: "It takes the border space we use for state and message, and it doesn't tell you anything about siblings.",
@@ -99,6 +100,7 @@ scene((() => {
     lede: "We wipe a temporary session unless you keep it, and it can sit outside any project or inside one. Some of them become projects. You can watch one start, spawn helpers and get promoted, and then compare 3 ways to see which session came from which.",
     optLabel: "Show relations", options: OPTS, toggles: TG, build,
     render: (S, o) => desk(term(S, { mode: "ph", crumbs: o === "crumb" }), S),
+    notes: `<ul><li><b>Why</b>: a new idea often starts in a /tmp folder, macOS clears that folder, and some of those sessions grow into real work.</li>
       <li><b>Read</b> (codebases/small-and-adjacent.md, ADR-001 section 5): T3 Code's scratch threads and promote, Claude Code's /cd carrying the history over, and tty7's grouping.</li>
       <li><b>Made up</b>: the 7-day rule, the keys (<code>^a t</code>, <code>p</code>, <code>k</code>, <code>x</code>), the paths and the names. The parent link needs one field per session record, as ADR-001 section 6 already says.</li></ul>`,
   };

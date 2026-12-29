@@ -8,6 +8,7 @@ The owner wants ph to be extensible: anyone can write a plugin and install it, f
 
 ## What exists already
 
+- **Desk research** on more than twenty systems, and a reading of ph's own source. Nobody ran anything. It recommends a folder with a manifest and programs, started by ph, that talk back over the socket and draw in a pane or popup.
 - **It missed herdr**, ph's closest relative. herdr has shipped almost that design: a manifest with actions, events, panes, startup commands and link handlers, install from GitHub with a preview, and a directory of plugins by GitHub topic. I read the documentation of its next version today; the spike shows what the released one does.
 - **ph today:** any program can open panes and popups, report an agent's state and show pictures. Commands, keys, sidebar entries and agents are compiled in, and the daemon refuses every protocol version but its own. The desk research read ph's source 56 commits ago, so spikes 5 and 6 check its claims again on today's `main`.
 - **Nine reported gaps** of ph as a host for programs that run agents are in `TODO.md`, not yet checked. A plugin would hit several: `ph new` takes the focus, and a reported state is lost when a child program leaves.
@@ -33,6 +34,7 @@ The owner: "not just what plugins do, but also what we can implement and perhaps
 |---|---|---|
 | `todo` | Lists the TODO lines of a project and opens one | `ph todo`, a view in a pane and a popup, a key of its own |
 | `autos` | The view of `ph auto`, written from outside | A fixed entry in the sidebar with a count and a list, as `src/core/views.rs` has compiled in |
+| `detached` | Shows made-up agent sessions that have no pane, and opens one on demand | A row in the sidebar without a pane, which the meta-harness work needs |
 | `parrot` | A made-up agent that ph does not know | Being recognised, state, logo, session and resume |
 | `branch` | The git branch of the pane in front | A piece of the status line |
 | `diary` | Writes a line when a pane is blocked or a run has finished | Reacting to events |
@@ -67,6 +69,7 @@ All go under `./tmp` in this worktree. Each release file is checked against the 
 | DuckDB's C extension template | commit `e1a633c74501` | github.com/duckdb/extension-template-c | under 1 MB |
 | The script that marks a DuckDB extension | commit `7121a8bdaa56` | github.com/duckdb/extension-ci-tools | under 1 MB |
 
+Versions used, each with a settings folder of its own under `./tmp`: tmux 3.4, DuckDB 1.5.5, gh 2.86.0, git, Rust 1.95.0, Claude Code 2.1.358, Codex 0.180.0. ph's terminal library is copied from the main checkout.
 
 ## Limits
 

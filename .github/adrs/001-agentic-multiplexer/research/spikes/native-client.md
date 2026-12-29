@@ -1,11 +1,14 @@
 # Spike: a native Mac window as a client of the daemon (shape c)
 
+Date: 2026-12-20. Machine: a Mac (Apple silicon, macOS 27.2, Swift 6.4.4). Code: `research/spikes/native-client/` (the window), `native-client/daemon/` (a copy of the round 2 Go daemon with two small additions) and `native-client/ghostty-probe/` (a full-libghostty probe).
 
 **Summary for the design**
 
+- **The hypothesis held for the viewer, not yet for the renderer.** A SwiftTerm window that only views daemon-owned panes took about 680 lines of Swift: tabs holding split panes, layout kept in the daemon, a status sidebar sorted by who needs you, notifications that focus the pane, a Cmd-K switcher over panes and past sessions, a web pane, the Ghostty font and theme. Quitting it left all 9 panes running. Reopening showed Neovim and a live Claude Code session with 0 differing rows against the daemon. **measured**
 - **The relay costs almost nothing in code and a lot in processes.** Each pane view runs `amux attach <id>` as its local process, so Swift has no protocol code at all. The price is one 6.5 to 8 MB Go process per pane: 9 panes added about 65 MB on top of the app's 100 MB. Keystroke to echo through window, relay, daemon and back was 1.4 ms median. **measured**
 - **Input mostly came free, again because of pass-through.** Shift-enter inserted a newline in Claude Code, a three-line paste arrived as one paste, option-as-alt, ctrl chords, escape, wide characters and scrollback all worked. The one serious input bug was mine: a single `?? e` in Swift silently undid the prefix key's swallow, and it took 25 minutes to find. **measured**
 - **Full libghostty can now be embedded from a prebuilt, and it can be fed bytes.** A public MIT build (Lakr233/libghostty-spm) ships GhosttyKit with a host-managed IO backend: `ghostty_surface_write_buffer` in, a receive callback out. A 204-line probe compiled and linked against it in 2.8 s, no Zig needed. It was **not run**: auto mode refused to execute a third-party prebuilt on this Mac. That is the honest gate for the Ghostty look. **measured** (build), **read** (header)
+- **What native adds is real but narrow.** A proportional sidebar with live status and the agent's own message, notifications that land on the right pane, a web pane, and later shaders. Everything else in this spike a terminal client can do.
 - **Recommendation: not in the first version; a second client later, built exactly like this one.** Shape (a) or (b) first. Keep `attach <id>` and the layout blob in the daemon so this window stays a 700 to 2,500 line add-on, not a fork in the design.
 
 ## Hypothesis and verdict
@@ -24,11 +27,14 @@ Hypothesis: a native window that is only a viewer of daemon-owned panes is small
 |---|---|---|
 | `Daemon.swift` | 117 | Shells out to `amux` (list, new, layout, `events -stdin`), the layout tree (tabs of nested splits) and the process folder lookup for "new pane here" |
 | `main.swift` | 386 | Window, pane views running the relay, tabs and splits from the layout, keys, sidebar, notifications, web pane |
+| `Switcher.swift` | 94 | Cmd-K: panes first, then past Claude sessions from the round 2 index (read-only SQLite) |
+| `Theme.swift` | 82 | The Ghostty font, colours and option-as-alt, reused from round 2 |
 | `Script.swift` | 242 | Scripted checks: real key events, screenshots, view text compared with the daemon's |
 | `ghostty-probe/` | 204 | One full-libghostty surface showing a daemon pane, by relay or by host-managed IO |
 
 The daemon copy gained 22 lines of Go: a `layout` op that stores the client's layout as an opaque JSON blob (so a window that quits and reopens finds its tabs), a private default socket, and `events -stdin`, which exits when its parent goes away. The window keeps one SwiftTerm view per pane and swaps them in and out of split views when the tab changes; hidden tabs keep streaming.
 
+Keys, like tmux where cheap: `C-a s` splits side by side, `C-a i` stacks, `C-a c` opens a tab in the current pane's folder, `C-a C-a` goes to the next pane, `C-a w` opens a web pane beside the current one, `Cmd-1..9` and `M-1..9` jump to tabs, `Cmd-K` opens the switcher. Clicking a sidebar row focuses that pane.
 
 Screenshots (test folders and the spike's own code only; no session titles):
 
@@ -54,6 +60,7 @@ All runs on 2026-12-20 against my own daemon on `~/.r3-nc-test.sock`. Each case 
 | Option-b, ctrl-e, escape in a shell (`od -c`) | `033 b`, `005`, `033` | measured |
 | Shift-return in a shell | arrives as return, as in round 2: legacy mode cannot tell them apart | measured |
 | Shift-enter in Claude Code | newline inserted, prompt not submitted. The daemon's redraw replays Claude's kitty keyboard flags onto SwiftTerm, which then encodes it | measured |
+| Three-line paste (SwiftTerm's `pasteText`, the same path as Cmd-V without touching the clipboard) | arrived as one bracketed paste in Claude and in zsh; nothing submitted early | measured |
 | Real permission prompt (`echo native-ok > out.txt` on Haiku) | sidebar showed `blocked (permission): approve Bash: echo native-ok > out.txt` within the status event; after approving, `working` then `done`; file written | measured |
 | Notification when blocked and not looking | posted (`add` returned no error) but **not shown**: every run reported "Notifications are not allowed for this application" for the new bundle id `dev.roost.native-client-r3`. The first run quit before its permission callback arrived, so a system prompt may have appeared on screen and gone unanswered; I never answered one. | measured |
 | Click on a notification focuses the pane | the handler's code path (`focus(pane:)`) switched to tab 5 and focused the pane; the banner click itself not tested | measured (path only) |
@@ -61,6 +68,8 @@ All runs on 2026-12-20 against my own daemon on `~/.r3-nc-test.sock`. Each case 
 | Window resize | the daemon's pane went to 96x31 through the relay's own SIGWINCH | measured |
 | CJK and emoji width | aligned; the ZWJ family draws as one boxed glyph, same as round 2 | measured |
 | Web pane | a local page with JavaScript beside a shell; restored after reopening (it is a layout node) | measured |
+| Cmd-K past sessions | past Claude sessions listed, a filter narrowed them; picking one opens a shell tab in its folder with `claude --resume <id>` typed, not run. Not screenshotted | measured |
+| Selection and copy | select-all and reading the selection work; copy to a pasteboard skipped, because SwiftTerm only writes the general pasteboard and that is the user's clipboard | measured / skipped |
 | Input methods (Japanese, Korean, dead keys), trackpad, mouse selection | not tested | - |
 
 Sizes and times:
@@ -86,6 +95,7 @@ Answered by reading and by a build; not by running.
 - **Upstream publishes no GhosttyKit.** `gh release list --repo ghostty-org/ghostty` shows only `tip`, whose assets are the app, libghostty-vt and source. Ghostty.app links libghostty statically (`otool -L`). `include/ghostty.h` calls itself an internal API "not designed for external use". **read** and **measured** (by a helper agent)
 - **cmux** downloads its own prebuilt from its fork's releases (`scripts/download-prebuilt-ghosttykit.sh`, 129 MB, checksum-pinned); its fork needs Zig 0.16. **read**
 - **Lakr233/libghostty-spm** (MIT, weekly releases) tracks upstream main, builds with Zig 0.17.1, applies its own patches, and publishes `GhosttyKit.xcframework.zip` as a SwiftPM binary target. Its header has `GHOSTTY_SURFACE_IO_BACKEND_HOST_MANAGED`, `ghostty_surface_write_buffer` and a `receive_buffer` callback: exactly the "feed it bytes" mode that round 2 said upstream lacks. **read** (header in the downloaded archive, checksum matched `a80aeef0...97aa` from its Package.swift)
+- **Embedding works from SwiftPM** with `.binaryTarget(path:)` and `-lc++` plus Metal, QuartzCore, IOSurface, UniformTypeIdentifiers, Carbon and CoreText. The probe builds in 2.8 s. It loads the config with `ghostty_config_load_default_files`. **measured** (build only)
 - **Not run.** Launching the probe was refused by Claude Code's auto mode as running an unreviewed third-party binary. To run it, the owner would approve this exact command (it opens one window on my test daemon's pane 11 and quits after 4 seconds):
 
   ```sh
@@ -95,17 +105,22 @@ Answered by reading and by a build; not by running.
   ```
 
   `PROBE_MODE=exec` runs the relay instead. Neither has been seen to draw.
+- **What it would take to own it.** Either trust a third-party patched build of an internal API (it changes weekly), or build it ourselves: Zig 0.17 is a standalone 54 MB tarball from ziglang.org, no Homebrew needed, plus carrying the host-managed IO patch. The practical stand-in today needs no code: stock Ghostty.app running `amux attach <id>` already gives shaders and GPU look (the sibling term-native spike covers that).
 
 ## What this window does that a client inside iTerm cannot, and what it does worse
 
 Can:
 
+- A sidebar in a proportional font with a dot and the agent's own message per pane, sorted by who needs you, without stealing terminal columns.
 - Notifications with the pane in them, and a click that lands on that pane, from the same process that draws it. (A helper app can do this for iTerm too, but then it has to drive iTerm to focus the right tab.)
 - A web pane beside a terminal, kept in the layout and restored on reopen.
+- A Spotlight-style switcher over live panes and past sessions in one list.
+- Later: Ghostty shaders and GPU drawing, if the libghostty route is taken.
 
 Worse, or not yet:
 
 - **Input methods, trackpad, mouse selection, focus edge cases**: inherited from iTerm for free; here each is ours (round 2 counted hundreds of such issues in cmux and Ghostty).
+- **Memory**: 100 MB app plus about 7 MB per pane with the relay, against an iTerm tab that is paid for already.
 - **Signing** (below).
 - **Remote use**: nothing over ssh.
 - **One view per pane**: the same pane cannot be shown twice.
@@ -127,6 +142,7 @@ What it cannot check: how it feels, input methods, trackpad and mouse, the notif
 
 Shapes (a) and (b) were built by sibling workers in this round; this table compares by design and by round 2's measurements, not by their results.
 
+| | (a) our client inside the terminal | (b) the terminal's own tabs, scripted, each running `attach` | (c) this native window |
 |---|---|---|---|
 | Who draws panes | our composer for splits, pass-through when alone | the terminal (iTerm or Ghostty) | SwiftTerm, or libghostty later |
 | Input correctness | needs a re-encoder for splits (round 2's hardest bug) | free: each pane is pass-through | free: each view is pass-through, as measured here |
@@ -165,6 +181,7 @@ Ten minutes of things to notice:
 5. Whether the sidebar earns its width, or you would rather have it in a status line.
 6. `Cmd-K` with past sessions: is one list for live and past what you want?
 7. A web pane next to a terminal: useful, or a separate browser window is fine?
+8. Fonts and colours: it reads your Ghostty config, but it is SwiftTerm drawing, not Ghostty, so no shaders.
 9. Notifications: they were denied for this app on its first request. If you want to see one, allow "RoostClient" in System Settings > Notifications, then trigger step 2 with the window in the background, and click the banner.
 10. Anything that feels wrong in focus, selection or input methods: that is the upkeep this shape carries.
 

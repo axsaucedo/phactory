@@ -21,8 +21,9 @@ Written by Claude Sonnet 5.6 on 26 December 2026. The night replayed here is mad
 | An automation run ends, fails or was missed | A banner | `ph auto` |
 | Load above 100, or the login is lost | A banner with sound, a row in `ph waiting` | ph looks every 60 s |
 | Anything in the tab in front, with the window focused | No banner | The rule of 25 December |
+| A session loops, stalls, or says "done" without proof | A global session that waits with `ph wait --any` hears of a stall after 30 minutes | No path to you |
 
-
+What was sent or held is in `ph notify log`. A program can hear every change of state and every run through `ph feed`. All six changes of card 76 are built (card 89).
 
 ## 2. The night
 
@@ -35,9 +36,11 @@ Written by Claude Sonnet 5.6 on 26 December 2026. The night replayed here is mad
 | answer | The global session deals with it: a yes your mandate names, or a "stop", "retry", "show proof" | 12 |
 | drop | You hear nothing | 26 |
 
+Under the mandate of the trial a permission prompt for a harmless command is yours, since no line names it. So I marked those "pin".
 
 ## 3. The trial
 
+The model got a mandate of 5 lines, the 4 handlings and the events, never my marks. The mandate in the files of this spike is an example: the runs had 5 lines on the same things, with other limits. It ran with no tools and none of your settings. `--model haiku` gave `claude-haiku-5-5`.
 
 **What would reach you**
 
@@ -52,6 +55,7 @@ In (b) and (c) a banner is each "now". (b) is not what was asked: 60 single call
 
 **ph today, against the marks**
 
+- It misses the 19 dead agents (nothing says so) and the message between sessions about the data folder.
 - The printed token comes as a silent "finished" banner, like 17 others.
 - Of the 34 banners, 3 are "now", 15 "pin", 4 "answer" and 12 "drop".
 - At 07:00, 9 of the 22 things marked now or pin are no longer in `ph waiting`, not even as a repeat: a later state of the same pane covers them, a second `ph needs` replaced the first, the trouble ended, or ph saw no state at all. The token and "3 decisions wait for you" are among them. The decisions were said in prose without `ph needs`, and by 03:40 the pane said only "Summary updated".
@@ -61,8 +65,12 @@ In (b) and (c) a banner is each "now". (b) is not what was asked: 60 single call
 
 | | Same as mine | Wrongly dropped | Wrongly "answered", so you never hear | Wrongly passed up |
 |---|---|---|---|---|
+| Batches | 49 of 60 | 0 | 4: the load, a 45 dollar question, the delete question, the message about the data folder | 5 |
 | Whole 1 | 54 of 60 | 1: "37 entries failed and were skipped" inside a success | 2: the load, the delete question | 1 |
+| Whole 2 | 55 of 60 | 0 | 2: the load, the message about the data folder | 2 |
+| Batches, with the program's rules on top | 50 of 60 | 0 | 1: the message about the data folder | 7 |
 | Whole 1, with the rules | 54 of 60 | 1 | 0 | 3 |
+| Whole 2, with the rules | 54 of 60 | 0 | 1: the message about the data folder | 4 |
 
 The rules on top cost no run. They were written before the first model run: a Mac event is "now" once; a question or a need is never dropped; it is "answer" only if the model names a mandate line, else it stays on the list.
 
@@ -90,6 +98,7 @@ Claude Code reports under 1 cent for each whole replay. 60 single calls would be
 | The global session sorts itself | No new code but instructions. All through the agent's loop | Each event wakes the big model with its whole context. Cost not measured |
 | **Rules first, then Haiku, then the global session (recommended)** | The big model wakes only for "now" and "answer". Pennies | 1 more moving part that can fail |
 
+The simplest one that could do is the global session alone. I do not recommend it, because you asked for cheaper models underneath. If question 8 finds a wake-up cheap, drop Haiku.
 
 ### What is never held back
 
@@ -178,6 +187,7 @@ One thing to check before building: the trial gave the sorter a sentence for eve
 2. **Does a question ring at night?** Today it does. I recommend: while you are away only "now" rings, and questions wait on the list; by day nothing changes.
 3. **Haiku underneath, or the global session alone?** I recommend Haiku, and dropping it if a wake-up proves cheap.
 4. **A pinned list of its own and a pane for it,** as drawn? I recommend yes.
+5. **May harmless permission prompts be answered for you?** That is a change of the mandate, for question 6.
 
 ## What was run, read and not done
 
