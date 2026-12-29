@@ -7,7 +7,7 @@ newtab A fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
 write see.sh "jq -r '.answers[] | [.id, .state, .why] | join(\" \") | rtrimstr(\" \")' phantom/answers.json; echo seen-$((1+1))"
 write asks.sh "jq -r '.[] | \"card \" + .pane + \" gone=\" + (.gone|tostring) + \" failed=\" + .failed' phantom/asks.json; echo listed-$((1+1))"
-write told.sh "grep -c 'is stuck' phantom/.post; grep -o 'is stuck.*ph does' phantom/.post | tail -1; echo told-$((1+1))"
+write told.sh "grep -c 'is stuck' phantom/.post; grep -o 'is stuck.*' phantom/.post | tail -1; echo told-$((1+1))"
 write perm "────────────────────────────────────────────────────────────\n Bash command\n\n   make lamp and shade and bulb\n   Light it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel\n"
 write narrow "────────────────────────────────────────────────────────────\n Bash command\n\n   make lamp and shade\n   and bulb\n   Light it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel\n"
 write ask "⏺ I stopped there.\n\n╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions\n│ Claude says: Light the lamp\n│ │ make lamp\n╰ ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
@@ -71,7 +71,7 @@ expect S.text~="h1 pressed"
 advance 41000
 say S clear; sh see.sh; sh asks.sh; sh told.sh
 expect@5 S.text~="told-2"
-expect S.text~="h1 no effect the keys were pressed, and the question still stands on its screen" S.text~="card A gone=false failed=the keys"
+expect S.text~="h1 not known the keys were pressed, and the question still stands on its screen" S.text~="card A gone=false failed=the keys"
 say S clear; rm stays; echo gone-$((1+1))
 expect@5 S.text~="gone-2"
 type A "\r"
@@ -166,7 +166,7 @@ expect@5 p4.text~="A has the yes"
 advance 41000
 say S clear; sh see.sh; sh asks.sh; sh told.sh
 expect@5 S.text~="told-2"
-expect S.text~="t1 no effect the keys were pressed, and the question still stands on its screen" S.text!~="answer again"
+expect S.text~="t1 not known the keys were pressed, and the question still stands on its screen" S.text~="Look at its tab first" S.text!~="answer again" S.text!~="once more"
 say S clear; ls ran-once again; echo listed-$((1+1))
 expect@5 S.text~="ran-once" S.text~="listed-2"
 expect A.text!~="pressed"
@@ -194,4 +194,31 @@ expect S.text~="q1 pressed"
 advance 36000
 say S clear; sh see.sh; sh asks.sh; sh told.sh
 expect@5 S.text~="told-2"
-expect S.text~="q1 no effect the keys were pressed, and ph has not seen its screen since"
+expect S.text~="q1 not known the keys were pressed, and ph has not seen its screen since"
+# The question is hidden by another screen as the 40 s are up: that is looked at to its end, and it is back.
+expect S.text!~="q1 done"
+newtab B fake:claude agent
+expect@5 B.state=idle
+say S clear; sh put.sh perm
+expect@5 S.text~="put-perm-2"
+write stays ""
+say B dialog now
+expect@5 B.state=blocked
+sleep 300
+advance 1500
+type p4 "yes@v1\r"
+expect@5 p4.text~="B has the yes"
+advance 37000
+say S clear; sh put.sh went
+expect@5 S.text~="put-went-2" B.text~="Went on"
+sleep 300
+advance 1500
+advance 2500
+say S clear; sh see.sh
+expect@5 S.text~="seen-2" S.text~="v1 pressed"
+say S clear; sh put.sh perm
+expect@5 S.text~="put-perm-2" B.text~="make lamp"
+advance 1500
+advance 1500
+say S clear; sh see.sh
+expect@5 S.text~="seen-2" S.text~="v1 not known"

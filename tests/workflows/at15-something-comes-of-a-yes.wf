@@ -8,7 +8,7 @@ newtab A fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
 write see.sh "jq -r '.answers[] | [.id, .state, .why] | join(\" \") | rtrimstr(\" \")' phantom/answers.json; echo seen-$((1+1))"
 write asks.sh "jq -r '.[] | \"card \" + .pane + \" gone=\" + (.gone|tostring) + \" failed=\" + .failed' phantom/asks.json; echo listed-$((1+1))"
-write told.sh "grep -c 'is stuck' phantom/.post; grep -o 'is stuck.*ph does' phantom/.post | tail -1; echo told-$((1+1))"
+write told.sh "grep -c 'is stuck' phantom/.post; grep -o 'is stuck.*' phantom/.post | tail -1; echo told-$((1+1))"
 write perm "────────────────────────────────────────────────────────────\n Bash command\n\n   make lamp\n   Light it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel\n"
 write ask "⏺ I stopped there.\n\n╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions\n│ Claude says: Light the lamp\n│ │ make lamp\n╰ ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
 write went "# Went on.\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
@@ -49,7 +49,7 @@ say S clear; sh see.sh; sh asks.sh
 expect@5 S.text~="d2 pressed\nseen-2\nlisted-2"
 advance 21000
 say S clear; sh see.sh; sh asks.sh; sh told.sh
-expect@5 S.text~="d2 no effect the keys were pressed, and the question still stands on its screen\nseen-2\ncard A gone=false failed=the keys were pressed" S.text~="1\nis stuck (no effect): the keys were pressed, and the question still stands on its screen. ph does" S.text~="told-2"
+expect@5 S.text~="d2 not known the keys were pressed, and the question still stands on its screen\nseen-2\ncard A gone=false failed=the keys were pressed" S.text~="1\nis stuck (not known): the keys were pressed, and the question still stands on its screen. ph does not press or send it again. It may have gone in all the same, so nobody asks them for a second answer. Look at its tab first" S.text~="told-2"
 expect mandate-ledger.md.lines=2
 # The phantom hears it once.
 advance 60000
@@ -159,4 +159,4 @@ say S clear; sh see.sh
 expect@5 S.text~="r1 not known ph stopped before it saw what came of it\nseen-2"
 advance 41000
 say S clear; sh told.sh
-expect@5 S.text~="is stuck (not known): ph stopped before it saw what came of it. ph does" S.text~="told-2"
+expect@5 S.text~="is stuck (not known): ph stopped before it saw what came of it. ph does not press or send it again. It may have gone in all the same" S.text~="told-2"

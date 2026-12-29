@@ -5,6 +5,7 @@
 // session goes on. If nothing does, it says so within a minute and the phantom hears it. Nothing is ever pressed again for that.
 // It says what became of an answer and never whose word it is: any program can write into it, so that stays in memory (`Lead::typed`).
 use super::Core;
+use super::pane::Pane;
 use crate::clock::{self, Instant};
 use crate::proto::Req;
 use crate::layout::PaneId;
@@ -252,17 +253,25 @@ impl Core {
     /// Whether something has come of the answers that went in, and of those that wait for the phantom.
     pub(super) fn see_to_effects(&mut self) {
         for w in std::mem::take(&mut self.answers.watched) {
-            let blocked = self.panes.get(&w.pane).filter(|p| p.exit.is_empty()).map(|p| p.own.0 == State::Blocked);
-            let came = match &w.effect {
+            // Nothing if the session has ended, also where its shell is still there: then nobody saw what came of it.
+            let there = |p: &&Pane| p.exit.is_empty() && (w.went || self.fg_info(p).agent.is_some());
+            let blocked = self.panes.get(&w.pane).filter(there).map(|p| p.own.0 == State::Blocked);
+            let left = |code: &String| self.permits.dialogs.iter().find(|d| d.code == *code).map(|d| d.left);
+            // It left a moment ago, and that is looked at to the end.
+            if blocked.is_some() && !w.went && Instant::now() >= w.until && matches!(&w.effect, Effect::Left(c) if left(c).flatten().is_some_and(|t| t.elapsed() < LEFT)) {
+                self.answers.watched.push(Watch { until: Instant::now() + AGAIN, ..w });
+                continue;
+            }
+            let came = blocked.is_some() && match &w.effect {
                 // The same words on the screen after the session has worked are another question.
-                Effect::Left(code) => w.went || self.permits.dialogs.iter().find(|d| d.code == *code).is_none_or(|d| d.left.is_some_and(|t| t.elapsed() >= LEFT || Instant::now() >= w.until)),
+                Effect::Left(code) => w.went || left(code).is_none_or(|l| l.is_some_and(|t| t.elapsed() >= LEFT)),
                 Effect::GoesOn(_) => w.went,
                 Effect::Taken { hook, child } => (hook.1.is_none() || proc::start_time(hook.0) != hook.1) && (*child || blocked != Some(true)),
             };
             // It works, and nobody can tell whether for their yes or for what else was entered there.
             let open = w.other && came && matches!(w.effect, Effect::GoesOn(_));
             let why = match &w.effect {
-                _ if blocked.is_none() => "its session ended before anything came of it",
+                _ if blocked.is_none() => "its session has ended since, and ph did not see what came of it",
                 _ if open => "the keys were pressed, but something was entered in its tab too, and its session may go on for that",
                 _ if self.panes[&w.pane].hears().is_err() => "the keys were pressed, but its program hangs and has not read them, so they still wait there",
                 Effect::Left(_) if self.permits.holds(w.pane) => "the keys were pressed, and ph has not seen its screen since, as it asks something else too",
@@ -271,6 +280,8 @@ impl Core {
                 Effect::GoesOn(_) => "the keys were pressed, and its session has not gone on",
                 Effect::Taken { .. } => "Claude Code has it, and its session still asks",
             };
+            // Whether it counted cannot be seen from here.
+            let unseen = open || blocked.is_none() || matches!(w.effect, Effect::Left(_)) && self.panes[&w.pane].hears().is_ok();
             let over = came || blocked.is_none() || Instant::now() >= w.until;
             if !over {
                 self.answers.watched.push(w);
@@ -288,7 +299,7 @@ impl Core {
                 Effect::GoesOn(_) => "its session goes on",
                 Effect::Taken { .. } => "Claude Code has taken it",
             };
-            let (state, why) = if open { (NOT_KNOWN, why) } else if came { (DONE, seen) } else { (NO_EFFECT, why) };
+            let (state, why) = if came && !open { (DONE, seen) } else { (if unseen { NOT_KNOWN } else { NO_EFFECT }, why) };
             self.log(serde_json::json!({"pane": self.name_of(Some(w.pane)), "answer": w.id, "effect": state, "why": why}));
             if let Some(a) = self.answers.answers.iter_mut().find(|a| a.id == w.id && !w.id.is_empty()) {
                 a.is(state, why);
@@ -322,7 +333,12 @@ impl Core {
                 self.answers.wrote = false;
                 if !mended {
                     let to = if a.pane.is_empty() { "you".into() } else { format!("the session in pane {}", a.pane) };
-                    news.push(format!("From ph, not typed by the host user:\nAn answer that they gave on the Phactory Floor to {to} is stuck ({}): {}. ph does not press or send it again, and only they answer it once more. See what holds it up, and tell them in one line.", a.state, a.why));
+                    let next = match a.state.as_str() {
+                        NOT_ENTERED => "It did not go in, and they can answer again. See what holds it up, and tell them in one line.",
+                        ARRIVED => "It still waits there and can go in by itself. See what holds it up, and tell them in one line.",
+                        _ => "It may have gone in all the same, so nobody asks them for a second answer. Look at its tab first, and tell them in one line what stands there.",
+                    };
+                    news.push(format!("From ph, not typed by the host user:\nAn answer that they gave on the Phactory Floor to {to} is stuck ({}): {}. ph does not press or send it again. {next}", a.state, a.why));
                 }
             }
         }
