@@ -28,6 +28,12 @@ def begin():
     (T / 'next/workflows.json').write_text(json.dumps({f.stem: f.read_text() for f in (ROOT / 'tests/workflows').glob('*.wf')}))
     (T / 'next/tools.json').write_text(json.dumps(tools()))
 
+def begin():
+    """The run takes minutes, in the background. What is changed meanwhile was not in it, so it has to count as a change later."""
+    shutil.rmtree(T / 'next', ignore_errors=True); shutil.copytree(ROOT / 'src', T / 'next/src')
+    (T / 'next/workflows.json').write_text(json.dumps({f.stem: f.read_text() for f in (ROOT / 'tests/workflows').glob('*.wf')}))
+    (T / 'next/tools.json').write_text(json.dumps(tools()))
+
 def learn(program):
     # n10 tries the runner itself with a workflow of its own.
     names = sorted({f.name.rsplit('-', 1)[0] for f in (T / 'raw').glob('*.profraw')} & {f.stem for f in (ROOT / 'tests/workflows').glob('*.wf')})
