@@ -387,7 +387,7 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | Teach an agent how to do a job in ph: start, brief, check and follow other sessions, take a project, a feature or research from the question to the proof, and put cards on the Phactory Floor. It reads the guide before the job, and `ph help` has every command. | `ph skill`, `ph skill sessions`, `ph skill rav`, `ph skill cards`; the files in `~/.ph/guides` | `s01`, `j07`, `j08`, `j49`, `k70`. How well a model does with these guides: not tried. |
 | Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
-| After a restart, find out what is not back of the sessions, the Floor, the plugins and the window, 75 seconds after the start. | automatic: a line in `~/.ph/log.jsonl`, and for a moment on the status line | `r41`, `r42`, `r43`, with stand-ins |
+| After a restart, find out what is not back of the sessions, the Floor, the plugins and the window, 75 seconds after the start, or a minute later if a session or a plugin is slow to come back. | automatic: a line in `~/.ph/log.jsonl`, and for a moment on the status line | `r41`, `r42`, `r43`, `r45`, with stand-ins |
 | Find out how long a command of a session ran, and why ph refused something. | `~/.ph/log.jsonl` | `d43` |
 | Look back at what was asked and what changed, with nothing you typed in it. Each day before today is a packed file of its own. | `~/.ph/log.jsonl`, `gunzip -c ~/.ph/log-2026-12-28.jsonl.gz` | `d14`, `d42` |
 
