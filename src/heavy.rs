@@ -64,7 +64,7 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
             Some(why) => why,
         };
         if said.as_ref() != Some(&held) {
-            eprintln!("ph heavy: waiting, {held}{why}");
+            eprintln!("ph heavy: waiting, {why}{held}");
             said = Some(held);
         }
         std::thread::sleep(AGAIN);
@@ -104,7 +104,7 @@ fn calm(dir: &str) -> Option<(u64, usize, u64, String)> {
         }
     }
     let whom = if whom.is_empty() { String::new() } else { format!(", for {}", whom.join(" ")) };
-    Some((most, few, idle, format!("held back{until} by the file calm{whom}: ")))
+    Some((most, few, idle, format!(", held back{until} by the file calm{whom}")))
 }
 
 /// `22:47Z` as the second of its day.
