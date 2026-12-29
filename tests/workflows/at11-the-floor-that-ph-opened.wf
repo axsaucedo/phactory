@@ -24,6 +24,7 @@ restart
 expect@20 tab.5.panes~="phantom," F.text~="$" G.text~="$" G.text!~="said-2"
 newtab I /bin/sh phantom-panel
 newtab K /bin/sh phantom-panel
-expect@20 tab.5.panes~="phantom," K.text~="only the program beside the phantom sends an answer of the host user" K.text~="said-2"
+# Its tab stays the last one, behind the two new ones.
+expect@20 tab.7.panes~="phantom," K.text~="only the program beside the phantom sends an answer of the host user" K.text~="said-2"
 say I yes
 expect@10 I.text~="only the program of the Phactory Floor itself answers a question"
