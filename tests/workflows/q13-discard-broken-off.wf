@@ -11,8 +11,8 @@ say S sh halfway.sh
 expect S.text~="half-2"
 kill p3
 gone p3
-say S clear; grep -c mine held/*/0; ls -d tmp/*-the-basket-id*/
-expect S.text~="\n1\n" S.text~="tmp/"
+say S clear; echo mine-$(grep -c mine held/*/0); ls -d tmp/*-the-basket-id*/
+expect S.text~="mine-1" S.text~="tmp/"
 say S clear; rm -r held/*/files; echo a''way
 expect S.text~="away"
 phrun C tmp clean --older-than 0d

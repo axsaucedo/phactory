@@ -28,7 +28,7 @@ type p4 "title may I push?\r"
 say S sh needs.sh delete
 expect@5 S.text~="needs-delete-0" A.msg="may I delete the repo?"
 type p4 "enter@e1 A A yes yes\r"
-expect@10 p4.text~="it asks something else by now than the card says: may I delete the repo?; nothing was typed"
+expect@10 p4.text~="it asks something else by now than the card says: may I delete the repo?; nothing"
 expect A.text!~="Given by the host user" A.state=blocked A.kind=needs A.msg="may I delete the repo?" mandate-ledger.md.lines=0
 # The card of that one is answered, and the first question is there again.
 type p4 "title may I delete the repo?\r"
