@@ -129,12 +129,14 @@ fn of_copilot(rows: &[&str]) -> Option<Shown> {
     let start = rows[..end].iter().rposition(|r| !r.starts_with('│')).filter(|i| rows[*i].starts_with('╭') && rows[end].starts_with('╰'))?;
     let inner: Vec<&str> = rows[start + 1..end].iter().map(|r| r.trim_matches('│').trim_end()).collect();
     inner.last().filter(|r| r.ends_with("enter to select · esc to cancel"))?;
+    let (first, all) = numbered(&inner, 3)?;
+    // Not in the first row: that is a title, which the session writes itself for a command (at27).
+    let asked = inner.get(1..first)?.iter().rev().map(|r| r.trim()).find(|r| ["Do you trust the files in this folder?", "Do you want to run this command?"].contains(r));
     // A no to these two does not end the turn: an extension is left out, and the session goes on.
-    let trust = inner.iter().any(|r| r.trim() == "Do you trust the files in this folder?") || inner[0].starts_with(" Launch extension \"");
-    if !trust && !inner.iter().any(|r| r.trim() == "Do you want to run this command?") {
+    let trust = asked.map_or(inner[0].starts_with(" Launch extension \""), |r| r.starts_with("Do you trust"));
+    if !trust && asked.is_none() {
         return None;
     }
-    let (first, all) = numbered(&inner, 3)?;
     let yes = choose(&all, all.iter().position(|a| a.1 == "Yes")?)?;
     let cut = inner[..first].iter().any(|r| r.contains('…') || r.trim_start().starts_with(['↓', '↑']));
     Some(Shown { text: inner.join("\n"), yes: if cut { Vec::new() } else { yes }, ends: !trust, cut, ..Default::default() })
