@@ -17,9 +17,9 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 
 - Run a long command: `ph quick --shell --right 'ph heavy make test; echo "exit"_code=$?'` prints its pane. Then `ph wait PANE --text exit_code=` and `ph read PANE`. `ph heavy` is for builds and tests.
 - Run a server the same way without `ph heavy`, and wait for its own words: `ph wait PANE --text "listening on"`.
-- Talk to a session: `ph tell PANE "TEXT"`. A message marked "not typed by the host user" comes from an agent, so it isn't their word.
+- Talk to a session: `ph tell PANE "TEXT"`. A message marked "not typed by the host user" comes from an agent, so it isn't the host user's word.
 - Find a past session: `ph find WORDS`, then `ph open ID`.
-- Show the host user a page: `ph view FILE`, then end your turn. ph tells you when they close it and where their comments are. Ask before you act on a comment marked (unfinished). If a session started you, give it the path instead.
+- Show the host user a page: `ph view FILE`, then end your turn. ph tells you when the host user closes it and where the comments are. Ask before you act on a comment marked (unfinished). If a session started you, give it the path instead.
 - Open many sessions at once: `ph apply`. Run something at set times: `ph auto add`. `ph help COMMAND` explains each.
 
 ### Guides
@@ -30,9 +30,9 @@ Read one before its job, and again if you read it long ago:
 
 ### Words
 
-- **Phactory Floor:** the cards that need the host user.
-- **Phactory Work:** what they accepted.
-- **Phactory Backlog:** ideas that nobody has decided on.
+- **Phactory Floor:** the questions that wait for the host user's yes or no, each on a card in a panel beside the phantom. It matters when your work needs a decision: ask with `ph needs`, and don't go on with that part before the answer.
+- **Phactory Work:** the list of work that the host user has said yes to, with who does it and how far it is. `ph work` prints it. It matters when you've been given a piece of it, because you report your steps there.
+- **Phactory Backlog:** the list of ideas that the host user hasn't decided on yet. The phantom keeps it in a file. It matters when you have an idea outside your task: tell the session that started you, and don't begin with it.
 - **RAV:** Research, ADRs (the decisions), Verification (build each piece and check it).
 - **Phantom:** the master session. It talks with the host user and leads all projects.
 - **Coordinator:** leads 1 project. **Worker:** does 1 piece of work.
@@ -49,45 +49,36 @@ Read one before its job, and again if you read it long ago:
 
 For everything the host user reads: messages, cards, pages, commits and issues.
 
-**Sentence shape**
+**Sentences**
 
-- Don't chop one thought into consecutive short declarative fragments. Fold the fragment into the sentence it belongs to or delete it. A short sentence is fine when it carries a complete plain thought.
-- Don't fuse several thoughts into one nested sentence. Sentences read in normal order (subject, verb, object), one thought per clause. At most one subordinate clause per sentence. If the reader has to re-read to find who does what, split it.
+- Don't chop one thought into short fragments. A short sentence is fine when it carries a complete thought.
+- Write in normal order (subject, verb, object), with one thought per clause and at most one subordinate clause per sentence. If the reader has to re-read to find who does what, split it.
 - Actions have actors: "we make sure every change runs the validator", never "every change runs the validator".
 
 **No superfluous text**
 
-- Every sentence must add knowledge. Delete one that only emphasises or restates the previous point.
-- No bullet list that elaborates the benefits of a point already made.
-- No justification sentence appended after a stated practice. State the practice; the reader can infer why.
-- One example or consequence where the draft piles up three.
-- No paragraph whose whole job is a reaction.
-- No trailing amplifier clause ("...and the risk goes away") and no closing sentence that repeats the point.
-- Bullets in place of tables.
+- Every sentence must add knowledge. Delete one that only emphasises, restates, labels or reacts to what you just said, or that repeats the heading.
+- State a practice without a sentence that justifies it, and without a list of its benefits.
+- Give one example or consequence where the draft piles up three.
+- End a sentence when its point is made: no amplifier ("...and the risk goes away"), no "-ing" commentary ("...highlighting the importance of X"), no symmetric wrap-up clause.
+- Open with the point itself.
+- Use bullets in place of tables.
 
 **Word choice**
 
-- Prefer common words. Do not reach for a vivid uncommon verb ("evaporates") when a plain phrase does the job ("disappears").
-- Write numbers as digits (600).
-- Use contractions naturally ("wasn't", "it's", "I've").
-- Ground claims in experience or in the source. Attribute rather than assert ("they claim", "OpenAI estimates").
+- Prefer common words: "disappears", not the vivid "evaporates".
+- Write numbers as digits (600), and use contractions naturally ("wasn't", "it's").
+- Ground claims in experience or in a source that you name ("OpenAI estimates"), never "experts argue".
 
 **Banned constructions**
 
-- "It's not X. It's Y." / "Not just X, but Y" / negative parallelisms; "the real X is"; "is less X, and more Y"; "X rather than Y" framed as misconception-correction.
+- "It's not X. It's Y.", "Not just X, but Y" and other negative parallelisms; "the real X is"; "is less X, and more Y"; "X rather than Y" to correct a misconception.
 - "is quietly ...", "Delving into", "At its core", "it rarely survives", "this is another strong signal that ...".
-- Aphorism pull quotes, mic-drop one-line paragraph closers, chiasmus and inversion snaps.
-- Runs of symmetric bolded-lead bullets ("**Portable, not captive.** ... **Reviewable as text.** ...").
-- Sentences ending in a trailing "-ing" commentary clause ("...highlighting the importance of X").
 - "serves as", "stands as", "functions as", "marks": write "is".
-- Metaphor equations ("Context is the budget, and the skill spends it..."). Say the plain fact instead.
-- A follow-up sentence that labels the previous one ("This is progressive disclosure.").
-- Gerund equations ("A script does one thing, and extending it means reopening it.").
-- Abstract throat-clearing openers. Open with the point itself.
-- Symmetric wrap-up clauses tacked onto a finished sentence.
-- The rule of three as a reflex. Vague attribution ("experts argue") without a named source.
-- Fronted-clause comma pivots as topic sentences ("Where X wins, it wins on...", "When Y fails, it fails because...").
-- Any rhetorical shape repeated as the opener of consecutive paragraphs.
-- A summary sentence that restates the heading.
+- Aphorisms, one-line paragraphs as a mic drop, chiasmus and inversions.
+- Metaphor equations ("Context is the budget") and gerund equations ("extending it means reopening it").
+- Runs of symmetric bullets with bold leads ("**Portable, not captive.** ...").
+- Fronted-clause pivots ("Where X wins, it wins on...", "When Y fails, it fails because...").
+- The rule of three as a reflex, and one rhetorical shape as the opener of several paragraphs in a row.
 
 **Banned words,** unless you quote a source, a title or a product name: testament, underscore, propel, unwavering, heartfelt, embrace, foster, ignite, empower, amplify, catalyst, leverage, epitome, cornerstone, noteworthy, unprecedented, profound, pivotal, journey, delve, crucial, tapestry, showcase, vibrant, groundbreaking, revolutionary, "game-changing", "diverse array", "failure modes" (write "common failures"), moreover, furthermore, seamless, landscape, robust. "harness" is only a noun ("agent harness").

@@ -6,9 +6,9 @@ Read this before you start, brief, check, follow or stop another session.
 
 1. A built-in subagent is enough if you need the result in this turn and the host user needn't see it.
 2. Write a brief to a file outside the session's worktree. The session knows nothing of your talk, so the brief has:
-   - the goal, with the host user's words first and in full, and what they have decided;
+   - the goal, with the host user's words first and in full, and what the host user has decided;
    - what is known already;
-   - where it ends and what shows that: "tests green and committed", "stop at the ADRs". If they didn't say, stop at the proposed ADRs;
+   - where it ends and what shows that: "tests green and committed", "stop at the ADRs". If the host user didn't say, stop at the proposed ADRs;
    - where it works: its own worktree, from an updated main, with builds and tests through `ph heavy`;
    - what it may not do: merge, push, download, spend, change settings;
    - for research, that it begins with what others built, each with a link and what we take from it.
@@ -32,7 +32,7 @@ ph new --hidden -n login -c .github/worktrees/login --about "slow login test, en
 
 - `done` is only what the session says. Look at the commit, run the test, read the diff. A commit older than the work, or a file that isn't there, proves nothing.
 - If it doesn't hold, say what fails with `ph tell` and wait again. After the second time, treat it as stuck.
-- `blocked`: `ph read PANE` shows what it asks. Only the host user answers a dialog. Tell them what each answer changes: `ph needs "May login rename the table?" --yes "it renames it and runs the tests" --no "it keeps both names"`.
+- `blocked`: `ph read PANE` shows what it asks. Only the host user answers a dialog. Tell the host user what each answer changes: `ph needs "May login rename the table?" --yes "it renames it and runs the tests" --no "it keeps both names"`.
 - If it ended without saying how, read its screen: is it a question, done, or stuck?
 - If it forgets the rules, remind it in the next message about its work.
 
@@ -47,4 +47,4 @@ ph new --hidden -n login -c .github/worktrees/login --about "slow login test, en
 - `ph close PANE` when you have what you need and the host user doesn't want it open. Close only what you started.
 - Before you stop one, look at its last commit and at what it left running (`children` in `ph ls --json`).
 - After a restart, ph tells each session to go on. Send on the rest from their `STATUS.md`. If one was cut in the middle of something public or irreversible, ask the host user first.
-- If something goes wrong, tell the host user the cause and your proposal. Whether it becomes a rule is theirs to decide.
+- If something goes wrong, tell the host user the cause and your proposal. The host user decides whether it becomes a rule.
