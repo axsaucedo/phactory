@@ -54,7 +54,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
+.PHONY: fast fast-map fast-run fast-build help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -235,6 +235,40 @@ test-quick: build-quick tools ## Run only the workflows whose names start with O
 	@test -n "$(ONLY)" || { echo "say which: make test-quick ONLY=q"; exit 2; }
 	@mkdir -p tmp
 	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
+
+# ph and the test tools as one program that forks itself where macOS would look at each start: see tools/fast/src/main.rs.
+# Its place is laid out as this folder is, since scripts in the workflows look for the repository from the path of ph.
+FAST_IN := target/fast
+FAST := $(CURDIR)/$(FAST_IN)/root/
+FAST_AS := target/release/ph target/tools/release/runner target/tools/release/phfake
+fast-build:
+	cargo build --offline --locked --manifest-path tools/fast/Cargo.toml --target-dir $(FAST_IN)
+	@mkdir -p tmp $(FAST)forks $(FAST)target/release $(FAST)target/tools/release
+	@for f in $$(git ls-files | cut -d/ -f1 | sort -u) deps; do [ -L $(FAST)$$f ] || ln -s $(CURDIR)/$$f $(FAST)$$f; done
+	@# Only after a new build: macOS looks longer at a program that has just got one more name.
+	@for n in $(FAST_AS); do [ $(FAST_IN)/debug/fast -ef $(FAST)$$n ] || ln -f $(FAST_IN)/debug/fast $(FAST)$$n; done
+
+# Most of them wait for something real, and a fork takes little of the processor.
+FAST_JOBS := 16
+fast: fast-build ## While you work: the workflows that your change touches, in seconds (or make fast ONLY=q,p0). Before a merge it is make test-all
+	@only='$(subst $(comma),*$(comma),$(ONLY:%=%*))'; later=; \
+	[ -n "$$only" ] || { python3 -B tools/fast/choose.py > tmp/chosen || exit 1; { read -r only; read -r later; } < tmp/chosen; }; \
+	[ -z "$$only" ] || FAST_SAYS=1 $(MAKE) -s fast-run RUN="$$only" || exit 1; \
+	[ -z "$$later" ] || { echo "green so far, and these take longer: $$later"; $(MAKE) -s fast-run RUN="$$later"; }
+
+fast-run:
+	@# Whatever name a workflow gives a program, it has to be known which of the three it is.
+	@rm -f $(FAST)wrong; find $(FAST)forks -type f -delete
+	@FAST_LINKS=$(FAST) PH_BIN=$(FAST)target/release/ph $(FAST)target/tools/release/runner run --daemon-cmd '$(FAST)target/release/ph daemon {sock} {state} {log} {restore}' --workflows tests/workflows --jobs $(FAST_JOBS) --all yes --only '$(RUN)' --json tmp/fast.json; bad=$$?; [ ! -s $(FAST)wrong ] || { echo 'FAIL, started under a name that is none of ours:'; cat $(FAST)wrong; exit 1; }; exit $$bad
+
+# A ph that counts how often each of its lines ran. macOS wants the counters at the start of a page, or all stay 0 without a word.
+TRACE_FLAGS := -Cinstrument-coverage $(foreach s,cnts bits data,-Clink-arg=-Wl$(comma)-sectalign$(comma)__DATA$(comma)__llvm_prf_$(s)$(comma)0x4000)
+# Optimized, unlike that of make fast: all workflows with a slow ph take twice as long, and some are red by that.
+fast-map: ## Which workflow runs which line of ph, for make fast to choose by: all of them with a ph that counts, in the background
+	@rm -rf tmp/trace/raw; mkdir -p tmp/trace/raw
+	@CARGO_PROFILE_DEV_OPT_LEVEL=1 LLVM_PROFILE_FILE=/dev/null RUSTFLAGS='$(TRACE_FLAGS)' $(MAKE) -s fast-build FAST_IN=target/trace
+	@FAST_TRACE=$(CURDIR)/tmp/trace/raw $(MAKE) -s fast-run FAST_IN=target/trace RUN='$(or $(ONLY),*)'; bad=$$?; \
+	python3 -B tools/fast/choose.py learn $(CURDIR)/target/trace/debug/fast && rm -rf tmp/trace/raw && exit $$bad
 
 lint: build ## Clippy with warnings as errors, the module graph, the skill, no kills by name and no name of yours in what ph ships, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings

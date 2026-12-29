@@ -534,7 +534,7 @@ pub fn settle(d: &Daemon, check: impl FnMut(&Snap) -> Vec<String>) -> Result<(),
 pub fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -> Vec<String>) -> Result<(), String> {
     let began = Instant::now();
     let deadline = began + patience;
-    let mut wait = 1;
+    let (mut wait, mut said) = (1, false);
     loop {
         // Judged by a look that began after the deadline: on a busy machine
         // one look can take that long, and show how it was at its start.
@@ -546,6 +546,12 @@ pub fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -
         }
         if last {
             return Err(bad.join("; "));
+        }
+        // Somebody sits there and waits for the first wave of `make fast`: a red one is known long before its patience is over.
+        if !said && began.elapsed() > Duration::from_secs(5) && std::env::var_os("FAST_SAYS").is_some() {
+            said = true;
+            let name = d.dir.rsplit('/').next().and_then(|n| n.rsplit_once('-')).map_or("", |n| n.0);
+            println!("WAITS {name:<33} {}", bad[0].lines().next().unwrap_or("").chars().take(200).collect::<String>());
         }
         // Soon at first, then less often: a look costs the daemon and us half a millisecond.
         sleep_ms(wait);

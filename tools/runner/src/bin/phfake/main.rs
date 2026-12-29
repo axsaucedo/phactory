@@ -1318,7 +1318,7 @@ fn floor() {
     }
 }
 
-fn main() {
+pub fn main() {
     if std::env::args().nth(1).is_some_and(|a| a == "floor") {
         return floor();
     }

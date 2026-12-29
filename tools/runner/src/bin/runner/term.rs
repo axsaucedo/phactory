@@ -710,7 +710,7 @@ impl Term {
             (s.out[shows.as_ref().map_or(0, |e| e.fed)..].to_vec(), size)
         };
         if shows.is_none() {
-            let child = Command::new(ph_bin())
+            let child = crate::daemon::by_fork(&mut Command::new(ph_bin()))
                 .args(["screen-text", &size.0.to_string(), &size.1.to_string(), "follow"])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -866,6 +866,7 @@ impl Daemon {
             cmd.env("PATH", format!("{}:{}", crate::daemon::fake_bin(&self.fake), crate::daemon::env_or("PATH", "")));
         }
         crate::daemon::no_phantom(&mut cmd, &self.dir);
+        crate::daemon::by_fork(&mut cmd);
         cmd
     }
 
