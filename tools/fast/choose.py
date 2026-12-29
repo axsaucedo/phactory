@@ -2,6 +2,7 @@
 """Which workflows a change of ph touches, for `make fast`. Nobody keeps a list: `make fast-map` runs all workflows with a ph that counts how
 often each of its lines ran, and this keeps the counts beside a copy of the sources.
 
+    choose.py begin           before that run: what the sources, the workflows and the test tools are
     choose.py learn PROGRAM   after that run: from its counts to tmp/trace/ran.pickle
     choose.py                 the names for the change since then, and on stderr why, and what no workflow runs"""
 import difflib, hashlib, json, os, pathlib, pickle, re, shutil, subprocess, sys
@@ -18,6 +19,12 @@ def tools():
 
 def times(run):
     return {r['name']: r['ms'] for r in next(v for v in json.loads(run.read_text()).values() if isinstance(v, list))}
+
+def begin():
+    """The run takes minutes, in the background. What is changed meanwhile was not in it, so it has to count as a change later."""
+    shutil.rmtree(T / 'next', ignore_errors=True); shutil.copytree(ROOT / 'src', T / 'next/src')
+    (T / 'next/workflows.json').write_text(json.dumps({f.stem: f.read_text() for f in (ROOT / 'tests/workflows').glob('*.wf')}))
+    (T / 'next/tools.json').write_text(json.dumps(tools()))
 
 def learn(program):
     # n10 tries the runner itself with a workflow of its own.
@@ -41,8 +48,8 @@ def learn(program):
             codes |= code
             for (f, n), c in ran.items(): lines.setdefault(f, {}).setdefault(n, []).append((i, c))
     took = times(ROOT / 'tmp/fast.json')
-    shutil.rmtree(T / 'src', ignore_errors=True); shutil.copytree(ROOT / 'src', T / 'src')
-    (T / 'workflows.json').write_text(json.dumps({f.stem: f.read_text() for f in (ROOT / 'tests/workflows').glob('*.wf')}))
+    was = json.loads((T / 'next/tools.json').read_text())
+    shutil.rmtree(T / 'src', ignore_errors=True); (T / 'next/src').rename(T / 'src'); (T / 'next/workflows.json').replace(T / 'workflows.json')
     # So many lines of ph does a workflow run in all: the fewer, the more it is about the ones that it runs.
     much = {}
     for f in lines.values():
@@ -53,7 +60,7 @@ def learn(program):
     for f, ran in lines.items():
         to = T / 'ran' / (f + '.pickle'); to.parent.mkdir(parents=True, exist_ok=True)
         to.write_bytes(pickle.dumps({'lines': {n: [i for i, _ in w] for n, w in ran.items()}, 'code': {n for g, n in codes if g == f}}))
-    (T / 'ran.pickle').write_bytes(pickle.dumps({'names': names, 'took': took, 'much': much, 'tools': tools()}))
+    (T / 'ran.pickle').write_bytes(pickle.dumps({'names': names, 'took': took, 'much': much, 'tools': was}))
     all = len(list((ROOT / 'tests/workflows').glob('*.wf'))); print('%d of %d workflows, %d lines of ph that at least one of them runs' % (len(names), all, sum(map(len, lines.values()))))
     return len(names) != all
 
@@ -143,4 +150,4 @@ def main():
     for wave in (False, True): print(','.join(sorted(n for n in chosen if slow(n) == wave)))
     return 0
 
-if __name__ == '__main__': sys.exit(learn(sys.argv[2]) if sys.argv[1:2] == ['learn'] else main())
+if __name__ == '__main__': sys.exit(learn(sys.argv[2]) if sys.argv[1:2] == ['learn'] else begin() if sys.argv[1:2] == ['begin'] else main())
