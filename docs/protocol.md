@@ -346,7 +346,7 @@ Each of `panes`:
 | `argv` | The argv the pane was started with (the original one after a restore). `command` in `ph ls --json`: an array, since an argument can have blanks in it. For a pane opened without one, the default program. |
 | `pid` | Feature 1: the pane program's process id; 0 once it has ended. |
 | `exit` | Feature 1: empty while running; `N` for exit code N; `sigN` for killed by signal N. `ph ls --json` has it under the same name. |
-| `prog`, `cwd` | The program in front on the pane's pty (a known agent's name if one is anywhere in the foreground job, else for the row of a feed what that calls it, else the job leader's name; a trailing `.exe` is dropped) and the folder it is in now. |
+| `prog`, `cwd` | The program in front on the pane's pty (a known agent's name if one is anywhere in the foreground job, else for the row of a feed what that calls it, else the job leader's name; a trailing `.exe` is dropped) and the folder it is in now, or if macOS does not say that, the one in which the pane's own program was last seen. |
 | `session` | The id of the agent session last seen running in the pane (section 1, Restore), else empty. |
 | `temporary` | The key of a temporary pane, else empty. |
 | `project` | The project the pane is in: that it was started in, or while an agent runs in it, that the agent was started in. The folder of the repository, for a worktree the one it was made from, or of a pinned folder without one; empty if that is none, as for temporary work. Both are saved with the layout, and neither follows the program's folder. A layout from before it was kept has that of the pane's folder. `ph ls --json` has it too. |

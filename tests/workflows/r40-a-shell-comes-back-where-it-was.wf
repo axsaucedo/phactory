@@ -17,8 +17,9 @@ say C cd /usr; (cd /; echo at-work-$((1+1)); exec sleep 600)
 expect C.text~="at-work-2" C.cwd=/
 say D cd shop && claude --session-id S4
 expect D.session=S4 D.cwd~="/shop"
-# ph looks at a pane a second after its output.
+# ph looks at a pane a second after its output. Until macOS names a folder again, that of the pipe is the last one known.
 advance 1500
+expect B.cwd=/usr A.cwd~="/web" C.cwd=/
 crash
 expect A.cwd!~="/web" B.cwd=/usr C.cwd=/usr
 expect@5 D.text~="resumed S4" D.cwd~="/shop"

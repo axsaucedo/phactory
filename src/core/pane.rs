@@ -741,7 +741,7 @@ impl Core {
             name = p.called.clone();
         }
         let prog = name.strip_suffix(".exe").unwrap_or(&name).to_string();
-        let cwd = (pid > 0).then(|| proc::cwd(pid)).flatten().unwrap_or_else(|| p.cwd.clone());
+        let cwd = (pid > 0).then(|| proc::cwd(pid)).flatten().unwrap_or_else(|| if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() });
         Fg { prog, cwd, agent }
     }
 
