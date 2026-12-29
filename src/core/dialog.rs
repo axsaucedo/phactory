@@ -26,7 +26,7 @@ pub(super) struct Dialog {
 }
 
 #[derive(PartialEq, Clone)]
-struct Shown {
+pub(super) struct Shown {
     text: String,
     yes: Vec<&'static str>,
     /// None if no key says no: then the session is told so.
@@ -83,8 +83,13 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
 }
 
 /// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with its answers, mostly numbered, of which the
-/// one that is marked goes with Enter; or its question after a block of auto mode, which names its keys. Or one of Codex.
-fn dialog(screen: &str) -> Option<Shown> {
+/// one that is marked goes with Enter; or its question after a block of auto mode, which names its keys. Or one of Codex or Copilot.
+pub(super) fn dialog(screen: &str) -> Option<Shown> {
+    // ph's terminal drops signs that do not show or turn the direction of the text (at14). Should it keep one, it is written out.
+    read(screen).map(|d| Shown { text: plain(&d.text), ..d })
+}
+
+fn read(screen: &str) -> Option<Shown> {
     let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
     if let Some(shown) = blocked(&rows).or_else(|| of_codex(&rows)) {
         return Some(shown);
