@@ -600,7 +600,6 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
             *crashes.entry(kind.clone()).or_default() += 1;
             start_over(d, &kind, &mut first_crash);
             break; // one is enough to be red, and each new start costs time
-            continue;
         };
         c.set_deadline(Some(Duration::from_secs(2)));
         let _ = c.write_all(&b);
@@ -619,7 +618,6 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
             *crashes.entry(kind.clone()).or_default() += 1;
             start_over(d, &kind, &mut first_crash);
             break;
-            continue;
         }
         if i % 500 == 0 && !d.ok(op("state")) {
             *hangs.entry("daemon stopped answering".into()).or_default() += 1;
@@ -848,7 +846,7 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
 /// Restart loop.
 /// Rule: 20 kill -9 and restarts, layout identical and agents resumed every
 /// time; pane programs of killed daemons do not pile up.
-fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
+fn restart_loop(d: &Daemon, p: &mut Part, _: &Opts) {
     p.rule = "every restart: same layout, agents resumed; programs from killed daemons do not pile up".into();
     d.ok(ui_size(160, 50));
     d.ok(op("attach"));
