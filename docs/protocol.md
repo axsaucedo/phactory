@@ -82,7 +82,7 @@ Environment the runner sets for the daemon:
 | `PH_LOGOUT` | For tests: what stands before `logoutInitiated`, `restartinitiated`, `shutdownInitiated` and `logoutcancelled` in the names of the notifications that say that the Mac logs out, in place of `com.apple.system.loginwindow.`. |
 | `PH_LOGIN_FILE` | For tests: a file that says `gone` when macOS no longer knows who the daemon is, read instead of asking. Runner sets `login` in the test's folder. |
 | `HEAVY_DIR` | Where `ph heavy` has its places (section 6), in place of the folder for the whole Mac. Runner sets `heavy` in the test's folder. |
-| `PH_STORES` | For tests: the folder that holds `claude` and `codex`, where `ph` looks for sessions to index in place of `~/.claude` and `~/.codex`, so that a test never reads the owner's. |
+| `PH_STORES` | For tests: the folder that holds `claude` and `codex`, where `ph` looks for sessions to index in place of `~/.claude` and `~/.codex`, so that a test never reads the owner's. Without it only a ph in `~/.ph` or `~/.ph-dev` reads those two; one with any other `PH_DIR` indexes only what its own `resume.conf` names. |
 | `PH_NO_PHANTOM` | For tests: the daemon does not start the phantom by itself (section 5). Runner sets it unless the test's folder has the file `phantom-starts`. |
 
 The daemon contains no fake programs and never special-cases the test ones: pane programs are always started from argv exactly as given.

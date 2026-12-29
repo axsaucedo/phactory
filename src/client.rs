@@ -19,6 +19,12 @@ pub fn dir() -> String {
     std::env::var("PH_DIR").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}/.ph", std::env::var("HOME").unwrap_or_default()))
 }
 
+/// Whether its folder is one in which somebody works, the usual one or that of the staging copy, and not that of a trial or a test.
+pub fn lived_in() -> bool {
+    let home = std::env::var("HOME").unwrap_or_default();
+    [".ph", ".ph-dev"].iter().any(|d| dir().trim_end_matches('/') == format!("{home}/{d}"))
+}
+
 /// Whether this is the staging copy (`ph --dev`), which has a folder of its own.
 pub fn staging() -> bool {
     dir().ends_with("/.ph-dev")
