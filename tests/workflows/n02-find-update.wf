@@ -6,8 +6,10 @@ ref: own
 size 200 50
 newtab S /bin/sh
 write fix.sh "t() { $PH_FAKE transcript \"$@\"; }\nadd() { for f in claude/projects/*/$1.jsonl; do echo \"$2\" >> $f; done; }\nrepo() { mkdir -p $1/.git; }\ntree() { mkdir -p $1/.git/worktrees/$2 $1/.trees/$2; echo \"gitdir: $PWD/$1/.git/worktrees/$2\" > $1/.trees/$2/.git; }\nrepo shop; repo notes; tree shop fix\nt claude aaa-1 shop cli 3d 'make the basket round prices up' 'now the tests of the Zanzibar rate'\nadd aaa-1 '{\"type\":\"ai-title\",\"aiTitle\":\"Basket rounding\",\"sessionId\":\"aaa-1\"}'\nt claude bbb-2 shop/.trees/fix cli 2h 'the login page is slow'\nt claude ccc-3 notes sdk-cli 1h 'summarise the Zanzibar notes'\nt codex 11111111-2222-4333-8444-555555555555 notes cli 5h 'which index does the search use'\nt codex 11111111-2222-4333-8444-666666666666 notes exec 1h 'count the words'\necho made\n"
-say S sh fix.sh
-expect S.text~="made"
+# ph looks for sessions 3 seconds after its start (n11): that is over before anything is counted.
+advance 3000
+say S until [ -e index/sessions.jsonl ]; do sleep 0.1; done; sh fix.sh
+expect S.text~="\nmade"
 write sums.sh "find claude codex shop notes -type f | sort | xargs cksum | cksum; ls -A | grep -v txt | tr \"\\012\" \" \""
 say S clear; sh sums.sh > before.txt; echo sum''med
 expect S.text~="summed"

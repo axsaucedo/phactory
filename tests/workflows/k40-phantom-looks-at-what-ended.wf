@@ -17,12 +17,12 @@ write now "2026-12-27 01:00"
 say A work
 expect A.state=working
 phbg W phantom-wait
-sleep 500
+expect@10 waits>=1
 say A finish
 expect A.state=done
-sleep 5500
+sleep 1900
 write now "2026-12-27 03:00"
-sleep 5500
+sleep 1900
 expect W.code=
 # On, it counts at once. What ended before is no news.
 phrun G set check=soon
@@ -31,7 +31,7 @@ phrun G set check=1
 expect G.code=0 G.out~="check=1: 1 min after"
 # Nothing has ended: no turn.
 write now "2026-12-27 03:10"
-sleep 5500
+sleep 1900
 expect W.code=
 # One says how it ended, one asks in words, and one that ended is at work again.
 say A work
@@ -46,7 +46,7 @@ say A finish
 say B finish
 say C finish
 expect A.state=done B.state=done C.state=done
-sleep 5500
+sleep 1900
 say C work
 expect C.state=working W.code=
 write now "2026-12-27 03:11"
@@ -55,7 +55,7 @@ expect W.err!~="- B" W.err!~="- C" W.err!~="Ended meanwhile"
 # Once, and the one that said how it ended is not brought up later either.
 phbg W phantom-wait
 write now "2026-12-27 03:30"
-sleep 5500
+sleep 1900
 expect W.code=
 # Kept over a restart and in C-a S, and off again.
 restart

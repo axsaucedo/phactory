@@ -4,9 +4,9 @@ ref: own
 newtab S /bin/sh
 write feed.sh "stty -echo; $PH_BIN feed shop; exec cat"
 newtab F /bin/sh feed.sh
-sleep 300
+expect@10 feeds~="shop"
 type F "{\"op\":\"row\",\"pane\":\"cart\",\"state\":\"idle\",\"argv\":[\"cat\"]}\r"
-sleep 200
+expect@10 unopened~="cart"
 phrun A new --right cart
 phrun B zoom cart
 phrun C resize cart left

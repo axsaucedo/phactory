@@ -11,7 +11,7 @@ termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
 say A "permit Bash {\"command\":\"gh repo delete one\"}"
 expect@5 A.state=blocked A.msg="approve Bash: gh repo delete one"
-sleep 1000
+expect@10 asks~="A held"
 type p4 "no a  first\\n- 2026-12-28 12:00:00 UTC: second\r"
 expect@10 p4.text~="A has the no"
 expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="no (a  first - 2026-12-28 12:00:00 UTC: second) on its card"

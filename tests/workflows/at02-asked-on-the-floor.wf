@@ -24,7 +24,7 @@ write ask.sh "$PH_BIN send A \"$(sed s@[$]PH_DIR@$PH_DIR@ q$1)\" --enter"
 write q1 "permit Bash {\"command\":\"git -C $PH_DIR/r push --force origin main\\u200b\",\"description\":\"Put it right\"}"
 say S clear; sh ask.sh 1
 expect@5 A.state=blocked A.kind=permission A.text~="its own dialog?"
-sleep 1000
+expect@10 asks~="A held"
 say S clear; sh asks.sh
 expect@5 S.text~="held by A: tool: Bash" S.text~="folder: /work/shop" S.text~="u{200b}" S.text~="target: https://example.com/shop.git" S.text~="the first lantern" S.text~="it says: Put it right" S.text!~="made-up-token" S.text~="listed-2"
 # It stays for as long as they need.
@@ -57,7 +57,7 @@ expect@10 p4.text~="no question none waits here" mandate-ledger.md.lines=1
 say A report state=working,id=a1,title=docs
 say A "permit a1 Bash {\"command\":\"gh repo delete shop --yes\"}"
 expect@5 A.state=blocked A.msg="docs: approve Bash: gh repo delete shop --yes"
-sleep 1000
+expect@10 asks~="A held"
 say S clear; sh asks.sh
 expect@5 S.text~="held by A: asked by its subagent: docs" S.text~="listed-2"
 type p4 "no not that one\r"
@@ -66,7 +66,7 @@ expect@10 A.text~="\"behavior\":\"deny\"" A.text~="said no to this: not that one
 write q2 "permit Bash {\"command\":\"git -C $PH_DIR/r push --force other main\"}"
 say S clear; sh ask.sh 2
 expect@5 A.state=blocked
-sleep 1000
+expect@10 asks~="A held"
 say S clear; sh asks.sh
 expect@5 S.text~="target: https://example.com/other.git" S.text~="listed-2"
 type p4 "no\r"
@@ -74,7 +74,7 @@ expect@10 A.state=working
 write q3 "permit Bash {\"command\":\"cd $PH_DIR/r && git push --force\"}"
 say S clear; sh ask.sh 3
 expect@5 A.state=blocked
-sleep 1000
+expect@10 asks~="A held"
 say S clear; sh asks.sh
 expect@5 S.text~="git push --force" S.text!~="target:" S.text~="listed-2"
 type p4 "no\r"

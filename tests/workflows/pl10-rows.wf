@@ -10,7 +10,7 @@ phrun N set wait=1
 newtab S /bin/sh
 write feed.sh "stty -echo; $PH_BIN feed shop; echo it ended; exec cat"
 newtab F /bin/sh feed.sh
-sleep 300
+expect@10 feeds~="shop"
 tab 1
 type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"boss\",\"name\":\"the boss\",\"state\":\"working\",\"text\":\"\",\"children\":[{\"id\":\"a\",\"name\":\"reader\",\"state\":\"working\"},{\"id\":\"b\",\"name\":\"writer\",\"state\":\"idle\"}]}\r"
 type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"cart\",\"name\":\"fix the cart\",\"state\":\"blocked\",\"kind\":\"question\",\"text\":\"which shop?\",\"parent\":\"boss\"}\r"
@@ -68,7 +68,7 @@ kill F
 phrun J ls --json
 expect J.out~="\"message\":\"shop is gone\"" J.out~="\"state\":\"unknown\"" cart.state=unknown
 newtab G /bin/sh feed.sh
-sleep 300
+expect@10 feeds~="shop"
 type G "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"cart\",\"name\":\"fix the cart\",\"state\":\"done\",\"text\":\"\"}\r"
 type G "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"boss\",\"state\":\"closed\"}\r"
 expect cart.state=done

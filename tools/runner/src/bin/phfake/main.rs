@@ -49,6 +49,7 @@
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
+//!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn.
 //!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
 //!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
 //!                   question of its own once the command is typed, or in place of what that key does there, once, and reports no state for it.
@@ -655,7 +656,15 @@ impl FakeProg {
                     return (asks, false);
                 }
                 self.blocked = Some((0, Vec::new(), 0));
-                blocked_list(&recent().unwrap_or_default(), 0, 0)
+                let list = blocked_list(&recent().unwrap_or_default(), 0, 0);
+                if !in_dir("hangs") {
+                    list
+                } else {
+                    out(list);
+                    // SAFETY: raise only signals this process, which stands still until somebody sends it SIGCONT.
+                    unsafe { libc::raise(libc::SIGSTOP) };
+                    String::new()
+                }
             }
             _ if line.starts_with("dialog ") => {
                 let (file, screen) = (line[7..].to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));

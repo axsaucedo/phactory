@@ -182,9 +182,13 @@ fn main() {
     }
     let load = bench::load();
     let start = Instant::now();
+    let mut late = Vec::new();
     let (summary, passed, failed) = match command.as_str() {
         "run" => {
             let s = run_workflows(&cmd, &dirs, &only, jobs, repeat, &json, &before);
+            for r in &s.results {
+                late.extend(r["late"].as_array().into_iter().flatten().filter_map(|l| Some(format!("late: {} {}", r["name"].as_str()?, l.as_str()?))));
+            }
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
         "battery" => {
@@ -239,6 +243,9 @@ fn main() {
     }
     println!("{passed} passed, {failed} failed in {:.1} s", start.elapsed().as_secs_f64());
     before.say();
+    for l in late {
+        println!("{l}");
+    }
     if load > BUSY {
         println!("The machine was busy when this began, with {load:.1} programs for each processor: its times are not comparable.");
     }

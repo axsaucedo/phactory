@@ -7,8 +7,8 @@
 //
 // The places are files in ph's folder that are locked with flock, as lockf(1) does it. So a script that takes them by the same rule
 // counts together with ph, if `heavy` there is a link to its folder.
-use crate::{client, proc};
-use std::fs::File;
+use crate::{client, clock, proc};
+use std::fs::{DirEntry, File};
 use std::os::unix::process::ExitStatusExt;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -22,10 +22,14 @@ const IDLE: u64 = 40;
 /// What macOS calls critical of its memory (kern.memorystatus_vm_pressure_level).
 const CRITICAL: u64 = 4;
 /// As often as such a script looks: who looks more often would always be first.
-const AGAIN: Duration = Duration::from_secs(8);
+const AGAIN: u64 = 8000;
 
-/// After so long a whole suite queues for the first place and then for the second, or small commands would always be before it.
-const PATIENCE: Duration = Duration::from_secs(600);
+/// So often one looks whether it is its turn, which costs nothing.
+const TURN: u64 = 2000;
+/// Three times as long as it takes between two looks, on a busy Mac too.
+const STALE: Duration = Duration::from_secs(30);
+/// The ticket of somebody who is dead is taken away then.
+const OLD: Duration = Duration::from_secs(3600);
 
 /// Runs it and gives back how it ended, a signal as a shell says it.
 pub fn heavy(cmd: &[String]) -> Result<i32, String> {
@@ -67,7 +71,7 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
             eprintln!("ph heavy: waiting, {why}{held}");
             said = Some(held);
         }
-        std::thread::sleep(AGAIN);
+        std::thread::sleep(clock::paced(if turn { AGAIN } else { TURN }));
     };
     let mut run = Command::new("/usr/bin/nice");
     run.args(["-n", "10", "/usr/sbin/taskpolicy", "-c", "utility"]).args(cmd).env_remove("HEAVY_SUITE").env_remove("HEAVY_LOAD").env_remove("HEAVY_SLOTS");

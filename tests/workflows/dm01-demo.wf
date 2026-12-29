@@ -5,7 +5,7 @@
 ref: the owner, 2026-12-26, after his first trial: "on the sidebar i can only see wha hold up, but didnt add more things" and "i ran water and got two, none whihc ewer sound"
 size 110 40
 term T 110 40
-write demo.sh "export PH_DEMO=$PH_BIN PH_DEMO_DIR=$PWD/d PH_DEMO_PAUSE=0; sh ${PH_BIN%/target/release/ph}/tools/demo/$1.sh > $1.out 2>&1; echo $1 en''ded"
+write demo.sh "export PH_DEMO=$PH_BIN PH_DEMO_DIR=$PWD/d PH_DEMO_PAUSE=0; sh ${PH_BIN%/target/*}/tools/demo/$1.sh > $1.out 2>&1; echo $1 en''ded"
 newtab S /bin/sh
 say S clear; sh demo.sh setup
 expect@30 S.text~="setup ended"

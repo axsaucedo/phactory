@@ -24,7 +24,7 @@ say B finish
 expect W.code=0 W.out~="B done\nsince " J.code=0 J.out~="\"why\":\"done\"" J.out~="\"pane\":\"B\"" J.out~="\"since\":"
 # One asks, with the question.
 phbg W wait --any
-sleep 300
+expect@10 waits>=1
 say A ask
 expect W.code=0 W.out~="A blocked: permission: edit main.go\nsince "
 # The pane that waits is not counted, nor what it does itself: it closes C, and hears of B.
@@ -44,7 +44,7 @@ phrun N wait --any
 expect N.code=0 N.out~="B still failed"
 phbg W wait --any --since N.since
 phbg X wait --any --timeout 60 --since N.since
-sleep 300
+expect@10 waits>=2
 kill D
 expect W.code=0 W.out~="D closed\nsince " X.code=0
 # In time nothing: it says so, and from where to go on.

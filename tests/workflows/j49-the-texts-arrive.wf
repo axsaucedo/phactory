@@ -10,8 +10,8 @@ ref: own
 write phantom/.transcript "/an-older-talk"
 size 200 50
 newtab S /bin/sh
-write want.sh "src=${PH_BIN%/target/release/ph}/src/texts; sed \"/FLOOR/d; s@~/.ph@$PH_DIR@g\" $src/$1"
-write files.sh "for t in every-session phantom coordinator worker; do sh want.sh 1-global-instructions/$t.md | cmp - instructions/$t.md || echo BAD; done; n=0; for f in ${PH_BIN%/target/release/ph}/src/texts/3-guides/*.md; do g=${f##*/}; n=$((n+1)); sh want.sh 3-guides/$g | cmp - guides/$g && $PH_BIN skill ${g%.md} | cmp - guides/$g || echo BAD; done; [ $n = $(ls guides | wc -l) ] && echo all-$((1+1))"
+write want.sh "src=${PH_BIN%/target/*}/src/texts; sed \"/FLOOR/d; s@~/.ph@$PH_DIR@g\" $src/$1"
+write files.sh "for t in every-session phantom coordinator worker; do sh want.sh 1-global-instructions/$t.md | cmp - instructions/$t.md || echo BAD; done; n=0; for f in ${PH_BIN%/target/*}/src/texts/3-guides/*.md; do g=${f##*/}; n=$((n+1)); sh want.sh 3-guides/$g | cmp - guides/$g && $PH_BIN skill ${g%.md} | cmp - guides/$g || echo BAD; done; [ $n = $(ls guides | wc -l) ] && echo all-$((1+1))"
 say S sh files.sh
 expect@10 S.text~="all-2" S.text!~="BAD"
 say S clear; ls -i instructions/worker.md > was; echo spoiled > guides/sessions.md; echo spoiled-$((1+1))
