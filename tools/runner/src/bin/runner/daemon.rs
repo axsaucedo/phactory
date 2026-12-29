@@ -20,6 +20,9 @@ pub type Keys = BTreeMap<String, String>;
 
 pub static SOCK_N: AtomicUsize = AtomicUsize::new(0);
 
+/// The hook that wakes the phantom and `ph heavy` look again so many times as fast in a test, in a pane as well as with phbg.
+pub const PACE: &str = "4";
+
 pub fn sleep_ms(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
 }
@@ -250,6 +253,7 @@ impl Daemon {
             // `write login gone`: the Mac no longer knows who ph is.
             .env("PH_LOGIN_FILE", format!("{}/login", self.dir))
             .env("PH_LOAD_FILE", format!("{}/load", self.dir))
+            .env("PH_PACE", PACE)
             .env("HEAVY_DIR", format!("{}/heavy", self.dir))
             // A bash in a pane would write what was typed to his own.
             .env("HISTFILE", "/dev/null")
@@ -623,5 +627,11 @@ pub fn fake_bin(fake: &str) -> String {
             let _ = std::fs::hard_link(&real, format!("{dir}/{n}"));
         }
     });
+    // A run whose phfake is a link by name has such a link to this folder too: its programs are told by the path they run from.
+    if std::fs::read_link(fake).is_ok() {
+        let own = std::path::Path::new(fake).with_file_name("fakebin");
+        let _ = std::os::unix::fs::symlink(&dir, &own); // the second time it is there
+        return own.to_string_lossy().into_owned();
+    }
     dir
 }

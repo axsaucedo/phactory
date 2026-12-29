@@ -35,7 +35,7 @@ MERMAID := --manifest-path micro-mermaid/Cargo.toml --target-dir target/mermaid
 BASELINE := tools/runner/bench-baseline.json
 DRIVE_BASELINE := tools/runner/drive-baseline.json
 QUICK_LIMITS := tools/runner/quick-limits.json
-DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
+DAEMON_CMD = $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 SKILL := skills/ph/SKILL.md
 
 # Each runner puts its sockets in a folder of its own, ~/.ph-run-<pid>, which it
@@ -43,14 +43,14 @@ SKILL := skills/ph/SKILL.md
 # so they cannot live in the worktree), and everything else under tmp/runner.
 export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 # The runner starts the real client and the ph commands from this binary.
-export PH_BIN := $(CURDIR)/$(PH)
+export PH_BIN = $(CURDIR)/$(PH)
 # The tests run the helper without its app, where it can only write to a file.
 export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
 export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
+.PHONY: help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -222,7 +222,12 @@ test: build tools ## Run every workflow in tests/workflows against ph, but for t
 test-all: ## Run everything whatever passed before: the check before a merge
 	@$(MAKE) test ALL=1
 
-test-quick: build tools ## Run only the workflows whose names start with ONLY, for use while developing: make test-quick ONLY=q (or ONLY=q,p0)
+# While one works: a ph without optimisation, which is there in seconds. The one that is shipped is played by test-all.
+build-quick: | $(GHOSTTY_DIR)/VERSION
+	cargo build --locked
+
+test-quick: PH := target/debug/ph
+test-quick: build-quick tools ## Run only the workflows whose names start with ONLY, for use while developing: make test-quick ONLY=q (or ONLY=q,p0)
 	@test -n "$(ONLY)" || { echo "say which: make test-quick ONLY=q"; exit 2; }
 	@mkdir -p tmp
 	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
@@ -280,7 +285,7 @@ battery: build tools ## The robustness battery: seven parts side by side, in sec
 	@mkdir -p tmp
 	$(RUNNER) battery --seed $(or $(SEED),0) --daemon-cmd '$(DAEMON_CMD)' --json tmp/battery.json
 
-crash: build tools ## ph killed 100 times at random moments, with 22 fake agents (some minutes; SEED=N runs one again)
+crash: build tools ## ph killed 100 times at random moments, with 22 fake agents each, in ten ph side by side (SEED=N runs one again)
 	@mkdir -p tmp
 	$(RUNNER) battery --only crash --seed $(or $(SEED),$$$$) --daemon-cmd '$(DAEMON_CMD)' --json tmp/crash.json
 

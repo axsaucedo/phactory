@@ -16,7 +16,7 @@ say D finish
 say A work
 expect D.state=done A.state=working
 phbg W wait --any
-sleep 500
+expect@10 waits>=1
 expect W.code=
 # The need ends that wait as news, without the word.
 say A needs 4 downloads

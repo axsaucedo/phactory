@@ -82,6 +82,8 @@ const LONGEST: usize = 100;
 const NOTICE: Duration = Duration::from_secs(2);
 /// A pane that he steps out of sooner than this, with nothing typed in it, was only on the way.
 const STAYED: Duration = Duration::from_millis(500);
+/// So long ph waits for more sessions to begin before it looks for them on the disk.
+const INDEX_WAITS: Duration = Duration::from_secs(3);
 /// Requests to stop whose answer is not written yet: server.rs writes it on a thread of its own.
 pub static OWED: AtomicUsize = AtomicUsize::new(0);
 /// How long a closed pane's program has after SIGHUP before SIGKILL.
@@ -344,6 +346,8 @@ pub struct Core {
     look_due: Option<Instant>,
     /// When a window that he is not in gets the frame that it was not given.
     behind_due: Option<Instant>,
+    /// When the index of sessions is brought up to date, once for all that began until then.
+    index_due: Option<Instant>,
     /// When we last asked what powers the machine.
     power_seen: Instant,
     front_seen: Instant,
@@ -454,6 +458,7 @@ impl Core {
             logos: Logos::default(),
             look_due: None,
             behind_due: None,
+            index_due: None,
             ahead: None,
             power_seen: Instant::now(),
             front_seen: Instant::now(),
@@ -796,7 +801,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -830,6 +835,11 @@ impl Core {
         }
         if self.stamp_due().is_some_and(|t| now >= t) {
             self.stamp();
+        }
+        if self.index_due.is_some_and(|t| now >= t) {
+            self.index_due = None;
+            self.log(serde_json::json!({"op": "index"}));
+            self.index();
         }
         if self.behind_due.is_some_and(|t| now >= t) {
             self.behind_due = None;
@@ -1169,7 +1179,12 @@ impl Core {
     /// Bring the index of sessions up to date (index.rs), in a process of its
     /// own: it can read many files, and must not hold up this thread or leave
     /// its memory behind. Not on a timer: at the start, and for a new session.
-    pub fn index(&self) {
+    /// After a restart thirty of them begin within seconds, and each run looks at every file: so one for all, a moment later.
+    pub fn index_soon(&mut self) {
+        self.index_due.get_or_insert(Instant::now() + INDEX_WAITS);
+    }
+
+    fn index(&self) {
         let (Ok(ph), Some(dir)) = (std::env::current_exe(), self.dir()) else { return };
         let mut cmd = std::process::Command::new(ph);
         cmd.arg("index").env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");

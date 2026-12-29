@@ -24,8 +24,8 @@ type p4 "yes\r"
 expect@5 C.text~="said:" C.state=idle mandate-ledger.md.lines=1 mandate-ledger.md.last~="yes on its card of the Phactory Floor, by keys from a terminal window, Enter pressed there"
 say C dialog run
 expect@5 C.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="C dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="dialog C lasting=false ends=true yes=Enter no=Escape: " S.text~="touch made.txt" S.text!~="awaiting approval" S.text~="listed-2"
 type p4 "no\r"

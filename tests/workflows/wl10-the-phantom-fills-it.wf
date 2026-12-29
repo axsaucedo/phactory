@@ -20,7 +20,7 @@ phrun K phantom
 expect@10 phantom.state=idle
 focus S
 phbg W wait --any
-sleep 300
+expect@10 waits>=1
 say A needs 4 downloads
 expect@5 A.kind=needs W.out~="A needs: 4 downloads" T.row.8~="Nothing waits for you." T.screen!~="4 downloads" T.row.39!~="blocked"
 phrun W waiting

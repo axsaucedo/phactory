@@ -7,7 +7,7 @@
 //
 // The places are files in ph's folder that are locked with flock, as lockf(1) does it. So a script that takes them by the same rule
 // counts together with ph, if `heavy` there is a link to its folder.
-use crate::{client, proc};
+use crate::{client, clock, proc};
 use std::fs::{DirEntry, File};
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
@@ -23,10 +23,10 @@ const IDLE: u64 = 40;
 /// What macOS calls critical of its memory (kern.memorystatus_vm_pressure_level).
 const CRITICAL: u64 = 4;
 /// As often as such a script looks: who looks more often would always be first.
-const AGAIN: Duration = Duration::from_secs(8);
+const AGAIN: u64 = 8000;
 
 /// So often one looks whether it is its turn, which costs nothing.
-const TURN: Duration = Duration::from_secs(2);
+const TURN: u64 = 2000;
 /// Three times as long as it takes between two looks, on a busy Mac too.
 const STALE: Duration = Duration::from_secs(30);
 /// The ticket of somebody who is dead is taken away then.
@@ -68,7 +68,7 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
             eprintln!("ph heavy: waiting, {why}{held}");
             said = Some(held);
         }
-        std::thread::sleep(if turn { AGAIN } else { TURN });
+        std::thread::sleep(clock::paced(if turn { AGAIN } else { TURN }));
     };
     drop(ticket);
     let mut run = Command::new("/usr/bin/nice");

@@ -4,9 +4,9 @@
 ref: own
 term T 100 30
 newtab G /bin/sh -c "stty -echo; exec $PH_BIN feed other"
-sleep 500
+expect@10 feeds~="other"
 newtab F /bin/sh -c "stty -echo; exec $PH_BIN feed branch"
-sleep 500
+expect@10 feeds~="branch"
 type F "{\"op\":\"status\",\"text\":\"main\"}\r"
 expect T.row.29~=" branch main"
 type G "{\"op\":\"status\",\"text\":\"red 6789012345678901234567890123456789012345678901234567890 and more\"}\r"

@@ -17,10 +17,10 @@ expect@10 S.text~="3 sessions"
 say S clear; sh new.sh
 expect@5 S.text~="held"
 say S cdp
-expect@2 S.text~="projects>" S.text~="▌      folder Code" S.text~="~/Code/notes"
+within@2 S.text~="projects>" S.text~="▌      folder Code" S.text~="~/Code/notes"
 expect S.text!~="zebra"
 type S "e"
-expect@2 S.text~="projects> e"
+within@2 S.text~="projects> e"
 # The same picker, when the index is free again.
 expect@15 S.text~="~/Code/zebra" S.text~="projects> e"
 type S "\x7f"

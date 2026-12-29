@@ -27,7 +27,7 @@ say A y
 focus phantom
 say A "permit Bash {\"command\":\"gh repo delete three\"}"
 expect@5 A.msg="approve Bash: gh repo delete three"
-sleep 1000
+expect@10 asks~="A held"
 say S clear; sh asks.sh
 expect@5 S.text~="gh repo delete three\nlisted-2"
 focus A
@@ -47,7 +47,7 @@ say A y
 # Answered in its pane: over in ph too.
 say A "permit Bash {\"command\":\"gh release create v1\"}"
 expect@5 A.msg="approve Bash: gh release create v1"
-sleep 1000
+expect@10 asks~="A held"
 say A y
 expect@5 A.text~="no word from it: approve Bash: gh release create v1" A.state=working
 type p4 "yes\r"
@@ -55,7 +55,7 @@ expect@10 p4.text~="no question none waits here" A.text!~="hook:" mandate-ledger
 # The board ends, and the one after it does not say that it can answer.
 say A "permit Bash {\"command\":\"gh repo delete five\"}"
 expect@5 A.msg="approve Bash: gh repo delete five"
-sleep 1000
+expect@10 asks~="A held"
 say S clear; touch phantom/mute; echo mute-$((1+1))
 expect S.text~="mute-2"
 kill p4

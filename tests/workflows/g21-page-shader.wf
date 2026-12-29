@@ -13,7 +13,7 @@ expect G.fx.panes=2 G.fx.moving=0
 focus S
 expect G.fx.active=1 G.fx.ring~="rest"
 phrun V view doc.md
-expect p3.over=S G.fx.panes=2 G.fx.pane.1=80,1,80,38 G.fx.pane.2=0,1,80,38 G.fx.pane.2.from=0,1,80,38 G.fx.active=2 G.fx.popup=none G.fx.ring="rest 0,1,80,38"
+expect p3.over=S G.fx.panes=2 G.fx.pane.1=80,1,80,38 G.fx.pane.2=0,1,80,38 G.fx.pane.2.from=0,1,80,38 G.fx.active=2 G.fx.popup=none G.fx.ring="rest 0,1,80,38" G.screen~="q closes"
 termkeys G q
 expect focus=S G.fx.panes=2 G.fx.pane.1=0,1,80,38 G.fx.pane.1.from=0,1,80,38 G.fx.active=1
 # One that waits beside him comes in the same way, and the light stays with him.

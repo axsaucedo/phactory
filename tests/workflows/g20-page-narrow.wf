@@ -18,7 +18,7 @@ focus S
 # 60 columns are enough, 59 are not.
 expect S.size=60x36 B.size=59x36
 phrun V view doc.md
-expect focus=p3 p3.over=S p3.size=60x36 tab.1.zoom=
+expect focus=p3 p3.over=S p3.size=60x36 tab.1.zoom= G.screen~="q closes"
 termkeys G q
 expect focus=S
 focus B
@@ -38,7 +38,7 @@ focus S
 say S clear; sh view.sh B
 expect focus=S p5.over=B p5.size=59x36 tab.1.zoom= B.state=blocked B.msg="read doc.md"
 termkeys G C-l
-expect focus=p5 tab.1.zoom=B p5.box=0,1,123,38
+expect focus=p5 tab.1.zoom=B p5.box=0,1,123,38 G.screen~="q closes"
 termkeys G C-h
 expect focus=S tab.1.zoom= p5.size=59x36 p5.over=B
 # And while he is in another tab.

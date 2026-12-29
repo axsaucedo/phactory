@@ -14,7 +14,7 @@ kill p3
 expect T.row.39~="not discarded, worker works in its folder"
 gone p3
 say worker echo hours > work.md; cd "$PWD" && ls
-expect worker.text~="work.md" worker.cwd~="/tmp/"
+expect worker.text~="\nwork.md\n" worker.cwd~="/tmp/"
 say S clear; ls tmp/*-the-basket-id*/ held 2>&1
 expect S.text~="work.md" S.text!~="files"
 phrun L tmp list

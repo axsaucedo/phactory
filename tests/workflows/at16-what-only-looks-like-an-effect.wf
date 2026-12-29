@@ -26,8 +26,8 @@ expect@5 S.text~="put-perm-2"
 write stays ""
 say A dialog now
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 type p4 "yes@w1\r"
 expect@5 p4.text~="A has the yes"
 say S clear; sh put.sh narrow
@@ -53,8 +53,8 @@ expect@5 S.text~="put-perm-2"
 write stays ""
 say A dialog now
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 type p4 "yes@h1\r"
 expect@5 p4.text~="A has the yes"
 say S clear; sh put.sh went
@@ -84,8 +84,8 @@ say S clear; sh put.sh ask
 expect@5 S.text~="put-ask-2"
 write stays ""
 say A dialog now
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 type p4 "yes@b1\r"
 expect@5 p4.text~="A has the yes"
 say S clear; sh put.sh went
@@ -106,8 +106,8 @@ say S clear; sh put.sh ask
 expect@5 S.text~="put-ask-2"
 write stays ""
 say A dialog now
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 type p4 "yes@b2\r"
 expect@5 p4.text~="A has the yes"
 say S clear; sh put.sh went
@@ -138,8 +138,8 @@ say S clear; sh put.sh perm
 expect@5 S.text~="put-perm-2"
 say A dialog now
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 write pid.sh "$PH_BIN do $PH_SOCK '{\"op\":\"state\"}' > st.json; jq -r '.text | fromjson | .tabs[].panes[] | select(.name == \"A\") | .pid' st.json > a.pid; kill -$1 $(cat a.pid); echo sent-$1-$((1+1))"
 say S clear; sh pid.sh STOP
 expect@5 S.text~="sent-STOP-2"
@@ -160,8 +160,8 @@ expect@5 A.state=done
 write again ""
 say A dialog now
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 type p4 "yes@t1\r"
 expect@5 p4.text~="A has the yes"
 advance 41000
@@ -179,8 +179,8 @@ expect@5 A.state=done
 write stays ""
 say A dialog now
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 type p4 "yes@q1\r"
 expect@5 p4.text~="A has the yes"
 write q.json "{\"hook_event_name\":\"PermissionRequest\",\"cwd\":\"/work/shop\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh repo delete me/lamp --yes\"}}"
@@ -205,20 +205,19 @@ expect@5 S.text~="put-perm-2"
 write stays ""
 say B dialog now
 expect@5 B.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="B dialog"
 type p4 "yes@v1 B\r"
 expect@5 p4.text~="B has the yes"
-advance 37500
+# 40 s after the yes it has left the screen for 2 s, of the 4 that it takes: so 2 s of real time on either side do no harm.
+advance 38100
 say S clear; sh put.sh went
 expect@5 S.text~="put-went-2" B.text~="Went on"
 sleep 300
 advance 1500
-advance 1200
-say S clear; sh see.sh
-expect@5 S.text~="seen-2" S.text~="v1 pressed"
-say S clear; sh put.sh perm
-expect@5 S.text~="put-perm-2" B.text~="make lamp"
+advance 600
+say S clear; sh see.sh; sh put.sh perm
+expect@5 S.text~="seen-2" S.text~="v1 pressed" S.text~="put-perm-2" B.text~="make lamp"
 advance 1500
 advance 1500
 say S clear; sh see.sh

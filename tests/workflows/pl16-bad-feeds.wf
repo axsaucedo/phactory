@@ -12,9 +12,9 @@ newtab F /bin/sh -c "/bin/sh flood.sh; exec cat"
 say S clear; until $PH_BIN ls | grep -q flip; do sleep 0.1; done; echo it be''gan
 expect@15 S.text~="it began"
 phrun L ls
-expect@2 L.code=0 L.out~="flip"
+within@2 L.code=0 L.out~="flip"
 type S "echo still ''here\r"
-expect@1 S.text~="still here"
+within@1 S.text~="still here"
 expect@90 F.text~="ended with 0"
 phrun L ls
 expect L.out~="flood is gone"
@@ -26,6 +26,6 @@ newtab N /bin/sh -c "$PH_BIN feed '' < /dev/null; $PH_BIN plugins restart ''; ec
 expect N.text~="ph feed" N.text~="ph plugins restart" N.text~="a row needs pane, its key"
 signal D 9
 phbg Q feed
-sleep 300
+expect@10 feeds~="-"
 crash
 expect@5 Q.code=1 Q.err~="the connection to ph has ended" Q.out~="\"event\":\"opened\""

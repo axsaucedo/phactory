@@ -25,8 +25,8 @@ say S clear; sh put.sh perm
 expect@5 S.text~="put-perm-2"
 say A dialog now
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 type p4 "yes@d1\r"
 expect@5 A.text~="pressed" p4.text~="A has the yes"
 advance 1500
@@ -41,8 +41,8 @@ expect@5 A.state=done
 write stays ""
 say A dialog now
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 type p4 "yes@d2\r"
 expect@5 p4.text~="A has the yes"
 advance 20000
@@ -69,8 +69,8 @@ say A finish
 say S clear; sh put.sh ask
 expect@5 S.text~="put-ask-2" A.state=done
 say A dialog now
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 type p4 "yes@b1\r"
 expect@5 A.text~="pressed" A.state=working
 advance 1500
@@ -81,8 +81,8 @@ say A finish
 expect@5 A.state=done
 write stays ""
 say A dialog now
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh put.sh went
 expect@5 S.text~="put-went-2" A.text~="Went on"
 sleep 300
@@ -95,7 +95,7 @@ say A finish
 expect@5 A.state=done
 write stays ""
 advance 11000
-sleep 300
+expect@10 asks~="A gone"
 type p4 "yes@g1\r"
 expect@10 p4.text~="A may try it again, once" A.text~="let go: [make lamp]"
 advance 20000
@@ -117,7 +117,7 @@ expect@5 A.state=done
 # 4. One of the five acts, which the hook holds.
 say A "permit Bash {\"command\":\"gh repo delete me/lamp --yes\"}"
 expect@5 A.state=blocked
-sleep 400
+expect@10 asks~="A held"
 type p4 "yes@h1\r"
 expect@5 p4.text~="A has the yes" A.state=working
 sleep 500
@@ -149,8 +149,8 @@ write stays ""
 say A finish
 say A dialog now
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 type p4 "yes@r1\r"
 expect@5 p4.text~="A has the yes"
 crash

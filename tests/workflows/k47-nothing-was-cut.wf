@@ -35,7 +35,7 @@ expect S.text~="\n0 lines"
 restart
 expect@15 A.state=idle B.state=idle C.state=idle D.state=idle
 say S clear; $PH_FAKE as phantom sh wait.sh 1 SessionStart
-sleep 7000
+sleep 2400
 expect S.text!~="code"
 advance 601000
 phrun W waiting

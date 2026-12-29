@@ -94,11 +94,11 @@ flowchart TD
   ended
   find --> agents & client & draw & index & look & plug & proc & rows & state & temp & told & waiting
   fx --> auto & clock & draw & layout & look & state
-  heavy --> client & proc
+  heavy --> client & clock & proc
   index --> agents & client & temp
   input --> clock & vt
   layout
-  lead --> added & auto & client & index & notes & notify & plug & pty & quick & rows & temp & told & view
+  lead --> added & auto & client & clock & index & notes & notify & plug & pty & quick & rows & temp & told & view
   look
   marks --> look & state
   notes

@@ -23,7 +23,7 @@ write ask.sh "$PH_BIN send A \"$(sed s@[$]PH_DIR@$PH_DIR@ q1)\" --enter"
 write q1 "permit Bash {\"command\":\"git -C $PH_DIR/r push --force origin main\"}"
 say S sh ask.sh
 expect@5 A.state=blocked A.kind=permission
-sleep 1000
+expect@10 asks~="A held"
 # In another pane it is ph's alone, also with a letter that the Floor has named.
 focus S
 termkeys T C-a y

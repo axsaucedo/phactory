@@ -85,7 +85,7 @@ focus S
 say S sh cue.sh ask
 expect A.state=blocked A.kind=permission
 phrun GO focus --waiting
-expect focus=p6
+expect focus=p6 G.screen~="q closes"
 termkeys G q
 expect focus=A A.state=blocked A.kind=permission
 # The agent goes while its page waits: the page has its place, and still waits. He is in the sidebar

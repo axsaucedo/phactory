@@ -79,6 +79,7 @@ Environment the runner sets for the daemon:
 | `PH_TERMINAL_LIKE`, `PH_CODESIGN` | For tests: the end of the path of a program that is looked at as a terminal app is, and the program that says who signed it, in place of `/usr/bin/codesign`. Runner sets both. A ph whose socket or layout is in `~/.ph` or `~/.ph-dev` heeds none of these four. |
 | `PH_POWER_FILE` | For tests: a file that says `mains` or `battery`, read instead of asking macOS what powers the machine; no such file is a machine that cannot tell: the lights rest as on battery, and there is no mark. Runner sets `power` in the test's folder. |
 | `PH_NOW_FILE` | For tests: a file with the local time for automations, `2026-12-26 09:00`. While it is there the daemon looks what is due every 200 ms, not every minute. The minute after which the lights rest goes by it too. Runner sets `now` in the test's folder. |
+| `PH_PACE` | For tests: so many times as fast `ph phantom-wait` looks (every 5 s) and lets what happens settle (4 s), and `ph heavy` looks again (every 8 s, and every 2 s whether it is its turn). Runner sets 4. |
 | `PH_CAFFEINATE` | For tests: the program that is started in place of `/usr/bin/caffeinate`, with the same arguments. Runner sets the fake one, which adds a line with its arguments to `awake` in the test's folder. |
 | `PH_LOAD_FILE` | For tests: a file with the load of the last minute, read by `ph heavy` and by the daemon instead of asking macOS. For `ph heavy` there can stand after it, with blanks between: how much of the processor is idle in percent and the level of the memory as macOS counts it (4 is critical). What is not there a machine cannot tell, and nothing waits for it. Runner sets `load` in the test's folder. |
 | `PH_LOGINWINDOW` | For tests: the path of the program whose SIGTERM counts as the end of the app that ph was started from (section 1), in place of macOS's `loginwindow`. |
@@ -316,6 +317,7 @@ The window:
 | `mac` | Only while the Mac is in trouble (section 6): `needs`, the words, and `since`, in seconds since 1970. |
 | `since` | The number of the last event: `ph wait --any --since` it waits from here. |
 | `subs` | Open stream connections. |
+| `waits`, `feeds`, `asks` | How many `wait` listen; the feeds that are connected, by name (`-` for one that only listens); and the questions that ph has for the Floor, as `A held`, `A dialog`, or `A gone` for one that has left the screen and can still be let through. A test waits for them. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
 | `forced` | How many times since its start ph has forced what it keeps to the disk: once a second at most, and only after a change. |

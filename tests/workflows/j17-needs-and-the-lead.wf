@@ -14,7 +14,7 @@ say B work
 expect A.state=working B.state=working
 phbg W wait --any
 phbg J wait --any --json
-sleep 300
+expect@10 waits>=2
 say A needs 4 downloads
 expect@5 A.state=working W.code=0 W.out~="A needs: 4 downloads\nsince " J.out~="\"message\":\"4 downloads\"" J.out~="\"why\":\"needs\"" J.out!~="blocked"
 # While it works, and once it has stopped.
@@ -22,7 +22,7 @@ phrun T tell A "go on"
 expect T.code=0 T.out="A queued" A.kind=needs A.msg="4 downloads"
 write cue.sh "PH_PANE=B $PH_BIN send A \"$*\" --enter"
 phbg X wait --any --since W.since
-sleep 300
+expect@10 waits>=1
 say S sh cue.sh finish
 # It takes what was queued, and stops after that.
 expect@5 A.text~="not typed by the host user: go on" A.state=working A.kind=needs

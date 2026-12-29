@@ -6,11 +6,11 @@ size 200 50
 newtab S /bin/sh
 write feed.sh "stty -echo; $PH_BIN feed shop; exec cat"
 newtab F /bin/sh feed.sh
-sleep 300
+expect@10 feeds~="shop"
 type F "{\"op\":\"row\",\"pane\":\"open\",\"state\":\"working\",\"argv\":[\"cat\"],\"children\":[{\"id\":\"a\",\"name\":\"reader\",\"state\":\"working\"}]}\r"
 type F "{\"op\":\"row\",\"pane\":\"cart\",\"state\":\"working\",\"argv\":[\"cat\"],\"children\":[{\"id\":\"a\",\"name\":\"writer\",\"state\":\"working\"}]}\r"
 type F "{\"op\":\"row\",\"pane\":\"docs\",\"state\":\"blocked\",\"argv\":[\"cat\"]}\r"
-sleep 300
+expect@10 unopened~="docs"
 focus open
 phrun J ls --json
 expect J.out~="reader" J.out~="writer"
