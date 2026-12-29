@@ -79,25 +79,28 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
 }
 
 /// While the host user works at the Mac, or somebody measures, a file `calm` beside the places can hold more back: `50 1` is no start above a
-/// load of 50, and one at a time. What may follow, in any order: a number, how much of the processor has to be idle; `22:47Z`, when that is
-/// over, in UTC; and for whom it is. It is read at each look, so it counts at once, and so does that it is gone. The last is what those who wait are told.
+/// load of 50, and one at a time. What may follow: first a number, how much of the processor has to be idle; then `22:47Z`, when that is
+/// over, in UTC, and for whom it is. It is read at each look, so it counts at once, and so does that it is gone. The last is what those who wait are told.
 fn calm(dir: &str) -> Option<(u64, usize, u64, String)> {
     let path = format!("{dir}/calm");
     let text = std::fs::read_to_string(&path).ok()?;
     let mut words = text.split_whitespace();
     let (most, few) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
     let (mut idle, mut until, mut whom) = (IDLE, String::new(), Vec::new());
-    for w in words {
+    for (i, w) in words.enumerate() {
         if let Some(end) = clock(w) {
             let secs = |t: SystemTime| t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
             let wrote = std::fs::metadata(&path).ok()?.modified().map_or(0, secs);
-            // The next such time after it was written. One that is over half a day ahead was past already, and holds nobody for a day.
+            // The next such time after it was written. One that is over 20 hours ahead was past already, and holds nobody for a day.
             let left = (end + 86400 - wrote % 86400) % 86400;
-            if left > 43200 || secs(SystemTime::now()) >= wrote + left {
+            if left > 72000 || secs(SystemTime::now()) >= wrote + left {
                 return None;
             }
             until = format!(" until {w}");
-        } else if let Ok(n) = w.parse() {
+        } else if w.contains(':') {
+            // It holds on, as one without an end, and says so.
+            until = format!(" with no end that can be read, {w},");
+        } else if i == 0 && let Ok(n) = w.parse() {
             idle = n;
         } else {
             whom.push(w);
