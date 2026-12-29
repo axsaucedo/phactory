@@ -17,7 +17,7 @@ write now "2026-12-27 01:00"
 say A work
 expect A.state=working
 phbg W phantom-wait
-sleep 500
+expect@10 waits>=1
 say A finish
 expect A.state=done
 sleep 5500

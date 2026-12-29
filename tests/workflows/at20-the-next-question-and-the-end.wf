@@ -17,7 +17,7 @@ expect@15 focus=phantom T.screen~="FLOOR"
 write asks-next ""
 say A "permit Bash {\"command\":\"gh repo delete me/lamp --yes\"}"
 expect@5 A.state=blocked
-sleep 400
+expect@10 asks~="A held"
 type p5 "yes@h1\r"
 expect@5 p5.text~="A has the yes" A.state=blocked A.text~="hook: "
 sleep 500
@@ -31,8 +31,8 @@ expect@5 S.text~="put-trust-2"
 write stays ""
 say B dialog now
 expect@5 B.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="B dialog"
 type p5 "no@t1 B\r"
 expect@5 p5.text~="B has the no"
 kill B

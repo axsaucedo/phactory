@@ -315,6 +315,7 @@ The window:
 | `mac` | Only while the Mac is in trouble (section 6): `needs`, the words, and `since`, in seconds since 1970. |
 | `since` | The number of the last event: `ph wait --any --since` it waits from here. |
 | `subs` | Open stream connections. |
+| `waits`, `feeds`, `asks` | How many `wait` listen; the feeds that are connected, by name (`-` for one that only listens); and the questions that ph has for the Floor, as `A held`, `A dialog`, or `A gone` for one that has left the screen and can still be let through. A test waits for them. |
 | `drops` | Feature 4: stream clients dropped for going over budget, since start. |
 | `unhandled` | Input sequences or prefix keys that did nothing. |
 | `forced` | How many times since its start ph has forced what it keeps to the disk: once a second at most, and only after a change. |

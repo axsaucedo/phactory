@@ -75,6 +75,11 @@ fn said(r: Reply) -> Vec<u8> {
 }
 
 impl Core {
+    /// The feeds that are connected, by name, for `state`.
+    pub(super) fn feed_names(&self) -> Vec<&str> {
+        self.feeds.iter().map(|f| if f.name.is_empty() { "-" } else { f.name.as_str() }).collect()
+    }
+
     /// The first request of a connection. One of each name, so that two never fight over a line.
     pub(super) fn begin_feed(&mut self, r: &Req, conn: Option<(u64, UnixStream)>) -> Option<Reply> {
         let Some((id, sock)) = conn else { return Some(Reply::err("feed needs a connection")) };

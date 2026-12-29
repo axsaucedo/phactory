@@ -119,6 +119,14 @@ impl Core {
         self.see_to_permits();
     }
 
+    /// The questions that ph has for the Floor, for `state`: `A held` for one that Claude Code waits for, `A dialog` for one on its screen,
+    /// `A gone` for one that has left it and can still be let through.
+    pub(super) fn asks_known(&self) -> Vec<String> {
+        let held = self.permits.asks.iter().map(|a| (a.pane, "held"));
+        let dialogs = self.permits.dialogs.iter().filter(|d| !d.given).map(|d| (d.pane, if d.gone { "gone" } else { "dialog" }));
+        held.chain(dialogs).map(|(id, how)| format!("{} {how}", self.name_of(Some(id)))).collect()
+    }
+
     /// A Floor stands beside the phantom that has said it can answer, and it is still the same program.
     pub(super) fn board_answers(&self) -> bool {
         self.permits.board.is_some_and(|(id, pid)| self.panel() == Some(id) && self.panes.get(&id).is_some_and(|p| p.pid == pid && p.exit.is_empty()))

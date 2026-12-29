@@ -8,7 +8,7 @@ newtab S /bin/sh
 phrun P setup --phantom
 expect P.code=0
 phbg W phantom-wait
-sleep 500
+expect@10 waits>=1
 write helper 700
 phrun N new -n X claude "read the brief and begin"
 phrun M new -n Y claude "read the other brief"

@@ -191,6 +191,10 @@ pub fn flatten(s: &Snap) -> Keys {
     set("focus".into(), s.focus.clone());
     set("clients".into(), s.clients.to_string());
     set("subs".into(), s.subs.to_string());
+    set("waits".into(), s.waits.to_string());
+    set("feeds".into(), s.feeds.join(","));
+    set("asks".into(), s.asks.join(","));
+    set("unopened".into(), s.unopened.iter().map(|p| format!("{} {}", p.name, p.state)).collect::<Vec<_>>().join(","));
     set("unhandled".into(), s.unhandled.to_string());
     set("drops".into(), s.drops.to_string());
     set("forced".into(), s.forced.to_string());

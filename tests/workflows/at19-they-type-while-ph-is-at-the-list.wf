@@ -20,12 +20,12 @@ say S clear; sh put.sh ask
 expect@5 S.text~="put-ask-2"
 say A dialog now
 expect@5 A.state=done
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh put.sh went
 expect@5 S.text~="put-went-2" A.text~="Went on"
-sleep 300
 advance 1500
+expect@10 asks~="A gone"
 type A "\r"
 expect@5 A.text~="pressed"
 say A finish

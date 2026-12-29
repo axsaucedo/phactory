@@ -20,8 +20,8 @@ termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
 say A dialog trust
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="dialog A lasting=true yes=Enter no=Escape:   Folder access" S.text~="/work/shop" S.text~="Your trust decision will be saved" S.text~="listed-2"
 type p4 "yes\r"
@@ -29,8 +29,8 @@ expect@5 A.text~="pressed \"\\r\"" mandate-ledger.md.lines=1 mandate-ledger.md.l
 say A finish
 say A dialog run
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="dialog A lasting=false yes=Enter no=Escape:   Would you like to run the following command?" S.text~="$ touch made.txt" S.text!~="Make it" S.text~="listed-2"
 type p4 "yes\r"
@@ -38,8 +38,8 @@ expect@5 A.text~="pressed \"\\r\"" mandate-ledger.md.lines=2
 say A finish
 say A dialog wrap
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="lasting=false yes=Enter no=Down Down Enter:  Bash command" S.text~="name that is long" S.text~="listed-2"
 type p4 "no\r"
@@ -49,7 +49,7 @@ expect@5 A.text~="pressed"
 say A finish
 say A dialog hide
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="$ rm -rf all" S.text~="touch made.txt" S.text~="listed-2"

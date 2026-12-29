@@ -23,8 +23,8 @@ expect@15 focus=phantom T.screen~="FLOOR"
 # A permission that is none of the five acts.
 say A dialog perm
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="dialog A yes=Enter no=Down Down Enter:  Bash command" S.text~="gh workflow run nightly" S.text~="Esc to cancel" S.text~="listed-2"
 type p4 "yes\r"
@@ -33,9 +33,8 @@ say A finish
 # No, and a question that has changed since the card was read.
 say A dialog perm
 expect@5 A.state=blocked
-sleep 300
 advance 1500
-sleep 300
+expect@10 asks~="A dialog"
 type p4 "late\r"
 sleep 500
 say S clear; cp other perm; echo changed-$((1+1))
@@ -48,8 +47,8 @@ say A finish
 # Whether a folder is trusted: its first answer is no.
 say A dialog trust
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="dialog A yes=Down Enter no=Enter:  Trust this folder?" S.text~="/work/shop"
 type p4 "yes\r"
@@ -58,8 +57,8 @@ say A finish
 # After a block of auto mode, which names its keys: once, and never always.
 say A dialog any
 expect@5 A.state=done
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="dialog A yes=C-x o no=C-x d: ╭ Run anyway? Auto mode blocked it" S.text~="git push origin main"
 type p4 "yes\r"
@@ -67,9 +66,8 @@ expect@5 A.text~="pressed \"\\x18o\"" mandate-ledger.md.lines=4
 say A finish
 say A dialog any
 expect@5 A.state=done
-sleep 300
 advance 1500
-sleep 300
+expect@10 asks~="A dialog"
 type p4 "no\r"
 expect@5 A.text~="pressed \"\\x18d\"" mandate-ledger.md.lines=5
 say A finish
@@ -109,8 +107,8 @@ expect@5 A.text~="pressed"
 say A finish
 say A dialog hides
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="rm -rf all" S.text~="gh workflow run nightly" S.text~="listed-2"
 # One that quotes the answers of "Trust this folder?" does not turn the keys round: a no is a no.
@@ -119,7 +117,7 @@ expect@5 A.text~="pressed"
 say A finish
 say A dialog trusted
 expect@5 A.state=blocked
-sleep 300
 advance 1500
+expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="yes=Enter no=Down Down Enter" S.text~="rm -rf all" S.text~="listed-2"

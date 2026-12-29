@@ -18,7 +18,7 @@ say A work
 say B work
 expect A.state=working B.state=working
 phbg W wait --any --json --stall 4
-sleep 1200
+expect@10 waits>=1
 say S git -C w commit -q --allow-empty -m two; echo done-$((1+1))
 expect@5 S.text~="done-2" W.code=
 expect@8 W.code=0 W.out~="\"pane\":\"B\",\"why\":\"stalled\"" W.out!~="\"pane\":\"A\""

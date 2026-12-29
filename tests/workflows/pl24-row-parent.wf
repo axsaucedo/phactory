@@ -6,19 +6,19 @@ newtab S /bin/sh
 newtab H /bin/sh -c "$PH_BIN feed < /dev/null > heard.jsonl"
 write feed.sh "stty -echo; $PH_BIN feed shop; exec cat"
 newtab F /bin/sh feed.sh
-sleep 300
+expect@10 feeds~="shop"
 type F "{\"op\":\"row\",\"pane\":\"kid\",\"state\":\"idle\",\"argv\":[\"cat\"],\"parent\":\"boss\"}\r"
-sleep 200
+expect@10 unopened~="kid"
 type F "{\"op\":\"row\",\"pane\":\"boss\",\"state\":\"idle\",\"argv\":[\"cat\"]}\r"
-sleep 200
+expect@10 unopened~="boss"
 phrun J ls --json
 expect J.out~="\"parent\":\"boss\""
 type F "{\"op\":\"row\",\"pane\":\"boss\",\"state\":\"closed\"}\r"
-sleep 200
+expect@10 unopened!~="boss "
 phrun J ls --json
 expect J.out!~="\"parent\":\"boss\""
 type F "{\"op\":\"row\",\"pane\":\"boss\",\"state\":\"idle\",\"argv\":[\"cat\"]}\r"
-sleep 200
+expect@10 unopened~="boss"
 phrun J ls --json
 expect J.out~="\"parent\":\"boss\""
 type F "{\"op\":\"row\",\"pane\":\"kid\",\"state\":\"idle\",\"argv\":[\"cat\"],\"parent\":\"S\"}\r"

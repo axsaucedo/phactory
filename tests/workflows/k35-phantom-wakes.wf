@@ -26,7 +26,7 @@ say A y
 say B work
 expect A.state=working B.state=working
 phbg W phantom-wait
-sleep 500
+expect@10 waits>=1
 say B finish
 expect B.state=done
 sleep 5500
@@ -54,7 +54,7 @@ say A y
 say B work
 expect A.state=working B.state=working
 phbg W phantom-wait
-sleep 500
+expect@10 waits>=1
 say B finish
 expect B.state=done
 sleep 5000
