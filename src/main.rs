@@ -35,6 +35,8 @@ mod server;
 mod setup;
 mod state;
 mod stream;
+#[cfg(feature = "forks")]
+mod tape;
 mod tell;
 mod temp;
 mod told;

@@ -54,7 +54,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: fast fast-map fast-run fast-build help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
+.PHONY: fast fast-map fast-run fast-build record help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -269,6 +269,9 @@ fast-map: ## Which workflow runs which line of ph, for make fast to choose by: a
 	@CARGO_PROFILE_DEV_OPT_LEVEL=1 LLVM_PROFILE_FILE=/dev/null RUSTFLAGS='$(TRACE_FLAGS)' $(MAKE) -s fast-build FAST_IN=target/trace
 	@FAST_TRACE=$(CURDIR)/tmp/trace/raw $(MAKE) -s fast-run FAST_IN=target/trace RUN='$(or $(ONLY),*)'; bad=$$?; \
 	python3 -B tools/fast/choose.py learn $(CURDIR)/target/trace/debug/fast && rm -rf tmp/trace/raw && exit $$bad
+
+record: fast-build ## What the real agents draw and get at their questions, written down for the workflows that play it (AGENTS="codex copilot claude")
+	PH=$(FAST)target/release/ph python3 tools/agents-real/record.py $(AGENTS)
 
 lint: build ## Clippy with warnings as errors, the module graph, the skill, no kills by name and no name of yours in what ph ships, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings

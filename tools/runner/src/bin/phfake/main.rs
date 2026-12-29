@@ -59,6 +59,8 @@
 //!                   but in a window like Ghostty's: heavy TEXT.
 //!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`;
 //!                   trust help has a row below the frame.
+//!   phfake play TAPE  plays what a real agent once did (tests/recorded): it draws the same, and goes on only when ph has sent the very bytes
+//!                   that the real one got then. What comes otherwise it says, and in the file "tape-notes" in PH_DIR.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -113,7 +115,7 @@
 //!                   how long ago, as 5m, 2h or 3d. FOLDER is made if needed.
 //!
 //! Every program sets its title to size=WxH so a test sees the size it was given.
-use ph_tools::{Rng, atoi, b64_encode, lossy, mkdir_all, quote, write_file};
+use ph_tools::{Rng, atoi, b64_decode, b64_encode, lossy, mkdir_all, quote, write_file};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::mem::ManuallyDrop;
@@ -1204,6 +1206,73 @@ const GIVEN: &str = "(Given by the host user";
 /// Another number each time a dialog is shown or answered, so that only the one that stands there draws itself again.
 static SHOWN: AtomicI32 = AtomicI32::new(0);
 
+/// What a terminal answers by itself, and whether its window is in front: no key. Its place in `b`, 0 if it is something else.
+fn answer(b: &[u8]) -> usize {
+    let until = |ends: &[&[u8]]| (2..=b.len()).find(|i| ends.iter().any(|e| b[2..*i].ends_with(e))).unwrap_or(0);
+    match b {
+        [0x1b, b'P' | b']' | b'_', ..] => until(&[b"\x1b\\", b"\x07"]),
+        [0x1b, b'[', b'I' | b'O', ..] => 3,
+        [0x1b, b'[', rest @ ..] => {
+            let n = rest.iter().take_while(|c| b"0123456789;?>$".contains(c)).count();
+            let last = rest.get(n).copied().unwrap_or(0);
+            if rest.first().is_some_and(|c| b"?>".contains(c)) || b"Rt".contains(&last) || last == b'y' && n > 0 && rest[n - 1] == b'$' { n + 3 } else { 0 }
+        }
+        _ => 0,
+    }
+}
+
+fn play(tape: &str) {
+    raw_mode();
+    let dir = std::env::var("PH_DIR").unwrap_or_default();
+    let note = |s: String| {
+        let _ = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/tape-notes")).and_then(|mut f| writeln!(f, "{s}"));
+    };
+    let keys = |b: &[u8]| {
+        let (mut i, mut k) = (0, Vec::new());
+        while i < b.len() {
+            match answer(&b[i..]) {
+                0 => { k.push(b[i]); i += 1 }
+                n => i += n,
+            }
+        }
+        k
+    };
+    let (mut got, mut n) = (Vec::new(), 0);
+    for l in lossy(&std::fs::read(tape).unwrap_or_default()).lines() {
+        let v: serde_json::Value = serde_json::from_str(l).unwrap_or_default();
+        let b = b64_decode(v[1].as_str().unwrap_or("").as_bytes());
+        match v[0].as_str() {
+            Some("out") => out(&b),
+            Some("hook") => {
+                let h: serde_json::Value = serde_json::from_slice(&b).unwrap_or_default();
+                request(&serde_json::json!({"op": "hook", "pane": std::env::var("PH_PANE").unwrap_or_default(), "text": h["text"], "a": h["a"], "name": h["name"], "data": b64_encode(h["says"].as_str().unwrap_or("").as_bytes())}));
+            }
+            Some("in") => {
+                let want = keys(&b);
+                while keys(&got).len() < want.len() {
+                    let mut more = [0u8; 4096];
+                    match std::io::stdin().read(&mut more) {
+                        Ok(m @ 1..) => got.extend_from_slice(&more[..m]),
+                        _ => return,
+                    }
+                }
+                if want.is_empty() {
+                    continue;
+                }
+                n += 1;
+                let have = keys(&got);
+                got = have[want.len()..].to_vec();
+                if !have.starts_with(&want) {
+                    note(format!("key {n}: the real one got {}, here came {}", quote(&want), quote(&have[..want.len()])));
+                }
+            }
+            _ => {}
+        }
+    }
+    note(format!("played to its end, {n} times keys"));
+    while std::io::stdin().read(&mut [0; 4096]).is_ok_and(|n| n > 0) {}
+}
+
 /// One request to ph from this very process, as docs/protocol.md has it.
 fn request(req: &serde_json::Value) -> String {
     let ask = || -> std::io::Result<Vec<u8>> {
@@ -1352,6 +1421,9 @@ pub fn main() {
         return caffeinate(&argv[1..]);
     }
     let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
+    if argv.get(1).is_some_and(|a| a == "play") {
+        return play(argv.get(2).map_or("", |t| t));
+    }
     // `claude auth status`, which ph asks in the phantom's hook, is an answer and no session.
     if agent && argv.get(1).is_some_and(|a| a == "auth") {
         return println!("{{\"loggedIn\":true}}");

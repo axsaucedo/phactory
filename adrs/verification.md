@@ -50,6 +50,10 @@ Why: somebody who works needs the answer in seconds. All 552 cannot give it: a r
 
 What it can miss: a change that breaks something in lines that the chosen ones do not look at. Fourteen faults were planted, and the choice found all of them, six by one workflow only.
 
+## The real agents are recorded and played again
+
+`make record` runs the real Claude Code, Codex and Copilot as `make agents-real` does, with a scripted model, and ph writes down what each draws and gets (`src/tape.rs`, feature `forks`). `phfake play` draws the same again and goes on only when ph has sent the very keys that the real one got (`rp01` to `rp03`, `tests/recorded`). It takes 2 to 7 s where the real ones take half a minute each. A tape with the name of a user, of a Mac or of a home in it is not kept.
+
 ## Invariants are checked after every step
 
 After each step the runner checks rules that must always hold (`invariants` in `wf.rs`): every box stays between the tab bar and the status line, boxes do not overlap and cover the area (a zoomed pane and a popup float over the others), exactly one tab is active, the focus is in it or in the popup, every terminal and program has its pane's size, and a focused pane with a client attached is never unseen. With a real client that shows the whole window at the layout's size it also checks what the client drew (`drawn_invariants` in `term.rs`): that every cell shows what the daemon thinks it shows and has the link it should (the request `frames`), that nothing but printable ASCII was sent in a link, that the letters and lines are at the same places in a terminal that counts the columns of emoji in another way, and that the tab bar and the focused border are there.
