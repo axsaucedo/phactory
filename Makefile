@@ -1,3 +1,6 @@
+# make takes a path with a blank in it for two, and rm would then get the folder above this one.
+$(if $(filter 1,$(words $(abspath $(MAKEFILE_LIST)))),,$(error This folder has a blank in its path, which make cannot handle. Please move it to a path without one))
+
 # phactory. Run `make help` for the targets.
 
 # The one place the Ghostty library is pinned. The checksum is the one in the
@@ -9,7 +12,7 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := 57518a7ed496c13fe5e42d75a779f5a2afe339f2
+EDITOR_AT    := dd3e3c643111be6496b00c662cdbfa98ba6b09c4
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := f44fed1c8a649e25dbd9d636266ee642d18f3975
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
