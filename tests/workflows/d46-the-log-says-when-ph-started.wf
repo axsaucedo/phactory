@@ -4,11 +4,11 @@ ref: own, found while reading what counts from the log
 size 100 30
 newtab S /bin/sh
 expect tabs=1
-say S clear; echo starts: $(grep -c '"op":"start"' ph.log)
+say S clear; echo starts: $(grep -c op...start ph.log)
 expect S.text~="starts: 1"
 crash
-say S clear; echo starts: $(grep -c '"op":"start"' ph.log)
+say S clear; echo starts: $(grep -c op...start ph.log)
 expect S.text~="starts: 2"
 restart
-say S clear; echo starts: $(grep -c '"op":"start"' ph.log)
+say S clear; echo starts: $(grep -c op...start ph.log)
 expect S.text~="starts: 3"
