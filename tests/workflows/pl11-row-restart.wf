@@ -22,7 +22,7 @@ expect tabs=3 cart.state=working cart.msg="on it"
 phrun L ls
 expect L.out!~="boss" L.out!~="not open"
 kill G
-sleep 300
+expect feeds!~="shop"
 crash
 expect tabs=2 cart.tab=2 cart.text~="opened cart as two" cart.state=unknown
 phrun M send cart hello --enter

@@ -22,7 +22,7 @@ expect@10 T.row.39!~="blocked"
 focus r50
 expect r50.state=working tabs=4
 say S echo go > go
-sleep 500
+expect@10 unopened=
 phrun L ls
 expect@10 L.out!~="not open" L.out~="r50"
 say S echo go > go
