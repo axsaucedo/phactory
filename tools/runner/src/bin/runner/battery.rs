@@ -62,10 +62,14 @@ pub struct Opts {
 /// no new terminal works until a restart. So a test run opens hundreds of
 /// panes and never hundreds of thousands.
 static OPENS: AtomicUsize = AtomicUsize::new(0);
-const MAX_OPENS: usize = 2000;
+const MAX_OPENS: usize = 3000;
 /// A closed pane's program gets SIGHUP and a second later SIGKILL. One that
 /// is still there after this long is stuck, and the run ends.
 const MUST_END: Duration = Duration::from_secs(10);
+
+/// `make crash`: so many rounds, shared by so many ph side by side.
+const CRASH_ROUNDS: u64 = 100;
+const CRASH_RUNS: u64 = 10;
 
 type Run = fn(&Daemon, &mut Part, &Opts);
 const ALL_PARTS: &[(&str, Run)] = &[
@@ -83,13 +87,12 @@ const ALL_PARTS: &[(&str, Run)] = &[
 /// those, so two batteries on one machine cannot kill each other's panes.
 ///
 /// A link by name, and no copy: macOS looks at each new copy of a program again, and at one that got a hard link, which made each
-/// start 5 to 7 times as slow. `crash` tells its programs by the folder that they run from, so it has a copy.
-fn run_fake(copy: bool) -> String {
+/// start 5 to 7 times as slow.
+fn run_fake() -> String {
     let dir = make_temp("fake-");
     mkdir_all(&(dir.clone() + "/pids"), 0o700);
     let dst = dir + "/phfake";
-    let made = if copy { std::fs::copy(fake_path(), &dst).is_ok() } else { std::os::unix::fs::symlink(fake_path(), &dst).is_ok() };
-    if made { dst } else { fake_path() }
+    if std::os::unix::fs::symlink(fake_path(), &dst).is_ok() { dst } else { fake_path() }
 }
 
 pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
@@ -118,10 +121,12 @@ pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
 
 /// Run the chosen parts once, side by side. True if a program got stuck: nothing more may be opened then.
 fn round(cmd: &str, only: &str, opts: &Opts, sum: &mut BatterySummary) -> bool {
-    // `make crash` is minutes of its own, so it runs only when it is named.
-    let parts = ALL_PARTS.iter().filter(|(name, _)| chosen(only, name) && (*name != "crash" || !only.is_empty()));
+    // `make crash` is a check of its own, so it runs only when it is named, and then in several ph, each with a seed of its own.
+    let seeds = |name: &str| if name == "crash" { opts.seed * CRASH_RUNS..(opts.seed + 1) * CRASH_RUNS } else { opts.seed..opts.seed + 1 };
+    let chosen = ALL_PARTS.iter().filter(|(name, _)| chosen(only, name) && (*name != "crash" || !only.is_empty()));
+    let parts = chosen.flat_map(|(name, part)| seeds(name).map(move |seed| (*name, *part, seed)));
     let done: Vec<Part> = std::thread::scope(|s| {
-        let all: Vec<_> = parts.map(|(name, part)| s.spawn(move || play(cmd, name, *part, opts))).collect();
+        let all: Vec<_> = parts.map(|(name, part, seed)| s.spawn(move || play(cmd, name, part, &Opts { seed, ..*opts }))).collect();
         all.into_iter().map(|t| t.join().unwrap_or_default()).collect()
     });
     let stuck = done.iter().any(|p| p.stuck);
@@ -135,7 +140,7 @@ fn round(cmd: &str, only: &str, opts: &Opts, sum: &mut BatterySummary) -> bool {
 }
 
 fn play(cmd: &str, name: &str, part: Run, opts: &Opts) -> Part {
-    let (fake, dir) = (run_fake(name == "crash"), make_temp(&format!("battery-{name}-")));
+    let (fake, dir) = (run_fake(), make_temp(&format!("battery-{name}-")));
     let mut p = Part { name: name.to_string(), seed: opts.seed, ..Default::default() };
     let start = Instant::now();
     let d = Arc::new(Daemon::new(cmd, new_sock(), &dir, &fake, Duration::from_secs(2)));
@@ -917,8 +922,8 @@ fn of_run(d: &Daemon) -> BTreeMap<i32, (i32, String)> {
     all.lines().filter_map(of).filter(|(_, (_, c)): &(i32, (i32, String))| c.contains(&ours) && !c.contains("/caffeinate")).collect()
 }
 
-/// Crashes: 22 fake agents in 8 tabs, two of them hidden, some in a turn and one that asks before it resumes. Each round
-/// has a random victim at a random moment between 0 and 3 s: the daemon, a stop that is cut short, a daemon that is still
+/// Crashes: ten ph side by side with ten rounds each. Each has 22 fake agents in 8 tabs, two of them hidden, some in a
+/// turn and one that asks before it resumes. Each round has a random victim at a random moment between 0 and 3 s: the daemon, a stop that is cut short, a daemon that is still
 /// starting, the shells and then the daemon, or all windows.
 /// Rule, after each round (the check in .github/adrs/005-crash/README.md): every pane is back in its place with its
 /// conversation, level and model; who was in a turn was told to go on exactly once and nobody else was; no conversation runs
@@ -928,7 +933,6 @@ fn of_run(d: &Daemon) -> BTreeMap<i32, (i32, String)> {
 fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
     p.rule = "after each kill: every pane back with its conversation, level and model; each cut turn told to go on once, no other; nothing runs twice or is left over; the layout readable".into();
     let claude = format!("{}/claude", fake_bin(&d.fake));
-    mkdir_all(&(fake_bin(&d.fake) + "/pids"), 0o700); // where each leaves its pid, for the end
     d.ok(ui_size(240, 80));
     let names: Vec<String> = (1..=22).map(|i| format!("P{i}")).collect();
     let id = |n: &str| if n == "P22" { "dialog-22-x".to_string() } else { format!("s-{}-x", &n[1..]) };
@@ -962,7 +966,7 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
     let mut r = Rng(o.seed);
     const VICTIMS: [&str; 5] = ["daemon", "stop cut short", "start", "shells", "windows"];
     let (mut good, mut rows, mut told_all, mut by) = (0, 0, 0, BTreeMap::new());
-    let n = 100;
+    let n = CRASH_ROUNDS / CRASH_RUNS;
     for i in 1..=n {
         // Two starts at most in a round.
         if OPENS.load(Ordering::Relaxed) + 44 > MAX_OPENS {
@@ -1045,7 +1049,7 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
             p.find(format!("{what}: {bad}"));
         }
 
-        let (mut answered, mut finished, mut no_row) = (false, BTreeSet::new(), 0);
+        let (mut answered, mut finished, mut no_row, mut skipped) = (false, BTreeSet::new(), 0, 0);
         let back = settle_for(d, Duration::from_secs(60), |s| {
             let mut bad = same_layout(&before, s);
             if kept(&before) != kept(s) {
@@ -1079,6 +1083,12 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
                 if pane.state == "working" && (told > 0 || victim == "windows") && finished.insert(n.clone()) {
                     d.ok(Req { pane: n, data: b"finish\r".to_vec(), ..op("send") });
                 }
+            }
+            // ph tells four at once and the next ones ten seconds later. All are back, so its clock may go there. Only a ph with
+            // PH_NOW_FILE takes `advance`, and that is one of a test.
+            if victim != "windows" && !bad.is_empty() && !bad.iter().any(|b| b.contains("has not resumed")) && skipped < 6 {
+                skipped += 1;
+                d.ok(Req { a: 10_000, ..op("advance") });
             }
             bad.extend(rests(s));
             bad
@@ -1130,7 +1140,7 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
     p.number("panes_opened", OPENS.load(Ordering::Relaxed));
     p.pass = p.findings.is_none() && good > 0;
     d.close();
-    for pid in fakes_running(&d.fake).into_iter().chain(fakes_running(&claude)) {
+    for pid in of_run(d).into_keys() {
         let _ = kill(pid, libc::SIGKILL); // clean up what we started
     }
 }

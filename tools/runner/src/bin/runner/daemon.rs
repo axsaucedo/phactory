@@ -623,5 +623,11 @@ pub fn fake_bin(fake: &str) -> String {
             let _ = std::fs::hard_link(&real, format!("{dir}/{n}"));
         }
     });
+    // A run whose phfake is a link by name has such a link to this folder too: its programs are told by the path they run from.
+    if std::fs::read_link(fake).is_ok() {
+        let own = std::path::Path::new(fake).with_file_name("fakebin");
+        let _ = std::os::unix::fs::symlink(&dir, &own); // the second time it is there
+        return own.to_string_lossy().into_owned();
+    }
     dir
 }
