@@ -214,6 +214,10 @@ impl Core {
         if self.list.is_some() {
             return Err("one of ph's own lists is open; one popup at a time".into());
         }
+        // It has the keys at once, and what they are typing is for somebody else.
+        if let Some(p) = self.panes.values().find(|p| !r.from.is_empty() && p.name != r.from && p.just_keyed(3)) {
+            return Err(format!("the host user types in pane {} just now, and a popup would take their next keys; try again in a moment, or open a pane with ph new --no-focus", p.name));
+        }
         self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape, &env_of(r)?)
     }
 
