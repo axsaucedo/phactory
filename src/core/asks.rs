@@ -34,11 +34,15 @@ impl Core {
 
     /// A pane closes. If it was a session's, what still runs of it must not count as the host user once the pane is gone. That an agent
     /// has said its state there counts too, since its program may have ended already.
+    /// A name goes by the last pane that had it.
     pub(super) fn keep_name(&mut self, id: PaneId) {
-        let Some(name) = self.panes.get(&id).filter(|p| p.name != PHANTOM && (p.spoke || !self.theirs(id, &[]))).map(|p| p.name.clone()) else { return };
+        let Some(p) = self.panes.get(&id) else { return };
+        let (name, sessions) = (p.name.clone(), p.name != PHANTOM && (p.spoke || !self.theirs(id, &[])));
         self.left.retain(|n| *n != name);
-        self.left.push(name);
-        self.left.drain(..self.left.len().saturating_sub(LEFT));
+        if sessions {
+            self.left.push(name);
+            self.left.drain(..self.left.len().saturating_sub(LEFT));
+        }
     }
 
     /// Whether the host user types there: no known agent is on the way up from the command, and no session opened the pane.

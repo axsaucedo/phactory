@@ -60,3 +60,13 @@ say S sh see.sh again
 expect@10 S.text~="ph cannot see that pane B asks" S.text~="again code 1"
 phrun K read A
 expect K.code=0
+# The name is used again, for a shell of the host user's. What that one left running is theirs.
+newtab E /bin/sh
+newtab B /bin/sh
+say B sh leave.sh later close E
+expect@10 B.text~="left-later"
+kill B
+gone B
+say S sh see.sh later
+expect@10 S.text~="later code 0"
+gone E
