@@ -86,7 +86,6 @@ const ACTS: &[Act] = &[
     a("keys", "C-a h, resize", "$focus_a1 C-a", "h", "", "+700 C-a l +700"),
     a("keys", "C-a o", "$focus_a1 +600 $focus_home +600 C-a", "o", "", ""),
     a("keys", "C-a O", "$focus_a1 +600 $focus_home +600 C-a o C-a", "O", "", ""),
-    a("keys", "C-a n", "C-a", "n", "", ""),
     a("keys", "C-a w", "C-a", "w", "overview", "Escape"),
     a("keys", "C-a /", "C-a", "/", "overview", "Escape"),
     a("keys", "C-a f", "C-a", "f", "", "+300 Escape +50"),

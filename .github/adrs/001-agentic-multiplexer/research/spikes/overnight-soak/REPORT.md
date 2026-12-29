@@ -10,7 +10,7 @@ Yes, except one thing we cannot yet clear ph of. In five hours no daemon crashed
 
 ## What ran
 
-Built once from `spike/overnight-soak` (61f720c plus the runner change), never rebuilt. Each run had its own daemon, socket `~/.ph-soak-*`, and a HOME under `tmp/soak`. Started 20:32:47. Stopped early at the coordinator's request: drivers killed 01:28:57, daemons and runners sent SIGTERM 01:29:00 to 01:29:19, nothing of mine left at 01:29:25. My load was about 2.5 to 4 cores of 10; the machine as a whole sat at load 20 to 36 all night (the hardening worker and others).
+Built once from `spike/overnight-soak` (34d688e plus the runner change), never rebuilt. Each run had its own daemon, socket `~/.ph-soak-*`, and a HOME under `tmp/soak`. Started 20:32:47. Stopped early at the coordinator's request: drivers killed 01:28:57, daemons and runners sent SIGTERM 01:29:00 to 01:29:19, nothing of mine left at 01:29:25. My load was about 2.5 to 4 cores of 10; the machine as a whole sat at load 20 to 36 all night (the hardening worker and others).
 
 1. **day** (`soak.py day`): 15 to 30 panes over 4 to 8 tabs, fake agents working, asking, finishing and failing, shells with bursts and floods of up to 100,000 lines, panes and tabs opened, renamed and closed, resizes, zoom, palette, overview, sidebar, quick prompt, `C-a ?`, copy mode, mouse selections and the wheel, focus keys, detach and attach of a `ui` client, window sizes from 80x24 to 260x75, notifications with `mode=on` into `PH_NOTIFY_DRY`, and a SIGTERM plus restore every 30 minutes. 46,454 requests.
 2. **fuzz**: `runner battery --for-seconds` with a new seed every round, each round on a fresh daemon: protofuzz (1,167 rounds, 23 million requests), termfuzz (6,334 rounds), inputfuzz (4,470 rounds over three runners, 22 million chunks). From 22:11 I added churn and restart in the spare capacity (566 rounds each: 906,000 pane opens and closes, 28,000 kill -9 and restores).
@@ -48,12 +48,12 @@ Memory is the physical footprint. "Growth per hour" is the slope of the footprin
 
 ## What I changed (branch `spike/overnight-soak`, not pushed, not merged)
 
-- `0aeb919` feat: runner battery `--for-seconds`, rounds with a new seed each; protofuzz keeps the bytes of a request that hung.
-- `68691ed` test: `soak.py`, the long-run driver and sampler; `ab3559e` fix: its `stop()` no longer SIGKILLs pane pids remembered from hours earlier (pids wrap in minutes; the coordinator caught it, and I killed the drivers before they reached `stop()`, so it never ran).
-- `2fd93b7` docs: the half-close repro.
-- `367b6c4` test: inputfuzz says where the view and keys were when typing is lost.
-- `9042fc2` fix: inputfuzz waits for the keylog program to be ready.
-- `afe5e4a` docs: three learnings in `phase-1-learnings.md`.
+- `26ffd10` feat: runner battery `--for-seconds`, rounds with a new seed each; protofuzz keeps the bytes of a request that hung.
+- `8150888` test: `soak.py`, the long-run driver and sampler; `fabfb79` fix: its `stop()` no longer SIGKILLs pane pids remembered from hours earlier (pids wrap in minutes; the coordinator caught it, and I killed the drivers before they reached `stop()`, so it never ran).
+- `0c643aa` docs: the half-close repro.
+- `75c8b8e` test: inputfuzz says where the view and keys were when typing is lost.
+- `8e09139` fix: inputfuzz waits for the keylog program to be ready.
+- `9860f29` docs: three learnings in `phase-1-learnings.md`.
 - This report, `summarize.py`, `plot.py`, `plots/`, and the per-minute samples and events of day, scroll and idle in `data/`.
 
 `make test`: 168 of 169 passed after the first runner change; the failure (c02, "tmux would not start") passed alone. `make lint` clean. Later runner changes were checked with clippy on the tools crate only; `make test` was not rerun.

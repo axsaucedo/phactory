@@ -16,8 +16,8 @@
 
 Branch `spike/link-open`, from `1728016`. They are in main's history through the merge of this folder.
 
-- `b492809` feat: spike, alt+click opens a link or a path in ph
-- `b12c723` docs: the spike's line count as counted
+- `abd6823` feat: spike, alt+click opens a link or a path in ph
+- `5a4c2d1` docs: the spike's line count as counted
 
 ## The code
 

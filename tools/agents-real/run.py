@@ -206,6 +206,17 @@ class Agent:
             try: r.card(a, 'touch again.txt', 25)
             except AssertionError: r.ask(a, 'touch again.txt'); r.card(a, 'touch again.txt')
             r.answer('yes', a); until((self.at / 'again.txt').exists, 20, 'the file')
+        def start():
+            """What a folder brings along is asked before the first line, one answer of a few, and Claude Code's own settings say which it took."""
+            for pane, files, option, took in [(n + '5', {'.mcp.json': '{"mcpServers": {"made-up": {"command": "/usr/bin/true"}}}'}, 'Use this MCP server', lambda d: '"enabledMcpjsonServers": [' in (d / '.claude/settings.local.json').read_text()),
+                                              (n + '6', {'CLAUDE.md': 'See @%s\n' % (r.dir / 'config/settings.json')}, 'Yes, allow external imports', lambda d: json.loads((r.dir / 'config/.claude.json').read_text())['projects'][str(d)]['hasClaudeMdExternalIncludesApproved'])]:
+                folder = r.dir / 'work' / pane
+                folder.mkdir(parents=True); subprocess.run(['git', 'init', '-q', folder], check=True)
+                for f, words in files.items(): (folder / f).write_text(words)
+                r.ph('new', '-n', pane, '-c', folder, '--', n); r.card(pane, str(folder), 60); r.press(r.floor, 'yes %s\r' % pane)
+                q = until(lambda: (q := r.cards().get(pane)) and q['options'] and q, 30, 'the options of ' + pane)
+                r.press(r.floor, '%d! %s\r' % (next(o['n'] for o in q['options'] if o['words'] == option), pane))
+                until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the question of ' + pane); assert took(folder), 'it took another answer than ' + option
         def texts():
             """The text of the level once, and the reminder with each prompt: also in a second folder and after a restart. Codex asks for the hook the first time only."""
             level = (r.ph_dir / 'instructions/coordinator.md').read_text().strip()
@@ -228,7 +239,7 @@ class Agent:
             assert self.given('later.txt').count(reminder) >= 3, 'no reminder after a restart'
             r.answer('no', pane)
         # What Claude Code shows of a long command is its own screen's matter: its five acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([] if n == 'claude' else [long, two]) + [restart, texts]
+        return [trust, yes, no, changed] + ([start] if n == 'claude' else [long, two]) + [restart, texts]
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
