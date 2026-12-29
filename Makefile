@@ -19,7 +19,7 @@ VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
 MERMAID_AT   := 6c1dd1eb11f80bf94c7b45e5b3bb5ee117eb0f74
 MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git
 # The Phactory Floor, a plugin that comes with ph. It is built with the editor above. Where its repository cannot be read, ph is built without it.
-FLOOR_AT     := 68599ab56aea84f061be755c29b498a8405370fc
+FLOOR_AT     := bd60aacf6b046a40f70da8e45ab63d9ffaf7ee14
 FLOOR_FROM   ?= https://github.com/axsaucedo/phactory-floor.git
 FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py shipped/floor/docs
 
