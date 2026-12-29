@@ -39,8 +39,8 @@ phrun L level A coordinator
 expect L.code=0
 advance 1500
 restart
-expect@5 told-args-A~="--permission-mode|default|--model|X|--resume|his-1|--append-system-prompt|# Important" told-A~="You are the coordinator session"
+expect@5 told-args-A~="--permission-mode|default|--model|X|--resume|his-1|--append-system-prompt|" told-A~="Your master is the Phantom"
 expect@5 told-args-B="--dangerously-skip-permissions|--resume|his-2" told-args-D="--disallowedTools|Bash|--resume|his-4"
 advance 1500
 restart
-expect@5 A.text~="claude --permission-mode default --model X --resume his-1 --append-system-prompt \"$(" A.text!~="told)\" --append" told-args-A~="--permission-mode|default|--model|X|--resume|his-1|--append-system-prompt|# Important"
+expect@5 A.text~="claude --permission-mode default --model X --resume his-1 --append-system-prompt \"$(" A.text!~="told)\" --append" A.text!~="hooks/claude.json --" told-args-A~="--permission-mode|default|--model|X|--resume|his-1|--append-system-prompt|" told-args-A~="|--settings|"

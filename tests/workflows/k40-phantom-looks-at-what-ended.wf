@@ -10,8 +10,8 @@ newtab C fake:claude agent
 phrun R rename-tab 2 shop
 expect A.state=idle B.state=idle C.state=idle
 write as.sh "p=$1; shift; PH_PANE=$p $PH_BIN \"$@\"; echo \"code $?\""
-say S $PH_BIN setup --phantom > made; echo made; grep -c 'ph set check=5' phantom/CLAUDE.md
-expect@10 S.text~="\nmade\n1\n"
+say S $PH_BIN setup --phantom > made; echo made
+expect@10 S.text~="\nmade\n"
 write now "2026-12-27 01:00"
 # Off: nothing, however late it is.
 say A work

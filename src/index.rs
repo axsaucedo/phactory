@@ -227,12 +227,13 @@ fn home() -> String {
     std::env::var("HOME").unwrap_or_default()
 }
 
-/// The agents' own folders: the usual ones, those this process was told of
-/// (not in a test, which must never read the owner's) and those that the
-/// owner's resume.conf names.
+/// The agents' own folders: the usual ones, those this process was told of and those that the owner's resume.conf names. A ph with
+/// another folder than the usual one has no index yet, and would read the whole history of the host user, tens of gigabytes: it has
+/// only what `PH_STORES` or its own resume.conf names.
 fn stores() -> Vec<(String, String)> {
-    let mut all: Vec<(&str, String)> = ["claude", "codex"].map(|a| (a, agents::usual_store(a))).into();
-    if std::env::var_os("PH_STORES").is_none() {
+    let (told, real) = (std::env::var_os("PH_STORES").is_some(), client::lived_in());
+    let mut all: Vec<(&str, String)> = if told || real { ["claude", "codex"].map(|a| (a, agents::usual_store(a))).into() } else { Vec::new() };
+    if !told && real {
         let told = [("claude", "CLAUDE_CONFIG_DIR"), ("codex", "CODEX_HOME")].map(|(a, v)| (a, std::env::var(v).unwrap_or_default()));
         all.extend(told.into_iter().filter(|t| !t.1.is_empty()));
     }

@@ -1,12 +1,10 @@
 # The work that is not started stands in one file among the phantom's notes, backlog.md. ph makes it with 2 lines of comment that
-# say its form, and the phantom's instructions say how it is read and written. What is in it stays, and it is no part of the
+# say its form. What is in it stays, and it is no part of the
 # state that the phantom is given at each start: that is read each time, and this only when something has ended or he asks.
-# Restated 28 December 2026: the page has the approved text on the Phactory Backlog, and nothing in the file is a go or an ask any more. The host
-# user: "id say these are stright forward. action them and go forwrad without antoher review".
 ref: the owner, 26 December 2026, of the backlog as one file: "ok lets start with this for now."
 size 130 50
 newtab S /bin/sh
-say S $PH_BIN setup --phantom > made; wc -l < phantom/backlog.md; grep -c '^<!-- .* -->$' phantom/backlog.md; grep -c '^## Phactory Backlog' phantom/CLAUDE.md; grep -c backlog.md made
-expect@10 S.text~="2\n2\n1\n1\n"
+say S $PH_BIN setup --phantom > made; wc -l < phantom/backlog.md; grep -c '^<!-- .* -->$' phantom/backlog.md; grep -c backlog.md made
+expect@10 S.text~="2\n2\n1\n"
 say S clear; echo '- go ph hide' >> phantom/backlog.md; $PH_BIN setup --phantom > made; tail -1 phantom/backlog.md; $PH_BIN phantom-state > state; grep -c 'ph hide' state
 expect@10 S.text~="- go ph hide\n0\n"
