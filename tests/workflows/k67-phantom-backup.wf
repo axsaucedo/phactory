@@ -58,13 +58,14 @@ expect@15 S.text~="1\n13\n0\n"
 phrun W waiting
 expect W.out~="nobody said yes to " W.out~="/other.git by a key"
 # Back to the one that they said yes to, and it goes on as before, also over a restart.
-say S clear; jq -c ".backup=\"$PWD/there.git\"" settings.json > s && cp s settings.json; echo back
-expect S.text~="back"
+say S clear; sed 's|/other.git|/there.git|' s > t; cp t settings.json; grep -c there.git settings.json; echo written
+expect S.text~="1\nwritten"
+crash
 restart
 phrun G set check=5
 expect G.code=0
 say S clear; export PH_NOW_FILE=$PWD/clock; sh turn.sh '2026-12-29 11:40' kept; sh until.sh 15 sh there.sh; $PH_BIN set backup=off; jq -r .backup settings.json; sh turn.sh '2026-12-30 13:03' ten; sleep 1; sh there.sh
 expect@15 S.text~="got 15\nbackup=off: the history of its notes stays on this Mac\nnull\n15\n"
 # In the settings there is only its end: an address needs the page.
-phrun F set backup=$PWD/there.git glow=high
+phrun F set backup=/x/there.git glow=high
 expect F.code=1 F.err~="set a backup alone"

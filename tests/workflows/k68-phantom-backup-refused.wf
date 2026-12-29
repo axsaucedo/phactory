@@ -22,6 +22,17 @@ expect@15 S.text~="5\n4\n0\n" S.text~="asked: No such file"
 # A session may not, and no page opens.
 say S clear; sh as.sh A
 expect@10 S.text~="only the host user changes the settings of the phantom" S.text~="code 1" popup=
+# Nor may it open that page, and the yes of another program in a popup is none, whatever key was pressed there.
+write opens.sh "$PH_FAKE as A $PH_BIN popup $PH_BIN phantom yes https://example.org/me/notes.git; echo \"opens $?\""
+say S clear; sh opens.sh
+expect@10 S.text~="only the host user opens a page that takes their yes, and pane A asks" S.text~="opens 1" popup=
+write stand.sh "#!/bin/sh\necho press any key\nread x\n$PH_BIN do $PH_SOCK '{\"op\":\"phantom\",\"text\":\"backup-yes\",\"name\":\"https://example.org/me/notes.git\"}' > $PH_DIR/said 2>&1"
+say S clear; chmod +x stand.sh; $PH_BIN popup $PWD/stand.sh phantom yes any
+expect@10 T.screen~="press any key"
+termkeys T k Enter
+expect@10 popup=
+say S clear; cat said; jq -r .backup settings.json; ls phantom.git/ph.json asked
+expect@10 S.text~="only the person says yes to that, on the page that ph set backup=ADDRESS opens" S.text~="null\n" S.text~="asked: No such file"
 # A stranger can read it: asked as one, and nothing is set.
 say S clear; echo 0 > code; echo > says; $PH_BIN set backup=git@example.org:me/notes.git
 expect@10 T.screen~="git@example.org:me/notes.git can be read by anybody, without a login, so ph sends no notes there"

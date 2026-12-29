@@ -1,5 +1,7 @@
 // Who asks, and what that one may. The daemon goes by the process at the other end of the connection (proc::line), never by
-// what a request says. It guards against mistakes and agents that a text has misled. It is no wall.
+// what a request says. It guards against mistakes and agents that a text has misled. It is no wall:
+// what it cannot tell stands in docs/security.md, under what ph does not protect against.
+use super::pane::takes_a_yes;
 use super::popup::Kind;
 use super::{Core, PaneId};
 use crate::agents;
@@ -69,6 +71,7 @@ impl Core {
             "newtab" | "split" if r.name == PHANTOM => return if theirs() { Ok(()) } else { Err(format!("a session cannot open a pane called {PHANTOM}, and pane {} asks: ph phantom starts it", r.from)) },
             // Their `n` on the card before its first start (lead/first.rs): no agent runs there yet, and no session can type there.
             "set" if lead && r.argv == ["phantom=off"] && self.no_agent(me, &r.line) => return Ok(()),
+            "popup" if takes_a_yes(&r.argv) => return if theirs() { Ok(()) } else { Err(format!("only the host user opens a page that takes their yes, and pane {} asks", r.from)) },
             // `ph phantom restore` asks whether it may, before it writes the notes.
             "phantom" if r.text == "restore" => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
             "set" if self.settings().iter().any(|s| s.group == "Phantom" && !(lead && s.name == "check") && r.argv.iter().any(|w| w.split('=').next() == Some(s.name))) => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },

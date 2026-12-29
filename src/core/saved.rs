@@ -165,6 +165,7 @@ impl Core {
         self.lead.panel = s.panel;
         self.lead.map = s.map;
         self.lead.backup = s.backup;
+        self.lead.agreed = crate::lead::keep::agreed();
         self.awake.mode = s.awake;
     }
 

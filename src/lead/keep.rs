@@ -365,7 +365,7 @@ fn web(to: &str) -> Option<String> {
 fn public(to: &str) -> Option<bool> {
     match far(&["ls-remote", "--quiet", "--", &web(to)?, "HEAD"], false, 30) {
         Ok(()) => Some(true),
-        Err(e) => (to.starts_with("https://") && ["could not read Username", "Authentication failed", "error: 401", "error: 403"].iter().any(|w| e.contains(w))).then_some(false),
+        Err(e) => (to.starts_with("https://") && ["could not read Username", "Authentication failed", "error: 401"].iter().any(|w| e.contains(w))).then_some(false),
     }
 }
 
@@ -377,12 +377,19 @@ fn moved(to: &str) -> Result<(), String> {
     if real == to { Ok(()) } else { Err(format!("your git settings (insteadOf) would send that to {} instead, and ph sends nothing to an address that you did not name", if password(&real) { "an address with a password in it" } else { &real })) }
 }
 
-/// The address that ph may send to: what is set, if the person said yes to that very one. A line in settings.json alone is none.
-pub fn agreed(set: &str) -> bool {
-    !set.is_empty() && fs::exists(repo()).unwrap_or(false) && with(|k| k.to == set).unwrap_or(false)
+/// The address that the person said yes to, for the daemon as it starts: it waits half a second at most for whoever writes there.
+pub fn agreed() -> String {
+    let Ok(mut at) = fs::File::open(format!("{}/ph.json", repo())) else { return String::new() };
+    let free = (0..50).any(|_| at.try_lock_shared().is_ok() || {
+        std::thread::sleep(Duration::from_millis(10));
+        false
+    });
+    let mut text = String::new();
+    let read = free && at.read_to_string(&mut text).is_ok();
+    serde_json::from_str::<Kept>(&text).ok().filter(|_| read).map_or(String::new(), |k| k.to)
 }
 
-/// From the daemon, after a key of the person on the page below, or an end with an empty one.
+/// Kept for the next start of ph: the address that they said yes to by a key on the page below, or none.
 pub fn agree(to: &str) -> Result<(), String> {
     fs::create_dir_all(repo()).and_then(|_| with(|k| (k.to, k.sent, k.tried, k.failing, k.open, k.told) = (to.into(), 0, 0, 0, false, String::new()))).map_err(|e| format!("cannot write in {}: {e}", repo()))
 }
@@ -463,7 +470,7 @@ pub fn set(words: &[String]) -> Result<String, String> {
     let [word] = words else { return Err("set a backup alone, with nothing beside it. Nothing was changed".into()) };
     let to = word.trim_start_matches("backup=").trim();
     client::ask(json!({"op": "phantom", "text": "restore"}))?;
-    if asked()? == to {
+    if asked()? == to && with(|k| k.to == to).unwrap_or(false) {
         save();
         return send(true);
     }
@@ -475,7 +482,7 @@ pub fn set(words: &[String]) -> Result<String, String> {
 
 /// What goes along, for the page.
 fn goes() -> Vec<String> {
-    let say = |args: &[&str]| git(args, b"").map(|o| String::from_utf8_lossy(&o).lines().filter(|l| !l.is_empty()).map(|l| client::one_line(l)).collect::<Vec<_>>()).unwrap_or_default();
+    let say = |args: &[&str]| git(args, b"").map(|o| String::from_utf8_lossy(&o).lines().filter(|l| !l.is_empty()).map(client::one_line).collect::<Vec<_>>()).unwrap_or_default();
     let now = say(&["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", MAIN]);
     let mut gone = say(&["-c", "core.quotePath=false", "log", "--diff-filter=D", "--name-only", "--format=", MAIN]);
     gone.sort();
@@ -531,7 +538,7 @@ pub fn page(to: &str) -> Result<String, String> {
         }
     }
     draw(&[format!("Sending to {to} ...")], &[("", "")]);
-    let went = client::ask(json!({"op": "phantom", "text": "backup-yes", "name": to})).and_then(|_| with(|k| k.open = known.is_none()).map_err(|e| e.to_string())).and_then(|_| send(true));
+    let went = client::ask(json!({"op": "phantom", "text": "backup-yes", "name": to})).and_then(|_| agree(to)).and_then(|_| with(|k| k.open = known.is_none()).map_err(|e| e.to_string())).and_then(|_| send(true));
     end(match went {
         Ok(said) => format!("Done: {said}. From now on ph sends what is new at the end of the phantom's turns, at most every 10 minutes. ph set backup=off ends it."),
         Err(e) => format!("It did not arrive: {e}. ph tries again at the end of each turn of the phantom, and ph set backup={to} does so now."),

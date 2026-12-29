@@ -331,6 +331,13 @@ pub struct Pane {
     pub(super) learn_due: Option<Instant>,
 }
 
+/// A command that is ph's page about a plugin (added.rs), or about where the phantom's notes may go (lead/keep.rs): ph's own program, not another
+/// one with the same words behind it.
+pub(super) fn takes_a_yes(argv: &[String]) -> bool {
+    let real = |p: &str| std::fs::canonicalize(p).ok();
+    argv.get(1..3).is_some_and(|a| a == ["plugins", "yes"] || a == ["phantom", "yes"]) && real(&argv[0]).is_some_and(|p| Some(p) == real(&super::popup::ph()))
+}
+
 impl Pane {
     /// What it was called when it was opened, or nothing if ph numbered it.
     pub(super) fn given(&self) -> &str {
@@ -451,9 +458,9 @@ impl Pane {
         self.pics.text(&self.term, text, s, e.1)
     }
 
-    /// It is the page that asks the person about a plugin (added.rs), or about where the phantom's notes may go (lead/keep.rs).
+    /// It is a page of ph's own that takes a yes of the person.
     pub(super) fn adds(&self) -> bool {
-        self.argv.get(1..3).is_some_and(|a| a == ["plugins", "yes"] || a == ["phantom", "yes"])
+        takes_a_yes(&self.argv)
     }
 
     /// Why nothing types here but the keyboard of the host user: a question is open, which any key could answer, or it is a

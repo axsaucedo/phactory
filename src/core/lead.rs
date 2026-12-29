@@ -47,6 +47,8 @@ pub(super) struct Lead {
     pub(super) map: String,
     /// Where the history of its notes is sent (lead/keep.rs). Empty: nowhere.
     pub(super) backup: String,
+    /// The address that they said yes to by a key. ph.json has it for the next start, and only that is read there: the daemon waits for no file.
+    pub(super) agreed: String,
     /// The answers that they typed on the Phactory Floor and that the phantom has not had yet. Only here: what stands in a file any
     /// program can write, also the line in the ledger. A restart of ph forgets them, and they are then said to be not proven.
     typed: Vec<String>,
@@ -93,15 +95,14 @@ impl Core {
     pub(super) fn backup(&mut self, r: &Req) -> Result<String, String> {
         use crate::waiting::{BROKE, Item, READ};
         let to = self.lead.backup.clone();
-        let agreed = crate::lead::keep::agreed(&to);
+        let agreed = self.lead.agreed == to;
         let (group, says) = match (r.text.as_str(), r.name.as_str()) {
             ("backup-to", _) if agreed || to.is_empty() => return Ok(to),
-            ("backup-to", _) => (BROKE, format!("the notes of the phantom are sent nowhere: nobody said yes to {to} by a key, or their history was deleted. ph set backup={to} asks again")),
+            ("backup-to", _) => (BROKE, format!("the notes of the phantom are sent nowhere: nobody said yes to {to} by a key. ph set backup={to} asks again")),
             ("backup-yes", to) => {
                 self.may_add(r).map_err(|_| "only the person says yes to that, on the page that ph set backup=ADDRESS opens")?;
                 crate::lead::keep::address(to)?;
-                crate::lead::keep::agree(to)?;
-                self.lead.backup = to.into();
+                (self.lead.backup, self.lead.agreed) = (to.into(), to.into());
                 self.save_settings();
                 (READ, format!("the notes of the phantom go to {to} from now on. ph set backup=off ends it"))
             }
@@ -530,8 +531,9 @@ impl Core {
                 if w.trim() != "off" {
                     return Err("for an address type ph set backup=ADDRESS in a shell: it shows what would go there, and asks".into());
                 }
-                self.lead.backup = String::new();
-                crate::lead::keep::agree("")?;
+                (self.lead.backup, self.lead.agreed) = Default::default();
+                // Not here, since another program can hold that file.
+                std::thread::spawn(|| crate::lead::keep::agree(""));
                 self.relayout();
                 Ok("backup=off: the history of its notes stays on this Mac".into())
             }

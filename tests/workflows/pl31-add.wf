@@ -77,3 +77,14 @@ say S clear; sh ask.sh
 expect S.text~="only the person can say yes to a plugin" S.text~="asked 1" popup=
 phrun W waiting
 expect W.out~="add the plugin sums? ph plugins add net tools/sums"
+# Nor may it open that page itself, and the yes of another program in a popup is none, whatever key was pressed there.
+write opens.sh "$PH_FAKE as G $PH_BIN popup $PH_BIN plugins yes $PWD/x sums; echo opens $?"
+say S clear; sh opens.sh
+expect S.text~="only the host user opens a page that takes their yes, and pane G asks" S.text~="opens 1" popup=
+write stand.sh "#!/bin/sh\necho press any key\nread x\n$PH_BIN do $PH_SOCK '{\"op\":\"plugins\",\"text\":\"yes\",\"name\":\"sums\"}' > $PH_DIR/said 2>&1"
+say S clear; chmod +x stand.sh; $PH_BIN popup $PWD/stand.sh plugins yes any
+expect T.screen~="press any key"
+termkeys T k Enter
+expect popup=
+say S clear; cat said
+expect S.text~="only the person says yes to a plugin, on the page that ph plugins add opens"
