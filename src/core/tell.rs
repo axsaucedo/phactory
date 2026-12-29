@@ -106,7 +106,11 @@ impl Core {
         let named = |p: &Pane| if self.lead() == Some(p.id) { "the phantom".into() } else { program(p) };
         let from = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty());
         let says = if r.claims { "a program that says it is " } else { "" };
-        let who = from.map_or("a program outside of ph".into(), |p| format!("{says}{} (pane {})", named(p), p.name));
+        let who = match from {
+            Some(p) => format!("{says}{} (pane {})", named(p), p.name),
+            None if r.claims => format!("{says}of pane {}, which has closed", r.from),
+            None => "a program outside of ph".into(),
+        };
         let from = from.map(|p| p.id);
         let said = if r.yes.is_empty() { Ok(r.text.trim().into()) } else { self.allowed(&r, id, from) };
         let said = match said {

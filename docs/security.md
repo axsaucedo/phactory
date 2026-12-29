@@ -18,7 +18,7 @@ Every session may read every pane, read ph's paste buffer, open tabs, splits and
 ## The socket
 
 - There is one Unix socket, `~/.ph/ph.sock`, mode 0600, in a folder of mode 0700. ph listens on no network port. There is no password: whoever can connect is a program of yours.
-- The daemon asks macOS for the process at the other end and goes up its parents to a pane ([src/proc.rs](../src/proc.rs)). What a request says of its sender is ignored. One that leads to no pane, but says that it is of one, may only read, wait, tell and report its own turn.
+- The daemon asks macOS for the process at the other end and goes up its parents to a pane ([src/proc.rs](../src/proc.rs)). What a request says of its sender is ignored. One that leads to no pane, but says that it is of one, may only read, wait, tell and report its own turn. That holds after a session's pane has closed too.
 - A request has 5 seconds and 16 MiB, and 512 connections may be open.
 
 ## Messages between sessions

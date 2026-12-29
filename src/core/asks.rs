@@ -13,6 +13,9 @@ use crate::told::STARTED_BY;
 /// What one that only says which pane it is of may still do, beside `tell` and `wait`: it reads, and tells of its agent's turn.
 const CLAIMED: [&str; 8] = ["version", "state", "panes", "read", "get-buffer", "keys", "subscribe", "hook"];
 
+/// So many names of closed panes are kept.
+const LEFT: usize = 1000;
+
 impl Core {
     /// Fill in who asks: the pane that the process runs in, by those above it. Says whether it is a popup of ph's
     /// own, in which only the host user types.
@@ -24,9 +27,18 @@ impl Core {
         let id = r.line.iter().find_map(of);
         let own = self.popup.as_ref().is_some_and(|p| Some(p.id) == id && matches!(p.kind, Kind::Own(_)));
         // What started it has ended, and nothing leads to a pane any more: its own word gives it little.
-        r.claims = id.is_none() && !r.says.is_empty() && self.panes.values().any(|p| p.name == r.says);
+        r.claims = id.is_none() && !r.says.is_empty() && (self.panes.values().any(|p| p.name == r.says) || self.left.contains(&r.says));
         r.from = if r.claims { r.says.clone() } else { self.name_of(id.filter(|_| !own)) };
         own
+    }
+
+    /// A pane closes. If it was a session's, what still runs of it must not count as the host user once the pane is gone. That an agent
+    /// has said its state there counts too, since its program may have ended already.
+    pub(super) fn keep_name(&mut self, id: PaneId) {
+        let Some(name) = self.panes.get(&id).filter(|p| p.name != PHANTOM && (p.spoke || !self.theirs(id, &[]))).map(|p| p.name.clone()) else { return };
+        self.left.retain(|n| *n != name);
+        self.left.push(name);
+        self.left.drain(..self.left.len().saturating_sub(LEFT));
     }
 
     /// Whether the host user types there: no known agent is on the way up from the command, and no session opened the pane.
@@ -62,7 +74,7 @@ impl Core {
     pub(super) fn may(&self, r: &Req, target: Option<PaneId>) -> Result<(), String> {
         let op = r.op.as_str();
         if r.claims {
-            return if CLAIMED.contains(&op) { Ok(()) } else { Err(format!("ph cannot see that pane {} asks, since what started this command has ended: such a one may only tell, read and wait", r.from)) };
+            return if CLAIMED.contains(&op) { Ok(()) } else { Err(format!("ph cannot see that pane {} asks, since what started this command has ended: such a one may only tell, read and wait. If you are the host user, ask from a new window of your terminal", r.from)) };
         }
         let Some(me) = self.panes.values().find(|p| p.name == r.from).map(|p| p.id) else { return Ok(()) };
         let lead = self.lead() == Some(me);
