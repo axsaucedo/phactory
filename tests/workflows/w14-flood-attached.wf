@@ -8,7 +8,8 @@ newtab A
 term T 240 60
 expect T.row.0~=" 1 " A.size=238x56
 say A flood 300000
-expect@20 A.text~="END"
+# How long all of it takes says nothing here, and is 20 seconds and more on a full Mac.
+expect@60 A.text~="END"
 expect T.screen~="│END"
 # How long that takes is the machine's. So half as much is printed out of view, with another tab
 # in front, and then in view, which may take half as long again at most: it takes about as long, and without the
@@ -29,7 +30,7 @@ termkeys T Enter
 termkill T 17
 say A flood 300000
 say A echo copied while behind
-expect@20 A.text~="copied while behind\n$"
+expect@60 A.text~="copied while behind\n$"
 keys C-a [ k V y
 expect A.mode=
 buffer
