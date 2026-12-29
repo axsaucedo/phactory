@@ -283,6 +283,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 |---|---|---|
 | See pictures that a program shows in its pane, and scroll them with the rest. Only from programs that place them by characters (the kitty protocol with `U=1`). | automatic, in Ghostty | `g01`, `g02`, `g03`. Real: Ghostty, with our own reader only. |
 | Click a file that your agent names in its answer, and read it beside the pane, at the line it names. | a click on the link, in the pane you are in | `x04`. Real: Claude Code 2.1.358 in a stand-in for Ghostty, by script: a file, one with a line, a folder, a web address, a drag, and the click that comes back. Owner: not tried yet. |
+| Click the ID of a card that the phantom names, as `#q4d`, and that card is open on the Phactory Floor. Nothing is answered by it, and a comment that you are typing there stays. | a click on the ID, in the phantom's pane | `x05`, with a stand-in for the Floor. Real: the Floor of 0949197, by script, also with a comment that is half typed there. The real Claude Code was not tried with it yet. |
 | Open any other link that a program prints: the folder in your agent's status line, what `ls --hyperlink` or `gh` shows. Your terminal opens it, and ph only passes it on. | shift+cmd+click in Ghostty, which asks first for `vscode:` links | `x01`, `x02`, `x03`. The click itself: read in Ghostty's source, not tried. |
 | Read a page without losing sight of the rest: it opens over the pane you are in and covers only that. You move to your other panes and back while it stays, and the pane under it runs on. | `ph view FILE`; `C-a s`, `i` or `c` make it a pane or a tab, `q` closes it | `g16`, `g19`, `g21`. Fakes and the real `md-editor` in a stand-in for Ghostty; the owner has not seen it yet. |
 | Read the page on all beside the sidebar for a moment, and put it back. Over a pane that is too narrow to read in it has that as soon as you are in it. | `C-a z` on it, `ph zoom` | `g18`, `g20`. Fakes and the real `md-editor` in a stand-in for Ghostty. |
@@ -382,7 +383,7 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | Name a pane so that every command can reach it and every list can show it: at most 100 characters on one line, and not a number alone. | `ph new -n NAME` | `d34` |
 | Read only the beginning of what a command prints. | `ph ls \| head` | `j21` |
 | Say which ph you have, for a bug report. | `ph --version` | `j22` |
-| Teach an agent how to do a job in ph: start, brief, check and follow other sessions, and put cards on the Phactory Floor. It reads the guide before the job, and `ph help` has every command. | `ph skill`, `ph skill sessions`, `ph skill cards`; the files in `~/.ph/guides` | `s01`, `j07`, `j08`, `j49`, `k70`. How well a model does with these guides: not tried. |
+| Teach an agent how to do a job in ph: start, brief, check and follow other sessions, take a project, a feature or research from the question to the proof, and put cards on the Phactory Floor. It reads the guide before the job, and `ph help` has every command. | `ph skill`, `ph skill sessions`, `ph skill rav`, `ph skill cards`; the files in `~/.ph/guides` | `s01`, `j07`, `j08`, `j49`, `k70`. How well a model does with these guides: not tried. |
 | Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
 | Look back at what was asked and what changed, with nothing you typed in it. Each day before today is a packed file of its own. | `~/.ph/log.jsonl`, `gunzip -c ~/.ph/log-2026-12-28.jsonl.gz` | `d14`, `d42` |
@@ -425,6 +426,7 @@ A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. Two come with ph: 
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Trust that ph stays fast as it grows. Attaching, opening a pane, the echo of a key, switching, scrolling, printing, memory and idle CPU are measured against tmux in the same run. | `make bench` | It fails on the limits the owner approved (`verification.md`), such as the echo of a key at 2 times tmux and 0.5 ms, and when something gets worse. |
+| See in seconds what a change to ph costs, on a busy Mac too. The instructions of the processor, the bytes drawn, memory and the requests of a command are counted against fixed limits. | `make bench-quick` | A slowdown under 30 percent and a very short wait pass; `make bench` stays for before we publish. |
 
 ## Not built
 

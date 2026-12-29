@@ -62,19 +62,19 @@ fn knows(command: &str) -> bool {
 /// Its rights and hooks, for Claude Code.
 fn settings() -> String {
     let me = me();
-    let hook = json!([{"hooks": [{"type": "command", "command": format!("'{me}' phantom-state --hook"), "timeout": 30}]}]);
+    let hook = json!([{"hooks": [crate::told::hook(&["phantom-state", "--hook"], 30)]}]);
     let mut events = json!({});
     // With this one ph knows a lead that only waits from one that thinks, also where he has no `ph setup --notify`.
-    let turn = json!([hook[0], {"hooks": [{"type": "command", "command": format!("'{me}' hook"), "timeout": 10}]}]);
+    let turn = json!([hook[0], {"hooks": [crate::told::hook(&["hook"], 10)]}]);
     for e in ["UserPromptSubmit", "Stop"] {
         events[e] = json!([turn[0], turn[1], wait::hooked(&me)]);
     }
-    events["UserPromptSubmit"].as_array_mut().expect("made above").push(json!({"hooks": [crate::told::reminds(" phantom")]}));
+    events["UserPromptSubmit"].as_array_mut().expect("made above").push(json!({"hooks": [crate::told::hook(&["remind", "phantom"], crate::told::REMINDS)]}));
     // A talk that goes on begins with no turn, and only a turn would have ph wait behind it.
     let mut waits = wait::hooked(&me);
     waits["matcher"] = json!("resume");
     // Each long note by a hook of its own, since Claude Code hands on 10,000 letters of each one.
-    let note = |name: &str| json!({"type": "command", "command": format!("'{me}' phantom-state {name}"), "timeout": 30});
+    let note = |name: &str| crate::told::hook(&["phantom-state", name], 30);
     let all = json!({"hooks": [hook[0]["hooks"][0], note("kb/index.md"), note("tasks.md")]});
     events["SessionStart"] = json!([all, waits]);
     let v = json!({"permissions": rights(), "hooks": events});
