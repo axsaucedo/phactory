@@ -863,6 +863,16 @@ fn colours(all: Arc<Mutex<Vec<u8>>>) {
     out(b);
 }
 
+/// The i-th change of a state of the soak's agent, and the burst of rows that comes with it.
+fn turn(r: &mut Rng, i: usize) -> String {
+    let st = ["working", "blocked", "working", "done", "idle"][i % 5];
+    let mut b = osc7501(st, if st == "blocked" { "permission" } else { "" });
+    for j in (1..=r.intn(400)).rev() {
+        b.push_str(&format!("\x1b[3{}mstep {i}.{j}\x1b[0m {}\r\n", r.intn(8), "y".repeat(r.intn(100))));
+    }
+    b
+}
+
 /// An agent cycling through states on its own, with output bursts.
 fn soak(seed: u64, pace: u64) {
     let mut r = Rng(seed);
@@ -870,12 +880,20 @@ fn soak(seed: u64, pace: u64) {
     // daemon's own from the start and not that of histories still filling.
     let fill: String = (0..20000).map(|i| format!("fill {i:05} {}\r\n", "f".repeat(60))).collect();
     out(fill);
-    for (i, st) in ["working", "blocked", "working", "done", "idle"].iter().cycle().enumerate() {
-        let mut b = osc7501(st, if *st == "blocked" { "permission" } else { "" });
-        for j in (1..=r.intn(400)).rev() {
-            b.push_str(&format!("\x1b[3{}mstep {i}.{j}\x1b[0m {}\r\n", r.intn(8), "y".repeat(r.intn(100))));
+    // With no pace the events come back to back, so many for each line that is typed. "ROUND n" says that all of them are out.
+    if pace == 0 {
+        out("ROUND 0\r\n");
+        for (round, line) in std::io::stdin().lines().map_while(Result::ok).enumerate() {
+            for i in 0..atoi(line.trim()) {
+                out(turn(&mut r, i as usize));
+            }
+            out(format!("ROUND {}\r\n", round + 1));
         }
-        out(b);
+        return;
+    }
+    for (i, st) in ["working", "blocked", "working", "done", "idle"].iter().cycle().enumerate() {
+        let _ = st;
+        out(turn(&mut r, i));
         sleep_ms((500 + r.intn(2500) as u64) / pace);
     }
 }
@@ -1392,7 +1410,10 @@ fn main() {
             std::thread::spawn(move || colours(all));
         }
         "soak" => {
-            let pace = argv.get(3).map_or(1, |s| (atoi(s) as u64).max(1));
+            let pace = argv.get(3).map_or(1, |s| atoi(s) as u64);
+            if pace == 0 {
+                return soak(seed, 0); // reads what is typed itself
+            }
             std::thread::spawn(move || soak(seed, pace));
         }
         "scribble" | "tui" => {

@@ -139,7 +139,7 @@ fn main() {
     let (mut cmd, mut dirs, mut only, mut jobs, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, 1, String::new());
     let (mut baseline, mut before) = (String::new(), Before::default());
     let mut sizes = vec![5, 15, 30];
-    let mut opts = battery::Opts { soak_seconds: 120, scale: 1.0, seed: 0, for_seconds: 0 };
+    let mut opts = battery::Opts { soak_seconds: 120, scale: 1.0, seed: 0, for_seconds: 0, fast: false };
     if let ("client-read", Some(sock)) = (command.as_str(), args.get(1)) {
         return battery::client_read(sock); // battery helper: a stream client to kill -9
     }
@@ -166,6 +166,7 @@ fn main() {
             "soak-seconds" => opts.soak_seconds = number(a, &value),
             "scale" => opts.scale = number(a, &value), // 0.1 for a quick check
             "seed" => opts.seed = number(a, &value),
+            "fast" => opts.fast = value == "yes",
             "for-seconds" => opts.for_seconds = number(a, &value), // repeat the parts, a new seed a round
             _ => usage(&format!("unknown flag {a}")),
         }

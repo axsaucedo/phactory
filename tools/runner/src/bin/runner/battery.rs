@@ -57,6 +57,8 @@ pub struct Opts {
     // round and each on a fresh daemon, until this many seconds have passed:
     // the overnight soak's long fuzz. A finding names the seed that reproduces it.
     pub for_seconds: u64,
+    /// Events back to back in place of minutes, all parts side by side, and no wait longer than it takes.
+    pub fast: bool,
 }
 
 impl Opts {
@@ -101,6 +103,10 @@ pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
     let mut sum = BatterySummary::default();
     let began = Instant::now();
     let mut opts = Opts { ..*opts };
+    if opts.fast {
+        // SAFETY: no other thread runs yet. ph waits this long for somebody who stops in the middle, in place of 5 s.
+        unsafe { std::env::set_var("PH_PATIENCE_MS", "300") };
+    }
     loop {
         let stuck = round(cmd, only, &opts, &mut sum);
         if stuck || began.elapsed() >= Duration::from_secs(opts.for_seconds) {
@@ -118,6 +124,20 @@ pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
 /// stuck: nothing more may be opened then, so the parts after it do not run.
 fn round(cmd: &str, only: &str, opts: &Opts, sum: &mut BatterySummary) -> bool {
     // `make crash` is minutes of its own, so it runs only when it is named.
+    if opts.fast {
+        let parts: Vec<_> = ALL_PARTS.iter().filter(|(name, _)| chosen(only, name) && *name != "crash").collect();
+        let done: Vec<BatterySummary> = std::thread::scope(|s| {
+            let all: Vec<_> = parts.iter().map(|part| s.spawn(move || one_by_one(cmd, &[part], opts))).collect();
+            all.into_iter().map(|t| t.join().unwrap_or_default()).collect()
+        });
+        let stuck = done.iter().flat_map(|d| &d.parts).any(|p| p.stuck);
+        for part in done {
+            sum.passed += part.passed;
+            sum.failed += part.failed;
+            sum.parts.extend(part.parts);
+        }
+        return stuck;
+    }
     let (soak, others): (Vec<_>, Vec<_>) = ALL_PARTS.iter().filter(|(name, _)| chosen(only, name) && (*name != "crash" || !only.is_empty())).partition(|p| p.0 == "soak");
     let (a, b) = std::thread::scope(|s| {
         let soak = s.spawn(|| one_by_one(cmd, &soak, opts));
@@ -289,6 +309,9 @@ const PACE: u64 = 5;
 /// nothing was allocated or given back. On main the footprint stays within
 /// 0.5 MB for the whole soak.
 fn soak(d: &Daemon, p: &mut Part, o: &Opts) {
+    if o.fast {
+        return soak_by_events(d, p, o);
+    }
     p.rule = "alive; state < 1 s; histories full first; from 25% to end: footprint growth < 5 MB, fds +2, threads +4".into();
     d.ok(ui_size(200, 60));
     d.ok(op("attach"));
@@ -344,6 +367,80 @@ fn soak(d: &Daemon, p: &mut Part, o: &Opts) {
     p.pass = worst < 1000.0 && mz - ma < 5.0 && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
 }
 
+/// Until something is so, and at most as long as a slow Mac needs.
+fn until(most_ms: u64, so: impl Fn() -> bool) -> bool {
+    let t0 = Instant::now();
+    while !so() {
+        if t0.elapsed() > Duration::from_millis(most_ms) {
+            return false;
+        }
+        sleep_ms(10);
+    }
+    true
+}
+
+/// The soak without its waiting: as many changes of a state and rows as in ten minutes, back to back, in rounds of the same size.
+/// The memory is taken between two rounds, when all is quiet, so it is the same point of the same work each time.
+/// Rule: alive; no state request over 1 s; after the first round the footprint grows by less than a byte count for each event.
+fn soak_by_events(d: &Daemon, p: &mut Part, o: &Opts) {
+    const ROUNDS: usize = 5;
+    let each = o.times(68.0, 5);
+    p.rule = "alive; state < 1 s; histories full first; from round 2 to 5: footprint growth < 2 MB, fds +2, threads +4".into();
+    d.ok(ui_size(200, 60));
+    d.ok(op("attach"));
+    let mut names = Vec::new();
+    for per in [3, 3, 3, 3, 3, 3, 2, 2] {
+        for i in 0..per {
+            let (name, before, seed) = (format!("s{}", names.len() + 1), format!("s{}", names.len()), (names.len() + 1).to_string());
+            let r = if i == 0 { newtab(&name) } else { split(&before, &name, if i == 2 { "v" } else { "h" }) };
+            d.open(r, &["soak", &seed, "0"]);
+            names.push(name);
+        }
+    }
+    let client = d.call(&op("subscribe")).ok().filter(|(rep, _)| rep.ok).and_then(|(_, mut br)| {
+        let c = br.get_ref().s.try_clone().ok();
+        std::thread::spawn(move || while read_frame(&mut br).is_ok() {});
+        c
+    });
+    let at = |n: usize| {
+        let mark = format!("ROUND {n}");
+        d.snap().is_ok_and(|s| s.tabs.iter().flat_map(|t| &t.panes).filter(|pn| pn.text.contains(&mark)).count() == names.len())
+    };
+    let t0 = Instant::now();
+    let mut good = until(60_000, || at(0));
+    p.number("filled_s", t0.elapsed().as_secs_f64());
+    let mut ss: Vec<Sample> = Vec::new();
+    for round in 1..=ROUNDS {
+        for pane in &names {
+            d.ok(Req { pane, data: format!("{each}\n").into(), ..op("send") });
+        }
+        good = good && until(60_000, || at(round));
+        if !good || d.crash_note(p, "soak") {
+            p.find(format!("round {round} was not through after 60 s"));
+            break;
+        }
+        ss.push(take(d, t0));
+        d.ok(Req { b: 1, ..op("tab") });
+    }
+    if let Some(c) = client {
+        hang_up(&c);
+    }
+    let worst = ss.iter().map(|s| s.state_ms).fold(0.0, f64::max);
+    p.number("events", names.len() * each * ROUNDS);
+    p.number("worst_state_ms", worst);
+    p.number("footprint_mb", ss.iter().map(|s| s.footprint_mb).collect::<Vec<_>>());
+    p.number("rounds_s", ss.iter().map(|s| s.t).collect::<Vec<_>>());
+    if ss.len() < ROUNDS {
+        return;
+    }
+    let (a, z) = (&ss[1], &ss[ROUNDS - 1]);
+    let grown = z.footprint_mb - a.footprint_mb;
+    if grown >= 2.0 {
+        p.find(format!("the footprint grew from {:.1} MB to {:.1} MB", a.footprint_mb, z.footprint_mb));
+    }
+    p.pass = worst < 1000.0 && grown < 2.0 && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
+}
+
 /// Churn: 320 panes opened and closed, and clients a thousand times.
 /// Rule: alive; after each phase fds return within 2 of the start, no zombie
 /// children, no extra children, resident memory grows less than 10 MB overall.
@@ -357,7 +454,11 @@ fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
     let pid = d.pid();
     let (fd0, rss0, kids0) = (fd_count(pid), rss_mb(pid), children(pid).0.len());
     let check = |p: &mut Part, phase: &str| {
-        sleep_ms(1500);
+        if o.fast {
+            until(1500, || fd_count(pid) - fd0 <= 2 && { let (kids, z) = children(pid); z == 0 && kids.len() <= kids0 });
+        } else {
+            sleep_ms(1500);
+        }
         if d.crash_note(p, phase) {
             return false;
         }
@@ -426,7 +527,7 @@ fn churn(d: &Daemon, p: &mut Part, o: &Opts) {
     p.pass = g1 && g2 && g3 && d.alive() && rss - rss0 <= 10.0 && bad == 0;
 }
 
-fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
+fn faults(d: &Daemon, p: &mut Part, o: &Opts) {
     p.rule = "alive and answering after every fault; killed programs reaped; stalled and half-open clients cut off; unwritable state survives; a live socket is not taken over".into();
     let mut pass = true;
     let pid = d.pid();
@@ -440,7 +541,11 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
     for k in &kids {
         let _ = kill(*k, libc::SIGKILL);
     }
-    sleep_ms(1500);
+    if o.fast {
+        until(1500, || { let (left, z) = children(pid); z == 0 && left.is_empty() });
+    } else {
+        sleep_ms(1500);
+    }
     let (left, z) = children(pid);
     p.number("killed_programs", kids.len());
     p.number("after_kill_children_zombies", [left.len(), z]);
@@ -467,7 +572,7 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
             let _ = c.wait();
         }
     }
-    sleep_ms(2000);
+    sleep_ms(if o.fast { 100 } else { 2000 });
     if d.crash_note(p, "kill -9 of clients") {
         return;
     }
@@ -475,7 +580,7 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
     if let Some((_, mut stalled)) = d.call(&op("subscribe")).ok().filter(|(rep, _)| rep.ok) {
         flood(100000);
         let mut worst = Duration::ZERO;
-        for _ in 0..40 {
+        for _ in 0..if o.fast { 10 } else { 40 } {
             let (took, ok) = d.timed(op("state"));
             if !ok {
                 p.find("stalled client: a state request got no reply in 2 s".into());
@@ -486,7 +591,7 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
             sleep_ms(50);
         }
         p.number("stalled_client_worst_state_ms", worst.as_millis() as u64);
-        sleep_ms(3000);
+        sleep_ms(if o.fast { 400 } else { 3000 });
         // drain what the kernel holds; a daemon that cut us off gives EOF
         stalled.get_mut().set_deadline(Some(Duration::from_secs(3)));
         let closed = loop {
@@ -511,7 +616,8 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
         p.find("with 50 half-sent requests open, a normal request got no reply".into());
         pass = false;
     }
-    sleep_ms(10_000);
+    // Twice as long as ph is patient.
+    sleep_ms(if o.fast { 600 } else { 10_000 });
     let opened = half.len();
     let mut cut = 0;
     for mut c in half {
@@ -527,7 +633,11 @@ fn faults(d: &Daemon, p: &mut Part, _: &Opts) {
     if cut < opened {
         p.find(format!("{} of {opened} connections that sent half a request were still held open after 10 s (no read deadline)", opened - cut));
     }
-    sleep_ms(1000);
+    if o.fast {
+        until(1000, || fd_count(pid) - fd0 <= 2);
+    } else {
+        sleep_ms(1000);
+    }
     let fd = fd_count(pid);
     p.number("fds_before_after_client_faults", [fd0, fd]);
     if fd - fd0 > 2 {
@@ -733,7 +843,7 @@ fn term_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     let mut done = std::collections::BTreeSet::new();
     while start.elapsed() < Duration::from_secs(90) && done.len() < 4 {
         d.ok(ui_size(60 + r.intn(140), 20 + r.intn(40))); // resize during the flood
-        sleep_ms(200);
+        sleep_ms(if o.fast { 30 } else { 200 });
         if d.crash_note(p, "terminal fuzz") {
             break;
         }
@@ -814,7 +924,7 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     // after a pause: sent at once, "syncmark" would finish a trailing partial
     // CSI such as ESC [ 1 ; and its 's' would be eaten as the final byte. The
     // daemon holds a paste or a sequence that has started for 5 s.
-    sleep_ms(6000);
+    sleep_ms(if o.fast { 400 } else { 6000 });
     // Its text without the ends of rows: the mark can stand across one.
     let shows = |mark: &str| d.snap().is_ok_and(|s| flatten(&s).get("K.text").is_some_and(|t| t.replace('\n', "").contains(mark)));
     input(b"syncmark");
@@ -868,6 +978,9 @@ fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
     sleep_ms(500);
     let n = o.times(20.0, 5);
     let mut good = 0;
+    if o.fast {
+        until(5000, || fakes_running(&d.fake).len() == 5);
+    }
     let fakes0 = fakes_running(&d.fake).len();
     for i in 1..=n {
         let before = d.snap().unwrap_or_default();

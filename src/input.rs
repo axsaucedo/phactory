@@ -234,7 +234,7 @@ impl Decoder {
 
     /// When to stop waiting for the rest of what has started, if anything has.
     pub fn due(&self) -> Option<Instant> {
-        let wait = if self.lone_esc() { ESC_TIMEOUT } else { HOLD };
+        let wait = if self.lone_esc() { ESC_TIMEOUT } else { crate::server::patience(HOLD) };
         self.last.filter(|_| !self.buf.is_empty() || self.in_paste).map(|l| l + wait)
     }
 
