@@ -1,5 +1,6 @@
-# make takes a path with a blank in it for two, and rm would then get the folder above this one.
+# make takes a path with a blank in it for two, and rm would then get the folder above. So neither this folder, nor the one make runs in, nor the home folder may have one.
 $(if $(filter 1,$(words $(abspath $(MAKEFILE_LIST)))),,$(error This folder has a blank in its path, which make cannot handle. Please move it to a path without one))
+$(if $(filter 2,$(words $(CURDIR)/ $(HOME)/)),,$(error The folder that make runs in or your home folder has a blank in its path, which make cannot handle))
 
 # phactory. Run `make help` for the targets.
 
