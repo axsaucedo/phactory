@@ -124,7 +124,7 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
 const IN_ITS_TAB: [&str; 2] = ["Enable autopilot mode", "Session in use"];
 
 /// A question of Copilot, as 1.0.130 draws it, seen on 28 and 29 December 2026: whether a folder is trusted, for this session or for good,
-/// an extension is started, or a command may run. It stands in a frame at the end of the screen, with at most the status line of the
+/// an extension is started, a path outside of its folder may be read, or a command may run. It stands in a frame at the end of the screen, with at most the status line of the
 /// host user below it, one row. Of a long command the beginning fits, and a row says that there is more. One without a plain yes, which
 /// is for this once, is answered in its tab.
 fn of_copilot(rows: &[&str]) -> Option<Shown> {
@@ -140,8 +140,10 @@ fn of_copilot(rows: &[&str]) -> Option<Shown> {
     let command = asks == "Do you want to run this command?";
     // A no to these two does not end the turn: an extension is left out, and the session goes on.
     let trust = asks == "Do you trust the files in this folder?" || asks == "It can access this session and influence session permissions." && inner[0].starts_with(" Launch extension \"");
+    // Its frame has no answer "No": Escape is that. Seen from 1.0.130-16.
+    let path = asks == "Do you want to allow this?" && inner[0].trim() == "Allow path access";
     let more = !command && IN_ITS_TAB.contains(&inner[0].trim());
-    if !command && !trust && !more {
+    if !command && !trust && !path && !more {
         return None;
     }
     let Some(yes) = all.iter().position(|a| a.1 == "Yes").filter(|_| !more) else {
