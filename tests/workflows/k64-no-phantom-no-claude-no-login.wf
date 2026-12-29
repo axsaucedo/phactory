@@ -46,5 +46,5 @@ write used-1/phantom/.transcript "/an-older-talk"
 say S sh run.sh used-1
 expect@10 S.text~="it runs: --model" S.text~="How do things stand?" S.text~="over"
 write used-2/phantom/log.md "# Log\n\n- 2026-12-01 10:00 UTC, the host user said: hello"
-say S sh run.sh used-2
-expect@10 S.text~="it runs: --model" S.text~="How do things stand?" S.text~="over"
+say S sh run.sh used-2; echo logged-$((1+1))
+expect@10 S.text~="logged-2" S.text~="it runs: --model" S.text~="How do things stand?" S.text~="over"
