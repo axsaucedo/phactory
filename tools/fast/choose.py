@@ -139,7 +139,7 @@ def main():
     left = set().union(*(set(h) for _, _, h in more)) if more else set()
     for n in range(MOST):
         for at, how, h in more:
-            if n < len(h) and len(chosen) < MOST: taken.add(h[n]); chosen.setdefault(names[h[n]], '%s, %s' % (at, how))
+            if n < len(h) and len(taken) < MOST: taken.add(h[n]); chosen.setdefault(names[h[n]], '%s, %s' % (at, how))
     for w, why in list(extra.items())[:MOST // 2]: chosen.setdefault(w, why)
     left = {names[w] for w in left} - set(chosen)
     now = tools(); moved = sorted(f for f in now.keys() | m['tools'].keys() if now.get(f) != m['tools'].get(f))
