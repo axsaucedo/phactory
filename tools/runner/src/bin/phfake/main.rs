@@ -806,6 +806,14 @@ impl FakeProg {
                 write_name(&self.session, &line[7..]);
                 format!("renamed {}\r\n> ", &line[7..])
             }
+            // Another conversation in the same process, as after /clear or /new. Without an id it only prints its first line again.
+            _ if line == "agent" || line.starts_with("agent --session-id ") => {
+                if let Some(id) = line.strip_prefix("agent --session-id ") {
+                    self.session = id.into();
+                }
+                write_session(&self.session, "");
+                format!("agent {} ready\r\n{}> ", self.session, osc7501("idle", ""))
+            }
             "quit" => {
                 self.agent = false;
                 return (osc7501("clear", "") + "bye\r\n" + PROMPT, self.kind == "agent");

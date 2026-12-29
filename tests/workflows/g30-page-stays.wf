@@ -10,8 +10,8 @@ focus S
 phrun V view doc.md
 expect focus=p3 p3.over=S
 phrun M move-pane p3 9
-expect M.code=1 M.err~="no tab 9" tabs=2 tab.2.panes=S p3.over=S focus=p3
+expect M.code=1 M.err~="no tab 9" tabs=2 tab.2.panes=S,p3 p3.over=S focus=p3
 phrun M move-pane p3 3
-expect M.code=1 M.err~="no tab 3" tabs=2 tab.2.panes=S p3.over=S focus=p3
+expect M.code=1 M.err~="no tab 3" tabs=2 tab.2.panes=S,p3 p3.over=S focus=p3
 phrun M move-pane p3 1
 expect M.code=0 tabs=2 tab.1.panes=R,p3 tab.2.panes=S p3.over= focus=p3
