@@ -373,6 +373,12 @@ impl Core {
         true
     }
 
+    /// The plugins that ph has started and that are not there.
+    pub(super) fn feeds_missing(&self) -> Vec<String> {
+        let gone = self.started.iter().filter(|(name, s)| !s.ended.is_empty() && !self.feeds.iter().any(|f| f.name == **name));
+        gone.map(|(name, s)| format!("the plugin {name}: its feed {}", s.ended)).collect()
+    }
+
     /// For `ph plugins`: how the feed of each plugin is, and what it shows.
     pub(super) fn feeds_json(&self) -> Value {
         let names: BTreeSet<&String> = self.started.keys().chain(self.feeds.iter().map(|f| &f.name)).chain(self.panes.values().map(|p| &p.feed)).filter(|n| !n.is_empty()).collect();

@@ -236,15 +236,11 @@ impl Core {
             return Ok(());
         }
         let away = self.lead.away.filter(|id| self.panes.contains_key(id));
-        if away.is_none() && !self.ui.iter().any(|c| c.pictures) {
-            // With no window at all it comes with the first one.
-            return if self.ui.is_empty() { Ok(()) } else { Err("the page of its tasks needs a window that shows pictures, as Ghostty does (ph set panel=off)".into()) };
+        if away.is_none() && self.ui.is_empty() {
+            return Ok(()); // it comes with the first window
         }
-        let Some(all) = self.tab_boxes(ti).get(&lead).copied() else { return Ok(()) };
-        let edge = all.w - layout::inner(all, self.pad()).w;
-        let short = LEAST + PAGE + 2 * edge - all.w;
-        if short > 0 {
-            return Err(format!("{short} columns more, and the page of its tasks has room beside it (ph set panel=off)"));
+        if let Some(why) = self.no_room_for_panel(lead, ti) {
+            return Err(why);
         }
         let me = std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned());
         if let Some(page) = away {
@@ -388,6 +384,40 @@ impl Core {
             return self.again(id);
         }
         self.given_up(id, &format!("it ended {FALLS} times in a minute, the last time with {status}, and is not started again by itself."));
+    }
+
+    /// Why the window has no place for the page beside the phantom. It comes by itself once it has.
+    fn no_room_for_panel(&self, lead: PaneId, ti: usize) -> Option<String> {
+        if self.lead.away.is_none_or(|id| !self.panes.contains_key(&id)) && !self.ui.iter().any(|c| c.pictures) {
+            return Some("the page of its tasks needs a window that shows pictures, as Ghostty does (ph set panel=off)".into());
+        }
+        let all = self.tab_boxes(ti).get(&lead).copied()?;
+        let edge = all.w - layout::inner(all, self.pad()).w;
+        let short = LEAST + PAGE + 2 * edge - all.w;
+        (short > 0).then(|| format!("{short} columns more, and the page of its tasks has room beside it (ph set panel=off)"))
+    }
+
+    /// Why the page beside the phantom, or the program in its place, is not there, if it should be.
+    pub(super) fn no_floor(&self, stood: bool) -> Option<String> {
+        let own = !["", "on", "off"].contains(&self.lead.panel.as_str());
+        if self.lead_use() != "claude" || self.lead.panel == "off" || !stood && !own {
+            return None;
+        }
+        let what = if own { "the Floor" } else { "the page beside the phantom" };
+        let why = match self.panel().or(self.lead.away).and_then(|id| self.panes.get(&id)) {
+            Some(p) if !p.exit.is_empty() => format!("its program ended with {}", p.exit),
+            // It says so once it can take an answer.
+            Some(_) if self.lead.panel == "floor" && !self.board_answers() => "its program runs, but has not said that it is ready".into(),
+            Some(_) => return None,
+            // It comes with the first window that has a place for it.
+            None if self.ui.is_empty() => return None,
+            None => match self.lead() {
+                None => "the phantom is not there".into(),
+                Some(lead) if self.tab_of(lead).is_some_and(|ti| self.no_room_for_panel(lead, ti).is_some()) => return None,
+                Some(_) => "it did not open".into(),
+            },
+        };
+        Some(format!("{what}: {why}"))
     }
 
     /// The same as he goes to the phantom, where he looks for it.

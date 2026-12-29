@@ -98,7 +98,7 @@ impl Core {
 
     pub(super) fn tell(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
         let Some(id) = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()) else {
-            let _ = reply.send(Some(Reply::err(format!("no such pane {}", r.pane))));
+            let _ = reply.send(Some(self.refuse("tell", &r.pane, format!("no such pane {}", r.pane))));
             return;
         };
         // In a shell the program in front is this very ph.
@@ -112,7 +112,7 @@ impl Core {
         let said = match said {
             Ok(said) => said,
             Err(e) => {
-                let _ = reply.send(Some(Reply::err(format!("{e}; nothing was sent"))));
+                let _ = reply.send(Some(self.refuse("tell", &r.pane, format!("{e}; nothing was sent"))));
                 return;
             }
         };
@@ -135,7 +135,7 @@ impl Core {
             let said = match new {
                 Ok(None) => None,
                 Ok(Some(before)) => Some(Reply::text(before)),
-                Err(e) => Some(Reply::err(format!("{e}; nothing was typed"))),
+                Err(e) => Some(self.refuse("enter", &r.pane, format!("{e}; nothing was typed"))),
             };
             if said.is_some() {
                 let _ = reply.send(said);
@@ -151,7 +151,7 @@ impl Core {
             }
             Err(e) => {
                 self.answer_entered(&r.id, Err(&e), false);
-                let _ = reply.send(Some(Reply::err(format!("{e}; nothing was typed"))));
+                let _ = reply.send(Some(self.refuse("enter", &r.pane, format!("{e}; nothing was typed"))));
             }
         }
     }
@@ -302,7 +302,8 @@ impl Core {
                         }
                     }
                     if let Some(reply) = t.reply {
-                        let _ = reply.send(Some(answer.map_or_else(Reply::err, |a| Reply::text(a.into()))));
+                        let pane = self.name_of(Some(t.pane));
+                        let _ = reply.send(Some(answer.map_or_else(|why| self.refuse("tell", &pane, why), |a| Reply::text(a.into()))));
                     }
                 }
                 None => left.push(t),
@@ -378,6 +379,7 @@ impl Core {
                 // The host user's comments on a page are their own words. Those and ph's word to go on are typed there if they can be.
                 if t.yes.is_none() && (t.page.is_none() && !t.typed || why.is_some()) && self.by_hook(p) && self.post(&t.text) {
                     let (pane, from) = (p.name.clone(), self.name_of(t.from));
+                    let why = why.map(|w| super::reason(&w, std::slice::from_ref(&p.msg)));
                     self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
                     return Some(Ok("taken"));
                 }
