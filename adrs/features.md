@@ -419,6 +419,7 @@ A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. Two come with ph: 
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Trust that ph stays fast as it grows. Attaching, opening a pane, the echo of a key, switching, scrolling, printing, memory and idle CPU are measured against tmux in the same run. | `make bench` | It fails on the limits the owner approved (`verification.md`), such as the echo of a key at 2 times tmux and 0.5 ms, and when something gets worse. |
+| See in seconds what a change to ph costs, on a busy Mac too. The instructions of the processor, the bytes drawn, memory and the requests of a command are counted against fixed limits. | `make bench-quick` | A slowdown under 30 percent and a very short wait pass; `make bench` stays for before we publish. |
 
 ## Not built
 

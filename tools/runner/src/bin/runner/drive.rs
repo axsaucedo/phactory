@@ -580,31 +580,22 @@ pub fn run_table(cmd: &str, sizes: &[usize]) -> Result<(Value, usize, usize), St
     Ok((Value::Object(all), n, 0))
 }
 
-/// The trial: only the round that counts programs and requests, its four parts side by side.
-pub fn run_counts(cmd: &str, baseline: &str) -> Result<(Value, usize, usize), String> {
+/// For the quick bench: only the round that counts programs and requests, its four parts side by side. With 3 panes:
+/// how many requests a command makes shows with few as with many, and each program that starts slows the whole Mac.
+pub fn counts(cmd: &str) -> Result<Map<String, Value>, String> {
     AT_ONCE.store(true, Ordering::SeqCst);
-    let old: Value = std::fs::read(baseline).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let parts: Vec<Result<All, String>> = std::thread::scope(|s| {
         let of = |how: Option<Back>| s.spawn(move || {
             let mut out = All::new();
-            let t = Instant::now();
             match how {
-                None => jobs(cmd, Way::Commands, 15, true, &mut out),
-                Some(how) => recovery(cmd, Way::Commands, 15, true, how, &mut out),
-            }?;
-            println!("part {}: {:.2} s", out.keys().next().cloned().unwrap_or_default(), t.elapsed().as_secs_f64());
-            Ok(out)
+                None => jobs(cmd, Way::Commands, 3, true, &mut out),
+                Some(how) => recovery(cmd, Way::Commands, 3, true, how, &mut out),
+            }
+            .map(|()| out)
         });
         let all = [of(None), of(Some(Back::Best)), of(Some(Back::AsItWas)), of(Some(Back::Apply))];
         all.into_iter().map(|t| t.join().unwrap_or_else(|_| Err("a part ended".into()))).collect()
     });
-    let (mut jobs, mut failed) = (Map::new(), 0);
-    for (job, t) in parts.into_iter().collect::<Result<Vec<_>, _>>()?.into_iter().flatten() {
-        let was = |what: &str| old["jobs"][&job][what].as_u64().unwrap_or(0) as usize;
-        let bad = t.programs > was("programs") || t.requests > was("requests");
-        failed += usize::from(bad);
-        jobs.insert(job.clone(), json!([t.programs, was("programs"), t.requests, was("requests")]));
-    }
-    let n = jobs.len();
-    Ok((Value::Object(jobs), n - failed, failed))
+    let all = parts.into_iter().collect::<Result<Vec<_>, _>>()?;
+    Ok(all.into_iter().flatten().map(|(job, t)| (job, json!({"programs": t.programs, "requests": t.requests}))).collect())
 }

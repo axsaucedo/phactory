@@ -83,7 +83,7 @@ impl Mux<'_> {
         let mut cmd = self.command(if self.ph.is_some() { &[] } else { &["attach"] });
         cmd.env("TERM", "xterm-256color").env("LANG", "en_US.UTF-8");
         let (pty, proc) = spawn_in_pty(cmd, COLS, ROWS)?;
-        self.client = Some(Client { pty, proc, got: Vec::new(), drawn: 0 });
+        self.client = Some(Client { pty, proc, got: Vec::new(), drawn: 0, patience: 10 });
         Ok(())
     }
 
@@ -136,6 +136,7 @@ struct Client {
     proc: Arc<Proc>,
     got: Vec<u8>, // since the last settle
     drawn: usize, // all bytes that ever came
+    patience: u64, // seconds until something that does not come is an error
 }
 
 impl Drop for Client {
@@ -171,14 +172,14 @@ impl Client {
     fn wait(&mut self, what: &str) -> Result<(), String> {
         let start = Instant::now();
         let mut from = 0;
-        while start.elapsed() < Duration::from_secs(10) {
+        while start.elapsed() < Duration::from_secs(self.patience) {
             if !self.got.is_empty() && (what.is_empty() || find(&self.got[from..], what).is_some()) {
                 return Ok(());
             }
             from = self.got.len().saturating_sub(what.len());
             self.read(20);
         }
-        Err(format!("waited 10 s for {what:?} on the screen"))
+        Err(format!("waited {} s for {what:?} on the screen, and {} bytes came: {:?}", self.patience, self.got.len(), String::from_utf8_lossy(&self.got[self.got.len().saturating_sub(400)..])))
     }
 
     fn write(&self, keys: &str) -> Result<(), String> {
@@ -568,13 +569,22 @@ fn quick(name: &str, n: usize, mux: &mut Mux, out: &mut Vec<Row>, mut f: impl Fn
     let d = mux.pid()?;
     let c = mux.client().proc.pid;
     mux.client().settle();
-    let (d0, c0, b0) = (work(d), work(c), mux.client().drawn);
-    let mut v = (0..n).map(|i| f(i, mux)).collect::<Result<Vec<_>, _>>().map_err(|e| format!("{name}: {e}"))?;
-    mux.client().settle();
-    let (d1, c1, b1) = (work(d), work(c), mux.client().drawn);
-    v.sort_by(f64::total_cmp);
-    let each = |x: f64| x / n as f64;
-    out.push((name.into(), json!({"ms": at(&v, 0.1), "median": at(&v, 0.5), "daemon": each(d1[0] - d0[0]), "client": each(c1[0] - c0[0]), "bytes": each((b1 - b0) as f64)})));
+    // Each on its own and then the middle of them: on a busy machine two frames may become one, or one two.
+    let mut v: [Vec<f64>; 4] = Default::default();
+    for i in 0..n {
+        let before = [0.0, work(d)[0], work(c)[0], mux.client().drawn as f64];
+        let t = f(i, mux).map_err(|e| format!("{name}: {e}"))?;
+        mux.client().settle();
+        let after = [t, work(d)[0], work(c)[0], mux.client().drawn as f64];
+        (0..4).for_each(|k| v[k].push(after[k] - before[k]));
+    }
+    v.iter_mut().for_each(|v| v.sort_by(f64::total_cmp));
+    let mut row = json!({"daemon": at(&v[1], 0.5), "client": at(&v[2], 0.5), "bytes": at(&v[3], 0.5)});
+    // A new pane starts a program, and how long that takes is up to the Mac.
+    if name != "open a pane" {
+        row["fastest ms"] = json!(v[0][0]);
+    }
+    out.push((name.into(), row));
     Ok(())
 }
 
@@ -601,6 +611,8 @@ fn lane(name: &str, cmd: &str, f: impl FnOnce(&Daemon, &str, &str, &mut Mux, &mu
         }
         let mut mux = Mux { ph: Some(&d), client: None, prefix: "\x01" };
         mux.attach()?;
+        // On a full machine a shell has taken over 10 s to start, which says nothing of ph.
+        mux.client().patience = 60;
         mux.client().wait("AAAAAAAA")?;
         f(&d, &dir, &pane, &mut mux, &mut out)
     });
@@ -610,9 +622,10 @@ fn lane(name: &str, cmd: &str, f: impl FnOnce(&Daemon, &str, &str, &mut Mux, &mu
     done.map(|()| out)
 }
 
-fn panes_22(d: &Daemon, pane: &str, mux: &mut Mux) -> Result<(), String> {
-    for mark in ["B", "C", "D", "E", "F", "G", "H"] {
-        let new = d.request(&Req { argv: vec![pane.into(), mark.into()], ..op("newtab") });
+/// Tabs of 3 panes, beside the first tab with its one.
+fn more_panes(d: &Daemon, pane: &str, mux: &mut Mux, marks: &[&str]) -> Result<(), String> {
+    for mark in marks {
+        let new = d.request(&Req { argv: vec![pane.into(), mark.to_string()], ..op("newtab") });
         if !new.ok {
             return Err(new.err);
         }
@@ -623,38 +636,43 @@ fn panes_22(d: &Daemon, pane: &str, mux: &mut Mux) -> Result<(), String> {
     Ok(())
 }
 
-pub fn run_quick(cmd: &str) -> Result<(Value, usize, usize), String> {
+fn quick_once(cmd: &str) -> Result<Map<String, Value>, String> {
     let all = std::thread::scope(|s| {
-        let one = s.spawn(|| lane("one pane", cmd, |_, _, pane, mux, out| {
+        let one = s.spawn(|| lane("one pane", cmd, |d, _, pane, mux, out| {
             quick_echo("echo, 1 pane", mux, out)?;
-            quick("open a pane", 5, mux, out, |_, mux| {
+            quick("open a pane", 3, mux, out, |_, mux| {
                 mux.client().settle();
                 let t = Instant::now();
-                mux.open(&[pane, "Z"])?;
+                // By a request, since each program that starts costs more than all of ph's part.
+                let new = d.request(&Req { argv: vec![pane.into(), "Z".into()], ..op("newtab") });
+                if !new.ok {
+                    return Err(new.err);
+                }
                 mux.client().wait("ZZZZZZZZ")?;
                 let t = ms(t);
                 mux.client().time("\x04", "AAAAAAAA")?;
                 Ok(t)
             })?;
             // Each client is a program of its own, so its instructions are read before it ends.
-            let (d, mut v, mut c, before) = (mux.pid()?, Vec::new(), 0.0, work(mux.pid()?)[0]);
-            for _ in 0..6 {
+            let (pid, mut c, mut of) = (mux.pid()?, Vec::new(), Vec::new());
+            for _ in 0..3 {
                 mux.client = None;
                 sleep_ms(10);
-                let t = Instant::now();
+                let before = work(pid)[0];
                 mux.attach()?;
+                mux.client().patience = 60;
                 mux.client().wait("AAAAAAAA")?;
-                v.push(ms(t));
                 mux.client().settle();
-                c += work(mux.client().proc.pid)[0] / 6.0;
+                c.push(work(mux.client().proc.pid)[0]);
+                of.push(work(pid)[0] - before);
             }
-            v.sort_by(f64::total_cmp);
-            out.push(("attach".into(), json!({"ms": v[0], "median": at(&v, 0.5), "daemon": (work(d)[0] - before) / 6.0, "client": c})));
+            [&mut c, &mut of].into_iter().for_each(|v| v.sort_by(f64::total_cmp));
+            out.push(("attach".into(), json!({"daemon": at(&of, 0.5), "client": at(&c, 0.5)})));
             Ok(())
         }));
         let many = s.spawn(|| lane("22 panes", cmd, |d, _, pane, mux, out| {
             let before = usage(d.pid()).1;
-            panes_22(d, pane, mux)?;
+            more_panes(d, pane, mux, &["B", "C", "D", "E", "F", "G", "H"])?;
             quick_echo("echo, 22 panes", mux, out)?;
             quick("switch tab", 16, mux, out, |i, mux| {
                 let mark = ["A", "B", "C", "D", "E", "F", "G", "H"][i % 8].repeat(8);
@@ -662,7 +680,7 @@ pub fn run_quick(cmd: &str) -> Result<(Value, usize, usize), String> {
             })?;
             quick("switch focus", 16, mux, out, |_, mux| mux.client().time("\x0c", ""))?;
             let now = usage(d.pid()).1;
-            out.push(("memory, 22 panes".into(), json!({"MB": now, "each": (now - before) / 21.0})));
+            out.push(("memory, 22 panes".into(), json!({"MB": now, "MB for each": (now - before) / 21.0})));
             Ok(())
         }));
         let flood = s.spawn(|| lane("flood", cmd, |d, dir, _, mux, out| {
@@ -678,17 +696,85 @@ pub fn run_quick(cmd: &str) -> Result<(Value, usize, usize), String> {
         }));
         // Nothing happens here. A second after the last output ph looks at what runs in a pane, so that is waited for.
         let still = s.spawn(|| lane("at rest", cmd, |d, _, pane, mux, out| {
-            panes_22(d, pane, mux)?;
+            more_panes(d, pane, mux, &["B", "C"])?;
             sleep_ms(1250);
             let (a, cpu) = (work(d.pid()), usage(d.pid()).0);
             sleep_ms(400);
             let b = work(d.pid());
-            out.push(("at rest, 22 panes".into(), json!({"daemon": (b[0] - a[0]) / 0.4, "woken": (b[1] - a[1]) / 0.4, "cpu": (usage(d.pid()).0 - cpu) / 0.4 * 100.0})));
+            out.push(("at rest, 7 panes".into(), json!({"CPU %": (usage(d.pid()).0 - cpu) / 0.4 * 100.0, "woken in 1 s": (b[1] - a[1]) / 0.4})));
             Ok(())
         }));
         [one, many, flood, still].map(|t| t.join().unwrap_or_else(|_| Err("a lane ended".into())))
     });
-    let rows = all.into_iter().collect::<Result<Vec<_>, String>>()?.concat();
-    let n = rows.len();
-    Ok((json!({"load": load(), "rows": rows.into_iter().collect::<Map<_, _>>()}), n, 0))
+    Ok(all.into_iter().collect::<Result<Vec<_>, String>>()?.concat().into_iter().collect())
+}
+
+/// The limit for a number, set once from what ph took then. Work has next to no noise, so 30 percent are room enough. The
+/// fastest of some tries is there for a wait that costs no work, so its limit is wide. What the owner has approved stays.
+fn quick_limit(name: &str, what: &str, took: f64) -> f64 {
+    match what {
+        "programs" => took,
+        "requests" => took * 1.1 + 1.0, // some ask again until all is there, once more or less
+        "CPU %" => 1.0,
+        "woken in 1 s" => 100.0,
+        "MB for each" => 0.25,
+        "fastest ms" if name.starts_with("echo") => 0.5,
+        "fastest ms" => took * 3.0 + 1.0,
+        _ => took * 1.3,
+    }
+}
+
+/// `make bench-quick`: what a change to ph costs, in seconds and on a busy machine too.
+pub fn run_quick(cmd: &str, limits: &str, set: bool) -> Result<(Value, usize, usize), String> {
+    // They do not move with ph: many small slowdowns would add up and nobody would see them.
+    if set && std::path::Path::new(limits).exists() {
+        return Err(format!("{limits} is there, and its limits stay. Only the owner changes one, by hand"));
+    }
+    let most: Value = std::fs::read(limits).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if most.is_null() && !set {
+        return Err(format!("no limits in {limits}"));
+    }
+    let slow_waits = low_priority().is_some();
+    let once = || -> Result<Map<String, Value>, String> {
+        std::thread::scope(|s| {
+            let counts = s.spawn(|| crate::drive::counts(cmd));
+            let mut all = quick_once(cmd)?;
+            all.extend(counts.join().unwrap_or_else(|_| Err("the counts ended".into()))?);
+            Ok(all)
+        })
+    };
+    let each = |all: &Map<String, Value>| -> Vec<(String, String, f64)> {
+        all.iter().flat_map(|(n, v)| v.as_object().into_iter().flatten().filter_map(|(w, x)| Some((n.clone(), w.clone(), x.as_f64()?)))).collect()
+    };
+    let mut all = once()?;
+    if set {
+        // From the middle of three, number by number.
+        let more = (0..2).map(|_| once()).collect::<Result<Vec<_>, _>>()?;
+        for (n, w, x) in each(&all) {
+            let mut three: Vec<f64> = more.iter().filter_map(|m| m.get(&n)?[&w].as_f64()).chain([x]).collect();
+            three.sort_by(f64::total_cmp);
+            all[&n][&w] = json!(quick_limit(&n, &w, three[1]));
+        }
+        std::fs::write(limits, serde_json::to_string_pretty(&all).unwrap_or_default() + "\n").map_err(|e| format!("{limits}: {e}"))?;
+        return Ok((Value::Object(all.clone()), all.len(), 0));
+    }
+    // At low priority no time is judged. A number without a limit is a mistake, and so is a limit without its number.
+    let missed = |n: &str, w: &str, x: f64| -> Option<String> {
+        let Some(most) = most[n][w].as_f64() else { return Some(format!("{n}: {w} has no limit")) };
+        (x > most && !(slow_waits && w == "fastest ms")).then(|| format!("{n}: {w} {x:.4}, at most {most:.4}"))
+    };
+    let mut wrong: Vec<String> = each(&all).into_iter().filter_map(|(n, w, x)| missed(&n, &w, x)).collect();
+    if !wrong.is_empty() {
+        // What a change does shows twice.
+        println!("over the limit, measuring again: {}", wrong.join("; "));
+        let again = once()?;
+        let twice: Vec<String> = each(&again).into_iter().filter(|(n, w, x)| missed(n, w, *x).is_some() && all.get(n).and_then(|v| v[w].as_f64()).is_some_and(|x| missed(n, w, x).is_some())).filter_map(|(n, w, x)| missed(&n, &w, x)).collect();
+        (all, wrong) = (again, twice);
+    }
+    if let Some(most) = most.as_object() {
+        wrong.extend(each(most).into_iter().filter(|(n, w, _)| all.get(n).and_then(|v| v.get(w)).is_none()).map(|(n, w, _)| format!("{n}: {w} was not measured")));
+    }
+    wrong.iter().for_each(|w| println!("MISSED {w}"));
+    let n = each(&all).len();
+    Ok((Value::Object(all), n - wrong.len(), wrong.len()))
 }
