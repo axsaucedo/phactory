@@ -11,7 +11,7 @@ Every cell says how we know:
 
 As of 28 December 2026. The versions tried were Claude Code 2.1.353 to 2.1.358, Codex 0.177.3 to 0.180.0 and Copilot CLI 1.0.130 and 1.0.130-6. They change often.
 
-**Their questions on cards** (`make agents-real`) passed on 28 December 2026 with Codex 0.180.0, Copilot CLI 1.0.130-6 and Claude Code 2.1.358, with a scripted model: whether a folder is trusted, yes, no, a question that changed, a restart, and a message that is refused while it asks; and with Codex and Copilot a command that is cut, whose yes is refused, and two sessions at once. Again on 29 December 2026 with the same versions, and with Claude Code also what a folder brings along: one answer of a few, and its own settings say that it took that one; and how to resume an old conversation, asked by two sessions after a restart and answered with one press (tried apart from `make agents-real`).
+**Their questions on cards** (`make agents-real`) passed on 28 December 2026 with Codex 0.180.0, Copilot CLI 1.0.130-6 and Claude Code 2.1.358, with a scripted model: whether a folder is trusted, yes, no, a question that changed, a restart, and a message that is refused while it asks; and with Codex and Copilot a command that is cut, whose yes is refused, and two sessions at once. Again on 29 December 2026 with the same versions, and with Claude Code also what a folder brings along; and how to resume an old conversation, asked by two sessions after a restart and answered with one press (tried apart from `make agents-real`).
 
 | What ph needs | Claude Code | Codex | Copilot CLI |
 |---|---|---|---|
@@ -34,12 +34,12 @@ What ph makes of each, for the Phactory Floor. "Options": the card has each answ
 | Question | What ph makes of it | How checked |
 |---|---|---|
 | Claude Code: trust this folder | Yes and no | Real |
-| Claude Code: how to resume an old conversation (from a summary, as it is, don't ask again) | Options, and the same question of several sessions is marked as such. The last answer is remembered | Real, all three answers, with two sessions at once and one press, and fake: `at22`, `at24`. |
+| Claude Code: how to resume an old conversation (from a summary, as it is, don't ask again) | Options, and the same question of several sessions is marked as such. The last answer is remembered, so it is given in its tab | Real, all three answers, with two sessions at once and one press, and fake: `at22`, `at24`. |
 | Claude Code: whether to try its fullscreen renderer | Its tab | Real |
 | Claude Code: "Resume this conversation?" (go on, or begin a new one) | Options if its answers are numbered, else nothing | Read. Its screen was not seen. |
-| Claude Code: a new MCP server in this project | Options. Each is remembered | Real, all three answers, and fake: `at23` |
+| Claude Code: a new MCP server in this project | Its tab | Real, and fake: `at23` |
 | Claude Code: several new MCP servers in this project | Its tab | Real, and fake: `at23` |
-| Claude Code: imports of CLAUDE.md from outside of the folder | Options. Each is remembered | Real, both answers, and fake: `at23` |
+| Claude Code: imports of CLAUDE.md from outside of the folder | Its tab | Real, and fake: `at23` |
 | Claude Code: the warning of the mode without permissions | Its tab | Real, and fake: `at23` |
 | Claude Code: an API key in the environment | Its tab | Real, and fake: `at23` |
 | Claude Code: not logged in | Nothing. It asks no question and says so at its usual line | Real |

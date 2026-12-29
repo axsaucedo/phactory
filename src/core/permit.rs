@@ -50,8 +50,6 @@ pub(super) struct Permits {
     /// The dialogs on the screens of agents, and when they were looked for (dialog.rs).
     pub(super) dialogs: Vec<Dialog>,
     pub(super) looked: Option<Instant>,
-    /// The key of the host user on the Floor that gave the last answer that lasts.
-    pub(super) lasted: Option<Instant>,
     /// The list of blocked actions that ph has open in a pane, for a yes (recent.rs).
     pub(super) visit: Option<Visit>,
     /// The letters that the Floor takes after ph's prefix now, as it named them itself. `\r` is Enter.
