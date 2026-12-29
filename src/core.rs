@@ -35,7 +35,6 @@ mod recent;
 mod requests;
 mod saved;
 mod settings;
-mod stands;
 mod tell;
 mod temp;
 mod views;
@@ -1566,7 +1565,6 @@ impl Core {
             return;
         }
         if p.state != state {
-            p.stands_from(state, msg);
             p.since = Instant::now();
             if state == State::Working && p.state != State::Blocked {
                 p.began = clock::epoch();

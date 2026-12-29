@@ -164,7 +164,7 @@ impl Core {
         }
         let to_try = if to_try.is_empty() { std::mem::take(&mut p.to_try) } else { to_try.into() };
         let to_try = to_try.as_str();
-        (p.said, p.quiet) = (true, 0);
+        p.said = true;
         (p.to_try, p.proof) = (to_try.into(), if to_try.is_empty() { proof.into() } else if p.wrong.is_empty() { format!("{proof} | {UNTRIED}: {to_try}") } else { format!("{proof} | {CALLED}{}, not tried again since: {to_try}", p.wrong) });
         let e = serde_json::json!({"pane": p.name, "done": proof, "try": to_try});
         self.log(e);
@@ -243,8 +243,6 @@ impl Core {
             self.answers.also_entered(id);
         }
         if enter && he && self.panes.get(&id).is_some_and(|p| !p.at_prompt()) {
-            // They lead what comes of their own line, but not of a yes to a permission: nobody else is told that it stands still (stands.rs).
-            self.panes.entry(id).and_modify(|p| p.theirs = true);
             self.answers(id);
         }
         self.permits.over(id);

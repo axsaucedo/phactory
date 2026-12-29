@@ -74,15 +74,6 @@ struct SavedPane {
     about: String,
     #[serde(default)]
     by: PaneId,
-    /// How it stands still, which limit stopped it, and whether it rests (stands.rs).
-    #[serde(default)]
-    quiet: i64,
-    #[serde(default)]
-    stood: i64,
-    #[serde(default)]
-    limit: i64,
-    #[serde(default)]
-    rests: bool,
     /// The automation it ran, and whether that run went on.
     #[serde(default)]
     auto: String,
@@ -240,7 +231,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, quiet: p.quiet, stood: p.stood, limit: p.limit, rests: p.rests, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
                 .collect(),
         }
     }
@@ -424,7 +415,6 @@ impl Core {
                 p.about = sp.about.clone();
                 (p.proof, p.to_try, p.tried, p.wrong) = (sp.proof.clone(), sp.to_try.clone(), sp.tried.clone(), sp.wrong.clone());
                 p.by = sp.by;
-                (p.quiet, p.stood, p.limit, p.rests) = (sp.quiet, sp.stood, sp.limit, sp.rests);
                 p.auto = sp.auto.clone();
                 p.project = sp.project.clone();
                 if gone {
