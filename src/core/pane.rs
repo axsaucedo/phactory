@@ -201,6 +201,12 @@ pub struct Pane {
     pub(super) proof: String,
     /// What others can try of it, with the commit it is at, as long as nobody but its builder has (`ph done --try`, `ph tried`).
     pub(super) to_try: String,
+    /// What somebody has tried since, for one who finds later that it is wrong.
+    pub(super) tried: String,
+    /// Who said that it is wrong, until somebody has tried it again.
+    pub(super) wrong: String,
+    /// `ph done` was said in this turn, or in the one that has ended. What stands in `proof` can be of an older one.
+    pub(super) said: bool,
     /// A yes that is in its box: the need that it answers.
     pub(super) yes: Option<String>,
     pub(super) prompt: String,
@@ -632,7 +638,7 @@ impl Core {
                 state: State::None,
                 kind: String::new(),
                 own: Default::default(),
-                children: Vec::new(), needs: String::new(), either: Default::default(), proof: String::new(), to_try: String::new(), yes: None, prompt: String::new(),
+                children: Vec::new(), needs: String::new(), either: Default::default(), proof: String::new(), to_try: String::new(), tried: String::new(), wrong: String::new(), said: false, yes: None, prompt: String::new(),
                 count: 0,
                 opened: false,
                 unseen: false,

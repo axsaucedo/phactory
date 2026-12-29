@@ -87,6 +87,8 @@ impl Pane {
 const UNTRIED: &str = "nobody has tried it yet";
 /// And once somebody has said that it is not right, before who that was.
 const WRONG: &str = "it is wrong, says ";
+/// The same beside what its builder said later.
+const CALLED: &str = "called wrong by ";
 
 impl Core {
     /// A record with an id: of a child of the pane's agent.
@@ -156,7 +158,11 @@ impl Core {
     /// With `to_try` there is something in it that the host user will see or use, and it is not ready until somebody else has tried it.
     pub(super) fn says_done(&mut self, id: PaneId, proof: &str, to_try: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
-        (p.to_try, p.proof) = (to_try.into(), if to_try.is_empty() { proof.into() } else { format!("{proof} | {UNTRIED}: {to_try}") });
+        // An open trial is over once somebody has tried it, and not by the next thing that its builder says.
+        let to_try = if to_try.is_empty() { std::mem::take(&mut p.to_try) } else { to_try.into() };
+        let to_try = to_try.as_str();
+        (p.said, p.quiet, p.tried) = (true, 0, String::new());
+        (p.to_try, p.proof) = (to_try.into(), if to_try.is_empty() { proof.into() } else if p.wrong.is_empty() { format!("{proof} | {UNTRIED}: {to_try}") } else { format!("{proof} | {CALLED}{}, not tried again since: {to_try}", p.wrong) });
         let e = serde_json::json!({"pane": p.name, "done": proof, "try": to_try});
         self.log(e);
         self.needs(id, "");
@@ -166,20 +172,24 @@ impl Core {
     /// `ph tried`: `by`, a session that did not build it or the host user, says what came of trying it.
     pub(super) fn was_tried(&mut self, id: PaneId, by: &str, came: &str, wrong: bool) -> Result<(), String> {
         let who = if by.is_empty() { "the host user" } else { by };
-        let Some(p) = self.panes.get_mut(&id).filter(|p| !p.to_try.is_empty() || wrong && !p.proof.is_empty()) else {
+        let Some(p) = self.panes.get_mut(&id).filter(|p| !p.to_try.is_empty() || wrong && !(p.proof.is_empty() && p.tried.is_empty())) else {
             return Err(format!("nothing of {} waits to be tried: ph done with --try says that", self.name_of(Some(id))));
         };
         let what = std::mem::take(&mut p.to_try);
         // What was said of it before goes, but for the builder's own words.
-        let own = [UNTRIED, "tried by ", WRONG].iter().filter_map(|w| p.proof.find(&format!(" | {w}"))).min().unwrap_or(p.proof.len());
+        let own = [UNTRIED, "tried by ", WRONG, CALLED].iter().filter_map(|w| if p.proof.starts_with(w) { Some(0) } else { p.proof.find(&format!(" | {w}")) }).min().unwrap_or(p.proof.len());
         p.proof.truncate(own);
-        if wrong {
+        let last = std::mem::take(&mut p.tried);
+        p.wrong = if wrong { who.into() } else { String::new() };
+        let verdict = if wrong {
             // Its check is open again: it is not ready until somebody has tried it anew.
-            p.to_try = if what.is_empty() { came.into() } else { what.clone() };
-            p.proof += &format!(" | {WRONG}{who}: {came}");
+            p.to_try = [&what, &last].into_iter().find(|w| !w.is_empty()).map_or(came.into(), |w| w.clone());
+            format!("{WRONG}{who}: {came}")
         } else {
-            p.proof += &format!(" | tried by {who}, {what}: {came}");
-        }
+            p.tried = what.clone();
+            format!("tried by {who}, {what}: {came}")
+        };
+        p.proof = if p.proof.is_empty() { verdict } else { format!("{} | {verdict}", p.proof) };
         let name = p.name.clone();
         let e = serde_json::json!({"pane": name, "tried": came, "by": who, "try": what, "wrong": wrong});
         self.log(e);
@@ -195,6 +205,9 @@ impl Core {
             }
         }
         self.tell_tried(id, who, came, wrong);
+        if wrong && let Some(p) = self.panes.get(&id).filter(|p| p.own.0 != State::None) {
+            self.tell_of_ph(id, format!("From ph: what you built is wrong, says {who}: {came}\nMend it. It is ready only once a session that did not build it has tried it again: {}", p.to_try));
+        }
         Ok(())
     }
 

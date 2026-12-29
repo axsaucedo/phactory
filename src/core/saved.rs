@@ -101,6 +101,10 @@ struct SavedPane {
     proof: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     to_try: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    tried: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    wrong: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     env: BTreeMap<String, String>,
     /// A row of this feed that he opened, and what it is called.
@@ -231,7 +235,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), by: p.by, quiet: p.quiet, stood: p.stood, limit: p.limit, rests: p.rests, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, quiet: p.quiet, stood: p.stood, limit: p.limit, rests: p.rests, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
                 .collect(),
         }
     }
@@ -413,7 +417,7 @@ impl Core {
                 p.floor = floor == Some(id);
                 p.parent = sp.parent.clone();
                 p.about = sp.about.clone();
-                (p.proof, p.to_try) = (sp.proof.clone(), sp.to_try.clone());
+                (p.proof, p.to_try, p.tried, p.wrong) = (sp.proof.clone(), sp.to_try.clone(), sp.tried.clone(), sp.wrong.clone());
                 p.by = sp.by;
                 (p.quiet, p.stood, p.limit, p.rests) = (sp.quiet, sp.stood, sp.limit, sp.rests);
                 p.auto = sp.auto.clone();

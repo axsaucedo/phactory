@@ -31,18 +31,33 @@ expect S.text~="B tried code 1"
 # Wrong after all: no row says that it is ready, and A hears it.
 say S sh as.sh B tried one --wrong 'Tab does nothing'
 expect S.text~="B tried code 0"
-expect@10 A.text~="is wrong, says B: Tab does nothing" one.msg="the list opens | it is wrong, says B: Tab does nothing"
+expect@10 A.text~="what the session in pane one built is wrong, says B: Tab does nothing" one.text~="what you built is wrong, says B: Tab does nothing" one.state=working
 phrun R waiting
 expect R.out!~="the list opens"
 phrun J ls --json
-expect J.out~="\"to_try\":"
+expect J.out~="the list opens | it is wrong, says B: Tab does nothing" J.out~="\"to_try\":\"ph list\"" A.text~="that did not build it: ph list"
+# Its builder says that it is mended, and that alone does not make it ready.
+say S sh as.sh one done 'Tab is mended'
+expect S.text~="one done code 0"
+say one finish
+expect@5 one.state=done one.msg="Tab is mended | called wrong by B, not tried again since: ph list"
+phrun R waiting
+expect R.out!~="Tab is mended"
 # Tried anew, it is ready again, and nothing of before stands beside it.
 say S sh as.sh B tried one 'Tab works now'
-expect S.text~="B tried code 0"
-expect one.msg~="the list opens | tried by B" one.msg~="Tab works now" one.msg!~="wrong"
+expect S.text~="B tried code 0" one.msg="Tab is mended | tried by B, ph list: Tab works now"
 phrun R waiting
 expect R.out~="Tab works now"
-# From the host user's own shell.
+# From the host user's own shell, also when its builder has had another turn since.
+say one work
+expect one.state=working
+say one finish
+expect@5 one.state=done
 say S clear; $PH_BIN tried one --wrong 'it is too slow'; echo "own code $?"
-expect S.text~="own code 0" one.msg~="it is wrong, says "
-expect one.msg~="it is too slow"
+expect@10 S.text~="own code 0" one.text~="what you built is wrong, says the host user: it is too slow" one.state=working
+phrun J ls --json
+expect J.out~="it is wrong, says the host user: it is too slow" J.out~="\"to_try\":\"ph list\""
+say one finish
+expect@5 one.state=done
+say S sh as.sh B tried one 'fast now'
+expect S.text~="B tried code 0" one.msg="tried by B, ph list: fast now"
