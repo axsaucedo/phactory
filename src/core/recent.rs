@@ -139,7 +139,13 @@ impl Core {
                 // One that did not go in keeps its card, with the reason on it: no yes is lost without a word.
                 self.permits.dialogs.iter_mut().filter(|d| d.code == v.code).for_each(|d| (d.given, d.failed) = (said.is_ok(), said.as_ref().err().cloned().unwrap_or_default()));
                 match &said {
-                    Ok(_) => self.answer_pressed(&v.id, v.pane, Effect::GoesOn(v.code.clone())),
+                    Ok(_) => {
+                        self.answer_pressed(&v.id, v.pane, Effect::GoesOn(v.code.clone()));
+                        // What they typed there meanwhile goes in now, and the session may work for that.
+                        if self.panes.get(&v.pane).is_some_and(|p| !p.later.is_empty()) {
+                            self.answers.also_entered(v.pane);
+                        }
+                    }
                     // Once r was pressed it may have counted.
                     Err(why) => self.answer_entered(&v.id, Err(why), matches!(v.step, Step::Pressed)),
                 }
@@ -153,13 +159,14 @@ impl Core {
     }
 
     /// The visit ends with no key. What stands in the input box is not known then, so nothing is typed there until it is seen empty.
-    /// What the host user typed there meanwhile was for the input box, and never answers what `asks` there now.
+    /// What the host user typed there meanwhile was for the input box. It never answers what `asks` there now, and never goes into a list
+    /// that may still be open.
     fn leave(&mut self, id: PaneId, asks: bool, why: String) -> Option<Result<String, String>> {
         let p = self.panes.get_mut(&id)?;
         p.line = None;
-        if asks && !std::mem::take(&mut p.later).is_empty() {
+        if !std::mem::take(&mut p.later).is_empty() {
             let name = p.name.clone();
-            self.say(&name, "asks something now, so what you typed there just before was not typed".into());
+            self.say(&name, format!("{}, so what you typed there just before was not typed", if asks { "asks something now" } else { "was left as it stands" }));
             self.dirty = true;
         }
         Some(Err(why))
