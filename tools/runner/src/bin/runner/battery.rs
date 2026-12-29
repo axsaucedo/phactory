@@ -92,11 +92,15 @@ const ALL_PARTS: &[(&str, Run)] = &[
 /// Copy phfake to a folder of this run's own, where each of its programs writes down its
 /// pid. The restart part counts and ends those, so two batteries on one machine cannot
 /// kill each other's panes.
-fn run_fake() -> String {
+///
+/// The short battery takes a link by name in place of the copy: the pids lie beside it all the same, and the program is one that
+/// macOS knows. It looks at each new copy again, and at a file that got a hard link, which made each start 5 to 7 times as slow.
+fn run_fake(fast: bool) -> String {
     let dir = make_temp("fake-");
     mkdir_all(&(dir.clone() + "/pids"), 0o700);
     let dst = dir + "/phfake";
-    if std::fs::copy(fake_path(), &dst).is_ok() { dst } else { fake_path() }
+    let made = if fast { std::os::unix::fs::symlink(fake_path(), &dst).is_ok() } else { std::fs::copy(fake_path(), &dst).is_ok() };
+    if made { dst } else { fake_path() }
 }
 
 pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
@@ -159,7 +163,7 @@ fn one_by_one(cmd: &str, parts: &[&(&str, Run)], opts: &Opts) -> BatterySummary 
     let mut sum = BatterySummary::default();
     for (name, part) in parts {
         // Its own, since one part counts and ends the programs of its copy.
-        let fake = &run_fake();
+        let fake = &run_fake(opts.fast);
         let dir = make_temp(&format!("battery-{name}-"));
         let mut p = Part { name: name.to_string(), seed: opts.seed, ..Default::default() };
         let start = Instant::now();
@@ -388,12 +392,13 @@ fn until(most_ms: u64, so: impl Fn() -> bool) -> bool {
 /// events in a round a leak of 1.2 kB for each is seen.
 fn soak_by_events(d: &Daemon, p: &mut Part) {
     const ROUNDS: usize = 5;
-    let each = 20;
+    // Fewer agents than in the long one, and as many events: a leak goes with those, and each start of a program costs time.
+    let each = 55;
     p.rule = "alive; state < 1 s; histories full first; from round 2 to 5: footprint growth < 1.5 MB, fds +2, threads +4".into();
     d.ok(ui_size(200, 60));
     d.ok(op("attach"));
     let mut names = Vec::new();
-    for per in [3, 3, 3, 3, 3, 3, 2, 2] {
+    for per in [3, 3, 2] {
         for i in 0..per {
             let (name, before, seed) = (format!("s{}", names.len() + 1), format!("s{}", names.len()), (names.len() + 1).to_string());
             let r = if i == 0 { newtab(&name) } else { split(&before, &name, if i == 2 { "v" } else { "h" }) };
@@ -585,6 +590,7 @@ fn faults(d: &Daemon, p: &mut Part, o: &Opts) {
         return;
     }
     // 3. a client that subscribes and never reads, during a flood
+    let before = fd_count(pid);
     if let Some((_, mut stalled)) = d.call(&op("subscribe")).ok().filter(|(rep, _)| rep.ok) {
         flood(100000);
         let mut worst = Duration::ZERO;
@@ -599,7 +605,12 @@ fn faults(d: &Daemon, p: &mut Part, o: &Opts) {
             sleep_ms(if o.fast { 10 } else { 50 });
         }
         p.number("stalled_client_worst_state_ms", worst.as_millis() as u64);
-        sleep_ms(if o.fast { 400 } else { 3000 });
+        if o.fast {
+            // ph has closed its end, seen from outside: what is read here would set a write of ph free, and hide one that hangs.
+            until(5000, || fd_count(pid) <= before);
+        } else {
+            sleep_ms(3000);
+        }
         // drain what the kernel holds; a daemon that cut us off gives EOF
         stalled.get_mut().set_deadline(Some(Duration::from_secs(3)));
         let closed = loop {
@@ -987,7 +998,7 @@ fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
     d.open(newtab("E"), &["sh"]);
     d.ok(Req { a: 2, ..op("tab") });
     sleep_ms(if o.fast { 50 } else { 500 });
-    let n = o.times(20.0, 5);
+    let n = o.times(20.0, if o.fast { 3 } else { 5 });
     let mut good = 0;
     if o.fast {
         until(5000, || fakes_running(&d.fake).len() == 5);

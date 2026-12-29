@@ -544,20 +544,32 @@ pub fn proc_state(pid: i32) -> String {
 }
 
 pub fn rss_mb(pid: i32) -> f64 {
-    atoi(&ps("rss=", pid)) as f64 / 1024.0
+    rusage(pid).map_or(0.0, |r| r.ri_resident_size as f64 / (1 << 20) as f64)
 }
 
 /// The physical footprint in MB, which Activity Monitor shows. Unlike the
 /// resident size it counts what macOS has compressed, so it does not move
 /// with how busy the machine is.
 pub fn footprint_mb(pid: i32) -> f64 {
+    rusage(pid).map_or(0.0, |r| r.ri_phys_footprint as f64 / (1 << 20) as f64)
+}
+
+fn rusage(pid: i32) -> Option<libc::rusage_info_v2> {
     // SAFETY: plain data, filled by a call that writes one of it.
     unsafe {
         let mut r: libc::rusage_info_v2 = std::mem::zeroed();
-        if libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V2, (&raw mut r).cast()) != 0 {
-            return 0.0;
-        }
-        r.ri_phys_footprint as f64 / (1 << 20) as f64
+        (libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V2, (&raw mut r).cast()) == 0).then_some(r)
+    }
+}
+
+/// What the kernel says of a process. No lsof and no ps for it: on a busy Mac each takes tenths of a second to start, and the
+/// battery asks a hundred times.
+fn pidinfo<T>(pid: i32, what: i32) -> Option<T> {
+    let size = size_of::<T>() as i32;
+    // SAFETY: plain data, filled by a call that writes at most its size.
+    unsafe {
+        let mut t: T = std::mem::zeroed();
+        (libc::proc_pidinfo(pid, what, 0, (&raw mut t).cast(), size) == size).then_some(t)
     }
 }
 
@@ -566,28 +578,23 @@ pub fn cpu_pct(pid: i32) -> f64 {
 }
 
 pub fn fd_count(pid: i32) -> i64 {
-    let out = output("lsof", &["-n", "-P", "-p", &pid.to_string()]);
-    (out.matches('\n').count() as i64 - 1).max(0)
+    let mut all = vec![0u8; 4096 * libc::PROC_PIDLISTFD_SIZE as usize];
+    // SAFETY: the call writes at most as many bytes as the buffer has.
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, all.as_mut_ptr().cast(), all.len() as i32) };
+    (n / libc::PROC_PIDLISTFD_SIZE) as i64
 }
 
 pub fn thread_count(pid: i32) -> i64 {
-    let out = output("ps", &["-M", "-p", &pid.to_string()]);
-    (out.matches('\n').count() as i64 - 1).max(0)
+    pidinfo::<libc::proc_taskinfo>(pid, libc::PROC_PIDTASKINFO).map_or(0, |t| t.pti_threadnum as i64)
 }
 
 /// Direct child pids of pid, and how many are zombies.
 pub fn children(pid: i32) -> (Vec<i32>, usize) {
-    let (mut all, mut zombies) = (Vec::new(), 0);
-    for l in output("ps", &["-A", "-o", "pid=,ppid=,stat="]).lines() {
-        let f: Vec<&str> = l.split_whitespace().collect();
-        if f.len() < 3 || f[1] != pid.to_string() {
-            continue;
-        }
-        all.push(atoi(f[0]) as i32);
-        if f[2].starts_with('Z') {
-            zombies += 1;
-        }
-    }
+    let mut all = vec![0i32; 8192];
+    // SAFETY: the call writes at most as many bytes as the buffer has, and says how many pids it wrote.
+    let n = unsafe { libc::proc_listchildpids(pid, all.as_mut_ptr().cast(), (all.len() * size_of::<i32>()) as i32) };
+    all.truncate(n.max(0) as usize);
+    let zombies = all.iter().filter(|p| proc_state(**p) == "Z").count();
     (all, zombies)
 }
 
@@ -604,7 +611,9 @@ pub fn fakes_running(fake: &str) -> Vec<i32> {
 /// after a symlink's target, so they cannot be symlinks).
 pub fn fake_bin(fake: &str) -> String {
     static ONCE: Once = Once::new();
-    let dir = format!("{}/fakebin", fake.rsplit_once('/').map_or(".", |(d, _)| d));
+    // Beside the program itself, also when `fake` is a link to it.
+    let real = std::fs::canonicalize(fake).map_or(fake.to_string(), |p| p.to_string_lossy().into_owned());
+    let dir = format!("{}/fakebin", real.rsplit_once('/').map_or(".", |(d, _)| d));
     ONCE.call_once(|| {
         mkdir_all(&dir, 0o755);
         use std::os::unix::fs::MetadataExt;
@@ -615,7 +624,7 @@ pub fn fake_bin(fake: &str) -> String {
                 continue;
             }
             let _ = std::fs::remove_file(format!("{dir}/{n}"));
-            let _ = std::fs::hard_link(fake, format!("{dir}/{n}"));
+            let _ = std::fs::hard_link(&real, format!("{dir}/{n}"));
         }
     });
     dir
