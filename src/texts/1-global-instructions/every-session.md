@@ -6,6 +6,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 
 - Say what you work on, at the start and when it changes: `ph about "WHAT, ends at WHERE"`.
 - End each piece of work with `ph done "PROOF"`: a commit, tests that passed or a file. If you're stuck or need an answer, run `ph needs "QUESTION"`. Nobody sees a question that is only in your text.
+- Commit each small step as soon as it works, 1 logical change per commit, with informative but brief commit messages.
 - ALWAYS run long work and other agents as sessions in ph, and name the model when you start one. This replaces headless runs, long subagents and tmux.
 - Ask before anything public, irreversible or paid, before downloads, and before you change the host user's settings or instructions for agents.
 - Keep secrets, private names and session transcripts out of repositories, commits, pictures, logs and reports. Don't print tokens, environment variables or credential files.
