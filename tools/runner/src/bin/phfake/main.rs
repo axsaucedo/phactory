@@ -48,8 +48,12 @@
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go.
-//!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same.
-//!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`.
+//!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
+//!                   question of its own once the command is typed, or in place of what that key does there, once, and reports no state for it.
+//!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same,
+//!                   but in a window like Ghostty's: heavy TEXT.
+//!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`;
+//!                   trust help has a row below the frame.
 //!   phfake keys     asks for kitty keyboard flag 1 and bracketed paste, prints input.
 //!   phfake keylog   like keys, prints everything received so far as all=...
 //!   phfake mouse    asks for SGR mouse reports and focus events, prints input.
@@ -469,6 +473,14 @@ impl FakeProg {
         }
         if let Some((mut at, mut again)) = self.blocked.take() {
             let rows = recent().unwrap_or_default();
+            let key = match b {
+                b"\x0f" => "C-o",
+                b"\x1b[B" => "Down",
+                _ => std::str::from_utf8(b).unwrap_or(""),
+            };
+            if let Some(asks) = self.asks_at(key) {
+                return (asks.into(), false);
+            }
             match b {
                 b"\x1b[B" => at = (at + 1).min(rows.len().saturating_sub(1)),
                 b"\x1b[A" => at = at.saturating_sub(1),
@@ -534,11 +546,25 @@ impl FakeProg {
                 0x20.. => {
                     self.line.push(c);
                     echo.push(c);
+                    if self.agent && self.line == b"/permissions" && recent().is_some() {
+                        let rule = "─".repeat(60);
+                        echo = self.asks_at("typed").unwrap_or(format!("\r\x1b[K{rule}\r\n❯\u{a0}/permissions\r\n{rule}\r\n")).into();
+                    }
                 }
                 _ => {}
             }
         }
         (echo, false)
+    }
+
+    /// Its question, if the file "asks-at" names this moment. What is typed next answers it.
+    fn asks_at(&mut self, when: &str) -> Option<String> {
+        let file = std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("asks-at");
+        std::fs::read_to_string(&file).ok().filter(|w| w.trim() == when)?;
+        std::fs::remove_file(file).ok()?;
+        self.line.clear();
+        self.dialog = Some(Vec::new());
+        Some(format!("\x1b[2J\x1b[H{}\r\n Bash command\r\n   touch other\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n", "─".repeat(60)))
     }
 
     fn run(&mut self, line: &str) -> (String, bool) {
@@ -602,8 +628,11 @@ impl FakeProg {
         let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
         let s = match line {
             "/permissions" if recent().is_some() => {
-                self.blocked = Some((0, Vec::new()));
-                blocked_list(&recent().unwrap_or_default(), 0)
+                if let Some(asks) = self.asks_at("Enter") {
+                    return (asks, false);
+                }
+                self.blocked = Some((0, Vec::new(), 0));
+                blocked_list(&recent().unwrap_or_default(), 0, 0)
             }
             _ if line.starts_with("dialog ") => {
                 let (file, screen) = (line[7..].to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
