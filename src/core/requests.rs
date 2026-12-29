@@ -802,13 +802,23 @@ impl Core {
         p.quit = false; // it may start another agent
         p.hand = if hand { Some(Instant::now()) } else { p.hand };
         p.asked = Some(Instant::now());
-        let bytes = bytes(p);
+        let mut bytes = bytes(p);
+        // A command that waits there for Enter (saved.rs) is not for this to be joined to: C-u takes it away, from its end if they moved in it.
+        let other = !p.ran.is_empty() && !bytes.is_empty() && bytes != b"\r" && bytes != b"\x1b[13u";
+        if other {
+            let away: &[u8] = if p.edits { b"\x05\x15" } else { b"\x15" };
+            bytes.splice(0..0, away.iter().copied());
+            p.ran.clear();
+        }
         // Enter, as either kind of terminal sends it: something was asked.
         let enter = bytes.contains(&b'\r') || bytes == b"\x1b[13u";
         // Before it is sent, or what the program writes at it could be older.
         p.entered = if enter { Some(std::time::SystemTime::now()) } else { p.entered };
         p.input.send(bytes);
         self.typed_in(id, enter, he);
+        if other {
+            self.save();
+        }
         Reply::ok()
     }
 

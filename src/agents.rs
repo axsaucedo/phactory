@@ -461,7 +461,7 @@ pub fn store_in(command: &str) -> Option<String> {
 }
 
 /// The same, but as it is if no shell would read it in another way.
-fn word(s: &str) -> String {
+pub fn word(s: &str) -> String {
     let plain = !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:,@".contains(c));
     if plain { s.into() } else { quoted(s) }
 }
