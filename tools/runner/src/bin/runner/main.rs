@@ -6,6 +6,8 @@
 //!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 600] [--seed N] [--for-seconds N] [--json FILE]
 //!   runner bench --daemon-cmd 'CMD' --baseline FILE [--json FILE]          compare with the baseline
 //!   runner bench-update --daemon-cmd 'CMD' --baseline FILE [--json FILE]   write it
+//!   runner quick --daemon-cmd 'CMD' --baseline FILE [--json FILE]          ph alone, in seconds: what it does, not how long it takes
+//!   runner quick-set --daemon-cmd 'CMD' --baseline FILE                    set its limits, once: it never changes a file that is there
 //!   runner drive --daemon-cmd 'CMD' --baseline FILE [--json FILE]          driving ph from a program (drive.rs)
 //!   runner drive-update --daemon-cmd 'CMD' --baseline FILE                 write its baseline
 //!   runner drive-table --daemon-cmd 'CMD' [--panes 5,15,30]                its long table, which judges nothing
@@ -196,6 +198,13 @@ fn main() {
             Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
             Err(e) => {
                 eprintln!("bench: {e}");
+                finish(1);
+            }
+        },
+        "quick" | "quick-set" => match bench::run_quick(&cmd, &baseline, command == "quick-set") {
+            Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
+            Err(e) => {
+                eprintln!("{command}: {e}");
                 finish(1);
             }
         },

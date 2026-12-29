@@ -34,6 +34,7 @@ EDITOR_MAKE = $(MAKE) --no-print-directory -C deps/md-editor VIM=$(CURDIR)/deps/
 MERMAID := --manifest-path micro-mermaid/Cargo.toml --target-dir target/mermaid
 BASELINE := tools/runner/bench-baseline.json
 DRIVE_BASELINE := tools/runner/drive-baseline.json
+QUICK_LIMITS := tools/runner/quick-limits.json
 DAEMON_CMD := $(CURDIR)/$(PH) daemon {sock} {state} {log} {restore}
 SKILL := skills/ph/SKILL.md
 
@@ -49,7 +50,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
+.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -288,7 +289,7 @@ crash: build tools ## ph killed 100 times at random moments, with 22 fake agents
 	$(RUNNER) battery --only crash --seed $(or $(SEED),$$$$) --daemon-cmd '$(DAEMON_CMD)' --json tmp/crash.json
 
 # Both are run whatever the first one says, but for 2: then nothing can be timed here.
-bench: build tools ## Speed, before a merge: against tmux, and then bench-drive; not through ph heavy, whose low priority spoils it (about a minute and a half)
+bench: build tools ## Speed, before we publish: against tmux, and then bench-drive; not through ph heavy, whose low priority spoils it (about a minute and a half)
 	@mkdir -p tmp
 	$(RUNNER) bench --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json; bad=$$?; \
 	[ $$bad = 2 ] || $(RUNNER) drive --daemon-cmd '$(DAEMON_CMD)' --baseline $(DRIVE_BASELINE) --json tmp/bench-drive.json || bad=1; exit $$bad
@@ -296,6 +297,10 @@ bench: build tools ## Speed, before a merge: against tmux, and then bench-drive;
 bench-update: build tools ## Rewrite the speed baseline; the commit must say why
 	@mkdir -p tmp
 	$(RUNNER) bench-update --daemon-cmd '$(DAEMON_CMD)' --baseline $(BASELINE) --json tmp/bench.json
+
+bench-quick: build tools ## Speed in seconds, after each change: the work that ph does for a key, a tab or a flood, against fixed limits; a busy Mac does not matter
+	@mkdir -p tmp
+	$(RUNNER) quick --daemon-cmd '$(DAEMON_CMD)' --baseline $(QUICK_LIMITS) --json tmp/bench-quick.json
 
 # The second half of `bench`, alone.
 bench-drive: build tools ## Speed of driving ph from a program: open, arrange, tell, read and wait for 15 panes, and bring them all back (about half a minute)
