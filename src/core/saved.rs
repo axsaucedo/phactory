@@ -464,6 +464,12 @@ impl Core {
                     // what happened off a narrow pane's first row.
                     p.term.vt_write(format!("\x1b[33mph: folder no longer exists, opened in home instead: {}\x1b[0m\r\n", draw::plain(&sp.cwd)).as_bytes());
                 }
+                // Noted until it is seen, or a second stop before that would bring back the one of its command line.
+                if typed.is_none() && view.is_none() && p.argv.first().and_then(|a| agents::kind(a.rsplit('/').next()?)).is_some() {
+                    p.agent = sp.agent.clone();
+                    p.resuming = p.agent.is_some();
+                    p.agent_project.1 = sp.agent_project.clone().unwrap_or_else(|| p.project.clone());
+                }
                 if let Some(t) = typed {
                     let has = |name: &str| env.iter().any(|(k, _)| *k == name);
                     let auto = has("PH_AUTO_NAME");
@@ -507,8 +513,9 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
     matches!(n.trim_start_matches('-'), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu")
 }
 
-/// An agent started with --session-id X comes back with --resume X, or as it
-/// was started if we know that it has no transcript. None for anything else.
+/// An agent started with --session-id X comes back with --resume and the session it
+/// had last, since /clear and /resume change it, or X if nothing was said in that one.
+/// As it was started if X has no transcript either. None for anything else.
 fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
     // The lead's own program finds its conversation by itself (lead.rs).
     if argv.get(1).is_some_and(|a| a == "phantom-run") {
@@ -516,7 +523,8 @@ fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
     }
     let i = argv.iter().position(|a| a == "--session-id")?;
     let kind = agents::kind(argv[0].rsplit('/').next().unwrap_or_default());
-    let known = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default(), name: String::new() });
+    let first = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default(), name: String::new() });
+    let known = seen.filter(|s| Some(s.agent.as_str()) == kind && !s.transcripts().is_empty()).cloned().or(first);
     let mut out = argv.to_vec();
     if known.as_ref().is_none_or(|s| !s.transcripts().is_empty()) {
         // Without its first prompt, which it has had.

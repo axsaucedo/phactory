@@ -1,0 +1,24 @@
+# A Claude Code that was opened with an id has another one after /clear or /resume. The id of its command line was resumed
+# all the same, so a restart brought back the old conversation. Only phfake shows it: that /clear changes the id in
+# sessions/<pid>.json was not tried with the real one.
+ref: own
+size 160 40
+attach
+newtab A fake:claude --session-id s-1 --model X "the first prompt"
+newtab B fake:claude --session-id unsaid-2
+newtab C fake:claude --session-id s-3
+expect@5 A.session=s-1 B.session=unsaid-2 C.session=s-3
+advance 1500
+say A agent --session-id s-9
+expect@5 A.session=s-9
+# Cleared, and nothing said since: there is only the one before to come back to.
+say C agent --session-id unsaid-4
+expect@5 C.session=unsaid-4
+advance 1500
+crash
+expect@5 A.text~="resumed s-9" told-args-A="--model|X|--resume|s-9" C.text~="resumed s-3"
+# Nothing was said in it: it begins anew under its id.
+expect@5 B.text~="agent unsaid-2 ready" B.text!~="resumed"
+# At once again, before ph has looked at them.
+crash
+expect@5 A.text~="resumed s-9" C.text~="resumed s-3" B.text~="agent unsaid-2 ready"
