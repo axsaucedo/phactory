@@ -112,7 +112,7 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 |---|---|---|
 | Give one pane nearly the whole tab for a moment. It floats over the others, so you see where the rest is. | `C-a z`, `ph zoom` | `z01` to `z03`, `j05`. Owner: floating is the one to keep. |
 | Give a pane or a page the whole window, over the sidebar too, and put it back. | `C-a Z`, `ph zoom --full` | `z04`, `g18` |
-| Run something for a moment without a tab or a split, in a pane that floats and leaves everything under it as it was. | `ph popup [CMD]`; Escape, `C-a x` or a click outside closes it | `p01` to `p05`. Owner: fine as it is. |
+| Run something for a moment without a tab or a split, in a pane that floats and leaves everything under it as it was. | `ph popup [CMD]`; Escape, `C-a x` or a click outside closes it | `p01` to `p06`. Owner: fine as it is. |
 
 An editor or fzf in a popup has its own use for Escape, so there Escape goes to the program.
 

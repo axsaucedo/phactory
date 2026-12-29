@@ -1163,6 +1163,8 @@ fn floor() {
     }
     println!("FLOOR");
     for line in std::io::stdin().lines().map_while(Result::ok) {
+        // What a program sends can have more than one line: \n in it.
+        let line = line.replace("\\n", "\n");
         let (word, why) = line.split_once(' ').unwrap_or((&line, ""));
         // yes@ID and no@ID: the same with an id.
         let (word, given) = word.split_once('@').filter(|w| ["yes", "no"].contains(&w.0)).unwrap_or((word, ""));

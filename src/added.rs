@@ -78,9 +78,10 @@ fn path(ph_dir: &str, name: &str) -> String {
 }
 
 /// The plugins on the list, by name. One without a yes of the owner is only proposed, and not here. A file
-/// `plugins/.list` in ph's folder takes its place, for the tests.
+/// `plugins/.list` in ph's folder takes its place in a test, which is where `PH_NOW_FILE` is set. That is against mistakes, and not against a program that sets it.
 fn list(ph_dir: &str) -> Vec<(String, Record)> {
-    let text = fs::read_to_string(format!("{ph_dir}/plugins/.list")).unwrap_or(LIST.into());
+    let test = std::env::var_os("PH_NOW_FILE").and_then(|_| fs::read_to_string(format!("{ph_dir}/plugins/.list")).ok());
+    let text = test.unwrap_or(LIST.into());
     let text = format!("\n{text}");
     let each = text.split("\n== ").filter_map(|e| e.split_once('\n')).map(|(name, e)| (name.to_string(), Record::parse(e)));
     each.filter(|e| !e.1.approved.is_empty()).collect()
