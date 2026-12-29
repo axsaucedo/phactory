@@ -4,7 +4,8 @@ ref: own
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent
-write look.sh "rm -f codesign; printf '#!/bin/sh\\nexit 0\\n' > codesign; chmod +x codesign; mkdir -p own; rm -f own/phfake-terminal-server; cp $PH_FAKE own/phfake-terminal-server; (sleep 1.5; printf '%s\\r' $1; sleep 1; printf '\\001d'; sleep 1) | env -u PH_PANE own/phfake-terminal-server ghostty $PH_BIN attach A > /dev/null 2>&1; echo over-$((1+1))"
+# What is typed before the window is there is thrown away (client.rs), so the first key comes once ph has it in its log.
+write look.sh "rm -f codesign; printf '#!/bin/sh\\nexit 0\\n' > codesign; chmod +x codesign; mkdir -p own; rm -f own/phfake-terminal-server; cp $PH_FAKE own/phfake-terminal-server; n=$(grep -c '\"op\":\"ui\"' ph.log); (for i in $(seq 200); do [ $(grep -c '\"op\":\"ui\"' ph.log) -gt $n ] && break; sleep 0.1; done; printf '%s\\r' $1; sleep 1; printf '\\001d'; sleep 1) | env -u PH_PANE own/phfake-terminal-server ghostty $PH_BIN attach A > /dev/null 2>&1; echo over-$((1+1))"
 term T 200 45
 expect clients=1
 # At the first key there, with no question open: what he types goes in, and he hears that no answer does.
