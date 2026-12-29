@@ -243,7 +243,11 @@ pub fn hold(dir: &str, key: &str, sessions: Vec<agents::Session>) -> Result<(), 
     fs::DirBuilder::new().recursive(true).mode(0o700).create(&to).map_err(err)?;
     // One that broke off has put some of it aside already, and only its list says where that was.
     let list = format!("{to}/held.json");
-    let mut h: Held = fs::read(&list).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut h: Held = match fs::read(&list) {
+        Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("cannot read {list}: {e}"))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Held::default(),
+        Err(e) => return Err(err(e)),
+    };
     (h.key, h.at) = (key.into(), now());
     for s in sessions {
         let new: Vec<String> = s.records().into_iter().filter(|r| !h.records.contains(r)).collect();
