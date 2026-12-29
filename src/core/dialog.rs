@@ -120,14 +120,17 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
     Some(Shown { text: rows[start..=end].join("\n"), yes: if cut { Vec::new() } else { yes }, lasting, ends: !lasting, cut, ..Default::default() })
 }
 
-/// A question of Copilot, as 1.0.130 draws it, seen on 28 December 2026: whether a folder is trusted, for this session or for good, or a
-/// command may run. It stands in a frame at the end of the screen. Of a long command the beginning fits, and a row says that there is more.
+/// A question of Copilot, as 1.0.130 draws it, seen on 28 and 29 December 2026: whether a folder is trusted, for this session or for good,
+/// an extension is started, or a command may run. It stands in a frame at the end of the screen, with at most the status line of the
+/// host user below it, one row. Of a long command the beginning fits, and a row says that there is more.
 fn of_copilot(rows: &[&str]) -> Option<Shown> {
-    let end = rows.iter().rposition(|r| !r.is_empty())?;
+    let last = rows.iter().rposition(|r| !r.is_empty())?;
+    let end = if last > 0 && rows[last - 1].starts_with('╰') { last - 1 } else { last };
     let start = rows[..end].iter().rposition(|r| !r.starts_with('│')).filter(|i| rows[*i].starts_with('╭') && rows[end].starts_with('╰'))?;
     let inner: Vec<&str> = rows[start + 1..end].iter().map(|r| r.trim_matches('│').trim_end()).collect();
     inner.last().filter(|r| r.ends_with("enter to select · esc to cancel"))?;
-    let trust = inner.iter().any(|r| r.trim() == "Do you trust the files in this folder?");
+    // A no to these two does not end the turn: an extension is left out, and the session goes on.
+    let trust = inner.iter().any(|r| r.trim() == "Do you trust the files in this folder?") || inner[0].starts_with(" Launch extension \"");
     if !trust && !inner.iter().any(|r| r.trim() == "Do you want to run this command?") {
         return None;
     }
@@ -248,14 +251,14 @@ impl Core {
         }
     }
 
-    /// Copilot asks whether to trust a folder and says `idle`: the pane waits for them all the same, for as long as the question is there.
+    /// Copilot asks whether to trust a folder and says `idle`, and for an extension `blocked` without a word: the pane waits for them all the same, for as long as the question is there.
     pub(super) fn copilot_asks(&mut self, id: PaneId) {
-        const TRUST: &str = "trust this folder";
+        const ASKS: [&str; 2] = ["trust this folder", "start an extension"];
         let Some(p) = self.panes.get_mut(&id) else { return };
-        let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).is_some_and(|d| !d.ends);
-        if asks {
-            self.prompts(id, TRUST);
-        } else if p.prompt == TRUST {
+        let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).filter(|d| !d.ends);
+        if let Some(d) = asks {
+            self.prompts(id, ASKS[d.text.starts_with(" Launch extension") as usize]);
+        } else if ASKS.contains(&p.prompt.as_str()) {
             p.prompt.clear();
             self.settle(id);
         }
