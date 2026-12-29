@@ -35,10 +35,11 @@ expect@5 p4.text~="plain n\nplain o\nplain t\nplain y\nplain e\nplain t" A.state
 # The Floor hears of the C-a at once. With no key it ends after 5 seconds, in ph and there together, and a y after that is a plain one.
 termkeys T C-a
 expect@5 p4.text~="plain t\nglow" T.row.44~=" C-a"
-advance 4000
-expect p4.text!~="dark" T.row.44~=" C-a"
-advance 1500
+advance 5500
 expect@5 p4.text~="glow\ndark" T.row.44!~=" C-a"
+# Not before: ph says how long it was by its own clock, since on a full Mac a look after 4 seconds comes after 5.
+say S clear; jq -s 'map(select(.op == "dark").after) | [length, last >= 5000]' -c ph.log; echo glowed-$((1+1))
+expect S.text~="[1,true]\nglowed-2"
 termkeys T y
 expect@5 p4.text~="glow\ndark\nplain y" A.state=blocked mandate-ledger.md.lines=0
 # What would be the sign of a yes is none from a keyboard or in a paste.
