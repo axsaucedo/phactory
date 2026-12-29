@@ -52,15 +52,69 @@ impl Row {
 
     /// Whether it is of the kind asked for and has every word.
     pub fn is(&self, f: &Filter) -> bool {
-        self.is_in("", f)
-    }
-
-    /// The same, where the project it is in can have the words too.
-    pub fn is_in(&self, project: &str, f: &Filter) -> bool {
-        let temporary = if self.temporary { "temporary" } else { "" };
-        let all = [self.name.as_str(), &self.tab_name, &self.pane, &self.program, &self.folder, self.state.word(), &self.about, &self.says, temporary, project].join(" ").to_lowercase();
+        let all = [&self.name, &self.tab_name, &self.pane, &self.program, &self.folder, self.state.word(), &self.about, &self.says, self.temporary()].join(" ").to_lowercase();
         f.fits(&self.agent, &self.path) && f.words.iter().all(|w| all.contains(w.as_str()))
     }
+
+    fn temporary(&self) -> &'static str {
+        if self.temporary { "temporary" } else { "" }
+    }
+
+    /// The same as in fzf, where letters with gaps are enough and what stands for its tab and its project can have the words
+    /// too: how each word hits it where it does so best, or none if one does not.
+    pub fn hits(&self, tab: &str, project: &str, f: &Filter) -> Option<Vec<Hit>> {
+        let names = [&self.tab_name, &self.pane, &self.program, &self.folder, self.state.word(), self.temporary(), tab, project];
+        let best = |w: &String| {
+            let name = hit(&self.name, w, true).map(|h| (h.0, false));
+            let rest = names.iter().filter_map(|t| hit(t, w, true)).chain([&self.about, &self.says].into_iter().filter_map(|t| hit(t, w, false)));
+            name.into_iter().chain(rest.map(|h| (h.0, true))).min_by_key(far)
+        };
+        f.words.iter().map(best).collect::<Option<Vec<_>>>().filter(|_| f.fits(&self.agent, &self.path))
+    }
+}
+
+/// How a word hits a text, the best first.
+#[derive(Clone, Copy, PartialEq, PartialOrd, Eq, Ord)]
+pub enum How {
+    Whole,
+    Start,
+    Part,
+    Gaps,
+}
+
+/// How, and whether that is in the rest of the row and not in its name.
+pub type Hit = (How, bool);
+
+/// How far a hit is from the best. A name is before the rest, but a word of the rest that is hit from its
+/// beginning is before a piece out of the middle of a name.
+pub fn far(&(how, rest): &Hit) -> usize {
+    let how = how as usize;
+    if how < 2 { how + 2 * rest as usize } else { 2 * how + rest as usize }
+}
+
+/// The best hit of a word, which is in small letters, and the places of its letters. In a `name` the letters may have any gaps. A sentence
+/// has nearly every word in it that way, so there they are in one word of it, from its beginning. A number has no gaps.
+pub fn hit(text: &str, word: &str, name: bool) -> Option<(How, Vec<usize>)> {
+    let text: Vec<char> = text.chars().map(|c| c.to_lowercase().next().unwrap_or(c)).collect();
+    let word: Vec<char> = word.chars().collect();
+    let edge = |i: usize| i == 0 || i >= text.len() || !text[i - 1].is_alphanumeric() || !text[i].is_alphanumeric();
+    let whole = text.windows(word.len().max(1)).enumerate().filter(|(_, t)| *t == word).map(|(i, t)| {
+        let end = i + t.len();
+        (if !edge(i) { How::Part } else if edge(end) { How::Whole } else { How::Start }, (i..end).collect())
+    });
+    if let Some(best) = whole.min_by_key(|h: &(How, Vec<usize>)| h.0) {
+        return Some(best);
+    }
+    if word.iter().all(char::is_ascii_digit) {
+        return None;
+    }
+    // From each place where it can begin, and of these the closest together.
+    let from = |i: usize| {
+        let mut rest = (i..text.len()).take_while(|j| name || !text[*j].is_whitespace());
+        word.iter().map(|c| rest.find(|j| text[*j] == *c)).collect::<Option<Vec<_>>>()
+    };
+    let starts = (0..text.len()).filter(|i| text[*i] == word[0] && (name || edge(*i)));
+    starts.filter_map(from).min_by_key(|at| at[at.len() - 1] - at[0]).map(|at| (How::Gaps, at))
 }
 
 /// What is typed over a list: words, and before them `@` for agents only. After
