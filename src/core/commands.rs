@@ -69,7 +69,8 @@ impl Core {
         for c in new {
             match self.commands.all.iter_mut().find(|o| (o.pid, o.start) == (c.pid, c.start)) {
                 // The first program that its shell ran, and not the last of a row of them.
-                Some(o) if is_shell(std::slice::from_ref(&o.program)) || o.program == NAMELESS => o.program = c.program,
+                // Nor the `ph heavy` that waited its turn before it had one.
+                Some(o) if is_shell(std::slice::from_ref(&o.program)) || o.program == NAMELESS || ["ph", "ph-dev"].contains(&o.program.as_str()) => o.program = c.program,
                 Some(_) => {}
                 None => self.commands.all.push(c),
             }
