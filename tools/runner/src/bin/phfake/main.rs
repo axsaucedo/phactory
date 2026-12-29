@@ -1211,7 +1211,7 @@ fn floor_keys() {
         }
     });
     let mut sign = String::new();
-    for b in std::io::stdin().bytes().map_while(Result::ok) {
+    for b in std::io::stdin().lock().bytes().map_while(Result::ok) {
         if b == 0x1b || !sign.is_empty() {
             sign.push(b as char);
             if b != b'~' && sign.len() < 7 {
