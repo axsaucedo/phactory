@@ -158,7 +158,7 @@ impl Core {
         // What was blocked can still be let through when its question has gone, unless they answered that in its tab.
         // And one that was answered stays until something has come of that. While ph holds a question of the same pane, nobody has looked.
         for mut d in was.into_iter().filter(|d| d.given || d.shown.block) {
-            d.left = d.left.or_else(|| (d.given && !self.permits.holds(d.pane)).then(Instant::now));
+            d.left = (d.given && !self.permits.holds(d.pane)).then(|| d.left.unwrap_or_else(Instant::now));
             let stands = |p: &Pane| p.exit.is_empty() && (d.gone || d.given || !p.unblocked) && self.fg_info(p).agent.is_some();
             if self.panes.get(&d.pane).is_some_and(stands) {
                 self.permits.dialogs.push(Dialog { gone: d.shown.block, ..d });

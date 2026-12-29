@@ -515,7 +515,7 @@ impl FakeProg {
                 self.dialog = Some(Vec::new());
                 return (Vec::new(), false);
             }
-            SHOWN.store(0, Ordering::SeqCst);
+            SHOWN.fetch_add(1, Ordering::SeqCst);
             return ((osc7501("working", "") + &format!("\x1b[2J\x1b[Hpressed {}\r\n", quote(&keys))).into(), false);
         }
         let mut echo = Vec::new();
@@ -656,12 +656,13 @@ impl FakeProg {
                 let mut was = std::fs::read_to_string(&file).unwrap_or_default();
                 let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } + &screen(&was);
                 self.dialog = Some(Vec::new());
-                SHOWN.store(1, Ordering::SeqCst);
+                let mine = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
                 std::thread::spawn(move || {
-                    while SHOWN.load(Ordering::SeqCst) == 1 {
+                    while SHOWN.load(Ordering::SeqCst) == mine {
                         std::thread::sleep(Duration::from_millis(100));
                         let now = std::fs::read_to_string(&file).unwrap_or_default();
-                        if now != was {
+                        // Answered meanwhile: what stands there now is the end of it.
+                        if now != was && SHOWN.load(Ordering::SeqCst) == mine {
                             out(screen(&now));
                             was = now;
                         }
@@ -1141,7 +1142,7 @@ fn blocked_list(rows: &[(String, String)], at: usize) -> String {
 /// In what the host user answers on a card.
 const GIVEN: &str = "(Given by the host user";
 
-/// 1 while a dialog is shown.
+/// Another number each time a dialog is shown or answered, so that only the one that stands there draws itself again.
 static SHOWN: AtomicI32 = AtomicI32::new(0);
 
 /// One request to ph from this very process, as docs/protocol.md has it.

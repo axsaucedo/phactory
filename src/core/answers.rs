@@ -258,16 +258,17 @@ impl Core {
             // Nothing if the session has ended, also where its shell is still there: then nobody saw what came of it.
             let there = |p: &&Pane| p.exit.is_empty() && (w.went || self.fg_info(p).agent.is_some());
             let blocked = self.panes.get(&w.pane).filter(there).map(|p| p.own.0 == State::Blocked);
-            let left = |code: &String| self.permits.dialogs.iter().find(|d| d.code == *code).map(|d| d.left);
+            // For how long it has been off its screen as ph has seen it. What stands there since the last look nobody knows.
+            let left = |code: &String| self.permits.dialogs.iter().find(|d| d.code == *code).map(|d| Some(self.permits.looked?.saturating_duration_since(d.left?)));
             // It left a moment ago, and that is looked at to the end.
-            if blocked.is_some() && !w.went && Instant::now() >= w.until && matches!(&w.effect, Effect::Left(c) if left(c).flatten().is_some_and(|t| t.elapsed() < LEFT)) {
+            if blocked.is_some() && !w.went && Instant::now() >= w.until && matches!(&w.effect, Effect::Left(c) if left(c).flatten().is_some_and(|t| t < LEFT)) {
                 self.answers.watched.push(Watch { until: Instant::now() + AGAIN, ..w });
                 continue;
             }
             let ended = blocked.is_none() && w.no;
             let came = ended || blocked.is_some() && match &w.effect {
                 // The same words on the screen after the session has worked are another question.
-                Effect::Left(code) => w.went || left(code).is_none_or(|l| l.is_some_and(|t| t.elapsed() >= LEFT)),
+                Effect::Left(code) => w.went || left(code).is_none_or(|l| l.is_some_and(|t| t >= LEFT)),
                 Effect::GoesOn(_) => w.went,
                 Effect::Taken { hook, child } => (hook.1.is_none() || proc::start_time(hook.0) != hook.1) && (*child || w.went || blocked != Some(true)),
             };
