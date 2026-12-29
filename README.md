@@ -32,6 +32,7 @@ It is built from source. You need:
 - Apple's command line tools (`xcode-select --install`), which have `git`, `make` and the linker.
 - Rust, with [rustup](https://rustup.rs). ph is built with the current stable; if yours is old, run `rustup update stable`.
 - `fzf` (`brew install fzf`), for `C-a f`, `C-a ?` and the lists of projects and folders. ph was built with 0.57. The rest works without it.
+- [Claude Code](https://code.claude.com/docs), as `claude` on your `PATH` and logged in, for the phantom. The rest works without it. The phantom then stands in your list as an error, and its pane says `claude ended with No such file or directory`. `ph set phantom=off` switches it off.
 - The folder `~/.local/bin`, on your `PATH`. `make install` stops if it is not.
 
 ```sh
@@ -46,12 +47,12 @@ The first `make install` runs `make setup`, which downloads what ph is built fro
 | Where | What |
 |---|---|
 | `~/.local/bin/ph` | The program. |
-| `~/.local/share/ph/` | `md-editor`, which shows and edits pages, and φactory.app, which shows notifications if you switch them on. In `shipped/` are the plugins that come with ph. |
+| `~/.local/share/ph/` | `md-editor`, which shows and edits pages, and φactory.app, which shows notifications if you switch them on. In `shipped/` are the plugins that come with ph: the one that shows pages, and the Phactory Floor. |
 
 ## Your first session
 
-1. In a Ghostty window, not inside tmux, go to a project and type `ph`. It starts the daemon and shows one tab with your shell, named after the folder.
-2. Press `C-a s` (ctrl+a, then s). There is a second pane at the right, in the same folder.
+1. In a Ghostty window, not inside tmux, go to a project and type `ph`. It starts the daemon. In front is the phantom, which asks once whether you trust its folder. Your shell is tab 1, named after the project: `C-a 1` (ctrl+a, then 1) goes to it, and `C-a g` to the phantom.
+2. In your shell press `C-a s`. There is a second pane at the right, in the same folder.
 3. Start an agent in it as you always do, for example `claude`. The title of the pane and the tab now say how it is.
 4. Press `C-h` to go back to the left pane, and `C-l` to the right one.
 5. Press `C-a c` for a new tab and `C-a 1` to return to the first.
@@ -71,6 +72,8 @@ The keys to begin with:
 | `C-a x` | close the pane |
 | `C-a d` | leave; everything keeps running |
 | `C-a ?` | every key, to search |
+
+`ph set panel=floor` puts the Phactory Floor beside the phantom, in place of the page of its tasks: cards with what waits for your answer. `ph set panel=on` brings the page back.
 
 If you need `C-a` for something else, `ph set prefix=C-b` makes it another key. To send a `C-a` to a program, press it twice. These work without `C-a`, and so never reach the program in the pane: `C-h`, `C-j`, `C-k`, `C-l` and `C-\` (but Vim and Neovim get them), alt with a number, and ctrl+tab.
 
@@ -129,13 +132,13 @@ ph itself sends nothing over the network. It fetches something only when you say
 
 ## Leave it, or remove it
 
-To leave for now, press `C-a d` or close the window. `ph kill-server` ends every pane and the daemon, and forgets the layout.
+To leave for now, press `C-a d` or close the window. `ph kill-server --force` ends every pane and the daemon, and forgets the layout. Without `--force` it ends nothing while an agent is open, and the phantom is one.
 
 To remove it, in this order, since the first two need `ph`:
 
 ```sh
 ph setup --undo     # your own files as they were, and the copies gone
-ph kill-server      # ends every pane
+ph kill-server --force   # ends every pane, with all agents and the phantom
 make uninstall      # in this folder: takes out what make install put in ~/.local
 rm -rf ~/.ph        # settings, logs, index, and temporary work: look in ~/.ph/kept and ~/.ph/tmp first
 ```
