@@ -1,5 +1,5 @@
 # A subagent that waits for him makes its pane wait, so that all that finds a waiting
-# pane finds it: C-a n, the counts, a closed heading, ph wait, and one notification. Here
+# pane finds it: ph focus --waiting, the counts, a closed heading, ph wait, and one notification. Here
 # a hook of his own holds the question, so that Claude Code itself says `working`: nobody
 # saw then that something waits.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
@@ -29,7 +29,7 @@ expect A.children="tests blocked approve Bash: make, docs blocked approve Bash: 
 expect@6 banners.lines=1 banners.last~="docs: approve Bash: rm -r build" banners.last~="	sound	"
 sleep 2500
 expect banners.lines=1
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=A
 focus S
 termkeys T C-a w

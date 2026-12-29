@@ -289,7 +289,7 @@ pub struct Core {
     log: Option<std::fs::File>,
     /// The day that its lines are of, in UTC.
     log_day: String,
-    /// The pane `C-a n` went to last, and since when it was waiting then.
+    /// The pane `ph focus --waiting` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, (usize, i64, u64))>,
     /// When to interrupt him with a notification.
     notify: Notify,
@@ -788,11 +788,12 @@ impl Core {
         }
         self.note_place();
         self.come_back();
+        self.see_to_lent();
     }
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -812,6 +813,7 @@ impl Core {
             self.learn(id);
         }
         self.see_to_panel();
+        self.see_to_lent();
         self.end_waits();
         self.go_on_telling();
         self.go_on_visiting();
@@ -1708,7 +1710,7 @@ impl Core {
         self.focus_moved(old);
     }
 
-    /// `C-a n`: go to the next session that waits for the owner, as the status
+    /// `ph focus --waiting`: go to the next session that waits for the owner, as the status
     /// line counts them, in the order of the sidebar, and round again. The place in
     /// the round is what the pane jumped to last waits for and since when, not which
     /// panes still wait, since looking at a finished one takes it off.
@@ -1723,7 +1725,7 @@ impl Core {
         } else {
             let here = f.and_then(|id| since(self.panes.get(&id)?)).is_some();
             let say = if here { "no other pane is waiting for you" } else { "no pane is waiting for you" };
-            self.say(&rows::keyed("C-a n", self.leader), say.into());
+            self.say("waiting", say.into());
         }
     }
 

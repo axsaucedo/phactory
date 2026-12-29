@@ -1,5 +1,5 @@
 // What waits for him, as rows that nothing covers up: the one list that the sidebar, the
-// counts on the status line, C-a n and `ph waiting` have. A row comes when a pane begins to wait
+// counts on the status line, `ph focus --waiting` and `ph waiting` have. A row comes when a pane begins to wait
 // and leaves when he has dealt with it, not when the pane shows something else: a
 // question has waited for hours, because the pane that had it had gone on to another state.
 // It is in a file (waiting.rs) and not only in memory, since what waits has to be there after

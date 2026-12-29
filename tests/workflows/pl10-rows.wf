@@ -1,5 +1,5 @@
 # A connected program shows rows for sessions that have no pane. Each counts as an agent: in the sidebar with what it asks,
-# who started it and what runs behind it, on the status line, in a notification, for C-a n, ph ls, ph waiting and ph wait.
+# who started it and what runs behind it, on the status line, in a notification, for ph focus --waiting, ph ls, ph waiting and ph wait.
 # To go to one opens it, as the same pane with its variables, in a new tab. Before that nothing can answer it: ph send,
 # ph key and ph tell are refused. When the program is gone its rows say unknown, open or not, and another one of its name has them back.
 # Rewritten on 26 December 2026: the list of all panes left the sidebar and is in the overview only (C-a w), so what is said here of it is checked there. The owner that day,
@@ -42,7 +42,7 @@ expect L.out~="reader: may I?"
 type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"boss\",\"name\":\"the boss\",\"state\":\"working\",\"text\":\"\"}\r"
 type F "{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"-c\",\"echo opened $PH_PANE as $WHO; exec cat\"],\"cwd\":\"/\",\"env\":{\"WHO\":\"two\"},\"pane\":\"cart\",\"name\":\"fix the cart\",\"state\":\"blocked\",\"kind\":\"question\",\"text\":\"again?\",\"parent\":\"boss\"}\r"
 expect T.row.39~="1 blocked"
-termkeys T C-a n
+phrun GO focus --waiting
 expect tabs=4 focus=cart cart.tab=4 tab.4.name="fix the cart" cart.text~="opened cart as two"
 # Its question is answered by the keyboard of the host user, as any other (at01). When it works ph send reaches it.
 phrun M send cart yes --enter

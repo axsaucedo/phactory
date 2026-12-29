@@ -504,7 +504,7 @@ impl Pane {
         self.state == State::Blocked && self.kind != NEEDS
     }
 
-    /// It waits for the owner: what the status line counts and C-a n visits.
+    /// It waits for the owner: what the status line counts and `ph focus --waiting` visits.
     pub(super) fn waits(&self) -> bool {
         matches!(self.state, State::Blocked | State::Error) || (self.state == State::Done && self.unseen) || self.kind == NEEDS
     }

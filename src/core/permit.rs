@@ -6,8 +6,10 @@ use super::answers::Effect;
 use super::dialog::Dialog;
 use super::recent::Visit;
 use crate::clock::Instant;
+use crate::input::Ev;
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
+use crate::vt::{Key, Mods};
 use crate::{clock, proc};
 use serde_json::{Value, json};
 use std::hash::{Hash, Hasher};
@@ -48,9 +50,31 @@ pub(super) struct Permits {
     /// The dialogs on the screens of agents, and when they were looked for (dialog.rs).
     pub(super) dialogs: Vec<Dialog>,
     pub(super) looked: Option<Instant>,
+    /// The key of the host user on the Floor that gave the last answer that lasts.
+    pub(super) lasted: Option<Instant>,
     /// The list of blocked actions that ph has open in a pane, for a yes (recent.rs).
     pub(super) visit: Option<Visit>,
+    /// The letters that the Floor takes after ph's prefix now, as it named them itself. `\r` is Enter.
+    letters: String,
+    /// The prefix was handed to the Floor, whose buttons glow.
+    lent: Option<Lent>,
 }
+
+/// In which pane, by which window, and until when it holds.
+struct Lent {
+    pane: PaneId,
+    from: Option<u64>,
+    until: Instant,
+}
+
+/// What the Floor gets for ph's prefix: `ESC [ N ~` with these, and `SIGN` and the code of a letter for that letter after it. Each says
+/// how it is and none switches over, so the Floor cannot get out of step, and no key or paste arrives there as one of them.
+const SIGN: u32 = 9000;
+const DARK: u32 = SIGN;
+const GLOW: u32 = SIGN + 1;
+
+/// So long the Floor's buttons glow with no key after the prefix.
+const GLOWS: Duration = Duration::from_secs(5);
 
 impl Permits {
     /// A key went to the pane, or its agent's turn is over: whatever it asked may have its answer there, and Claude Code does not
@@ -132,6 +156,54 @@ impl Core {
         self.permits.board.is_some_and(|(id, pid)| self.panel() == Some(id) && self.panes.get(&id).is_some_and(|p| p.pid == pid && p.exit.is_empty()))
     }
 
+    /// ph's prefix was pressed, by the host user's own keyboard. A Floor that has the keys and has named letters hears of it, so that its
+    /// buttons glow with the tabs.
+    pub(super) fn lend(&mut self) {
+        let Some(pane) = self.focus().filter(|id| self.hand && self.board_answers() && self.panel() == Some(*id) && !self.permits.letters.is_empty()) else { return };
+        self.permits.lent = Some(Lent { pane, from: self.from, until: Instant::now() + GLOWS });
+        self.sign(pane, GLOW);
+    }
+
+    /// Whether what comes after the prefix is the Floor's: one of its letters. It gets that with a sign on it, and only so does a
+    /// letter answer there. For all else its buttons turn dark, and ph does what it always does.
+    pub(super) fn floor_takes(&mut self, e: &Ev) -> bool {
+        let Some(l) = self.permits.lent.take() else { return false };
+        let letter = match e {
+            Ev::Key(k) if self.hand && Mods::SHIFT.contains(k.mods) && self.focus() == Some(l.pane) => {
+                let c = if k.key == Key::Enter && k.mods.is_empty() { Some('\r') } else { k.text.chars().next().filter(|_| k.text.len() == 1) };
+                c.filter(|c| self.permits.letters.contains(*c))
+            }
+            _ => None,
+        };
+        self.sign(l.pane, letter.map_or(DARK, |c| SIGN + c as u32));
+        if let Some(p) = self.panes.get_mut(&l.pane).filter(|_| letter.is_some()) {
+            p.hand = Some(Instant::now());
+        }
+        letter.is_some()
+    }
+
+    /// The prefix that the Floor heard of is over: something else is in front, that window has gone, or nobody pressed a key.
+    pub(super) fn see_to_lent(&mut self) {
+        let Some(l) = &self.permits.lent else { return };
+        let (pane, late) = (l.pane, Instant::now() >= l.until || l.from.is_some_and(|id| self.ui.iter().all(|c| c.sub.id != id)));
+        if late || !self.prefix || self.focus() != Some(pane) {
+            self.dirty |= late;
+            self.prefix &= !late;
+            self.permits.lent = None;
+            self.sign(pane, DARK);
+        }
+    }
+
+    pub(super) fn lent_due(&self) -> Option<Instant> {
+        self.permits.lent.as_ref().map(|l| l.until)
+    }
+
+    fn sign(&mut self, pane: PaneId, n: u32) {
+        if let Some(p) = self.panes.get_mut(&pane) {
+            p.his(format!("\x1b[{n}~").into_bytes());
+        }
+    }
+
     /// They look at the pane, where its own dialog is.
     fn sees(&self, id: PaneId) -> bool {
         self.visible(id) || self.ui.iter().any(|c| c.pane == Some(id))
@@ -158,7 +230,7 @@ impl Core {
         }
         let of = |a: &Ask| {
             let p = &self.panes[&a.pane];
-            json!({"code": a.code, "kind": "permission", "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "says": a.says, "text": a.text, "since": a.since})
+            json!({"code": a.code, "kind": "permission", "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "says": a.says, "text": a.text, "since": a.since, "options": [], "same": "", "age": "", "size": ""})
         };
         let all = Value::from(self.permits.asks.iter().map(of).chain(self.dialogs_for_floor()).collect::<Vec<_>>()).to_string();
         if let Some(dir) = self.dir().filter(|_| all != self.permits.wrote) {
@@ -210,10 +282,12 @@ impl Core {
     fn answer_once(&mut self, r: &Req) -> Result<String, String> {
         let board = self.floor_of(r)?;
         if r.text == "ready" {
-            self.permits.board = Some(board);
-            self.permits.wrote.clear();
+            if self.permits.board.replace(board) != Some(board) {
+                self.permits.wrote.clear();
+            }
+            self.permits.letters = r.data.iter().filter(|b| b.is_ascii_alphanumeric() || **b == b'\r').map(|b| *b as char).collect();
             self.see_to_permits();
-            return Ok(String::new());
+            return Ok(self.permits.letters.clone());
         }
         self.by_their_key(r)?;
         let Some(i) = self.permits.asks.iter().position(|a| a.code == r.name) else {

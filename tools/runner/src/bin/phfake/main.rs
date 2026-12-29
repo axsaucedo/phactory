@@ -98,7 +98,8 @@
 //!   phfake loginwindow PID...
 //!                   not for a pane: sends each SIGTERM, as macOS does to all that was started from an app when that ends.
 //!                   ph takes it for loginwindow where PH_LOGINWINDOW is the path of this program.
-//!   phfake floor    stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
+//!   phfake floor    with a file `letters` a Floor that takes these after C-a (floor_keys). Else it
+//!                   stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), enter-ready, send@ID TEXT, an answer for the
 //!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
@@ -1198,17 +1199,65 @@ fn request(req: &serde_json::Value) -> String {
     format!("{}{}", v["text"].as_str().unwrap_or(""), v["err"].as_str().unwrap_or(""))
 }
 
+/// A Floor whose answers are behind C-a: it names the letters of the file `letters`, `E` for Enter, again when that changes, and says all that
+/// arrives. Only a `y` with ph's sign on it (docs/protocol.md, `answer`) is a yes to the first question, whether its buttons glow or not.
+fn floor_keys() {
+    raw_mode();
+    std::thread::spawn(|| {
+        let mut was = None;
+        loop {
+            let now = std::fs::read_to_string("letters").unwrap_or_default();
+            if was.as_ref() != Some(&now) {
+                out(format!("takes [{}]\r\n", request(&serde_json::json!({"op": "answer", "text": "ready", "data": b64_encode(now.trim().replace('E', "\r").as_bytes())})).replace('\r', "E")));
+                was = Some(now);
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    });
+    let mut sign = String::new();
+    for b in std::io::stdin().lock().bytes().map_while(Result::ok) {
+        if b == 0x1b || !sign.is_empty() {
+            sign.push(b as char);
+            if b != b'~' && sign.len() < 7 {
+                continue;
+            }
+        }
+        let said = match std::mem::take(&mut sign).as_str() {
+            "" => format!("plain {}", (b as char).escape_default()),
+            "\x1b[9001~" => "glow".into(),
+            "\x1b[9000~" => "dark".into(),
+            "\x1b[9121~" => {
+                let asks: serde_json::Value = std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+                format!("yes: {}", request(&serde_json::json!({"op": "answer", "text": "yes", "name": asks[0]["code"], "data": b64_encode(asks[0]["text"].as_str().unwrap_or("").as_bytes())})))
+            }
+            "\x1b[9013~" => "send".into(),
+            s => format!("sign {}", s.escape_default()),
+        };
+        out(said + "\r\n");
+    }
+}
+
 fn floor() {
+    if std::path::Path::new("letters").exists() {
+        return floor_keys();
+    }
     if !std::path::Path::new("mute").exists() {
         request(&serde_json::json!({"op": "answer", "text": "ready"}));
     }
     println!("FLOOR");
-    for line in std::io::stdin().lines().map_while(Result::ok) {
+    // `2 A,B` answers both with the one key of that line, and `3! A` says that it was pressed twice.
+    let each = |l: String| match l.split_once(' ') {
+        Some((w, panes)) if w.starts_with(|c: char| c.is_ascii_digit()) => panes.split(',').map(|p| format!("{w} {p}")).collect::<Vec<_>>(),
+        _ => vec![l],
+    };
+    for line in std::io::stdin().lines().map_while(Result::ok).flat_map(each) {
         // What a program sends can have more than one line: \n in it.
         let line = line.replace("\\n", "\n");
         let (word, why) = line.split_once(' ').unwrap_or((&line, ""));
-        // yes@ID and no@ID: the same with an id.
-        let (word, given) = word.split_once('@').filter(|w| ["yes", "no"].contains(&w.0)).unwrap_or((word, ""));
+        // yes@ID and no@ID: the same with an id. A number is the answer with that number.
+        let option = |w: &str| w.parse::<usize>().is_ok();
+        let (word, given) = word.split_once('@').filter(|w| ["yes", "no"].contains(&w.0) || option(w.0)).unwrap_or((word, ""));
+        let (word, twice) = word.strip_suffix('!').map_or((word, ""), |w| (w, "twice"));
         let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
         // `yes PANE` is for the question of that pane, else for the first.
         let all = asks();
@@ -1217,7 +1266,7 @@ fn floor() {
             std::thread::sleep(Duration::from_secs(2));
         }
         let text = q["text"].as_str().unwrap_or("").to_string() + if word == "wrong" { " " } else { "" };
-        let req = serde_json::json!({"op": "answer", "id": given, "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" { "no" } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
+        let req = serde_json::json!({"op": "answer", "id": given, "yes": twice, "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" || option(word) { word } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
         if word == "enter-ready" {
             println!("enter-ready: {:?}", request(&serde_json::json!({"op": "enter", "text": "ready"})));
             continue;
@@ -1382,6 +1431,36 @@ fn main() {
         out("Resume this conversation?\r\n  1. From a summary\r\n  2. All of it\r\n  3. Don't ask again\r\n");
         let mut key = [0u8; 1];
         while key[0] != b'\r' && matches!(std::io::stdin().read(&mut key), Ok(n) if n > 0) {}
+    }
+    // Its questions as its 2.1.358 draws them: before an old conversation, and what the file "start-SESSION" in PH_DIR has, a line each, with
+    // "- " before an answer and "* " before the marked one. No state is reported while they stand there.
+    let old = "This session is 11h old and 692.4k tokens.\n\nResuming the full session uses a lot of your usage limits. Resuming from a summary uses less.\n\n* Resume from summary (instant, recommended)\n- Resume full session as-is\n- Don't ask again\n\nenter to confirm · esc to cancel";
+    let back = f.session.starts_with("aged") && argv.iter().any(|a| a == "--resume");
+    let start = if back { Some(old.to_string()) } else { std::env::var("PH_DIR").ok().and_then(|d| std::fs::read_to_string(format!("{d}/start-{}", f.session)).ok()) };
+    if let Some(q) = start.filter(|_| name == "claude") {
+        let words: Vec<&str> = q.lines().filter_map(|l| l.strip_prefix("- ").or(l.strip_prefix("* "))).collect();
+        let (mut at, mut key) = (q.lines().filter(|l| l.starts_with("- ") || l.starts_with("* ")).position(|l| l.starts_with("* ")).unwrap_or(0), [0u8; 8]);
+        loop {
+            let mut n = 0;
+            let rows: String = q.lines().map(|l| match l.strip_prefix("- ").or(l.strip_prefix("* ")) {
+                Some(w) => {
+                    n += 1;
+                    let mark = if n == at + 1 { '❯' } else { ' ' };
+                    if back { format!("  {mark} {n}. {w}\r\n") } else { format!(" {mark} {w}\r\n") }
+                }
+                None => format!("{}{l}\r\n", if back { "  " } else { " " }),
+            }).collect();
+            out(format!("\x1b[2J\x1b[H{}\r\n{rows}", "─".repeat(f.cols.max(10) as usize)));
+            // Keys that came together are each their own.
+            let n = std::io::stdin().read(&mut key).unwrap_or(0);
+            for k in key[..n].iter().filter(|k| b"AB".contains(k)) {
+                at = if *k == b'A' { at.saturating_sub(1) } else { (at + 1).min(words.len().saturating_sub(1)) };
+            }
+            if n == 0 || key[..n].contains(&b'\r') {
+                break;
+            }
+        }
+        out(format!("\x1b[2J\x1b[Hchose: {}\r\n", words.get(at).unwrap_or(&"")));
     }
     let hello = f.start(&argv);
     out(hello);

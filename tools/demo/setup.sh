@@ -57,5 +57,5 @@ There are: phactory, engine, seed-garden, harness and docs in tabs, sound and wa
  3. C-a w and type: wat. Enter visits water, which is hidden.
  4. C-a b there: it has a tab. C-a b again: hidden, and you are where you were.
  5. tools/demo/later.sh in another terminal: water asks, harness breaks off, sound finishes.
- 6. C-a n, again and again: to each that waits.
+ 6. ph focus --waiting, again and again: to each that waits.
 T
