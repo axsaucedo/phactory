@@ -52,6 +52,8 @@ pub(super) struct Tell {
     page: Option<Page>,
     /// For the phantom too it is typed if it can be: it is to go on after a stop of ph, and no session's message.
     typed: bool,
+    /// Its agent is to rest after it (stands.rs).
+    rests: bool,
 }
 
 impl Tell {
@@ -62,7 +64,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, id: String::new(), page: None, typed: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, id: String::new(), page: None, typed: false, rests: false }
     }
 }
 
@@ -109,7 +111,7 @@ impl Core {
         };
         let text = format!("From {who}, {}\n{}", crate::told::NOT_TYPED, no_sender(&said));
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
-        self.tells.push(Tell { yes, reply: Some(reply), from, ..Tell::of_ph(id, text) });
+        self.tells.push(Tell { yes, reply: Some(reply), from, rests: r.rests, ..Tell::of_ph(id, text) });
         self.go_on_telling();
     }
 
@@ -275,6 +277,16 @@ impl Core {
                     left.push(t);
                 }
                 Some(answer) => {
+                    // One of ph's own that a question caught between its text and its Enter: nobody waits for it, so the phantom hears of it.
+                    if let Err(why) = &answer && t.reply.is_none() && t.id.is_empty() && t.step == Step::Typed && self.lead() != Some(t.pane) {
+                        let of = short(&one_line(&t.text), 200);
+                        let text = format!("From ph: a message of mine stands in the box of pane {} and is not sent: {why}. It says: {of}", self.name_of(Some(t.pane)));
+                        eprintln!("ph: {text}");
+                        left.extend(self.lead().map(|lead| Tell::of_ph(lead, text)));
+                    }
+                    if answer.is_ok() {
+                        self.panes.entry(t.pane).and_modify(|p| p.rests = t.rests);
+                    }
                     self.answer_entered(&t.id, answer.as_ref().map(|_| ()).map_err(String::as_str), t.step != Step::Wait);
                     if let Err(why) = &answer && t.yes.is_some() {
                         let pane = self.name_of(Some(t.pane));

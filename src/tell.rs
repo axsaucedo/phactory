@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 
 pub fn tell(a: &[String]) -> i32 {
     let as_json = a.iter().any(|w| w == "--json");
-    let mut words: Vec<&String> = a.iter().filter(|w| *w != "--json").collect();
+    let rests = a.iter().any(|w| w == "--rest");
+    let mut words: Vec<&String> = a.iter().filter(|w| *w != "--json" && *w != "--rest").collect();
     let yes = words.iter().position(|w| *w == "--yes").map(|i| words.drain(i..words.len().min(i + 2)).nth(1).map_or("", |l| l.as_str()));
     let Some((text, panes)) = words.split_last().filter(|w| !w.1.is_empty() && !w.0.trim().is_empty()) else {
         eprintln!("ph: {}", rows::usage("tell"));
@@ -28,7 +29,7 @@ pub fn tell(a: &[String]) -> i32 {
     // Said at the end: whoever reads it may have stopped, which ends ph, and the others are to get it too.
     let (mut all, mut said, mut errors) = (Vec::new(), String::new(), String::new());
     // To all of them at once, since each takes the pause before its Enter and its agent's time to begin.
-    let ask = |pane: &String| client::ask(json!({"op": "tell", "pane": pane, "text": text, "yes": yes.unwrap_or("")}));
+    let ask = |pane: &String| client::ask(json!({"op": "tell", "pane": pane, "text": text, "yes": yes.unwrap_or(""), "rests": rests}));
     let answers: Vec<_> = std::thread::scope(|s| {
         let asked: Vec<_> = panes.iter().map(|p| s.spawn(|| ask(p))).collect();
         asked.into_iter().map(|a| a.join().unwrap_or_else(|_| Err("ph failed".into()))).collect()
