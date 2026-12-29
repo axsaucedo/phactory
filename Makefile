@@ -1,5 +1,5 @@
 # make splits a path at a blank, and what deletes a folder of its own would then delete the one above.
-ifneq ($(words $(CURDIR)),1)
+ifneq ($(words $(CURDIR) $(MAKEFILE_LIST)),2)
 $(error This folder has a blank in its path, which make cannot handle. Please move it to a path without one)
 endif
 
