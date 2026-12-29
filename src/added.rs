@@ -17,7 +17,7 @@ use std::time::Duration;
 /// All files of a plugin are read each time it is used, so it cannot be of any size.
 const MOST: u64 = 20 << 20;
 /// So long the page about a plugin stands before a key on it counts.
-const STANDS: Duration = Duration::from_secs(1);
+pub const STANDS: Duration = Duration::from_secs(1);
 const BOLD: &str = "\x1b[1m";
 const RED: &str = "\x1b[31m";
 const YELLOW: &str = "\x1b[33m";
@@ -78,9 +78,10 @@ fn path(ph_dir: &str, name: &str) -> String {
 }
 
 /// The plugins on the list, by name. One without a yes of the owner is only proposed, and not here. A file
-/// `plugins/.list` in ph's folder takes its place, for the tests.
+/// `plugins/.list` in ph's folder takes its place in a test, which is where `PH_NOW_FILE` is set. That is against mistakes, and not against a program that sets it.
 fn list(ph_dir: &str) -> Vec<(String, Record)> {
-    let text = fs::read_to_string(format!("{ph_dir}/plugins/.list")).unwrap_or(LIST.into());
+    let test = std::env::var_os("PH_NOW_FILE").and_then(|_| fs::read_to_string(format!("{ph_dir}/plugins/.list")).ok());
+    let text = test.unwrap_or(LIST.into());
     let text = format!("\n{text}");
     let each = text.split("\n== ").filter_map(|e| e.split_once('\n')).map(|(name, e)| (name.to_string(), Record::parse(e)));
     each.filter(|e| !e.1.approved.is_empty()).collect()
@@ -89,6 +90,11 @@ fn list(ph_dir: &str) -> Vec<(String, Record)> {
 /// Those on the list, each with its line, for the settings.
 pub fn listed_ones(ph_dir: &str) -> Vec<(String, String)> {
     list(ph_dir).into_iter().map(|(name, r)| (name, r.about)).collect()
+}
+
+/// Whether the list has another version of one that was added than the one that is here.
+pub fn is_newer(ph_dir: &str, name: &str) -> bool {
+    record(ph_dir, name).is_some_and(|r| list(ph_dir).iter().any(|e| e.0 == name && e.1.same(&r) && e.1.prints != r.prints))
 }
 
 /// `ph plugins find [WORDS]`: those on the list that have all the words.
@@ -178,7 +184,20 @@ fn git(at: &Path, args: &[&str]) -> Result<String, String> {
     c.env("GIT_TERMINAL_PROMPT", "0").env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_INDEX_FILE").stdin(Stdio::null());
     let o = c.output().map_err(|e| format!("cannot run git: {e}"))?;
     let said = String::from_utf8_lossy(&o.stderr);
-    if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).trim().into()) } else { Err(format!("git {}: {}", args[0], plain(said.trim().lines().last().unwrap_or("it failed")))) }
+    if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).trim().into()) } else { Err(format!("git {}: {}", args[0], plain(&said.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("; ")))) }
+}
+
+/// What he can do when a plugin does not come, and not what git says of it, which is in the log.
+pub fn why_not(name: &str, git: &str, here: bool) -> String {
+    let has = |words: &[&str]| words.iter().any(|w| git.contains(w));
+    let why = if has(&["not our ref", "unadvertised object", "couldn't find remote ref"]) {
+        "the version that ph's list names is no longer in its repository. A newer ph brings a newer list."
+    } else if has(&["resolve host", "Failed to connect", "Couldn't connect", "unable to access", "timed out", "Connection refused", "Network is unreachable"]) {
+        if git.contains("github.com") { "GitHub cannot be reached from here." } else { "its address cannot be reached from here." }
+    } else {
+        "its repository cannot be read. What git says of it is in the log of ph, ~/.ph/log.jsonl."
+    };
+    format!("{name} cannot be {}: {why}", if here { "updated" } else { "installed" })
 }
 
 /// A folder like ph's own with only the new files in it, which is looked at and then taken or deleted.
@@ -213,7 +232,11 @@ fn fetch(ph_dir: &str, name: &str, source: &str, folder: &str, commit: &str) -> 
     if !folder.is_empty() {
         git(&got, &["sparse-checkout", "set", "--cone", "--", folder])?;
     }
-    git(&got, &["fetch", "-q", "--depth", "1", "--no-tags", "--filter=blob:none", "origin", if commit.is_empty() { "HEAD" } else { commit }])?;
+    git(&got, &["fetch", "-q", "--depth", "1", "--no-tags", "--filter=blob:none", "origin", if commit.is_empty() { "HEAD" } else { commit }]).map_err(|e| {
+        // The settings show it on its row, and the log has all of it. Without a ph that runs there is neither.
+        let _ = client::ask(json!({"op": "plugins", "name": name, "text": "failed", "argv": [e]}));
+        why_not(name, &e, record(ph_dir, name).is_some())
+    })?;
     git(&got, &["checkout", "-q", "FETCH_HEAD"])?;
     let commit = git(&got, &["rev-parse", "HEAD"])?;
     fs::remove_dir_all(got.join(".git")).map_err(failed)?;
@@ -338,9 +361,14 @@ pub fn remove(name: &str) -> Result<String, String> {
     }
     // Without a ph that runs there is no feed to end.
     let _ = client::ask(json!({"op": "plugins", "name": name, "text": "stop"}));
-    let kept = away(&dir, name)?;
-    fs::remove_file(path(&dir, name)).map_err(|e| e.to_string())?;
-    plug::sleep(&dir, name, false)?;
+    gone(&dir, name)
+}
+
+/// The files of one that was added, once its feed has ended.
+pub fn gone(dir: &str, name: &str) -> Result<String, String> {
+    let kept = away(dir, name)?;
+    fs::remove_file(path(dir, name)).map_err(|e| e.to_string())?;
+    plug::sleep(dir, name, false)?;
     let data = format!("{dir}/plugins-data/{name}");
     let left = if Path::new(&data).exists() { format!("\nWhat it had saved is still there: {data}") } else { String::new() };
     Ok(format!("{name} is gone{kept}{left}"))
@@ -426,7 +454,7 @@ fn ask(stage: &str, name: &str) -> Result<String, String> {
 }
 
 /// What was typed before a page can be read is no answer to it.
-fn forget_typed() {
+pub fn forget_typed() {
     // SAFETY: only drops what has come in on the terminal of this page.
     unsafe { libc::tcflush(0, libc::TCIFLUSH) };
 }
@@ -620,7 +648,7 @@ fn read(tty: Raw, stage: &str, t: &str) -> Result<Raw, String> {
 }
 
 /// The lines, cut to the window, and the keys always in sight below them.
-fn draw(lines: &[String], keys: &[(&str, &str)]) {
+pub fn draw(lines: &[String], keys: &[(&str, &str)]) {
     let (cols, rows) = quick::size();
     let all: Vec<String> = lines.iter().flat_map(|l| wrap(l, cols.saturating_sub(4).max(20))).collect();
     let room = rows.saturating_sub(4).max(1);
@@ -659,7 +687,7 @@ fn wrap(l: &str, cols: usize) -> Vec<String> {
 }
 
 /// The next key that this page knows, Escape when nobody is there any more.
-fn key() -> char {
+pub fn key() -> char {
     let mut b = [0u8; 64];
     loop {
         match std::io::stdin().read(&mut b) {

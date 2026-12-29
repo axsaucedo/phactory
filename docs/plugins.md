@@ -71,6 +71,12 @@ A program that `ph view` starts for a line `opens` has the file as its last argu
 
 `shipped/editor/` in ph's repository uses all of them: it comes with ph and shows Markdown, by a script of one line. Your own plugin with `opens = md` goes before it.
 
+## Beside the phantom
+
+The host user names what stands on the right of the phantom, and only two things can: a plugin that comes with ph, which today is the Phactory Floor (`ph set panel=floor`, in `shipped/floor/`), or a program by its path (`ph set panel=/path/to/program`). A plugin in `~/.ph/plugins` cannot be named there, also not one called `floor`: that pane gets the keys that answer a permission, and any session can put a folder there. `ph floor` is ph's own command, so `ph plugins` tells you to rename such a folder. What a program there is told, and how it hands on an answer, is in `docs/protocol.md`, "The page of its tasks".
+
+The phantom puts a card up with the same program, by its whole path, which ph tells it at each start: `~/.local/share/ph/shipped/floor/bin/board add`.
+
 ## Show something all the time: a feed
 
 `$PH_BIN feed NAME` stays connected: it reads one JSON object from each line of its input, and prints one for each thing that happens. This is a whole feed, with `feed = ./free` in `~/.ph/plugins/free/plugin.conf`. Put it beside that as `free`, `chmod +x` it, and `ph plugins restart free` starts it:
@@ -146,20 +152,24 @@ P=$("$PH_BIN" ls --json | jq -r '.[] | select(.tab_name == "popup") | .pane')
 
 It runs in the copy of the plugin's folder with `PH_BIN`, `PH_DIR` and `PH_SOCK` of that other ph, and no input. It stands for the person, so it has no `PH_PLUGIN` and may open what a plugin may not. After 120 seconds it has failed. The rest is as always: the person's home folder, their files and their network are the real ones, so give the plugin made-up data, best in `$PH_DIR/plugins-data/NAME/`, and let a test change nothing outside of `$PH_DIR`. If `ph plugins` has a problem with the plugin, its test does not begin. When a test fails, what the feed wrote to its errors is shown.
 
-## See them, and switch one on or off
+## See them, and turn one on or off
 
-The settings, C-a S, have a part "Plugins" at their end; `/plugins` there shows only that. Each has a row with how it stands and what it does:
+The settings, C-a S, begin with the plugins. `p` goes to them from any setting, and back. Each has a row with one button beside its name, which Enter presses, and then what it does. One without a button says how it stands there:
 
-| It says | It is | Enter |
-|---|---|---|
-| `on` | installed | switches it off |
-| `off` | installed, and nothing of it runs | switches it on |
-| `not added` | on ph's list | fetches it and opens the page of `ph plugins add`, where `y` adds it |
-| `changed` | off, since its files are not what the person said yes to | opens the page of `ph plugins update` |
-| `broken` | a folder whose `plugin.conf` cannot be read; the row says why | |
-| `comes with ph` | part of ph, as the editor. One of the person's own that opens the same files goes before it, and the row says so | |
+| Beside the name | It is |
+|---|---|
+| `[ Turn off ]` | on |
+| `[ Turn on ]` | off, and nothing of it runs |
+| `[ Install ]` | on ph's list, and not installed. The button fetches it and opens the page of `ph plugins add`, where `y` adds it |
+| `[ Update ]` | off, since its files are not what the person said yes to. The button opens the page of `ph plugins update` |
+| `broken` | a folder whose `plugin.conf` cannot be read; the row says why |
+| `comes with ph` | part of ph, as the editor. One of the person's own that opens the same files goes before it, and the row says so |
 
-One that is switched off keeps its folder, its data and its key. Its feed ends, its command and its key say that it is off, and its files open as if it was not there. A window of it that is open stays. It is on again by the same key, also after a restart of ph. Only a key of the person's own switches one on, in a window of a terminal app that ph knows, and there is no command for either. That it is off is an empty file `~/.ph/plugins/.off/NAME`.
+For the row where one is, two more keys can stand in the last line: `x` removes a plugin that was added, after a `y`, and keeps what it saved; `u` updates one of which ph's list has another version. A plugin that the person wrote has no `x`: its folder may be the only copy.
+
+If a plugin does not come, its row says why, and what one can do, until the next try. What git said of it is in `~/.ph/log.jsonl`.
+
+One that is turned off keeps its folder, its data and its key. Its feed ends, its command and its key say that it is off, and its files open as if it was not there. A window of it that is open stays. It is on again by the same button, also after a restart of ph. Only a key of the person's own turns one on, in a window of a terminal app that ph knows, and there is no command for either. That it is off is an empty file `~/.ph/plugins/.off/NAME`.
 
 To open the settings fetches nothing: the rows of the list are those that were built into ph.
 
@@ -205,4 +215,4 @@ ph read PANE            # what it shows
 ph send PANE --key Enter
 ```
 
-Four are in `plugins/` of ph's repository: `models` is only a manifest, `disk` and `worktrees` have a view and an entry, and `detached` has rows, from a file of made-up sessions. `worktrees` counts at the start and then at most every 15 minutes, since a look at many worktrees is slow. Copy a folder to `~/.ph/plugins/` to use it; the first line of each says which program it needs.
+Five are in `plugins/` of ph's repository: `models` and `phossil` are only a manifest, `disk` and `worktrees` have a view and an entry, and `detached` has rows, from a file of made-up sessions. `worktrees` counts at the start and then at most every 15 minutes, since a look at many worktrees is slow. Copy a folder to `~/.ph/plugins/` to use it; the first line of each says which program it needs.

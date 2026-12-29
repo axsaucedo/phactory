@@ -14,7 +14,7 @@ expect N.code=1 N.err~="there is no plugin.conf in /" N.err~="so this is no plug
 phrun N plugins add net linked
 expect N.code=1 N.err~="hosts is a link, which can lead out of the plugin"
 phrun N plugins add nowhere/at/all
-expect N.code=1 N.err~="git fetch: "
+expect N.code=1 N.err~="cannot be installed: its repository cannot be read. What git says of it is in the log of ph"
 phrun N plugins add net ../net
 expect N.code=1 N.err~="is not an address and a folder in it"
 phrun N plugins add
@@ -77,3 +77,23 @@ say S clear; sh ask.sh
 expect S.text~="only the person can say yes to a plugin" S.text~="asked 1" popup=
 phrun W waiting
 expect W.out~="add the plugin sums? ph plugins add net tools/sums"
+# Nor may it open that page itself, and the yes of another program in a popup is none, whatever key was pressed there.
+write opens.sh "$PH_FAKE as G $PH_BIN popup $PH_BIN plugins yes $PWD/x sums; echo opens $?"
+say S clear; sh opens.sh
+expect S.text~="only the host user opens a page that takes their yes, and pane G asks" S.text~="opens 1" popup=
+write stand.sh "#!/bin/sh\necho press any key\nread x\n$PH_BIN do $PH_SOCK '{\"op\":\"plugins\",\"text\":\"yes\",\"name\":\"sums\"}' > $PH_DIR/said 2>&1"
+say S clear; chmod +x stand.sh; $PH_BIN popup $PWD/stand.sh plugins yes any
+expect T.screen~="press any key"
+termkeys T k Enter
+expect popup=
+say S clear; cat said
+expect S.text~="only the person says yes to a plugin, on the page that ph plugins add opens"
+# What a page is, is decided before its program starts: a link that leads to ph only later makes none, also for a session.
+write later.sh "#!/bin/sh\necho press any key\nread x\nln -sf $PH_BIN $PH_DIR/page\n$PH_BIN do $PH_SOCK '{\"op\":\"plugins\",\"text\":\"yes\",\"name\":\"sums\"}' > $PH_DIR/said 2>&1"
+write link.sh "rm said; chmod +x later.sh; ln -s $PWD/later.sh page; $PH_FAKE as G $PH_BIN popup $PWD/page plugins yes any"
+say S clear; sh link.sh
+expect T.screen~="press any key"
+termkeys T k Enter
+expect popup=
+say S clear; cat said; readlink page | grep -c '/ph$'
+expect S.text~="only the person says yes to a plugin, on the page that ph plugins add opens" S.text~="\n1\n"

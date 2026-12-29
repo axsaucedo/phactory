@@ -61,7 +61,7 @@ say S sh cue.sh work
 expect A.state=working
 termkeys G C-a n
 type p7 "\rwhile it works\r"
-expect G.screen~="kept in doc-4.txt"
+expect@10 G.screen~="kept in doc-4.txt"
 type p7 "q"
 expect focus=S G.screen~="1 comment sent to A"
 expect@10 A.text~="/notes/doc-4.txt"

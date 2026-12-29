@@ -3,7 +3,7 @@
 # that. A perl stands in for the daemon: a pane cannot hold the one it runs in. With a protocol as its second word it answers
 # the question whether it is there, and is silent about all else.
 # `ph wait` has its own time and waits on, for as long as the daemon says that it is there.
-ref: "Every ph command hangs for good when the daemon does not answer"
+ref: finding 2 of the bug hunt of 2026-12-27: "Every ph command hangs for good when the daemon does not answer"
 size 160 40
 newtab S /bin/sh
 newtab N /bin/sh

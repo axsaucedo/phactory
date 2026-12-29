@@ -12,21 +12,26 @@ write plugins/taken/plugin.conf "feed = ./go"
 write plugins/taken/go "#!/bin/sh\necho x >> starts\n"
 say S chmod +x plugins/falls/go plugins/taken/go; echo re''ady
 expect S.text~="ready"
+# Until ph says of so many feeds that they ended, start once more, and run, or 10 seconds are over.
+write until.sh "now() { $PH_BIN plugins > seen; echo $(grep -c 'feed: ended' seen) $(grep -c 'once more' seen) $(grep -c 'feed: running$' seen); }; i=0; while [ $i -lt 100 ] && [ \"$(now)\" != \"$1\" ]; do sleep 0.1; i=$((i+1)); done; echo \"feeds $(now)\""
 phrun R plugins restart falls
 phrun R plugins restart taken
-sleep 500
+say S clear; sh until.sh '2 2 0'
+expect@15 S.text~="feeds 2 2 0"
 phrun P plugins
 expect P.out~="falls: \n    feed: ended with 3\n    ph plugins restart falls starts it; its errors are in /" P.out~="ph starts it once more, a minute after it ended"
 phrun J plugins --json
 expect J.out~="\"again\":true"
 # Somebody has its name by hand meanwhile: that one stays.
 newtab H /bin/sh -c "stty -echo; exec $PH_BIN feed taken > /dev/null"
-sleep 300
+say S clear; sh until.sh '1 1 1'
+expect@15 S.text~="feeds 1 1 1"
 advance 50000
 say S clear; grep -c x plugins/*/starts
 expect S.text~="falls/starts:1" S.text~="taken/starts:1"
 advance 15000
-sleep 500
+say S clear; sh until.sh '1 0 1'
+expect@15 S.text~="feeds 1 0 1"
 say S clear; grep -c x plugins/*/starts; cat plugins-data/falls/feed.log
 expect S.text~="falls/starts:2" S.text~="taken/starts:1" S.text~="fell 1\nfell 2"
 phrun P plugins
@@ -36,7 +41,8 @@ sleep 300
 say S clear; grep -c x plugins/*/starts
 expect S.text~="falls/starts:2"
 phrun R plugins restart falls
-sleep 500
+say S clear; sh until.sh '1 1 1'
+expect@15 S.text~="feeds 1 1 1"
 phrun P plugins
 expect P.out~="ph starts it once more"
 # Its folder is gone when the minute is over.

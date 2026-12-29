@@ -1,10 +1,11 @@
 // The page of its tasks on the right half of the phantom's tab: `ph phantom-panel` in a pane of its own, which shows tasks.md with
 // the editor of `ph view` and follows it. It is locked there: the phantom writes that file. The daemon opens that pane and keeps it open (core/lead.rs). The notes he leaves there are in
 // a file of the phantom's, which the hook that waits behind its turns looks at (wait.rs), so they arrive while the page is open.
-// With `ph set panel=COMMAND` a program of his stands there in place of the page, such as the Phactory Floor, and writes into that file.
+// With `ph set panel=floor` the Phactory Floor that came with ph stands there in place of the page, and with `panel=COMMAND` a program of
+// his. It writes into that file.
 // Not here: the page itself, which is the editor's.
 use super::dir;
-use crate::{client, notes, view};
+use crate::{client, notes, plug, view};
 use serde_json::json;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
@@ -14,17 +15,25 @@ fn file() -> String {
     format!("{}/page-comments.txt", dir())
 }
 
-/// The command of the program that he has there in place of the page of its tasks.
+/// The command of the program that he has there in place of the page of its tasks. Of `floor` it is the whole path of the one that came
+/// with ph, and the bare name if none did.
 pub fn other() -> Option<String> {
-    super::wait::settings()["panel"].as_str().filter(|p| !p.is_empty() && *p != "off").map(String::from)
+    let settings = super::wait::settings();
+    let said = settings["panel"].as_str().filter(|p| !p.is_empty() && *p != "off")?;
+    Some(if said == "floor" { plug::floor().ok() } else { None }.unwrap_or(said.into()))
 }
 
 /// Runs the editor in this pane, or that program. After a restart it is there before his window is, and the editor needs to know that pictures
 /// are shown: so it waits for that. What keeps the page away stands in its place, and never nothing.
 pub fn show() -> i32 {
     let (other, editor) = (other(), view::editor());
-    if other.is_none() && editor.is_none() {
-        println!("The page of the phantom's tasks needs md-editor, which is not beside ph: make install puts it there.\nAny line closes this.");
+    let missing = match other.as_deref() {
+        Some("floor") => plug::floor().err(),
+        None if editor.is_none() => Some("The page of the phantom's tasks needs md-editor, which is not beside ph: make install puts it there.".into()),
+        _ => None,
+    };
+    if let Some(why) = missing {
+        println!("{why}\nAny line closes this.");
         let _ = std::io::stdin().read_line(&mut String::new());
         return 0;
     }

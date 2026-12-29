@@ -2,6 +2,7 @@
 // the Phactory Floor, right after a key of the host user on it. Not that of a session, and not a line in the
 // phantom's chat, since what is typed there can be typed by a program. Each question has a code of its own.
 use super::Core;
+use super::answers::Effect;
 use super::dialog::Dialog;
 use super::recent::Visit;
 use crate::clock::Instant;
@@ -149,7 +150,7 @@ impl Core {
         }
         let of = |a: &Ask| {
             let p = &self.panes[&a.pane];
-            json!({"code": a.code, "kind": "permission", "pane": p.name, "session": p.session(), "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "says": a.says, "text": a.text, "since": a.since})
+            json!({"code": a.code, "kind": "permission", "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "says": a.says, "text": a.text, "since": a.since})
         };
         let all = Value::from(self.permits.asks.iter().map(of).chain(self.dialogs_for_floor()).collect::<Vec<_>>()).to_string();
         if let Some(dir) = self.dir().filter(|_| all != self.permits.wrote) {
@@ -178,8 +179,27 @@ impl Core {
         Ok(())
     }
 
-    /// The request `answer`.
+    /// The request `answer`. One with the `id` of an earlier one presses nothing, and says what became of that.
     pub(super) fn answer(&mut self, r: &Req) -> Result<String, String> {
+        self.floor_of(r)?;
+        let asked = self.permits.asks.iter().find(|a| a.code == r.name).map(|a| a.pane).or(self.permits.dialogs.iter().find(|d| d.code == r.name).map(|d| d.pane));
+        let pane = self.answers.pane_of(&r.id).or(asked.map(|id| self.name_of(Some(id))));
+        let Some(pane) = pane.filter(|_| !r.id.is_empty()) else { return self.answer_once(r) };
+        let words = format!("{} {} {}", r.text, r.name, String::from_utf8_lossy(&r.data));
+        if let Some(before) = self.answer_comes(r, &pane, &words).map_err(|e| format!("{e}; nothing was answered"))? {
+            return Ok(before);
+        }
+        let said = self.answer_once(r);
+        match &said {
+            Err(why) => self.answer_entered(&r.id, Err(why), false),
+            // Nothing was to be pressed for it.
+            Ok(_) if self.permits.visit.as_ref().is_none_or(|v| v.id != r.id) => self.answer_over(&r.id),
+            Ok(_) => {}
+        }
+        said
+    }
+
+    fn answer_once(&mut self, r: &Req) -> Result<String, String> {
         let board = self.floor_of(r)?;
         if r.text == "ready" {
             self.permits.board = Some(board);
@@ -202,6 +222,7 @@ impl Core {
         // First the ledger, and no more than ph knows: that keys came from a window of a terminal app, and not who pressed them.
         self.ledger(&format!("{name} asked for a permission ({}), {word}{why} on its card of the Phactory Floor, by keys from a terminal window: {}", a.code, json!(a.text)))?;
         let a = self.permits.asks.remove(i);
+        self.answer_pressed(&r.id, a.pane, Effect::Taken { hook: a.hook, child: !a.child.is_empty() }, r.text == "no");
         let _ = a.reply.send(Some(Reply::text(if r.title.is_empty() { word.clone() } else { format!("{word}\n{}", r.title) })));
         self.child_heard(a.pane, &a.child, &a.words);
         self.log(json!({"pane": name, "permit": a.code, "answer": word}));

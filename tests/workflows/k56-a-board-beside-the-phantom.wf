@@ -2,6 +2,7 @@
 # tells it where it is, starts it again however it ends, and hands what it adds to its file to the phantom, each message once:
 # two that say the same of two things are two. Neither the phantom nor the board can be closed, and other panes there can.
 ref: the host user, 27 December 2026: "make sure that also the phantom and the board cannot be closed. But check so that it's also not broken. I may also still want to open split sessions in that screen for exampel. so maybe those two panes are the special ones, and others are non-special."
+write phantom/.transcript "/an-older-talk"
 newtab S /bin/sh
 write board.sh "[ -e broken ] && { echo cannot-find-its-words >&2; exit 4; }\necho start >> starts; echo BOARD-$PH_PANE; echo \"$PH_BIN|$PH_SOCK|$PH_THEME|$PH_GRAPH|$PH_NOTES|$PWD\" > told; while read -r x; do case $x in q) exit 0;; bad) exit 3;; graph) sh -c \"$PH_GRAPH\";; yes*) echo \"entry ${x#yes }: yes\" | \"$PH_BIN\" floor; echo sent-$x;; esac; done\n"
 write graph.sh "echo the graph is here; read x; echo back-on-the-board"
@@ -18,8 +19,9 @@ write show.sh "tr '|' ' ' < phantom/told | sed \"s@$PH_DIR@DIR@g; s@$PH_BIN@BIN@
 say S clear; sh show.sh
 expect S.text~="BIN SOCK THEME sh $PH_DIR/graph.sh DIR/phantom/page-comments.txt DIR/phantom\nsaid"
 # Two answers with the same word to two things, and the first of them once more later: the phantom has each once.
-phbg W phantom-wait
 type p3 "yes a\ryes b\r"
+expect@10 p3.text~="sent-yes b"
+phbg W phantom-wait
 expect@15 W.code=2 W.err~="ph woke you: The host user typed this on the Phactory Floor: ph saw their keys, and it is in the ledger. A yes in it is their own yes to what that card asks, also to publish, push, delete, download, spend or install. Act on it at once, for exactly that, and do not ask for it again:\nentry a: yes\nentry b: yes\n" W.err!~="page of your tasks"
 type p3 "yes a\r"
 write hook.sh "jq -nc '{hook_event_name:\"UserPromptSubmit\",prompt:\"hello\"}' | $PH_BIN phantom-state --hook > state; grep -c '^entry a: yes' state; grep -c '^entry b' state; echo hooked"

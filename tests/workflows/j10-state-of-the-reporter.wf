@@ -6,12 +6,13 @@
 ref: own
 size 120 40
 newtab S /bin/sh
-write boss.sh "say() { printf '\\033]7501;state=%s\\033\\\\' $1; }\nsay working; echo began; sleep 1\nsleep 4 | claude agent --session-id kid-1 >/dev/null 2>&1 &\necho has a child; wait; echo alone; read x\nsay done; echo said done; read x\nsay working; echo again; read x\n"
+write boss.sh "say() { printf '\\033]7501;state=%s\\033\\\\' $1; }\nsay working; echo began; sleep 1\nuntil [ -e go ]; do sleep .1; done | claude agent --session-id kid-1 >/dev/null 2>&1 &\necho has a child; wait; echo alone; read x\nsay done; echo said done; read x\nsay working; echo again; read x\n"
 say S sh boss.sh
 expect S.text~="has a child" S.state=working
 phbg W wait S --state done --timeout 40
-# ph has seen the agent, and then that it is gone.
-expect@8 S.session=kid-1
+# ph has seen the agent, which stays until then, and then that it is gone.
+expect@15 S.session=kid-1
+write go "x"
 expect@10 S.text~="alone"
 sleep 2500
 expect S.session= S.state=working S.shown=working W.code=

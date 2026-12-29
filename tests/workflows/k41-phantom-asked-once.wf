@@ -4,6 +4,7 @@
 # turn has begun, and what was before it is no news.
 ref: the owner, 26 December 2026: "why do i see a message being sent every couple of secs [...] is that supposed to be the timed cron?"
 ref: the host user, 27 December 2026: "neither the phantom session can be quit nor the panel completely closed", and of the build that had it "it's looking good [...] we can just upgrade to it"
+write phantom/.transcript "/an-older-talk"
 size 130 40
 term T 130 40
 newtab A fake:claude agent

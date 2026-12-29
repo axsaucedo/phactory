@@ -3,7 +3,9 @@
 // the multiplexer would press WHATEVER IS NEEDED". A dialog that is not known for sure, or that does not fit on its screen, has no
 // card: then only its tab can answer. Not here: the questions that Claude Code hands to ph itself (permit.rs).
 use super::Core;
+use super::answers::Effect;
 use super::pane::Pane;
+use crate::client::plain;
 use crate::clock::{self, Instant};
 use crate::input;
 use crate::layout::PaneId;
@@ -18,21 +20,39 @@ const LOOK: Duration = Duration::from_secs(1);
 
 pub(super) struct Dialog {
     pub(super) code: String,
-    pane: PaneId,
+    pub(super) pane: PaneId,
     shown: Shown,
     since: i64,
     /// A question after a block that has left the screen. The action still stands in Claude Code's own list (recent.rs).
-    gone: bool,
+    pub(super) gone: bool,
+    /// Their answer was pressed, and ph looks what comes of it (answers.rs). Meanwhile it waits for nobody and has no card.
+    pub(super) given: bool,
+    /// Since when it is not on the screen, after their answer was pressed.
+    pub(super) left: Option<Instant>,
+    /// Why nothing came of their last answer to it, for its card.
+    pub(super) failed: String,
 }
 
 #[derive(PartialEq, Clone)]
-struct Shown {
+pub(super) struct Shown {
     text: String,
     yes: Vec<&'static str>,
     /// None if no key says no: then the session is told so.
     no: Vec<&'static str>,
     /// Its yes is remembered, and there is no other: the card says so.
     lasting: bool,
+    /// Its no ends the turn of the session, so the card says so.
+    ends: bool,
+    /// The agent has cut the command, so not all that a yes would be for stands here: there is no yes then, but in its tab.
+    cut: bool,
+    /// Claude Code has blocked it, and asks after the turn. The action can still be let through once the question has gone (recent.rs).
+    block: bool,
+}
+
+impl Default for Shown {
+    fn default() -> Shown {
+        Shown { text: String::new(), yes: Vec::new(), no: vec!["Escape"], lasting: false, ends: false, cut: false, block: false }
+    }
 }
 
 /// The question of Claude Code after a block of its auto mode: a frame directly above the input box, and that is the last thing on
@@ -43,17 +63,19 @@ fn blocked(rows: &[&str]) -> Option<Shown> {
     let end = (0..input - 1).rev().find(|i| !rows[*i].is_empty()).filter(|i| rows[*i].starts_with('╰') && rows[*i].contains("ctrl+x o once"))?;
     let at = (0..end).rev().find(|i| !rows[*i].starts_with('│')).filter(|i| rows[*i].starts_with("╭ Run anyway?"))?;
     let no = if rows[end].contains("ctrl+x d deny") { vec!["C-x", "d"] } else { Vec::new() };
-    Some(Shown { text: rows[at..=end].join("\n"), yes: vec!["C-x", "o"], no, lasting: false })
+    let cut = rows[at..=end].iter().any(|r| r.contains('…'));
+    Some(Shown { text: rows[at..=end].join("\n"), yes: if cut { Vec::new() } else { vec!["C-x", "o"] }, no, cut, block: true, ..Default::default() })
 }
 
 /// The numbered answers at the end of a screen, from the first to the last: the row where they begin, whether each is the marked one,
-/// and its words. A long one goes on in the next row, which has no number.
-fn numbered(rows: &[&str]) -> Option<(usize, Vec<(bool, String)>)> {
+/// and its words. A long one goes on in the next row, which has no number. Only a number in column `at` is one of an answer: an answer
+/// can quote the command, which may have rows that look like answers.
+fn numbered(rows: &[&str], at: usize) -> Option<(usize, Vec<(bool, String)>)> {
     let answer = |r: &str| {
-        let r = r.trim_start_matches([' ', '│']);
-        let rest = r.trim_start_matches(['❯', '›']);
-        let (n, words) = rest.trim_start().split_once(". ")?;
-        (n.len() == 1).then(|| n.parse::<usize>().ok())?.map(|n| (n, rest.len() < r.len(), words.trim().to_string()))
+        let rest = r.trim_start_matches([' ', '❯', '›']);
+        let lead = &r[..r.len() - rest.len()];
+        let (n, words) = rest.split_once(". ").filter(|a| a.0.len() == 1 && lead.chars().count() == at)?;
+        Some((n.parse::<usize>().ok()?, lead.contains(['❯', '›']), words.trim().to_string()))
     };
     let last = rows.iter().rposition(|r| answer(r).is_some())?;
     let first = rows[..=last].iter().rposition(|r| answer(r).is_some_and(|a| a.0 == 1))?;
@@ -68,7 +90,8 @@ fn choose(all: &[(bool, String)], i: usize) -> Option<Vec<&'static str>> {
 }
 
 /// A question of Codex, as 0.180.0 draws it, seen on 28 December 2026: whether a folder is trusted, or a command may run. Escape is its
-/// no: it leaves the folder untrusted, with the session at Codex's list of agents, or cancels the command.
+/// no: it leaves the folder untrusted, with the session at Codex's list of agents, or cancels the command and the turn with it. Of a
+/// long command it leaves the middle out: "[… 33 lines] ⌃a view all".
 fn of_codex(rows: &[&str]) -> Option<Shown> {
     let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
     let (begins, yes) = match rows[end].trim() {
@@ -76,27 +99,56 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
         "Press enter to confirm or esc to cancel" => ("Would you like to run the following command?", "Yes, proceed (y)"),
         _ => return None,
     };
-    let (first, all) = numbered(&rows[..end])?;
-    let start = rows[..first].iter().rposition(|r| r.trim() == begins)?;
+    let (first, all) = numbered(&rows[..end], 2)?;
+    // A command that has this very line in it stands further in, and does not begin the card.
+    let start = rows[..first].iter().rposition(|r| r.strip_prefix("  ") == Some(begins))?;
     let yes = choose(&all, all.iter().position(|a| a.1 == yes)?)?;
-    Some(Shown { text: rows[start..=end].join("\n"), yes, no: vec!["Escape"], lasting: begins == "Folder access" })
+    let lasting = begins == "Folder access";
+    // Also where the row that says so is cut itself, and where the command has that sign: then there is one look into the tab too many.
+    let cut = rows[start..first].iter().any(|r| r.contains('…'));
+    Some(Shown { text: rows[start..=end].join("\n"), yes: if cut { Vec::new() } else { yes }, lasting, ends: !lasting, cut, ..Default::default() })
+}
+
+/// A question of Copilot, as 1.0.130 draws it, seen on 28 December 2026: whether a folder is trusted, for this session or for good, or a
+/// command may run. It stands in a frame at the end of the screen. Of a long command the beginning fits, and a row says that there is more.
+fn of_copilot(rows: &[&str]) -> Option<Shown> {
+    let end = rows.iter().rposition(|r| !r.is_empty())?;
+    let start = rows[..end].iter().rposition(|r| !r.starts_with('│')).filter(|i| rows[*i].starts_with('╭') && rows[end].starts_with('╰'))?;
+    let inner: Vec<&str> = rows[start + 1..end].iter().map(|r| r.trim_matches('│').trim_end()).collect();
+    inner.last().filter(|r| r.ends_with("enter to select · esc to cancel"))?;
+    let trust = inner.iter().any(|r| r.trim() == "Do you trust the files in this folder?");
+    if !trust && !inner.iter().any(|r| r.trim() == "Do you want to run this command?") {
+        return None;
+    }
+    let (first, all) = numbered(&inner, 3)?;
+    let yes = choose(&all, all.iter().position(|a| a.1 == "Yes")?)?;
+    let cut = inner[..first].iter().any(|r| r.contains('…') || r.trim_start().starts_with(['↓', '↑']));
+    Some(Shown { text: inner.join("\n"), yes: if cut { Vec::new() } else { yes }, ends: !trust, cut, ..Default::default() })
 }
 
 /// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with its answers, mostly numbered, of which the
-/// one that is marked goes with Enter; or its question after a block of auto mode, which names its keys. Or one of Codex.
-fn dialog(screen: &str) -> Option<Shown> {
+/// one that is marked goes with Enter; or its question after a block of auto mode, which names its keys. Or one of Codex or Copilot.
+pub(super) fn dialog(screen: &str) -> Option<Shown> {
+    // ph's terminal drops signs that do not show or turn the direction of the text (at14). Should it keep one, it is written out.
+    read(screen).map(|d| Shown { text: plain(&d.text), ..d })
+}
+
+fn read(screen: &str) -> Option<Shown> {
     let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
-    if let Some(shown) = blocked(&rows).or_else(|| of_codex(&rows)) {
+    if let Some(shown) = blocked(&rows).or_else(|| of_codex(&rows)).or_else(|| of_copilot(&rows)) {
         return Some(shown);
     }
-    // Those of "Trust this folder?" have no numbers.
+    // Those of "Trust this folder?" have no numbers. They count only as the last thing on the screen, over its own last row: a command
+    // that quotes them above numbered answers would turn the keys round.
     let trust = |r: &str| ["No, exit", "Yes, I trust this folder"].into_iter().find(|w| r.trim_start_matches([' ', '❯']) == *w).map(|w| (r.trim_start().starts_with('❯'), w.to_string()));
-    let lasting = rows.iter().rposition(|r| trust(r).is_some());
+    let mut ends = (0..rows.len()).rev().filter(|i| !rows[*i].is_empty());
+    let lasting = ends.next().filter(|i| rows[*i].trim() == "enter to confirm · esc to cancel").and_then(|_| ends.next()).filter(|i| trust(rows[*i]).is_some());
     let (first, all) = match lasting {
         Some(last) if last > 0 => (last - 1, rows[last - 1..=last].iter().map(|r| trust(r)).collect::<Option<Vec<_>>>()?),
-        _ => numbered(&rows)?,
+        _ => numbered(&rows, 3)?,
     };
-    let start = rows[..first].iter().rposition(|r| r.trim_start().starts_with("───"))? + 1;
+    // Its rule stands at the edge. One further in belongs to the command, and hides nothing of it.
+    let start = rows[..first].iter().rposition(|r| r.starts_with("───"))? + 1;
     // Never one that says yes to more than this: "Yes, and don't ask again".
     let yes = all.iter().position(|a| a.1 == "Yes" || a.1.starts_with("Yes, I trust"))?;
     let no = all.iter().position(|a| a.1 == "No" || a.1.starts_with("No,"))?;
@@ -104,18 +156,37 @@ fn dialog(screen: &str) -> Option<Shown> {
     let still = |r: &&&str| !r.contains("automatically block this request in");
     let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
     let text = rows[start..=end].iter().filter(still).copied().collect::<Vec<_>>().join("\n").trim_matches('\n').into();
-    Some(Shown { text, yes: choose(&all, yes)?, no: choose(&all, no)?, lasting: lasting.is_some() })
+    let cut = rows[start..first].iter().any(|r| r.contains('…'));
+    Some(Shown { text, yes: if cut { Vec::new() } else { choose(&all, yes)? }, no: choose(&all, no)?, lasting: lasting.is_some(), cut, ..Default::default() })
 }
 
 impl Core {
     /// Whether the screens are to be looked at again, and when next.
     pub(super) fn dialogs_due(&self) -> Option<Instant> {
-        self.board_answers().then(|| self.permits.looked.map_or_else(Instant::now, |t| t + LOOK))
+        self.looks().then(|| self.permits.looked.map_or_else(Instant::now, |t| t + LOOK))
+    }
+
+    /// With a Floor that can answer, and until something has come of what was answered there. Why nothing did outlasts a Floor that is closed.
+    fn looks(&self) -> bool {
+        self.board_answers() || self.permits.dialogs.iter().any(|d| d.given || !d.failed.is_empty())
+    }
+
+    /// Copilot asks whether to trust a folder and says `idle`: the pane waits for them all the same, for as long as the question is there.
+    pub(super) fn copilot_asks(&mut self, id: PaneId) {
+        const TRUST: &str = "trust this folder";
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).is_some_and(|d| !d.ends);
+        if asks {
+            self.prompts(id, TRUST);
+        } else if p.prompt == TRUST {
+            p.prompt.clear();
+            self.settle(id);
+        }
     }
 
     /// Which dialogs stand on the screens of agents that do not work. One that has changed is another one, with a code of its own.
     pub(super) fn look_for_dialogs(&mut self) {
-        if !self.board_answers() {
+        if !self.looks() {
             self.permits.dialogs.clear();
             return;
         }
@@ -125,22 +196,26 @@ impl Core {
         self.permits.looked = Some(Instant::now());
         let asked = |id: PaneId| self.permits.holds(id);
         // The screen first: which program is in front is asked of macOS, and most panes at rest show no dialog.
-        let shown = |p: &Pane| dialog(&screen_text(&p.term)).filter(|d| p.at_prompt() || d.yes[0] == "C-x");
+        let shown = |p: &Pane| dialog(&screen_text(&p.term)).filter(|d| p.at_prompt() || d.block);
         let rest = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && (p.own.0 != State::None || p.at_prompt()) && !asked(p.id));
         let now: Vec<(PaneId, Shown)> = rest.filter_map(|p| Some((p, shown(p)?))).filter(|(p, _)| self.fg_info(p).agent.is_some()).map(|(p, d)| (p.id, d)).collect();
         let mut was = std::mem::take(&mut self.permits.dialogs);
         for (pane, shown) in now {
-            let d = match was.iter().position(|d| d.pane == pane && d.shown == shown) {
-                Some(i) => Dialog { gone: false, ..was.remove(i) },
-                None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch(), gone: false },
+            // After their key the same words in other rows are the same question still: its pane has another width.
+            let words = |s: &Shown| s.text.split_whitespace().collect::<String>();
+            let d = match was.iter().position(|d| d.pane == pane && (d.shown == shown || d.given && words(&d.shown) == words(&shown))) {
+                Some(i) => Dialog { gone: false, left: None, shown, ..was.remove(i) },
+                None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch(), gone: false, given: false, left: None, failed: String::new() },
             };
             self.permits.dialogs.push(d);
         }
         // What was blocked can still be let through when its question has gone, unless they answered that in its tab.
-        for d in was.into_iter().filter(|d| d.shown.yes[0] == "C-x") {
-            let stands = |p: &Pane| p.exit.is_empty() && (d.gone || !p.unblocked) && self.fg_info(p).agent.is_some();
+        // And one that was answered stays until something has come of that. While ph holds a question of the same pane, nobody has looked.
+        for mut d in was.into_iter().filter(|d| d.given || d.shown.block) {
+            d.left = (d.given && !self.permits.holds(d.pane)).then(|| d.left.unwrap_or_else(Instant::now));
+            let stands = |p: &Pane| p.exit.is_empty() && (d.gone || d.given || !p.unblocked) && self.fg_info(p).agent.is_some();
             if self.panes.get(&d.pane).is_some_and(stands) {
-                self.permits.dialogs.push(Dialog { gone: true, ..d });
+                self.permits.dialogs.push(Dialog { gone: d.shown.block, ..d });
             }
         }
         self.panes.values_mut().for_each(|p| p.unblocked = false);
@@ -149,21 +224,31 @@ impl Core {
     pub(super) fn dialogs_for_floor(&self) -> Vec<Value> {
         let of = |d: &Dialog| {
             let p = &self.panes[&d.pane];
-            let (yes, no) = if d.gone { ("/permissions r".into(), "nothing".into()) } else { (keys(&d.shown.yes), keys(&d.shown.no)) };
-            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "lasting": d.shown.lasting, "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.text.contains('…'), "since": d.since})
+            let (yes, no) = if d.gone { (if d.shown.cut { String::new() } else { "/permissions r".into() }, "nothing".into()) } else { (keys(&d.shown.yes), keys(&d.shown.no)) };
+            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "failed": d.failed, "lasting": d.shown.lasting, "ends": d.shown.ends, "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.cut, "since": d.since})
         };
-        self.permits.dialogs.iter().filter(|d| self.panes.contains_key(&d.pane)).map(of).collect()
+        self.permits.dialogs.iter().filter(|d| !d.given && self.panes.contains_key(&d.pane)).map(of).collect()
     }
 
     /// The host user's answer to one: the keys that this dialog has for it, if it still stands there as the card showed it.
     pub(super) fn answer_dialog(&mut self, r: &Req) -> Result<String, String> {
         let gone = || format!("no question {} waits here: it was answered, or it has changed; nothing was answered", r.name);
-        let d = self.permits.dialogs.iter().find(|d| d.code == r.name).ok_or_else(gone)?;
+        let d = self.permits.dialogs.iter().find(|d| d.code == r.name && !d.given).ok_or_else(gone)?;
         let (id, shown, left) = (d.pane, d.shown.clone(), d.gone);
+        let p = self.panes.get(&id).ok_or_else(gone)?;
+        // The one place for this rule: they must see all that they say yes to.
+        if shown.cut && r.text == "yes" {
+            let agent = match self.fg_info(p).agent.map_or("", |a| a.1) {
+                "codex" => "Codex",
+                "copilot" => "Copilot",
+                _ => "Claude Code",
+            };
+            let there = if left { "let it through there with /permissions" } else { "say yes there" };
+            return Err(format!("this command is longer than what {agent} shows; read it whole in its tab, {}, and {there}. Nothing was answered", p.name));
+        }
         if left {
             return self.answer_blocked(r, id, &shown.text);
         }
-        let p = self.panes.get(&id).ok_or_else(gone)?;
         // As it is now, and not at the last look.
         if dialog(&screen_text(&p.term)).as_ref() != Some(&shown) {
             self.permits.looked = None;
@@ -172,6 +257,7 @@ impl Core {
         if r.data != shown.text.as_bytes() || !["yes", "no"].contains(&r.text.as_str()) {
             return Err("the card does not say letter by letter what is asked; nothing was answered".into());
         }
+        p.hears()?;
         let name = p.name.clone();
         let press = if r.text == "yes" { &shown.yes } else { &shown.no };
         if press.is_empty() {
@@ -184,8 +270,11 @@ impl Core {
                 return Err(sent.err);
             }
         }
-        self.permits.dialogs.retain(|d| d.code != r.name);
+        // A yes to what was refused lets the session go on. Anything else is over when the question has gone.
+        let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
+        self.permits.dialogs.iter_mut().filter(|d| d.code == r.name).for_each(|d| d.given = true);
         self.log(json!({"pane": name, "permit": r.name, "answer": r.text}));
+        self.answer_pressed(&r.id, id, effect, r.text == "no");
         Ok(format!("{name} has the {}", r.text))
     }
 }

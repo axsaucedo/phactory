@@ -60,7 +60,7 @@ pub fn ensure_daemon() -> Result<(), String> {
     let d = dir();
     std::fs::create_dir_all(&d).map_err(|e| format!("cannot make {d}: {e}"))?;
     use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
+    std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)).map_err(|e| format!("{d} cannot be closed to others, and ph does not start in a folder that they can read: {e}"))?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let log = std::fs::OpenOptions::new().create(true).append(true).open(format!("{d}/daemon.log")).map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
@@ -121,6 +121,10 @@ fn limit(op: &str) -> Option<Duration> {
 /// One request on its own connection: the reply's JSON, or empty if no daemon is there. An error if there is one and it says nothing
 /// for as long as this request may take.
 fn request(sock: &str, req: &str, op: &str) -> std::io::Result<String> {
+    if proto::DAEMON.load(Ordering::Relaxed) {
+        eprintln!("ph: the daemon asked itself for {op:?}, which nobody would answer; it goes on without");
+        return Ok(String::new());
+    }
     let late = |e: &std::io::Error| matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut);
     let Ok(mut s) = UnixStream::connect(sock) else { return Ok(String::new()) };
     let wait = op == "wait";
@@ -265,10 +269,18 @@ fn become_new(path: &[u8]) -> String {
     format!("cannot restart: {}", new.args(std::env::args_os().skip(1)).exec())
 }
 
-/// Fit for a row, and no longer than a record may be.
-pub fn one_line(s: &str) -> String {
-    s.chars().map(|c| if c.is_control() { ' ' } else { c }).take(2000).collect()
+/// All of it, on one line.
+pub fn flat(s: &str) -> String {
+    s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
+
+/// Fit for a row, and no longer than a record may be. Not for the words of the host user, which are kept whole (`flat`).
+pub fn one_line(s: &str) -> String {
+    let s = flat(s);
+    if s.chars().nth(LONGEST).is_none() { s } else { s.chars().take(LONGEST - 1).chain(['…']).collect() }
+}
+
+const LONGEST: usize = 2000;
 
 /// `ph hook`, which Claude Code runs when a turn begins, when it ends, and when a
 /// permission is asked for or a prompt waits
@@ -416,6 +428,25 @@ extern "C" fn on_signal(sig: libc::c_int) {
     unsafe { libc::write(fd, (&b as *const u8).cast(), 1) };
 }
 
+/// A file to poll from which a byte comes for each of these signals, its number.
+pub fn wakes(signals: &[libc::c_int]) -> libc::c_int {
+    let mut fds = [0; 2];
+    // SAFETY: pipe fills two fds; the handler only writes to the second.
+    unsafe {
+        libc::pipe(fds.as_mut_ptr());
+        libc::fcntl(fds[1], libc::F_SETFL, libc::O_NONBLOCK);
+        for fd in fds {
+            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC); // each restart would leave two behind
+        }
+    }
+    SIG_W.store(fds[1], Ordering::Relaxed);
+    for sig in signals {
+        // SAFETY: installing a handler that only calls write(2).
+        unsafe { libc::signal(*sig, on_signal as *const () as libc::sighandler_t) };
+    }
+    fds[0]
+}
+
 /// The window in cells, and a cell in pixels (0 if the terminal does not say). The window may have some
 /// pixels over, so a cell that `was` and still fits is that one yet, and not one a pixel larger.
 fn size(was: (u32, u32)) -> (u16, u16, u32, u32) {
@@ -472,7 +503,10 @@ fn probe() -> (bool, bool, proto::Facts, Vec<u8>) {
     let _ = out.write_all(q.as_bytes());
     let _ = out.flush();
     let mut got = Vec::new();
-    let until = Instant::now() + Duration::from_millis(500);
+    // Half a second is for a terminal that never answers. Ghostty does, but on a very busy Mac later than that, as when all sessions
+    // come back after a restart: it passed for a plain terminal then, without pictures until he came anew.
+    let patience = if std::env::var("TERM_PROGRAM").is_ok_and(|v| v == "ghostty") { 10_000 } else { 500 };
+    let until = Instant::now() + Duration::from_millis(patience);
     while Instant::now() < until {
         let mut p = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
         let left = until.saturating_duration_since(Instant::now()).as_millis() as i32;
@@ -596,20 +630,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
         restore();
         eprintln!("ph: {i}");
     }));
-    let mut fds = [0; 2];
-    // SAFETY: pipe fills two fds; the handler only writes to the second.
-    unsafe {
-        libc::pipe(fds.as_mut_ptr());
-        libc::fcntl(fds[1], libc::F_SETFL, libc::O_NONBLOCK);
-        for fd in fds {
-            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC); // each restart would leave two behind
-        }
-    }
-    SIG_W.store(fds[1], Ordering::Relaxed);
-    for sig in [libc::SIGWINCH, libc::SIGTERM, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT] {
-        // SAFETY: installing a handler that only calls write(2).
-        unsafe { libc::signal(sig, on_signal as *const () as libc::sighandler_t) };
-    }
+    let sig_r = wakes(&[libc::SIGWINCH, libc::SIGTERM, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT]);
 
     mend_palette();
     let (kitty, ghostty, facts, early) = probe();
@@ -637,7 +658,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));
     }
-    let why = pump(&mut s, fds[0], cell);
+    let why = pump(&mut s, sig_r, cell);
     restore();
     match why {
         Ok(msg) => {

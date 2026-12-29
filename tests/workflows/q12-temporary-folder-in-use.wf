@@ -1,7 +1,7 @@
 # Closing a temporary pane while another one works in its folder: a worker that its session started there, or a shell. The
 # folder stays where that one has it, with what it writes, and nothing is held that would be deleted a day later. It is
 # then one that was left behind: ph tmp list says which pane is in it, and ph tmp clean takes it once nobody is.
-ref: "Closing a temporary pane takes its folder from other panes in it"
+ref: finding 4 of the bug hunt of 2026-12-27: "Closing a temporary pane takes its folder from other panes in it"
 size 160 40
 term T 160 40
 newtab S /bin/sh

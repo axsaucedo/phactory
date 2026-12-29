@@ -1,6 +1,7 @@
 # The Phactory Floor is the pane that ph itself opened beside the phantom. A session that starts a program with the same words is a pane
 # like any other: it gets no card, gives no answer, and does not keep the real one away. The Floor is a stand-in here (phfake floor).
 ref: own
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 write phantom-panel "if [ \"$PH_PANE\" = G ]; then echo 'a word of the host user' | $PH_BIN floor; echo said-$((1+1)); exec sleep 60; fi; exec $PH_FAKE floor"

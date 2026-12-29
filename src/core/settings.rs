@@ -3,13 +3,12 @@
 use super::Core;
 use crate::{look, notify, rows};
 use serde_json::{Value, json};
-use std::borrow::Cow;
 
 /// A setting. It is changed with `ph set NAME=VALUE`.
 pub(super) struct Set {
     pub(super) group: &'static str,
-    pub(super) name: Cow<'static, str>,
-    pub(super) what: Cow<'static, str>,
+    pub(super) name: &'static str,
+    pub(super) what: &'static str,
     pub(super) choices: &'static [&'static str],
     /// What it takes beside its choices, or without any.
     pub(super) or: &'static str,
@@ -23,19 +22,20 @@ impl Core {
     pub(super) fn settings(&self) -> Vec<Set> {
         let look = look::SETTINGS.iter().enumerate().map(|(i, s)| {
             let group = if ["sidebar", "width", "group", "side", "pad"].contains(&s.name) { "Layout" } else { "Look" };
-            Set { group, name: s.name.into(), what: s.what.into(), choices: s.choices, or: if i == look::WIDTH { "20 to 64" } else { "" }, value: self.fx.look.value(i) }
+            Set { group, name: s.name, what: s.what, choices: s.choices, or: if i == look::WIDTH { "20 to 64" } else { "" }, value: self.fx.look.value(i) }
         });
         let now = self.notify.settings();
-        let told = notify::SETTINGS.iter().map(|s| Set { group: "Notifications", name: s.name.into(), what: s.what.into(), choices: s.choices, or: if s.choices.is_empty() { "a number" } else { "" }, value: now.get(s.name).cloned().unwrap_or_default() });
-        let set = |group, name: &'static str, what: &'static str, choices, or, value: &str| Set { group, name: name.into(), what: what.into(), choices, or, value: value.into() };
+        let told = notify::SETTINGS.iter().map(|s| Set { group: "Notifications", name: s.name, what: s.what, choices: s.choices, or: if s.choices.is_empty() { "a number" } else { "" }, value: now.get(s.name).cloned().unwrap_or_default() });
+        let set = |group, name, what, choices, or, value: &str| Set { group, name, what, choices, or, value: value.into() };
         let l = &self.lead;
         let or_else = |value: &str, without: &str| if value.is_empty() { without.to_string() } else { value.into() };
         let more = [
             set("Phantom", "phantom", "Claude Code itself, or none", &super::lead::USE, "a command of your own", self.lead_use()),
             set("Phantom", "check", "minutes until it looks at a session that ended and did not say how", &["off", "5", "15", "30"], "minutes up to 1440", &if l.check == 0 { "off".to_string() } else { l.check.to_string() }),
             set("Phantom", "model", "the model it starts with", &[], "the whole id of a model", &or_else(&l.model, crate::lead::MODEL)),
-            set("Phantom", "panel", "the page of its tasks on the right of its tab", &["on", "off"], "a command with its path, for a program of your own there", &or_else(&l.panel, "on")),
+            set("Phantom", "panel", "what stands on the right of its tab: the page of its tasks, nothing, or the Phactory Floor", &["on", "off", "floor"], "a command with its path, for a program of your own there", &or_else(&l.panel, "on")),
             set("Phantom", "map", "what Tab shows on that page", &[], "a command, or off", &or_else(&l.map, "off")),
+            set("Phantom", "backup", "a private repository that gets the history of its notes", &[], "off here; an address with ph set backup=ADDRESS in a shell", &or_else(&l.backup, "off")),
             set("Mac", "awake", "the Mac stays awake: always, or while an agent works", &["off", "working", "on"], "", &or_else(&self.awake.mode, "off")),
             set("Keys", "prefix", "the key before ph's own", &[], "ctrl and a letter, as C-b", &format!("C-{}", self.leader)),
         ];
@@ -80,7 +80,7 @@ impl Core {
                 Some(s) if ["Look", "Layout"].contains(&s.group) => look += &format!("{w} "),
                 Some(s) if s.group == "Notifications" => told += &format!("{w} "),
                 None if name == "unpin" && !self.pins.iter().any(|p| p == value) => return Err(format!("not pinned: {value}")),
-                None if !["pin", "unpin"].contains(&name) => return Err(format!("no setting {name:?}; there are {}, pin, unpin", all.iter().map(|s| &*s.name).collect::<Vec<_>>().join(", "))),
+                None if !["pin", "unpin"].contains(&name) => return Err(format!("no setting {name:?}; there are {}, pin, unpin", all.iter().map(|s| s.name).collect::<Vec<_>>().join(", "))),
                 _ => others.push((name, value)),
             }
         }
@@ -113,9 +113,11 @@ impl Core {
 
     /// The same by a key or a click: in the log like the command, and what is wrong is said in the status line.
     pub(super) fn set_here(&mut self, word: &str) {
-        self.log(json!({"op": "set", "argv": [word], "from": format!("client {}", self.from.unwrap_or(0))}));
+        // An address may have a password in it, which is refused and must not stay in the log.
+        let shown = if word.starts_with("backup=") { "backup=..." } else { word };
+        self.log(json!({"op": "set", "argv": [shown], "from": format!("client {}", self.from.unwrap_or(0))}));
         if let Err(e) = self.set(&[word.into()]) {
-            self.say(&format!("ph set {word}"), e);
+            self.say(&format!("ph set {shown}"), e);
         }
     }
 }

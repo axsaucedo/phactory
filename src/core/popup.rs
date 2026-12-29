@@ -10,6 +10,7 @@ use crate::clock::Instant;
 use crate::layout::{self, Dir, Node, PaneId, Rect};
 use crate::plug::Plugin;
 use crate::proto::Req;
+use std::time::Duration;
 
 pub(super) struct Popup {
     pub(super) id: PaneId,
@@ -214,6 +215,10 @@ impl Core {
         if self.list.is_some() {
             return Err("one of ph's own lists is open; one popup at a time".into());
         }
+        // It has the keys at once, and what they are typing is for somebody else.
+        if let Some(p) = self.panes.values().max_by_key(|p| p.typed).filter(|p| !r.from.is_empty() && p.name != r.from && p.typed.is_some_and(|t| t.elapsed() < Duration::from_secs(3))) {
+            return Err(format!("the host user types in pane {} just now, and a popup would take their next keys; try again in a moment, or open a pane with ph new --no-focus", p.name));
+        }
         self.open_popup(r.argv.clone(), &r.cwd, &r.title, shape, &env_of(r)?)
     }
 
@@ -227,6 +232,10 @@ impl Core {
         self.start_pane(id, name, argv.clone(), argv, (cwd, env), size(r))?;
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = explicit;
+        }
+        // The keys go with it, and back to where they were in the sidebar once it has closed.
+        if let Some(l) = self.side_keys.take() {
+            self.back = Some((l.at, Some(front)));
         }
         self.popup = Some(Popup { id, title: plain(title), shape, kind: Kind::Asked, zoom: None, under: None });
         Ok(id)

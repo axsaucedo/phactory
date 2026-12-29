@@ -3,6 +3,7 @@
 # between. An answer that ph was typing into a session as it stopped is said to be not known, and is not typed again.
 # The Floor is a stand-in here (phfake floor), and ph's own hook is run as Claude Code runs it.
 ref: the principle for every screen (adrs/agents.md, "An answer on the Floor has a state"): each answer has a state that can be seen, and none arrives twice
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent

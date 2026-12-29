@@ -21,6 +21,8 @@ const ASKING: &str = "macOS has not said yet who signed the app of this window; 
 pub(super) const ITERM: &str = "keys in iTerm2 answer no question for now, since ph cannot tell who types there; answer it in Ghostty or in Terminal";
 const NO_WINDOW: &str = "a question is answered only by keys from a window of a terminal app that ph knows, not through ph press, tmux, ssh or a program that types";
 
+const ALONE: &str = "it is the only pane of its tab";
+
 /// Cells a resize key moves a divider, and how long it repeats.
 const RESIZE_STEP: i32 = 5;
 const REPEAT_TIME: Duration = Duration::from_millis(600);
@@ -202,7 +204,7 @@ impl Core {
             if !p.exit.is_empty() {
                 continue; // an ended pane takes no input
             }
-            if !self.hand && (p.at_prompt() || p.adds() || no_line) {
+            if !self.hand && (p.at_prompt() || p.adds || no_line) {
                 self.say("not typed", self.not_his().into());
                 continue;
             }
@@ -349,6 +351,15 @@ impl Core {
             if let Some(id) = to {
                 self.trail.step = true;
                 self.focus_pane(id);
+            } else {
+                let none = match d {
+                    b'L' => "no pane on the left",
+                    b'R' => "no pane on the right",
+                    b'U' => "no pane above",
+                    b'D' => "no pane below",
+                    _ => "no pane to go back to in this tab",
+                };
+                self.say_key("", k, none.into());
             }
             return true;
         }
@@ -358,7 +369,7 @@ impl Core {
                 return true;
             }
             self.close_popup();
-            self.switch_tab(to, by);
+            self.go_tab("", k, to, by);
             return true;
         }
         false
@@ -401,18 +412,36 @@ impl Core {
         false
     }
 
+    /// To a tab by its number, or `by` so many further.
+    fn go_tab(&mut self, after: &str, k: &KeyEv, to: i64, by: i64) {
+        if to > self.numbered() as i64 {
+            return self.say_key(after, k, format!("there is no tab {to}"));
+        }
+        self.switch_tab(to, by);
+    }
+
     /// The folder the focused pane's program is in now (not where it started).
     pub(super) fn here(&self) -> String {
         self.focus().and_then(|id| self.panes.get(&id)).map(|p| self.fg_info(p).cwd).unwrap_or_default()
     }
 
-    fn resize_side(&mut self, d: u8) {
+    /// Whether that key is about the sidebar's edge, and there is one.
+    fn resize_side(&mut self, d: u8) -> bool {
         let now = self.side_width();
         match d {
             b'L' if now > 0 => self.set_side_width(now - RESIZE_STEP),
             b'R' if now > 0 => self.set_side_width(now + RESIZE_STEP),
-            _ => {}
+            _ => return false,
         }
+        true
+    }
+
+    /// A key that has nothing to do here says so, or it looks as if it had not arrived. `after` is the prefix, or empty.
+    fn say_key(&mut self, after: &str, k: &KeyEv, why: String) {
+        let name = if k.text.is_empty() && k.cp != '\0' { k.cp.to_string() } else if k.text.is_empty() { format!("{:?}", k.key) } else { k.text.clone() };
+        let name = if k.text == " " { "Space".into() } else { name };
+        let held: String = [(Mods::CTRL, "C-"), (Mods::ALT, "M-")].iter().filter(|m| k.mods.contains(m.0)).map(|m| m.1).collect();
+        self.say(rows::keyed(&format!("{after} {held}{name}"), self.leader).trim_start(), why);
     }
 
     /// Why what was typed last does not count as the host user's own keyboard.
@@ -444,7 +473,9 @@ impl Core {
             return;
         }
         self.log_key(&format!("C-{}", self.leader), k);
-        self.back = None; // a key goes where it says
+        if !(self.popup.is_some() && k.is('x', Mods::empty())) {
+            self.back = None; // a key goes where it says, but the one that closes what floats
+        }
         let none = Mods::empty();
         let k: &KeyEv = k;
         // A quick prompt's agent in the popup, or a page, goes where a new pane would.
@@ -487,8 +518,9 @@ impl Core {
                     _ => (Dir::V, 1),
                 };
                 let (boxes, id) = (self.tab_boxes(ti), self.under(id));
-                if !self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &boxes) {
-                    self.resize_side(d); // no pane beside it: its one edge that can move
+                // With no pane beside it, the edge of the sidebar is the one that can move.
+                if !self.tabs[ti].root.resize(id, want, RESIZE_STEP * sign, &boxes) && !self.resize_side(d) {
+                    self.say_key("C-a", k, "no edge to move there".into());
                 }
                 self.relayout();
             }
@@ -500,8 +532,9 @@ impl Core {
                 _ => (None, Dir::H),
             };
             let here = self.here();
-            if (k.cp != 'c' && at.is_none()) || self.open(at, dir, "", Vec::new(), &here, &[]).is_err() {
-                self.unhandled += 1;
+            let opened = if k.cp != 'c' && at.is_none() { Err("there is no pane to split".into()) } else { self.open(at, dir, "", Vec::new(), &here, &[]).map(|_| ()) };
+            if let Err(e) = opened {
+                self.say_key("C-a", k, e);
             }
         } else if k.is('x', none) && let Some(id) = f.filter(|id| self.stays(*id)) {
             self.wont_close(id);
@@ -544,7 +577,12 @@ impl Core {
             self.rename = f.map(|id| (id, None));
         } else if k.is('z', none) && f.is_some() {
             // C-a z: the focused pane floats over the tab, and again back.
-            let _ = self.zoom(f.unwrap_or_default(), ""); // alone in its tab it has nothing to get
+            let zoomed = |c: &Core| c.tabs.get(c.cur).and_then(|t| t.zoom);
+            let was = zoomed(self);
+            let _ = self.zoom(f.unwrap_or_default(), "");
+            if zoomed(self) == was {
+                self.say_key("C-a", k, ALONE.into());
+            }
         } else if k.text == "Z" && f.is_some() {
             // Full screen, over the sidebar too, and also alone in its tab.
             let _ = self.zoom(f.unwrap_or_default(), again);
@@ -556,9 +594,9 @@ impl Core {
                 self.say(&rows::keyed("C-a !", self.leader), e);
             }
         } else if (k.text == "{" || k.text == "}") && f.is_some() {
-            // With one pane in the tab there is nothing to change places with: the key
-            // is known and does nothing, where the command says why.
-            let _ = self.swap_pane(f.unwrap_or_default(), k.text == "{");
+            if let Err(e) = self.swap_pane(f.unwrap_or_default(), k.text == "{") {
+                self.say_key("C-a", k, e);
+            }
         } else if k.text == "=" && f.is_some() {
             let said = self.arrange(self.cur, "next").map_or_else(|e| e, String::from);
             self.say("layout", said);
@@ -595,9 +633,13 @@ impl Core {
         } else if k.is(self.leader, Mods::CTRL) {
             self.type_key(None, k); // pressed twice it is the program's
         } else if k.mods == none && ('1'..='9').contains(&k.cp) {
-            self.switch_tab(k.cp as i64 - '0' as i64, 0);
+            self.go_tab("C-a", k, k.cp as i64 - '0' as i64, 0);
         } else {
             self.unhandled += 1;
+            // Escape only takes the prefix back.
+            if k.key != Key::Escape {
+                self.say_key("C-a", k, format!("is no key of ph · {} lists them", rows::keyed("C-a ?", self.leader)));
+            }
         }
     }
 

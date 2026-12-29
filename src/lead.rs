@@ -5,6 +5,8 @@
 // again in its old conversation when it was killed (`run`). Not here: a loop of our own, and
 // anything that a session of a project does.
 pub mod alarm;
+mod first;
+pub mod keep;
 pub mod log;
 pub mod panel;
 pub mod wait;
@@ -17,14 +19,17 @@ use std::process::{Command, Stdio};
 
 const ABOUT: &str = include_str!("lead.md");
 const MANDATE: &str = include_str!("mandate.md");
-/// His notes, and what is in them at first: three files, as he decided on 26 December 2026, and that day the backlog.
-const NOTES: [(&str, &str); 4] = [
+/// His notes, and what is in them at first: three files, as he decided on 26 December 2026, that day the backlog, and then what it
+/// knows, since its page has it read that at each start.
+const NOTES: [(&str, &str); 6] = [
     ("rules.md", "# Standing rules\n\nWhat you decided for good. All of it goes into every brief.\n"),
     ("tasks.md", "# Tasks\n\n## Projects\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n"),
     ("backlog.md", "<!-- Ideas and possible work that nobody has decided on: a heading for each project, a line for each. Nothing here starts without your yes. -->\n<!-- Only the phantom writes here: tell it `later: ...` or `sound before the sidebar`, or leave notes in ph view. -->\n"),
     ("log.md", "# Log\n\nWhat you said (written by ph) and what happened, a line each, in UTC.\n"),
+    ("kb/index.md", "# Knowledge base\n\nWhat we know, and why. A page says what is true now, with its date and source. Each page has a line below.\n\n## Decisions\n\n## Learnings\n\n## Projects\n"),
+    ("kb/log.md", "# Log\n\nEach learning and each decision, a line each, with the time in UTC and the source.\n"),
 ];
-/// What it is asked when its talk begins, so that its first words are how things stand. Never again in that talk.
+/// What one that knows them is asked when its talk begins (a new one: first.rs), so that its first words are how things stand. Never again in that talk.
 const FIRST: &str = "How do things stand?";
 /// Always this one, whatever the default is. The owner, 26 December 2026: "Let's make sure that phantom always starts at least with opus 5.6."
 pub const MODEL: &str = "claude-opus-5-6";
@@ -75,15 +80,18 @@ fn settings() -> String {
     serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
 }
 
+/// What the host user has beside it in place of its tasks (`panel=`), which it may also fill: with `add`, `end` and `ls` and nothing more of that
+/// program, and only if the command is a path and plain words, in quotes or not, since a sign of the shell would mean more in a rule.
+fn floor() -> Option<String> {
+    panel::other().filter(|p| p.contains('/') && p.chars().all(|c| c.is_ascii_alphanumeric() || "/._- '".contains(c)))
+}
+
 /// The programs of ph that it may call, and where it may write. All else is refused without
 /// asking: a question of its own would stand on a screen that he opens to hear how things are.
 /// No clock either: ph wakes it (wait.rs), and each look on a clock costs the whole talk.
 fn rights() -> Value {
     let me = me();
-    // What the host user has beside it in place of its tasks (`panel=`) it may also fill: these three words and nothing more of
-    // that program, and only if the command is a path and plain words, since a sign of the shell would mean more in a rule.
-    let plain = |c: char| c.is_ascii_alphanumeric() || "/._- ".contains(c);
-    let floor = panel::other().filter(|p| p.chars().all(plain)).into_iter().flat_map(|p| ["add *", "end *", "ls"].map(|w| format!("Bash({p} {w})")));
+    let floor = floor().into_iter().flat_map(|p| ["add *", "end *", "ls"].map(|w| format!("Bash({p} {w})")));
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]).chain(floor);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
@@ -101,7 +109,7 @@ fn put(name: &str, text: &str, ours: bool) -> Result<String, String> {
 
 /// His notes. What is there stays.
 pub fn notes() -> Result<String, String> {
-    fs::create_dir_all(dir()).map_err(|e| format!("cannot make {}: {e}", dir()))?;
+    fs::create_dir_all(format!("{}/kb", dir())).map_err(|e| format!("cannot make {}/kb: {e}", dir()))?;
     NOTES.iter().map(|(name, text)| put(name, text, false)).collect()
 }
 
@@ -135,8 +143,9 @@ pub fn no_mandate() -> String {
 /// What it is told to be.
 fn page() -> String {
     // An instruction that names what is not there would make it fail at the worst time.
-    let lines = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY"));
-    here(&lines.map(|l| l.replace("HEAVY", "ph heavy") + "\n").collect::<String>())
+    let floor = floor();
+    let lines = ABOUT.lines().filter(|l| (knows("heavy") || !l.contains("HEAVY")) && (floor.is_some() || !l.contains("FLOOR")));
+    here(&lines.map(|l| l.replace("HEAVY", "ph heavy").replace("FLOOR", floor.as_deref().unwrap_or_default()) + "\n").collect::<String>())
 }
 
 /// All that it needs, put in place each time ph opens it, so that he has no step to take: what is ph's is
@@ -185,6 +194,11 @@ pub fn run() -> i32 {
         return 1;
     }
     let d = dir();
+    // One that was started and said nothing yet, as when they did not trust the folder, had its Enter.
+    let folders = (!first::met()).then(first::folders);
+    if folders.is_some() && file(".session").trim().is_empty() && !first::card() {
+        return 0;
+    }
     let id = fs::read_to_string(format!("{d}/.session")).ok().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| {
         let new = Command::new("/usr/bin/uuidgen").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_lowercase()).unwrap_or_default();
         let _ = fs::write(format!("{d}/.session"), &new);
@@ -194,11 +208,17 @@ pub fn run() -> i32 {
     let old = fs::metadata(file(".transcript").trim()).is_ok();
     // An old one is asked nothing: each start of ph and each time he opens it again would put the question in his chat.
     // The hook still tells it the state, and waits for what needs him.
-    let how: &[&str] = if old { &["--resume", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM] } else { &["--session-id", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM, FIRST] };
+    // Its notes may have come back from a backup while the card stood there.
+    let ask = folders.filter(|_| !first::met()).map_or(FIRST.into(), |f| first::question(&f));
+    let how: &[&str] = if old { &["--resume", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM] } else { &["--session-id", id.trim(), "--name", client::PHANTOM, "--append-system-prompt", crate::told::PHANTOM, &ask] };
     let ended = Command::new("claude").args(["--model", &model()]).args(how).current_dir(&d).status();
     let status = match ended {
         Ok(s) if s.success() => return 0,
         Ok(s) => s.to_string(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            eprintln!("\r\nph: Claude Code is not installed, or `claude` is not on the PATH. Only the phantom needs it, and all else works without.");
+            return 1;
+        }
         Err(e) => e.to_string(),
     };
     // What a killed program leaves of the terminal's settings.
@@ -209,16 +229,22 @@ pub fn run() -> i32 {
 
 /// What is wrong with his login, if something is. After a sign-out from the Mac the programs that
 /// ph had started are in no session of his any more: they have no name for him and no keychain.
-fn login(mut claude: Command) -> Option<String> {
+fn login(claude: Command) -> Option<String> {
     let cure = "The host user has to run `ph restart` in a new terminal window. Until then sessions may look busy and cannot work.";
     let say = |c: &str, a: &[&str]| Command::new(c).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned()));
     if say("/usr/bin/id", &["-un"]).is_ok_and(|(_, name)| name.trim().parse::<u32>().is_ok()) {
         return Some(format!("ph has lost the login of the host user, as after a sign-out from the Mac. {cure}"));
     }
-    match claude.args(["auth", "status"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned())) {
-        Ok((ok, text)) if !ok || text.replace(' ', "").contains("\"loggedIn\":false") => Some(format!("Claude Code is not logged in. If the host user was signed out of the Mac: {cure} Otherwise they log in with `claude auth login`.")),
+    match auth(claude) {
+        Some((ok, out)) if !ok || out => Some(format!("Claude Code is not logged in. If the host user was signed out of the Mac: {cure} Otherwise they log in with `claude auth login`.")),
         _ => None,
     }
+}
+
+/// Whether `claude auth status` ended well, and whether it says that nobody is logged in. None if it cannot be run.
+fn auth(mut claude: Command) -> Option<(bool, bool)> {
+    let o = claude.args(["auth", "status"]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    Some((o.status.success(), String::from_utf8_lossy(&o.stdout).replace(' ', "").contains("\"loggedIn\":false")))
 }
 
 /// One line on one pane, cut where a person would stop reading.
@@ -416,16 +442,16 @@ fn note(given: &Value) {
     he_said(said);
 }
 
-/// A line of log.md for what he said, with the time.
+/// A line of log.md for what he said, with the time: every word of it, however long.
 fn he_said(what: &str) {
-    let line = format!("- {} UTC, the host user said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::one_line(what));
+    let line = format!("- {} UTC, the host user said: {}\n", crate::temp::clock(c"%Y-%m-%d %H:%M", true), client::flat(what));
     let _ = fs::OpenOptions::new().create(true).append(true).open(format!("{}/log.md", dir())).and_then(|mut f| f.write_all(line.as_bytes()));
 }
 
 /// The last of log.md, a line each.
 fn lately() -> String {
     let log = file("log.md");
-    let last: Vec<String> = log.lines().filter(|l| l.starts_with("- ")).map(|l| l.chars().take(300).collect()).collect();
+    let last: Vec<String> = log.lines().filter(|l| l.starts_with("- ")).map(|l| if l.chars().nth(300).is_some() { l.chars().take(300).chain(" … (cut here, whole in log.md)".chars()).collect() } else { l.into() }).collect();
     last[last.len().saturating_sub(12)..].join("\n")
 }
 
@@ -443,6 +469,7 @@ pub fn tell(hook: bool) {
         note(&given);
     }
     if given["hook_event_name"] == "Stop" {
+        keep::save();
         return;
     }
     // Asked for before the sessions, so that nothing falls between the two.

@@ -9,12 +9,16 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := e251cbde43e34aba61da3c999fbd821d6a891b22
+EDITOR_AT    := c949d5c36e7546054141e1919ba204d5a54c0dd1
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := f44fed1c8a649e25dbd9d636266ee642d18f3975
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
 MERMAID_AT   := 6c1dd1eb11f80bf94c7b45e5b3bb5ee117eb0f74
 MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git
+# The Phactory Floor, a plugin that comes with ph. It is built with the editor above. Where its repository cannot be read, ph is built without it.
+FLOOR_AT     := d09a07641a0d9ac88ba5b1c686a28b8d7bd87f2c
+FLOOR_FROM   ?= https://github.com/axsaucedo/phactory-floor.git
+FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py
 
 PH := target/release/ph
 RUNNER := target/tools/release/runner
@@ -45,7 +49,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table clean ffi modgraph skill skill-check kill-check skill-eval film tests
+.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -78,22 +82,32 @@ $(GHOSTTY_DIR)/VERSION:
 	$(MAKE) setup
 
 # Only one commit of each, and nothing at all when that is there. An engine that has moved is compiled
-# anew with all else, since what git unpacks has the date of its commit and cargo goes by dates.
+# anew with all else ($(4)), since what git unpacks has the date of its commit and cargo goes by dates.
 pinned = [ "$$(git -C deps/$(1) rev-parse HEAD 2>/dev/null)" = $(3) ] || { echo "fetching $(1) $(3)"; \
-	rm -rf deps/$(1) deps/md-editor/tmp deps/md-editor/target && git init -q deps/$(1) && git -C deps/$(1) fetch -q --depth 1 $(2) $(3) && git -C deps/$(1) checkout -q FETCH_HEAD; }
+	rm -rf deps/$(1) $(4) && git init -q deps/$(1) && git -C deps/$(1) fetch -q --depth 1 $(2) $(3) && git -C deps/$(1) checkout -q FETCH_HEAD; }
+EDITOR_FILES := deps/md-editor/tmp deps/md-editor/target
 # One at a time: with -j a fresh clone asks for it twice at once, for the editor and in `make setup`.
 editor-source:
 	@mkdir -p deps && lockf -k deps/editor.lock $(MAKE) --no-print-directory editor-fetch
 
 editor-fetch:
 	@$(call pinned,md-editor,$(EDITOR_FROM),$(EDITOR_AT))
-	@$(call pinned,rustvim,$(VIM_FROM),$(VIM_AT))
-	@$(call pinned,micro-mermaid,$(MERMAID_FROM),$(MERMAID_AT))
+	@$(call pinned,rustvim,$(VIM_FROM),$(VIM_AT),$(EDITOR_FILES))
+	@$(call pinned,micro-mermaid,$(MERMAID_FROM),$(MERMAID_AT),$(EDITOR_FILES))
 	@[ -e deps/md-editor/tmp/fetched ] || { $(EDITOR_MAKE) $(CURDIR)/deps/md-editor/tmp/engine/Cargo.toml $(CURDIR)/deps/md-editor/tmp/micro-mermaid/Cargo.toml \
 		&& cargo fetch --locked --manifest-path deps/md-editor/Cargo.toml && touch deps/md-editor/tmp/fetched; }
 
 editor: editor-source ## Build md-editor, which shows the pages of ph view and ph edit (deps/md-editor, at the commit pinned above)
 	@$(EDITOR_MAKE) build
+
+# No question for a login, and no error without one. What an older pin built goes only once the new one is there. bin/board finds the rest where its own
+# repository has it, so that is how it lies in shipped/floor.
+floor: editor-source ## Build the Phactory Floor into shipped/floor, for ph set panel=floor, if its repository can be read (FLOOR_FROM=PATH takes a checkout)
+	@if (export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true; $(call pinned,phactory-floor,$(FLOOR_FROM),$(FLOOR_AT))) 2>/dev/null; then \
+		set -e; mkdir -p deps/phactory-floor/deps; ln -sfn ../../md-editor deps/phactory-floor/deps/md-editor; \
+		cargo build --release --locked --manifest-path deps/phactory-floor/Cargo.toml --target-dir deps/phactory-floor/target; \
+		rm -rf $(FLOOR_BUILT); mkdir -p shipped/floor/target/release; cd deps/phactory-floor; cp -R bin store.py work.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; \
+	else echo "The Phactory Floor cannot be fetched from $(FLOOR_FROM): one that was built or installed before stays, and without one ph works all the same."; fi
 
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
@@ -103,15 +117,19 @@ installable:
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
 
+# The plugins that come with ph, into the folder $(1). A Floor that is there stays where this checkout has none, as a fresh clone without a network.
+put_shipped = rm -rf $(1)/shipped.old; [ ! -d $(1)/shipped ] || mv $(1)/shipped $(1)/shipped.old; cp -R shipped $(1)/; \
+	[ -x shipped/floor/bin/board ] || [ ! -x $(1)/shipped.old/floor/bin/board ] || { rm -rf $(1)/shipped/floor && mv $(1)/shipped.old/floor $(1)/shipped/; }; rm -rf $(1)/shipped.old
+
 # The app for notifications goes with it, so that `ph setup` needs no repository.
-install: installable build helper editor ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications and md-editor to ~/.local/share/ph
+install: installable build helper editor floor ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications, md-editor and the Phactory Floor to ~/.local/share/ph
 	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
 	@# changed under a running copy (the daemon), and then every ph command dies at once ("killed").
 	cp $(PH) $(HOME)/.local/bin/ph.new && mv $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
 	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
 	@cp $(EDITOR) $(HOME)/.local/share/ph/md-editor.new && mv $(HOME)/.local/share/ph/md-editor.new $(HOME)/.local/share/ph/md-editor
-	@rm -rf $(HOME)/.local/share/ph/shipped && cp -R shipped $(HOME)/.local/share/ph/
+	@$(call put_shipped,$(HOME)/.local/share/ph)
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running until ph restart."
 
 # What ph setup did is taken out by ph setup --undo, which needs ph: so that comes first.
@@ -136,11 +154,11 @@ upgrade: install ## Install, do again what ph setup did, and restart ph: your wi
 	@$(REAL) restart $${THEN:+--then "$$THEN"}
 
 # The staging copy sets itself up, and only in its own folder: ph-dev knows no other.
-dev-reinstall: build editor ## Put this build beside ph as ph-dev, with its shader, prompt and editor, and restart the staging copy, whose window stays; ph --dev opens one
+dev-reinstall: build editor floor ## Put this build beside ph as ph-dev, with its shader, prompt and editor, and restart the staging copy, whose window stays; ph --dev opens one
 	cp $(PH) $(HOME)/.local/bin/ph-dev.new && mv $(HOME)/.local/bin/ph-dev.new $(HOME)/.local/bin/ph-dev
 	$(CLEAN) $(HOME)/.local/bin/ph-dev setup --shader --prompt
 	@cp $(EDITOR) $(HOME)/.ph-dev/md-editor.new && mv $(HOME)/.ph-dev/md-editor.new $(HOME)/.ph-dev/md-editor
-	@rm -rf $(HOME)/.ph-dev/shipped && cp -R shipped $(HOME)/.ph-dev/
+	@$(call put_shipped,$(HOME)/.ph-dev)
 	@[ ! -d $(HOME)/.ph/logos ] || cp -R $(HOME)/.ph/logos $(HOME)/.ph-dev/
 	@$(CLEAN) $(HOME)/.local/bin/ph-dev restart
 	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
@@ -155,8 +173,10 @@ helper: ## Build φactory.app, which shows the notifications (target/helper), si
 # An archive holds the name of who made it: that is root here.
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 DIST := ph-$(VERSION)-aarch64-apple-darwin
-dist: ## Make the archive of a release in tmp/dist: ph, φactory.app and md-editor, with a checksum
-	RUSTFLAGS="$${RUSTFLAGS:---remap-path-prefix=$(HOME)=~}" $(MAKE) build helper editor
+dist: ## Make the archive of a release in tmp/dist: ph, φactory.app, md-editor and the Phactory Floor, with a checksum
+	@$(MAKE) --no-print-directory list-check
+	RUSTFLAGS="$${RUSTFLAGS:---remap-path-prefix=$(HOME)=~}" $(MAKE) build helper editor floor
+	rm -rf tmp/dist/$(DIST)
 	mkdir -p tmp/dist/$(DIST)/bin tmp/dist/$(DIST)/share/ph
 	cp $(PH) tmp/dist/$(DIST)/bin/
 	cp $(EDITOR) tmp/dist/$(DIST)/share/ph/
@@ -178,7 +198,7 @@ empty :=
 space := $(empty) $(empty)
 # What a workflow runs with. One that passed with these very files and has not changed itself is
 # not run again by `make test`: tmp/passed.txt has their checksums.
-INPUTS = $(PH) $(RUNNER) target/tools/release/phfake $(PH_NOTIFY_HELPER) $(EDITOR) shipped/editor/show shipped/editor/plugin.conf Makefile $(shell command -v tmux) $(shell command -v fzf)
+INPUTS = $(PH) $(RUNNER) target/tools/release/phfake $(PH_NOTIFY_HELPER) $(EDITOR) shipped/editor/show shipped/editor/plugin.conf shipped/floor/plugin.conf Makefile $(shell command -v tmux) $(shell command -v fzf)
 WORKFLOWS = $(RUNNER) run --daemon-cmd '$(DAEMON_CMD)' --workflows tests/workflows --jobs $(JOBS) --passed tmp/passed.txt --inputs '$(subst $(space),$(comma),$(strip $(INPUTS)))'
 
 # The binding's tests and those of the diagram engine, only when a file of theirs changed.
@@ -205,7 +225,7 @@ test-quick: build tools ## Run only the workflows whose names start with ONLY, f
 	@mkdir -p tmp
 	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
 
-lint: build ## Clippy with warnings as errors, the module graph, the skill and no kills by name, the check before every commit
+lint: build ## Clippy with warnings as errors, the module graph, the skill, no kills by name and no name of yours in what ph ships, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
@@ -213,6 +233,7 @@ lint: build ## Clippy with warnings as errors, the module graph, the skill and n
 	python3 tools/modgraph.py check
 	@$(MAKE) -s skill-check
 	@$(MAKE) -s kill-check
+	@$(MAKE) -s names-check
 
 # It needs OpenGL and Python packages, which it puts in tmp/venv. Where those are, `make test-all` runs it
 # too, beside the workflows: a change of the sidebar had broken it, and nobody saw that.
@@ -232,6 +253,11 @@ skill: ## Write skills/ph/SKILL.md again from src/skill.md
 skill-eval: build tools ## Have a Sonnet do small tasks in a ph of its own with only ph skill to go by (needs claude, logged in)
 	python3 tools/skill-eval/eval.py run $(or $(KIND),ph) $(TASKS)
 
+# The real programs with a scripted model, in a ph of its own: no login and no cost. After a change of what ph knows of their questions,
+# and after a new version of one of them. AGENTS="codex copilot" runs only those.
+agents-real: build tools ## Try the cards for the questions of the real Codex, Copilot and Claude Code, as far as they are installed
+	PH=target/release/ph python3 tools/agents-real/run.py $(AGENTS)
+
 # A target of its own, so that a workflow can run it on a file that is out of date.
 skill-check:
 	@cmp -s src/skill.md $(SKILL) || { echo "$(SKILL) is not src/skill.md: run make skill"; exit 1; }
@@ -243,6 +269,10 @@ KILLS_IN := .
 kill-check:
 	@! git -C $(KILLS_IN) grep -n -I -E '[p]kill|[k]illall|[p]grep' -- . ':!kb' ':!.github/adrs' | grep -v -E "$$(sed 's/ *#.*//; /^$$/d' tools/kills-allowed.txt)" \
 		|| { echo "These lines find processes by name or pattern, and what fits is ended on the whole Mac, the owner's agents too. Stop a process by the pid that was written down when it started (\$$!, a pid file, daemon.log). Text that is not run goes into tools/kills-allowed.txt"; exit 1; }
+
+NAMES_IN := .
+names-check:
+	@tools/names-check.sh $(NAMES_IN)
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp
@@ -279,6 +309,22 @@ bench-drive-table: build tools ## The same jobs in three ways with 5, 15 and 30 
 	@mkdir -p tmp
 	$(RUNNER) drive-table --daemon-cmd '$(DAEMON_CMD)' --panes $(or $(PANES),5$(comma)15$(comma)30) --json tmp/bench-drive-table.json
 
+# They are timed at normal priority and a build is not, so these two do not build: they say so.
+built:
+	@[ -x $(PH) ] && [ -x $(RUNNER) ] && [ -z "$$(find src -newer $(PH) -type f; find tools/runner/src -newer $(RUNNER) -type f)" ] || { echo "ph or the test tools are older than their sources, so this would time another ph. Build first: ph heavy make build tools"; exit 1; }
+
+# Not in `bench`: it takes too long. ONLY=side,palette or a few words of a row; ROUNDS=10 for numbers to compare.
+answers: built ## Whether each key, click and page shows something within 100 ms, with 30 panes; not through ph heavy (ROUNDS=3, about 20 minutes; ONLY=side,palette)
+	@mkdir -p tmp
+	$(RUNNER) answers --daemon-cmd '$(DAEMON_CMD)' --repeat $(or $(ROUNDS),3) --only '$(ONLY)' --json tmp/answers.json
+
+answers-broken: built ## What is seen when ph is held, a file cannot be written, or a session or program is gone: to read, it judges nothing (4 minutes)
+	@mkdir -p tmp
+	$(RUNNER) answers-broken --daemon-cmd '$(DAEMON_CMD)' --only '$(ONLY)' --json tmp/answers-broken.json
+
+list-check: ## Fetch every plugin of plugin-list/ as a stranger would, and compare its files with its entry; it needs the network, and make dist begins with it
+	@tools/list-check.sh
+
 ffi: ## Regenerate src/vt/ffi.rs from the library's headers (needs bindgen-cli; read the diff)
 	tools/gen-ffi.sh
 
@@ -290,7 +336,7 @@ film: build tools ## Draw docs/film.svg, the film of the README, from a real ph 
 # only a name that ends in digits, so nothing else in the home can match.
 clean: ## Remove build output and test leftovers (keeps deps/), and the socket folders of runs that died
 	cargo clean
-	rm -rf tmp/runner
+	rm -rf tmp/runner $(FLOOR_BUILT)
 	@for pid in $$(ls -a $(HOME) | sed -n 's/^\.ph-run-\([0-9][0-9]*\)$$/\1/p'); do \
 		kill -0 $$pid 2>/dev/null || { rm -r -f "$(HOME)/.ph-run-$$pid"; echo "removed ~/.ph-run-$$pid, of a run that died"; }; \
 	done

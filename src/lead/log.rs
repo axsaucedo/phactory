@@ -2,6 +2,7 @@
 // what went wrong, and for the second brain. It is made from the record that Claude Code writes of the talk, at the start
 // and the end of each turn, from where it was read last: so a kill loses nothing, and what was refused is in it too.
 // Not here: his words in log.md, which the phantom reads itself (lead.rs).
+use super::first::MEET;
 use super::wait::WOKE;
 use super::{FIRST, dir, file};
 use crate::{client, notify, temp};
@@ -13,7 +14,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 pub fn who(prompt: &str) -> &'static str {
     let first = prompt.trim_start().lines().next().unwrap_or("");
     match first {
-        FIRST => "started",
+        FIRST | MEET => "started",
         f if f.starts_with("<task-notification>") => "woke",
         f if f.starts_with("From ") && f.contains(crate::told::NOT_TYPED) => "message",
         f if f.is_empty() || f.starts_with('<') => "",
@@ -68,7 +69,7 @@ fn of(v: &Value) -> Vec<Value> {
         if kind.is_empty() {
             return;
         }
-        let mut line = json!({"t": v["timestamp"], "kind": kind, "text": text.trim().chars().take(4000).collect::<String>(), "talk": v["sessionId"]});
+        let mut line = json!({"t": v["timestamp"], "kind": kind, "text": if kind == "he" { text.trim().into() } else { text.trim().chars().take(4000).collect::<String>() }, "talk": v["sessionId"]});
         more.as_object().into_iter().flatten().for_each(|(k, x)| line[k] = x.clone());
         out.push(line);
     };

@@ -1,7 +1,7 @@
 # A wait goes with its command. The shell of an agent has a limit, an agent is interrupted: then `ph wait` is killed, and the
 # session that ran it waits for nothing any more. So it is told when its worker is done, as one that does not wait, and the
 # place of the connection is free again: 600 such waits, more than the daemon serves at once, leave it as it was.
-ref: "A wait whose command was killed stays, and swallows 'your worker is done'"
+ref: finding 1 of the bug hunt of 2026-12-27: "A wait whose command was killed stays, and swallows 'your worker is done'"
 size 140 40
 newtab S /bin/sh
 newtab boss fake:claude agent --paste --session-id s-boss

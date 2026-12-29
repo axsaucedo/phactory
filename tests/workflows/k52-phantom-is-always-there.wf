@@ -3,6 +3,8 @@
 # there is not started twice, one that is closed is there at once, and a talk that goes on is not asked again. Off stays off.
 ref: the host user, 27 December 2026: "i dont like that phantom doesnt open by default. phantom should always be open when ph starts. always."
 ref: the host user, 27 December 2026: "neither the phantom session can be quit nor the panel completely closed", and of the build that had it "it's looking good [...] we can just upgrade to it"
+write own-own/phantom/.transcript "/an-older-talk"
+write phantom/.transcript "/an-older-talk"
 write phantom-starts "yes"
 # A new ph, as he starts it.
 term O 169 51 +shader @own

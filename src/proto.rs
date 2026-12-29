@@ -7,6 +7,9 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
+/// This process is the daemon, set at its start. A request of its own would wait for its own answer, and all of ph with it.
+pub static DAEMON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub const MAX_FRAME: usize = 16 << 20;
 
 /// The protocol a ph binary speaks. A daemon refuses a request that names another
@@ -34,6 +37,14 @@ pub fn peer(s: &UnixStream) -> i32 {
     // SAFETY: LOCAL_PEERPID writes one pid_t.
     unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_LOCAL, libc::LOCAL_PEERPID, (&raw mut pid).cast(), &mut len) };
     pid
+}
+
+/// The program at the other end belongs to the same user. The mode of the socket keeps others out already; this holds also where a
+/// folder or a mode was changed.
+pub fn is_ours(s: &UnixStream) -> bool {
+    let (mut uid, mut gid) = (0, 0);
+    // SAFETY: getpeereid writes one uid and one gid, both ours.
+    unsafe { libc::getpeereid(s.as_raw_fd(), &mut uid, &mut gid) == 0 && uid == libc::geteuid() }
 }
 
 pub enum ReadErr {

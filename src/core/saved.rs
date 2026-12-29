@@ -23,6 +23,8 @@ use std::time::Duration;
 
 /// So many layouts from before panes were lost are kept.
 const KEPT: usize = 5;
+/// How long the status line says that something cannot be saved.
+const SAID: Duration = Duration::from_secs(8);
 
 #[derive(Serialize, Deserialize, Default)]
 struct Saved {
@@ -87,6 +89,15 @@ struct SavedPane {
     /// What its session needs him for.
     #[serde(default)]
     needs: String,
+    /// How it said that its work ended, and what waits to be tried of that.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    proof: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    to_try: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    tried: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    wrong: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     env: BTreeMap<String, String>,
     /// A row of this feed that he opened, and what it is called.
@@ -128,12 +139,15 @@ struct Settings {
     /// The model of the phantom, empty for the one of ph. `ph phantom-run` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     model: String,
-    /// `off` if no page of its tasks stands beside the phantom, or the command of what does in its place. `ph phantom-panel` reads it here too.
+    /// `off` if no page of its tasks stands beside the phantom, or what does in its place: `floor`, or a command. `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     panel: String,
     /// What Tab shows on that page, if he has said. `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     map: String,
+    /// Where the history of the phantom's notes is sent, if they gave an address. `ph phantom-send` reads it here too.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    backup: String,
     /// `on` or `working`; empty while ph does not keep the Mac awake.
     #[serde(default)]
     awake: String,
@@ -159,6 +173,8 @@ impl Core {
         self.lead.model = s.model;
         self.lead.panel = s.panel;
         self.lead.map = s.map;
+        self.lead.backup = s.backup;
+        self.lead.agreed = crate::lead::keep::agreed();
         self.awake.mode = s.awake;
     }
 
@@ -188,14 +204,46 @@ impl Core {
 
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), awake: self.awake.mode.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), backup: self.lead.backup.clone(), awake: self.awake.mode.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
         let tmp = format!("{path}.tmp");
-        if std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &path)).is_ok() {
-            self.last_settings = b;
-            disk::soon(&path);
+        match std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, &path)) {
+            Ok(()) => {
+                self.last_settings = b;
+                self.unwritten.remove(&path);
+                disk::soon(&path);
+            }
+            Err(e) => self.cannot_save(&path, "what you set", &e),
+        }
+    }
+
+    /// Whenever something happens: how the last row of what waits was written, which a program can bring about too.
+    pub(super) fn see_to_rows(&mut self) {
+        if let (Some(wrote), Some(dir)) = (self.inbox.wrote.take(), self.dir()) {
+            let path = crate::waiting::path(&dir);
+            match wrote {
+                Ok(()) => _ = self.unwritten.remove(&path),
+                Err(e) => self.cannot_save(&path, "what is new or marked in the list of what waits", &e),
+            }
+        }
+    }
+
+    /// A file that is written anew with each change cannot be. He is told once for each cause, and the settings and the layout,
+    /// which are in one folder, mostly have the same one. With no window there is nobody to tell yet.
+    fn cannot_save(&mut self, path: &str, what: &str, e: &std::io::Error) {
+        let why = e.to_string();
+        if self.ui.is_empty() || self.unwritten.get(path) == Some(&why) {
+            return;
+        }
+        // The rows are only written when one changes, so that they could not be says nothing of now.
+        let known = self.unwritten.iter().any(|(p, w)| *w == why && !p.ends_with(".jsonl"));
+        self.unwritten.insert(path.into(), why);
+        if !known {
+            eprintln!("ph: cannot write {path}: {e}");
+            self.notice = Some(("not saved".into(), format!("cannot write {}: {e}. ph goes on, but {what} is gone after a restart", crate::find::short(path)), Instant::now() + SAID));
+            self.dirty = true;
         }
     }
 
@@ -217,7 +265,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() } }))
                 .collect(),
         }
     }
@@ -247,6 +295,7 @@ impl Core {
                     eprintln!("ph: saving state works again");
                 }
                 self.save_err.clear();
+                self.unwritten.remove(&self.cfg.state_path);
                 let was = std::mem::replace(&mut self.last_saved, b);
                 if !was.is_empty() {
                     self.before.keep(&self.cfg.state_path, was);
@@ -259,6 +308,7 @@ impl Core {
                     eprintln!("ph: {msg}");
                 }
                 self.save_err = msg;
+                self.cannot_save(&self.cfg.state_path.clone(), "the tabs and panes that are new since then", &e);
             }
         }
     }
@@ -399,6 +449,7 @@ impl Core {
                 p.floor = floor == Some(id);
                 p.parent = sp.parent.clone();
                 p.about = sp.about.clone();
+                (p.proof, p.to_try, p.tried, p.wrong) = (sp.proof.clone(), sp.to_try.clone(), sp.tried.clone(), sp.wrong.clone());
                 p.by = sp.by;
                 p.auto = sp.auto.clone();
                 p.project = sp.project.clone();

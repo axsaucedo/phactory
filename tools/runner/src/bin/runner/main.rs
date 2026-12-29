@@ -9,6 +9,8 @@
 //!   runner drive --daemon-cmd 'CMD' --baseline FILE [--json FILE]          driving ph from a program (drive.rs)
 //!   runner drive-update --daemon-cmd 'CMD' --baseline FILE                 write its baseline
 //!   runner drive-table --daemon-cmd 'CMD' [--panes 5,15,30]                its long table, which judges nothing
+//!   runner answers --daemon-cmd 'CMD' [--only GROUP] [--repeat 3] [--json FILE]  how soon each action shows something (answers.rs)
+//!   runner answers-broken --daemon-cmd 'CMD' [--only CASE] [--json FILE]     what is said when something fails, to read; judges nothing
 //!   runner one --daemon-cmd 'CMD' --workflows DIR --only NAME --json FILE  one workflow; what `run` starts for each
 //!
 //! --passed is where `run` keeps what each workflow last passed with: the workflow and every
@@ -18,6 +20,7 @@
 //! CMD starts a daemon in the foreground: words between spaces, no shell. It may use {sock} {state} {log} {dir}
 //! and {restore} ("restore" when the runner restarts it after a crash, else empty).
 //! See docs/protocol.md for what the daemon must speak.
+mod answers;
 mod battery;
 mod bench;
 mod daemon;
@@ -115,10 +118,11 @@ fn usage(msg: &str) -> ! {
 
 /// The runner is often started in a pane of the owner's own ph, whose PH_SOCK,
 /// PH_DIR and PH_PANE lead to his session. Nothing a test starts may inherit
-/// them, so only what is meant for the runner itself stays.
+/// them, so only what is meant for the runner itself stays. Nor do they inherit which terminal
+/// app that is, which ph heeds: a workflow that needs one says it.
 fn leave_his_ph() {
     const OURS: [&str; 6] = ["PH_BIN", "PH_RUNNER_TMP", "PH_NOTIFY_HELPER", "PH_EDITOR_BIN", "PH_SHIPPED", "PH_VERBOSE"];
-    for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| k.starts_with("PH_") && !OURS.contains(&k))) {
+    for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| k.starts_with("TERM_PROGRAM") || k.starts_with("PH_") && !OURS.contains(&k))) {
         // SAFETY: the first thing main does, so there is no other thread.
         unsafe { std::env::remove_var(k) };
     }
@@ -173,7 +177,7 @@ fn main() {
     if command == "one" {
         finish(one_workflow(&cmd, &dirs[0], &only, &json));
     }
-    if let Some(why) = Some(command).filter(|c| c.starts_with("bench") || c.starts_with("drive")).and_then(|_| bench::low_priority()) {
+    if let Some(why) = Some(command).filter(|c| ["bench", "drive", "answers"].iter().any(|b| c.starts_with(b))).and_then(|_| bench::low_priority()) {
         eprintln!("{command}: {why}");
         finish(2);
     }
@@ -194,6 +198,17 @@ fn main() {
                 eprintln!("bench: {e}");
                 finish(1);
             }
+        },
+        "answers" => match answers::run_answers(&cmd, &only, repeat) {
+            Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
+            Err(e) => {
+                eprintln!("answers: {e}");
+                finish(1);
+            }
+        },
+        "answers-broken" => match answers::run_broken(&cmd, &only) {
+            Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
+            Err(_) => finish(1),
         },
         "drive" | "drive-update" | "drive-table" => match if command == "drive-table" { drive::run_table(&cmd, &sizes) } else { drive::run_drive(&cmd, &baseline, command == "drive-update") } {
             Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),

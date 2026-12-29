@@ -42,6 +42,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 | `ph index` | Now and then, started by the daemon: brings the index of sessions up to date and ends. |
 | `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended, or that a prompt waits. With `--hold`, for a permission, it waits until that is answered, a day at most. |
 | `ph phantom-run`, `ph phantom-panel`, `ph phantom-wait` | The phantom's pane, the page beside it, and the wait behind each of its turns, which wakes it. |
+| `ph phantom-send` | For a moment, started by the hook at the end of a turn of the phantom: sends the history of its notes to the address that the owner gave. |
 | `φactory.app` | For a moment, started by the daemon for each notification, and by macOS when one is clicked. |
 | Pane programs | Each on its own pty as a session leader, started by the daemon. The palette and the pickers are `fzf` in a popup. |
 | `ph-dev daemon` | Only for the staging copy: the same daemon from another build, with everything in `~/.ph-dev/`. |
@@ -54,6 +55,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | `ph.sock`, `ph.sock.lock` | The socket, and the lock of the one daemon that owns it. |
 | `mandate.md`, `mandate-ledger.md` | What the phantom may say yes to in his name, which only he writes, and a line for each yes, his own on a card too. |
 | `phantom/`, `phantom.log` | The phantom's folder: its page, settings, notes and log, and the messages that wait for it. What the command that opens it printed. |
+| `phantom.git/` | The history of the phantom's notes. |
 | `plugins/`, `plugins-data/` | The plugins, with the fingerprints of those that were added in `plugins/.added/` and those that are switched off in `plugins/.off/`, and what they keep. |
 | `notes/` | His comments on pages, a file for each opening, kept for 30 days. |
 | `layout.json` | Tabs, splits, panes and their agents. `ph kill-server` forgets it. `layout.json.good` is the last one that is known to be on the disk whole. `layout.json.1` to `.5` are the ones from before panes were lost. |
@@ -86,7 +88,7 @@ flowchart TD
   client --> fx & permit & proto & server
   clock
   copy --> input & screen & vt
-  core --> agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & temp & told & view & vt & waiting
+  core --> added & agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & temp & told & view & vt & waiting
   disk
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
   ended
@@ -96,14 +98,14 @@ flowchart TD
   index --> agents & client & temp
   input --> clock & vt
   layout
-  lead --> auto & client & notes & notify & rows & temp & told & view
+  lead --> added & auto & client & index & notes & notify & plug & pty & quick & rows & temp & told & view
   look
   marks --> look & state
   notes
   notify --> client & clock & layout & state
   permit --> client
   pictures --> draw & marks & vt
-  plug --> added & client & layout & rows
+  plug --> added & agents & client & layout & rows
   proc
   proto
   pty
@@ -177,6 +179,7 @@ make dev-reinstall  # this build as the staging copy, which ph --dev opens: only
 make test           # every workflow in tests/workflows, plus the 2 unit tests and the tests of micro-mermaid
 make test-quick ONLY=q  # only the workflows whose names start with q
 make editor         # md-editor, which shows the pages of ph view and ph edit, at the commit that the Makefile pins
+make floor          # the Phactory Floor, for ph set panel=floor, at the commit that the Makefile pins, if its repository can be read
 make helper         # φactory.app, which shows the notifications; ph setup --notify signs and installs it
 make lint           # clippy with warnings as errors, the module graph above against src/, and the skill file against ph skill
 make modgraph       # write that graph again after a change to who uses whom
@@ -200,14 +203,14 @@ make clean          # remove build output and test leftovers
 | `CONTRIBUTING.md` | How to build, test and send a change. |
 | `docs/security.md` | For who reviews ph: who may do what, how it is known who asks, and what ph does not protect against. |
 | `docs/agents-support.md` | What works with Claude Code, Codex and Copilot, and whether that was tried or only read. |
-| `shipped/` | The plugins that come with ph: `editor`, which shows pages of Markdown. `make install` puts them beside md-editor. |
+| `shipped/` | The plugins that come with ph: `editor`, which shows pages of Markdown, and `floor`, the Phactory Floor beside the phantom, whose programs `make floor` puts there. `make install` puts them beside md-editor. |
 | `docs/plugins.md`, `plugins/` | How to write a plugin, and four to copy from. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |
 | `helper/` | φactory.app, which shows the notifications: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
 | `micro-mermaid/` | The engine that places the parts of a Mermaid diagram: a Rust crate with no dependencies. md-editor is built from its own repository of the same name. |
-| `deps/` | Not in git: Ghostty's library, and md-editor with the two engines that it is built from, as the top of the `Makefile` pins them. |
+| `deps/` | Not in git: Ghostty's library, md-editor with the two engines that it is built from, and the Phactory Floor, as the top of the `Makefile` pins them. |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `shader/phactory.glsl` | The Ghostty shader that draws light and motion over the chrome. The binary carries it; `ph setup --shader` writes it out as 2 files, and `--ghostty` has Ghostty load them. |
 | `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, written out by `ph setup --prompt`. |
@@ -217,6 +220,7 @@ make clean          # remove build output and test leftovers
 | `tools/modgraph.py` | Writes and checks the module graph on this page (run through `make modgraph` and `make lint`). |
 | `skills/ph/` | The skill that says how to do a job in ph, written by `make skill`. |
 | `tools/lead-eval/` | What the phantom must pass (`acceptance.md` of the phantom), with the real Claude Code in a ph of its own and a scripted model, so it costs nothing: `python3 tools/lead-eval/accept.py`. |
+| `tools/agents-real/` | The questions of the real Codex, Copilot and Claude Code on cards, in a ph of its own with a scripted model (`make agents-real`; no login, no cost). |
 | `tools/skill-eval/` | Small tasks for a model that has only that skill, in a ph of its own (`make skill-eval`; it costs tokens). |
 | `kb/` | What we know about other tools and the protocols around ph. |
 | `.github/copilot-instructions.md` | The rules for agents that work here. `CLAUDE.md` and `AGENTS.md` are links to it. |
