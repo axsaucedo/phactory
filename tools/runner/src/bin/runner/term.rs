@@ -51,7 +51,7 @@
 // sent since then, each of which is a picture in Ghostty, N.since.first the ms from that key
 // to the first thing written after it, and N.since.over to the end of the flight of the light in front.
 use crate::daemon::{Daemon, Keys, PACE, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
-use crate::proto::{Req, Snap, call, op};
+use crate::proto::{Reply, Req, Snap, call, op};
 use crate::wf::{NO_FOCUS, PATIENCE, Step, outer_key, settle, timed};
 use ph_tools::{b64_decode, lossy, quote};
 use serde_json::Value;
@@ -710,7 +710,7 @@ impl Term {
             (s.out[shows.as_ref().map_or(0, |e| e.fed)..].to_vec(), size)
         };
         if shows.is_none() {
-            let child = Command::new(ph_bin())
+            let child = crate::daemon::by_fork(&mut Command::new(ph_bin()))
                 .args(["screen-text", &size.0.to_string(), &size.1.to_string(), "follow"])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -866,6 +866,7 @@ impl Daemon {
             cmd.env("PATH", format!("{}:{}", crate::daemon::fake_bin(&self.fake), crate::daemon::env_or("PATH", "")));
         }
         crate::daemon::no_phantom(&mut cmd, &self.dir);
+        crate::daemon::by_fork(&mut cmd);
         cmd
     }
 
@@ -1043,7 +1044,8 @@ impl Daemon {
         let marks = |t: &Term| t.seen.lock().unwrap().marks;
         let before: Vec<usize> = terms.iter().map(|t| marks(t)).collect();
         AHEAD.fetch_add(ms, Ordering::SeqCst);
-        let rep = self.request(&Req { a: ms as i64, data: MARK.into(), ..op("advance") });
+        // Hours of the clock are much work, for a ph that has little of a busy Mac. Over 5 s it is late (own_patience).
+        let rep = call(&self.sock, &Req { a: ms as i64, data: MARK.into(), ..op("advance") }, PATIENCE).map_or_else(|e| Reply { err: e.to_string(), ..Default::default() }, |r| r.0);
         if !rep.ok {
             return Err(format!("command advance failed: {}", rep.err));
         }
