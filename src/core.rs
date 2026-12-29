@@ -536,6 +536,8 @@ impl Core {
         let last = log.as_ref().and_then(|f| f.metadata().ok()).filter(|m| m.len() > 0).and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
         c.log_day = clock::day(last.map_or_else(clock::epoch, |t| t.as_secs() as i64));
         c.log = log;
+        // A crash leaves no line, so this one says that ph was away and did not only have nothing to write.
+        c.log(serde_json::json!({"op": "start"}));
         c.inbox = inbox::Inbox::load(c.dir());
         c.answers = answers::Answers::load(c.dir());
         c.staging = c.dir().is_some_and(|d| d.ends_with("/.ph-dev"));
