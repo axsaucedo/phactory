@@ -254,7 +254,7 @@ One box finds everything. The first character you type says what it lists: nothi
 | Close it while another pane works in its folder, and lose nothing: the folder stays, and the status line says who is in it. | automatic; `ph tmp clean` when that one has gone | `q12` |
 | Undo that for 24 hours. | `ph tmp restore` | `q06`, `q07`. Real: as above, both resumed. |
 | Keep a good one: it gets a name and a folder while it works, and you find it later. | `C-o` in the popup, `C-a K` in a pane, `ph keep` | `q05`. Real: the folder of a running Claude Code and of a running Codex moved, and both went on. |
-| See what is temporary, left behind or still held, and clean up. | `ph tmp list`, `ph tmp clean` | `q07` |
+| See what is temporary, left behind or still held, and clean up. | `ph tmp list`, `ph tmp clean` | `q07`, `q13` |
 
 ## Automations
 
@@ -273,7 +273,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Never lose sight of a run that stopped short: one that needs your answer, failed, or was cut off twice stays with who waits for you until it is finished or dismissed, also without a pane and after a restart. | automatic: `ph waiting`, the count in the status line, `ph auto`; `ph auto dismiss NAME` | `u10`, `u12`. Fakes only. |
 | Give it your answer, and it goes on where it stopped, as the same run. | `ph auto continue NAME [ANSWER]`, or type in its pane | `u11`. Fakes only. |
 | See all that happened to a run: started, cut off, started again, blocked and why, continued, ended. | `ph auto log NAME` | `u11`, `u12` |
-| Keep an automation in a repository, beside the skill it runs. A commit changes it. | `ph auto add PATH/NAME.conf` | `u07` |
+| Keep an automation in a repository, beside the skill it runs. A commit changes it. | `ph auto add PATH/NAME.conf` | `u07`, `u14` |
 | Type a new one, or change one, and see what ph makes of the time while you type it. | `n` and `e` in `C-a a`; `ph auto add`, `ph auto edit NAME` | `y03` |
 | Run it now, stop it for a while, change it, forget it. | `ph auto run`, `pause`, `resume`, `edit`, `rm` | `u01`, `u04`, `u07` |
 | Let a long run finish: the Mac does not go to sleep by itself under it. | automatic | `u02` that it is asked for. Real: `caffeinate` came with a run and went with it. |
