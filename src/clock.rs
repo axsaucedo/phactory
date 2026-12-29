@@ -66,6 +66,11 @@ pub fn ahead() -> i64 {
     Duration::from_micros(AHEAD.load(Relaxed)).as_secs() as i64
 }
 
+/// So many milliseconds, for a program that looks again after a while, or in a test as many times fewer as PH_PACE says.
+pub fn paced(ms: u64) -> Duration {
+    Duration::from_millis(ms / std::env::var("PH_PACE").ok().and_then(|p| p.parse().ok()).unwrap_or(1).max(1))
+}
+
 pub fn skip(d: Duration) {
     AHEAD.fetch_add(d.as_micros() as u64, Relaxed);
 }

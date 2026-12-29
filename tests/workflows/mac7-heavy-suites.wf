@@ -16,7 +16,7 @@ say S clear; rm hold.suite; until [ $(grep -c . ran) = 4 ]; do sleep 0.2; done; 
 expect@40 S.text~=" 2 j\n 2 suite\n" S.text!~="leaks"
 # A suite of ph by its name, at a load where one other could begin.
 write load "80 50 1"
-write make.sh "rm -f said; ( sh h.sh sh -c 'echo ran the suite' test-all > out 2> said & ); sleep 1; cat said out"
+write make.sh "rm -f said; ( sh h.sh sh -c 'echo ran the suite' test-all > out 2> said & ); until [ -s said ]; do sleep 0.1; done; cat said out"
 say S clear; sh make.sh
 expect@10 S.text~="ph heavy: waiting, the load is 80, and a whole suite begins below 80" S.text!~="ran the suite"
 write load "79 50 1"
@@ -24,7 +24,7 @@ say S clear; until [ -s out ]; do sleep 0.2; done; cat out
 expect@25 S.text~="ran the suite"
 # HEAVY_LOAD and HEAVY_SLOTS from outside make it stricter and never looser, and the command does not get them.
 write load "125 90 1"
-write strict.sh "rm -f said; ( HEAVY_LOAD=$1 HEAVY_SLOTS=$2 sh h.sh sh -c 'echo ran [$HEAVY_LOAD$HEAVY_SLOTS]' > out 2> said & ); sleep 1; cat said out"
+write strict.sh "rm -f said; ( HEAVY_LOAD=$1 HEAVY_SLOTS=$2 sh h.sh sh -c 'echo ran [$HEAVY_LOAD$HEAVY_SLOTS]' > out 2> said & ); until [ -s said ]; do sleep 0.1; done; cat said out"
 say S clear; sh strict.sh 140 6
 expect@10 S.text~="the load is 125, above 120" S.text!~="ran ["
 write load "50 90 1"
@@ -42,7 +42,7 @@ expect S.text~="none\n" S.text~="waiting, 0% of the processor is idle, and it ta
 # It stands in the row as the others do. While it is the first one, a place that comes free is kept for it until there is a second, and
 # those that came later go after it.
 write load "30 50 1"
-write row.sh "touch hold.a hold.b hold.c; : > ran; for j in a b c; do sh h.sh sh job.sh $j $j & sleep 0.3; done; sh h.sh sh -c 'echo suite >> ran' test-all 2> /dev/null & sleep 1.2; for j in d e; do sh h.sh sh job.sh $j $j 2> /dev/null & sleep 1.1; done; sleep 1; rm hold.a; sleep 10; echo kept $(cat ran); rm hold.b; until [ $(grep -c . ran) = 6 ]; do sleep 0.2; done; echo order $(cat ran); rm hold.c; wait; echo in-a-r''ow"
+write row.sh "touch hold.a hold.b hold.c; : > ran; for j in a b c; do sh h.sh sh job.sh $j $j & sleep 0.3; done; sh h.sh sh -c 'echo suite >> ran' test-all 2> /dev/null & sleep 1.2; for j in d e; do sh h.sh sh job.sh $j $j 2> /dev/null & sleep 1.1; done; sleep 1; rm hold.a; sleep 3; echo kept $(cat ran); rm hold.b; until [ $(grep -c . ran) = 6 ]; do sleep 0.2; done; echo order $(cat ran); rm hold.c; wait; echo in-a-r''ow"
 say S clear; sh row.sh
 expect@60 S.text~="in-a-row"
 expect S.text~="kept a b c\n" S.text~="order a b c suite d e\n"

@@ -55,6 +55,7 @@ restart
 expect@15 phantom.state=working
 write later.sh "date -v+$1M '+%Y-%m-%d %H:%M' > now; echo now-$1"
 say S clear; sh later.sh 13; $PH_FAKE as phantom sh wait.sh 4
+expect@10 waits>=1
 sleep 1900
 expect S.text~="now-13" S.text!~="code"
 # The hook of a later turn takes over, and only then have the 15 minutes passed: it alone has the message.
