@@ -47,9 +47,12 @@ What ph makes of each, for the Phactory Floor. "Options": the card has each answ
 | Codex: a new version, a login, hooks that are new, and in which folder to resume | Nothing | Read |
 | Copilot: trust this folder | Yes and no | Real |
 | Copilot: start an extension | Yes and no | Its screen is real. The answers are fake: `at25`. |
-| Copilot: "Enable autopilot mode" | Nothing | Its screen was seen. With `"defaultPermissionMode": "allow-all"` in its settings it does not come. |
+| Copilot: "Enable autopilot mode" | Its tab | Its screen was seen, and fake: `at28`, `at29`. With `"defaultPermissionMode": "allow-all"` in its settings it does not come. |
+| Copilot: a session that another program may hold ("Session in use") | Its tab | Read in its program, and fake: `at28`. |
 | Copilot: a folder outside of its own | Nothing | Its screen was not kept |
 | Copilot: a login, a new version | Nothing | Nobody looked |
+
+The phantom can say yes to a question of Copilot whose card has yes and no, by a line of the mandate that names these (`ph tell PANE --yes LINE TEXT`). Fake: `at28`, `at29`.
 
 ## What is missing, in short
 

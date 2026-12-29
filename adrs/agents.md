@@ -66,7 +66,15 @@ Two sessions once stopped for his decision and he heard of it late: "I would've 
 
 ## Only the host user's keyboard answers a question
 
-While a session's dialog is open (`Pane::at_prompt`), ph types nothing into its pane but keys from a window of a terminal app (`Pane::keyboard_only`, `Core::hand`, `proc::window`, `proc::signed`). `ph send` is refused with the reason, also from the pane itself and from the session that started it. No session presses keys in another's open question.
+While a session's dialog is open (`Pane::at_prompt`), ph types nothing into its pane but keys from a window of a terminal app (`Pane::keyboard_only`, `Core::hand`, `proc::window`, `proc::signed`). `ph send` is refused with the reason, also from the pane itself and from the session that started it. No session presses keys in another's open question, with one exception, below.
+
+**The one exception: the phantom's yes to a permission question of Copilot** (`Core::yes_to_copilot`, `at28`, `at29`). `ph tell PANE --yes N TEXT` presses the plain "Yes" there if line N of the mandate names Copilot's permission questions, in words that ph looks for: "Copilot" and "permission question". Copilot asks for each folder, command and extension on its own screen and has no hook that takes the answer, so its sessions stood still until the host user came by, and a line of the mandate can let the phantom answer these. The limits:
+
+- Only the phantom, from its own pane, and only a Copilot. `ph send` stays refused, and so is a yes to a question on the screen of Claude Code or Codex.
+- Only a question that ph knows and reads whole. A cut command, and a frame that ph does not know, are answered in their tab.
+- Only the plain yes, for this once. Never an answer that is remembered, and none in a frame that has no plain yes, as "Enable autopilot mode" and "Session in use".
+- ph reads the screen in the same step in which it presses the key. The ledger has all that was asked before the key is pressed, and without the ledger there is no key.
+- TEXT goes into the ledger and is not typed. While ph looks what comes of a yes, a second one to the same question is refused.
 
 **Copilot is typed to at its line** (`Core::no_line`, `at09`). It reports `idle` from its start on, also while it draws and while it asks something in a frame. So a message, `ph send` and ph's own word to go on enter it only while the line to type in is on its screen: `❯` at the left edge in the last 8 rows, or in a window whose colours it knows, as Ghostty's, the box of heavy strokes (`┃` over `╹`), with no frame after it. The keyboard of the host user types there at any time. Rejected: to know its questions by their words, since it says `idle` 2 seconds before the first one is drawn. If a later version draws its line otherwise, nothing is typed, and the sender is told why. Codex says `blocked` with its questions, and nothing before.
 
@@ -78,7 +86,7 @@ Why: a spike with the real Claude Code that day ran two commands without them. O
 - **It is never refused without a word.** The question takes a tenth of a second, seconds on a busy Mac, so it runs beside the window that opens (`Core::ask_whose`). A key before the answer, or when macOS could not say, does nothing in a session's question, the status line says why, and ph asks again at that key. The log has a line for each window. The result is read from the output of `codesign`, since the daemon collects every child that ends and its exit code could be lost.
 - **The price:** inside tmux or ssh, and in a terminal app that ph does not know, a question can be seen and not answered. The status line says why. The list is in `is_terminal`.
 - **What it does not keep out:** a program that sets out to forge a yes, since it runs as the host user. Touch ID would help; they refused it: "no. not later. this is too much overhead".
-- **A coordinator no longer answers its worker's dialog.** The skill had taught that.
+- **A coordinator does not answer its worker's dialog.** Only the phantom does, for Copilot, as above.
 - All attacks that were tried are in `at01`, with stand-ins for the agent.
 
 ## What cannot be taken back is asked on a card of the Phactory Floor
