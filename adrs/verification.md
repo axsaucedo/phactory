@@ -94,6 +94,8 @@ Why: features make a terminal slow a little at a time, and nobody notices the da
 
 Why: a time says how busy the Mac is. With 9 programs waiting for each processor, 18 runs of the same ph had times from 0.1 to 3.3 times their middle, and the daemon's instructions stayed below 1.3 times.
 
+**Its ph has `motion=off`.** Without Ghostty's shader the light glides for 200 ms after a change of tab or focus, and how many of those frames fall into a try is up to the clock. So it doesn't measure what the glide costs.
+
 **What it does not see.** A wait costs no instructions, so the fastest try of each has a limit too, 3 times its number and 1 ms: a short wait passes. A slowdown under 30 percent passes, and so does everything that needs more than one client or many panes. Whether ph is faster than tmux is said by `make bench`, which is run before we publish.
 
 It is itself careful with programs: panes are opened by requests, since starting many slows every session on the Mac.

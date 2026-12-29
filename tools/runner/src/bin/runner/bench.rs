@@ -569,8 +569,8 @@ fn quick(name: &str, n: usize, mux: &mut Mux, out: &mut Vec<Row>, mut f: impl Fn
     let d = mux.pid()?;
     let c = mux.client().proc.pid;
     mux.client().settle();
-    // Each on its own, and the low tenth of them is judged: after a change of focus an animation goes on, and how many
-    // of its frames still fall into a try is up to the clock. What makes every try dearer shows in the cheapest too.
+    // Each on its own, and the low tenth of them is judged: something else that ph does now and then may fall into
+    // some of them. What makes every try dearer shows in the cheapest too.
     let mut v: [Vec<f64>; 4] = Default::default();
     for i in 0..n {
         let before = [0.0, work(d)[0], work(c)[0], mux.client().drawn as f64];
@@ -614,6 +614,12 @@ fn lane(name: &str, cmd: &str, f: impl FnOnce(&Daemon, &str, &str, &mut Mux, &mu
         let first = d.request(&Req { argv: vec![pane.clone(), "A".into()], ..op("newtab") });
         if !first.ok {
             return Err(first.err);
+        }
+        // Without the shader what is in front glides to its new place for 200 ms, and how many of those frames fall into a
+        // try is up to the clock.
+        let still = d.request(&Req { argv: vec!["motion=off".into()], ..op("set") });
+        if !still.ok {
+            return Err(still.err);
         }
         let mut mux = Mux { ph: Some(&d), client: None, prefix: "\x01" };
         mux.attach()?;
@@ -680,8 +686,7 @@ fn quick_once(cmd: &str) -> Result<Map<String, Value>, String> {
             let before = usage(d.pid()).1;
             more_panes(d, pane, mux, &["B", "C", "D", "E", "F", "G", "H"])?;
             quick_echo("echo, 22 panes", mux, out)?;
-            // More of them, since the tabs differ and only some come without the frames of an animation.
-            quick("switch tab", 32, mux, out, |i, mux| {
+            quick("switch tab", 16, mux, out, |i, mux| {
                 let mark = ["A", "B", "C", "D", "E", "F", "G", "H"][i % 8].repeat(8);
                 mux.client().time(&format!("\x01{}", i % 8 + 1), &mark)
             })?;
