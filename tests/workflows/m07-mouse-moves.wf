@@ -2,18 +2,19 @@
 # program in front asks for it, and that program alone hears of it. So a chart can show what is
 # under the pointer. For all else it is as if the pointer had not moved: C-a waits for its key,
 # a drag selects, no window takes over, and a program that asked only for drags hears nothing.
-# The host user, 28 December 2026: "ok but let's explore this addition, seems owrth it".
+# The host user decided it on 28 December 2026.
 ref: own
 term G 120 30 +shader
 expect clients=1 tabs=1 G.modes~="mouse=1" G.modes!~="any=1"
 say p1 echo alpha beta gamma
+# With exec the shell starts no job: for one the sh of macOS now and then says "child setpgid: Operation not permitted", between the words looked for here.
 split p1 h M /bin/sh
 expect M.size=58x26
-say M stty raw -echo; printf '\033[?1002h\033[?1006h'; printf ready; cat -v
+say M stty raw -echo; printf '\033[?1002h\033[?1006h'; printf ready; exec cat -v
 expect M.text~="ready" G.modes!~="any=1"
 split M v A /bin/sh
 expect A.size=58x12 M.size=58x12
-say A stty raw -echo; printf '\033[?1003h\033[?1006h'; printf ready; cat -v
+say A stty raw -echo; printf '\033[?1003h\033[?1006h'; printf ready; exec cat -v
 expect A.text~="ready" G.modes~="any=1"
 # Its first cell is column 62 and row 17. The pane above asked for drags only, and p1 for nothing.
 termraw G "\x1b[<35;5;5M\x1b[<35;70;5M\x1b[<35;64;18M\x1b[<35;65;18M\x1b[<35;65;16M"
@@ -53,7 +54,7 @@ kill A
 expect G.modes!~="any=1" G.modes~="mouse=1"
 # In pixels it also hears that the pointer has left it, as kitty says it (288).
 split M v B /bin/sh
-say B stty raw -echo; printf '\033[?1003h\033[?1006h\033[?1016h'; printf ready; cat -v
+say B stty raw -echo; printf '\033[?1003h\033[?1006h\033[?1016h'; printf ready; exec cat -v
 expect B.text~="ready" G.modes~="any=1 pixels=1"
 # Its corner is at 61 x 16 and 16 x 33 pixels.
 termraw G "\x1b[<35;1000;600M\x1b[<35;1001;601M\x1b[<35;1000;100M\x1b[<35;1000;90M"

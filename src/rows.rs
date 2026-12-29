@@ -168,7 +168,6 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a h j k l", On::Read, "ph resize PANE left", "resize the pane, or the sidebar from inside it; the arrows too; again without the prefix"),
     k("C-a o", On::Any, "ph press C-a o", "back to the pane you were in before, in any tab; again, one further back"),
     k("C-a O", On::Any, "ph press C-a O", "forward again, after C-a o"),
-    k("C-a n", On::Any, "ph focus --waiting", "go to the next session that waits for you, and round them all"),
     k("C-a w", On::Any, "ph press C-a w", "overview: every pane, who waits first"),
     k("C-a /", On::Any, "ph press C-a /", "search the panes, by a word or a tab's number, in the overview"),
     k("C-a f", On::Any, "ph press C-a f", "palette: panes and sessions, @ agents (project= harness=), / files, ! what waited, > commands, ? keys"),

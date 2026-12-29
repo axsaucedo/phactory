@@ -363,7 +363,7 @@ fn measure(d: &Daemon, dir: &str) -> Result<Results, String> {
     out.insert("memory, each extra pane", Measured { judged: each, usual: None });
     let v = samples(40, &mut m, |i, mux| {
         let mark = ["A", "B", "C", "D", "E", "F", "G", "H"][i % 8].repeat(8);
-        // In ph by its number, since C-a n is not the next tab there: also two keys, and the same tabs in the same order.
+        // In ph by its number, since no letter is the next tab there: also two keys, and the same tabs in the same order.
         let next = if mux.ph.is_some() { format!("{}{}", mux.prefix, i % 8 + 1) } else { format!("{}n", mux.prefix) };
         mux.client().time(&next, &mark)
     })?;

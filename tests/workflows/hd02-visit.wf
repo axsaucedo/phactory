@@ -60,7 +60,7 @@ termkeys T C-a O
 expect focus=water
 termkeys T C-Tab
 expect focus=p1 T.row.0!~="water"
-# 3. By command, by C-a n (hd03) and in the palette. Going to another tab leaves it.
+# 3. By command, by ph focus --waiting (hd03) and in the palette. Going to another tab leaves it.
 phrun F focus water
 expect F.code=0 focus=water T.row.0~="· water"
 tab 1

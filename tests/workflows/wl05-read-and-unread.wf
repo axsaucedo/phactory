@@ -1,6 +1,6 @@
 # A row is not taken away when he has dealt with it: it is marked read, goes dim and stays in its place. Enter, which opens
 # its session, and Backspace mark it read, a question too; D makes it unread; X marks all. What is read is in no count, and
-# C-a n does not go there. It is in the history at once.
+# ph focus --waiting does not go there. It is in the history at once.
 # 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
 ref: the owner, 2026-12-27: "instead of just disappearing into hsitory, thi is more of a rolling menu, where as soon as i press enter or dismiss in one of those, then it gets marked as red, so it goes dim for example, and then i can do shift+d to undismiss", and of the key: "what about backspace, that's more intuitive no?"
 size 140 40

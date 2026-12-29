@@ -15,7 +15,7 @@ tab 1
 # Three comments, and q. He was in S, two tabs from there is a neighbour of A.
 say S clear; sh view.sh A
 expect focus=S A.msg="read doc.md" p4.over=A
-termkeys G C-a n
+phrun GO focus --waiting
 expect focus=p4 active=2 G.screen~="q closes"
 type p4 "\rone\r"
 type p4 "/build\r\rtwo\r"
@@ -32,7 +32,7 @@ phrun F1 send A finish --enter
 expect@10 A.state=done
 say S clear; sh view.sh A
 expect p5.over=A
-termkeys G C-a n
+phrun GO focus --waiting
 expect focus=p5 G.screen~="q closes"
 type p5 "q"
 expect focus=S G.screen~="no comments"
@@ -46,7 +46,7 @@ expect p6.over=A
 say N $PH_FAKE as A $PH_BIN wait p6 --state closed; echo wait''ed
 # phfake looks for what is asked of it every 100 ms, and the wait has to be there before the page ends.
 sleep 500
-termkeys G C-a n
+phrun GO focus --waiting
 type p6 "\rwaited for\r"
 expect G.screen~="kept in doc-3.txt"
 type p6 "q"
@@ -59,7 +59,7 @@ say S clear; sh view.sh A
 expect p7.over=A
 say S sh cue.sh work
 expect A.state=working
-termkeys G C-a n
+phrun GO focus --waiting
 type p7 "\rwhile it works\r"
 expect G.screen~="kept in doc-4.txt"
 type p7 "q"

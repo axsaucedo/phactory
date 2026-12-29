@@ -66,6 +66,8 @@ expect D.state=none T.screen~="NEEDS YOU                    4" T.screen~="ended 
 # A crash of ph loses none of it, and what worked then and ph cannot send on (r17), since its conversation cannot be resumed, has broken off too.
 crash
 term U 140 40
+# C has tried by then: an agent that is still in front after 30 seconds is a question more.
+expect@10 C.text~="No conversation found"
 advance 31000
 expect@10 U.row.7~="NEEDS YOU                    5" U.screen~="a login for the shop" U.screen~="3 decisions" U.row.39~="▲ 2 blocked" U.row.39~="✕ 2 error" U.screen~="ph stopped or was killed" U.row.39~="● 1 done"
 # He answers in the session: all that it asked is over. He opens the other one: that is read.
