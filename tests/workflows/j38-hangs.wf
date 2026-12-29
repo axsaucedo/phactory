@@ -40,8 +40,8 @@ expect@5 X.code=1 X.err~="nothing happened"
 say S kill $(cat spawned.pid); w=ended; echo $w-it
 expect S.text~="ended-it"
 advance 61000
-say S clear; sh row.sh 'no pane is waiting'
-expect S.text~="row-2"
+say S clear; sh row.sh 'no pane is waiting'; echo none-$((1+1))
+expect S.text~="none-2"
 phrun W waiting
 expect W.out="no pane is waiting for you" A.state=working
 # git's own watcher of files, which git starts beside a command and leaves there, is no command that it waits for.
