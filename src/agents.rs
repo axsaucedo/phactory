@@ -266,8 +266,8 @@ fn resume_command(conf: &str, kind: &str, id: &str, argv: &[String], store: &str
 
 /// The options of an agent that are given again when it is resumed. Without them it takes the defaults, and one that was
 /// started with tight permissions would come back with loose ones. They are in a list, and not all but a
-/// few, so that an option we have never heard of cannot do its work twice. From `claude --help` (2.1.358) and
-/// `codex resume --help`. Copilot has no list yet: it is resumed without options.
+/// few, so that an option we have never heard of cannot do its work twice. From `claude --help` (2.1.358),
+/// `codex resume --help` and `copilot --help` (1.0.130-6).
 struct Options {
     /// Those that take no value.
     flags: &'static [&'static str],
@@ -315,6 +315,33 @@ const CODEX: Options = Options {
     short: &[("-s", "--sandbox"), ("-a", "--ask-for-approval"), ("-m", "--model"), ("-p", "--profile"), ("-c", "--config"), ("-C", "--cd"), ("-i", "--image")],
 };
 
+/// What it must not do counts most: when it is resumed it keeps by itself that all is allowed, and forgets its `--deny-tool`.
+const COPILOT: Options = Options {
+    flags: &[
+        // What it may do, and whether it asks. All is allowed only where the command line of that session says so.
+        "--allow-all", "--yolo", "--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--no-ask-user", "--disallow-temp-dir", "--sandbox",
+        "--autopilot", "--plan",
+        // What it reads and has at hand.
+        "--disable-builtin-mcps", "--enable-all-github-mcp-tools", "--allow-all-mcp-server-instructions", "--no-custom-instructions",
+        "--no-auto-update", "--disable-client-telemetry",
+        // What he sees of it.
+        "--no-color", "--screen-reader",
+    ],
+    one: &[
+        "--mode", "--model", "--agent", "--context", "--reasoning-effort", "--auto-tier", "--max-ai-credits", "--max-autopilot-continues",
+        "--stream", "--log-dir", "--log-level", "--extension-sdk-path",
+    ],
+    each: &[
+        "--add-dir", "--plugin-dir", "--additional-mcp-config", "--mcp-github-auth", "--add-github-mcp-tool", "--add-github-mcp-toolset",
+        "--disable-mcp-server", "--enable-mcp-server", "--extension-preload",
+    ],
+    many: &["--allow-tool", "--deny-tool", "--allow-url", "--deny-url", "--available-tools", "--excluded-tools", "--secret-env-vars"],
+    // The name is in the session, and the folder is the pane's.
+    quiet: &["--session-id", "--resume", "--continue", "--connect", "--resume-all", "--interactive", "--prompt", "--name", "-C"],
+    // Not in it: what Copilot keeps in its settings (--experimental, --mouse, --bash-env), and what is for one answer only.
+    short: &[("-r", "--resume"), ("-i", "--interactive"), ("-p", "--prompt"), ("-n", "--name")],
+};
+
 /// The longest value that is typed. Longer ones come from a function of his shell, as a whole settings file in JSON, and
 /// it gives them again, since the command is typed into that shell.
 const TYPED: usize = 500;
@@ -324,6 +351,7 @@ impl Options {
         match kind {
             "claude" => Some(&CLAUDE),
             "codex" => Some(&CODEX),
+            "copilot" => Some(&COPILOT),
             _ => None,
         }
     }

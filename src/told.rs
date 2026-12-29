@@ -196,7 +196,7 @@ const CODEX_HOOK: &str = "hooks.UserPromptSubmit";
 
 /// Whether a word of a command line is one that ph gave, and gives anew at the next start.
 pub fn ours(word: &str) -> bool {
-    word.starts_with("developer_instructions") || word.starts_with(CODEX_HOOK) || word == hooks("claude.json")
+    word.starts_with("developer_instructions") || word.starts_with(CODEX_HOOK) || word == hooks("claude.json") || word == hooks("copilot")
 }
 
 /// The same for a line that is typed into a shell, where the host user's own functions add to it: the shell asks ph for the text
