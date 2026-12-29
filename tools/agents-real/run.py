@@ -8,11 +8,15 @@ that was stands in docs/agents-support.md.
 
 It answers the questions of these throwaway sessions itself, by keys at a window of its own: whether a made-up folder is trusted, and
 whether `touch`, or a push between 2 repositories made here, may run. That a real model follows what it is told is not shown here. Standard library only."""
-import ctypes, fcntl, http.server, json, os, pathlib, pty, re, shutil, signal, struct, subprocess, sys, termios, threading, time
+import calendar, ctypes, fcntl, http.server, json, os, pathlib, pty, re, shutil, signal, struct, subprocess, sys, termios, threading, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/lead-eval'))
 import accept
-from accept import World, until
+from accept import World, told, until
+
+# The switches of its maker that Claude Code 2.1.358 needs to write a summary in the background and to ask about it. Found by leaving out all
+# others. If a new version does not ask any more, look here first.
+FLAGS = {'tengu_sepia_moth': True, 'tengu_gleaming_fair_reuse': True, 'tengu_amber_packet': True}
 
 def wanted(text, answered):
     """The command that the model is to run: the last "RUN: command :END" that has no result yet."""
@@ -617,10 +621,48 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
                 print('        %s: the tool is %s, %d requests in 20 s, state %s, it reads %s' % (word, 'there' if ASKS[word][0] in [t.get('name') for t in body.get('tools', [])] else 'NOT there', len(r.model.of('session')) - before, r.pane(c)['state'], results[-1:] or 'nothing'))
                 print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
                 assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
+        def summary():
+            """How to resume an old, long conversation is asked only if Claude Code has written a summary of it in the background, which it does for
+            those who pay by a plan. So this one believes in a plan, which is MADE UP: it stands in the folder of this trial, no login of anybody is
+            read, and the model is ours. After a restart two sessions ask, one press answers both, and one that lasts goes to one alone."""
+            config, claude, panes = r.dir / 'config', r.dir / 'bin/claude', [n + '11', n + '12']
+            (config / '.credentials.json').write_text(json.dumps({'claudeAiOauth': {'accessToken': 'made-up', 'refreshToken': 'made-up', 'expiresAt': int(time.time() + 86400) * 1000, 'scopes': ['user:inference', 'user:profile'], 'subscriptionType': 'max'}}))
+            (r.dir / 'bin/security').write_text('#!/bin/sh\nexit 44\n'); (r.dir / 'bin/security').chmod(0o755)  # it finds nothing in a keychain
+            own = json.loads((config / '.claude.json').read_text())
+            (config / '.claude.json').write_text(json.dumps({**own, 'cachedGrowthBookFeatures': FLAGS}))
+            # Without the flags of its maker, which it does not ask for then, there is no such summary. Nothing gets out: the proxy is none.
+            before = claude.read_text()
+            words = before.replace('CLAUDE_CODE_OAUTH_TOKEN=made-up', '').replace('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1', 'HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1 CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000')
+            assert words != before; claude.write_text(words)
+            def rest(pane):
+                def there():
+                    if 'fullscreen renderer?' in r.screen(pane): r.press(pane, '\x1b[B', '\r')
+                    return r.pane(pane)['state'] in ('idle', 'done')
+                until(there, 60, pane + ' at rest')
+            for pane in panes:
+                folder = r.dir / 'work' / pane; folder.mkdir(parents=True); subprocess.run(['git', 'init', '-q', folder], check=True)
+                r.ph('new', '-n', pane, '-c', folder, '--', n); r.card(pane, str(folder), 60); r.press(r.floor, 'yes %s\r' % pane); rest(pane)
+            for tokens in (100000, 345000, 350000):
+                r.model.tokens = tokens
+                for pane in panes:
+                    rest(pane); had = len(r.model.of('session')); until(lambda: r.run('tell', pane, 'made-up words for %d' % tokens).returncode == 0, 40, 'a message for ' + pane)
+                    until(lambda: len(r.model.of('session')) > had, 30, 'the turn of ' + pane)
+            until(lambda: sum('<summary>' in told(b) for b in r.model.of('session')) >= 2, 30, 'the summaries in the background'); time.sleep(2)
+            r.daemon.kill(); r.daemon.wait(); time.sleep(2)
+            # The conversations are the trial's own, and are two hours old now.
+            old = lambda m: time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(calendar.timegm(time.strptime(m[0], '%Y-%m-%dT%H:%M:%S')) - 7200))
+            for f in (config / 'projects').rglob('*.jsonl'): f.write_text(re.sub(r'(?<=")\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?=\.\d+Z")', old, f.read_text()))
+            r.start(); r.person(); until(lambda: 'FLOOR' in r.screen(r.floor), 30, 'the Floor')
+            cards = [until(lambda: (q := r.cards().get(p)) and q['same'] == 'resume' and q, 60, 'the question of ' + p) for p in panes]
+            words = ['Resume from summary (instant, recommended)', 'Resume full session as-is', "Don't ask again"]
+            assert all([o['words'] for o in q['options']] == words and [o['lasting'] for o in q['options']] == [False, False, True] and q['age'] == '2h' and q['size'] for q in cards), cards
+            r.press(r.floor, '3 %s\r' % panes[0]); r.shows(r.floor, 'needs a second press', 15); assert panes[0] in r.cards(), 'an answer that lasts went in at once'
+            r.press(r.floor, '2 %s\r' % ','.join(panes))
+            for p in panes: until(lambda: r.pane(p)['state'] in ('idle', 'done'), 30, 'the end of the question of ' + p); assert 'Resume full session' not in r.screen(p), p
         if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
         # The hooks come first: once they are trusted Codex asks no more.
-        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else []) + ([summary] if n == 'claude' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
