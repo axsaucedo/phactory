@@ -1,5 +1,5 @@
-# What Claude Code asks at its start in a folder that brings something along. It says no state then, so ph looks for it. One answer of a
-# few goes on a card; what allows everything, wants several answers or a login has no key there and is answered in its tab.
+# What Claude Code asks at its start in a folder that brings something along. It says no state then, so ph looks for it, and the
+# pane waits for them. Each has a card without a key, which says in which tab it is answered.
 write phantom/.transcript "/an-older-talk"
 write start-m "New MCP server found in this project: made-up\n\nMCP servers may execute code or access system resources.\n\n- Use this MCP server\n- Use this and all future MCP servers in this project\n* Continue without using this MCP server\n\nenter to confirm · esc to reject"
 write start-i "Allow external CLAUDE.md file imports?\n\nExternal imports:\n  /made/up/outside.md\n\n* No, disable external imports\n- Yes, allow external imports\n\nenter to confirm · esc to disable"
@@ -29,25 +29,21 @@ expect@5 M.state=blocked I.state=blocked B.state=blocked N.state=blocked K.state
 advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2"
-expect S.text~="card M yes= no= options=3" S.text~="card I yes= no= options=2" S.text~="card B yes= no= options=0" S.text~="card N yes= no= options=0" S.text~="card K yes= no= options=0" S.text!~="card U"
-expect S.text~="option 1 Use this MCP server lasting=true" S.text~="option 2 Yes, allow external imports lasting=true"
-# No key for the one that allows everything, whatever the Floor sends.
+expect S.text~="card M yes= no= options=0" S.text~="card I yes= no= options=0" S.text~="card B yes= no= options=0" S.text~="card N yes= no= options=0" S.text~="card K yes= no= options=0" S.text!~="card U"
+# No key for any of them, whatever the Floor sends.
 type p3 "yes B\r"
 expect@5 p3.text~="this question is answered in its tab, B; nothing was answered"
 type p3 "2 B\r"
 expect@5 B.text!~="chose" B.state=blocked
-# Two rows up from the marked one, and one down. Each is remembered for this project, so it needs a second press.
 type p3 "1 M\r"
-expect@5 p3.text~="this answer lasts beyond this question, so it needs a second press; nothing was answered" M.text!~="chose"
-type p3 "1! M\r"
-expect@5 p3.text~="M has the answer 1" M.text~="chose: Use this MCP server"
-type p3 "2! I\r"
-expect@5 p3.text~="I has the answer 2" I.text~="chose: Yes, allow external imports"
-expect@10 M.state=idle I.state=idle B.state=blocked
+expect@5 p3.text~="this question is answered in its tab, M; nothing was answered"
+type p3 "2 I\r"
+expect@5 p3.text~="this question is answered in its tab, I; nothing was answered" M.text!~="chose" I.text!~="chose"
 # Answered in its tab, the card goes with the question.
 type B "\r"
-expect@5 B.text~="chose: No, exit"
+type M "\r"
+expect@5 B.text~="chose: No, exit" M.text~="chose: Continue without using this MCP server"
 advance 1500
-expect@10 B.state=idle
+expect@10 B.state=idle M.state=idle I.state=blocked
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="card B" S.text!~="card M"

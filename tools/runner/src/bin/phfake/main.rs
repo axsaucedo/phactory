@@ -1255,7 +1255,7 @@ fn floor() {
         request(&serde_json::json!({"op": "answer", "text": "ready"}));
     }
     println!("FLOOR");
-    // `2 A,B` answers both with the one key of that line, and `3! A` says that it was pressed twice.
+    // `2 A,B` answers both with the one key of that line.
     let each = |l: String| match l.split_once(' ') {
         Some((w, panes)) if w.starts_with(|c: char| c.is_ascii_digit()) => panes.split(',').map(|p| format!("{w} {p}")).collect::<Vec<_>>(),
         _ => vec![l],
@@ -1267,7 +1267,6 @@ fn floor() {
         // yes@ID and no@ID: the same with an id. A number is the answer with that number.
         let option = |w: &str| w.parse::<usize>().is_ok();
         let (word, given) = word.split_once('@').filter(|w| ["yes", "no"].contains(&w.0) || option(w.0)).unwrap_or((word, ""));
-        let (word, twice) = word.strip_suffix('!').map_or((word, ""), |w| (w, "twice"));
         let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
         // `yes PANE` is for the question of that pane, else for the first.
         let all = asks();
@@ -1276,7 +1275,7 @@ fn floor() {
             std::thread::sleep(Duration::from_secs(2));
         }
         let text = q["text"].as_str().unwrap_or("").to_string() + if word == "wrong" { " " } else { "" };
-        let req = serde_json::json!({"op": "answer", "id": given, "yes": twice, "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" || option(word) { word } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
+        let req = serde_json::json!({"op": "answer", "id": given, "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" || option(word) { word } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
         if word == "enter-ready" {
             println!("enter-ready: {:?}", request(&serde_json::json!({"op": "enter", "text": "ready"})));
             continue;
