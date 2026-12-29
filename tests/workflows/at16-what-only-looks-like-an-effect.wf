@@ -209,16 +209,15 @@ advance 1500
 expect@10 asks~="B dialog"
 type p4 "yes@v1 B\r"
 expect@5 p4.text~="B has the yes"
-advance 37500
+# 40 s after the yes it has left the screen for 2 s, of the 4 that it takes: so 2 s of real time on either side do no harm.
+advance 38100
 say S clear; sh put.sh went
 expect@5 S.text~="put-went-2" B.text~="Went on"
 sleep 300
 advance 1500
-advance 1200
-say S clear; sh see.sh
-expect@5 S.text~="seen-2" S.text~="v1 pressed"
-say S clear; sh put.sh perm
-expect@5 S.text~="put-perm-2" B.text~="make lamp"
+advance 600
+say S clear; sh see.sh; sh put.sh perm
+expect@5 S.text~="seen-2" S.text~="v1 pressed" S.text~="put-perm-2" B.text~="make lamp"
 advance 1500
 advance 1500
 say S clear; sh see.sh

@@ -49,7 +49,7 @@ say A finish
 expect@5 A.state=done
 termkeys T C-a g
 # The session hangs as soon as the list is there.
-write stop.sh "$PH_BIN do $PH_SOCK '{\"op\":\"state\"}' > st.json; jq -r '.text | fromjson | .tabs[].panes[] | select(.name == \"A\") | .pid' st.json > a.pid; echo armed-$((1+1)); until $PH_BIN read A | grep -q 'Recently blocked'; do :; done; kill -STOP $(cat a.pid); echo sent-$((1+1))"
+write stop.sh "$PH_BIN do $PH_SOCK '{\"op\":\"state\"}' > st.json; jq -r '.text | fromjson | .tabs[].panes[] | select(.name == \"A\") | .pid' st.json > a.pid; touch hangs; echo armed-$((1+1)); until ps -o state= -p $(cat a.pid) | grep -q T; do sleep 0.05; done; rm hangs; echo sent-$((1+1))"
 write go.sh "kill -CONT $(cat a.pid); echo goes-$((1+1))"
 type A "on\r"
 expect@5 A.text~="said: on"
