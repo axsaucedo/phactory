@@ -247,6 +247,13 @@ impl Core {
         }
     }
 
+    /// What a pane says is to read, whether it said it just now or the host user has seen that pane since.
+    pub(super) fn is_to_read(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get(&id) else { return };
+        let new = self.item(p, READ, "", p.msg.clone());
+        self.comes(new);
+    }
+
     fn item(&self, p: &Pane, group: &str, kind: &str, says: String) -> Item {
         let mut row = self.row(p);
         // An agent that has just ended is still what broke off, and not the shell it leaves.
@@ -269,7 +276,7 @@ impl Core {
             State::Error if !p.exit.is_empty() => Some((BROKE, "", format!("ended with {}", p.exit))),
             State::Error => Some((BROKE, "", if msg.is_empty() { "ended with an error".into() } else { msg.clone() })),
             // Not ready, and who started it has been told that. Without one it is said in the row.
-            State::Done if !p.to_try.is_empty() && self.panes.contains_key(&p.by) => None,
+            State::Done if !p.to_try.is_empty() && self.panes.get(&p.by).is_some_and(|s| s.own.0 != State::None) => None,
             State::Done if p.unseen => Some((READ, "", if msg.is_empty() { "finished".into() } else { msg.clone() })),
             State::None if was.0 == State::Working && p.run.is_none() => Some((BROKE, "", broke(""))),
             _ => None,

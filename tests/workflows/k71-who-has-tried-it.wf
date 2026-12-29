@@ -46,13 +46,22 @@ expect R.out!~="the list opens"
 # Over a restart it still waits for that.
 restart
 expect@15 one.state=idle B.state=idle
+# Whoever tries it asks its builder something first: that turn takes nothing away.
+say S sh as.sh B tell one 'where is the list'
+expect@10 S.text~="one taken" one.state=working
+say one finish
+expect@5 one.state=done one.msg~="the list opens | nobody has tried it yet: ph list, then Tab"
 say S sh as.sh B tried one 'the list opens, Tab goes on'
 expect S.text~="B tried code 0"
-say S clear; grep -c "tried by B, ph list, then Tab (at $(cat head)): the list opens, Tab goes on" log.jsonl layout.json
+write at.sh "$PH_BIN ls --json | grep -c \"tried by B, ph list, then Tab (at $(cat head)): the list opens, Tab goes on\"; echo counted"
+say S clear; sh at.sh
+expect S.text~="1\ncounted"
+phrun R waiting
+expect R.out~="the list opens | tried by B, ph list, then Tab (at "
 phrun J ls --json
 expect J.out~="the list opens | tried by B, ph list, then Tab (at " J.out~="): the list opens, Tab goes on" J.out~="\"to_try\":\"\""
 expect@10 A.text~="what the session in pane one built was tried by B: the list opens, Tab goes on"
-# Once is enough, and a new turn takes all of it away.
+# Once is enough, and a new turn then takes all of it away.
 say S sh as.sh B tried one 'again'
 expect S.text~="nothing of one waits to be tried" S.text~="B tried code 1"
 say one work
@@ -75,3 +84,22 @@ say S sh as.sh B tried one 'it moves, but not back'
 expect S.text~="B tried code 0"
 phrun R waiting
 expect R.out~="the map moves | tried by B, ph map" R.out~="it moves, but not back"
+# What is not committed is said too.
+say one work
+expect one.state=working
+write late.sh "cd r; echo x > f; git add f; $PH_FAKE as one $PH_BIN done 'the map moves' --try 'ph map'; echo \"late code $?\""
+say S clear; sh late.sh
+expect S.text~="late code 0"
+phrun J ls --json
+expect J.out~=" and what is not committed)\""
+# Started from a shell, nobody hears that it is not tried, so it is a row that says so.
+say S clear; $PH_BIN new --hidden -n two claude agent --paste --session-id s-two; echo opened
+expect@20 two.state=idle S.text~="opened"
+say two work
+expect two.state=working
+say S sh as.sh two done 'the door opens' --try 'ph door'
+expect S.text~="two done code 0"
+say two finish
+expect@5 two.state=done
+phrun R waiting
+expect R.out~="the door opens | nobody has tried it yet: ph door"

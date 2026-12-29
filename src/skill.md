@@ -33,7 +33,7 @@ For every job:
    - where it ends, and what shows that: "tests green and committed", "stop at the plan";
    - where it works: a worktree of its own, from a main that you brought up to date;
    - what it must not do: merge, push, download, spend, touch the host user's settings, and whether it may start sessions;
-   - how it reports: `ph done` with the proof as its last command (and `--try COMMAND` if there is something to use, which a session that did not build it then tries: `ph tried PANE WHAT`), `ph needs` at once when it is stuck or has a question.
+   - how it reports: `ph done` with the proof as its last command (with `--try COMMAND` if there is something to see or use: ph cannot know that by itself, so say it in the brief; a session that did not build it then tries it with `ph tried PANE WHAT`), `ph needs` at once when it is stuck or has a question.
 3. Start them all in one call, hidden, and wait once. Name the model, since the host user's own default can change at any time:
 
 ```sh

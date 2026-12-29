@@ -171,6 +171,11 @@ impl Core {
         let e = serde_json::json!({"pane": p.name, "tried": came, "by": who, "try": what});
         self.log(e);
         self.settle(id);
+        // Its state is the same, so this says it to the phantom and to whoever waits, and puts it in the list.
+        if let Some(p) = self.panes.get(&id).filter(|p| matches!(p.state, State::Done | State::Idle)) {
+            self.event(id, "done", p.msg.clone());
+            self.is_to_read(id);
+        }
         self.tell_tried(id, who, came);
         Ok(())
     }

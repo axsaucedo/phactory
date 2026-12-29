@@ -347,8 +347,8 @@ fn main() {
                 let at = a.iter().position(|w| w == "--try").unwrap_or(a.len());
                 let (proof, to_try) = (client::one_line(a[1..at].join(" ").trim()), client::one_line(a[a.len().min(at + 1)..].join(" ").trim()));
                 // The commit that whoever tries it has before them.
-                let head = std::process::Command::new("git").args(["rev-parse", "--short", "HEAD"]).stderr(std::process::Stdio::null()).output();
-                let head = head.ok().filter(|o| o.status.success()).map(|o| format!(" (at {})", String::from_utf8_lossy(&o.stdout).trim())).unwrap_or_default();
+                let git = |_| std::process::Command::new("git").args(["describe", "--always", "--exclude=*", "--dirty= and what is not committed"]).stderr(std::process::Stdio::null()).output().ok();
+                let head = Some(()).filter(|_| !to_try.is_empty()).and_then(git).filter(|o| o.status.success()).map(|o| format!(" (at {})", String::from_utf8_lossy(&o.stdout).trim())).unwrap_or_default();
                 match (proof.is_empty(), at < a.len(), to_try.is_empty()) {
                     (true, ..) | (_, true, true) => wrong(),
                     (_, true, _) => quiet(json!({"op": "done", "pane": me, "text": proof, "argv": [to_try + &head]})),
