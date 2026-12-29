@@ -7,6 +7,7 @@
 #   any session   what it starts is a worker, also a quick prompt, unless it says --level coordinator
 #   automation    a worker with no coordinator, told by its prompt how to end
 ref: own
+write phantom/.transcript "/an-older-talk"
 size 220 40
 newtab S /bin/sh
 newtab M /bin/sh

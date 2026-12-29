@@ -4,7 +4,7 @@
 ref: the owner, 27 December 2026, on the knowledge base: "you log things EAGERLY"
 size 130 50
 newtab S /bin/sh
-say S $PH_BIN setup --phantom > /dev/null; $PH_BIN phantom-state > none; grep -c 'kb/index.md' none
+say S $PH_BIN setup --phantom > /dev/null; rm -r $PH_DIR/phantom/kb; $PH_BIN phantom-state > none; grep -c 'kb/index.md' none
 expect@10 S.text~="\n0\n"
 say S clear; mkdir -p $PH_DIR/phantom/kb; echo '- [The shop](concepts/shop.md): how orders are packed' > $PH_DIR/phantom/kb/index.md; echo made
 expect S.text~="made"

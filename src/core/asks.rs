@@ -1,5 +1,7 @@
 // Who asks, and what that one may. The daemon goes by the process at the other end of the connection (proc::line), never by
-// what a request says. It guards against mistakes and agents that a text has misled. It is no wall.
+// what a request says. It guards against mistakes and agents that a text has misled. It is no wall:
+// what it cannot tell stands in docs/security.md, under what ph does not protect against.
+use super::pane::takes_a_yes;
 use super::popup::Kind;
 use super::{Core, PaneId};
 use crate::agents;
@@ -30,7 +32,11 @@ impl Core {
     /// Whether the host user types there: no known agent is on the way up from the command, and no session opened the pane.
     fn theirs(&self, id: PaneId, line: &[i32]) -> bool {
         let p = &self.panes[&id];
-        p.name != PHANTOM && p.opener == 0 && !p.env.contains_key(STARTED_BY) && self.fg_info(p).agent.is_none() && !line.iter().any(|pid| agents::kind(&proc::name(*pid)).is_some())
+        p.name != PHANTOM && p.opener == 0 && !p.env.contains_key(STARTED_BY) && self.no_agent(id, line)
+    }
+
+    fn no_agent(&self, id: PaneId, line: &[i32]) -> bool {
+        self.fg_info(&self.panes[&id]).agent.is_none() && !line.iter().any(|pid| agents::kind(&proc::name(*pid)).is_some())
     }
 
     /// Whether the host user asks: from outside of every pane, or by hand in a shell of theirs.
@@ -68,7 +74,12 @@ impl Core {
             "kill-server" | "attach" | "ui" | "input" | "press" => return if theirs() { Ok(()) } else { Err(format!("only the host user may do that, and pane {} asks", r.from)) },
             // Whoever has that name counts as the phantom from then on. The real one is started by the daemon, outside of every pane.
             "newtab" | "split" if r.name == PHANTOM => return if theirs() { Ok(()) } else { Err(format!("a session cannot open a pane called {PHANTOM}, and pane {} asks: ph phantom starts it", r.from)) },
-            "set" if self.settings().iter().any(|s| s.group == "Phantom" && !(lead && s.name == "check") && r.argv.iter().any(|w| w.split('=').next() == Some(&*s.name))) => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
+            // Their `n` on the card before its first start (lead/first.rs): no agent runs there yet, and no session can type there.
+            "set" if lead && r.argv == ["phantom=off"] && self.no_agent(me, &r.line) => return Ok(()),
+            "popup" if takes_a_yes(&r.argv) => return if theirs() { Ok(()) } else { Err(format!("only the host user opens a page that takes their yes, and pane {} asks", r.from)) },
+            // `ph phantom restore` asks whether it may, before it writes the notes.
+            "phantom" if r.text == "restore" => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
+            "set" if self.settings().iter().any(|s| s.group == "Phantom" && !(lead && s.name == "check") && r.argv.iter().any(|w| w.split('=').next() == Some(s.name))) => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
             "hook" | "needs" | "done" | "then" if target != Some(me) => return if theirs() { Ok(()) } else { Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from)) },
             "tried" if target == Some(me) => return Err("who built it cannot say that it was tried: another session does, or the host user".into()),
             "send" | "key" => target.filter(|id| !under(*id)),

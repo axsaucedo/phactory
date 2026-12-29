@@ -3,6 +3,7 @@
 # why are we not doing this?" The agent that runs is left alone. ph keeps both with the pane, and at the next start of the
 # agent there, as after a restart of ph, it has the text at the end of its system prompt, asked for by a short command.
 ref: own
+write phantom/.transcript "/an-older-talk"
 # The window is this wide so that no path is broken over two lines, however long that of the checkout is.
 size 500 40
 newtab S /bin/sh

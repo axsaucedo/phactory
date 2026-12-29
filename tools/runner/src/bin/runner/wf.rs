@@ -24,7 +24,9 @@
 //                            layout must be the same after it, as after crash; not with
 //                            "restart runs" or "crash runs": a run of an automation that
 //                            was cut off begins again in a new pane, or not at all
-//   write FILE "text"        write a file in the run's folder (the daemon's state folder)
+//   write FILE "text"        write a file in the run's folder (the daemon's state folder), and make the folder it is in.
+//                            With phantom/.transcript "/an-older-talk" somebody has used the phantom before, so
+//                            that it starts at once and not with its card (k62)
 //   advance MS               send the daemon's clock ahead: whatever is due in that time
 //                            happens now, in its order. For a wait on ph's own timers
 //                            (an expect@N after it has that much less patience, and 5 s at least)
@@ -609,6 +611,7 @@ fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
         // All at once: a daemon may read it at any moment.
         "write" => {
             let to = format!("{}/{a1}", d.dir);
+            ph_tools::mkdir_all(to.rsplit_once('/').map_or("", |t| t.0), 0o700);
             write_file(&format!("{to}.new"), &[st.raw(2), b"\n"].concat(), 0o600).and_then(|_| std::fs::rename(format!("{to}.new"), to)).map_err(|e| e.to_string())
         }
         "client" => d.client(&a1),

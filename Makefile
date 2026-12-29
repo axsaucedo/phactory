@@ -45,7 +45,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check skill-eval agents-real tests
+.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -205,7 +205,7 @@ test-quick: build tools ## Run only the workflows whose names start with ONLY, f
 	@mkdir -p tmp
 	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
 
-lint: build ## Clippy with warnings as errors, the module graph, the skill and no kills by name, the check before every commit
+lint: build ## Clippy with warnings as errors, the module graph, the skill, no kills by name and no name of yours in what ph ships, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
@@ -213,6 +213,7 @@ lint: build ## Clippy with warnings as errors, the module graph, the skill and n
 	python3 tools/modgraph.py check
 	@$(MAKE) -s skill-check
 	@$(MAKE) -s kill-check
+	@$(MAKE) -s names-check
 
 # It needs OpenGL and Python packages, which it puts in tmp/venv. Where those are, `make test-all` runs it
 # too, beside the workflows: a change of the sidebar had broken it, and nobody saw that.
@@ -243,6 +244,10 @@ KILLS_IN := .
 kill-check:
 	@! git -C $(KILLS_IN) grep -n -I -E '[p]kill|[k]illall|[p]grep' -- . ':!kb' ':!.github/adrs' | grep -v -E "$$(sed 's/ *#.*//; /^$$/d' tools/kills-allowed.txt)" \
 		|| { echo "These lines find processes by name or pattern, and what fits is ended on the whole Mac, the owner's agents too. Stop a process by the pid that was written down when it started (\$$!, a pid file, daemon.log). Text that is not run goes into tools/kills-allowed.txt"; exit 1; }
+
+NAMES_IN := .
+names-check:
+	@tools/names-check.sh $(NAMES_IN)
 
 battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
 	@mkdir -p tmp

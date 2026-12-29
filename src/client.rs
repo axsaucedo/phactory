@@ -416,6 +416,25 @@ extern "C" fn on_signal(sig: libc::c_int) {
     unsafe { libc::write(fd, (&b as *const u8).cast(), 1) };
 }
 
+/// A file to poll from which a byte comes for each of these signals, its number.
+pub fn wakes(signals: &[libc::c_int]) -> libc::c_int {
+    let mut fds = [0; 2];
+    // SAFETY: pipe fills two fds; the handler only writes to the second.
+    unsafe {
+        libc::pipe(fds.as_mut_ptr());
+        libc::fcntl(fds[1], libc::F_SETFL, libc::O_NONBLOCK);
+        for fd in fds {
+            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC); // each restart would leave two behind
+        }
+    }
+    SIG_W.store(fds[1], Ordering::Relaxed);
+    for sig in signals {
+        // SAFETY: installing a handler that only calls write(2).
+        unsafe { libc::signal(*sig, on_signal as *const () as libc::sighandler_t) };
+    }
+    fds[0]
+}
+
 /// The window in cells, and a cell in pixels (0 if the terminal does not say). The window may have some
 /// pixels over, so a cell that `was` and still fits is that one yet, and not one a pixel larger.
 fn size(was: (u32, u32)) -> (u16, u16, u32, u32) {
@@ -596,20 +615,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
         restore();
         eprintln!("ph: {i}");
     }));
-    let mut fds = [0; 2];
-    // SAFETY: pipe fills two fds; the handler only writes to the second.
-    unsafe {
-        libc::pipe(fds.as_mut_ptr());
-        libc::fcntl(fds[1], libc::F_SETFL, libc::O_NONBLOCK);
-        for fd in fds {
-            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC); // each restart would leave two behind
-        }
-    }
-    SIG_W.store(fds[1], Ordering::Relaxed);
-    for sig in [libc::SIGWINCH, libc::SIGTERM, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT] {
-        // SAFETY: installing a handler that only calls write(2).
-        unsafe { libc::signal(sig, on_signal as *const () as libc::sighandler_t) };
-    }
+    let sig_r = wakes(&[libc::SIGWINCH, libc::SIGTERM, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT]);
 
     mend_palette();
     let (kitty, ghostty, facts, early) = probe();
@@ -637,7 +643,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));
     }
-    let why = pump(&mut s, fds[0], cell);
+    let why = pump(&mut s, sig_r, cell);
     restore();
     match why {
         Ok(msg) => {

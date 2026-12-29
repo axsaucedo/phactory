@@ -3,6 +3,7 @@
 # that call is not there to the letter nothing is pressed. Never while the session works or a line of theirs stands there. The list
 # is a stand-in, drawn as Claude Code 2.1.358 draws it.
 ref: a yes on the card presses what is needed
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent

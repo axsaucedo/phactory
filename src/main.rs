@@ -385,6 +385,9 @@ fn main() {
         "keys" if !arg(1).contains('=') => find::finder(&a[1..], "?"),
         "phantom" if arg(1) == "log" => say(lead::log::print(&a[2..])),
         "files" if a.len() > 1 => say(files(&client::pane(&arg(1)), &arg(2))),
+        // The page of ph set backup=, which that opens.
+        "phantom" if arg(1) == "yes" => say(lead::keep::page(&arg(2))),
+        "phantom" if arg(1) == "restore" => say(lead::keep::restore(a[2..].join(" ").trim())),
         "phantom" if a.len() < 2 => told(client::ask(json!({"op": "phantom"})), false, ""),
         "awake" => told(client::ask(json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
         "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
@@ -468,10 +471,15 @@ fn main() {
         "run-block" => say(view::run_block()),
         "floor" => say(lead::panel::send(&a[1..])),
         "phantom-wait" => lead::wait::hook(),
+        "phantom-send" => {
+            let _ = lead::keep::send(false);
+            0
+        }
         "phantom-state" => {
             lead::tell(flag("--hook"));
             0
         }
+        "set" if a[1..].iter().any(|w| w.starts_with("backup=") && w != "backup=off") => say(find::pins(&without_json(&a[1..])).and_then(|w| lead::keep::set(&w))),
         "set" => say(find::pins(&without_json(&a[1..])).and_then(|w| client::ask(json!({"op": "set", "argv": w, "a": json as i64}))).map(|t| t.trim_end().into())),
         "look" if a.len() < 2 => say(client::ask(json!({"op": "look"}))),
         "notify" => say(notify::cli::run(&a[1..])),

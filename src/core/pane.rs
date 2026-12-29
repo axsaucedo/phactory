@@ -346,6 +346,15 @@ pub struct Pane {
     pub(super) env: BTreeMap<String, String>,
     /// When to look again at the pane's processes (after output settles).
     pub(super) learn_due: Option<Instant>,
+    /// It is a page of ph's own that takes a yes of the person. Decided once, before its program starts: a link can lead elsewhere later.
+    pub(super) adds: bool,
+}
+
+/// A command that is ph's page about a plugin (added.rs), or about where the phantom's notes may go (lead/keep.rs): ph's own program, not another
+/// one with the same words behind it.
+pub(super) fn takes_a_yes(argv: &[String]) -> bool {
+    let real = |p: &str| std::fs::canonicalize(p).ok();
+    argv.get(1..3).is_some_and(|a| a == ["plugins", "yes"] || a == ["phantom", "yes"]) && real(&argv[0]).is_some_and(|p| Some(p) == real(&super::popup::ph()))
 }
 
 impl Pane {
@@ -468,11 +477,6 @@ impl Pane {
         self.pics.text(&self.term, text, s, e.1)
     }
 
-    /// It is the page that asks the person about a plugin (added.rs).
-    pub(super) fn adds(&self) -> bool {
-        self.argv.get(1..3).is_some_and(|a| a == ["plugins", "yes"])
-    }
-
     /// Nothing is pressed for them while keys wait there unread: the program hangs, and once it goes on it would take both, the second
     /// for whatever it asks next.
     pub(super) fn hears(&self) -> Result<(), String> {
@@ -560,7 +564,11 @@ impl Core {
         let mut env = vec![("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into()), ("PH_DIR", self.dir().unwrap_or_default())];
         env.extend_from_slice(more);
         // Not in argv, which is what he and a restart know of it.
-        let run = crate::told::with(run, &env);
+        let mut run = crate::told::with(run, &env);
+        let adds = takes_a_yes(&run);
+        if adds {
+            run[0] = super::popup::ph(); // and not a link that can lead elsewhere by now
+        }
         let sp = pty::spawn(&run, &cwd, &env, cols, rows).map_err(|e| format!("start {}: {e}", run.first().map(String::as_str).unwrap_or("")))?;
         let pid = sp.pid;
         let start = proc::start_time(pid).unwrap_or(0);
@@ -710,6 +718,7 @@ impl Core {
                 under: String::new(),
                 env: more.iter().filter(|(k, _)| crate::told::kept(k)).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
+                adds,
             },
         );
         self.apply_facts(id);

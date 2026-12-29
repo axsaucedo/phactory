@@ -3,6 +3,7 @@
 # None of the three conversations can be resumed, or ph would tell them itself (r17).
 ref: the brief of 2026-12-27, point 5, and "what a restart cut goes on again" of the same day: the two came together
 ref: the owner, 27 December 2026, in the phantom's brief six-rpis.md: "each one that was cut is told to go on", and their "yes." to the plan in .github/adrs/005-crash/README.md, with "4 at a time and the phantom first"
+write phantom/.transcript "/an-older-talk"
 size 160 40
 newtab A /bin/sh
 say A claude --session-id lost-a

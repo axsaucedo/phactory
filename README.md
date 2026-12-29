@@ -51,13 +51,14 @@ The first `make install` runs `make setup`, which downloads three things: libgho
 
 ## Your first session
 
-1. In a Ghostty window, not inside tmux, go to a project and type `ph`. It starts the daemon. In front is the phantom, which asks once whether you trust its folder. Your shell is tab 1, named after the project: `C-a 1` (ctrl+a, then 1) goes to it, and `C-a g` to the phantom.
-2. In your shell press `C-a s`. There is a second pane at the right, in the same folder.
-3. Start an agent in it as you always do, for example `claude`. The title of the pane and the tab now say how it is.
-4. Press `C-h` to go back to the left pane, and `C-l` to the right one.
-5. Press `C-a c` for a new tab and `C-a 1` to return to the first.
-6. Press `C-a w`. That is the list of all your panes, those that wait for you first. Enter goes to one, Escape closes the list.
-7. Press `C-a d` to leave. Everything keeps running. Type `ph`, in this window or another, and you are back.
+1. In a Ghostty window, not inside tmux, go to a project and type `ph`. You see a card of the phantom, the session that looks after all your others. No model runs yet.
+2. Press Enter to start it. It is Claude Code on your own plan, on Opus, and it asks once whether you trust `~/.ph/phantom`, where it keeps its notes. "No" is marked there: go down to "Yes, I trust this folder", since without it the phantom may do nothing. Then it says who it is, names projects that you worked in lately, and offers to look after one. Press `n` instead to use ph without it: `ph set phantom=claude` brings it back.
+3. Tell it what you want done, in your own words. It starts a session in that project, in a tab of its own, where Claude Code asks once more about that folder, and tells you what needs you. "From now on, small commits" becomes a rule in its notes.
+4. Press `C-a 1` (ctrl+a, then 1). That is the tab with your shell, named after the folder. `C-a g` goes to the phantom, and from it back to where you were.
+5. Press `C-a s` there. There is a second pane at the right, in the same folder. Start an agent in it as you always do, for example `claude`. The title of the pane and the tab say how it is.
+6. Press `C-h` for the left pane and `C-l` for the right one, and `C-a c` for a new tab.
+7. Press `C-a w`. That is the list of all your panes, those that wait for you first. Enter goes to one, Escape closes the list.
+8. Press `C-a d` to leave. Everything keeps running. Type `ph`, in this window or another, and you are back.
 
 The keys to begin with:
 
@@ -66,6 +67,7 @@ The keys to begin with:
 | `C-a s`, `C-a i` | split to the right, split below |
 | `C-h`, `C-j`, `C-k`, `C-l` | go to the pane at the left, below, above, at the right |
 | `C-a c`, `C-a 1` to `C-a 9` | a new tab, go to a tab |
+| `C-a g` | the phantom, and back |
 | `C-a w` | who is doing what, and who waits for you |
 | `C-a f` | find a pane, a past session, a file or a command |
 | `C-a Space` | ask an agent something in a popup |
@@ -126,9 +128,20 @@ For notifications without your keychain being asked for a signature:
 ph setup --notify --ad-hoc --notifications
 ```
 
+## What the phantom knows is yours
+
+It keeps plain Markdown in `~/.ph/phantom`: your rules, its tasks, the backlog and what it learned. They start empty, and an upgrade of ph never writes over them. ph keeps a history of them on this Mac. To have a backup, make an empty **private** repository and give ph its address:
+
+```sh
+ph set backup=git@github.com:YOU/phantom-notes.git    # now, and from then on
+ph phantom restore git@github.com:YOU/phantom-notes.git   # on a new Mac, before you use the phantom there
+```
+
+It opens a page that says what goes there, and only your key there sends it. **The notes quote you and name your projects,** and all that ever stood in them goes along, also what was deleted. Only the whole of what you typed to the phantom (`log.md`), the briefs and the talk stay here. The same command again sends what is new at once: do that before you leave a Mac, and once more on the new one after the restore. ph sends nothing to a repository that a stranger can read, and says so when it cannot tell. It holds back a file with a line that looks like a secret. **No such check finds every secret,** also not each one with a word like password beside it, so keep them out of the notes. [The guide](docs/guide.md#the-notes-of-the-phantom) says how to bring back one note, and what to do if a secret did get out.
+
 ## What stays on your Mac
 
-ph itself sends nothing over the network. It fetches something only when you say `ph plugins add`, `update` or `check`, or press Enter on a plugin to add in the settings (`C-a S`), and then with `git` from the address of that plugin. In `~/.ph`, which only you can read, it keeps its layout, settings and logs, and an index of your past Claude Code and Codex sessions, made from the files those agents keep. The index has the prompts you typed. You can delete `~/.ph/index` at any time, and ph makes it again.
+ph itself sends nothing over the network but the notes of the phantom, and those only to the address that you gave with `ph set backup=ADDRESS`. It fetches something only when you say `ph plugins add`, `update` or `check`, press Enter on a plugin to add in the settings (`C-a S`), or say `ph phantom restore`, and then with `git` from the address of that plugin or of those notes. In `~/.ph`, which only you can read, it keeps its layout, settings and logs, and an index of your past Claude Code and Codex sessions, made from the files those agents keep. The index has the prompts you typed. You can delete `~/.ph/index` at any time, and ph makes it again.
 
 ## Leave it, or remove it
 
