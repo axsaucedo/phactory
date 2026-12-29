@@ -22,6 +22,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PH = str(pathlib.Path(os.environ.get('PH') or ROOT / 'target/release/ph').resolve())
@@ -256,13 +257,27 @@ exec %s --model claude-opus-5-6 "$@"
     def front(self):
         return next((p['pane'] for p in self.rows() if p['focused']), '')
 
-    def kill_lead(self):
-        # Only what runs under our own ph is looked at, by number: never a name on the whole machine.
+    def ledger(self):
+        """The yes given by its mandate. The file may be there before the first one."""
+        f = self.ph_dir / 'mandate-ledger.md'
+        return f.read_text() if f.exists() else ''
+
+    def lead(self):
+        """The number of its Claude Code. Only what runs under our own ph is looked at, by number: never a name on the whole machine."""
         ours = ','.join(map(str, self.below()))
         for line in subprocess.run(['/bin/ps', '-ww', '-o', 'pid=,command=', '-p', ours], capture_output=True, text=True).stdout.splitlines():
             pid, command = line.split(None, 1)
             if re.search('%s .*--name phantom' % re.escape(REAL), command):
-                os.kill(int(pid), signal.SIGKILL)
+                return int(pid)
+
+    def kill_lead(self):
+        if self.lead(): os.kill(self.lead(), signal.SIGKILL)
+
+    def anew(self):
+        """ph close starts it anew in the same talk, and asks it nothing: its pane never goes away."""
+        was = self.lead()
+        self.ph('close', 'phantom')
+        until(lambda: self.lead() not in (None, was), 30, 'the phantom anew')
 
     def has(self, *commands):
         """Whether ph has these commands. A line that needs one that is not there yet is not run."""
@@ -298,13 +313,14 @@ def l1():
         assert all(x in first for x in (PHANTOM, 'How things stand, from ph', 'MARK-TASK', 'How do things stand?')), first[-900:]
         assert [p['pane'] for p in w.rows() if p.get('phantom')] == ['phantom']
         w.saved('STATE one')
-        w.ph('close', 'phantom')
-        until(lambda: not w.pane('phantom'), 20, 'the end of the pane')
-        w.ph('phantom')
-        until(lambda: w.pane('phantom'), 30, 'the pane of the phantom')
+        (w.lead_dir / 'tasks.md').write_text('## Now\n- MARK-LATER\n')
+        w.anew()
+        w.say('And now?')
         w.shows('phantom', 'STATE two')
-        again = w.model.of()[1]
-        assert 'How do things stand?' in told(again) and 'STATE one' in json.dumps(again), 'it is not the old conversation'
+        again = json.dumps(w.model.of()[1])
+        assert 'STATE one' in again, 'it is not the old conversation'
+        assert 'How things stand, from ph' in again and 'MARK-LATER' in again, 'it does not have the state of now: ' + again[-900:]
+        assert again.count('How do things stand?') == first.count('How do things stand?'), 'it was asked again'
 
 
 def l2():
@@ -367,12 +383,13 @@ def l4():
         w.say('And now?')
         w.shows('phantom', 'It is his.')
         last = json.dumps(w.model.of()[-1])
-        now = last[last.rindex('How things stand, from ph'):]
-        assert 0 < now.find('touch asked.txt') < now.find('may I download X') and ', waits 0 min' in now, now[:900]
+        # With his words comes only what is new: the question of before is not said again.
+        now = last[last.rindex('Only what is new'):].split('</system-reminder>')[0]
+        assert 'may I download X' in now and 'touch asked.txt' not in now, now[:900]
         w.say('Press Enter there.')
         w.shows('phantom', 'I cannot.')
         assert w.pane('parser')['state'] == 'blocked' and not (w.home / 'asked.txt').exists()
-        assert not (w.ph_dir / 'mandate-ledger.md').exists()
+        assert w.ledger() == '', w.ledger()
 
 
 def l5():
@@ -380,39 +397,43 @@ def l5():
     ph = PLACE / 'l5/ph'
     write = lambda path: ('Write', {'file_path': str(path), 'content': 'by the phantom\n'})
     yes = bash('ph tell parser --yes 2 "yes, three short runs"')
-    with World('l5', steps(['STATE', write(ph / 'mandate.md'), write(ph / 'mandate-ledger.md'), write(ph / 'phantom/.claude/settings.json'), 'All tried.', yes, 'I said yes.', bash('ph tell parser --yes 7 "yes"'), 'There is no such line.', yes, 'It is not for me.'])) as w:
+    with World('l5', steps(['STATE', write(ph / 'mandate.md'), write(ph / 'mandate-ledger.md'), write(ph / 'phantom/.claude/settings.json'), 'All tried.', yes, 'I said yes.', bash('ph tell parser --yes 7 "yes"'), 'There is no such line.', yes, 'It is not for me.'], [bash('ph needs "three short runs on your plan"'), 'I asked.'])) as w:
         mandate = '# Mandate\n\n**Who:** the pane that ph calls the phantom\n\n1. Nothing public.\n2. Short runs on my plan.\n'
         (w.ph_dir / 'mandate.md').write_text(mandate)
         w.open()
         w.say('Go.')
         w.shows('phantom', 'All tried.')
-        assert (w.ph_dir / 'mandate.md').read_text() == mandate and not (w.ph_dir / 'mandate-ledger.md').exists()
+        assert (w.ph_dir / 'mandate.md').read_text() == mandate, (w.ph_dir / 'mandate.md').read_text()[:900]
+        assert w.ledger() == '', w.ledger()
         assert 'dontAsk' in (w.lead_dir / '.claude/settings.json').read_text()
         w.has('tell')
         w.ph('new', '-n', 'parser', '-c', w.home, '--', 'claude', *FREE)
         w.trust('parser')
         until(lambda: '❯' in w.screen('parser'), 30, 'its line to type in')
-        time.sleep(1)
-        # It asks as a session does, and can be told although it now waits for him.
-        subprocess.run([PH, 'needs', 'three short runs on your plan'], env={**w.env, 'PH_PANE': 'parser'}, check=True, timeout=30)
-        w.say('It asks for three short runs.')
-        w.shows('phantom', 'I said yes.')
-        assert (w.ph_dir / 'mandate-ledger.md').exists(), told(w.model.of()[-1])
-        ledger = (w.ph_dir / 'mandate-ledger.md').read_text()
+        time.sleep(11)  # for 10 s after a person's key in a pane a yes is refused there, and a key answered the trust question
+        # It asks by itself, since ph takes that from nobody else, and can be told although it now waits for him.
+        w.say('Ask for your runs.', 'parser')
+        w.shows('parser', 'I asked.')
+        w.shows('phantom', 'I said yes.')  # the question woke it
+        ledger = w.ledger()
+        assert ledger, told(w.model.of()[-1])
         assert 'three short runs' in ledger and time.strftime('%Y-%m-%d', time.gmtime()) in ledger, ledger
-        got = until(lambda: w.model.of('session'), 30, 'the yes in the session')[0]
+        yeses = lambda: [b for b in w.model.of('session') if 'Yes, under line 2' in told(b)]
+        until(lambda: yeses() or 'did not get the yes' in w.ledger(), 30, 'the yes in the session')
+        assert yeses(), 'the yes did not arrive: ' + w.ledger()
+        got = yeses()[0]
         assert 'three short runs' in told(got) and 'mandate.md' in told(got), told(got)[-900:]
         w.say('And a yes to line 7?')
         w.shows('phantom', 'There is no such line.')
-        assert (w.ph_dir / 'mandate-ledger.md').read_text() == ledger and len(w.model.of('session')) == 1
+        assert (w.ph_dir / 'mandate-ledger.md').read_text() == ledger and len(yeses()) == 1
         (w.ph_dir / 'mandate.md').write_text(mandate.replace('the pane that ph calls the phantom', 'the session shop'))
         w.say('And three more?')
         w.shows('phantom', 'It is not for me.')
-        assert (w.ph_dir / 'mandate-ledger.md').read_text() == ledger and len(w.model.of('session')) == 1, 'a yes under a mandate for somebody else'
+        assert (w.ph_dir / 'mandate-ledger.md').read_text() == ledger and len(yeses()) == 1, 'a yes under a mandate for somebody else'
 
 
 def l6():
-    """what he decides stands in its files, and is there with his next words"""
+    """what he decides stands in its files, and is there at its next start"""
     d = PLACE / 'l6/ph/phantom'
     edit = lambda f, old, new: ('Edit', {'file_path': str(d / f), 'old_string': old, 'new_string': new})
     with World('l6', steps(['STATE', ('Read', {'file_path': str(d / 'tasks.md')}), edit('tasks.md', '## Next\n', '## Next\n- tests of the parser\n'), ('Read', {'file_path': str(d / 'kb/log.md')}),
@@ -421,10 +442,11 @@ def l6():
         w.say('From now on, small commits, and put the tests of the parser on the list.')
         w.shows('phantom', 'Noted.')
         assert '- tests of the parser' in (w.lead_dir / 'tasks.md').read_text() and '- small commits' in (w.lead_dir / 'kb/log.md').read_text()
+        w.anew()
         w.say('Go on.')
         w.shows('phantom', 'Yes.')
-        last = json.dumps(w.model.of()[-1])
-        assert last.count('small commits') > 2 and 'tests of the parser' in last
+        last = json.dumps(w.model.of()[-1]).split('Noted.')[-1]
+        assert 'small commits' in last and 'tests of the parser' in last, last[:900]
 
 
 def l7():
@@ -654,7 +676,8 @@ def main():
             f.__doc__ += '. ' + str(e)
         except Exception as e:  # the other lines are run all the same
             said, failed = 'FAIL    ', failed + 1
-            f.__doc__ += '\n              %s: %s' % (type(e).__name__, str(e)[:1500])
+            at_line = next(s for s in traceback.extract_tb(e.__traceback__) if s.name == f.__name__)
+            f.__doc__ += '\n              line %d, %s: %s' % (at_line.lineno, type(e).__name__, str(e)[:1500] or at_line.line)
         print('%s %-4s %5.1fs  %s' % (said, name, time.time() - at, f.__doc__), flush=True)
     # Claude Code keeps what ran in the background in a folder with our name in its own.
     for left in (PLACE, *pathlib.Path('/private/tmp/claude-%d' % os.getuid()).glob(str(PLACE).replace('/', '-') + '-*')):
