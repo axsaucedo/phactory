@@ -356,7 +356,13 @@ fn main() {
                 }
             }
         },
-        "tried" if a.len() > 2 && !a[2..].join(" ").trim().is_empty() => quiet(json!({"op": "tried", "pane": client::pane(&arg(1)), "text": client::one_line(a[2..].join(" ").trim())})),
+        "tried" if a.len() > 2 => {
+            let bad = arg(2) == "--wrong";
+            match a[2 + bad as usize..].join(" ").trim() {
+                "" => wrong(),
+                came => quiet(json!({"op": "tried", "pane": client::pane(&arg(1)), "all": bad, "text": client::one_line(came)})),
+            }
+        }
         "then" if a.len() > 1 => match me.is_empty() {
             true => fail("ph then is for a session in a pane of ph, which is told the text after the next restart, and this is none"),
             _ => quiet(json!({"op": "then", "pane": me, "text": client::one_line(a[1..].join(" ").trim())})),

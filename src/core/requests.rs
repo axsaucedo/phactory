@@ -457,7 +457,7 @@ impl Core {
             },
             // `ph tried`: what came of it when somebody else tried what the session in `pane` built.
             "tried" => match need(target) {
-                Ok(id) => self.was_tried(id, &r.from, &r.text).map_or_else(Reply::err, |_| Reply::ok()),
+                Ok(id) => self.was_tried(id, &r.from, &r.text, r.all).map_or_else(Reply::err, |_| Reply::ok()),
                 Err(e) => e,
             },
             // `ph then`: what the session in `pane` is told after the next restart, or nothing if `text` is empty.

@@ -6,6 +6,7 @@ use super::Core;
 use super::feed::short;
 use super::pane::{Pane, Report};
 use crate::state::State;
+use crate::waiting::READ;
 use crate::clock::Instant;
 use crate::layout::PaneId;
 use crate::proto;
@@ -84,6 +85,8 @@ impl Pane {
 
 /// What stands beside a proof until somebody else has tried it.
 const UNTRIED: &str = "nobody has tried it yet";
+/// And once somebody has said that it is not right, before who that was.
+const WRONG: &str = "it is wrong, says ";
 
 impl Core {
     /// A record with an id: of a child of the pane's agent.
@@ -161,22 +164,37 @@ impl Core {
     }
 
     /// `ph tried`: `by`, a session that did not build it or the host user, says what came of trying it.
-    pub(super) fn was_tried(&mut self, id: PaneId, by: &str, came: &str) -> Result<(), String> {
+    pub(super) fn was_tried(&mut self, id: PaneId, by: &str, came: &str, wrong: bool) -> Result<(), String> {
         let who = if by.is_empty() { "the host user" } else { by };
-        let Some(p) = self.panes.get_mut(&id).filter(|p| !p.to_try.is_empty()) else {
+        let Some(p) = self.panes.get_mut(&id).filter(|p| !p.to_try.is_empty() || wrong && !p.proof.is_empty()) else {
             return Err(format!("nothing of {} waits to be tried: ph done with --try says that", self.name_of(Some(id))));
         };
         let what = std::mem::take(&mut p.to_try);
-        p.proof = p.proof.replace(&format!("{UNTRIED}: {what}"), &format!("tried by {who}, {what}: {came}"));
-        let e = serde_json::json!({"pane": p.name, "tried": came, "by": who, "try": what});
+        // What was said of it before goes, but for the builder's own words.
+        let own = [UNTRIED, "tried by ", WRONG].iter().filter_map(|w| p.proof.find(&format!(" | {w}"))).min().unwrap_or(p.proof.len());
+        p.proof.truncate(own);
+        if wrong {
+            // Its check is open again: it is not ready until somebody has tried it anew.
+            p.to_try = if what.is_empty() { came.into() } else { what.clone() };
+            p.proof += &format!(" | {WRONG}{who}: {came}");
+        } else {
+            p.proof += &format!(" | tried by {who}, {what}: {came}");
+        }
+        let name = p.name.clone();
+        let e = serde_json::json!({"pane": name, "tried": came, "by": who, "try": what, "wrong": wrong});
         self.log(e);
+        if wrong {
+            self.is_read("wrong", |i| i.pane == name && i.group == READ);
+        }
         self.settle(id);
         // Its state is the same, so this says it to the phantom and to whoever waits, and puts it in the list.
         if let Some(p) = self.panes.get(&id).filter(|p| matches!(p.state, State::Done | State::Idle)) {
             self.event(id, "done", p.msg.clone());
-            self.is_to_read(id);
+            if !wrong {
+                self.is_to_read(id);
+            }
         }
-        self.tell_tried(id, who, came);
+        self.tell_tried(id, who, came, wrong);
         Ok(())
     }
 
