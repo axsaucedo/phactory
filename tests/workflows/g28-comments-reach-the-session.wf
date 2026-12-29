@@ -44,8 +44,8 @@ expect@10 A.state=done
 say S clear; sh view.sh A
 expect p6.over=A
 say N $PH_FAKE as A $PH_BIN wait p6 --state closed; echo wait''ed
-# phfake looks for what is asked of it every 100 ms, and the wait has to be there before the page ends.
-sleep 500
+# The wait has to be there before the page ends.
+expect waits>=1
 phrun GO focus --waiting
 expect focus=p6 G.screen~="q closes"
 type p6 "\rwaited for\r"
