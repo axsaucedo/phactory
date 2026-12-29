@@ -560,11 +560,12 @@ impl Core {
         if name.is_empty() || self.pane_by_name(name).is_some() { name } else { "..." }
     }
 
-    /// Of these words those that no reason in the log may repeat: all but the names of panes. And what such a pane asks, which ph says
-    /// when it refuses to type there: that can be a whole command.
+    /// Of these words those that no reason in the log may repeat: all but the names of panes. And what such a pane asks, on its
+    /// screen, by `ph needs` or by a row of the phantom's, which ph says when it refuses to type there: that can be a whole command.
     fn typed_for(&self, words: &[&str]) -> Vec<String> {
         let there = |w: &&&str| !w.is_empty() && self.pane_by_name(w).is_some();
-        let asks = words.iter().filter(there).filter_map(|w| self.panes.get(&self.pane_by_name(w)?)).map(|p| p.msg.clone());
+        let panes = words.iter().filter(there).filter_map(|w| self.panes.get(&self.pane_by_name(w)?));
+        let asks = panes.flat_map(|p| [p.msg.clone(), p.needs.clone()].into_iter().chain(self.asked_on_cards(&p.name)));
         words.iter().filter(|w| !there(w)).map(|w| w.to_string()).chain(asks).collect()
     }
 

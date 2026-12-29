@@ -359,6 +359,11 @@ impl Core {
         self.inbox.open.iter().rfind(|i| i.pane == name && i.run.is_empty() && i.kind == NEEDS).map(|i| i.said().to_string()).unwrap_or_default()
     }
 
+    /// What the rows of a session say that wait for an answer.
+    pub(super) fn asked_on_cards<'a>(&'a self, name: &'a str) -> impl Iterator<Item = String> + 'a {
+        self.inbox.open.iter().filter(move |i| i.pane == name && i.run.is_empty() && [ASKED, NEEDS].contains(&i.kind.as_str())).map(|i| i.says.clone())
+    }
+
     /// The projects of the pieces of work that a session has or had, from the file that the Floor has them in: a piece can end between the
     /// drawing of the card and the key. Without the file, or with a broken one, there are none.
     fn projects_of(&self, name: &str) -> Vec<String> {
