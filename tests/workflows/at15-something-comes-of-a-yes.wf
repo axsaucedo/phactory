@@ -54,8 +54,8 @@ expect@5 S.text~="d2 not known the keys were pressed, and the question still sta
 expect mandate-ledger.md.lines=2
 # The phantom hears it once.
 advance 60000
-say S clear; sh told.sh
-expect@5 S.text~="1\nis stuck" S.text~="told-2"
+say S clear; sh told.sh; echo once-$((1+1))
+expect@5 S.text~="once-2" S.text~="1\nis stuck" S.text~="told-2"
 # Another key of theirs on that card counts.
 say S clear; rm stays; echo gone-$((1+1))
 expect@5 S.text~="gone-2"
@@ -133,8 +133,8 @@ expect@5 S.text~="p1 arrived\nseen-2"
 say phantom finish
 expect@5 phantom.state=done
 advance 20000
-say S clear; sh see.sh
-expect@5 S.text~="p1 arrived\nseen-2"
+say S clear; sh see.sh; echo still-$((1+1))
+expect@5 S.text~="still-2" S.text~="p1 arrived\nseen-2"
 advance 21000
 say S clear; sh see.sh
 expect@5 S.text~="p1 arrived the phantom is not at work and has not read it\nseen-2"

@@ -26,14 +26,14 @@ kill beside
 # ph starts again.
 restart
 expect@15 phantom.text~="resumed"
-say S clear; sh asked.sh
-expect S.text~="asked 1 times"
+say S clear; sh asked.sh; echo anew-$((1+1))
+expect S.text~="anew-2" S.text~="asked 1 times"
 # ph close starts it anew.
 kill phantom
 term U 130 40
 expect@15 focus=phantom phantom.text~="resumed"
-say S clear; sh asked.sh
-expect S.text~="asked 1 times"
+say S clear; sh asked.sh; echo closed-$((1+1))
+expect S.text~="closed-2" S.text~="asked 1 times"
 # It is killed and ph starts it again in its pane.
 write kill.sh "p() { $PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"phantom\") | .pid'; }\none() { ps -axo pid=,ppid= | awk -v p=$(p) '$2 == p { print $1 }'; }\nc=$(one); [ $c -gt 1 ] || exit\nkill -9 $c; for i in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5; n=$(one); [ -n \"$n\" ] && [ \"$n\" != $c ] && echo again && exit; done"
 say S clear; sh kill.sh; sleep 1; sh asked.sh

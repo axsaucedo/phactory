@@ -93,8 +93,8 @@ say A dialog quote
 expect@5 A.state=done
 sleep 300
 advance 1500
-say S clear; sh asks.sh
-expect@5 S.text~="listed-2" S.text!~="dialog"
+say S clear; sh asks.sh; echo quoted-$((1+1))
+expect@5 S.text~="quoted-2" S.text~="listed-2" S.text!~="dialog"
 say S clear; cp setin quote; echo changed-$((1+1))
 expect@5 S.text~="changed-2"
 sleep 300
