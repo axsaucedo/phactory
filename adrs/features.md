@@ -382,7 +382,7 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | Name a pane so that every command can reach it and every list can show it: at most 100 characters on one line, and not a number alone. | `ph new -n NAME` | `d34` |
 | Read only the beginning of what a command prints. | `ph ls \| head` | `j21` |
 | Say which ph you have, for a bug report. | `ph --version` | `j22` |
-| Teach an agent how to do a job in ph: start, brief, check and follow other sessions, and put cards on the Phactory Floor. It reads the guide before the job, and `ph help` has every command. | `ph skill`, `ph skill sessions`, `ph skill cards`; the files in `~/.ph/guides` | `s01`, `j07`, `j08`, `j49`, `k70`. How well a model does with these guides: not tried. |
+| Teach an agent how to do a job in ph: start, brief, check and follow other sessions, take a project, a feature or research from the question to the proof, and put cards on the Phactory Floor. It reads the guide before the job, and `ph help` has every command. | `ph skill`, `ph skill sessions`, `ph skill rav`, `ph skill cards`; the files in `~/.ph/guides` | `s01`, `j07`, `j08`, `j49`, `k70`. How well a model does with these guides: not tried. |
 | Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
 | Look back at what was asked and what changed, with nothing you typed in it. Each day before today is a packed file of its own. | `~/.ph/log.jsonl`, `gunzip -c ~/.ph/log-2026-12-28.jsonl.gz` | `d14`, `d42` |

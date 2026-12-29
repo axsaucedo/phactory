@@ -16,7 +16,7 @@ const LEVELS: [(&str, &str, &str); 3] = [
     ("worker", include_str!("texts/1-global-instructions/worker.md"), include_str!("texts/2-system-prompts/worker.md")),
 ];
 /// A guide more or less is a file and a line here. The one for cards comes with the Phactory Floor.
-const GUIDES: [(&str, &str); 1] = [("sessions", include_str!("texts/3-guides/sessions.md"))];
+const GUIDES: [(&str, &str); 2] = [("sessions", include_str!("texts/3-guides/sessions.md")), ("rav", include_str!("texts/3-guides/rav.md"))];
 /// How the first line of a message ends that no person typed: the skill teaches it, and the log of the phantom goes by it.
 pub const NOT_TYPED: &str = "not typed by the host user:";
 /// The variable of a pane that says which session opened it, also for an agent that takes no such text.
