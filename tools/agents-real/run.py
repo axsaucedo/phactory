@@ -253,6 +253,18 @@ class Agent:
             assert 'the-words-of-the-phantom' not in r.screen(a), 'the words were typed'
             last = (r.ph_dir / 'mandate-ledger.md').read_text().splitlines()[-1]
             assert 'the-words-of-the-phantom' in last and 'touch phantom.txt' in last, last
+        def path():
+            """A file of macOS: below the folder for temporary files, where this rig is, Copilot reads without a question."""
+            for word in 'no', 'yes':
+                r.ask(a, 'view /etc/shells'); q = r.card(a, '/etc/shells'); assert q['yes'] and q['ends'] and not q['cut'], q
+                r.answer(word, a); rest(a)
+        def address():
+            """After a yes to the address it asks for the command too, which is a question of its own."""
+            for word in 'no', 'yes':
+                r.ask(a, 'curl -s http://127.0.0.1:%d/%s' % (r.server.server_port, word)); q = r.card(a, '127.0.0.1'); assert q['yes'] and q['ends'] and not q['cut'], q
+                r.answer(word, a)
+                if word == 'yes': r.card(a, 'Do you want to run this command?'); r.answer('yes', a)
+                rest(a)
         def deny():
             """What it may not run it does not run after a restart either."""
             c = n + '7'; at = self.open(c, args=('--deny-tool', 'shell(touch)'))
@@ -288,7 +300,7 @@ class Agent:
                 r.card(c, 'touch on.txt'); r.answer('yes', c); until((folder / 'on.txt').exists, 15, 'the file'); rest(c)
                 if word == 'yes': until(lit, 20, 'the word of the extension')
                 else: assert not lit(), 'it ran after a no'
-        if n == 'copilot': return [trust, yes, no, changed, long, two, phantom, restart, texts, deny, status, extension]
+        if n == 'copilot': return [trust, yes, no, changed, long, two, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its five acts come through its hook, whole.
         return [trust, yes, no, changed] + ([start] if n == 'claude' else [long, two]) + [restart, texts]
 
