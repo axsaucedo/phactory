@@ -51,7 +51,7 @@
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
-//!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn.
+//!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn, and takes that file away just before.
 //!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
 //!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
 //!                   question of its own once the command is typed, or in place of what that key does there, once, and reports no state for it.
@@ -672,6 +672,7 @@ impl FakeProg {
                     list
                 } else {
                     out(list);
+                    let _ = std::fs::remove_file(format!("{}/hangs", std::env::var("PH_DIR").unwrap_or_default()));
                     // SAFETY: raise only signals this process, which stands still until somebody sends it SIGCONT.
                     unsafe { libc::raise(libc::SIGSTOP) };
                     String::new()
