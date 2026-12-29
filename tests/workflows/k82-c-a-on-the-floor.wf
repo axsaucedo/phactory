@@ -5,7 +5,7 @@
 # The Floor is a stand-in here (phfake floor with a file of letters), which says what arrives.
 ref: own
 write phantom/.transcript "/an-older-talk"
-write letters "yno"
+write letters "ynE"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent
@@ -18,7 +18,7 @@ write floor.sh "cd $PH_DIR; exec $PH_FAKE floor"
 phrun P set "panel=exec sh $PH_DIR/floor.sh"
 expect P.code=0
 termkeys T C-a g
-expect@15 focus=phantom tab.3.panes=phantom,p4 p4.text~="takes [yno]"
+expect@15 focus=phantom tab.3.panes=phantom,p4 p4.text~="takes [ynE]"
 write ask.sh "$PH_BIN send A \"$(sed s@[$]PH_DIR@$PH_DIR@ q1)\" --enter"
 write q1 "permit Bash {\"command\":\"git -C $PH_DIR/r push --force origin main\"}"
 say S sh ask.sh
@@ -63,17 +63,34 @@ termkeys T C-a z
 expect@5 tab.3.zoom=p4 p4.text~="takes [y]\nglow\ndark"
 termkeys T C-a z
 expect@5 tab.3.zoom= p4.text~="takes [y]\nglow\ndark\nglow\ndark"
-write letters "yo"
-expect@5 p4.text~="takes [yo]"
+write letters "yE"
+expect@5 p4.text~="takes [yE]"
 termkeys T C-a Escape
-expect@5 p4.text~="takes [yo]\nglow\ndark"
+expect@5 p4.text~="takes [yE]\nglow\ndark"
 termkeys T C-a C-a
-expect@5 p4.text~="takes [yo]\nglow\ndark\nglow\ndark\nplain \\u{1}"
+expect@5 p4.text~="takes [yE]\nglow\ndark\nglow\ndark\nplain \\u{1}"
+# C-a and Enter send. C-a n is the Floor's while it names it. C-a o is the pane before, on an open card as anywhere.
+write letters "Eny"
+expect@5 p4.text~="takes [Eny]"
+termkeys T C-a Enter
+expect@5 p4.text~="takes [Eny]\nglow\nsend"
+termkeys T C-a n
+expect@5 p4.text~="glow\nsend\nglow\nsign \\u{1b}[9110~" focus=p4
+focus S
+focus p4
+termkeys T C-a o
+expect@5 focus=S p4.text~="[9110~\nglow\ndark"
+# Elsewhere C-a n and C-a Enter are no keys of ph.
+termkeys T C-a n
+expect@5 focus=S T.row.44~="C-a n is no key of ph"
+termkeys T C-a Enter
+expect@5 focus=S T.row.44~="is no key of ph"
+focus p4
 # The card closes between the two keys: the y is ph's, which has none, and answers nothing.
-write letters "yon"
-expect@5 p4.text~="takes [yon]"
+write letters "Eyn"
+expect@5 p4.text~="takes [Eyn]"
 termkeys T C-a
-expect@5 p4.text~="takes [yon]\nglow"
+expect@5 p4.text~="takes [Eyn]\nglow"
 write letters ""
 expect@5 p4.text~="takes []"
 termkeys T y
@@ -91,12 +108,12 @@ phrun F focus S
 expect@5 focus=S p4.text~="takes [n]\nglow\ndark"
 termkeys T Escape
 focus p4
-write letters "o"
-expect@5 p4.text~="takes [o]"
+write letters "E"
+expect@5 p4.text~="takes [E]"
 termkeys T C-a
-expect@5 p4.text~="takes [o]\nglow"
+expect@5 p4.text~="takes [E]\nglow"
 phrun F popup /bin/sh
-expect@5 popup=p5 p4.text~="takes [o]\nglow\ndark"
+expect@5 popup=p5 p4.text~="takes [E]\nglow\ndark"
 termkeys T Escape
 kill p5
 expect@5 popup= focus=p4

@@ -9,7 +9,7 @@ use crate::clock::Instant;
 use crate::input::Ev;
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
-use crate::vt::Mods;
+use crate::vt::{Key, Mods};
 use crate::{clock, proc};
 use serde_json::{Value, json};
 use std::hash::{Hash, Hasher};
@@ -54,7 +54,7 @@ pub(super) struct Permits {
     pub(super) lasted: Option<Instant>,
     /// The list of blocked actions that ph has open in a pane, for a yes (recent.rs).
     pub(super) visit: Option<Visit>,
-    /// The letters that the Floor takes after ph's prefix now, as it named them itself.
+    /// The letters that the Floor takes after ph's prefix now, as it named them itself. `\r` is Enter.
     letters: String,
     /// The prefix was handed to the Floor, whose buttons glow.
     lent: Option<Lent>,
@@ -161,7 +161,10 @@ impl Core {
     pub(super) fn floor_takes(&mut self, e: &Ev) -> bool {
         let Some(l) = self.permits.lent.take() else { return false };
         let letter = match e {
-            Ev::Key(k) if self.hand && Mods::SHIFT.contains(k.mods) && self.focus() == Some(l.pane) => k.text.chars().next().filter(|c| k.text.len() == 1 && self.permits.letters.contains(*c)),
+            Ev::Key(k) if self.hand && Mods::SHIFT.contains(k.mods) && self.focus() == Some(l.pane) => {
+                let c = if k.key == Key::Enter && k.mods.is_empty() { Some('\r') } else { k.text.chars().next().filter(|_| k.text.len() == 1) };
+                c.filter(|c| self.permits.letters.contains(*c))
+            }
             _ => None,
         };
         self.sign(l.pane, letter.map_or(DARK, |c| SIGN + c as u32));
@@ -274,7 +277,7 @@ impl Core {
             if self.permits.board.replace(board) != Some(board) {
                 self.permits.wrote.clear();
             }
-            self.permits.letters = r.data.iter().filter(|b| b.is_ascii_alphanumeric()).map(|b| *b as char).collect();
+            self.permits.letters = r.data.iter().filter(|b| b.is_ascii_alphanumeric() || **b == b'\r').map(|b| *b as char).collect();
             self.see_to_permits();
             return Ok(self.permits.letters.clone());
         }

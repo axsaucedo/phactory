@@ -1,4 +1,4 @@
-# C-a n goes round the panes that wait for the owner in the order of the sidebar: what holds up
+# ph focus --waiting goes round the panes that wait for the owner in the order of the sidebar: what holds up
 # work, what broke off, what is to read, and in each the one waiting longest first.
 # Rewritten on 26 December 2026: until then it took the longest wait first, whatever the kind, so a
 # finished one came before a question. The page that he read that day said "questions first", since with many hidden
@@ -23,16 +23,16 @@ say D fail
 expect D.state=error
 say C ask
 expect C.state=blocked T.row.29~="▲ 2 blocked" T.row.29~="✕ 1 error" T.row.29~="● 1 done"
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=A
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=C
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=D
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=B B.unseen=false
 # Round again, without B: he has seen it.
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=A
 # He answers A and it asks again: it waits since now, so it is the last of those that hold up work.
 say A y
@@ -40,27 +40,27 @@ expect A.state=working
 say A ask
 expect A.state=blocked
 focus p1
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=C
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=A
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=D
 # Elsewhere on his own, he starts from the first again.
 focus D
 focus p1
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=C
 # One left: it goes there, and then has nowhere else to go.
 say A y
 say C y
 expect A.state=working C.state=working
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=D
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=D T.row.29~="no other pane is waiting for you"
 kill D
 focus p1
-termkeys T C-a n
+phrun GO focus --waiting
 expect focus=p1 T.row.29~="no pane is waiting for you"
 expect@5 T.row.29!~="waiting"

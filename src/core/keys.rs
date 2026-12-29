@@ -629,8 +629,6 @@ impl Core {
             self.toggle_popup('p', "project", "projects", LIST);
         } else if k.is('m', none) {
             self.toggle_side();
-        } else if k.is('n', none) {
-            self.next_needy();
         } else if k.is('o', none) || k.text == "O" {
             self.retrace(k.text != "O");
         } else if k.is('g', none) {

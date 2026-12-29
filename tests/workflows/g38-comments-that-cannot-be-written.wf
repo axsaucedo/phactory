@@ -12,7 +12,7 @@ expect clients=1 tabs=2 A.state=idle
 tab 1
 say S clear; sh view.sh A
 expect p3.over=A
-termkeys G C-a n
+phrun GO focus --waiting
 expect focus=p3 G.screen~="q closes"
 type p3 "\rfirst\r"
 expect G.screen~="kept in doc-1.txt"

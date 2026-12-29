@@ -54,13 +54,13 @@ expect@10 S.text~="opened" Z.kind=needs
 phrun W waiting
 expect W.out~="Z"
 tab 2
-termkeys T C-a n
+phrun GO focus --waiting
 expect@10 T.screen~="A page" T.row.0~="· "
 termkeys T C-a b
 expect focus=p10 T.screen~="A page" T.row.29~="has a tab again · C-a b hides it" T.row.0!~="· "
 termkeys T C-a b
 expect focus=A T.screen!~="A page"
-termkeys T C-a n
+phrun GO focus --waiting
 expect@10 T.screen~="A page"
 # Closed, he is back in the pane that he came to the page from (g28), and Z is hidden as before.
 termkeys T C-a x

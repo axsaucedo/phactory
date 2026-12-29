@@ -1195,7 +1195,7 @@ fn request(req: &serde_json::Value) -> String {
     format!("{}{}", v["text"].as_str().unwrap_or(""), v["err"].as_str().unwrap_or(""))
 }
 
-/// A Floor whose answers are behind C-a: it names the letters of the file `letters`, again when that changes, and says all that
+/// A Floor whose answers are behind C-a: it names the letters of the file `letters`, `E` for Enter, again when that changes, and says all that
 /// arrives. Only a `y` with ph's sign on it (docs/protocol.md, `answer`) is a yes to the first question, whether its buttons glow or not.
 fn floor_keys() {
     raw_mode();
@@ -1204,14 +1204,14 @@ fn floor_keys() {
         loop {
             let now = std::fs::read_to_string("letters").unwrap_or_default();
             if was.as_ref() != Some(&now) {
-                out(format!("takes [{}]\r\n", request(&serde_json::json!({"op": "answer", "text": "ready", "data": b64_encode(now.trim().as_bytes())}))));
+                out(format!("takes [{}]\r\n", request(&serde_json::json!({"op": "answer", "text": "ready", "data": b64_encode(now.trim().replace('E', "\r").as_bytes())})).replace('\r', "E")));
                 was = Some(now);
             }
             std::thread::sleep(Duration::from_millis(30));
         }
     });
     let mut sign = String::new();
-    for b in std::io::stdin().bytes().map_while(Result::ok) {
+    for b in std::io::stdin().lock().bytes().map_while(Result::ok) {
         if b == 0x1b || !sign.is_empty() {
             sign.push(b as char);
             if b != b'~' && sign.len() < 7 {
@@ -1226,6 +1226,7 @@ fn floor_keys() {
                 let asks: serde_json::Value = std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
                 format!("yes: {}", request(&serde_json::json!({"op": "answer", "text": "yes", "name": asks[0]["code"], "data": b64_encode(asks[0]["text"].as_str().unwrap_or("").as_bytes())})))
             }
+            "\x1b[9013~" => "send".into(),
             s => format!("sign {}", s.escape_default()),
         };
         out(said + "\r\n");

@@ -13,7 +13,7 @@ type G "{\"op\":\"status\",\"text\":\"red 67890123456789012345678901234567890123
 expect T.row.29~=" branch main" T.row.29~="other red 67" T.row.29!~="and"
 type F "{\"op\":\"status\",\"text\":\"a branch with a name that takes much\"}\r"
 expect T.row.29~="takes much" T.row.29!~="other"
-termkeys T C-a n
+phrun GO focus --waiting
 expect T.row.29~="no pane is waiting for you" T.row.29!~="branch"
 expect@5 T.row.29~=" branch a"
 type F "{\"op\":\"status\",\"text\":\"\"}\r"
