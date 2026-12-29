@@ -177,6 +177,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Shrink the list to a line for each project or tab, but your own, and expand it again. | `C-a e`, or `e` in the overview | `o23`. Fakes only. |
 | See that a list goes on, and how far. | `↓ 4 more below` at its edge, in the sidebar and the overview; `j`, the wheel, or a click on it | `o22`, `o06`. Fakes only. |
 | Search in the overview as soon as it opens, and move in it with `h j k l` after an arrow. | `C-a w` and type; `/`, a click on its first row, or typing while that is selected; `C-a /` from anywhere; Enter goes to the match, Escape ends it | `o13`, `o21`, `o36`, `k03`. Fakes only. |
+| Find a pane by a few of its letters, as in fzf: `lntn` for `lantern-app`, or `kmp chk` for `checks` in the project `kompass`, the best first and the letters that hit lit. | `C-a w` and type | `o38`. Fakes only. |
 | Find a tab past the ninth by its number. | a number in the overview or the sidebar, then Enter: `C-a w 1 2` | `o19`. Fakes only. |
 | Set the sidebar's width. | drag its edge, `C-a` and an arrow in it, or `ph set width=34` | `o04` |
 | See what each session is for and where it ends, in a line under it, and set that line. | `ph about [PANE] TEXT`, `ph new --about TEXT`; the overview, `ph ls`, `about` in `ph ls --json` | `o32`. Fakes only. |
