@@ -10,7 +10,8 @@ newtab A fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
 write needs.sh "clear; $PH_FAKE as A $PH_BIN needs \"$(cat $1)\"; echo needs-$1-$?"
 write ph.sh "clear; $PH_FAKE as phantom $PH_BIN waiting \"$@\"; echo \"$1 code $?\""
-write change.sh "n=$($PH_BIN waiting --json | jq '.[] | select(.message == \"a login\") | .n'); sh ph.sh --change $n 'May it log in to the shop?'"
+# The phantom hears first of what a session needs, and until then only the phantom sees that row and its number.
+write change.sh "n=$($PH_FAKE as phantom $PH_BIN waiting | sed -n 's/.*a login *#//p'); sh ph.sh --change $n 'May it log in to the shop?'"
 write finish.sh "clear; PH_PANE=S $PH_BIN send A finish --enter; echo finish-$?"
 write push "may I push?"
 write delete "may I delete the repo?"
@@ -57,6 +58,11 @@ type p4 "enter@e6 A A yes yes\r"
 expect@10 A.state=working mandate-ledger.md.lines=3 mandate-ledger.md.last~="Round 2 now?"
 say S sh finish.sh
 expect@5 S.text~="finish-0" A.state=done
+# That question has its answer, so a second yes on the same card is refused.
+type p4 "enter@e6b A A yes yes\r"
+type p4 "enter-ready\r"
+expect@10 p4.text~="enter-ready: "
+expect A.state=done mandate-ledger.md.lines=3
 # 4. A question of two lines that is too long for a title.
 say S sh needs.sh long
 expect@5 S.text~="needs-long-0" A.kind=needs
@@ -80,10 +86,11 @@ expect@10 A.state=working A.kind= mandate-ledger.md.lines=5 mandate-ledger.md.la
 say S sh finish.sh
 expect@5 S.text~="finish-0" A.state=done
 # 6. A yes to what the phantom has put up leaves what the session itself needs.
-say S sh needs.sh push
-expect@5 S.text~="needs-push-0" A.kind=needs
+# It is there first: put up while the phantom alone has the need, it would be that need in other words.
 say S sh ph.sh --add A "Round 3 now?"
 expect@5 S.text~="add code 0"
+say S sh needs.sh push
+expect@5 S.text~="needs-push-0" A.kind=needs
 type p4 "title Round 3 now?\r"
 type p4 "enter@e10 A A yes yes\r"
 expect@10 A.state=working mandate-ledger.md.lines=6 mandate-ledger.md.last~="Round 3 now?"

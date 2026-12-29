@@ -3,6 +3,7 @@
 // held: until he has sent the line that he may have there. And a yes in the
 // owner's name: only the phantom's, under a line of the mandate, which he writes, and in the ledger.
 use super::Core;
+use super::children::Asked;
 use super::comments::Page;
 use super::feed::short;
 use super::pane::Pane;
@@ -39,8 +40,8 @@ const HELD: Duration = Duration::from_secs(30 * 60);
 pub(super) struct Tell {
     pane: PaneId,
     text: String,
-    /// For a yes: what the session needed him for then.
-    yes: Option<String>,
+    /// For a yes: what it answers.
+    yes: Option<Asked>,
     step: Step,
     /// When that step is over.
     due: Instant,
@@ -117,7 +118,7 @@ impl Core {
             }
         };
         let text = format!("From {who}, {}\n{}", crate::told::NOT_TYPED, no_sender(&said));
-        let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
+        let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| Asked::Need(p.needs.clone()));
         self.tells.push(Tell { yes, reply: Some(reply), from, ..Tell::of_ph(id, text) });
         self.go_on_telling();
     }
@@ -143,9 +144,9 @@ impl Core {
             }
         }
         match self.line_of_card(&r) {
-            // As a yes: never held for later, and what the session needed them for is over once it is taken.
-            Ok((id, text, need)) => {
-                self.tells.push(Tell { yes: Some(need), reply: Some(reply), id: r.id, ..Tell::of_ph(id, text) });
+            // As a yes: never held for later, and what it answers is over once it is taken.
+            Ok((id, text, asked)) => {
+                self.tells.push(Tell { yes: Some(asked), reply: Some(reply), id: r.id, ..Tell::of_ph(id, text) });
                 self.go_on_telling();
             }
             Err(e) => {
@@ -155,8 +156,8 @@ impl Core {
         }
     }
 
-    /// Where the answer goes, all that is typed and the need that it ends, once it is sure that it can be, that a key of theirs sent it, and that the ledger has it.
-    fn line_of_card(&mut self, r: &Req) -> Result<(PaneId, String, String), String> {
+    /// Where the answer goes, all that is typed and the question that it ends, once it is sure that it can be, that a key of theirs sent it, and that the ledger has it.
+    fn line_of_card(&mut self, r: &Req) -> Result<(PaneId, String, Asked), String> {
         self.by_their_key(r)?;
         let id = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()).ok_or(format!("no such pane {}", r.pane))?;
         // The name of a pane that is closed can be that of another one now.
@@ -174,13 +175,13 @@ impl Core {
         }
         // The Floor shows what waited some seconds ago. What comes without an id is a comment to a dialog that is over, and no answer.
         let p = &self.panes[&id];
-        let need = if r.name == r.pane && !r.id.is_empty() { self.still_asks(p, &r.title)? } else { p.needs.clone() };
+        let asked = if r.name == r.pane && !r.id.is_empty() { self.still_asks(p, &r.title)? } else { Asked::Need(p.needs.clone()) };
         if let Some(why) = self.keeps_out(p, false) {
             return Err(why);
         }
         let card = if r.name == r.pane { "the card of this session".into() } else { format!("card {}", r.name) };
         self.ledger(&format!("{}, {} on {card} of the Phactory Floor (\"{}\"), by keys from a terminal window, typed there: {}", r.pane, r.text, one_line(&r.title), serde_json::json!(said)))?;
-        Ok((id, format!("{said}\n(Given by the host user with their own key on {card} of the Phactory Floor.)"), need))
+        Ok((id, format!("{said}\n(Given by the host user with their own key on {card} of the Phactory Floor.)"), asked))
     }
 
     /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session

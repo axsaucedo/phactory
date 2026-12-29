@@ -2,7 +2,7 @@
 // the view into its history, and what runs in it (program, folder, agent).
 // Not here: where a pane is on screen, its focus and its closing (core.rs).
 use super::auto::Live;
-use super::children::{Child, NEEDS};
+use super::children::{Asked, Child, NEEDS};
 use super::temp::Temp;
 use super::{Core, Msg};
 use crate::state::State;
@@ -210,7 +210,7 @@ pub struct Pane {
     /// `ph done` was said in this turn, or in the one that has ended. What stands in `proof` can be of an older one.
     pub(super) said: bool,
     /// A yes that is in its box: the need that it answers.
-    pub(super) yes: Option<String>,
+    pub(super) yes: Option<Asked>,
     pub(super) prompt: String,
     /// How many of them have a name: what its row says, counted when a record comes.
     pub(super) count: usize,
