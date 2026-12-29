@@ -39,3 +39,16 @@ advance 1500
 expect D.session~="served-5000"
 crash
 expect@5 C.text~="resumed served-4000" D.text~="resumed served-5000"
+# One that is resumed right after another one began and ended in that folder: the newest is none of its own.
+newtab E /bin/sh
+say E codex --session-id served-6
+expect@5 E.session~="served-6000"
+say E quit
+expect@5 E.session= E.text~="bye"
+say E codex --session-id served-7
+expect@5 E.session~="served-7000"
+say E quit
+say E codex resume served-60000000000000000000000000000
+expect@5 E.text~="resumed served-6000"
+advance 1500
+expect@5 E.session~="served-6000"
