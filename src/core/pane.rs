@@ -805,7 +805,8 @@ impl Core {
         let conf = std::path::Path::new(&self.cfg.state_path).with_file_name("resume.conf");
         let found = p.exit.is_empty().then(|| {
             let fg = self.fg_info(p);
-            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref()));
+            let taken: Vec<&str> = self.panes.iter().filter(|(i, _)| **i != id).filter_map(|(_, p)| Some(p.agent.as_ref()?.id.as_str())).collect();
+            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref(), &taken));
             // What its shell runs may work anywhere, and be another shell, or one that macOS says nothing of, as sudo.
             let own = fg.agent.map_or(p.pid, |a| a.0);
             (fg, agent, proc::cwd(own).filter(|_| own > 0))

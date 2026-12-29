@@ -261,6 +261,10 @@ fn write_session(id: &str, prompt: &str) {
         }
         "codex" => {
             let Some(dir) = dir_of("CODEX_HOME") else { return };
+            // It names no session before the first prompt.
+            if prompt.is_empty() && id.starts_with("unsaid") {
+                return;
+            }
             id.push_str(&"0".repeat(36usize.saturating_sub(id.len()))); // Codex ids are 36-character UUIDs
             let day = format!("{dir}/sessions/{}", now(c"%Y/%m/%d"));
             mkdir_all(&day, 0o700);
@@ -268,7 +272,13 @@ fn write_session(id: &str, prompt: &str) {
             if !prompt.is_empty() {
                 s += &(codex_prompt("2026-01-02T03:04:05.000Z", prompt) + "\n");
             }
-            let _ = write_file(&format!("{day}/rollout-{}-{id}.jsonl", now(c"%Y-%m-%dT%H-%M-%S")), s.as_bytes(), 0o600);
+            let path = format!("{day}/rollout-{}-{id}.jsonl", now(c"%Y-%m-%dT%H-%M-%S"));
+            let _ = write_file(&path, s.as_bytes(), 0o600);
+            // It stays open for as long as the session does, as in the source of Codex 0.180.0. An id that begins
+            // with "served" is of one whose sessions are with a server of its own.
+            if !id.starts_with("served") {
+                std::mem::forget(std::fs::OpenOptions::new().append(true).open(&path));
+            }
         }
         "copilot" => {
             let Some(dir) = dir_of("COPILOT_HOME").filter(|_| id != "unseen") else { return };

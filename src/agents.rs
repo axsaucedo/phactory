@@ -3,6 +3,7 @@
 // temp.rs moves any, those of a session that is discarded.
 use crate::proc;
 use serde::{Deserialize, Serialize};
+use std::io::BufRead;
 
 /// An agent session found in a pane, saved with the layout.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -97,12 +98,12 @@ pub fn is_id(id: &str) -> bool {
 }
 
 /// The session of agent process `pid`, which is a `kind` (one of ALL). `last`
-/// is the one its pane had when we last looked.
-pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>) -> Option<Session> {
+/// is the one its pane had when we last looked, `taken` the ids that other panes have.
+pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>, taken: &[&str]) -> Option<Session> {
     let store = folder(pid, kind);
     let (id, name) = match kind {
         "claude" => claude_id(pid)?,
-        "codex" => codex_id(pid).map(|id| (id.clone(), codex_name(&store, &id)))?,
+        "codex" => codex_id(pid, last, taken).map(|id| (id.clone(), codex_name(&store, &id)))?,
         "copilot" => copilot_id(pid, last).map(|id| (id.clone(), copilot_name(&store, &id)))?,
         _ => return None,
     };
@@ -164,18 +165,34 @@ fn copilot_name(store: &str, id: &str) -> String {
 
 /// Codex keeps no file per process. Its sessions are
 /// `<home>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`, whose first line
-/// names the folder it runs in. We take the newest one in the agent's
-/// folder that was started after the agent process: right unless two Codex
-/// sessions start in one folder at the same moment.
-fn codex_id(pid: i32) -> Option<String> {
-    // A resumed Codex appends to its old rollout, made before it started,
-    // so its id comes from its own command line: `codex ... resume <id>`.
+/// names the folder it runs in. It has the file open from the first prompt on
+/// (source of 0.180.0), so that one is certain. If none is open, the one its pane
+/// had stays, and without that we take the newest one in the agent's folder that
+/// was made after the agent process and that no other pane has.
+fn codex_id(pid: i32, last: Option<&Session>, taken: &[&str]) -> Option<String> {
+    let id_of = |path: &str| path.rsplit('/').next()?.strip_prefix("rollout-")?.strip_suffix(".jsonl").and_then(|n| n.get(n.len().saturating_sub(36)..)).map(String::from);
+    // What the first line says, or null for a subagent, which is in the same process and folder.
+    let meta = |path: &str| {
+        let mut line = String::new();
+        let _ = std::fs::File::open(path).and_then(|f| std::io::BufReader::new(f).read_line(&mut line));
+        let v: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+        v.get("payload").filter(|p| p["parent_thread_id"].is_null()).cloned().unwrap_or_default()
+    };
+    // After /new the one before may still be open: the one written to last counts.
+    let open = proc::open_files(pid).into_iter().filter(|p| id_of(p).is_some() && meta(p).is_object());
+    if let Some(p) = open.max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok()) {
+        return id_of(&p);
+    }
+    // One that was just resumed: `codex ... resume <id>`.
     let args = proc::args(pid);
     let words: Vec<&str> = args.split_whitespace().collect();
     if let Some(i) = words.iter().position(|w| *w == "resume")
         && let Some(id) = words.get(i + 1).filter(|w| w.len() == 36)
     {
         return Some(id.to_string());
+    }
+    if let Some(s) = last.filter(|s| s.agent == "codex" && !s.transcripts().is_empty()) {
+        return Some(s.id.clone());
     }
     let home = folder(pid, "codex");
     let cwd = proc::cwd(pid)?;
@@ -186,18 +203,16 @@ fn codex_id(pid: i32) -> Option<String> {
     days.sort();
     for day in days.iter().rev().take(2) {
         for e in std::fs::read_dir(day).into_iter().flatten().flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let Some(id) = name.strip_prefix("rollout-").and_then(|n| n.strip_suffix(".jsonl")).and_then(|n| n.get(n.len().saturating_sub(36)..)) else { continue };
+            let path = e.path().to_string_lossy().into_owned();
+            let Some(id) = id_of(&path).filter(|id| !taken.contains(&id.as_str())) else { continue };
             let Ok(made) = e.metadata().and_then(|m| m.created()) else { continue };
             if made + std::time::Duration::from_secs(2) < started || best.as_ref().is_some_and(|b| b.0 >= made) {
                 continue;
             }
-            let first = std::fs::read(e.path()).ok().and_then(|b| b.split(|c| *c == b'\n').next().map(|l| l.to_vec())).unwrap_or_default();
-            let meta: serde_json::Value = serde_json::from_slice(&first).unwrap_or_default();
             // A temporary folder that was kept has moved, with a link left behind.
             let there = |d: &str| d == cwd || std::fs::canonicalize(d).is_ok_and(|d| d == std::path::Path::new(&cwd));
-            if meta["payload"]["cwd"].as_str().is_some_and(there) {
-                best = Some((made, id.to_string()));
+            if meta(&path)["cwd"].as_str().is_some_and(there) {
+                best = Some((made, id));
             }
         }
     }

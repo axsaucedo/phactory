@@ -320,6 +320,34 @@ pub fn cwd(pid: i32) -> Option<String> {
     Some(s.to_string_lossy().into_owned()).filter(|s| !s.is_empty())
 }
 
+/// The files that a process has open, by their paths.
+pub fn open_files(pid: i32) -> Vec<String> {
+    // sys/proc_info.h; not in the libc crate
+    const PROC_PIDFDVNODEPATHINFO: i32 = 2;
+    #[repr(C)]
+    struct Open {
+        _file: [u64; 3], // struct proc_fileinfo
+        at: libc::vnode_info_path,
+    }
+    let size = std::mem::size_of::<libc::proc_fdinfo>();
+    // SAFETY: without a buffer it only says how many bytes it would write.
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0) };
+    let mut fds = vec![libc::proc_fdinfo { proc_fd: 0, proc_fdtype: 0 }; n.max(0) as usize / size + 16];
+    // SAFETY: it writes at most the length of fds in bytes.
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, fds.as_mut_ptr().cast(), (fds.len() * size) as i32) };
+    fds.truncate(n.max(0) as usize / size);
+    let path = |fd: &libc::proc_fdinfo| {
+        // SAFETY: Open is plain data; proc_pidfdinfo fills at most `size` bytes of it.
+        let mut info: Open = unsafe { std::mem::zeroed() };
+        let size = std::mem::size_of::<Open>() as i32;
+        // SAFETY: valid pointer and size for PROC_PIDFDVNODEPATHINFO.
+        let n = unsafe { libc::proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDVNODEPATHINFO, (&mut info as *mut Open).cast(), size) };
+        // SAFETY: the kernel writes a NUL-terminated path into this fixed array.
+        (n == size).then(|| unsafe { std::ffi::CStr::from_ptr(info.at.vip_path.as_ptr().cast()) }.to_string_lossy().into_owned())
+    };
+    fds.iter().filter(|f| f.proc_fdtype == libc::PROX_FDTYPE_VNODE as u32).filter_map(path).collect()
+}
+
 /// Whether the machine runs on mains power, if it can be told. One without a
 /// battery always does. PH_POWER_FILE names a file that says `mains` or `battery`
 /// instead, for the tests; there no file is a machine that cannot tell.
