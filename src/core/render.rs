@@ -81,6 +81,8 @@ pub(super) struct Client {
     pub(super) logos: ((u32, u32), look::Rgb, Vec<Mark>),
     /// The programs' pictures it has, the one shown longest ago first.
     pub(super) pics: Vec<Has>,
+    /// What floats, as it has it: its number and where, in pixels.
+    pub(super) floats: Option<(u32, i32, i32)>,
     /// Its terminal says where the mouse is in pixels.
     pub(super) pixels: bool,
     /// It says where the mouse is with no button down.
@@ -222,6 +224,8 @@ impl Core {
                 frames[kind] = Some(self.compose(ascii, shader));
             }
             let Some((g, c)) = &frames[kind] else { continue };
+            let shown = self.float_shows(c) && self.ui.iter().filter(|c| c.pane.is_none()).all(|c| c.pictures && c.win.cell.0 > 0 && c.win.cell.1 > 0);
+            self.float.iter_mut().for_each(|f| f.shown = shown);
             // A tab can have the name of a folder, and that any character.
             let title = draw::plain(&format!("ph · {}", self.tab_title));
             let (lead, held) = (look::THEME[0], self.held().is_some());
@@ -258,6 +262,10 @@ impl Core {
             if pictures && (!cl.pics.is_empty() || self.panes.values().any(|p| !p.pics.all.is_empty())) {
                 let (new, gone) = cl.pictures(g, &self.panes);
                 bytes = [new, bytes, gone.into_bytes()].concat();
+            }
+            if pictures {
+                let (before, after) = cl.float(self.float.as_ref());
+                bytes = [before.into_bytes(), bytes, after.into_bytes()].concat();
             }
             // Only while a program in front asks for it: what needs no more than a
             // cell stays as it always was. 1006 brings the cells back.

@@ -50,7 +50,12 @@ fn low(c: StyleColor) -> u32 {
     }
 }
 
-fn number(mark: char) -> Option<u32> {
+/// One that no other picture has.
+pub fn number() -> u32 {
+    FIRST + NEXT.fetch_add(1, Ordering::Relaxed) % NUMBERS
+}
+
+fn number_of(mark: char) -> Option<u32> {
     let mut n = 0;
     for (a, b) in MARKS {
         if (a..=b).contains(&(mark as u32)) {
@@ -73,7 +78,7 @@ fn mark(mut n: u32) -> Option<char> {
 
 /// The row, the column and the highest byte of the number, as far as a cell says.
 fn says(more: Option<&str>) -> [Option<u32>; 3] {
-    let mut m = more.unwrap_or_default().chars().map(number);
+    let mut m = more.unwrap_or_default().chars().map(number_of);
     [m.next().flatten(), m.next().flatten(), m.next().flatten()]
 }
 
@@ -236,7 +241,7 @@ impl Pictures {
             }
             _ => {
                 self.all.retain(|p| p.theirs != id);
-                let ours = FIRST + NEXT.fetch_add(1, Ordering::Relaxed) % NUMBERS;
+                let ours = number();
                 let mut p = Picture { theirs: id, ours, bytes: Vec::new(), ready: 0, size: size(&keys, c.get(end + 1..).unwrap_or_default()), cols: 0, words: Vec::new() };
                 p.cols = cols;
                 p.add(&p.named(&keys), &c[end..], !more);
@@ -358,7 +363,7 @@ impl Pictures {
             // The marks go with the characters they belong to.
             let mut mine = false;
             let left: String = l.chars().filter(|c| {
-                mine = *c == PLACE || (mine && number(*c).is_some());
+                mine = *c == PLACE || (mine && number_of(*c).is_some());
                 !mine
             }).collect();
             let whole = said.clone().unwrap_or_default() + &left;

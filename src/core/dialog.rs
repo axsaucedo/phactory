@@ -12,6 +12,7 @@ use crate::layout::PaneId;
 use crate::proto::Req;
 use crate::screen::screen_text;
 use crate::state::State;
+use crate::vt::Terminal;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -219,6 +220,11 @@ fn of_claude(rows: &[&str]) -> Option<Shown> {
     let text = rows[start..=end].iter().filter(still).copied().collect::<Vec<_>>().join("\n").trim_matches('\n').into();
     let cut = rows[start..first].iter().any(|r| r.contains('…'));
     Some(Shown { text, yes: if cut { Vec::new() } else { choose(&all, yes)? }, no: choose(&all, no)?, lasting: lasting.is_some(), cut, ..Default::default() })
+}
+
+/// Whether one stands there now.
+pub(super) fn stands(t: &Terminal) -> bool {
+    dialog(&screen_text(t)).is_some()
 }
 
 impl Core {

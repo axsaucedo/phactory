@@ -42,6 +42,8 @@ pub(super) enum Drag {
     Select { pane: PaneId, x: u16, y: u32, on: bool, live: bool },
     /// Moving the divider whose second box starts at `at`, crossing `cross`.
     Border { dir: Dir, at: i32, cross: i32, grab: i32 },
+    /// What floats has the mouse (float.rs).
+    Float,
     /// Moving the sidebar's edge, held this many cells right of it.
     Side { grab: i32 },
 }
@@ -676,9 +678,15 @@ impl Core {
             }
             if !m.press {
                 self.drag = None;
+                if let Drag::Float = d {
+                    self.float_mouse("dropped", &m);
+                }
                 self.drag_end(d);
                 return;
             }
+        }
+        if click && self.press_float(&m) {
+            return;
         }
         if wheel && m.y < self.area().y && self.list.is_none() && self.popup.is_none() {
             self.turn_row(m.b);
@@ -883,6 +891,7 @@ impl Core {
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
         match d {
             Drag::Side { grab } => self.set_side_width(m.x - grab),
+            Drag::Float => self.float_mouse("moved", &m),
             Drag::Border { dir, at, cross, grab } => {
                 let area = self.area();
                 let Some(t) = self.tabs.get_mut(self.cur) else { return };

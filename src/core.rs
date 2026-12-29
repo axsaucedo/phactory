@@ -20,6 +20,7 @@ mod comments;
 mod cut;
 mod dialog;
 mod feed;
+mod float;
 mod hidden;
 mod inbox;
 mod keys;
@@ -325,6 +326,8 @@ pub struct Core {
     hovered: Option<PaneId>,
     /// When and where a click on a link last opened a file.
     opened_file: Option<(Instant, (i32, i32))>,
+    /// What a feed has floating over the panes.
+    float: Option<float::Float>,
     /// The `ph view` of each such file, by its pid, and the pane that it asks for (links.rs).
     pages: Vec<(i32, PaneId)>,
     /// The last left click: when, where, and how many in a row.
@@ -526,6 +529,7 @@ impl Core {
             cards: Default::default(),
             hovered: None,
             opened_file: None,
+            float: None,
             pages: Vec::new(),
             clicks: (None, 0, 0, 0),
             leave: None,

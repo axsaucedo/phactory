@@ -403,6 +403,7 @@ A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. Two come with ph: 
 | Keep a plugin's view open for good: after a restart of ph it runs again in its place. | automatic, with `place` other than `popup` | `pl04` |
 | See what each plugin has, and what is wrong with one, in words that say what to do. | `ph plugins`, `--json` | `pl07`, `pl14`, `pl18` |
 | Have a plugin show something all the time: a line in the sidebar, or words in the status line. | `feed`, then `entry` and `status` | `pl08`, `pl09`. Real: free space, and how many worktrees are finished. |
+| Have a mascot of a plugin fly over the panes, with the text whole round it: drag it and drop it. It is gone while anything asks. | `float` in a feed | `fl01` to `fl05` |
 | See agents that run without a pane among the others, be told when one asks, and open it to answer. | `row` in a feed; `ph focus` | `pl10` to `pl12`, `pl17`, `pl19` to `pl21`, `pl24` to `pl26`. Made-up sessions only. |
 | Have a program hear what happens in ph, and who waits for you, in place of asking every second. | `ph feed` | `pl13`, `pl30`. Real: a map of ten panes was right after 96 changes. |
 | Not look after a feed: ph starts and ends it, starts it once more when it fell over, and a broken one costs only itself. | `feed = COMMAND`, `ph plugins restart NAME` | `pl14`, `pl16`, `pl22`, `pl23`, `pl27`, `pl29` |

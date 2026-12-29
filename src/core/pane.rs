@@ -254,6 +254,8 @@ pub struct Pane {
     pub(super) cards: Rc<BTreeSet<String>>,
     /// Its terminal changed since `drawn` was read.
     pub(super) stale: bool,
+    /// Whether a question of its agent stood on the screen that was read last, once something floats over it (float.rs).
+    pub(super) question: std::cell::OnceCell<bool>,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
     pub(super) shape: u8,
     /// The folder of its own shell, or of the agent in it, as last seen: where it comes back. Not that of what the shell runs.
@@ -387,6 +389,7 @@ impl Pane {
                 self.drawn = None; // the same characters may show another picture
             }
             draw::read_pane(self.id, &mut self.drawn, &mut self.term, &self.pics, &self.cards);
+            self.question.take();
             self.stale = false;
         }
     }
@@ -672,6 +675,7 @@ impl Core {
                 drawn: None,
                 cards: Default::default(),
                 stale: true,
+                question: Default::default(),
                 shape: 0,
                 here: String::new(),
                 agent: None,
