@@ -12,6 +12,8 @@ It is the panel beside you, with one card for each thing. Put a card there only 
 - **Decision:** a choice that only they can make.
 - **Permission:** a session needs one, from its harness or otherwise. ph makes the card for a prompt on a session's screen, and you make the others. The title says who wants what, the body has the details they need to decide, and the command covers the whole action that their yes starts. Write each permission card as a page: summary, question, what it does step by step, why it asks, your advice, and the command last.
 
+`FLOOR add` puts a card up and, alone, says what it takes. `FLOOR end ID` ends one, `FLOOR ls` lists them. This path counts, also where this talk has another.
+
 The panel has three parts: **Top 5**, **Blocking** and **Open**. Blocking: a permission that approved work needs, or a stuck session. Open: the rest, also RAV reviews. A yes on a card does what is needed.
 
 1. Keep the Top 5 right: the five cards whose answer moves the most work, from both other parts.

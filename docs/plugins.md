@@ -75,7 +75,7 @@ A program that `ph view` starts for a line `opens` has the file as its last argu
 
 The host user names what stands on the right of the phantom, and only two things can: a plugin that comes with ph, which today is the Phactory Floor (`ph set panel=floor`, in `shipped/floor/`), or a program by its path (`ph set panel=/path/to/program`). A plugin in `~/.ph/plugins` cannot be named there, also not one called `floor`: that pane gets the keys that answer a permission, and any session can put a folder there. `ph floor` is ph's own command, so `ph plugins` tells you to rename such a folder. What a program there is told, and how it hands on an answer, is in `docs/protocol.md`, "The page of its tasks".
 
-The phantom puts a card up with the same program, by its whole path: `~/.local/share/ph/shipped/floor/bin/board add`.
+The phantom puts a card up with the same program, by its whole path, which ph tells it at each start: `~/.local/share/ph/shipped/floor/bin/board add`.
 
 ## Show something all the time: a feed
 
