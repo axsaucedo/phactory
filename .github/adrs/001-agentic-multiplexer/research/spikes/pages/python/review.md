@@ -117,8 +117,8 @@ We found three things worth sending upstream. You send them yourself, and ph doe
 
 #### How
 
-   ```sh
-   ```
+1. Read what each of the three changes, and why.
+2. Start with the smallest, a one-line fix of the minimum Rust version. Run its checks yourself before you send it.
 3. Replace the author in the patch files with your GitHub no-reply address.
 
 #### Good to know
