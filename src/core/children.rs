@@ -159,9 +159,12 @@ impl Core {
     pub(super) fn says_done(&mut self, id: PaneId, proof: &str, to_try: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
         // An open trial is over once somebody has tried it, and not by the next thing that its builder says.
+        if !to_try.is_empty() {
+            p.tried.clear();
+        }
         let to_try = if to_try.is_empty() { std::mem::take(&mut p.to_try) } else { to_try.into() };
         let to_try = to_try.as_str();
-        (p.said, p.quiet, p.tried) = (true, 0, String::new());
+        (p.said, p.quiet) = (true, 0);
         (p.to_try, p.proof) = (to_try.into(), if to_try.is_empty() { proof.into() } else if p.wrong.is_empty() { format!("{proof} | {UNTRIED}: {to_try}") } else { format!("{proof} | {CALLED}{}, not tried again since: {to_try}", p.wrong) });
         let e = serde_json::json!({"pane": p.name, "done": proof, "try": to_try});
         self.log(e);
@@ -177,9 +180,12 @@ impl Core {
         };
         let what = std::mem::take(&mut p.to_try);
         // What was said of it before goes, but for the builder's own words.
-        let own = [UNTRIED, "tried by ", WRONG, CALLED].iter().filter_map(|w| if p.proof.starts_with(w) { Some(0) } else { p.proof.find(&format!(" | {w}")) }).min().unwrap_or(p.proof.len());
+        let own = [UNTRIED, "tried by ", WRONG, CALLED].iter().filter_map(|w| p.proof.find(&format!(" | {w}"))).min().unwrap_or(p.proof.len());
         p.proof.truncate(own);
         let last = std::mem::take(&mut p.tried);
+        if p.proof.is_empty() {
+            p.proof = last.clone(); // a later turn has taken the words of its builder
+        }
         p.wrong = if wrong { who.into() } else { String::new() };
         let verdict = if wrong {
             // Its check is open again: it is not ready until somebody has tried it anew.
@@ -189,7 +195,7 @@ impl Core {
             p.tried = what.clone();
             format!("tried by {who}, {what}: {came}")
         };
-        p.proof = if p.proof.is_empty() { verdict } else { format!("{} | {verdict}", p.proof) };
+        p.proof += &format!(" | {verdict}");
         let name = p.name.clone();
         let e = serde_json::json!({"pane": name, "tried": came, "by": who, "try": what, "wrong": wrong});
         self.log(e);
@@ -235,14 +241,12 @@ impl Core {
         if enter {
             self.notify.asked(&self.name_of(Some(id)));
         }
-        if enter && he {
-            // They lead what comes of their own line: nobody else is told that it stands still (stands.rs).
-            self.panes.entry(id).and_modify(|p| p.theirs = true);
-        }
         if enter {
             self.answers.also_entered(id);
         }
         if enter && he && self.panes.get(&id).is_some_and(|p| !p.at_prompt()) {
+            // They lead what comes of their own line, but not of a yes to a permission: nobody else is told that it stands still (stands.rs).
+            self.panes.entry(id).and_modify(|p| p.theirs = true);
             self.answers(id);
         }
         self.permits.over(id);

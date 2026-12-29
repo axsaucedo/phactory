@@ -290,7 +290,7 @@ impl Core {
                         left.extend(self.lead().map(|lead| Tell::of_ph(lead, text)));
                     }
                     if answer.is_ok() {
-                        self.panes.entry(t.pane).and_modify(|p| p.rests = t.rests);
+                        self.panes.entry(t.pane).and_modify(|p| (p.rests, p.theirs) = (t.rests, false));
                     }
                     self.answer_entered(&t.id, answer.as_ref().map(|_| ()).map_err(String::as_str), t.step != Step::Wait);
                     if let Err(why) = &answer && t.yes.is_some() {

@@ -33,6 +33,11 @@ impl Core {
         p.name != PHANTOM && p.opener == 0 && !p.env.contains_key(STARTED_BY) && self.fg_info(p).agent.is_none() && !line.iter().any(|pid| agents::kind(&proc::name(*pid)).is_some())
     }
 
+    /// Whether the host user asks: from outside of every pane, or by hand in a shell of theirs.
+    pub(super) fn they_ask(&self, r: &Req) -> bool {
+        !r.claims && self.panes.values().find(|p| p.name == r.from).is_none_or(|p| self.theirs(p.id, &r.line))
+    }
+
     /// Whether pane `id` was started by `me`, or by one that is under it.
     fn is_under(&self, id: PaneId, me: PaneId) -> bool {
         let mut at = id;
