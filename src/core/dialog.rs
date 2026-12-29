@@ -252,10 +252,11 @@ impl Core {
     }
 
     /// Copilot asks whether to trust a folder and says `idle`, and for an extension `blocked` without a word: the pane waits for them all the same, for as long as the question is there.
+    /// One that has said no state yet draws nothing: what stands there is from before it, and a yes would go to what it asks first (at26).
     pub(super) fn copilot_asks(&mut self, id: PaneId) {
         const ASKS: [&str; 2] = ["trust this folder", "start an extension"];
         let Some(p) = self.panes.get_mut(&id) else { return };
-        let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).filter(|d| !d.ends);
+        let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).filter(|d| !d.ends && p.own.0 != State::None);
         if let Some(d) = asks {
             self.prompts(id, ASKS[d.text.starts_with(" Launch extension") as usize]);
         } else if ASKS.contains(&p.prompt.as_str()) {
