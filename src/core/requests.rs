@@ -82,6 +82,8 @@ pub(super) fn one_line(s: &str) -> String {
     s.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
+type View = (Option<PaneId>, Vec<(PaneId, Option<PaneId>, bool)>);
+
 impl Core {
     /// `ph wait`: reply now if a pane (or all of them) is already in one of the
     /// states, else when it reports one, closes, or the timeout passes.
@@ -835,17 +837,17 @@ impl Core {
     }
 
     /// What he looks at: the pane in front, and of every tab the one in front
-    /// there and whether it is zoomed.
-    pub(super) fn view(&self) -> (Option<PaneId>, Vec<(PaneId, Option<PaneId>)>) {
-        (self.front(), self.tabs.iter().map(|t| (t.active, t.zoom)).collect())
+    /// there and whether it is zoomed or has the whole window.
+    pub(super) fn view(&self) -> View {
+        (self.front(), self.tabs.iter().map(|t| (t.active, t.zoom, t.full)).collect())
     }
 
     /// After an agent changed the layout about pane `new`: he looks at what he
     /// did before.
-    pub(super) fn view_again(&mut self, (front, tabs): (Option<PaneId>, Vec<(PaneId, Option<PaneId>)>), new: PaneId) {
-        for (active, zoom) in tabs.into_iter().filter(|t| t.0 != new) {
+    pub(super) fn view_again(&mut self, (front, tabs): View, new: PaneId) {
+        for (active, zoom, full) in tabs.into_iter().filter(|t| t.0 != new) {
             if let Some(t) = self.tab_of(active).map(|ti| &mut self.tabs[ti]) {
-                (t.active, t.zoom) = (active, zoom);
+                (t.active, t.zoom, t.full) = (active, zoom, full);
             }
         }
         self.cur = front.and_then(|f| self.tab_of(f)).unwrap_or(self.cur);
