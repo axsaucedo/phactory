@@ -438,7 +438,7 @@ impl Core {
                     // The command that opens a row is there to be run again.
                     (sp.argv.clone(), sp.argv.clone(), None)
                 } else {
-                    let shell = if sp.plugin.is_empty() && (is_shell(&sp.argv) || sp.argv == self.cfg.default_argv) { sp.argv.clone() } else { self.cfg.default_argv.clone() };
+                    let shell = if sp.plugin.is_empty() && (is_shell(&sp.argv) && !runs_something(&sp.argv) || sp.argv == self.cfg.default_argv) { sp.argv.clone() } else { self.cfg.default_argv.clone() };
                     (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
                 };
                 let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(self.run_env(&sp.auto)).chain(view.iter().flat_map(|v| v.1.clone())).collect();
@@ -511,6 +511,14 @@ impl Core {
 pub(super) fn is_shell(argv: &[String]) -> bool {
     let n = argv.first().map(|a| a.rsplit('/').next().unwrap_or(a)).unwrap_or("");
     matches!(n.trim_start_matches('-'), "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh" | "tcsh" | "csh" | "nu")
+}
+
+/// Whether a shell was started for a command or a script, which is not run a second time.
+fn runs_something(argv: &[String]) -> bool {
+    // Those that take a word of their own.
+    let file = |w: &String| ["--rcfile", "--init-file", "-o", "-O"].contains(&w.as_str());
+    let command = |w: &str| w == "--command" || w.starts_with("--command=") || w.starts_with('-') && !w.starts_with("--") && w.contains('c');
+    argv.windows(2).any(|w| command(&w[1]) || !w[1].starts_with('-') && !file(&w[0]))
 }
 
 /// An agent started with --session-id X comes back with --resume and the session it
