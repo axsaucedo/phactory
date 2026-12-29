@@ -1,0 +1,40 @@
+# After a restart several sessions ask the same. One press on the Phactory Floor answers all of them, each looked at by itself before a key
+# goes there. An answer that is remembered for good goes to one session, and only after a second press.
+ref: two of thirty sessions stood at this question after a restart
+write phantom/.transcript "/an-older-talk"
+size 200 45
+newtab S /bin/sh
+newtab A fake:claude agent --session-id aged-a
+newtab B fake:claude agent --session-id aged-b
+newtab C fake:claude agent --session-id aged-c
+newtab D fake:claude agent --session-id aged-d
+write floor.sh "exec $PH_FAKE floor"
+term T 200 45 +shader
+expect clients=1 A.state=idle B.state=idle C.state=idle D.state=idle
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+restart
+term U 200 45 +shader
+expect@20 A.text~="Resume full session as-is" B.text~="Resume full session as-is" C.text~="Resume full session as-is" D.text~="Resume full session as-is" U.screen~="FLOOR"
+advance 31000
+expect@10 A.state=blocked B.state=blocked C.state=blocked D.state=blocked
+advance 1500
+sleep 300
+# "Don't ask again" is for good: not without a second press, and no other answer has one.
+type p7 "3 A\r"
+expect@5 p7.text~="this answer lasts beyond this question, so it needs a second press; nothing was answered"
+type p7 "2! A\r"
+expect@5 p7.text~="only an answer that lasts takes a second press; nothing was answered"
+expect A.text!~="chose" B.text!~="chose"
+# Pressed twice, it still goes to one session only.
+type p7 "3! A,B\r"
+expect@5 p7.text~="A has the answer 3" p7.text~="an answer that lasts goes to one session for each press; nothing was answered" A.text~="chose: Don't ask again"
+expect@10 A.state=idle B.state=blocked B.text!~="chose"
+# One press for three: one of them was answered in its tab a moment ago, and gets nothing more.
+type D "\r"
+expect@5 D.text~="chose: Resume from summary"
+type p7 "2 B,C,D\r"
+expect@5 p7.text~="B has the answer 2" p7.text~="C has the answer 2" p7.text~="waits here: it was answered, or it has changed; nothing was answered"
+expect@5 B.text~="chose: Resume full session as-is" C.text~="chose: Resume full session as-is" D.text!~="full session as-is"
+expect@10 B.state=idle C.state=idle D.state=idle
