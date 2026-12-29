@@ -739,6 +739,9 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
         let Ok(mut c) = Conn::dial(&d.sock) else {
             *crashes.entry(kind.clone()).or_default() += 1;
             start_over(d, &kind, &mut first_crash);
+            if o.fast {
+                break; // one is enough to be red, and each new start costs time
+            }
             continue;
         };
         c.set_deadline(Some(Duration::from_secs(2)));
@@ -757,6 +760,9 @@ fn proto_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
             keep_request(d, p, i, "crash", &b);
             *crashes.entry(kind.clone()).or_default() += 1;
             start_over(d, &kind, &mut first_crash);
+            if o.fast {
+                break;
+            }
             continue;
         }
         if i % 500 == 0 && !d.ok(op("state")) {

@@ -190,6 +190,10 @@ fn main() {
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
         "battery" => {
+            // Few odd requests in a run, so each run has others. The seed stands in its lines, and --seed plays it again.
+            if opts.fast && opts.seed == 0 {
+                opts.seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |t| t.as_millis() as u64 % 100_000 + 1);
+            }
             let s = battery::run_battery(&cmd, &only, &opts);
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
