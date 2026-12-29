@@ -1,6 +1,6 @@
 # Can ph outlive the Ghostty it was started from?
 
-2026-12-24, macOS 27.3.1, Ghostty 1.4.0, ph at `793da6d`. No code of ph was changed.
+2026-12-24, macOS 27.3.1, Ghostty 1.4.0, ph at `307a6f5`. No code of ph was changed.
 
 **Short answer.** macOS does this on purpose. When an app is gone, macOS ends what the app left running, unless the app is allowed to run in the background, and Ghostty is recorded as not allowed. The switch for that should be in System Settings, and it needs no code. We have not tried it. One way of starting the daemon also gets past it, but it costs the access to Documents, Desktop and Downloads, and it goes around that setting. Both need the owner's word, so nothing is built.
 

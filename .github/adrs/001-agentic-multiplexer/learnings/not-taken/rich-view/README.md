@@ -27,16 +27,16 @@ The full write-up and captures are in `research/spikes/rich-view/` (`REPORT.md`)
 
 ## Its commits
 
-Branch `spike/rich-view`, from `b3ad069`. They are in main's history through the merge of this folder.
+Branch `spike/rich-view`, from `f80fb60`. They are in main's history through the merge of this folder.
 
-- `ffc601d` feat: pictures that programs in panes send reach the terminal
-- `1e26b56` feat: ph view --rich shows Markdown or HTML as a page in a popup
-- `75c1cc9` build: make dev-reinstall puts ph-view beside the staging copy, and a page to try it on
-- `7f206c9` feat: ph-view takes clicks and typing in a page, notes on a block, and lets go of its pictures
-- `026f942` fix: a table of our own renderer leaves room for code at the end of a cell
-- `21ee5d6` docs: report on pages as pictures in a popup, with captures and what surprised us
-- `ec9a3db` docs: the report says which numbers are from before the last fix
+- `d3f75a4` feat: pictures that programs in panes send reach the terminal
+- `b2a9a3b` feat: ph view --rich shows Markdown or HTML as a page in a popup
+- `13b58d4` build: make dev-reinstall puts ph-view beside the staging copy, and a page to try it on
+- `27880db` feat: ph-view takes clicks and typing in a page, notes on a block, and lets go of its pictures
+- `0d53593` fix: a table of our own renderer leaves room for code at the end of a cell
+- `9677174` docs: report on pages as pictures in a popup, with captures and what surprised us
+- `5fe6575` docs: the report says which numbers are from before the last fix
 
 ## The code
 
-`code.patch` is everything the branch changed outside its own spike folder, against `b3ad069`: 3123 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.
+`code.patch` is everything the branch changed outside its own spike folder, against `f80fb60`: 3123 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.

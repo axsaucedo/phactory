@@ -85,7 +85,7 @@ For this shape I would start without it, and take it the day trimming and memory
 
 ## What ph would need
 
-`ph_checks.py` asks this build (23226e0a) in a daemon of its own. The first four were claims of another session. All four hold.
+`ph_checks.py` asks this build (d69a9f04) in a daemon of its own. The first four were claims of another session. All four hold.
 
 | Finding | What the loop does | Smallest change in ph |
 |---|---|---|

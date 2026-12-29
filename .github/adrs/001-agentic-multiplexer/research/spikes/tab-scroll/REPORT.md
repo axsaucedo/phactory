@@ -23,7 +23,7 @@ One agent in each tab, 169 columns, no name longer than 8, so all are whole:
 
 It replaces what he decided that morning, every tab's number in view. `adrs/client.md` says so. The code is that of part two with one constant changed, so its lines, state and guards hold, but for this: `o31` now checks that a scroll is one picture and that a hidden tab that waits stays lit while the lights rest.
 
-**Checks**, with `origin/main` of 2026-12-25 merged in (c13a539: lights that rest, the leaner shader, the reader's fix):
+**Checks**, with `origin/main` of 2026-12-25 merged in (62304d0: lights that rest, the leaner shader, the reader's fix):
 
 - `make lint` passes. `make test`: 252 of 252. A run just before, on a busier machine, had `q11-quick-shell` late by its 10 s; it then passed 5 of 5 alone. It has nothing of the tab row in it.
 - `make shader-check`: all 188 pass.

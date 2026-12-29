@@ -15,14 +15,14 @@
 
 ## Its commits
 
-Branch `spike/perf-100x-b`, from `6d2afc0`. They are in main's history through the merge of this folder.
+Branch `spike/perf-100x-b`, from `22bfa7b`. They are in main's history through the merge of this folder.
 
-- `3704caf` test: scenes at a large window size and a GPU timing of shader chains, off screen
-- `1be5982` test: a real window measured, and a scratch daemon with paces and a gate to try
-- `58f3a0f` test: paces and the gate measured in a window; what the daemon sends after each event
-- `4e38a0a` docs: the report of the perf-100x-b spike, its third run, the clips and the learnings
-- `554c179` docs: the perf-100x-b report says what was checked
+- `b076557` test: scenes at a large window size and a GPU timing of shader chains, off screen
+- `82a7b3e` test: a real window measured, and a scratch daemon with paces and a gate to try
+- `337d9ab` test: paces and the gate measured in a window; what the daemon sends after each event
+- `ddece59` docs: the report of the perf-100x-b spike, its third run, the clips and the learnings
+- `f1b1fee` docs: the perf-100x-b report says what was checked
 
 ## The code
 
-`code.patch` is everything the branch changed outside its own spike folder, against `6d2afc0`: 115 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.
+`code.patch` is everything the branch changed outside its own spike folder, against `22bfa7b`: 115 lines. Read it, or try `git apply --3way code.patch` on a branch from that commit.

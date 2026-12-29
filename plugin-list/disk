@@ -4,7 +4,7 @@ said = Its feed runs df once a minute to show how much space is free on the disk
 approved = 2026-12-28
 source = https://github.com/axsaucedo/phactory
 folder = plugins/disk
-commit = 5f0f1e2bb7b6eff5c2868ed9de17c6cf1233edbc
+commit = 089c0d2a3e43a025ccf91ea4ad2088a167e7a091
 licence = LICENSE
 
 3e2fca5fb8906dde3c3ae1958882285cb71c86884828235bca673ba9e810819d  feed

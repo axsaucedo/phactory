@@ -1,6 +1,6 @@
 # A stranger tries φactory (ph) 0.1.0
 
-Tested on 2026-12-25 from the tree of `release/0.1` (commit `c035322d`), on macOS on Apple silicon, by an agent (Opus 5.6) that knew only the README. Every command of the product ran in a throwaway home. Nothing was fixed.
+Tested on 2026-12-25 from the tree of `release/0.1` (commit `17b95090`), on macOS on Apple silicon, by an agent (Opus 5.6) that knew only the README. Every command of the product ran in a throwaway home. Nothing was fixed.
 
 ## Index
 
