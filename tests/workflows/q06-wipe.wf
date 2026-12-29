@@ -27,7 +27,7 @@ expect popup= focus=p1 T.row.39~="discarded one-id-tmp-1, held for a day: ph tmp
 gone p4
 phrun F find --sessions
 expect F.out~="old-1" F.out!~="tmp-1"
-say S until ls -d held/*tmp-1 > /dev/null 2>&1; do sleep 0.1; done; sh all.sh
+say S until ls -d held/*tmp-1/files > /dev/null 2>&1; do sleep 0.1; done; sh all.sh
 expect@5 S.text~="stores\nold-1.jsonl\nheld\n" S.text~="one-id-tmp-1\ndone"
 phrun L tmp list
 expect L.out~="held  one-id-tmp-1" L.out~="2 files  deleted in 24h, ph tmp restore one-id-tmp-1"
@@ -47,7 +47,7 @@ phrun A quick --agent copilot "three id=cop-3"
 expect@5 p6.session~="tmp-20000" p7.session=cop-3
 kill p6
 kill p7
-say S until ls -d held/*tmp-2 held/*cop-3 > /dev/null 2>&1; do sleep 0.1; done; sh all.sh
+say S until ls -d held/*tmp-2/files held/*cop-3/files > /dev/null 2>&1; do sleep 0.1; done; sh all.sh
 expect@5 S.text~="stores\nold-1.jsonl\nheld" S.text~="-one-id-tmp-1\n" S.text~="-three-id-cop-3\n" S.text~="-two-id-tmp-2\ndone"
 phrun R tmp restore cop-3
 expect@5 R.out=p8 p8.session=cop-3 p8.text~="resumed cop-3"
