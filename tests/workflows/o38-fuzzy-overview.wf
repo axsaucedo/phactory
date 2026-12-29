@@ -55,3 +55,38 @@ termkeys T C-u h i d d e n Space l a n
 expect T.screen~="/  hidden lan " list_at=lan-two
 termkeys T Down
 expect list_at=atlantis unhandled=0
+termkeys T Escape Escape
+# A second reader found the rest, on 29 December 2026. The whole name is before a name that has it as a word, also when that one waits.
+write more.sh "mkdir -p api/.git; $PH_BIN set pin=api; for n in a-pipe t-hub; do $PH_BIN new -n $n -c water $PH_FAKE agent; done >new.txt; $PH_BIN about checks 'see /mill/dusk/oven'; $PH_BIN about roses 'café İstanbul ΟΔΟΣ'; $PH_BIN new -n old-lan -c water $PH_FAKE agent >>new.txt; echo do''ne"
+say M clear; sh more.sh
+expect@15 M.text~="done" old-lan.state=idle t-hub.state=idle
+say old-lan ask
+expect old-lan.state=blocked
+termkeys T C-a w l a n
+expect T.screen~="/  lan " list_at=lan
+# A pinned project without a pane goes by its own name, and not behind all that is hit with gaps.
+termkeys T C-u a p i
+expect T.screen~="/  api " T.screen~="a-pipe" list_at="heading api"
+# The accent stays when its letter is lit, and what is typed as it is written is found: a small letter can be two, and a sigma ends a word.
+termkeys T C-u c a f e
+expect T.screen~="/  cafe " list_at=roses T.screen~="café "
+termkeys T C-u İ s t a n b u l
+expect T.screen~="/  İstanbul " list_at=roses
+termkeys T C-u Ο Δ Ο Σ
+expect T.screen~="/  ΟΔΟΣ " list_at=roses
+# A path is several words, so letters with gaps do not run through it.
+termkeys T C-u m l d s k
+expect T.screen~="/  mldsk " T.screen~="nothing matches"
+# Only what is searched is lit: the word tab is not.
+termkeys T C-u t b
+expect T.screen~="/  tb " list_at=t-hub
+expect T.row.9~="› t-hub · phfake · tab " T.sgr.12.9~="38;2;0;176;255" T.sgr.16.9~="38;2;0;176;255" T.sgr.29.9!~="38;2;0;176;255" T.sgr.31.9!~="38;2;0;176;255"
+# While something is typed the phantom's panes have a heading, since a better hit stands before them.
+termkeys T Escape Escape
+phrun L set "phantom=ph new -n phantom --no-focus -- $PH_FAKE agent"
+termkeys T M-0
+expect@5 focus=phantom
+phrun A about phantom "the checkers"
+termkeys T C-a w c h k
+expect T.screen~="/  chk " T.screen~="checkers" list_at=checks
+expect T.row.8~="│ kompass" T.row.12~="│ phantom  " T.row.13~="› phantom · " T.row.14~="the checkers" unhandled=0

@@ -73,9 +73,10 @@ impl Row {
     }
 }
 
-/// How a word hits a text, the best first.
+/// How a word hits a text, the best first: it is all of it, or a whole word in it.
 #[derive(Clone, Copy, PartialEq, PartialOrd, Eq, Ord)]
 pub enum How {
+    All,
     Whole,
     Start,
     Part,
@@ -88,33 +89,49 @@ pub type Hit = (How, bool);
 /// How far a hit is from the best. A name is before the rest, but a word of the rest that is hit from its
 /// beginning is before a piece out of the middle of a name.
 pub fn far(&(how, rest): &Hit) -> usize {
-    let how = how as usize;
-    if how < 2 { how + 2 * rest as usize } else { 2 * how + rest as usize }
+    match (how, rest) {
+        (How::All, false) => 0,
+        (How::Whole, false) => 1,
+        (How::Start, false) => 2,
+        (How::All | How::Whole, true) => 3,
+        (How::Start, true) => 4,
+        (How::Part, _) => 5 + rest as usize,
+        (How::Gaps, _) => 7 + rest as usize,
+    }
+}
+
+/// A text in small letters, each with the place of the one it is from: some become two, as the `İ`. The word and what it is looked for in
+/// go through the same, so a `Σ` is one letter at the end of a word too.
+fn small(text: &str) -> (Vec<char>, Vec<usize>) {
+    text.chars().enumerate().flat_map(|(i, c)| c.to_lowercase().map(move |c| (if c == 'ς' { 'σ' } else { c }, i))).unzip()
 }
 
 /// The best hit of a word, which is in small letters, and the places of its letters. In a `name` the letters may have any gaps. A sentence
-/// has nearly every word in it that way, so there they are in one word of it, from its beginning. A number has no gaps.
+/// has nearly every word in it that way, so there they are in one word of it, from its beginning. A path or an address is several words. A
+/// number has no gaps.
 pub fn hit(text: &str, word: &str, name: bool) -> Option<(How, Vec<usize>)> {
-    let text: Vec<char> = text.chars().map(|c| c.to_lowercase().next().unwrap_or(c)).collect();
-    let word: Vec<char> = word.chars().collect();
-    let edge = |i: usize| i == 0 || i >= text.len() || !text[i - 1].is_alphanumeric() || !text[i].is_alphanumeric();
+    let ((text, place), (word, _)) = (small(text), small(word));
+    // An accent that stands on its own is a part of its letter.
+    let letter = |c: char| c.is_alphanumeric() || ('\u{300}'..='\u{36f}').contains(&c);
+    let edge = |i: usize| i == 0 || i >= text.len() || !letter(text[i - 1]) || !letter(text[i]);
+    let places = |at: Vec<usize>| at.into_iter().map(|i| place[i]).collect::<Vec<_>>();
     let whole = text.windows(word.len().max(1)).enumerate().filter(|(_, t)| *t == word).map(|(i, t)| {
         let end = i + t.len();
-        (if !edge(i) { How::Part } else if edge(end) { How::Whole } else { How::Start }, (i..end).collect())
+        (if i == 0 && end == text.len() { How::All } else if !edge(i) { How::Part } else if edge(end) { How::Whole } else { How::Start }, (i..end).collect())
     });
-    if let Some(best) = whole.min_by_key(|h: &(How, Vec<usize>)| h.0) {
-        return Some(best);
+    if let Some((how, at)) = whole.min_by_key(|h: &(How, Vec<usize>)| h.0) {
+        return Some((how, places(at)));
     }
     if word.iter().all(char::is_ascii_digit) {
         return None;
     }
     // From each place where it can begin, and of these the closest together.
     let from = |i: usize| {
-        let mut rest = (i..text.len()).take_while(|j| name || !text[*j].is_whitespace());
+        let mut rest = (i..text.len()).take_while(|j| name || letter(text[*j]));
         word.iter().map(|c| rest.find(|j| text[*j] == *c)).collect::<Option<Vec<_>>>()
     };
     let starts = (0..text.len()).filter(|i| text[*i] == word[0] && (name || edge(*i)));
-    starts.filter_map(from).min_by_key(|at| at[at.len() - 1] - at[0]).map(|at| (How::Gaps, at))
+    starts.filter_map(from).min_by_key(|at| at[at.len() - 1] - at[0]).map(|at| (How::Gaps, places(at)))
 }
 
 /// What is typed over a list: words, and before them `@` for agents only. After
