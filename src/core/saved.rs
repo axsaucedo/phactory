@@ -478,7 +478,7 @@ impl Core {
                     p.term.vt_write(format!("\x1b[33mph: folder no longer exists, opened in home instead: {}\x1b[0m\r\n", draw::plain(&sp.cwd)).as_bytes());
                 }
                 if !ran.is_empty() {
-                    let how = if fits(&ran) { ". Enter as the first key runs it" } else { "" };
+                    let how = if fits(&ran) { ENTER } else { "" };
                     let shown: String = ran.chars().take(1000).map(|c| if c.is_control() { ' ' } else { c }).collect();
                     p.term.vt_write(format!("\x1b[33mph: this ran here and is not run again by itself{how}: {shown}\x1b[0m\r\n").as_bytes());
                     p.ran = ran;
@@ -539,6 +539,8 @@ fn runs_something(argv: &[String]) -> bool {
     let command = |w: &str| w == "--command" || w.starts_with("--command=") || w.starts_with('-') && !w.starts_with("--") && w.contains('c');
     argv.windows(2).any(|w| command(&w[1]) || !w[1].starts_with('-') && !file(&w[0]))
 }
+
+pub(super) const ENTER: &str = ". Enter as the first key runs it";
 
 /// Whether ph types this command when Enter is pressed. A terminal keeps 1024 bytes of what nobody has read yet, and half a command must not run.
 pub(super) fn fits(ran: &str) -> bool {

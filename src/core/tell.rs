@@ -14,8 +14,10 @@ use crate::clock::Instant;
 use crate::input::{self, KeyEv};
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
+use crate::pty;
 use crate::screen::screen_text;
 use crate::vt::{self, Key, Mode, Mods};
+use std::os::fd::AsRawFd;
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
@@ -507,13 +509,16 @@ impl Pane {
 
     /// `bytes` are about to be typed here. If they are the first since a restart and Enter alone, the command that ran here before it
     /// (saved.rs) goes in front of them. With anything else it is forgotten. It is not typed before that: what comes next would be
-    /// joined to it, and no key takes a line away in every shell and state. True if there was one.
+    /// joined to it, and no key takes a line away in every shell and state. It has to stand on the screen still, since a shell can clear
+    /// that as it starts and an Enter out of habit must not run what nobody sees, and the shell has to be in front. True if there was one.
     pub(super) fn runs_again(&mut self, bytes: &[u8]) -> bool {
         if self.ran.is_empty() || bytes.is_empty() {
             return false;
         }
         let ran = std::mem::take(&mut self.ran);
-        if bytes == b"\r" && super::saved::fits(&ran) {
+        let bare = |s: &str| s.split_whitespace().collect::<String>(); // it can go over several rows
+        let seen = || bare(&screen_text(&self.term)).contains(&bare(&format!("{}: {ran}", super::saved::ENTER)));
+        if bytes == b"\r" && super::saved::fits(&ran) && pty::foreground(self.master.as_raw_fd()) == Some(self.pid) && seen() {
             self.input.send(ran.into_bytes());
         }
         true
