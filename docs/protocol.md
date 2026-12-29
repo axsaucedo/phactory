@@ -72,7 +72,8 @@ Environment the runner sets for the daemon:
 | Variable | Meaning |
 |---|---|
 | `PH_DEFAULT_CMD` | The program for a pane opened without argv (by `newtab`/`split` with empty argv, or by `C-a c`, `C-a s`, `C-a i`). Split on spaces. Falls back to `$SHELL`. The runner sets it to `<phfake> sh`. |
-| `PH_SCROLLBACK_BYTES` | Feature 3: per-pane scrollback memory budget in bytes (default 48 MiB, about 50,000 rows of a 118-column pane). Runner sets 4194304. |
+| `PH_SCROLLBACK_BYTES` | Feature 3: per-pane scrollback memory budget in bytes (default 48 MiB, about 50,000 rows of a 118-column pane). Runner sets 4194304, and the battery 262144. |
+| `PH_PATIENCE_MS` | For tests: how long ph waits for somebody who stops in the middle of a request, of a sequence of keys or of reading an answer, in place of 5 s. The battery sets 300. |
 | `PH_TERMINAL` | For tests: the path of a program that counts as a terminal app, so what it types is the owner's (section 3, "Whose keys"). Runner sets its own. |
 | `PH_SHIPPED` | For tests: the folder of the plugins that come with ph, in place of the one that `make install` fills. |
 | `PH_TERMINAL_LIKE`, `PH_CODESIGN` | For tests: the end of the path of a program that is looked at as a terminal app is, and the program that says who signed it, in place of `/usr/bin/codesign`. Runner sets both. A ph whose socket or layout is in `~/.ph` or `~/.ph-dev` heeds none of these four. |

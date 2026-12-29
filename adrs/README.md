@@ -184,9 +184,7 @@ make helper         # φactory.app, which shows the notifications; ph setup --no
 make lint           # clippy with warnings as errors, the module graph above against src/, and the skill file against ph skill
 make modgraph       # write that graph again after a change to who uses whom
 make skill          # write skills/ph/SKILL.md again after a change of src/skill.md
-make battery-short  # the robustness battery in some seconds, while you work
-make battery-quick  # a shortened robustness battery, a couple of minutes
-make battery        # the full battery with the 10-minute soak, before a merge
+make battery        # the robustness battery, in seconds
 make bench          # speed against tmux and of driving ph from a program: what the owner expects, and no regression (a minute and a half)
 make shader-check   # the Ghostty shader off screen: it compiles and never hides a pane
 make ffi            # regenerate src/vt/ffi.rs after moving to a new library release

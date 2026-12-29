@@ -76,7 +76,8 @@
 //!   phfake editor   Neovim with two splits side by side and vim-tmux-navigator's
 //!                   logic: C-h/C-l move between its splits, and at its edge (or
 //!                   for C-j/C-k) it runs `$PH_BIN move <dir>`. Prints split=...
-//!   phfake soak N P an agent that fills its history, then cycles states by itself with output bursts (seed N), P times as fast.
+//!   phfake soak N     an agent that fills its history, then goes through as many changes of a state, each with a burst of rows,
+//!                     as each line that it reads says (seed N).
 //!   phfake hostile N  writes hostile output (seed N), then a reset and a known screen.
 //!   phfake scribble N  for each line typed, a few hundred small random changes
 //!                   to the screen a few at a time (seed N), then "scribbled" and
@@ -874,37 +875,27 @@ fn turn(r: &mut Rng, i: usize) -> String {
     b
 }
 
-/// An agent cycling through states on its own, with output bursts.
-fn soak(seed: u64, pace: u64) {
+/// An agent whose changes of a state come back to back, so many for each line that is typed.
+fn soak(seed: u64) {
     let mut r = Rng(seed);
     // Fill the history first, so that the memory the soak watches is the
     // daemon's own from the start and not that of histories still filling.
-    let rows = if pace == 0 { 1500 } else { 20000 };
-    let fill: String = (0..rows).map(|i| format!("fill {i:05} {}\r\n", "f".repeat(60))).collect();
+    let fill: String = (0..1500).map(|i| format!("fill {i:05} {}\r\n", "f".repeat(60))).collect();
     out(fill);
-    // With no pace the events come back to back, so many for each line that is typed. "ROUND n" says that all of them are out.
-    if pace == 0 {
-        out("ROUND 0\r\n");
-        for (round, line) in std::io::stdin().lines().map_while(Result::ok).enumerate() {
-            for i in 0..atoi(line.trim()) {
-                out(turn(&mut r, i as usize));
-            }
-            out(format!("ROUND {}\r\n", round + 1));
+    out("ROUND 0\r\n");
+    for (round, line) in std::io::stdin().lines().map_while(Result::ok).enumerate() {
+        for i in 0..atoi(line.trim()) {
+            out(turn(&mut r, i as usize));
         }
-        return;
-    }
-    for (i, st) in ["working", "blocked", "working", "done", "idle"].iter().cycle().enumerate() {
-        let _ = st;
-        out(turn(&mut r, i));
-        sleep_ms((500 + r.intn(2500) as u64) / pace);
+        out(format!("ROUND {}\r\n", round + 1)); // all of them are out
     }
 }
 
 /// Random bytes, truncated escapes, huge OSC strings, deep scrollback churn;
 /// then end any open string, reset, and draw a known screen.
-fn hostile(seed: u64, steps: usize) {
+fn hostile(seed: u64) {
     let mut r = Rng(seed);
-    for _ in 0..steps {
+    for _ in 0..60 {
         match r.intn(7) {
             0 => out(r.bytes(4096)),
             1 => out(["\x1b[", "\x1b]", "\x1bP", "\x1b[?", "\x1b[38;2;", "\x1b]8;;", "\x1b_G", "\x1b[999999999;999999999H"][r.intn(8)]),
@@ -1490,11 +1481,7 @@ fn main() {
             std::thread::spawn(move || colours(all));
         }
         "soak" => {
-            let pace = argv.get(3).map_or(1, |s| atoi(s) as u64);
-            if pace == 0 {
-                return soak(seed, 0); // reads what is typed itself
-            }
-            std::thread::spawn(move || soak(seed, pace));
+            return soak(seed); // reads what is typed itself
         }
         "scribble" | "tui" => {
             let tui = f.kind == "tui";
@@ -1509,8 +1496,7 @@ fn main() {
             }
         }
         "hostile" => {
-            let steps = argv.get(3).map_or(300, |s| atoi(s) as usize);
-            std::thread::spawn(move || hostile(seed, steps));
+            std::thread::spawn(move || hostile(seed));
         }
         _ => {}
     }

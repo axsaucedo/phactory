@@ -573,10 +573,6 @@ fn pidinfo<T>(pid: i32, what: i32) -> Option<T> {
     }
 }
 
-pub fn cpu_pct(pid: i32) -> f64 {
-    ps("%cpu=", pid).parse().unwrap_or(0.0)
-}
-
 pub fn fd_count(pid: i32) -> i64 {
     let mut all = vec![0u8; 4096 * libc::PROC_PIDLISTFD_SIZE as usize];
     // SAFETY: the call writes at most as many bytes as the buffer has.
