@@ -247,8 +247,8 @@ class Agent:
             assert self.given('later.txt').count(reminder) >= 3, 'no reminder after a restart'
             r.answer('no', pane)
         def rollout():
-            """Two in one folder: ph names for each the session that has its prompt, also after /new. ph goes by the rollout that the process has open
-            (agents::codex_id), so who has it open is printed at each step. Which session is the right one is read from the prompts alone."""
+            """Two in one folder: ph names for each the session that has its prompt, also after /new. The rollouts are open in Codex's own server and not
+            in the process of the pane (0.180.0), and ph goes by the last Enter there (agents::codex_id). Who has them open is printed at each step. Which session is the right one is read from the prompts alone."""
             one, other = n + '7', n + '8'
             rest = lambda pane: until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 60, pane + ' at rest')
             def codex(but=()):
@@ -286,6 +286,11 @@ class Agent:
             check('after /new', {one: 'word-new', other: 'word-other'})
             prompt(other, 'word-last')
             check('the other again', {one: 'word-new', other: 'word-last'})
+            # The other one begins anew while the first has just spoken and is looked at too.
+            r.press(other, '/new', '\r'); prompt(one, 'word-busy'); prompt(other, 'word-fresh')
+            assert not any('word-last' in t for t in having('word-fresh').values()), 'the second /new was not taken'
+            check('both at once', {one: 'word-busy', other: 'word-fresh'})
+            print('        rollouts of a title: %d' % sum('a concise, single-line task title' in f.read_text(errors='replace') for f in (r.codex / 'sessions').rglob('rollout-*.jsonl')))
         # What Claude Code shows of a long command is its own screen's matter: its five acts come through its hook, whole.
         return [trust, yes, no, changed] + ([start] if n == 'claude' else [long, two]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 

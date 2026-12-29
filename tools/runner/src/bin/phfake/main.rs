@@ -274,8 +274,8 @@ fn write_session(id: &str, prompt: &str) {
             }
             let path = format!("{day}/rollout-{}-{id}.jsonl", now(c"%Y-%m-%dT%H-%M-%S"));
             let _ = write_file(&path, s.as_bytes(), 0o600);
-            // It stays open for as long as the session does, as in the source of Codex 0.180.0. An id that begins
-            // with "served" is of one whose sessions are with a server of its own.
+            // It stays open for as long as the session does, as in a Codex without a server. An id that begins with
+            // "served" is of one whose sessions are open in a server of its own and not in it, as the real 0.180.0 has it.
             if !id.starts_with("served") {
                 std::mem::forget(std::fs::OpenOptions::new().append(true).open(&path));
             }
@@ -825,6 +825,14 @@ impl FakeProg {
             _ => {
                 if self.session.starts_with("unsaid") {
                     write_session(&self.session, line);
+                }
+                // The real one writes each prompt into its session.
+                if self.session.starts_with("served") && my_name() == "codex" {
+                    let day = format!("{}/sessions/{}", std::env::var("CODEX_HOME").unwrap_or_default(), now(c"%Y/%m/%d"));
+                    let end = format!("-{:0<36}.jsonl", self.session);
+                    let file = std::fs::read_dir(day).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with(&end));
+                    let file = file.and_then(|p| std::fs::OpenOptions::new().append(true).open(p).ok());
+                    let _ = file.map(|mut f| writeln!(f, "{}", codex_prompt("2026-01-02T03:04:05.000Z", line)));
                 }
                 format!("said: {line}\r\n> ")
             }

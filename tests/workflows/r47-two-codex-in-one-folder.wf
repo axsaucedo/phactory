@@ -1,6 +1,6 @@
 # Two Codex sessions in one folder: each keeps its own conversation. The newest rollout of the folder was taken for both, so
 # once the later one had spoken, the next word of the first one gave it the other's session, and a restart brought that one
-# back twice. phfake keeps the rollout open, as the source of Codex 0.180.0 does; it was not tried with the real one.
+# back twice. phfake keeps the rollout open here, as a Codex without a server would. The real 0.180.0 leaves it to one: r48, r53.
 ref: own
 size 160 40
 attach

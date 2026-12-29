@@ -343,6 +343,8 @@ pub struct Pane {
     pub(super) env: BTreeMap<String, String>,
     /// When to look again at the pane's processes (after output settles).
     pub(super) learn_due: Option<Instant>,
+    /// When Enter was last pressed here, by the clock that files have.
+    pub(super) entered: Option<std::time::SystemTime>,
     /// It is a page of ph's own that takes a yes of the person. Decided once, before its program starts: a link can lead elsewhere later.
     pub(super) adds: bool,
 }
@@ -715,6 +717,7 @@ impl Core {
                 under: String::new(),
                 env: more.iter().filter(|(k, _)| crate::told::kept(k)).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
+                entered: None,
                 adds,
             },
         );
@@ -810,7 +813,7 @@ impl Core {
         let found = p.exit.is_empty().then(|| {
             let fg = self.fg_info(p);
             let taken: Vec<&str> = self.panes.iter().filter(|(i, _)| **i != id).filter_map(|(_, p)| Some(p.agent.as_ref()?.id.as_str())).collect();
-            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref(), &taken));
+            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref(), &taken, p.entered));
             // What its shell runs may work anywhere, and be another shell, or one that macOS says nothing of, as sudo.
             let own = fg.agent.map_or(p.pid, |a| a.0);
             (fg, agent, proc::cwd(own).filter(|_| own > 0))
