@@ -32,17 +32,21 @@ type p3 "graph\r"
 expect T.screen~="the graph is here"
 type p3 "\r"
 expect T.screen~="back-on-the-board"
-# It cannot be closed, and is there again however it ends.
+# It cannot be closed, and is there again however it ends. What it wrote stands on its screen from before, so its starts are counted.
+write again.sh "until [ $(grep -c start phantom/starts) -gt $(cat was) ]; do sleep 0.1; done; grep -c start phantom/starts > was"
 focus p3
 termkeys T C-a x
 expect tab.2.panes=phantom,p3 T.screen~="ph set panel=off turns it off"
 type p3 "q\r"
 expect@10 tab.2.panes=phantom,p3 T.screen!~="back-on-the-board" T.screen~="BOARD-p3"
+say S clear; grep -c start phantom/starts > was; echo counted-$((1+1))
+expect S.text~="counted-2"
 type p3 "bad\r"
-sleep 500
-expect@10 tab.2.panes=phantom,p3 p3.exit= p3.text~="BOARD-p3"
+say S clear; sh again.sh; echo bad-$((1+1))
+expect@10 S.text~="bad-2" tab.2.panes=phantom,p3 p3.exit= p3.text~="BOARD-p3"
 kill p3
-expect@10 tab.2.panes=phantom,p3 p3.exit= p3.text~="BOARD-p3"
+say S clear; sh again.sh; echo killed-$((1+1))
+expect@10 S.text~="killed-2" tab.2.panes=phantom,p3 p3.exit= p3.text~="BOARD-p3"
 # The others in that tab are as any: a split at either of the two, zoomed and closed.
 focus phantom
 termkeys T C-a i

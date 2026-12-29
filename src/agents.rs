@@ -3,6 +3,8 @@
 // temp.rs moves any, those of a session that is discarded.
 use crate::proc;
 use serde::{Deserialize, Serialize};
+use std::io::BufRead;
+use std::time::{Duration, SystemTime};
 
 /// An agent session found in a pane, saved with the layout.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -97,12 +99,13 @@ pub fn is_id(id: &str) -> bool {
 }
 
 /// The session of agent process `pid`, which is a `kind` (one of ALL). `last`
-/// is the one its pane had when we last looked.
-pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>) -> Option<Session> {
+/// is the one its pane had when we last looked, `taken` the ids that other panes have,
+/// `entered` when Enter was last pressed in its pane.
+pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>, taken: &[&str], entered: Option<SystemTime>) -> Option<Session> {
     let store = folder(pid, kind);
     let (id, name) = match kind {
         "claude" => claude_id(pid)?,
-        "codex" => codex_id(pid).map(|id| (id.clone(), codex_name(&store, &id)))?,
+        "codex" => codex_id(pid, last, taken, entered).map(|id| (id.clone(), codex_name(&store, &id)))?,
         "copilot" => copilot_id(pid, last).map(|id| (id.clone(), copilot_name(&store, &id)))?,
         _ => return None,
     };
@@ -120,7 +123,7 @@ pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>) -> Option<
         // It ends just now, so it has no command line to read.
         Some(s) if argv.is_empty() => s.resume.clone(),
         _ => {
-            let (resume, left) = resume_command(conf, kind, &id, &argv);
+            let (resume, left) = resume_command(conf, kind, &id, &argv, &store);
             if last.is_none() && !left.is_empty() {
                 eprintln!("ph: {kind} {id} was started with {}: not repeated when it is resumed", left.join(" "));
             }
@@ -164,44 +167,68 @@ fn copilot_name(store: &str, id: &str) -> String {
 
 /// Codex keeps no file per process. Its sessions are
 /// `<home>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`, whose first line
-/// names the folder it runs in. We take the newest one in the agent's
-/// folder that was started after the agent process: right unless two Codex
-/// sessions start in one folder at the same moment.
-fn codex_id(pid: i32) -> Option<String> {
-    // A resumed Codex appends to its old rollout, made before it started,
-    // so its id comes from its own command line: `codex ... resume <id>`.
-    let args = proc::args(pid);
-    let words: Vec<&str> = args.split_whitespace().collect();
-    if let Some(i) = words.iter().position(|w| *w == "resume")
-        && let Some(id) = words.get(i + 1).filter(|w| w.len() == 36)
-    {
-        return Some(id.to_string());
+/// names the folder it runs in. One that the process has open is certain. But the
+/// real one (0.180.0) leaves them to a server, one for all panes, so mostly none is.
+/// Then the one its pane had stays, unless the last Enter in the pane went to a new one
+/// (/new). Without any we take the newest one in the agent's folder that was made after
+/// the agent process. Never one that another pane has.
+fn codex_id(pid: i32, last: Option<&Session>, taken: &[&str], entered: Option<SystemTime>) -> Option<String> {
+    let id_of = |path: &str| path.rsplit('/').next()?.strip_prefix("rollout-")?.strip_suffix(".jsonl").and_then(|n| n.get(n.len().saturating_sub(36)..)).map(String::from);
+    let at = |path: &str| std::fs::metadata(path).ok();
+    // What the first line says, or null for a subagent, which is in the same process and folder.
+    let meta = |path: &str| {
+        let mut line = String::new();
+        let _ = std::fs::File::open(path).and_then(|f| std::io::BufReader::new(f).read_line(&mut line));
+        let v: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+        v.get("payload").filter(|p| p["parent_thread_id"].is_null()).cloned().unwrap_or_default()
+    };
+    // After /new the one before may still be open: the one written to last counts.
+    let open = proc::open_files(pid).into_iter().filter(|p| id_of(p).is_some() && meta(p).is_object());
+    if let Some(p) = open.max_by_key(|p| at(p).and_then(|m| m.modified().ok())) {
+        return id_of(&p);
     }
     let home = folder(pid, "codex");
-    let cwd = proc::cwd(pid)?;
-    let started = std::time::UNIX_EPOCH + std::time::Duration::from_micros(proc::start_time(pid)?);
-    let mut best: Option<(std::time::SystemTime, String)> = None;
-    // Today's and yesterday's folders cover a session started near midnight.
-    let mut days: Vec<_> = walk(&format!("{home}/sessions"), 3);
-    days.sort();
-    for day in days.iter().rev().take(2) {
-        for e in std::fs::read_dir(day).into_iter().flatten().flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let Some(id) = name.strip_prefix("rollout-").and_then(|n| n.strip_suffix(".jsonl")).and_then(|n| n.get(n.len().saturating_sub(36)..)) else { continue };
+    let started = proc::start_time(pid).map(|t| std::time::UNIX_EPOCH + Duration::from_micros(t));
+    // Not even a moment earlier: that one is of a Codex that ended just before.
+    let since = |made: SystemTime| started.is_some_and(|s| made >= s);
+    let newest = |fits: &dyn Fn(SystemTime) -> bool| {
+        let cwd = proc::cwd(pid)?;
+        // A temporary folder that was kept has moved, with a link left behind.
+        let there = |d: &str| d == cwd || std::fs::canonicalize(d).is_ok_and(|d| d == std::path::Path::new(&cwd));
+        let mut best: Option<(SystemTime, String)> = None;
+        // Today's and yesterday's folders cover a session started near midnight.
+        let mut days: Vec<_> = walk(&format!("{home}/sessions"), 3);
+        days.sort();
+        for e in days.iter().rev().take(2).flat_map(|day| std::fs::read_dir(day).into_iter().flatten().flatten()) {
+            let path = e.path().to_string_lossy().into_owned();
+            let Some(id) = id_of(&path).filter(|id| !taken.contains(&id.as_str())) else { continue };
             let Ok(made) = e.metadata().and_then(|m| m.created()) else { continue };
-            if made + std::time::Duration::from_secs(2) < started || best.as_ref().is_some_and(|b| b.0 >= made) {
-                continue;
-            }
-            let first = std::fs::read(e.path()).ok().and_then(|b| b.split(|c| *c == b'\n').next().map(|l| l.to_vec())).unwrap_or_default();
-            let meta: serde_json::Value = serde_json::from_slice(&first).unwrap_or_default();
-            // A temporary folder that was kept has moved, with a link left behind.
-            let there = |d: &str| d == cwd || std::fs::canonicalize(d).is_ok_and(|d| d == std::path::Path::new(&cwd));
-            if meta["payload"]["cwd"].as_str().is_some_and(there) {
-                best = Some((made, id.to_string()));
+            if since(made) && fits(made) && best.as_ref().is_none_or(|b| b.0 < made) && meta(&path)["cwd"].as_str().is_some_and(there) {
+                best = Some((made, id));
             }
         }
-    }
-    best.map(|b| b.1)
+        best.map(|b| b.1)
+    };
+    let file = |id: &str| Session { agent: "codex".into(), id: id.into(), resume: String::new(), store: home.clone(), name: String::new() }.transcripts().into_iter().next();
+    let had = last.filter(|s| s.agent == "codex").and_then(|s| Some((s.id.clone(), s.transcripts().into_iter().next()?)));
+    // One that was just resumed: `codex ... resume <id>`. The one its pane had counts only if it was begun in this process since.
+    let args = proc::args(pid);
+    let words: Vec<&str> = args.split_whitespace().collect();
+    let resumed = words.iter().position(|w| *w == "resume").and_then(|i| words.get(i + 1)).filter(|w| w.len() == 36).map(|w| w.to_string());
+    let (id, path) = match (resumed, had) {
+        (Some(id), had) => match had.filter(|h| at(&h.1).and_then(|m| m.created().ok()).is_some_and(since)) {
+            Some((id, path)) => (id, Some(path)),
+            None => (id.clone(), file(&id)),
+        },
+        (None, Some((id, path))) => (id, Some(path)),
+        (None, None) => return newest(&|_| true),
+    };
+    // A prompt is written into its session at once. So if nothing was written to this one since the last Enter here, and
+    // another was made at that Enter, it went there. Being newer is not enough: another Codex in this folder, in a
+    // pane that prints and so is looked at first, or outside of ph, may have made it.
+    let near = Duration::from_secs(5);
+    let elsewhere = entered.filter(|e| path.and_then(|p| at(&p)?.modified().ok()).is_none_or(|w| w < *e));
+    elsewhere.and_then(|e| newest(&|made| made + near >= e && made <= e + near)).or(Some(id))
 }
 
 /// Copilot has a folder for each session, `<home>/session-state/<id>/`, with an
@@ -230,16 +257,18 @@ fn walk(root: &str, depth: usize) -> Vec<String> {
 /// this agent whose match is `*` or appears in the agent's command line,
 /// else the default. A line is `<agent> <match> <command with {id}>`. With the
 /// options it was started with, and the names of those that are left out.
-fn resume_command(conf: &str, kind: &str, id: &str, argv: &[String]) -> (String, Vec<String>) {
+fn resume_command(conf: &str, kind: &str, id: &str, argv: &[String], store: &str) -> (String, Vec<String>) {
     let cmdline = argv.join(" ");
     let rule = rules(conf, kind).into_iter().find(|(m, _)| m == "*" || cmdline.contains(m.as_str()));
-    with_options(&rule.map_or(default(kind), |r| r.1).replace("{id}", id), kind, argv)
+    // A folder that it was given on the line it was typed with is not in the shell that comes back.
+    let own = if store == folder(0, kind) { default(kind) } else { in_store(kind, store) };
+    with_options(&rule.map_or(own, |r| r.1).replace("{id}", id), kind, argv)
 }
 
 /// The options of an agent that are given again when it is resumed. Without them it takes the defaults, and one that was
 /// started with tight permissions would come back with loose ones. They are in a list, and not all but a
-/// few, so that an option we have never heard of cannot do its work twice. From `claude --help` (2.1.358) and
-/// `codex resume --help`. Copilot has no list yet: it is resumed without options.
+/// few, so that an option we have never heard of cannot do its work twice. From `claude --help` (2.1.358),
+/// `codex resume --help` and `copilot --help` (1.0.130-6).
 struct Options {
     /// Those that take no value.
     flags: &'static [&'static str],
@@ -287,6 +316,33 @@ const CODEX: Options = Options {
     short: &[("-s", "--sandbox"), ("-a", "--ask-for-approval"), ("-m", "--model"), ("-p", "--profile"), ("-c", "--config"), ("-C", "--cd"), ("-i", "--image")],
 };
 
+/// What it must not do counts most: when it is resumed it keeps by itself that all is allowed, and forgets its `--deny-tool`.
+const COPILOT: Options = Options {
+    flags: &[
+        // What it may do, and whether it asks. All is allowed only where the command line of that session says so.
+        "--allow-all", "--yolo", "--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--no-ask-user", "--disallow-temp-dir", "--sandbox",
+        "--autopilot", "--plan",
+        // What it reads and has at hand.
+        "--disable-builtin-mcps", "--enable-all-github-mcp-tools", "--allow-all-mcp-server-instructions", "--no-custom-instructions",
+        "--no-auto-update", "--disable-client-telemetry",
+        // What he sees of it.
+        "--no-color", "--screen-reader",
+    ],
+    one: &[
+        "--mode", "--model", "--agent", "--context", "--reasoning-effort", "--auto-tier", "--max-ai-credits", "--max-autopilot-continues",
+        "--stream", "--log-dir", "--log-level", "--extension-sdk-path",
+    ],
+    each: &[
+        "--add-dir", "--plugin-dir", "--additional-mcp-config", "--mcp-github-auth", "--add-github-mcp-tool", "--add-github-mcp-toolset",
+        "--disable-mcp-server", "--enable-mcp-server", "--extension-preload",
+    ],
+    many: &["--allow-tool", "--deny-tool", "--allow-url", "--deny-url", "--available-tools", "--excluded-tools", "--secret-env-vars"],
+    // The name is in the session, and the folder is the pane's.
+    quiet: &["--session-id", "--resume", "--continue", "--connect", "--resume-all", "--interactive", "--prompt", "--name", "-C"],
+    // Not in it: what Copilot keeps in its settings (--experimental, --mouse, --bash-env), and what is for one answer only.
+    short: &[("-r", "--resume"), ("-i", "--interactive"), ("-p", "--prompt"), ("-n", "--name")],
+};
+
 /// The longest value that is typed. Longer ones come from a function of his shell, as a whole settings file in JSON, and
 /// it gives them again, since the command is typed into that shell.
 const TYPED: usize = 500;
@@ -296,6 +352,7 @@ impl Options {
         match kind {
             "claude" => Some(&CLAUDE),
             "codex" => Some(&CODEX),
+            "copilot" => Some(&COPILOT),
             _ => None,
         }
     }
@@ -387,8 +444,12 @@ pub fn resume_unseen(conf: &str, kind: &str, id: &str, store: &str) -> String {
         Some(d) => d == store,
         None => m == "*" && store == usual,
     });
-    let own = if store == usual { default(kind) } else { format!("{}={} {}", home_of(kind).0, quoted(store), default(kind)) };
+    let own = if store == usual { default(kind) } else { in_store(kind, store) };
     rule.map_or(own, |r| r.1).replace("{id}", id)
+}
+
+fn in_store(kind: &str, store: &str) -> String {
+    format!("{}={} {}", home_of(kind).0, quoted(store), default(kind))
 }
 
 fn default(kind: &str) -> String {
@@ -429,7 +490,7 @@ pub fn store_in(command: &str) -> Option<String> {
 }
 
 /// The same, but as it is if no shell would read it in another way.
-fn word(s: &str) -> String {
+pub fn word(s: &str) -> String {
     let plain = !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:,@".contains(c));
     if plain { s.into() } else { quoted(s) }
 }

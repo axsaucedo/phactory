@@ -9,16 +9,18 @@ import difflib, hashlib, json, os, pathlib, pickle, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).resolve().parents[2]; T = ROOT / 'tmp/trace'; MOST = int(os.environ.get('MOST', 30))
 SLOW = 4000  # ms in the whole run, with 16 at once: these come after the others, so that the first answer is there in seconds
-# What is no source of ph and no workflow, but changes what all of them do.
-ALL = ('tools/runner', 'tools/fast', 'Cargo.toml', 'Cargo.lock', 'build.rs')
+# What is no source of ph and no workflow, but is built into ph, or is what workflows run with.
+ALL = ('tools/runner', 'tools/fast', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rust-toolchain.toml', 'Makefile', 'shader', 'shell', 'plugin-list',
+       'plugins', 'shipped', 'helper', 'tests/recorded', 'tools/demo')
 
 def tools():
     """What the test tools and the build are now. They are no part of ph, so no count says whom a change of them touches."""
-    all = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-co', '--exclude-standard', *ALL], capture_output=True, text=True, check=True).stdout.split()
+    all = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-zco', '--exclude-standard', *ALL], capture_output=True, text=True, check=True).stdout.split('\0')
     return {f: hashlib.sha256((ROOT / f).read_bytes()).hexdigest() for f in all if (ROOT / f).is_file()}
 
 def times(run):
-    return {r['name']: r['ms'] for r in next(v for v in json.loads(run.read_text()).values() if isinstance(v, list))}
+    # One whose runner died has none.
+    return {r['name']: r['ms'] for r in next(v for v in json.loads(run.read_text()).values() if isinstance(v, list)) if r.get('ms')}
 
 def begin():
     """The run takes minutes, in the background. What is changed meanwhile was not in it, so it has to count as a change later."""
@@ -85,13 +87,17 @@ def main():
     if not (T / 'ran.pickle').exists(): say('no map yet: make fast-map, or name the workflows with ONLY='); return 2
     with open(T / 'ran.pickle', 'rb') as f: m = pickle.load(f)
     names, took, much = m['names'], m['took'], m['much']; chosen, blind = {}, []
+    there = {i for i, n in enumerate(names) if (ROOT / 'tests/workflows' / (n + '.wf')).exists()}
     # How long each takes is best known from the last make test-all, whose ph does not count its lines.
     if (all := ROOT / 'tmp/test.json').exists(): took = {**took, **times(all)}
     before = json.loads((T / 'workflows.json').read_text())
+    if len(names) < len(before): say('the map knows only %d of %d workflows (make fast-map makes it anew)' % (len(names), len(before)))
     for f in sorted((ROOT / 'tests/workflows').glob('*.wf')):
         if before.get(f.stem) != f.read_text(): chosen[f.stem] = 'its own text'
     def ran(f):
-        p = T / 'ran' / (f + '.pickle'); return pickle.loads(p.read_bytes()) if p.exists() else {'lines': {}, 'code': set()}
+        p = T / 'ran' / (f + '.pickle'); r = pickle.loads(p.read_bytes()) if p.exists() else {'lines': {}, 'code': set()}
+        # One that was deleted or renamed since then plays nothing.
+        return {'lines': {n: left for n, w in r['lines'].items() if (left := [i for i in w if i in there])}, 'code': r['code']}
     hunks = []
     for f in sorted({p.relative_to(ROOT) for p in (ROOT / 'src').rglob('*') if p.is_file()} | {pathlib.Path('src') / p.relative_to(T / 'src') for p in (T / 'src').rglob('*') if p.is_file()}):
         a, b = T / f, ROOT / f; read = lambda p: p.read_text().splitlines() if p.exists() else []
@@ -137,7 +143,7 @@ def main():
     left = set().union(*(set(h) for _, _, h in more)) if more else set()
     for n in range(MOST):
         for at, how, h in more:
-            if n < len(h) and len(chosen) < MOST: taken.add(h[n]); chosen.setdefault(names[h[n]], '%s, %s' % (at, how))
+            if n < len(h) and len(taken) < MOST: taken.add(h[n]); chosen.setdefault(names[h[n]], '%s, %s' % (at, how))
     for w, why in list(extra.items())[:MOST // 2]: chosen.setdefault(w, why)
     left = {names[w] for w in left} - set(chosen)
     now = tools(); moved = sorted(f for f in now.keys() | m['tools'].keys() if now.get(f) != m['tools'].get(f))
@@ -145,7 +151,9 @@ def main():
     if blind: say('NO WORKFLOW RUNS THIS, so nothing here checks it:'); [say('   ', b) for b in blind]
     for w, why in chosen.items(): say('  %-40s %s' % (w, why))
     if left: say('%d more run a changed line too: they are left for the background (make test-all)' % len(left))
-    if not chosen: say('nothing that a workflow runs has changed since the trace'); return 3 if blind else 0
+    if not chosen:
+        if not moved: say('nothing that a workflow runs has changed since the trace')
+        return 3 if blind or moved else 0
     slow = lambda n: took.get(n, 0) > SLOW
     for wave in (False, True): print(','.join(sorted(n for n in chosen if slow(n) == wave)))
     return 0

@@ -16,8 +16,8 @@ termpaste T "now\nno\n"
 termkeys T x Down
 sleep 500
 expect phantom.text~="Enter  start it" tabs=2
-say S sh ran.sh
-expect S.text~="0\nlooked"
+say S sh ran.sh; echo keys-$((1+1))
+expect S.text~="keys-2" S.text~="0\nlooked"
 # Ended or closed, it is there again, and after a restart too.
 termkeys T C-a x
 expect T.screen~="stays open · ph set phantom=off turns it off"
@@ -25,8 +25,8 @@ kill phantom
 expect@10 phantom.text~="Enter  start it" phantom.exit=
 restart
 expect@10 phantom.text~="Enter  start it" tabs=2
-say S sh ran.sh
-expect S.text~="0\nlooked"
+say S sh ran.sh; echo restarted-$((1+1))
+expect S.text~="restarted-2" S.text~="0\nlooked"
 # Narrow, and wide again.
 term U 40 40
 focus phantom

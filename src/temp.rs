@@ -241,12 +241,31 @@ pub fn hold(dir: &str, key: &str, sessions: Vec<agents::Session>) -> Result<(), 
     let to = held(dir, key);
     let err = |e: std::io::Error| format!("cannot put {key} aside: {e}");
     fs::DirBuilder::new().recursive(true).mode(0o700).create(&to).map_err(err)?;
-    let h = Held { key: key.into(), at: now(), records: sessions.iter().flat_map(|s| s.records()).collect(), sessions };
+    // One that broke off has put some of it aside already, and only its list says where that was.
+    let list = format!("{to}/held.json");
+    let mut h: Held = match fs::read(&list) {
+        Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("cannot read {list}: {e}"))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Held::default(),
+        Err(e) => return Err(err(e)),
+    };
+    (h.key, h.at) = (key.into(), now());
+    for s in sessions {
+        let new: Vec<String> = s.records().into_iter().filter(|r| !h.records.contains(r)).collect();
+        h.records.extend(new);
+        if !h.sessions.iter().any(|o| o.id == s.id) {
+            h.sessions.push(s);
+        }
+    }
     // First, so that whatever happens then can be put back.
-    let mut f = fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(format!("{to}/held.json")).map_err(err)?;
-    f.write_all(&serde_json::to_vec_pretty(&h).unwrap_or_default()).map_err(err)?;
+    let tmp = format!("{list}.tmp");
+    let mut f = fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp).map_err(err)?;
+    f.write_all(&serde_json::to_vec_pretty(&h).unwrap_or_default()).and_then(|_| fs::rename(&tmp, &list)).map_err(err)?;
     for (i, r) in h.records.iter().enumerate() {
-        fs::rename(r, format!("{to}/{i}")).map_err(err)?;
+        let aside = format!("{to}/{i}");
+        if Path::new(&aside).exists() || !Path::new(r).exists() {
+            continue;
+        }
+        fs::rename(r, aside).map_err(err)?;
         // The folder that Claude Code made for this one folder of ours.
         if r.contains("/projects/") {
             let _ = Path::new(r).parent().map(fs::remove_dir); // only if it is empty

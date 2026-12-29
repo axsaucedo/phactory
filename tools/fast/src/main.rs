@@ -17,12 +17,12 @@ unsafe extern "C" {
     fn execvP(file: *const c_char, path: *const c_char, argv: *const *const c_char) -> c_int;
 }
 
-const RUNNER: u8 = 0;
-const PH: u8 = 1;
-const FAKE: u8 = 2;
-/// What this process is. The code of a program that has run here has left things behind, a lock that is held for example, so nobody becomes
+const RUNNER: u8 = 1;
+const PH: u8 = 2;
+const FAKE: u8 = 4;
+/// All that this process has been, also before its forks. The code of a program that has run here has left things behind, a lock that is held for example, so nobody becomes
 /// the same once more: such a one is really started, as the runner of each workflow is.
-static AM: AtomicU8 = AtomicU8::new(RUNNER);
+static AM: AtomicU8 = AtomicU8::new(0);
 
 const FAKES: [&str; 8] = ["phfake", "claude", "claude.exe", "codex", "copilot", "nvim", "ghostty", "caffeinate"];
 
@@ -85,7 +85,7 @@ fn who(own: &str, path: &str, args: &[&[u8]]) {
 }
 
 fn become_it(what: u8) -> ! {
-    AM.store(what, Ordering::SeqCst);
+    AM.fetch_or(what, Ordering::SeqCst);
     let done = std::panic::catch_unwind(|| match what {
         PH => ph::main(),
         FAKE => phfake::main(),
@@ -105,10 +105,19 @@ pub unsafe extern "C" fn execvp(file: *const c_char, argv: *const *const c_char)
         let all: Vec<&CStr> = (0..).map(|i| *argv.add(i)).take_while(|p| !p.is_null()).map(|p| CStr::from_ptr(p)).collect();
         let path = found(&CStr::from_ptr(file).to_string_lossy());
         let own = std::env::var("FAST_LINKS").unwrap_or_default();
-        let what = which(&path).filter(|w| !own.is_empty() && path.starts_with(&own) && *w != AM.load(Ordering::SeqCst) && std::env::var_os("FAST_REAL").is_none());
+        let what = which(&path).filter(|w| !own.is_empty() && path.starts_with(&own) && AM.load(Ordering::SeqCst) & w == 0 && std::env::var_os("FAST_REAL").is_none());
         let Some(what) = what else {
             let search = std::env::var_os("PATH").and_then(|p| CString::new(p.as_bytes()).ok()).unwrap_or_default();
-            return execvP(file, search.as_ptr(), argv);
+            // It is no fork of ours from here on: ph asks macOS who it is, or finds what one of ours writes down as it starts.
+            let me = format!("{own}forks/{}", std::process::id());
+            let was = std::fs::read(&me).ok().filter(|_| !own.is_empty() && std::fs::remove_file(&me).is_ok());
+            let no = execvP(file, search.as_ptr(), argv);
+            let why = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            if let Some(was) = was {
+                let _ = std::fs::write(&me, was);
+            }
+            *libc::__error() = why;
+            return no;
         };
         // Before the parent hears that it is there.
         who(&own, &path, &all.iter().map(|a| a.to_bytes()).collect::<Vec<_>>());
@@ -158,7 +167,7 @@ fn main() {
     }
     // Never a guess: a workflow that ran a stand-in where ph was meant had passed. `make fast` is red if there is such a line.
     let Some(what) = which(&me) else {
-        let file = std::env::var("FAST_LINKS").unwrap_or_default() + "wrong";
+        let file = std::env::var("FAST_WRONG").unwrap_or("wrong".into());
         let _ = std::fs::OpenOptions::new().create(true).append(true).open(file).and_then(|mut f| std::io::Write::write_all(&mut f, format!("{me} in {}\n", std::env::current_dir().unwrap_or_default().display()).as_bytes()));
         eprintln!("fast: {me} is neither ph, the runner nor a stand-in by its name");
         std::process::exit(97);

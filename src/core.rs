@@ -20,6 +20,7 @@ mod comments;
 mod cut;
 mod dialog;
 mod feed;
+mod float;
 mod hidden;
 mod inbox;
 mod keys;
@@ -327,6 +328,8 @@ pub struct Core {
     hovered: Option<PaneId>,
     /// When and where a click on a link last opened a file.
     opened_file: Option<(Instant, (i32, i32))>,
+    /// What a feed has floating over the panes.
+    float: Option<float::Float>,
     /// The `ph view` of each such file, by its pid, and the pane that it asks for (links.rs).
     pages: Vec<(i32, PaneId)>,
     /// The last left click: when, where, and how many in a row.
@@ -529,6 +532,7 @@ impl Core {
             cards: Default::default(),
             hovered: None,
             opened_file: None,
+            float: None,
             pages: Vec::new(),
             clicks: (None, 0, 0, 0),
             leave: None,
@@ -539,6 +543,8 @@ impl Core {
         let last = log.as_ref().and_then(|f| f.metadata().ok()).filter(|m| m.len() > 0).and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
         c.log_day = clock::day(last.map_or_else(clock::epoch, |t| t.as_secs() as i64));
         c.log = log;
+        // A crash leaves no line, so this one says that ph was away and did not only have nothing to write.
+        c.log(serde_json::json!({"op": "start"}));
         c.inbox = inbox::Inbox::load(c.dir());
         c.answers = answers::Answers::load(c.dir());
         c.staging = c.dir().is_some_and(|d| d.ends_with("/.ph-dev"));
@@ -546,9 +552,9 @@ impl Core {
         c
     }
 
-    /// The answer to a request that ph refuses, with its reason in the log.
-    fn refuse(&mut self, op: &str, pane: &str, why: String) -> Reply {
-        self.log(serde_json::json!({"op": op, "pane": self.pane_word(pane), "ok": false, "why": reason(&why, &self.typed_for(&[pane]))}));
+    /// The answer to a request that ph refuses, with its reason in the log. `word` is what else was typed that `why` can repeat.
+    fn refuse(&mut self, op: &str, pane: &str, word: &str, why: String) -> Reply {
+        self.log(serde_json::json!({"op": op, "pane": self.pane_word(pane), "ok": false, "why": reason(&why, &self.typed_for(&[pane, word]))}));
         Reply::err(why)
     }
 
@@ -557,11 +563,12 @@ impl Core {
         if name.is_empty() || self.pane_by_name(name).is_some() { name } else { "..." }
     }
 
-    /// Of these words those that no reason in the log may repeat: all but the names of panes. And what such a pane asks, which ph says
-    /// when it refuses to type there: that can be a whole command.
+    /// Of these words those that no reason in the log may repeat: all but the names of panes. And what such a pane asks, on its
+    /// screen, by `ph needs` or by a row of the phantom's, which ph says when it refuses to type there: that can be a whole command.
     fn typed_for(&self, words: &[&str]) -> Vec<String> {
         let there = |w: &&&str| !w.is_empty() && self.pane_by_name(w).is_some();
-        let asks = words.iter().filter(there).filter_map(|w| self.panes.get(&self.pane_by_name(w)?)).map(|p| p.msg.clone());
+        let panes = words.iter().filter(there).filter_map(|w| self.panes.get(&self.pane_by_name(w)?));
+        let asks = panes.flat_map(|p| [p.msg.clone(), p.needs.clone()].into_iter().chain(self.asked_on_cards(&p.name)));
         words.iter().filter(|w| !there(w)).map(|w| w.to_string()).chain(asks).collect()
     }
 
@@ -778,7 +785,7 @@ impl Core {
             Msg::Req(r, _, reply) if r.op == "permit" => self.permit(*r, reply),
             Msg::Req(r, _, reply) if r.op == "enter" => self.enter(*r, reply),
             Msg::Req(r, _, reply) if r.op == "answer" => {
-                let said = self.answer(&r).map_or_else(|e| self.refuse("answer", &r.pane, e), Reply::text);
+                let said = self.answer(&r).map_or_else(|e| self.refuse("answer", &r.pane, &r.text, e), Reply::text);
                 // One that has to look into Claude Code's list first answers when it has.
                 match self.permits.visit.as_mut().filter(|v| v.reply.is_none()) {
                     Some(v) => v.reply = Some(reply),
@@ -1195,7 +1202,7 @@ impl Core {
         let at = at.map(|a| self.under(a));
         let (id, name) = self.fresh(name);
         // Put it in the layout first so it starts at its real size.
-        let (old_cur, old_active) = (self.cur, self.front());
+        let (old_cur, mut old_active) = (self.cur, None);
         match at {
             Some(at) => {
                 let Some(ti) = self.tab_of(at) else { return Err("pane not in a tab".into()) };
@@ -1206,7 +1213,7 @@ impl Core {
                     }
                 }
                 self.tabs[ti].root.split(at, id, dir);
-                self.tabs[ti].active = id;
+                old_active = Some(std::mem::replace(&mut self.tabs[ti].active, id));
                 self.cur = ti;
             }
             None => {
@@ -1226,11 +1233,9 @@ impl Core {
                 Ok(id)
             }
             Err(e) => {
-                if at.is_some() {
+                if let Some(a) = old_active {
                     self.tabs[ti].root.remove(id);
-                    if let Some(a) = old_active {
-                        self.tabs[ti].active = a;
-                    }
+                    self.tabs[ti].active = a;
                 } else {
                     self.tabs.pop();
                 }
@@ -1301,6 +1306,8 @@ impl Core {
             self.keep_name(id);
             if self.panes.get(&id).is_some_and(|p| p.state != State::None) {
                 self.event(id, "closed", String::new());
+                // Whatever closed it. Its turn would stay open for whoever counts from the log.
+                self.log(serde_json::json!({"pane": self.name_of(Some(id)), "state": State::None, "kind": ""}));
             }
             self.item_pane_gone(id);
             self.notify.closed(id, &self.name_of(Some(id)));
@@ -1485,14 +1492,30 @@ impl Core {
         Ok(names[k])
     }
 
+    /// The pane that `id` is put beside when it goes to `tab`, none for a tab of its own, or why it cannot go there.
+    fn joins(&self, id: PaneId, tab: i64, dir: Dir) -> Result<Option<PaneId>, String> {
+        if tab < 0 || tab as usize > self.numbered() {
+            return Err(format!("no tab {tab}"));
+        }
+        if tab == 0 {
+            return Ok(None);
+        }
+        let ti = tab as usize - 1;
+        let to = self.tabs[ti].active;
+        if to != id && self.rects(ti).get(&to).is_some_and(|r| (if dir == Dir::H { r.w } else { r.h }) < 4) {
+            return Err("target pane too small to split".into());
+        }
+        Ok(Some(to))
+    }
+
     /// Move a pane next to the active pane of tab `tab` (1-based), or into a
     /// new tab at the end when `tab` is 0. It leaves its tree as if closed;
     /// its program, screen and process stay; it is focused.
     fn move_pane(&mut self, id: PaneId, tab: i64, dir: Dir) -> Result<(), String> {
         let src = self.tab_of(id).ok_or("pane not in a tab")?;
-        if tab < 0 || tab as usize > self.numbered() {
-            return Err(format!("no tab {tab}"));
-        }
+        // Kept as a pane and not as a number, since removing the pane may
+        // remove its tab and shift the numbers.
+        let target_pane = self.joins(id, tab, dir)?;
         if self.stays(id) || tab > 0 && self.lead() == Some(id) {
             return Err("the phantom keeps a tab of its own, with the page of its tasks".into());
         }
@@ -1503,16 +1526,6 @@ impl Core {
         if tab == 0 && alone && self.tabs[src].hidden {
             self.focus_pane(id);
             return self.unhide(id);
-        }
-        // Remember the target tab by identity, since removing the pane may
-        // remove its tab and shift the numbers.
-        let target_pane = if tab == 0 { None } else { Some(self.tabs[tab as usize - 1].active) };
-        if let Some(t) = target_pane.filter(|t| *t != id)
-            && let Some(ti) = self.tab_of(t)
-            && let Some(r) = self.rects(ti).get(&t)
-            && (if dir == Dir::H { r.w < 4 } else { r.h < 4 })
-        {
-            return Err("target pane too small to split".into());
         }
         // Leave the old tree.
         if alone {

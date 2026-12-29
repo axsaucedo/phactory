@@ -36,11 +36,11 @@ expect@5 A.state=blocked
 advance 1500
 expect@10 asks~="A dialog"
 type p4 "late\r"
+# The stand-in reads the card before it waits, and shows nothing of that: so half a second.
 sleep 500
 say S clear; cp other perm; echo changed-$((1+1))
-expect@10 S.text~="changed-2" p4.text~="it has changed; nothing was answered" A.text!~="pressed"
+expect@10 S.text~="changed-2" p4.text~="it has changed; nothing was answered" A.text!~="pressed" A.text~="weekly"
 advance 1500
-sleep 300
 type p4 "no\r"
 expect@5 A.text~="pressed \"" A.text~="[B" mandate-ledger.md.lines=2 mandate-ledger.md.last~="weekly"
 say A finish
@@ -73,8 +73,7 @@ expect@5 A.text~="pressed \"\\x18d\"" mandate-ledger.md.lines=5
 say A finish
 # One without a yes, and one that only stands in a session's talk, are none.
 say A dialog many
-expect@5 A.state=blocked
-sleep 300
+expect@5 A.state=blocked A.text~="Enter to select"
 advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="dialog A"
@@ -82,7 +81,7 @@ type A "\r"
 expect@5 A.text~="pressed"
 say A finish
 say S clear; cat other
-sleep 300
+expect S.text~="Esc to cancel"
 advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="dialog"
@@ -90,14 +89,12 @@ expect@5 S.text~="listed-2" S.text!~="dialog"
 write quote "⏺ It shows this:\n\n╭ Run anyway? Auto mode blocked it: Destructive\n│ git push origin main\n╰ ctrl+x o once · ctrl+x d deny\n\n✻ Cooked for 3s\n\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n  auto mode on\n"
 write setin "⏺ It shows this:\n\n  ╭ Run anyway? Auto mode blocked it: Destructive\n  │ git push origin main\n  ╰ ctrl+x o once · ctrl+x d deny\n\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n  auto mode on\n"
 say A dialog quote
-expect@5 A.state=done
-sleep 300
+expect@5 A.state=done A.text~="Cooked for 3s"
 advance 1500
-say S clear; sh asks.sh
-expect@5 S.text~="listed-2" S.text!~="dialog"
+say S clear; sh asks.sh; echo quoted-$((1+1))
+expect@5 S.text~="quoted-2" S.text~="listed-2" S.text!~="dialog"
 say S clear; cp setin quote; echo changed-$((1+1))
-expect@5 S.text~="changed-2"
-sleep 300
+expect@5 S.text~="changed-2" A.text~="\n  ╭ Run anyway?"
 advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="dialog"

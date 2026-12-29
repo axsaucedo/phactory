@@ -14,7 +14,7 @@ termkeys T C-a m
 newtab F /bin/sh feed.sh shop
 newtab L /bin/sh feed.sh
 newtab M /bin/sh feed.sh
-sleep 300
+expect@10 feeds~="shop"
 type F "{\"op\":\"entry\",\"text\":\"3 open\"}\r"
 expect T.screen~=" :  shop" T.screen~="3 open"
 type F "{\"op\":\"entry\",\"text\":\"4 of many many many\"}\r"

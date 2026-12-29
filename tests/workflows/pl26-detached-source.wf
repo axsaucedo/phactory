@@ -13,7 +13,7 @@ expect@10 T.row.39~="1 blocked"
 phrun J ls --json
 expect J.out~="\"message\":\"folder gone: /no/such. which shop?\"" J.out~="docs it" J.out!~="odd it"
 write plugins-data/detached/sessions.jsonl "[1]\n{\"name\":\"docs it\",\"state\":\"working\",\"words\":\"\",\"config\":\"/tmp/c\",\"project\":\"/tmp\",\"open\":[\"/bin/cat\"],\"key\":\"docs\"}\n{\"name\":\"odd it\",\"state\":\"blocked\",\"words\":\"\",\"config\":\"/tmp/c\",\"project\":\"/tmp\",\"open\":[\"/bin/cat\"],\"key\":\"odd\"}\n"
-sleep 2500
+expect@10 unopened~="odd"
 phrun J ls --json
 expect J.out~="cart it" J.out~="docs it" J.out~="odd it"
 expect@15 T.row.39~="1 blocked"

@@ -42,7 +42,7 @@ expect@10 p4.text~="only the program of the Phactory Floor itself answers a ques
 type p4 "wrong\r"
 expect@10 p4.text~="the card does not say letter by letter what is asked; nothing was answered"
 type p4 "late\r"
-sleep 500
+expect p4.text~="late"
 advance 6000
 expect@10 p4.text~="ph has seen no key of the host user on the Phactory Floor just now; nothing was answered"
 expect A.state=blocked A.text!~="hook:" mandate-ledger.md.lines=0

@@ -20,8 +20,7 @@ expect S.text~="moved"
 kill p2
 kill p3
 kill p4
-sleep 500
-say S clear; mv away/* tmp; for i in 1 2 3; do mv held/*piece-$i*/0 claude/projects/tmp-$i.jsonl; mkdir -p claude/projects/x$i; mv claude/projects/tmp-$i.jsonl claude/projects/x$i/; done; rm -r held sessions.json; echo ba''ck
+say S clear; until ls held/*piece-1*/0 held/*piece-2*/0 held/*piece-3*/0 > /dev/null 2>&1; do sleep 0.1; done; mv away/* tmp; for i in 1 2 3; do mv held/*piece-$i*/0 claude/projects/tmp-$i.jsonl; mkdir -p claude/projects/x$i; mv claude/projects/tmp-$i.jsonl claude/projects/x$i/; done; rm -r held sessions.json; echo ba''ck
 expect S.text~="back"
 phrun L tmp
 expect L.out~="left  piece-1-id-tmp-1" L.out~="1 file" L.out~="p5    piece-4-id-tmp-4" L.out~="0 files" L.out!~="held"
