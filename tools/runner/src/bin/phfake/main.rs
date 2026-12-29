@@ -98,7 +98,8 @@
 //!   phfake loginwindow PID...
 //!                   not for a pane: sends each SIGTERM, as macOS does to all that was started from an app when that ends.
 //!                   ph takes it for loginwindow where PH_LOGINWINDOW is the path of this program.
-//!   phfake floor    stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
+//!   phfake floor    with a file `letters` a Floor that takes these after C-a (floor_keys). Else it
+//!                   stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), enter-ready, send@ID TEXT, an answer for the
 //!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
@@ -1194,7 +1195,47 @@ fn request(req: &serde_json::Value) -> String {
     format!("{}{}", v["text"].as_str().unwrap_or(""), v["err"].as_str().unwrap_or(""))
 }
 
+/// A Floor whose answers are behind C-a: it names the letters of the file `letters`, again when that changes, and says all that
+/// arrives. Only a `y` with ph's sign on it (docs/protocol.md, `answer`) is a yes to the first question, whether its buttons glow or not.
+fn floor_keys() {
+    raw_mode();
+    std::thread::spawn(|| {
+        let mut was = None;
+        loop {
+            let now = std::fs::read_to_string("letters").unwrap_or_default();
+            if was.as_ref() != Some(&now) {
+                out(format!("takes [{}]\r\n", request(&serde_json::json!({"op": "answer", "text": "ready", "data": b64_encode(now.trim().as_bytes())}))));
+                was = Some(now);
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    });
+    let mut sign = String::new();
+    for b in std::io::stdin().bytes().map_while(Result::ok) {
+        if b == 0x1b || !sign.is_empty() {
+            sign.push(b as char);
+            if b != b'~' && sign.len() < 7 {
+                continue;
+            }
+        }
+        let said = match std::mem::take(&mut sign).as_str() {
+            "" => format!("plain {}", (b as char).escape_default()),
+            "\x1b[9001~" => "glow".into(),
+            "\x1b[9000~" => "dark".into(),
+            "\x1b[9121~" => {
+                let asks: serde_json::Value = std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+                format!("yes: {}", request(&serde_json::json!({"op": "answer", "text": "yes", "name": asks[0]["code"], "data": b64_encode(asks[0]["text"].as_str().unwrap_or("").as_bytes())})))
+            }
+            s => format!("sign {}", s.escape_default()),
+        };
+        out(said + "\r\n");
+    }
+}
+
 fn floor() {
+    if std::path::Path::new("letters").exists() {
+        return floor_keys();
+    }
     if !std::path::Path::new("mute").exists() {
         request(&serde_json::json!({"op": "answer", "text": "ready"}));
     }
