@@ -20,7 +20,7 @@ expect clients=1 tabs=2 active=1
 split S h B /bin/sh
 focus S
 phrun V view doc.md
-expect focus=p4 p4.over=S p4.size=78x36
+expect focus=p4 p4.over=S p4.size=78x36 G.screen~="q closes"
 type p4 "\rin the"
 expect G.screen~="COMMENT"
 termkeys G C-a z

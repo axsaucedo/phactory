@@ -44,7 +44,7 @@ say S clear; ls notes/owed | wc -l; echo looked-$((1+1))
 expect S.text~="       0\nlooked-2"
 # From a shell there is nobody to tell, and he sees where they are.
 phrun V view --tab doc.md
-expect focus=p6
+expect focus=p6 G.screen~="q closes"
 type p6 "\rfor me\r"
 expect G.screen~="kept in doc-3.txt"
 type p6 "q"

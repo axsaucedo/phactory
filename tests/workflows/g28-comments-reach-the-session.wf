@@ -47,6 +47,7 @@ say N $PH_FAKE as A $PH_BIN wait p6 --state closed; echo wait''ed
 # phfake looks for what is asked of it every 100 ms, and the wait has to be there before the page ends.
 sleep 500
 phrun GO focus --waiting
+expect focus=p6 G.screen~="q closes"
 type p6 "\rwaited for\r"
 expect G.screen~="kept in doc-3.txt"
 type p6 "q"

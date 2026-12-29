@@ -31,6 +31,7 @@ crash
 expect@20 A.state=working B.state=working C.text~="No conversation found" D.state=idle D.text!~="From ph"
 focus S
 say S clear; $PH_FAKE as phantom sh wait.sh 1 SessionStart
+expect@10 waits>=1
 advance 31000
 expect@20 S.text~="code 2\n" S.text~="\nend" S.text~=" C \"cherries\" cut: by a restart of ph at " S.text~=", was: the page\n" S.text!~=" A " S.text!~=" B " S.text!~=" D "
 say A finish
