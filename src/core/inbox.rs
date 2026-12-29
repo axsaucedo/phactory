@@ -359,16 +359,27 @@ impl Core {
         self.inbox.open.iter().rfind(|i| i.pane == name && i.run.is_empty() && i.kind == NEEDS).map(|i| i.said().to_string()).unwrap_or_default()
     }
 
+    /// The projects of the pieces of work that a session has or had, from the file that the Floor has them in: a piece can end between the
+    /// drawing of the card and the key. Without the file, or with a broken one, there are none.
+    fn projects_of(&self, name: &str) -> Vec<String> {
+        let file = self.dir().and_then(|d| std::fs::read(format!("{d}/phantom/board/.work")).ok());
+        let rows: Vec<Value> = file.and_then(|f| serde_json::from_slice(&f).ok()).unwrap_or_default();
+        rows.iter().filter(|w| w["session"] == name).filter_map(|w| w["project"].as_str()).filter(|j| !j.is_empty()).map(str::to_string).collect()
+    }
+
     /// The need of the session that an answer on its card ends, if it still waits for what the card says. Nothing for what the phantom has
-    /// put up, which leaves the session's own need. `title` is as the Floor makes it (waits() in its store.py): one line, cut above 180 characters.
+    /// put up, which leaves the session's own need. `title` is as the Floor makes it (waits() in its store.py): one line, cut above 180 characters,
+    /// and then with the project of the session's piece of work in front, unless the line begins with that already.
     pub(super) fn still_asks(&self, p: &Pane, title: &str) -> Result<String, String> {
+        let projects = self.projects_of(&p.name);
         let is = |says: &str| {
             let all = says.split_whitespace().collect::<Vec<_>>().join(" ");
-            match all.chars().count() {
-                0 => title == "It waits for you",
-                1..=180 => title == all,
-                _ => title.strip_suffix("...").is_some_and(|t| t.chars().count() == 177 && all.starts_with(t)),
-            }
+            let line = match all.chars().count() {
+                0 => "It waits for you".into(),
+                1..=180 => all,
+                _ => all.chars().take(177).collect::<String>() + "...",
+            };
+            title == line || projects.iter().any(|j| !line.to_lowercase().starts_with(&format!("{}:", j.to_lowercase())) && title == format!("{j}: {line}"))
         };
         let rows = || self.inbox.open.iter().filter(|i| i.pane == p.name && i.run.is_empty());
         // The phantom may have put it in other words.
