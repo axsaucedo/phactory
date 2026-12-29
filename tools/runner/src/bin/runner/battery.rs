@@ -805,6 +805,8 @@ fn input_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     // after a pause: sent at once, "syncmark" would finish a trailing partial
     // CSI such as ESC [ 1 ; and its 's' would be eaten as the final byte. The
     // daemon holds a paste or a sequence that has started for 5 s.
+    // One that breaks off for certain, whatever the keys before it ended with.
+    input(b"\x1b[200~half a paste");
     d.ok(Req { a: 6000, ..op("advance") });
     // Its text without the ends of rows: the mark can stand across one.
     let shows = |mark: &str| d.snap().is_ok_and(|s| flatten(&s).get("K.text").is_some_and(|t| t.replace('\n', "").contains(mark)));
