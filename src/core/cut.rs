@@ -185,6 +185,12 @@ impl Core {
         self.cuts.all.retain(|c| c.id != id || !c.told || c.twice);
     }
 
+    /// Those that were cut and that ph could not send on, for the look at what is missing.
+    pub(super) fn not_sent_on(&self) -> Vec<String> {
+        let could = |c: &&Cut| (c.heard || c.held.is_some()) && (!c.told || c.twice) && self.panes.contains_key(&c.id);
+        self.cuts.all.iter().filter(could).map(|c| format!("the session {} was cut in a turn, and ph could not tell it to go on", c.pane)).collect()
+    }
+
     /// Since when it works, if it does.
     fn works(&self, c: &Cut) -> Option<Instant> {
         self.panes.get(&c.id).filter(|p| p.state == State::Working).map(|p| p.since)

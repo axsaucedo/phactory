@@ -68,7 +68,7 @@ pub(super) const REACTS: Duration = Duration::from_secs(3);
 const LONGEST: Duration = Duration::from_secs(86400);
 
 /// Whether `ph wait --state` takes it: a state of `ph ls`, or one of the two ways to go.
-fn waits_for(word: &str) -> bool {
+pub(super) fn waits_for(word: &str) -> bool {
     State::of(word).is_some() || ["quit", "closed"].contains(&word)
 }
 
@@ -566,7 +566,9 @@ impl Core {
             "plugins" if r.text == "yes" => self.may_add(&r).map_or_else(Reply::err, |()| Reply::ok()),
             "plugins" if r.text == "failed" => {
                 let git = r.argv.join(" ");
-                self.log(serde_json::json!({"op": "plugin", "name": r.name, "git": git}));
+                // Git says the whole address again. What stands before its last @ is a login, whatever signs are in that.
+                let said: Vec<String> = git.split(' ').map(|w| w.rfind('@').filter(|_| w.contains("://")).map_or_else(|| w.to_string(), |at| format!("...{}", &w[at..]))).collect();
+                self.log(serde_json::json!({"op": "plugin", "name": r.name, "git": said.join(" ")}));
                 let here = crate::added::record(&self.dir().unwrap_or_default(), &r.name).is_some();
                 self.not_come.insert(r.name.clone(), crate::added::why_not(&r.name, &git, here));
                 Reply::ok()

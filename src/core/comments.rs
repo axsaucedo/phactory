@@ -252,6 +252,11 @@ impl Core {
         self.owed.start = Some(Instant::now());
     }
 
+    /// Comments that a session has not had yet.
+    pub(super) fn still_owed(&self) -> Vec<String> {
+        self.owed.all.iter().map(|p| format!("the comments on {} have not reached {}", p.of, if p.to.is_empty() { "anybody" } else { &p.to })).collect()
+    }
+
     pub(super) fn owed_due(&self) -> Option<Instant> {
         let start = self.owed.start.map(|s| s + BACK);
         self.owed.all.iter().filter_map(|p| p.again.or(start)).min()

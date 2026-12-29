@@ -265,7 +265,7 @@ fast-run:
 TRACE_FLAGS := -Cinstrument-coverage $(foreach s,cnts bits data,-Clink-arg=-Wl$(comma)-sectalign$(comma)__DATA$(comma)__llvm_prf_$(s)$(comma)0x4000)
 # Optimized, unlike that of make fast: all workflows with a slow ph take twice as long, and some are red by that.
 fast-map: ## Which workflow runs which line of ph, for make fast to choose by: all of them with a ph that counts, in the background
-	@rm -rf tmp/trace/raw; mkdir -p tmp/trace/raw
+	@rm -rf tmp/trace/raw; mkdir -p tmp/trace/raw; python3 -B tools/fast/choose.py begin
 	@CARGO_PROFILE_DEV_OPT_LEVEL=1 LLVM_PROFILE_FILE=/dev/null RUSTFLAGS='$(TRACE_FLAGS)' $(MAKE) -s fast-build FAST_IN=target/trace
 	@FAST_TRACE=$(CURDIR)/tmp/trace/raw $(MAKE) -s fast-run FAST_IN=target/trace RUN='$(or $(ONLY),*)'; bad=$$?; \
 	python3 -B tools/fast/choose.py learn $(CURDIR)/target/trace/debug/fast && rm -rf tmp/trace/raw && exit $$bad

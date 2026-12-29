@@ -113,9 +113,10 @@ impl Core {
 
     /// The same by a key or a click: in the log like the command, and what is wrong is said in the status line.
     pub(super) fn set_here(&mut self, word: &str) {
-        // An address may have a password in it, which is refused and must not stay in the log.
+        // An address may have a password in it, and so may a command: neither is said again, and the log has no value at all.
         let shown = if word.starts_with("backup=") { "backup=..." } else { word };
-        self.log(json!({"op": "set", "argv": [shown], "from": format!("client {}", self.from.unwrap_or(0))}));
+        let name = word.split_once('=').map_or("...".into(), |w| format!("{}=...", w.0));
+        self.log(json!({"op": "set", "argv": [name], "from": format!("client {}", self.from.unwrap_or(0))}));
         if let Err(e) = self.set(&[word.into()]) {
             self.say(&format!("ph set {shown}"), e);
         }
