@@ -50,7 +50,7 @@
 // then, and "now" at the end while they do. N.fx.since.ticks is how many times the clock was
 // sent since then, each of which is a picture in Ghostty, N.since.first the ms from that key
 // to the first thing written after it, and N.since.over to the end of the flight of the light in front.
-use crate::daemon::{Daemon, Keys, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
+use crate::daemon::{Daemon, Keys, PACE, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
 use crate::proto::{Req, Snap, call, op};
 use crate::wf::{NO_FOCUS, PATIENCE, Step, outer_key, settle, timed};
 use ph_tools::{b64_decode, lossy, quote};
@@ -860,7 +860,7 @@ impl Daemon {
         cmd.env("PH_NOTIFY_DRY", format!("{}/banners", self.dir)); // never the owner's screen
         cmd.env("PH_NOW_FILE", format!("{}/now", self.dir)).env("PH_CAFFEINATE", format!("{}/caffeinate", crate::daemon::fake_bin(&self.fake)));
         cmd.env("PH_LOAD_FILE", format!("{}/load", self.dir)).env("PH_LOGIN_FILE", format!("{}/login", self.dir)).env("HEAVY_DIR", format!("{}/heavy", self.dir));
-        cmd.env("PH_RUN_DIR", run_dir());
+        cmd.env("PH_RUN_DIR", run_dir()).env("PH_WAIT_PACE", PACE);
         // What an own one starts is a stand-in too, as in the main one: k52 had the real Claude Code of whoever ran the suite.
         if !target.is_empty() {
             cmd.env("PATH", format!("{}:{}", crate::daemon::fake_bin(&self.fake), crate::daemon::env_or("PATH", "")));

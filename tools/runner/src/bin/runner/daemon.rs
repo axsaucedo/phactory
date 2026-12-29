@@ -20,6 +20,9 @@ pub type Keys = BTreeMap<String, String>;
 
 pub static SOCK_N: AtomicUsize = AtomicUsize::new(0);
 
+/// The hook that wakes the phantom looks and settles so many times as fast in a test, in a pane as well as with phbg.
+pub const PACE: &str = "4";
+
 pub fn sleep_ms(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
 }
@@ -250,8 +253,7 @@ impl Daemon {
             // `write login gone`: the Mac no longer knows who ph is.
             .env("PH_LOGIN_FILE", format!("{}/login", self.dir))
             .env("PH_LOAD_FILE", format!("{}/load", self.dir))
-            // The hook that wakes the phantom looks and settles so many times as fast.
-            .env("PH_WAIT_PACE", "4")
+            .env("PH_WAIT_PACE", PACE)
             .env("HEAVY_DIR", format!("{}/heavy", self.dir))
             // A bash in a pane would write what was typed to his own.
             .env("HISTFILE", "/dev/null")
