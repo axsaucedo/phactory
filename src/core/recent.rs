@@ -4,6 +4,7 @@
 // there and closes it. If that call is not there letter by letter, it presses nothing and closes the list. "Always allow", an
 // `Enter` on a row and the other tabs are never touched. As Claude Code 2.1.358 draws it, seen on 28 December 2026.
 use super::Core;
+use super::answers::Effect;
 use super::dialog::dialog;
 use crate::clock::Instant;
 use crate::input;
@@ -23,7 +24,9 @@ const PAUSE: Duration = Duration::from_millis(300);
 
 pub(super) struct Visit {
     code: String,
-    pane: PaneId,
+    /// What the Floor calls their answer (answers.rs).
+    pub(super) id: String,
+    pub(super) pane: PaneId,
     /// The call, as the card has it.
     call: String,
     step: Step,
@@ -99,6 +102,7 @@ impl Core {
         if p.state == State::Working {
             return Err(format!("{name} works; once it is at rest your yes can go in; nothing was pressed"));
         }
+        p.hears()?;
         if let Some(why) = self.keeps_out(p, false) {
             return Err(format!("{why}; nothing was pressed"));
         }
@@ -108,7 +112,7 @@ impl Core {
         self.ledger(&ledger("to be tried again from Claude Code's list of blocked actions"))?;
         let now = Instant::now();
         self.panes[&id].input.send(b"/permissions".to_vec());
-        self.permits.visit = Some(Visit { code: r.name.clone(), pane: id, call, step: Step::Typed, next: now + PAUSE, until: now + MOST, reply: None });
+        self.permits.visit = Some(Visit { code: r.name.clone(), id: r.id.clone(), pane: id, call, step: Step::Typed, next: now + PAUSE, until: now + MOST, reply: None });
         self.keep_keys(id);
         Ok(String::new())
     }
@@ -132,9 +136,12 @@ impl Core {
                 self.permits.visit = Some(v);
             }
             Some(said) => {
-                // What is not in the list any more has no card.
-                if said.is_ok() || said.as_ref().is_err_and(|e| e.contains("no longer")) {
-                    self.permits.dialogs.retain(|d| d.code != v.code);
+                // One that did not go in keeps its card, with the reason on it: no yes is lost without a word.
+                self.permits.dialogs.iter_mut().filter(|d| d.code == v.code).for_each(|d| (d.given, d.failed) = (said.is_ok(), said.as_ref().err().cloned().unwrap_or_default()));
+                match &said {
+                    Ok(_) => self.answer_pressed(&v.id, v.pane, Effect::GoesOn(v.code.clone())),
+                    // Once r was pressed it may have counted.
+                    Err(why) => self.answer_entered(&v.id, Err(why), matches!(v.step, Step::Pressed)),
                 }
                 self.log(json!({"pane": self.name_of(Some(v.pane)), "permit": v.code, "answer": if said.is_ok() { "yes" } else { "not pressed" }}));
                 if let Some(reply) = v.reply {
@@ -146,35 +153,46 @@ impl Core {
     }
 
     /// The visit ends with no key. What stands in the input box is not known then, so nothing is typed there until it is seen empty.
-    fn leave(&mut self, id: PaneId, why: String) -> Option<Result<String, String>> {
-        self.panes.entry(id).and_modify(|p| p.line = None);
+    /// What the host user typed there meanwhile was for the input box, and never answers what `asks` there now.
+    fn leave(&mut self, id: PaneId, asks: bool, why: String) -> Option<Result<String, String>> {
+        let p = self.panes.get_mut(&id)?;
+        p.line = None;
+        if asks && !std::mem::take(&mut p.later).is_empty() {
+            let name = p.name.clone();
+            self.say(&name, "asks something now, so what you typed there just before was not typed".into());
+            self.dirty = true;
+        }
         Some(Err(why))
     }
 
     fn visit(&mut self, v: &mut Visit) -> Option<Result<String, String>> {
         let now = Instant::now();
-        let Some(p) = self.panes.get(&v.pane).filter(|p| p.exit.is_empty()) else { return Some(Err("its session has ended; nothing was pressed".into())) };
+        let Some(p) = self.panes.get(&v.pane).filter(|p| p.exit.is_empty()) else {
+            return Some(Err(if matches!(v.step, Step::Pressed) { "r was pressed at that action, and its session has ended since" } else { "its session has ended; nothing was pressed" }.into()));
+        };
         let name = p.name.clone();
         let screen = screen_text(&p.term);
         // The screen is read anew for each key, and only what is ph's own to answer gets one.
+        let read = p.hears().is_ok();
         let asks = p.at_prompt() || self.permits.holds(v.pane) || dialog(&screen).is_some();
         let ready = if matches!(v.step, Step::Typed) { p.state != State::Working && command_typed(&screen) } else { list_in_front(&screen) };
-        if asks || !ready {
+        if asks || !ready || !read {
             v.next = now + LOOK;
             if !asks && now + Duration::from_secs(3) < v.until {
                 return None;
             }
             let why = match (asks, &v.step) {
                 (true, _) => "something else asks there now",
+                _ if !read => "its program has not read the last key",
                 (_, Step::Typed) => "the command does not stand alone in its input box",
                 _ => "Claude Code did not show its list of blocked actions",
             };
             let so_far = match v.step {
                 Step::Typed => "nothing was pressed, and /permissions may still stand in its input box",
-                Step::Pressed => return self.leave(v.pane, format!("r was pressed at that action, but ph did not close the list, since {why}; look in its tab whether it was tried again")),
+                Step::Pressed => return self.leave(v.pane, asks, format!("r was pressed at that action, but ph did not close the list, since {why}; look in its tab whether it was tried again")),
                 _ => "ph pressed nothing more and left the screen as it is",
             };
-            return self.leave(v.pane, format!("{why}; {so_far}"));
+            return self.leave(v.pane, asks, format!("{why}; {so_far}"));
         }
         let press = |core: &mut Core, key: &str| {
             let k = input::named_key(key);
