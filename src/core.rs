@@ -1297,6 +1297,8 @@ impl Core {
             self.not_missed(id);
             if self.panes.get(&id).is_some_and(|p| p.state != State::None) {
                 self.event(id, "closed", String::new());
+                // Whatever closed it. Its turn would stay open for whoever counts from the log.
+                self.log(serde_json::json!({"pane": self.name_of(Some(id)), "state": State::None, "kind": ""}));
             }
             self.item_pane_gone(id);
             self.notify.closed(id, &self.name_of(Some(id)));
