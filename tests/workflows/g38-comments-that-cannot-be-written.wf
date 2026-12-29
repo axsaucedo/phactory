@@ -39,7 +39,9 @@ expect@10 A.state=done
 say S clear; chmod 700 notes; echo open-$((1+1))
 expect S.text~="open-2"
 advance 11000
-expect@10 G.row.39~="1 comment sent to A" A.text~="the host user has closed doc.md, which you opened for them. They left 1 comment, in " A.text~="/notes/doc-1.txt"
+# The row stays for 8 seconds, and the session may show it later than that.
+expect@10 G.row.39~="1 comment sent to A"
+expect@10 A.text~="the host user has closed doc.md, which you opened for them. They left 1 comment, in " A.text~="/notes/doc-1.txt"
 phrun X waiting
 expect X.out!~="cannot be written"
 say S clear; while [ -e notes/owed/doc-1.json ]; do sleep 0.1; done; ls notes/open | wc -l; echo looked-$((2+2))
