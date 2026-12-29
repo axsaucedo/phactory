@@ -87,11 +87,9 @@ fn floor() -> Option<String> {
     panel::other().filter(|p| p.contains('/') && p.chars().all(|c| c.is_ascii_alphanumeric() || "/._- '".contains(c)))
 }
 
-/// The folder of the Phactory Floor that stands there: what its program is the `bin/` of, if its guide for cards is there too.
+/// The folder of the Phactory Floor that stands there, and not of another program.
 pub fn floor_dir() -> Option<String> {
-    let command = floor()?;
-    let dir = command.trim_matches('\'').rsplit_once("/bin/")?.0;
-    fs::exists(format!("{dir}/docs/cards.md")).is_ok_and(|there| there).then(|| dir.into())
+    Some(floor()?.trim_matches('\'').strip_suffix("/bin/board")?.into())
 }
 
 /// The programs of ph that it may call, and where it may write. All else is refused without

@@ -70,6 +70,8 @@ The panel beside you, with a card for each thing. Put one up only if the work ca
 
 One plain `ph` or `board` command for each call, without `cd`, `&`, `>`, `$` or a backtick. Make calls that don't depend on each other at once.
 
+- `board` is `FLOOR/bin/board`. Always write the whole path.
+
 ## Guides
 
 Your system prompt names them. If you read one long ago, read it again.

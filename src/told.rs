@@ -25,11 +25,15 @@ pub const STARTED_BY: &str = "PH_STARTED_BY";
 /// The level of a session below the master (the Phantom): `coordinator` (the main session of a project) or `worker`.
 pub const LEVEL: &str = "PH_LEVEL";
 
+/// Where the Phactory Floor has its guide for cards, seen from its folder.
+const CARDS: &str = "docs/cards.md";
+
 /// A text as this ph gives it: with its own folder, and with that of the Phactory Floor. Without a Floor the lines that name it are
-/// left out, since an instruction that names what is not there fails at the worst time.
+/// left out, and those with its guide where it has none, since an instruction that names what is not there fails at the worst time.
 fn said(text: &str) -> String {
     let floor = if text.contains("FLOOR") { lead::floor_dir() } else { None };
-    let lines = text.lines().filter(|l| floor.is_some() || !l.contains("FLOOR"));
+    let guide = floor.as_ref().is_some_and(|d| Path::new(&format!("{d}/{CARDS}")).is_file());
+    let lines = text.lines().filter(|l| guide || !l.contains(if floor.is_some() { CARDS } else { "FLOOR" }));
     lead::here(&lines.map(|l| l.replace("FLOOR", floor.as_deref().unwrap_or_default()) + "\n").collect::<String>())
 }
 
@@ -40,7 +44,7 @@ pub fn level(level: &str) -> String {
 
 /// A guide, as `ph skill` prints it, and the names of those that are there.
 pub fn guide(name: &str) -> Result<String, String> {
-    let cards = lead::floor_dir().and_then(|d| fs::read_to_string(format!("{d}/docs/cards.md")).ok());
+    let cards = lead::floor_dir().and_then(|d| fs::read_to_string(format!("{d}/{CARDS}")).ok());
     let all: Vec<(&str, &str)> = GUIDES.into_iter().chain(cards.as_deref().map(|c| ("cards", c))).collect();
     let names = || all.iter().map(|g| g.0).collect::<Vec<_>>().join(", ");
     let none = || format!("no guide {name:?}; there is {}{}", names(), if cards.is_none() { " (cards comes with the Phactory Floor: ph set panel=floor)" } else { "" });

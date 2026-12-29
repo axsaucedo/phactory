@@ -19,7 +19,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 - Run a server the same way without `ph heavy`, and wait for its own words: `ph wait PANE --text "listening on"`.
 - Talk to a session: `ph tell PANE "TEXT"`. A message marked "not typed by the host user" comes from an agent, so it isn't their word.
 - Find a past session: `ph find WORDS`, then `ph open ID`.
-- Show the host user a page: `ph view FILE`, then end your turn. ph tells you when they close it and where their comments are. If a session started you, give it the path instead.
+- Show the host user a page: `ph view FILE`, then end your turn. ph tells you when they close it and where their comments are. Ask before you act on a comment marked (unfinished). If a session started you, give it the path instead.
 - Open many sessions at once: `ph apply`. Run something at set times: `ph auto add`. `ph help COMMAND` explains each.
 
 ### Guides
