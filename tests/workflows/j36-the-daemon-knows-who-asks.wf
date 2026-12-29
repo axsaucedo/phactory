@@ -46,6 +46,6 @@ say A finish
 expect A.state=done
 say S clear; /usr/bin/perl loose.pl $PH_BIN close N
 expect@10 S.text~="ph cannot see that pane S asks, since what started this command has ended: such a one may only tell, read and wait" N.text~="$"
-# One that names no pane either.
+# One that names no pane either counts as the host user (docs/security.md, what ph does not protect against).
 say S clear; env -u PH_PANE /usr/bin/perl loose.pl $PH_BIN tell A five
 expect@10 A.text~="took 2 lines: From a program outside of ph, not typed by the host user: | five"

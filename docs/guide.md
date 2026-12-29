@@ -320,6 +320,7 @@ The first line is the folder that most of your projects are in, `~/Programming` 
 
 In it, Enter goes there, and `C-t`, `C-s` and `C-i` open the project in a new tab, to the right or below instead.
 
+The index behind all this is in `~/.ph/index/`. It holds your prompts, so only you can read it, and it stays on this machine. You can delete it at any time; the next search makes it again, in about 5 seconds for several thousand sessions.
 
 ## The look
 

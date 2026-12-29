@@ -37,6 +37,7 @@ fn smooth(k: f32) -> f32 {
     k * k * (3.0 - 2.0 * k)
 }
 
+/// The drift: blue, pink, purple.
 pub fn hue(phase: f32) -> [f32; 3] {
     let (a, b, c) = ([0.0, 0.69, 1.0], [1.0, 0.37, 0.53], [0.69, 0.53, 1.0]);
     let k = phase.rem_euclid(1.0) * 3.0;

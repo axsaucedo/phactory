@@ -47,6 +47,7 @@ const SCENES = [
       ["Then you go back to your own work. The spaces wrap around, so the next one is checkout.", ["C-a", ")"]],
       ["The lead starts 2 agents with <code>ph new</code>. They land in its space, because a command from a pane opens in that pane's space. Your focus doesn't move, as today.", null, (w, wd) => { const s = wd.spaces[3]; add(wd, s, "changelog", "change"); add(wd, s, "smoke", "smoke"); w.unfold.add(s.id); }],
       ["One of them needs a permission. The lead can see that it's blocked, but it isn't allowed to answer for you, so it comes to your list.", null, (w, wd) => { wd.set(pk(wd, "smoke"), "blocked", "run make reset-staging?"); }],
+      ["You jump there, answer, and leave the rest to the lead. A space is also an easy thing to grant to an agent.", ["C-a", "N"]],
       ["When the release is out you go to the space in the sidebar and close all of it with <kbd>x</kbd>.", ["x"], (w, wd) => { const s = wd.spaces[3]; for (const p of wd.panesOf(s)) wd.set(p, "idle"); w.goSpace(s.id); w.enter(true); w.sel = "s:" + s.id; }],
     ] },
   { id: "temp", name: "A throwaway space", world: () => quiet(WORLDS.day()),

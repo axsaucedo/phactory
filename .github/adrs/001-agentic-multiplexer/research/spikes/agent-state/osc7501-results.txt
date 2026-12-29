@@ -33,6 +33,7 @@
   29.06   HOOK   UserPromptSubmit  
   30.45 OSC7501  working   Writing b.txt
   30.49   HOOK   PreToolUse Write 
+  30.54 OSC7501  blocked permission  approve Write: <path>
   30.59   HOOK   PermissionRequest Write 
   30.60     FILE waiting|alive=True
   36.59   HOOK   Notification permission_prompt 

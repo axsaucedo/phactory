@@ -33,6 +33,7 @@ const INFO = {
     ["Keyboard", "<kbd>C-a w</kbd> goes in, <kbd>j</kbd> <kbd>k</kbd> pick, <kbd>Enter</kbd> goes there."],
     ["Mouse", "Click a tab or a pane."],
     ["Motion", "Slides in, and otherwise stays still."],
+    ["Adds", "You can point at any pane. It tells you where things are, but you'd have to go there to read what they want. Branch and context are already on the agent's own last line, and context only reaches us through a statusline script."]] },
   E: { short: "E. Row that speaks", name: "E. The bottom row says who needs you, and a list rises from it", line: "The better tabs and titles of A, and the row you already have tells you who waits and what for. No columns and no new rows.", rows: [
     ["Shows", "While somebody waits, the left of the bottom row has the name, the words and the time of whoever waited longest, with the 2 keys that matter beside it. When nobody waits it has your key hints, as today."],
     ["Opens, closes", "The row changes by itself, over 120 ms. <kbd>C-a w</kbd> raises the list over the lower part of the screen and <kbd>Esc</kbd> drops it. Your panes keep their size."],
@@ -46,6 +47,7 @@ const INFO = {
     ["Keyboard", "<kbd>C-a N</kbd> goes to the first, <kbd>C-a w</kbd> goes into the card."],
     ["Mouse", "Click an agent."],
     ["Motion", "It slides in from the right edge."],
+    ["Adds", "You can't miss it, but it covers the pane on the right at a moment you didn't choose, for as long as somebody waits. With many panes somebody nearly always does."]] },
 };
 const ORDER = ["today", "A", "B", "C", "D", "E", "F"];
 

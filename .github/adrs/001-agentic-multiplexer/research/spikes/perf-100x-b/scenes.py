@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Makes the scenes the timings run on, once: a picture of the cells and the palette, for each state.
 
+  scenes.py OUT        writes OUT/<state>.png and OUT/<state>.json at a large window size
                        (169 x 51 cells of 16 x 33, in 2704 x 1698 pixels), sidebar on, 10 panes
 
 It uses the headless client and the small terminal of tools/shadercheck.py, with a daemon of its own

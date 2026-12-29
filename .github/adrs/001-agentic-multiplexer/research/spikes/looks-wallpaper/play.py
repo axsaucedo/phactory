@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
+"""See it live: ./play.sh      Opens a Ghostty window of ours with the picture and fake agents in it.
 Your own window, ph, config and pictures are not touched. The keys below work in the terminal you started it from."""
 import sys, termios, tty, select
 if not (sys.stdin.isatty() and sys.stdout.isatty()): sys.exit("play.py opens a window in front of you, so it only runs when you start it from a terminal.")
 from stage import *
 KEYS = """
+  which one      3  the third iteration (it starts with this)      2  the second      1  the first      0  the picture as it is today
   its pieces     l  the level: medium, high, low, off              v  the breath on or off
   the factory    w  the next agent starts to work: light on a record, light runs faster, breath a little quicker (up to four times)
                  b  the pane below asks you something: warm light gathers there, one long breath      y  you answer
@@ -18,6 +20,7 @@ KEYS = """
                  q  close
 Everything eases, so give each key two or three seconds. After a key of the first two rows the light needs a moment to load.
 """
+LOOKS = {"3": ("the third iteration", {}), "2": ("the second iteration", dict(round=3, treat=3, eyes=1)), "1": ("the first iteration", dict(iter=1)), "0": ("the picture as it is", None)}
 def main():
     print(__doc__ + "\nopening..."); d = daemon(); w = None; look, breath, motion, rest = "3", True, True, False; level = ["medium", "high", "low", "off"]; old = termios.tcgetattr(0)
     try:

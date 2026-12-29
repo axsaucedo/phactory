@@ -3,6 +3,7 @@ and src/marks.rs, and a pixel is the mean of 64 points in it. Nothing is drawn l
 import numpy as np
 
 C1, C2, C3 = (np.array(c) / 255 for c in ((168, 112, 255), (0, 176, 255), (255, 94, 135)))    # look::THEMES[0], purple
+CW, CH, SPAN = 16, 33, 56 * 16                                                                 # a cell in pixels
 WHITE, BLACK = np.ones(3), np.zeros(3)
 
 def cycle(k):

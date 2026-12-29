@@ -441,6 +441,7 @@ func isKey(e inEv, cp rune, mods ghostty.Mods) bool {
 	return e.kind == evKey && e.cp == cp && e.mods == mods
 }
 
+// binding: the key after the prefix (C-a).
 func (c *Core) binding(e inEv) {
 	f := c.panes[c.focus()]
 	c.logKey(e)

@@ -83,6 +83,7 @@ def add(kind, f, knob, *rows, still=None):
 add("tabs", tabs, lambda i: f"tabs={i + 1} bar={2 if i == 10 else 1}",
     ("line", "Tabs: line", "A thin turning line under the tab in front. It stretches to the next tab. From the first mockup."),
     ("pill", "Tabs: pill", "The turning line goes all round the tab as a capsule. From the first mockup."),
+    ("slant", "Tabs: slant", "Leaning blocks. From the first mockup."),
     ("wave", "Tabs: wave", "One line runs under every tab and rises over the one in front. Switching sends the hill along."),
     ("liquid", "Tabs: liquid", "A filled drop with dark letters. It thins while it flows and wobbles when it lands."),
     ("aurora", "Tabs: aurora", "No shape at all: light stands up from the line behind the name and sways."),

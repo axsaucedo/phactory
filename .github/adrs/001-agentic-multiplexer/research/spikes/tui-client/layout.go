@@ -8,6 +8,8 @@ package main
 // layout through `amux list -json`.
 //
 // Screen model: row 0 is the tab bar. A pane alone in its tab fills the rest.
+// In a split, every pane gives up its bottom row to a border line (as
+// tmux does with pane-border-status bottom), and side-by-side panes
 // are separated by a one-column divider.
 
 /*

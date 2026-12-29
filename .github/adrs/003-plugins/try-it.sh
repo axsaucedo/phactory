@@ -1,10 +1,12 @@
 #!/bin/sh
 # Puts eight plugins into the staging copy of ph (~/.ph-dev), never into the real one (~/.ph), with a copy of the four programs
+# they need, since a build in their own repositories may be cleaned away at any time. The repositories lie beside this one. Run it again
 # to take newer ones. Without one of the programs only its own plugins are left out. GETTING-STARTED.md says the rest.
 set -eu
 ph=${1:-$HOME/.ph-dev}
 [ "$ph" != "$HOME/.ph" ] || { echo "not into the real ph" >&2; exit 1; }
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
+own=$(cd "$repo/.." && pwd)
 bin=$ph/plugins-data/bin
 mkdir -p "$bin"
 take() { # NAME FOLDER BUILT PLUGINS: the newest one, else the copy of before

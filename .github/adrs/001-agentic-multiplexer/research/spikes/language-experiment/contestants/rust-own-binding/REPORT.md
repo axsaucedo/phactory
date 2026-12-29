@@ -183,7 +183,7 @@ Threads: 3 per pane (reader, writer, waiter) plus 2 per stream client and 1 per 
 
 ## Toolchains I added
 
-Rust 1.96 (`rustup toolchain install 1.96`), selected by `rust-toolchain.toml` in this folder; the machine default stays 1.95. Nightly 2026-12-20 with `rust-src`, used only for the sanitizer builds. rustup updated itself from 1.29.0 to 1.29.4 when the first toolchain was installed; I did not ask it to, and I did not change any default.
+Rust 1.96 (`rustup toolchain install 1.96`), selected by `rust-toolchain.toml` in this folder. Nightly 2026-12-20 with `rust-src`, used only for the sanitizer builds.
 
 ## Not done
 
