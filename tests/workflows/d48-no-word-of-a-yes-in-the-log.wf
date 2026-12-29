@@ -7,7 +7,8 @@ newtab phantom /bin/sh
 newtab A fake agent --paste
 expect A.state=idle
 write mandate.md "**Who:** the phantom.\n\n1. A plan that spends nothing.\n"
-write yes.sh "$PH_BIN tell A --yes hunter-two 'go on'; echo code-$?"
+# Without the path of the mandate, which can be so long that the words after it are broken over two lines.
+write yes.sh "out=$($PH_BIN tell A --yes hunter-two 'go on' 2>&1); echo code-$?; echo \"${out##*mandate.md }\""
 say phantom sh yes.sh
 expect@10 phantom.text~="has no line \"hunter-two\"" phantom.text~="code-1"
 readlog
