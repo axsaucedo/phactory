@@ -1,3 +1,8 @@
+# make splits a path at a blank, and what deletes a folder of its own would then delete the one above.
+ifneq ($(words $(CURDIR)),1)
+$(error This folder has a blank in its path, which make cannot handle. Please move it to a path without one)
+endif
+
 # phactory. Run `make help` for the targets.
 
 # The one place the Ghostty library is pinned. The checksum is the one in the
