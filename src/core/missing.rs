@@ -8,7 +8,8 @@ use std::time::Duration;
 
 /// A plugin that ended at once has its second start after a minute.
 const LOOK: Duration = Duration::from_secs(75);
-/// On a full Mac a session can need longer than that. While the pane of a missing one runs, ph looks once more so much later.
+/// On a full Mac a session can need longer than that. While the pane of a missing one runs, or a
+/// plugin that ended has its second start still to come, ph looks once more so much later.
 const AGAIN: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
@@ -79,7 +80,7 @@ impl Core {
         }
         let runs = |id: &PaneId| self.panes.get(id).is_some_and(|p| p.exit.is_empty());
         let slow = self.missing.sessions.iter().any(|(id, _, spoke)| runs(id) && self.not_back(*id, *spoke).is_some());
-        if slow && !self.missing.second {
+        if (slow || self.feeds_due().is_some()) && !self.missing.second {
             (self.missing.at, self.missing.second) = (Some(Instant::now() + AGAIN), true);
             return;
         }
