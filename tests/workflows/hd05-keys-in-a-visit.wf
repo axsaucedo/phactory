@@ -11,6 +11,7 @@ newtab D /bin/sh
 say A rename apples
 say B rename berries
 say C rename cherries
+expect A.text~="renamed apples" B.text~="renamed berries" C.text~="renamed cherries"
 advance 1500
 phrun H hide B C D
 tab 2
