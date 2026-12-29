@@ -15,6 +15,7 @@ mod answers;
 mod asks;
 mod auto;
 mod children;
+mod commands;
 mod comments;
 mod cut;
 mod dialog;
@@ -281,6 +282,8 @@ pub struct Core {
     /// What waits for him.
     inbox: inbox::Inbox,
     cuts: cut::Cuts,
+    /// The commands of sessions that run, for the line in the log when one ends.
+    commands: commands::Commands,
     tells: Vec<tell::Tell>,
     permits: permit::Permits,
     answers: answers::Answers,
@@ -382,6 +385,35 @@ pub struct Core {
     autos: Autos,
 }
 
+/// The program that was asked for, as it may stand in the log: only one that there is. Anything else is a word that somebody typed.
+fn program_word(word: &str) -> String {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let there = !word.is_empty() && if word.contains('/') { std::path::Path::new(word).is_file() } else { std::env::split_paths(&path).any(|d| d.join(word).is_file()) };
+    if there { word.into() } else { "...".into() }
+}
+
+/// Why ph refused something, for the log: without any word that was typed for it, since each can be a password.
+fn reason(why: &str, typed: &[String]) -> String {
+    let mut why = why.to_string();
+    for w in typed.iter().flat_map(|t| t.split_whitespace()).filter(|w| w.len() > 3 && w.contains(|c: char| !c.is_alphanumeric())) {
+        why = why.replace(w, "...");
+    }
+    // And what a sentence of ph has made of one: in quotes, in small letters or cut short.
+    let bare: Vec<String> = typed.iter().flat_map(|t| t.split(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    let hides = |run: &str| {
+        let run = run.to_lowercase();
+        bare.iter().any(|w| *w == run || run.len() > 3 && w.contains(&run) || w.len() > 3 && run.contains(w.as_str()))
+    };
+    let (mut said, mut rest) = (String::new(), why.as_str());
+    while !rest.is_empty() {
+        let word = rest.starts_with(char::is_alphanumeric);
+        let (run, after) = rest.split_at(rest.find(|c: char| c.is_alphanumeric() != word).unwrap_or(rest.len()));
+        said += if word && hides(run) { "..." } else { run };
+        rest = after;
+    }
+    feed::short(&said, 300)
+}
+
 impl Core {
     pub fn new(cfg: Config, tx: Sender<Msg>) -> Self {
         let log = (!cfg.log_path.is_empty()).then(|| std::fs::OpenOptions::new().create(true).append(true).open(&cfg.log_path).ok()).flatten();
@@ -439,6 +471,7 @@ impl Core {
             waits: Vec::new(),
             inbox: Default::default(),
             cuts: Default::default(),
+            commands: Default::default(),
             tells: Vec::new(),
             permits: Default::default(),
             answers: Default::default(),
@@ -504,6 +537,25 @@ impl Core {
         c.staging = c.dir().is_some_and(|d| d.ends_with("/.ph-dev"));
         c.notify = Notify::new(c.dir(), &c.cfg.sock_path);
         c
+    }
+
+    /// The answer to a request that ph refuses, with its reason in the log.
+    fn refuse(&mut self, op: &str, pane: &str, why: String) -> Reply {
+        self.log(serde_json::json!({"op": op, "pane": self.pane_word(pane), "ok": false, "why": reason(&why, &self.typed_for(&[pane]))}));
+        Reply::err(why)
+    }
+
+    /// The name of a pane as it may stand in the log: only one that there is.
+    fn pane_word<'a>(&self, name: &'a str) -> &'a str {
+        if name.is_empty() || self.pane_by_name(name).is_some() { name } else { "..." }
+    }
+
+    /// Of these words those that no reason in the log may repeat: all but the names of panes. And what such a pane asks, which ph says
+    /// when it refuses to type there: that can be a whole command.
+    fn typed_for(&self, words: &[&str]) -> Vec<String> {
+        let there = |w: &&&str| !w.is_empty() && self.pane_by_name(w).is_some();
+        let asks = words.iter().filter(there).filter_map(|w| self.panes.get(&self.pane_by_name(w)?)).map(|p| p.msg.clone());
+        words.iter().filter(|w| !there(w)).map(|w| w.to_string()).chain(asks).collect()
     }
 
     /// One line in the log: what happened, when. Never pane output or
@@ -707,17 +759,17 @@ impl Core {
                 let _ = done.send(());
             }
             Msg::Req(r, conn, reply) if r.op == "wait" => {
-                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { r.pane.clone() } else { r.panes.join(",") }, "state": r.state, "len": r.text.len()}));
+                self.log(serde_json::json!({"op": "wait", "from": r.from, "pane": if r.panes.is_empty() { self.pane_word(&r.pane).to_string() } else { r.panes.iter().map(|p| self.pane_word(p)).collect::<Vec<_>>().join(",") }, "state": r.state.split(',').map(|s| if requests::waits_for(s.trim()) { s } else { "..." }).collect::<Vec<_>>().join(","), "len": r.text.len()}));
                 self.wait(*r, conn.map_or(0, |c| c.0), reply)
             }
             Msg::Req(r, _, reply) if r.op == "tell" => {
-                self.log(serde_json::json!({"op": "tell", "from": r.from, "pane": r.pane, "len": r.text.len()}));
+                self.log(serde_json::json!({"op": "tell", "from": r.from, "pane": self.pane_word(&r.pane), "len": r.text.len()}));
                 self.tell(*r, reply)
             }
             Msg::Req(r, _, reply) if r.op == "permit" => self.permit(*r, reply),
             Msg::Req(r, _, reply) if r.op == "enter" => self.enter(*r, reply),
             Msg::Req(r, _, reply) if r.op == "answer" => {
-                let said = self.answer(&r).map_or_else(Reply::err, Reply::text);
+                let said = self.answer(&r).map_or_else(|e| self.refuse("answer", &r.pane, e), Reply::text);
                 // One that has to look into Claude Code's list first answers when it has.
                 match self.permits.visit.as_mut().filter(|v| v.reply.is_none()) {
                     Some(v) => v.reply = Some(reply),
@@ -734,9 +786,13 @@ impl Core {
                     self.back = None;
                 }
                 let mut entry = (!matches!(op.as_str(), "version" | "state" | "frames" | "panes")).then(|| {
-                    serde_json::json!({"op": op, "from": r.from, "pane": r.pane, "len": r.data.len(),
-                        "argv0": r.argv.first(), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
+                    serde_json::json!({"op": op, "from": r.from, "pane": self.pane_word(&r.pane), "len": r.data.len(),
+                        "argv0": r.argv.first().map(|a| program_word(a)), "argc": r.argv.len(), "cwd": r.cwd, "cols": r.cols, "rows": r.rows})
                 });
+                let set = r.argv.first().filter(|_| op == "set").and_then(|a| Some(a.split_once('=')?.0.to_string()));
+                let mut typed = self.typed_for(&[&r.pane, &r.name, &r.cwd, &r.dir, &r.state, &r.kind, &r.about, &r.yes, &r.no, &r.size, &r.at, &r.title, &r.level, &r.under, &r.session, &r.text]);
+                typed.extend(self.typed_for(&r.argv.iter().chain(&r.panes).chain(r.env.values()).map(String::as_str).collect::<Vec<_>>()));
+                typed.push(String::from_utf8_lossy(&r.data).into_owned());
                 let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.request(*r, conn)));
                 let rep = match res {
                     Ok(rep) => rep,
@@ -751,6 +807,14 @@ impl Core {
                 }
                 if let Some(e) = entry.as_mut() {
                     e["ok"] = serde_json::json!(rep.as_ref().is_none_or(|r| r.ok));
+                    if let Some(r) = rep.as_ref().filter(|r| !r.ok) {
+                        e["why"] = reason(&r.err, &typed).into();
+                        // Of a folder nobody knows then whether it is one.
+                        e["cwd"] = "...".into();
+                    } else if let Some(name) = set {
+                        // It is one of ph's settings. What it is set to can be an address or a command with a password.
+                        e["argv0"] = format!("{name}=...").into();
+                    }
                     e["layout"] = self.layout_log();
                     let e = e.take();
                     self.log(e);
@@ -801,7 +865,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.commands_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -911,6 +975,7 @@ impl Core {
         self.end_snoozes();
         self.see_to_cut();
         self.see_to_owed();
+        self.see_to_commands();
         self.see_to_rows();
         let evs = self.dec.flush_stale(now);
         self.hand = self.dec_hand;

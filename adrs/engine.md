@@ -152,6 +152,6 @@ Why: a layout is thrown away on purpose, and his notifications must not go back 
 
 ## The log records commands and state changes, never pane output
 
-With a log path, `Core::log` appends one JSON line per request (except `state`, `frames` and `panes`), key binding, client leaving, pane exit and status change. Typed data is logged as its length only. There is no export to a workflow yet.
+With a log path, `Core::log` appends one JSON line per request (except `state`, `frames` and `panes`), key binding, client leaving, pane exit and status change. Typed data is logged as its length only. A request that is refused has its reason. No typed word is logged that ph does not know, since each can be a password: a pane or a program is named only if there is one, a setting has no value, and no word of the request stands in the reason, nor what a session asks (`reason` in `src/core.rs`). Rejected: to cut only what stands behind a `=` or a space, which let a password through that is a word of its own. When a command of a session has ended there is a line with the session, the program's name and how long it ran (`src/core/commands.rs`, `d43`): never an argument, and not how it ended, which only its parent hears. ph looks every 5 seconds while an agent works, so a shorter one is missed. Rejected: a hook of the agent for each command, which starts a program every time and only some agents have. There is no export to a workflow yet.
 
 Why: a bug the owner hits should be replayable as a workflow without his screen contents or keystrokes leaving the machine.
