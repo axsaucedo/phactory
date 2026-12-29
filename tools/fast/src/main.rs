@@ -167,7 +167,7 @@ fn main() {
     }
     // Never a guess: a workflow that ran a stand-in where ph was meant had passed. `make fast` is red if there is such a line.
     let Some(what) = which(&me) else {
-        let file = std::env::var("FAST_LINKS").unwrap_or_default() + "wrong";
+        let file = std::env::var("FAST_WRONG").unwrap_or("wrong".into());
         let _ = std::fs::OpenOptions::new().create(true).append(true).open(file).and_then(|mut f| std::io::Write::write_all(&mut f, format!("{me} in {}\n", std::env::current_dir().unwrap_or_default().display()).as_bytes()));
         eprintln!("fast: {me} is neither ph, the runner nor a stand-in by its name");
         std::process::exit(97);
