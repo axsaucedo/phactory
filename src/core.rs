@@ -775,7 +775,7 @@ impl Core {
             Msg::Req(r, _, reply) if r.op == "permit" => self.permit(*r, reply),
             Msg::Req(r, _, reply) if r.op == "enter" => self.enter(*r, reply),
             Msg::Req(r, _, reply) if r.op == "answer" => {
-                let said = self.answer(&r).map_or_else(|e| self.refuse("answer", &r.pane, "", e), Reply::text);
+                let said = self.answer(&r).map_or_else(|e| self.refuse("answer", &r.pane, &r.text, e), Reply::text);
                 // One that has to look into Claude Code's list first answers when it has.
                 match self.permits.visit.as_mut().filter(|v| v.reply.is_none()) {
                     Some(v) => v.reply = Some(reply),
