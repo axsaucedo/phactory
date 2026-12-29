@@ -80,6 +80,8 @@ What several tools learned about one subject, and what phactory does today.
 
 The studies have material on these. Write the page when a feature needs it.
 
+- **tty7, sesh:** grouping by project, and pickers. See `research/codebases/small-and-adjacent.md`.
+- **agentsview, agent-deck, kwt:** finding and resuming old sessions. See the same page.
 - **T3 Code:** temporary sessions that can be kept. See the same page.
 - **What Claude Code and Codex offer a wrapper.** See `research/harnesses.md`.
 - **Choosing an emulator.** See `research/engine-options.md`.

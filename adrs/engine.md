@@ -130,6 +130,7 @@ Why: written only at the stop, a kill would leave nothing. A database was asked 
 
 A shell that ends closes its pane, also when a signal ended it. If it was a signal, nothing is saved for the next `LOST_FOR` (10 s, `Core::unsaved`), counted from the first such shell. So if the daemon dies or is told to stop within that time, all of them come back (`r12`). If it lives on, the layout is saved as it then is. `ph restart` does not wait: he asks for it, and has seen what is gone.
 
+Why: many shells can be ended from outside within a second, and then the daemon. The layout was saved after each of them, and only the last few panes came back. An exit code is left out, since a shell that he leaves himself has one.
 
 What it costs: a shell that he ends with a signal himself comes back if ph dies within 10 s, and what else changes in those 10 s (a pane he opens, a name) is lost then. The other rule was to take many panes that end within a second for a kill from outside. It needs a number for "many", which is wrong for someone with 3 panes, and it knows only after the first few are written out, so it would need a copy to go back to. This rule needs no count and has nothing to undo.
 

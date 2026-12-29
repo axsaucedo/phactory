@@ -106,6 +106,27 @@ expect@5 A.text~="pressed \"\\x1b\""
 say A finish
 termkeys T C-a g
 expect@5 A.state=done
+# With an id its answer is not known then. What the host user types there while ph is at the list does not answer the question.
+write see.sh "jq -r '.answers[] | [.id, .state, .why] | join(\" \")' phantom/answers.json; echo seen-$((1+1))"
+write asks-at "r"
+type A "on\r"
+expect@5 A.text~="said: on"
+advance 11000
+type p4 "yes@k1\r"
+expect@5 A.text~="Recently blocked"
+focus A
+termkeys T z Enter
+expect@10 A.text~="touch other"
+expect@5 T.screen~="what you typed there just before was not typed"
+sleep 1000
+expect A.text!~="pressed"
+say S clear; sh see.sh
+expect@5 S.text~="seen-2" S.text~="k1 not known r was pressed at that action"
+termkeys T Escape
+expect@5 A.text~="pressed \"\\x1b\""
+say A finish
+termkeys T C-a g
+expect@5 A.state=done
 # And with nothing in between it goes as ever.
 type A "on\r"
 expect@5 A.text~="said: on"
