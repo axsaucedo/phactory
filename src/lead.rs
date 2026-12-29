@@ -75,15 +75,18 @@ fn settings() -> String {
     serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
 }
 
+/// What the host user has beside it in place of its tasks (`panel=`), which it may also fill: with `add`, `end` and `ls` and nothing more of that
+/// program, and only if the command is a path and plain words, in quotes or not, since a sign of the shell would mean more in a rule.
+fn floor() -> Option<String> {
+    panel::other().filter(|p| p.contains('/') && p.chars().all(|c| c.is_ascii_alphanumeric() || "/._- '".contains(c)))
+}
+
 /// The programs of ph that it may call, and where it may write. All else is refused without
 /// asking: a question of its own would stand on a screen that he opens to hear how things are.
 /// No clock either: ph wakes it (wait.rs), and each look on a clock costs the whole talk.
 fn rights() -> Value {
     let me = me();
-    // What the host user has beside it in place of its tasks (`panel=`) it may also fill: these three words and nothing more of
-    // that program, and only if the command is a path and plain words, since a sign of the shell would mean more in a rule.
-    let plain = |c: char| c.is_ascii_alphanumeric() || "/._- ".contains(c);
-    let floor = panel::other().filter(|p| p.chars().all(plain)).into_iter().flat_map(|p| ["add *", "end *", "ls"].map(|w| format!("Bash({p} {w})")));
+    let floor = floor().into_iter().flat_map(|p| ["add *", "end *", "ls"].map(|w| format!("Bash({p} {w})")));
     let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]).chain(floor);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
@@ -135,8 +138,9 @@ pub fn no_mandate() -> String {
 /// What it is told to be.
 fn page() -> String {
     // An instruction that names what is not there would make it fail at the worst time.
-    let lines = ABOUT.lines().filter(|l| knows("heavy") || !l.contains("HEAVY"));
-    here(&lines.map(|l| l.replace("HEAVY", "ph heavy") + "\n").collect::<String>())
+    let floor = floor();
+    let lines = ABOUT.lines().filter(|l| (knows("heavy") || !l.contains("HEAVY")) && (floor.is_some() || !l.contains("FLOOR")));
+    here(&lines.map(|l| l.replace("HEAVY", "ph heavy").replace("FLOOR", floor.as_deref().unwrap_or_default()) + "\n").collect::<String>())
 }
 
 /// All that it needs, put in place each time ph opens it, so that he has no step to take: what is ph's is
