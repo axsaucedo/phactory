@@ -71,11 +71,12 @@ readlog
 expect log~="the session C: its agent is not there" log~="the Floor: its program ended with 4" log~="the plugin falls: its feed ended with 3" log!~="session A" log!~="the window"
 say S rm broken; echo mend-$((1+1))
 expect S.text~="mend-2"
-# A window that passes for a plain terminal, where one with pictures was before. The restart ends the one before.
+# A window that passes for a plain terminal, where one with pictures was before. Those from before come back too, but their terminal in this test
+# does not say a second time what it is, so ph does not count them as windows yet.
 restart
 expect@20 A.state=idle phantom.text~="ready"
 say C echo shell-$((1+1))
-expect C.text~="shell-2" clients=0 feeds~="falls"
+expect C.text~="shell-2" feeds~="falls"
 term W 200 45
 expect W.screen~="phantom"
 advance 76000

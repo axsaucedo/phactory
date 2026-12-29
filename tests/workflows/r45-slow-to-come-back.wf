@@ -39,7 +39,8 @@ advance 20000
 say S clear; rm early; sh ended.sh
 expect S.text~="ended-late"
 advance 56000
-say S clear; grep -c '"op":"back"' ph.log; echo looks-$((1+1))
+write looks.sh "grep -c '\"op\":\"back\"' ph.log; echo looks-$((1+1))"
+say S clear; sh looks.sh
 expect S.text~="1\nlooks-2"
 advance 61000
 say S clear; sh looked.sh 2
