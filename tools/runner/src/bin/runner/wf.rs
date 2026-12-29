@@ -738,9 +738,12 @@ fn condition(e: &str) -> Option<(String, &'static str, String)> {
     })
 }
 
-/// What the number of an expect@N or a within@N leaves, and nothing for any other step.
+/// What the number of an expect@N or a within@N leaves, 5 s for an advance, and nothing for any other step.
 fn own_patience(d: &Daemon, st: &Step) -> Option<Duration> {
     let word = st.arg(0);
+    if word == "advance" {
+        return Some(Duration::from_secs(5));
+    }
     let secs = atoi(word.strip_prefix("expect@").or(word.strip_prefix("within@"))?);
     // What an advance took of it is gone, but for the five seconds that a program may need to start.
     Some(Duration::from_millis((secs * 1000 - d.ahead.load(Ordering::SeqCst)).max(secs.min(5) * 1000) as u64))

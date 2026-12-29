@@ -29,9 +29,9 @@ phrun J tmp list --json
 expect J.out~="\"pane\":\"p5\"" J.out~="\"session\":\"tmp-1\"" J.out~="\"files\":1"
 phrun O open tmp-1
 expect@5 O.out=p6 p6.session=tmp-1 p6.temporary~="piece-1" p6.cwd~="-piece-1-id-tmp-1"
-phrun K keep tmp-2 --name second
-expect K.code=0 K.out~="kept/second"
-phrun F find second
+phrun K keep tmp-2 --name lanterns
+expect K.code=0 K.out~="kept/lanterns"
+phrun F find lanterns
 expect F.out~="tmp-2" F.out!~="[temporary]"
 phrun C tmp clean
 expect C.code=0 C.out="discarded 0 folders, held for a day"

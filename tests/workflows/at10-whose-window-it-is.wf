@@ -28,11 +28,13 @@ expect@20 S.text~="second-2"
 expect A.state=blocked A.text!~="approved"
 say S clear; wc -l < asked | tr -d ' '
 expect S.text~="3"
-# It says it late: a key before that is told so, the next one counts.
-say S clear; sh says.sh 'sleep 2; exit 0'
+# It says it late, when the file is there: a key before that is told so, the next one counts, which is typed once ph has heard it.
+write late.sh "mkdir -p own; rm -f own/phfake-terminal; cp $PH_FAKE own/phfake-terminal; (sleep 1; printf 'y\\r'; until grep -q '\"terminal\":true' ph.log; do sleep 0.1; done; printf 'y\\r'; sleep 1; printf '\\001d'; sleep 1) | env -u PH_PANE own/phfake-terminal ghostty $PH_BIN attach A > /dev/null 2>&1; echo third-$((1+1))"
+say S clear; sh says.sh 'until [ -e tell ]; do sleep 0.1; done; exit 0'
 expect S.text~="says-2"
-say S clear; sh look.sh third 1 5
+say S clear; sh late.sh
 expect@20 T.screen~="macOS has not said yet who signed the app of this window; press it again in a moment"
+write tell yes
 expect@20 S.text~="third-2"
 expect A.state=working A.text~="approved"
 # What it is asked: the running program, by its team and its name.
