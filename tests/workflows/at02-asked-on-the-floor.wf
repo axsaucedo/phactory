@@ -42,8 +42,9 @@ expect@10 p4.text~="only the program of the Phactory Floor itself answers a ques
 type p4 "wrong\r"
 expect@10 p4.text~="the card does not say letter by letter what is asked; nothing was answered"
 type p4 "late\r"
-expect p4.text~="late"
+expect p4.text~="late: read"
 advance 6000
+write late-goes ""
 expect@10 p4.text~="ph has seen no key of the host user on the Phactory Floor just now; nothing was answered"
 expect A.state=blocked A.text!~="hook:" mandate-ledger.md.lines=0
 # Their key does, for this one time and with no rule for the next. The ledger says no more than ph knows.

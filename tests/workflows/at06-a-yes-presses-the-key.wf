@@ -36,10 +36,11 @@ expect@5 A.state=blocked
 advance 1500
 expect@10 asks~="A dialog"
 type p4 "late\r"
-# The stand-in reads the card before it waits, and shows nothing of that: so half a second.
-sleep 500
+expect p4.text~="late: read"
 say S clear; cp other perm; echo changed-$((1+1))
-expect@10 S.text~="changed-2" p4.text~="it has changed; nothing was answered" A.text!~="pressed" A.text~="weekly"
+expect S.text~="changed-2" A.text~="weekly"
+write late-goes ""
+expect@10 p4.text~="it has changed; nothing was answered" A.text!~="pressed" A.text~="weekly"
 advance 1500
 type p4 "no\r"
 expect@5 A.text~="pressed \"" A.text~="[B" mandate-ledger.md.lines=2 mandate-ledger.md.last~="weekly"

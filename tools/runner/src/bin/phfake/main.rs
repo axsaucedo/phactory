@@ -106,7 +106,7 @@
 //!                   stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), enter-ready, send@ID TEXT, an answer for the
-//!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
+//!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, to the card as it stands now, but only once a file "late-goes" is in PH_DIR), wrong (yes, to a changed text), child (yes, by a program it
 //!                   starts). It prints what ph says.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
@@ -1350,7 +1350,9 @@ fn floor() {
         let all = asks();
         let q = all.as_array().and_then(|a| a.iter().find(|q| q["pane"] == why)).unwrap_or(&all[0]).clone();
         if word == "late" {
-            std::thread::sleep(Duration::from_secs(2));
+            println!("late: read");
+            // A minute at most, or it stays when its workflow has failed.
+            (0..1200).take_while(|_| !in_dir("late-goes")).for_each(|_| sleep_ms(50));
         }
         let text = q["text"].as_str().unwrap_or("").to_string() + if word == "wrong" { " " } else { "" };
         let req = serde_json::json!({"op": "answer", "id": given, "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" || option(word) { word } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
