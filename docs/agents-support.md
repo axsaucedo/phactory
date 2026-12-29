@@ -49,7 +49,8 @@ What ph makes of each, for the Phactory Floor. "Options": the card has each answ
 | Copilot: start an extension | Yes and no | Real, 1.0.130-16. Several extensions are asked for one after the other, each with a card. |
 | Copilot: "Enable autopilot mode" | Its tab | Real, 1.0.130-16: its card has no key. Fake: `at28`, `at29`. With `"defaultPermissionMode": "allow-all"` in its settings it does not come. |
 | Copilot: a session that another program may hold ("Session in use") | Its tab | Read in its program, and fake: `at28`. |
-| Copilot: a path outside of its folder ("Allow path access") | Yes and no | Its screen is real, 1.0.130-16. The answers are fake: `at30`. |
+| Copilot: a path outside of its folder ("Allow path access"), to read or to write | Yes and no | Real for reading, 1.0.130-16. For writing its screen and Escape are real, the yes is fake: `at30`. A command that writes there asks as a command, and says so above it. |
+| Copilot: an address ("Do you want to allow this access?") | Yes and no | Its screen and Escape are real, 1.0.130-16. The keys from a card are fake: `at30`. |
 | Copilot: a login, a new version | Nothing | Nobody looked |
 
 The phantom can say yes to a question of Copilot whose card has yes and no, by a line of the mandate that names these (`ph tell PANE --yes LINE TEXT`). Real for a command, with 1.0.130-16. Fake: `at28` to `at30`.

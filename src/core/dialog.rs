@@ -124,7 +124,7 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
 const IN_ITS_TAB: [&str; 2] = ["Enable autopilot mode", "Session in use"];
 
 /// A question of Copilot, as 1.0.130 draws it, seen on 28 and 29 December 2026: whether a folder is trusted, for this session or for good,
-/// an extension is started, a path outside of its folder may be read, or a command may run. It stands in a frame at the end of the screen, with at most the status line of the
+/// an extension is started, a path outside of its folder may be used, an address be asked, or a command may run. It stands in a frame at the end of the screen, with at most the status line of the
 /// host user below it, one row. Of a long command the beginning fits, and a row says that there is more. One without a plain yes, which
 /// is for this once, is answered in its tab.
 fn of_copilot(rows: &[&str]) -> Option<Shown> {
@@ -137,21 +137,24 @@ fn of_copilot(rows: &[&str]) -> Option<Shown> {
     // The row above the answers says what is asked, and nothing further up does: the first row is a title that the session writes itself
     // for a command (at27, at28). Between the two stands at most Copilot's row that the command is cut.
     let asks = inner.get(1..first)?.iter().rev().map(|r| r.trim()).find(|r| !["", "review full tool output before approving"].contains(r))?;
-    let command = asks == "Do you want to run this command?";
+    // A no to any of these three ends the turn. The one for a path can have no answer "No", so all of them get Escape. 1.0.130-16.
+    let turn = match asks {
+        "Do you want to run this command?" | "Do you want to allow this access?" => true,
+        "Do you want to allow this?" => inner[0].trim() == "Allow path access",
+        _ => false,
+    };
     // A no to these two does not end the turn: an extension is left out, and the session goes on.
     let trust = asks == "Do you trust the files in this folder?" || asks == "It can access this session and influence session permissions." && inner[0].starts_with(" Launch extension \"");
-    // Its frame has no answer "No": Escape is that. Seen from 1.0.130-16.
-    let path = asks == "Do you want to allow this?" && inner[0].trim() == "Allow path access";
-    let more = !command && IN_ITS_TAB.contains(&inner[0].trim());
-    if !command && !trust && !path && !more {
+    let more = !turn && IN_ITS_TAB.contains(&inner[0].trim());
+    if !turn && !trust && !more {
         return None;
     }
     let Some(yes) = all.iter().position(|a| a.1 == "Yes").filter(|_| !more) else {
-        return Some(Shown { text: inner.join("\n"), no: Vec::new(), ends: command, ..Default::default() });
+        return Some(Shown { text: inner.join("\n"), no: Vec::new(), ends: turn, ..Default::default() });
     };
     let yes = choose(&all, yes)?;
     let cut = inner[..first].iter().any(|r| r.contains('…') || r.trim_start().starts_with(['↓', '↑']));
-    Some(Shown { text: inner.join("\n"), yes: if cut { Vec::new() } else { yes }, ends: command, cut, ..Default::default() })
+    Some(Shown { text: inner.join("\n"), yes: if cut { Vec::new() } else { yes }, ends: turn, cut, ..Default::default() })
 }
 
 /// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with its answers, mostly numbered, of which the
