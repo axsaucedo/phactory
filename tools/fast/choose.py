@@ -87,13 +87,16 @@ def main():
     if not (T / 'ran.pickle').exists(): say('no map yet: make fast-map, or name the workflows with ONLY='); return 2
     with open(T / 'ran.pickle', 'rb') as f: m = pickle.load(f)
     names, took, much = m['names'], m['took'], m['much']; chosen, blind = {}, []
+    there = {i for i, n in enumerate(names) if (ROOT / 'tests/workflows' / (n + '.wf')).exists()}
     # How long each takes is best known from the last make test-all, whose ph does not count its lines.
     if (all := ROOT / 'tmp/test.json').exists(): took = {**took, **times(all)}
     before = json.loads((T / 'workflows.json').read_text())
     for f in sorted((ROOT / 'tests/workflows').glob('*.wf')):
         if before.get(f.stem) != f.read_text(): chosen[f.stem] = 'its own text'
     def ran(f):
-        p = T / 'ran' / (f + '.pickle'); return pickle.loads(p.read_bytes()) if p.exists() else {'lines': {}, 'code': set()}
+        p = T / 'ran' / (f + '.pickle'); r = pickle.loads(p.read_bytes()) if p.exists() else {'lines': {}, 'code': set()}
+        # One that was deleted or renamed since then plays nothing.
+        return {'lines': {n: left for n, w in r['lines'].items() if (left := [i for i in w if i in there])}, 'code': r['code']}
     hunks = []
     for f in sorted({p.relative_to(ROOT) for p in (ROOT / 'src').rglob('*') if p.is_file()} | {pathlib.Path('src') / p.relative_to(T / 'src') for p in (T / 'src').rglob('*') if p.is_file()}):
         a, b = T / f, ROOT / f; read = lambda p: p.read_text().splitlines() if p.exists() else []
