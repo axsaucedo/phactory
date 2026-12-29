@@ -374,7 +374,7 @@ pub const COMMANDS: &[Command] = &[
     c(LOOK, "plugins update [NAME]", "for each that was added, whether there is a newer one", "", "with NAME, show the host user what changed in it, which y takes. One whose files are not those they said yes to is off until then"),
     c(LOOK, "plugins check ADDRESS [FOLDER]", "its file for plugin-list/ in ph's repository", "", "what a program can say of a plugin before it goes on the list, and the lines to look at. Runs nothing of it, and exits with 1 and says why if it cannot go there"),
     c(LOOK, "plugins remove NAME", "NAME is gone, and where what it saved is", "", "end its feed and delete its folder, if it was added with ph plugins add"),
-    c(LOOK, "skill [GUIDE]", "the guide", "", "what holds for every job in ph, or one guide. There are sessions, to start, brief, check and follow others, and cards, for the Phactory Floor"),
+    c(LOOK, "skill [GUIDE]", "the guide", "", "what holds for every job in ph, or one guide. There are sessions, to start, brief, check and follow others, rav, for a project, a feature or research, and cards, for the Phactory Floor"),
     c(PERSON, "version", "", "", "which version of ph this is, for a bug report. As ph 0.1.0; so does ph --version"),
     c(LOOK, "help [COMMAND]", "", "", "one line for each command, or all of one, as ph COMMAND --help. ph help person and ph help scripts list the commands that this leaves out"),
 ];

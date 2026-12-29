@@ -309,6 +309,8 @@ pub struct Core {
     drag: Option<Drag>,
     /// A press on a link to a file, until it is known whether it is a click.
     held: Option<links::Held>,
+    /// The cards of the Floor that can be opened by their IDs.
+    cards: links::Cards,
     /// The pane that was last told where the pointer is with no button down.
     hovered: Option<PaneId>,
     /// When and where a click on a link last opened a file.
@@ -472,6 +474,7 @@ impl Core {
             clip: None,
             drag: None,
             held: None,
+            cards: Default::default(),
             hovered: None,
             opened_file: None,
             pages: Vec::new(),

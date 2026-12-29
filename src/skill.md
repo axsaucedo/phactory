@@ -19,4 +19,5 @@ For every job:
 Read one before its job:
 
 - `ph skill sessions`: start, brief, check or follow other sessions.
+- `ph skill rav`: begin or carry on a project, a feature or research.
 - `ph skill cards`: put up, change or end a card of the Phactory Floor.

@@ -22,6 +22,7 @@ use crate::pictures::{self, Pictures};
 use crate::rows;
 use crate::screen::sgr;
 use crate::vt::{clusters, columns, CellWide, Changes, Style, StyleColor, Terminal};
+use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
@@ -175,6 +176,23 @@ fn link(pane: PaneId, uri: &[u8]) -> Option<Rc<String>> {
     (out.len() <= most).then(|| Rc::new(out))
 }
 
+/// The signs of a card's ID, and where a link to that card leads. No program prints one: ph makes it itself.
+pub const ID: usize = 3;
+pub const CARD: &str = ";ph:card/";
+
+/// Makes each `#q4d` of a row a link to that card, if there is one. Not a longer word, not a part of an address, and nothing that is a
+/// link already.
+fn card_links(pane: PaneId, row: &mut [Cell], cards: &BTreeSet<String>) {
+    let word = |c: Option<&Cell>| c.is_some_and(|c| c.ch.is_alphanumeric() || "#/_-".contains(c.ch));
+    for x in (0..row.len().saturating_sub(ID)).filter(|x| row[*x].ch == '#' && row[*x].link.is_none()).collect::<Vec<_>>() {
+        let id: String = row[x + 1..=x + ID].iter().map(|c| c.ch).collect();
+        if cards.contains(&id) && !word(x.checked_sub(1).and_then(|b| row.get(b))) && !word(row.get(x + ID + 1)) {
+            let to = link(pane, format!("{}{id}", &CARD[1..]).as_bytes());
+            row[x..=x + ID].iter_mut().for_each(|c| c.link.clone_from(&to));
+        }
+    }
+}
+
 /// What a pane shows, read from its terminal as far as it changed.
 pub struct Drawn {
     pub cells: Grid,
@@ -195,7 +213,7 @@ impl Drawn {
 /// Bring what we know of a pane's viewport (the live screen, unless the owner
 /// scrolled back) up to date. Only rows the library marked are read, and one
 /// that reads as it was stays the same row.
-pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pictures) {
+pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pictures, cards: &BTreeSet<String>) {
     let size = (t.cols().unwrap_or(0), t.rows().unwrap_or(0));
     if d.as_ref().is_none_or(|d| d.size != size) {
         *d = Changes::new().ok().map(|changes| Drawn { cells: grid(size.0, size.1), cursor: (0, 0, true), changes, size, neon: vec![false; size.1 as usize] });
@@ -237,6 +255,9 @@ pub fn read_pane(id: PaneId, d: &mut Option<Drawn>, t: &mut Terminal, pics: &Pic
                 }
                 c.link.clone_from(&now);
             }
+        }
+        if !cards.is_empty() {
+            card_links(id, &mut row, cards);
         }
         if let Some(n) = d.neon.get_mut(y) {
             *n = neon;

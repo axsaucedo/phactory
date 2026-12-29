@@ -3,9 +3,11 @@
 //! ph; src/lib.rs says why.
 //!
 //!   runner run --daemon-cmd 'CMD' --workflows DIR [--workflows DIR2] [--only NAME,'PREFIX*'] [--jobs N] [--repeat N] [--json FILE] [--passed FILE --inputs A,B,... [--all yes]]
-//!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--soak-seconds 600] [--seed N] [--for-seconds N] [--json FILE]
+//!   runner battery --daemon-cmd 'CMD' [--only soak,churn,...] [--seed N] [--for-seconds N] [--json FILE]
 //!   runner bench --daemon-cmd 'CMD' --baseline FILE [--json FILE]          compare with the baseline
 //!   runner bench-update --daemon-cmd 'CMD' --baseline FILE [--json FILE]   write it
+//!   runner quick --daemon-cmd 'CMD' --baseline FILE [--json FILE]          ph alone, in seconds: what it does, not how long it takes
+//!   runner quick-set --daemon-cmd 'CMD' --baseline FILE                    set its limits, once: it never changes a file that is there
 //!   runner drive --daemon-cmd 'CMD' --baseline FILE [--json FILE]          driving ph from a program (drive.rs)
 //!   runner drive-update --daemon-cmd 'CMD' --baseline FILE                 write its baseline
 //!   runner drive-table --daemon-cmd 'CMD' [--panes 5,15,30]                its long table, which judges nothing
@@ -138,7 +140,7 @@ fn main() {
     let (mut cmd, mut dirs, mut only, mut jobs, mut repeat, mut json) = (String::new(), Vec::new(), String::new(), 1, 1, String::new());
     let (mut baseline, mut before) = (String::new(), Before::default());
     let mut sizes = vec![5, 15, 30];
-    let mut opts = battery::Opts { soak_seconds: 600, scale: 1.0, seed: 0, for_seconds: 0 };
+    let mut opts = battery::Opts { seed: 0, for_seconds: 0 };
     if let ("client-read", Some(sock)) = (command.as_str(), args.get(1)) {
         return battery::client_read(sock); // battery helper: a stream client to kill -9
     }
@@ -162,8 +164,6 @@ fn main() {
             "passed" => before.file = value,
             "inputs" => before.inputs = value.split(',').map(String::from).collect(),
             "all" => before.all = true,
-            "soak-seconds" => opts.soak_seconds = number(a, &value),
-            "scale" => opts.scale = number(a, &value), // 0.1 for a quick check
             "seed" => opts.seed = number(a, &value),
             "for-seconds" => opts.for_seconds = number(a, &value), // repeat the parts, a new seed a round
             _ => usage(&format!("unknown flag {a}")),
@@ -188,6 +188,10 @@ fn main() {
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
         "battery" => {
+            // Few odd requests in a run, so each run has others. The seed stands in its lines, and --seed plays it again.
+            if opts.seed == 0 {
+                opts.seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |t| t.as_millis() as u64 % 100_000 + 1);
+            }
             let s = battery::run_battery(&cmd, &only, &opts);
             (serde_json::to_string_pretty(&s), s.passed, s.failed)
         }
@@ -195,6 +199,13 @@ fn main() {
             Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
             Err(e) => {
                 eprintln!("bench: {e}");
+                finish(1);
+            }
+        },
+        "quick" | "quick-set" => match bench::run_quick(&cmd, &baseline, command == "quick-set") {
+            Ok((all, passed, failed)) => (serde_json::to_string_pretty(&all), passed, failed),
+            Err(e) => {
+                eprintln!("{command}: {e}");
                 finish(1);
             }
         },
