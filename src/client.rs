@@ -60,7 +60,7 @@ pub fn ensure_daemon() -> Result<(), String> {
     let d = dir();
     std::fs::create_dir_all(&d).map_err(|e| format!("cannot make {d}: {e}"))?;
     use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
+    std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)).map_err(|e| format!("{d} cannot be closed to others, and ph does not start in a folder that they can read: {e}"))?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let log = std::fs::OpenOptions::new().create(true).append(true).open(format!("{d}/daemon.log")).map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);

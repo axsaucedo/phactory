@@ -36,6 +36,14 @@ pub fn peer(s: &UnixStream) -> i32 {
     pid
 }
 
+/// The program at the other end belongs to the same user. The mode of the socket keeps others out already; this holds also where a
+/// folder or a mode was changed.
+pub fn is_ours(s: &UnixStream) -> bool {
+    let (mut uid, mut gid) = (0, 0);
+    // SAFETY: getpeereid writes one uid and one gid, both ours.
+    unsafe { libc::getpeereid(s.as_raw_fd(), &mut uid, &mut gid) == 0 && uid == libc::geteuid() }
+}
+
 pub enum ReadErr {
     /// The peer closed, timed out or the socket failed: just close.
     Gone,

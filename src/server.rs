@@ -74,14 +74,20 @@ pub fn run(a: Args) -> i32 {
         let _ = std::fs::remove_file(&a.sock);
     }
     Core::kill_orphans(&a.state, &a.sock);
-    let listener = match UnixListener::bind(&a.sock) {
+    // Nobody else's from the first moment on. No other thread makes a file yet.
+    // SAFETY: umask only sets the mask of this process, which is put back at once.
+    let mask = unsafe { libc::umask(0o177) };
+    let bound = UnixListener::bind(&a.sock).and_then(|l| std::fs::set_permissions(&a.sock, std::fs::Permissions::from_mode(0o600)).map(|_| l));
+    // SAFETY: as above.
+    unsafe { libc::umask(mask) };
+    let listener = match bound {
         Ok(l) => l,
         Err(e) => {
             eprintln!("ph: cannot listen on {}: {e}", a.sock);
             return 1;
         }
     };
-    let _ = std::fs::set_permissions(&a.sock, std::fs::Permissions::from_mode(0o600));
+    eprintln!("ph: pid {pid} has its socket after {} ms", began.elapsed().as_millis());
 
     let (tx, rx) = std::sync::mpsc::channel::<Msg>();
     let stx = tx.clone();
@@ -186,6 +192,9 @@ fn accept_loop(l: UnixListener, tx: Sender<Msg>) {
             std::thread::sleep(Duration::from_millis(10)); // EMFILE and friends
             continue;
         };
+        if !proto::is_ours(&s) {
+            continue;
+        }
         if live.load(Ordering::SeqCst) >= MAX_CONNS {
             // Said, or it would look as if no daemon ran. So short an answer never waits for its reader.
             let _ = proto::write_json(&mut s, &Reply { v: proto::PROTO, ..Reply::err(format!("ph has {MAX_CONNS} connections open and takes no more; nothing was done")) });
