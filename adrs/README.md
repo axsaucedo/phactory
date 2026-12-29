@@ -139,7 +139,7 @@ flowchart TD
 - `heavy`: `ph heavy`: a build or a test suite waits for its turn and runs at low priority.
 - `permit`: the hook that holds a permission until it is answered on the Phactory Floor, and which acts those are.
 - `plug`: what a plugin's `plugin.conf` says, `ph plugins`, and its test.
-- `told`: what an agent that ph starts gets at the end of its system prompt: the text of its level, who started it and its brief.
+- `told`: the texts for agents (`src/texts/`): as files in ph's folder, and by flags to each agent that ph starts: the text of its level with who started it and its brief, and the reminder at its prompts (`ph remind`).
 - `quick`: the box of the quick prompt and the quick shell, and `ph quick`.
 - `tell`: `ph tell` for several panes, all at the same time. The typing is in `core`.
 - `temp`: temporary work: its folders, the notes on sessions, keeping, discarding and bringing back.
