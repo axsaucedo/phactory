@@ -39,8 +39,10 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     let suite = set("HEAVY_SUITE").is_some() || cmd.iter().any(|w| ["test-all", "battery", "crash"].contains(&w.as_str()));
     let one = if suite { Some(only(&dir)?) } else { None };
     let want = if suite { 2 } else { 1 };
-    let (mut said, began) = (false, Instant::now());
-    let patience = proc::patience().unwrap_or(PATIENCE);
+    // What was said of the file `calm`, if anything was said at all: once more when that changes.
+    let mut said = None;
+    let one = if suite { Some(only(&dir, &mut said)?) } else { None };
+    let ticket = Ticket::new(&dir);
     // Held until the command has ended. The command itself does not get them, or a server
     // that it leaves behind would keep the place.
     let _held = loop {
@@ -48,19 +50,22 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
             break (one, queue(&dir, most)?);
         }
         let load = proc::load().unwrap_or(0.0) as u64;
-        let places = PLACES.iter().find(|p| load < p.0).map_or(1, |p| p.1).min(slots.max(want));
-        let why = match no_room(load, most, suite) {
-            None => {
-                if let Some(held) = free(&dir, places, want)? {
-                    break (one, held);
-                }
-                format!("{} at this load {} taken", if places == 1 { "the one place".into() } else { format!("the {places} places") }, if places == 1 { "is" } else { "are" })
-            }
+        let (calm, few, idle, held) = calm(&dir).unwrap_or((MOST, usize::MAX, IDLE, String::new()));
+        let places = PLACES.iter().find(|p| load < p.0).map_or(1, |p| p.1).min(slots.max(want)).min(few);
+        // Everybody waits for those who came before. But who waits for more than those behind it would, a suite for a lower load or for
+        // two places where there is one, and one with a limit of its own, does not hold them up meanwhile.
+        let turn = ticket.is_first(places >= want && most == MOST && slots >= PLACES[0].1);
+        let why = if turn { no_room(load, most.min(calm), idle, suite) } else { Some("others came before it".into()) };
+        let why = match why {
+            None => match free(&dir, places, want)? {
+                Some(held) => break (one, held),
+                None => format!("{} at this load {} taken", if places == 1 { "the one place".into() } else { format!("the {places} places") }, if places == 1 { "is" } else { "are" }),
+            },
             Some(why) => why,
         };
-        if !said {
-            eprintln!("ph heavy: waiting, {why}");
-            said = true;
+        if said.as_ref() != Some(&held) {
+            eprintln!("ph heavy: waiting, {why}{held}");
+            said = Some(held);
         }
         std::thread::sleep(AGAIN);
     };
@@ -71,6 +76,45 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     }
     let how = run.status().map_err(|e| format!("cannot run {}: {e}", cmd[0]))?;
     Ok(how.code().unwrap_or(128 + how.signal().unwrap_or(0)))
+}
+
+/// While the host user works at the Mac, or somebody measures, a file `calm` beside the places can hold more back: `50 1` is no start above a
+/// load of 50, and one at a time. What may follow: first a number, how much of the processor has to be idle; then `22:47Z`, when that is
+/// over, in UTC, and for whom it is. It is read at each look, so it counts at once, and so does that it is gone. The last is what those who wait are told.
+fn calm(dir: &str) -> Option<(u64, usize, u64, String)> {
+    let path = format!("{dir}/calm");
+    let text = std::fs::read_to_string(&path).ok()?;
+    let mut words = text.split_whitespace();
+    let (most, few) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+    let (mut idle, mut until, mut whom) = (IDLE, String::new(), Vec::new());
+    for (i, w) in words.enumerate() {
+        if let Some(end) = clock(w) {
+            let secs = |t: SystemTime| t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            let wrote = std::fs::metadata(&path).ok()?.modified().map_or(0, secs);
+            // The next such time after it was written. One that is over 20 hours ahead was past already, and holds nobody for a day.
+            let left = (end + 86400 - wrote % 86400) % 86400;
+            if left > 72000 || secs(SystemTime::now()) >= wrote + left {
+                return None;
+            }
+            until = format!(" until {w}");
+        } else if w.contains(':') {
+            // It holds on, as one without an end, and says so.
+            until = format!(" with no end that can be read, {w},");
+        } else if i == 0 && let Ok(n) = w.parse() {
+            idle = n;
+        } else {
+            whom.push(w);
+        }
+    }
+    let whom = if whom.is_empty() { String::new() } else { format!(", for {}", whom.join(" ")) };
+    Some((most, few, idle, format!(", held back{until} by the file calm{whom}")))
+}
+
+/// `22:47Z` as the second of its day.
+fn clock(w: &str) -> Option<u64> {
+    let (h, m) = w.strip_suffix('Z')?.split_once(':')?;
+    let two = |n: &str, most: u64| n.parse::<u64>().ok().filter(|v| n.len() == 2 && *v < most);
+    Some(two(h, 24)? * 3600 + two(m, 60)? * 60)
 }
 
 /// Why nothing may begin now, if so. A Mac that cannot tell holds nothing back.
@@ -95,11 +139,12 @@ fn open(path: &str) -> Result<File, String> {
 }
 
 /// There is one whole suite at a time.
-fn only(dir: &str) -> Result<File, String> {
+fn only(dir: &str, said: &mut Option<String>) -> Result<File, String> {
     let path = format!("{dir}/suite.lock");
     let f = open(&path)?;
     if f.try_lock().is_err() {
         eprintln!("ph heavy: waiting, another whole suite runs or waits");
+        *said = Some(String::new());
         f.lock().map_err(|e| format!("cannot lock {path}: {e}"))?;
     }
     Ok(f)
