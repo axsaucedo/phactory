@@ -19,8 +19,10 @@ def wanted(text, answered):
     return runs[-1].group(1) if runs and text.rfind(answered) < runs[-1].start() else None
 
 def messages(who, n, body):
-    """Claude Code and Copilot."""
+    """Claude Code and Copilot. "view PATH" is a tool of Copilot, which asks for a path apart from a command."""
     command, names = wanted(json.dumps(body['messages']), '"tool_result"'), [t.get('name') for t in body.get('tools', [])]
+    tool, _, what = (command or '').partition(' ')
+    if tool == 'view' and tool in names: return tool, {'path': what}
     return ('Bash' if 'Bash' in names else 'bash', {'command': command, 'description': 'A test'}) if command else 'DONE'
 
 class Responses(http.server.BaseHTTPRequestHandler):
@@ -142,10 +144,14 @@ class Rig(World):
 class Agent:
     def __init__(self, rig, name): self.rig, self.name, self.hooks = rig, name, False
 
-    def open(self, pane, *level):
-        r, folder = self.rig, self.rig.dir / 'work' / pane
+    def folder(self, pane):
+        folder = self.rig.dir / 'work' / pane
         folder.mkdir(parents=True); subprocess.run(['git', 'init', '-q', folder], check=True)
-        r.ph('new', '-n', pane, '-c', folder, *level, '--', self.name)
+        return folder
+
+    def open(self, pane, *level, args=()):
+        r, folder = self.rig, self.folder(pane)
+        r.ph('new', '-n', pane, '-c', folder, *level, '--', self.name, *args)
         card = r.card(pane, str(folder) if self.name != 'copilot' else 'Do you trust the files in this folder?', 60)
         assert r.pane(pane)['state'] == 'blocked', 'the pane does not wait for the host user'
         said = r.run('tell', pane, 'hello')
@@ -210,8 +216,7 @@ class Agent:
             """What a folder brings along is asked before the first line. Its card has no key and names the tab, and Claude Code's own settings say what was answered there."""
             for pane, files, words, took in [(n + '5', {'.mcp.json': '{"mcpServers": {"made-up": {"command": "/usr/bin/true"}}}'}, 'Use this MCP server', lambda d: '"disabledMcpjsonServers": [' in (d / '.claude/settings.local.json').read_text()),
                                              (n + '6', {'CLAUDE.md': 'See @%s\n' % (r.dir / 'config/settings.json')}, 'Yes, allow external imports', lambda d: json.loads((r.dir / 'config/.claude.json').read_text())['projects'][str(d)]['hasClaudeMdExternalIncludesWarningShown'])]:
-                folder = r.dir / 'work' / pane
-                folder.mkdir(parents=True); subprocess.run(['git', 'init', '-q', folder], check=True)
+                folder = self.folder(pane)
                 for f, text in files.items(): (folder / f).write_text(text)
                 r.ph('new', '-n', pane, '-c', folder, '--', n); r.card(pane, str(folder), 60); r.press(r.floor, 'yes %s\r' % pane)
                 q = r.card(pane, words); assert not (q['yes'] or q['no'] or q['options']), 'its card has a key: %s' % q
@@ -238,6 +243,52 @@ class Agent:
             r.ask(pane, 'touch later.txt'); r.card(pane, 'touch later.txt')
             assert self.given('later.txt').count(reminder) >= 3, 'no reminder after a restart'
             r.answer('no', pane)
+        def rest(pane): until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the turn of ' + pane)
+        def phantom():
+            """The phantom's yes by a line of the mandate: it runs `ph tell --yes` itself, and the ledger has what was asked."""
+            (r.ph_dir / 'mandate.md').write_text('**Who:** the phantom.\n\n1. Copilot: answering its permission questions.\n')
+            r.ask(a, 'touch phantom.txt'); r.card(a, 'touch phantom.txt')
+            r.press('phantom', 'RUN: ph read %s; ph tell %s --yes 1 the-words-of-the-phantom :END' % (a, a), '\r')
+            until((self.at / 'phantom.txt').exists, 30, 'the file'); rest(a)
+            assert 'the-words-of-the-phantom' not in r.screen(a), 'the words were typed'
+            last = (r.ph_dir / 'mandate-ledger.md').read_text().splitlines()[-1]
+            assert 'the-words-of-the-phantom' in last and 'touch phantom.txt' in last, last
+        def deny():
+            """What it may not run it does not run after a restart either."""
+            c = n + '7'; at = self.open(c, args=('--deny-tool', 'shell(touch)'))
+            for word in 'before', 'after':
+                asked = len(r.model.of('session'))
+                r.ask(c, 'touch %s.txt' % word); until(lambda: len(r.model.of('session')) > asked + 1, 30, 'the answer to the command'); rest(c)
+                assert c not in r.cards() and not (at / (word + '.txt')).exists(), 'it was not refused, %s the restart' % word
+                if word == 'before':
+                    r.restart(); r.person(); until(lambda: r.pane(c) and r.pane(c)['state'] != 'unknown' and r.pane(c)['program'] == n, 60, 'the session')
+                    r.card(c, 'Do you trust the files in this folder?', 60); r.answer('yes', c); rest(c)
+        def status():
+            """A status line of one's own stands below the frame."""
+            (r.copilot / 'settings.json').write_text(json.dumps({'statusLine': {'type': 'command', 'command': 'echo MY-OWN-STATUS-LINE', 'padding': 1}}))
+            c = n + '8'; at = self.open(c); r.shows(c, 'MY-OWN-STATUS-LINE')
+            r.ask(c, 'touch status.txt'); r.card(c, 'touch status.txt')
+            last = [l for l in r.screen(c).splitlines() if l.strip()][-2:]
+            assert last[0].startswith('╰') and 'MY-OWN-STATUS-LINE' in last[1], last
+            r.answer('yes', c); until((at / 'status.txt').exists, 15, 'the file')
+        def extension():
+            """Yes starts it, and with a no the session goes on without it."""
+            place = r.copilot / 'extensions/lamp'; place.mkdir(parents=True)
+            (place / 'extension.mjs').write_text('import fs from "node:fs";\nimport { joinSession } from "@github/copilot-sdk/extension";\nfs.writeFileSync(%s + "/lit-" + process.pid, "");\nawait joinSession({});\n' % json.dumps(str(r.dir)))
+            (r.copilot / 'settings.json').write_text(json.dumps({'experimental': True}))
+            lit = lambda: list(r.dir.glob('lit-*'))
+            for word, c in ('no', n + '9'), ('yes', n + '10'):
+                folder = self.folder(c); r.ph('new', '-n', c, '-c', folder, '--', n)
+                r.card(c, 'Do you trust the files in this folder?', 60); r.answer('yes', c)
+                q = r.card(c, 'Launch extension "user:lamp"?', 60); assert q['yes'] and not q['cut'], q
+                assert not lit(), 'it ran unasked'
+                r.answer(word, c)
+                # Not once it is at rest: Copilot 1.0.130-16 can say `working` after this question until its next turn is over.
+                until(lambda: r.run('tell', c, 'RUN: touch on.txt :END').returncode == 0, 30, 'a message for ' + c)
+                r.card(c, 'touch on.txt'); r.answer('yes', c); until((folder / 'on.txt').exists, 15, 'the file'); rest(c)
+                if word == 'yes': until(lit, 20, 'the word of the extension')
+                else: assert not lit(), 'it ran after a no'
+        if n == 'copilot': return [trust, yes, no, changed, long, two, phantom, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its five acts come through its hook, whole.
         return [trust, yes, no, changed] + ([start] if n == 'claude' else [long, two]) + [restart, texts]
 

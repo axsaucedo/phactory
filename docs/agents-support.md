@@ -11,7 +11,7 @@ Every cell says how we know:
 
 As of 28 December 2026. The versions tried were Claude Code 2.1.353 to 2.1.358, Codex 0.177.3 to 0.180.0 and Copilot CLI 1.0.130 and 1.0.130-6. They change often.
 
-**Their questions on cards** (`make agents-real`) passed on 28 December 2026 with Codex 0.180.0, Copilot CLI 1.0.130-6 and Claude Code 2.1.358, with a scripted model: whether a folder is trusted, yes, no, a question that changed, a restart, and a message that is refused while it asks; and with Codex and Copilot a command that is cut, whose yes is refused, and two sessions at once. Again on 29 December 2026 with the same versions, and with Claude Code also what a folder brings along; and how to resume an old conversation, asked by two sessions after a restart and answered with one press (tried apart from `make agents-real`).
+**Their questions on cards** (`make agents-real`) passed on 28 December 2026 with Codex 0.180.0, Copilot CLI 1.0.130-6 and Claude Code 2.1.358, with a scripted model: whether a folder is trusted, yes, no, a question that changed, a restart, and a message that is refused while it asks; and with Codex and Copilot a command that is cut, whose yes is refused, and two sessions at once. Again on 29 December 2026 with the same versions, and with Claude Code also what a folder brings along; and how to resume an old conversation, asked by two sessions after a restart and answered with one press (tried apart from `make agents-real`). With Copilot CLI 1.0.130-16 on 29 December 2026 also a yes of the phantom, a status line of one's own below the question, an extension, and a tool that `--deny-tool` still refuses after a restart; not all lines in one run.
 
 | What ph needs | Claude Code | Codex | Copilot CLI |
 |---|---|---|---|
@@ -46,13 +46,13 @@ What ph makes of each, for the Phactory Floor. "Options": the card has each answ
 | Codex: trust this folder | Yes and no | Real |
 | Codex: a new version, a login, hooks that are new, and in which folder to resume | Nothing | Read |
 | Copilot: trust this folder | Yes and no | Real |
-| Copilot: start an extension | Yes and no | Its screen is real. The answers are fake: `at25`. |
-| Copilot: "Enable autopilot mode" | Its tab | Its screen was seen, and fake: `at28`, `at29`. With `"defaultPermissionMode": "allow-all"` in its settings it does not come. |
+| Copilot: start an extension | Yes and no | Real, 1.0.130-16. Several extensions are asked for one after the other, each with a card. |
+| Copilot: "Enable autopilot mode" | Its tab | Real, 1.0.130-16: its card has no key. Fake: `at28`, `at29`. With `"defaultPermissionMode": "allow-all"` in its settings it does not come. |
 | Copilot: a session that another program may hold ("Session in use") | Its tab | Read in its program, and fake: `at28`. |
 | Copilot: a path outside of its folder ("Allow path access") | Yes and no | Its screen is real, 1.0.130-16. The answers are fake: `at30`. |
 | Copilot: a login, a new version | Nothing | Nobody looked |
 
-The phantom can say yes to a question of Copilot whose card has yes and no, by a line of the mandate that names these (`ph tell PANE --yes LINE TEXT`). Fake: `at28`, `at29`.
+The phantom can say yes to a question of Copilot whose card has yes and no, by a line of the mandate that names these (`ph tell PANE --yes LINE TEXT`). Real for a command, with 1.0.130-16. Fake: `at28` to `at30`.
 
 ## What is missing, in short
 
