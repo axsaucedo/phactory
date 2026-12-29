@@ -29,7 +29,6 @@ expect P.out~="good: \n    feed: running; entry: 3 open; rows: job idle" P.out~=
 restart
 term T 140 40
 termkeys T C-a m
-sleep 700
 expect T.screen~=" :  good" T.screen~="3 open" T.screen~=" :  bad" T.screen~=" :  gone" T.screen~="ended"
 phrun P plugins
 expect P.out~="bad: \n    feed: ended with 3\n    ph plugins restart bad starts it; its errors are in /" P.out~="/plugins-data/bad/feed.log" P.out~="feed: running; entry: 3 open" P.out~="feed: did not start: no program no-such-program"
@@ -39,8 +38,8 @@ expect J.out~="\"feed\":\"ended with 3\"" J.out~="\"entry\":\"3 open\"" J.out~="
 newtab L /bin/sh -c "sed 's,/.*/plugins/,/plugins/,' plugins-data/*/feed.log; wc -l < plugins/good/pids; exec cat"
 expect L.text~="no luck" L.text~="/plugins/good as good." L.text~="       2"
 crash
-sleep 2500
-newtab K /bin/sh -c "head -2 plugins/good/pids | while read -r p; do kill -0 $p && echo $p lives; done 2>&1; wc -l < plugins/good/pids; exec cat"
+write old.sh "alive() { head -2 plugins/good/pids | while read -r p; do kill -0 $p 2>&1 && echo $p lives; done | grep lives; }\nuntil [ $(wc -l < plugins/good/pids) -ge 3 ] && ! alive > /dev/null; do sleep 0.1; done; alive; wc -l < plugins/good/pids; exec cat"
+newtab K /bin/sh old.sh
 expect K.text~="       3" K.text!~="lives"
 write plugins/bad/plugin.conf "feed = /bin/sleep 1000"
 phrun R plugins restart bad

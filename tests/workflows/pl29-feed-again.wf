@@ -38,8 +38,8 @@ phrun P plugins
 expect P.out~="feed: ended with 3" P.out!~="once more" P.out~="taken: \n    feed: running"
 advance 200000
 sleep 300
-say S clear; grep -c x plugins/*/starts
-expect S.text~="falls/starts:2"
+say S clear; grep -c x plugins/*/starts; echo later-$((1+1))
+expect S.text~="later-2" S.text~="falls/starts:2"
 phrun R plugins restart falls
 say S clear; sh until.sh '1 1 1'
 expect@15 S.text~="feeds 1 1 1"

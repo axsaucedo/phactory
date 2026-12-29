@@ -20,7 +20,6 @@ expect@5 A.state=blocked
 expect@10 asks~="A held"
 type p5 "yes@h1\r"
 expect@5 p5.text~="A has the yes" A.state=blocked A.text~="hook: "
-sleep 500
 advance 2500
 advance 41000
 say S clear; sh see.sh
@@ -36,7 +35,7 @@ expect@10 asks~="B dialog"
 type p5 "no@t1 B\r"
 expect@5 p5.text~="B has the no"
 kill B
-sleep 500
+gone B
 advance 1500
 say S clear; sh see.sh
 expect@5 S.text~="t1 done its session has ended for the no\nseen-2"

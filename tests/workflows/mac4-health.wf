@@ -26,7 +26,7 @@ phbg J wait --any --json
 write any.sh "$PH_BIN wait --any"
 say phantom work
 say S clear; $PH_FAKE as phantom sh any.sh
-sleep 300
+expect waits>=3
 write load 213.4
 advance 61000
 expect A.code=0 A.out~="needs: the load reached 213: stop some of the work, or everything here gets slow\nsince " J.out~="\"pane\":\"\"" J.out~="\"why\":\"needs\""
@@ -79,6 +79,7 @@ expect W.out="no pane is waiting for you"
 # Right at its start ph looks too.
 write login gone
 restart
-sleep 300
+say S clear; until $PH_BIN waiting | grep -q 'your login'; do sleep 0.1; done; echo told-$((1+1))
+expect S.text~="told-2"
 phrun W waiting
 expect W.out~="ph lost your login"
