@@ -279,7 +279,7 @@ battery: build tools ## The robustness battery: seven parts side by side, in sec
 	@mkdir -p tmp
 	$(RUNNER) battery --seed $(or $(SEED),0) --daemon-cmd '$(DAEMON_CMD)' --json tmp/battery.json
 
-crash: build tools ## ph killed 100 times at random moments, with 22 fake agents (some minutes; SEED=N runs one again)
+crash: build tools ## ph killed 100 times at random moments, with up to 22 fake agents, in ten ph side by side (SEED=N runs one again)
 	@mkdir -p tmp
 	$(RUNNER) battery --only crash --seed $(or $(SEED),$$$$) --daemon-cmd '$(DAEMON_CMD)' --json tmp/crash.json
 
