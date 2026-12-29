@@ -1,6 +1,6 @@
 # Guide: RAV
 
-Research, ADRs, Verification. Read this before you begin or carry on a project, a feature or research.
+Read this before you begin or carry on a project, a feature or research. RAV is Research, ADRs, Verification.
 
 Non-trivial work goes through three steps, recorded in a folder: research, ADRs and verification. Building is part of verification. This guide is context, not a state machine. Use judgement about where the work is, and move back and forth as findings demand.
 
