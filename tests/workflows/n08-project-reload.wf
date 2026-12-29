@@ -14,7 +14,7 @@ write new.sh "$PH_FAKE transcript claude ccc-4 $PWD/home/Code/zebra cli 1m 'a ne
 say S sh fix.sh; . ./fn.sh; clear
 say S $PH_BIN index
 expect@10 S.text~="3 sessions"
-say S sh new.sh; clear
+say S clear; sh new.sh
 expect@5 S.text~="held"
 say S cdp
 expect@2 S.text~="projects>" S.text~="▌      folder Code" S.text~="~/Code/notes"
