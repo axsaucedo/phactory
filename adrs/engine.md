@@ -130,6 +130,14 @@ Why: the machine gets rebooted and the owner wants his agents back; a shell in t
 
 Why: written only at the stop, a kill would leave nothing. A database was asked about and is not needed for a file of a few lines.
 
+## After a start ph looks once whether all is back
+
+75 seconds after a start that brought a layout back, `Core::see_what_is_missing` (`src/core/missing.rs`, `r42`) looks at what stood there before the stop: each session with an agent, the Floor or the page beside the phantom, the plugins' feeds, the window with its pictures, the sessions that were cut in a turn, and comments on their way. What is missing is one line in the log and for a moment on the status line. If nothing is, that is a line in the log too.
+
+Why: after two restarts a session or the Floor was gone, and only the person noticed, hours later. The look starts nothing itself, since each of these has its own second try. 75 seconds, since a plugin that ended has its second start after a minute. The price: what is missing is said a minute later than it could be. Rejected: a look for each part when its own time is up, which would say several times for one restart that something is missing.
+
+What it does not see: a window that did not come back at all, since nobody may be there, and an agent that ended with 0 in the first 75 seconds, which looks like one that somebody closed.
+
 ## Panes lost to a signal stay in the saved layout for 10 seconds
 
 A shell that ends closes its pane, also when a signal ended it. If it was a signal, nothing is saved for the next `LOST_FOR` (10 s, `Core::unsaved`), counted from the first such shell. So if the daemon dies or is told to stop within that time, all of them come back (`r12`). If it lives on, the layout is saved as it then is. `ph restart` does not wait: he asks for it, and has seen what is gone.
