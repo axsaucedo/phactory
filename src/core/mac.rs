@@ -71,6 +71,7 @@ impl Core {
         (self.health.looking, self.health.due) = (false, Instant::now() + LOOK);
         // The same minute serves for the sessions: no clock of their own.
         self.find_hanging();
+        self.find_standing();
         let wrong = if !login {
             Some(("login", LOGIN.to_string()))
         } else if load > BUSY {

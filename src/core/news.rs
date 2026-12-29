@@ -234,6 +234,15 @@ impl Core {
         (still >= TURN).then(|| (false, format!("works since {} with no turn ended, no commit and no worker started or finished", auto::clock(now - still))))
     }
 
+    /// It has committed in the last `secs` seconds, or a command of its own runs, in whichever turn it was started: a server, a build
+    /// or one that waits in `ph heavy`.
+    pub(super) fn has_moved(&self, p: &Pane, secs: i64) -> bool {
+        let job: Vec<i32> = self.fg_job(p).into_iter().map(|j| j.0).collect();
+        let mut all = Vec::new();
+        below(p.pid, false, &job, &mut all);
+        all.iter().any(|b| b.counts) || committed(&self.fg_info(p).cwd).is_some_and(|ago| ago.as_secs() as i64 + clock::ahead() < secs)
+    }
+
     /// It was found to hang: who waits for all hears it as a stall, once.
     pub(super) fn tell_hanging(&mut self, id: PaneId, says: String) {
         let Some(at) = self.panes.get(&id).map(progress) else { return };

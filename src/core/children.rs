@@ -180,6 +180,10 @@ impl Core {
         if enter {
             self.notify.asked(&self.name_of(Some(id)));
         }
+        if enter && he {
+            // They lead what comes of their own line: nobody else is told that it stands still (stands.rs).
+            self.panes.entry(id).and_modify(|p| p.theirs = true);
+        }
         if enter && he && self.panes.get(&id).is_some_and(|p| !p.at_prompt()) {
             self.answers(id);
         }

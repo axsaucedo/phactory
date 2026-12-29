@@ -156,6 +156,8 @@ pub struct Req {
     pub about: String,
     /// `tell`: the line of the mandate that it is a yes under, if it is one.
     pub yes: String,
+    /// `tell`: the session is to rest after this, so that it stands still is nothing to tell of.
+    pub rests: bool,
     /// `needs`: what a yes and a no would change, both optional (`yes` is the one above).
     pub no: String,
     /// `wait`: for whatever happens to any other pane (core/news.rs), after the event of

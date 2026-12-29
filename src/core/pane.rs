@@ -214,6 +214,15 @@ pub struct Pane {
     pub(super) since: Instant,
     /// When its turn began, in seconds of the calendar: a question in it does not begin another.
     pub(super) began: i64,
+    /// Since when it stands with its turn ended, when the session that leads it was told of that, and when the usage limit
+    /// ends that stopped it, all in those seconds and 0 for none (stands.rs).
+    pub(super) quiet: i64,
+    pub(super) stood: i64,
+    pub(super) limit: i64,
+    /// It was told to rest (`ph tell --rest`), until the next message.
+    pub(super) rests: bool,
+    /// The host user has sent a line in this turn, so they lead what comes of it.
+    pub(super) theirs: bool,
     /// What the session in it is about and where it ends, in one line (`ph about`).
     pub(super) about: String,
     /// When a worker of its agent last came or went, or it was found to have committed, and
@@ -628,6 +637,11 @@ impl Core {
                 waiting: Instant::now(),
                 since: Instant::now(),
                 began: 0,
+                quiet: 0,
+                stood: 0,
+                limit: 0,
+                rests: false,
+                theirs: false,
                 about: String::new(),
                 worker: None,
                 stalled: None,
