@@ -14,7 +14,7 @@ expect clients=1 T.row.2~="│ok st csi del ff ok" T.links="1-2,2 https://exampl
 # These the emulator takes out itself: a control character, and the end at an escape,
 # whose sequence is then one of the pane's own.
 type A 1
-expect T.links~=" https://example.com/" T.row.0~="1 " T.row.1~="╭"
+expect T.screen~="xesc" T.links~=" https://example.com/" T.row.0~="1 " T.row.1~="╭"
 type A 2
 expect T.screen~="cafe" T.links~="file:///tmp/caf%C3%A9 au;lait"
 type A 3

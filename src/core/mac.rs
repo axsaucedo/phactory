@@ -75,7 +75,7 @@ impl Core {
         let wrong = if !login {
             Some(("login", LOGIN.to_string()))
         } else if load > BUSY {
-            Some(("load", format!("the load reached {load:.0}: stop some of the work, or macOS may sign you out")))
+            Some(("load", format!("the load reached {load:.0}: stop some of the work, or everything here gets slow")))
         } else {
             None
         };

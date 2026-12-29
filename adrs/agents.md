@@ -417,6 +417,7 @@ One session runs the others for the owner, behind the φ. It is Claude Code in a
 
 ## The Mac is ph's business while agents work on it
 
+On 25 December 2026 many sessions took one Mac to a load of 500, at which it could hardly be used. A script kept it awake and another held heavy commands back. ph does both now (`src/core/mac.rs`, `src/heavy.rs`).
 
 
 

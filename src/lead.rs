@@ -203,6 +203,10 @@ pub fn run() -> i32 {
     let status = match ended {
         Ok(s) if s.success() => return 0,
         Ok(s) => s.to_string(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            eprintln!("\r\nph: Claude Code is not installed, or `claude` is not on the PATH. Only the phantom needs it, and all else works without.");
+            return 1;
+        }
         Err(e) => e.to_string(),
     };
     // What a killed program leaves of the terminal's settings.
