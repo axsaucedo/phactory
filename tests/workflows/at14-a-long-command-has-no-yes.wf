@@ -81,7 +81,6 @@ say S clear; sh asks.sh
 expect@5 S.text~="card A cut=false yes=[/permissions r]" S.text~="card X cut=true" S.text~="listed-2"
 type X "y\r"
 expect@5 X.text~="pressed"
-sleep 300
 advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="card A cut=false yes=[/permissions r]" S.text!~="card X" S.text~="listed-2"

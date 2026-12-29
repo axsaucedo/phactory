@@ -20,7 +20,6 @@ expect@5 A.state=blocked
 expect@10 asks~="A held"
 type p5 "yes@h1\r"
 expect@5 p5.text~="A has the yes" A.state=blocked A.text~="hook: "
-sleep 500
 advance 2500
 advance 41000
 say S clear; sh see.sh
