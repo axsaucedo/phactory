@@ -878,7 +878,8 @@ fn soak(seed: u64, pace: u64) {
     let mut r = Rng(seed);
     // Fill the history first, so that the memory the soak watches is the
     // daemon's own from the start and not that of histories still filling.
-    let fill: String = (0..20000).map(|i| format!("fill {i:05} {}\r\n", "f".repeat(60))).collect();
+    let rows = if pace == 0 { 1500 } else { 20000 };
+    let fill: String = (0..rows).map(|i| format!("fill {i:05} {}\r\n", "f".repeat(60))).collect();
     out(fill);
     // With no pace the events come back to back, so many for each line that is typed. "ROUND n" says that all of them are out.
     if pace == 0 {
@@ -900,9 +901,9 @@ fn soak(seed: u64, pace: u64) {
 
 /// Random bytes, truncated escapes, huge OSC strings, deep scrollback churn;
 /// then end any open string, reset, and draw a known screen.
-fn hostile(seed: u64) {
+fn hostile(seed: u64, steps: usize) {
     let mut r = Rng(seed);
-    for _ in 0..300 {
+    for _ in 0..steps {
         match r.intn(7) {
             0 => out(r.bytes(4096)),
             1 => out(["\x1b[", "\x1b]", "\x1bP", "\x1b[?", "\x1b[38;2;", "\x1b]8;;", "\x1b_G", "\x1b[999999999;999999999H"][r.intn(8)]),
@@ -1429,7 +1430,8 @@ fn main() {
             }
         }
         "hostile" => {
-            std::thread::spawn(move || hostile(seed));
+            let steps = argv.get(3).map_or(300, |s| atoi(s) as usize);
+            std::thread::spawn(move || hostile(seed, steps));
         }
         _ => {}
     }

@@ -105,7 +105,10 @@ pub fn run_battery(cmd: &str, only: &str, opts: &Opts) -> BatterySummary {
     let mut opts = Opts { ..*opts };
     if opts.fast {
         // SAFETY: no other thread runs yet. ph waits this long for somebody who stops in the middle, in place of 5 s.
-        unsafe { std::env::set_var("PH_PATIENCE_MS", "300") };
+        unsafe {
+            std::env::set_var("PH_PATIENCE_MS", "300");
+            std::env::set_var("PH_SCROLLBACK_BYTES", "262144"); // full after a moment, as the soak needs them
+        }
     }
     loop {
         let stuck = round(cmd, only, &opts, &mut sum);
@@ -310,7 +313,7 @@ const PACE: u64 = 5;
 /// 0.5 MB for the whole soak.
 fn soak(d: &Daemon, p: &mut Part, o: &Opts) {
     if o.fast {
-        return soak_by_events(d, p, o);
+        return soak_by_events(d, p);
     }
     p.rule = "alive; state < 1 s; histories full first; from 25% to end: footprint growth < 5 MB, fds +2, threads +4".into();
     d.ok(ui_size(200, 60));
@@ -381,11 +384,12 @@ fn until(most_ms: u64, so: impl Fn() -> bool) -> bool {
 
 /// The soak without its waiting: as many changes of a state and rows as in ten minutes, back to back, in rounds of the same size.
 /// The memory is taken between two rounds, when all is quiet, so it is the same point of the same work each time.
-/// Rule: alive; no state request over 1 s; after the first round the footprint grows by less than a byte count for each event.
-fn soak_by_events(d: &Daemon, p: &mut Part, o: &Opts) {
+/// Rule: alive; no state request over 1 s; from the second round to the last the footprint grows by less than 1.5 MB. With 440
+/// events in a round a leak of 1.2 kB for each is seen.
+fn soak_by_events(d: &Daemon, p: &mut Part) {
     const ROUNDS: usize = 5;
-    let each = o.times(68.0, 5);
-    p.rule = "alive; state < 1 s; histories full first; from round 2 to 5: footprint growth < 2 MB, fds +2, threads +4".into();
+    let each = 20;
+    p.rule = "alive; state < 1 s; histories full first; from round 2 to 5: footprint growth < 1.5 MB, fds +2, threads +4".into();
     d.ok(ui_size(200, 60));
     d.ok(op("attach"));
     let mut names = Vec::new();
@@ -435,10 +439,10 @@ fn soak_by_events(d: &Daemon, p: &mut Part, o: &Opts) {
     }
     let (a, z) = (&ss[1], &ss[ROUNDS - 1]);
     let grown = z.footprint_mb - a.footprint_mb;
-    if grown >= 2.0 {
+    if grown >= 1.5 {
         p.find(format!("the footprint grew from {:.1} MB to {:.1} MB", a.footprint_mb, z.footprint_mb));
     }
-    p.pass = worst < 1000.0 && grown < 2.0 && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
+    p.pass = worst < 1000.0 && grown < 1.5 && z.fds - a.fds <= 2 && z.threads - a.threads <= 4;
 }
 
 /// Churn: 320 panes opened and closed, and clients a thousand times.
@@ -535,7 +539,11 @@ fn faults(d: &Daemon, p: &mut Part, o: &Opts) {
     for i in 0..10 {
         d.open(newtab(&format!("k{i}")), &["sh"]);
     }
-    sleep_ms(500);
+    if o.fast {
+        until(500, || children(pid).0.len() >= 10);
+    } else {
+        sleep_ms(500);
+    }
     // 1. kill -9 pane programs
     let (kids, _) = children(pid);
     for k in &kids {
@@ -564,9 +572,9 @@ fn faults(d: &Daemon, p: &mut Part, o: &Opts) {
     let me = std::env::current_exe().unwrap_or_default();
     for i in 0..5 {
         let client = Command::new(&me).args(["client-read", &d.sock]).stdin(Stdio::null()).spawn();
-        sleep_ms(100);
+        sleep_ms(if o.fast { 40 } else { 100 });
         flood(20000);
-        sleep_ms(20 + i * 30);
+        sleep_ms(20 + i * if o.fast { 10 } else { 30 });
         if let Ok(mut c) = client {
             let _ = c.kill();
             let _ = c.wait();
@@ -588,7 +596,7 @@ fn faults(d: &Daemon, p: &mut Part, o: &Opts) {
                 break;
             }
             worst = worst.max(took);
-            sleep_ms(50);
+            sleep_ms(if o.fast { 10 } else { 50 });
         }
         p.number("stalled_client_worst_state_ms", worst.as_millis() as u64);
         sleep_ms(if o.fast { 400 } else { 3000 });
@@ -632,6 +640,7 @@ fn faults(d: &Daemon, p: &mut Part, o: &Opts) {
     p.number("half_requests_cut_after_10s", cut);
     if cut < opened {
         p.find(format!("{} of {opened} connections that sent half a request were still held open after 10 s (no read deadline)", opened - cut));
+        pass = false;
     }
     if o.fast {
         until(1000, || fd_count(pid) - fd0 <= 2);
@@ -657,6 +666,7 @@ fn faults(d: &Daemon, p: &mut Part, o: &Opts) {
     }
     if !d.stderr(2000).to_lowercase().contains("state") {
         p.find("with the state folder unwritable the daemon said nothing (no error on stderr or in a reply): the layout silently stops being saved".into());
+        pass = false;
     }
     // 6. a second daemon on the same socket while the first is alive
     let another = |name: &str, sock: String| {
@@ -832,9 +842,10 @@ fn term_fuzz(d: &Daemon, p: &mut Part, o: &Opts) {
     d.ok(ui_size(160, 50));
     // Seed 0 keeps the hostile seeds 1 to 4 the battery always had.
     let hseed = |k: u64| (o.seed * 4 + k).to_string();
-    d.open(newtab("h1"), &["hostile", &hseed(1)]);
+    let steps = if o.fast { "60" } else { "300" };
+    d.open(newtab("h1"), &["hostile", &hseed(1), steps]);
     for (before, name, k) in [("h1", "h2", 2), ("h2", "h3", 3), ("h3", "h4", 4)] {
-        d.open(split(before, name, "v"), &["hostile", &hseed(k)]);
+        d.open(split(before, name, "v"), &["hostile", &hseed(k), steps]);
     }
     let want = "KNOWN 1\nKNOWN 2\nKNOWN 3\nKNOWN 4\nKNOWN 5\nHOSTILE DONE";
     let mut r = Rng(3 + o.seed);
@@ -975,7 +986,7 @@ fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
     d.open(split("C", "D", "v"), &["hupless"]);
     d.open(newtab("E"), &["sh"]);
     d.ok(Req { a: 2, ..op("tab") });
-    sleep_ms(500);
+    sleep_ms(if o.fast { 50 } else { 500 });
     let n = o.times(20.0, 5);
     let mut good = 0;
     if o.fast {
@@ -1005,7 +1016,11 @@ fn restart_loop(d: &Daemon, p: &mut Part, o: &Opts) {
         }
         good += 1;
     }
-    sleep_ms(1000);
+    if o.fast {
+        until(1000, || fakes_running(&d.fake).len() <= fakes0);
+    } else {
+        sleep_ms(1000);
+    }
     let left = fakes_running(&d.fake);
     let fakes = left.len();
     p.number("restarts_ok", good);
