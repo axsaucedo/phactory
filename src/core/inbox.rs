@@ -286,7 +286,7 @@ impl Core {
         let new = new.map(|(group, kind, says)| self.item(p, group, kind, says));
         let read = p.page.is_empty();
         // Its prompt is gone, or another one. Also when the agent itself is gone: nobody waits there for an answer, and the row led
-        // to an empty shell for two hours (the host user, 28 December 2026: "i clicke d that and nothing is urrning there").
+        // to an empty shell for two hours (The host user decided it on 28 December 2026).
         if was.0 == State::Blocked && was.1 != NEEDS && state != State::Error {
             self.is_read(if state == State::None { "ended" } else { "answered" }, |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && !(asks && i.says == msg));
         }
@@ -612,7 +612,7 @@ impl Core {
             Err(e) => return self.say(&i.who, e),
         };
         if there.is_none() {
-            self.panes[&id].input.send((crate::told::again(s.back(), &s.agent, !place.is_empty()) + "\r").into_bytes());
+            self.panes[&id].input.send((crate::told::again(s.back(), &s.agent, !place.is_empty(), false) + "\r").into_bytes());
         }
         let name = self.name_of(Some(id));
         self.change_items(|o| o.pane.is_empty() && o.session.as_ref().is_some_and(|o| o.id == s.id), |o| o.pane = name.clone());

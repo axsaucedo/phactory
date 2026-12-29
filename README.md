@@ -83,7 +83,7 @@ All else is in [the guide](docs/guide.md), and what to do when something does no
 
 ## What agents get
 
-An agent in a pane has the same commands as you. `ph skill` prints a text that says how to do 7 jobs with them, `ph skill JOB` one of these, and `ph help` lists them all.
+An agent in a pane has the same commands as you. `ph help` lists them all, and `ph skill` names the guides for whole jobs, such as `ph skill sessions`.
 
 ```sh
 ph ls --json                                    # every pane: program, folder, state, what it asks
@@ -93,7 +93,7 @@ ph wait p7 --timeout 600                        # until it is done, blocked or f
 ph read p7                                      # what is on its screen
 ```
 
-`ph setup --agents` adds a few standing rules to what Claude Code, Codex and Copilot CLI read when they start: in ph they say what they work on, how it ended and when they need you, and run `ph skill` when a job needs it.
+`ph setup --agents` adds a few standing rules to what Claude Code, Codex and Copilot CLI read when they start: in ph they say what they work on, how it ended and when they need you, and read a guide when a job needs it.
 
 **ph sees which pane asks.** An agent can read every pane and send a message to every agent. It can type into and close only what it started, and only the phantom can say yes for you. What you answer yourself beside the phantom is marked as typed by you, and what a program sends there is not. This guards against mistakes and misled agents. It is no wall: every program in a pane runs as you, and one that sets out to get round this can. What an agent may do on your Mac is up to its own settings, as in any terminal. [docs/security.md](docs/security.md) says who may do what, and what ph does not protect against.
 
