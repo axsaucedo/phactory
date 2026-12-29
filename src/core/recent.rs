@@ -7,6 +7,7 @@
 // `Enter` on a row and the other tabs are never touched. As Claude Code 2.1.358 draws it, seen on 28 December 2026.
 use super::Core;
 use super::answers::Effect;
+use super::dialog::dialog;
 use crate::clock::Instant;
 use crate::input;
 use crate::layout::PaneId;
@@ -29,7 +30,7 @@ pub(super) struct Visit {
     code: String,
     /// What the Floor calls their answer (answers.rs).
     pub(super) id: String,
-    pane: PaneId,
+    pub(super) pane: PaneId,
     /// The call, as the card has it.
     call: Vec<Sign>,
     step: Step,
@@ -178,6 +179,18 @@ fn list(screen: &str) -> Option<List> {
     Some(List { marked: marked.into(), at, all, rows, above, more, width })
 }
 
+/// The command stands alone in the input box, the last one on the screen. Claude Code has a no-break space behind its mark.
+fn command_typed(screen: &str) -> bool {
+    let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let rule = |i: usize| rows.get(i).is_some_and(|r| r.starts_with("───"));
+    rows.iter().rposition(|r| r.starts_with('❯')).is_some_and(|i| i > 0 && rows[i][3..].trim() == "/permissions" && rule(i - 1) && rule(i + 1))
+}
+
+/// The list is there, and it is the last thing on the screen.
+fn list_in_front(screen: &str) -> bool {
+    screen.lines().any(|r| r.trim_start().starts_with("Permissions  Recently blocked")) && screen.trim_end().ends_with("esc to close")
+}
+
 impl Core {
     /// Their answer to a block whose question has gone. A no presses nothing, since the block stands anyway.
     pub(super) fn answer_blocked(&mut self, r: &Req, id: PaneId, text: &str) -> Result<String, String> {
@@ -202,6 +215,9 @@ impl Core {
         p.hears()?;
         if let Some(why) = self.keeps_out(p, false) {
             return Err(format!("{why}; nothing was pressed"));
+        }
+        if self.permits.holds(id) || dialog(&screen_text(&p.term)).is_some() {
+            return Err("something else asks there now; nothing was pressed".into());
         }
         self.ledger(&ledger("to be tried again from Claude Code's list of blocked actions"))?;
         let now = Instant::now();
@@ -234,7 +250,8 @@ impl Core {
                 self.permits.dialogs.iter_mut().filter(|d| d.code == v.code).for_each(|d| (d.given, d.failed) = (said.is_ok(), said.as_ref().err().cloned().unwrap_or_default()));
                 match &said {
                     Ok(_) => self.answer_pressed(&v.id, v.pane, Effect::GoesOn(v.code.clone())),
-                    Err(why) => self.answer_entered(&v.id, Err(why), false),
+                    // Once r was pressed it may have counted.
+                    Err(why) => self.answer_entered(&v.id, Err(why), matches!(v.step, Step::Pressed)),
                 }
                 self.log(json!({"pane": self.name_of(Some(v.pane)), "permit": v.code, "answer": if said.is_ok() { "yes" } else { "not pressed" }, "why": said.as_ref().err()}));
                 if let Some(reply) = v.reply {
@@ -245,11 +262,47 @@ impl Core {
         }
     }
 
+    /// The visit ends with no key. What stands in the input box is not known then, so nothing is typed there until it is seen empty.
+    /// What the host user typed there meanwhile was for the input box, and never answers what `asks` there now.
+    fn leave(&mut self, id: PaneId, asks: bool, why: String) -> Option<Result<String, String>> {
+        let p = self.panes.get_mut(&id)?;
+        p.line = None;
+        if asks && !std::mem::take(&mut p.later).is_empty() {
+            let name = p.name.clone();
+            self.say(&name, "asks something now, so what you typed there just before was not typed".into());
+        }
+        Some(Err(why))
+    }
+
     fn visit(&mut self, v: &mut Visit) -> Option<Result<String, String>> {
         let now = Instant::now();
-        let Some(p) = self.panes.get(&v.pane).filter(|p| p.exit.is_empty()) else { return Some(Err("its session has ended; nothing was pressed".into())) };
+        let Some(p) = self.panes.get(&v.pane).filter(|p| p.exit.is_empty()) else {
+            return Some(Err(if matches!(v.step, Step::Pressed) { "r was pressed at that action, and its session has ended since" } else { "its session has ended; nothing was pressed" }.into()));
+        };
         let name = p.name.clone();
         let screen = screen_text(&p.term);
+        // The screen is read anew for each key, and only what is ph's own to answer gets one.
+        let read = p.hears().is_ok();
+        let asks = p.at_prompt() || self.permits.holds(v.pane) || dialog(&screen).is_some();
+        let ready = if matches!(v.step, Step::Typed) { p.state != State::Working && command_typed(&screen) } else { list_in_front(&screen) };
+        if asks || !ready || !read {
+            v.next = now + LOOK;
+            if !asks && now + Duration::from_secs(3) < v.until {
+                return None;
+            }
+            let why = match (asks, &v.step) {
+                (true, _) => "something else asks there now",
+                _ if !read => "its program has not read the last key",
+                (_, Step::Typed) => "the command does not stand alone in its input box",
+                _ => "Claude Code did not show its list of blocked actions",
+            };
+            let so_far = match v.step {
+                Step::Typed => "nothing was pressed, and /permissions may still stand in its input box",
+                Step::Pressed => return self.leave(v.pane, asks, format!("r was pressed at that action, but ph did not close the list, since {why}; look in its tab whether it was tried again")),
+                _ => "ph pressed nothing more and left the screen as it is",
+            };
+            return self.leave(v.pane, asks, format!("{why}; {so_far}"));
+        }
         let press = |core: &mut Core, key: &str| {
             let k = input::named_key(key);
             k.map(|k| core.type_into(v.pane, false, true, |p| input::encode_for(&p.term, &k)));
@@ -262,13 +315,7 @@ impl Core {
             }
             Step::Look { .. } | Step::Back { .. } | Step::Check { .. } if now >= v.until || list(&screen).is_none() && now + Duration::from_secs(3) >= v.until => {
                 press(self, "Escape");
-                let there = screen.contains("Recently blocked");
-                if !there {
-                    // The command may still stand in its box.
-                    self.panes.entry(v.pane).and_modify(|p| p.line = None);
-                }
-                let why = if there { "ph could not read all of Claude Code's list of blocked actions" } else { "Claude Code did not show its list of blocked actions" };
-                return Some(Err(format!("{why}; nothing was pressed")));
+                return Some(Err("ph could not read all of Claude Code's list of blocked actions; nothing was pressed".into()));
             }
             Step::Look { last, got, fit, since } => {
                 let l = list(&screen)?;

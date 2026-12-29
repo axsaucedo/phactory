@@ -301,7 +301,9 @@ impl Core {
         }
         self.tells = left;
         // The message is sent: now what he typed meanwhile.
-        for p in self.panes.values_mut().filter(|p| p.telling.is_some_and(|t| Instant::now() >= t)) {
+        // Never into Claude Code's list, while ph is at it.
+        let visited = self.permits.visit.as_ref().map(|v| v.pane);
+        for p in self.panes.values_mut().filter(|p| Some(p.id) != visited && p.telling.is_some_and(|t| Instant::now() >= t)) {
             p.telling = None;
             std::mem::take(&mut p.later).into_iter().for_each(|b| p.input.send(b));
         }
