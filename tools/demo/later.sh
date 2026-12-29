@@ -5,7 +5,7 @@ set -u
 PH=${PH_DEMO:-$HOME/.local/bin/ph-dev}
 PAUSE=${PH_DEMO_PAUSE:-5}
 "$PH" send water "needs The water shader needs a 40 MB texture pack. Download it?" --enter || exit 1
-echo "water, hidden, asks: a row under HOLDS UP, and a banner after 2 s unless you are in it. C-a n goes there"
+echo "water, hidden, asks: a row under HOLDS UP, and a banner after 2 s unless you are in it. ph focus --waiting goes there"
 sleep "$PAUSE"
 "$PH" send harness die --enter || exit 1
 echo "harness broke off while it worked: a row under BROKE OFF"

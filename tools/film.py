@@ -185,7 +185,7 @@ def main():
             place = [[], ["--right", AGENTS[0][0]], ["--below", AGENTS[1][0]]][n]
             ph("new", *place, "-n", name, "-c", HOME + "/" + name, "claude", "--session-id", name + "-1", prompt)
         if others: ph("close", *others)
-        ph("look", "width=28")
+        ph("set", "width=28")
         ph("wait", *[a[0] for a in AGENTS], "--all", "--state", "working", "--timeout", "15")
         rows, shots, w = {}, [], Window()
 

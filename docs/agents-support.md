@@ -11,7 +11,7 @@ Every cell says how we know:
 
 As of 28 December 2026. The versions tried were Claude Code 2.1.353 to 2.1.358, Codex 0.177.3 to 0.180.0 and Copilot CLI 1.0.130 and 1.0.130-6. They change often.
 
-**Their questions on cards** (`make agents-real`) passed on 28 December 2026 with Codex 0.180.0, Copilot CLI 1.0.130-6 and Claude Code 2.1.358, with a scripted model: whether a folder is trusted, yes, no, a question that changed, a restart, and a message that is refused while it asks; and with Codex and Copilot a command that is cut, whose yes is refused, and two sessions at once.
+**Their questions on cards** (`make agents-real`) passed on 28 December 2026 with Codex 0.180.0, Copilot CLI 1.0.130-6 and Claude Code 2.1.358, with a scripted model: whether a folder is trusted, yes, no, a question that changed, a restart, and a message that is refused while it asks; and with Codex and Copilot a command that is cut, whose yes is refused, and two sessions at once. Again on 29 December 2026 with the same versions, and with Claude Code also what a folder brings along: one answer of a few, and its own settings say that it took that one; and how to resume an old conversation, asked by two sessions after a restart and answered with one press (tried apart from `make agents-real`).
 
 | What ph needs | Claude Code | Codex | Copilot CLI |
 |---|---|---|---|
@@ -27,6 +27,27 @@ As of 28 December 2026. The versions tried were Claude Code 2.1.353 to 2.1.358, 
 | **Standing rules** in the file it reads at every start | Works: `~/.claude/CLAUDE.md`. Fake for the writing: `s09`. Real: 3 of 3 sessions ended their work as the rules say. | Written to `~/.codex/AGENTS.md`, or `AGENTS.override.md` if you have one. Fake: `s09`. Whether a real one keeps to them: not tried. | Written to `~/.copilot/copilot-instructions.md`. Fake: `s09`. Whether a real one keeps to them: not tried. |
 | **The guides** (`ph skill`, `~/.ph/guides`) | Works. The standing rules name them, and each is a file. | Should work, by the same rules. Not tried. | Should work, by the same rules. Not tried. |
 
+## What they ask at their start
+
+What ph makes of each, for the Phactory Floor. "Options": the card has each answer, and one key takes it. "Its tab": the card has no key and says in which tab the question stands. "Nothing": no card. As of 29 December 2026, with the versions above.
+
+| Question | What ph makes of it | How checked |
+|---|---|---|
+| Claude Code: trust this folder | Yes and no | Real |
+| Claude Code: how to resume an old conversation (from a summary, as it is, don't ask again) | Options, and the same question of several sessions is marked as such. The last answer is remembered | Real, all three answers, with two sessions at once and one press, and fake: `at22`, `at24`. |
+| Claude Code: whether to try its fullscreen renderer | Its tab | Real |
+| Claude Code: "Resume this conversation?" (go on, or begin a new one) | Options if its answers are numbered, else nothing | Read. Its screen was not seen. |
+| Claude Code: a new MCP server in this project | Options. Each is remembered | Real, all three answers, and fake: `at23` |
+| Claude Code: several new MCP servers in this project | Its tab | Real, and fake: `at23` |
+| Claude Code: imports of CLAUDE.md from outside of the folder | Options. Each is remembered | Real, both answers, and fake: `at23` |
+| Claude Code: the warning of the mode without permissions | Its tab | Real, and fake: `at23` |
+| Claude Code: an API key in the environment | Its tab | Real, and fake: `at23` |
+| Claude Code: not logged in | Nothing. It asks no question and says so at its usual line | Real |
+| Codex: trust this folder | Yes and no | Real |
+| Codex: a new version, a login, hooks that are new, and in which folder to resume | Nothing | Read |
+| Copilot: trust this folder | Yes and no | Real |
+| Copilot: a login, a new version | Nothing | Nobody looked |
+
 ## What is missing, in short
 
 - **Codex:** its questions in words, for edits and for the network.
@@ -34,7 +55,7 @@ As of 28 December 2026. The versions tried were Claude Code 2.1.353 to 2.1.358, 
 
 ## Where this was read
 
-- Claude Code: [hooks](https://code.claude.com/docs/en/hooks), read on 27 December 2026.
+- Claude Code: [hooks](https://code.claude.com/docs/en/hooks), read on 27 December 2026, and [sessions](https://code.claude.com/docs/en/sessions), read on 29 December 2026.
 - Codex: [hooks](https://learn.chatgpt.com/docs/hooks), [settings](https://learn.chatgpt.com/docs/config-file/config-reference), [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md) and [skills](https://learn.chatgpt.com/docs/build-skills), read on the same day.
 - Copilot CLI: [hooks](https://docs.github.com/en/copilot/reference/hooks-reference), [commands](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) and [instructions](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions), read on the same day.
 - What was tried with real agents is in [adrs/features.md](../adrs/features.md) after the word "Real:", and in ph's design record.

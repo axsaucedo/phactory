@@ -93,7 +93,9 @@ impl Core {
                         Ev::Key(k) if k.is(self.leader, Mods::CTRL) => self.type_key(only, k),
                         _ => self.unhandled += 1,
                     }
-                } else {
+                    continue;
+                }
+                if !self.floor_takes(&e) {
                     self.binding(&e);
                 }
                 continue;
@@ -102,6 +104,9 @@ impl Core {
                 if k.is(self.leader, Mods::CTRL) {
                     self.prefix = true;
                     self.repeat = None;
+                    if only.is_none() {
+                        self.lend();
+                    }
                     continue;
                 }
                 // In the sidebar j and k move again at once: only its width repeats.
@@ -624,8 +629,6 @@ impl Core {
             self.toggle_popup('p', "project", "projects", LIST);
         } else if k.is('m', none) {
             self.toggle_side();
-        } else if k.is('n', none) {
-            self.next_needy();
         } else if k.is('o', none) || k.text == "O" {
             self.retrace(k.text != "O");
         } else if k.is('g', none) {

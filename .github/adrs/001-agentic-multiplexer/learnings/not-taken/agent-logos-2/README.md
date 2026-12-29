@@ -15,13 +15,13 @@
 
 Branch `spike/agent-logos-2`, from `6c41ce2`. They are in main's history through the merge of this folder.
 
-- `4630c7e` feat: spike, the mark of a session's tool before its name
-- `27669b1` feat: play.sh, to sit in front of the marks of the agent tools
-- `8e508c7` docs: module graph with marks, which draw, core and list use
-- `8bae469` fix: a mark in the tab bar has no piece of a wallpaper round it, and the sheets
-- `01b9cc9` docs: report on the marks of the agent tools, and two learnings
-- `0ddebc2` feat: spike, an agent's state on the logo of its tool
-- `4c948f0` docs: report on states as logos, with the folder called logos
+- `9126a3f` feat: spike, the mark of a session's tool before its name
+- `cb3fa37` feat: play.sh, to sit in front of the marks of the agent tools
+- `2a7ed1d` docs: module graph with marks, which draw, core and list use
+- `aaa98f0` fix: a mark in the tab bar has no piece of a wallpaper round it, and the sheets
+- `8f6800f` docs: report on the marks of the agent tools, and two learnings
+- `69b3a44` feat: spike, an agent's state on the logo of its tool
+- `55cc46c` docs: report on states as logos, with the folder called logos
 
 ## The code
 
