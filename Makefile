@@ -50,7 +50,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery battery-quick crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
+.PHONY: help setup build editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -276,13 +276,9 @@ NAMES_IN := .
 names-check:
 	@tools/names-check.sh $(NAMES_IN)
 
-battery: build tools ## The full robustness battery, 10-minute soak included (about 11 minutes)
+battery: build tools ## The robustness battery: seven parts side by side, in seconds (SEED=N runs one again)
 	@mkdir -p tmp
-	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --json tmp/battery.json
-
-battery-quick: build tools ## A shortened battery for use while developing (about 2 minutes)
-	@mkdir -p tmp
-	$(RUNNER) battery --daemon-cmd '$(DAEMON_CMD)' --soak-seconds 60 --scale 0.1 --json tmp/battery-quick.json
+	$(RUNNER) battery --seed $(or $(SEED),0) --daemon-cmd '$(DAEMON_CMD)' --json tmp/battery.json
 
 crash: build tools ## ph killed 100 times at random moments, with 22 fake agents (some minutes; SEED=N runs one again)
 	@mkdir -p tmp

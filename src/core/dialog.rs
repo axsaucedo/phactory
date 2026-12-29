@@ -286,12 +286,16 @@ impl Core {
         let rest = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && (p.own.0 != State::None || p.at_prompt()) && !asked(p.id));
         let now: Vec<(PaneId, Shown)> = rest.filter_map(|p| Some((p, shown(p)?))).filter(|(p, _)| self.fg_info(p).agent.is_some()).map(|(p, d)| (p.id, d)).collect();
         let mut was = std::mem::take(&mut self.permits.dialogs);
+        let mut still = Vec::new();
         for (pane, shown) in now {
             // After their key the same words in other rows are the same question still: its pane has another width. Nor is it another one
             // when the mark has moved on its way to their answer.
             let words = |s: &Shown| s.text.split_whitespace().collect::<String>().replace(['❯', '›'], "");
             let d = match was.iter().position(|d| d.pane == pane && (d.shown == shown || d.given && words(&d.shown) == words(&shown))) {
-                Some(i) => Dialog { gone: false, left: None, shown, ..was.remove(i) },
+                Some(i) => {
+                    still.push(pane);
+                    Dialog { gone: false, left: None, shown, ..was.remove(i) }
+                }
                 None => Dialog { code: self.permits.code(&shown.text), pane, shown, since: clock::epoch(), gone: false, given: false, left: None, failed: String::new() },
             };
             self.permits.dialogs.push(d);
@@ -305,7 +309,8 @@ impl Core {
                 self.permits.dialogs.push(Dialog { gone: d.shown.block, ..d });
             }
         }
-        self.panes.values_mut().for_each(|p| p.unblocked = false);
+        // Their key in the tab counts until the question has gone: on a busy Mac its agent draws that later than ph looks.
+        self.panes.values_mut().filter(|p| !still.contains(&p.id)).for_each(|p| p.unblocked = false);
     }
 
     pub(super) fn dialogs_for_floor(&self) -> Vec<Value> {

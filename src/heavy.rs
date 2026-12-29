@@ -72,7 +72,8 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     };
     drop(ticket);
     let mut run = Command::new("/usr/bin/nice");
-    run.args(["-n", "10", "/usr/sbin/taskpolicy", "-c", "utility"]).args(cmd).env_remove("HEAVY_SUITE").env_remove("HEAVY_LOAD").env_remove("HEAVY_SLOTS");
+    // Not `taskpolicy -c utility`: under it macOS stretches a wait of 8 ms to 33, and a test run is nine tenths of waiting.
+    run.args(["-n", "10"]).args(cmd).env_remove("HEAVY_SUITE").env_remove("HEAVY_LOAD").env_remove("HEAVY_SLOTS");
     for (name, two) in [("CARGO_BUILD_JOBS", "2"), ("MAKEFLAGS", "-j2")] {
         run.env(name, set(name).unwrap_or(two.into()));
     }
@@ -140,14 +141,14 @@ fn open(path: &str) -> Result<File, String> {
     File::options().create(true).append(true).open(path).map_err(|e| format!("cannot open {path}: {e}"))
 }
 
-/// A place in the queue: a file `next/SECONDS.PID` beside the places, touched at each look. The first by name has the turn. One that was
-/// not touched for `STALE` is of somebody who is dead, and counts no more. Not a lock: macOS wakes those who wait at one in any order.
+/// A place in the queue: a file `next/SECONDS.MICROSECONDS.PID` beside the places, touched at each look. The first by name has the turn. One that was
+/// not touched for `STALE` is of somebody who is dead, and counts no more. The pid alone would not tell who came first within a second: ids begin again after 99999. Not a lock: macOS wakes those who wait at one in any order.
 struct Ticket(PathBuf);
 
 impl Ticket {
     fn new(dir: &str) -> Ticket {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        Ticket(format!("{dir}/next/{now}.{}", std::process::id()).into())
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        Ticket(format!("{dir}/next/{}.{:06}.{}", now.as_secs(), now.subsec_micros(), std::process::id()).into())
     }
 
     /// Whether nobody came before it who still waits. The others see it if it is `shown`, and by its name since when it waits. A

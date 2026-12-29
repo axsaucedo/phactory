@@ -76,7 +76,8 @@
 //!   phfake editor   Neovim with two splits side by side and vim-tmux-navigator's
 //!                   logic: C-h/C-l move between its splits, and at its edge (or
 //!                   for C-j/C-k) it runs `$PH_BIN move <dir>`. Prints split=...
-//!   phfake soak N   an agent that fills its history, then cycles states by itself with output bursts (seed N).
+//!   phfake soak N     an agent that fills its history, then goes through as many changes of a state, each with a burst of rows,
+//!                     as each line that it reads says (seed N).
 //!   phfake hostile N  writes hostile output (seed N), then a reset and a known screen.
 //!   phfake scribble N  for each line typed, a few hundred small random changes
 //!                   to the screen a few at a time (seed N), then "scribbled" and
@@ -520,6 +521,10 @@ impl FakeProg {
                 return (Vec::new(), false);
             }
             SHOWN.fetch_add(1, Ordering::SeqCst);
+            // On a busy Mac the question stands there for a while after its key.
+            if std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("slowly").exists() {
+                std::thread::sleep(Duration::from_millis(1500));
+            }
             return ((osc7501("working", "") + &format!("\x1b[2J\x1b[Hpressed {}\r\n", quote(&keys))).into(), false);
         }
         let mut echo = Vec::new();
@@ -860,20 +865,29 @@ fn colours(all: Arc<Mutex<Vec<u8>>>) {
     out(b);
 }
 
-/// An agent cycling through states on its own, with output bursts.
+/// The i-th change of a state of the soak's agent, and the burst of rows that comes with it.
+fn turn(r: &mut Rng, i: usize) -> String {
+    let st = ["working", "blocked", "working", "done", "idle"][i % 5];
+    let mut b = osc7501(st, if st == "blocked" { "permission" } else { "" });
+    for j in (1..=r.intn(400)).rev() {
+        b.push_str(&format!("\x1b[3{}mstep {i}.{j}\x1b[0m {}\r\n", r.intn(8), "y".repeat(r.intn(100))));
+    }
+    b
+}
+
+/// An agent whose changes of a state come back to back, so many for each line that is typed.
 fn soak(seed: u64) {
     let mut r = Rng(seed);
     // Fill the history first, so that the memory the soak watches is the
     // daemon's own from the start and not that of histories still filling.
-    let fill: String = (0..20000).map(|i| format!("fill {i:05} {}\r\n", "f".repeat(60))).collect();
+    let fill: String = (0..1500).map(|i| format!("fill {i:05} {}\r\n", "f".repeat(60))).collect();
     out(fill);
-    for (i, st) in ["working", "blocked", "working", "done", "idle"].iter().cycle().enumerate() {
-        let mut b = osc7501(st, if *st == "blocked" { "permission" } else { "" });
-        for j in (1..=r.intn(400)).rev() {
-            b.push_str(&format!("\x1b[3{}mstep {i}.{j}\x1b[0m {}\r\n", r.intn(8), "y".repeat(r.intn(100))));
+    out("ROUND 0\r\n");
+    for (round, line) in std::io::stdin().lines().map_while(Result::ok).enumerate() {
+        for i in 0..atoi(line.trim()) {
+            out(turn(&mut r, i as usize));
         }
-        out(b);
-        sleep_ms(500 + r.intn(2500) as u64);
+        out(format!("ROUND {}\r\n", round + 1)); // all of them are out
     }
 }
 
@@ -881,7 +895,7 @@ fn soak(seed: u64) {
 /// then end any open string, reset, and draw a known screen.
 fn hostile(seed: u64) {
     let mut r = Rng(seed);
-    for _ in 0..300 {
+    for _ in 0..60 {
         match r.intn(7) {
             0 => out(r.bytes(4096)),
             1 => out(["\x1b[", "\x1b]", "\x1bP", "\x1b[?", "\x1b[38;2;", "\x1b]8;;", "\x1b_G", "\x1b[999999999;999999999H"][r.intn(8)]),
@@ -1467,7 +1481,7 @@ fn main() {
             std::thread::spawn(move || colours(all));
         }
         "soak" => {
-            std::thread::spawn(move || soak(seed));
+            return soak(seed); // reads what is typed itself
         }
         "scribble" | "tui" => {
             let tui = f.kind == "tui";

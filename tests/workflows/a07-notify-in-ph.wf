@@ -45,7 +45,7 @@ expect@8 looking=true banners.lines=6 banners.last="clear	A"
 # Two agents side by side in the tab in front end: the one beside him has one, and the one he is in is no row. The
 # same two in a tab behind: one each, but not again for a row that is there already.
 split A h B fake:claude agent
-expect focus=B banners.lines=6 notify.jsonl.lines=4
+expect@10 B.state=idle focus=B banners.lines=6 notify.jsonl.lines=4
 say A work
 say A finish
 advance 3000

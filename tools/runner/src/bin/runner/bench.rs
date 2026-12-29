@@ -444,10 +444,15 @@ pub fn load() -> f64 {
     l[0] / std::thread::available_parallelism().map_or(1.0, |n| n.get() as f64)
 }
 
-/// Why nothing can be timed here, if so. At low priority (`taskpolicy -c utility`, as `ph heavy` runs
-/// what it is given) macOS stretches a wait of 8 ms, which is ph's between two frames, to about 40. tmux
+/// Why nothing can be timed here, if so. Under `ph heavy`, which lowers the priority with `nice`, everybody else on the Mac goes first.
+/// And under `taskpolicy -c utility` macOS stretches a wait of 8 ms, which is ph's between two frames, to 33. tmux
 /// has no such wait, so ph would look 100 times slower than it is.
 pub fn low_priority() -> Option<String> {
+    // SAFETY: getpriority reads a number of this process.
+    let nice = unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) };
+    if nice > 0 {
+        return Some(format!("this runs at low priority, with nice {nice}. Start it without ph heavy, when the Mac is quiet"));
+    }
     let (_keep, never) = std::sync::mpsc::channel::<()>();
     let mut waits: Vec<f64> = (0..15).map(|_| Instant::now()).map(|t| (never.recv_timeout(Duration::from_millis(8)), ms(t)).1).collect();
     waits.sort_by(f64::total_cmp);
