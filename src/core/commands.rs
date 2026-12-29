@@ -1,6 +1,6 @@
 // The commands that sessions run: a line in the log when one has ended, with the session, how long it ran and the name of its program.
-// Never an argument, which may hold a password. ph looks every few seconds and only while an agent works, so one that is shorter
-// than that is not seen, and a time can be too long by as much. How it ended is not known here: only its parent hears that.
+// Never an argument, which may hold a password. ph looks every few seconds, while an agent works or a command that it saw still runs, so one
+// that is shorter than that is not seen, and a time can be too long by as much. How it ended is not known here: only its parent hears that.
 use super::saved::is_shell;
 use super::Core;
 use crate::clock::{self, Instant};
