@@ -19,7 +19,8 @@ def tools():
     return {f: hashlib.sha256((ROOT / f).read_bytes()).hexdigest() for f in all if (ROOT / f).is_file()}
 
 def times(run):
-    return {r['name']: r['ms'] for r in next(v for v in json.loads(run.read_text()).values() if isinstance(v, list))}
+    # One whose runner died has none.
+    return {r['name']: r['ms'] for r in next(v for v in json.loads(run.read_text()).values() if isinstance(v, list)) if r.get('ms')}
 
 def begin():
     """The run takes minutes, in the background. What is changed meanwhile was not in it, so it has to count as a change later."""
