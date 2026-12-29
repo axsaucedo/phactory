@@ -36,7 +36,7 @@ advance 1500
 expect@10 asks~="C dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="card C yes=Enter no=Escape options=0: " S.text~="listed-2"
-say phantom spawn cd $PH_DIR; sh y.sh C --yes 7 go1 > go1.txt 2>&1; sh y.sh C --yes 7 go2 > go2.txt 2>&1
+say phantom spawn cd $PH_DIR; $PH_BIN read C > seen.txt; sh y.sh C --yes 7 go1 > go1.txt 2>&1; sh y.sh C --yes 7 go2 > go2.txt 2>&1
 say S clear; sh see.sh go1.txt; sh see.sh go2.txt
 expect@10 S.text~="C has the yes\ncode=0 go1" S.text~="ph: C did not get it: the line to type in is not on its screen" S.text~="code=1 go2" mandate-ledger.md.lines=3 mandate-ledger.md.last~="C did not get the yes above: "
 expect C.text~="pressed \"\\r\"" C.text!~="pressed \"\\r\\r\""

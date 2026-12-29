@@ -397,6 +397,7 @@ impl Core {
             self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| d.given = true);
             self.log(json!({"pane": self.name_of(Some(id)), "permit": code, "answer": answer}));
         }
+        self.permits.read.remove(&id);
         self.answer_pressed(&r.id, id, effect, answer == "no");
         Ok(())
     }
@@ -405,6 +406,14 @@ impl Core {
     /// Not one that has said no state yet: what stands there is from before it (at26).
     pub(super) fn copilot_shows(&self, id: PaneId) -> bool {
         self.panes.get(&id).is_some_and(|p| p.exit.is_empty() && p.own.0 != State::None && self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot") && (p.at_prompt() || dialog(&screen_text(&p.term)).is_some()))
+    }
+
+    /// The phantom reads a pane: which question stands there, since its yes is only for one that it has read.
+    pub(super) fn phantom_read(&mut self, id: PaneId) {
+        match dialog(&screen_text(&self.panes[&id].term)) {
+            Some(d) => self.permits.read.insert(id, words(&d)),
+            None => self.permits.read.remove(&id),
+        };
     }
 
     /// The phantom's yes to a permission question of Copilot, by a line of the mandate that names these: the plain yes is pressed, for this
@@ -426,6 +435,9 @@ impl Core {
         let here = self.permits.dialogs.iter().find(|d| d.pane == id && words(&d.shown) == words(&shown));
         if here.is_some_and(|d| d.given) {
             return Err(format!("{name} was given an answer to this question a moment ago, and ph still looks what comes of it; nothing was answered"));
+        }
+        if self.permits.read.get(&id) != Some(&words(&shown)) {
+            return Err(format!("the question in {name} is another one than you read last; read it with ph read {name}, then answer. Nothing was answered"));
         }
         let known = here.map(|d| d.code.clone());
         let code = known.clone().unwrap_or_else(|| self.permits.code(&shown.text));

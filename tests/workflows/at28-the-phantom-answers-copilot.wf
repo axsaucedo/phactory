@@ -1,5 +1,5 @@
 # The phantom answers a permission question of Copilot by a line of the mandate that names them: ph presses the plain Yes, for this once, and
-# types nothing. Not for another pane, by another line, of another agent, or where ph does not read the question whole, and never an answer
+# types nothing. Only for a question that the phantom has read as it stands there. Not for another pane, by another line, of another agent, or where ph does not read the question whole, and never an answer
 # that lasts. The ledger has what was asked before the key goes there, and without the ledger there is no key.
 ref: own; the dialogs are as in at13 and at25
 size 200 60
@@ -12,6 +12,7 @@ newtab X fake:codex agent
 expect C.state=idle A.state=idle X.state=idle
 write mandate.md "**Who:** the phantom, whatever it is called.\n\n1. A plan that spends nothing.\n7. Copilot sessions, and answering their permission questions: a folder, a command, a path, an address, an extension.\n"
 write y.sh "$PH_BIN tell \"$@\"; echo code=$? $4"
+write r.sh "$PH_BIN read $1 > seen.txt; sh y.sh \"$@\""
 write run "╭────────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                     │\n│ ──────────────────────────────────────────────────────────────────────     │\n│ ╭────────────────────────────────────────────────────────────────────╮     │\n│ │ touch made.txt                                                     │     │\n│ ╰────────────────────────────────────────────────────────────────────╯     │\n│                                                                            │\n│ Do you want to run this command?                                           │\n│                                                                            │\n│ ❯ 1. Yes                                                                   │\n│   2. Yes, and don't ask again for `touch` in this repo (/work/shop)        │\n│   3. No, and tell Copilot what to do differently (Esc to stop)             │\n│                                                                            │\n│ ↑/↓ to navigate · enter to select · esc to cancel                          │\n╰────────────────────────────────────────────────────────────────────────────╯\n  claude-opus-5.6 · medium  ctx:0% 0/200K  last:-      shop\n"
 write second "╭────────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                     │\n│ ──────────────────────────────────────────────────────────────────────     │\n│ ╭────────────────────────────────────────────────────────────────────╮     │\n│ │ touch second.txt                                                   │     │\n│ ╰────────────────────────────────────────────────────────────────────╯     │\n│                                                                            │\n│ Do you want to run this command?                                           │\n│                                                                            │\n│   1. Yes                                                                   │\n│ ❯ 2. Yes, and don't ask again for `touch` in this repo (/work/shop)        │\n│   3. No, and tell Copilot what to do differently (Esc to stop)             │\n│                                                                            │\n│ ↑/↓ to navigate · enter to select · esc to cancel                          │\n╰────────────────────────────────────────────────────────────────────────────╯\n  claude-opus-5.6 · medium  ctx:0% 0/200K  last:-      shop\n"
 write launch "╭────────────────────────────────────────────────────────────────────────────────────────────────╮\n│ Launch extension \"user:lamp\"?                                                                  │\n│ ────────────────────────────────────────────────────────────────────────────────────────────   │\n│ This extension will run arbitrary code on your machine.                                        │\n│ It can access this session and influence session permissions.                                  │\n│                                                                                                │\n│ ❯ 1. Yes                                                                                       │\n│   2. Yes, and always allow \"user:lamp\" in this repo (/work/shop)                               │\n│   3. No (Esc)                                                                                  │\n│   4. Yes, and always allow \"user:lamp\" in any folder under /work                               │\n│   5. Yes, and always allow \"user:lamp\" in any repository or folder                             │\n│                                                                                                │\n│ ↑/↓ to navigate · enter to select · esc to cancel                                              │\n╰────────────────────────────────────────────────────────────────────────────────────────────────╯\n  claude-opus-5.6 · medium  ctx:0% 0/200K  last:-      shop\n"
@@ -26,24 +27,49 @@ expect C.state=done
 # Whether the folder is trusted: Copilot says `idle` at that one. The words are in the ledger and not in its pane.
 say C trust help
 expect@5 C.state=blocked C.msg="trust this folder"
-say phantom clear; sh y.sh C --yes 7 go1
+say phantom clear; sh r.sh C --yes 7 go1
 expect@10 phantom.text~="C has the yes\ncode=0 go1" C.state=idle C.text!~="go1" mandate-ledger.md.lines=2
 expect mandate-ledger.md.last~="C asked on its screen, phantom said yes: go1 (line 7: Copilot sessions, " mandate-ledger.md.last~="Enter pressed there: " mandate-ledger.md.last~="Do you trust the files in this folder?"
+# Only what it has read itself: not what another pane read, not what has changed since, and once for each reading.
+say C dialog run
+expect@5 C.state=blocked
+say L $PH_BIN read C > seen.txt; echo read-$?
+expect@5 L.text~="read-0"
+say phantom clear; sh y.sh C --yes 7 un1
+expect@10 phantom.text~="the question in C is another one than you read last; read it with ph read C, then answer. Nothing was answered\ncode=1 un1" C.state=blocked mandate-ledger.md.lines=2
+say phantom clear; $PH_BIN read C > seen.txt; echo read-$?
+expect@5 phantom.text~="read-0" C.text~="touch made.txt"
+write run "╭────────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                     │\n│ ──────────────────────────────────────────────────────────────────────     │\n│ ╭────────────────────────────────────────────────────────────────────╮     │\n│ │ touch next.txt                                                     │     │\n│ ╰────────────────────────────────────────────────────────────────────╯     │\n│                                                                            │\n│ Do you want to run this command?                                           │\n│                                                                            │\n│ ❯ 1. Yes                                                                   │\n│   2. Yes, and don't ask again for `touch` in this repo (/work/shop)        │\n│   3. No, and tell Copilot what to do differently (Esc to stop)             │\n│                                                                            │\n│ ↑/↓ to navigate · enter to select · esc to cancel                          │\n╰────────────────────────────────────────────────────────────────────────────╯\n  claude-opus-5.6 · medium  ctx:0% 0/200K  last:-      shop\n"
+expect@5 C.text~="touch next.txt"
+say phantom clear; sh y.sh C --yes 7 un2
+expect@10 phantom.text~="the question in C is another one than you read last; read it with ph read C, then answer. Nothing was answered\ncode=1 un2" C.state=blocked C.text!~="pressed" mandate-ledger.md.lines=2
+say phantom clear; sh r.sh C --yes 7 go5
+expect@10 phantom.text~="C has the yes\ncode=0 go5" mandate-ledger.md.lines=3 mandate-ledger.md.last~="touch next.txt"
+say C finish
+say C dialog run
+expect@5 C.state=blocked
+say phantom clear; sh y.sh C --yes 7 un3
+expect@10 phantom.text~="Nothing was answered\ncode=1 un3" C.state=blocked mandate-ledger.md.lines=3
+write run "╭────────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                     │\n│ ──────────────────────────────────────────────────────────────────────     │\n│ ╭────────────────────────────────────────────────────────────────────╮     │\n│ │ touch made.txt                                                     │     │\n│ ╰────────────────────────────────────────────────────────────────────╯     │\n│                                                                            │\n│ Do you want to run this command?                                           │\n│                                                                            │\n│ ❯ 1. Yes                                                                   │\n│   2. Yes, and don't ask again for `touch` in this repo (/work/shop)        │\n│   3. No, and tell Copilot what to do differently (Esc to stop)             │\n│                                                                            │\n│ ↑/↓ to navigate · enter to select · esc to cancel                          │\n╰────────────────────────────────────────────────────────────────────────────╯\n  claude-opus-5.6 · medium  ctx:0% 0/200K  last:-      shop\n"
+expect@5 C.text~="touch made.txt"
+say phantom clear; sh r.sh C --yes 7 go6
+expect@10 phantom.text~="C has the yes\ncode=0 go6" mandate-ledger.md.lines=4
+say C finish
 # A command, also with the mark on the answer that lasts: up to the plain one.
 say C dialog run
 expect@5 C.state=blocked
-say phantom clear; sh y.sh C --yes 7 go2
-expect@10 phantom.text~="C has the yes\ncode=0 go2" C.text~="pressed \"\\r\"" mandate-ledger.md.lines=3 mandate-ledger.md.last~="touch made.txt"
+say phantom clear; sh r.sh C --yes 7 go2
+expect@10 phantom.text~="C has the yes\ncode=0 go2" C.text~="pressed \"\\r\"" mandate-ledger.md.lines=5 mandate-ledger.md.last~="touch made.txt"
 say C finish
 say C dialog second
 expect@5 C.state=blocked
-say phantom clear; sh y.sh C --yes 7 go3
-expect@10 phantom.text~="C has the yes\ncode=0 go3" C.text~="pressed \"\\x1b[A" mandate-ledger.md.lines=4 mandate-ledger.md.last~="Up Enter pressed there: "
+say phantom clear; sh r.sh C --yes 7 go3
+expect@10 phantom.text~="C has the yes\ncode=0 go3" C.text~="pressed \"\\x1b[A" mandate-ledger.md.lines=6 mandate-ledger.md.last~="Up Enter pressed there: "
 say C finish
 say C dialog launch
 expect@5 C.state=blocked
-say phantom clear; sh y.sh C --yes 7 go4
-expect@10 phantom.text~="C has the yes\ncode=0 go4" C.text~="pressed \"\\r\"" mandate-ledger.md.lines=5 mandate-ledger.md.last~="Launch extension"
+say phantom clear; sh r.sh C --yes 7 go4
+expect@10 phantom.text~="C has the yes\ncode=0 go4" C.text~="pressed \"\\r\"" mandate-ledger.md.lines=7 mandate-ledger.md.last~="Launch extension"
 say C finish
 # Not from another pane, by a line about something else, or by `ph send`.
 say C clear
@@ -56,9 +82,9 @@ expect@10 phantom.text~="line 1 of the mandate does not name Copilot's permissio
 say phantom clear; $PH_BIN send C --key Enter; echo code=$? sent
 expect@10 phantom.text~="only their keyboard answers there" phantom.text~="code=1 sent"
 # And not while the ledger cannot be written.
-say phantom clear; mv mandate-ledger.md kept; mkdir mandate-ledger.md; sh y.sh C --yes 7 no3; rmdir mandate-ledger.md; mv kept mandate-ledger.md
+say phantom clear; mv mandate-ledger.md kept; mkdir mandate-ledger.md; sh r.sh C --yes 7 no3; rmdir mandate-ledger.md; mv kept mandate-ledger.md
 expect@10 phantom.text~="ph: C did not get it: cannot write " phantom.text~="code=1 no3"
-expect C.state=blocked C.text!~="pressed" mandate-ledger.md.lines=5
+expect C.state=blocked C.text!~="pressed" mandate-ledger.md.lines=7
 # It changes while the phantom answers: what ph reads at the key counts, and that is cut, not known, or has no plain Yes.
 write run "╭──────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                   │\n│ ──────────────────────────────────────────────────────────────────────   │\n│ ╭────────────────────────────────────────────────────────────────────╮   │\n│ │ touch copy0-abcdefghijklmn.txt copy1-abcdefghijklmn.txt copy2-abcd │   │\n│ │ efghijklmn.txt copy3-abcdefghijklmn.txt copy4-abcdefghijklmn.txt c │   │\n│ │ opy5-abcdefghijklmn.txt copy6-abcdefghijklmn.txt copy7-abcdefghijk │   │\n│ │ lmn.txt copy8-abcdefghijklmn.txt copy9-abcdefghijklmn.txt copy10-a │   │\n│ │ bcdefghijklmn.txt copy11-abcdefghijklmn.txt copy12-abcdefghijklmn. │   │\n│ │ txt copy13-abcdefghijklmn.txt copy14-abcdefghijklmn.txt copy15-abc │   │\n│ ↓ 14 more lines below                                                    │\n│                                                                          │\n│ Do you want to run this command?                                         │\n│                                                                          │\n│ review full tool output before approving                                 │\n│                                                                          │\n│ ❯ 1. Yes                                                                 │\n│   2. Yes, and don't ask again for `touch` in this repo (/work/shop)      │\n│   3. No, and tell Copilot what to do differently (Esc to stop)           │\n│                                                                          │\n│ ↑/↓ to navigate · pgup/pgdn to scroll · enter to select · esc to cancel  │\n╰──────────────────────────────────────────────────────────────────────────╯\n"
 expect@5 C.text~="14 more lines"
@@ -80,7 +106,7 @@ write run "╭──────────────────────
 expect@5 C.text~="1. Resume anyway"
 say phantom clear; sh y.sh C --yes 7 no8
 expect@10 phantom.text~="this question is answered in its tab, C; nothing was answered\ncode=1 no8"
-expect C.state=blocked C.text!~="pressed" mandate-ledger.md.lines=5
+expect C.state=blocked C.text!~="pressed" mandate-ledger.md.lines=7
 # The questions of the other two are refused as ever, and the ledger says that they did not get it.
 say A dialog other
 expect@5 A.state=blocked

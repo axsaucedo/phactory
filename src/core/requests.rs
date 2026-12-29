@@ -685,7 +685,12 @@ impl Core {
                 }
             }
             "read" => match need(target) {
-                Ok(id) => Reply::text(self.panes[&id].text(r.history)),
+                Ok(id) => {
+                    if !r.claims && self.lead().is_some_and(|l| self.panes[&l].name == r.from) {
+                        self.phantom_read(id);
+                    }
+                    Reply::text(self.panes[&id].text(r.history))
+                }
                 Err(e) => e,
             },
             // `ph set`: with `argv` (glow=high, pin=/path) change those and say what each does, else
