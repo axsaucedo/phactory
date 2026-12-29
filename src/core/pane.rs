@@ -267,10 +267,8 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
-    /// The command that ran here before a restart and was not run again, as one types it, until somebody presses Enter here.
+    /// The command that ran here before a restart and was not run again, as one types it, until something is typed here.
     pub(super) ran: String,
-    /// They began to edit that command, so what they type belongs to it.
-    pub(super) edits: bool,
     /// An agent has said its state here, so that one that says none is noticed after a restart (cut.rs).
     pub(super) spoke: bool,
     /// A page of `ph view`: the document, the file of its comments and whose they are (comments.rs).
@@ -687,7 +685,6 @@ impl Core {
                 agent: None,
                 resuming: false,
                 ran: String::new(),
-                edits: false,
                 spoke: false,
                 temp: None,
                 notes: None,

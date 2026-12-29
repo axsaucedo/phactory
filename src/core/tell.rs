@@ -11,7 +11,7 @@ use super::requests::{REACTS, one_line};
 use crate::client::PHANTOM;
 use crate::state::State;
 use crate::clock::Instant;
-use crate::input::{self, Ev, KeyEv};
+use crate::input::{self, KeyEv};
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
 use crate::screen::screen_text;
@@ -505,32 +505,18 @@ impl Pane {
         if self.telling.is_some() { self.later.push(b) } else { self.input.send(b) }
     }
 
-    /// A command that ran here before a restart may wait for Enter (saved.rs). Who types or pastes without a look at it does not
-    /// want it joined to that, so C-u takes it away first. A key that moves in it or takes a letter out begins to edit it, and
-    /// then it stays. True if it has gone.
-    pub(super) fn makes_room(&mut self, e: &Ev) -> bool {
-        if self.ran.is_empty() || self.edits {
+    /// `bytes` are about to be typed here. If they are the first since a restart and Enter alone, the command that ran here before it
+    /// (saved.rs) goes in front of them. With anything else it is forgotten. It is not typed before that: what comes next would be
+    /// joined to it, and no key takes a line away in every shell and state. True if there was one.
+    pub(super) fn runs_again(&mut self, bytes: &[u8]) -> bool {
+        if self.ran.is_empty() || bytes.is_empty() {
             return false;
         }
-        let types = match e {
-            // These run it, or take it away themselves.
-            Ev::Key(k) if k.key == Key::Enter || k.mods == Mods::CTRL && "ucjm".contains(k.cp) => {
-                self.ran.clear();
-                return true;
-            }
-            Ev::Key(k) => {
-                let moves = matches!(k.key, Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown | Key::Home | Key::End | Key::Backspace | Key::Delete | Key::Tab);
-                self.edits = moves || k.mods == Mods::CTRL && "aebfwr".contains(k.cp);
-                !self.edits && !k.mods.contains(Mods::CTRL) && !k.text.is_empty()
-            }
-            Ev::Paste(_) => true,
-            _ => false,
-        };
-        if types {
-            self.his(b"\x15".to_vec());
-            self.ran.clear();
+        let ran = std::mem::take(&mut self.ran);
+        if bytes == b"\r" && super::saved::fits(&ran) {
+            self.input.send(ran.into_bytes());
         }
-        types
+        true
     }
 
     /// What a key of his does to his line. Only what puts text there makes one: letters, a paste, and

@@ -448,7 +448,8 @@ impl Core {
                     let own = is_shell(&sp.argv) && !runs_something(&sp.argv) || sp.argv == self.cfg.default_argv;
                     let agent = sp.agent.is_some() || sp.argv.first().and_then(|a| agents::kind(a.rsplit('/').next()?)).is_some();
                     if !agent && sp.plugin.is_empty() && sp.auto.is_empty() && sp.argv.get(1) != page.get(1) {
-                        ran = if own { sp.ran.clone() } else { command_line(&sp.argv, if sp.from.is_empty() { &sp.cwd } else { &sp.from }, &cwd) };
+                        // Its folder can be gone since: then the cd fails, and it does not run in the home folder.
+                        ran = if own && gone && !sp.ran.is_empty() { format!("cd {} && {}", agents::word(&sp.cwd), sp.ran) } else if own { sp.ran.clone() } else { command_line(&sp.argv, if sp.from.is_empty() { &sp.cwd } else { &sp.from }, &cwd) };
                     }
                     let shell = if sp.plugin.is_empty() && own { sp.argv.clone() } else { self.cfg.default_argv.clone() };
                     (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
@@ -477,13 +478,9 @@ impl Core {
                     p.term.vt_write(format!("\x1b[33mph: folder no longer exists, opened in home instead: {}\x1b[0m\r\n", draw::plain(&sp.cwd)).as_bytes());
                 }
                 if !ran.is_empty() {
-                    // A terminal keeps 1024 bytes of what nobody has read yet, and half a command must not wait for an Enter.
-                    let fits = ran.len() <= 1000 && !ran.contains(|c: char| c.is_control());
-                    let said = if fits { "this ran here and is not run again by itself: Enter runs it, typing takes it away.".into() } else { format!("what ran here is not run again by itself: {}", ran.chars().take(200).map(|c| if c.is_control() { ' ' } else { c }).collect::<String>()) };
-                    p.term.vt_write(format!("\x1b[33mph: {said}\x1b[0m\r\n").as_bytes());
-                    if fits {
-                        p.input.send(ran.clone().into_bytes());
-                    }
+                    let how = if fits(&ran) { ". Enter as the first key runs it" } else { "" };
+                    let shown: String = ran.chars().take(1000).map(|c| if c.is_control() { ' ' } else { c }).collect();
+                    p.term.vt_write(format!("\x1b[33mph: this ran here and is not run again by itself{how}: {shown}\x1b[0m\r\n").as_bytes());
                     p.ran = ran;
                 }
                 // Noted until it is seen, or a second stop before that would bring back the one of its command line.
@@ -541,6 +538,11 @@ fn runs_something(argv: &[String]) -> bool {
     let file = |w: &String| ["--rcfile", "--init-file", "-o", "-O"].contains(&w.as_str());
     let command = |w: &str| w == "--command" || w.starts_with("--command=") || w.starts_with('-') && !w.starts_with("--") && w.contains('c');
     argv.windows(2).any(|w| command(&w[1]) || !w[1].starts_with('-') && !file(&w[0]))
+}
+
+/// Whether ph types this command when Enter is pressed. A terminal keeps 1024 bytes of what nobody has read yet, and half a command must not run.
+pub(super) fn fits(ran: &str) -> bool {
+    ran.len() <= 1000 && !ran.contains(|c: char| c.is_control())
 }
 
 /// A command as one types it in `cwd`, for one that was started in the folder `from`.

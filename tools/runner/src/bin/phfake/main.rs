@@ -588,11 +588,6 @@ impl FakeProg {
                     self.line.clear();
                     echo.extend_from_slice(b"\r\x1b[K> ");
                 }
-                // As every shell: what stands at the prompt is taken away.
-                0x15 if !self.agent => {
-                    self.line.clear();
-                    echo.extend_from_slice(b"\r\x1b[K$ ");
-                }
                 0x20.. => {
                     self.line.push(c);
                     echo.push(c);

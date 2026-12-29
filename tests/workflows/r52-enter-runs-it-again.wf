@@ -1,8 +1,10 @@
 # A pane that was started with a command is an empty shell after a restart, and a watcher that was gone was noticed only hours later. So
-# the pane says that the command ran there, and it stands at the prompt: Enter runs it, once, and in the folder it was started in (E had
-# gone to another one). A second restart before that says it again. One of two lines (D) is named and not typed. What another program
-# sends there is not joined to it, neither text (B) nor a key (F), and ph tell is refused. A shell (P) and an agent (G) say nothing.
-# By the keyboard it is the same: letters (K) and a paste (M) take it away, Enter alone runs it (L), and Backspace first edits it (N).
+# the pane names the command that ran there, and Enter as the first key runs it, once, and in the folder it was started in (E had
+# gone to another one). A second restart before that says it again. One of two lines (D) is only named. If text (B) or a key (F) comes
+# there first, it is forgotten, and ph tell is refused. A shell (P) and an agent (G) say nothing. It is not typed at the prompt before
+# that Enter: what came next was joined to it, as "rm -rf build", Escape and "ls" to "rm -rf buildls".
+# By the keyboard it is the same: letters (K), a paste (M), Backspace (N) and Escape (O) first, and Enter runs nothing. Enter first runs it (L).
+# U had its folder taken away between two restarts: it must not run in the home folder.
 # The daemon of the first part is one of the script's own, with a real shell in its panes, stopped by the pid that it has from its start.
 ref: own
 size 150 40
@@ -20,9 +22,16 @@ newtab K /bin/sh quiet.sh
 newtab L /bin/sh quiet.sh
 newtab M /bin/sh quiet.sh
 newtab N /bin/sh quiet.sh
+newtab O /bin/sh quiet.sh
+write gone/quiet.sh "exec cat"
+say S clear; cd gone; $PH_BIN new -n U -- /bin/sh quiet.sh; cd ..; echo opened-$((1+1))
+expect S.text~="opened-2"
 crash
-expect@10 K.text~="$ /bin/sh quiet.sh" L.text~="$ /bin/sh quiet.sh" M.text~="$ /bin/sh quiet.sh" N.text~="$ /bin/sh quiet.sh"
-expect K.text~="Enter runs it, typing takes it away"
+expect@10 K.text~="Enter as the first key runs it: /bin/sh quiet.sh" L.text~="runs it: /bin/sh quiet.sh" M.text~="runs it: /bin/sh quiet.sh" N.text~="runs it: /bin/sh quiet.sh" O.text~="runs it: /bin/sh quiet.sh" U.text~="runs it: /bin/sh quiet.sh"
+say S clear; rm -r gone; echo away-$((1+1))
+expect S.text~="away-2"
+crash
+expect@10 O.text~="runs it: /bin/sh quiet.sh" U.text~="/gone && /bin/sh quiet.sh"
 focus K
 keys e c h o Space t y p e d Enter
 expect K.text~="\ntyped" K.text!~="not found"
@@ -36,5 +45,8 @@ expect M.text~="echo pasted"
 keys Enter
 expect M.text~="\npasted" M.text!~="not found"
 focus N
-keys Backspace Backspace x Enter
-expect N.text~="$ /bin/sh quiet.x" N.text~="/bin/sh: not found"
+keys Backspace Enter e c h o Space b a c k Enter
+expect N.text~="\nback" N.text!~="not found"
+focus O
+keys Escape Enter e c h o Space e s c Enter
+expect O.text~="\nesc" O.text!~="not found"

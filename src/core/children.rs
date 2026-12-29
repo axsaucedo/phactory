@@ -253,9 +253,6 @@ impl Core {
         if enter {
             self.notify.asked(&self.name_of(Some(id)));
             self.answers.also_entered(id);
-            if self.panes.get_mut(&id).is_some_and(|p| !std::mem::take(&mut p.ran).is_empty()) {
-                self.save();
-            }
         }
         if enter && he && self.panes.get(&id).is_some_and(|p| !p.at_prompt()) {
             self.answers(id);

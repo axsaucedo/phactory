@@ -225,7 +225,7 @@ impl Core {
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
             let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
-            let gone = p.makes_room(&e);
+            let mut first = false;
             match e {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
                 Ev::Key(k) => {
@@ -234,19 +234,23 @@ impl Core {
                         p.entered = Some(std::time::SystemTime::now());
                     }
                     p.his_key(&k);
-                    p.his(input::encode_for(&p.term, &k));
+                    let bytes = input::encode_for(&p.term, &k);
+                    first = p.runs_again(&bytes);
+                    p.his(bytes);
                 }
                 Ev::Paste(text) => {
                     let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
                     if !p.at_prompt() {
                         p.line = None;
                     }
-                    p.his(vt::paste(&text, bracketed));
+                    let bytes = vt::paste(&text, bracketed);
+                    first = p.runs_again(&bytes);
+                    p.his(bytes);
                 }
                 _ => self.unhandled += 1,
             }
             self.typed_in(id, enter, true);
-            if gone {
+            if first {
                 self.save();
             }
             if !self.visible(id) {
@@ -309,10 +313,11 @@ impl Core {
         let (hand, id) = (self.hand, pane.or(self.focus()));
         let no_line = !hand && id.is_some_and(|id| self.no_line(id));
         if let Some(p) = id.and_then(|id| self.panes.get_mut(&id)).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt() && !no_line)) {
-            let gone = p.makes_room(&Ev::Key(k.clone()));
             p.his_key(k);
-            p.his(input::encode_for(&p.term, k));
-            if gone {
+            let bytes = input::encode_for(&p.term, k);
+            let first = p.runs_again(&bytes);
+            p.his(bytes);
+            if first {
                 self.save();
             }
         }
