@@ -1,0 +1,20 @@
+# A session that needs longer than 75 seconds to come back is not named as missing: while its pane still runs, ph looks once more a
+# minute later, and only what is missing then is written down. Named too early, somebody would start the same conversation a second time.
+# Its shell takes so long here, as on a Mac that is full after a restart: what ph typed there waits until the shell reads it.
+ref: a second reading of the look after a restart: a slow session was reported as missing, and nobody took it back
+size 160 45
+write slow.sh "while [ -e slow ]; do sleep 0.1; done; exec /bin/sh"
+newtab S /bin/sh
+newtab C /bin/sh slow.sh
+say C claude --session-id s-c
+expect C.state=idle
+write slow ""
+restart
+advance 76000
+readlog
+expect log!~="\"op\":\"back\"" log!~="the session C"
+say S rm slow; echo go-$((1+1))
+expect S.text~="go-2" C.state=idle
+advance 61000
+readlog
+expect log~="\"missing\":[],\"op\":\"back\"" log!~="the session C"

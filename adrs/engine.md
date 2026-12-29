@@ -130,11 +130,11 @@ Why: the machine gets rebooted and the owner wants his agents back; a shell in t
 
 Why: written only at the stop, a kill would leave nothing. A database was asked about and is not needed for a file of a few lines.
 
-## After a start ph looks once whether all is back
+## After a start ph looks whether all is back
 
-75 seconds after a start that brought a layout back, `Core::see_what_is_missing` (`src/core/missing.rs`, `r42`) looks at what stood there before the stop: each session with an agent, the Floor or the page beside the phantom, the plugins' feeds, the window with its pictures, the sessions that were cut in a turn, and comments on their way. What is missing is one line in the log and for a moment on the status line. If nothing is, that is a line in the log too.
+75 seconds after a start that brought a layout back, `Core::see_what_is_missing` (`src/core/missing.rs`, `r42`) looks at what stood there before the stop: each session with an agent, the Floor or the page beside the phantom, the plugins' feeds, the window with its pictures, the sessions that were cut in a turn, and comments on their way. What is missing is one line in the log and for a moment on the status line. If nothing is, that is a line in the log too. If a session is missing whose pane still runs, nothing is said yet: ph looks once more a minute later, and only what is missing then is said (`r45`).
 
-Why: after two restarts a session or the Floor was gone, and only the person noticed, hours later. The look starts nothing itself, since each of these has its own second try. 75 seconds, since a plugin that ended has its second start after a minute. The price: what is missing is said a minute later than it could be. Rejected: a look for each part when its own time is up, which would say several times for one restart that something is missing.
+Why: after two restarts a session or the Floor was gone, and only the person noticed, hours later. The look starts nothing itself, since each of these has its own second try. 75 seconds, since a plugin that ended has its second start after a minute. The second look, since a session can need longer than 75 seconds on a full Mac, and one that was named and came back a moment later is a false alarm. The price: what is missing is said a minute later than it could be, or two. Rejected: a look for each part when its own time is up, which would say several times for one restart that something is missing.
 
 What it does not see: a window that did not come back at all, since nobody may be there, and an agent that ended with 0 in the first 75 seconds, which looks like one that somebody closed.
 

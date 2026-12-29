@@ -8,11 +8,15 @@ use std::time::Duration;
 
 /// A plugin that ended at once has its second start after a minute.
 const LOOK: Duration = Duration::from_secs(75);
+/// On a full Mac a session can need longer than that. While the pane of a missing one runs, ph looks once more so much later.
+const AGAIN: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub(super) struct Missing {
     /// When ph looks, until it has.
     at: Option<Instant>,
+    /// This is the second look, and the last.
+    second: bool,
     /// The sessions with an agent that stood there and have not said their state since, and whether they had before. Copilot never does.
     sessions: Vec<(PaneId, String, bool)>,
     /// The page beside the phantom stood there.
@@ -31,7 +35,7 @@ impl Missing {
 impl Core {
     /// Before the first pane is started again.
     pub(super) fn look_later(&mut self, sessions: Vec<(PaneId, String, bool)>, floor: bool, pictures: bool) {
-        self.missing = Missing { at: Some(Instant::now() + LOOK), sessions, floor, pictures };
+        self.missing = Missing { at: Some(Instant::now() + LOOK), second: false, sessions, floor, pictures };
     }
 
     pub(super) fn missing_due(&self) -> Option<Instant> {
@@ -44,19 +48,20 @@ impl Core {
         self.missing.sessions.retain(|s| s.0 != id || killed);
     }
 
+    /// Why a session is not back, if it is not.
+    fn not_back(&self, id: PaneId, spoke: bool) -> Option<String> {
+        match self.panes.get(&id) {
+            None => Some("its pane is gone".into()),
+            Some(p) if !p.exit.is_empty() => Some(format!("its program ended with {}", p.exit)),
+            Some(p) if self.fg_info(p).agent.is_none() && (spoke || p.resuming) => Some("its agent is not there".into()),
+            Some(_) => spoke.then(|| cut::ASKS.into()),
+        }
+    }
+
     /// What is not there of all that stood there before.
     pub(super) fn missing(&self) -> Vec<String> {
-        let mut all = Vec::new();
-        for (id, name, spoke) in &self.missing.sessions {
-            let why = match self.panes.get(id) {
-                None => "its pane is gone".into(),
-                Some(p) if !p.exit.is_empty() => format!("its program ended with {}", p.exit),
-                Some(p) if self.fg_info(p).agent.is_none() && (*spoke || p.resuming) => "its agent is not there".into(),
-                Some(_) if *spoke => cut::ASKS.into(),
-                Some(_) => continue,
-            };
-            all.push(format!("the session {name}: {why}"));
-        }
+        let sessions = self.missing.sessions.iter();
+        let mut all: Vec<String> = sessions.filter_map(|(id, name, spoke)| Some(format!("the session {name}: {}", self.not_back(*id, *spoke)?))).collect();
         all.extend(self.no_floor(self.missing.floor));
         // One that is late with it passes for a plain terminal. With no window at all nobody waits for one.
         if self.missing.pictures && !self.ui.is_empty() && !self.ui.iter().any(|c| c.pictures) {
@@ -70,6 +75,12 @@ impl Core {
 
     pub(super) fn see_what_is_missing(&mut self) {
         if self.missing_due().is_none_or(|t| Instant::now() < t) {
+            return;
+        }
+        let runs = |id: &PaneId| self.panes.get(id).is_some_and(|p| p.exit.is_empty());
+        let slow = self.missing.sessions.iter().any(|(id, _, spoke)| runs(id) && self.not_back(*id, *spoke).is_some());
+        if slow && !self.missing.second {
+            (self.missing.at, self.missing.second) = (Some(Instant::now() + AGAIN), true);
             return;
         }
         self.missing.at = None;
