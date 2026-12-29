@@ -778,6 +778,7 @@ impl Core {
         self.go_on_visiting();
         self.see_to_permits();
         self.see_to_answers();
+        self.see_to_effects();
         if self.unsaved.is_some_and(|t| now >= t) || self.worked.is_some_and(|t| now >= t) {
             self.unsaved = self.unsaved.filter(|t| now < *t);
             self.worked = self.worked.filter(|t| now < *t);
@@ -1451,6 +1452,9 @@ impl Core {
     /// hook has told us which it is (`turn_ended`), and holds until the next turn.
     fn reported(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
         let Some(p) = self.panes.get_mut(&id) else { return };
+        if state == State::Working {
+            self.answers.went_on(id);
+        }
         if !matches!(state, State::Blocked | State::Working) {
             self.permits.over(id);
         } else if p.own.0 == State::Blocked && (state != State::Blocked || p.own.1 != msg) {
