@@ -17,7 +17,7 @@ use crate::pty;
 use crate::screen;
 use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -248,6 +248,8 @@ pub struct Pane {
     /// The pane as last read for drawing, while its tab is in front. While its
     /// program holds the screen this stays the last whole frame.
     pub(super) drawn: Option<Drawn>,
+    /// The IDs that are links in it: those of the cards, in the pane of the phantom only.
+    pub(super) cards: Rc<BTreeSet<String>>,
     /// Its terminal changed since `drawn` was read.
     pub(super) stale: bool,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
@@ -382,7 +384,7 @@ impl Pane {
             if std::mem::take(&mut self.pics.changed) {
                 self.drawn = None; // the same characters may show another picture
             }
-            draw::read_pane(self.id, &mut self.drawn, &mut self.term, &self.pics);
+            draw::read_pane(self.id, &mut self.drawn, &mut self.term, &self.pics, &self.cards);
             self.stale = false;
         }
     }
@@ -664,6 +666,7 @@ impl Core {
                 msg: String::new(),
                 behind: 0,
                 drawn: None,
+                cards: Default::default(),
                 stale: true,
                 shape: 0,
                 here: String::new(),
