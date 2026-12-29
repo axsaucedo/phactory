@@ -76,7 +76,7 @@
 //!   phfake editor   Neovim with two splits side by side and vim-tmux-navigator's
 //!                   logic: C-h/C-l move between its splits, and at its edge (or
 //!                   for C-j/C-k) it runs `$PH_BIN move <dir>`. Prints split=...
-//!   phfake soak N   an agent that fills its history, then cycles states by itself with output bursts (seed N).
+//!   phfake soak N P an agent that fills its history, then cycles states by itself with output bursts (seed N), P times as fast.
 //!   phfake hostile N  writes hostile output (seed N), then a reset and a known screen.
 //!   phfake scribble N  for each line typed, a few hundred small random changes
 //!                   to the screen a few at a time (seed N), then "scribbled" and
@@ -519,6 +519,10 @@ impl FakeProg {
                 return (Vec::new(), false);
             }
             SHOWN.fetch_add(1, Ordering::SeqCst);
+            // On a busy Mac the question stands there for a while after its key.
+            if std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("slowly").exists() {
+                std::thread::sleep(Duration::from_millis(1500));
+            }
             return ((osc7501("working", "") + &format!("\x1b[2J\x1b[Hpressed {}\r\n", quote(&keys))).into(), false);
         }
         let mut echo = Vec::new();
@@ -860,7 +864,7 @@ fn colours(all: Arc<Mutex<Vec<u8>>>) {
 }
 
 /// An agent cycling through states on its own, with output bursts.
-fn soak(seed: u64) {
+fn soak(seed: u64, pace: u64) {
     let mut r = Rng(seed);
     // Fill the history first, so that the memory the soak watches is the
     // daemon's own from the start and not that of histories still filling.
@@ -872,7 +876,7 @@ fn soak(seed: u64) {
             b.push_str(&format!("\x1b[3{}mstep {i}.{j}\x1b[0m {}\r\n", r.intn(8), "y".repeat(r.intn(100))));
         }
         out(b);
-        sleep_ms(500 + r.intn(2500) as u64);
+        sleep_ms((500 + r.intn(2500) as u64) / pace);
     }
 }
 
@@ -1388,7 +1392,8 @@ fn main() {
             std::thread::spawn(move || colours(all));
         }
         "soak" => {
-            std::thread::spawn(move || soak(seed));
+            let pace = argv.get(3).map_or(1, |s| (atoi(s) as u64).max(1));
+            std::thread::spawn(move || soak(seed, pace));
         }
         "scribble" | "tui" => {
             let tui = f.kind == "tui";
