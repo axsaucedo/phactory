@@ -569,7 +569,8 @@ fn quick(name: &str, n: usize, mux: &mut Mux, out: &mut Vec<Row>, mut f: impl Fn
     let d = mux.pid()?;
     let c = mux.client().proc.pid;
     mux.client().settle();
-    // Each on its own and then the middle of them: on a busy machine two frames may become one, or one two.
+    // Each on its own, and the low tenth of them is judged: after a change of focus an animation goes on, and how many
+    // of its frames still fall into a try is up to the clock. What makes every try dearer shows in the cheapest too.
     let mut v: [Vec<f64>; 4] = Default::default();
     for i in 0..n {
         let before = [0.0, work(d)[0], work(c)[0], mux.client().drawn as f64];
@@ -579,10 +580,15 @@ fn quick(name: &str, n: usize, mux: &mut Mux, out: &mut Vec<Row>, mut f: impl Fn
         (0..4).for_each(|k| v[k].push(after[k] - before[k]));
     }
     v.iter_mut().for_each(|v| v.sort_by(f64::total_cmp));
-    let mut row = json!({"daemon": at(&v[1], 0.5), "client": at(&v[2], 0.5), "bytes": at(&v[3], 0.5)});
+    let mut row = json!({"daemon": at(&v[1], 0.1)});
     // A new pane starts a program, and how long that takes is up to the Mac.
     if name != "open a pane" {
         row["fastest ms"] = json!(v[0][0]);
+    }
+    // Where something goes on for a while, what is drawn depends on how many frames fit into the time.
+    if name != "open a pane" && !name.starts_with("print") {
+        row["client"] = json!(at(&v[2], 0.1));
+        row["bytes"] = json!(at(&v[3], 0.1));
     }
     out.push((name.into(), row));
     Ok(())
@@ -667,14 +673,15 @@ fn quick_once(cmd: &str) -> Result<Map<String, Value>, String> {
                 of.push(work(pid)[0] - before);
             }
             [&mut c, &mut of].into_iter().for_each(|v| v.sort_by(f64::total_cmp));
-            out.push(("attach".into(), json!({"daemon": at(&of, 0.5), "client": at(&c, 0.5)})));
+            out.push(("attach".into(), json!({"daemon": of[0], "client": c[0]})));
             Ok(())
         }));
         let many = s.spawn(|| lane("22 panes", cmd, |d, _, pane, mux, out| {
             let before = usage(d.pid()).1;
             more_panes(d, pane, mux, &["B", "C", "D", "E", "F", "G", "H"])?;
             quick_echo("echo, 22 panes", mux, out)?;
-            quick("switch tab", 16, mux, out, |i, mux| {
+            // More of them, since the tabs differ and only some come without the frames of an animation.
+            quick("switch tab", 32, mux, out, |i, mux| {
                 let mark = ["A", "B", "C", "D", "E", "F", "G", "H"][i % 8].repeat(8);
                 mux.client().time(&format!("\x01{}", i % 8 + 1), &mark)
             })?;
