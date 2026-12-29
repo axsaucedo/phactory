@@ -79,6 +79,7 @@ expect@10 copilot1.state!~="blocked" copilot1.state!~="working"
 advance 1500
 expect@10 copilot2.state!~="blocked" copilot2.state!~="working"
 advance 1500
-write notes.sh "cat tape-notes; echo noted-$((1+1))"
+# Each tape writes its line a moment after its last picture.
+write notes.sh "for i in $(seq 80); do [ $(grep -c 'played to its end' tape-notes) -ge 2 ] && break; sleep 0.1; done; cat tape-notes; echo ends-$(grep -c 'played to its end' tape-notes) noted-$((1+1))"
 say S clear; sh notes.sh
-expect S.text~="noted-2" S.text!~="the real one got" S.text~="played to its end, 19 times keys" S.text~="played to its end, 4 times keys"
+expect S.text~="ends-2 noted-2" S.text!~="the real one got" S.text~="played to its end, 19 times keys" S.text~="played to its end, 4 times keys"
