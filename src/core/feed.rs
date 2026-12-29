@@ -352,10 +352,10 @@ impl Core {
         self.dirty = true;
     }
 
-    /// Whether the yes to a plugin is the person's: from its page, in the popup, after a key of theirs. Nothing
-    /// else types there (`Pane::adds`).
+    /// Whether the yes to a plugin is the person's: from its page, in the popup, that no session opened, after a key of
+    /// theirs. Nothing else types there (`Pane::adds`).
     pub(super) fn may_add(&self, r: &Req) -> Result<(), String> {
-        let page = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).filter(|p| p.name == r.from && p.adds());
+        let page = self.popup.as_ref().and_then(|p| self.panes.get(&p.id)).filter(|p| p.name == r.from && p.adds && p.opener == 0 && !p.env.contains_key(crate::told::STARTED_BY));
         page.filter(|p| p.keyed).map(|_| ()).ok_or("only the person says yes to a plugin, on the page that ph plugins add opens".into())
     }
 

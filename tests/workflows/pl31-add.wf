@@ -88,3 +88,12 @@ termkeys T k Enter
 expect popup=
 say S clear; cat said
 expect S.text~="only the person says yes to a plugin, on the page that ph plugins add opens"
+# What a page is, is decided before its program starts: a link that leads to ph only later makes none, also for a session.
+write later.sh "#!/bin/sh\necho press any key\nread x\nln -sf $PH_BIN $PH_DIR/page\n$PH_BIN do $PH_SOCK '{\"op\":\"plugins\",\"text\":\"yes\",\"name\":\"sums\"}' > $PH_DIR/said 2>&1"
+write link.sh "rm said; chmod +x later.sh; ln -s $PWD/later.sh page; $PH_FAKE as G $PH_BIN popup $PWD/page plugins yes any"
+say S clear; sh link.sh
+expect T.screen~="press any key"
+termkeys T k Enter
+expect popup=
+say S clear; cat said; readlink page | grep -c '/ph$'
+expect S.text~="only the person says yes to a plugin, on the page that ph plugins add opens" S.text~="\n1\n"

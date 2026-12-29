@@ -778,7 +778,7 @@ impl Core {
         if p.unopened {
             return Reply::err(p.not_open());
         }
-        if p.adds() {
+        if p.adds {
             return Reply::err("only the keyboard answers there: it asks the person");
         }
         if !hand && let Some(why) = p.keyboard_only() {
