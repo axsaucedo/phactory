@@ -121,7 +121,7 @@ pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>, taken: &[&
         // It ends just now, so it has no command line to read.
         Some(s) if argv.is_empty() => s.resume.clone(),
         _ => {
-            let (resume, left) = resume_command(conf, kind, &id, &argv);
+            let (resume, left) = resume_command(conf, kind, &id, &argv, &store);
             if last.is_none() && !left.is_empty() {
                 eprintln!("ph: {kind} {id} was started with {}: not repeated when it is resumed", left.join(" "));
             }
@@ -245,10 +245,12 @@ fn walk(root: &str, depth: usize) -> Vec<String> {
 /// this agent whose match is `*` or appears in the agent's command line,
 /// else the default. A line is `<agent> <match> <command with {id}>`. With the
 /// options it was started with, and the names of those that are left out.
-fn resume_command(conf: &str, kind: &str, id: &str, argv: &[String]) -> (String, Vec<String>) {
+fn resume_command(conf: &str, kind: &str, id: &str, argv: &[String], store: &str) -> (String, Vec<String>) {
     let cmdline = argv.join(" ");
     let rule = rules(conf, kind).into_iter().find(|(m, _)| m == "*" || cmdline.contains(m.as_str()));
-    with_options(&rule.map_or(default(kind), |r| r.1).replace("{id}", id), kind, argv)
+    // A folder that it was given on the line it was typed with is not in the shell that comes back.
+    let own = if store == folder(0, kind) { default(kind) } else { in_store(kind, store) };
+    with_options(&rule.map_or(own, |r| r.1).replace("{id}", id), kind, argv)
 }
 
 /// The options of an agent that are given again when it is resumed. Without them it takes the defaults, and one that was
@@ -402,8 +404,12 @@ pub fn resume_unseen(conf: &str, kind: &str, id: &str, store: &str) -> String {
         Some(d) => d == store,
         None => m == "*" && store == usual,
     });
-    let own = if store == usual { default(kind) } else { format!("{}={} {}", home_of(kind).0, quoted(store), default(kind)) };
+    let own = if store == usual { default(kind) } else { in_store(kind, store) };
     rule.map_or(own, |r| r.1).replace("{id}", id)
+}
+
+fn in_store(kind: &str, store: &str) -> String {
+    format!("{}={} {}", home_of(kind).0, quoted(store), default(kind))
 }
 
 fn default(kind: &str) -> String {
