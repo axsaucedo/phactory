@@ -173,6 +173,16 @@ pub fn no_phantom(cmd: &mut Command, dir: &str) {
     }
 }
 
+/// In the program that is ph and the test tools in one (tools/fast) ours are started by a fork, and Rust only forks when something is to
+/// be done in the child. Elsewhere this changes nothing.
+pub fn by_fork(cmd: &mut Command) -> &mut Command {
+    if std::env::var_os("FAST_LINKS").is_some() {
+        // SAFETY: it does nothing.
+        unsafe { std::os::unix::process::CommandExt::pre_exec(cmd, || Ok(())) };
+    }
+    cmd
+}
+
 pub fn new_sock() -> String {
     let n = SOCK_N.fetch_add(1, Ordering::SeqCst) + 1;
     format!("{}/{n}.sock", run_dir())
@@ -221,7 +231,7 @@ impl Daemon {
         let words = self.expand(restore);
         let mut cmd = Command::new(words.first().ok_or("no daemon command")?);
         no_phantom(&mut cmd, &self.dir);
-        let child = cmd
+        let child = by_fork(&mut cmd)
             .args(&words[1..])
             .env("PH_DEFAULT_CMD", format!("{} sh", self.fake))
             .env("PH_SCROLLBACK_BYTES", env_or("PH_SCROLLBACK_BYTES", "4194304"))

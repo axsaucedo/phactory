@@ -421,6 +421,8 @@ impl Core {
             // or without a name it shows a prompt that says `data`.
             "hook" => match need(target) {
                 Ok(id) => {
+                    #[cfg(feature = "forks")]
+                    crate::tape::add(&self.panes[&id].name, "hook", serde_json::json!({"text": r.text, "a": r.a, "name": r.name, "says": String::from_utf8_lossy(&r.data)}).to_string().as_bytes());
                     match r.text.as_str() {
                         "began" => self.turn_began(id),
                         "ended" => self.turn_ended(id, r.a.max(0) as usize),

@@ -134,7 +134,8 @@ fn number<T: std::str::FromStr>(flag: &str, value: &str) -> T {
     value.parse().unwrap_or_else(|_| usage(&format!("{flag}: not a number: {value}")))
 }
 
-fn main() {
+/// Public for the program that is ph and the test tools in one (tools/fast).
+pub fn main() {
     leave_his_ph();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args.first() else { usage("no command") };
@@ -394,8 +395,16 @@ fn start_one(cmd: &str, dir: &str, name: &str) -> serde_json::Value {
     let json = format!("{tmp}/result.json");
     let mut one = Command::new(std::env::current_exe().unwrap_or_default());
     one.args(["one", "--daemon-cmd", cmd, "--workflows", dir, "--only", name, "--json", &json]);
+    // By name, those that ask macOS itself what runs, by ps: of a fork it says the program that forked (tools/fast).
+    if ["f1g-program-does-not-end"].contains(&name) {
+        one.env("FAST_REAL", "1");
+    }
+    if let Ok(dir) = std::env::var("FAST_TRACE") {
+        // All that this workflow starts counts into one file, also what is killed (tools/fast/choose.py).
+        one.env("LLVM_PROFILE_FILE", format!("{dir}/{name}-%m%c.profraw"));
+    }
     let starting = STARTING.lock();
-    let child = one.spawn().map(Proc::watch);
+    let child = daemon::by_fork(&mut one).spawn().map(Proc::watch);
     drop(starting);
     let how = child.map_or_else(|e| e.to_string(), |p| {
         p.wait(Duration::MAX);

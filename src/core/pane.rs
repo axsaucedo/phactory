@@ -125,6 +125,8 @@ impl InputQ {
         if b.is_empty() {
             return;
         }
+        #[cfg(feature = "forks")]
+        crate::tape::sent(self.pty.as_raw_fd(), &b);
         let n = b.len();
         if n == 1 && self.pending.load(Ordering::SeqCst) == 0 && self.ready.get() && pty::write_byte(self.pty.as_raw_fd(), b[0]) {
             return; // a letter typed: its echo need not wait for a thread to wake up
@@ -579,6 +581,8 @@ impl Core {
         let pending = Arc::new(AtomicUsize::new(0));
         let mut wf = std::fs::File::from(sp.master.try_clone().map_err(fail)?);
         let master = Rc::new(sp.master);
+        #[cfg(feature = "forks")]
+        crate::tape::begin(master.as_raw_fd(), &name, cols, rows);
         let wpending = pending.clone();
         let wait = if run.first() == Some(&super::popup::ph()) { OWN_WAIT } else { READY_WAIT };
         std::thread::Builder::new()

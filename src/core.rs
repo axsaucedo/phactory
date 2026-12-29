@@ -597,6 +597,8 @@ impl Core {
             for m in batch {
                 match m {
                     Msg::PtyOut(id, b) => {
+                        #[cfg(feature = "forks")]
+                        self.panes.get(&id).inspect(|p| crate::tape::add(&p.name, "out", &b));
                         let e = out.entry(id).or_default();
                         e.0.extend_from_slice(&b);
                         e.1 += 1;

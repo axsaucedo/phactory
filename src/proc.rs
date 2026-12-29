@@ -62,8 +62,28 @@ fn input(pid: i32) -> Option<u32> {
     (n == size).then_some(info.vnode.vi_stat.vst_rdev)
 }
 
+/// Only in the program for quick checks (tools/fast), where one of the test's programs is a fork and no start, so macOS does not know who
+/// it is: its file, and its arguments and environment as `args_env` gives them.
+#[cfg(feature = "forks")]
+pub fn forked(pid: i32) -> Option<(String, (usize, Vec<String>))> {
+    let file = format!("{}forks/{pid}", std::env::var("FAST_LINKS").ok()?);
+    let since = std::fs::metadata(&file).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    // Written by an earlier process with this number.
+    if (since.as_micros() as u64) < start_time(pid)? {
+        return None;
+    }
+    let b = std::fs::read(file).ok()?;
+    let mut w = b.split(|c| *c == 0).map(|s| String::from_utf8_lossy(s).into_owned());
+    let (path, argc) = (w.next()?, w.next()?.parse().ok()?);
+    Some((path, (argc, w.collect())))
+}
+
 /// The file a process was started from.
 fn path(pid: i32) -> String {
+    #[cfg(feature = "forks")]
+    if let Some(f) = forked(pid) {
+        return f.0;
+    }
     let mut buf = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
     // SAFETY: proc_pidpath writes at most the given size into buf.
     let n = unsafe { libc::proc_pidpath(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
@@ -210,6 +230,10 @@ pub fn terminal() -> i32 {
 
 /// A process's short name ("zsh", "claude", "nvim").
 pub fn name(pid: i32) -> String {
+    #[cfg(feature = "forks")]
+    if let Some(f) = forked(pid) {
+        return f.0.rsplit('/').next().unwrap_or_default().into();
+    }
     let mut buf = [0u8; 256];
     // SAFETY: proc_name writes at most the given size into buf.
     let n = unsafe { libc::proc_name(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
@@ -259,6 +283,10 @@ pub fn env(pid: i32, name: &str) -> Option<String> {
 
 /// A process's arguments and, after that many strings, its environment.
 fn args_env(pid: i32) -> (usize, Vec<String>) {
+    #[cfg(feature = "forks")]
+    if let Some(f) = forked(pid) {
+        return f.1;
+    }
     let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
     let mut buf = vec![0u8; 256 << 10];
     let mut len = buf.len();

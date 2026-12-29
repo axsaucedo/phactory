@@ -22,6 +22,6 @@ expect@10 unopened~="boss"
 phrun J ls --json
 expect J.out~="\"parent\":\"boss\""
 type F "{\"op\":\"row\",\"pane\":\"kid\",\"state\":\"idle\",\"argv\":[\"cat\"],\"parent\":\"S\"}\r"
-sleep 300
-newtab D /bin/sh -c "jq -r 'select(.pane == \"kid\") | .event + \" of \" + .parent + \";\"' heard.jsonl; exec cat"
+write kid.sh "heard() { jq -r 'select(.pane == \"kid\") | .event + \" of \" + .parent + \";\"' heard.jsonl; }\nuntil heard | grep -q 'of S;'; do sleep 0.1; done\nheard; exec cat"
+newtab D /bin/sh kid.sh
 expect D.text~="opened of ;\nstate of boss;\nstate of ;\nstate of boss;\nstate of S;"

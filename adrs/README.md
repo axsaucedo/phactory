@@ -88,10 +88,10 @@ flowchart TD
   client --> fx & permit & proto & server
   clock
   copy --> input & screen & vt
-  core --> added & agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & temp & told & view & vt & waiting
+  core --> added & agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & tape & temp & told & view & vt & waiting
   disk
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
-  ended
+  ended --> proc
   find --> agents & client & draw & index & look & plug & proc & rows & state & temp & told & waiting
   fx --> auto & clock & draw & layout & look & state
   heavy --> client & clock & proc
@@ -116,6 +116,7 @@ flowchart TD
   setup --> client & fx & lead & marks & notify & permit & proc & told
   state
   stream --> layout
+  tape
   tell --> client & rows
   temp --> agents & client & told
   told --> agents & client & lead

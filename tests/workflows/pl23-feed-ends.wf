@@ -11,7 +11,8 @@ say S chmod +x plugins/mute/go; echo re''ady
 expect S.text~="ready"
 phrun R plugins restart mute
 expect R.code=0
-sleep 700
+say S clear; until $PH_BIN plugins | grep -q 'ended with'; do sleep 0.1; done; echo it is o''ver
+expect S.text~="it is over"
 phrun P plugins
 expect P.out~="feed: ended with 0" P.out~="its errors are in /"
 newtab E /bin/sh -c "echo '{\"op\":\"entry\",\"text\":\"x\"}' | $PH_BIN feed one > out; echo $(grep -c event out) told, $(grep -c '^$' out) empty; exec cat"

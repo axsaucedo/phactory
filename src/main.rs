@@ -35,6 +35,8 @@ mod server;
 mod setup;
 mod state;
 mod stream;
+#[cfg(feature = "forks")]
+mod tape;
 mod tell;
 mod temp;
 mod told;
@@ -139,7 +141,8 @@ fn end_with_the_reader() {
     }));
 }
 
-fn main() {
+/// Public for the program that is ph and the test tools in one (tools/fast).
+pub fn main() {
     end_with_the_reader();
     let mut a: Vec<String> = std::env::args().skip(1).collect();
     dev(&mut a);
