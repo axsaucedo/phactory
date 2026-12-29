@@ -18,8 +18,12 @@ phrun P set "panel=exec sh $PH_DIR/phantom-panel"
 expect P.code=0
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR" tab.5.panes~="phantom,"
-# After a restart it is there again, and the other two are what they were: started again as every shell is, and refused.
+# After a restart it is there again. The other two are only shells now, since ph runs no script twice (r50), and once they have started
+# that program anew they are refused as before.
 restart
+expect@20 tab.5.panes~="phantom," F.text~="$" G.text~="$" G.text!~="said-2"
+say F exec sh phantom-panel
+say G exec sh phantom-panel
 expect@20 tab.5.panes~="phantom," G.text~="only the program beside the phantom sends an answer of the host user" G.text~="said-2"
 say F yes
 expect@10 F.text~="only the program of the Phactory Floor itself answers a question"
