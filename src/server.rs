@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 const REQUEST_DEADLINE: Duration = Duration::from_secs(5);
 
 /// How long ph is patient with somebody who stops in the middle. A test makes it short, so that it need not wait the 5 s out.
-pub fn patience(usual: Duration) -> Duration {
+fn patience(usual: Duration) -> Duration {
     static SHORT: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     SHORT.get_or_init(|| std::env::var("PH_PATIENCE_MS").ok()?.parse().ok()).map_or(usual, Duration::from_millis)
 }
