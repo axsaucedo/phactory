@@ -44,7 +44,8 @@ advance 1500
 say S clear; sh see.sh; sh asks.sh; sh told.sh
 expect@5 S.text~="told-2"
 expect S.text~="w1 done"
-# Another screen hides it for a moment.
+# Another screen hides it for a moment. After 4 seconds it counts as gone, so one script hides it, lets ph look and shows it again.
+write hide.sh "cp went now; until $PH_BIN read A | grep -q 'Went on'; do :; done; $PH_BIN do $PH_SOCK '{\"op\":\"advance\",\"a\":1500}' > looked; cp perm now; echo hidden-$((1+1))"
 say A finish
 expect@5 A.state=done
 say S clear; sh put.sh perm
@@ -56,13 +57,8 @@ advance 1500
 expect@10 asks~="A dialog"
 type p4 "yes@h1\r"
 expect@5 p4.text~="A has the yes"
-say S clear; sh put.sh went
-expect@5 S.text~="put-went-2"
-expect@5 A.text~="Went on"
-advance 1500
-say S clear; sh put.sh perm
-expect@5 S.text~="put-perm-2"
-expect@5 A.text~="make lamp"
+say S clear; sh hide.sh
+expect@5 S.text~="hidden-2" A.text~="make lamp" A.text!~="Went on"
 advance 1500
 say S clear; sh see.sh; sh asks.sh; sh told.sh
 expect@5 S.text~="told-2"
