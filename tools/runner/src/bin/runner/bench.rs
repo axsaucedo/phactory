@@ -691,6 +691,20 @@ fn quick_once(cmd: &str) -> Result<Map<String, Value>, String> {
             mux.open(&[&flood, dir])?;
             quick("print 200,000 lines, attached", 2, mux, out, |i, mux| mux.client().time(&format!("seen{i}\r"), &format!("done-seen{i}")))?;
             quick("wheel through history", 12, mux, out, |_, mux| mux.client().time("\x1b[<64;20;20M", ""))?;
+            // And with nobody attached.
+            mux.client = None;
+            sleep_ms(50);
+            let before = work(d.pid())[0];
+            mux.send("unseen")?;
+            let (t, done) = (Instant::now(), format!("{dir}/unseen"));
+            while !std::path::Path::new(&done).exists() {
+                if t.elapsed() > Duration::from_secs(60) {
+                    return Err("a flood with no client took over 60 s".into());
+                }
+                sleep_ms(1);
+            }
+            sleep_ms(50);
+            out.push(("print 200,000 lines, no client".into(), json!({"daemon": work(d.pid())[0] - before})));
             out.push(("memory after the flood".into(), json!({"MB": usage(d.pid()).1})));
             Ok(())
         }));
