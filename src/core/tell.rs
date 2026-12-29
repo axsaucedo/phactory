@@ -204,7 +204,8 @@ impl Core {
             libc::gmtime_r(&t, &mut tm);
             libc::strftime(buf.as_mut_ptr().cast(), buf.len(), c"%Y-%m-%d %H:%M:%S UTC".as_ptr(), &tm)
         };
-        let line = format!("- {}: {what}\n", String::from_utf8_lossy(&buf[..n]));
+        // One thing is one line, whatever words a program put into it.
+        let line = format!("- {}: {}\n", String::from_utf8_lossy(&buf[..n]), one_line(what));
         std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(line.as_bytes())).map_err(|e| format!("cannot write {path}: {e}"))
     }
 

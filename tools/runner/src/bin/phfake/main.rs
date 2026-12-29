@@ -1143,6 +1143,8 @@ fn floor() {
     }
     println!("FLOOR");
     for line in std::io::stdin().lines().map_while(Result::ok) {
+        // What a program sends can have more than one line: \n in it.
+        let line = line.replace("\\n", "\n");
         let (word, why) = line.split_once(' ').unwrap_or((&line, ""));
         let asks = || std::fs::read(std::env::var("PH_ASKS").unwrap_or_default()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
         let q = asks()[0].clone();
