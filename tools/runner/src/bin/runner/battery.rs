@@ -1,5 +1,5 @@
 // The robustness battery. Every part starts its own daemon, drives it only
-// through the socket and looks at it only from outside (ps, lsof), so it
+// through the socket and looks at it only from outside (what the kernel says of it), so it
 // knows nothing of the daemon's insides. Each part prints numbers and
 // findings, and passes or fails on the rule written next to it.
 use crate::daemon::{Daemon, children, fake_bin, fakes_running, fd_count, footprint_mb, kill, new_sock, output, rss_mb, run_dir, sleep_ms, thread_count};
@@ -233,10 +233,8 @@ fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-#[derive(Serialize)]
 struct Sample {
     t: f64,
-    rss_mb: f64,
     footprint_mb: f64,
     fds: i64,
     threads: i64,
@@ -248,7 +246,6 @@ fn take(d: &Daemon, t0: Instant) -> Sample {
     let pid = d.pid();
     Sample {
         t: t0.elapsed().as_secs_f64(),
-        rss_mb: rss_mb(pid),
         footprint_mb: footprint_mb(pid),
         fds: fd_count(pid),
         threads: thread_count(pid),
