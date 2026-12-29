@@ -1,4 +1,4 @@
-# A Codex whose rollout is not open in its own process: nothing was said in it yet, or its sessions are with a server of its own.
+# A Codex whose rollout is not open in its own process: nothing was said in it yet, or its sessions are open in a server of its own, as those of the real 0.180.0 are.
 # The newest rollout of the folder is a guess then, and never one that another pane has.
 ref: own
 size 160 40

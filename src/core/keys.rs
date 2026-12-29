@@ -230,6 +230,7 @@ impl Core {
                 Ev::Key(k) => {
                     if k.key == Key::Enter && k.mods.is_empty() {
                         enter = true;
+                        p.entered = Some(std::time::SystemTime::now());
                     }
                     p.his_key(&k);
                     p.his(input::encode_for(&p.term, &k));

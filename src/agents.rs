@@ -4,6 +4,7 @@
 use crate::proc;
 use serde::{Deserialize, Serialize};
 use std::io::BufRead;
+use std::time::{Duration, SystemTime};
 
 /// An agent session found in a pane, saved with the layout.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -98,12 +99,13 @@ pub fn is_id(id: &str) -> bool {
 }
 
 /// The session of agent process `pid`, which is a `kind` (one of ALL). `last`
-/// is the one its pane had when we last looked, `taken` the ids that other panes have.
-pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>, taken: &[&str]) -> Option<Session> {
+/// is the one its pane had when we last looked, `taken` the ids that other panes have,
+/// `entered` when Enter was last pressed in its pane.
+pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>, taken: &[&str], entered: Option<SystemTime>) -> Option<Session> {
     let store = folder(pid, kind);
     let (id, name) = match kind {
         "claude" => claude_id(pid)?,
-        "codex" => codex_id(pid, last, taken).map(|id| (id.clone(), codex_name(&store, &id)))?,
+        "codex" => codex_id(pid, last, taken, entered).map(|id| (id.clone(), codex_name(&store, &id)))?,
         "copilot" => copilot_id(pid, last).map(|id| (id.clone(), copilot_name(&store, &id)))?,
         _ => return None,
     };
@@ -165,12 +167,14 @@ fn copilot_name(store: &str, id: &str) -> String {
 
 /// Codex keeps no file per process. Its sessions are
 /// `<home>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`, whose first line
-/// names the folder it runs in. It has the file open from the first prompt on
-/// (source of 0.180.0), so that one is certain. If none is open, the one its pane
-/// had stays, and without that we take the newest one in the agent's folder that
-/// was made after the agent process and that no other pane has.
-fn codex_id(pid: i32, last: Option<&Session>, taken: &[&str]) -> Option<String> {
+/// names the folder it runs in. One that the process has open is certain. But the
+/// real one (0.180.0) leaves them to a server, one for all panes, so mostly none is.
+/// Then the one its pane had stays, unless the last Enter in the pane went to a new one
+/// (/new). Without any we take the newest one in the agent's folder that was made after
+/// the agent process. Never one that another pane has.
+fn codex_id(pid: i32, last: Option<&Session>, taken: &[&str], entered: Option<SystemTime>) -> Option<String> {
     let id_of = |path: &str| path.rsplit('/').next()?.strip_prefix("rollout-")?.strip_suffix(".jsonl").and_then(|n| n.get(n.len().saturating_sub(36)..)).map(String::from);
+    let at = |path: &str| std::fs::metadata(path).ok();
     // What the first line says, or null for a subagent, which is in the same process and folder.
     let meta = |path: &str| {
         let mut line = String::new();
@@ -180,43 +184,50 @@ fn codex_id(pid: i32, last: Option<&Session>, taken: &[&str]) -> Option<String> 
     };
     // After /new the one before may still be open: the one written to last counts.
     let open = proc::open_files(pid).into_iter().filter(|p| id_of(p).is_some() && meta(p).is_object());
-    if let Some(p) = open.max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok()) {
+    if let Some(p) = open.max_by_key(|p| at(p).and_then(|m| m.modified().ok())) {
         return id_of(&p);
     }
-    // One that was just resumed: `codex ... resume <id>`.
-    let args = proc::args(pid);
-    let words: Vec<&str> = args.split_whitespace().collect();
-    if let Some(i) = words.iter().position(|w| *w == "resume")
-        && let Some(id) = words.get(i + 1).filter(|w| w.len() == 36)
-    {
-        return Some(id.to_string());
-    }
-    if let Some(s) = last.filter(|s| s.agent == "codex" && !s.transcripts().is_empty()) {
-        return Some(s.id.clone());
-    }
     let home = folder(pid, "codex");
-    let cwd = proc::cwd(pid)?;
-    let started = std::time::UNIX_EPOCH + std::time::Duration::from_micros(proc::start_time(pid)?);
-    let mut best: Option<(std::time::SystemTime, String)> = None;
-    // Today's and yesterday's folders cover a session started near midnight.
-    let mut days: Vec<_> = walk(&format!("{home}/sessions"), 3);
-    days.sort();
-    for day in days.iter().rev().take(2) {
-        for e in std::fs::read_dir(day).into_iter().flatten().flatten() {
+    let started = proc::start_time(pid).map(|t| std::time::UNIX_EPOCH + Duration::from_micros(t));
+    let since = |made: SystemTime| started.is_some_and(|s| made + Duration::from_secs(2) >= s);
+    let newest = |fits: &dyn Fn(SystemTime) -> bool| {
+        let cwd = proc::cwd(pid)?;
+        // A temporary folder that was kept has moved, with a link left behind.
+        let there = |d: &str| d == cwd || std::fs::canonicalize(d).is_ok_and(|d| d == std::path::Path::new(&cwd));
+        let mut best: Option<(SystemTime, String)> = None;
+        // Today's and yesterday's folders cover a session started near midnight.
+        let mut days: Vec<_> = walk(&format!("{home}/sessions"), 3);
+        days.sort();
+        for e in days.iter().rev().take(2).flat_map(|day| std::fs::read_dir(day).into_iter().flatten().flatten()) {
             let path = e.path().to_string_lossy().into_owned();
             let Some(id) = id_of(&path).filter(|id| !taken.contains(&id.as_str())) else { continue };
             let Ok(made) = e.metadata().and_then(|m| m.created()) else { continue };
-            if made + std::time::Duration::from_secs(2) < started || best.as_ref().is_some_and(|b| b.0 >= made) {
-                continue;
-            }
-            // A temporary folder that was kept has moved, with a link left behind.
-            let there = |d: &str| d == cwd || std::fs::canonicalize(d).is_ok_and(|d| d == std::path::Path::new(&cwd));
-            if meta(&path)["cwd"].as_str().is_some_and(there) {
+            if since(made) && fits(made) && best.as_ref().is_none_or(|b| b.0 < made) && meta(&path)["cwd"].as_str().is_some_and(there) {
                 best = Some((made, id));
             }
         }
-    }
-    best.map(|b| b.1)
+        best.map(|b| b.1)
+    };
+    let file = |id: &str| Session { agent: "codex".into(), id: id.into(), resume: String::new(), store: home.clone(), name: String::new() }.transcripts().into_iter().next();
+    let had = last.filter(|s| s.agent == "codex").and_then(|s| Some((s.id.clone(), s.transcripts().into_iter().next()?)));
+    // One that was just resumed: `codex ... resume <id>`. The one its pane had counts only if it was begun in this process since.
+    let args = proc::args(pid);
+    let words: Vec<&str> = args.split_whitespace().collect();
+    let resumed = words.iter().position(|w| *w == "resume").and_then(|i| words.get(i + 1)).filter(|w| w.len() == 36).map(|w| w.to_string());
+    let (id, path) = match (resumed, had) {
+        (Some(id), had) => match had.filter(|h| at(&h.1).and_then(|m| m.created().ok()).is_some_and(since)) {
+            Some((id, path)) => (id, Some(path)),
+            None => (id.clone(), file(&id)),
+        },
+        (None, Some((id, path))) => (id, Some(path)),
+        (None, None) => return newest(&|_| true),
+    };
+    // A prompt is written into its session at once. So if nothing was written to this one since the last Enter here, and
+    // another was made at that Enter, it went there. Being newer is not enough: another Codex in this folder, in a
+    // pane that prints and so is looked at first, or outside of ph, may have made it.
+    let near = Duration::from_secs(5);
+    let elsewhere = entered.filter(|e| path.and_then(|p| at(&p)?.modified().ok()).is_none_or(|w| w < *e));
+    elsewhere.and_then(|e| newest(&|made| made + near >= e && made <= e + near)).or(Some(id))
 }
 
 /// Copilot has a folder for each session, `<home>/session-state/<id>/`, with an
