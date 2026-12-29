@@ -12,7 +12,10 @@
 //   move A 2 [h|v]           move pane A into tab 2 (0 = a new tab at the end)
 //   movetab 3 1              move tab 3 to position 1
 //   stream N A delay-ms|stall  a client on pane A's output; keys N.*
-//   expect@20 ...            expect with 20 s of patience instead of 5 s
+//   expect@20 ...            expect with 20 s of patience, and 15 s at least, as without a number. One that needed longer
+//                            than its number passes, and the end of the run names it as late
+//   within@2 ...             expect where the number is what ph promises, or where a longer wait would let a wrong ph
+//                            pass, as when a lock is let go by then: after 2 s it fails
 //   responsive MS            for 1 s, every state call must answer within MS
 //   readlog                  read the daemon's log into keys log and log.lines
 //                            (banners, notify.jsonl, awake and auto/runs.jsonl need no step:
@@ -29,7 +32,7 @@
 //                            that it starts at once and not with its card (k62)
 //   advance MS               send the daemon's clock ahead: whatever is due in that time
 //                            happens now, in its order. For a wait on ph's own timers
-//                            (an expect@N after it has that much less patience, and 5 s at least)
+//                            (for an expect@N after it, that much sooner is late, but not under 5 s)
 //   sleep MS                 only for what a program other than the daemon times
 //   term, termkeys, ...      the real client in a pty: see term.rs
 //   tmuxcopy ...             what tmux copies for the same keys: see tmuxref.rs
@@ -89,7 +92,7 @@ fn parse_workflow(name: &str, src: &str) -> Result<Workflow, String> {
             return Err(format!("{name}:{}: {bad} is not run: it ends whatever fits its pattern, on the whole Mac. Stop a process by the pid that the test wrote down when it started it", i + 1));
         }
         // A word that says nothing to check would pass for ever.
-        if l.starts_with("expect") {
+        if l.starts_with("expect") || l.starts_with("within") {
             let bad = w.iter().skip(1).map(|w| lossy(w)).find(|w| condition(w).is_none());
             if let Some(bad) = bad.or((w.len() == 1).then(String::new)) {
                 return Err(format!("{name}:{}: {} is not a condition; write KEY=VALUE, or ~= !~= <= >=", i + 1, quote(bad.as_bytes())));
@@ -389,6 +392,9 @@ pub struct Outcome {
     pub costs: Costs,
     /// The steps that took a quarter of a second and more, as `LINE STEP` and their ms.
     pub slow: Vec<(String, f64)>,
+    /// The expects that held, but only after their own number of seconds.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub late: Vec<String>,
     #[serde(rename = "failing_line", skip_serializing_if = "Option::is_none")]
     pub line: Option<usize>,
     #[serde(rename = "failing_step", skip_serializing_if = "String::is_empty")]
@@ -451,14 +457,20 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
         let part = match &*st.arg(0) {
             "sleep" => "sleep",
             "advance" => "advance",
-            w if w.starts_with("expect") => "expect",
+            w if w.starts_with("expect") || w.starts_with("within@") => "expect",
             "restart" | "crash" => "restart",
             "phrun" => "phrun",
             "term" => "term",
             _ => "step",
         };
         let began = Instant::now();
-        let done = timed(part, || do_step(d, st)).and_then(|()| timed("guards", || {
+        let own = own_patience(d, st);
+        let done = timed(part, || do_step(d, st));
+        let took = began.elapsed();
+        if let Some(own) = own.filter(|own| done.is_ok() && took > *own) {
+            res.late.push(format!("line {}, {:.1} s for {}", st.line, took.as_secs_f64(), own.as_secs_f64()));
+        }
+        let done = done.and_then(|()| timed("guards", || {
             let mut faded = 0;
             let check = |s: &Snap| {
                 let bad = Some(invariants(s)).filter(|b| !b.is_empty()).unwrap_or_else(|| d.drawn_invariants(s));
@@ -583,7 +595,7 @@ fn do_step(d: &Daemon, st: &Step) -> Result<(), String> {
     let word = st.arg(0);
     let (a1, a2, a3) = (st.arg(1), st.arg(2), st.arg(3));
     let (n1, n2) = (st.num(1), st.num(2));
-    let what = if word.starts_with("expect@") { "expect" } else { &word };
+    let what = if word.starts_with("expect@") || word.starts_with("within@") { "expect" } else { &word };
     match what {
         "size" => send(d, Req { cols: n1, rows: n2, ..op("ui-size") }),
         "newtab" => send(d, Req { name: &a1, argv: argv(d, st.args(2)), ..op("newtab") }),
@@ -726,11 +738,17 @@ fn condition(e: &str) -> Option<(String, &'static str, String)> {
     })
 }
 
-fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
-    let secs = st.arg(0).strip_prefix("expect@").map_or(0, atoi);
+/// What the number of an expect@N or a within@N leaves, and nothing for any other step.
+fn own_patience(d: &Daemon, st: &Step) -> Option<Duration> {
+    let word = st.arg(0);
+    let secs = atoi(word.strip_prefix("expect@").or(word.strip_prefix("within@"))?);
     // What an advance took of it is gone, but for the five seconds that a program may need to start.
-    let left = (secs * 1000 - d.ahead.load(Ordering::SeqCst)).max(secs.min(5) * 1000);
-    let patience = if secs > 0 { Duration::from_millis(left as u64) } else { PATIENCE };
+    Some(Duration::from_millis((secs * 1000 - d.ahead.load(Ordering::SeqCst)).max(secs.min(5) * 1000) as u64))
+}
+
+fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
+    let own = own_patience(d, st).unwrap_or(PATIENCE);
+    let patience = if st.arg(0).starts_with("within@") { own } else { own.max(PATIENCE) };
     let want: Vec<(String, &str, String)> = st.args(1).into_iter().filter_map(|e| condition(&e)).collect();
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);

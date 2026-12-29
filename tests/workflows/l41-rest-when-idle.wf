@@ -36,7 +36,7 @@ termkeys G
 say W ask
 expect G.fx.pane.2.state=blocked G.fx.pane.2.news=moving
 advance 2300
-expect@4 G.fx.pane.2.news=rest G.quiet>=600 G.fx.level=0
+within@4 G.fx.pane.2.news=rest G.quiet>=600 G.fx.level=0
 expect G.fx.since.ticks>=40 G.fx.since.ticks<=190
 say W y
 expect W.shown=working
@@ -46,7 +46,7 @@ termkeys G
 say W fail
 expect W.shown=error G.fx.pane.2.state=error
 advance 2300
-expect@4 G.fx.pane.2.news=rest G.quiet>=600 G.fx.since.ticks>=30 G.fx.level=0
+within@4 G.fx.pane.2.news=rest G.quiet>=600 G.fx.since.ticks>=30 G.fx.level=0
 say W work
 expect W.shown=working
 advance 2300
