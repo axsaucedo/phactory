@@ -261,7 +261,7 @@ pub struct Pane {
     pub(super) stale: bool,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
     pub(super) shape: u8,
-    /// The folder the program in front was last seen in, saved for restore.
+    /// The folder of its own shell, or of the agent in it, as last seen: where it comes back. Not that of what the shell runs.
     pub(super) here: String,
     /// The agent session last seen running in the pane, saved for restore.
     pub(super) agent: Option<Session>,
@@ -798,7 +798,7 @@ impl Core {
         }
     }
 
-    /// Look at what runs in a pane now: the folder of the program in front
+    /// Look at what runs in a pane now: the folder of its shell or agent
     /// and the agent session in its foreground job, both kept for restore.
     /// Done after output settles and on status changes, never on a timer, so
     /// an idle daemon stays idle.
@@ -810,11 +810,13 @@ impl Core {
         let found = p.exit.is_empty().then(|| {
             let fg = self.fg_info(p);
             let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref()));
-            (fg, agent)
+            // What its shell runs may work anywhere, and be another shell, or one that macOS says nothing of, as sudo.
+            let own = fg.agent.map_or(p.pid, |a| a.0);
+            (fg, agent, proc::cwd(own).filter(|_| own > 0))
         });
         let Some(p) = self.panes.get_mut(&id) else { return };
-        if let Some((fg, agent)) = found {
-            p.here = fg.cwd.clone();
+        if let Some((fg, agent, own)) = found {
+            p.here = own.unwrap_or(std::mem::take(&mut p.here));
             let pid = fg.agent.filter(|_| agent.is_some()).map(|a| a.0);
             // Not every shell prints a mark with its prompt, and without one an
             // agent that has quit would keep its last state.

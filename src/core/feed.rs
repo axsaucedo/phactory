@@ -210,7 +210,7 @@ impl Core {
         let fg = |p: &Pane| p.fg.clone().unwrap_or_else(|| self.fg_info(p));
         let tab = |p: &Pane| self.tab_of(p.id).unwrap_or_default().to_string();
         let now: BTreeMap<PaneId, [String; 7]> = self.panes.values().map(|p| (p.id, [p.name.clone(), Self::shown(p, &fg(p)).word().into(), p.kind.clone(), p.msg.clone(), p.called.clone(), tab(p), self.name_of(Some(p.by))])).collect();
-        let front = self.focus().and_then(|id| self.panes.get(&id)).map(|p| (p.id, p.name.clone(), if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() })).unwrap_or_default();
+        let front = self.focus().and_then(|id| self.panes.get(&id)).map(|p| (p.id, p.name.clone(), fg(p).cwd)).unwrap_or_default();
         let waiting = self.waiting_json();
         // By the daemon's clock, or a test that sends it ahead would make each row another one.
         let mut same = waiting.clone();
