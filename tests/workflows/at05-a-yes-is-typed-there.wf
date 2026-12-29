@@ -63,7 +63,6 @@ expect@5 B.state=idle
 say B needs a yes
 expect@5 B.kind=needs
 say B quit
-expect@5 B.text~="bye"
-sleep 1000
+expect@5 B.text~="bye" B.kind=
 say S clear; sh need.sh B
 expect@5 S.text~="kind=." S.text~="looked-2"
