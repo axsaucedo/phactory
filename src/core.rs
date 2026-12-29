@@ -1194,7 +1194,7 @@ impl Core {
         let at = at.map(|a| self.under(a));
         let (id, name) = self.fresh(name);
         // Put it in the layout first so it starts at its real size.
-        let (old_cur, old_active) = (self.cur, self.front());
+        let (old_cur, mut old_active) = (self.cur, None);
         match at {
             Some(at) => {
                 let Some(ti) = self.tab_of(at) else { return Err("pane not in a tab".into()) };
@@ -1205,7 +1205,7 @@ impl Core {
                     }
                 }
                 self.tabs[ti].root.split(at, id, dir);
-                self.tabs[ti].active = id;
+                old_active = Some(std::mem::replace(&mut self.tabs[ti].active, id));
                 self.cur = ti;
             }
             None => {
@@ -1225,11 +1225,9 @@ impl Core {
                 Ok(id)
             }
             Err(e) => {
-                if at.is_some() {
+                if let Some(a) = old_active {
                     self.tabs[ti].root.remove(id);
-                    if let Some(a) = old_active {
-                        self.tabs[ti].active = a;
-                    }
+                    self.tabs[ti].active = a;
                 } else {
                     self.tabs.pop();
                 }
