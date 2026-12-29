@@ -1,5 +1,6 @@
 # The ph of the host user, known by its socket or its layout in ~/.ph, heeds none of the variables with which a test puts its own program in the place
-# of a terminal app or of codesign, however it was started. The home folder is one of the test's own.
+# of a terminal app, of codesign or of a plugin that comes with ph, however it was started. Nor a folder
+# shipped in its own folder: only the staging copy and the tests have one. The home folder is one of the test's own.
 ref: own
 newtab S /bin/sh
 write env.sh "env | grep -c '^PH_TERMINAL=\\|^PH_TERMINAL_LIKE=\\|^PH_CODESIGN=' > $OLD/env-$1; sleep 30"
