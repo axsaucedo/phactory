@@ -6,7 +6,7 @@
 // begins with /.
 use super::Core;
 use super::keys::tab_key;
-use super::list::{Line, List, wrap};
+use super::list::{Line, List, light, marks, wrap};
 use super::popup::{LIST, Shape};
 use crate::state::State;
 use crate::auto::{self, Run};
@@ -17,7 +17,8 @@ use crate::look::{self, mix};
 use super::settings::Set;
 use crate::vt::{Key, Mods, Style, columns};
 use crate::plug::{self, Is};
-use crate::{find, rows, view};
+use crate::rows::{self, Hit};
+use crate::{find, view};
 use serde_json::{Value, json};
 use std::hash::{Hash, Hasher};
 
@@ -354,6 +355,7 @@ impl Core {
         let k = match e {
             Ev::Paste(b) if l.typing => {
                 l.filter.extend(String::from_utf8_lossy(b).chars().filter(|c| !c.is_control()));
+                self.first_found();
                 return true;
             }
             Ev::Paste(b) if l.what == What::Settings && l.ask.as_ref().is_some_and(|a| a != PREFIX) => {
@@ -407,18 +409,26 @@ impl Core {
             (Key::ArrowUp, _) => self.list_step(-1),
             (_, 'j') if k.mods == j => self.list_step(1),
             (_, 'k') if k.mods == j => self.list_step(-1),
-            (Key::Escape, _) if l.typing || !l.filter.is_empty() => (l.typing, l.filter) = (false, String::new()),
+            (Key::Escape, _) if l.typing || !l.filter.is_empty() => {
+                (l.typing, l.filter) = (false, String::new());
+                if l.at == 0 {
+                    l.at = l.from;
+                }
+            }
             (Key::Escape, _) => match &l.what {
                 What::Runs(n) => *l = List { what: What::Autos, at: id_of(n), ..Default::default() },
                 _ => self.close_popup(),
             },
             (_, 'q') if !l.typing && k.mods.is_empty() => return self.view_key(&Ev::Key(input::key_from_cp(27, Mods::empty()))),
             (Key::Enter, _) if l.typing => (l.typing, l.at) = (false, id),
-            _ if l.typing => input::edit_line(&mut l.filter, k),
+            _ if l.typing => {
+                input::edit_line(&mut l.filter, k);
+                self.first_found();
+            }
             (Key::Enter, _) => self.view_enter(id),
             (Key::ArrowRight, _) | (_, 'l') if l.what == What::Settings && k.mods.is_empty() => self.turn(id, 1),
             (Key::ArrowLeft, _) | (_, 'h') if l.what == What::Settings && k.mods.is_empty() => self.turn(id, -1),
-            _ if k.text == "/" => l.typing = true,
+            _ if k.text == "/" => (l.typing, l.from) = (true, l.at),
             _ if k.mods.is_empty() => self.view_letter(id, &k.text),
             _ => {}
         }
@@ -544,7 +554,8 @@ impl Core {
 
     pub(super) fn view_lines(&self, l: &List, sel: PaneId, w: i32, b: &Brush) -> Vec<Line> {
         let words: Vec<String> = l.filter.split_whitespace().map(str::to_lowercase).collect();
-        let has = |all: &str| words.iter().all(|w| all.to_lowercase().contains(w.as_str()));
+        // How far what was typed is from the best hit, by which the lines stand. They keep their order if nothing is typed.
+        let far = |hits: &[Hit]| hits.iter().map(rows::far).sum::<usize>();
         let wash = |id| if id == sel { 2 } else { 0 };
         let (dim, grey, name_ink) = (draw::fg(draw::DIM), draw::fg(draw::GREY), draw::fg(draw::NAME));
         let bright = draw::fg(draw::BRIGHT);
@@ -552,89 +563,107 @@ impl Core {
         match &l.what {
             What::Panes => {}
             What::Autos => {
+                let mut found = Vec::new();
                 for a in &self.autos.list {
                     let (name, paused) = (text(a, "name"), a["paused"] == true);
                     let last = if a["running"].is_null() { text(&a["last"], "outcome") } else { "running" };
                     let broken = !text(a, "error").is_empty();
                     let state = if broken { "cannot run" } else if paused { "paused" } else if late(a) { "overdue" } else if open(a) { "unfinished" } else { "" };
-                    if !has(&[name, text(a, "says"), text(a, "agent"), last, state].join(" ")) {
-                        continue;
-                    }
+                    let Some(hits) = rows::hits(&words, name, &[text(a, "agent"), last, state], &[text(a, "says")]) else { continue };
+                    let marks = marks(&words, &hits);
+                    let lit = |s: &str, ink| light(&[(s, true)], ink, true, &marks);
                     let id = id_of(name);
                     let ink = if id == sel { bright } else if paused { grey } else if late(a) || last == "running" || broken { bright } else { name_ink };
-                    let right = if last.is_empty() { vec![("has not run".into(), grey)] } else { outcome(last, b).into() };
-                    if !out.is_empty() {
-                        out.push(Line::default());
-                    }
-                    out.push(Line { pane: Some(id), text: vec![("  ".into(), dim), sign(text(a, "agent"), b), (name.into(), ink)], right, wash: wash(id), ..Default::default() });
+                    let right = if last.is_empty() {
+                        vec![("has not run".into(), grey)]
+                    } else {
+                        let [mark, word] = outcome(last, b);
+                        [vec![mark], lit(&word.0, word.1)].concat()
+                    };
+                    let first = Line { pane: Some(id), text: [vec![("  ".into(), dim), sign(text(a, "agent"), b)], lit(name, ink)].concat(), right, wash: wash(id), ..Default::default() };
                     let next = a["next"].as_i64().map(|t| if auto::day(t) == "today" { auto::clock(t) } else { auto::day(t) }).unwrap_or_default();
                     let mut right = Vec::new();
                     match state {
-                        "cannot run" => right.push((state.into(), b.state(State::Error))),
-                        "paused" => right.push((state.into(), grey)),
+                        "cannot run" => right.extend(lit(state, b.state(State::Error))),
+                        "paused" => right.extend(lit(state, grey)),
                         "overdue" => {
                             let l = &a["last"];
                             let since = l["scheduled_at"].as_i64().or(l["start"].as_i64()).unwrap_or(0);
-                            right.push((format!("overdue {}", super::list::span((auto::now() - since).max(0) as u64)), b.state(State::Blocked)));
+                            right.extend(lit(state, b.state(State::Blocked)));
+                            right.push((format!(" {}", super::list::span((auto::now() - since).max(0) as u64)), b.state(State::Blocked)));
                             right.push((format!(" {} {next}", if b.ascii { "-" } else { "·" }), dim));
                         }
                         "unfinished" => {
-                            right.push((state.into(), b.state(State::Blocked)));
+                            right.extend(lit(state, b.state(State::Blocked)));
                             right.push((format!(" {} {next}", if b.ascii { "-" } else { "·" }), dim));
                         }
                         _ => right.push((next, dim)),
                     }
-                    out.push(Line { pane: Some(id), text: vec![(format!("    {}", text(a, "says")), if paused { grey } else { dim })], right, wash: wash(id), ..Default::default() });
+                    let says = light(&[("    ", false), (text(a, "says"), true)], if paused { grey } else { dim }, false, &marks);
+                    found.push((far(&hits), [first, Line { pane: Some(id), text: says, right, wash: wash(id), ..Default::default() }]));
+                }
+                found.sort_by_key(|f| f.0);
+                for (_, lines) in found {
+                    if !out.is_empty() {
+                        out.push(Line::default());
+                    }
+                    out.extend(lines);
                 }
             }
             What::Runs(n) => {
+                let mut found = Vec::new();
                 for r in self.runs_of(n).take(LISTED) {
                     let o = if r.going() { "running" } else { &r.outcome };
                     let when = at(time(r));
-                    if !has(&[&when, o, &r.reason].join(" ")) {
-                        continue;
-                    }
+                    let Some(hits) = rows::hits(&words, "", &[o], &[&when, &r.reason]) else { continue };
+                    let marks = marks(&words, &hits);
                     let id = id_of(&run_key(r));
                     let ink = if id == sel { bright } else { name_ink };
                     let [mark, word] = outcome(o, b);
-                    out.push(Line { pane: Some(id), text: vec![(format!(" {when:<16}"), ink), mark, word], right: vec![(r.took(), grey)], wash: wash(id), ..Default::default() });
+                    let pad = " ".repeat(16usize.saturating_sub(when.chars().count()));
+                    let text = [light(&[(" ", false), (&when, true), (&pad, false)], ink, false, &marks), vec![mark], light(&[(&word.0, true)], word.1, true, &marks)].concat();
+                    found.push((far(&hits), Line { pane: Some(id), text, right: vec![(r.took(), grey)], wash: wash(id), ..Default::default() }));
                 }
+                found.sort_by_key(|f| f.0);
+                out.extend(found.into_iter().map(|f| f.1));
             }
             What::Settings => {
-                let head = |group: &str| Line { text: vec![(format!(" {group}"), Style { bold: true, ..draw::fg(look::THEME[0]) })], ..Default::default() };
-                let mut group = "";
-                for p in self.plugins.iter().filter(|p| has(&["Plugins", &p.name, &p.what, p.is.word(), p.is.button()].join(" "))) {
-                    if group.is_empty() {
-                        group = "Plugins";
-                        out.push(head(group));
-                    }
-                    self.plugin_lines(p, row_id(p) == sel, w, b, &mut out);
+                // Every row under its group: how each word hits it, and its lines.
+                let mut groups: Vec<(&str, Vec<(Vec<Hit>, Vec<Line>)>)> = Vec::new();
+                let mut add = |group, hits, lines| match groups.last_mut().filter(|g| g.0 == group) {
+                    Some(g) => g.1.push((hits, lines)),
+                    None => groups.push((group, vec![(hits, lines)])),
+                };
+                for p in &self.plugins {
+                    let Some(hits) = rows::hits(&words, &p.name, &["Plugins", p.is.word(), p.is.button()], &[&p.what]) else { continue };
+                    let lines = self.plugin_lines(p, row_id(p) == sel, w, b, &marks(&words, &hits));
+                    add("Plugins", hits, lines);
                 }
-                for s in self.setting_rows().iter().filter(|s| has(&[s.group, s.name, s.what, &s.value].join(" "))) {
-                    if s.group != group {
-                        if !group.is_empty() {
-                            out.push(Line::default());
-                        }
-                        group = s.group;
-                        out.push(head(group));
-                    }
+                for s in &self.setting_rows() {
+                    let Some(hits) = rows::hits(&words, s.name, &[s.group], &[s.what, &s.value]) else { continue };
+                    let marks = marks(&words, &hits);
+                    let mut lines = Vec::new();
                     let id = id_of(s.name);
                     let on = id == sel;
                     let (ink, more) = if on { (bright, bright) } else { (name_ink, dim) };
                     let of = |w: i32| w.max(0) as usize;
                     let does = w - DOES - 1;
-                    let mut text = vec![(format!("   {:<n$}", s.name, n = of(VALUE - 5)), ink)];
+                    let pad = |s: &str, n: usize| " ".repeat(n.saturating_sub(s.chars().count()));
+                    let mut text = light(&[("   ", false), (s.name, true), (&pad(s.name, of(VALUE - 5)), false)], ink, true, &marks);
                     let room = of(DOES - VALUE - 2);
                     let value = draw::cut(&s.value, room as i32, b.ascii);
                     if on && !s.value.is_empty() {
                         let [open, close] = if b.ascii { ["< ", " >"] } else { ["‹ ", " ›"] };
-                        text.extend([(open.into(), key_ink()), (value.to_string(), Style { bold: true, ..bright }), (format!("{close:<n$}", n = room.saturating_sub(value.chars().count()) + 2), key_ink())]);
+                        text.push((open.into(), key_ink()));
+                        text.extend(light(&[(&value, true)], Style { bold: true, ..bright }, false, &marks));
+                        text.push((format!("{close}{}", pad(&value, room)), key_ink()));
                     } else {
-                        text.push((format!("  {value:<n$}", n = room + 2), bright));
+                        text.extend(light(&[("  ", false), (&value, true), (&pad(&value, room + 2), false)], bright, false, &marks));
                     }
-                    text.push((format!("{:<n$}", draw::cut(s.what, does - 1, b.ascii), n = of(does)), more));
+                    let what = draw::cut(s.what, does - 1, b.ascii);
+                    text.extend(light(&[(&what, true), (&pad(&what, of(does)), false)], more, false, &marks));
                     let line = |text| Line { pane: Some(id), text, wash: wash(id), ..Default::default() };
-                    out.push(line(text));
+                    lines.push(line(text));
                     if on {
                         let mut text = vec![(" ".repeat(of(VALUE)), dim)];
                         for c in s.choices.iter().chain(Some(&s.or).filter(|o| !o.is_empty())) {
@@ -642,9 +671,20 @@ impl Core {
                         }
                         text.push((if s.runs().is_empty() { String::new() } else { format!("in a shell: {}", s.runs()) }, grey));
                         if text.len() > 1 {
-                            out.push(line(text));
+                            lines.push(line(text));
                         }
                     }
+                    add(s.group, hits, lines);
+                }
+                groups.iter_mut().for_each(|g| g.1.sort_by_key(|r| far(&r.0)));
+                groups.sort_by_key(|g| g.1.iter().map(|r| far(&r.0)).min());
+                for (group, rows) in groups {
+                    if !out.is_empty() {
+                        out.push(Line::default());
+                    }
+                    let hit: Vec<_> = rows.iter().flat_map(|r| marks(&words, &r.0)).collect();
+                    out.push(Line { text: light(&[(" ", false), (group, true)], Style { bold: true, ..draw::fg(look::THEME[0]) }, true, &hit), ..Default::default() });
+                    out.extend(rows.into_iter().flat_map(|r| r.1));
                 }
             }
         }
@@ -652,17 +692,23 @@ impl Core {
     }
 
     /// A plugin: its button, or how it stands if it has none, and what it does. Below it why it did not come.
-    fn plugin_lines(&self, p: &plug::Row, on: bool, w: i32, b: &Brush, out: &mut Vec<Line>) {
+    fn plugin_lines(&self, p: &plug::Row, on: bool, w: i32, b: &Brush, marks: &[(&str, rows::How)]) -> Vec<Line> {
         let (bright, dim) = (draw::fg(draw::BRIGHT), draw::fg(draw::DIM));
-        let pad = |s: &str, n: i32| format!("{:<n$}", draw::cut(s, n - 1, b.ascii), n = n.max(1) as usize);
+        // A text in a column of `n`, with what hit lit, between what is only there for the eye.
+        let cell = |[open, s, close]: [&str; 3], n: i32, ink, name| {
+            let s = draw::cut(s, n - 1 - columns(open) - columns(close), b.ascii);
+            let pad = " ".repeat((n.max(1) as usize).saturating_sub([open, &s, close].iter().map(|t| t.chars().count()).sum()));
+            light(&[(open, false), (&s, true), (close, false), (&pad, false)], ink, name, marks)
+        };
         let press = match p.is.button() {
-            "" => (p.is.word().to_string(), dim),
-            button => (format!("[ {button} ]"), if on { key_ink() } else { bright }),
+            "" => (["", p.is.word(), ""], dim),
+            button => (["[ ", button, " ]"], if on { key_ink() } else { bright }),
         };
         let line = |text| Line { pane: Some(row_id(p)), text, wash: if on { 2 } else { 0 }, ..Default::default() };
-        out.push(line(vec![(format!("   {}", pad(&p.name, VALUE - 3)), if on { bright } else { draw::fg(draw::NAME) }), (pad(&press.0, DOES - VALUE), press.1), (pad(&p.what, w - DOES - 1), if on { bright } else { dim })]));
+        let name = cell(["", &p.name, ""], VALUE - 3, if on { bright } else { draw::fg(draw::NAME) }, true);
+        let first = [vec![("   ".into(), dim)], name, cell(press.0, DOES - VALUE, press.1, true), cell(["", &p.what, ""], w - DOES - 1, if on { bright } else { dim }, false)].concat();
         let why = self.not_come.get(&p.name).filter(|_| p.is != Is::Ships).map_or("", |e| e);
-        out.extend(wrap(why, w - DOES - 1, 3).into_iter().map(|l| line(vec![(" ".repeat(DOES as usize), dim), (l, b.state(State::Error))])));
+        [first].into_iter().chain(wrap(why, w - DOES - 1, 3).into_iter().map(|l| vec![(" ".repeat(DOES as usize), dim), (l, b.state(State::Error))])).map(line).collect()
     }
 
     /// What the columns of the settings are, beside the filter.
