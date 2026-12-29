@@ -1,7 +1,5 @@
-# make splits a path at a blank, and what deletes a folder of its own would then delete the one above.
-ifneq ($(words $(CURDIR) $(MAKEFILE_LIST)),2)
-$(error This folder has a blank in its path, which make cannot handle. Please move it to a path without one)
-endif
+# make takes a path with a blank in it for two, and rm would then get the folder above this one.
+$(if $(filter 1,$(words $(abspath $(MAKEFILE_LIST)))),,$(error This folder has a blank in its path, which make cannot handle. Please move it to a path without one))
 
 # phactory. Run `make help` for the targets.
 
