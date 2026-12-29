@@ -327,7 +327,7 @@ impl Core {
             // They may have answered once more by then, and that went in.
             let mended = !a.pane.is_empty() && rest.iter().any(|b| b.pane == a.pane && [ENTERED, DONE].contains(&b.state.as_str()));
             // What a stop of ph left open is news since this ph began.
-            let age = now - if a.state == NOT_KNOWN { a.since } else { a.arrived };
+            let age = now - if a.state == NOT_KNOWN && a.since - a.arrived < limit { a.since } else { a.arrived };
             if a.wrong() && !a.told && age >= limit {
                 a.told = true;
                 self.answers.wrote = false;

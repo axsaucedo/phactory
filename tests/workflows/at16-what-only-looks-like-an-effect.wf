@@ -206,14 +206,14 @@ say B dialog now
 expect@5 B.state=blocked
 sleep 300
 advance 1500
-type p4 "yes@v1\r"
+type p4 "yes@v1 B\r"
 expect@5 p4.text~="B has the yes"
-advance 37000
+advance 37500
 say S clear; sh put.sh went
 expect@5 S.text~="put-went-2" B.text~="Went on"
 sleep 300
 advance 1500
-advance 2500
+advance 1200
 say S clear; sh see.sh
 expect@5 S.text~="seen-2" S.text~="v1 pressed"
 say S clear; sh put.sh perm

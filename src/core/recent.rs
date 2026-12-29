@@ -270,6 +270,7 @@ impl Core {
         if asks && !std::mem::take(&mut p.later).is_empty() {
             let name = p.name.clone();
             self.say(&name, "asks something now, so what you typed there just before was not typed".into());
+            self.dirty = true;
         }
         Some(Err(why))
     }

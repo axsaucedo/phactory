@@ -49,7 +49,7 @@ say S clear; sh see.sh; sh asks.sh
 expect@5 S.text~="d2 pressed\nseen-2\nlisted-2"
 advance 21000
 say S clear; sh see.sh; sh asks.sh; sh told.sh
-expect@5 S.text~="d2 not known the keys were pressed, and the question still stands on its screen\nseen-2\ncard A gone=false failed=the keys were pressed" S.text~="1\nis stuck (not known): the keys were pressed, and the question still stands on its screen. ph does not press or send it again. It may have gone in all the same, so nobody asks them for a second answer. Look at its tab first" S.text~="told-2"
+expect@5 S.text~="d2 not known the keys were pressed, and the question still stands on its screen\nseen-2\ncard A gone=false failed=the keys were pressed" S.text~="1\nis stuck (not known): the keys were pressed, and the question still stands on its screen. ph does not press or send it again. It may have gone in all the same, so nobody asks them for a second answ" S.text~="Look at its tab first" S.text~="told-2"
 expect mandate-ledger.md.lines=2
 # The phantom hears it once.
 advance 60000
