@@ -2,6 +2,7 @@
 # written anew at each start, so a phantom that goes on in its talk after another program came is told the new path and not the old one.
 # With nothing there that it may fill, the page names nothing.
 ref: a stranger's install, 28 December 2026: the page told the phantom to put cards up, and nowhere with what
+write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 say S mkdir -p shipped/floor/bin old; echo ma''de
