@@ -1,7 +1,7 @@
 about = every git worktree of every repository: create, land, clean up
 author = Alejandro Saucedo
 said = Its feed runs your own wtt list when ph starts and then at most every 15 minutes, and shows how many worktrees are finished. Its command and its key run wtt, which has to be installed and can delete worktrees when you tell it to. The feed itself writes nothing and does not use the network.
-approved = 2026-12-29
+approved = 
 source = https://github.com/axsaucedo/phactory
 folder = plugins/worktrees
 commit = 089c0d2a3e43a025ccf91ea4ad2088a167e7a091
