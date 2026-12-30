@@ -629,7 +629,8 @@ impl Core {
             }
             What::Settings => {
                 // Every row under its group: how each word hits it, and its lines.
-                let mut groups: Vec<(&str, Vec<(Vec<Hit>, Vec<Line>)>)> = Vec::new();
+                type Row = (Vec<Hit>, Vec<Line>);
+                let mut groups: Vec<(&str, Vec<Row>)> = Vec::new();
                 let mut add = |group, hits, lines| match groups.last_mut().filter(|g| g.0 == group) {
                     Some(g) => g.1.push((hits, lines)),
                     None => groups.push((group, vec![(hits, lines)])),
