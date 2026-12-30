@@ -472,10 +472,7 @@ impl Core {
                 Err(e) => e,
             },
             "send" => match need(target) {
-                Ok(id) => {
-                    self.sent_to(id, &r.data, r.from.is_empty());
-                    self.type_into(id, r.from.is_empty(), r.hand, |_| r.data.clone())
-                }
+                Ok(id) => self.sent_to(id, r.data.clone(), r.from.is_empty(), r.hand),
                 Err(e) => e,
             },
             "key" => match need(target) {
@@ -485,8 +482,7 @@ impl Core {
                         None => Reply::err(format!("unknown key {spec:?}")),
                         Some(k) => {
                             let data = input::encode_for(&self.panes[&id].term, &k);
-                            self.sent_to(id, &data, r.from.is_empty());
-                            self.type_into(id, r.from.is_empty(), r.hand, |_| data)
+                            self.sent_to(id, data, r.from.is_empty(), r.hand)
                         }
                     }
                 }
@@ -804,10 +800,13 @@ impl Core {
         if no_line {
             return Reply::err(format!("{} has no line to type in on its screen, so it may be asking the host user something, and only their keyboard types there", p.name));
         }
+        let bytes = bytes(p);
+        if let Some(why) = p.input.full(bytes.len()) {
+            return Reply::err(format!("{} has no room for it: {why}", p.name));
+        }
         p.quit = false; // it may start another agent
         p.hand = if hand { Some(Instant::now()) } else { p.hand };
         p.asked = Some(Instant::now());
-        let bytes = bytes(p);
         let first = p.runs_again(&bytes, hand);
         // Enter, as either kind of terminal sends it: something was asked.
         let enter = bytes.contains(&b'\r') || bytes == b"\x1b[13u";

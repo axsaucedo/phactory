@@ -51,6 +51,7 @@
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
+//!                   While there is a file "deaf" in PH_DIR it reads nothing that is typed, until there is a file "hears" too.
 //!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn, and takes that file away just before.
 //!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
 //!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
@@ -1147,6 +1148,18 @@ fn caffeinate(args: &[String]) {
     }
 }
 
+/// `phfake cut-short CMD...`: runs it, reads the first 5 letters of what it says on stderr and no more, and then kills it. One that says
+/// more than a pipe holds is in the middle of that.
+fn cut_short(cmd: &[String]) {
+    let mut child = Command::new(&cmd[0]).args(&cmd[1..]).stderr(Stdio::piped()).spawn().expect("a program to cut short");
+    let (mut said, mut b) = (child.stderr.take().expect("its stderr"), [0; 5]);
+    let began = said.read_exact(&mut b).is_ok();
+    let runs = matches!(child.try_wait(), Ok(None));
+    let _ = child.kill();
+    let _ = child.wait();
+    println!("began {began}: {}\nstill ran {runs}", lossy(&b));
+}
+
 /// Where `phfake as` leaves its commands for the program in a pane, a folder each.
 fn asked(pane: &str) -> std::path::PathBuf {
     std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("as").join(pane)
@@ -1447,6 +1460,9 @@ pub fn main() {
     if argv.get(1).is_some_and(|a| a == "helper") {
         return sleep_ms(argv.get(2).map_or(0, |ms| atoi(ms)) as _);
     }
+    if argv.get(1).is_some_and(|a| a == "cut-short") && argv.len() > 2 {
+        return cut_short(&argv[2..]);
+    }
     if argv.get(1).is_some_and(|a| a == "as") && argv.len() > 3 {
         say_as(&argv[2..]);
     }
@@ -1621,6 +1637,9 @@ pub fn main() {
             // As the agents do: a read that waits would take the first key also while this program is stopped.
             // SAFETY: one pollfd on the stack.
             unsafe { libc::poll(&mut libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 }, 1, -1) };
+            while in_dir("deaf") && !in_dir("hears") {
+                sleep_ms(50);
+            }
             let e = match std::io::stdin().read(&mut b) {
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Ok(n) if n > 0 => Event::Input(b[..n].to_vec()),

@@ -72,24 +72,55 @@ fn with<T>(f: impl FnOnce(&mut Wake) -> T) -> std::io::Result<T> {
 
 /// Messages of `ph tell`, which are not typed into the host user's chat (core/tell.rs): with
 /// `all` each of them, else only if one is a question, stuck or done, or has waited for `LONGEST`. What does not fit stays for the next turn.
-fn post(all: bool) -> Option<String> {
-    let mut at = fs::OpenOptions::new().read(true).write(true).open(format!("{}/.post", dir())).ok()?;
+/// They stay in the file until `say` has printed them.
+fn post(all: bool) -> Option<Post> {
+    let mut at = fs::File::open(format!("{}/.post", dir())).ok()?;
     at.lock().ok()?;
     let mut text = String::new();
     at.read_to_string(&mut text).ok()?;
-    let new: Vec<(i64, String)> = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).map(|v| (v["t"].as_i64().unwrap_or(0), v["text"].as_str().unwrap_or("").into())).collect();
-    if new.is_empty() || !all && !new.iter().any(|(t, m)| auto::now() - t >= LONGEST || presses(m)) {
+    let new: Vec<(i64, String, &str)> = text.lines().filter_map(|l| Some((serde_json::from_str::<Value>(l).ok()?, l))).map(|(v, l)| (v["t"].as_i64().unwrap_or(0), v["text"].as_str().unwrap_or("").into(), l)).collect();
+    if new.is_empty() || !all && !new.iter().any(|(t, m, _)| auto::now() - t >= LONGEST || presses(m)) {
         return None;
     }
-    let sizes = new.iter().scan(0, |sum, (_, m)| {
+    let sizes = new.iter().scan(0, |sum, (_, m, _)| {
         *sum += m.len();
         Some(*sum)
     });
     let fit = sizes.take_while(|sum| *sum <= POST).count().max(1);
-    at.set_len(0).and_then(|_| at.rewind()).ok()?;
-    at.write_all(text.lines().skip(fit).map(|l| format!("{l}\n")).collect::<String>().as_bytes()).ok()?;
     let more = if fit < new.len() { format!("\n\nAnd {} more, with your next turn.", new.len() - fit) } else { String::new() };
-    Some(format!("{POSTED}\n\n{}{more}", new[..fit].iter().map(|(_, m)| m.as_str()).collect::<Vec<_>>().join("\n\n")))
+    let text = format!("{POSTED}\n\n{}{more}", new[..fit].iter().map(|(_, m, _)| m.as_str()).collect::<Vec<_>>().join("\n\n"));
+    Some(Post { text, lines: new[..fit].iter().map(|(_, _, l)| l.to_string()).collect() })
+}
+
+/// Messages as they are printed, and their lines in the file.
+struct Post {
+    text: String,
+    lines: Vec<String>,
+}
+
+/// Prints `text`, which has the messages of `post` in it, and only then takes those out of the file. So one that is killed before that
+/// loses none, and the next one brings them again. The file is not locked meanwhile: ph itself would stand still with a reader that does.
+fn say(mut to: impl Write, text: &str, post: Option<&Post>) {
+    if to.write_all(text.as_bytes()).and_then(|()| to.flush()).is_ok()
+        && let Some(post) = post
+        && let Err(e) = take_out(post)
+    {
+        eprintln!("ph: {}/.post: {e}", dir());
+    }
+}
+
+/// Only those lines: others may have come since, and another wait may have taken these.
+fn take_out(post: &Post) -> std::io::Result<()> {
+    let mut at = fs::OpenOptions::new().read(true).write(true).open(format!("{}/.post", dir()))?;
+    at.lock()?;
+    let (mut text, mut gone) = (String::new(), post.lines.clone());
+    at.read_to_string(&mut text)?;
+    let stays = |l: &&str| gone.iter().position(|g| g == l).map(|i| gone.swap_remove(i)).is_none();
+    let rest: String = text.lines().filter(stays).map(|l| format!("{l}\n")).collect();
+    // Shortened last: killed in between, a message stands there twice and none is missing.
+    at.rewind()?;
+    at.write_all(rest.as_bytes())?;
+    at.set_len(rest.len() as u64)
 }
 
 /// Its sender may wait for an answer or a next step. Rather once too often than a question that lies there; the first line only says who sent it.
@@ -145,10 +176,11 @@ pub fn clear_had() {
     let _ = with(|w| super::panel::take_out(&mut w.had));
 }
 
-/// What has ended since it was told last, once: for his next words.
-pub fn ended() -> String {
-    let new: String = [noted(None), post(true)].into_iter().flatten().map(|n| format!("{n}\n\n")).collect();
-    new + &over()
+/// Prints what has come and what has ended since it was told last, once: for his next words.
+pub fn tell_ended() {
+    let (notes, post) = (noted(None), post(true));
+    let new: String = [notes.as_deref(), post.as_ref().map(|p| p.text.as_str())].into_iter().flatten().map(|n| format!("{n}\n\n")).collect();
+    say(std::io::stdout(), &(new + &over()), post.as_ref());
 }
 
 fn over() -> String {
@@ -230,8 +262,9 @@ pub fn hook() -> i32 {
             return 0;
         }
         if let Some(notes) = noted(Some(&me)) {
-            let post = post(true).map(|p| format!("\n\n{p}")).unwrap_or_default();
-            eprintln!("{WOKE} {notes}{post}\n\nSee to each, and say in a few sentences what you did.");
+            let post = post(true);
+            let more = post.as_ref().map(|p| format!("\n\n{}", p.text)).unwrap_or_default();
+            say(std::io::stderr(), &format!("{WOKE} {notes}{more}\n\nSee to each, and say in a few sentences what you did.\n"), post.as_ref());
             return 2;
         }
         let new = with(|w| {
@@ -242,7 +275,7 @@ pub fn hook() -> i32 {
             new
         });
         if let Ok(Some(post)) = new {
-            eprintln!("{WOKE} {post}\n\nSee to each. The host user may be writing to you: tell them only what they have to know or do.");
+            say(std::io::stderr(), &format!("{WOKE} {}\n\nSee to each. The host user may be writing to you: tell them only what they have to know or do.\n", post.text), Some(&post));
             return 2;
         }
         let rings = super::alarm::rings().map(|r| format!("- {r}"));
@@ -297,10 +330,11 @@ pub fn hook() -> i32 {
                 eprintln!("{WOKE} {look}");
                 return 2;
             }
-            let post = post(true).map(|p| format!("\n\n{p}")).unwrap_or_default();
-            let look = if look.is_empty() { post } else { format!("\n\nAnd {look}{post}") };
+            let post = post(true);
+            let more = post.as_ref().map(|p| format!("\n\n{}", p.text)).unwrap_or_default();
+            let look = if look.is_empty() { more } else { format!("\n\nAnd {look}{more}") };
             let ended = if ended.is_empty() { String::new() } else { format!("\n\nEnded meanwhile, which needs no turn of its own:\n{}", ended.join("\n")) };
-            eprintln!("{WOKE} this needs the host user or stands still.\n{}{ended}\n\nSee to the first part, put into the list of the host user what is theirs (ph waiting --add) or say why not (ph waiting --drop), tell them in a few sentences only what they have to know or do, and end your turn. ph waits for the next.{look}", needs.join("\n"));
+            say(std::io::stderr(), &format!("{WOKE} this needs the host user or stands still.\n{}{ended}\n\nSee to the first part, put into the list of the host user what is theirs (ph waiting --add) or say why not (ph waiting --drop), tell them in a few sentences only what they have to know or do, and end your turn. ph waits for the next.{look}\n", needs.join("\n")), post.as_ref());
             return 2;
         }
     }
