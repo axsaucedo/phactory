@@ -34,6 +34,6 @@ phrun P open aaa-1
 expect P.out=p2 tabs=2
 phrun Q open eee-5
 expect tabs=3 p3.cwd~="/notes" p3.text~="/other copilot --resume=eee-5"
-write else.sh "cd shop; set -m; sleep 20 | copilot --session-id=hhh-8 > /dev/null &\nP=$!; set +m; cd ..\nfor i in $(seq 75); do [ -s copilot/session-state/hhh-8/events.jsonl ] && break; sleep 0.2; done\n$PH_FAKE transcript copilot hhh-8 shop cli 1m 'the ibex'\n$PH_BIN find ibex | grep -c \"open outside ph\"; $PH_BIN open hhh-8; kill $P; echo ended\n"
+write else.sh "cd shop; mkfifo in; set -m; sleep 60 > in &\nZ=$!; copilot --session-id=hhh-8 < in > /dev/null &\nP=$!; set +m; cd ..\nfor i in $(seq 75); do [ -s copilot/session-state/hhh-8/events.jsonl ] && break; sleep 0.2; done\n$PH_FAKE transcript copilot hhh-8 shop cli 1m 'the ibex'\n$PH_BIN find ibex | grep -c \"open outside ph\"; $PH_BIN open hhh-8; kill $P $Z; echo ended\n"
 say S clear; sh else.sh
-expect@25 S.text~="ended" S.text~="1\nph: this session is open in a terminal outside ph" tabs=3
+expect@40 S.text~="ended" S.text~="1\nph: this session is open in a terminal outside ph" tabs=3
