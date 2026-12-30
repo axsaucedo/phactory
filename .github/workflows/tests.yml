@@ -1,0 +1,109 @@
+# The tests on GitHub's Macs. It starts only when somebody asks for it, never by a push or a pull request:
+#   gh workflow run tests.yml -f parts=4
+# GitHub gives one account at most 5 Macs at once: 4 parts and the job `rest` are 5.
+name: tests
+on:
+  workflow_dispatch:
+    inputs:
+      parts:
+        description: Macs that share the workflows of tests/
+        type: choice
+        options: ["1", "4"]
+        default: "4"
+      jobs:
+        description: Workflows at once on each Mac, which has 3 cores
+        default: "3"
+permissions:
+  contents: read
+concurrency:
+  group: tests
+  cancel-in-progress: false
+env:
+  # Goes before the "stable" of rust-toolchain.toml, so that a new clippy changes no result.
+  RUSTUP_TOOLCHAIN: 1.95.0
+jobs:
+  build:
+    runs-on: macos-26 # Apple silicon
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target
+            deps
+            ~/.cargo/registry
+          key: build-${{ hashFiles('Makefile', '**/Cargo.lock') }}
+      - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
+      - run: make build
+      - run: make tools
+      - run: make floor
+      - name: Pack what the tests run
+        run: >
+          tar czf built.tgz target/release/ph target/tools/release/runner target/tools/release/phfake
+          target/helper/release/phactory-notify deps/md-editor/target/release/md-editor shipped
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built
+          path: built.tgz
+          retention-days: 1
+  suite:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.parts == '1' && '[0]' || '[0,1,2,3]') }}
+    env:
+      PARTS: ${{ inputs.parts }}
+      PART: ${{ matrix.part }}
+      AT_ONCE: ${{ inputs.jobs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+      - name: Unpack, and what the workflows call
+        run: |
+          tar xzf built.tgz
+          brew install --quiet tmux fzf
+      # What is built is not built again: -o says so to make.
+      - name: The workflows of this part
+        run: |
+          only=$(ls tests/workflows/*.wf | awk -v n="$PARTS" -v p="$PART" 'NR % n == p { sub(".*/", ""); sub("[.]wf$", ""); print }' | paste -sd, -)
+          make test-quick -o build-quick -o tools PH=target/release/ph JOBS="$AT_ONCE" ONLY="$only"
+      - name: What passed
+        if: always()
+        run: |
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json
+          d = json.load(open('tmp/test-quick.json'))
+          print(f"{d['passed']} passed, {d['failed']} failed in {d['total_ms'] / 1000:.0f} s\n")
+          for r in d['results']:
+              if not r['ok']: print('-', r['name'])
+          EOF
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-${{ matrix.part }}
+          path: tmp/test-quick.json
+          retention-days: 7
+  rest:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal --component clippy
+      - run: make setup
+      - run: cargo test --locked
+      - if: always()
+        run: cargo test --release --locked --manifest-path micro-mermaid/Cargo.toml --target-dir target/mermaid
+      - if: always()
+        run: make lint
