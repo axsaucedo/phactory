@@ -27,9 +27,10 @@ expect@8 scan.session=a-1 told-args-scan~="agent-hooks/claude-alone.json"
 # its pane was closed and it is opened again.
 write told-args-W "nothing"
 write told-args-H "nothing"
+write told-args-O "nothing"
 restart
-expect@10 W.session=kid-1 H.session=his-1
-expect@5 told-args-W~="agent-hooks/claude-alone.json" told-args-H!~="claude-alone"
+expect@10 W.session=kid-1 H.session=his-1 O.session=kid-2
+expect@5 told-args-W~="agent-hooks/claude-alone.json" told-args-H!~="claude-alone" told-args-O~="--settings|mine" told-args-O!~="claude-alone"
 phrun K close W
 phrun O open kid-1
 expect@10 O.code=0

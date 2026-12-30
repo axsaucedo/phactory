@@ -243,7 +243,7 @@ pub fn typed(agent: &str, auto: bool, own: bool) -> String {
 }
 
 fn typed_settings(own: bool) -> String {
-    if own || !Path::new(&hooks(SAT_AT)).is_file() { String::new() } else { format!(" --settings \"$({} told settings)\"", me()) }
+    if own || !Path::new(&hooks(SAT_AT)).is_file() { String::new() } else { format!(" --settings \"$({} told settings || echo {})\"", me(), agents::quoted(&hooks(ALONE))) }
 }
 
 /// What is typed to have a session back, `line`, in a pane that `has` a level or an `auto`mation: with the text, unless a rule of

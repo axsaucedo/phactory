@@ -113,7 +113,8 @@ The host user, 27 December 2026: "how do we make it such that these requests can
 - **Settings of its own stay alone,** since Claude Code takes one `--settings`. `ph new` says so to whoever starts it, with the line that is missing. Rejected: to write both into one file, since what stands in theirs can be a secret, and a copy would lie in ph's folder.
 - **An older Claude Code** does not know the setting and shows its menu as before. ph's own hold ends there all the same.
 - **ph's own hold ends after 5 minutes** there, with a no that says why and what to do: go on with the rest, and `ph needs` if it still matters. Without a Floor there is no hold, and Claude Code refuses at once.
-- **Trust in a folder, and a project's MCP servers,** are still asked, by its documentation.
+- **While the host user is at such a pane** nothing is refused by the time: it is in front, and they did something at the keyboard in the last 5 minutes. It can show a menu all the same, with one of the two above or if it began before ph gave it the setting.
+- **What still can stand still:** a question that is no permission (trust in a folder, a project's MCP servers, how to resume an old conversation, a login), "Run anyway?" after a block, where the turn is over, a Claude Code that is not the program of its pane but started by a shell in it (`ph new sh -c`, `ph quick --shell`), and Codex and Copilot, which have no such setting.
 
 Tested with stand-ins (`at02` to `at04`, `s10`). On 28 December the real Claude Code and the real Floor did it with a scripted model and repositories on the disk: yes, no, once, and its own pane without ph, without the Floor and after the Floor was killed. Not tried with them: a subagent, a restart of ph while a card waits, and the commands of `gh`.
 

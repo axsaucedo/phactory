@@ -218,6 +218,12 @@ impl Core {
         self.panes.get(&id).is_some_and(|p| p.env.contains_key(crate::told::STARTED_BY) || !p.auto.is_empty())
     }
 
+    /// They have the pane in front and did something at the keyboard not long ago. It may show a menu all the same, as with settings of its own, an
+    /// older Claude Code, or one that was started before ph gave it these. Nobody is refused what they are about to answer.
+    fn at_it(&self, id: PaneId) -> bool {
+        self.visible(id) && self.ui.iter().any(|c| c.used.elapsed().as_secs() < WAITS as u64)
+    }
+
     /// Lets go of what cannot wait here any longer: they have come to its pane, the Floor is gone, or the hook or the pane is. Its
     /// own dialog stands there. And writes what is left for the Floor.
     pub(super) fn see_to_permits(&mut self) {
@@ -229,7 +235,7 @@ impl Core {
                 if gone {
                     self.child_heard(a.pane, &a.child, &a.words);
                 }
-            } else if self.alone(a.pane) && clock::epoch() - a.since >= WAITS {
+            } else if self.alone(a.pane) && clock::epoch() - a.since >= WAITS && !self.at_it(a.pane) {
                 let name = self.name_of(Some(a.pane));
                 // It is refused also where that cannot be written.
                 if let Err(e) = self.ledger(&format!("{name} asked for a permission ({}), and nobody answered within {} minutes, so ph refused it for now: {}", a.code, WAITS / 60, json!(a.text))) {

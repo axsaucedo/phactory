@@ -21,13 +21,16 @@ expect@10 asks~="A held" asks~="B held"
 advance 240000
 sleep 300
 expect asks~="A held" asks~="B held" mandate-ledger.md.lines=0
-focus A
+termkeys T C-a 3
 expect@5 focus=A
 sleep 300
 expect asks~="A held"
+# They are at it when the time is over: it waits for them, and goes once they have left.
+advance 70000
+sleep 300
+expect asks~="A held" A.text!~="refused for now"
 termkeys T C-a g
 expect@5 focus=phantom
-advance 70000
 expect@10 A.text~="\"behavior\":\"deny\"" A.text~="refused for now" A.text~="ph needs" asks!~="A held"
 expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A asked for a permission (" mandate-ledger.md.last~="nobody answered within 5 minutes, so ph refused it for now" mandate-ledger.md.last~="gh release create v1"
 # Theirs waits on.
@@ -36,3 +39,12 @@ sleep 300
 expect asks~="B held" B.text!~="hook:"
 type p6 "yes\r"
 expect@10 B.text~="\"behavior\":\"allow\""
+# So does the hold of a run of an automation.
+write now "2026-12-24 15:00"
+phrun U auto add scan --when "daily 07:00" "Scan it all id=s-1"
+phrun U auto run scan
+expect@8 scan.state=working
+say scan "permit Bash {\"command\":\"gh release create v3\"}"
+expect@10 asks~="scan held"
+advance 310000
+expect@10 asks!~="scan held" mandate-ledger.md.last~="scan asked for a permission (" mandate-ledger.md.last~="ph refused it for now"
