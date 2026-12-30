@@ -3,6 +3,7 @@
 // Not here: where a pane is on screen, its focus and its closing (core.rs).
 use super::auto::Live;
 use super::children::{Asked, Child, NEEDS};
+use super::dialog;
 use super::temp::Temp;
 use super::{Core, Msg};
 use crate::state::State;
@@ -774,6 +775,17 @@ impl Core {
         let mut below = "";
         let line = after.any(|r| r.starts_with('❯') || std::mem::replace(&mut below, r).starts_with('╹') && r.starts_with('┃'));
         !line && self.fg_agent(p).is_some_and(|a| a.1 == "copilot")
+    }
+
+    /// Only the host user's own keys go in: the line to type in is not there, or a question of its agent stands on the screen that its
+    /// state does not tell, as after a block, where Claude Code has ended its turn and asks above its usual line. A message goes in
+    /// there as ever, since it is typed into that line (tell.rs).
+    pub(super) fn only_theirs(&self, id: PaneId) -> bool {
+        self.no_line(id) || self.asks_on_screen(id)
+    }
+
+    pub(super) fn asks_on_screen(&self, id: PaneId) -> bool {
+        self.panes.get(&id).is_some_and(|p| p.exit.is_empty() && !p.unopened && dialog::stands(&p.term) && self.fg_agent(p).is_some())
     }
 
     /// A known agent in the pane's foreground job, recognised by its
