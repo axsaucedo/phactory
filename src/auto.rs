@@ -1,5 +1,5 @@
 // Automations: agents that ph starts by itself, at set times or when told to.
-// ph is only the clock and the runner: what a run may do is between him and the
+// ph only keeps the time and starts them: what a run may do is between him and the
 // agent's own settings. Here: the file that declares one, what ph remembers of
 // it, and the record of its runs. In auto/when.rs: schedules. In auto/cli.rs:
 // `ph auto`. Not here: starting a run and noticing its end (core/auto.rs).
