@@ -1,0 +1,108 @@
+# A session that nobody sits at is never held up by a question. An act that waits for the host user's yes and is written out in full gets a card, and the
+# session goes on at once. After a yes it hears of it, and that very command goes through, once, within 15 minutes, in the same conversation. An
+# act in a short form is refused with the form to use, since a yes to it could be used for something else later. All else that would ask is refused
+# with the reason. ctrl+c takes a card back, and a restart of ph too. A session that they sit at waits for its card as long as they need. The other
+# side is a folder here, and nothing is pushed: the stand-in only reads the words.
+ref: work fr6, step 2, 30 December 2026
+write phantom/.transcript "/an-older-talk"
+size 200 45
+newtab S /bin/sh
+newtab B fake:claude agent
+write floor.sh "exec $PH_FAKE floor"
+write repo.sh "export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@b.c GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@b.c; git init -q --bare -b main far.git; git init -q -b main r; cd r; git remote add origin $PWD/../far.git; git commit -q --allow-empty -m one; git push -q origin main; git commit -q --allow-empty -m two; git rev-parse main~1 > ../old; git rev-parse main > ../new; cd ..; echo repo-$((1+1))"
+write new.sh "$PH_FAKE as B $PH_BIN new --no-focus -n A claude --session-id kid-1; echo made-$((1+1))"
+write push.sh "$PH_BIN send A \"permit Bash {\\\"command\\\":\\\"git -C $PWD/r push --force-with-lease=$1:$(cat old) origin $(cat new):refs/heads/$1\\\",\\\"description\\\":\\\"$2\\\"}\" --enter; echo asked-$((1+1))"
+write asks.sh "jq -r 'length, .[].text' phantom/asks.json; echo listed-$((1+1))"
+term T 200 45 +shader
+expect clients=1 B.state=idle
+say S sh repo.sh; sh new.sh
+expect@15 S.text~="repo-2" S.text~="made-2" A.session=kid-1
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+# In a short form: refused, with the forms, and the ledger has no command.
+say A permit Bash {"command":"git push --force origin main"}
+expect@10 A.text~="only if it is written out in full" A.text~="force-with-lease=BRANCH:OLD-HASH" asks!~="A held"
+expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A was refused what it asked for, without a card" mandate-ledger.md.last!~="origin main"
+# Only the words of such an act.
+say A permit Bash {"command":"echo git push origin +main"}
+expect@10 A.text~="A rule for dangerous acts matched the text of this command" asks!~="A held"
+# In full: a card, and the session goes on.
+say S clear; sh push.sh main first
+expect@10 S.text~="asked-2" asks~="A held" A.text~="it is on their card now"
+say A finish
+expect@5 A.state=done
+say S clear; sh asks.sh
+expect@5 S.text~="listed-2" S.text~="1\ntool: Bash" S.text~="target: " S.text~="it puts there: " S.text~="two" S.text~="once, within 15 minutes"
+# A look at its pane and a key there answer nothing.
+termkeys T C-a 3
+expect@5 focus=A
+termkeys T Down
+sleep 300
+expect asks~="A held"
+# The same again, in other words of its own: no second card.
+say S clear; sh push.sh main second; sh asks.sh
+expect@10 S.text~="asked-2" S.text~="1\ntool: Bash"
+say A finish
+advance 11000
+focus p5
+termkeys T C-u
+type p5 "yes A\r"
+expect@10 asks!~="A held" A.text~="the host user said yes on their card" mandate-ledger.md.last~="yes on its card"
+say A finish
+expect@5 A.state=done
+# Another branch is another act, and has no yes.
+say S clear; sh push.sh other third
+expect@10 S.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\""
+say A finish
+# The very command goes through, and only once.
+say S clear; sh push.sh main fourth
+expect@10 A.text~="\"behavior\":\"allow\"" mandate-ledger.md.last~="A used the yes to this now, once"
+say A finish
+say S clear; sh push.sh main fifth; sh asks.sh
+expect@10 S.text~="asked-2" S.text~="2\ntool: Bash"
+say A finish
+# ctrl+c in its pane takes both back.
+advance 11000
+type A "\x03"
+expect@10 asks!~="A held"
+# A yes is over after 15 minutes.
+say S clear; sh push.sh main sixth
+expect@10 asks~="A held"
+say A finish
+advance 11000
+focus p5
+termkeys T C-u
+type p5 "yes A\r"
+expect@10 asks!~="A held"
+advance 901000
+say A finish
+say S clear; sh push.sh main seventh
+expect@10 S.text~="asked-2" asks~="A held"
+# A no, with their words.
+say A finish
+advance 11000
+focus p5
+termkeys T C-u
+type p5 "no A not today\r"
+expect@10 asks!~="A held" A.text~="the host user said no on their card" A.text~="not today"
+say A finish
+# One of B, at which they sit, waits for as long as they need.
+say B permit Bash {"command":"gh release create v2"}
+expect@10 asks~="B held"
+advance 3600000
+sleep 300
+expect asks~="B held" B.text!~="hook:"
+focus p5
+termkeys T C-u
+type p5 "yes B\r"
+expect@10 B.text~="\"behavior\":\"allow\""
+# After a restart its card is gone, and it hears that.
+say S clear; sh push.sh main eighth
+expect@10 asks~="A held"
+say A finish
+expect@5 A.state=done
+restart
+expect@10 A.session=kid-1
+expect@15 A.text~="your question to the host user from before is gone"
+expect asks!~="A held"

@@ -4,14 +4,15 @@
 // its own pane as ever. Not here: what is held and whose answer counts (core/permit.rs).
 use crate::client;
 use crate::command::{self, Act, Gone, Reading};
+use crate::full;
 use serde_json::{Value, json};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// So many seconds the hook may wait, by its entry in Claude Code's settings (setup/agents.rs). Then the question goes to its own pane.
 pub const HOLD: i64 = 86400;
-/// So many seconds a session waits for its card that nobody sits at. Then it is refused for now, and the session goes on with the rest.
-pub const WAITS: u64 = 300;
+/// So many seconds a yes counts for a command that did not wait for it.
+pub const COUNTS: i64 = 900;
 /// A longer one is answered in its pane only: nobody reads all of it on a card.
 const MOST: usize = 6000;
 
@@ -66,7 +67,37 @@ const BRANCH: &str = "it deletes a branch on the other side whose work is not kn
 const UNSURE: &str = "ph cannot tell what it does: a push, gh or GitHub's interface may be in it";
 
 /// How long the other side may take to say where its branches stand. The hook that asks has 10 seconds in all.
-const FAR: Duration = Duration::from_secs(5);
+pub const FAR: Duration = Duration::from_secs(5);
+
+/// What git says in a folder, or None if it fails or takes longer than that. It asks nobody for a login: without one there is no answer.
+pub fn git(at: &std::path::Path, until: Instant, a: &[&str]) -> Option<String> {
+    let mut c = std::process::Command::new("git");
+    c.envs([("GIT_TERMINAL_PROMPT", "0"), ("GIT_ASKPASS", "/usr/bin/false"), ("SSH_ASKPASS", "/usr/bin/false"), ("GIT_SSH_COMMAND", "ssh -oBatchMode=yes")]);
+    out(c.args(["-c", "credential.interactive=false", "-C"]).arg(at).args(a), until)
+}
+
+pub fn out(c: &mut std::process::Command, until: Instant) -> Option<String> {
+    let mut runs = c.stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped()).spawn().ok()?;
+    let mut out = runs.stdout.take()?;
+    let (say, said) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = std::io::Read::read_to_string(&mut out, &mut text).map(|_| say.send(text));
+    });
+    let text = said.recv_timeout(until.saturating_duration_since(Instant::now()));
+    if text.is_err() {
+        let _ = runs.kill();
+    }
+    runs.wait().is_ok_and(|s| s.success()).then_some(text.ok()?)
+}
+
+/// An address without a password in it.
+pub fn bare(url: String) -> String {
+    match url.split_once("://") {
+        Some((kind, rest)) => format!("{kind}://{}", rest.rsplit_once('@').map_or(rest, |r| r.1)),
+        None => url,
+    }
+}
 
 /// Why the branches that a push deletes need a yes, or None if all of them are in the main branch of the other side, as that says itself now,
 /// or are no branches there. The copy here may be old: somebody else can have pushed since. What cannot be found out is not merged.
@@ -76,24 +107,7 @@ fn unmerged(g: &Gone, cwd: &str) -> Option<&'static str> {
         return Some(BRANCH); // the agent does not say where it runs, and another folder can have another remote
     }
     let until = Instant::now() + FAR;
-    let git = |a: &[&str]| {
-        let mut c = std::process::Command::new("git");
-        // It asks nobody for a login: without one there is no answer, and then there is a card.
-        c.envs([("GIT_TERMINAL_PROMPT", "0"), ("GIT_ASKPASS", "/usr/bin/false"), ("SSH_ASKPASS", "/usr/bin/false"), ("GIT_SSH_COMMAND", "ssh -oBatchMode=yes")]);
-        c.args(["-c", "credential.interactive=false", "-C"]).arg(&at).args(a).stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped());
-        let mut runs = c.spawn().ok()?;
-        let mut out = runs.stdout.take()?;
-        let (say, said) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let mut text = String::new();
-            let _ = std::io::Read::read_to_string(&mut out, &mut text).map(|_| say.send(text));
-        });
-        let text = said.recv_timeout(until.saturating_duration_since(Instant::now()));
-        if text.is_err() {
-            let _ = runs.kill();
-        }
-        runs.wait().is_ok_and(|s| s.success()).then_some(text.ok()?)
-    };
+    let git = |a: &[&str]| git(&at, until, a);
     let to = git(&["remote", "get-url", "--push", "--", &g.remote]).map_or(g.remote.clone(), |t| t.trim().to_string());
     let Some(refs) = git(&["ls-remote", "--symref", "--", &to, "HEAD", "refs/heads/*"]) else { return Some(BRANCH) };
     let find = |name: &str| refs.lines().filter_map(|l| l.split_once('\t')).find(|(at, n)| *n == name && !at.starts_with("ref:")).map(|(at, _)| at);
@@ -128,10 +142,6 @@ fn target(e: &Value) -> String {
         return String::new();
     }
     let git = |a: &[&str]| std::process::Command::new("git").arg("-C").arg(&at).args(a).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty());
-    let bare = |url: String| match url.split_once("://") {
-        Some((kind, rest)) => format!("{kind}://{}", rest.rsplit_once('@').map_or(rest, |r| r.1)),
-        None => url,
-    };
     // Options with a word of their own would be taken for the remote: then it says nothing.
     let odd = rest.iter().any(|w| ["-o", "--push-option", "--receive-pack", "--exec", "--repo"].iter().any(|o| w.starts_with(o)));
     let usual = || git(&["symbolic-ref", "HEAD"]).and_then(|b| git(&["for-each-ref", "--format=%(push:remotename)", &b])).unwrap_or("origin".into());
@@ -178,7 +188,8 @@ fn ends_with_its_shell() {
 fn no(word: &str, why: &str) -> Option<String> {
     Some(match word {
         "no" => format!("The host user said no to this{}. Do not try it in another way; ask them what they want instead.", if why.is_empty() { String::new() } else { format!(": {why}") }),
-        "late" => format!("Nobody has answered this on the host user's card within {} minutes, so it is refused for now. Go on with the rest, and do not try it in another way. If it still matters at the end, tell them with ph needs what waits. Once they are there, run it again: their yes counts only on the card that comes then.", WAITS / 60),
+        "card" => format!("This waits for the host user's yes ({why}), and it is on their card now. Go on with the rest, and do not try it in another way. ph tells you their answer. After a yes run exactly the same command again, once, within {} minutes.", COUNTS / 60),
+        "full" => format!("This waits for the host user's yes ({why}), and 5 cards of this session wait already, so it is refused. Go on with the rest until they are answered."),
         "hangs" => "ph does not answer, so nobody can be asked, and this is refused for now. Go on with the rest, and do not try it in another way.".into(),
         _ => return None,
     })
@@ -191,14 +202,23 @@ const BEFORE: u64 = 60;
 /// agent that runs before a tool and shows no question of its own, so whatever is not a yes is a no. `cwd` is where the command runs, empty
 /// if the agent does not say it, and `child` the id of its subagent, if one asks.
 pub fn refused(command: &str, cwd: &str, says: &str, child: &str) -> Option<String> {
-    card(command, cwd, says, child, waits(command, cwd)?)
+    let why = waits(command, cwd)?;
+    if !alone() {
+        return card(command, cwd, says, child, why);
+    }
+    at_once(&json!({"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}}), Some(why), says, child, LATER_NO_MENU)?.err()
 }
 
 /// The same for an event `said` that has no command where ph knows one.
 pub fn unread(said: &str) -> Option<String> {
     let word = |w: &str| matches!(w.to_lowercase().as_str(), "push" | "gh");
     let speaks = said.to_lowercase().contains("api.github") || said.split(|c: char| !c.is_alphanumeric()).any(word);
-    if speaks { card(said, "", "", "", "ph cannot read what the agent is about to run, and it speaks of a push, gh or GitHub's interface") } else { None }
+    let why = "ph cannot read what the agent is about to run, and it speaks of a push, gh or GitHub's interface";
+    match (speaks, alone()) {
+        (false, _) => None,
+        (_, false) => card(said, "", "", "", why),
+        _ => at_once(&json!({"tool_name": "Bash", "tool_input": {"command": said}}), Some(why), "", "", LATER_NO_MENU)?.err(),
+    }
 }
 
 fn too_long(why: &str) -> String {
@@ -223,9 +243,48 @@ fn card(command: &str, cwd: &str, says: &str, child: &str, why: &str) -> Option<
     if word == "yes" {
         return None;
     }
-    let none = || format!("This waits for the host user's yes ({why}), and there is no card for it now: the Phactory Floor is not open, or the card was taken back before they answered. So it is refused for now. Go on with the rest, and do not try it in another way. If it still matters at the end, tell them with ph needs what waits.");
-    Some(no(word, reason).unwrap_or_else(none))
+    Some(no(word, reason).unwrap_or_else(|| no_card(why)))
 }
+
+fn no_card(why: &str) -> String {
+    format!("This waits for the host user's yes ({why}), and there is no card for it now: the Phactory Floor is not open, or the card was taken back before they answered. So it is refused for now. Go on with the rest, and do not try it in another way. If it still matters at the end, tell them with ph needs what waits.")
+}
+
+/// Nobody sits at this session (told.rs), so whatever it asks is answered at once.
+fn alone() -> bool {
+    crate::told::NOBODY_SITS.iter().any(|k| std::env::var(k).is_ok_and(|v| !v.is_empty()))
+}
+
+/// The answer for such a session: Ok lets the command run, since the host user has said yes to this very one, and Err is why not. None if its menu
+/// stands in the pane and they look at it. `why` is what waits for their yes, if something of it does.
+fn at_once(e: &Value, why: Option<&str>, says: &str, child: &str, kind: &str) -> Option<Result<(), String>> {
+    // What the agent says of its command can be in other words the next time, and is no part of what the yes is for.
+    let mut e = e.clone();
+    if let Some(input) = e["tool_input"].as_object_mut() {
+        input.remove("description");
+    }
+    let (e, command) = (&e, e["tool_input"]["command"].as_str().unwrap_or(""));
+    let card = match why {
+        None if by_rule(command) => Err("A rule for dangerous acts matched the text of this command, and ph finds none of them in it. Run each step by itself, and it will not match.".into()),
+        None => Err("Claude Code would ask for a permission here, and nobody sits at this session to give it. Go on without it, or in a way that needs none. If it matters at the end, tell the host user with ph needs what waits.".into()),
+        Some(why) if whole(e, "", why).len() > MOST => Err(too_long(why)),
+        Some(why) => full::read(command, e["cwd"].as_str().unwrap_or("")).map_err(|no| format!("This needs the host user's yes ({why}), and ph can put it on their card only if it is written out in full, and {no}. The forms:\n{}", full::FORMS)),
+    };
+    let once = format!("\na yes counts for this very command, once, within {} minutes", COUNTS / 60);
+    let (text, act) = card.as_ref().map_or(Default::default(), |f| (whole(e, &f.facts, why.unwrap_or("")) + &once, f.act.clone()));
+    let ask = json!({"op": "permit", "pane": client::my_pane(), "title": title(says), "name": child, "kind": kind, "data": client::b64(&words(e)), "text": text, "about": act, "no": why.unwrap_or("nothing that waits for a yes")});
+    let said = client::ask(ask).unwrap_or("hangs".into());
+    match (said.as_str(), card, why) {
+        ("yes", Ok(_), _) => Some(Ok(())),
+        ("", ..) if kind == LATER => None,
+        ("refused", Err(no), _) => Some(Err(no)),
+        (word, _, why) => Some(Err(no(word, why.unwrap_or("")).unwrap_or_else(|| no_card(why.unwrap_or("Claude Code asks for it"))))),
+    }
+}
+
+/// The two kinds of such a question: the agent may show a menu of its own, or never does.
+const LATER: &str = "later";
+const LATER_NO_MENU: &str = "later no-menu";
 
 /// `ph hook --read codex`, with the event `PreToolUse` of Codex 0.180.0 (https://learn.chatgpt.com/docs/hooks, read on 30 December 2026).
 /// It says no with the reason, or nothing, and then Codex goes on as it would have, with its own question if it has one. Never yes. Its
@@ -252,24 +311,22 @@ pub fn hold(e: &Value) {
     ends_with_its_shell();
     let command = e["tool_input"]["command"].as_str().unwrap_or("");
     let why = waits(command, e["cwd"].as_str().unwrap_or("."));
-    let (me, text) = (client::my_pane(), whole(e, &target(e), why.unwrap_or("")));
-    // Without the text the daemon hears of the question, for a subagent's row, and does not hold it.
-    let asks = why.is_some() || by_rule(command);
-    // Where nobody sees a menu it has to end in a no, also if ph has gone or hangs. Else Claude Code asks in its own pane.
-    let alone = crate::told::NOBODY_SITS.iter().any(|k| std::env::var(k).is_ok_and(|v| !v.is_empty()));
-    let long = asks && text.len() > MOST;
-    let text = if long || !asks { String::new() } else { text };
-    let says = title(e["tool_input"]["description"].as_str().unwrap_or(""));
-    let ask = json!({"op": "permit", "pane": me, "title": says, "name": e["agent_id"].as_str().unwrap_or(""), "data": client::b64(&words(e)), "text": text});
-    let said = client::ask(ask).unwrap_or_else(|_| if alone { "hangs".into() } else { String::new() });
-    let (word, reason) = said.split_once('\n').unwrap_or((&said, ""));
-    let decision = match word {
+    let (says, child) = (title(e["tool_input"]["description"].as_str().unwrap_or("")), e["agent_id"].as_str().unwrap_or(""));
+    let decision = if alone() {
+        at_once(e, why, &says, child, LATER)
+    } else {
+        // Without the text the daemon hears of the question, for a subagent's row, and does not hold it.
+        let text = whole(e, &target(e), why.unwrap_or(""));
+        let text = if (why.is_some() || by_rule(command)) && text.len() <= MOST { text } else { String::new() };
+        let said = client::ask(json!({"op": "permit", "pane": client::my_pane(), "title": says, "name": child, "data": client::b64(&words(e)), "text": text})).unwrap_or_default();
+        let (word, reason) = said.split_once('\n').unwrap_or((&said, ""));
+        if word == "yes" { Some(Ok(())) } else { no(word, reason).map(Err) }
+    };
+    let decision = match decision {
         // This one call, and nothing more: no rule for the next ones is ever sent (`updatedPermissions`).
-        "yes" => json!({"behavior": "allow"}),
-        _ => match no(word, reason).or((long && alone).then(|| too_long(why.unwrap_or("Claude Code asks for it by a rule")))) {
-            Some(message) => json!({"behavior": "deny", "message": message}),
-            None => return,
-        },
+        Some(Ok(())) => json!({"behavior": "allow"}),
+        Some(Err(message)) => json!({"behavior": "deny", "message": message}),
+        None => return,
     };
     println!("{}", json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}));
 }

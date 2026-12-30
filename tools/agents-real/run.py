@@ -72,7 +72,7 @@ class Rig(World):
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
         self.codex.mkdir(); self.copilot.mkdir()
         (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n' % self.server.server_port)
-        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
+        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh'), 'Bash(%s repo delete *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
         # The one act that is held here goes to this and nowhere else, by its whole path.
         (bin / 'gh').write_text('#!/bin/sh\necho "$@" >> %s\n' % (self.dir / 'released')); (bin / 'gh').chmod(0o755)
         for name, lines in {'codex': 'export CODEX_HOME=%s MINE_KEY=made-up' % self.codex,
@@ -380,23 +380,23 @@ class Agent:
                 if word == 'before':
                     r.restart(); r.person(); until(lambda: r.pane(c) and r.pane(c)['state'] != 'unknown' and r.pane(c)['program'] == n, 60, 'the session'); rest(c)
         def held():
-            """An act that ph holds, in a session that nobody sits at: a yes on its card lets this one through, and one that nobody answers is refused with ph's reason."""
+            """An act that waits for a yes, in a session that nobody sits at: it is refused at once and has a card, the session goes on, and after the yes that very
+            command goes through, once. A short form has no card."""
             c, gh, released = n + '7', r.dir / 'bin/gh', r.dir / 'released'
-            r.ask(c, '%s release create v1' % gh); r.card(c, 'release create v1')
+            said = lambda: json.dumps(r.model.of('session')[-1]['messages'][-3:])
+            command = '%s repo delete me/first --yes' % gh
+            r.ask(c, command); r.card(c, 'repo delete me/first'); rest(c)
             print('        while the card waits, its pane shows:\n' + '\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
             assert not released.exists(), 'it ran unasked'
-            assert 'Do you want' not in r.screen(c) and '1. Yes' not in r.screen(c), 'a menu stands there'
+            assert 'on their card now' in said(), 'the session does not read why: ' + said()[-600:]
             r.press(c, '\x1b[B'); time.sleep(2); assert c in r.cards(), 'a key in the pane took the card away'
-            r.answer('yes', c); until(released.exists, 20, 'the act after the yes'); rest(c)
-            r.ask(c, '%s release create v2' % gh); r.card(c, 'release create v2')
-            limit = int(re.search(r'WAITS: u64 = (\d+)', (ROOT / 'src/permit.rs').read_text()).group(1))
-            until(lambda: c not in r.cards(), limit + 90, 'the end of the hold'); rest(c)
-            said = json.dumps(r.model.of('session')[-1]['messages'][-3:])
-            assert 'refused for now' in said, 'the session does not read why: ' + said[-600:]
-            # An Escape breaks the turn off, and nothing waits any more.
-            r.ask(c, '%s release create v3' % gh); r.card(c, 'release create v3')
-            r.press(c, '\x1b'); until(lambda: c not in r.cards(), 15, 'the end of the card after an Escape'); rest(c)
-            assert released.read_text().splitlines() == ['release create v1'], released.read_text()
+            r.answer('yes', c); until(lambda: 'the host user said yes on their card' in json.dumps(r.model.of('session')[-1]['messages']), 60, 'the word of the yes'); rest(c)
+            r.ask(c, command); until(released.exists, 20, 'the act after the yes'); rest(c)
+            r.ask(c, command); r.card(c, 'repo delete me/first'); rest(c)
+            r.ask(c, '%s release create v2' % gh); rest(c)
+            assert 'written out in full' in said(), 'the session does not read the forms: ' + said()[-600:]
+            r.press(c, '\x03'); until(lambda: c not in r.cards(), 15, 'the end of the card after ctrl+c'); rest(c)
+            assert released.read_text().splitlines() == ['repo delete me/first --yes'], released.read_text()
         def pushes(c, args=(), before=lambda c: None, wrap='%s', starts=None):
             """Real git and a folder as the other side. An ordinary push gets no card of ph's, and one by force waits for it: with a no the other side
             stays as it is, with a yes it has the new commit. A question of the agent's own is answered with yes, since only ph's counts here."""

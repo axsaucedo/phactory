@@ -13,6 +13,7 @@ mod disk;
 mod draw;
 mod ended;
 mod find;
+mod full;
 mod fx;
 mod heavy;
 mod index;
