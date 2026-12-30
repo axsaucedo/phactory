@@ -215,6 +215,26 @@ fn card(command: &str, cwd: &str, says: &str, child: &str, why: &str) -> Option<
     Some(no(word, reason).unwrap_or_else(none))
 }
 
+/// `ph hook --read codex`, with the event `PreToolUse` of Codex 0.180.0 (https://learn.chatgpt.com/docs/hooks, read on 30 December 2026).
+/// It says no with the reason, or nothing, and then Codex goes on as it would have, with its own question if it has one. Never yes. Its
+/// `cwd` is the folder of the session, and the command may run in another, so it does not count as said.
+pub fn codex() {
+    let mut said = Vec::new();
+    let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut said);
+    if client::my_pane().is_empty() {
+        return;
+    }
+    let said = String::from_utf8_lossy(&said);
+    let e: Value = serde_json::from_str(&said).unwrap_or_default();
+    let why = match e["tool_input"]["command"].as_str() {
+        Some(command) => refused(command, "", "", e["agent_id"].as_str().unwrap_or("")),
+        None => unread(&said),
+    };
+    if let Some(why) = why {
+        println!("{}", json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}));
+    }
+}
+
 /// `ph hook --hold`, with the event `PermissionRequest`. Says the decision to Claude Code, or nothing.
 pub fn hold(e: &Value) {
     ends_with_its_shell();
