@@ -13,7 +13,7 @@ write two/doc.md "# Plan\n\nFirst we build it."
 write view.sh "$PH_FAKE as A $PH_BIN view --tab $1"
 term G 160 40 +shader
 expect clients=1 tabs=2
-tab 1
+focus A
 say S clear; sh view.sh one/doc.md
 expect tabs=3 focus=p3 G.screen~="READING  doc.md"
 say S clear; wc -c < notes/sent/doc-1.txt; echo looked-$((1+1))
@@ -27,7 +27,7 @@ expect G.screen~="READING  other.md"
 type p3 "\rbehind the link\r"
 expect G.screen~="kept in doc-1.txt"
 type p3 "q"
-expect tabs=2 focus=S
+expect tabs=2 focus=A
 expect@10 A.text~="They left 3 comments, in "
 # Again, from another folder and by its whole path: both are there, and the notes are empty.
 say S clear; while [ -e notes/owed/doc-1.json ]; do sleep 0.1; done; $PH_FAKE as A $PH_BIN view --tab $PWD/one/doc.md
@@ -38,7 +38,7 @@ focus p4
 type p4 "\rthree\r"
 expect G.screen~="kept in doc-2.txt"
 type p4 "q"
-expect tabs=2 focus=S
+expect tabs=2 focus=A
 expect@10 A.text~="They left 1 comment, in " A.text~="/notes/doc-2.txt"
 say S clear; cat notes/doc-1.txt; sed 's,.*/one/,one/,' notes/doc-2.txt; ls notes/sent | wc -l; echo looked-$((2+2))
 expect S.text~="one/doc.md:1: one\n    > Plan\none/doc.md:3: two\n    > First we build it.\none/other.md:1: behind the link\n    > Other\none/doc.md:1: three\n    > Plan\n       0\nlooked-4"
