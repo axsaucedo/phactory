@@ -512,6 +512,9 @@ impl Pane {
     /// joined to it, and no key takes a line away in every shell and state. It has to stand on the screen still, since a shell can clear
     /// that as it starts and an Enter out of habit must not run what nobody sees, and the shell has to be in front. True if there was one.
     pub(super) fn runs_again(&mut self, bytes: &[u8]) -> bool {
+        if self.agent.is_none() && !bytes.is_empty() {
+            self.held.clear();
+        }
         if self.ran.is_empty() || bytes.is_empty() {
             return false;
         }

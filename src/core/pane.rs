@@ -269,6 +269,9 @@ pub struct Pane {
     pub(super) resuming: bool,
     /// The command that ran here before a restart and was not run again, as one types it, until something is typed here.
     pub(super) ran: String,
+    /// Why the agent that ran here before a restart was not started again (saved.rs), until one runs here. If it is not known which
+    /// session it had, until something is typed here.
+    pub(super) held: String,
     /// An agent has said its state here, so that one that says none is noticed after a restart (cut.rs).
     pub(super) spoke: bool,
     /// A page of `ph view`: the document, the file of its comments and whose they are (comments.rs).
@@ -685,6 +688,7 @@ impl Core {
                 agent: None,
                 resuming: false,
                 ran: String::new(),
+                held: String::new(),
                 spoke: false,
                 temp: None,
                 notes: None,
@@ -860,6 +864,9 @@ impl Core {
             let other = p.fg.as_ref().and_then(|f| f.agent).is_some_and(|(_, k)| p.agent.as_ref().is_some_and(|s| s.agent != k));
             if agent.is_some() || !p.resuming || other {
                 p.resuming = false;
+                if runs {
+                    p.held.clear();
+                }
                 self.dirty |= p.agent != agent; // a list may show its new name
                 p.agent = agent;
             }
