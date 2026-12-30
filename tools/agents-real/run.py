@@ -422,6 +422,8 @@ class Agent:
                 while time.time() < end:
                     q = r.cards().get(c)
                     if q and 'it waits since' in q['text']: return q
+                    # The phantom is in front beside the Floor, where ph leaves the question to its pane. It has ph's reason in it, and its card is made from the screen.
+                    if q and c == 'phantom' and 'ph asks the host user first' in ' '.join(q['text'].split()): return q
                     if q:
                         print('        its own question, answered here: ' + ' '.join(q['text'].split())[:160], flush=True)
                         assert ' -f ' not in q['text'] and '+main' not in q['text'], 'the push by force came as its own question, and not as one of ph'
@@ -454,6 +456,13 @@ class Agent:
                 r.ph('focus', r.floor)  # with its pane in front ph leaves the question to the pane
                 return folder
             pushes(n + '12', starts=starts)
+        def phantom():
+            """The phantom itself, by the settings that ph gives it (dontAsk), in its own folder, with the Floor in front."""
+            def starts(c):
+                assert json.loads((r.lead_dir / '.claude/settings.json').read_text())['permissions']['defaultMode'] == 'dontAsk'
+                subprocess.run(['git', 'init', '-q', r.lead_dir], check=True); r.ph('focus', r.floor)
+                return r.lead_dir
+            pushes('phantom', starts=starts)
         def child():
             """What a subagent runs. In the default mode, since auto mode asks its server for each subagent, whatever is allowed."""
             pushes(n + '13', wrap='subagent %s', starts=lambda c: self.open(c, args=('--permission-mode', 'default')))
@@ -482,7 +491,7 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
                 print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
                 assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, phantom, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
@@ -503,7 +512,7 @@ def main():
                 except Exception as e:
                     bad += 1; print('  FAIL  %-8s %s' % (line.__name__, str(e)[:300]), flush=True)
                     for p in rig.rows():
-                        if p['pane'].startswith(name): print('        %s %s %s %s' % (p['pane'], p['state'], p['kind'], p['message'])); print('\n'.join('        | ' + l[:160] for l in rig.screen(p['pane']).splitlines() if l.strip())[-3000:])
+                        if p['pane'].startswith((name, 'phantom')): print('        %s %s %s %s' % (p['pane'], p['state'], p['kind'], p['message'])); print('\n'.join('        | ' + l[:160] for l in rig.screen(p['pane']).splitlines() if l.strip())[-3000:])
                     print('        cards: %s\n        Floor: %s' % ({k: q['text'][:200] for k, q in rig.cards().items()}, rig.screen(rig.floor)[-300:]), flush=True)
                     break  # what comes after would stand on it
     print('all passed' if not bad else '%d failed' % bad)
