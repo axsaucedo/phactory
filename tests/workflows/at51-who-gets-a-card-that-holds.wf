@@ -7,10 +7,10 @@ size 200 45
 newtab S /bin/sh
 newtab B fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
-write new.sh "$PH_FAKE as B $PH_BIN new --no-focus -n D claude --settings mine --session-id kid-8 'what does \"denyInsteadOfPrompting\":true do?'; echo made-$((1+1))"
+write new.sh "$PH_FAKE as B $PH_BIN new --no-focus -n $1 claude --settings mine --session-id $2 'what does \"denyInsteadOfPrompting\":true do?'; echo made-$((1+1))"
 term T 200 45 +shader
 expect clients=1 B.state=idle
-say S sh new.sh
+say S sh new.sh D kid-8
 expect@10 S.text~="made-2" D.session=kid-8
 phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
@@ -29,14 +29,15 @@ say D finish
 expect@5 D.state=done
 type D "\x03"
 expect@10 asks!~="D held"
-# They look at it: its own menu.
-say D clear
-focus D
-expect@5 focus=D
-say D "permit Bash {\"command\":\"gh repo delete github.com/me/fifth --yes\"}"
-expect@10 D.state=blocked
+# They look at another one like it, on whose screen no earlier no stands: its own menu.
+say S clear; sh new.sh G kid-9
+expect@10 S.text~="made-2" G.session=kid-9
+focus G
+expect@5 focus=G
+say G "permit Bash {\"command\":\"gh repo delete github.com/me/fifth --yes\"}"
+expect@10 G.state=blocked
 sleep 2500
-expect D.state=blocked D.text!~="\"behavior\"" asks!~="D held"
+expect G.state=blocked G.text!~="\"behavior\"" asks!~="G held"
 # The turn of B is over while its card waits.
 focus S
 say B "permit Bash {\"command\":\"gh release create v5\"}"
