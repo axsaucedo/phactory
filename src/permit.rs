@@ -62,7 +62,7 @@ pub fn before() {
     }
 }
 
-const BRANCH: &str = "it deletes a branch on the other side whose work is not known to be merged there";
+const BRANCH: &str = "it deletes a branch on the other side whose work is not known to be merged there; if a merge comes first, run that as a command of its own";
 const UNSURE: &str = "ph cannot tell what it does: a push, gh or GitHub's interface may be in it";
 
 /// How long the other side may take to say where its branches stand. The hook that asks has 10 seconds in all.
