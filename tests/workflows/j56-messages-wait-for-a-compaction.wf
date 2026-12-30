@@ -1,5 +1,5 @@
-# A message that comes while a session is compacted would cancel that. So it is held, and goes in once it is over, in its order. So does an
-# answer from the Phactory Floor, which is never held for anything else: it has its state there, and is not lost.
+# A message that comes while a session is compacted would cancel that. So it is held, and goes in once it is over, in its order. An
+# answer from the Phactory Floor is refused with the reason, so its card stays, and nothing of it is typed.
 # If nobody can say how it ended, the messages go in after 5 minutes.
 ref: own
 size 200 45
@@ -21,21 +21,19 @@ expect@10 D.code=1 D.out="A        not: it is being compacted"
 phrun M tell A "the first"
 expect@10 M.code=0 M.out="A held"
 type p4 "enter@e1 A j7w yes yes, go on\r"
-expect@10 p4.text~="entered: queued"
-phrun N tell A "the third"
+expect@10 p4.text~="it is being compacted; nothing was typed"
+phrun N tell A "the second"
 expect@10 N.code=0 N.out="A held"
 say S sh see.sh
-expect@5 S.text~="e1 arrived\nseen-2"
+expect@5 S.text~="e1 not entered\nseen-2"
 advance 20000
-expect A.text!~="the first" A.text!~="go on" A.text!~="the third" A.text!~="canceled" A.text~="compacting"
+expect A.text!~="the first" A.text!~="go on" A.text!~="the second" A.text!~="canceled" A.text~="compacting"
 say S clear; rm compact-holds
 expect@10 C.code=0 C.out="A        compacted, 356,000 to 15,000 tokens"
-expect@20 A.text~="the third" A.text!~="canceled"
-say S sh see.sh
-expect@20 S.text~="e1 entered\nseen-2"
-write order.sh "clear; $PH_BIN read A --history | grep -v took | grep -o 'compact is over\|the first\|yes, go on\|the third' | uniq | tr '\n' ,; echo"
+expect@20 A.text~="the second" A.text!~="canceled"
+write order.sh "clear; $PH_BIN read A --history | grep -v took | grep -o 'compact is over\|the first\|go on\|the second' | uniq | tr '\n' ,; echo"
 say S sh order.sh
-expect@5 S.text~="compact is over,the first,yes, go on,the third,"
+expect@5 S.text~="compact is over,the first,the second,"
 # Nothing in the record.
 newtab B fake:claude agent --session-id s-b
 expect@5 B.state=idle B.session=s-b
@@ -49,3 +47,12 @@ expect B.text!~="still there?"
 advance 25000
 expect@10 E.code=1 E.out="B        not known; ph read shows what is there"
 expect@10 B.text~="still there?" B.state=working
+# None begins while a message is on its way: its agent has not said yet that it took it.
+newtab D fake:claude agent --session-id s-d
+expect@5 D.state=idle D.session=s-d
+write late 2500
+phbg G tell D "a last word"
+expect@5 D.text~="took 1 lines"
+phrun H compact D
+expect@10 H.code=1 H.out="D        not: a message is on its way"
+expect@10 G.code=0 G.out="D taken" D.text!~="compact"

@@ -178,8 +178,7 @@ impl Core {
         // The Floor shows what waited some seconds ago. What comes without an id is a comment to a dialog that is over, and no answer.
         let p = &self.panes[&id];
         let asked = if r.name == r.pane && !r.id.is_empty() { self.still_asks(p, &r.title)? } else { Asked::Need(p.needs.clone()) };
-        // One with an id has a state that the Floor shows, so it can wait for the end of a compaction.
-        if let Some(why) = self.keeps_out(p, false).filter(|_| r.id.is_empty() || !self.is_compacting(id)) {
+        if let Some(why) = self.keeps_out(p, false) {
             return Err(why);
         }
         let card = if r.name == r.pane { "the card of this session".into() } else { format!("card {}", r.name) };
@@ -271,20 +270,20 @@ impl Core {
             let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != State::None && t.step == Step::Wait);
             match answer {
                 Some(Err(_)) if t.held && agent.is_some() && Instant::now() < t.due => left.push(t),
-                Some(Err(why)) if t.held && t.yes.is_none() => {
+                Some(Err(why)) if t.held => {
                     let (pane, text) = (self.name_of(Some(t.pane)), one_line(t.text.split_once('\n').map_or("", |t| t.1)));
                     let pane = if pane.is_empty() { "a pane".into() } else { format!("pane {pane}") };
                     let came = if t.step == Step::Sent { "may have arrived; look before you send it again" } else { "did not arrive, and is given up" };
                     left.extend(t.from.map(|from| Tell::of_ph(from, format!("From ph: your message to {pane} {came}: {why}. It began: {}", short(&text, 80)))));
                 }
-                Some(Err(_)) if t.reply.is_none() && t.yes.is_none() && agent.is_some() => {
+                Some(Err(_)) if t.reply.is_none() && agent.is_some() => {
                     t.due = Instant::now() + AGAIN;
                     left.push(t);
                 }
-                // Behind one that is held it is held too, or it would arrive before it. An answer of the Floor is held for a compaction alone.
-                Some(Err(_)) if (t.yes.is_none() || !t.id.is_empty() && self.is_compacting(t.pane)) && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || self.is_compacting(p.id) || left.iter().any(|l| l.held && l.pane == t.pane))) => {
+                // Behind one that is held it is held too, or it would arrive before it.
+                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || self.is_compacting(p.id) || left.iter().any(|l| l.held && l.pane == t.pane))) => {
                     if let Some(reply) = t.reply.take() {
-                        let _ = reply.send(Some(Reply::text(if t.id.is_empty() { "held" } else { "queued" }.into())));
+                        let _ = reply.send(Some(Reply::text("held".into())));
                     }
                     (t.held, t.due) = (true, Instant::now() + HELD);
                     let (pane, from) = (self.name_of(Some(t.pane)), self.name_of(t.from));
@@ -455,9 +454,9 @@ impl Core {
         put().map_err(|e: std::io::Error| eprintln!("ph: a message for the phantom: {e}")).is_ok()
     }
 
-    /// A message is being typed there, or its agent has not said yet that it began with it.
+    /// A message for that pane waits, or is being typed there.
     pub(super) fn is_telling(&self, id: PaneId) -> bool {
-        self.tells.iter().any(|t| t.pane == id && t.step != Step::Wait)
+        self.tells.iter().any(|t| t.pane == id)
     }
 
     /// Why nothing may be typed in a pane now. One that was `held` for his line goes right after it, once a

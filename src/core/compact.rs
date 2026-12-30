@@ -99,8 +99,11 @@ impl Core {
         if let Some(why) = self.keeps_out(p, false) {
             return not(&why);
         }
-        if p.state == State::Working || self.is_telling(id) {
+        if p.state == State::Working {
             return not("it is at work");
+        }
+        if self.is_telling(id) {
+            return not("a message is on its way");
         }
         let when = |f: &String| std::fs::metadata(f).and_then(|m| m.modified()).ok();
         let Some(file) = p.agent.as_ref().and_then(|a| a.transcripts().into_iter().max_by_key(when)) else { return not("nothing was said in it yet") };
