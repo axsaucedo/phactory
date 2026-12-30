@@ -276,6 +276,11 @@ impl Core {
             };
             // It works, and nobody can tell whether for their yes or for what else was entered there.
             let open = w.other && came && matches!(w.effect, Effect::GoesOn(_));
+            let (has, took) = match self.panes.get(&w.pane).and_then(|p| self.fg_info(p).agent).map_or("", |a| a.1) {
+                "codex" => ("Codex has it, and its session still asks", "Codex has taken it"),
+                "copilot" => ("Copilot has it, and its session still asks", "Copilot has taken it"),
+                _ => ("Claude Code has it, and its session still asks", "Claude Code has taken it"),
+            };
             let why = match &w.effect {
                 _ if blocked.is_none() => "its session has ended since, and ph did not see what came of it",
                 _ if open => "the keys were pressed, but something was entered in its tab too, and its session may go on for that",
@@ -284,7 +289,7 @@ impl Core {
                 // Or the next one with the same words, or a program that has read the key and is slow. So nobody is asked to answer again.
                 Effect::Left(_) => "the keys were pressed, and the question still stands on its screen",
                 Effect::GoesOn(_) => "the keys were pressed, and its session has not gone on",
-                Effect::Taken { .. } => "Claude Code has it, and its session still asks",
+                Effect::Taken { .. } => has,
             };
             // Whether it counted cannot be seen from here.
             let unseen = open || blocked.is_none() || matches!(w.effect, Effect::Left(_)) && self.panes[&w.pane].hears().is_ok();
@@ -304,7 +309,7 @@ impl Core {
                 _ if ended => "its session has ended for the no",
                 Effect::Left(_) => "the question has left its screen",
                 Effect::GoesOn(_) => "its session goes on",
-                Effect::Taken { .. } => "Claude Code has taken it",
+                Effect::Taken { .. } => took,
             };
             let (state, why) = if came && !open { (DONE, seen) } else { (if unseen { NOT_KNOWN } else { NO_EFFECT }, why) };
             self.log(serde_json::json!({"pane": self.name_of(Some(w.pane)), "answer": w.id, "effect": state, "why": why}));

@@ -108,7 +108,7 @@ ph works without this. `ph setup` adds the look, notifications and more. It chan
 | `--zshrc`: a prompt in ph's colours (powerlevel10k only), `cdp` to go to a project | 2 lines at the end of your `.zshrc`. If a line there starts tmux, it says what to put round it, so that a pane does not |
 | `--neovim`: `C-h/j/k/l` leave Neovim at its edge | 1 file of its own, `after/plugin/ph.lua` in your Neovim config |
 | `--agents`: tell your agents about ph | the standing rules, between two marks, in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, for the agents you have |
-| `--notify`: a macOS notification when an agent needs you | `φactory.app` in `~/.ph`, and in `~/.claude/settings.json` 4 hooks, and 12 rules by which Claude Code asks before it publishes, deletes a repository, releases or force-pushes. macOS asks you whether to allow it |
+| `--notify`: a macOS notification when an agent needs you | `φactory.app` in `~/.ph`, and in `~/.claude/settings.json` 5 hooks, and 12 rules by which Claude Code asks before it publishes, deletes a repository, releases or force-pushes. macOS asks you whether to allow it |
 | `--hook`: only if a Claude Code hook of yours shows notifications too | a setting of ph, `ph set hook=skip`: your hook tells you, and ph does not as well |
 | `--trust`: no question about trust at each quick prompt | what Claude Code notes itself, once you have said yes to it |
 

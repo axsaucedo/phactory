@@ -826,8 +826,12 @@ impl Core {
         let enter = bytes.contains(&b'\r') || bytes == b"\x1b[13u";
         // Before it is sent, or what the program writes at it could be older.
         p.entered = if enter { Some(std::time::SystemTime::now()) } else { p.entered };
+        let stops = bytes.contains(&3) || input::named_key("C-c").is_some_and(|k| bytes == input::encode_for(&p.term, &k));
         p.input.send(bytes);
         self.typed_in(id, enter, he);
+        if stops {
+            self.permits.stopped(id);
+        }
         if first {
             self.save();
         }

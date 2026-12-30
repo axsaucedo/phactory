@@ -122,15 +122,18 @@ pub fn trusted() -> Option<String> {
 /// a prompt of its sandbox. These events
 /// tell ph (client.rs, `hook`). In the
 /// background, so that a turn never waits for us; nothing outside a pane.
-const TURNS: [&str; 4] = ["UserPromptSubmit", "Stop", "PermissionRequest", "Notification"];
+const TURNS: [&str; 5] = ["UserPromptSubmit", "Stop", "PermissionRequest", "Notification", "PreToolUse"];
 const TELL: &str = r#"{"hooks": [{"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook || true", "async": true, "timeout": 10}]}"#;
 
-/// The one that Claude Code waits for: it holds a permission question until it is answered on the Phactory Floor (permit.rs). Without an
+/// Two of them Claude Code waits for. One looks at each command before it runs, and says whether to ask first. The other holds a permission question until it is answered on the Phactory Floor (permit.rs). Without an
 /// answer it says nothing, and Claude Code asks in its own pane.
 fn tell_of(event: &str) -> Value {
     let mut v: Value = serde_json::from_str(TELL).unwrap_or_default();
     if event == "PermissionRequest" {
         v["hooks"][0] = json!({"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook --hold || true", "timeout": permit::HOLD});
+    }
+    if event == "PreToolUse" {
+        return json!({"matcher": "Bash", "hooks": [{"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook --read || true", "timeout": 10}]});
     }
     v
 }
@@ -166,7 +169,7 @@ fn parsed(file: &str, text: &str) -> Result<Value, String> {
     Ok(v)
 }
 
-/// Our four hooks in his settings, and what Claude Code cannot tell ph without those that are
+/// Our five hooks in his settings, and what Claude Code cannot tell ph without those that are
 /// missing. Empty if nothing is.
 pub fn hooks() -> Result<(Vec<Change>, String), String> {
     let Some(file) = settings() else { return Ok(Default::default()) };
@@ -178,6 +181,7 @@ pub fn hooks() -> Result<(Vec<Change>, String), String> {
         [] if unasked.is_empty() => return Ok(Default::default()),
         [] => "that something is about to go public, be deleted, released or force-pushed",
         ["Notification"] => "that a prompt of Claude Code's sandbox waits for you",
+        ["PreToolUse"] => "what a command of Claude Code is about to do on GitHub, before it runs",
         ["PermissionRequest"] => "what Claude Code asks a permission for, to have it answered on the Phactory Floor",
         ["PermissionRequest", ..] => "which subagent of Claude Code waits for you",
         _ => "that Claude Code waits for you while something runs behind it",

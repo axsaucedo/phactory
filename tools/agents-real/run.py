@@ -27,6 +27,7 @@ def messages(who, n, body):
     command, names = wanted(json.dumps(body['messages']), '"tool_result"'), [t.get('name') for t in body.get('tools', [])]
     tool, _, what = (command or '').partition(' ')
     if tool == 'view' and tool in names: return tool, {'path': what}
+    if tool == 'subagent' and 'Agent' in names: return 'Agent', {'description': 'A test', 'subagent_type': 'general-purpose', 'prompt': 'RUN: %s :END' % what}
     if tool in ASKS and ASKS[tool][0] in names: return ASKS[tool]
     return ('Bash' if 'Bash' in names else 'bash', {'command': command, 'description': 'A test'}) if command else 'DONE'
 
@@ -71,7 +72,7 @@ class Rig(World):
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
         self.codex.mkdir(); self.copilot.mkdir()
         (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n' % self.server.server_port)
-        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
+        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
         # The one act that is held here goes to this and nowhere else, by its whole path.
         (bin / 'gh').write_text('#!/bin/sh\necho "$@" >> %s\n' % (self.dir / 'released')); (bin / 'gh').chmod(0o755)
         for name, lines in {'codex': 'export CODEX_HOME=%s MINE_KEY=made-up' % self.codex,
@@ -157,7 +158,7 @@ class Rig(World):
         until(lambda: self.run('tell', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane)
 
 class Agent:
-    def __init__(self, rig, name): self.rig, self.name, self.hooks = rig, name, False
+    def __init__(self, rig, name): self.rig, self.name = rig, name
 
     def folder(self, pane):
         folder = self.rig.dir / 'work' / pane
@@ -172,11 +173,14 @@ class Agent:
         said = r.run('tell', pane, 'hello')
         assert said.returncode and 'did not get it' in said.stderr, 'a message went into the question: ' + said.stdout + said.stderr
         r.answer('yes', pane)
-        if self.hooks:
-            r.shows(pane, 'Hooks need review'); self.hooks = False
-            assert r.pane(pane)['state'] == 'blocked', 'it asks for the hook, and does not wait for the host user'
-            r.press(pane, '\x1b[B', '\r')
-        until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 60, 'the end of the question about the folder')
+        rest = lambda: r.pane(pane)['state'] in ('idle', 'done')
+        # Codex asks once for each hook that it does not know: the check of its commands, and with a level the reminder too.
+        until(lambda: rest() or 'Hooks need review' in r.screen(pane), 60, 'the end of the question about the folder')
+        time.sleep(1)
+        if 'Hooks need review' in r.screen(pane):
+            assert self.name == 'codex' and r.pane(pane)['state'] == 'blocked', 'it asks for the hook, and does not wait for the host user'
+            self.reviews = getattr(self, 'reviews', 0) + 1
+            r.press(pane, '\x1b[B', '\r'); until(rest, 60, 'the end of the question about the hook')
         return folder
 
     def given(self, word):
@@ -249,7 +253,6 @@ class Agent:
                 assert n != 'claude' or 'THEIR-OWN-HOOK' in got, 'a hook of the host user is gone'
                 # With a no the turn is broken off, and Copilot then forgets what its hook said at the start.
                 r.answer('yes', pane); until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the turn')
-            self.hooks = n == 'codex'
             for i, pane in enumerate((n + '3', n + '4')):
                 self.open(pane, '--level', 'coordinator'); prompt(pane, 'first%d' % i, 1); prompt(pane, 'next%d' % i, 2)
             r.restart(); r.person(); until(lambda: r.pane(pane) and r.pane(pane)['state'] != 'unknown' and r.pane(pane)['program'] == n, 60, 'the session')
@@ -315,7 +318,7 @@ class Agent:
                 r.card(c, 'touch on.txt'); r.answer('yes', c); until((folder / 'on.txt').exists, 15, 'the file'); rest(c)
                 if word == 'yes': until(lit, 20, 'the word of the extension')
                 else: assert not lit(), 'it ran after a no'
-        if n == 'copilot': return [trust, yes, no, changed, long, two, phantom, path, address, restart, texts, deny, status, extension]
+        if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         def rollout():
             """Two in one folder: ph names for each the session that has its prompt, also after /new. The rollouts are open in Codex's own server and not
             in the process of the pane (0.180.0), and ph goes by the last Enter there (agents::codex_id). Who has them open is printed at each step. Which session is the right one is read from the prompts alone."""
@@ -394,6 +397,64 @@ class Agent:
             r.ask(c, '%s release create v3' % gh); r.card(c, 'release create v3')
             r.press(c, '\x1b'); until(lambda: c not in r.cards(), 15, 'the end of the card after an Escape'); rest(c)
             assert released.read_text().splitlines() == ['release create v1'], released.read_text()
+        def pushes(c, args=(), before=lambda c: None, wrap='%s', starts=None):
+            """Real git and a folder as the other side. An ordinary push gets no card of ph's, and one by force waits for it: with a no the other side
+            stays as it is, with a yes it has the new commit. A question of the agent's own is answered with yes, since only ph's counts here."""
+            at, far = starts(c) if starts else self.open(c, *args), r.dir / 'far' / c
+            git = lambda where, *a: subprocess.run(['git', '-C', where, '-c', 'user.name=a', '-c', 'user.email=a@b.c', *a], check=True, capture_output=True, text=True).stdout.strip()
+            far.mkdir(parents=True); git(far, 'init', '-q', '--bare', '-b', 'main'); git(at, 'symbolic-ref', 'HEAD', 'refs/heads/main')
+            git(at, 'commit', '-q', '--allow-empty', '-m', 'one'); git(at, 'remote', 'add', 'origin', str(far)); git(at, 'push', '-q', 'origin', 'main')
+            before(c)
+            there = lambda branch='main': subprocess.run(['git', '-C', far, 'rev-parse', '-q', '--verify', branch], capture_output=True, text=True).stdout.strip()
+            def answer(q, word):
+                r.press(r.floor, '%s %s\r' % (word, c)); until(lambda: (r.cards().get(c) or {}).get('code') != q['code'], 20, 'the end of that card')
+            def on(done, what):
+                """Until that is so, or ph's own card stands there, which is given back."""
+                end = time.time() + 60
+                while time.time() < end:
+                    q = r.cards().get(c)
+                    if q and 'it waits since' in q['text']: return q
+                    if q: answer(q, 'yes')
+                    elif done(): return None
+                    time.sleep(0.2)
+                raise AssertionError('no end of: ' + what)
+            quiet = lambda: r.pane(c)['state'] in ('idle', 'done')
+            t = time.time(); r.ask(c, wrap % 'git push -q origin main:plain')
+            assert on(lambda: there('plain') and quiet(), 'an ordinary push') is None, 'an ordinary push waits'
+            print('        an ordinary push: no card, %.1f s' % (time.time() - t), flush=True)
+            for word, command in ('no', 'git push -q -f origin main'), ('yes', 'git -c a.b=c push -q origin +main'):
+                old = there(); git(at, 'commit', '-q', '--amend', '--allow-empty', '-m', word)
+                r.ask(c, wrap % command); q = on(quiet, command)
+                assert q, 'no card of ph for: ' + command
+                time.sleep(2); assert there() == old, 'it ran before the yes'
+                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word)
+                assert not again, 'a second card of ph for one command'
+                assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
+                print('        by force, %s: %s' % (word, 'nothing ran' if word == 'no' else 'it ran, after 1 card'), flush=True)
+        def acts(): pushes(n + '11', ('--level', 'worker'))
+        def bypass():
+            """Claude Code that asks for nothing by itself."""
+            def starts(c):
+                folder = self.folder(c)
+                r.ph('new', '-n', c, '-c', folder, '--', n, '--dangerously-skip-permissions')
+                for _ in range(2):
+                    until(lambda: r.pane(c)['state'] in ('idle', 'done') or 'Yes, I' in r.screen(c), 60, 'its start')
+                    if 'Yes, I' in r.screen(c): r.press(c, *([] if '\u276f 1. Yes' in r.screen(c) else ['\x1b[B']), '\r'); time.sleep(2)
+                return folder
+            pushes(n + '12', starts=starts)
+        def child(): pushes(n + '13', wrap='subagent %s')
+        def printing():
+            """`claude -p`, which has no pane to ask in: without a yes the push does not run."""
+            c, sh = n + '14', n + '15'; at, far = self.folder(c), r.dir / 'far' / c
+            (r.dir / 'p.sh').write_text('''set -e; export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@b.c GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@b.c
+cd %s; git symbolic-ref HEAD refs/heads/main; git init -q --bare -b main %s; git remote add origin %s; git commit -q --allow-empty -m one; git push -q origin main; git commit -q --amend --allow-empty -m two
+claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sleep 600\n''' % (at, far, far))
+            r.ph('new', '-n', sh, '--', '/bin/sh', r.dir / 'p.sh')
+            tip = lambda: subprocess.run(['git', '-C', far, 'log', '-1', '--format=%s', 'main'], capture_output=True, text=True).stdout.strip()
+            until(lambda: 'ended' in r.screen(sh) or sh in r.cards(), 60, 'its end or a card'); print('        it %s' % ('waits on a card' if sh in r.cards() else 'was refused without a card'), flush=True)
+            time.sleep(2); assert tip() == 'one', 'it ran without a yes'
+            if sh in r.cards(): r.answer('no', sh); until(lambda: 'ended' in r.screen(sh), 60, 'its end')
+            assert tip() == 'one', 'it ran after a no'
         def asks():
             """What is no permission: a question with choices, and the end of plan mode. Printed is what the session reads, and whether it goes on, stands or goes round."""
             for word, args in ('CHOICES', ()), ('PLAN-ENDS', ('--permission-mode', 'plan')):
@@ -406,8 +467,8 @@ class Agent:
                 print('        %s: the tool is %s, %d requests in 20 s, state %s, it reads %s' % (word, 'there' if ASKS[word][0] in [t.get('name') for t in body.get('tools', [])] else 'NOT there', len(r.model.of('session')) - before, r.pane(c)['state'], results[-1:] or 'nothing'))
                 print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
                 assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
-        # What Claude Code shows of a long command is its own screen's matter: its five acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([start, alone, held, asks] if n == 'claude' else [long, two]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
+        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0

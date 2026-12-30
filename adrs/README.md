@@ -40,7 +40,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 | `ph`, or `ph attach` with no pane | The client in the owner's terminal: starts the daemon if nothing answers on the socket, then attaches. |
 | `ph ls`, `ph new`, `ph send`, ... | One request each, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
 | `ph index` | Now and then, started by the daemon: brings the index of sessions up to date and ends. |
-| `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended, or that a prompt waits. With `--hold`, for a permission, it waits until that is answered, a day at most. |
+| `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended, or that a prompt waits. With `--hold`, for a permission, it waits until that is answered, a day at most. `--read copilot` does so before a shell command of Copilot. |
 | `ph phantom-run`, `ph phantom-panel`, `ph phantom-wait` | The phantom's pane, the page beside it, and the wait behind each of its turns, which wakes it. |
 | `ph phantom-send` | For a moment, started by the hook at the end of a turn of the phantom: sends the history of its notes to the address that the owner gave. |
 | `φactory.app` | For a moment, started by the daemon for each notification, and by macOS when one is clicked. |
@@ -80,15 +80,16 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> added & apply & auto & client & find & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & told & view & waiting
+  main --> added & apply & auto & client & find & heavy & input & lead & notify & permit & plug & quick & rows & screen & server & setup & tell & told & view & waiting
   added --> client & index & plug & quick
   agents --> proc & told
   apply --> client & find
   auto --> agents & client & quick & rows
-  client --> fx & permit & proto & server
+  client --> command & fx & permit & proto & server
   clock
+  command
   copy --> input & screen & vt
-  core --> added & agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & tape & temp & told & view & vt & waiting
+  core --> added & agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & permit & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & tape & temp & told & view & vt & waiting
   disk
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
   ended --> proc
@@ -103,7 +104,7 @@ flowchart TD
   marks --> look & state
   notes
   notify --> client & clock & layout & state
-  permit --> client
+  permit --> client & command & told
   pictures --> draw & marks & vt
   plug --> added & agents & client & layout & rows
   proc
@@ -119,7 +120,7 @@ flowchart TD
   tape
   tell --> client & rows
   temp --> agents & client & told
-  told --> agents & client & lead
+  told --> agents & client & lead & permit
   view --> agents & client & find & look & notes & plug & rows & temp
   vt
   waiting --> agents & auto & client & clock & disk & find & rows

@@ -6,6 +6,7 @@ mod apply;
 mod auto;
 mod client;
 mod clock;
+mod command;
 mod copy;
 mod core;
 mod disk;
@@ -405,6 +406,14 @@ pub fn main() {
             Ok((pane, json)) => told(Ok(pane), json, "pane"),
             Err(e) => fail(&e),
         },
+        "hook" if arg(1) == "--read" => {
+            match arg(2).as_str() {
+                "codex" => permit::codex(),
+                "copilot" => permit::copilot(),
+                _ => permit::before(),
+            }
+            0
+        }
         "hook" => client::hook(arg(1) == "--hold"),
         "index" => say(find::index()),
         "move" => match direction(&arg(1)) {
