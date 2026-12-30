@@ -38,7 +38,8 @@ expect@5 p4.text~="plain t\nglow" T.row.44~=" C-a"
 advance 5500
 expect@5 p4.text~="glow\ndark" T.row.44!~=" C-a"
 # Not before: ph says how long it was by its own clock, since on a full Mac a look after 4 seconds comes after 5.
-say S clear; jq -s 'map(select(.op == "dark").after) | [length, last >= 5000]' -c ph.log; echo glowed-$((1+1))
+write glowed.sh "jq -c -s 'map(select(.op == \"dark\").after) | [length, last >= 5000]' ph.log; echo glowed-$((1+1))"
+say S clear; sh glowed.sh
 expect S.text~="[1,true]\nglowed-2"
 termkeys T y
 expect@5 p4.text~="glow\ndark\nplain y" A.state=blocked mandate-ledger.md.lines=0
