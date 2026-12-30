@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The questions of the real Codex, Copilot and Claude Code on cards of the Phactory Floor, in a ph of its own with homes of its own and a
-scripted model: no login, no cost, nothing of the host user's. An agent counts as supported when all of its lines pass; which version
+scripted model: no login, no cost, nothing of the host user's. The phantom beside the Floor is a stand-in (phfake), and only where Claude Code
+itself is tried it is the real one. An agent counts as supported when all of its lines pass; which version
 that was stands in docs/agents-support.md.
 
     make agents-real [AGENTS="codex copilot claude"]
@@ -67,8 +68,12 @@ def opened(*args):
     return found
 
 class Rig(World):
-    def __init__(self):
+    def __init__(self, agent):
         super().__init__('real', messages)
+        self.fake = ROOT / 'target/tools/release/phfake'
+        # Claude Code asks whether its folder is trusted, and that is the host user's to say. So whoever tries another agent starts no real one.
+        self.real = agent == 'claude'
+        if not self.real: (self.dir / 'bin/claude').unlink(); shutil.copy(self.fake, self.dir / 'bin/claude')
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Responses)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
@@ -99,9 +104,10 @@ class Rig(World):
         self.start()
         self.person()
         self.ph('phantom'); until(lambda: self.pane('phantom'), 30, 'the pane of the phantom')
-        self.shows('phantom', 'Yes, I trust'); self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
+        if not self.real: until(lambda: self.pane('phantom')['state'] == 'working', 30, 'the first turn of the stand-in for the phantom')
+        else: self.shows('phantom', 'Yes, I trust'); self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
         before = {p['pane'] for p in self.rows()}
-        self.ph('set', 'panel=exec %s floor' % (ROOT / 'target/tools/release/phfake')); self.ph('focus', 'phantom')
+        self.ph('set', 'panel=exec %s floor' % self.fake); self.ph('focus', 'phantom')
         self.floor = until(lambda: next(iter({p['pane'] for p in self.rows()} - before), None), 20, 'the Floor')
         self.shows(self.floor, 'FLOOR')
 
@@ -266,10 +272,12 @@ class Agent:
             r.answer('no', pane)
         def rest(pane): until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the turn of ' + pane)
         def phantom():
-            """The phantom's yes by a line of the mandate: it runs `ph tell --yes` itself, and the ledger has what was asked."""
+            """The phantom's yes by a line of the mandate: `ph tell --yes` runs in its pane, and the ledger has what was asked."""
             (r.ph_dir / 'mandate.md').write_text('**Who:** the phantom.\n\n1. Copilot: answering its permission questions.\n')
             r.ask(a, 'touch phantom.txt'); r.card(a, 'touch phantom.txt')
-            r.press('phantom', 'RUN: ph read %s; ph tell %s --yes 1 the-words-of-the-phantom :END' % (a, a), '\r')
+            for words in ('read', a), ('tell', a, '--yes', '1', 'the-words-of-the-phantom'):
+                said = subprocess.run([r.fake, 'as', 'phantom', accept.PH, *words], env=r.env, cwd=r.home, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+                assert said.returncode == 0, said.stdout + said.stderr
             until((self.at / 'phantom.txt').exists, 30, 'the file'); rest(a)
             assert 'the-words-of-the-phantom' not in r.screen(a), 'the words were typed'
             last = (r.ph_dir / 'mandate-ledger.md').read_text().splitlines()[-1]
@@ -415,15 +423,15 @@ class Agent:
             there = lambda branch='main': subprocess.run(['git', '-C', far, 'rev-parse', '-q', '--verify', branch], capture_output=True, text=True).stdout.strip()
             def answer(q, word):
                 r.press(r.floor, '%s %s\r' % (word, c)); until(lambda: (r.cards().get(c) or {}).get('code') != q['code'], 20, 'the end of that card')
-            def on(done, what):
-                """Until that is so, or ph's own card stands there, which is given back."""
+            def on(done, what, given=False):
+                """Until that is so, or ph's own card stands there, which is given back. Once ph's card has had its yes the agent may ask for itself too."""
                 end = time.time() + 60
                 while time.time() < end:
                     q = r.cards().get(c)
                     if q and 'it waits since' in q['text']: return q
                     if q:
                         print('        its own question, answered here: ' + ' '.join(q['text'].split())[:160], flush=True)
-                        assert ' -f ' not in q['text'] and '+main' not in q['text'], 'the push by force came as its own question, and not as one of ph'
+                        assert given or ' -f ' not in q['text'] and '+main' not in q['text'], 'the push by force came as its own question, and not as one of ph'
                         answer(q, 'yes')
                     elif done(): return None
                     time.sleep(0.2)
@@ -453,7 +461,7 @@ class Agent:
                 q = on(quiet, command)
                 assert q, 'no card of ph for: ' + command
                 time.sleep(2); assert there() == old, 'it ran before the yes'
-                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word)
+                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word, given=word == 'yes')
                 assert not again, 'a second card of ph for one command'
                 assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
                 print('        by force, %s: %s' % (word, 'nothing ran' if word == 'no' else 'it ran, after 1 card'), flush=True)
@@ -518,7 +526,7 @@ def main():
         if not shutil.which(name): print('%-8s is not installed' % name); bad += 1; continue
         version = subprocess.run([shutil.which(name), '--version'], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split('\n')[0]
         print('%s: %s' % (name, version), flush=True)
-        with Rig() as rig:
+        with Rig(name) as rig:
             only = os.environ.get('LINES_ONLY', '').split()
             for line in [l for l in Agent(rig, name).lines() if not only or l.__name__ in only]:
                 t = time.time()
