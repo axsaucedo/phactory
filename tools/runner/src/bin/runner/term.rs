@@ -878,6 +878,7 @@ impl Daemon {
             cmd.env("PATH", format!("{}:{}", crate::daemon::fake_bin(&self.fake), crate::daemon::env_or("PATH", "")));
         }
         crate::daemon::no_phantom(&mut cmd, &self.dir);
+        crate::daemon::no_countdown(&mut cmd, &self.dir);
         crate::daemon::by_fork(&mut cmd);
         cmd
     }

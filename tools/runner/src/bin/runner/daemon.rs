@@ -173,6 +173,14 @@ pub fn no_phantom(cmd: &mut Command, dir: &str) {
     }
 }
 
+/// ph counts down before it restarts, and a workflow that restarts it is about something else: so not here, but for one that says
+/// `write counts` before it starts ph again or on a socket of its own.
+pub fn no_countdown(cmd: &mut Command, dir: &str) {
+    if !std::path::Path::new(&format!("{dir}/counts")).exists() {
+        cmd.env("PH_COUNTDOWN", "0");
+    }
+}
+
 /// In the program that is ph and the test tools in one (tools/fast) ours are started by a fork, and Rust only forks when something is to
 /// be done in the child. Elsewhere this changes nothing.
 pub fn by_fork(cmd: &mut Command) -> &mut Command {
@@ -231,6 +239,7 @@ impl Daemon {
         let words = self.expand(restore);
         let mut cmd = Command::new(words.first().ok_or("no daemon command")?);
         no_phantom(&mut cmd, &self.dir);
+        no_countdown(&mut cmd, &self.dir);
         let child = by_fork(&mut cmd)
             .args(&words[1..])
             .env("PH_DEFAULT_CMD", format!("{} sh", self.fake))

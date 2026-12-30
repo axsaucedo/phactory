@@ -29,7 +29,8 @@
 //                            was cut off begins again in a new pane, or not at all
 //   write FILE "text"        write a file in the run's folder (the daemon's state folder), and make the folder it is in.
 //                            With phantom/.transcript "/an-older-talk" somebody has used the phantom before, so
-//                            that it starts at once and not with its card (k62)
+//                            that it starts at once and not with its card (k62).
+//                            With counts "yes" a ph that starts after it counts down before a restart, as the real one does (rc01)
 //   advance MS               send the daemon's clock ahead: whatever is due in that time
 //                            happens now, in its order. For a wait on ph's own timers
 //                            (for an expect@N after it, that much sooner is late, but not under 5 s)
