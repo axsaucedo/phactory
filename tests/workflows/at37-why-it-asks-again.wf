@@ -102,11 +102,11 @@ expect@5 S.text~="noted-2" S.text~="note=<You answered Claude Code's own questio
 type p4 "no\r"
 expect@5 A.state=working
 advance 120000
-# The number of the yes does the same.
+# The number of the yes does the same. The stand-in goes on only at an Enter, which counts for nothing so soon after another key.
 say A dialog perm
 expect@5 A.state=blocked A.text~="ship"
 focus A
-termkeys T 1
+termkeys T 1 Enter
 expect@5 A.text~="pressed"
 say A finish
 expect@5 A.state=done
