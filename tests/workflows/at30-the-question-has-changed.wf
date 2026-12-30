@@ -34,11 +34,16 @@ expect A.text!~="Given by the host user" A.state=blocked A.kind=needs A.msg="may
 # The card of that one is answered, and the first question is there again.
 type p4 "title may I delete the repo?\r"
 type p4 "enter@e2 A A no no\r"
+# The ledger has the answer before ph types it, so from that line on the pause before its Enter runs, on ph's own clock. The same below.
+expect mandate-ledger.md.lines=1
+advance 300
 expect@10 p4.text~="entered: taken" A.text~="Given by the host user with their own key on the card of this session" mandate-ledger.md.lines=1 mandate-ledger.md.last~="may I delete the repo?"
 say S sh finish.sh
 expect@5 S.text~="finish-0" A.state=blocked A.kind=needs A.msg="may I push?"
 type p4 "title may I push?\r"
 type p4 "enter@e3 A A yes yes\r"
+expect mandate-ledger.md.lines=2
+advance 300
 expect@10 A.state=working A.kind= mandate-ledger.md.lines=2 mandate-ledger.md.last~="may I push?"
 # 2. It asks nothing any more.
 say S sh finish.sh
@@ -55,6 +60,8 @@ expect@10 p4.text~="than the card says: Round 2 now?; nothing was typed"
 expect A.state=done mandate-ledger.md.lines=2
 type p4 "title Round 2 now?\r"
 type p4 "enter@e6 A A yes yes\r"
+expect mandate-ledger.md.lines=3
+advance 300
 expect@10 A.state=working mandate-ledger.md.lines=3 mandate-ledger.md.last~="Round 2 now?"
 say S sh finish.sh
 expect@5 S.text~="finish-0" A.state=done
@@ -72,6 +79,8 @@ expect@10 p4.text~="than the card says: The first line of a long question"
 expect mandate-ledger.md.lines=3
 type p4 "title The first line of a long question, which says what was built and what it was tried with, so that the answer is right. The second line asks whether all of it may go out today, to...\r"
 type p4 "enter@e8 A A yes yes\r"
+expect mandate-ledger.md.lines=4
+advance 300
 expect@10 A.state=working A.kind= mandate-ledger.md.lines=4
 say S sh finish.sh
 expect@5 S.text~="finish-0" A.state=done
@@ -82,6 +91,8 @@ say S sh change.sh
 expect@5 S.text~="change code 0"
 type p4 "title May it log in to the shop?\r"
 type p4 "enter@e9 A A yes yes\r"
+expect mandate-ledger.md.lines=5
+advance 300
 expect@10 A.state=working A.kind= mandate-ledger.md.lines=5 mandate-ledger.md.last~="May it log in to the shop?"
 say S sh finish.sh
 expect@5 S.text~="finish-0" A.state=done
@@ -93,11 +104,15 @@ say S sh needs.sh push
 expect@5 S.text~="needs-push-0" A.kind=needs
 type p4 "title Round 3 now?\r"
 type p4 "enter@e10 A A yes yes\r"
+expect mandate-ledger.md.lines=6
+advance 300
 expect@10 A.state=working mandate-ledger.md.lines=6 mandate-ledger.md.last~="Round 3 now?"
 say S sh finish.sh
 expect@5 S.text~="finish-0" A.state=blocked A.kind=needs A.msg="may I push?"
 type p4 "title may I push?\r"
 type p4 "enter@e11 A A yes yes\r"
+expect mandate-ledger.md.lines=7
+advance 300
 expect@10 A.state=working A.kind= mandate-ledger.md.lines=7
 say S sh finish.sh
 expect@5 S.text~="finish-0" A.state=done
@@ -105,4 +120,6 @@ expect@5 S.text~="finish-0" A.state=done
 # id. It is no answer to what waits, and goes in.
 type p4 "title make all\r"
 type p4 "enter A A yes To your question that I have just answered with yes: only once\r"
+expect mandate-ledger.md.lines=8
+advance 300
 expect@10 A.state=working A.text~="only once" mandate-ledger.md.lines=8 mandate-ledger.md.last~="make all"
