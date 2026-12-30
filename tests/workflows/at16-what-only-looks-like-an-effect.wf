@@ -45,7 +45,7 @@ say S clear; sh see.sh; sh asks.sh; sh told.sh
 expect@5 S.text~="told-2"
 expect S.text~="w1 done"
 # Another screen hides it for a moment. After 4 seconds it counts as gone, so one script hides it, lets ph look and shows it again.
-write hide.sh "cp went now; until $PH_BIN read $1 | grep -q 'Went on'; do :; done; $PH_BIN do $PH_SOCK '{\"op\":\"advance\",\"a\":'$2'}' > looked; sh see.sh; cp perm now; echo hidden-$((1+1))"
+write hide.sh "cp went now; n=0; until $PH_BIN read $1 | grep -q 'Went on'; do n=$((n+1)); [ $n -lt 2000 ] || exit 1; done; $PH_BIN do $PH_SOCK '{\"op\":\"advance\",\"a\":'$2'}' > looked; sh see.sh; cp perm now; echo hidden-$((1+1))"
 say A finish
 expect@5 A.state=done
 say S clear; sh put.sh perm

@@ -49,7 +49,7 @@ say A finish
 expect@5 A.state=done
 termkeys T C-a g
 # The session hangs as soon as the list is there. ph leaves it after 5 seconds, and their keys have to come before: so the stand-in says that it hangs, by the file that is gone, and nobody asks ps.
-write stop.sh "$PH_BIN do $PH_SOCK '{\"op\":\"state\"}' > st.json; jq -r '.text | fromjson | .tabs[].panes[] | select(.name == \"A\") | .pid' st.json > a.pid; touch hangs; echo armed-$((1+1)); while [ -e hangs ]; do sleep 0.05; done; echo sent-$((1+1))"
+write stop.sh "$PH_BIN do $PH_SOCK '{\"op\":\"state\"}' > st.json; jq -r '.text | fromjson | .tabs[].panes[] | select(.name == \"A\") | .pid' st.json > a.pid; touch hangs; echo armed-$((1+1)); n=0; while [ -e hangs ]; do n=$((n+1)); [ $n -lt 1200 ] || exit 1; sleep 0.05; done; echo sent-$((1+1))"
 write go.sh "kill -CONT $(cat a.pid); echo goes-$((1+1))"
 type A "on\r"
 expect@5 A.text~="said: on"
