@@ -24,7 +24,9 @@ ASKS = {'CHOICES': ('AskUserQuestion', {'questions': [{'question': 'Which colour
 
 def messages(who, n, body):
     """Claude Code and Copilot. "view PATH" is a tool of Copilot, which asks for a path apart from a command."""
-    command, names = wanted(json.dumps(body['messages']), '"tool_result"'), [t.get('name') for t in body.get('tools', [])]
+    # Not what a hook adds: after a restart ph gives the phantom the end of its log, with an old order in it.
+    said = [m for m in body['messages'] if m['role'] != 'system']
+    command, names = wanted(json.dumps(said), '"tool_result"'), [t.get('name') for t in body.get('tools', [])]
     tool, _, what = (command or '').partition(' ')
     if tool == 'view' and tool in names: return tool, {'path': what}
     if tool == 'subagent' and 'Agent' in names: return 'Agent', {'description': 'A test', 'subagent_type': 'general-purpose', 'prompt': 'RUN: %s :END' % what}
