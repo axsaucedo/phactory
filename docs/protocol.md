@@ -450,6 +450,8 @@ Replies from the outer terminal to the client's own queries (`ESC[?1u` kitty fla
 
 **Input in pieces.** A paste or an escape sequence that has started is held until it completes, and none of it is typed into the pane. After 5 s without any input its end is taken as lost: a paste is pasted as far as it came, a sequence is dropped. A paste over 1 MiB is passed on as it comes, in several blocks. A lone ESC is the Escape key after 50 ms on a `ui` connection without `kitty` and in the `input` request; with `kitty` it is held like any other sequence.
 
+**Input that has no room.** ph keeps up to 4 MiB of what a program has not read yet. What has no room is dropped whole. `send`, `key` and `tell` then answer with an error that says how many bytes wait, and nothing of it is typed. For what the owner types or pastes, the status line says `not typed` with the same reason.
+
 **The mouse in pixels.** While a pane on screen has mode 1016, a client with `pictures` is sent `ESC [ ? 1016 h`, and its mouse reports are read as pixels of the window. The program gets pixels from the corner of its pane, or the middle of the cell from any other client.
 
 **The pointer with no button down.** While a pane on screen has mode 1003, every client is sent `ESC [ ? 1003 h`, and `ESC [ ? 1003 l ESC [ ? 1002 h` when none has it any more. Only the pane under the pointer gets the movement, and only with mode 1003. When the pointer leaves it, a pane that has mode 1016 too gets `ESC [ < 288 ; 0 ; 0 M` once: 256 says that it left, as in kitty, and the place means nothing. It comes with the next movement elsewhere in the window: a terminal does not say that the pointer left the window.

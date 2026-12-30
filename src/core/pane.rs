@@ -121,8 +121,15 @@ pub(super) struct InputQ {
 }
 
 impl InputQ {
+    /// Why `n` more bytes have no room, if they have none. Only the core sends, so what fits now still does when it is sent.
+    pub(super) fn full(&self, n: usize) -> Option<String> {
+        let waits = self.pending.load(Ordering::SeqCst);
+        (waits + n > MAX_PENDING_INPUT).then(|| format!("its program has not read what was typed there before: {waits} bytes wait, and ph keeps {MAX_PENDING_INPUT} at most"))
+    }
+
+    /// What has no room is dropped whole, and nobody hears of it here: who can tell somebody asks `full` first.
     pub(super) fn send(&self, b: Vec<u8>) {
-        if b.is_empty() {
+        if b.is_empty() || self.full(b.len()).is_some() {
             return;
         }
         #[cfg(feature = "forks")]
@@ -131,10 +138,7 @@ impl InputQ {
         if n == 1 && self.pending.load(Ordering::SeqCst) == 0 && self.ready.get() && pty::write_byte(self.pty.as_raw_fd(), b[0]) {
             return; // a letter typed: its echo need not wait for a thread to wake up
         }
-        if self.pending.fetch_add(n, Ordering::SeqCst) + n > MAX_PENDING_INPUT {
-            self.pending.fetch_sub(n, Ordering::SeqCst);
-            return; // the program is not reading; drop rather than grow
-        }
+        self.pending.fetch_add(n, Ordering::SeqCst);
         if self.tx.send(b).is_err() {
             self.pending.fetch_sub(n, Ordering::SeqCst);
         }

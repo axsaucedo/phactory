@@ -804,10 +804,13 @@ impl Core {
         if no_line {
             return Reply::err(format!("{} has no line to type in on its screen, so it may be asking the host user something, and only their keyboard types there", p.name));
         }
+        let bytes = bytes(p);
+        if let Some(why) = p.input.full(bytes.len()) {
+            return Reply::err(format!("{}: {why}; nothing of this was typed", p.name));
+        }
         p.quit = false; // it may start another agent
         p.hand = if hand { Some(Instant::now()) } else { p.hand };
         p.asked = Some(Instant::now());
-        let bytes = bytes(p);
         let first = p.runs_again(&bytes, hand);
         // Enter, as either kind of terminal sends it: something was asked.
         let enter = bytes.contains(&b'\r') || bytes == b"\x1b[13u";

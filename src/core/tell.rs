@@ -332,9 +332,15 @@ impl Core {
         // The message is sent: now what he typed meanwhile.
         // Never into Claude Code's list, while ph is at it.
         let visited = self.permits.visit.as_ref().map(|v| v.pane);
+        let mut lost = None;
         for p in self.panes.values_mut().filter(|p| Some(p.id) != visited && p.telling.is_some_and(|t| Instant::now() >= t)) {
             p.telling = None;
-            std::mem::take(&mut p.later).into_iter().for_each(|b| p.input.send(b));
+            for b in std::mem::take(&mut p.later) {
+                lost = p.his(b).or(lost);
+            }
+        }
+        if let Some(why) = lost {
+            self.say("not typed", why);
         }
     }
 
@@ -402,7 +408,8 @@ impl Core {
                     self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
                     return Some(Ok("taken"));
                 }
-                if let Some(why) = why {
+                // With room for the marks of a paste and the Enter, or that would be left out.
+                if let Some(why) = why.or_else(|| p.input.full(t.text.len() + 20)) {
                     let late = if t.yes.is_some() && p.unsent() { ", and a yes is not held for later" } else { "" };
                     return Some(Err(format!("{why}{late}; nothing was typed")));
                 }
@@ -521,9 +528,17 @@ impl Pane {
         rows.iter().rposition(|r| r.starts_with('❯')).is_some_and(|i| i > 0 && rows[i].trim() == "❯" && rule(i - 1) && rule(i + 1))
     }
 
-    /// Bytes that he typed: after a message that is being typed there now, and never into it.
-    pub(super) fn his(&mut self, b: Vec<u8>) {
-        if self.telling.is_some() { self.later.push(b) } else { self.input.send(b) }
+    /// Bytes that he typed: after a message that is being typed there now, and never into it. What it says is why they did not go in.
+    pub(super) fn his(&mut self, b: Vec<u8>) -> Option<String> {
+        if self.telling.is_some() {
+            self.later.push(b);
+            return None;
+        }
+        let why = self.input.full(b.len());
+        if why.is_none() {
+            self.input.send(b);
+        }
+        why
     }
 
     /// `bytes` are about to be typed here. If they are the first since a restart and Enter alone, the command that ran here before it

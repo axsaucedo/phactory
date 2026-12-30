@@ -225,7 +225,7 @@ impl Core {
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
             let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
-            let (mut first, mut waits) = (false, false);
+            let (mut first, mut waits, mut lost) = (false, false, None);
             match e {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
                 Ev::Key(k) => {
@@ -237,7 +237,7 @@ impl Core {
                     let bytes = input::encode_for(&p.term, &k);
                     first = p.runs_again(&bytes, self.hand);
                     waits = enter && !self.hand && !p.ran.is_empty();
-                    p.his(bytes);
+                    lost = p.his(bytes);
                 }
                 Ev::Paste(text) => {
                     let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
@@ -246,7 +246,7 @@ impl Core {
                     }
                     let bytes = vt::paste(&text, bracketed);
                     first = p.runs_again(&bytes, self.hand);
-                    p.his(bytes);
+                    lost = p.his(bytes);
                 }
                 _ => self.unhandled += 1,
             }
@@ -257,10 +257,14 @@ impl Core {
             if waits {
                 self.say("not run", self.not_his().into());
             }
+            let told = lost.is_some();
+            if let Some(why) = lost {
+                self.say("not typed", why);
+            }
             if !self.visible(id) {
                 self.opened_item(id); // he is there, though his window has not said so
             }
-            passed += !held as usize;
+            passed += !(held || told) as usize;
         }
         self.come_back();
         passed < all
@@ -320,9 +324,12 @@ impl Core {
             p.his_key(k);
             let bytes = input::encode_for(&p.term, k);
             let first = p.runs_again(&bytes, hand);
-            p.his(bytes);
+            let lost = p.his(bytes);
             if first {
                 self.save();
+            }
+            if let Some(why) = lost {
+                self.say("not typed", why);
             }
         }
     }
