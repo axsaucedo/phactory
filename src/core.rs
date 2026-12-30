@@ -231,6 +231,8 @@ pub struct Core {
     /// nothing was typed: the name it has is only shown.
     rename: Option<(PaneId, Option<String>)>,
     next_id: PaneId,
+    /// The names of closed panes that were a session's, the newest last (asks.rs).
+    left: Vec<String>,
     dying: Vec<Dying>,
     last_saved: Vec<u8>,
     /// How many panes the layout on disk has, and when one that had more was kept.
@@ -446,6 +448,7 @@ impl Core {
             leader: 'a',
             rename: None,
             next_id: 1,
+            left: Vec::new(),
             dying: Vec::new(),
             last_saved: Vec::new(),
             on_disk: (0, None),
@@ -1300,6 +1303,7 @@ impl Core {
         // Not when ph stops: the pane comes back, and its notification still leads to it.
         if self.shutting.is_none() {
             self.not_missed(id);
+            self.keep_name(id);
             if self.panes.get(&id).is_some_and(|p| p.state != State::None) {
                 self.event(id, "closed", String::new());
                 // Whatever closed it. Its turn would stay open for whoever counts from the log.

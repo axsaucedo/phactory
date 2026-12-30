@@ -49,3 +49,9 @@ expect@10 S.text~="ph cannot see that pane S asks, since what started this comma
 # One that names no pane either counts as the host user (docs/security.md, what ph does not protect against).
 say S clear; env -u PH_PANE /usr/bin/perl loose.pl $PH_BIN tell A five
 expect@10 A.text~="took 2 lines: From a program outside of ph, not typed by the host user: | five"
+# Of a turn it tells only for the pane that it names as its own.
+write turn.sh "$PH_BIN do $PH_SOCK '{\"op\":\"hook\",\"pane\":\"'$1'\",\"text\":\"ended\",\"says\":\"S\"}'; echo turn-$1"
+say S clear; /usr/bin/perl loose.pl /bin/sh turn.sh A
+expect@10 S.text~="turn-A" S.text~="only the session in a pane says that of itself, and pane S asks"
+say S clear; /usr/bin/perl loose.pl /bin/sh turn.sh S
+expect@10 S.text~="turn-S" S.text~="\"ok\":true"

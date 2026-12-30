@@ -68,7 +68,7 @@ Why: every pane inherits the daemon's environment for as long as it lives, so a 
 
 Why: `PH_PANE` is a word that any program can set, and with it one could speak as the phantom. There is no switch that turns it off, also not for the tests: `phfake as PANE COMMAND` has the program in a pane run the command as its own child.
 
-A command that leads to no pane because its parents have ended may still say which pane it is of (`Req::says`, `Req::claims`). That gives it less than to say nothing: it tells, reads and waits. Claude Code gives each tool call a session of its own, so `nohup` in one is such a command, and without this it would count as the owner by accident.
+A command that leads to no pane because its parents have ended may still say which pane it is of (`Req::says`, `Req::claims`). That gives it less than to say nothing: it tells, reads and waits. Claude Code gives each tool call a session of its own, so `nohup` in one is such a command, and without this it would count as the owner by accident. It must not become the owner when its pane closes either, so `Core::keep_name` keeps the names of the last 1000 closed panes that were a session's (`j50`).
 
 This guards against mistakes and misled agents, and is no wall: every program in a pane runs as him. Only another user account, a sandbox or a container is one.
 

@@ -109,7 +109,11 @@ impl Core {
         let named = |p: &Pane| if self.lead() == Some(p.id) { "the phantom".into() } else { program(p) };
         let from = self.panes.values().find(|p| p.name == r.from && !r.from.is_empty());
         let says = if r.claims { "a program that says it is " } else { "" };
-        let who = from.map_or("a program outside of ph".into(), |p| format!("{says}{} (pane {})", named(p), p.name));
+        let who = match from {
+            Some(p) => format!("{says}{} (pane {})", named(p), p.name),
+            None if r.claims => format!("{says}of pane {}, which has closed", r.from),
+            None => "a program outside of ph".into(),
+        };
         let from = from.map(|p| p.id);
         if !r.yes.is_empty() && self.copilot_shows(id) {
             let _ = reply.send(Some(self.yes_to_copilot(&r, id, from).map_or_else(|why| self.refuse("tell", &r.pane, &r.yes, why), Reply::text)));

@@ -35,6 +35,8 @@ struct Saved {
     cur: usize,
     next_id: PaneId,
     #[serde(default)]
+    left: Vec<String>,
+    #[serde(default)]
     cols: u16,
     #[serde(default)]
     rows: u16,
@@ -267,6 +269,8 @@ impl Core {
             tabs: self.tabs.iter().map(|t| Tab { zoom: t.zoom.filter(|z| !self.zoomed_for_page(*z)), ..t.clone() }).collect(),
             cur: self.cur,
             next_id: self.next_id,
+            // And of the panes that do not come back: what is in the popup, and an automation that runs.
+            left: self.left.iter().chain(self.panes.values().filter(|p| (p.run.is_some() || self.tab_of(p.id).is_none()) && self.is_a_sessions(p)).map(|p| &p.name)).cloned().collect(),
             cols: self.ui_cols,
             rows: self.ui_rows,
             facts: self.facts.clone(),
@@ -376,6 +380,7 @@ impl Core {
         self.on_disk.0 = s.panes.len();
         let mut cut = self.were_working();
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
+        self.left = s.left;
         self.facts = s.facts.clone();
         if s.cols > 2 && s.rows > 4 && s.cols <= 1000 && s.rows <= 1000 {
             self.ui_cols = s.cols;
