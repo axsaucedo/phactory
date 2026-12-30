@@ -4,14 +4,14 @@
 ref: own, seen in the staging copy, 27 December 2026
 newtab S /bin/sh
 newtab A fake:claude agent
-write watch.py "import time\nend, seen = time.time() + 6, set()\nwhile time.time() < end:\n  try: seen.add('claude-sonnet-5-6' in open('settings.json').read())\n  except OSError: seen.add('gone')\n  time.sleep(.0002)\nopen('watched', 'w').write(' '.join(sorted(map(str, seen))))\n"
+write watch.py "import os, time\nend, seen = time.time() + 6, set()\nwhile time.time() < end and not os.path.exists('enough'):\n  try: seen.add('claude-sonnet-5-6' in open('settings.json').read())\n  except OSError: seen.add('gone')\n  if not os.path.exists('on'): open('on', 'w')\n  time.sleep(.0002)\nopen('watched', 'w').write(' '.join(sorted(map(str, seen))))\n"
 phrun P set model=claude-sonnet-5-6
 expect P.code=0
-say S (trap '' HUP; python3 watch.py > /dev/null 2>&1 &) ; sleep 1; echo watch''ing
+say S (trap '' HUP; python3 watch.py > /dev/null 2>&1 &) ; for i in $(seq 200); do [ -e on ] && { echo watch''ing; break; }; sleep 0.05; done
 expect@5 S.text~="watching"
 restart
 expect@10 A.state=idle
 term T 120 40
 newtab W /bin/sh
-say W while [ ! -s watched ]; do sleep 0.2; done; echo "saw: $(cat watched)."
+say W touch enough; while [ ! -s watched ]; do sleep 0.2; done; echo "saw: $(cat watched)."
 expect@15 W.text~="saw: True."
