@@ -207,11 +207,12 @@ expect@10 asks!~="A held"
 say A finish
 expect@5 A.state=done
 restart
+term U 200 45 +shader
 expect@10 A.session=kid-2
 expect@15 A.text~="your question to the host user from before is gone"
 expect asks!~="A held"
 newtab E /bin/sh
-termkeys T C-a g
-expect@15 focus=phantom T.screen~="FLOOR"
+termkeys U C-a g
+expect@15 focus=phantom U.screen~="FLOOR"
 say E sh push.sh main eighth
 expect@10 E.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\""
