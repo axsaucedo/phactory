@@ -65,7 +65,7 @@ impl Live {
 }
 
 /// Why a run ended that took too long, before the time.
-const LATE: &str = "it was over its time limit of";
+const OVER_TIME: &str = "it was over its time limit of";
 
 /// A run whose `skip-if` is being asked.
 pub(super) struct Check {
@@ -108,7 +108,7 @@ impl Core {
         }
         let late: Vec<(PaneId, u64)> = self.panes.values().filter_map(|p| Some((p.id, p.run.as_ref()?.deadline.filter(|d| now >= d.0)?.1))).collect();
         for (id, limit) in late {
-            let why = format!("{LATE} {}", if limit % 60 == 0 { format!("{} min", limit / 60) } else { format!("{limit} s") });
+            let why = format!("{OVER_TIME} {}", if limit % 60 == 0 { format!("{} min", limit / 60) } else { format!("{limit} s") });
             self.end_run(id, None, &why);
             self.discard(id);
             self.save();
@@ -472,7 +472,7 @@ impl Core {
         }
         // Its turn or its program can have ended well, and whoever waits for all others would hear no more than that.
         // A bad exit is told by the pane's state.
-        let silent = why.is_empty() && exit.is_none_or(|e| e == "0") || why.starts_with(LATE);
+        let silent = why.is_empty() && exit.is_none_or(|e| e == "0") || why.starts_with(OVER_TIME);
         if silent && ["blocked-on-owner", "failed"].contains(&l.run.outcome.as_str()) {
             self.event(id, NEEDS, format!("{} is {}", l.run.name, l.run.needs()));
         }

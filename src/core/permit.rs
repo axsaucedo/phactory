@@ -286,7 +286,7 @@ impl Core {
                 if let Err(e) = self.ledger(&format!("{name} asked for a permission ({}), and nobody answered within {} minutes, so ph refused it for now: {}", a.code, WAITS / 60, json!(a.text))) {
                     eprintln!("ph: {e}");
                 }
-                let _ = a.reply.send(Some(Reply::text("late")));
+                let _ = a.reply.send(Some(Reply::text("late".into())));
                 self.child_heard(a.pane, &a.child, &a.words);
                 self.log(json!({"pane": name, "permit": a.code, "answer": "late"}));
             } else {
