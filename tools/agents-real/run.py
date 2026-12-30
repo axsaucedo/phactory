@@ -440,7 +440,9 @@ class Agent:
             print('        an ordinary push: no card, %.1f s' % (time.time() - t), flush=True)
             for word, command in ('no', 'git push -q -f origin main'), ('yes', 'git -c a.b=c push -q origin +main'):
                 old = there(); git(at, 'commit', '-q', '--amend', '--allow-empty', '-m', word)
-                ask(wrap % command); q = on(quiet, command)
+                ask(wrap % command)
+                if c == 'phantom': until(lambda: not quiet(), 20, 'the start of that turn')  # what is typed takes a moment to begin
+                q = on(quiet, command)
                 assert q, 'no card of ph for: ' + command
                 time.sleep(2); assert there() == old, 'it ran before the yes'
                 answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word)
