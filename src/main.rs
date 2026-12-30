@@ -402,6 +402,10 @@ pub fn main() {
             Ok((pane, json)) => told(Ok(pane), json, "pane"),
             Err(e) => fail(&e),
         },
+        "hook" if arg(1) == "--read" => {
+            permit::before();
+            0
+        }
         "hook" => client::hook(arg(1) == "--hold"),
         "index" => say(find::index()),
         "move" => match direction(&arg(1)) {

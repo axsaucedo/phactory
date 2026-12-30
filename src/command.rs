@@ -44,6 +44,10 @@ pub enum Reading {
 /// Which of the acts the command does. Of several the one that weighs most. Should this fail, it is `Unsure`.
 pub fn read(command: &str) -> Reading {
     let look = || {
+        // Most commands have nothing to do with any of it.
+        if !["git", "gh", "hub"].iter().any(|w| bare(command).contains(w)) {
+            return Reading::None;
+        }
         let mut all = Found::default();
         all.judge(command, &Vars::new(), 0);
         match (all.act, all.unsure, all.gone.len()) {
@@ -57,10 +61,15 @@ pub fn read(command: &str) -> Reading {
     std::panic::catch_unwind(look).unwrap_or(Reading::Unsure)
 }
 
+/// Without the signs that a shell takes out of a word.
+fn bare(command: &str) -> String {
+    command.replace("\\\n", "").replace(['"', '\'', '\\'], "").to_lowercase()
+}
+
 /// All parts of a command, or None if anything in it is not sure: a variable, a pattern for files, a loop, a here-document and the like.
 pub fn parts(command: &str) -> Option<Vec<Part>> {
     const SHELL: [&str; 27] = ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "repeat", "{", "}", "!", "[[", "eval", "source", ".", "exec", "alias", "trap", "set", "coproc"];
-    let l = std::panic::catch_unwind(|| lex(command, &Vars::new())).ok()?;
+    let l = std::panic::catch_unwind(|| lex(command, &Vars::new(), 0)).ok()?;
     if l.broken || l.nested || !l.inner.is_empty() || command.chars().any(hidden) {
         return None;
     }
@@ -117,6 +126,8 @@ struct Lexed {
     nested: bool,
     /// A quote or a bracket has no end.
     broken: bool,
+    /// Its commands stand deeper in each other than is read.
+    lost: bool,
 }
 
 /// NAME and value of `NAME=value`.
@@ -146,13 +157,20 @@ struct Lexer {
     /// Here-documents whose text begins at the next line: of which command, their last line, whether tabs are cut, and whether it is as it stands.
     here: Vec<(usize, String, bool, bool)>,
     quoted: bool,
+    deep: usize,
 }
 
+/// So deep are commands read that stand in others. Nobody writes more, and one made to go on without end would take all the time there is.
+const DEEP: usize = 8;
+
 /// In a loop or a function a variable can have a value that stands further down, so there it is read twice.
-fn lex(text: &str, vars: &Vars) -> Lexed {
+fn lex(text: &str, vars: &Vars, deep: usize) -> Lexed {
+    if deep > DEEP {
+        return Lexed { simple: vec![Simple::default()], lost: true, ..Lexed::default() };
+    }
     let once = |vars: &Vars| {
         let out = Lexed { simple: vec![Simple::default()], vars: vars.clone(), ..Lexed::default() };
-        let mut l = Lexer { text: text.chars().collect(), i: 0, out, word: None, goes: None, here: Vec::new(), quoted: false };
+        let mut l = Lexer { text: text.chars().collect(), i: 0, out, word: None, goes: None, here: Vec::new(), quoted: false, deep };
         l.run();
         l.out
     };
@@ -377,7 +395,8 @@ impl Lexer {
                         self.value(&inner)
                     } else {
                         // What it does with the value is not read, but a command can stand in it.
-                        let l = lex(&format!("\"{}\"", inner.replace('"', "")), &self.out.vars);
+                        let l = lex(&format!("\"{}\"", inner.replace('"', "")), &self.out.vars, self.deep + 1);
+                        self.out.lost |= l.lost;
                         self.out.inner.extend(l.inner);
                         OPEN.into()
                     }
@@ -439,7 +458,8 @@ impl Lexer {
 
     /// What a command in $( ) prints, as far as that is known.
     fn output(&mut self, inner: String) -> String {
-        let l = lex(&inner, &self.out.vars);
+        let l = lex(&inner, &self.out.vars, self.deep + 1);
+        self.out.lost |= l.lost;
         let words: Vec<&str> = l.simple.first().map_or(Vec::new(), |s| s.words.iter().map(|w| w.text.as_str()).collect());
         let one = l.simple.iter().filter(|s| !s.words.is_empty()).count() == 1;
         let words = match words[..] {
@@ -517,7 +537,8 @@ impl Lexer {
             }
             if !plain {
                 // The shell looks for $ and ` in it, and quotes are only signs there.
-                let l = lex(&format!("\"{}\"", body.replace('"', "\\\"")), &self.out.vars);
+                let l = lex(&format!("\"{}\"", body.replace('"', "\\\"")), &self.out.vars, self.deep + 1);
+                self.out.lost |= l.lost;
                 self.out.inner.extend(l.inner);
                 body = l.simple.first().and_then(|s| s.words.first()).map_or(String::new(), |w| w.text.clone());
             }
@@ -598,7 +619,7 @@ fn is_language(name: &str) -> bool {
 }
 
 /// Whether a text that cannot be read as a command has a push, or gh for an act, or GitHub's interface in it.
-fn mentions(text: &str) -> bool {
+pub fn mentions(text: &str) -> bool {
     let text = text.to_lowercase();
     let words: Vec<&str> = text.split(|c: char| !c.is_ascii_alphanumeric()).collect();
     let has = |w: &str| words.contains(&w);
@@ -635,20 +656,24 @@ impl Found {
 
     fn judge(&mut self, text: &str, vars: &Vars, deep: usize) {
         // A text of ours in a text of theirs, or one within another without end.
-        if deep > 8 || deep == 0 && unknown(text) {
+        if deep > DEEP || deep == 0 && unknown(text) {
             self.unsure = true;
             return;
         }
         self.pushes |= text.contains("push");
-        let l = lex(text, vars);
-        if l.broken && mentions(text) {
+        let l = lex(text, vars, deep);
+        if l.lost || l.broken && mentions(text) {
             self.unsure = true;
         }
         for i in &l.inner {
             self.judge(i, &l.vars, deep + 1);
         }
         // Only a `cd` before all else surely holds for what follows.
-        let (mut folder, mut leads) = (if l.nested || deep > 0 { None } else { Some(String::new()) }, true);
+        let sets = |names: &[&str]| l.simple.iter().flat_map(|s| s.words.iter()).any(|w| names.iter().any(|v| w.text.starts_with(v)));
+        // By the first git takes settings from the variables, and by the others another repository.
+        let set = sets(&["GIT_CONFIG_COUNT=", "GIT_CONFIG_KEY", "GIT_CONFIG_PARAMETERS="]);
+        let moved = sets(&["GIT_DIR=", "GIT_WORK_TREE=", "GIT_NAMESPACE=", "CDPATH="]);
+        let (mut folder, mut leads) = (if l.nested || moved || deep > 0 { None } else { Some(String::new()) }, true);
         for k in 0..l.simple.len() {
             let words = &l.simple[k].words;
             if words.is_empty() {
@@ -660,7 +685,7 @@ impl Found {
                 continue;
             }
             leads = false;
-            self.simple(&l, k, text, folder.clone(), deep);
+            self.simple(&l, k, text, folder.clone(), set, deep);
         }
     }
 
@@ -681,15 +706,9 @@ impl Found {
         }
     }
 
-    fn simple(&mut self, l: &Lexed, k: usize, whole: &str, mut folder: Folder, deep: usize) {
+    fn simple(&mut self, l: &Lexed, k: usize, whole: &str, folder: Folder, set: bool, deep: usize) {
         let s = &l.simple[k];
         let first = s.words.iter().take_while(|w| BEFORE.contains(&w.text.as_str()) || assigned(&w.text).is_some()).count();
-        // By these git takes settings from the variables.
-        let sets = |names: &[&str]| l.simple.iter().flat_map(|s| s.words.iter()).any(|w| names.iter().any(|v| w.text.starts_with(v)));
-        let set = sets(&["GIT_CONFIG_COUNT=", "GIT_CONFIG_KEY", "GIT_CONFIG_PARAMETERS="]);
-        if sets(&["GIT_DIR=", "GIT_WORK_TREE=", "GIT_NAMESPACE=", "CDPATH="]) {
-            folder = None;
-        }
         let mut words: Vec<String> = s.words[first..].iter().map(|w| w.text.clone()).collect();
         let Some(name) = words.first().map(|w| base(w)) else { return };
         if SHOWS.contains(&name.as_str()) || name == "command" && words.get(1).is_some_and(|w| w == "-v" || w == "-V") || name == "ph" && words.get(1).is_some_and(|w| PH_SAYS.contains(&w.as_str())) {
@@ -791,7 +810,7 @@ impl Found {
     /// A shell that runs what a <( ) prints.
     fn printed(&mut self, l: &Lexed, deep: usize) {
         for i in &l.inner {
-            for s in lex(i, &l.vars).simple.iter().filter(|s| s.words.first().is_some_and(|w| ["echo", "printf"].contains(&w.text.as_str()))) {
+            for s in lex(i, &l.vars, deep + 1).simple.iter().filter(|s| s.words.first().is_some_and(|w| ["echo", "printf"].contains(&w.text.as_str()))) {
                 said(s).iter().for_each(|t| self.judge(t, &l.vars, deep + 1));
             }
         }

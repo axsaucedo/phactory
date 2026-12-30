@@ -40,9 +40,26 @@ fn waits(command: &str, cwd: &str) -> Option<&'static str> {
             Act::DeleteRelease => "it deletes a release",
             Act::DeleteBranch(_) => "it deletes a branch on the other side whose work is not known to be merged there",
         },
-        Reading::Unsure => "ph cannot tell what it does: a push, gh or GitHub's interface may be in it",
+        Reading::Unsure => UNSURE,
     })
 }
+
+/// `ph hook --read`, which Claude Code runs before each command and waits for: whether it has to ask first. The question comes back by
+/// `ph hook --hold`, so there is 1 card and 1 place that holds. Of any other command it says nothing.
+pub fn before() {
+    let mut said = Vec::new();
+    let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut said);
+    let why = match serde_json::from_slice::<Value>(&said) {
+        Ok(e) => e["tool_input"]["command"].as_str().and_then(|c| waits(c, e["cwd"].as_str().unwrap_or("."))),
+        // What cannot be read is no "nothing".
+        Err(_) => command::mentions(&String::from_utf8_lossy(&said)).then_some(UNSURE),
+    };
+    if let Some(why) = why {
+        println!("{}", json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": format!("ph asks the host user first, since {why}")}}));
+    }
+}
+
+const UNSURE: &str = "ph cannot tell what it does: a push, gh or GitHub's interface may be in it";
 
 /// How long the other side may take to say where its branches stand. The hook that asks has 10 seconds in all.
 const FAR: Duration = Duration::from_secs(5);
@@ -53,7 +70,9 @@ fn merged(g: &Gone, cwd: &str) -> bool {
     let at = std::path::Path::new(cwd).join(&g.folder);
     let git = |a: &[&str]| {
         let mut c = std::process::Command::new("git");
-        c.arg("-C").arg(&at).args(a).env("GIT_TERMINAL_PROMPT", "0").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        // It only reads, and asks nobody for a login: without one there is no answer, and then there is a card.
+        c.envs([("GIT_TERMINAL_PROMPT", "0"), ("GIT_ASKPASS", "/usr/bin/false"), ("SSH_ASKPASS", "/usr/bin/false"), ("GIT_SSH_COMMAND", "ssh -oBatchMode=yes")]);
+        c.args(["-c", "credential.interactive=false", "-C"]).arg(&at).args(a).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
         c
     };
     let to = git(&["remote", "get-url", "--push", "--", &g.remote]).output().ok().filter(|o| o.status.success()).map_or(g.remote.clone(), |o| String::from_utf8_lossy(&o.stdout).trim().to_string());
