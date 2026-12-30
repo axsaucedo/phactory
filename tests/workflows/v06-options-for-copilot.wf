@@ -65,9 +65,11 @@ expect@5 told-args-dots="--context|long_context|--deny-tool|shell(git push)|memo
 phrun Q quick --agent copilot "look here id=q-1"
 say S clear; until cat told-args-p* 2> /dev/null; do sleep 0.1; done
 expect@10 S.text~="-i|look here id=q-1|--context|long_context|--model|PRIVATE|--deny-tool|shell(git push)|memory|--allow-all"
-phrun U auto add due --when "daily 07:00" --agent copilot --model AUTO "Do it id=a-2"
+phrun U auto add due --when "daily 07:00" --agent copilot --model auto-1 "Do it id=a-2"
+expect U.code=0
 phrun U auto run due
-expect@10 told-args-due~="|--model|AUTO|--context|long_context|--deny-tool|shell(git push)|memory|--allow-all" told-args-due!~="PRIVATE"
+expect U.code=0
+expect@10 told-args-due~="--model|auto-1|-i|Do it id=a-2" told-args-due~="|--context|long_context|--deny-tool|shell(git push)|memory|--allow-all" told-args-due!~="PRIVATE"
 # A session that ph never saw, opened again: its line has no option of its own.
 say S clear; $PH_FAKE transcript copilot past-1 shop cli 2d 'the walrus'; echo ma''de
 expect@5 S.text~="made"
