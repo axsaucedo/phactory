@@ -58,11 +58,11 @@ pub(super) struct Permits {
     lent: Option<Lent>,
 }
 
-/// In which pane, by which window, and until when it holds.
+/// In which pane, by which window, and since when.
 struct Lent {
     pane: PaneId,
     from: Option<u64>,
-    until: Instant,
+    at: Instant,
 }
 
 /// What the Floor gets for ph's prefix: `ESC [ N ~` with these, and `SIGN` and the code of a letter for that letter after it. Each says
@@ -158,7 +158,7 @@ impl Core {
     /// buttons glow with the tabs.
     pub(super) fn lend(&mut self) {
         let Some(pane) = self.focus().filter(|id| self.hand && self.board_answers() && self.panel() == Some(*id) && !self.permits.letters.is_empty()) else { return };
-        self.permits.lent = Some(Lent { pane, from: self.from, until: Instant::now() + GLOWS });
+        self.permits.lent = Some(Lent { pane, from: self.from, at: Instant::now() });
         self.sign(pane, GLOW);
     }
 
@@ -183,17 +183,18 @@ impl Core {
     /// The prefix that the Floor heard of is over: something else is in front, that window has gone, or nobody pressed a key.
     pub(super) fn see_to_lent(&mut self) {
         let Some(l) = &self.permits.lent else { return };
-        let (pane, late) = (l.pane, Instant::now() >= l.until || l.from.is_some_and(|id| self.ui.iter().all(|c| c.sub.id != id)));
+        let (pane, lit, late) = (l.pane, l.at.elapsed(), l.at.elapsed() >= GLOWS || l.from.is_some_and(|id| self.ui.iter().all(|c| c.sub.id != id)));
         if late || !self.prefix || self.focus() != Some(pane) {
             self.dirty |= late;
             self.prefix &= !late;
             self.permits.lent = None;
+            self.log(json!({"op": "dark", "after": lit.as_millis() as u64}));
             self.sign(pane, DARK);
         }
     }
 
     pub(super) fn lent_due(&self) -> Option<Instant> {
-        self.permits.lent.as_ref().map(|l| l.until)
+        self.permits.lent.as_ref().map(|l| l.at + GLOWS)
     }
 
     fn sign(&mut self, pane: PaneId, n: u32) {

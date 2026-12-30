@@ -51,7 +51,7 @@
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
-//!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn.
+//!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn, and takes that file away just before.
 //!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
 //!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
 //!                   question of its own once the command is typed, or in place of what that key does there, once, and reports no state for it.
@@ -106,7 +106,7 @@
 //!                   stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), title TEXT, what the cards after it are called, enter-ready, send@ID TEXT, an answer for the
-//!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
+//!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, to the card as it stands now, but only once a file "late-goes" is in PH_DIR), wrong (yes, to a changed text), child (yes, by a program it
 //!                   starts). It prints what ph says.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
@@ -682,6 +682,7 @@ impl FakeProg {
                     list
                 } else {
                     out(list);
+                    let _ = std::fs::remove_file(format!("{}/hangs", std::env::var("PH_DIR").unwrap_or_default()));
                     // SAFETY: raise only signals this process, which stands still until somebody sends it SIGCONT.
                     unsafe { libc::raise(libc::SIGSTOP) };
                     String::new()
@@ -1377,7 +1378,9 @@ fn floor() {
         let all = asks();
         let q = all.as_array().and_then(|a| a.iter().find(|q| q["pane"] == why)).unwrap_or(&all[0]).clone();
         if word == "late" {
-            std::thread::sleep(Duration::from_secs(2));
+            println!("late: read");
+            // A minute at most, or it stays when its workflow has failed.
+            (0..1200).take_while(|_| !in_dir("late-goes")).for_each(|_| sleep_ms(50));
         }
         let text = q["text"].as_str().unwrap_or("").to_string() + if word == "wrong" { " " } else { "" };
         let req = serde_json::json!({"op": "answer", "id": given, "name": q["code"].as_str().unwrap_or("none"), "text": if word == "no" || option(word) { word } else { "yes" }, "title": why, "data": b64_encode(text.as_bytes())});
