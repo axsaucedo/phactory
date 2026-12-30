@@ -479,7 +479,7 @@ impl Core {
                 }
                 if !ran.is_empty() {
                     let how = if fits(&ran) { ENTER } else { "" };
-                    let shown: String = ran.chars().take(1000).map(|c| if c.is_control() { ' ' } else { c }).collect();
+                    let shown = short(&ran);
                     p.term.vt_write(format!("\x1b[33mph: this ran here and is not run again by itself{how}: {shown}\x1b[0m\r\n").as_bytes());
                     p.ran = ran;
                 }
@@ -541,6 +541,21 @@ fn runs_something(argv: &[String]) -> bool {
 }
 
 pub(super) const ENTER: &str = ". Enter as the first key runs it";
+
+/// What the pane says of that command: the program and its first word. What follows can be a password, and other sessions read the screen.
+/// That word too, so only one that looks like the name of a task or a file is said.
+pub(super) fn short(ran: &str) -> String {
+    let all: Vec<&str> = ran.split_whitespace().collect();
+    let mut words = &all[..];
+    // The folder that it is run in goes before it.
+    while words.first() == Some(&"cd") && let Some(i) = words.iter().position(|w| *w == "&&") {
+        words = &words[i + 1..];
+    }
+    let name = |w: &&&str| !w.starts_with('-') && w.chars().all(|c| c.is_ascii_alphabetic() || "._-/".contains(c));
+    let program = words.first().map_or("", |w| w.trim_matches('\'').rsplit('/').next().unwrap_or(""));
+    let said: Vec<&str> = std::iter::once(program).chain(words.get(1).filter(name).copied()).collect();
+    said.join(" ") + if said.len() < words.len() { " (arguments left out)" } else { "" }
+}
 
 /// Whether ph types this command when Enter is pressed. A terminal keeps 1024 bytes of what nobody has read yet, and half a command must not run.
 pub(super) fn fits(ran: &str) -> bool {

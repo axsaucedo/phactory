@@ -225,7 +225,7 @@ impl Core {
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
             let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
-            let mut first = false;
+            let (mut first, mut waits) = (false, false);
             match e {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
                 Ev::Key(k) => {
@@ -235,7 +235,8 @@ impl Core {
                     }
                     p.his_key(&k);
                     let bytes = input::encode_for(&p.term, &k);
-                    first = p.runs_again(&bytes);
+                    first = p.runs_again(&bytes, self.hand);
+                    waits = enter && !self.hand && !p.ran.is_empty();
                     p.his(bytes);
                 }
                 Ev::Paste(text) => {
@@ -244,7 +245,7 @@ impl Core {
                         p.line = None;
                     }
                     let bytes = vt::paste(&text, bracketed);
-                    first = p.runs_again(&bytes);
+                    first = p.runs_again(&bytes, self.hand);
                     p.his(bytes);
                 }
                 _ => self.unhandled += 1,
@@ -252,6 +253,9 @@ impl Core {
             self.typed_in(id, enter, true);
             if first {
                 self.save();
+            }
+            if waits {
+                self.say("not run", self.not_his().into());
             }
             if !self.visible(id) {
                 self.opened_item(id); // he is there, though his window has not said so
@@ -315,7 +319,7 @@ impl Core {
         if let Some(p) = id.and_then(|id| self.panes.get_mut(&id)).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt() && !no_line)) {
             p.his_key(k);
             let bytes = input::encode_for(&p.term, k);
-            let first = p.runs_again(&bytes);
+            let first = p.runs_again(&bytes, hand);
             p.his(bytes);
             if first {
                 self.save();

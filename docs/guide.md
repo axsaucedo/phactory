@@ -36,7 +36,7 @@ git pull
 make upgrade    # install, do again what ph setup did, and restart ph
 ```
 
-`make upgrade` restarts the ph that runs: your window stays, tabs, splits and folders come back and agents are resumed, but other programs in the panes end. A pane that was started with a command (`ph new make watch`) names it, and Enter as the first key runs it again. To do that later, `make install` alone puts the new build in place, and the daemon of the older one goes on until you run `ph restart`. `ph kill-server` stops the daemon and forgets the layout.
+`make upgrade` restarts the ph that runs: your window stays, tabs, splits and folders come back and agents are resumed, but other programs in the panes end. A pane that was started with a command (`ph new make watch`) says its program and first word, without the other arguments, since they can be a password. Enter as your first key there runs the whole command again. Another session's Enter doesn't, nor does one from iTerm2 for now. To do that later, `make install` alone puts the new build in place, and the daemon of the older one goes on until you run `ph restart`. `ph kill-server` stops the daemon and forgets the layout.
 
 ## What you see
 

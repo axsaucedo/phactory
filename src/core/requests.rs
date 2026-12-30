@@ -803,7 +803,7 @@ impl Core {
         p.hand = if hand { Some(Instant::now()) } else { p.hand };
         p.asked = Some(Instant::now());
         let bytes = bytes(p);
-        let first = p.runs_again(&bytes);
+        let first = p.runs_again(&bytes, hand);
         // Enter, as either kind of terminal sends it: something was asked.
         let enter = bytes.contains(&b'\r') || bytes == b"\x1b[13u";
         // Before it is sent, or what the program writes at it could be older.
