@@ -1,0 +1,39 @@
+# ph find, ph show and ph open know the past sessions of Copilot too. Each has a folder, with what was said in events.jsonl and its name and
+# folder in workspace.yaml. What was run with copilot -p is hidden like claude -p: no message in it says that it was typed on Copilot's
+# screen, and it has one only. A folder without a conversation is no session. What a skill, a subagent or a tool said does not count. One
+# that another terminal has open is marked and not resumed.
+ref: own, 30 December 2026
+size 200 50
+attach
+newtab S /bin/sh
+write fix.sh "t() { $PH_FAKE transcript copilot \"$@\"; }\nadd() { echo \"$2\" >> copilot/session-state/$1/events.jsonl; }\nname() { printf '%b' \"id: $1\\ncwd: $PWD/$2\\n$3\\nuser_named: $4\\n\" > copilot/session-state/$1/workspace.yaml; }\nmkdir -p shop/.git notes/.git bar\nt aaa-1 shop cli 3d 'make the basket round prices up' 'now the tests of the Zanzibar rate'\nname aaa-1 shop \"name: 'Basket''s rounding'\" false\nt bbb-2 notes cli 2h 'the login page is slow'\nname bbb-2 notes 'name: |-\\n  Slow login\\n  of the page' false\nt ccc-3 notes -p 1h 'summarise the Zanzibar notes'\nt ddd-4 bar -p 1h 'first the walrus'\nt ddd-4 bar -p 1h 'then the heron'\nname ddd-4 bar 'name: lantern-app' true\nSTORE=other t eee-5 notes cli 1d 'an okapi'\nmkdir -p copilot/session-state/fff-6\nt ggg-7 notes cli 1h\nadd bbb-2 '{\"type\":\"user.message\",\"data\":{\"content\":\"quagmire\",\"source\":\"memory\"}}'\nadd bbb-2 '{\"type\":\"user.message\",\"data\":{\"content\":\"quagmire\",\"agentMode\":\"autopilot\"},\"agentId\":\"a-1\"}'\nadd bbb-2 '{\"type\":\"tool.execution_complete\",\"data\":{\"result\":{\"content\":\"quagmire\"}}}'\nadd bbb-2 'quagmire, and not a line of JSON'\nadd bbb-2 '{\"type\":\"assistant.message\",\"data\":{\"content\":\"The page waits for the pelican.\",\"toolRequests\":[]}}'\nadd bbb-2 '{\"type\":\"assistant.message\",\"data\":{\"content\":\"\",\"toolRequests\":[{\"name\":\"quagmire\"}]}}'\nadd bbb-2 '{\"type\":\"assistant.message\",\"data\":{\"content\":\"quagmire\",\"parentToolCallId\":\"c-1\"},\"agentId\":\"a-1\"}'\necho \"copilot never COPILOT_HOME=$PWD/other copilot --resume={id}\" > resume.conf\necho made\n"
+say S sh fix.sh
+expect@10 S.text~="made"
+phrun A find zanzibar --sessions
+expect A.code=0 A.out~="aaa-1" A.out~="copilot" A.out~="Basket's rounding" A.out~="… now the tests of the Zanzibar rate" A.out!~="ccc-3"
+phrun B find zanzibar --all --sessions
+expect B.out~="aaa-1" B.out~="ccc-3"
+phrun C find login --json
+expect C.out~="\"id\":\"bbb-2\"" C.out~="\"agent\":\"copilot\"" C.out~="\"title\":\"Slow login of the page\"" C.out~="\"turns\":1" C.out~="/notes\"" C.out~="\"open_elsewhere\":false"
+# A second message: somebody went on with it.
+phrun D find --agent copilot --sessions
+expect D.out~="lantern-app" D.out~="eee-5" D.out!~="fff-6" D.out!~="ggg-7"
+phrun E find quagmire --all
+expect E.code=0 E.out=
+phrun F show bbb-2
+expect F.out~="The page waits for the pelican." F.out~="1 prompt" F.out~="copilot --resume=bbb-2" F.out!~="quagmire"
+# What is new in a transcript is found, and the rest stays.
+say S clear; $PH_FAKE transcript copilot aaa-1 shop cli 0m 'and the flamingo'; echo add''ed
+expect S.text~="added"
+phrun G find flamingo --json
+expect G.out~="\"id\":\"aaa-1\"" G.out~="\"turns\":3"
+phrun O open aaa-1
+expect O.code=0 O.out=p2 tabs=2 p2.cwd~="/shop" p2.text~="copilot --resume=aaa-1"
+expect@10 p2.session=aaa-1
+phrun P open aaa-1
+expect P.out=p2 tabs=2
+phrun Q open eee-5
+expect tabs=3 p3.cwd~="/notes" p3.text~="/other copilot --resume=eee-5"
+write else.sh "cd shop; mkfifo in; set -m; sleep 60 > in &\nZ=$!; copilot --session-id=hhh-8 < in > /dev/null &\nP=$!; set +m; cd ..\nfor i in $(seq 75); do [ -s copilot/session-state/hhh-8/events.jsonl ] && break; sleep 0.2; done\n$PH_FAKE transcript copilot hhh-8 shop cli 1m 'the ibex'\n$PH_BIN find ibex | grep -c \"open outside ph\"; $PH_BIN open hhh-8; kill $P $Z; echo ended\n"
+say S clear; sh else.sh
+expect@40 S.text~="ended" S.text~="1\nph: this session is open in a terminal outside ph" tabs=3

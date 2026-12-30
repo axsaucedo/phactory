@@ -61,7 +61,7 @@ pub struct Session {
     pub title: String,
     /// The owner gave the title, so a generated one does not replace it.
     named: bool,
-    /// Somebody typed in it: not `claude -p`, `codex exec` or a subagent.
+    /// Somebody typed in it: not `claude -p`, `codex exec`, `copilot -p` or a subagent.
     pub held: bool,
     /// Claude Code said so of one entry at least.
     by_hand: bool,
@@ -171,6 +171,10 @@ fn refresh(aside: bool) -> Result<Index, String> {
     let had = known.len();
     for (agent, store) in stores() {
         for path in transcripts(&agent, &store) {
+            // Copilot makes a folder for each start, also if nothing is said.
+            if agent == "copilot" && !known.contains_key(&path) && !Path::new(&path).exists() {
+                continue;
+            }
             known.entry(path.clone()).or_insert_with(|| Session { path, agent: agent.clone(), store: store.clone(), ..Default::default() });
         }
     }
@@ -232,12 +236,12 @@ fn home() -> String {
 /// only what `PH_STORES` or its own resume.conf names.
 fn stores() -> Vec<(String, String)> {
     let (told, real) = (std::env::var_os("PH_STORES").is_some(), client::lived_in());
-    let mut all: Vec<(&str, String)> = if told || real { ["claude", "codex"].map(|a| (a, agents::usual_store(a))).into() } else { Vec::new() };
+    let mut all: Vec<(&str, String)> = if told || real { agents::ALL.map(|a| (a, agents::usual_store(a))).into() } else { Vec::new() };
     if !told && real {
-        let told = [("claude", "CLAUDE_CONFIG_DIR"), ("codex", "CODEX_HOME")].map(|(a, v)| (a, std::env::var(v).unwrap_or_default()));
+        let told = [("claude", "CLAUDE_CONFIG_DIR"), ("codex", "CODEX_HOME"), ("copilot", "COPILOT_HOME")].map(|(a, v)| (a, std::env::var(v).unwrap_or_default()));
         all.extend(told.into_iter().filter(|t| !t.1.is_empty()));
     }
-    for agent in ["claude", "codex"] {
+    for agent in agents::ALL {
         all.extend(agents::rules(&client::resume_conf(), agent).iter().filter_map(|r| agents::store_in(&r.1)).map(|d| (agent, d)));
     }
     let mut out: Vec<(String, String)> = Vec::new();
@@ -256,7 +260,11 @@ fn list(dir: &str) -> Vec<String> {
 
 /// Claude Code: `projects/<folder>/<id>.jsonl`; its subagents are a level
 /// deeper and are left out. Codex: `sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`.
+/// Copilot: `session-state/<id>/events.jsonl`, which need not be there.
 fn transcripts(agent: &str, store: &str) -> Vec<String> {
+    if agent == "copilot" {
+        return list(&format!("{store}/session-state")).into_iter().map(|d| d + "/events.jsonl").collect();
+    }
     let (top, depth) = if agent == "claude" { ("projects", 1) } else { ("sessions", 3) };
     let mut found = vec![format!("{store}/{top}")];
     for _ in 0..=depth {
@@ -340,6 +348,11 @@ struct Line<'a> {
     attachment: Option<&'a RawValue>,
     #[serde(borrow, default)]
     payload: Option<&'a RawValue>,
+    #[serde(borrow, default)]
+    data: Option<&'a RawValue>,
+    /// Of a subagent of Copilot.
+    #[serde(rename = "agentId", default)]
+    sub: Option<serde::de::IgnoredAny>,
 }
 
 /// Claude Code's `message` and `attachment`, and Codex's `payload`.
@@ -361,6 +374,32 @@ struct Body<'a> {
     cwd: Option<String>,
     #[serde(borrow)]
     source: Option<&'a RawValue>,
+}
+
+/// Copilot's `data`.
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct Data<'a> {
+    #[serde(borrow)]
+    content: Option<&'a RawValue>,
+    /// Who else put a message in the place of his: a skill, the memory, autopilot.
+    source: Option<serde::de::IgnoredAny>,
+    /// Only a message typed on Copilot's screen has one of these. In what `copilot -p` was given both are missing.
+    agent_mode: Option<serde::de::IgnoredAny>,
+    client_turn_id: Option<serde::de::IgnoredAny>,
+    context: Option<Context>,
+}
+
+#[derive(Deserialize)]
+struct Context {
+    #[serde(default)]
+    cwd: String,
+}
+
+/// Whether a line is of one of these kinds, which stand at its start: most lines are not worth reading on.
+fn early(line: &[u8], kinds: &[&str]) -> bool {
+    let start = &line[..line.len().min(300)];
+    kinds.iter().any(|k| start.windows(k.len()).any(|w| w == k.as_bytes()))
 }
 
 /// The text of a message: a string, or a list of parts of which some are text.
@@ -420,7 +459,9 @@ impl Session {
         }
         if self.read == 0 {
             self.held = self.agent == "claude"; // until it says otherwise
-            let name = Path::new(&self.path).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let path = Path::new(&self.path);
+            let name = if self.agent == "copilot" { path.parent().and_then(Path::file_name) } else { path.file_stem() };
+            let name = name.unwrap_or_default().to_string_lossy().into_owned();
             self.id = if self.agent == "codex" { name.get(name.len().saturating_sub(36)..).unwrap_or("").into() } else { name };
         }
         (self.size, self.mtime) = (m.size(), m.mtime());
@@ -434,12 +475,19 @@ impl Session {
         // A line without its end is still being written.
         while f.read_until(b'\n', &mut line).is_ok() && line.ends_with(b"\n") {
             self.read += line.len() as u64;
-            if self.agent == "claude" {
-                self.claude(&line);
-            } else {
-                self.codex(&line);
+            match self.agent.as_str() {
+                "claude" => self.claude(&line),
+                "copilot" => self.copilot(&line),
+                _ => self.codex(&line),
             }
             line.clear();
+        }
+        if self.agent == "copilot" {
+            let (name, his, folder) = agents::copilot_says(self.path.trim_end_matches("/events.jsonl"));
+            (self.title, self.named) = (clean(&name, SHORT), his);
+            if !folder.is_empty() {
+                self.folder = folder;
+            }
         }
         if self.folder != folder {
             self.project = project_of(&self.folder);
@@ -505,10 +553,7 @@ impl Session {
     }
 
     fn codex(&mut self, line: &[u8]) {
-        // Its kind is at the start of a line; most are not worth reading on.
-        let start = &line[..line.len().min(300)];
-        let has = |what: &[u8]| start.windows(what.len()).any(|w| w == what);
-        if !has(b"\"message\"") && !has(b"\"session_meta\"") {
+        if !early(line, &["\"message\"", "\"session_meta\""]) {
             return;
         }
         let Ok(l) = serde_json::from_slice::<Line>(line) else { return };
@@ -525,6 +570,36 @@ impl Session {
         } else if b.kind == "message" && b.role == "assistant" {
             self.reply = clean(&text_of(b.content), SHORT);
         }
+    }
+
+    fn copilot(&mut self, line: &[u8]) {
+        if !early(line, &["\"user.message\"", "\"assistant.message\"", "\"session.start\""]) {
+            return;
+        }
+        let Ok(l) = serde_json::from_slice::<Line>(line) else { return };
+        let Some(d) = l.data.filter(|_| l.sub.is_none()).and_then(|d| serde_json::from_str::<Data>(d.get()).ok()) else { return };
+        self.at(l.timestamp);
+        match &*l.kind {
+            // Where its workspace.yaml does not say it, as in the first versions.
+            "session.start" if self.folder.is_empty() => self.folder = d.context.map(|c| c.cwd).unwrap_or_default(),
+            "user.message" if d.source.is_none() => {
+                self.prompt(&text_of(d.content));
+                // Not every version says how it was typed, but a `-p` has one message only.
+                self.held |= d.agent_mode.is_some() || d.client_turn_id.is_some() || self.prompts.len() > 1;
+            }
+            "assistant.message" => {
+                let t = text_of(d.content);
+                if !t.trim().is_empty() {
+                    self.reply = clean(&t, SHORT);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The process that has this session of Copilot open.
+    pub fn open_in(&self) -> Option<i32> {
+        agents::copilot_has(self.path.strip_suffix("/events.jsonl").filter(|_| self.agent == "copilot")?)
     }
 }
 

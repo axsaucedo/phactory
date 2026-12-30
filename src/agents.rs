@@ -176,9 +176,34 @@ fn codex_name(store: &str, id: &str) -> String {
 
 /// Copilot has it in the session's folder, with whether he gave it.
 fn copilot_name(store: &str, id: &str) -> String {
-    let all = std::fs::read_to_string(format!("{store}/session-state/{id}/workspace.yaml")).unwrap_or_default();
-    let of = |k: &str| all.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").trim().trim_matches(['"', '\'']);
-    if of("user_named:") == "true" { of("name:").into() } else { String::new() }
+    let (name, his, _) = copilot_says(&format!("{store}/session-state/{id}"));
+    if his { name } else { String::new() }
+}
+
+/// What the `workspace.yaml` in the folder of a Copilot session says: its name, whether he gave it, and the folder it works in.
+pub fn copilot_says(own: &str) -> (String, bool, String) {
+    let all = std::fs::read_to_string(format!("{own}/workspace.yaml")).unwrap_or_default();
+    let of = |key: &str| {
+        let mut lines = all.lines().skip_while(|l| !l.starts_with(key));
+        let v = lines.next().map_or("", |l| l[key.len()..].trim());
+        // A name of several lines stands below its key, further in.
+        if v.starts_with(['|', '>']) {
+            return lines.take_while(|l| l.is_empty() || l.starts_with(' ')).map(str::trim).collect::<Vec<_>>().join(" ").trim().to_string();
+        }
+        match v.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
+            Some(v) => v.replace("''", "'"),
+            None => serde_json::from_str(v).unwrap_or_else(|_| v.trim_matches('"').to_string()),
+        }
+    };
+    (of("name:"), all.lines().any(|l| l.trim_end() == "user_named: true"), of("cwd:"))
+}
+
+/// The process that has the Copilot session in the folder `own` open. The file of one that was killed stays, and its number may be
+/// another's.
+pub fn copilot_has(own: &str) -> Option<i32> {
+    let locks = std::fs::read_dir(own).into_iter().flatten().flatten();
+    let mut pids = locks.filter_map(|e| e.file_name().to_str()?.strip_prefix("inuse.")?.strip_suffix(".lock")?.parse().ok());
+    pids.find(|p| kind(&proc::name(*p)).is_some())
 }
 
 /// Codex keeps no file per process. Its sessions are
@@ -553,7 +578,7 @@ pub fn usual_store(kind: &str) -> String {
 
 /// The agent's folder that a resume command sets, if it sets one.
 pub fn store_in(command: &str) -> Option<String> {
-    let v = command.split_whitespace().find_map(|w| w.strip_prefix("CLAUDE_CONFIG_DIR=").or(w.strip_prefix("CODEX_HOME=")))?;
+    let v = command.split_whitespace().find_map(|w| ["CLAUDE_CONFIG_DIR=", "CODEX_HOME=", "COPILOT_HOME="].iter().find_map(|v| w.strip_prefix(v)))?;
     let v = v.trim_matches(['"', '\'']);
     let rest = v.strip_prefix("~/").or(v.strip_prefix("$HOME/"));
     Some(rest.map_or(v.to_string(), |r| format!("{}/{r}", std::env::var("HOME").unwrap_or_default())).trim_end_matches('/').to_string())

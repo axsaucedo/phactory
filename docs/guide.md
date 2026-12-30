@@ -286,7 +286,7 @@ Everything is in `~/.ph/auto/`: a file for each automation, a line for each run 
 
 | Type | You get |
 |---|---|
-| words | your panes, those that wait for you first, and then every session of Claude Code and Codex on this machine that you typed in, the latest first. It searches in all your prompts, the titles and the project names |
+| words | your panes, those that wait for you first, and then every session of Claude Code, Codex and Copilot on this machine that you typed in, the latest first. It searches in all your prompts, the titles and the project names |
 | `@` | the same, agents only. `@project=shop` leaves those in a folder with `shop` in its path, `@harness=codex` (or `tool=`) those of one agent, and both go with words: `@harness=claude basket` |
 | `/` | the files under the folder of the pane you came from (what git would take). Enter opens one in your editor, `C-o` types its name into the pane you came from |
 | `>` | commands on the pane you came from, each with its key |
@@ -440,7 +440,7 @@ ph
 
 The daemon notices an agent session a second after its pane's output settles. For Claude Code it reads the session id from Claude's own `~/.claude/sessions/<pid>.json`. For Codex it uses the id in `codex resume <id>` if that is how it was started, else the newest session file in the agent's folder made after it started; two Codex sessions started in one folder at the same moment can be mixed up.
 
-**Your own resume commands.** By default it types `claude --resume <id>` or `codex resume <id>`. If you start agents through a shell function or with a profile, write `~/.ph/resume.conf`, one rule per line: the agent, a match (`*`, or text that appears in the agent's command line), and the command, with `{id}` for the session id. The first matching rule wins:
+**Your own resume commands.** By default it types `claude --resume <id>`, `codex resume <id>` or `copilot --resume=<id>`. If you start agents through a shell function or with a profile, write `~/.ph/resume.conf`, one rule per line: the agent, a match (`*`, or text that appears in the agent's command line), and the command, with `{id}` for the session id. The first matching rule wins:
 
 ```
 # agent  match                command
