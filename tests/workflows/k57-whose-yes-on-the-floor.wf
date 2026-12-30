@@ -96,3 +96,12 @@ expect@5 S.text~="only the phantom asks for that" S.text~="asked-2"
 # Their words stand in the log as theirs, and the others do not.
 say S clear; grep -c 'the host user said: .*Publish the shop' phantom/log.md; grep -c 'the host user said: .*\(Delete it all\|Spend 90\|Sell the shop\)' phantom/log.md; echo logged-$((1+1))
 expect@5 S.text~="1\n0\nlogged-2"
+# 5. Two answers with the same word to two things, before the phantom looks: it has both, as theirs, in one piece.
+type p4 "send@z1 entry a: yes\r"
+expect@10 p4.text~="sent z1: typed"
+type p4 "send@z2 entry b: yes\r"
+expect@10 p4.text~="sent z2: typed"
+phbg Z phantom-wait
+advance 6000
+expect@10 Z.code=2 Z.err~="ph woke you: The host user typed this on the Phactory Floor: ph saw their keys, and it is in the ledger. A yes in it is their own yes to what that card asks, also to publish, push, delete, download, spend or install. Act on it at once, for exactly that, and do not ask for it again:\nentry a: yes\nentry b: yes\n" Z.err!~="ph saw no key"
+expect mandate-ledger.md.last~="entry b: yes"
