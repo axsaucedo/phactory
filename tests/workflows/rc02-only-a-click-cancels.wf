@@ -22,7 +22,7 @@ expect N.code=1 N.err~="only the host user restarts ph without the countdown" G.
 # Keys, a request, and clicks from elsewhere.
 focus T
 termkeys G Escape Enter C-c
-say T clear; grep -c 'the second half' working.jsonl; $PH_BIN send B "$(printf '\033[<0;27;40M')"; $PH_BIN do $PH_SOCK '{"op":"cancel"}'; $PH_BIN do $PH_SOCK '{"op":"input","data":"G1s8MDsyNzs0ME0bWzwwOzI3OzQwbQ==","hand":true}'; echo tri''ed
+say T clear; grep -c 'the second half' working.jsonl; $PH_BIN send B "$(printf '\033[<0;27;40M')"; $PH_BIN do $PH_SOCK "'{\"op\":\"cancel\"}'"; $PH_BIN do $PH_SOCK "'{\"op\":\"input\",\"data\":\"G1s8MDsyNzs0ME0bWzwwOzI3OzQwbQ==\",\"hand\":true}'"; echo tri''ed
 expect@10 T.text~="tried" T.text~="\n1\n" T.text~="unknown op cancel" G.row.39~=" ph restarts in " G.row.39~="not cancelled" S.text!~="A has"
 # The host user's, beside the button and with another one.
 termraw G "\x1b[<0;6;40M\x1b[<0;6;40m\x1b[<2;27;40M\x1b[<2;27;40m\x1b[<0;27;39M\x1b[<0;27;39m"

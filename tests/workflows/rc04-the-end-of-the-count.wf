@@ -15,7 +15,7 @@ expect W.text~=" ph restarts in " S.text!~="code"
 # Longer than a command waits for a word of the daemon.
 sleep 6000
 expect W.text~=" ph restarts in 5" S.text!~="code"
-say V $PH_BIN do $PH_SOCK '{"op":"advance","a":61000}'
+say V $PH_BIN do $PH_SOCK "'{\"op\":\"advance\",\"a\":61000}'"
 expect@15 S.text~="ph restarts, and its windows come back by themselves" S.text~="code 0"
 expect@20 W.text~="φactory" W.text!~="ph restarts in"
 say V clear; until $PH_BIN ls 2>/dev/null | grep -q attached; do sleep 0.1; done; echo ba''ck

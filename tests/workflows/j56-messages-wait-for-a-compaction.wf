@@ -31,7 +31,7 @@ expect A.text!~="the first" A.text!~="go on" A.text!~="the second" A.text!~="can
 say S clear; rm compact-holds
 expect@10 C.code=0 C.out="A        compacted, 356,000 to 15,000 tokens"
 expect@20 A.text~="the second" A.text!~="canceled"
-write order.sh "clear; $PH_BIN read A --history | grep -v took | grep -o 'compact is over\|the first\|go on\|the second' | uniq | tr '\n' ,; echo"
+write order.sh "clear; $PH_BIN read A --history | grep -v took | grep -oE 'compact is over|the first|go on|the second' | uniq | tr '\n' ,; echo"
 say S sh order.sh
 expect@5 S.text~="compact is over,the first,the second,"
 # Nothing in the record.
