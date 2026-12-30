@@ -16,7 +16,7 @@ expect clients=1 tabs=2
 phrun R set group=tabs sidebar=on width=30
 tab 1
 focus A
-say A stty raw -echo; printf '\033[?1002h\033[?1006h'; printf ready-A; cat -v
+say A stty raw -echo; printf '\033[?1002h\033[?1006h'; printf rea''dy-A; cat -v
 expect A.text~="ready-A" side>=30
 phrun V view --full doc.md
 expect popup=p4 G.screen~="q closes" G.modes~="pixels=1"

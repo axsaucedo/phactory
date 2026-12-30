@@ -5,7 +5,7 @@ ref: own
 term T 100 20
 expect clients=1 tabs=1
 say p1 echo one two three
-expect p1.text~="one two three"
+expect p1.text~="\none two three"
 termkeys T C-a [ k V y
 expect T.clip="one two three" p1.mode=
 buffer

@@ -7,7 +7,9 @@ ref: own
 size 120 40
 newtab G fake:ghostty ghostty /bin/sh
 newtab S /bin/sh
-write own.sh "export HOME=$PWD/home PH_SOCK=$PH_RUN_DIR/renew-$$.sock PH_DIR=$PWD/home/.ph PH_DEFAULT_CMD=/bin/sh SHELL=/bin/sh TERM_PROGRAM=ghostty TERM_PROGRAM_VERSION=1.4.0 PH_SHADER=0badc0de; unset PH_PANE TMUX XDG_CONFIG_HOME\nmkdir -p home/.config/ghostty; echo $PH_SOCK > sock; clear"
+write own.sh "export HOME=$PWD/home PH_SOCK=$PH_RUN_DIR/renew-$$.sock PH_DIR=$PWD/home/.ph PH_DEFAULT_CMD=/bin/sh SHELL=/bin/sh TERM_PROGRAM=ghostty TERM_PROGRAM_VERSION=1.4.0 PH_SHADER=0badc0de; unset PH_PANE TMUX XDG_CONFIG_HOME\nmkdir -p home/.config/ghostty; echo $PH_SOCK > sock; /usr/bin/perl -e 'use POSIX; fork and exit; POSIX::setsid(); exec @ARGV' /bin/sh last.sh $PPID < /dev/null > /dev/null 2>&1; clear"
+# A red run never comes to the last line here, and that ph would be left behind: when this pane has ended, whoever runs with that socket still is ended.
+write last.sh "i=0; while [ $i -lt 400 ] && kill -0 $1 2> /dev/null; do i=$((i+1)); n=$(sed -n 's/^ph: daemon pid \\([0-9]*\\) on .*/\\1/p' home/.ph/daemon.log 2> /dev/null | tail -1); p=${n:-$p}; sleep 0.5; done; case $(ps -o command= -p ${p:-0}) in *$PH_SOCK*) kill $p;; esac"
 write see.sh "export HOME=$PWD/home PH_DIR=$PWD/home/.ph PH_SOCK=$(cat sock); unset PH_PANE\nclear; $PH_BIN look | tail -1; echo \"reloads $(cat reloads 2>/dev/null | wc -l | tr -d ' ')\""
 say G . ./own.sh
 # without our file in its config there is nothing to reload

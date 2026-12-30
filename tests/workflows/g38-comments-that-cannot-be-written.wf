@@ -30,8 +30,8 @@ say S clear; cat notes/open/doc-1.txt; ls notes/owed; echo looked-$((1+1))
 expect S.text~="doc.md:1: first\n    > Plan\ndoc-1.json\nlooked-2"
 # Tried again while it still cannot be: nobody hears of it twice.
 advance 11000
-say S clear; grep -c "cannot be written" banners; echo looked-$((1+2))
-expect S.text~="looked-3" G.row.39!~="cannot be written"
+say S clear; echo told-$(grep -c 'cannot be written' notify.jsonl); echo looked-$((1+2))
+expect S.text~="told-1\nlooked-3" G.row.39!~="cannot be written"
 # Once it can be, the session has them, and the row that said so has left the list.
 expect@10 A.state=working
 phrun F1 send A finish --enter

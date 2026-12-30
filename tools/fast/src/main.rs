@@ -160,6 +160,16 @@ pub unsafe extern "C" fn execvp(file: *const c_char, argv: *const *const c_char)
 }
 
 fn main() {
+    // One that counts its lines (make fast-map) and has no word of where to, as the ph that a window starts with an environment of its
+    // own, would leave a file of counts in the folder that it is in: this one, or the home folder.
+    #[cfg(counts)]
+    if std::env::var_os("LLVM_PROFILE_FILE").is_none() {
+        unsafe extern "C" {
+            fn __llvm_profile_set_filename(name: *const c_char);
+        }
+        // SAFETY: a C string that is never freed. Nothing is written before the end of this process.
+        unsafe { __llvm_profile_set_filename(c"/dev/null".as_ptr()) };
+    }
     let me = std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned();
     if let Ok(own) = std::env::var("FAST_LINKS") {
         let all: Vec<Vec<u8>> = std::env::args_os().map(|a| a.as_bytes().to_vec()).collect();

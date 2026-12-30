@@ -17,7 +17,7 @@ say S sh ph.sh --add phantom "Which harbour comes first?"
 expect@5 S.text~="1\n--add code 0" T.row.7~="NEEDS YOU                    1"
 focus phantom
 termkeys T h e l l o Enter
-expect@5 phantom.text~="hello"
+expect@5 phantom.text~="said: hello"
 sleep 500
 expect T.row.7~="NEEDS YOU                    1" T.screen~="Which harbour comes first?"
 focus S

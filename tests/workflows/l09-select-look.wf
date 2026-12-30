@@ -6,7 +6,7 @@
 ref: own
 term G 100 30 +shader
 term T 100 30
-expect clients=2 tabs=1 G.fx.pick=none
+expect clients=2 tabs=1 G.fx.pick=none p1.text~="$"
 say p1 echo alpha beta gamma
 expect p1.text~="alpha beta gamma"
 termraw G "\x1b[<0;2;4M\x1b[<32;11;4M"

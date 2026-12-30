@@ -33,7 +33,7 @@ newtab phantom /bin/sh
 say phantom $PH_BIN tell A --yes 1 'go on'
 expect@10 phantom.text~="A taken" mandate-ledger.md.lines=1 A.kind=
 kill phantom
-say S clear; echo '2. Short runs.' >> mandate.md; cp mandate.md was; echo ok4
+say S clear; echo '2. Short runs.' >> mandate.md; cp mandate.md was; echo ok''4
 expect S.text~="ok4"
 phrun P set phantom=claude
 phrun P phantom
