@@ -17,7 +17,8 @@ write shop.md "fix the cart"
 # From a session: that one is the coordinator, and the brief is the file that the prompt names.
 say M quit
 expect M.text~="bye"
-write go.sh "sleep 1; $PH_BIN new -n W claude --session-id kid-1 \"Read your brief at $PH_DIR/shop.md and follow it.\"; $PH_BIN quick \"count the words id=q-1\"; $PH_BIN new -n X codex \"count the lines\""
+# It starts them once Claude Code is there again in its pane.
+write go.sh "for i in $(seq 100); do $PH_BIN ls --json | jq -e '.[] | select(.pane == \"M\" and .state == \"idle\")' > /dev/null && break; sleep 0.05; done; $PH_BIN new -n W claude --session-id kid-1 \"Read your brief at $PH_DIR/shop.md and follow it.\"; $PH_BIN quick \"count the words id=q-1\"; $PH_BIN new -n X codex \"count the lines\""
 say M sh go.sh & claude --resume main-1
 expect@8 W.session=kid-1
 expect@5 told-W~="Your coordinator is the session in pane `M`" told-W~="ph tell M" told-W~="/shop.md`: read all of it"
@@ -47,5 +48,8 @@ expect@5 S.text~="YY has coordinator\nscan has worker\nphantom has phantom\nshop
 phrun N new -n Z claude --append-system-prompt MINE
 expect@5 told-Z=MINE
 # A setting of his own in Codex would be lost, so then ph adds nothing.
-say S clear; mkdir -p codex; echo "developer_instructions = 'mine'" >> codex/config.toml; $PH_BIN new -n V codex --yolo; sleep 1; ls told-V
+say S clear; mkdir -p codex; echo "developer_instructions = 'mine'" >> codex/config.toml; $PH_BIN new -n V codex --yolo
+# What it was started with is written down before it says that it is ready.
+expect@5 V.text~="ready"
+say S ls told-V
 expect@5 S.text~="told-V: No such file"
