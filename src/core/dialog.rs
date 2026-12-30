@@ -177,6 +177,16 @@ fn read(screen: &str) -> Option<Shown> {
     blocked(&rows).or_else(|| of_codex(&rows)).or_else(|| of_copilot(&rows)).or_else(|| of_claude(&rows)).or_else(|| with_options(&rows))
 }
 
+/// The screen without the rule that Claude Code draws under a question in a session with a name, as the phantom: "──── phantom ─", and
+/// whether there was one. Only as the last thing on the screen, under a question's own last row: any other rule can be the start of one (at50).
+fn unnamed<'a>(rows: &'a [&'a str]) -> (&'a [&'a str], bool) {
+    let Some(end) = rows.iter().rposition(|r| !r.is_empty()) else { return (rows, false) };
+    let name = rows[end].trim_matches('─');
+    let named = rows[end].starts_with("───") && rows[end].ends_with('─') && name.starts_with(' ') && name.ends_with(' ') && !name.trim().is_empty();
+    let under = rows[..end].iter().rfind(|r| !r.trim().is_empty()).is_some_and(|r| r.to_lowercase().contains("esc to "));
+    if named && under { (&rows[..end], true) } else { (rows, false) }
+}
+
 /// The answers of its questions at the start that have no numbers. Only these: of others nobody could tell where one ends and the next begins.
 const AT_START: [&str; 9] = ["Yes", "No (recommended)", "Use this MCP server", "Use this and all future MCP servers in this project", "Continue without using this MCP server", "No, disable external imports", "Yes, allow external imports", "No, exit", "Yes, I accept"];
 
@@ -185,6 +195,7 @@ const AT_START: [&str; 9] = ["Yes", "No (recommended)", "Use this MCP server", "
 /// screen. Only the numbered ones have options here. All others are answered in their tab, and so is one that allows everything or is
 /// about a login.
 fn with_options(rows: &[&str]) -> Option<Shown> {
+    let (rows, _) = unnamed(rows);
     let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
     let shown = |below: usize, options: Vec<Choice>| {
         let start = rows[..below].iter().rposition(|r| r.starts_with("───"))? + 1;
@@ -227,6 +238,7 @@ fn with_options(rows: &[&str]) -> Option<Shown> {
 }
 
 fn of_claude(rows: &[&str]) -> Option<Shown> {
+    let (rows, named) = unnamed(rows);
     // Those of "Trust this folder?" have no numbers. They count only as the last thing on the screen, over its own last row: a command
     // that quotes them above numbered answers would turn the keys round.
     let trust = |r: &str| ["No, exit", "Yes, I trust this folder"].into_iter().find(|w| r.trim_start_matches([' ', '❯']) == *w).map(|w| (r.trim_start().starts_with('❯'), w.to_string()));
@@ -241,7 +253,11 @@ fn of_claude(rows: &[&str]) -> Option<Shown> {
     // Numbers that a session only quotes have other rows below them. Below its own answers Claude
     // Code has one row, " tab to amend · esc to cancel". What stands under that can be a status line of theirs, but no rule: a dialog begins so.
     let mut below = rows[first..].iter().skip_while(|r| r.starts_with("   ") || r.starts_with(" ❯ ")).filter(still).filter(|r| !r.trim().is_empty());
-    if lasting.is_none() && (below.next().is_some_and(|r| !r.to_lowercase().ends_with("esc to cancel")) || below.any(|r| r.starts_with("───"))) {
+    if lasting.is_none() && (below.next().is_some_and(|r| !r.to_lowercase().ends_with("esc to cancel")) || below.any(|r| named || r.starts_with("───"))) {
+        return None;
+    }
+    // One question has one marked answer.
+    if rows[first..].iter().filter(|r| r.trim_start().starts_with('❯')).count() != 1 {
         return None;
     }
     // Its rule stands at the edge. One further in belongs to the command, and hides nothing of it.
