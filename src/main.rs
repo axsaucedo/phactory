@@ -249,7 +249,11 @@ pub fn main() {
             }
             let cwd = folder(&dir);
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
-            let r = call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "level": level, "argv": rest.collect::<Vec<_>>(), "parent": me, "no_focus": no_focus || hidden, "env": env}));
+            let run: Vec<&String> = rest.collect();
+            if !me.is_empty() && let Some(why) = told::own_settings(&run) {
+                eprintln!("ph: {why}");
+            }
+            let r = call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "level": level, "argv": run, "parent": me, "no_focus": no_focus || hidden, "env": env}));
             opened(r.and_then(|v| if hidden && v["ok"] == true { call(json!({"op": "hide", "panes": [v["text"]]})).map(|h| if h["ok"] == true { v } else { h }) } else { Ok(v) }), as_json)
         }
         "apply" if a.len() > 1 => say(apply::apply(&a[1..])),

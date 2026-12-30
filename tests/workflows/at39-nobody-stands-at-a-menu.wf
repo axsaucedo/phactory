@@ -1,0 +1,38 @@
+# A session that works for another one, or for an automation, has nobody who sees a menu of Claude Code. So ph starts it with settings by which
+# Claude Code says no at once where a menu would come, and the session goes on. One that the host user starts keeps its menus. The host user can
+# look into such a session at any time: it stays what it was started as, also after a restart. ph's own hold ends there after 5 minutes, with a
+# reason for the session and a line in the ledger. What the real Claude Code makes of the settings is tried in make agents-real.
+ref: own, 30 December 2026
+write phantom/.transcript "/an-older-talk"
+size 200 45
+newtab S /bin/sh
+newtab B fake:claude agent
+write floor.sh "exec $PH_FAKE floor"
+write new.sh "f=\"$PH_FAKE as B $PH_BIN new --no-focus\"; $f -n W claude --session-id kid-1; $f -n O claude --settings mine --session-id kid-2; $f -n P claude --append-system-prompt mine --session-id kid-3; $f -n A claude agent; echo made-$((1+1))"
+term T 200 45 +shader
+expect clients=1 B.state=idle
+say S sh new.sh
+expect@10 S.text~="made-2" W.session=kid-1 O.session=kid-2 P.session=kid-3 A.state=idle
+expect@5 told-args-W~="agent-hooks/claude-alone.json" told-args-P~="--settings|" told-args-P~="agent-hooks/claude-alone.json"
+# Settings of its own stay alone, since Claude Code takes one file, and whoever starts it is told.
+expect told-args-O~="--settings|mine" told-args-O!~="claude-alone" S.text~="this session has settings of its own" S.text~="denyInsteadOfPrompting"
+say S clear; jq -c .permissions agent-hooks/claude-alone.json agent-hooks/claude.json; $PH_BIN new --no-focus -n H claude --session-id his-1; echo mine-$((1+1))
+expect@5 S.text~="{\"denyInsteadOfPrompting\":true}\nnull\n" S.text~="mine-2" H.session=his-1
+expect told-args-H!~="claude-alone"
+# An automation.
+phrun U auto add scan --when "weekly sat 09:00" "look for dead links id=a-1"
+phrun U auto run scan
+expect@8 scan.session=a-1 told-args-scan~="agent-hooks/claude-alone.json"
+# After a restart ph types the command into a shell, whoever started the session, and asks for the file there. Each is what it was. The same when
+# its pane was closed and it is opened again.
+write told-args-W "nothing"
+write told-args-H "nothing"
+restart
+expect@10 W.session=kid-1 H.session=his-1
+expect@5 told-args-W~="agent-hooks/claude-alone.json" told-args-H!~="claude-alone"
+phrun K close W
+phrun O open kid-1
+expect@10 O.code=0
+newtab E /bin/sh
+say E grep -l claude-alone told-args-p* | wc -l; echo open-$((1+1))
+expect@5 E.text~="       1\nopen-2"

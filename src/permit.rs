@@ -8,6 +8,8 @@ use std::time::Duration;
 
 /// So many seconds the hook may wait, by its entry in Claude Code's settings (setup/agents.rs). Then the question goes to its own pane.
 pub const HOLD: i64 = 86400;
+/// So many seconds a session waits for its card that nobody sits at. Then it is refused for now, and the session goes on with the rest.
+pub const WAITS: i64 = 300;
 /// A longer one is answered in its pane only: nobody reads all of it on a card.
 const MOST: usize = 6000;
 
@@ -90,6 +92,7 @@ pub fn hold(e: &Value) {
         // This one call, and nothing more: no rule for the next ones is ever sent (`updatedPermissions`).
         "yes" => json!({"behavior": "allow"}),
         "no" => json!({"behavior": "deny", "message": format!("The host user said no to this{}. Do not try it in another way; ask them what they want instead.", if why.is_empty() { String::new() } else { format!(": {why}") })}),
+        "late" => json!({"behavior": "deny", "message": format!("Nobody has answered this on the host user's card within {} minutes, so it is refused for now. Go on with the rest, and do not try it in another way. If it still matters at the end, run ph needs with what waits for their yes.", WAITS / 60)}),
         _ => return,
     };
     println!("{}", json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}));

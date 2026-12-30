@@ -1,0 +1,38 @@
+# ph holds five kinds of act for a card. A session that nobody sits at waits 5 minutes for it: then the act is refused for now, with the reason and
+# what to do in its place, and the session goes on. The ledger has it. The card stays also while the host user looks at that pane, since it shows
+# no menu of its own. A session that they sit at has its own menu all the while, and its card stays for as long as they need.
+ref: own, 30 December 2026
+write phantom/.transcript "/an-older-talk"
+size 200 45
+newtab S /bin/sh
+newtab B fake:claude agent
+write floor.sh "exec $PH_FAKE floor"
+write new.sh "$PH_FAKE as B $PH_BIN new --no-focus -n A claude agent; echo made-$((1+1))"
+term T 200 45 +shader
+expect clients=1 B.state=idle
+say S sh new.sh
+expect@10 S.text~="made-2" A.state=idle
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+say A "permit Bash {\"command\":\"gh release create v1\"}"
+say B "permit Bash {\"command\":\"gh release create v2\"}"
+expect@10 asks~="A held" asks~="B held"
+advance 240000
+sleep 300
+expect asks~="A held" asks~="B held" mandate-ledger.md.lines=0
+focus A
+expect@5 focus=A
+sleep 300
+expect asks~="A held"
+termkeys T C-a g
+expect@5 focus=phantom
+advance 70000
+expect@10 A.text~="\"behavior\":\"deny\"" A.text~="refused for now" A.text~="ph needs" asks!~="A held"
+expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A asked for a permission (" mandate-ledger.md.last~="nobody answered within 5 minutes, so ph refused it for now" mandate-ledger.md.last~="gh release create v1"
+# Theirs waits on.
+advance 3600000
+sleep 300
+expect asks~="B held" B.text!~="hook:"
+type p6 "yes\r"
+expect@10 B.text~="\"behavior\":\"allow\""

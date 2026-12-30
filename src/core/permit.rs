@@ -8,6 +8,7 @@ use super::recent::Visit;
 use crate::clock::Instant;
 use crate::input::Ev;
 use crate::layout::PaneId;
+use crate::permit::WAITS;
 use crate::proto::{Reply, Req};
 use crate::vt::{Key, Mods};
 use crate::{clock, proc};
@@ -207,9 +208,14 @@ impl Core {
         }
     }
 
-    /// They look at the pane, where its own dialog is.
+    /// They look at the pane, where its own dialog is. A session that nobody sits at has none, so its card stays also then.
     fn sees(&self, id: PaneId) -> bool {
-        self.visible(id) || self.ui.iter().any(|c| c.pane == Some(id))
+        !self.alone(id) && (self.visible(id) || self.ui.iter().any(|c| c.pane == Some(id)))
+    }
+
+    /// It works for another session or for an automation, and was started so (told.rs).
+    fn alone(&self, id: PaneId) -> bool {
+        self.panes.get(&id).is_some_and(|p| p.env.contains_key(crate::told::STARTED_BY) || !p.auto.is_empty())
     }
 
     /// Lets go of what cannot wait here any longer: they have come to its pane, the Floor is gone, or the hook or the pane is. Its
@@ -223,6 +229,15 @@ impl Core {
                 if gone {
                     self.child_heard(a.pane, &a.child, &a.words);
                 }
+            } else if self.alone(a.pane) && clock::epoch() - a.since >= WAITS {
+                let name = self.name_of(Some(a.pane));
+                // It is refused also where that cannot be written.
+                if let Err(e) = self.ledger(&format!("{name} asked for a permission ({}), and nobody answered within {} minutes, so ph refused it for now: {}", a.code, WAITS / 60, json!(a.text))) {
+                    eprintln!("ph: {e}");
+                }
+                let _ = a.reply.send(Some(Reply::text("late")));
+                self.child_heard(a.pane, &a.child, &a.words);
+                self.log(json!({"pane": name, "permit": a.code, "answer": "late"}));
             } else {
                 self.permits.asks.push(a);
             }

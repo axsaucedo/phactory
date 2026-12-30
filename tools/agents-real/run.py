@@ -354,8 +354,23 @@ class Agent:
             assert not any('word-last' in t for t in having('word-fresh').values()), 'the second /new was not taken'
             check('both at once', {one: 'word-busy', other: 'word-fresh'})
             print('        rollouts of a title: %d' % sum('a concise, single-line task title' in f.read_text(errors='replace') for f in (r.codex / 'sessions').rglob('rollout-*.jsonl')))
+        def alone():
+            """One that the phantom starts has nobody who sees a menu: what would ask is refused, it reads that and goes on, and the reason stands in its pane. Also after
+            a restart, where ph types its command into a shell. The folder is still asked for."""
+            c = n + '7'; at = self.folder(c)
+            r.press('phantom', 'RUN: ph new --no-focus -n %s -c %s -- %s :END' % (c, at, n), '\r')
+            r.card(c, str(at), 60); r.answer('yes', c)
+            for word in 'before', 'after':
+                asked = len(r.model.of('session'))
+                r.ask(c, 'touch %s.txt' % word); until(lambda: len(r.model.of('session')) > asked + 1, 30, 'the answer to the command'); rest(c)
+                assert c not in r.cards() and not (at / (word + '.txt')).exists(), 'it was not refused, %s the restart' % word
+                result = [b for m in r.model.of('session')[-1]['messages'] if isinstance(m['content'], list) for b in m['content'] if b.get('type') == 'tool_result'][-1]
+                print('        the session reads, %s the restart: %s' % (word, json.dumps(result['content'])[:300]), flush=True)
+                print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1500:], flush=True)
+                if word == 'before':
+                    r.restart(); r.person(); until(lambda: r.pane(c) and r.pane(c)['state'] != 'unknown' and r.pane(c)['program'] == n, 60, 'the session'); rest(c)
         # What Claude Code shows of a long command is its own screen's matter: its five acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([start] if n == 'claude' else [long, two]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        return [trust, yes, no, changed] + ([start, alone] if n == 'claude' else [long, two]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
