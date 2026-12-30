@@ -321,7 +321,6 @@ class Agent:
                 r.card(c, 'touch on.txt'); r.answer('yes', c); until((folder / 'on.txt').exists, 15, 'the file'); rest(c)
                 if word == 'yes': until(lit, 20, 'the word of the extension')
                 else: assert not lit(), 'it ran after a no'
-        if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         def rollout():
             """Two in one folder: ph names for each the session that has its prompt, also after /new. The rollouts are open in Codex's own server and not
             in the process of the pane (0.180.0), and ph goes by the last Enter there (agents::codex_id). Who has them open is printed at each step. Which session is the right one is read from the prompts alone."""
@@ -456,7 +455,7 @@ class Agent:
                 r.ph('focus', r.floor)  # with its pane in front ph leaves the question to the pane
                 return folder
             pushes(n + '12', starts=starts)
-        def phantom():
+        def lead():
             """The phantom itself, by the settings that ph gives it (dontAsk), in its own folder, with the Floor in front."""
             def starts(c):
                 assert json.loads((r.lead_dir / '.claude/settings.json').read_text())['permissions']['defaultMode'] == 'dontAsk'
@@ -490,8 +489,9 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
                 print('        %s: the tool is %s, %d requests in 20 s, state %s, it reads %s' % (word, 'there' if ASKS[word][0] in [t.get('name') for t in body.get('tools', [])] else 'NOT there', len(r.model.of('session')) - before, r.pane(c)['state'], results[-1:] or 'nothing'))
                 print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
                 assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
+        if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, phantom, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
