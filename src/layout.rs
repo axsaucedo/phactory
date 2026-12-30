@@ -16,7 +16,7 @@ pub enum Dir {
     V, // a above b
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Node {
     Leaf(PaneId),
     Split { dir: Dir, ratio: f64, a: Box<Node>, b: Box<Node> },
