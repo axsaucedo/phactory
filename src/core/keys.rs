@@ -74,6 +74,16 @@ impl Core {
                 passed += 1;
                 continue;
             }
+            if self.hand && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
+                self.countdown.typed();
+            }
+            // Before anything that could take it, since the button is over all of that.
+            if let Ev::Mouse(m) = &e
+                && only.is_none()
+                && self.press_cancel(m)
+            {
+                continue;
+            }
             self.note_place(); // the last one may have moved him, and one read has many
             self.note_setting();
             self.come_back(); // the last one may have closed what floated
@@ -222,10 +232,8 @@ impl Core {
             (p.quit, p.keyed) = (false, true);
             p.hand = if self.hand { Some(Instant::now()) } else { p.hand };
             p.typed = Some(Instant::now());
-            // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
-            // what a terminal that tells them apart sends.
-            let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
-            let mut first = false;
+            let (mut first, mut waits) = (false, false);
+            let stops = matches!(&e, Ev::Key(k) if k.is('c', Mods::CTRL));
             match e {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
                 Ev::Key(k) => {
@@ -250,6 +258,9 @@ impl Core {
                 _ => self.unhandled += 1,
             }
             self.typed_in(id, enter, true);
+            if stops {
+                self.permits.stopped(id);
+            }
             if first {
                 self.save();
             }
@@ -317,6 +328,10 @@ impl Core {
             let bytes = input::encode_for(&p.term, k);
             let first = p.runs_again(&bytes);
             p.his(bytes);
+            let id = p.id;
+            if k.is('c', Mods::CTRL) {
+                self.permits.stopped(id);
+            }
             if first {
                 self.save();
             }

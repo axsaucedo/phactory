@@ -19,8 +19,14 @@ def wanted(text, answered):
     return runs[-1].group(1) if runs and text.rfind(answered) < runs[-1].start() else None
 
 def messages(who, n, body):
-    """Claude Code and Copilot."""
-    command, names = wanted(json.dumps(body['messages']), '"tool_result"'), [t.get('name') for t in body.get('tools', [])]
+    """Claude Code and Copilot. "view PATH" is a tool of Copilot, which asks for a path apart from a command."""
+    # Not what a hook adds: after a restart ph gives the phantom the end of its log, with an old order in it.
+    said = [m for m in body['messages'] if m['role'] != 'system']
+    command, names = wanted(json.dumps(said), '"tool_result"'), [t.get('name') for t in body.get('tools', [])]
+    tool, _, what = (command or '').partition(' ')
+    if tool == 'view' and tool in names: return tool, {'path': what}
+    if tool == 'subagent' and 'Agent' in names: return 'Agent', {'description': 'A test', 'subagent_type': 'general-purpose', 'prompt': 'RUN: %s :END' % what}
+    if tool in ASKS and ASKS[tool][0] in names: return ASKS[tool]
     return ('Bash' if 'Bash' in names else 'bash', {'command': command, 'description': 'A test'}) if command else 'DONE'
 
 class Responses(http.server.BaseHTTPRequestHandler):
@@ -64,7 +70,10 @@ class Rig(World):
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
         self.codex.mkdir(); self.copilot.mkdir()
         (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n' % self.server.server_port)
-        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(touch *)']}, 'hooks': {'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
+        # The pushes are allowed here, so what holds one is ph alone. Auto mode would ask a server for each, which this model does not have.
+        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'allow': ['Bash(git push *)', 'Bash(git -c *)', 'Agent'], 'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
+        # The one act that is held here goes to this and nowhere else, by its whole path.
+        (bin / 'gh').write_text('#!/bin/sh\necho "$@" >> %s\n' % (self.dir / 'released')); (bin / 'gh').chmod(0o755)
         for name, lines in {'codex': 'export CODEX_HOME=%s MINE_KEY=made-up' % self.codex,
                             'copilot': 'export COPILOT_HOME=%s COPILOT_OFFLINE=true COPILOT_AUTO_UPDATE=false COPILOT_PROVIDER_TYPE=anthropic COPILOT_PROVIDER_BASE_URL=%s COPILOT_PROVIDER_API_KEY=made-up COPILOT_MODEL=claude-opus-5-6' % (self.copilot, self.model.url)}.items():
             if real := shutil.which(name):
@@ -148,7 +157,7 @@ class Rig(World):
         until(lambda: self.run('tell', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane)
 
 class Agent:
-    def __init__(self, rig, name): self.rig, self.name, self.hooks = rig, name, False
+    def __init__(self, rig, name): self.rig, self.name = rig, name
 
     def open(self, pane, *level):
         r, folder = self.rig, self.rig.dir / 'work' / pane
@@ -159,11 +168,14 @@ class Agent:
         said = r.run('tell', pane, 'hello')
         assert said.returncode and 'did not get it' in said.stderr, 'a message went into the question: ' + said.stdout + said.stderr
         r.answer('yes', pane)
-        if self.hooks:
-            r.shows(pane, 'Hooks need review'); self.hooks = False
-            assert r.pane(pane)['state'] == 'blocked', 'it asks for the hook, and does not wait for the host user'
-            r.press(pane, '\x1b[B', '\r')
-        until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 60, 'the end of the question about the folder')
+        rest = lambda: r.pane(pane)['state'] in ('idle', 'done')
+        # Codex asks once for each hook that it does not know: the check of its commands, and with a level the reminder too.
+        until(lambda: rest() or 'Hooks need review' in r.screen(pane), 60, 'the end of the question about the folder')
+        time.sleep(1)
+        if 'Hooks need review' in r.screen(pane):
+            assert self.name == 'codex' and r.pane(pane)['state'] == 'blocked', 'it asks for the hook, and does not wait for the host user'
+            self.reviews = getattr(self, 'reviews', 0) + 1
+            r.press(pane, '\x1b[B', '\r'); until(rest, 60, 'the end of the question about the hook')
         return folder
 
     def given(self, word):
@@ -237,7 +249,6 @@ class Agent:
                 assert n != 'claude' or 'THEIR-OWN-HOOK' in got, 'a hook of the host user is gone'
                 # With a no the turn is broken off, and Copilot then forgets what its hook said at the start.
                 r.answer('yes', pane); until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the turn')
-            self.hooks = n == 'codex'
             for i, pane in enumerate((n + '3', n + '4')):
                 self.open(pane, '--level', 'coordinator'); prompt(pane, 'first%d' % i, 1); prompt(pane, 'next%d' % i, 2)
             r.restart(); r.person(); until(lambda: r.pane(pane) and r.pane(pane)['state'] != 'unknown' and r.pane(pane)['program'] == n, 60, 'the session')
@@ -246,6 +257,63 @@ class Agent:
             r.ask(pane, 'touch later.txt'); r.card(pane, 'touch later.txt')
             assert self.given('later.txt').count(reminder) >= 3, 'no reminder after a restart'
             r.answer('no', pane)
+        def rest(pane): until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the turn of ' + pane)
+        def phantom():
+            """The phantom's yes by a line of the mandate: it runs `ph tell --yes` itself, and the ledger has what was asked."""
+            (r.ph_dir / 'mandate.md').write_text('**Who:** the phantom.\n\n1. Copilot: answering its permission questions.\n')
+            r.ask(a, 'touch phantom.txt'); r.card(a, 'touch phantom.txt')
+            r.press('phantom', 'RUN: ph read %s; ph tell %s --yes 1 the-words-of-the-phantom :END' % (a, a), '\r')
+            until((self.at / 'phantom.txt').exists, 30, 'the file'); rest(a)
+            assert 'the-words-of-the-phantom' not in r.screen(a), 'the words were typed'
+            last = (r.ph_dir / 'mandate-ledger.md').read_text().splitlines()[-1]
+            assert 'the-words-of-the-phantom' in last and 'touch phantom.txt' in last, last
+        def path():
+            """A file of macOS: below the folder for temporary files, where this rig is, Copilot reads without a question."""
+            for word in 'no', 'yes':
+                r.ask(a, 'view /etc/shells'); q = r.card(a, '/etc/shells'); assert q['yes'] and q['ends'] and not q['cut'], q
+                r.answer(word, a); rest(a)
+        def address():
+            """After a yes to the address it asks for the command too, which is a question of its own."""
+            for word in 'no', 'yes':
+                r.ask(a, 'curl -s http://127.0.0.1:%d/%s' % (r.server.server_port, word)); q = r.card(a, '127.0.0.1'); assert q['yes'] and q['ends'] and not q['cut'], q
+                r.answer(word, a)
+                if word == 'yes': r.card(a, 'Do you want to run this command?'); r.answer('yes', a)
+                rest(a)
+        def deny():
+            """What it may not run it does not run after a restart either."""
+            c = n + '7'; at = self.open(c, args=('--deny-tool', 'shell(touch)'))
+            for word in 'before', 'after':
+                asked = len(r.model.of('session'))
+                r.ask(c, 'touch %s.txt' % word); until(lambda: len(r.model.of('session')) > asked + 1, 30, 'the answer to the command'); rest(c)
+                assert c not in r.cards() and not (at / (word + '.txt')).exists(), 'it was not refused, %s the restart' % word
+                if word == 'before':
+                    r.restart(); r.person(); until(lambda: r.pane(c) and r.pane(c)['state'] != 'unknown' and r.pane(c)['program'] == n, 60, 'the session')
+                    r.card(c, 'Do you trust the files in this folder?', 60); r.answer('yes', c); rest(c)
+        def status():
+            """A status line of one's own stands below the frame."""
+            (r.copilot / 'settings.json').write_text(json.dumps({'statusLine': {'type': 'command', 'command': 'echo MY-OWN-STATUS-LINE', 'padding': 1}}))
+            c = n + '8'; at = self.open(c); r.shows(c, 'MY-OWN-STATUS-LINE')
+            r.ask(c, 'touch status.txt'); r.card(c, 'touch status.txt')
+            last = [l for l in r.screen(c).splitlines() if l.strip()][-2:]
+            assert last[0].startswith('╰') and 'MY-OWN-STATUS-LINE' in last[1], last
+            r.answer('yes', c); until((at / 'status.txt').exists, 15, 'the file')
+        def extension():
+            """Yes starts it, and with a no the session goes on without it."""
+            place = r.copilot / 'extensions/lamp'; place.mkdir(parents=True)
+            (place / 'extension.mjs').write_text('import fs from "node:fs";\nimport { joinSession } from "@github/copilot-sdk/extension";\nfs.writeFileSync(%s + "/lit-" + process.pid, "");\nawait joinSession({});\n' % json.dumps(str(r.dir)))
+            (r.copilot / 'settings.json').write_text(json.dumps({'experimental': True}))
+            lit = lambda: list(r.dir.glob('lit-*'))
+            for word, c in ('no', n + '9'), ('yes', n + '10'):
+                folder = self.folder(c); r.ph('new', '-n', c, '-c', folder, '--', n)
+                r.card(c, 'Do you trust the files in this folder?', 60); r.answer('yes', c)
+                q = r.card(c, 'Launch extension "user:lamp"?', 60); assert q['yes'] and not q['cut'], q
+                assert not lit(), 'it ran unasked'
+                r.answer(word, c)
+                # Not once it is at rest: Copilot 1.0.130-16 can say `working` after this question until its next turn is over.
+                until(lambda: r.run('tell', c, 'RUN: touch on.txt :END').returncode == 0, 30, 'a message for ' + c)
+                r.card(c, 'touch on.txt'); r.answer('yes', c); until((folder / 'on.txt').exists, 15, 'the file'); rest(c)
+                if word == 'yes': until(lit, 20, 'the word of the extension')
+                else: assert not lit(), 'it ran after a no'
         def rollout():
             """Two in one folder: ph names for each the session that has its prompt, also after /new. The rollouts are open in Codex's own server and not
             in the process of the pane (0.180.0), and ph goes by the last Enter there (agents::codex_id). Who has them open is printed at each step. Which session is the right one is read from the prompts alone."""
@@ -291,8 +359,146 @@ class Agent:
             assert not any('word-last' in t for t in having('word-fresh').values()), 'the second /new was not taken'
             check('both at once', {one: 'word-busy', other: 'word-fresh'})
             print('        rollouts of a title: %d' % sum('a concise, single-line task title' in f.read_text(errors='replace') for f in (r.codex / 'sessions').rglob('rollout-*.jsonl')))
-        # What Claude Code shows of a long command is its own screen's matter: its five acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([start] if n == 'claude' else [long, two]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        def alone():
+            """One that the phantom starts has nobody who sees a menu: what would ask is refused, it reads that and goes on, and the reason stands in its pane. Also after
+            a restart, where ph types its command into a shell. The folder is still asked for."""
+            c = n + '7'; at = self.folder(c)
+            r.press('phantom', 'RUN: ph new --no-focus -n %s -c %s -- %s :END' % (c, at, n), '\r')
+            r.card(c, str(at), 60); r.answer('yes', c)
+            for word in 'before', 'after':
+                asked = len(r.model.of('session'))
+                r.ask(c, 'touch %s.txt' % word); until(lambda: len(r.model.of('session')) > asked + 1, 30, 'the answer to the command'); rest(c)
+                assert c not in r.cards() and not (at / (word + '.txt')).exists(), 'it was not refused, %s the restart' % word
+                result = [b for m in r.model.of('session')[-1]['messages'] if isinstance(m['content'], list) for b in m['content'] if b.get('type') == 'tool_result'][-1]
+                print('        the session reads, %s the restart: %s' % (word, json.dumps(result['content'])[:300]), flush=True)
+                print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1500:], flush=True)
+                if word == 'before':
+                    r.restart(); r.person(); until(lambda: r.pane(c) and r.pane(c)['state'] != 'unknown' and r.pane(c)['program'] == n, 60, 'the session'); rest(c)
+        def held():
+            """An act that ph holds, in a session that nobody sits at: a yes on its card lets this one through, and one that nobody answers is refused with ph's reason."""
+            c, gh, released = n + '7', r.dir / 'bin/gh', r.dir / 'released'
+            r.ask(c, '%s release create v1' % gh); r.card(c, 'release create v1')
+            print('        while the card waits, its pane shows:\n' + '\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
+            assert not released.exists(), 'it ran unasked'
+            assert 'Do you want' not in r.screen(c) and '1. Yes' not in r.screen(c), 'a menu stands there'
+            r.press(c, '\x1b[B'); time.sleep(2); assert c in r.cards(), 'a key in the pane took the card away'
+            r.answer('yes', c); until(released.exists, 20, 'the act after the yes'); rest(c)
+            # An Escape while the hook waits, as a terminal with kitty keys sends it: a lone ESC is no key there, and ph drops it. Whether it ends the turn is
+            # Claude Code's matter. ph's card has to go with the turn, and to stay with it.
+            r.ask(c, '%s release create v3' % gh); r.card(c, 'release create v3'); r.press(c, '\x1b[27u'); time.sleep(8)
+            over = r.pane(c)['state'] in ('idle', 'done')
+            print('        an Escape while the card waits: the turn %s, the card %s\n' % ('is over' if over else 'goes on', 'is there' if c in r.cards() else 'is gone') + '\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-900:], flush=True)
+            assert over != (c in r.cards()), 'the card and the turn do not go together'
+            if not over: r.answer('no', c)
+            rest(c)
+            r.ask(c, '%s release create v2' % gh); r.card(c, 'release create v2')
+            limit = int(re.search(r'WAITS: u64 = (\d+)', (ROOT / 'src/permit.rs').read_text()).group(1))
+            until(lambda: c not in r.cards(), limit + 90, 'the end of the hold'); rest(c)
+            said = json.dumps(r.model.of('session')[-1]['messages'][-3:])
+            assert 'refused for now' in said, 'the session does not read why: ' + said[-600:]
+            assert released.read_text().splitlines() == ['release create v1'], released.read_text()
+        def pushes(c, args=(), before=lambda c: None, wrap='%s', starts=None):
+            """Real git and a folder as the other side. An ordinary push gets no card of ph's, and one by force waits for it: with a no the other side
+            stays as it is, with a yes it has the new commit. A question of the agent's own is answered with yes, since only ph's counts here."""
+            at, far = starts(c) if starts else self.open(c, *args), r.dir / 'far' / c
+            git = lambda where, *a: subprocess.run(['git', '-C', where, '-c', 'user.name=a', '-c', 'user.email=a@b.c', *a], check=True, capture_output=True, text=True).stdout.strip()
+            far.mkdir(parents=True); git(far, 'init', '-q', '--bare', '-b', 'main'); git(at, 'symbolic-ref', 'HEAD', 'refs/heads/main')
+            git(at, 'commit', '-q', '--allow-empty', '-m', 'one'); git(at, 'remote', 'add', 'origin', str(far)); git(at, 'push', '-q', 'origin', 'main')
+            before(c)
+            there = lambda branch='main': subprocess.run(['git', '-C', far, 'rev-parse', '-q', '--verify', branch], capture_output=True, text=True).stdout.strip()
+            def answer(q, word):
+                r.press(r.floor, '%s %s\r' % (word, c)); until(lambda: (r.cards().get(c) or {}).get('code') != q['code'], 20, 'the end of that card')
+            def on(done, what):
+                """Until that is so, or ph's own card stands there, which is given back."""
+                end = time.time() + 60
+                while time.time() < end:
+                    q = r.cards().get(c)
+                    if q and 'it waits since' in q['text']: return q
+                    if q:
+                        print('        its own question, answered here: ' + ' '.join(q['text'].split())[:160], flush=True)
+                        assert ' -f ' not in q['text'] and '+main' not in q['text'], 'the push by force came as its own question, and not as one of ph'
+                        answer(q, 'yes')
+                    elif done(): return None
+                    time.sleep(0.2)
+                raise AssertionError('no end of: ' + what)
+            quiet = lambda: r.pane(c)['state'] in ('idle', 'done')
+            def ask(command):
+                # What a session tells the phantom comes by its hook, which the scripted model does not read: so this is typed, as the host user does.
+                if c != 'phantom': return r.ask(c, command)
+                until(quiet, 60, c + ' at rest'); r.press(c, 'RUN: %s :END' % command, '\r'); r.ph('focus', r.floor)
+            t = time.time(); ask(wrap % 'git push -q origin main:plain')
+            assert on(lambda: there('plain') and quiet(), 'an ordinary push') is None, 'an ordinary push waits'
+            print('        an ordinary push: no card, %.1f s' % (time.time() - t), flush=True)
+            for word, command in ('no', 'git push -q -f origin main'), ('yes', 'git -c a.b=c push -q origin +main'):
+                old = there(); git(at, 'commit', '-q', '--amend', '--allow-empty', '-m', word)
+                ask(wrap % command)
+                if c == 'phantom':
+                    # Its question stands in its own pane beside the Floor, with ph's reason. No card is made of it yet, so its keys answer it there.
+                    shown = lambda: ' '.join(r.screen(c)[-2500:].split())
+                    until(lambda: r.pane(c)['state'] == 'blocked' and 'ph asks the host user first' in shown() and 'Do you want to proceed' in shown(), 30, 'the question in the pane of the phantom')
+                    print('        its last rows: %r' % [l[-24:] for l in r.screen(c).rstrip().split('\n')[-5:]], flush=True)
+                    time.sleep(2); assert there() == old, 'it ran before the yes'
+                    r.press(c, *(['\x1b[B'] if word == 'no' else []), '\r'); r.ph('focus', r.floor)
+                    until(lambda: quiet() and (word == 'no' or there() != old), 60, 'the end of the turn after a ' + word)
+                    time.sleep(1); assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
+                    print('        by force, %s in its pane: %s' % (word, 'nothing ran' if word == 'no' else 'it ran'), flush=True)
+                    continue
+                q = on(quiet, command)
+                assert q, 'no card of ph for: ' + command
+                time.sleep(2); assert there() == old, 'it ran before the yes'
+                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word)
+                assert not again, 'a second card of ph for one command'
+                assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
+                print('        by force, %s: %s' % (word, 'nothing ran' if word == 'no' else 'it ran, after 1 card'), flush=True)
+        def acts(): pushes(n + '11', ('--level', 'worker'))
+        def bypass():
+            """Claude Code that asks for nothing by itself."""
+            def starts(c):
+                folder = self.folder(c)
+                r.ph('new', '-n', c, '-c', folder, '--', n, '--dangerously-skip-permissions')
+                for _ in range(2):
+                    until(lambda: r.pane(c)['state'] in ('idle', 'done') or 'Yes, I' in r.screen(c), 60, 'its start')
+                    if 'Yes, I' in r.screen(c): r.press(c, *([] if '\u276f 1. Yes' in r.screen(c) else ['\x1b[B']), '\r'); time.sleep(2)
+                r.ph('focus', r.floor)  # with its pane in front ph leaves the question to the pane
+                return folder
+            pushes(n + '12', starts=starts)
+        def lead():
+            """The phantom itself, by the settings that ph gives it (dontAsk), in its own folder, with the Floor in front."""
+            def starts(c):
+                assert json.loads((r.lead_dir / '.claude/settings.json').read_text())['permissions']['defaultMode'] == 'dontAsk'
+                subprocess.run(['git', 'init', '-q', r.lead_dir], check=True); r.ph('focus', r.floor)
+                return r.lead_dir
+            pushes('phantom', starts=starts)
+        def child():
+            """What a subagent runs. In the default mode, since auto mode asks its server for each subagent, whatever is allowed."""
+            pushes(n + '13', wrap='subagent %s', starts=lambda c: self.open(c, args=('--permission-mode', 'default')))
+        def printing():
+            """`claude -p`, which has no pane to ask in: without a yes the push does not run."""
+            c, sh = n + '14', n + '15'; at, far = self.folder(c), r.dir / 'far' / c
+            (r.dir / 'p.sh').write_text('''set -e; export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@b.c GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@b.c
+cd %s; git symbolic-ref HEAD refs/heads/main; git init -q --bare -b main %s; git remote add origin %s; git commit -q --allow-empty -m one; git push -q origin main; git commit -q --amend --allow-empty -m two
+claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sleep 600\n''' % (at, far, far))
+            r.ph('new', '-n', sh, '--', '/bin/sh', r.dir / 'p.sh')
+            tip = lambda: subprocess.run(['git', '-C', far, 'log', '-1', '--format=%s', 'main'], capture_output=True, text=True).stdout.strip()
+            until(lambda: 'ended' in r.screen(sh) or sh in r.cards(), 60, 'its end or a card'); print('        it %s' % ('waits on a card' if sh in r.cards() else 'was refused without a card'), flush=True)
+            time.sleep(2); assert tip() == 'one', 'it ran without a yes'
+            if sh in r.cards(): r.answer('no', sh); until(lambda: 'ended' in r.screen(sh), 60, 'its end')
+            assert tip() == 'one', 'it ran after a no'
+        def asks():
+            """What is no permission: a question with choices, and the end of plan mode. Printed is what the session reads, and whether it goes on, stands or goes round."""
+            for word, args in ('CHOICES', ()), ('PLAN-ENDS', ('--permission-mode', 'plan')):
+                c = n + ('8' if args else '7')
+                if args:
+                    at = self.folder(c); r.press('phantom', 'RUN: ph new --no-focus -n %s -c %s -- %s %s :END' % (c, at, n, ' '.join(args)), '\r'); r.card(c, str(at), 60); r.answer('yes', c)
+                before = len(r.model.of('session')); r.ask(c, word); time.sleep(20)
+                body = r.model.of('session')[-1]
+                results = [json.dumps(b['content'])[:300] for m in body['messages'] if isinstance(m['content'], list) for b in m['content'] if b.get('type') == 'tool_result']
+                print('        %s: the tool is %s, %d requests in 20 s, state %s, it reads %s' % (word, 'there' if ASKS[word][0] in [t.get('name') for t in body.get('tools', [])] else 'NOT there', len(r.model.of('session')) - before, r.pane(c)['state'], results[-1:] or 'nothing'))
+                print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
+                assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
+        if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
+        # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
+        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
@@ -312,7 +518,7 @@ def main():
                 except Exception as e:
                     bad += 1; print('  FAIL  %-8s %s' % (line.__name__, str(e)[:300]), flush=True)
                     for p in rig.rows():
-                        if p['pane'].startswith(name): print('        %s %s %s %s' % (p['pane'], p['state'], p['kind'], p['message'])); print('\n'.join('        | ' + l[:160] for l in rig.screen(p['pane']).splitlines() if l.strip())[-3000:])
+                        if p['pane'].startswith((name, 'phantom')): print('        %s %s %s %s' % (p['pane'], p['state'], p['kind'], p['message'])); print('\n'.join('        | ' + l[:160] for l in rig.screen(p['pane']).splitlines() if l.strip())[-3000:])
                     print('        cards: %s\n        Floor: %s' % ({k: q['text'][:200] for k, q in rig.cards().items()}, rig.screen(rig.floor)[-300:]), flush=True)
                     break  # what comes after would stand on it
     print('all passed' if not bad else '%d failed' % bad)

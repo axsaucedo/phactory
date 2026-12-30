@@ -54,3 +54,32 @@ pub fn tell(a: &[String]) -> i32 {
     }
     !errors.is_empty() as i32
 }
+
+/// `ph compact`: a request for each pane, which is answered when it is over there, and a line as soon as it is.
+pub fn compact(a: &[String]) -> i32 {
+    let panes: Vec<String> = a.iter().map(|p| client::pane(p)).collect();
+    // All of them are looked at before the first begins, so that a text behind the names starts nothing.
+    let there = client::panes();
+    if let Some(p) = panes.iter().find(|p| !there.iter().any(|t| t["pane"] == **p)) {
+        eprintln!("ph: no such pane {p}; nothing was typed");
+        return 1;
+    }
+    let one = |pane: &String| match client::ask(json!({"op": "compact", "pane": pane})) {
+        Ok(said) => {
+            println!("{pane:<8} {said}");
+            0
+        }
+        Err(why) if why.starts_with("not ") || why.starts_with("not:") => {
+            println!("{pane:<8} {why}");
+            1
+        }
+        Err(why) => {
+            eprintln!("ph: {why}");
+            1
+        }
+    };
+    std::thread::scope(|s| {
+        let asked: Vec<_> = panes.iter().map(|p| s.spawn(|| one(p))).collect();
+        asked.into_iter().map(|a| a.join().unwrap_or(1)).max().unwrap_or(0)
+    })
+}

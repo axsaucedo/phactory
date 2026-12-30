@@ -19,7 +19,14 @@
 //!                   prompts TEXT that of a prompt that no record tells of, and
 //!                   permit [ID] TOOL {JSON} asks for a permission with the hook that waits
 //!                   for the answer, and prints what that says. With a file "asks-next" in PH_DIR it asks something else in the same moment.
+//!                   runs COMMAND runs the hook before a command, and if that says to ask, asks as permit does.
+//!                   codex-tool COMMAND, as codex: it is about to run that and calls the hook that it was started with (codex_tool). It
+//!                   prints "ran: COMMAND" or why not, and runs nothing.
+//!                   copilot-tool {JSON} asks the hooks of Copilot's --plugin-dir before a shell command, and says whether that would run. It runs nothing.
 //!                   needs REASON is `ph needs`, run from inside the agent.
+//!                   /compact as claude: it works, and after 1 s writes into its transcript how that ended, as 2.1.358 does. The file
+//!                   "compact-SESSION" in PH_DIR has the ms and then nothing, "fails WHY" or "silent". It is not over while there is a file "compact-holds". What is typed meanwhile cancels it.
+//!                   As copilot, event KIND [ID [NAME]] adds a line to the log of its session, of the subagent ID if there is one, and says how many it has.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
@@ -48,6 +55,7 @@
 //!                   With a file "asks-at-paste" in PH_DIR it asks something right after the next paste, once.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
+//!                   wordless FILE is the same with no word of what it asks, as Copilot reports it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
@@ -56,7 +64,7 @@
 //!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
 //!                   question of its own once the command is typed, or in place of what that key does there, once, and reports no state for it.
 //!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same,
-//!                   but in a window like Ghostty's: heavy TEXT.
+//!                   but in a window like Ghostty's: heavy TEXT. foot NAME is that box with the name of an account above it.
 //!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`;
 //!                   trust help has a row below the frame.
 //!   phfake play TAPE  plays what a real agent once did (tests/recorded): it draws the same, and goes on only when ph has sent the very bytes
@@ -108,11 +116,12 @@
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), title TEXT, what the cards after it are called, enter-ready, send@ID TEXT, an answer for the
 //!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
 //!                   starts). It prints what ph says.
-//!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
+//!   phfake transcript claude|codex|copilot ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
-//!                   that agent (./claude, ./codex, or $STORE), as it would keep
-//!                   them. HOW is what started it (cli, sdk-cli, exec); AGE is
-//!                   how long ago, as 5m, 2h or 3d. FOLDER is made if needed.
+//!                   that agent (./claude, ./codex, ./copilot, or $STORE), as it
+//!                   would keep them. HOW is what started it (cli, sdk-cli, exec,
+//!                   and for copilot cli or -p); AGE is how long ago, as 5m, 2h
+//!                   or 3d. FOLDER is made if needed.
 //!
 //! Every program sets its title to size=WxH so a test sees the size it was given.
 use ph_tools::{Rng, atoi, b64_decode, b64_encode, lossy, mkdir_all, quote, write_file};
@@ -211,6 +220,8 @@ struct FakeProg {
     pasting: bool,
     /// C-x came, and the next key names a command.
     chord: bool,
+    /// It compacts, by the number of that in SHOWN.
+    compacts: Option<i32>,
     /// The keys pressed in the dialog that is shown.
     dialog: Option<Vec<u8>>,
     /// The list of blocked actions that is shown: the marked row, and what r was pressed on.
@@ -285,7 +296,7 @@ fn write_session(id: &str, prompt: &str) {
             let own = format!("{dir}/session-state/{id}");
             mkdir_all(&own, 0o700);
             let _ = write_file(&format!("{own}/inuse.{pid}.lock"), b"", 0o600);
-            let said = format!(r#"{{"type":"user.message","data":{{"content":{}}}}}"#, quote(prompt.as_bytes()));
+            let said = format!(r#"{{"type":"user.message","data":{{"content":{}}}}}"#, quote(prompt.as_bytes())) + "\n";
             if !prompt.is_empty() || !id.starts_with("unsaid") {
                 let _ = write_file(&format!("{own}/events.jsonl"), said.as_bytes(), 0o600);
             }
@@ -321,13 +332,21 @@ fn has_transcript(store: &str, id: &str) -> bool {
     std::fs::read_dir(format!("{store}/projects")).into_iter().flatten().flatten().any(|d| d.path().join(format!("{id}.jsonl")).exists())
 }
 
+/// One more line in the transcript of a session of Claude Code.
+fn record(id: &str, line: &str) {
+    let dirs = std::fs::read_dir(format!("{}/projects", std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_default())).into_iter().flatten().flatten();
+    if let Some(mut f) = dirs.filter_map(|d| std::fs::OpenOptions::new().append(true).open(d.path().join(format!("{id}.jsonl"))).ok()).next() {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
 fn codex_prompt(time: &str, prompt: &str) -> String {
     format!(r#"{{"timestamp":"{time}","type":"response_item","payload":{{"type":"message","role":"user","content":[{{"type":"input_text","text":{}}}]}}}}"#, quote(prompt.as_bytes()))
 }
 
 /// A session as its agent keeps it in `store`: see `transcript` at the top.
 fn transcript(a: &[String], store: &str) {
-    let [agent, id, folder, how, age, prompts @ ..] = a else { panic!("phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...") };
+    let [agent, id, folder, how, age, prompts @ ..] = a else { panic!("phfake transcript claude|codex|copilot ID FOLDER HOW AGE PROMPT...") };
     let unit = match age.chars().last() {
         Some('m') => 60,
         Some('h') => 3600,
@@ -347,6 +366,12 @@ fn transcript(a: &[String], store: &str) {
     let q = |s: &str| quote(s.as_bytes());
     let (path, mut text) = if agent == "claude" {
         (format!("{store}/projects/{}/{id}.jsonl", cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-")), String::new())
+    } else if agent == "copilot" {
+        let own = format!("{store}/session-state/{id}");
+        mkdir_all(&own, 0o700);
+        let _ = write_file(&format!("{own}/workspace.yaml"), format!("id: {id}\ncwd: {cwd}\nuser_named: false\n").as_bytes(), 0o600);
+        let start = format!(r#"{{"type":"session.start","data":{{"sessionId":{},"context":{{"cwd":{}}}}},"timestamp":"{time}"}}"#, q(id), q(&cwd));
+        (format!("{own}/events.jsonl"), start + "\n")
     } else {
         let meta = format!(r#"{{"timestamp":"{time}","type":"session_meta","payload":{{"id":{},"cwd":{},"source":{}}}}}"#, q(id), q(&cwd), q(how));
         (format!("{store}/sessions/2026/01/02/rollout-2026-01-02T03-04-05-{id}.jsonl"), meta + "\n")
@@ -354,6 +379,10 @@ fn transcript(a: &[String], store: &str) {
     for p in prompts {
         text += &if agent == "claude" {
             format!(r#"{{"isSidechain":false,"message":{{"role":"user","content":{}}},"type":"user","timestamp":"{time}","cwd":{},"entrypoint":{}}}"#, q(p), q(&cwd), q(how))
+        } else if agent == "copilot" {
+            // As 1.0.130 has it: nothing says that it was a -p, but a message that was typed has these two.
+            let typed = if how == "cli" { r#","agentMode":"interactive","clientTurnId":"t-1""# } else { "" };
+            format!(r#"{{"type":"user.message","data":{{"content":{}{typed}}},"timestamp":"{time}"}}"#, q(p))
         } else {
             codex_prompt(&time, p)
         };
@@ -414,17 +443,100 @@ fn ask_hook(event: &str) {
     std::thread::spawn(move || permit(&event, ""));
 }
 
+/// What a hook prints that Claude Code waits for.
+fn hook_says(which: &str, event: &str) -> Option<String> {
+    let line = format!("[ -z \"$PH_PANE\" ] || \"$PH_BIN\" hook {which} || true");
+    let mut child = Command::new("/bin/sh").args(["-c", &line]).env("CLAUDE_CODE_ENTRYPOINT", "cli").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let _ = child.stdin.take().map(|mut i| i.write_all(event.as_bytes()));
+    child.wait_with_output().ok().map(|o| lossy(&o.stdout))
+}
+
 /// The hook that Claude Code waits for: what it printed, and then what comes of it.
 fn permit(event: &str, about: &str) -> String {
-    let child = Command::new("/bin/sh").args(["-c", "[ -z \"$PH_PANE\" ] || \"$PH_BIN\" hook --hold || true"]).env("CLAUDE_CODE_ENTRYPOINT", "cli").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
-    let Ok(mut child) = child else { return "no hook\r\n".into() };
-    let _ = child.stdin.take().map(|mut i| i.write_all(event.as_bytes()));
-    let said = child.wait_with_output().map(|o| lossy(&o.stdout)).unwrap_or_default();
+    let Some(said) = hook_says("--hold", event) else { return "no hook\r\n".into() };
     if said.trim().is_empty() {
         return format!("no word from it: {about}\r\n");
     }
     let next = if in_dir("asks-next") { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } else { String::new() };
     osc7501("working", "") + &format!("hook: {}\r\n", said.trim()) + &next
+}
+
+/// The hook PreToolUse that this Codex was started with: its command, and its time in seconds.
+static CHECK: std::sync::OnceLock<(String, u64)> = std::sync::OnceLock::new();
+
+/// A tool call of Codex 0.180.0 with its hook PreToolUse, as https://learn.chatgpt.com/docs/hooks has it on 30 December 2026 ("Common input
+/// fields", "PreToolUse") and the schemas in that program: read, and not tried with the real one. A shell runs the hook, and Codex waits.
+/// Only `deny` with a reason, or 2 as its end with one on stderr, stops the command. After its time, with any other end and with words that are
+/// none of its own, the command runs. The command itself is only a text here: nothing runs it.
+fn codex_tool(command: &str) -> String {
+    let ran = format!("ran: {command}\r\n");
+    let Some((hook, time)) = CHECK.get() else { return ran };
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let event = serde_json::json!({"session_id": "s", "transcript_path": null, "cwd": cwd, "hook_event_name": "PreToolUse", "model": "fake", "permission_mode": "default", "turn_id": "t", "tool_name": "Bash", "tool_use_id": "u", "tool_input": {"command": command}});
+    let child = Command::new("/bin/sh").args(["-c", hook]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let Ok(mut child) = child else { return ran };
+    let _ = child.stdin.take().map(|mut i| i.write_all(event.to_string().as_bytes()));
+    let (say, said) = sync_channel(1);
+    std::thread::spawn(move || say.send(child.wait_with_output()));
+    let Ok(Ok(o)) = said.recv_timeout(Duration::from_secs(*time)) else { return ran };
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_default();
+    let v = &v["hookSpecificOutput"];
+    let why = match (o.status.code(), v["permissionDecisionReason"].as_str()) {
+        (Some(0), Some(why)) if v["hookEventName"] == "PreToolUse" && v["permissionDecision"] == "deny" && !why.is_empty() => why.to_string(),
+        (Some(2), _) if !o.stderr.is_empty() => lossy(&o.stderr),
+        _ => return ran,
+    };
+    format!("Command blocked by PreToolUse hook: {why}. Command: {command}\r\n")
+}
+
+/// The folder that Copilot was started with.
+static PLUGIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// A shell command that the model wants to run, as Copilot asks its hooks about it, by https://docs.github.com/en/copilot/reference/hooks-reference
+/// (read on 30 December 2026, not tried): the sections "preToolUse / PreToolUse", "preToolUse decision control" and "Exit codes for command
+/// hooks". Tried with the real 1.0.130-18 on that day: a deny is obeyed, also after 330 s, and ctrl+c takes the command back but leaves the hook
+/// alone, so that it says "Cancelling" and works on until the hook ends by itself. Each hook with a fitting matcher gets the event on stdin. A `deny` or an exit code other than 0 is a no. No word, words that are no
+/// JSON, and a hook whose time is over let it run. Nothing is run here: it only says what Copilot would do.
+fn copilot_tool(input: &str) -> String {
+    HOOK.store(WAITS, Ordering::SeqCst);
+    let came = copilot_asks(input);
+    if HOOK.swap(0, Ordering::SeqCst) == TAKEN_BACK { osc7501("idle", "") + "taken back. " + &came } else { came }
+}
+
+/// Whether a hook of Copilot runs now, and whether ctrl+c has taken its command back meanwhile.
+static HOOK: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+const WAITS: u8 = 1;
+const TAKEN_BACK: u8 = 2;
+
+fn copilot_asks(input: &str) -> String {
+    let input: serde_json::Value = serde_json::from_str(input).unwrap_or_default();
+    let command = input["command"].as_str().unwrap_or("").to_string();
+    let event = serde_json::json!({"hook_event_name": "PreToolUse", "session_id": "s", "timestamp": "2026-12-30T12:00:00.000Z", "cwd": "/work/shop", "tool_name": "Bash", "tool_input": input}).to_string();
+    let file = PLUGIN.get().and_then(|d| std::fs::read_to_string(format!("{d}/hooks.json")).ok()).unwrap_or_default();
+    let all: serde_json::Value = serde_json::from_str(&file).unwrap_or_default();
+    let mut said = String::from("silent");
+    for h in all["hooks"]["PreToolUse"].as_array().into_iter().flatten().filter(|h| h["matcher"].as_str().is_none_or(|m| ["", "*", "**"].contains(&m) || m.split('|').any(|t| ["Bash", "bash"].contains(&t)))) {
+        let child = Command::new("/bin/bash").args(["-c", h["bash"].as_str().unwrap_or("")]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+        let Ok(mut child) = child else { return "copilot: no, the hook does not start\r\n".into() };
+        let _ = child.stdin.take().map(|mut i| i.write_all(event.as_bytes()));
+        let until = std::time::Instant::now() + Duration::from_secs(h["timeoutSec"].as_u64().unwrap_or(30));
+        while matches!(child.try_wait(), Ok(None)) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if matches!(child.try_wait(), Ok(None)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            said = "too late".into();
+            continue;
+        }
+        let Ok(o) = child.wait_with_output() else { continue };
+        let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_default();
+        if !o.status.success() || v["permissionDecision"] == "deny" {
+            return format!("copilot: no to {command}: {}\r\n", v["permissionDecisionReason"].as_str().unwrap_or("hook errored"));
+        }
+        said = v["permissionDecision"].as_str().map_or(said, |d| format!("says {d}"));
+    }
+    format!("copilot: runs {command} (hook {said})\r\n")
 }
 
 const PROMPT: &str = "\x1b]133;A\x07$ ";
@@ -490,6 +602,11 @@ impl FakeProg {
             "keys" | "query" | "mouse" => return (format!("got {}\r\n", quote(b).trim_matches('"')).into(), false),
             "hupless" | "soak" | "hostile" | "scribble" | "tui" => return (Vec::new(), false),
             _ => {}
+        }
+        if self.compacts.take().is_some_and(|n| SHOWN.compare_exchange(n, n + 1, Ordering::SeqCst, Ordering::SeqCst).is_ok()) {
+            self.busy = false;
+            record(&self.session, r#"{"type":"system","subtype":"local_command","content":"<local-command-stdout>Compaction canceled.</local-command-stdout>"}"#);
+            out(osc7501("idle", "") + "canceled\r\n> ");
         }
         if let Some((mut at, mut again, mut page)) = self.blocked.take() {
             let rows = recent().unwrap_or_default();
@@ -584,6 +701,7 @@ impl FakeProg {
                     echo.extend_from_slice(format!("\r\x1b[K> {left}").as_bytes());
                     self.line = left.into();
                 }
+                0x03 if HOOK.compare_exchange(WAITS, TAKEN_BACK, Ordering::SeqCst, Ordering::SeqCst).is_ok() => echo.extend_from_slice(b"Cancelling\r\n"),
                 0x03 | 0x15 if self.pastes => {
                     self.line.clear();
                     echo.extend_from_slice(b"\r\x1b[K> ");
@@ -667,7 +785,7 @@ impl FakeProg {
         }
         match line {
             "work" | "y" => self.busy = true,
-            "finish" | "fail" => self.busy = false,
+            "finish" | "fail" | "report state=idle" => self.busy = false,
             _ => {}
         }
         let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
@@ -687,10 +805,35 @@ impl FakeProg {
                     String::new()
                 }
             }
-            _ if line.starts_with("dialog ") => {
-                let (file, screen) = (line[7..].to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
+            "/compact" if my_name() == "claude" => {
+                let how = std::fs::read_to_string(format!("{}/compact-{}", std::env::var("PH_DIR").unwrap_or_default(), self.session)).unwrap_or_default();
+                let (ms, how) = how.trim().split_once(' ').unwrap_or((how.trim(), ""));
+                let (ms, how, id) = (if ms.is_empty() { 1000 } else { atoi(ms) }, how.to_string(), self.session.clone());
+                let mine = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
+                self.compacts = Some(mine);
+                std::thread::spawn(move || {
+                    sleep_ms(ms as u64);
+                    while in_dir("compact-holds") {
+                        sleep_ms(50);
+                    }
+                    if SHOWN.compare_exchange(mine, mine + 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+                        return;
+                    }
+                    match how.split_once(' ') {
+                        Some(("fails", why)) => record(&id, &format!(r#"{{"type":"system","subtype":"local_command","content":{}}}"#, quote(format!("<local-command-stderr>Error during compaction: {why}</local-command-stderr>").as_bytes()))),
+                        _ if how == "silent" => {}
+                        _ => record(&id, r#"{"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"manual","preTokens":356000,"postTokens":15000,"durationMs":35000}}"#),
+                    }
+                    out(osc7501("idle", "") + "compact is over\r\n> ");
+                });
+                osc7501("working", "") + "compacting\r\n"
+            }
+            // `wordless FILE`: the same as the real Copilot 1.0.130 reports it, that it waits and not what for.
+            _ if line.starts_with("dialog ") || line.starts_with("wordless ") => {
+                let (cue, file) = line.split_once(' ').unwrap_or_default();
+                let (file, screen) = (file.to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
                 let mut was = std::fs::read_to_string(&file).unwrap_or_default();
-                let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } + &screen(&was);
+                let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", if cue == "wordless" { if was.contains("Copilot needs information.") { "question" } else { "permission" } } else { "permission:msg=ZWRpdCBtYWluLmdv" }) } + &screen(&was);
                 self.dialog = Some(Vec::new());
                 let mine = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
                 std::thread::spawn(move || {
@@ -740,6 +883,17 @@ impl FakeProg {
                 };
                 format!("\x1b]7501;{}\x1b\\", line[7..].split(',').map(field).collect::<Vec<_>>().join(":"))
             }
+            // A line in Copilot's log of its session, laid out as 1.0.130-18 has it, and how many it has now.
+            _ if w.len() > 1 && w[0] == "event" => {
+                let path = format!("{}/session-state/{}/events.jsonl", std::env::var("COPILOT_HOME").unwrap_or_default(), if self.session.is_empty() { format!("fake-{}", std::process::id()) } else { self.session.clone() });
+                let data = if w.len() > 3 { format!(r#"{{"agentName":"general-purpose","agentDisplayName":{}}}"#, quote(w[3..].join(" ").as_bytes())) } else { "{}".into() };
+                let of = w.get(2).map(|id| format!(r#","agentId":{}"#, quote(id.as_bytes()))).unwrap_or_default();
+                let added = std::fs::OpenOptions::new().append(true).open(&path).and_then(|mut f| writeln!(f, r#"{{"type":"{}","data":{data}{of}}}"#, w[1]));
+                match added.and_then(|()| std::fs::read_to_string(&path)) {
+                    Ok(all) => format!("log has {}\r\n> ", all.lines().count()),
+                    Err(e) => format!("{e}\r\n> "),
+                }
+            }
             // As Claude Code 2.1.358 was recorded, with the subagent's id and type but not its name.
             _ if w.len() > 2 && w[0] == "asks" => {
                 ask_hook(&format!(r#"{{"hook_event_name":"PermissionRequest","agent_id":"{}","agent_type":"general-purpose","tool_name":"Bash","tool_input":{{"command":{}}}}}"#, w[1], quote(w[2..].join(" ").as_bytes())));
@@ -753,6 +907,8 @@ impl FakeProg {
             _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
             // Copilot in a window whose colours it knows, seen in one that answers as Ghostty does.
             _ if w.first() == Some(&"heavy") => format!("╻{0}\r\n┃ {1}\r\n╹{2}\r\n", "▄".repeat(40), w[1..].join(" "), "▀".repeat(40)),
+            // The same with the row above it that names the account, as 1.0.130-18 draws it.
+            _ if w.first() == Some(&"foot") => format!(" {0}:~/work[⎇ main]\r\n╻{1}\r\n┃\r\n╹{2}\r\n", w[1..].join(" "), "▄".repeat(40), "▀".repeat(40)),
             // As Copilot 1.0.130 was recorded on 28 December 2026.
             "trust" | "trust help" => {
                 let rows = ["Confirm folder trust", "Do you trust the files in this folder?", "❯ 1. Yes", "  2. Yes, and remember this folder for future sessions", "  3. No (Esc)", "↑/↓ to navigate · enter to select · esc to cancel"];
@@ -762,7 +918,21 @@ impl FakeProg {
             // `permit [ID] TOOL {JSON}`: as Claude Code 2.1.358 asks, seen with the real one on 27 December 2026: its dialog is there
             // at once, while the hook still runs, and what answers first counts. It does not end the hook when its dialog is
             // answered. A subagent that runs behind it shows no dialog.
-            _ if line.starts_with("permit ") => {
+            _ if line.starts_with("permit ") || line.starts_with("runs ") => {
+                // `runs COMMAND`: the hook PreToolUse comes first, by the documentation of Claude Code, and with "ask" the question follows.
+                let line = match line.strip_prefix("runs ") {
+                    Some(command) => {
+                        let input = format!(r#"{{"command":{}}}"#, quote(command.as_bytes()));
+                        let event = format!(r#"{{"hook_event_name":"PreToolUse","cwd":"/work/shop","tool_name":"Bash","tool_input":{input}}}"#);
+                        let said = hook_says("--read", &event).unwrap_or_default();
+                        if !said.contains(r#""permissionDecision":"ask""#) {
+                            return (format!("{said}ran at once: {command}\r\n"), false);
+                        }
+                        format!("permit Bash {input}")
+                    }
+                    None => line.to_string(),
+                };
+                let line = line.as_str();
                 let input = line.find('{').map_or("{}", |i| &line[i..]);
                 let head: Vec<&str> = line[7..].split('{').next().unwrap_or("").split_whitespace().collect();
                 let (tool, child) = (head.last().copied().unwrap_or("Bash").to_string(), if head.len() > 1 { format!(r#""agent_id":"{}","#, head[0]) } else { String::new() });
@@ -772,6 +942,16 @@ impl FakeProg {
                 let words = about.clone();
                 std::thread::spawn(move || out(permit(&event, &about)));
                 if child.is_empty() { format!("\x1b]7501;state=blocked:kind=permission:msg={}\x1b\\its own dialog? [y/n] ", b64_encode(words.as_bytes())) } else { osc7501("working", "") + "asking\r\n" }
+            }
+            _ if line.starts_with("codex-tool ") => {
+                let command = line[11..].to_string();
+                std::thread::spawn(move || out(codex_tool(&command)));
+                osc7501("working", "") + "about to run it\r\n"
+            }
+            _ if line.starts_with("copilot-tool ") => {
+                let input = line[13..].to_string();
+                std::thread::spawn(move || out(copilot_tool(&input)));
+                osc7501("working", "") + "asking its hooks\r\n"
             }
             _ if line.starts_with("needs ") => {
                 let bin = std::env::var("PH_BIN").unwrap_or_default();
@@ -1464,9 +1644,18 @@ pub fn main() {
         let of = |n: &str| std::env::var(n).unwrap_or_default();
         let _ = write_file(&format!("{}/told-args-{}", of("PH_DIR"), of("PH_PANE")), argv[1..].join("|").as_bytes(), 0o600);
     }
-    // ph's hook for Codex, which is not the text of the level.
-    if let Some(i) = argv.windows(2).position(|w| w[0] == "-c" && w[1].starts_with("hooks.")).filter(|_| agent) {
-        argv.drain(i..i + 2);
+    // ph's hooks for Codex, which are not the text of the level.
+    while let Some(i) = argv.windows(2).position(|w| w[0] == "-c" && w[1].starts_with("hooks.")).filter(|_| agent) {
+        let hook = argv.drain(i..i + 2).nth(1).unwrap_or_default();
+        // A text of TOML's as ph writes it is one of JSON's too.
+        let command = hook.split_once(",command=").and_then(|(_, c)| serde_json::Deserializer::from_str(c).into_iter::<String>().next()?.ok());
+        let time = hook.split_once(",timeout=").and_then(|(_, t)| t.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
+        if hook.starts_with("hooks.PreToolUse=[{matcher=\"^Bash$\"") && let Some(command) = command {
+            let _ = CHECK.set((command, time.unwrap_or(600)));
+        }
+    }
+    if let Some(w) = argv.windows(2).find(|w| w[0] == "--plugin-dir").filter(|_| name == "copilot") {
+        let _ = PLUGIN.set(w[1].clone());
     }
     for option in ["--model", "--name", "--settings", "--plugin-dir"] {
         if let Some(i) = argv.iter().position(|a| a == option).filter(|_| agent) {

@@ -1,12 +1,23 @@
-# phactory's colours for a powerlevel10k prompt. `ph setup` writes this file to ~/.ph, and
+# phactory's colours for a powerlevel10k prompt, and your options for Copilot. `ph setup` writes this file to ~/.ph, and
 # `make dev-reinstall` that of the staging copy to ~/.ph-dev.
 #
 # `ph setup --zshrc` loads it at the end of ~/.zshrc:   [[ -z $PH_PANE ]] || source ${PH_DIR:-$HOME/.ph}/prompt.zsh
 #
-# Outside a ph pane it does nothing. It sets only colours: which segments there are, and what they say, stays
-# yours. Two colours mean neon to ph (docs/look.md): in a Ghostty with ph's shader they turn and glow in the
+# Outside a ph pane it does nothing. Of the prompt it sets only colours: which segments there are, and what they
+# say, stays yours. Two colours mean neon to ph (docs/look.md): in a Ghostty with ph's shader they turn and glow in the
 # pane you are in and rest in the others, and everywhere else they are the theme's purple.
 [[ -n $PH_PANE ]] || return 0
+
+# A Copilot that you type gets those options of `ph set copilot=` that your line does not have, as one that ph
+# starts. A function of that name that you have already stays.
+if (( ! $+functions[copilot] )); then
+  function copilot {
+    emulate -L zsh
+    local more
+    more=$(command ph copilot-options "$@")
+    command copilot ${(f)more} "$@"
+  }
+fi
 
 () {
   local neon='#b82cff' deep='#370d4d' ink='#0d0214' blue='#4aa3ff' amber='#ffb020' pink='#ff6ec7' red='#ff5c6c' grey='#8a8a8a'

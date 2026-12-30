@@ -5,6 +5,8 @@
 use super::Core;
 use super::answers::Effect;
 use super::pane::Pane;
+use super::tell::HIS;
+use crate::agents;
 use crate::client::plain;
 use crate::clock::{self, Instant};
 use crate::input;
@@ -18,6 +20,9 @@ use std::time::Duration;
 
 /// How often the screens are looked at, while a Floor stands there that can answer.
 const LOOK: Duration = Duration::from_secs(1);
+
+/// How long ph looks for the line of an error.
+const LATE: Duration = Duration::from_secs(10);
 
 pub(super) struct Dialog {
     pub(super) code: String,
@@ -227,6 +232,59 @@ fn of_claude(rows: &[&str]) -> Option<Shown> {
     Some(Shown { text, yes: if cut { Vec::new() } else { choose(&all, yes)? }, no: choose(&all, no)?, lasting: lasting.is_some(), cut, ..Default::default() })
 }
 
+/// The question of Copilot itself. One of another agent that it quotes is none.
+fn copilots(t: &Terminal) -> Option<Shown> {
+    of_copilot(&screen_text(t).lines().map(str::trim_end).collect::<Vec<_>>()).map(|d| Shown { text: plain(&d.text), ..d })
+}
+
+/// What a question of Copilot asks, for the row and the notification: Copilot reports that it waits and not what for. Only what kind it is,
+/// of a command its program, and of an address its host: the rest can hold a password, and the row is kept in a file (at47).
+fn in_short(d: &Shown) -> String {
+    let rows: Vec<&str> = d.text.lines().map(str::trim).collect();
+    let framed: Vec<&str> = rows.iter().skip(1).skip_while(|r| !r.starts_with('│')).map_while(|r| r.strip_prefix('│')).map(|r| r.trim_end_matches('│').trim()).collect();
+    match rows.iter().rfind(|r| r.starts_with("Do you ")).copied().filter(|_| d.ends) {
+        Some("Do you want to run this command?") => format!("run {}", program(framed.first().unwrap_or(&""))),
+        Some("Do you want to allow this access?") => {
+            // A long one goes over several rows. A password before the host can have a sign that ends a host: then an @ comes after that.
+            let whole = framed.concat();
+            let host = whole.split_once("://").and_then(|(_, r)| {
+                let host = r.split(['/', '?', '#']).next()?;
+                if r[host.len()..].contains('@') { None } else { host.rsplit('@').next() }
+            });
+            let plain = |h: &str| !h.is_empty() && h.len() <= 60 && h.chars().all(|c| c.is_ascii_alphanumeric() || "-.".contains(c));
+            let host = host.filter(|h| h.split_once(':').map_or(plain(h), |(h, port)| plain(h) && port.chars().all(|c| c.is_ascii_digit())));
+            host.map_or("open an address".into(), |h| format!("open an address at {h}"))
+        }
+        Some(_) => "use a path outside of its folder".into(),
+        None => ASKS[if d.yes.is_empty() && !d.cut { 2 } else { d.text.starts_with(" Launch extension") as usize }].into(),
+    }
+}
+
+/// The program of a command as it was typed, and the next word only of those whose next word says what they do: of another it can be the
+/// password itself. What begins with anything but a program, as `KEY=...`, says nothing.
+fn program(command: &str) -> String {
+    const WITH_NEXT: [&str; 8] = ["git", "gh", "cargo", "npm", "make", "docker", "kubectl", "pip"];
+    let plain = |w: &str, more: &str| !w.is_empty() && w.len() <= 60 && w.chars().all(|c| c.is_ascii_alphanumeric() || more.contains(c));
+    let mut words = command.split_whitespace();
+    let Some(first) = words.next().filter(|w| plain(w, "-_./")).and_then(|w| w.rsplit('/').next()).filter(|w| !w.is_empty()) else { return "a command".into() };
+    let next = words.next().filter(|w| WITH_NEXT.contains(&first) && w.len() <= 20 && !w.starts_with('-') && plain(w, "-_"));
+    next.map_or(first.into(), |w| format!("{first} {w}"))
+}
+
+/// The question that the session of Copilot asks itself, as 1.0.130-18 draws it: below a rule, from its title to the first empty row, and
+/// under the answers the row of its keys, with at most the status line of the host user after that. Not the answers.
+fn asked_in_words(t: &Terminal) -> Option<String> {
+    let screen = screen_text(t);
+    let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    rows.iter().rev().filter(|r| !r.is_empty()).take(2).find(|r| r.ends_with("ctrl+d decline · esc cancel"))?;
+    let title = rows.iter().rposition(|r| r.trim() == "Copilot needs information.").filter(|i| *i > 0 && rows[i - 1].starts_with("───"))?;
+    let asks: Vec<&str> = rows[title + 1..].iter().copied().take_while(|r| !r.is_empty()).collect();
+    Some(agents::in_a_line(&asks.join(" ")))
+}
+
+/// The questions of Copilot whose no does not end a turn.
+const ASKS: [&str; 3] = ["trust this folder", "start an extension", "a question for its tab"];
+
 /// Whether one stands there now.
 pub(super) fn stands(t: &Terminal) -> bool {
     dialog(&screen_text(t)).is_some()
@@ -262,14 +320,36 @@ impl Core {
     /// Copilot asks whether to trust a folder and says `idle`, and for an extension `blocked` without a word: the pane waits for them all the same, for as long as the question is there.
     /// One that has said no state yet draws nothing: what stands there is from before it, and a yes would go to what it asks first (at26).
     pub(super) fn copilot_asks(&mut self, id: PaneId) {
-        const ASKS: [&str; 2] = ["trust this folder", "start an extension"];
         let Some(p) = self.panes.get_mut(&id) else { return };
         let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).filter(|d| !d.ends && p.own.0 != State::None);
         if let Some(d) = asks {
-            self.prompts(id, ASKS[d.text.starts_with(" Launch extension") as usize]);
+            self.prompts(id, &in_short(&d));
         } else if ASKS.contains(&p.prompt.as_str()) {
             p.prompt.clear();
             self.settle(id);
+        }
+    }
+
+    /// What Copilot waits for or why it failed, which its report does not say: from the question on its screen, or from its own record.
+    pub(super) fn copilot_says(&self, id: PaneId, state: State) -> String {
+        let of = |p: &&Pane| matches!(state, State::Blocked | State::Error) && self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot");
+        let Some(p) = self.panes.get(&id).filter(of) else { return String::new() };
+        match state {
+            State::Blocked => copilots(&p.term).map(|d| in_short(&d)).or_else(|| asked_in_words(&p.term)).unwrap_or_default(),
+            _ => p.agent.as_ref().map(agents::why_failed).unwrap_or_default(),
+        }
+    }
+
+    /// The same once more, where it was not there yet when Copilot reported. The line of an error can be written a moment later.
+    pub(super) fn copilot_says_late(&mut self, id: PaneId) {
+        let Some(state) = self.panes.get(&id).filter(|p| p.own.1.is_empty()).map(|p| p.own.0) else { return };
+        let says = self.copilot_says(id, state);
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        if !says.is_empty() {
+            p.own.1 = says;
+            self.settle(id);
+        } else if state == State::Error && p.since.elapsed() < LATE {
+            p.learn_due = Some(Instant::now() + LOOK);
         }
     }
 

@@ -1,8 +1,8 @@
 // `ph setup`: everything ph needs outside itself, in one place, by flags or by
 // asking: the shader and the line in the Ghostty config, the prompt's colours
 // and the lines in .zshrc, Neovim's keys, what his agents read about ph, the app
-// that shows notifications, four hooks by which Claude Code says when it has ended
-// a turn and which subagent asks, the rules by which it asks before five acts (permit.rs), his own hook that
+// that shows notifications, five hooks by which Claude Code says when it has ended
+// a turn, which subagent asks and what a command is about to do, the rules by which it asks before some acts (permit.rs), his own hook that
 // shows them too, and the folder that Claude Code must trust. A profile is a word for some of its flags; what he chose is kept as
 // flags too, in setup.conf. The configs are the owner's, so each is changed only when he says so.
 // Every piece answers two questions, how it stands with the changes that would put it right
@@ -138,7 +138,7 @@ impl Piece {
         match self {
             Shader => "lines, tabs and states drawn as light in Ghostty",
             Ghostty => "has Ghostty load that shader",
-            Prompt => "ph's colours for a powerlevel10k prompt",
+            Prompt => "ph's colours for a powerlevel10k prompt, and your options for Copilot",
             Colours => "loads those colours in every pane of ph",
             Cdp => "cdp goes to a project that you pick",
             Tmux => "a shell in a pane of ph does not attach to tmux; that line is yours to change",

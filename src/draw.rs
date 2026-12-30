@@ -1146,28 +1146,57 @@ const NEEDS: usize = PREFIX - 1;
 pub const NEEDS_YOU: &str = "needs you";
 const AWAKE: &str = " awake";
 
+/// What stands at the left end before all else around a restart of ph (core/countdown.rs): `short` in a narrow window, and
+/// `beside` it, dimmed, what is said if there is room. With `cancel` it is an alarm with that button in it.
+pub struct Field {
+    pub text: String,
+    pub short: String,
+    pub beside: String,
+    pub cancel: bool,
+}
+
+const CANCEL: &str = " cancel ";
+
+impl Field {
+    /// Up to the button.
+    fn start(&self, text: &str, state: State, ascii: bool) -> String {
+        format!(" {} {text} ", mark(state, ascii))
+    }
+
+    fn width(&self, text: &str) -> i32 {
+        columns(text) + 4 + if self.cancel { columns(CANCEL) + 1 } else { 0 }
+    }
+}
+
 /// The last row in segments, mostly empty. On the right the prefix while it is
 /// pressed, how many agents need the owner, by state, and at the end whether the
 /// machine is on `mains` power, if it says that and there is room, with `awake` before it while
 /// ph keeps it so. The left is
 /// only for what he is asked or told for a moment, on caps. What has no
-/// cap is an alarm, cut if it is too long. Returns where the segments are and the cursor's column in the question.
-pub fn status_line(g: &mut Grid, counts: &[(State, &'static str, usize)], (mains, awake): (Option<bool>, bool), prefix: bool, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32) {
-    let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0) };
+/// cap is an alarm, cut if it is too long. Before all that comes the `field`, and in a narrow window it alone stays. Returns where the segments are,
+/// the cursor's column in the question, and the columns of the button in the field.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn status_line(g: &mut Grid, counts: &[(State, &'static str, usize)], (mains, awake): (Option<bool>, bool), prefix: bool, field: Option<&Field>, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32, Option<(i32, i32)>) {
+    let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0, None) };
     let w = g[y as usize].len() as i32;
     let lead = look::THEME[0];
     let key_bg = mix((16, 16, 20), lead, 0.18);
     let tint = |st: State| mix((0, 0, 0), state_color(st), 0.25);
-    let needs: Vec<(State, bool, String)> = counts.iter().filter(|c| c.2 > 0).map(|(st, word, n)| (*st, *word == NEEDS_YOU, format!(" {} {n} {word} ", mark(*st, b.ascii)))).collect();
+    let mut needs: Vec<(State, bool, String)> = counts.iter().filter(|c| c.2 > 0).map(|(st, word, n)| (*st, *word == NEEDS_YOU, format!(" {} {n} {word} ", mark(*st, b.ascii)))).collect();
     let power = match (mains, b.ascii) {
         (None, _) => "",
         (Some(on), false) => if on { " ϟ " } else { " ▯ " },
         (Some(on), true) => if on { " ac " } else { " bat " },
     };
-    let full = needs.iter().map(|(_, _, t)| columns(t) + 1).sum::<i32>() + 6 * prefix as i32;
+    let least = field.map_or(0, |f| f.width(&f.short));
+    let room = |needs: &[(State, bool, String)]| needs.iter().map(|(_, _, t)| columns(t) + 1).sum::<i32>() + 6 * prefix as i32;
+    if field.is_some() && room(&needs) + least > w {
+        needs.clear();
+    }
+    let full = room(&needs);
     let end = w - columns(power);
-    let power = if full <= end { power } else { "" };
-    let awake = if awake && full + AWAKE.len() as i32 <= end { AWAKE } else { "" };
+    let power = if full + least <= end { power } else { "" };
+    let awake = if awake && full + least + AWAKE.len() as i32 <= end { AWAKE } else { "" };
     let mut segs = Vec::new();
     if !power.is_empty() {
         put(g, end, y, power, fg(mix(GREY, lead, 0.35)), w);
@@ -1190,17 +1219,38 @@ pub fn status_line(g: &mut Grid, counts: &[(State, &'static str, usize)], (mains
         let slot = if *works { NEEDS } else { fx::MAX_SEGS + 2 - kind as usize };
         x = seg(g, x, text, b.state(*st), slot, kind, tint(*st)) + 1;
     }
-    let (mut x, mut cursor, mut key) = (0, 0, 0);
+    let (mut x, mut cursor, mut key, mut button) = (0, 0, 0, None);
+    if let Some(f) = field {
+        let st = if f.cancel { State::Error } else { State::Done };
+        let text = f.start(if f.width(&f.text) <= right { &f.text } else { &f.short }, st, b.ascii);
+        let (from, to) = (columns(&text), columns(&text) + columns(CANCEL));
+        let blank = if f.cancel { " ".repeat((to + 1 - from) as usize) } else { String::new() };
+        x = seg(g, 0, &(text + &blank), b.state(st), 0, st.number(), tint(st)) + 2;
+        if f.cancel {
+            seg(g, from, CANCEL, fg(BRIGHT), 1, 1, mix((0, 0, 0), state_color(st), 0.12));
+            button = Some((from, to));
+        }
+        // What else is there to say comes first.
+        let others = says.first().map_or(0, |(k, d)| columns(k) + columns(d) + 5) + ask.map_or(0, |a| columns(a.what) + columns(a.text) + 5);
+        if x + columns(&f.beside) + others <= right {
+            x = put(g, x, y, &f.beside, fg(DIM), right) + 2 * !f.beside.is_empty() as i32;
+        }
+        key = 2;
+    }
     if let Some(a) = ask {
         x = seg(g, x, &format!(" {} ", a.what), fg(BRIGHT), key, 1, key_bg);
         let end = put(g, x, y, a.text, fg(if a.typed { BRIGHT } else { GREY }), right - 1);
         cursor = if a.typed { end } else { x };
-        (x, key) = (end + 2, 1);
+        (x, key) = (end + 2, key + 1);
     }
     for (k, d) in says {
         if k.is_empty() {
             // With the mark of an error, as the shader draws one there for this kind.
-            let text = format!(" {} {} ", mark(State::Error, b.ascii), cut(d, right - 5, b.ascii));
+            let room = right - x - 5;
+            if field.is_some() && room < 4 {
+                break;
+            }
+            let text = format!(" {} {} ", mark(State::Error, b.ascii), cut(d, room, b.ascii));
             seg(g, x, &text, b.state(State::Error), key, State::Error.number(), tint(State::Error));
             break;
         }
@@ -1214,7 +1264,7 @@ pub fn status_line(g: &mut Grid, counts: &[(State, &'static str, usize)], (mains
         x = put(g, x, y, &format!("{d}  "), fg(DIM), right);
         key += 1;
     }
-    (segs, cursor)
+    (segs, cursor, button)
 }
 
 // ---- bytes for the client's terminal ----

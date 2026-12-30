@@ -39,7 +39,7 @@ ph new --hidden -n login -c .github/worktrees/login --about "slow login test, en
 ## Message it
 
 - `ph tell PANE "TEXT"` prints `taken`, `queued` (it's busy and gets it next) or `held` (the host user is typing there). Use a file for more than a sentence.
-- Don't type into a session with `ph send`, since a person may be writing there.
+- `ph send` is for programs that you opened, such as one you test. Where an agent runs ph refuses it: use `ph tell`, and `ph close` to end one.
 - Copy only what you need from a screen. It can hold private text.
 
 ## Stop it

@@ -1,0 +1,31 @@
+# In its last 10 seconds the countdown stands still while the host user types in a window, until their keys have rested for 5. What a session
+# sends is no typing, and a line that was left standing holds nothing.
+ref: the page of 30 December 2026 on a countdown before a restart, as approved: "at 10 it stands still until your keys have rested for 5 seconds"
+size 160 40
+write counts "yes"
+newtab S /bin/sh
+restart
+term G 160 40
+phbg R restart
+expect G.row.39~=" ph restarts in "
+# Before that they hold nothing.
+termkeys G a
+expect S.text~="a" G.row.39~=" ph restarts in "
+advance 52000
+expect G.row.39~=" ph restarts in "
+phrun P send S x
+expect S.text~="ax" G.row.39~=" ph restarts in "
+termkeys G b
+expect S.text~="axb" G.row.39~=" ph restarts when you stop typing  cancel"
+advance 3000
+termkeys G c
+expect S.text~="axbc"
+advance 3000
+expect G.row.39~=" ph restarts when you stop typing " R.code=
+# The line stands there, and it goes on where it was.
+advance 5100
+expect G.row.39~=" ph restarts in " S.text~="axbc" R.code=
+termkeys G d
+expect G.row.39~=" ph restarts when you stop typing "
+termraw G "\x1b[<0;39;40M\x1b[<0;39;40m"
+expect G.row.39~="No restart" R.code=1 unhandled=0
