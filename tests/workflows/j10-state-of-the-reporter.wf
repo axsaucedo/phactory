@@ -6,9 +6,10 @@
 ref: own
 size 120 40
 newtab S /bin/sh
-write boss.sh "say() { printf '\\033]7501;state=%s\\033\\\\' $1; }\nsay working; echo began; sleep 1\nuntil [ -e go ]; do sleep .1; done | claude agent --session-id kid-1 >/dev/null 2>&1 &\necho has a child; wait; echo alone; read x\nsay done; echo said done; read x\nsay working; echo again; read x\n"
+write boss.sh "say() { printf '\\033]7501;state=%s\\033\\\\' $1; }\nsay working; echo began; sleep 1\nuntil [ -e go ]; do sleep .1; done | claude agent --session-id kid-1 > kid 2>&1 &\nuntil [ -s kid ]; do sleep .1; done; echo has a child; wait; echo alone; read x\nsay done; echo said done; read x\nsay working; echo again; read x\n"
 say S sh boss.sh
-expect S.text~="has a child" S.state=working
+# That is said once the agent has begun, since ph looks for one when something was printed and not by a clock.
+expect@15 S.text~="has a child" S.state=working
 phbg W wait S --state done --timeout 40
 # ph has seen the agent, which stays until then, and then that it is gone.
 expect@15 S.session=kid-1
