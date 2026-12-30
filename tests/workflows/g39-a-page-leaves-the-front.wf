@@ -49,9 +49,9 @@ expect@5 S.text~="woken-2"
 # They are in the pane that asks.
 focus B
 say B clear; sh tab.sh
-expect@5 tabs=4 focus=p6 p6.kind!=needs
-kill p6
+expect@5 tabs=4 focus=p8 p8.kind!=needs
+kill p8
 # From outside of ph.
 focus S
 phrun V view --tab doc.md
-expect@5 V.code=0 tabs=4 focus=p7 p7.kind!=needs
+expect@5 V.code=0 tabs=4 focus=p9 p9.kind!=needs
