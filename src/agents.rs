@@ -47,7 +47,8 @@ impl Session {
 
     /// The one of a Copilot, by its name and without a look into the folders beside it.
     pub fn copilot_log(&self) -> String {
-        format!("{}/session-state/{}/events.jsonl", self.store, self.id)
+        let store = if self.store.is_empty() { folder(0, "copilot") } else { self.store.clone() };
+        format!("{store}/session-state/{}/events.jsonl", self.id)
     }
 
     /// All that the agent keeps of this one session and of no other, but for
@@ -303,9 +304,8 @@ pub fn why_failed(s: &Session) -> String {
     if s.agent != "copilot" {
         return String::new();
     }
-    let store = if s.store.is_empty() { folder(0, "copilot") } else { s.store.clone() };
     let mut end = Vec::new();
-    let _ = std::fs::File::open(format!("{store}/session-state/{}/events.jsonl", s.id)).and_then(|mut f| {
+    let _ = std::fs::File::open(s.copilot_log()).and_then(|mut f| {
         let from = f.metadata()?.len().saturating_sub(END);
         f.seek(SeekFrom::Start(from))?;
         f.take(END).read_to_end(&mut end)
