@@ -46,6 +46,9 @@ struct Saved {
     /// A window that shows pictures was there.
     #[serde(default)]
     pictures: bool,
+    /// The ph that wrote this notes with which options a Copilot was started.
+    #[serde(default)]
+    copilot_options: bool,
     /// The pid and start time of what runs in the popup. It does not come
     /// back, but must not outlive a daemon that died.
     #[serde(default)]
@@ -117,6 +120,12 @@ struct SavedPane {
     /// `Pane::ran`
     #[serde(default, skip_serializing_if = "String::is_empty")]
     ran: String,
+    /// `Pane::held`
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    held: String,
+    /// The agent that ran in it, if ph had not learned its session.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    unknown: String,
 }
 
 fn is_never(minutes: &i64) -> bool {
@@ -261,6 +270,7 @@ impl Core {
         Saved {
             sock: self.cfg.sock_path.clone(),
             pictures: self.ui.iter().any(|c| c.pictures),
+            copilot_options: true,
             popup: popup.and_then(|id| self.panes.get(&id)).map(|p| (p.pid, p.start)),
             popup_temp: popup.and_then(|id| self.panes.get(&id)).and_then(|p| p.temp.clone()),
             // A page does not come back, and a zoom that began with it not either.
@@ -275,7 +285,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() }, from: if p.here.is_empty() || p.here == p.cwd { String::new() } else { p.cwd.clone() }, ran: p.ran.clone() }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() }, from: if p.here.is_empty() || p.here == p.cwd { String::new() } else { p.cwd.clone() }, ran: p.ran.clone(), held: p.held.clone(), unknown: if p.agent.is_none() { p.fg.as_ref().and_then(|f| f.agent).map_or(String::new(), |a| a.1.into()) } else { String::new() } }))
                 .collect(),
         }
     }
@@ -413,6 +423,7 @@ impl Core {
         let floor = beside.or_else(|| self.tabs.iter().flat_map(of).find(|i| !lead.is_empty() && s.panes[i].argv == page));
         let agents = used.iter().filter_map(|i| Some((*i, s.panes.get(i)?))).filter(|(_, p)| p.agent.is_some() && !p.running && p.feed.is_empty());
         self.look_later(agents.map(|(i, p)| (i, p.name.clone(), p.spoke)).collect(), floor.is_some(), s.pictures);
+        let mut unknown = Vec::new();
         for ti in 0..self.tabs.len() {
             let mut ids = Vec::new();
             self.tabs[ti].root.leaves(&mut ids);
@@ -422,7 +433,7 @@ impl Core {
                 if sp.running {
                     continue; // `begin_auto` starts it again, or not, in a pane of its own
                 }
-                let sp = if floor == Some(id) { SavedPane { argv: page.clone(), cwd: format!("{}/phantom", self.dir().unwrap_or_default()), env: BTreeMap::new(), agent: None, plugin: String::new(), feed: String::new(), explicit: true, ..sp } } else { sp };
+                let mut sp = if floor == Some(id) { SavedPane { argv: page.clone(), cwd: format!("{}/phantom", self.dir().unwrap_or_default()), env: BTreeMap::new(), agent: None, plugin: String::new(), feed: String::new(), explicit: true, ..sp } } else { sp };
                 let r = rs.get(&id).copied().unwrap_or_default();
                 // A folder that is gone: the home folder, and say so in the pane.
                 let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
@@ -436,6 +447,8 @@ impl Core {
                 let resumed = if floor == Some(id) { Some(page.clone()) } else { resume_argv(&sp.argv, sp.agent.as_ref()) };
                 // A plugin's view runs again, as its manifest says now. Without that it is a shell.
                 let view = dir.as_ref().and_then(|d| plug::read(d, &sp.plugin).ok()).and_then(|p| Some((p.argv("view").ok()?, p.env())));
+                let own = is_shell(&sp.argv) && !runs_something(&sp.argv) || sp.argv == self.cfg.default_argv;
+                let held = if resumed.is_some() || !sp.plugin.is_empty() || !sp.feed.is_empty() { String::new() } else { held(&mut sp, own, s.copilot_options) };
                 let mut ran = String::new();
                 let (argv, run, typed) = if let Some((view, _)) = &view {
                     (view.clone(), view.clone(), None)
@@ -445,14 +458,13 @@ impl Core {
                     // The command that opens a row is there to be run again.
                     (sp.argv.clone(), sp.argv.clone(), None)
                 } else {
-                    let own = is_shell(&sp.argv) && !runs_something(&sp.argv) || sp.argv == self.cfg.default_argv;
-                    let agent = sp.agent.is_some() || sp.argv.first().and_then(|a| agents::kind(a.rsplit('/').next()?)).is_some();
+                    let agent = !held.is_empty() || sp.agent.is_some() || sp.argv.first().and_then(|a| agents::kind(a.rsplit('/').next()?)).is_some();
                     if !agent && sp.plugin.is_empty() && sp.auto.is_empty() && sp.argv.get(1) != page.get(1) {
                         // Its folder can be gone since: then the cd fails, and it does not run in the home folder.
                         ran = if own && gone && !sp.ran.is_empty() { format!("cd {} && {}", agents::word(&sp.cwd), sp.ran) } else if own { sp.ran.clone() } else { command_line(&sp.argv, if sp.from.is_empty() { &sp.cwd } else { &sp.from }, &cwd) };
                     }
                     let shell = if sp.plugin.is_empty() && own { sp.argv.clone() } else { self.cfg.default_argv.clone() };
-                    (shell.clone(), shell, sp.agent.as_ref().map(Session::back).filter(|c| !c.is_empty()))
+                    (shell.clone(), shell, sp.agent.as_ref().filter(|_| held.is_empty()).map(Session::back).filter(|c| !c.is_empty()))
                 };
                 let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(self.run_env(&sp.auto)).chain(view.iter().flat_map(|v| v.1.clone())).collect();
                 if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, (cwd, &env), size(r)) {
@@ -482,6 +494,16 @@ impl Core {
                     let shown: String = ran.chars().take(1000).map(|c| if c.is_control() { ' ' } else { c }).collect();
                     p.term.vt_write(format!("\x1b[33mph: this ran here and is not run again by itself{how}: {shown}\x1b[0m\r\n").as_bytes());
                     p.ran = ran;
+                }
+                if !held.is_empty() {
+                    p.term.vt_write(format!("\x1b[33mph: {}\x1b[0m\r\n", draw::plain(&held)).as_bytes());
+                    p.agent = sp.agent.clone();
+                    p.resuming = p.agent.is_some();
+                    p.agent_project.1 = sp.agent_project.clone().unwrap_or_else(|| p.project.clone());
+                    p.held = held;
+                    if p.agent.is_none() {
+                        unknown.push((id, sp.name.clone(), false));
+                    }
                 }
                 // Noted until it is seen, or a second stop before that would bring back the one of its command line.
                 if typed.is_none() && view.is_none() && p.argv.first().and_then(|a| agents::kind(a.rsplit('/').next()?)).is_some() {
@@ -515,6 +537,7 @@ impl Core {
                 }
             }
         }
+        self.missing.also(unknown);
         self.notify.restore(s.notify, self.announced());
         // Panes that failed to start, and those of runs, leave the layout.
         let gone: Vec<PaneId> = used.into_iter().filter(|i| !self.panes.contains_key(i)).collect();
@@ -553,6 +576,38 @@ fn command_line(argv: &[String], from: &str, cwd: &str) -> String {
     // Also if that folder is gone: then the cd fails, and nothing runs in a folder that it was not meant for.
     let same = from.is_empty() || std::fs::canonicalize(from).ok() == std::fs::canonicalize(cwd).ok();
     if same { words } else { format!("cd {} && {words}", agents::word(from)) }
+}
+
+/// Why the agent of a pane is not started again, in the words that the pane shows, or nothing. No agent comes back with more rights or
+/// fewer limits than it had: its options are those of the command its pane was started with, and where ph cannot know them all it says
+/// what is missing. `own` is a pane that was a plain shell, `options` whether what was noted of a Copilot has its options.
+fn held(sp: &mut SavedPane, own: bool, options: bool) -> String {
+    if !sp.held.is_empty() {
+        return sp.held.clone(); // it was held before, and nobody has started it since
+    }
+    let name = sp.argv.first().and_then(|a| a.rsplit('/').next()).unwrap_or_default();
+    let started = agents::kind(name);
+    let Some(s) = &mut sp.agent else {
+        let Some(kind) = started.or(agents::kind(&sp.unknown)) else { return String::new() };
+        return format!("{kind} ran here, and ph had not learned which session it was, so it is not started again. If something was said in it, ph find WORDS finds it");
+    };
+    let missing = if started == Some(s.agent.as_str()) {
+        s.as_started(&sp.argv).join(", ")
+    } else if !own {
+        // Its own options are in there, if it is a word of that command.
+        let at = sp.argv.iter().position(|w| w.rsplit('/').next().and_then(agents::kind) == Some(s.agent.as_str()));
+        let mut missing = vec![format!("what {name} gave it, in which it ran")];
+        missing.extend(at.map(|i| s.as_started(&sp.argv[i..])).unwrap_or_default());
+        missing.join(", ")
+    } else if s.agent == "copilot" && !options {
+        "the options it was started with, if it had any: the ph before this one did not note them".into()
+    } else {
+        String::new()
+    };
+    if missing.is_empty() {
+        return missing;
+    }
+    format!("{} is not started again by itself, since it could have more rights than before. ph cannot give it again: {missing}. With that, start it as: {}", s.agent, s.resume)
 }
 
 /// An agent started with --session-id X comes back with --resume and the session it

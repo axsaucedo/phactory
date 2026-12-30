@@ -27,6 +27,11 @@ pub(super) struct Missing {
 }
 
 impl Missing {
+    /// Sessions of agents that ph had not learned, which stood there too.
+    pub(super) fn also(&mut self, more: Vec<(PaneId, String, bool)>) {
+        self.sessions.extend(more);
+    }
+
     /// It has said its state. If somebody ends it after that, it is not missed.
     pub(super) fn came_back(&mut self, id: PaneId) {
         self.sessions.retain(|s| s.0 != id);
@@ -54,6 +59,7 @@ impl Core {
         match self.panes.get(&id) {
             None => Some("its pane is gone".into()),
             Some(p) if !p.exit.is_empty() => Some(format!("its program ended with {}", p.exit)),
+            Some(p) if self.fg_info(p).agent.is_none() && !p.held.is_empty() => Some("its agent was not started again, and its pane says why".into()),
             Some(p) if self.fg_info(p).agent.is_none() && (spoke || p.resuming) => Some("its agent is not there".into()),
             Some(_) => spoke.then(|| cut::ASKS.into()),
         }
