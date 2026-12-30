@@ -458,7 +458,7 @@ impl Core {
                     // The command that opens a row is there to be run again.
                     (sp.argv.clone(), sp.argv.clone(), None)
                 } else {
-                    let agent = sp.agent.is_some() || sp.argv.first().and_then(|a| agents::kind(a.rsplit('/').next()?)).is_some();
+                    let agent = !held.is_empty() || sp.agent.is_some() || sp.argv.first().and_then(|a| agents::kind(a.rsplit('/').next()?)).is_some();
                     if !agent && sp.plugin.is_empty() && sp.auto.is_empty() && sp.argv.get(1) != page.get(1) {
                         // Its folder can be gone since: then the cd fails, and it does not run in the home folder.
                         ran = if own && gone && !sp.ran.is_empty() { format!("cd {} && {}", agents::word(&sp.cwd), sp.ran) } else if own { sp.ran.clone() } else { command_line(&sp.argv, if sp.from.is_empty() { &sp.cwd } else { &sp.from }, &cwd) };
