@@ -20,7 +20,7 @@ write again.sh "export PH_SOCK=$PH_RUN_DIR/again-$$.sock PH_DIR=$PWD/again PH_DE
 newtab S /bin/sh
 say S clear; sh again.sh
 expect@90 S.text~="\nover"
-expect S.text~="first: A B C---password=hunter2 C-it's two D E F\nback 0\ntwice 0\nstill: A B C---password=hunter2 C-it's two D E F\nsession: A B C---password=hunter2 C-it's two D E F\nkept 0\ntyped 0\nwhole 0\nnamed 0\nsecret 0\nothers 0\ntold 1\nenter: A A B B2 C---password=hunter2 C-it's two C-it's two D E E F" S.text~="\nover" unhandled=0
+expect S.text~="first: A B C---password=hunter2 C-it's two D E F\nback 0\ntwice 0\nstill: A B C---password=hunter2 C-it's two D E F\nsession: A B C---password=hunter2 C-it's two D E F\nkept 0\ntyped 0\nwhole 0\nnamed 0\nsecret 0\nothers 0\ntold 1\nenter: A A B B2 C---password=hunter2 C-it's two C-it's two D E E F\nquiet 0\nend: A A B B2 C---password=hunter2 C-it's two C-it's two D E E F\nonce: A A B B2 C---password=hunter2 C-it's two C-it's two D E E F V\nunseen: A A B B2 C---password=hunter2 C-it's two C-it's two D E E F V\nover" unhandled=0
 # By the keyboard. The shell is phfake's here, which knows echo and says of any other command that it is not found.
 write quiet.sh "exec cat"
 newtab K /bin/sh quiet.sh
