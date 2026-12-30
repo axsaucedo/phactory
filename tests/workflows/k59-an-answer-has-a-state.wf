@@ -122,7 +122,7 @@ type p5 "run@g1 Try it: yes\r"
 expect@10 p5.text~="itself gives an answer an id; nothing was sent"
 phrun E floor --id x
 expect E.code=1 E.err~="it is ph floor, with the answer on its input"
-phrun F floor --id x
+phrun F floor
 expect F.code=1 F.err~="only the program beside the phantom sends an answer"
 # 7. A card of a session goes to no other one that has its pane's name by now.
 newtab B fake:claude agent --session-id one-1
