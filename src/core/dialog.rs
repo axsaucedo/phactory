@@ -174,7 +174,16 @@ pub(super) fn dialog(screen: &str) -> Option<Shown> {
 
 fn read(screen: &str) -> Option<Shown> {
     let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
-    blocked(&rows).or_else(|| of_codex(&rows)).or_else(|| of_copilot(&rows)).or_else(|| of_claude(&rows)).or_else(|| with_options(&rows))
+    blocked(&rows).or_else(|| of_codex(&rows)).or_else(|| of_copilot(&rows)).or_else(|| of_claude(unnamed(&rows))).or_else(|| with_options(unnamed(&rows)))
+}
+
+/// The screen without the rule that Claude Code draws under a question in a session with a name, as the phantom: "──── phantom ─". Only as
+/// the last thing on the screen and directly under the question's own last row: any other rule can be the start of what really asks (at50).
+fn unnamed<'a>(rows: &'a [&'a str]) -> &'a [&'a str] {
+    let Some(end) = rows.iter().rposition(|r| !r.is_empty()).filter(|i| *i > 0) else { return rows };
+    let name = rows[end].trim_matches('─');
+    let named = rows[end].starts_with("───") && rows[end].ends_with('─') && name.starts_with(' ') && name.ends_with(' ') && !name.trim().is_empty();
+    if named && rows[end - 1].to_lowercase().ends_with("esc to cancel") { &rows[..end] } else { rows }
 }
 
 /// The answers of its questions at the start that have no numbers. Only these: of others nobody could tell where one ends and the next begins.
