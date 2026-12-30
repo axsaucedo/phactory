@@ -20,6 +20,7 @@ mod commands;
 mod comments;
 mod compact;
 mod copilot;
+mod countdown;
 mod cut;
 mod dialog;
 mod feed;
@@ -278,6 +279,7 @@ pub struct Core {
     shutting: Option<Instant>,
     /// It stops to be started again (`ph restart`).
     restarting: bool,
+    countdown: countdown::Countdown,
     /// And starts itself again (again.rs).
     again: bool,
     before: again::Before,
@@ -496,6 +498,7 @@ impl Core {
             again: false,
             before: Default::default(),
             restarting: false,
+            countdown: Default::default(),
             buffer: String::new(),
             ui: Vec::new(),
             term_focus: true,
@@ -819,6 +822,7 @@ impl Core {
                 self.tell(*r, reply)
             }
             Msg::Req(r, _, reply) if r.op == "compact" => self.compact(*r, reply),
+            Msg::Req(r, conn, reply) if r.op == "restart" => self.restart(*r, conn.map_or(0, |c| c.0), reply),
             Msg::Req(r, _, reply) if r.op == "permit" => self.permit(*r, reply),
             Msg::Req(r, _, reply) if r.op == "enter" => self.enter(*r, reply),
             Msg::Req(r, _, reply) if r.op == "answer" => {
@@ -889,6 +893,7 @@ impl Core {
                     s.id != id
                 });
                 self.waits.retain(|w| w.conn != id);
+                self.countdown.gone(id);
                 self.client_gone(id);
                 self.feed_gone(id);
             }
@@ -903,6 +908,7 @@ impl Core {
                     for id in ids {
                         self.close_pane(id);
                     }
+                    self.answer_restarts();
                 }
             }
             Msg::AppEnded => self.app_ended(),
@@ -918,7 +924,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.compact_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.missing_due()).chain(self.commands_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.compact_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.countdown.due()).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.missing_due()).chain(self.commands_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -981,6 +987,7 @@ impl Core {
             self.notice = None;
             self.dirty = true;
         }
+        self.see_to_countdown();
         if self.spin_due().is_some_and(|t| now >= t) {
             self.spun = (self.spun.0 + 1, now);
             self.dirty = true;

@@ -129,6 +129,20 @@ impl Core {
         kept
     }
 
+    /// The line that stands there for that pane, and when it was left.
+    pub(super) fn line_of(&self, id: PaneId) -> Option<(String, i64)> {
+        self.cuts.then.get(&id).cloned()
+    }
+
+    /// The restart that `left` was written for does not come: what stood there before is back, unless the session has left another since.
+    pub(super) fn take_line_back(&mut self, id: PaneId, left: &(String, i64), was: Option<(String, i64)>) {
+        if self.cuts.then.get(&id) == Some(left) {
+            self.cuts.then.remove(&id);
+            self.cuts.then.extend(was.map(|w| (id, w)));
+            self.save_working();
+        }
+    }
+
     /// Its pane is back, with its agent at rest.
     pub(super) fn was_cut(&mut self, c: Cut, id: PaneId, session: Option<Session>) {
         self.cuts.all.push(Cut { id, session, ..c });

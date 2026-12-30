@@ -62,7 +62,7 @@ pub(super) struct Tell {
     /// The pane that sent it, which hears of it if it is held and then does not arrive.
     from: Option<PaneId>,
     /// Until his line there is sent, and `due` is when it is given up.
-    held: bool,
+    pub(super) held: bool,
     /// What the Phactory Floor calls it, if it is an answer from there (answers.rs).
     id: String,
     /// It is about the comments on this page (comments.rs).

@@ -1,0 +1,40 @@
+# At its end ph restarts, the window comes back, and the command that waited says what it says without a countdown. The host user's own --now ends the
+# count at once, for everybody who waits. With no window open there is none, whoever asks. A stop during the count answers those who wait.
+# The daemon here is one of its own, with a window in the pane W. PH_TERMINAL makes what `ph send` types there the host user's.
+ref: the page of 30 December 2026 on a countdown before a restart, as approved
+size 160 40
+newtab W /bin/sh
+newtab V /bin/sh
+newtab S /bin/sh
+write env.sh "export PH_SOCK=$PH_RUN_DIR/count.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh PH_TERMINAL=$PH_BIN; unset PH_PANE PH_COUNTDOWN; mkdir -p own"
+say W . ./env.sh; clear; $PH_BIN
+expect@15 W.text~="φactory"
+say V . ./env.sh; clear
+say S . ./env.sh; clear; $PH_BIN restart; echo "code $?"
+expect W.text~=" ph restarts in " S.text!~="code"
+# Longer than a command waits for a word of the daemon.
+sleep 6000
+expect W.text~=" ph restarts in 5" S.text!~="code"
+say V $PH_BIN do $PH_SOCK '{"op":"advance","a":61000}'
+expect@15 S.text~="ph restarts, and its windows come back by themselves" S.text~="code 0"
+expect@20 W.text~="φactory" W.text!~="ph restarts in"
+say V clear; until $PH_BIN ls 2>/dev/null | grep -q attached; do sleep 0.1; done; echo ba''ck
+expect@20 V.text~="back"
+# Two wait, and the host user ends it.
+say S clear; $PH_BIN restart & $PH_BIN restart; echo "code $?"; wait $!; echo "other $?"
+expect W.text~=" ph restarts in "
+say V clear; $PH_BIN send p1 "$PH_BIN restart --now" --enter
+expect@20 S.text~="code 0" S.text~="other 0"
+expect@20 W.text~="φactory" W.text!~="ph restarts in"
+say V clear; until $PH_BIN ls 2>/dev/null | grep -q attached; do sleep 0.1; done; echo ba''ck
+expect@20 V.text~="back"
+# The daemon stops for another reason.
+say S clear; $PH_BIN restart; echo "code $?"
+expect W.text~=" ph restarts in "
+say V clear; $PH_BIN kill-server --force
+expect@10 S.text~="ph was stopped during the countdown, so it does not restart" S.text~="code 1"
+# Without a window.
+say S clear; ($PH_BIN daemon $PH_SOCK own/layout.json own/log restore 2>/dev/null &); until $PH_BIN ls >/dev/null 2>&1; do sleep 0.1; done; $PH_BIN new -n E /bin/sh; $PH_BIN restart --now; echo "code $?"
+within@12 S.text~="code 0" S.text~="ph restarts, and its windows"
+say S clear; $PH_BIN ls; echo ov''er
+expect S.text~="no daemon on" S.text~="over" unhandled=0
