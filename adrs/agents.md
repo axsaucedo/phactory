@@ -28,6 +28,15 @@ Why hooks: they are documented. The message of the root record changes at that m
 
 Codex reports `done` at the end of a turn also with a terminal or a subagent running behind it, so it has no such gap. Copilot reports too, since a version between 1.0.130 and 1.0.130-6: idle, working, and blocked for a permission or a question.
 
+**Copilot has the gap too, and its log closes it** (`src/core/copilot.rs`, `b05`). It says `working` as long as a shell runs behind it, seen for 47 s after its answer with 1.0.130, and it reports no subagent. In `<COPILOT_HOME or ~/.copilot>/session-state/<id>/events.jsonl` stand `assistant.turn_start` and `assistant.turn_end`, and `subagent.started` with a name and `subagent.completed`, both with an `agentId`, which the turns of a subagent have too. After an end ph waits 2 s (`SETTLE`), and if nothing has begun by then and Copilot still says `working`, the pane is `done` as after a `Stop` of Claude Code (`Core::turn_ended`), until the next turn begins in the log.
+
+- **Why 2 s.** The log has such an end after each answer of the model, also one that calls a tool. In the logs of this kind the next turn began within 0.3 s then, and in autopilot, which goes on by itself, within 1 s in 98 of 100 cases. So autopilot stays `working` between its turns, and once in a hundred such pauses can show `done` for a moment.
+- **Why the log and not its hooks.** It is there for each Copilot, also for one that the host user started by hand, where a hook comes only with the folder that ph gives (`--plugin-dir`). It says when a turn begins, also after a shell has ended, where the hook for a prompt doesn't run. And each hook is a shell and a program more, for which Copilot waits at the end of a turn. The hooks for subagents were not needed then: its documentation says that `general-purpose`, the usual one, has none, although the logs show some. Against the log stands that its lines are not documented: if they change, ph knows what it knew before, by Copilot's own report.
+- **What it costs.** ph looks once a second while the pane prints, with the look for its session (`Core::learn`), reads only what was added, and parses only the 7 kinds of lines that it needs. Of a log over 4 MB it reads the last 4 MB once. While an end waits for its 2 s ph looks again each second, and else never by a timer.
+- **How many things still run** is the number of its subagents, or 1 without any: the log does not count its shells.
+- **A question of a subagent** makes the pane wait by Copilot's own `blocked`. Whose it is stands nowhere: no permission in the logs names one. So the subagent stays `working` on its row.
+- **Its subagents end by the log alone,** also while Copilot says that it is done, and all when a session begins or is resumed.
+
 Not covered: a turn he breaks off with Escape while something runs behind it shows `working`, since `Stop` does not run then; he is at the pane.
 
 ## Subagents are a number on their agent's row, and one that waits makes the pane wait
@@ -43,7 +52,7 @@ The owner, 2026-12-25: "when you run multiple subagents here, they are actually 
 - **No tree.** The records have no parent, so a nested subagent looks like any other, and one that waits for its own child is gone from the list until that is done: the number goes down and up. It counts what Claude Code reports, which has been seen to include background commands.
 - **A record with an id and no name is no subagent.** Codex asks "Hooks need review" that way before it reports anything of itself, and its row said nothing while it waited. It makes the pane `blocked` and is not counted.
 
-Codex and Copilot report no children. Codex's hooks have a subagent's id, but he would have to trust them, and its name is not there.
+Codex and Copilot report no children. Those of Copilot come from its log (above). Codex's hooks have a subagent's id, but he would have to trust them, and its name is not there.
 
 Left open on purpose, and nothing here stands in the way: opening a subagent (a child has the id that is in its transcript's file name), and panes that are hidden. All verified with the recorded records and a fake agent (`b01` to `b03`), not with a real one.
 
@@ -77,7 +86,6 @@ Why: a spike with the real Claude Code that day ran two commands without them. O
 - **Keys in iTerm2 answer no question for now** (`proc::SERVER`). iTerm2 keeps its windows in a server of its own, `iTermServer`, which is signed as the app is, and which any program can start and have open a terminal. So that server says nothing of who types, and the status line says so in a sentence at the first key. The way back, a piece of its own: count the server only while the other end of its socket is a running iTerm2 that is signed as such.
 - **It is never refused without a word.** The question takes a tenth of a second, seconds on a busy Mac, so it runs beside the window that opens (`Core::ask_whose`). A key before the answer, or when macOS could not say, does nothing in a session's question, the status line says why, and ph asks again at that key. The log has a line for each window. The result is read from the output of `codesign`, since the daemon collects every child that ends and its exit code could be lost.
 - **The price:** inside tmux or ssh, and in a terminal app that ph does not know, a question can be seen and not answered. The status line says why. The list is in `is_terminal`.
-- **What it does not keep out:** a program that sets out to forge a yes, since it runs as the host user. Touch ID would help; they refused it: "no. not later. this is too much overhead".
 - **A coordinator no longer answers its worker's dialog.** The skill had taught that.
 - All attacks that were tried are in `at01`, with stand-ins for the agent.
 
