@@ -412,6 +412,8 @@ pub fn main() {
                 "copilot" => permit::copilot(),
                 _ => permit::before(),
             }
+        "hook" if arg(1) == "--read" && arg(2) == "copilot" => {
+            permit::copilot();
             0
         }
         "hook" => client::hook(arg(1) == "--hold"),

@@ -3,7 +3,7 @@
 // jobs. New words are a new file there and no change here. The text of the level and the reminder come by a flag for that one
 // session, so nothing of it stands in a setting of the host user's, and a session that they start themselves has none.
 // Not here: writing into their files (setup/agents.rs), and the folder of the phantom (lead.rs).
-use crate::{agents, client, lead};
+use crate::{agents, client, lead, permit};
 use serde_json::json;
 use std::fs;
 use std::path::Path;
@@ -79,9 +79,12 @@ pub fn write() -> Result<(), String> {
     let texts = LEVELS.iter().map(|l| (format!("instructions/{}.md", l.0), said(l.1))).chain([("instructions/every-session.md".into(), said(RULES))]);
     let guides = GUIDES.iter().map(|g| (format!("guides/{}.md", g.0), said(g.1)));
     let copilot = |what: &str| json!([{"type": "command", "bash": format!("{} {what} copilot || true", me()), "timeoutSec": 5}]);
+    // Under this spelling of its name Copilot gives the event in the form of Claude Code, and calls each shell `Bash`. Once the time is over the
+    // command runs, so it is longer than ph ever waits for a card (permit.rs).
+    let before = json!([{"type": "command", "matcher": "Bash", "bash": format!("{} hook --read copilot || true", me()), "timeoutSec": permit::HOLD}]);
     let hooks = [
         ("copilot/plugin.json", json!({"name": "ph", "version": "1.0.0", "description": "What ph tells the sessions that it starts", "hooks": "hooks.json"})),
-        ("copilot/hooks.json", json!({"version": 1, "hooks": {"sessionStart": copilot("told"), "userPromptTransformed": copilot("remind")}})),
+        ("copilot/hooks.json", json!({"version": 1, "hooks": {"sessionStart": copilot("told"), "userPromptTransformed": copilot("remind"), "PreToolUse": before}})),
     ];
     for (name, text) in texts.chain(guides).chain(hooks.map(|(n, v)| (format!("agent-hooks/{n}"), format!("{v:#}\n")))) {
         let path = format!("{}/{name}", client::dir());
@@ -182,7 +185,7 @@ fn with_text(mut run: Vec<String>, env: &[(&str, String)]) -> Vec<String> {
     }
     let given = |o: &str| run.iter().any(|a| a.starts_with(o));
     let file = || (!given("--settings")).then(|| ["--settings".to_string(), settings(&var)]).into_iter().flatten();
-    if run.iter().any(|a| a == "--append-system-prompt" || a.starts_with("--append-system-prompt=") || a.contains("developer_instructions")) {
+    if kind != Some("copilot") && run.iter().any(|a| a == "--append-system-prompt" || a.starts_with("--append-system-prompt=") || a.contains("developer_instructions")) {
         // Its own text stays alone. The settings are another thing.
         let more: Vec<String> = if kind == Some("claude") { file().collect() } else { Vec::new() };
         run.splice(1..1, more);
@@ -291,7 +294,7 @@ fn typed_settings(own: bool) -> String {
 /// What is typed to have a session back, `line`, in a pane that `has` a level or an `auto`mation: with the text, unless a rule of
 /// the host user's in resume.conf brings one. Codex has its check in any case.
 pub fn again(line: String, agent: &str, has: bool, auto: bool) -> String {
-    let theirs = ["append-system-prompt", "developer_instructions"].iter().any(|w| line.contains(w));
+    let theirs = agent != "copilot" && ["append-system-prompt", "developer_instructions"].iter().any(|w| line.contains(w));
     let own = line.contains("--settings");
     let more = match (has && !line.is_empty(), theirs) {
         (true, false) => typed(agent, auto, own),

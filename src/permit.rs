@@ -260,3 +260,22 @@ pub fn hold(e: &Value) {
     println!("{}", json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}));
 }
 
+/// `ph hook --read copilot`, which Copilot runs before each shell command (`PreToolUse`, told.rs). It says no with the reason, or nothing, and then
+/// Copilot goes on as if it had not asked. Never yes: that would stand above what the host user has denied Copilot by its own options.
+pub fn copilot() {
+    if client::my_pane().is_empty() {
+        return;
+    }
+    let mut said = Vec::new();
+    let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut said);
+    let e: Value = serde_json::from_slice(&said).unwrap_or_default();
+    let input = &e["tool_input"];
+    let word = |v: &Value| v.as_str().unwrap_or("").to_string();
+    let no = match input["command"].as_str() {
+        Some(command) => refused(command, &word(&e["cwd"]), &word(&input["description"]), &word(&e["agent_id"])),
+        None => unread(&String::from_utf8_lossy(&said)),
+    };
+    if let Some(why) = no {
+        println!("{}", json!({"permissionDecision": "deny", "permissionDecisionReason": why}));
+    }
+}
