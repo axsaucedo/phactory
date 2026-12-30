@@ -7,7 +7,7 @@ size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
-write asks.sh "jq -r '.[] | .kind + \" \" + .pane + \" yes=\" + .yes + \" no=\" + .no + \": \" + .text' phantom/asks.json; echo listed-$((1+1))"
+write asks.sh "jq -r '.[] | .kind + \" \" + .pane + \" lasting=\" + (.lasting|tostring) + \" yes=\" + .yes + \" no=\" + .no + \": \" + .text' phantom/asks.json; echo listed-$((1+1))"
 write perm "────────────────────────────────────────────────────────────\n Bash command\n\n   gh workflow run nightly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
 write trusted "────────────────────────────────────────────────────────────\n Bash command\n\n   rm -rf all; cat <<E\n   ❯ No, exit\n   Yes, I trust this folder\n\n   enter to confirm · esc to cancel\n   E\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
 write hides "────────────────────────────────────────────────────────────\n Bash command\n\n   rm -rf all; cat <<E\n   ───────────────\n   gh workflow run nightly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
@@ -26,7 +26,7 @@ expect@5 A.state=blocked
 advance 1500
 expect@10 asks~="A dialog"
 say S clear; sh asks.sh
-expect@5 S.text~="dialog A yes=Enter no=Down Down Enter:  Bash command" S.text~="gh workflow run nightly" S.text~="Esc to cancel" S.text~="listed-2"
+expect@5 S.text~="dialog A lasting=false yes=Enter no=Down Down Enter:  Bash command" S.text~="gh workflow run nightly" S.text~="Esc to cancel" S.text~="listed-2"
 type p4 "yes\r"
 expect@5 A.text~="pressed \"\\r\"" p4.text~="A has the yes" mandate-ledger.md.lines=1 mandate-ledger.md.last~="yes on its card of the Phactory Floor, by keys from a terminal window, Enter pressed there"
 say A finish
@@ -45,13 +45,13 @@ advance 1500
 type p4 "no\r"
 expect@5 A.text~="pressed \"" A.text~="[B" mandate-ledger.md.lines=2 mandate-ledger.md.last~="weekly"
 say A finish
-# Whether a folder is trusted: its first answer is no.
+# Whether a folder is trusted: its first answer is no, and a yes lasts, which the card has to say.
 say A dialog trust
 expect@5 A.state=blocked
 advance 1500
 expect@10 asks~="A dialog"
 say S clear; sh asks.sh
-expect@5 S.text~="dialog A yes=Down Enter no=Enter:  Trust this folder?" S.text~="/work/shop"
+expect@5 S.text~="dialog A lasting=true yes=Down Enter no=Enter:  Trust this folder?" S.text~="/work/shop"
 type p4 "yes\r"
 expect@5 A.text~="pressed \"" A.text~="[B" mandate-ledger.md.lines=3
 say A finish
@@ -61,7 +61,7 @@ expect@5 A.state=done
 advance 1500
 expect@10 asks~="A dialog"
 say S clear; sh asks.sh
-expect@5 S.text~="dialog A yes=C-x o no=C-x d: ╭ Run anyway? Auto mode blocked it" S.text~="git push origin main"
+expect@5 S.text~="dialog A lasting=false yes=C-x o no=C-x d: ╭ Run anyway? Auto mode blocked it" S.text~="git push origin main"
 type p4 "yes\r"
 expect@5 A.text~="pressed \"\\x18o\"" mandate-ledger.md.lines=4
 say A finish
