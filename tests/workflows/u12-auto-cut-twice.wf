@@ -16,7 +16,10 @@ phrun W waiting
 expect W.out="no pane is waiting for you"
 write now "2026-12-24 15:20"
 crash runs
-# The notification comes after the 2 seconds that were set, on ph's own clock.
+# The notification comes after the 2 seconds that were set, on ph's own clock. They begin when the row is there.
+write there.sh "for i in $(seq 100); do $PH_BIN waiting | grep -q 'needs you: unfinished' && break; sleep 0.05; done; echo there-$((1+1))"
+say S sh there.sh
+expect S.text~="there-2"
 advance 2000
 expect auto/runs.jsonl.lines=2 auto/runs.jsonl!~="\"end\":null" banners.last~="scan · claude	unfinished: ph was stopped while it ran"
 phrun W waiting
