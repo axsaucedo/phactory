@@ -61,20 +61,14 @@ pub fn hook(args: &[&str], timeout: u32) -> serde_json::Value {
     json!({"type": "command", "command": std::env::current_exe().map_or("ph".into(), |p| p.to_string_lossy().into_owned()), "args": args, "timeout": timeout})
 }
 
-fn reminder() -> serde_json::Value {
-    json!({"UserPromptSubmit": [{"hooks": [hook(&["remind"], REMINDS)]}]})
-}
-
-/// The settings for Claude Code: of a session that the host user sits at, and of one that works for another session or was started by an
-/// automation. Nobody would see the menu of that one.
-const SAT_AT: &str = "claude.json";
-const ALONE: &str = "claude-alone.json";
+/// By this setting Claude Code says no at once where a menu would come, and goes on. It knows it from 2.1.319 on.
+pub const NO_MENU: &str = "denyInsteadOfPrompting";
 
 /// The variables that a pane has if it works for another session, or for an automation. The host user can look into it at any time, and it
 /// stays what it is: Claude Code reads its settings at its start.
 pub const NOBODY_SITS: [&str; 2] = [STARTED_BY, "PH_AUTO_NAME"];
 
-/// The file with those for Claude Code, and the folder with the two for Copilot.
+/// The folder with the hooks for Copilot.
 fn hooks(agent: &str) -> String {
     format!("{}/agent-hooks/{agent}", client::dir())
 }
@@ -86,9 +80,6 @@ pub fn write() -> Result<(), String> {
     let guides = GUIDES.iter().map(|g| (format!("guides/{}.md", g.0), said(g.1)));
     let copilot = |what: &str| json!([{"type": "command", "bash": format!("{} {what} copilot || true", me()), "timeoutSec": 5}]);
     let hooks = [
-        (SAT_AT, json!({"hooks": reminder()})),
-        // Where a menu would come, Claude Code says no at once and goes on. It knows this from 2.1.319 on.
-        (ALONE, json!({"permissions": {"denyInsteadOfPrompting": true}, "hooks": reminder()})),
         ("copilot/plugin.json", json!({"name": "ph", "version": "1.0.0", "description": "What ph tells the sessions that it starts", "hooks": "hooks.json"})),
         ("copilot/hooks.json", json!({"version": 1, "hooks": {"sessionStart": copilot("told"), "userPromptTransformed": copilot("remind")}})),
     ];
@@ -166,7 +157,7 @@ fn codex_has_his() -> bool {
 /// commands (`claude update`), nor a call that brings a text of its own.
 pub fn with(mut run: Vec<String>, env: &[(&str, String)]) -> Vec<String> {
     let kind = run.first().and_then(|p| agents::kind(p.rsplit('/').next().unwrap_or(p)));
-    if run.get(1).is_some_and(|a| !a.starts_with('-') && !a.contains(char::is_whitespace)) {
+    if run.get(1).is_some_and(|a| is_command(a)) {
         return run;
     }
     let var = |k: &str| env.iter().rev().find(|(n, _)| *n == k).map(|(_, v)| v.clone()).unwrap_or_default();
@@ -178,7 +169,7 @@ pub fn with(mut run: Vec<String>, env: &[(&str, String)]) -> Vec<String> {
         return run;
     }
     let given = |o: &str| run.iter().any(|a| a.starts_with(o));
-    let file = || (!given("--settings")).then(|| settings(&var)).flatten().into_iter().flat_map(|f| ["--settings".to_string(), f]);
+    let file = || (!given("--settings")).then(|| ["--settings".to_string(), settings(&var)]).into_iter().flatten();
     if run.iter().any(|a| a == "--append-system-prompt" || a.starts_with("--append-system-prompt=") || a.contains("developer_instructions")) {
         // Its own text stays alone. The settings are another thing.
         let more: Vec<String> = if kind == Some("claude") { file().collect() } else { Vec::new() };
@@ -202,17 +193,35 @@ fn setting(text: &str) -> String {
     format!("developer_instructions={}", json!(text))
 }
 
-/// Claude Code reads the hooks of this file beside those of the host user. Of two such flags it takes one, so theirs stays alone.
-fn settings(var: &dyn Fn(&str) -> String) -> Option<String> {
-    let alone = NOBODY_SITS.iter().any(|k| !var(k).is_empty());
-    Some(hooks(if alone { ALONE } else { SAT_AT })).filter(|f| Path::new(f).is_file())
+/// A word right behind the agent that is one of its own commands, as in `claude update`. A prompt has more words, or is one of its own that begins with /.
+fn is_command(word: &str) -> bool {
+    !word.starts_with(['-', '/']) && !word.contains(char::is_whitespace)
 }
 
-/// What whoever starts such a session has to know: Claude Code takes one file of settings, and theirs stays.
-pub fn own_settings(run: &[&String]) -> Option<String> {
-    let claude = run.first().is_some_and(|p| agents::kind(p.rsplit('/').next().unwrap_or(p)) == Some("claude"));
-    let own = claude && run.iter().any(|a| a.starts_with("--settings"));
-    own.then(|| "this session has settings of its own, so it does not get those of ph: no reminder, and it can stand at a permission menu that nobody sees. To have it refused at once, put {\"permissions\": {\"denyInsteadOfPrompting\": true}} into them".into())
+/// The settings for Claude Code, as it reads them beside those of the host user: the reminder, and no menu if nobody sits at the session. They
+/// stand in the command itself, so that no file can be missing, from another ph, or changed by somebody. Of two such flags it takes one, so theirs stays alone.
+fn settings(var: &dyn Fn(&str) -> String) -> String {
+    let mut all = json!({"hooks": {"UserPromptSubmit": [{"hooks": [hook(&["remind"], REMINDS)]}]}});
+    if NOBODY_SITS.iter().any(|k| !var(k).is_empty()) {
+        all["permissions"] = json!({NO_MENU: true});
+    }
+    all.to_string()
+}
+
+/// What whoever starts a Claude Code has to know that does not get these.
+pub fn without_ours(run: &[&String]) -> Option<String> {
+    const BEFORE: [&str; 11] = ["env", "nice", "nohup", "caffeinate", "time", "exec", "command", "sh", "bash", "zsh", "sudo"];
+    let is = |w: &str| agents::kind(w.rsplit('/').next().unwrap_or(w)) == Some("claude");
+    let first = run.first().map_or("", |w| w.rsplit('/').next().unwrap_or(w));
+    let menu = "no reminder, and it can stand at a permission menu that nobody sees";
+    if is(first) {
+        if run.iter().any(|a| a.starts_with("--settings")) {
+            return Some(format!("this session has settings of its own, so it does not get those of ph: {menu}. To have it refused at once, put {{\"permissions\": {{\"{NO_MENU}\": true}}}} into them"));
+        }
+        return run.get(1).filter(|w| is_command(w)).map(|w| format!("ph takes {w} for a command of Claude Code, so this session does not get the settings of ph: {menu}. If it is a prompt, write it in more than one word"));
+    }
+    let behind = BEFORE.contains(&first) && run[1..].iter().flat_map(|a| a.split_whitespace()).any(is);
+    behind.then(|| format!("Claude Code stands behind {first} here, so it does not get the settings of ph: {menu}. Start it as the command itself: ph new claude, with --env for a variable"))
 }
 
 /// The hook for Codex, beside those of the host user. It asks once whether this command is trusted, and again if one letter of it
@@ -226,11 +235,11 @@ const CODEX_HOOK: &str = "hooks.UserPromptSubmit";
 
 /// Whether a word of a command line is one that ph gave, and gives anew at the next start.
 pub fn ours(word: &str) -> bool {
-    word.starts_with("developer_instructions") || word.starts_with(CODEX_HOOK) || [SAT_AT, ALONE].iter().any(|f| word == hooks(f)) || word == hooks("copilot")
+    word.starts_with("developer_instructions") || word.starts_with(CODEX_HOOK) || word.starts_with("{\"hooks\":{\"UserPromptSubmit\"") && word.contains("\"remind\"") || word == hooks("copilot")
 }
 
 /// The same for a line that is typed into a shell, where the host user's own functions add to it: the shell asks ph for the text
-/// (`ph told`), so it is not on the screen, and for the file with the settings, since the shell has the variables of its pane. With `own`
+/// (`ph told`), so it is not on the screen, and for the settings, since the shell has the variables of its pane. With `own`
 /// the line has settings already. Claude Code takes the text beside one from a file, and of two of a kind the last.
 pub fn typed(agent: &str, auto: bool, own: bool) -> String {
     let me = me();
@@ -243,7 +252,8 @@ pub fn typed(agent: &str, auto: bool, own: bool) -> String {
 }
 
 fn typed_settings(own: bool) -> String {
-    if own || !Path::new(&hooks(SAT_AT)).is_file() { String::new() } else { format!(" --settings \"$({} told settings || echo {})\"", me(), agents::quoted(&hooks(ALONE))) }
+    // Should ph not run at that moment, then the stricter one alone, and not an empty word.
+    if own { String::new() } else { format!(" --settings \"$({} told settings || echo '{{\"permissions\":{{\"{NO_MENU}\":true}}}}')\"", me()) }
 }
 
 /// What is typed to have a session back, `line`, in a pane that `has` a level or an `auto`mation: with the text, unless a rule of
@@ -264,7 +274,7 @@ pub fn print(agent: &str) {
     let var = |k: &str| std::env::var(k).unwrap_or_default();
     let t = text(&var, None);
     match agent {
-        "settings" => println!("{}", settings(&var).unwrap_or_else(|| hooks(SAT_AT))),
+        "settings" => println!("{}", settings(&var)),
         "codex" => println!("{}", setting(&t)),
         "codex-hook" => println!("{}", codex()),
         "copilot" if t.is_empty() => {}

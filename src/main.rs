@@ -250,7 +250,7 @@ pub fn main() {
             let cwd = folder(&dir);
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
             let run: Vec<&String> = rest.collect();
-            if !me.is_empty() && let Some(why) = told::own_settings(&run) {
+            if !me.is_empty() && let Some(why) = told::without_ours(&run) {
                 eprintln!("ph: {why}");
             }
             let r = call(json!({"op": op, "pane": at, "data": client::b64(split), "cwd": cwd, "name": name, "about": about, "level": level, "argv": run, "parent": me, "no_focus": no_focus || hidden, "env": env}));

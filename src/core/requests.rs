@@ -268,7 +268,11 @@ impl Core {
                     return Some(Reply::err(format!("the level is coordinator or worker, not {:?}", r.level)));
                 }
                 // Who gave the command, if that is a session and not a shell of his: the one that started the new one.
-                let by = self.panes.values().find(|p| p.name == r.from && (p.name == crate::client::PHANTOM || self.fg_info(p).agent.is_some())).map(|p| p.name.clone());
+                // A script in a shell that a session opened starts it for that session.
+                let from = self.panes.values().find(|p| p.name == r.from);
+                let session = |p: &&Pane| p.name == crate::client::PHANTOM || self.fg_info(p).agent.is_some();
+                let behind = |p: &Pane| p.env.get(crate::told::STARTED_BY).cloned().or_else(|| self.panes.get(&p.opener).map(|o| o.name.clone()));
+                let by = from.filter(session).map(|p| p.name.clone()).or_else(|| from.and_then(behind));
                 let place = if r.session.is_empty() { crate::told::place(by, &r.name, &r.level) } else { self.place_of(&r.session) };
                 match env_of(&r).and_then(|env| self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &env.into_iter().chain(place).collect::<Vec<_>>())) {
                     Ok(id) => {
