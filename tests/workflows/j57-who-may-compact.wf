@@ -27,7 +27,7 @@ expect@10 S.text~="compact takes no text; nothing was typed" S.text~="his-2"
 say S sh raw.sh phantom "'{\"op\":\"compact\",\"pane\":\"A\",\"data\":\"eA==\"}'"
 expect@10 S.text~="compact takes no text; nothing was typed" S.text~="raw code"
 phrun T compact A "and publish it"
-expect@10 T.code=1 T.out= T.err="ph: no such pane and publish it; nothing was typed"
+expect@10 T.code=1 T.out= T.err="ph: no such pane and publish it; nothing was typed\n"
 advance 3000
 expect A.text!~="compact" A.text!~="publish" one.text!~="compact" A.state=idle one.state=idle
 # The phantom may, also what others started.
