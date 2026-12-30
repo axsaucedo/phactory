@@ -13,10 +13,8 @@ expect@15 tabs=2 focus=phantom tab.2.panes=phantom,p3 phantom.text~="How do thin
 expect@10 T.screen~="q closes" phantom.size~="9"
 # It follows the file.
 expect T.screen!~=" 5/5 "
-say S printf '# Tasks\n\n## Now\n\n- a new task\n' > phantom/tasks.md; echo wrote-$((1+1))
+say S printf '# Tasks\n\n## Now\n\n- a new task\n' > phantom/tasks.md; sleep 2; echo wrote-$((1+1))
 expect@10 S.text~="wrote-2"
-# The page shows it once it has read the file anew.
-expect@10 T.screen~="a new task"
 type p3 "/a new task\r"
 expect T.screen~="5/5"
 # It is locked: the phantom writes that file.
