@@ -660,6 +660,30 @@ fn listed(code: &str) -> Vec<String> {
     list.split(',').skip(1).filter(|w| !w.trim().is_empty()).map(word).collect()
 }
 
+/// The options of a command by their short names, and as ' ' what is none. Those in `valued` have a value, and `long` knows long names.
+fn options(words: &[String], valued: &str, long: impl Fn(&str) -> Option<char>) -> Vec<(char, String)> {
+    let (mut all, mut words) = (Vec::new(), words.iter());
+    while let Some(w) = words.next() {
+        let mut value = |had: &str| if had.is_empty() { words.next().cloned().unwrap_or_default() } else { had.trim_start_matches('=').to_string() };
+        if let Some(w) = w.strip_prefix("--") {
+            let name = w.split('=').next().unwrap_or(w);
+            let Some(k) = long(name) else { continue };
+            all.push((k, if valued.contains(k) { value(&w[name.len()..]) } else { String::new() }));
+        } else if let Some(flags) = w.strip_prefix('-').filter(|f| !f.is_empty()) {
+            for (n, k) in flags.char_indices() {
+                if valued.contains(k) {
+                    all.push((k, value(&flags[n + k.len_utf8()..])));
+                    break;
+                }
+                all.push((k, String::new()));
+            }
+        } else {
+            all.push((' ', w.clone()));
+        }
+    }
+    all
+}
+
 /// Where a command runs, seen from the folder of the whole: None once that is not sure.
 type Folder = Option<String>;
 
@@ -1034,45 +1058,26 @@ impl Found {
     }
 
     fn gh_api(&mut self, words: &[String], input: &[String]) {
-        let (mut method, mut path, mut body, mut i) = (None, None, Vec::new(), 0);
-        while let Some(w) = words.get(i) {
-            i += 1;
-            let mut next = || {
-                i += 1;
-                words.get(i - 1).cloned().unwrap_or_default()
-            };
-            let (key, value) = if let Some(long) = w.strip_prefix("--") {
-                let (k, v) = long.split_once('=').map_or((long, None), |(k, v)| (k, Some(v.to_string())));
-                match k {
-                    "method" | "raw-field" | "field" | "input" | "header" | "jq" | "template" | "preview" | "cache" | "hostname" => (k.to_string(), v.unwrap_or_else(next)),
-                    _ => continue,
-                }
-            } else if let Some(short) = w.strip_prefix('-').filter(|s| !s.is_empty()) {
-                let short = short.trim_start_matches('i');
-                let Some(k) = short.chars().next() else { continue };
-                let v = short[k.len_utf8()..].trim_start_matches('=').to_string();
-                let k = match k {
-                    'X' => "method",
-                    'f' => "raw-field",
-                    'F' => "field",
-                    'H' => "header",
-                    _ => "other",
-                };
-                (k.to_string(), if v.is_empty() { next() } else { v })
-            } else {
-                // The first is `api` itself.
-                if w != "api" || path.is_some() {
-                    path.get_or_insert(w.clone());
-                }
-                continue;
-            };
-            match key.as_str() {
-                "method" => method = Some(value.to_uppercase()),
-                "field" if value.split_once('=').is_some_and(|(k, v)| v.starts_with('@') && k == "query") => body.push(OPEN.to_string()),
-                "field" | "raw-field" => body.push(value),
-                "input" if value == "-" => body.extend(input.iter().cloned()),
-                "input" => body.push(OPEN.into()),
-                "header" => self.unsure |= value.to_lowercase().contains("method-override"),
+        let long = |w: &str| match w {
+            "method" => Some('X'),
+            "raw-field" => Some('f'),
+            "field" => Some('F'),
+            "input" => Some('<'),
+            "header" => Some('H'),
+            "jq" | "template" | "preview" | "cache" | "hostname" => Some('q'),
+            _ => None,
+        };
+        let (mut method, mut path, mut body) = (None, None, Vec::new());
+        // The first word is `api` itself.
+        for (key, value) in options(words, "XfFHqtp<", long).into_iter().skip_while(|o| o.1 == "api") {
+            match key {
+                'X' => method = Some(value.to_uppercase()),
+                'F' if value.split_once('=').is_some_and(|(k, v)| v.starts_with('@') && k == "query") => body.push(OPEN.to_string()),
+                'F' | 'f' => body.push(value),
+                '<' if value == "-" => body.extend(input.iter().cloned()),
+                '<' => body.push(OPEN.into()),
+                'H' => self.unsure |= value.to_lowercase().contains("method-override"),
+                ' ' => drop(path.get_or_insert(value)),
                 _ => {}
             }
         }
@@ -1082,41 +1087,25 @@ impl Found {
     }
 
     fn curl(&mut self, words: &[String], input: &[String], whole: &str) {
-        let (mut method, mut body, mut urls, mut get, mut i) = (None, Vec::new(), Vec::new(), false, 0);
-        let mut file = false;
-        while let Some(w) = words.get(i) {
-            i += 1;
-            let mut next = || {
-                i += 1;
-                words.get(i - 1).cloned().unwrap_or_default()
-            };
-            let (key, value) = if let Some(long) = w.strip_prefix("--") {
-                match long {
-                    "get" => ('G', String::new()),
-                    "head" => ('I', String::new()),
-                    "config" => ('K', next()),
-                    "url" => ('u', next()),
-                    "header" => ('H', next()),
-                    "upload-file" => ('T', next()),
-                    _ if long.starts_with("data") || long.starts_with("form") || long == "json" => ('d', next()),
-                    _ if long.len() > 3 && "request".starts_with(long) => ('X', next()),
-                    _ => continue,
-                }
-            } else if let Some(short) = w.strip_prefix('-').filter(|s| !s.is_empty()) {
-                let at = short.find(|c| "AbcCdDeEFhHKmoPQrtTuUwxXyYz".contains(c));
-                get |= short[..at.unwrap_or(short.len())].contains(['G', 'I']);
-                let Some(at) = at else { continue };
-                let k = short[at..].chars().next().unwrap_or(' ');
-                let v = &short[at + 1..];
-                (if k == 'F' { 'd' } else if k == 'u' { ' ' } else { k }, if v.is_empty() { next() } else { v.into() })
-            } else {
-                ('u', w.clone())
-            };
+        let long = |w: &str| match w {
+            "get" => Some('G'),
+            "head" => Some('I'),
+            "config" => Some('K'),
+            "url" => Some(' '),
+            "header" => Some('H'),
+            "upload-file" => Some('T'),
+            w if w.starts_with("data") || w.starts_with("form") || w == "json" => Some('d'),
+            // curl takes the beginning of a long option for the whole.
+            w if w.len() > 3 && "request".starts_with(w) => Some('X'),
+            _ => None,
+        };
+        let (mut method, mut body, mut urls, mut get, mut file) = (None, Vec::new(), Vec::new(), false, false);
+        for (key, value) in options(words, " AbcCdDeEFhHKmoPQrtTuUwxXyYz", long) {
             match key {
-                'X' => method = Some(value.trim_start_matches('=').to_uppercase()),
-                'd' if value == "@-" => body.extend(input.iter().cloned()),
-                'd' if value.starts_with('@') => body.push(OPEN.into()),
-                'd' => body.push(value),
+                'X' => method = Some(value.to_uppercase()),
+                'd' | 'F' if value == "@-" => body.extend(input.iter().cloned()),
+                'd' | 'F' if value.starts_with('@') => body.push(OPEN.into()),
+                'd' | 'F' => body.push(value),
                 'T' => {
                     method.get_or_insert("PUT".into());
                     body.push(OPEN.into());
@@ -1124,7 +1113,7 @@ impl Found {
                 'G' | 'I' => get = true,
                 'K' => file = true,
                 'H' => self.unsure |= value.to_lowercase().contains("method-override"),
-                'u' => urls.push(value),
+                ' ' => urls.push(value),
                 _ => {}
             }
         }
