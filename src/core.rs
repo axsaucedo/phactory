@@ -998,6 +998,7 @@ impl Core {
                 stuck.push(serde_json::json!({"pane": d.pane, "stuck": d.pid}));
             } else {
                 d.end();
+                d.front = None; // its number may be a stranger's by the time ph stops
                 (d.killed, d.due) = (true, now + MUST_END);
             }
         }

@@ -26,6 +26,13 @@ phrun R auto run job
 expect@20 auto/runs.jsonl.last~="\"outcome\":\"ok\"" auto/runs.jsonl.last~="\"reason\":\"all is scanned\""
 phrun Y wait --any --timeout 0.5 --since X.since
 expect Y.out!~="job is unfinished"
+# A bad exit is told by the state of the pane, and not twice.
+phrun E auto edit job --cmd "exit 1"
+phbg K wait --any --since X.since
+expect@10 waits>=1
+phrun R auto run job
+expect@20 K.code=0 K.out~="job failed" K.out!~="is unfinished"
+kill job
 # Another sign behind the word, and a large letter.
 write d.sh "echo Failed, no disk > $PH_RUN_DIR/outcome"
 phrun E auto edit job --cmd "sh d.sh"

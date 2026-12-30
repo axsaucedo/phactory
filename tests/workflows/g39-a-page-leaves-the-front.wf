@@ -44,14 +44,21 @@ sleep 500
 kill p7
 sleep 500
 expect S.text!~="woken-2" waits>=1
-kill L
+say A ask
 expect@5 S.text~="woken-2"
+kill L
 # They are in the pane that asks.
 focus B
 say B clear; sh tab.sh
 expect@5 tabs=4 focus=p8 p8.kind!=needs
 kill p8
+# Beside that pane too, and the key to the last pane leads back.
+say B clear; sh split.sh
+expect@5 focus=p9 B.text~="opened-2"
+phrun M press C-Backslash
+expect focus=B
+kill p9
 # From outside of ph.
 focus S
 phrun V view --tab doc.md
-expect@5 V.code=0 tabs=4 focus=p9 p9.kind!=needs
+expect@5 V.code=0 tabs=4 focus=p10 p10.kind!=needs
