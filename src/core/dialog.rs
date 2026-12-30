@@ -243,6 +243,11 @@ fn of_claude(rows: &[&str]) -> Option<Shown> {
     Some(Shown { text, yes: if cut { Vec::new() } else { choose(&all, yes)? }, no: choose(&all, no)?, lasting: lasting.is_some(), cut, ..Default::default() })
 }
 
+/// The question of Copilot itself. One of another agent that it quotes is none.
+fn copilots(t: &Terminal) -> Option<Shown> {
+    of_copilot(&screen_text(t).lines().map(str::trim_end).collect::<Vec<_>>()).map(|d| Shown { text: plain(&d.text), ..d })
+}
+
 /// Whether one stands there now.
 pub(super) fn stands(t: &Terminal) -> bool {
     dialog(&screen_text(t)).is_some()
@@ -416,12 +421,12 @@ impl Core {
     /// Whether Copilot asks something in that pane, so that a yes for it is a key there and no message.
     /// Not one that has said no state yet: what stands there is from before it (at26).
     pub(super) fn copilot_shows(&self, id: PaneId) -> bool {
-        self.panes.get(&id).is_some_and(|p| p.exit.is_empty() && p.own.0 != State::None && self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot") && (p.at_prompt() || dialog(&screen_text(&p.term)).is_some()))
+        self.panes.get(&id).is_some_and(|p| p.exit.is_empty() && p.own.0 != State::None && self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot") && (p.at_prompt() || copilots(&p.term).is_some()))
     }
 
     /// The phantom reads a pane: which question stands there, since its yes is only for one that it has read.
     pub(super) fn phantom_read(&mut self, id: PaneId) {
-        match dialog(&screen_text(&self.panes[&id].term)) {
+        match copilots(&self.panes[&id].term) {
             Some(d) => self.permits.read.insert(id, to_the_letter(&d)),
             None => self.permits.read.remove(&id),
         };
@@ -436,7 +441,7 @@ impl Core {
         if !low.contains("copilot") || !low.contains("permission question") {
             return Err(format!("line {} of the mandate does not name Copilot's permission questions, and {name} asks one; nothing was answered", r.yes));
         }
-        let shown = dialog(&screen_text(&self.panes[&id].term)).ok_or_else(|| format!("ph does not know the question on its screen, so it is answered in its tab, {name}; nothing was answered"))?;
+        let shown = copilots(&self.panes[&id].term).ok_or_else(|| format!("ph does not know the question on its screen, so it is answered in its tab, {name}; nothing was answered"))?;
         if shown.cut {
             return Err(too_long("Copilot", &name, "say yes there"));
         }
