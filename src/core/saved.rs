@@ -438,6 +438,7 @@ impl Core {
         let lead = self.tabs.iter().map(of).find(|ids| ids.iter().any(|i| s.panes[i].name == crate::client::PHANTOM)).unwrap_or_default();
         let beside = lead.iter().copied().find(|i| s.panes[i].argv.get(1) == page.get(1));
         let floor = beside.or_else(|| self.tabs.iter().flat_map(of).find(|i| !lead.is_empty() && s.panes[i].argv == page));
+        self.old_questions();
         let agents = used.iter().filter_map(|i| Some((*i, s.panes.get(i)?))).filter(|(_, p)| p.agent.is_some() && !p.running && p.feed.is_empty());
         self.look_later(agents.map(|(i, p)| (i, p.name.clone(), p.spoke)).collect(), floor.is_some(), s.pictures);
         let mut unknown = Vec::new();
