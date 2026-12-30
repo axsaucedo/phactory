@@ -69,7 +69,7 @@ advance 11000
 focus p6
 termkeys T C-u
 type p6 "yes A\r"
-expect@10 asks!~="A held" A.text~="the host user said yes on their card"
+expect@10 asks!~="A held" A.text~="the host user said yes on their card" A.state=working
 say A finish
 say A codex-tool gh repo delete github.com/me/first --yes
 expect@10 A.text~="ran: gh repo delete github.com/me/first --yes"
@@ -79,7 +79,7 @@ say H codex-tool gh release create v3
 expect@10 asks~="H held"
 advance 3600000
 sleep 300
-expect asks~="H held" H.text!~="ran: gh release create v3" H.text!~="Command blocked"
+expect asks~="H held" H.text!~="ran: gh release create v3" H.text!~="Command: gh release create v3"
 focus p6
 termkeys T C-u
 type p6 "yes H\r"

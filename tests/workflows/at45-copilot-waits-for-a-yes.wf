@@ -108,11 +108,13 @@ say K "copilot-tool {\"command\":\"gh repo delete github.com/me/first --yes\",\"
 expect@10 K.text~="copilot: no to gh repo delete github.com/me/first --yes: " K.text~="it is on their card now" asks~="K held"
 say K finish
 expect@5 K.state=done
+# Its line to type in is there again, or no message goes in (at09).
+say K box
 advance 11000
 focus p6
 termkeys T C-u
 type p6 "yes K\r"
-expect@10 asks!~="K held" K.text~="the host user said yes on their card"
+expect@10 asks!~="K held" K.text~="the host user said yes on their card" K.state=working
 say K finish
 say K "copilot-tool {\"command\":\"gh repo delete github.com/me/first --yes\",\"description\":\"Now\"}"
 expect@10 K.text~="copilot: runs gh repo delete github.com/me/first --yes (hook silent)"
