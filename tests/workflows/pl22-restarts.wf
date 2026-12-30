@@ -6,8 +6,9 @@ newtab S /bin/sh
 say S mkdir -p plugins/quick1; echo ma''de
 expect S.text~="made"
 write plugins/quick1/plugin.conf "feed = ./go"
-write plugins/quick1/go "#!/bin/sh\n{ echo '{\"op\":\"entry\",\"text\":\"here\"}'; sleep 1000; } | $PH_BIN feed quick1 > /dev/null\n"
-write often.sh "for r in 1 2 3 4; do for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do $PH_BIN plugins restart quick1 > /dev/null; done; sleep 1.5; $PH_BIN plugins | grep feed:; done; echo o''ver; exec cat"
+write plugins/quick1/go "#!/bin/sh\necho $$ >> $PH_DIR/pids\n{ echo '{\"op\":\"entry\",\"text\":\"here\"}'; sleep 1000; } | $PH_BIN feed quick1 > /dev/null\n"
+# None can connect late once nothing is left of any but one: each start writes its process group down.
+write often.sh "settled() { n=0; for p in $(cat pids); do kill -0 -- -$p 2>/dev/null && n=$((n+1)); done; [ $n = 1 ] && $PH_BIN plugins | grep -q 'feed: running; entry: here'; }\nfor r in 1 2 3 4; do for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do $PH_BIN plugins restart quick1 > /dev/null; done; for t in $(seq 100); do settled && break; sleep 0.05; done; $PH_BIN plugins | grep feed:; done; echo o''ver; exec cat"
 say S chmod +x plugins/quick1/go; echo re''ady
 expect S.text~="ready"
 newtab R /bin/sh often.sh
