@@ -80,15 +80,16 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> added & apply & auto & client & find & heavy & input & lead & notify & plug & quick & rows & screen & server & setup & tell & told & view & waiting
+  main --> added & apply & auto & client & find & heavy & input & lead & notify & permit & plug & quick & rows & screen & server & setup & tell & told & view & waiting
   added --> client & index & plug & quick
   agents --> proc & told
   apply --> client & find
   auto --> agents & client & quick & rows
-  client --> fx & permit & proto & server
+  client --> command & fx & permit & proto & server
   clock
+  command
   copy --> input & screen & vt
-  core --> added & agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & tape & temp & told & view & vt & waiting
+  core --> added & agents & auto & client & clock & copy & disk & draw & find & fx & index & input & layout & lead & look & marks & notes & notify & permit & pictures & plug & proc & proto & pty & rows & screen & server & state & stream & tape & temp & told & view & vt & waiting
   disk
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
   ended --> proc
@@ -103,7 +104,7 @@ flowchart TD
   marks --> look & state
   notes
   notify --> client & clock & layout & state
-  permit --> client
+  permit --> client & command & told
   pictures --> draw & marks & vt
   plug --> added & agents & client & layout & rows
   proc
@@ -119,7 +120,7 @@ flowchart TD
   tape
   tell --> client & rows
   temp --> agents & client & told
-  told --> agents & client & lead
+  told --> agents & client & lead & permit
   view --> agents & client & find & look & notes & plug & rows & temp
   vt
   waiting --> agents & auto & client & clock & disk & find & rows

@@ -14,9 +14,9 @@ pub const WAITS: u64 = 300;
 /// A longer one is answered in its pane only: nobody reads all of it on a card.
 const MOST: usize = 6000;
 
-/// The acts that come to the Phactory Floor, as the ask rules in Claude Code's settings name them (docs/guide.md): what goes public,
-/// what deletes or releases, and a force push. By the host user's yes of 28 December 2026 to these, and not to every push, which
-/// would be far too many questions. Any other question stays in its own pane. `*` is any text.
+/// The rules by which Claude Code asks by itself, as they stand in its settings, by the host user's yes of 28 December 2026 to these acts and
+/// not to every push, which would be far too many questions. They hold without ph too. What waits for a yes is decided in command.rs,
+/// which reads the command. `*` is any text.
 pub const ACTS: [&str; 12] = ["gh repo edit *--visibility*", "gh repo create *--public*", "gh repo delete *", "gh release create *", "git push *--force*", "git push -f*", "git push * -f*", "git push * +*", "git -C * push *--force*", "git -C * push -f*", "git -C * push * -f*", "git -C * push * +*"];
 
 /// Whether Claude Code asks for a command by one of these rules.
