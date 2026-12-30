@@ -126,3 +126,23 @@ say phantom clear; sh y.sh N --yes 7 no11
 expect@10 phantom.text~="N did not get it: the line to type in is not on its screen" phantom.text~="code=1 no11"
 sleep 300
 expect N.state=none N.text!~="all=" mandate-ledger.md.last~="N did not get the yes above: the line to type in is not on its screen"
+# What it has read counts until a key goes to that pane, whoever pressed it, also where the same question stands there again.
+attach
+focus C
+keys Escape
+expect@5 C.text~="pressed"
+write run "╭────────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                     │\n│ ──────────────────────────────────────────────────────────────────────     │\n│ ╭────────────────────────────────────────────────────────────────────╮     │\n│ │ touch made.txt                                                     │     │\n│ ╰────────────────────────────────────────────────────────────────────╯     │\n│                                                                            │\n│ Do you want to run this command?                                           │\n│                                                                            │\n│ ❯ 1. Yes                                                                   │\n│   2. Yes, and don't ask again for `touch` in this repo (/work/shop)        │\n│   3. No, and tell Copilot what to do differently (Esc to stop)             │\n│                                                                            │\n│ ↑/↓ to navigate · enter to select · esc to cancel                          │\n╰────────────────────────────────────────────────────────────────────────────╯\n  claude-opus-5.6 · medium  ctx:0% 0/200K  last:-      shop\n"
+say C finish
+say C dialog run
+expect@5 C.text~="touch made.txt"
+write again "once"
+say phantom clear; $PH_BIN read C > seen.txt; echo read-$?
+expect@5 phantom.text~="read-0"
+keys Escape
+say L clear; until [ -e ran-once ]; do sleep 0.1; done; echo again-$((1+1))
+expect@5 L.text~="again-2" C.text~="touch made.txt"
+advance 11000
+say phantom clear; sh y.sh C --yes 7 un4
+expect@10 phantom.text~="the question in C is another one than you read last; read it with ph read C, then answer. Nothing was answered\ncode=1 un4" C.text!~="pressed" mandate-ledger.md.last!~="un4"
+keys Escape
+expect@5 C.text~="pressed"

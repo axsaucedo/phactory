@@ -408,7 +408,6 @@ impl Core {
             self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| d.given = true);
             self.log(json!({"pane": self.name_of(Some(id)), "permit": code, "answer": answer}));
         }
-        self.permits.read.remove(&id);
         self.answer_pressed(&r.id, id, effect, answer == "no");
         Ok(())
     }

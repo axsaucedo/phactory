@@ -51,7 +51,7 @@ pub(super) struct Permits {
     /// The dialogs on the screens of agents, and when they were looked for (dialog.rs).
     pub(super) dialogs: Vec<Dialog>,
     pub(super) looked: Option<Instant>,
-    /// The words of the question that the phantom read last in a pane, until that one is answered (dialog.rs).
+    /// The words of the question that the phantom read last in a pane, until a key goes there or the turn is over (dialog.rs).
     pub(super) read: HashMap<PaneId, String>,
     /// The list of blocked actions that ph has open in a pane, for a yes (recent.rs).
     pub(super) visit: Option<Visit>,
@@ -79,9 +79,10 @@ const GLOWS: Duration = Duration::from_secs(5);
 
 impl Permits {
     /// A key went to the pane, or its agent's turn is over: whatever it asked may have its answer there, and Claude Code does not
-    /// end the hook then. Without its reply that ends with no word.
+    /// end the hook then. Without its reply that ends with no word. What the phantom has read there is over too.
     pub(super) fn over(&mut self, id: PaneId) {
         self.asks.retain(|a| a.pane != id);
+        self.read.remove(&id);
     }
 
     /// The agent goes on from what it asked last. A long question is cut in its report. In other words than ours it is not known.
