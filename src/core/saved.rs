@@ -633,6 +633,20 @@ fn held(sp: &mut SavedPane, own: bool, options: bool) -> String {
     format!("{} is not started again by itself, since it could have more rights than before. ph cannot give it again: {missing}. With that, start it as: {}", s.agent, crate::told::again(s.resume.clone(), &s.agent, level, auto))
 }
 
+/// Which word of a command line is the agent: the first, or before `--session-id` the only one that can be it, with an option behind it. A folder
+/// can have the name of an agent, so a variable is none, and no path behind an option, as in `env CLAUDE_CONFIG_DIR=/x/claude` or `env -C /x/claude`.
+/// The bare name behind an option is one, as in `env -i claude`.
+fn agent_at(argv: &[String]) -> Option<usize> {
+    let agent = |i: usize| argv.get(i).and_then(|a| agents::kind(a.rsplit('/').next()?)).is_some();
+    if agent(0) {
+        return Some(0);
+    }
+    let end = argv.iter().position(|a| a == "--session-id")?;
+    let value = |i: usize| argv[i].contains('=') || argv[i].contains('/') && argv[i - 1].starts_with('-') && argv[i - 1] != "--";
+    let mut all = (1..end).filter(|i| agent(*i) && !value(*i) && argv[i + 1].starts_with('-'));
+    all.next().filter(|_| all.next().is_none())
+}
+
 /// An agent started with --session-id X comes back with --resume and the session it
 /// had last, since /clear and /resume change it, or X if nothing was said in that one.
 /// As it was started if X has no transcript either. None for anything else.
@@ -642,8 +656,9 @@ fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
         return Some(argv.to_vec());
     }
     let i = argv.iter().position(|a| a == "--session-id")?;
-    // Another program can stand in front of it, as env or sandbox-exec, and stays there.
-    let at = argv[..i].iter().position(|a| a.rsplit('/').next().and_then(agents::kind).is_some()).unwrap_or(0);
+    // Another program can stand in front of it, as env or sandbox-exec, and stays there. If it is not sure which word is the agent, all
+    // comes back as it was, with the first prompt too.
+    let at = agent_at(argv).unwrap_or(0);
     let kind = agents::kind(argv[at].rsplit('/').next().unwrap_or_default());
     let first = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default(), name: String::new() });
     let known = seen.filter(|s| Some(s.agent.as_str()) == kind && !s.transcripts().is_empty()).cloned().or(first);

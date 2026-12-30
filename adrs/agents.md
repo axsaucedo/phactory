@@ -245,7 +245,7 @@ A resumed Copilot (1.0.130-6) keeps by itself that all is allowed and that it is
 - **His rules in `resume.conf` are still the command**, and the options are added to it. One that the rule names itself stays as the rule has it.
 - A value of more than 500 bytes, or with a control character, is not typed, and the log says so. A shell function round `claude` may give a long value of settings each time, and gives them again, because the command is typed into the same shell. A long value that he typed himself is lost.
 - What he changed while it ran (the mode with Shift+Tab, `/model`) is not in the command line: it comes back as it was started.
-- An agent started with `--session-id X` is resumed without its first prompt too, which it had again before.
+- An agent started with `--session-id X` is resumed without its first prompt too, which it had again before. So is one inside another program, as `env`, if ph is sure which word is the agent (`saved::agent_at`, `r49`): the only one that has the name of an agent, is no variable and no path behind an option, and has an option behind it itself. If it is not sure, the whole command comes back with `--resume`, and with the first prompt.
 - A run of `ph auto` that goes on has the model that the automation has now, once (`temp::command`).
 - Tried with a stand-in, not with the real agents. The options and what they take are from `claude --help` (2.1.358) and `codex resume --help`.
 
