@@ -60,8 +60,7 @@ impl Core {
     }
 
     /// Whether a known agent runs in that pane: in front, behind a program that it started and that has the keys now, such as an editor,
-    /// or on its way back after a restart, for as long as ph
-    /// waits for it (missing.rs).
+    /// or on its way back after a restart, for as long as ph waits for it (missing.rs).
     fn agent_runs(&self, id: PaneId) -> bool {
         let p = &self.panes[&id];
         p.resuming && self.missing_due().is_some() || self.fg_info(p).agent.is_some() || agents::kind(&proc::name(p.agent_project.0)).is_some()
