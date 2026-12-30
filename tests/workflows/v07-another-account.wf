@@ -36,7 +36,7 @@ expect W.out="no pane is waiting for you"
 say C foot somebody
 expect C.text~="somebody:~/work"
 advance 1500
-write rows.sh "cat waiting.jsonl; grep -c another waiting.jsonl; echo en''d"
+write rows.sh "cat waiting.jsonl; echo; grep -c another waiting.jsonl; echo en''d"
 say S clear; sh rows.sh
 expect@5 S.text~="it runs with another account than the one you set for Copilot: /user switch in it changes that" S.text~="\n1\nend" S.text!~="somebody"
 phrun W waiting
