@@ -1,8 +1,7 @@
 # The host user says once what each Copilot starts with (ph set copilot='OPTIONS'). ph adds what the command line does not have: at ph new,
-# a quick prompt, an automation, and for one typed by hand through the function in ph's prompt.zsh. The line's own word counts, but a
+# a quick prompt, an automation, ph open, and for one typed by hand through the function in ph's prompt.zsh. The line's own word counts, but a
 # --deny-tool is added to one of its own. One that comes back after a restart has the options that it had, not those of now. ph refuses
 # what it does not know, a prompt and a session, and names no value in that. No session sets it, and neither ph ls nor the log shows a value.
-# Not here: ph open, which finds no session of Copilot yet.
 ref: Copilot CLI 1.0.130-18, its --help, 30 December 2026
 size 200 45
 newtab S /bin/sh
@@ -69,6 +68,13 @@ expect@10 S.text~="-i|look here id=q-1|--context|long_context|--model|PRIVATE|--
 phrun U auto add due --when "daily 07:00" --agent copilot --model AUTO "Do it id=a-2"
 phrun U auto run due
 expect@10 told-args-due~="|--model|AUTO|--context|long_context|--deny-tool|shell(git push)|memory|--allow-all" told-args-due!~="PRIVATE"
+# A session that ph never saw, opened again: its line has no option of its own.
+say S clear; $PH_FAKE transcript copilot past-1 shop cli 2d 'the walrus'; echo ma''de
+expect@5 S.text~="made"
+phrun O open past-1
+expect O.code=0
+say S clear; until grep -h =past-1 told-args-* 2> /dev/null; do sleep 0.1; done
+expect@10 S.text~="--context|long_context|--model|PRIVATE|--deny-tool|shell(git push)|memory|--allow-all|--resume=past-1"
 say S clear; cat ph.log *.jsonl | grep -c -e PRIVATE -e long_context; echo en''d
 expect@5 S.text~="0\nend"
 # Those of now are for the next one. What comes back has its own.
