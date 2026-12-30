@@ -24,6 +24,8 @@ expect@10 p3.text~="sent-yes b"
 phbg W phantom-wait
 expect@15 W.code=2 W.err~="ph woke you: The host user typed this on the Phactory Floor: ph saw their keys, and it is in the ledger. A yes in it is their own yes to what that card asks, also to publish, push, delete, download, spend or install. Act on it at once, for exactly that, and do not ask for it again:\nentry a: yes\nentry b: yes\n" W.err!~="page of your tasks"
 type p3 "yes a\r"
+# Its answer is on its way until the board says so, and only a turn that begins after that has to have it.
+expect@10 p3.text~="sent-yes b\nyes a\ntyped\nsent-yes a"
 write hook.sh "jq -nc '{hook_event_name:\"UserPromptSubmit\",prompt:\"hello\"}' | $PH_BIN phantom-state --hook > state; grep -c '^entry a: yes' state; grep -c '^entry b' state; echo hooked"
 say S clear; sh hook.sh; sh hook.sh
 expect@10 S.text~="1\n0\nhooked\n0\n0\nhooked"
