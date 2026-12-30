@@ -27,7 +27,7 @@ const PAUSE: Duration = Duration::from_millis(300);
 
 /// For so long after the owner typed in a pane nothing is typed there: he may not be done, also
 /// when the line he typed is sent. A line that he has not sent keeps it out for as long as it is there.
-const HIS: Duration = Duration::from_secs(10);
+pub(super) const HIS: Duration = Duration::from_secs(10);
 
 /// When a message of ph's own is tried again, if the owner types there or a question is open.
 const AGAIN: Duration = Duration::from_secs(15);
@@ -111,6 +111,10 @@ impl Core {
         let says = if r.claims { "a program that says it is " } else { "" };
         let who = from.map_or("a program outside of ph".into(), |p| format!("{says}{} (pane {})", named(p), p.name));
         let from = from.map(|p| p.id);
+        if !r.yes.is_empty() && self.copilot_shows(id) {
+            let _ = reply.send(Some(self.yes_to_copilot(&r, id, from).map_or_else(|why| self.refuse("tell", &r.pane, &r.yes, why), Reply::text)));
+            return;
+        }
         let said = if r.yes.is_empty() { Ok(r.text.trim().into()) } else { self.allowed(&r, id, from) };
         let said = match said {
             Ok(said) => said,
@@ -186,25 +190,31 @@ impl Core {
         Ok((id, format!("{said}\n(Given by the host user with their own key on {card} of the Phactory Floor.)"), asked))
     }
 
-    /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session
-    /// that gets it looks there, and counts a yes without a line in it for nothing.
-    fn allowed(&self, r: &Req, to: PaneId, from: Option<PaneId>) -> Result<String, String> {
+    /// Line `r.yes` of the mandate, if it is the phantom that says yes, and the host user lets it.
+    pub(super) fn mandate_line(&self, r: &Req, from: Option<PaneId>) -> Result<String, String> {
         if r.claims || from.is_none() || from != self.lead() {
             return Err("only the phantom says yes in the host user's name, from its own pane".into());
         }
-        let one = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
-        let (dir, n) = (self.dir().ok_or("ph has no folder with a mandate")?, &r.yes);
-        let mandate = format!("{dir}/mandate.md");
+        let n = &r.yes;
+        let mandate = format!("{}/mandate.md", self.dir().ok_or("ph has no folder with a mandate")?);
         let all = std::fs::read_to_string(&mandate).map_err(|e| format!("cannot read the mandate, {mandate}: {e}"))?;
         let who = all.lines().find_map(|l| l.trim().strip_prefix("**Who:**")).unwrap_or("").to_lowercase();
         if !who.split(|c: char| !c.is_alphanumeric()).any(|w| w == PHANTOM) {
             return Err(format!("the Who line of {mandate} does not name \"the phantom\", so the phantom may say yes to nothing; only the host user changes that"));
         }
         let number = n.bytes().all(|b| b.is_ascii_digit());
-        let line = all.lines().find_map(|l| l.trim().strip_prefix(n.as_str())?.strip_prefix(". ")).filter(|_| number).ok_or_else(|| format!("{mandate} has no line {n:?}"))?;
+        let line = all.lines().find_map(|l| l.trim().strip_prefix(n.as_str())?.strip_prefix(". ")).filter(|_| number);
+        line.map(String::from).ok_or_else(|| format!("{mandate} has no line {n:?}"))
+    }
+
+    /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session
+    /// that gets it looks there, and counts a yes without a line in it for nothing.
+    fn allowed(&self, r: &Req, to: PaneId, from: Option<PaneId>) -> Result<String, String> {
+        let one = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (line, n, dir) = (self.mandate_line(r, from)?, &r.yes, self.dir().unwrap_or_default());
         let need = self.panes.get(&to).filter(|p| !p.needs.is_empty()).map_or(String::new(), |p| format!(" for \"{}\"", one(&p.needs)));
-        self.ledger(&format!("{} asked{need}, {} said yes: {} (line {n}: {})", r.pane, r.from, one(&r.text), one(line)))?;
-        Ok(format!("Yes, under line {n} of the host user's mandate: \"{line}\"\n{}\nDo not rely on this message: read line {n} yourself in {mandate}, and go on only if it covers what you asked for. The yes is noted in {dir}/mandate-ledger.md.", r.text.trim()))
+        self.ledger(&format!("{} asked{need}, {} said yes: {} (line {n}: {})", r.pane, r.from, one(&r.text), one(&line)))?;
+        Ok(format!("Yes, under line {n} of the host user's mandate: \"{line}\"\n{}\nDo not rely on this message: read line {n} yourself in {dir}/mandate.md, and go on only if it covers what you asked for. The yes is noted in {dir}/mandate-ledger.md.", r.text.trim()))
     }
 
     /// One more line in the ledger, with the time of the clock, in UTC.
@@ -471,8 +481,8 @@ impl Core {
             return Some("the line to type in is not on its screen, so it may be asking the host user something".into());
         }
         let rest = if held && p.state == State::Working { PAUSE } else { HIS };
-        if let Some(t) = p.typed.filter(|t| t.elapsed() < rest) {
-            return Some(format!("the host user typed there {} seconds ago", t.elapsed().as_secs()));
+        if let Some(why) = p.typed_lately(rest) {
+            return Some(why);
         }
         if p.unsent() {
             return Some("the host user may have a line there that they have not sent".into());
@@ -487,6 +497,11 @@ impl Core {
 }
 
 impl Pane {
+    /// The host user typed there less than `rest` ago.
+    pub(super) fn typed_lately(&self, rest: Duration) -> Option<String> {
+        self.typed.filter(|t| t.elapsed() < rest).map(|t| format!("the host user typed there {} seconds ago", t.elapsed().as_secs()))
+    }
+
     /// He may have a line there that he has not sent.
     fn unsent(&self) -> bool {
         let shown = || [self.typed, self.asked].into_iter().flatten().all(|t| t.elapsed() >= HIS);

@@ -5,6 +5,7 @@
 use super::Core;
 use super::answers::Effect;
 use super::pane::Pane;
+use super::tell::HIS;
 use crate::client::plain;
 use crate::clock::{self, Instant};
 use crate::input;
@@ -121,9 +122,13 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
     Some(Shown { text: rows[start..=end].join("\n"), yes: if cut { Vec::new() } else { yes }, lasting, ends: !lasting, cut, ..Default::default() })
 }
 
+/// Those of Copilot whose yes is for more than one thing: that all is allowed, or that a session goes on which another program may hold.
+const IN_ITS_TAB: [&str; 2] = ["Enable autopilot mode", "Session in use"];
+
 /// A question of Copilot, as 1.0.130 draws it, seen on 28 and 29 December 2026: whether a folder is trusted, for this session or for good,
-/// an extension is started, or a command may run. It stands in a frame at the end of the screen, with at most the status line of the
-/// host user below it, one row. Of a long command the beginning fits, and a row says that there is more.
+/// an extension is started, a path outside of its folder may be used, an address be asked, or a command may run. It stands in a frame at the end of the screen, with at most the status line of the
+/// host user below it, one row. Of a long command the beginning fits, and a row says that there is more. One without a plain yes, which
+/// is for this once, is answered in its tab.
 fn of_copilot(rows: &[&str]) -> Option<Shown> {
     let last = rows.iter().rposition(|r| !r.is_empty())?;
     let end = if last > 0 && rows[last - 1].starts_with('╰') { last - 1 } else { last };
@@ -131,16 +136,27 @@ fn of_copilot(rows: &[&str]) -> Option<Shown> {
     let inner: Vec<&str> = rows[start + 1..end].iter().map(|r| r.trim_matches('│').trim_end()).collect();
     inner.last().filter(|r| r.ends_with("enter to select · esc to cancel"))?;
     let (first, all) = numbered(&inner, 3)?;
-    // Not in the first row: that is a title, which the session writes itself for a command (at27).
-    let asked = inner.get(1..first)?.iter().rev().map(|r| r.trim()).find(|r| ["Do you trust the files in this folder?", "Do you want to run this command?"].contains(r));
+    // The row above the answers says what is asked, and nothing further up does: the first row is a title that the session writes itself
+    // for a command (at27, at28). Between the two stands at most Copilot's row that the command is cut.
+    let asks = inner.get(1..first)?.iter().rev().map(|r| r.trim()).find(|r| !["", "review full tool output before approving"].contains(r))?;
+    // A no to any of these three ends the turn. The one for a path can have no answer "No", so all of them get Escape. 1.0.130-16.
+    let turn = match asks {
+        "Do you want to run this command?" | "Do you want to allow this access?" => true,
+        "Do you want to allow this?" => inner[0].trim() == "Allow path access",
+        _ => false,
+    };
     // A no to these two does not end the turn: an extension is left out, and the session goes on.
-    let trust = asked.map_or(inner[0].starts_with(" Launch extension \""), |r| r.starts_with("Do you trust"));
-    if !trust && asked.is_none() {
+    let trust = asks == "Do you trust the files in this folder?" || asks == "It can access this session and influence session permissions." && inner[0].starts_with(" Launch extension \"");
+    let more = !turn && IN_ITS_TAB.contains(&inner[0].trim());
+    if !turn && !trust && !more {
         return None;
     }
-    let yes = choose(&all, all.iter().position(|a| a.1 == "Yes")?)?;
+    let Some(yes) = all.iter().position(|a| a.1 == "Yes").filter(|_| !more) else {
+        return Some(Shown { text: inner.join("\n"), no: Vec::new(), ends: turn, ..Default::default() });
+    };
+    let yes = choose(&all, yes)?;
     let cut = inner[..first].iter().any(|r| r.contains('…') || r.trim_start().starts_with(['↓', '↑']));
-    Some(Shown { text: inner.join("\n"), yes: if cut { Vec::new() } else { yes }, ends: !trust, cut, ..Default::default() })
+    Some(Shown { text: inner.join("\n"), yes: if cut { Vec::new() } else { yes }, ends: turn, cut, ..Default::default() })
 }
 
 /// The dialog at the end of a screen, as Claude Code 2.1.358 draws it: below a rule, with its answers, mostly numbered, of which the
@@ -233,6 +249,11 @@ fn of_claude(rows: &[&str]) -> Option<Shown> {
     Some(Shown { text, yes: if cut { Vec::new() } else { choose(&all, yes)? }, no: choose(&all, no)?, lasting: lasting.is_some(), cut, ..Default::default() })
 }
 
+/// The question of Copilot itself. One of another agent that it quotes is none.
+fn copilots(t: &Terminal) -> Option<Shown> {
+    of_copilot(&screen_text(t).lines().map(str::trim_end).collect::<Vec<_>>()).map(|d| Shown { text: plain(&d.text), ..d })
+}
+
 /// Whether one stands there now.
 pub(super) fn stands(t: &Terminal) -> bool {
     dialog(&screen_text(t)).is_some()
@@ -268,11 +289,12 @@ impl Core {
     /// Copilot asks whether to trust a folder and says `idle`, and for an extension `blocked` without a word: the pane waits for them all the same, for as long as the question is there.
     /// One that has said no state yet draws nothing: what stands there is from before it, and a yes would go to what it asks first (at26).
     pub(super) fn copilot_asks(&mut self, id: PaneId) {
-        const ASKS: [&str; 2] = ["trust this folder", "start an extension"];
+        const ASKS: [&str; 3] = ["trust this folder", "start an extension", "a question for its tab"];
         let Some(p) = self.panes.get_mut(&id) else { return };
         let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).filter(|d| !d.ends && p.own.0 != State::None);
         if let Some(d) = asks {
-            self.prompts(id, ASKS[d.text.starts_with(" Launch extension") as usize]);
+            let which = if d.yes.is_empty() && !d.cut { 2 } else { d.text.starts_with(" Launch extension") as usize };
+            self.prompts(id, ASKS[which]);
         } else if ASKS.contains(&p.prompt.as_str()) {
             p.prompt.clear();
             self.settle(id);
@@ -300,7 +322,6 @@ impl Core {
         for (pane, shown) in now {
             // After their key the same words in other rows are the same question still: its pane has another width. Nor is it another one
             // when the mark has moved on its way to their answer.
-            let words = |s: &Shown| s.text.split_whitespace().collect::<String>().replace(['❯', '›'], "");
             let d = match was.iter().position(|d| d.pane == pane && (d.shown == shown || d.given && words(&d.shown) == words(&shown))) {
                 Some(i) => {
                     still.push(pane);
@@ -349,8 +370,7 @@ impl Core {
                 "copilot" => "Copilot",
                 _ => "Claude Code",
             };
-            let there = if left { "let it through there with /permissions" } else { "say yes there" };
-            return Err(format!("this command is longer than what {agent} shows; read it whole in its tab, {}, and {there}. Nothing was answered", p.name));
+            return Err(too_long(agent, &p.name, if left { "let it through there with /permissions" } else { "say yes there" }));
         }
         if left {
             return self.answer_blocked(r, id, &shown.text);
@@ -362,7 +382,7 @@ impl Core {
         }
         let name = p.name.clone();
         if !shown.block && shown.yes.is_empty() && shown.no.is_empty() && shown.options.is_empty() {
-            return Err(format!("this question is answered in its tab, {name}; nothing was answered"));
+            return Err(in_its_tab(&name));
         }
         let option = r.text.parse::<usize>().ok().and_then(|n| shown.options.get(n.checked_sub(1)?));
         if option.is_none() && !shown.options.is_empty() {
@@ -374,26 +394,107 @@ impl Core {
         if r.data != shown.text.as_bytes() || option.is_none() && !["yes", "no"].contains(&r.text.as_str()) {
             return Err("the card does not say letter by letter what is asked; nothing was answered".into());
         }
-        p.hears()?;
         let press = option.map_or(if r.text == "yes" { &shown.yes } else { &shown.no }, |o| &o.press);
         let said = option.map_or(r.text.clone(), |o| format!("answer {} ({})", r.text, o.words));
         if press.is_empty() {
             return Err(format!("this question names no key for {}; send {name} your words instead", r.text));
         }
-        self.ledger(&format!("{name} showed a question ({}), {said} on its card of the Phactory Floor, by keys from a terminal window, {} pressed there: {}", r.name, keys(press), json!(shown.text)))?;
+        let line = format!("{name} showed a question ({}), {said} on its card of the Phactory Floor, by keys from a terminal window, {} pressed there: {}", r.name, keys(press), json!(shown.text));
+        // A yes to what was refused lets the session go on. Anything else is over when the question has gone.
+        let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
+        self.press_answer(r, &r.text, id, press, &line, effect)?;
+        Ok(format!("{name} has the {}{}", if option.is_some() { "answer " } else { "" }, r.text))
+    }
+
+    /// The keys of an answer to the question that stands on the screen of a pane, once the ledger has it.
+    fn press_answer(&mut self, r: &Req, answer: &str, id: PaneId, press: &[&'static str], line: &str, effect: Effect) -> Result<(), String> {
+        self.panes[&id].hears()?;
+        self.ledger(line)?;
         for k in press.iter().filter_map(|k| input::named_key(k)) {
             let sent = self.type_into(id, false, true, |p| input::encode_for(&p.term, &k));
             if !sent.ok {
                 return Err(sent.err);
             }
         }
-        // A yes to what was refused lets the session go on. Anything else is over when the question has gone.
-        let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
-        self.permits.dialogs.iter_mut().filter(|d| d.code == r.name).for_each(|d| d.given = true);
-        self.log(json!({"pane": name, "permit": r.name, "answer": r.text}));
-        self.answer_pressed(&r.id, id, effect, r.text == "no");
-        Ok(format!("{name} has the {}{}", if option.is_some() { "answer " } else { "" }, r.text))
+        if let Effect::Left(code) | Effect::GoesOn(code) = &effect {
+            self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| d.given = true);
+            self.log(json!({"pane": self.name_of(Some(id)), "permit": code, "answer": answer}));
+        }
+        self.answer_pressed(&r.id, id, effect, answer == "no");
+        Ok(())
     }
+
+    /// Whether Copilot asks something in that pane, so that a yes for it is a key there and no message.
+    /// Not one that has said no state yet: what stands there is from before it (at26).
+    pub(super) fn copilot_shows(&self, id: PaneId) -> bool {
+        self.panes.get(&id).is_some_and(|p| p.exit.is_empty() && p.own.0 != State::None && self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot") && (p.at_prompt() || copilots(&p.term).is_some()))
+    }
+
+    /// The phantom reads a pane: which question stands there, since its yes is only for one that it has read.
+    pub(super) fn phantom_read(&mut self, id: PaneId) {
+        match copilots(&self.panes[&id].term) {
+            Some(d) => self.permits.read.insert(id, to_the_letter(&d)),
+            None => self.permits.read.remove(&id),
+        };
+    }
+
+    /// The phantom's yes to a permission question of Copilot, by a line of the mandate that names these: the plain yes is pressed, for this
+    /// once. The words of the phantom go into the ledger and never into the session. What stands on the screen is read here, and nothing
+    /// that the agent writes comes in between that and the key.
+    pub(super) fn yes_to_copilot(&mut self, r: &Req, id: PaneId, from: Option<PaneId>) -> Result<String, String> {
+        let line = self.mandate_line(r, from).map_err(|e| format!("{e}; nothing was sent"))?;
+        let (low, name) = (line.to_lowercase(), self.name_of(Some(id)));
+        if !low.contains("copilot") || !low.contains("permission question") {
+            return Err(format!("line {} of the mandate does not name Copilot's permission questions, and {name} asks one; nothing was answered", r.yes));
+        }
+        let shown = copilots(&self.panes[&id].term).ok_or_else(|| format!("ph does not know the question on its screen, so it is answered in its tab, {name}; nothing was answered"))?;
+        if shown.cut {
+            return Err(too_long("Copilot", &name, "say yes there"));
+        }
+        if shown.yes.is_empty() {
+            return Err(in_its_tab(&name));
+        }
+        // A key of theirs may have moved the mark, and the screen does not show it yet.
+        if let Some(why) = self.panes[&id].typed_lately(HIS) {
+            return Err(format!("{why}; nothing was answered"));
+        }
+        let here = self.permits.dialogs.iter().find(|d| d.pane == id && words(&d.shown) == words(&shown));
+        if here.is_some_and(|d| d.given) {
+            return Err(format!("{name} was given an answer to this question a moment ago, and ph still looks what comes of it; nothing was answered"));
+        }
+        if self.permits.read.get(&id) != Some(&to_the_letter(&shown)) {
+            return Err(format!("the question in {name} is another one than you read last; read it with ph read {name}, then answer. Nothing was answered"));
+        }
+        let known = here.map(|d| d.code.clone());
+        let code = known.clone().unwrap_or_else(|| self.permits.code(&shown.text));
+        let one = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+        let said = format!("{name} asked on its screen, {} said yes: {} (line {}: {}), {} pressed there: {}", r.from, one(&r.text), r.yes, one(&line), keys(&shown.yes), json!(shown.text));
+        let press = shown.yes.clone();
+        if known.is_none() {
+            self.permits.dialogs.push(Dialog { code: code.clone(), pane: id, shown, since: clock::epoch(), gone: false, given: false, left: None, failed: String::new() });
+        }
+        self.press_answer(r, "yes", id, &press, &said, Effect::Left(code))?;
+        Ok(format!("{name} has the yes"))
+    }
+}
+
+/// The words of a question without the mark at one of its answers, and without the rows that its width makes.
+fn words(s: &Shown) -> String {
+    s.text.split_whitespace().collect::<String>().replace(['❯', '›'], "")
+}
+
+/// The question as it is shown, but for the mark at one of its answers. Each blank counts, since a command can be another one by it.
+fn to_the_letter(s: &Shown) -> String {
+    let row = |r: &str| if r.trim_start().starts_with(['❯', '›']) { r.replacen(['❯', '›'], " ", 1) } else { r.into() };
+    s.text.lines().map(row).collect::<Vec<_>>().join("\n")
+}
+
+fn too_long(agent: &str, name: &str, there: &str) -> String {
+    format!("this command is longer than what {agent} shows; read it whole in its tab, {name}, and {there}. Nothing was answered")
+}
+
+fn in_its_tab(name: &str) -> String {
+    format!("this question is answered in its tab, {name}; nothing was answered")
 }
 
 fn keys(k: &[&str]) -> String {
