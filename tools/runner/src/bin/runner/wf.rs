@@ -23,6 +23,8 @@
 //                            mandate-ledger.md and the phantom's phantom/rules.md, told-PANE and
 //                            phantom/tasks.md are read the same way;
 //                            .lines and .last are how many lines and the last of them)
+//                            feed.NAME is how the feed of a plugin is, as `ph plugins` says it, and feed.NAME.again
+//                            whether ph is to start it once more: an expect that names them asks the daemon itself
 //   restart                  stop the daemon with SIGTERM and start it with restore. The
 //                            layout must be the same after it, as after crash; not with
 //                            "restart runs" or "crash runs": a run of an automation that
@@ -771,6 +773,13 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
         // What phfake was told in its system prompt.
         for (file, ..) in want.iter().filter(|w| w.0.starts_with("told-")) {
             m.insert(file.clone(), lossy(&std::fs::read(format!("{}/{file}", d.dir)).unwrap_or_default()));
+        }
+        if want.iter().any(|w| w.0.starts_with("feed.")) {
+            let now: serde_json::Value = serde_json::from_str(&d.request(&op("plugins")).text).unwrap_or_default();
+            for (name, f) in now["feeds"].as_object().into_iter().flatten() {
+                m.insert(format!("feed.{name}"), f["feed"].as_str().unwrap_or_default().into());
+                m.insert(format!("feed.{name}.again"), f["again"].to_string());
+            }
         }
         if st.text.contains("daemon.") {
             m.insert("daemon.rss_mb".into(), format!("{:.0}", rss_mb(d.pid())));
