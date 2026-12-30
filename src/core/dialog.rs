@@ -280,6 +280,17 @@ fn in_short(d: &Shown) -> String {
     }
 }
 
+/// The question that the session of Copilot asks itself, as 1.0.130-18 draws it: below a rule, from its title to the first empty row, and
+/// under the answers the row of its keys, with at most the status line of the host user after that. Not the answers.
+fn asked_in_words(t: &Terminal) -> Option<String> {
+    let screen = screen_text(t);
+    let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    rows.iter().rev().filter(|r| !r.is_empty()).take(2).find(|r| r.ends_with("ctrl+d decline · esc cancel"))?;
+    let title = rows.iter().rposition(|r| r.trim() == "Copilot needs information.").filter(|i| *i > 0 && rows[i - 1].starts_with("───"))?;
+    let asks: Vec<&str> = rows[title + 1..].iter().copied().take_while(|r| !r.is_empty()).collect();
+    Some(agents::in_a_line(&asks.join(" ")))
+}
+
 /// The questions of Copilot whose no does not end a turn.
 const ASKS: [&str; 3] = ["trust this folder", "start an extension", "a question for its tab"];
 
@@ -335,7 +346,7 @@ impl Core {
         let of = |p: &&Pane| matches!(state, State::Blocked | State::Error) && self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot");
         let Some(p) = self.panes.get(&id).filter(of) else { return String::new() };
         match state {
-            State::Blocked => copilots(&p.term).map(|d| in_short(&d)).unwrap_or_default(),
+            State::Blocked => copilots(&p.term).map(|d| in_short(&d)).or_else(|| asked_in_words(&p.term)).unwrap_or_default(),
             _ => p.agent.as_ref().map(agents::why_failed).unwrap_or_default(),
         }
     }

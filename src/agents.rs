@@ -255,9 +255,18 @@ fn copilot_id(pid: i32, last: Option<&Session>) -> Option<String> {
     std::fs::read_dir(&all).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(open)
 }
 
+/// A sentence of Copilot's for a row and a notification: 1 line, short, with no address and no word as long as a key.
+pub fn in_a_line(text: &str) -> String {
+    const MOST: usize = 120;
+    let hides = |w: &str| w.chars().count() > 30 || w.contains("://");
+    let text = text.split_whitespace().map(|w| if hides(w) { "…" } else { w }).collect::<Vec<_>>().join(" ");
+    let text: String = text.chars().filter(|c| !c.is_control()).collect();
+    if text.chars().count() <= MOST { text } else { text.chars().take(MOST - 1).collect::<String>() + "…" }
+}
+
 /// Why Copilot's turn failed, from the end of its own record: the kind of the error, its number and its first sentence, as
 /// `authentication 403: ...`. Empty if the record names none since the last prompt. An error can quote what was sent, so its text
-/// ends where a quote or data begins, and it says no address and no word as long as a key (at48).
+/// ends where a quote, a bracket or its "Last error" begins (at48).
 pub fn why_failed(s: &Session) -> String {
     use std::io::{Read, Seek, SeekFrom};
     const END: u64 = 64 << 10;
@@ -279,10 +288,10 @@ pub fn why_failed(s: &Session) -> String {
                 let kind = d["errorType"].as_str().filter(|k| is_id(k)).unwrap_or("error");
                 let kind = d["statusCode"].as_u64().map_or(kind.into(), |n| format!("{kind} {n}"));
                 let text = d["message"].as_str().unwrap_or("");
-                let ends = ["\"", "`", "“", " '", "{", "[", "<", "\n", ". ", " (Request"];
+                let text = text.strip_prefix("Execution failed: ").unwrap_or(text);
+                let ends = ["\"", "`", "“", " '", "{", "[", "<", "(", "\n", ". ", "Last error"];
                 let text = &text[..ends.iter().filter_map(|e| text.find(e)).min().unwrap_or(text.len())];
-                let text = text.split_whitespace().filter(|w| w.len() <= 30 && !w.contains("://")).collect::<Vec<_>>().join(" ");
-                let text: String = text.trim_end_matches([':', '.', ' ']).chars().filter(|c| !c.is_control()).take(120).collect();
+                let text = in_a_line(text.trim_end_matches([':', ';', '.', ' ']));
                 return if text.is_empty() { kind } else { format!("{kind}: {text}") };
             }
             "user.message" | "assistant.turn_start" | "assistant.message" => break,

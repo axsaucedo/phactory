@@ -695,7 +695,7 @@ impl FakeProg {
                 let (cue, file) = line.split_once(' ').unwrap_or_default();
                 let (file, screen) = (file.to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
                 let mut was = std::fs::read_to_string(&file).unwrap_or_default();
-                let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", if cue == "wordless" { "permission" } else { "permission:msg=ZWRpdCBtYWluLmdv" }) } + &screen(&was);
+                let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", if cue == "wordless" { if was.contains("Copilot needs information.") { "question" } else { "permission" } } else { "permission:msg=ZWRpdCBtYWluLmdv" }) } + &screen(&was);
                 self.dialog = Some(Vec::new());
                 let mine = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
                 std::thread::spawn(move || {
