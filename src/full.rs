@@ -56,7 +56,7 @@ fn hash(s: &str) -> bool {
 /// HOST/OWNER/REPO. Without the host gh takes the one of a variable or of its login.
 fn slug(s: &str) -> bool {
     let word = |w: &str| !w.is_empty() && !w.starts_with(['-', '.']) && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
-    s.split('/').count() == 3 && s.contains('.') && s.split('/').all(word)
+    s.split('/').count() == 3 && s.split('/').next().is_some_and(|host| host.contains('.')) && s.split('/').all(word)
 }
 
 fn push(dir: &str, lease: &str, remote: &str, spec: &str) -> Result<Full, String> {
