@@ -12,7 +12,7 @@ expect D.text~="not typed by the host user: go on" D.state=working
 expect A.code= C.text!~="go on"
 say C box
 expect@10 A.code=0 A.out="C taken\nD taken" C.text~="took 1 lines: From a program outside of ph, not typed by the host user: go on"
-# A question that opens while it waits: refused at once, and nothing is typed into it.
+# A question that opens while it waits: refused when ph looks next, and nothing is typed into it.
 newtab E fake:copilot agent
 expect E.state=idle
 phbg B tell E "not into a question"
@@ -27,6 +27,27 @@ type G "half"
 expect G.text~="half"
 phrun H tell G "after theirs"
 expect H.code=0 H.out="G held" G.text!~="after theirs"
+# They send it, and Copilot's line is gone for longer than 10 seconds: it is held on, and arrives once the line is back.
+type G "\r"
+expect G.text~="said: half"
+advance 20000
+expect G.text!~="after theirs"
+say G box
+advance 11000
+expect@10 G.text~="took 1 lines: From a program outside of ph, not typed by the host user: after theirs"
+# The host user closes a menu by a key while a message waits: it is held, and arrives 10 seconds after that key.
+newtab K fake:copilot agent --paste
+expect K.state=idle
+attach
+focus K
+phbg P tell K "after the menu"
+expect log~="\"len\":14,\"op\":\"tell\""
+keys Up
+expect P.code= K.state=idle
+say K box
+expect P.code=0 P.out="K held" K.text!~="after the menu"
+advance 11000
+expect@10 K.text~="took 2 lines: From a program outside of ph, not typed by the host user: | after the menu"
 # It has the message, and says 2 seconds later that it works. By ph's clock more than 3 have gone by then.
 say C finish
 expect C.state=done

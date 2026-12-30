@@ -55,6 +55,8 @@ pub(super) struct Tell {
     due: Instant,
     /// Until then it waits for a line to type in.
     tries: Instant,
+    /// It has: a key of his that closed a menu there does not refuse it, and it is held.
+    waited: bool,
     /// None for what ph sends itself: it is tried again until it can be typed.
     reply: Option<SyncSender<Option<Reply>>>,
     /// The pane that sent it, which hears of it if it is held and then does not arrive.
@@ -77,7 +79,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), reply: None, from: None, held: false, id: String::new(), page: None, typed: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, typed: false }
     }
 }
 
@@ -291,7 +293,7 @@ impl Core {
                     left.push(t);
                 }
                 // Behind one that is held it is held too, or it would arrive before it.
-                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || left.iter().any(|l| l.held && l.pane == t.pane))) => {
+                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || t.waited && p.typed_lately(HIS).is_some() || left.iter().any(|l| l.held && l.pane == t.pane))) => {
                     if let Some(reply) = t.reply.take() {
                         let _ = reply.send(Some(Reply::text("held".into())));
                     }
@@ -391,7 +393,7 @@ impl Core {
             Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
             Step::Wait if t.reply.is_some() && !over => return None,
             // Not at a question that ph knows, nor behind a line of his: that is refused at once, or held.
-            Step::Wait if now < t.tries && !p.at_prompt() && !p.unsent() && self.no_line(t.pane) && !stands(&p.term) => t.due = t.tries.min(now + LOOK),
+            Step::Wait if !t.held && now < t.tries && !p.at_prompt() && !p.unsent() && self.no_line(t.pane) && !stands(&p.term) => (t.due, t.waited) = (t.tries.min(now + LOOK), true),
             Step::Wait => {
                 let why = self.keeps_out(p, t.held);
                 // The host user's comments on a page are their own words. Those and ph's word to go on are typed there if they can be.
