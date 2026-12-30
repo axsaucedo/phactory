@@ -21,7 +21,7 @@ pub fn editor() -> Option<PathBuf> {
 }
 
 /// A program on his PATH, whole: the daemon's may be another.
-fn have(name: &str) -> Option<String> {
+pub fn have(name: &str) -> Option<String> {
     std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(name)).find(|p| p.is_file()).map(|p| p.display().to_string())
 }
 

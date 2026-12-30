@@ -1,7 +1,7 @@
 # A click on a link to a file opens the file in ph view beside the pane, whatever the
-# program there does with the mouse, and the program hears nothing of that click. All else
-# goes to the program as it was made, the press before the release: a link to a folder, to
-# the web, to a file that is not there, a drag that begins on a link, a press that is let go
+# program there does with the mouse, and the program hears nothing of that click. A link to
+# a folder opens it in Neovim there, and one for VS Code leads to the same. All else goes to
+# the program as it was made, the press before the release: a link to the web, to a file that is not there, a drag that begins on a link, a press that is let go
 # somewhere else or with a modifier. The click that brings the pane to the front does only
 # that, and the program does not hear of it either: Claude Code would show the file in Finder.
 # The program is cat -v, which shows what it is sent, so a click is ^[[<0;COLUMN;ROWM and ...m.
@@ -11,7 +11,7 @@
 ref: own
 write doc.md "# The plan\n\nFirst we build it."
 write "a b.txt" "it has a blank in its name"
-write links.sh "i=0; while [ $i -lt 90 ]; do i=$((i+1)); echo \"line $i.\"; done > code.txt\nl() { printf '\\033]8;;%s\\033\\\\%s\\033]8;;\\033\\\\\\r\\n' \"$1\" \"$2\"; }\n[ -n \"$1\" ] && printf '\\033[?1000h\\033[?1002h\\033[?1006h'\nstty -echo raw; l \"file://$PWD/doc.md\" page; l \"file://$PWD/code.txt#L50\" line; l code.txt:70 near; l \"file://localhost$PWD/a%20b.txt\" blank; l \"file://$PWD\" folder; l https://example.com/a web; l \"file://$PWD/gone.md\" gone; l \"file://elsewhere$PWD/doc.md\" host; echo ready; exec cat -v"
+write links.sh "i=0; while [ $i -lt 90 ]; do i=$((i+1)); echo \"line $i.\"; done > code.txt\nl() { printf '\\033]8;;%s\\033\\\\%s\\033]8;;\\033\\\\\\r\\n' \"$1\" \"$2\"; }\n[ -n \"$1\" ] && printf '\\033[?1000h\\033[?1002h\\033[?1006h'\nstty -echo raw; l \"file://$PWD/doc.md\" page; l \"file://$PWD/code.txt#L50\" line; l code.txt:70 near; l \"file://localhost$PWD/a%20b.txt\" blank; l \"file://$PWD\" folder; l https://example.com/a web; l \"file://$PWD/gone.md\" gone; l \"file://elsewhere$PWD/doc.md\" host; l \"vscode://file$PWD/code.txt:60:5?windowId=_blank\" code; echo ready; exec cat -v"
 term G 160 40 +shader
 expect clients=1 tabs=1
 newtab M /bin/sh links.sh mouse
@@ -40,9 +40,19 @@ termraw G "\x1b[<0;3;6M\x1b[<0;3;6m"
 expect tab.2.panes=M,p6 focus=p6 G.screen~="READING  a b.txt"
 kill p6
 expect focus=M M.text!~="[<0;2;3M" M.text!~="[<0;2;4M"
-# What is no file goes to the program.
-termraw G "\x1b[<0;3;7M\x1b[<0;3;7m"
-expect M.text~="^[[<0;2;5M^[[<0;2;5m" tab.2.panes=M
+# A folder, in Neovim, which is a stand-in here. Two quick clicks open one, and it keeps the keys.
+termraw G "\x1b[<0;3;7M\x1b[<0;3;7m\x1b[<0;3;7M\x1b[<0;3;7m"
+expect tab.2.panes=M,p7 focus=p7 M.text!~="[<0"
+phrun N ls --json
+expect N.out~="\"program\":\"nvim\""
+kill p7
+expect focus=M
+# One for VS Code, at its line, with a column behind it.
+termraw G "\x1b[<0;3;11M\x1b[<0;3;11m"
+expect tab.2.panes=M,p8 focus=p8 G.screen~="READING  code.txt" G.screen~=" 60/90"
+kill p8
+expect focus=M M.text!~="[<0"
+# What is neither goes to the program.
 termraw G "\x1b[<0;3;8M\x1b[<0;3;8m"
 expect M.text~="^[[<0;2;6M^[[<0;2;6m" tab.2.panes=M
 termraw G "\x1b[<0;3;9M\x1b[<0;3;9m"
@@ -66,8 +76,8 @@ newtab S /bin/sh links.sh
 expect S.text~="ready" focus=S tab.4.panes=S
 termraw G "\x1b[<0;2;3M\x1b[<32;4;3M\x1b[<32;5;3M\x1b[<0;5;3m"
 expect G.clip="page" tab.4.panes=S S.mode=
-termraw G "\x1b[<0;3;7M\x1b[<0;3;7m\x1b[<0;3;7M\x1b[<0;3;7m"
-expect G.clip="folder" tab.4.panes=S
+termraw G "\x1b[<0;3;9M\x1b[<0;3;9m\x1b[<0;3;9M\x1b[<0;3;9m"
+expect G.clip="gone" tab.4.panes=S
 termraw G "\x1b[<0;3;3M\x1b[<0;3;3m\x1b[<0;3;3M\x1b[<0;3;3m"
-expect tab.4.panes=S,p9 focus=p9 G.screen~="q closes"
+expect tab.4.panes=S,p11 focus=p11 G.screen~="q closes"
 termclose G
