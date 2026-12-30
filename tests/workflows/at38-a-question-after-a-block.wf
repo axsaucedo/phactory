@@ -12,7 +12,8 @@ expect clients=1 A.state=idle
 write before.sh "(sleep 1; printf 'by-hand'; sleep 1; printf '\\001d'; sleep 1) | script -q /dev/null \"$PH_BIN\" attach A > before 2>&1; echo before-$((1+1))"
 say S sh before.sh
 expect@15 S.text~="before-2" A.text~="by-hand"
-keys C-u
+keys Enter
+expect@5 A.text~="said: by-hand"
 phrun P send A --key C-x
 expect P.code=1 P.err~="C-x begins a command of Claude Code in A, and only the host user's keyboard does that"
 say A dialog ask
@@ -59,5 +60,5 @@ expect@5 A.text!~="r to retry"
 say A dialog ask
 expect@5 A.state=done A.text~="Run anyway?"
 advance 11000
-phrun P tell A go on
+phrun P tell A "go on"
 expect@5 P.out!~="held" A.text~="go on"
