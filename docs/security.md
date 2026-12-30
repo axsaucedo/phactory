@@ -8,9 +8,9 @@ For whoever reviews ph or wants to know what it guards. The decisions behind it 
 
 | Who | Known by | May |
 |---|---|---|
-| **You** | a request from outside of every pane, or from a shell pane that no session opened and in which no agent runs | everything |
-| **The phantom** | its pane, named `phantom`, a name that no session can give | reach every session, and say yes in your name only for a line of your mandate |
-| **A coordinator, a worker** | their pane | the same as each other: type into, close, hide and describe what they started and what that started |
+| **You** | a request from outside of every pane, or from a shell pane in which no agent and no automation runs, and which no session opened, nor anything that a session opened | everything |
+| **The phantom** | its pane, named `phantom`, a name that no session can give | close, hide and tell every session, type where no agent runs, and say yes in your name only for a line of your mandate |
+| **A coordinator, a worker** | their pane | the same as each other: close, hide and describe what they started and what that started, and type into those of them in which no agent runs |
 | **A plugin** | its folder in `~/.ph/plugins` | everything: its feed runs outside of the panes and so counts as you |
 
 Every session may read every pane, read ph's paste buffer, open tabs, splits and popups, change the focus and the look, add automations, restart ph and send a message to any agent. Only you stop ph, attach a window, press keys in one, or change the phantom's settings and what each Copilot starts with.
