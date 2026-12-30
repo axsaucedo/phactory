@@ -131,14 +131,15 @@ The host user, 27 December 2026: "how do we make it such that these requests can
 - **The hook has a day, as the hold.** When its time is over Copilot kills it and the command runs. So ph says no before that by itself.
 - **`PreToolUse` and not `preToolUse`:** under that spelling Copilot gives the event with the names of Claude Code (`tool_name`, `tool_input.command`), so one reading serves both. The matcher `Bash` stands for its shells, so no other tool starts ph.
 - **The line ends in `|| true`,** as the one for Claude Code, since Copilot refuses every command, harmless ones too, while a hook fails.
-- **Only read and not tried,** in the documentation of its hooks on 30 December 2026 (docs.github.com, "GitHub Copilot hooks reference") and in the list of changes that comes with 1.0.130. What the real one does with a hook that waits for minutes nobody has seen yet.
+- **Ctrl+c there ends the hold with a no,** whoever sent the key (`Permits::stopped`). Copilot takes the command back at that key but leaves its hook alone, and stands still until the hook ends. The same holds for each question that waits without a menu, so for Codex too, where that was not tried. Escape does nothing in Copilot while a hook runs, and nothing in ph.
+- **The names** are from the documentation of its hooks on 30 December 2026 (docs.github.com, "GitHub Copilot hooks reference"). On that day the real 1.0.130-18 was tried with a stand-in for ph's hook: it asked before each shell command, also with `--allow-all`, obeyed a no at once and after 330 seconds, went on with the next command, and did at ctrl+c what is said above. Not tried: ph's own hook in it, a wait of more than 330 seconds, a subagent, and its sandbox.
 
 **Codex asks ph before it runs a command** (`permit::codex`, `at46`), by its hook `PreToolUse`, which ph gives it on the command line (`told::codex_check`). It holds the acts of `permit::waits`, by the one hold above.
 
 - **The hook says no with its reason, or nothing, and never yes.** After a yes on the card the command goes on as it would have, and Codex may still ask its own question. So a yes never allows more than Codex would.
 - **What is no yes is a no:** a no, 5 minutes where nobody sits, no Phactory Floor, a ph that hangs, a card that was taken back, a command too long for a card. Codex shows no question of its own at this point and knows no `ask` there, so none could be left to it.
 - **Its time is a day, and ph refuses a minute before that,** since Codex goes on with the command when a hook's time is over.
-- **A look at the pane or a key there answers nothing,** since nothing stands there: the request says `no-menu`. The card goes when the turn is over or the hook has ended.
+- **A look at the pane or a key there answers nothing,** but for ctrl+c, since nothing stands there: the request says `no-menu`. The card goes when the turn is over or the hook has ended.
 - **The card does not say where the command runs.** The hook names the folder of the session, and Codex can run a command in another. So no target is shown, and a deleted branch always has its card.
 - **Sessions with a level have it, and those that the host user starts with ph,** also after a restart. Codex asks once whether the hook is trusted, as for the reminder.
 - **Rejected: its hook `PermissionRequest`.** It comes only where Codex asks by itself, which depends on its settings.
