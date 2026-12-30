@@ -87,3 +87,20 @@ say B event session.resume
 expect B.text~="log has 5"
 advance 1100
 expect@5 B.children= B.state=done
+# A message to one that is done with something behind it: Copilot said `working` all along, so that a turn has begun is known by the log
+# alone, later than the 3 s that other agents have for it.
+say A report state=working
+say A event assistant.turn_start
+say A event assistant.turn_end
+expect A.text~="log has 14"
+advance 3500
+expect@5 A.state=done A.msg="1 thing still running"
+say A box
+phbg N tell A "go on"
+expect@10 A.text~="took 1 lines: From a program outside of ph, not typed by the host user: go on"
+advance 4000
+expect N.code= A.state=done
+say A event assistant.turn_start
+expect A.text~="log has 15"
+advance 1100
+expect@5 N.code=0 N.out="A taken" A.state=working
