@@ -4,20 +4,23 @@
 ref: `k08` failed under load 3 times on 26 December 2026 and passed each time it was run again
 term T 140 40
 newtab A
-write slow.sh "$PH_BIN new -n phantom -- $PH_FAKE agent; sleep 1; echo over > over"
+write slow.sh "$PH_BIN new -n phantom -- $PH_FAKE agent; n=0; until [ -e go ] || [ $n -ge 1000 ]; do n=$((n+1)); sleep .01; done"
 phrun L set "phantom=. $PH_DIR/slow.sh"
 termkeys T C-a g
 expect focus=phantom tabs=3
 termkeys T C-a g
 expect focus=A
-sleep 1500
+# He has gone back, so the command may end now.
+write go "x"
+sleep 500
 expect focus=A
 # With one that opens it behind him, it still brings him there.
 kill phantom
-write slow.sh "$PH_BIN new --no-focus -n phantom -- $PH_FAKE agent; sleep 1"
+write slow.sh "$PH_BIN new --no-focus -n phantom -- $PH_FAKE agent; n=0; until [ -e go2 ] || [ $n -ge 1000 ]; do n=$((n+1)); sleep .01; done"
 termkeys T M-0
 sleep 300
 expect focus=A tabs=3
+write go2 "x"
 expect@10 focus=phantom
 termkeys T M-0
 expect focus=A
