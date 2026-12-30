@@ -65,7 +65,7 @@ A resting deep ground is a pale tint and not a dim colour. A ground is an opaque
 
 What it cannot do. A program's own ground that is nearly the deep one (within about 0.1 in green, a little more above it in red and blue) in a pane with neon is taken for it. A picture, or the blend of two other colours at the edge of a letter, can hit the hue for a pixel. Neon letters on a ground that is neither black nor the deep one keep a purple fringe, since their edges are a mix with that. Another shader that tints bright letters before ours takes them off the hue, and they are the plain purple there. Dark backgrounds only, as everything here.
 
-`shell/prompt.zsh`, which `ph setup --prompt` writes out, uses it for powerlevel10k. It sets colours by the names of segments and their states and nothing else. To try a change without touching a real `.zshrc`, give zsh a `ZDOTDIR` with a `.zshrc` that loads powerlevel10k and then this file.
+`shell/prompt.zsh`, which `ph setup --prompt` writes out, uses it for powerlevel10k. Of the prompt it sets colours by the names of segments and their states and nothing else. It also has the function `copilot`, for `ph set copilot=`. To try a change without touching a real `.zshrc`, give zsh a `ZDOTDIR` with a `.zshrc` that loads powerlevel10k and then this file.
 
 ## A selection
 

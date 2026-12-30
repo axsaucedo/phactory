@@ -208,6 +208,11 @@ pub fn ask(req: Value) -> Result<String, String> {
     }
 }
 
+/// A line that starts an `agent`, before a command types it, with what the host user gives each Copilot (`ph set copilot=`).
+pub fn with_set(agent: &str, line: String) -> Result<String, String> {
+    if agent == "copilot" { ask(json!({"op": "copilot", "text": line})) } else { Ok(line) }
+}
+
 /// `ph feed NAME`: each line of the input goes to the daemon as a request, and what that sends back is
 /// a line of the output. The end of the input ends it, but not one without a name that never said anything: it listens.
 pub fn feed(name: &str) -> Result<(), String> {

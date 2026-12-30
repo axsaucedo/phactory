@@ -215,7 +215,7 @@ make clean          # remove build output and test leftovers
 | `deps/` | Not in git: Ghostty's library, md-editor with the two engines that it is built from, and the Phactory Floor, as the top of the `Makefile` pins them. |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `shader/phactory.glsl` | The Ghostty shader that draws light and motion over the chrome. The binary carries it; `ph setup --shader` writes it out as 2 files, and `--ghostty` has Ghostty load them. |
-| `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, written out by `ph setup --prompt`. |
+| `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, and the host user's options for a Copilot typed by hand, written out by `ph setup --prompt`. |
 | `shell/nvim.lua` | The keys that leave Neovim at its edge, written out by `ph setup --neovim`. |
 | `docs/look.md` | How the look is made and how to change it. |
 | `tools/shadercheck.py` | Runs the shader off screen: checks, and pictures (`make shader-check`). |

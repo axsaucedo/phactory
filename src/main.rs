@@ -481,6 +481,8 @@ pub fn main() {
             told::print(&arg(1));
             0
         }
+        // For the function `copilot` in shell/prompt.zsh.
+        "copilot-options" => say(client::ask(json!({"op": "copilot", "argv": std::iter::once("copilot").chain(a[1..].iter().map(String::as_str)).collect::<Vec<_>>()}))),
         "remind" => {
             told::remind(&arg(1));
             0

@@ -24,6 +24,7 @@
 //!                   prints "ran: COMMAND" or why not, and runs nothing.
 //!                   copilot-tool {JSON} asks the hooks of Copilot's --plugin-dir before a shell command, and says whether that would run. It runs nothing.
 //!                   needs REASON is `ph needs`, run from inside the agent.
+//!                   As copilot, event KIND [ID [NAME]] adds a line to the log of its session, of the subagent ID if there is one, and says how many it has.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
@@ -52,6 +53,7 @@
 //!                   With a file "asks-at-paste" in PH_DIR it asks something right after the next paste, once.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
+//!                   wordless FILE is the same with no word of what it asks, as Copilot reports it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
@@ -61,7 +63,7 @@
 //!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
 //!                   question of its own once the command is typed, or in place of what that key does there, once, and reports no state for it.
 //!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same,
-//!                   but in a window like Ghostty's: heavy TEXT.
+//!                   but in a window like Ghostty's: heavy TEXT. foot NAME is that box with the name of an account above it.
 //!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`;
 //!                   trust help has a row below the frame.
 //!   phfake play TAPE  plays what a real agent once did (tests/recorded): it draws the same, and goes on only when ph has sent the very bytes
@@ -113,11 +115,12 @@
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), title TEXT, what the cards after it are called, enter-ready, send@ID TEXT, an answer for the
 //!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, to the card as it stands now, but only once a file "late-goes" is in PH_DIR), wrong (yes, to a changed text), child (yes, by a program it
 //!                   starts). It prints what ph says.
-//!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
+//!   phfake transcript claude|codex|copilot ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
-//!                   that agent (./claude, ./codex, or $STORE), as it would keep
-//!                   them. HOW is what started it (cli, sdk-cli, exec); AGE is
-//!                   how long ago, as 5m, 2h or 3d. FOLDER is made if needed.
+//!                   that agent (./claude, ./codex, ./copilot, or $STORE), as it
+//!                   would keep them. HOW is what started it (cli, sdk-cli, exec,
+//!                   and for copilot cli or -p); AGE is how long ago, as 5m, 2h
+//!                   or 3d. FOLDER is made if needed.
 //!
 //! Every program sets its title to size=WxH so a test sees the size it was given.
 use ph_tools::{Rng, atoi, b64_decode, b64_encode, lossy, mkdir_all, quote, write_file};
@@ -290,7 +293,7 @@ fn write_session(id: &str, prompt: &str) {
             let own = format!("{dir}/session-state/{id}");
             mkdir_all(&own, 0o700);
             let _ = write_file(&format!("{own}/inuse.{pid}.lock"), b"", 0o600);
-            let said = format!(r#"{{"type":"user.message","data":{{"content":{}}}}}"#, quote(prompt.as_bytes()));
+            let said = format!(r#"{{"type":"user.message","data":{{"content":{}}}}}"#, quote(prompt.as_bytes())) + "\n";
             if !prompt.is_empty() || !id.starts_with("unsaid") {
                 let _ = write_file(&format!("{own}/events.jsonl"), said.as_bytes(), 0o600);
             }
@@ -332,7 +335,7 @@ fn codex_prompt(time: &str, prompt: &str) -> String {
 
 /// A session as its agent keeps it in `store`: see `transcript` at the top.
 fn transcript(a: &[String], store: &str) {
-    let [agent, id, folder, how, age, prompts @ ..] = a else { panic!("phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...") };
+    let [agent, id, folder, how, age, prompts @ ..] = a else { panic!("phfake transcript claude|codex|copilot ID FOLDER HOW AGE PROMPT...") };
     let unit = match age.chars().last() {
         Some('m') => 60,
         Some('h') => 3600,
@@ -352,6 +355,12 @@ fn transcript(a: &[String], store: &str) {
     let q = |s: &str| quote(s.as_bytes());
     let (path, mut text) = if agent == "claude" {
         (format!("{store}/projects/{}/{id}.jsonl", cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-")), String::new())
+    } else if agent == "copilot" {
+        let own = format!("{store}/session-state/{id}");
+        mkdir_all(&own, 0o700);
+        let _ = write_file(&format!("{own}/workspace.yaml"), format!("id: {id}\ncwd: {cwd}\nuser_named: false\n").as_bytes(), 0o600);
+        let start = format!(r#"{{"type":"session.start","data":{{"sessionId":{},"context":{{"cwd":{}}}}},"timestamp":"{time}"}}"#, q(id), q(&cwd));
+        (format!("{own}/events.jsonl"), start + "\n")
     } else {
         let meta = format!(r#"{{"timestamp":"{time}","type":"session_meta","payload":{{"id":{},"cwd":{},"source":{}}}}}"#, q(id), q(&cwd), q(how));
         (format!("{store}/sessions/2026/01/02/rollout-2026-01-02T03-04-05-{id}.jsonl"), meta + "\n")
@@ -359,6 +368,10 @@ fn transcript(a: &[String], store: &str) {
     for p in prompts {
         text += &if agent == "claude" {
             format!(r#"{{"isSidechain":false,"message":{{"role":"user","content":{}}},"type":"user","timestamp":"{time}","cwd":{},"entrypoint":{}}}"#, q(p), q(&cwd), q(how))
+        } else if agent == "copilot" {
+            // As 1.0.130 has it: nothing says that it was a -p, but a message that was typed has these two.
+            let typed = if how == "cli" { r#","agentMode":"interactive","clientTurnId":"t-1""# } else { "" };
+            format!(r#"{{"type":"user.message","data":{{"content":{}{typed}}},"timestamp":"{time}"}}"#, q(p))
         } else {
             codex_prompt(&time, p)
         };
@@ -777,10 +790,12 @@ impl FakeProg {
                     String::new()
                 }
             }
-            _ if line.starts_with("dialog ") => {
-                let (file, screen) = (line[7..].to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
+            // `wordless FILE`: the same as the real Copilot 1.0.130 reports it, that it waits and not what for.
+            _ if line.starts_with("dialog ") || line.starts_with("wordless ") => {
+                let (cue, file) = line.split_once(' ').unwrap_or_default();
+                let (file, screen) = (file.to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
                 let mut was = std::fs::read_to_string(&file).unwrap_or_default();
-                let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } + &screen(&was);
+                let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", if cue == "wordless" { if was.contains("Copilot needs information.") { "question" } else { "permission" } } else { "permission:msg=ZWRpdCBtYWluLmdv" }) } + &screen(&was);
                 self.dialog = Some(Vec::new());
                 let mine = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
                 std::thread::spawn(move || {
@@ -830,6 +845,17 @@ impl FakeProg {
                 };
                 format!("\x1b]7501;{}\x1b\\", line[7..].split(',').map(field).collect::<Vec<_>>().join(":"))
             }
+            // A line in Copilot's log of its session, laid out as 1.0.130-18 has it, and how many it has now.
+            _ if w.len() > 1 && w[0] == "event" => {
+                let path = format!("{}/session-state/{}/events.jsonl", std::env::var("COPILOT_HOME").unwrap_or_default(), if self.session.is_empty() { format!("fake-{}", std::process::id()) } else { self.session.clone() });
+                let data = if w.len() > 3 { format!(r#"{{"agentName":"general-purpose","agentDisplayName":{}}}"#, quote(w[3..].join(" ").as_bytes())) } else { "{}".into() };
+                let of = w.get(2).map(|id| format!(r#","agentId":{}"#, quote(id.as_bytes()))).unwrap_or_default();
+                let added = std::fs::OpenOptions::new().append(true).open(&path).and_then(|mut f| writeln!(f, r#"{{"type":"{}","data":{data}{of}}}"#, w[1]));
+                match added.and_then(|()| std::fs::read_to_string(&path)) {
+                    Ok(all) => format!("log has {}\r\n> ", all.lines().count()),
+                    Err(e) => format!("{e}\r\n> "),
+                }
+            }
             // As Claude Code 2.1.358 was recorded, with the subagent's id and type but not its name.
             _ if w.len() > 2 && w[0] == "asks" => {
                 ask_hook(&format!(r#"{{"hook_event_name":"PermissionRequest","agent_id":"{}","agent_type":"general-purpose","tool_name":"Bash","tool_input":{{"command":{}}}}}"#, w[1], quote(w[2..].join(" ").as_bytes())));
@@ -843,6 +869,8 @@ impl FakeProg {
             _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
             // Copilot in a window whose colours it knows, seen in one that answers as Ghostty does.
             _ if w.first() == Some(&"heavy") => format!("╻{0}\r\n┃ {1}\r\n╹{2}\r\n", "▄".repeat(40), w[1..].join(" "), "▀".repeat(40)),
+            // The same with the row above it that names the account, as 1.0.130-18 draws it.
+            _ if w.first() == Some(&"foot") => format!(" {0}:~/work[⎇ main]\r\n╻{1}\r\n┃\r\n╹{2}\r\n", w[1..].join(" "), "▄".repeat(40), "▀".repeat(40)),
             // As Copilot 1.0.130 was recorded on 28 December 2026.
             "trust" | "trust help" => {
                 let rows = ["Confirm folder trust", "Do you trust the files in this folder?", "❯ 1. Yes", "  2. Yes, and remember this folder for future sessions", "  3. No (Esc)", "↑/↓ to navigate · enter to select · esc to cancel"];

@@ -286,7 +286,7 @@ Everything is in `~/.ph/auto/`: a file for each automation, a line for each run 
 
 | Type | You get |
 |---|---|
-| words | your panes, those that wait for you first, and then every session of Claude Code and Codex on this machine that you typed in, the latest first. It searches in all your prompts, the titles and the project names |
+| words | your panes, those that wait for you first, and then every session of Claude Code, Codex and Copilot on this machine that you typed in, the latest first. It searches in all your prompts, the titles and the project names |
 | `@` | the same, agents only. `@project=shop` leaves those in a folder with `shop` in its path, `@harness=codex` (or `tool=`) those of one agent, and both go with words: `@harness=claude basket` |
 | `/` | the files under the folder of the pane you came from (what git would take). Enter opens one in your editor, `C-o` types its name into the pane you came from |
 | `>` | commands on the pane you came from, each with its key |
@@ -350,6 +350,22 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 - **`pad`** is the space between things. `0` is none. `1` is an empty row under each pane's title and an empty column inside its left and right line, and `2` an empty row above each pane's bottom line too. The programs get the smaller size. A pane under 20 columns or 8 rows keeps its size.
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
+
+## What each Copilot starts with
+
+```sh
+ph set copilot='--context long_context --allow-tool write'    # one line, as you type it
+ph set copilot=off
+ph set copilot-account=NAME                                   # the account that you mean
+```
+
+ph gives a new Copilot those options that its command line does not have. Your word there counts, and a `--deny-tool` is added to yours. That is so for `ph new`, `ph open`, a quick prompt and an automation, and for a `copilot` that you type yourself, if your zsh loads ph's `prompt.zsh` (`ph setup --zshrc`) and has no function of that name. One that runs keeps what it has, also after a restart. ph refuses an option that it does not know, a prompt, a session and a variable (`$HOME`; a `~/` is fine).
+
+Copilot has no option for the account. With `copilot-account` ph reads the name at the foot of each Copilot once, and tells you if it is another one: `/user switch` in that Copilot changes it. In a narrow pane, or with the name switched off in Copilot's `/statusline`, ph cannot read it and says nothing.
+
+While `copilot` has an option that gives rights, as `--yolo`, each new one gets it, also one that a session starts. For a Copilot that is to have less, take it out of the setting first. A `--deny-tool` on the command line still counts.
+
+Only you can change these two, and no session.
 
 ## Commands
 
@@ -440,7 +456,7 @@ ph
 
 The daemon notices an agent session a second after its pane's output settles. For Claude Code it reads the session id from Claude's own `~/.claude/sessions/<pid>.json`. For Codex it uses the id in `codex resume <id>` if that is how it was started, else the newest session file in the agent's folder made after it started; two Codex sessions started in one folder at the same moment can be mixed up.
 
-**Your own resume commands.** By default it types `claude --resume <id>` or `codex resume <id>`. If you start agents through a shell function or with a profile, write `~/.ph/resume.conf`, one rule per line: the agent, a match (`*`, or text that appears in the agent's command line), and the command, with `{id}` for the session id. The first matching rule wins:
+**Your own resume commands.** By default it types `claude --resume <id>`, `codex resume <id>` or `copilot --resume=<id>`. If you start agents through a shell function or with a profile, write `~/.ph/resume.conf`, one rule per line: the agent, a match (`*`, or text that appears in the agent's command line), and the command, with `{id}` for the session id. The first matching rule wins:
 
 ```
 # agent  match                command

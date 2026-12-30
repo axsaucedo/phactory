@@ -13,7 +13,7 @@ For whoever reviews ph or wants to know what it guards. The decisions behind it 
 | **A coordinator, a worker** | their pane | the same as each other: type into, close, hide and describe what they started and what that started |
 | **A plugin** | its folder in `~/.ph/plugins` | everything: its feed runs outside of the panes and so counts as you |
 
-Every session may read every pane, read ph's paste buffer, open tabs, splits and popups, change the focus and the look, add automations, restart ph and send a message to any agent. Only you stop ph, attach a window, press keys in one, or change the phantom's settings.
+Every session may read every pane, read ph's paste buffer, open tabs, splits and popups, change the focus and the look, add automations, restart ph and send a message to any agent. Only you stop ph, attach a window, press keys in one, or change the phantom's settings and what each Copilot starts with.
 
 ## The socket
 
@@ -52,6 +52,7 @@ All of it is in `~/.ph`, which only you, your programs and an administrator can 
 
 - `layout.json` has the tabs, folders, commands and variables of the panes, **in plain text**. Give no password with `ph new`.
 - `log.jsonl`, and a packed file for each day before, has what was asked of ph, with folders, why ph refused something, and which programs your sessions ran and for how long. What was typed and the arguments of programs are not in it.
+- What you set with `ph set copilot=` stands in `settings.json`. Each Copilot that was started with it has it in `layout.json` too, and, while a row of it waits for you, in `waiting.jsonl`, as options that you type yourself. `ph ls`, the log and notifications leave it out, but `ph set` prints it, also to a session that asks. **Put no token and no password in it.**
 - `mandate-ledger.md` has the whole text of what was approved. The folder `phantom/` has your words to the phantom, and `notes/` your comments on pages.
 - `held/` keeps temporary folders of closed sessions for 24 hours.
 

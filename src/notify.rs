@@ -236,12 +236,16 @@ impl Notify {
         if self.knows(n) {
             if let Some(w) = self.rows.get_mut(&n).filter(|w| w.old && w.due.is_none()) {
                 (w.event, w.due) = (e, Some(Instant::now()));
+            } else if let Some(w) = self.rows.get_mut(&n).filter(|w| w.due.is_some() && w.event.msg.is_empty() && w.event.state != State::Done) {
+                w.event = e; // its words came a moment after it
             }
             return;
         }
         let wait = match e.state {
             State::Blocked => Duration::from_secs(self.settings.num(WAIT)),
             State::Done => SETTLE,
+            // It can write why a moment after it has said that it failed.
+            State::Error if e.agent == "copilot" && e.msg.is_empty() => SETTLE,
             _ => Duration::ZERO,
         };
         self.rows.insert(n, Watch { due: Some(Instant::now() + wait), ..Watch::new(e) });

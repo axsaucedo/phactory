@@ -283,7 +283,8 @@ impl Core {
     /// What `ph set` lists, and at the end the way to the keys.
     fn setting_rows(&self) -> Vec<Set> {
         let keys = Set { group: "Keys", name: ALL_KEYS, what: "the list of them, to look one up or press it", choices: &[], or: "", value: String::new() };
-        self.settings().into_iter().chain([keys]).collect()
+        // Those of Agents are a line to type, which is for a shell.
+        self.settings().into_iter().filter(|s| s.group != "Agents").chain([keys]).collect()
     }
 
     fn plugin_at(&self, id: PaneId) -> Option<&plug::Row> {
@@ -542,7 +543,7 @@ impl Core {
         let auto = if env.first().is_some_and(|e| e.1 == r.run_id) { r.name.clone() } else { String::new() };
         match self.open(None, super::Dir::H, "", Vec::new(), &r.folder, if auto.is_empty() { &[] } else { &env }) {
             Ok(id) => {
-                let line = crate::told::again(s.back(), &s.agent, !auto.is_empty(), true);
+                let line = crate::told::again(self.with_set(&s.agent, s.back()), &s.agent, !auto.is_empty(), true);
                 self.panes.entry(id).and_modify(|p| p.auto = auto);
                 self.panes[&id].input.send((line + "\r").into_bytes());
             }
