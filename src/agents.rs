@@ -549,11 +549,30 @@ fn shell_words(line: &str) -> Option<Vec<String>> {
     quote.is_none().then_some(all)
 }
 
+/// Whether a shell would put something else in the place of a part of this line: a `$` or a backtick that is not in single quotes and has no
+/// backslash before it.
+fn has_variable(line: &str) -> bool {
+    let (mut quote, mut chars) = (None, line.chars());
+    while let Some(c) = chars.next() {
+        match c {
+            _ if quote == Some(c) => quote = None,
+            '\\' if quote != Some('\'') => _ = chars.next(),
+            '\'' | '"' if quote.is_none() => quote = Some(c),
+            '$' | '`' if quote != Some('\'') => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
 /// What the host user gives each Copilot (`ph set copilot=`), option by option, each with its values, or why that cannot be. No value of
 /// one is in what it says.
 pub fn copilot_options(line: &str) -> Result<Vec<Vec<String>>, String> {
     if line.len() > TYPED || line.contains(char::is_control) {
         return Err(format!("copilot= takes one line of at most {TYPED} characters"));
+    }
+    if has_variable(line) {
+        return Err("copilot= takes no variable and no command of the shell: write what it stands for, or single quotes around a $ that is meant as it is".into());
     }
     let home = std::env::var("HOME").unwrap_or_default();
     let words = shell_words(line).ok_or("a quote in copilot= has no end")?;
@@ -561,7 +580,7 @@ pub fn copilot_options(line: &str) -> Result<Vec<Vec<String>>, String> {
     let mut rest = words.iter().skip(1).peekable();
     while let Some(w) = rest.next() {
         if !w.starts_with('-') {
-            return Err("copilot= takes options only, and one word in it belongs to none: a prompt, a command and a variable cannot stand there".into());
+            return Err("copilot= takes options only, and one word in it belongs to none: a prompt and a command cannot stand there".into());
         }
         let name = COPILOT.long(w);
         let (flag, many) = (COPILOT.flags.contains(&name), COPILOT.many.contains(&name));

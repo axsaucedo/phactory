@@ -22,6 +22,19 @@ phrun L set "copilot=--yolo=1"
 expect L.code=1 L.err~="--yolo takes no value"
 phrun L set "copilot=--deny-tool 'shell(git"
 expect L.code=1 L.err~="a quote in copilot= has no end"
+# A shell would read these as something else, and Copilot would get a folder with that very name. In single quotes it is meant so.
+phrun L set "copilot=--add-dir $HOME/private"
+expect L.code=1 L.err~="copilot= takes no variable and no command of the shell" L.err!~="private"
+phrun L set "copilot=--add-dir \"$HOME/private\""
+expect L.code=1 L.err~="copilot= takes no variable" L.err!~="private"
+phrun L set "copilot=--add-dir `private`"
+expect L.code=1 L.err~="copilot= takes no variable" L.err!~="private"
+phrun L set "copilot=--add-dir 'a$b'"
+expect L.code=0
+phrun N new -n N9 copilot --session-id=said-9
+expect@5 told-args-N9="--add-dir|a$b|--session-id=said-9"
+phrun L set copilot=off
+expect L.code=0
 phrun N new -n N0 copilot --session-id=said-0
 expect@5 told-args-N0="--session-id=said-0"
 write as.sh "$PH_FAKE as A $PH_BIN set 'copilot=--yolo'; echo \"code $?\""
