@@ -35,7 +35,7 @@ impl Core {
         p.name != PHANTOM && p.opener == 0 && !p.env.contains_key(STARTED_BY) && self.no_agent(id, line)
     }
 
-    fn no_agent(&self, id: PaneId, line: &[i32]) -> bool {
+    pub(super) fn no_agent(&self, id: PaneId, line: &[i32]) -> bool {
         self.fg_info(&self.panes[&id]).agent.is_none() && !line.iter().any(|pid| agents::kind(&proc::name(*pid)).is_some())
     }
 

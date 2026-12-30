@@ -556,7 +556,7 @@ pub(super) fn is_shell(argv: &[String]) -> bool {
 }
 
 /// Whether a shell was started for a command or a script, which is not run a second time.
-fn runs_something(argv: &[String]) -> bool {
+pub(super) fn runs_something(argv: &[String]) -> bool {
     // Those that take a word of their own.
     let file = |w: &String| ["--rcfile", "--init-file", "-o", "-O"].contains(&w.as_str());
     let command = |w: &str| w == "--command" || w.starts_with("--command=") || w.starts_with('-') && !w.starts_with("--") && w.contains('c');

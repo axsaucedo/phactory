@@ -518,11 +518,18 @@ pub fn main() {
             }
             client::ending(|| quiet(json!({"op": "kill-server"})))
         }
-        "restart" => match &a[1..] {
-            [] => say(client::restart(None)),
-            [o, text] if o == "--then" && !text.trim().is_empty() => say(client::restart(Some(text.trim()))),
-            _ => wrong(),
-        },
+        "restart" => {
+            let (now, rest) = match &a[1..] {
+                [o, rest @ ..] if o == "--now" => (true, rest),
+                [rest @ .., o] if o == "--now" && rest.len() == 2 => (true, rest),
+                rest => (false, rest),
+            };
+            match rest {
+                [] => say(client::restart(None, now)),
+                [o, text] if o == "--then" && !text.trim().is_empty() => say(client::restart(Some(text.trim()), now)),
+                _ => wrong(),
+            }
+        }
         "--version" | "version" => {
             println!("ph {}", env!("CARGO_PKG_VERSION"));
             0
@@ -620,9 +627,10 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
     Some(match name {
         "ls" => (0, &["--json", "--screens"]),
         "copied" => (0, &["--json"]),
-        "restart" if std::env::args().any(|w| w == "--then") => (1, &["--then"]),
+        "restart" if std::env::args().any(|w| w == "--then") => (1, &["--then", "--now"]),
         "kill-server" => (0, &["--force"]),
-        "restart" | "version" => (0, &[]),
+        "restart" => (0, &["--now"]),
+        "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
         "read" => (usize::MAX, &["--history", "--json"]),
         "apply" => (1, &["--dry"]),

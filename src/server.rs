@@ -263,7 +263,7 @@ fn serve(mut s: UnixStream, tx: Sender<Msg>, next_sub: &AtomicU64) {
         req.window = if req.hand { 0 } else { window };
     }
     let is_feed = req.op == "feed";
-    let is_wait = req.op == "wait";
+    let is_wait = matches!(req.op.as_str(), "wait" | "restart");
     let is_sub = req.op == "subscribe" || is_ui || is_feed;
     let conn = if is_sub || is_wait {
         let id = next_sub.fetch_add(1, Ordering::SeqCst);

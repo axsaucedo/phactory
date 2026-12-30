@@ -758,19 +758,6 @@ impl Core {
                 self.handle(Msg::Shutdown);
                 Reply::ok()
             }
-            // Stop as on SIGTERM, and have the attached clients come back. `text`: what `from` is told then.
-            "restart" if !r.text.is_empty() && !self.leave_line(&r.from, &r.text) => Reply::err("cannot write working.jsonl, which keeps the text of --then; ph goes on"),
-            "restart" => {
-                (self.unsaved, self.worked) = (None, None); // he asks for it, and has seen what is gone
-                // Also in the last second, which ph has not looked at yet.
-                for id in self.panes.values().filter(|p| p.learn_due.is_some()).map(|p| p.id).collect::<Vec<_>>() {
-                    self.learn(id);
-                }
-                self.save();
-                self.restarting = true;
-                self.handle(Msg::Shutdown);
-                Reply::ok()
-            }
             other => Reply::err(format!("unknown op {other}")),
         };
         // Only what was done uses it: a popup refused because one is open does not.

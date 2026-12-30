@@ -74,6 +74,16 @@ impl Core {
                 passed += 1;
                 continue;
             }
+            if self.hand && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
+                self.countdown.typed();
+            }
+            // Before anything that could take it, since the button is over all of that.
+            if let Ev::Mouse(m) = &e
+                && only.is_none()
+                && self.press_cancel(m)
+            {
+                continue;
+            }
             self.note_place(); // the last one may have moved him, and one read has many
             self.note_setting();
             self.come_back(); // the last one may have closed what floated
