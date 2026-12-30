@@ -6,7 +6,8 @@ size 160 40
 newtab S /bin/sh
 newtab K /bin/sh
 newtab E /bin/sh
-say K sh -c 'echo $$ > id; exec claude --session-id kid-1'
+write agent.sh "echo $$ > id; exec claude --session-id kid-1"
+say K sh agent.sh
 expect@5 K.session=kid-1 K.state=idle
 advance 11000
 write stop.sh "kill -STOP $(cat id); echo stopped-$((1+1))"
