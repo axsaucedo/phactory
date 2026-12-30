@@ -444,15 +444,16 @@ impl Core {
                 let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
                 let gone = !sp.cwd.is_empty() && !std::path::Path::new(&sp.cwd).is_dir();
                 let cwd = if gone { home } else { sp.cwd.clone() };
+                let own = is_shell(&sp.argv) && !runs_something(&sp.argv) || sp.argv == self.cfg.default_argv;
+                let unsure = !own && unsure(&sp);
                 // An agent we started with an id we chose resumes as its own
                 // program. Anything else comes back as a shell (the pane's own
                 // if it was one), with the agent session that ran in it, if
                 // any, resumed by typing its resume command.
                 // One in which nothing was said yet is begun again instead.
-                let resumed = if floor == Some(id) { Some(page.clone()) } else { resume_argv(&sp.argv, sp.agent.as_ref()) };
+                let resumed = if floor == Some(id) { Some(page.clone()) } else if unsure { None } else { resume_argv(&sp.argv, sp.agent.as_ref()) };
                 // A plugin's view runs again, as its manifest says now. Without that it is a shell.
                 let view = dir.as_ref().and_then(|d| plug::read(d, &sp.plugin).ok()).and_then(|p| Some((p.argv("view").ok()?, p.env())));
-                let own = is_shell(&sp.argv) && !runs_something(&sp.argv) || sp.argv == self.cfg.default_argv;
                 let held = if resumed.is_some() || !sp.plugin.is_empty() || !sp.feed.is_empty() { String::new() } else { held(&mut sp, own, s.copilot_options) };
                 let mut ran = String::new();
                 let (argv, run, typed) = if let Some((view, _)) = &view {
@@ -605,12 +606,16 @@ fn held(sp: &mut SavedPane, own: bool, options: bool) -> String {
     if !sp.held.is_empty() {
         return sp.held.clone(); // it was held before, and nobody has started it since
     }
+    let unsure = !own && unsure(sp);
     // Somebody types that line: it brings the text of the level, as a line that ph types does.
     let auto = !sp.auto.is_empty();
     let level = auto || sp.env.contains_key(crate::told::LEVEL);
     let name = sp.argv.first().and_then(|a| a.rsplit('/').next()).unwrap_or_default();
     let started = agents::kind(name);
     let Some(s) = &mut sp.agent else {
+        if unsure {
+            return "its agent is not started again, since ph is not sure which word of the command it is, and had not learned its session. If something was said in it, ph find WORDS finds it".into();
+        }
         let Some(kind) = started.or(agents::kind(&sp.unknown)) else { return String::new() };
         return format!("{kind} ran here, and ph had not learned which session it was, so it is not started again. If something was said in it, ph find WORDS finds it");
     };
@@ -618,7 +623,8 @@ fn held(sp: &mut SavedPane, own: bool, options: bool) -> String {
         s.as_started(&sp.argv).join(", ")
     } else if !own {
         // Its own options are in there, if it is a word of that command.
-        let at = sp.argv.iter().position(|w| w.rsplit('/').next().and_then(agents::kind) == Some(s.agent.as_str()));
+        let this = |i: usize| called(&sp.argv[i]) == Some(s.agent.as_str());
+        let at = agent_at(&sp.argv).filter(|i| this(*i)).or_else(|| (0..sp.argv.len()).find(|i| this(*i)));
         let mut missing = vec![format!("what {name} gave it, in which it ran")];
         missing.extend(at.map(|i| s.as_started(&sp.argv[i..])).unwrap_or_default());
         missing.join(", ")
@@ -630,21 +636,35 @@ fn held(sp: &mut SavedPane, own: bool, options: bool) -> String {
     if missing.is_empty() {
         return missing;
     }
-    format!("{} is not started again by itself, since it could have more rights than before. ph cannot give it again: {missing}. With that, start it as: {}", s.agent, crate::told::again(s.resume.clone(), &s.agent, level, auto))
+    let why = if unsure { "ph is not sure which word of the command it is" } else { "it could have more rights than before" };
+    format!("{} is not started again by itself, since {why}. ph cannot give it again: {missing}. With that, start it as: {}", s.agent, crate::told::again(s.resume.clone(), &s.agent, level, auto))
 }
 
 /// Which word of a command line is the agent: the first, or before `--session-id` the only one that can be it, with an option behind it. A folder
 /// can have the name of an agent, so a variable is none, and no path behind an option, as in `env CLAUDE_CONFIG_DIR=/x/claude` or `env -C /x/claude`.
-/// The bare name behind an option is one, as in `env -i claude`.
+/// The bare name behind an option is one, as in `env -i claude`. Beside such a path only a bare name behind no option is sure.
 fn agent_at(argv: &[String]) -> Option<usize> {
-    let agent = |i: usize| argv.get(i).and_then(|a| agents::kind(a.rsplit('/').next()?)).is_some();
+    let agent = |i: usize| argv.get(i).is_some_and(|w| called(w).is_some());
     if agent(0) {
         return Some(0);
     }
-    let end = argv.iter().position(|a| a == "--session-id")?;
-    let value = |i: usize| argv[i].contains('=') || argv[i].contains('/') && argv[i - 1].starts_with('-') && argv[i - 1] != "--";
-    let mut all = (1..end).filter(|i| agent(*i) && !value(*i) && argv[i + 1].starts_with('-'));
-    all.next().filter(|_| all.next().is_none())
+    let end = argv.iter().position(|a| a == "--session-id").unwrap_or(argv.len());
+    let could: Vec<usize> = (1..end).filter(|i| agent(*i) && !argv[*i].contains('=') && argv.get(i + 1).is_some_and(|w| w.starts_with('-'))).collect();
+    let path = |i: usize| argv[i].contains('/');
+    let behind = |i: usize| argv[i - 1].starts_with('-') && argv[i - 1] != "--";
+    let mut all = could.iter().copied().filter(|i| !(path(*i) && behind(*i)));
+    all.next().filter(|i| all.next().is_none() && (could.len() == 1 || !path(*i) && !behind(*i)))
+}
+
+/// The agent that a word of a command is called like, whatever folder it is in.
+fn called(word: &str) -> Option<&'static str> {
+    agents::kind(word.rsplit('/').next()?)
+}
+
+/// A command with a session of our choice in which an agent is, by a word of it or since one was seen there, but it is not sure which word that is.
+fn unsure(sp: &SavedPane) -> bool {
+    let has = sp.agent.is_some() || !sp.unknown.is_empty() || sp.argv.iter().any(|w| called(w).is_some());
+    has && sp.argv.iter().any(|a| a == "--session-id") && sp.argv.get(1).is_none_or(|a| a != "phantom-run") && agent_at(&sp.argv).is_none()
 }
 
 /// An agent started with --session-id X comes back with --resume and the session it
@@ -656,8 +676,7 @@ fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
         return Some(argv.to_vec());
     }
     let i = argv.iter().position(|a| a == "--session-id")?;
-    // Another program can stand in front of it, as env or sandbox-exec, and stays there. If it is not sure which word is the agent, all
-    // comes back as it was, with the first prompt too.
+    // Another program can stand in front of it, as env or sandbox-exec, and stays there. A program with no agent in it gets all its words again.
     let at = agent_at(argv).unwrap_or(0);
     let kind = agents::kind(argv[at].rsplit('/').next().unwrap_or_default());
     let first = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default(), name: String::new() });
