@@ -50,7 +50,7 @@ advance 3600000
 sleep 300
 expect asks~="B held" B.text!~="hook:"
 focus p5
-termkeys T Enter
+termkeys T C-u
 type p5 "yes B\r"
 expect@10 B.text~="\"behavior\":\"allow\""
 # So does the hold of a run of an automation end.
@@ -70,3 +70,11 @@ say D "permit Bash {\"command\":\"gh release create v4\"}"
 expect@10 asks~="D held"
 focus D
 expect@10 asks!~="D held"
+# The turn is over while its card waits: then nothing waits any more, and nobody is told that ph is gone.
+write new3.sh "$PH_FAKE as B $PH_BIN new --no-focus -n F claude --session-id kid-9; echo made-$((2+2))"
+say S clear; sh new3.sh
+expect@10 S.text~="made-4" F.session=kid-9
+say F "permit Bash {\"command\":\"gh release create v5\"}"
+expect@10 asks~="F held"
+say F finish
+expect@10 asks!~="F held" F.text!~="ph does not answer"

@@ -16,7 +16,7 @@ termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
 say A "permit Bash {\"command\":\"gh release create v1\"}"
 expect@10 asks~="A held"
-say S clear; d=$PPID; (sleep 0.5; kill -STOP $d; sleep 17; kill -CONT $d); echo goes-$((1+1))
-sleep 18500
+say S clear; d=$PPID; (sleep 1; kill -STOP $d; sleep 17; kill -CONT $d); echo goes-$((1+1))
+sleep 19000
 expect@10 S.text~="goes-2" A.text~="\"behavior\":\"deny\"" A.text~="ph does not answer"
 expect asks!~="A held"

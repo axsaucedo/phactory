@@ -87,23 +87,29 @@ const GLOW: u32 = SIGN + 1;
 const GLOWS: Duration = Duration::from_secs(5);
 
 impl Permits {
-    /// A key went to the pane: whatever its menu asked may have its answer there, and Claude Code does not end the hook then. Without
-    /// its reply that ends with no word. Where no menu stands a key has answered nothing. What the phantom has read there is over too.
+    /// A key went to the pane: whatever its menu asked may have its answer there, and Claude Code does not end the hook then. Where no menu stands a key has answered nothing. What the phantom has read there is over too.
     pub(super) fn over(&mut self, id: PaneId) {
-        self.asks.retain(|a| a.pane != id || !a.menu);
+        self.let_go(|a| a.pane == id && a.menu);
         self.read.remove(&id);
+    }
+
+    /// With an empty reply, or the hook would take it that ph has gone.
+    fn let_go(&mut self, which: impl Fn(&Ask) -> bool) {
+        for a in self.asks.extract_if(.., |a| which(a)) {
+            let _ = a.reply.send(Some(Reply::ok()));
+        }
     }
 
     /// Its turn is over, so nothing of it waits any more, with a menu or without. A subagent can work on.
     pub(super) fn turn_over(&mut self, id: PaneId) {
         self.over(id);
-        self.asks.retain(|a| a.pane != id || !a.child.is_empty());
+        self.let_go(|a| a.pane == id && a.child.is_empty());
     }
 
     /// The agent goes on from what it asked last. A long question is cut in its report. In other words than ours it is not known.
     pub(super) fn went_on(&mut self, id: PaneId, asked: &str) {
         let start = asked.trim_end_matches(['\u{2026}', '.']);
-        self.asks.retain(|a| a.pane != id || start.is_empty() || !a.words.starts_with(start));
+        self.let_go(|a| a.pane == id && !start.is_empty() && a.words.starts_with(start));
     }
 
     pub(super) fn due(&self) -> Option<Instant> {
