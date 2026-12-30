@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The questions of the real Codex, Copilot and Claude Code on cards of the Phactory Floor, in a ph of its own with homes of its own and a
-scripted model: no login, no cost, nothing of the host user's. An agent counts as supported when all of its lines pass; which version
+scripted model: no login, no cost, nothing of the host user's. The phantom beside the Floor is a stand-in (phfake), and only where Claude Code
+itself is tried it is the real one. An agent counts as supported when all of its lines pass; which version
 that was stands in docs/agents-support.md.
 
     make agents-real [AGENTS="codex copilot claude"]
@@ -67,8 +68,12 @@ def opened(*args):
     return found
 
 class Rig(World):
-    def __init__(self):
+    def __init__(self, agent):
         super().__init__('real', messages)
+        self.fake = ROOT / 'target/tools/release/phfake'
+        # Claude Code asks whether its folder is trusted, and that is the host user's to say. So whoever tries another agent starts no real one.
+        self.real = agent == 'claude'
+        if not self.real: (self.dir / 'bin/claude').unlink(); shutil.copy(self.fake, self.dir / 'bin/claude')
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Responses)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
@@ -99,9 +104,10 @@ class Rig(World):
         self.start()
         self.person()
         self.ph('phantom'); until(lambda: self.pane('phantom'), 30, 'the pane of the phantom')
-        self.shows('phantom', 'Yes, I trust'); self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
+        if not self.real: until(lambda: self.pane('phantom')['state'] == 'idle', 30, 'the stand-in for the phantom at rest')
+        else: self.shows('phantom', 'Yes, I trust'); self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
         before = {p['pane'] for p in self.rows()}
-        self.ph('set', 'panel=exec %s floor' % (ROOT / 'target/tools/release/phfake')); self.ph('focus', 'phantom')
+        self.ph('set', 'panel=exec %s floor' % self.fake); self.ph('focus', 'phantom')
         self.floor = until(lambda: next(iter({p['pane'] for p in self.rows()} - before), None), 20, 'the Floor')
         self.shows(self.floor, 'FLOOR')
 
@@ -266,10 +272,12 @@ class Agent:
             r.answer('no', pane)
         def rest(pane): until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the turn of ' + pane)
         def phantom():
-            """The phantom's yes by a line of the mandate: it runs `ph tell --yes` itself, and the ledger has what was asked."""
+            """The phantom's yes by a line of the mandate: `ph tell --yes` runs in its pane, and the ledger has what was asked."""
             (r.ph_dir / 'mandate.md').write_text('**Who:** the phantom.\n\n1. Copilot: answering its permission questions.\n')
             r.ask(a, 'touch phantom.txt'); r.card(a, 'touch phantom.txt')
-            r.press('phantom', 'RUN: ph read %s; ph tell %s --yes 1 the-words-of-the-phantom :END' % (a, a), '\r')
+            for words in ('read', a), ('tell', a, '--yes', '1', 'the-words-of-the-phantom'):
+                said = subprocess.run([r.fake, 'as', 'phantom', accept.PH, *words], env=r.env, cwd=r.home, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+                assert said.returncode == 0, said.stdout + said.stderr
             until((self.at / 'phantom.txt').exists, 30, 'the file'); rest(a)
             assert 'the-words-of-the-phantom' not in r.screen(a), 'the words were typed'
             last = (r.ph_dir / 'mandate-ledger.md').read_text().splitlines()[-1]
@@ -518,7 +526,7 @@ def main():
         if not shutil.which(name): print('%-8s is not installed' % name); bad += 1; continue
         version = subprocess.run([shutil.which(name), '--version'], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split('\n')[0]
         print('%s: %s' % (name, version), flush=True)
-        with Rig() as rig:
+        with Rig(name) as rig:
             only = os.environ.get('LINES_ONLY', '').split()
             for line in [l for l in Agent(rig, name).lines() if not only or l.__name__ in only]:
                 t = time.time()
