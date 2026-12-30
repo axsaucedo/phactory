@@ -382,12 +382,17 @@ class Agent:
             r.ask(c, '%s release create v1' % gh); r.card(c, 'release create v1')
             print('        while the card waits, its pane shows:\n' + '\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
             assert not released.exists(), 'it ran unasked'
+            assert 'Do you want' not in r.screen(c) and '1. Yes' not in r.screen(c), 'a menu stands there'
+            r.press(c, '\x1b[B'); time.sleep(2); assert c in r.cards(), 'a key in the pane took the card away'
             r.answer('yes', c); until(released.exists, 20, 'the act after the yes'); rest(c)
             r.ask(c, '%s release create v2' % gh); r.card(c, 'release create v2')
             limit = int(re.search(r'WAITS: u64 = (\d+)', (ROOT / 'src/permit.rs').read_text()).group(1))
             until(lambda: c not in r.cards(), limit + 90, 'the end of the hold'); rest(c)
             said = json.dumps(r.model.of('session')[-1]['messages'][-3:])
             assert 'refused for now' in said, 'the session does not read why: ' + said[-600:]
+            # An Escape breaks the turn off, and nothing waits any more.
+            r.ask(c, '%s release create v3' % gh); r.card(c, 'release create v3')
+            r.press(c, '\x1b'); until(lambda: c not in r.cards(), 15, 'the end of the card after an Escape'); rest(c)
             assert released.read_text().splitlines() == ['release create v1'], released.read_text()
         def asks():
             """What is no permission: a question with choices, and the end of plan mode. Printed is what the session reads, and whether it goes on, stands or goes round."""

@@ -24,6 +24,11 @@ expect@10 V.session=kid-6 told-args-V~="denyInsteadOfPrompting"
 say S clear; $PH_BIN new --no-focus -n H claude --session-id his-1; echo mine-$((1+1))
 expect@5 S.text~="mine-2" H.session=his-1
 expect told-args-H!~="denyInsteadOfPrompting"
+# The command of an automation.
+write auto.sh "$PH_BIN new --no-focus -n M claude --session-id kid-7"
+phrun U auto add go --when "weekly sat 09:00" --cmd "sh $PH_DIR/auto.sh"
+phrun U auto run go
+expect@10 M.session=kid-7 told-args-M~="denyInsteadOfPrompting"
 # An automation, whose run ends well.
 write now "2026-12-24 15:00"
 phrun U auto add scan --when "daily 07:00" "look for dead links id=a-1"

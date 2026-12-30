@@ -94,6 +94,12 @@ impl Permits {
         self.read.remove(&id);
     }
 
+    /// Its turn is over, so nothing of it waits any more, with a menu or without. A subagent can work on.
+    pub(super) fn turn_over(&mut self, id: PaneId) {
+        self.over(id);
+        self.asks.retain(|a| a.pane != id || !a.child.is_empty());
+    }
+
     /// The agent goes on from what it asked last. A long question is cut in its report. In other words than ours it is not known.
     pub(super) fn went_on(&mut self, id: PaneId, asked: &str) {
         let start = asked.trim_end_matches(['\u{2026}', '.']);
@@ -231,7 +237,10 @@ impl Core {
     /// with settings of its own, or one that somebody typed into a shell. Its own command line says so.
     fn has_menus(&self, id: PaneId) -> bool {
         let pid = self.panes.get(&id).and_then(|p| self.fg_info(p).agent).map(|a| a.0);
-        !pid.is_some_and(|pid| proc::argv(pid).iter().any(|a| a.contains(NO_MENU)))
+        // The word behind --settings alone: a prompt can have these letters too.
+        let no = |a: &str| a.split_whitespace().collect::<String>().contains(&format!("\"{NO_MENU}\":true"));
+        let argv = pid.map_or(Vec::new(), proc::argv);
+        !(argv.windows(2).any(|w| w[0] == "--settings" && no(&w[1])) || argv.iter().filter_map(|a| a.strip_prefix("--settings=")).any(no))
     }
 
     /// The host user is where they can answer it, and pressed a key there in the last minute: on the Floor, with this card open perhaps, in the

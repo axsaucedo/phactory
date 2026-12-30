@@ -235,7 +235,7 @@ const CODEX_HOOK: &str = "hooks.UserPromptSubmit";
 
 /// Whether a word of a command line is one that ph gave, and gives anew at the next start.
 pub fn ours(word: &str) -> bool {
-    word.starts_with("developer_instructions") || word.starts_with(CODEX_HOOK) || word.starts_with("{\"hooks\":{\"UserPromptSubmit\"") && word.contains("\"remind\"") || word == hooks("copilot")
+    word.starts_with("developer_instructions") || word.starts_with(CODEX_HOOK) || word.starts_with("{\"hooks\":{\"UserPromptSubmit\"") && word.contains("\"remind\"") || word == strict() || word == hooks("copilot")
 }
 
 /// The same for a line that is typed into a shell, where the host user's own functions add to it: the shell asks ph for the text
@@ -251,9 +251,13 @@ pub fn typed(agent: &str, auto: bool, own: bool) -> String {
     }
 }
 
+fn strict() -> String {
+    json!({"permissions": {NO_MENU: true}}).to_string()
+}
+
 fn typed_settings(own: bool) -> String {
     // Should ph not run at that moment, then the stricter one alone, and not an empty word.
-    if own { String::new() } else { format!(" --settings \"$({} told settings || echo '{{\"permissions\":{{\"{NO_MENU}\":true}}}}')\"", me()) }
+    if own { String::new() } else { format!(" --settings \"$({} told settings || echo '{}')\"", me(), strict()) }
 }
 
 /// What is typed to have a session back, `line`, in a pane that `has` a level or an `auto`mation: with the text, unless a rule of

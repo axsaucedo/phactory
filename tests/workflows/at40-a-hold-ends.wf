@@ -49,6 +49,10 @@ expect@5 S.text~="listed-2" S.text!~="A\n"
 advance 3600000
 sleep 300
 expect asks~="B held" B.text!~="hook:"
+focus p5
+termkeys T Enter
+type p5 "yes B\r"
+expect@10 B.text~="\"behavior\":\"allow\""
 # So does the hold of a run of an automation end.
 write now "2026-12-24 15:00"
 phrun U auto add scan --when "daily 07:00" "Scan it all id=s-1"
@@ -58,3 +62,11 @@ say scan "permit Bash {\"command\":\"gh release create v3\"}"
 expect@10 asks~="scan held"
 advance 310000
 expect@10 asks!~="scan held" mandate-ledger.md.last~="scan asked for a permission (" mandate-ledger.md.last~="ph refused it for now"
+# A word of the setting in a prompt is no setting: that one has its menus, and a key there lets go.
+write new2.sh "$PH_FAKE as B $PH_BIN new --no-focus -n D claude --settings mine --session-id kid-8 'what does \"denyInsteadOfPrompting\":true do?'; echo made-$((1+2))"
+say S clear; sh new2.sh
+expect@10 S.text~="made-3" D.session=kid-8
+say D "permit Bash {\"command\":\"gh release create v4\"}"
+expect@10 asks~="D held"
+focus D
+expect@10 asks!~="D held"
