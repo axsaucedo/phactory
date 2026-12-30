@@ -175,6 +175,8 @@ pub struct Pane {
     pub id: PaneId,
     pub name: String,
     pub argv: Vec<String>,
+    /// How many of its words, behind the first, are from `ph set copilot=`. They come back with it, and no list shows them.
+    pub(super) given: usize,
     /// Started with a program the owner or an agent named, not the default
     /// command: only then is a non-zero exit worth keeping on screen.
     pub(super) explicit: bool,
@@ -646,6 +648,7 @@ impl Core {
                 id,
                 name,
                 argv,
+                given: 0,
                 explicit: false,
                 cwd,
                 term,

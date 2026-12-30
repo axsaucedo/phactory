@@ -211,6 +211,8 @@ pub struct Core {
     cur: usize,
     lead: Lead,
     awake: mac::Awake,
+    /// The options that the host user gives each Copilot (`ph set copilot=`), as they typed them.
+    copilot: String,
     health: mac::Health,
     ui_cols: u16,
     ui_rows: u16,
@@ -431,6 +433,7 @@ impl Core {
             cur: 0,
             lead: Lead::default(),
             awake: Default::default(),
+            copilot: String::new(),
             health: Default::default(),
             ui_cols: 120,
             ui_rows: 40,
@@ -1188,7 +1191,7 @@ impl Core {
             return Err(format!("a pane's name has at most {LONGEST} characters, all on one line"));
         }
         let explicit = !argv.is_empty();
-        let argv = if argv.is_empty() { self.cfg.default_argv.clone() } else { argv };
+        let (argv, given) = if argv.is_empty() { (self.cfg.default_argv.clone(), 0) } else { self.argv_with_set(argv) };
         let cwd = if !cwd.is_empty() {
             cwd.to_string()
         } else if let Some(p) = at.and_then(|a| self.panes.get(&a)) {
@@ -1223,7 +1226,7 @@ impl Core {
         match self.start_pane(id, name, argv.clone(), argv, (cwd, env), size(r)) {
             Ok(()) => {
                 if let Some(p) = self.panes.get_mut(&id) {
-                    p.explicit = explicit;
+                    (p.explicit, p.given) = (explicit, given);
                 }
                 self.relayout();
                 self.mark_seen();

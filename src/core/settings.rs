@@ -1,7 +1,7 @@
 // What the owner can set, in one table: `ph set` lists and changes it, and the settings box (C-a S,
 // views.rs) shows it. Not here: the file it is kept in (saved.rs), and what a setting does.
 use super::Core;
-use crate::{look, notify, rows};
+use crate::{agents, look, notify, rows};
 use serde_json::{Value, json};
 
 /// A setting. It is changed with `ph set NAME=VALUE`.
@@ -16,7 +16,7 @@ pub(super) struct Set {
 }
 
 /// Their order in the list and in the box.
-const GROUPS: [&str; 6] = ["Look", "Layout", "Notifications", "Phantom", "Mac", "Keys"];
+const GROUPS: [&str; 7] = ["Look", "Layout", "Notifications", "Phantom", "Agents", "Mac", "Keys"];
 
 impl Core {
     pub(super) fn settings(&self) -> Vec<Set> {
@@ -36,6 +36,7 @@ impl Core {
             set("Phantom", "panel", "what stands on the right of its tab: the page of its tasks, nothing, or the Phactory Floor", &["on", "off", "floor"], "a command with its path, for a program of your own there", &or_else(&l.panel, "on")),
             set("Phantom", "map", "what Tab shows on that page", &[], "a command, or off", &or_else(&l.map, "off")),
             set("Phantom", "backup", "a private repository that gets the history of its notes", &[], "off here; an address with ph set backup=ADDRESS in a shell", &or_else(&l.backup, "off")),
+            set("Agents", "copilot", "options for each Copilot that starts", &[], "a line of its options as you type them, or off", &or_else(&self.copilot, "off")),
             set("Mac", "awake", "the Mac stays awake: always, or while an agent works", &["off", "working", "on"], "", &or_else(&self.awake.mode, "off")),
             set("Keys", "prefix", "the key before ph's own", &[], "ctrl and a letter, as C-b", &format!("C-{}", self.leader)),
         ];
@@ -98,6 +99,12 @@ impl Core {
                     (self.leader, self.prefix) = (rows::leader(value)?, false);
                     format!("prefix={value}")
                 }
+                "copilot" => {
+                    let line = if value == "off" { "" } else { value.trim() };
+                    agents::copilot_options(line)?;
+                    self.copilot = line.into();
+                    format!("copilot={}", if line.is_empty() { "off" } else { line })
+                }
                 "awake" => format!("awake={}", self.change_awake(value)?),
                 _ => self.change_lead(name, value)?,
             });
@@ -111,10 +118,27 @@ impl Core {
         Ok(said.join("\n"))
     }
 
+    /// A command line that starts an agent, typed into a shell, with what the host user gives each Copilot. Not for one that comes back after
+    /// a restart: that has the options it was started with.
+    pub(super) fn with_set(&self, agent: &str, line: String) -> String {
+        agents::copilot_typed(&self.copilot, agent, line)
+    }
+
+    /// The same for the program of a new pane, and how many words of it are from there.
+    pub(super) fn argv_with_set(&self, mut argv: Vec<String>) -> (Vec<String>, usize) {
+        if argv.first().and_then(|a| agents::kind(a.rsplit('/').next()?)) != Some("copilot") {
+            return (argv, 0);
+        }
+        let more = agents::copilot_more(&self.copilot, &argv);
+        let given = more.len();
+        argv.splice(1..1, more);
+        (argv, given)
+    }
+
     /// The same by a key or a click: in the log like the command, and what is wrong is said in the status line.
     pub(super) fn set_here(&mut self, word: &str) {
-        // An address may have a password in it, and so may a command, so the log has no value at all. On the status line that of backup is hidden.
-        let shown = if word.starts_with("backup=") { "backup=..." } else { word };
+        // An address may have a password in it, and so may a command, so the log has no value at all. On the status line those of backup and copilot are hidden.
+        let shown = ["backup=...", "copilot=..."].into_iter().find(|s| word.starts_with(&s[..s.len() - 3])).unwrap_or(word);
         let name = word.split_once('=').map_or("...".into(), |w| format!("{}=...", w.0));
         self.log(json!({"op": "set", "argv": [name], "from": format!("client {}", self.from.unwrap_or(0))}));
         if let Err(e) = self.set(&[word.into()]) {

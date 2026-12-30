@@ -100,7 +100,7 @@ impl Set {
 
     /// The command that does the same.
     fn runs(&self) -> String {
-        if self.name == ALL_KEYS { "ph keys".into() } else { format!("ph set {}", self.next(1)) }
+        if self.name == ALL_KEYS { "ph keys".into() } else { format!("ph set {}", if self.value.contains(' ') { crate::agents::quoted(&self.next(1)) } else { self.next(1) }) }
     }
 }
 
@@ -300,7 +300,7 @@ impl Core {
             return self.toggle_popup('?', "keys", "keys", LIST);
         }
         if s.typed() {
-            let now = if [PREFIX, "map"].contains(&s.name) { String::new() } else { s.value };
+            let now = if [PREFIX, "map"].contains(&s.name) || s.value == "off" { String::new() } else { s.value };
             return self.list.iter_mut().for_each(|l| (l.ask, l.value) = (Some(s.name.into()), now.clone()));
         }
         self.set_here(&s.next(by));
@@ -532,7 +532,7 @@ impl Core {
         let auto = if env.first().is_some_and(|e| e.1 == r.run_id) { r.name.clone() } else { String::new() };
         match self.open(None, super::Dir::H, "", Vec::new(), &r.folder, if auto.is_empty() { &[] } else { &env }) {
             Ok(id) => {
-                let line = crate::told::again(s.back(), &s.agent, !auto.is_empty(), true);
+                let line = crate::told::again(self.with_set(&s.agent, s.back()), &s.agent, !auto.is_empty(), true);
                 self.panes.entry(id).and_modify(|p| p.auto = auto);
                 self.panes[&id].input.send((line + "\r").into_bytes());
             }

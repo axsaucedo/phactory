@@ -433,9 +433,106 @@ fn with_options(line: &str, kind: &str, argv: &[String]) -> (String, Vec<String>
         }
         o.iter().for_each(|v| more += &format!(" {}", word(v)));
     }
-    // Before the session, or an option that takes all words up to the next one would take a prompt behind it too.
+    (put(line, &more), left)
+}
+
+/// `line` with `more`, before the session, or an option that takes all words up to the next one would take a prompt behind it too.
+fn put(line: &str, more: &str) -> String {
     let at = line.find(" --resume").or(line.find(" -r ")).unwrap_or(line.len());
-    (format!("{}{more}{}", &line[..at], &line[at..]), left)
+    format!("{}{more}{}", &line[..at], &line[at..])
+}
+
+/// The words of a line as a shell reads them, with its quotes. None if a quote has no end. Nothing else means something here: no variable
+/// and no pattern.
+fn shell_words(line: &str) -> Option<Vec<String>> {
+    let (mut all, mut word, mut quote) = (Vec::new(), None::<String>, None);
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if quote.is_none() && c.is_whitespace() {
+            all.extend(word.take());
+            continue;
+        }
+        let w = word.get_or_insert_with(String::new);
+        match c {
+            _ if quote == Some(c) => quote = None,
+            '\'' | '"' if quote.is_none() => quote = Some(c),
+            '\\' if quote != Some('\'') => {
+                let next = chars.next()?;
+                if quote.is_some() && !"\"\\$`".contains(next) {
+                    w.push(c);
+                }
+                w.push(next);
+            }
+            _ => w.push(c),
+        }
+    }
+    all.extend(word);
+    quote.is_none().then_some(all)
+}
+
+/// What the host user gives each Copilot (`ph set copilot=`), option by option, each with its values, or why that cannot be. No value of
+/// one is in what it says.
+pub fn copilot_options(line: &str) -> Result<Vec<Vec<String>>, String> {
+    if line.len() > TYPED || line.contains(char::is_control) {
+        return Err(format!("copilot= takes one line of at most {TYPED} characters"));
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    let words = shell_words(line).ok_or("a quote in copilot= has no end")?;
+    let words: Vec<String> = std::iter::once("copilot".into()).chain(words.into_iter().map(|w| w.strip_prefix("~/").map_or(w.clone(), |r| format!("{home}/{r}")))).collect();
+    let mut rest = words.iter().skip(1).peekable();
+    while let Some(w) = rest.next() {
+        if !w.starts_with('-') {
+            return Err("copilot= takes options only, and one word in it belongs to none: a prompt, a command and a variable cannot stand there".into());
+        }
+        let name = COPILOT.long(w);
+        let (flag, many) = (COPILOT.flags.contains(&name), COPILOT.many.contains(&name));
+        if COPILOT.quiet.contains(&name) {
+            return Err(format!("{name} cannot stand in copilot=: it is for one session and not for each"));
+        }
+        if !flag && !many && !COPILOT.one.contains(&name) && !COPILOT.each.contains(&name) {
+            return Err(format!("{name} is no option of Copilot that ph can give to each one"));
+        }
+        let value = w.split_once('=').map(|v| v.1);
+        if flag && value.is_some() {
+            return Err(format!("{name} takes no value"));
+        }
+        let mut next = || rest.next_if(|v| !v.starts_with('-')).map(String::as_str);
+        if !flag && value.or_else(&mut next).is_none_or(str::is_empty) {
+            return Err(format!("{name} needs a value"));
+        }
+        while many && value.is_none() && next().is_some() {}
+    }
+    Ok(COPILOT.again(&words).0)
+}
+
+/// Those of them, `set`, that this command line of a Copilot does not have. Of two that say the same the line's counts, also `--plan` for a
+/// `--mode`. What adds up is added, or a line with a `--deny-tool` of its own would lose the host user's; but not to the list of
+/// all tools that there are. None for a command of Copilot's own, as `copilot login`.
+pub fn copilot_more(set: &str, argv: &[String]) -> Vec<String> {
+    if set.is_empty() || argv.get(1).is_some_and(|a| !a.starts_with('-')) {
+        return Vec::new();
+    }
+    let has = COPILOT.again(argv).0;
+    let adds = |name: &str| name != "--available-tools" && (COPILOT.each.contains(&name) || COPILOT.many.contains(&name));
+    let same = |o: &[String]| match o[0].as_str() {
+        "--yolo" => "--allow-all".to_string(),
+        "--autopilot" | "--plan" => "--mode".to_string(),
+        name => name.to_string(),
+    };
+    let mut more = copilot_options(set).unwrap_or_default();
+    more.retain(|o| !has.iter().any(|h| if adds(&o[0]) { h == o } else { same(h) == same(o) }));
+    more.concat()
+}
+
+/// The same for a line that is typed into a shell to start an `agent`: the line with them.
+pub fn copilot_typed(set: &str, agent: &str, line: String) -> String {
+    if agent != "copilot" || line.is_empty() {
+        return line;
+    }
+    let words = shell_words(&line).unwrap_or_default();
+    // A variable before it can end in that name too.
+    let at = words.iter().position(|w| !w.contains('=') && w.rsplit('/').next().and_then(kind) == Some("copilot")).unwrap_or(0);
+    put(&line, &copilot_more(set, &words[at..]).iter().map(|w| format!(" {}", word(w))).collect::<String>())
 }
 
 /// The command line of an agent that ph starts itself, which has `--session-id ID`, to resume that session.
