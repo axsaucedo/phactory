@@ -35,7 +35,7 @@ say S sh kept.sh 1
 expect@10 S.text~="kept-1"
 expect W.code=
 # A question that is answered at once.
-say S clear; jq .since phantom/.wake > was.txt
+say S clear; printf %s $(jq .since phantom/.wake) > was.txt
 expect was.txt>=1
 say A ask
 expect A.state=blocked
