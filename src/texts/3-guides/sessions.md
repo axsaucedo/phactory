@@ -32,7 +32,7 @@ ph new --hidden -n login -c .github/worktrees/login --about "slow login test, en
 
 - `done` is only what the session says. Look at the commit, run the test, read the diff. A commit older than the work, or a file that isn't there, proves nothing.
 - If it doesn't hold, say what fails with `ph tell` and wait again. After the second time, treat it as stuck.
-- `blocked`: `ph read PANE` shows what it asks. Only the host user answers a dialog. Tell the host user what each answer changes: `ph needs "May login rename the table?" --yes "it renames it and runs the tests" --no "it keeps both names"`.
+- `blocked`: `ph read PANE` shows what it asks. Only the host user answers a dialog, and for Copilot also the phantom, by a line of the mandate.md. Tell the host user what each answer changes: `ph needs "May login rename the table?" --yes "it renames it and runs the tests" --no "it keeps both names"`.
 - If it ended without saying how, read its screen: is it a question, done, or stuck?
 - If it forgets the rules, remind it in the next message about its work.
 
