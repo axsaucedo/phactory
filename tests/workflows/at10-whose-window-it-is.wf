@@ -12,7 +12,7 @@ newtab A fake:claude agent
 write more.sh "count() { grep -c \"$1\" ph.log; }; more() { i=0; until [ $(count \"$1\") -gt $2 ] || [ $i -gt 400 ]; do i=$((i+1)); sleep 0.05; done; }; there() { i=0; until [ -e $1 ] || [ $i -gt 400 ]; do i=$((i+1)); sleep 0.05; done; }\nmkdir -p own; [ -e own/phfake-terminal ] || cp $PH_FAKE own/phfake-terminal; ui='\"op\":\"ui\"'; said='\"terminal\":[a-z]*,\"window\"'; n=$(count \"$ui\"); v=$(count \"$said\")"
 write look.sh ". ./more.sh; (more \"$ui\" $n; printf 'y\\r'; more \"$said\" $v; printf 'y\\r\\001d') | env -u PH_PANE own/phfake-terminal ghostty $PH_BIN attach A > /dev/null 2>&1; sleep 0.3; echo $1-$((1+1))"
 # Each key only once macOS has answered for the one before, and the last one once the words about it were seen here.
-write again.sh ". ./more.sh; (more \"$ui\" $n; more \"$said\" $v; printf 'y\\r'; more \"$said\" $((v+1)); there seen; printf 'y\\r'; more \"$said\" $((v+2)); printf '\\001d') | env -u PH_PANE own/phfake-terminal ghostty $PH_BIN attach A > /dev/null 2>&1; sleep 0.3; echo $1-$((1+1))"
+write again.sh ". ./more.sh; (more \"$ui\" $n; more \"$said\" $v; printf 'y\\r'; more \"$said\" $((v+1)); there seen; printf 'y\\r'; more \"$said\" $((v+2)); grep -c . asked > times; printf '\\001d') | env -u PH_PANE own/phfake-terminal ghostty $PH_BIN attach A > /dev/null 2>&1; sleep 0.3; echo $1-$((1+1))"
 write says.sh "rm -f codesign; printf '#!/bin/sh\\necho \"$*\" >> asked\\n%s\\n' \"$1\" > codesign; chmod +x codesign; echo says-$((1+1))"
 term T 200 45
 expect clients=1
@@ -32,9 +32,9 @@ expect@20 T.screen~="macOS could not say who signed the app of this window"
 write seen yes
 expect@20 S.text~="second-2"
 expect A.state=blocked A.text!~="approved"
-# At the start and at each of the two keys.
-say S clear; [ $(grep -c . asked) -ge 3 ] && echo thrice-$((1+1))
-expect S.text~="thrice-2"
+# At the start and at each of the two keys, counted before C-a d, which is a key too and asks once more.
+say S clear; echo asked-$(cat times)-times
+expect S.text~="asked-3-times"
 # It says it late, when the file is there: a key before that is told so, the next one counts, which is typed once ph has heard it.
 write late.sh ". ./more.sh; (more \"$ui\" $n; printf 'y\\r'; more '\"terminal\":true' 0; printf 'y\\r\\001d') | env -u PH_PANE own/phfake-terminal ghostty $PH_BIN attach A > /dev/null 2>&1; echo third-$((1+1))"
 # It ends by itself in less than a minute, or it would go on for ever after a run that ended red before the file is written.
