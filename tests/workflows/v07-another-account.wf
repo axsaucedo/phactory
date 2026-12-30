@@ -24,6 +24,13 @@ say B foot some…
 expect B.text~="some…:~/work"
 advance 1500
 expect A.state=idle B.state=idle
+# An address right above the box, as with that row switched off, is no account.
+newtab D fake:copilot agent
+expect D.state=idle
+say D foot https://example.com/docs
+expect D.text~="https://example.com/docs"
+advance 1500
+expect D.state=idle
 phrun W waiting
 expect W.out="no pane is waiting for you"
 say C foot somebody

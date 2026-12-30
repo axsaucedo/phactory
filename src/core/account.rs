@@ -20,11 +20,11 @@ fn foot(screen: &str) -> Option<&str> {
 }
 
 /// The account in that row, `NAME:FOLDER` and more, as 1.0.130-18 draws it. None if it is not just so, as in a narrow window, in another
-/// version, or with the name or the folder switched off: a guess could be a false alarm.
+/// version, or with the name or the folder switched off, where an address can stand in its place: a guess could be a false alarm.
 fn account(foot: &str) -> Option<&str> {
     let (name, folder) = foot.trim_start().split_once(':')?;
     let login = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c));
-    (login && folder.starts_with(['~', '/'])).then_some(name)
+    (login && folder.starts_with(['~', '/']) && !folder.starts_with("//")).then_some(name)
 }
 
 impl Core {
