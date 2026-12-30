@@ -15,19 +15,19 @@ say S sh new.sh
 expect@10 S.text~="made-2" A.session=kid-1
 expect told-args-A~="--plugin-dir|"
 # An ordinary command runs at once, and an ordinary push too.
-say A copilot-tool {"command":"git status","description":"Look"}
+say A "copilot-tool {\"command\":\"git status\",\"description\":\"Look\"}"
 expect@10 A.text~="copilot: runs git status (hook silent)"
-say A copilot-tool {"command":"git push origin main","description":"Push"}
+say A "copilot-tool {\"command\":\"git push origin main\",\"description\":\"Push\"}"
 expect@10 A.text~="copilot: runs git push origin main (hook silent)"
 # With no Floor nobody can be asked.
-say A copilot-tool {"command":"gh repo delete me/first --yes","description":"Delete it"}
+say A "copilot-tool {\"command\":\"gh repo delete me/first --yes\",\"description\":\"Delete it\"}"
 expect@10 A.text~="copilot: no to gh repo delete me/first --yes: "
 expect asks!~="A held" A.text!~="runs gh"
 phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
 # A yes. Neither a look at the pane nor a key there answers it or lets it go, since no menu stands there.
-say A copilot-tool {"command":"git push --force origin main","description":"Push over it"}
+say A "copilot-tool {\"command\":\"git push --force origin main\",\"description\":\"Push over it\"}"
 expect@10 asks~="A held"
 termkeys T C-a 3
 expect@5 focus=A
@@ -40,14 +40,14 @@ type p5 "yes A\r"
 expect@10 A.text~="copilot: runs git push --force origin main (hook silent)" asks!~="A held"
 expect mandate-ledger.md.last~="yes on its card" mandate-ledger.md.last~="git push --force origin main"
 # A no.
-say A copilot-tool {"command":"gh release create v1","description":"Publish"}
+say A "copilot-tool {\"command\":\"gh release create v1\",\"description\":\"Publish\"}"
 expect@10 asks~="A held"
 focus p5
 termkeys T C-u
 type p5 "no A\r"
 expect@10 A.text~="copilot: no to gh release create v1: The host user said no" asks!~="A held"
 # Ctrl+c takes the command back, and Copilot stands still until its hook ends. So ph ends it with a no, whoever sent the key. Escape does nothing there.
-say A copilot-tool {"command":"gh release create v2","description":"Publish"}
+say A "copilot-tool {\"command\":\"gh release create v2\",\"description\":\"Publish\"}"
 expect@10 asks~="A held"
 focus A
 expect@5 focus=A
@@ -56,16 +56,16 @@ sleep 300
 expect asks~="A held" A.state=working
 termkeys T C-c
 expect@10 asks!~="A held" A.text~="Cancelling" A.text~="taken back. copilot: no to gh release create v2: " A.state=idle
-say A copilot-tool {"command":"gh release create v3","description":"Publish"}
+say A "copilot-tool {\"command\":\"gh release create v3\",\"description\":\"Publish\"}"
 expect@10 asks~="A held"
 type A "\x03"
 expect@10 asks!~="A held" A.text~="taken back. copilot: no to gh release create v3: " A.state=idle
 expect mandate-ledger.md.last~="gh release create v1"
 # Several commands of one answer start their hooks side by side. Each has a card of its own, and an answer goes to its own command.
 write two.sh "jq length phantom/asks.json; echo two-$((1+1))"
-say A copilot-tool {"command":"git push -f origin one","description":"Push"}
+say A "copilot-tool {\"command\":\"git push -f origin one\",\"description\":\"Push\"}"
 expect@10 asks~="A held"
-say A copilot-tool {"command":"git push -f origin two","description":"Push"}
+say A "copilot-tool {\"command\":\"git push -f origin two\",\"description\":\"Push\"}"
 sleep 500
 say S clear; sh two.sh
 expect@5 S.text~="2\ntwo-2"
@@ -78,16 +78,16 @@ termkeys T C-u
 type p5 "no A\r"
 expect@10 A.text~="copilot: no to git push -f origin two: The host user said no" asks!~="A held"
 # And ctrl+c ends both.
-say A copilot-tool {"command":"git push -f origin three","description":"Push"}
+say A "copilot-tool {\"command\":\"git push -f origin three\",\"description\":\"Push\"}"
 expect@10 asks~="A held"
-say A copilot-tool {"command":"git push -f origin four","description":"Push"}
+say A "copilot-tool {\"command\":\"git push -f origin four\",\"description\":\"Push\"}"
 sleep 500
 say S clear; sh two.sh
 expect@5 S.text~="2\ntwo-2"
 type A "\x03"
 expect@10 asks!~="A held" A.text~="copilot: no to git push -f origin three: " A.text~="copilot: no to git push -f origin four: "
 # What cannot be told waits too, and after 5 minutes it is refused for now.
-say A copilot-tool {"command":"git push $WHERE main","description":"Push"}
+say A "copilot-tool {\"command\":\"git push $WHERE main\",\"description\":\"Push\"}"
 expect@10 asks~="A held"
 advance 200000
 sleep 300
