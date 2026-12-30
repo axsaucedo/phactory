@@ -104,7 +104,7 @@ class Rig(World):
         self.start()
         self.person()
         self.ph('phantom'); until(lambda: self.pane('phantom'), 30, 'the pane of the phantom')
-        if not self.real: until(lambda: self.pane('phantom')['state'] == 'idle', 30, 'the stand-in for the phantom at rest')
+        if not self.real: until(lambda: self.pane('phantom')['state'] == 'working', 30, 'the first turn of the stand-in for the phantom')
         else: self.shows('phantom', 'Yes, I trust'); self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
         before = {p['pane'] for p in self.rows()}
         self.ph('set', 'panel=exec %s floor' % self.fake); self.ph('focus', 'phantom')
