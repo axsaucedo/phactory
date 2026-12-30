@@ -605,6 +605,9 @@ fn held(sp: &mut SavedPane, own: bool, options: bool) -> String {
     if !sp.held.is_empty() {
         return sp.held.clone(); // it was held before, and nobody has started it since
     }
+    // Somebody types that line: it brings the text of the level, as a line that ph types does.
+    let auto = !sp.auto.is_empty();
+    let level = auto || sp.env.contains_key(crate::told::LEVEL);
     let name = sp.argv.first().and_then(|a| a.rsplit('/').next()).unwrap_or_default();
     let started = agents::kind(name);
     let Some(s) = &mut sp.agent else {
@@ -627,7 +630,7 @@ fn held(sp: &mut SavedPane, own: bool, options: bool) -> String {
     if missing.is_empty() {
         return missing;
     }
-    format!("{} is not started again by itself, since it could have more rights than before. ph cannot give it again: {missing}. With that, start it as: {}", s.agent, s.resume)
+    format!("{} is not started again by itself, since it could have more rights than before. ph cannot give it again: {missing}. With that, start it as: {}", s.agent, crate::told::again(s.resume.clone(), &s.agent, level, auto))
 }
 
 /// An agent started with --session-id X comes back with --resume and the session it
@@ -639,14 +642,16 @@ fn resume_argv(argv: &[String], seen: Option<&Session>) -> Option<Vec<String>> {
         return Some(argv.to_vec());
     }
     let i = argv.iter().position(|a| a == "--session-id")?;
-    let kind = agents::kind(argv[0].rsplit('/').next().unwrap_or_default());
+    // Another program can stand in front of it, as env or sandbox-exec, and stays there.
+    let at = argv[..i].iter().position(|a| a.rsplit('/').next().and_then(agents::kind).is_some()).unwrap_or(0);
+    let kind = agents::kind(argv[at].rsplit('/').next().unwrap_or_default());
     let first = kind.map(|k| Session { agent: k.into(), id: argv.get(i + 1).cloned().unwrap_or_default(), resume: String::new(), store: seen.map(|s| s.store.clone()).unwrap_or_default(), name: String::new() });
     let known = seen.filter(|s| Some(s.agent.as_str()) == kind && !s.transcripts().is_empty()).cloned().or(first);
     let mut out = argv.to_vec();
     if known.as_ref().is_none_or(|s| !s.transcripts().is_empty()) {
         // Without its first prompt, which it has had.
-        if let Some(again) = known.and_then(|s| agents::resume_argv(&s.agent, argv, &s.id)) {
-            return Some(again);
+        if let Some(again) = known.and_then(|s| agents::resume_argv(&s.agent, &argv[at..], &s.id)) {
+            return Some([&argv[..at], &again].concat());
         }
         out[i] = "--resume".into();
     }
