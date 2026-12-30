@@ -146,7 +146,9 @@ fn of_copilot(rows: &[&str]) -> Option<Shown> {
         _ => false,
     };
     // A no to these two does not end the turn: an extension is left out, and the session goes on.
-    let trust = asks == "Do you trust the files in this folder?" || asks == "It can access this session and influence session permissions." && inner[0].starts_with(" Launch extension \"");
+    // In a narrow pane the row about the extension goes over two.
+    let said = inner[1..first].iter().map(|r| r.trim()).filter(|r| !r.is_empty()).collect::<Vec<_>>().join(" ");
+    let trust = asks == "Do you trust the files in this folder?" || said.ends_with(" It can access this session and influence session permissions.") && inner[0].starts_with(" Launch extension \"");
     let more = !turn && IN_ITS_TAB.contains(&inner[0].trim());
     if !turn && !trust && !more {
         return None;
