@@ -3,6 +3,7 @@
 # act in a short form is refused with the form to use, since a yes to it could be used for something else later. All else that would ask is refused
 # with the reason. ctrl+c takes a card back, and a restart of ph too. A session that they sit at waits for its card as long as they need. The other
 # side is a folder here, and nothing is pushed: the stand-in only reads the words.
+# What A shows breaks at the end of its rows, at the same letter each time: hence the \n inside of two sentences.
 ref: work fr6, step 2, 30 December 2026
 write phantom/.transcript "/an-older-talk"
 size 200 45
@@ -29,7 +30,7 @@ say A "permit Bash {\"command\":\"echo git push origin +main\"}"
 expect@10 A.text~="A rule for dangerous acts matched the text of this command" asks!~="A held"
 # In full: a card, and the session goes on.
 say S clear; sh push.sh main first
-expect@10 S.text~="asked-2" asks~="A held" A.text~="it is on their card" A.state=working
+expect@10 S.text~="asked-2" asks~="A held" A.text~="it is on their card n\now. Go on with the rest" A.state=working
 say A finish
 expect@5 A.state=done
 say S clear; sh asks.sh
@@ -136,7 +137,7 @@ expect@10 asks!~="A held"
 # Five at most.
 write five.sh "for b in one two three four five six; do sh push.sh $b more; sleep 0.5; $PH_BIN send A finish --enter; sleep 1; done; jq length phantom/asks.json; echo five-$((1+1))"
 say S clear; sh five.sh
-expect@30 S.text~="5\nfive-2" A.text~="5 cards of this sess"
+expect@30 S.text~="5\nfive-2" A.text~="5 cards of this sessi\non wait already, so it is refused"
 advance 11000
 type A "\x03"
 expect@10 asks!~="A held"
