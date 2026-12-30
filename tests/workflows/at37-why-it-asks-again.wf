@@ -214,3 +214,14 @@ say S clear; sh notes.sh
 expect@5 S.text~="noted-2" S.text~="note=<You answered Claude Code's own question" S.text~="for the release alone.> false"
 type p4 "no\r"
 expect@5 A.state=working
+# Another conversation in that pane, less than two minutes later: they have answered nothing in this one.
+say A finish
+expect@5 A.state=done
+say A agent --session-id other-1
+expect@5 A.session=other-1
+say A "permit Bash {\"command\":\"gh release create v7\"}"
+expect@10 asks~="A held"
+say S clear; sh notes.sh
+expect@5 S.text~="noted-2" S.text~="note=<> false"
+type p4 "no\r"
+expect@5 A.state=working
