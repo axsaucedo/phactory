@@ -1,4 +1,4 @@
-# A session types into, closes, hides and ranks only what it started, or what that started. What a session says of itself, as that it
+# A session types into (where no agent runs, j58), closes, hides and ranks only what it started, or what that started. What a session says of itself, as that it
 # is done, only that one says. The keys of ph, its window and its end are the host user's. The phantom may do all of the first kind.
 # The host user in a plain shell of a pane may do everything, and is told apart by the agent that is not there.
 ref: the host user, 27 December 2026, yes to steps 1 and 2 of the plan "the daemon knows which pane really asks", its sections 2, 3 and 5
@@ -74,8 +74,8 @@ expect@10 S.text~="one taken" S.text~="B tell code 0" one.text~="From claude (pa
 say one finish
 expect one.state=done
 # A may, with what it started and with what that started.
-say S sh as.sh A send two work --enter
-expect@10 S.text~="A send code 0" two.state=working
+say S sh as.sh A about two "\"the second part\""
+expect@10 S.text~="A about code 0"
 say S sh as.sh A close two
 expect@10 S.text~="A close code 0"
 gone two

@@ -59,6 +59,13 @@ impl Core {
         self.fg_info(&self.panes[&id]).agent.is_none() && !line.iter().any(|pid| agents::kind(&proc::name(*pid)).is_some())
     }
 
+    /// Whether a known agent runs in that pane: in front, behind a program that it started and that has the keys now, such as an editor,
+    /// or on its way back after a restart.
+    fn agent_runs(&self, id: PaneId) -> bool {
+        let p = &self.panes[&id];
+        p.resuming || self.fg_info(p).agent.is_some() || agents::kind(&proc::name(p.agent_project.0)).is_some()
+    }
+
     /// Whether the host user asks: from outside of every pane, or by hand in a shell of theirs.
     pub(super) fn they_ask(&self, r: &Req) -> bool {
         !r.claims && self.panes.values().find(|p| p.name == r.from).is_none_or(|p| self.theirs(p.id, &r.line))
@@ -105,7 +112,15 @@ impl Core {
             "set" if self.settings().iter().any(|s| s.group == "Phantom" && !(lead && s.name == "check") && r.argv.iter().any(|w| w.split('=').next() == Some(s.name))) => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
             "hook" | "needs" | "done" | "then" if target != Some(me) => return if theirs() { Ok(()) } else { Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from)) },
             "tried" if target == Some(me) => return Err("who built it cannot say that it was tried: another session does, or the host user".into()),
-            "send" | "key" => target.filter(|id| !under(*id)),
+            "send" | "key" => {
+                let not = target.filter(|id| !under(*id));
+                // The phantom too. What it started itself is no exception, nor is any key.
+                if let Some(id) = target.filter(|id| not.is_none() && self.agent_runs(*id) && !theirs()) {
+                    let p = &self.panes[&id];
+                    return Err(p.keyboard_only().unwrap_or_else(|| format!("an agent runs in {}, and only the host user types there: ph tell reaches it, and ph close ends it", p.name)));
+                }
+                not
+            }
             "about" | "kill" | "keep" => target.filter(|id| *id != me && !under(*id)),
             "kill-tab" => self.tab_panes(r.tab).into_iter().find(|id| *id != me && !under(*id)),
             "hide" | "show" => named().find(|id| *id != me && !under(*id)),
