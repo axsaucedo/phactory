@@ -81,6 +81,9 @@ impl Core {
     /// Why this one may not ask for that, if so.
     pub(super) fn may(&self, r: &Req, target: Option<PaneId>) -> Result<(), String> {
         let op = r.op.as_str();
+        if r.claims && op == "hook" && r.pane != r.from {
+            return Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from));
+        }
         if r.claims {
             return if CLAIMED.contains(&op) { Ok(()) } else { Err(format!("ph cannot see that pane {} asks, since what started this command has ended: such a one may only tell, read and wait. If you are the host user, ask from a new window of your terminal", r.from)) };
         }
