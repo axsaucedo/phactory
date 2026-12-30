@@ -51,6 +51,7 @@
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
+//!                   While there is a file "deaf" in PH_DIR it reads nothing that is typed.
 //!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn, and takes that file away just before.
 //!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
 //!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
@@ -1636,6 +1637,9 @@ pub fn main() {
             // As the agents do: a read that waits would take the first key also while this program is stopped.
             // SAFETY: one pollfd on the stack.
             unsafe { libc::poll(&mut libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 }, 1, -1) };
+            while in_dir("deaf") {
+                sleep_ms(50);
+            }
             let e = match std::io::stdin().read(&mut b) {
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Ok(n) if n > 0 => Event::Input(b[..n].to_vec()),
