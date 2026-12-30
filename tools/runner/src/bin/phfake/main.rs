@@ -58,7 +58,7 @@
 //!                   wordless FILE is the same with no word of what it asks, as Copilot reports it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
-//!                   goes on. Once its last call is marked and drawn, "told-list-PANE" in PH_DIR says "end of list N,", for the Nth time it is open.
+//!                   goes on. Once its last call is marked and ph has read that, "told-list-PANE" in PH_DIR says "end of list N,", for the Nth time it is open.
 //!                   With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
 //!                   While there is a file "deaf" in PH_DIR it reads nothing that is typed, until there is a file "hears" too.
 //!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn, and takes that file away just before.
@@ -1426,11 +1426,19 @@ fn blocked_list(rows: &[(String, String)], at: usize, page: usize) -> String {
 /// How often that list was opened.
 static LISTS: AtomicI32 = AtomicI32::new(0);
 
-/// Draws it, and once its last call is marked says so in the file "told-list-PANE", for a workflow that then sends the clock ahead.
+/// Draws it, and once its last call is marked and ph has read that says so in the file "told-list-PANE", for a workflow that then sends the
+/// clock ahead: before that ph would take the row before for the last one. One that is about to hang does not wait for ph.
 fn show_list(rows: &[(String, String)], at: usize, page: usize) {
     out(blocked_list(rows, at, page));
     if at + 1 >= rows.len() {
         let var = |n: &str| std::env::var(n).unwrap_or_default();
+        let last = format!("❯ {}. ✘", at + 1);
+        for _ in 0..1000 {
+            if in_dir("hangs") || request(&serde_json::json!({"op": "read", "pane": var("PH_PANE")})).contains(&last) {
+                break;
+            }
+            sleep_ms(10);
+        }
         let _ = std::fs::write(format!("{}/told-list-{}", var("PH_DIR"), var("PH_PANE")), format!("end of list {},", LISTS.load(Ordering::SeqCst)));
     }
 }

@@ -3,8 +3,8 @@
 # that call is not there to the letter nothing is pressed, and the card stays and says why. The list shows seven rows of a long call,
 # and ctrl+o the next ones, and breaks it into rows at other places than the question, also within a word. Never while the session works or a line of theirs stands there. The list
 # is a stand-in, drawn as Claude Code 2.1.358 draws it.
-# ph waits 0.6 s at the end of the list for one more call, and 0.3 s before it closes it. So once the stand-in has drawn its last call,
-# which it says in told-list-A, the clock goes on.
+# ph waits 0.6 s at the end of the list for one more call, and 0.3 s before it closes it. So once ph has read the row of the last call,
+# which the stand-in says in told-list-A, the clock goes on.
 ref: a yes on the card presses what is needed
 write phantom/.transcript "/an-older-talk"
 size 200 45
