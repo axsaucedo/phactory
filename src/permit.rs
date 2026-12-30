@@ -272,7 +272,11 @@ pub fn copilot() {
     let input = &e["tool_input"];
     let word = |v: &Value| v.as_str().unwrap_or("").to_string();
     let no = match input["command"].as_str() {
-        Some(command) => refused(command, &word(&e["cwd"]), &word(&input["description"]), &word(&e["agent_id"])),
+        Some(command) => {
+            // A shell that Copilot goes on with stands where it was opened, which can be another folder than the event says.
+            let cwd = if input["shellId"].is_null() { word(&e["cwd"]) } else { String::new() };
+            refused(command, &cwd, &word(&input["description"]), &word(&e["agent_id"]))
+        }
         None => unread(&String::from_utf8_lossy(&said)),
     };
     if let Some(why) = no {
