@@ -11,8 +11,8 @@ newtab C /bin/sh
 newtab D /bin/sh
 expect@10 A.state=idle B.state=idle
 write loose.pl "use POSIX; fork and exit; POSIX::setsid(); sleep 1; exec @ARGV;"
-# Each waits for its cue, and then says what came of its command.
-write left.sh "n=$1; shift; until [ -e go-$n ]; do sleep 0.1; done; \"$PH_BIN\" \"$@\" > out-$n 2>&1; echo \"$n code $?\" >> out-$n; mv out-$n is-$n"
+# Each waits for its cue, and then says what came of its command. Without a cue it ends after a minute, or a red run would leave it behind.
+write left.sh "n=$1; shift; i=0; until [ -e go-$n ]; do i=$((i+1)); [ $i -lt 600 ] || exit 1; sleep 0.1; done; \"$PH_BIN\" \"$@\" > out-$n 2>&1; echo \"$n code $?\" >> out-$n; mv out-$n is-$n"
 write leave.sh "/usr/bin/perl loose.pl /bin/sh left.sh \"$@\" > /dev/null 2>&1; echo left-$1"
 write see.sh "clear; touch go-$1; until [ -e is-$1 ]; do sleep 0.1; done; cat is-$1"
 write start.sh "b() { $PH_FAKE as B sh leave.sh \"$@\"; }\nb stands close A; b closes close A; b reads read A; b waits wait A --state idle; b tells tell A hello; b asks needs a-yes; b proves done all-of-it; b again close A"
