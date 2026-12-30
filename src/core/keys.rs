@@ -158,7 +158,12 @@ impl Core {
             }
             let over = only.is_none() && self.popup.is_some();
             let escape = only.is_none() && matches!(&e, Ev::Key(k) if k.key == Key::Escape && k.mods.is_empty()) && self.escape_closes();
-            let no_line = !self.hand && only.or(self.focus()).is_some_and(|id| self.no_line(id));
+            let c_x = match &e {
+                Ev::Key(k) if k.is('x', Mods::CTRL) => &b"\x18"[..],
+                Ev::Paste(text) => text,
+                _ => &[],
+            };
+            let no_line = !self.hand && only.or(self.focus()).is_some_and(|id| self.only_theirs(id) || self.begins_a_command(id, c_x));
             let Some(p) = only.or(self.focus()).and_then(|id| self.panes.get_mut(&id)) else {
                 self.unhandled += 1;
                 continue;
@@ -323,7 +328,7 @@ impl Core {
     /// A key as the program in `pane` (or the focused one) expects it.
     fn type_key(&mut self, pane: Option<PaneId>, k: &KeyEv) {
         let (hand, id) = (self.hand, pane.or(self.focus()));
-        let no_line = !hand && id.is_some_and(|id| self.no_line(id));
+        let no_line = !hand && id.is_some_and(|id| self.only_theirs(id) || k.is('x', Mods::CTRL) && self.begins_a_command(id, b"\x18"));
         if let Some(p) = id.and_then(|id| self.panes.get_mut(&id)).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt() && !no_line)) {
             let bytes = input::encode_for(&p.term, k);
             if let Some(why) = p.no_room(&bytes) {
@@ -862,7 +867,7 @@ impl Core {
             return;
         }
         let hand = self.hand;
-        let no_line = !hand && self.no_line(id);
+        let no_line = !hand && self.only_theirs(id);
         let Some(p) = self.panes.get_mut(&id).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt() && !no_line)) else { return };
         // A click, and not that the pointer passes over it.
         if hand && !motion && !wheel {
