@@ -17,6 +17,8 @@ pub fn who(prompt: &str) -> &'static str {
         FIRST | MEET => "started",
         f if f.starts_with("<task-notification>") => "woke",
         f if f.starts_with("From ") && f.contains(crate::told::NOT_TYPED) => "message",
+        // What ph itself types there, as after a stop (core/tell.rs), is no word of his either.
+        f if f.starts_with("From ph: ") => "message",
         f if f.is_empty() || f.starts_with('<') => "",
         _ => "he",
     }
