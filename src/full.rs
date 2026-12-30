@@ -37,9 +37,7 @@ pub fn read(command: &str, cwd: &str) -> Result<Full, String> {
     match words[..] {
         ["git", "-C", dir, "push", lease, remote, spec] => push(dir, lease, remote, spec),
         ["gh", "repo", what @ ("edit" | "create" | "delete"), repo, ref rest @ ..] if slug(repo) => {
-            // Short options can stand in one word, and -s is --source.
-            let brings = |o: &&str| o.starts_with('-') && (!o.starts_with("--") || ["--source", "--push", "--remote"].iter().any(|b| o.starts_with(b)));
-            if what == "create" && rest.iter().any(brings) {
+            if what == "create" && !plain(rest) {
                 return Err("it can bring commits along that no card shows: create the repository first, with long options, and then push".into());
             }
             Ok(Full { act: format!("{what} {repo}"), facts: String::new() })
@@ -57,6 +55,21 @@ fn hash(s: &str) -> bool {
 fn slug(s: &str) -> bool {
     let word = |w: &str| !w.is_empty() && !w.starts_with(['-', '.']) && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
     s.split('/').count() == 3 && s.split('/').next().is_some_and(|host| host.contains('.')) && s.split('/').all(word)
+}
+
+/// Whether a new repository has nothing but options that ph knows and that say all of it themselves. One that is not in these lists is refused,
+/// also one that gh learns later. Short ones are not in them, since several can stand in one word.
+fn plain(rest: &[&str]) -> bool {
+    let mut words = rest.iter();
+    while let Some(w) = words.next() {
+        let (option, value) = w.split_once('=').map_or((*w, None), |(o, v)| (o, Some(v)));
+        match option {
+            "--description" | "--homepage" | "--gitignore" | "--license" | "--team" if value.is_some() || words.next().is_some() => {}
+            "--public" | "--private" | "--internal" | "--add-readme" | "--disable-issues" | "--disable-wiki" => {}
+            _ => return false,
+        }
+    }
+    true
 }
 
 fn push(dir: &str, lease: &str, remote: &str, spec: &str) -> Result<Full, String> {

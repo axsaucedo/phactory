@@ -22,3 +22,7 @@ expect@30 K.text~="1-short\n2-short\n3-short\n4-short\n5-short\n6-short\n7-short
 write gh.sh "try 1 'gh repo delete'; try 2 'gh repo create github.com/me/new --public --source . --push'; try 3 'gh repo create github.com/me/new --public -s .'; try 4 'gh release create v2 -R github.com/me/shop'; try 5 'gh release create v1'; try 6 'gh release create v1 -R github.com/me/shop file'; try 7 'gh release create v1 -R github.com/me/shop --odd'; try 8 'gh api -X DELETE repos/me/shop'; try 9 'gh release create v1 -R github.com/me/none'; try 10 'gh repo delete $R --yes'; try 11 'gh repo delete me/shop --yes'; try 13 'gh repo delete a/b/c.d --yes'; try 12 \"gh release create v1 -R github.com/me/shop '$p/d/*.zip'\""
 say K clear; sh try.sh gh.sh
 expect@30 K.text~="1-short\n2-short\n3-short\n4-short\n5-short\n6-short\n7-short\n8-short\n9-short\n10-short\n11-short\n13-short\n12-short\ntried-2"
+# A new repository: only with the options that ph knows.
+write create.sh "c='gh repo create github.com/me/new'; try 1 \"$c --private --description 'a shop' --license=mit --add-readme\"; try 2 \"$c --public --template github.com/me/shop\"; try 3 \"$c --public --template=github.com/me/shop\"; try 4 \"$c --public -p github.com/me/shop\"; try 5 \"$c --public --odd\"; try 6 \"$c --public more\"; try 7 \"$c --public --description\"; try 8 \"$c --description --public --push\""
+say K clear; sh try.sh create.sh
+expect@30 K.text~="1-full\n2-short\n3-short\n4-short\n5-short\n6-short\n7-short\n8-short\ntried-2"
