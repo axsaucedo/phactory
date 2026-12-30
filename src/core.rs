@@ -1728,10 +1728,14 @@ impl Core {
         }
         // It is back, so whether to resume is answered. The key that did it left a pane with no state, which answers nothing.
         let back = p.spoke.then(|| p.name.clone());
+        let first = p.own.0 == State::None;
         p.own = (state, msg.into(), kind.into());
         // That its program ended is no word of its own.
         if state != State::None && p.exit.is_empty() {
             self.missing.came_back(id);
+            if first {
+                self.tell_again(id);
+            }
         }
         if let Some(name) = back.filter(|_| state != State::None) {
             self.is_read("answered", |i| i.pane == name && i.says == cut::ASKS);

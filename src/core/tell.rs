@@ -262,7 +262,7 @@ impl Core {
         self.go_on_telling();
     }
 
-    /// Its session is back, so what waits for that waits no longer.
+    /// Its session has said its first state, so what waits for that waits no longer.
     pub(super) fn tell_again(&mut self, id: PaneId) {
         self.tells.iter_mut().filter(|t| t.pane == id && t.later()).for_each(|t| t.due = Instant::now());
     }
@@ -297,7 +297,7 @@ impl Core {
                     left.extend(t.from.map(|from| Tell::of_ph(from, format!("From ph: your message to {pane} {came}: {why}. It began: {}", short(&text, 80)))));
                 }
                 // Also if its session is still on its way back after a start of ph: that is told as soon as it is there (`tell_again`).
-                Some(Err(_)) if t.reply.is_none() && (agent.is_some() || t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.resuming)) => {
+                Some(Err(_)) if t.reply.is_none() && (agent.is_some() || t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.agent.is_some() && p.exit.is_empty())) => {
                     t.due = Instant::now() + AGAIN;
                     left.push(t);
                 }
