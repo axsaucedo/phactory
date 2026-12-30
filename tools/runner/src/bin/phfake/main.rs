@@ -420,7 +420,7 @@ fn ask_hook(event: &str) {
 }
 
 /// What a hook prints that Claude Code waits for.
-fn asked(which: &str, event: &str) -> Option<String> {
+fn hook_says(which: &str, event: &str) -> Option<String> {
     let line = format!("[ -z \"$PH_PANE\" ] || \"$PH_BIN\" hook {which} || true");
     let mut child = Command::new("/bin/sh").args(["-c", &line]).env("CLAUDE_CODE_ENTRYPOINT", "cli").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let _ = child.stdin.take().map(|mut i| i.write_all(event.as_bytes()));
@@ -429,7 +429,7 @@ fn asked(which: &str, event: &str) -> Option<String> {
 
 /// The hook that Claude Code waits for: what it printed, and then what comes of it.
 fn permit(event: &str, about: &str) -> String {
-    let Some(said) = asked("--hold", event) else { return "no hook\r\n".into() };
+    let Some(said) = hook_says("--hold", event) else { return "no hook\r\n".into() };
     if said.trim().is_empty() {
         return format!("no word from it: {about}\r\n");
     }
@@ -858,7 +858,7 @@ impl FakeProg {
                     Some(command) => {
                         let input = format!(r#"{{"command":{}}}"#, quote(command.as_bytes()));
                         let event = format!(r#"{{"hook_event_name":"PreToolUse","cwd":"/work/shop","tool_name":"Bash","tool_input":{input}}}"#);
-                        let said = asked("--read", &event).unwrap_or_default();
+                        let said = hook_says("--read", &event).unwrap_or_default();
                         if !said.contains(r#""permissionDecision":"ask""#) {
                             return (format!("{said}ran at once: {command}\r\n"), false);
                         }
