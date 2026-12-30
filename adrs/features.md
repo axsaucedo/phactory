@@ -230,10 +230,10 @@ One box finds everything. The first character you type says what it lists: nothi
 | Do something to the pane in front without knowing its key, and learn the key by it. | then `>` | `k02`, `k04` |
 | Open a file near the pane you are in with your editor, or put its name into what you type to an agent. | then `/`; Enter, or `C-o` for the name | `k01` |
 | Leave only the agents of one project or one tool, in any list. | `@project=shop`, `@harness=codex` | `k01`, `k03` |
-| Find a past session of Claude Code or Codex by words you typed in it, its title or its project. | the palette, or `ph find <words>` | `n01`, `n05`. Real: the index was made and timed on the real sessions. Copilot's past sessions are not in it. |
+| Find a past session of Claude Code, Codex or Copilot by words you typed in it, its title or its project. | the palette, or `ph find <words>` | `n01`, `n05`, and for Copilot `n15`. Real: the index was made and timed on the real sessions of Claude Code and Codex. Copilot's: fakes only. |
 | See what a session was about before you open it, where it was started from and what came out of it. | the preview, or `ph show <id>` | `n01`, `n05`, `q08` |
 | Go on with a session, in its folder, in a new tab, beside or below your pane, or in its shell. | Enter, `C-s`, `C-i`, `C-o`; `ph open <id>` | `n04`, `n05`. Fakes only. |
-| Go to a session that already runs in a pane, and be told when it is open outside ph, so that it never runs twice. | the same | `n03`. Fakes only. |
+| Go to a session that already runs in a pane, and be told when it is open outside ph, so that it never runs twice. | the same | `n03`, `n15`. Fakes only. |
 | Search only this project, or also what agents ran by themselves. | `C-r`, `C-e`; `--project`, `--all` | `n01`, `n05` |
 | Go to a project, from a list that nobody keeps. The folder that holds them all is first. It comes up at once with what was known, and a new project appears in the same picker a moment later. | `C-a p` opens a shell there in a new tab, and so does `C-t` in the palette; `cdp`, after `ph setup --zshrc`, goes there in the shell you are in | `n01`, `n05`, `n06`, `n07`, `n08`, `s02`, `o16` |
 | Have new sessions found at once. | automatic | `n02` |
