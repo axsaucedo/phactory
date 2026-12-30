@@ -307,7 +307,7 @@ impl Core {
                     left.push(t);
                 }
                 // Behind one that is held it is held too, or it would arrive before it.
-                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || t.waited && p.typed_lately(HIS).is_some() || left.iter().any(|l| l.held && l.pane == t.pane))) => {
+                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || self.is_compacting(p.id) || t.waited && p.typed_lately(HIS).is_some() || left.iter().any(|l| l.held && l.pane == t.pane))) => {
                     if let Some(reply) = t.reply.take() {
                         let _ = reply.send(Some(Reply::text("held".into())));
                     }
@@ -511,6 +511,11 @@ impl Core {
         put().map_err(|e: std::io::Error| eprintln!("ph: a message for the phantom: {e}")).is_ok()
     }
 
+    /// A message for that pane waits, or is being typed there.
+    pub(super) fn is_telling(&self, id: PaneId) -> bool {
+        self.tells.iter().any(|t| t.pane == id)
+    }
+
     /// Why nothing may be typed in a pane now. One that was `held` for his line goes right after it, once a
     /// turn goes on. An Enter that began none may have opened a menu, and then it waits as any other.
     pub(super) fn keeps_out(&self, p: &Pane, held: bool) -> Option<String> {
@@ -537,6 +542,7 @@ impl Core {
         match self.fg_info(p).agent {
             // It may be at a question, and we would not know.
             Some(_) if p.own.0 == State::None => Some("its agent has not said its state, and may be asking something".into()),
+            _ if self.is_compacting(p.id) => Some("it is being compacted".into()),
             None if p.own.0 == State::None => Some("no agent runs there (ph send types into any program)".into()),
             _ => None,
         }

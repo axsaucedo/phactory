@@ -24,6 +24,8 @@
 //!                   prints "ran: COMMAND" or why not, and runs nothing.
 //!                   copilot-tool {JSON} asks the hooks of Copilot's --plugin-dir before a shell command, and says whether that would run. It runs nothing.
 //!                   needs REASON is `ph needs`, run from inside the agent.
+//!                   /compact as claude: it works, and after 1 s writes into its transcript how that ended, as 2.1.358 does. The file
+//!                   "compact-SESSION" in PH_DIR has the ms and then nothing, "fails WHY" or "silent". It is not over while there is a file "compact-holds". What is typed meanwhile cancels it.
 //!                   As copilot, event KIND [ID [NAME]] adds a line to the log of its session, of the subagent ID if there is one, and says how many it has.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
@@ -219,6 +221,8 @@ struct FakeProg {
     pasting: bool,
     /// C-x came, and the next key names a command.
     chord: bool,
+    /// It compacts, by the number of that in SHOWN.
+    compacts: Option<i32>,
     /// The keys pressed in the dialog that is shown.
     dialog: Option<Vec<u8>>,
     /// The list of blocked actions that is shown: the marked row, and what r was pressed on.
@@ -327,6 +331,14 @@ fn write_name(id: &str, name: &str) {
 
 fn has_transcript(store: &str, id: &str) -> bool {
     std::fs::read_dir(format!("{store}/projects")).into_iter().flatten().flatten().any(|d| d.path().join(format!("{id}.jsonl")).exists())
+}
+
+/// One more line in the transcript of a session of Claude Code.
+fn record(id: &str, line: &str) {
+    let dirs = std::fs::read_dir(format!("{}/projects", std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_default())).into_iter().flatten().flatten();
+    if let Some(mut f) = dirs.filter_map(|d| std::fs::OpenOptions::new().append(true).open(d.path().join(format!("{id}.jsonl"))).ok()).next() {
+        let _ = writeln!(f, "{line}");
+    }
 }
 
 fn codex_prompt(time: &str, prompt: &str) -> String {
@@ -592,6 +604,11 @@ impl FakeProg {
             "hupless" | "soak" | "hostile" | "scribble" | "tui" => return (Vec::new(), false),
             _ => {}
         }
+        if self.compacts.take().is_some_and(|n| SHOWN.compare_exchange(n, n + 1, Ordering::SeqCst, Ordering::SeqCst).is_ok()) {
+            self.busy = false;
+            record(&self.session, r#"{"type":"system","subtype":"local_command","content":"<local-command-stdout>Compaction canceled.</local-command-stdout>"}"#);
+            out(osc7501("idle", "") + "canceled\r\n> ");
+        }
         if let Some((mut at, mut again, mut page)) = self.blocked.take() {
             let rows = recent().unwrap_or_default();
             let key = match b {
@@ -789,6 +806,29 @@ impl FakeProg {
                     unsafe { libc::raise(libc::SIGSTOP) };
                     String::new()
                 }
+            }
+            "/compact" if my_name() == "claude" => {
+                let how = std::fs::read_to_string(format!("{}/compact-{}", std::env::var("PH_DIR").unwrap_or_default(), self.session)).unwrap_or_default();
+                let (ms, how) = how.trim().split_once(' ').unwrap_or((how.trim(), ""));
+                let (ms, how, id) = (if ms.is_empty() { 1000 } else { atoi(ms) }, how.to_string(), self.session.clone());
+                let mine = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
+                self.compacts = Some(mine);
+                std::thread::spawn(move || {
+                    sleep_ms(ms as u64);
+                    while in_dir("compact-holds") {
+                        sleep_ms(50);
+                    }
+                    if SHOWN.compare_exchange(mine, mine + 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+                        return;
+                    }
+                    match how.split_once(' ') {
+                        Some(("fails", why)) => record(&id, &format!(r#"{{"type":"system","subtype":"local_command","content":{}}}"#, quote(format!("<local-command-stderr>Error during compaction: {why}</local-command-stderr>").as_bytes()))),
+                        _ if how == "silent" => {}
+                        _ => record(&id, r#"{"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"manual","preTokens":356000,"postTokens":15000,"durationMs":35000}}"#),
+                    }
+                    out(osc7501("idle", "") + "compact is over\r\n> ");
+                });
+                osc7501("working", "") + "compacting\r\n"
             }
             // `wordless FILE`: the same as the real Copilot 1.0.130 reports it, that it waits and not what for.
             _ if line.starts_with("dialog ") || line.starts_with("wordless ") => {

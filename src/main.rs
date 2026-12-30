@@ -315,6 +315,7 @@ pub fn main() {
             arg(1).split(',').map(client::pane).collect::<Vec<_>>().into_iter().map(to).max().unwrap_or(0)
         }
         "tell" if a.len() > 2 => tell::tell(&a[1..]),
+        "compact" if a.len() > 1 => tell::compact(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().filter(|w| !w.starts_with("--")).map(|p| client::pane(p)).collect::<Vec<_>>().as_slice() {
             [] => wrong(),
             [p] => told(client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})), json, "text"),

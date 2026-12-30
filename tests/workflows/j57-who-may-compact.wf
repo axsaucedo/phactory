@@ -1,0 +1,35 @@
+# Only the phantom and the host user compact a session: no worker and no coordinator, also not what they started, nor by the bare request.
+# And nobody types anything else with it: a request with a text starts nothing.
+ref: own
+size 200 44
+phrun K set "phantom=ph new -n phantom --no-focus -- claude --session-id phantom-1"
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+phrun K phantom
+expect@10 phantom.state=idle A.state=idle
+write as.sh "p=$1; shift; clear; $PH_FAKE as $p $PH_BIN \"$@\"; echo \"$p $1 code $?\""
+write raw.sh "clear; $PH_FAKE as $1 $PH_BIN do $PH_SOCK \"$2\"; echo; echo \"raw code $?\""
+write his.sh "clear; $PH_BIN do $PH_SOCK \"$1\"; echo; echo his-$((1+1))"
+focus S
+say S sh as.sh phantom new --hidden -n lead --level coordinator claude agent --session-id s-lead
+expect@20 lead.state=idle S.text~="phantom new code 0"
+say S sh as.sh lead new --hidden -n one claude agent --session-id s-one
+expect@20 one.state=idle S.text~="lead new code 0"
+say S sh as.sh lead compact one
+expect@10 S.text~="ph: only the phantom and the host user compact a session, and pane lead asks" S.text~="lead compact code 1"
+say S sh as.sh one compact one
+expect@10 S.text~="compact a session, and pane one asks" S.text~="one compact code 1"
+say S sh raw.sh lead "'{\"op\":\"compact\",\"pane\":\"one\"}'"
+expect@10 S.text~="compact a session, and pane lead asks" S.text~="raw code"
+# A text, from the host user and from the phantom.
+say S sh his.sh "'{\"op\":\"compact\",\"pane\":\"A\",\"text\":\"and publish it\"}'"
+expect@10 S.text~="compact takes no text; nothing was typed" S.text~="his-2"
+say S sh raw.sh phantom "'{\"op\":\"compact\",\"pane\":\"A\",\"data\":\"eA==\"}'"
+expect@10 S.text~="compact takes no text; nothing was typed" S.text~="raw code"
+phrun T compact A "and publish it"
+expect@10 T.code=1 T.out= T.err="ph: no such pane and publish it; nothing was typed"
+advance 3000
+expect A.text!~="compact" A.text!~="publish" one.text!~="compact" A.state=idle one.state=idle
+# The phantom may, also what others started.
+say S sh as.sh phantom compact one A
+expect@20 S.text~="one      compacted, 356,000 to 15,000 tokens" S.text~="A        compacted, 356,000 to 15,000 tokens" S.text~="phantom compact code 0"
