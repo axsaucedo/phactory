@@ -359,9 +359,11 @@ ph set copilot=off
 ph set copilot-account=NAME                                   # the account that you mean
 ```
 
-ph gives a new Copilot those options that its command line does not have. Your word there counts, and a `--deny-tool` is added to yours. That is so for `ph new`, `ph open`, a quick prompt and an automation, and for a `copilot` that you type yourself, if your zsh loads ph's `prompt.zsh` (`ph setup --zshrc`) and has no function of that name. One that runs keeps what it has, also after a restart. ph refuses an option that it does not know, a prompt and a session.
+ph gives a new Copilot those options that its command line does not have. Your word there counts, and a `--deny-tool` is added to yours. That is so for `ph new`, `ph open`, a quick prompt and an automation, and for a `copilot` that you type yourself, if your zsh loads ph's `prompt.zsh` (`ph setup --zshrc`) and has no function of that name. One that runs keeps what it has, also after a restart. ph refuses an option that it does not know, a prompt, a session and a variable (`$HOME`; a `~/` is fine).
 
 Copilot has no option for the account. With `copilot-account` ph reads the name at the foot of each Copilot once, and tells you if it is another one: `/user switch` in that Copilot changes it. In a narrow pane, or with the name switched off in Copilot's `/statusline`, ph cannot read it and says nothing.
+
+While `copilot` has an option that gives rights, as `--yolo`, each new one gets it, also one that a session starts. For a Copilot that is to have less, take it out of the setting first. A `--deny-tool` on the command line still counts.
 
 Only you can change these two, and no session.
 

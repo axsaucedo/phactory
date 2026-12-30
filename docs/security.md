@@ -50,6 +50,7 @@ All of it is in `~/.ph`, which only you, your programs and an administrator can 
 
 - `layout.json` has the tabs, folders, commands and variables of the panes, **in plain text**. Give no password with `ph new`.
 - `log.jsonl`, and a packed file for each day before, has what was asked of ph, with folders, why ph refused something, and which programs your sessions ran and for how long. What was typed and the arguments of programs are not in it.
+- What you set with `ph set copilot=` stands in `settings.json`. Each Copilot that was started with it has it in `layout.json` too, and, while a row of it waits for you, in `waiting.jsonl`, as options that you type yourself. `ph ls`, the log and notifications leave it out, but `ph set` prints it, also to a session that asks. **Put no token and no password in it.**
 - `mandate-ledger.md` has the whole text of what was approved. The folder `phantom/` has your words to the phantom, and `notes/` your comments on pages.
 - `held/` keeps temporary folders of closed sessions for 24 hours.
 
