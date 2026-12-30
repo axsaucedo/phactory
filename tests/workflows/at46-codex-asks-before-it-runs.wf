@@ -87,6 +87,14 @@ focus p6
 termkeys T C-u
 type p6 "yes I\r"
 expect@10 I.text~="ran: gh release create v3"
+# Its turn is over while a card waits: the card goes, though no menu of its own stands there.
+say I finish
+expect@5 I.state=done
+say I codex-tool gh release create v6
+expect@10 asks~="I held"
+say I finish
+expect@10 asks!~="I held"
+expect I.text!~="ran: gh release create v6" I.text!~="ph does not answer"
 # An event that ph cannot read waits if it speaks of such a thing, and else not. Outside of ph the hook says nothing.
 write odd.sh "say() { echo \"$1\" | $PH_BIN hook --read codex | wc -c | tr -d ' '; }; say '{\"tool_input\":{\"cmd\":\"ls\"}}'; say 'through the night'; (unset PH_PANE; say '{\"tool_input\":{\"command\":\"gh release create v4\"}}'); echo quiet-$((1+1)); echo '{\"tool_input\":{\"cmd\":\"gh release create v5\"}}' | $PH_BIN hook --read codex | jq -r .hookSpecificOutput.permissionDecision; echo odd-$((1+1))"
 say S clear; sh odd.sh
