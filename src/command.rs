@@ -748,6 +748,16 @@ impl Found {
             leads = false;
             self.simple(&l, k, text, folder.clone(), set, deep);
         }
+        // What stands in a script is known if this very command writes it and then runs it. A few are looked at, or a long command takes too long.
+        let starts = |w: &str| w.starts_with(|c: char| c == '-' || c.is_ascii_digit()) || ["source", ".", "heavy"].contains(&w) || [&SHELLS[..], &STARTS, &BEFORE].iter().any(|all| all.contains(&base(w).as_str()));
+        for k in (0..l.simple.len()).filter(|k| !l.simple[*k].writes.is_empty()).take(50) {
+            let (s, file) = (&l.simple[k], base(&l.simple[k].writes[0].text));
+            if !unknown(&file) && l.simple[k + 1..].iter().any(|s| s.words.iter().find(|w| !starts(&w.text)).is_some_and(|w| base(&w.text) == file)) {
+                let text = if s.words.first().is_some_and(|w| ["echo", "printf"].contains(&w.text.as_str())) { said(s) } else { Self::input(&l, k) };
+                // One for another language is no text for a shell.
+                text.iter().filter(|t| !t.starts_with(OPEN) && (!t.starts_with("#!") || t.lines().next().is_some_and(|l| l.contains("sh")))).for_each(|t| self.judge(t, &l.vars, deep + 1));
+            }
+        }
     }
 
     /// What the command before gives this one to read, in each way that it can be meant. OPEN if nobody knows.
@@ -910,7 +920,7 @@ impl Found {
                 self.judge(w, &l.vars, deep + 1);
             }
             Some(w) if *w == OPEN.to_string() => self.printed(l, deep),
-            // What stands in a script is not known here.
+            // What stands in a script is not known here (judge).
             Some(w) if !reads && w != "-" && w != "/dev/stdin" => {}
             _ => Self::input(l, k).iter().filter(|t| !t.starts_with(OPEN)).for_each(|t| self.judge(t, &l.vars, deep + 1)),
         }
@@ -1058,6 +1068,8 @@ impl Found {
             ("extension" | "extensions" | "ext", "exec") => self.unsure |= sure,
             // An extension for pull requests that stand on each other: these only look or move here.
             ("stack", "view" | "up" | "down" | "top" | "bottom" | "checkout") => {}
+            // It pushes a branch that is given by its name, and only registers a pull request that is there.
+            ("stack", "link") if all[2..].iter().all(|w| w.parse::<u32>().is_ok() || w.starts_with("https://") && w.contains("/pull/")) => {}
             (g, "list" | "view" | "status" | "diff" | "checks") if unknown(g) => {}
             (g, _) => self.unsure |= sure && !g.is_empty() && !GH.contains(&format!(" {g} ")),
         }
