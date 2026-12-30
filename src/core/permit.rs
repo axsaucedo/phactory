@@ -25,7 +25,7 @@ const MOST: usize = 50;
 const SPENT: usize = 120;
 /// So many cards and yeses a session can have at once that do not hold it up.
 const EACH: usize = 5;
-/// So long a card stays without its conversation.
+/// So long a card and a yes stay without their conversation.
 const LOST: Duration = Duration::from_secs(60);
 /// How often it is looked whether those who asked are still there.
 const LOOK: Duration = Duration::from_secs(2);
@@ -61,6 +61,8 @@ struct Yes {
     text: String,
     /// By both clocks, since one of them stands still while the Mac sleeps.
     at: (Instant, i64),
+    /// As with a card.
+    lost: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -137,7 +139,7 @@ impl Permits {
     }
 
     pub(super) fn due(&self) -> Option<Instant> {
-        (!self.asks.is_empty()).then(|| Instant::now() + LOOK)
+        (!self.asks.is_empty() || !self.yeses.is_empty()).then(|| Instant::now() + LOOK)
     }
 
     pub(super) fn holds(&self, id: PaneId) -> bool {
@@ -246,21 +248,25 @@ impl Core {
 
     /// A yes that is over, and all that belongs to another conversation than the one that is in the pane now.
     fn forget_old(&mut self) {
-        let now = clock::epoch();
-        let here = |id: &PaneId, s: &str| self.panes.get(id).is_some_and(|p| p.session() == s);
-        self.permits.yeses.retain(|y| y.at.0.elapsed().as_secs() < COUNTS as u64 && (0..COUNTS).contains(&(now - y.at.1)) && here(&y.pane, &y.session));
-        // ph can miss the agent for a moment, and the session would wait for an answer that never comes. After a minute nobody is there to hear that it is gone.
-        let missed = |a: &mut Ask| self.panes.get(&a.pane).is_some_and(|p| p.session().is_empty()) && a.lost.get_or_insert_with(Instant::now).elapsed() < LOST;
-        let mut over = Vec::new();
-        self.permits.asks.retain_mut(|a| {
-            let there = here(&a.pane, &a.session);
-            a.lost = a.lost.filter(|_| !there);
-            let stays = a.reply.is_some() || there || missed(a);
-            if !stays && !over.contains(&a.pane) && self.panes.get(&a.pane).is_some_and(|p| !p.session().is_empty()) {
-                over.push(a.pane);
+        let (now, panes, mut over) = (clock::epoch(), &self.panes, Vec::new());
+        // ph can miss the agent for a moment, and the session would wait for an answer that never comes, or the host user be asked again for what
+        // they said yes to. After a minute nobody is there to hear that it is gone.
+        let mut stays = |pane: PaneId, session: &str, lost: &mut Option<Instant>| match panes.get(&pane).map(|p| p.session()) {
+            Some(s) if s == session => {
+                *lost = None;
+                true
             }
-            stays
-        });
+            Some("") => lost.get_or_insert_with(Instant::now).elapsed() < LOST,
+            Some(_) => {
+                if !over.contains(&pane) {
+                    over.push(pane);
+                }
+                false
+            }
+            None => false,
+        };
+        self.permits.yeses.retain_mut(|y| y.at.0.elapsed().as_secs() < COUNTS as u64 && (0..COUNTS).contains(&(now - y.at.1)) && stays(y.pane, &y.session, &mut y.lost));
+        self.permits.asks.retain_mut(|a| a.reply.is_some() || stays(a.pane, &a.session, &mut a.lost));
         over.into_iter().for_each(|id| self.ph_tells(id, "From ph: another conversation has begun in this pane, so what the one before asked the host user for on a card is gone. If it still matters, run the command again: it gets a new card.".into()));
     }
 
@@ -454,7 +460,7 @@ impl Core {
             let of = format!("From ph: the host user said {word} on their card to what you asked for: {}\n", a.words);
             let then = if word == "yes" { format!("Run exactly the same command again now, once, within {} minutes. If anything in it or on the other side is different by then, it gets a new card.", COUNTS / 60) } else { format!("{}Do not try it in another way; ask them what they want instead.", if r.title.is_empty() { String::new() } else { format!("Their words: {}\n", r.title) }) };
             if word == "yes" {
-                self.permits.yeses.push(Yes { pane: a.pane, act: a.act, session: a.session, text: a.text, at: (Instant::now(), clock::epoch()) });
+                self.permits.yeses.push(Yes { pane: a.pane, act: a.act, session: a.session, text: a.text, at: (Instant::now(), clock::epoch()), lost: None });
             }
             self.log(json!({"pane": name, "permit": a.code, "answer": word}));
             self.save();
