@@ -4,7 +4,7 @@
 ref: `k08` failed under load 3 times on 26 December 2026 and passed each time it was run again
 term T 140 40
 newtab A
-write slow.sh "$PH_BIN new -n phantom -- $PH_FAKE agent; n=0; until [ -e $PH_DIR/go ] || [ $n -ge 1000 ]; do n=$((n+1)); sleep .01; done"
+write slow.sh "$PH_BIN new -n phantom -- $PH_FAKE agent; n=0; until [ -e $PH_DIR/go ] || [ $n -ge 1000 ]; do n=$((n+1)); sleep .01; done; echo over > $PH_DIR/over.txt"
 phrun L set "phantom=. $PH_DIR/slow.sh"
 termkeys T C-a g
 expect focus=phantom tabs=3
@@ -12,6 +12,7 @@ termkeys T C-a g
 expect focus=A
 # He has gone back, so the command may end now.
 write go "x"
+expect over.txt~="over"
 sleep 500
 expect focus=A
 # With one that opens it behind him, it still brings him there.
