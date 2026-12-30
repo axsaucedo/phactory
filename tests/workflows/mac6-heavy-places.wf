@@ -5,11 +5,12 @@ ref: the coordinator of ph, 28 December 2026, after several suites and builds ha
 size 150 40
 newtab S /bin/sh
 # Whatever waits here ends by itself, or a test that fails would leave it waiting for ever: ph heavy by an alarm, a job after a minute.
-write h.sh "exec perl -e 'alarm 90; exec @ARGV' $PH_BIN heavy \"$@\""
+# PH_PACE has it look 40 times as often as usual: every 0.2 s for a place, and every 0.05 s whether it is its turn.
+write h.sh "export PH_PACE=40; exec perl -e 'alarm 90; exec @ARGV' $PH_BIN heavy \"$@\""
 write job.sh "echo $1 >> ran; n=0; while [ -e hold.$2 ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done; [ -z \"$HEAVY_SUITE\" ] || echo leaks >> ran"
-# jobs.sh NUMBER HOLD SUITE: the next one looks every 2 seconds whether it is its turn, so three begin within 5.
-write jobs.sh "touch hold.$2; : > ran; i=0; while [ $i -lt $1 ]; do i=$((i+1)); HEAVY_SUITE= sh h.sh sh job.sh j $2 2>> said & done; n=0; while [ $(grep -c j ran) -lt $3 ] && [ $n -lt 150 ]; do sleep 0.1; n=$((n+1)); done; sleep 2.5; echo \"$2: $(grep -c j ran)\""
-write end.sh "rm -f hold.$1; wait; until [ $(grep -c j ran) = $2 ]; do sleep 0.2; done; sleep 0.3; echo ended $1"
+# jobs.sh NUMBER HOLD SUITE: once SUITE of them run and each of the others has its ticket in heavy/next, those look twice more at least.
+write jobs.sh "touch hold.$2; : > ran; i=0; while [ $i -lt $1 ]; do i=$((i+1)); HEAVY_SUITE= sh h.sh sh job.sh j $2 2>> said & done; n=0; while [ $(grep -c j ran) -lt $3 ] && [ $n -lt 300 ]; do sleep 0.05; n=$((n+1)); done; while [ $(ls heavy/next | grep -c .) -lt $(($1-$3)) ] && [ $n -lt 300 ]; do sleep 0.05; n=$((n+1)); done; sleep 0.6; echo \"$2: $(grep -c j ran)\""
+write end.sh "rm -f hold.$1; wait; until [ $(grep -c j ran) = $2 ]; do sleep 0.05; done; sleep 0.3; echo ended $1"
 write load "30 50 1"
 say S clear; sh jobs.sh 4 calm 3
 expect@20 S.text~="calm: 3"
@@ -31,7 +32,7 @@ write load "121 90 1"
 say S clear; sh why.sh load
 expect@20 S.text~="load: 0" S.text~="ph heavy: waiting, the load is 121, above 120"
 # Each goes before the next one comes, or that would say only that others came before it (mac9).
-write went.sh "until [ $(grep -c j ran) = 1 ]; do sleep 0.2; done; rm hold.$1; sleep 0.5; echo $1 we''nt"
+write went.sh "until [ $(grep -c j ran) = 1 ]; do sleep 0.05; done; rm hold.$1; sleep 0.3; echo $1 we''nt"
 write load "30 50 1"
 say S clear; sh went.sh load
 expect@25 S.text~="load went"
@@ -61,6 +62,6 @@ expect@5 S.text~="no-more-calm"
 # Its third number is how much of the processor has to be idle.
 write heavy/calm "50 1 15"
 write load "30 20 1"
-write share.sh "until [ $(grep -c j ran) = 2 ]; do sleep 0.2; done; sh h.sh echo went at twen''ty"
+write share.sh "until [ $(grep -c j ran) = 2 ]; do sleep 0.05; done; sh h.sh echo went at twen''ty"
 say S clear; sh share.sh
 expect@25 S.text~="went at twenty"
