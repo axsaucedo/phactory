@@ -56,8 +56,7 @@ say S clear; rm phantom/.claude/settings.json; mkdir phantom/.claude/settings.js
 expect S.text~="broken-2"
 kill phantom
 expect@15 phantom.exit=1 phantom.state=error phantom.text~="cannot write" phantom.text~="it ended 3 times in a minute" phantom.text~="C-a x here starts it, ph set phantom=off turns it off"
-# Whatever ph would still start by a time of its own has its time now.
-advance 1500
+sleep 1500
 expect phantom.exit=1 tabs=2
 say S clear; rmdir phantom/.claude/settings.json; echo mended-$((1+1))
 expect S.text~="mended-2"
