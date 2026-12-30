@@ -431,12 +431,16 @@ class Agent:
                     time.sleep(0.2)
                 raise AssertionError('no end of: ' + what)
             quiet = lambda: r.pane(c)['state'] in ('idle', 'done')
-            t = time.time(); r.ask(c, wrap % 'git push -q origin main:plain')
+            def ask(command):
+                # What a session tells the phantom comes by its hook, which the scripted model does not read: so this is typed, as the host user does.
+                if c != 'phantom': return r.ask(c, command)
+                until(quiet, 60, c + ' at rest'); r.press(c, 'RUN: %s :END' % command, '\r'); r.ph('focus', r.floor)
+            t = time.time(); ask(wrap % 'git push -q origin main:plain')
             assert on(lambda: there('plain') and quiet(), 'an ordinary push') is None, 'an ordinary push waits'
             print('        an ordinary push: no card, %.1f s' % (time.time() - t), flush=True)
             for word, command in ('no', 'git push -q -f origin main'), ('yes', 'git -c a.b=c push -q origin +main'):
                 old = there(); git(at, 'commit', '-q', '--amend', '--allow-empty', '-m', word)
-                r.ask(c, wrap % command); q = on(quiet, command)
+                ask(wrap % command); q = on(quiet, command)
                 assert q, 'no card of ph for: ' + command
                 time.sleep(2); assert there() == old, 'it ran before the yes'
                 answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word)
