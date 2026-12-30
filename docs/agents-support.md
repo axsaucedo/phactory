@@ -69,7 +69,7 @@ A no to Copilot is Escape. With the real 1.0.130-16 it did the same as the frame
 ## What is missing, in short
 
 - **Codex:** its questions in words, for edits and for the network.
-- **Copilot:** the same.
+- **Copilot:** which of its subagents asks, how many shells run behind it, and a card for its questions about edits.
 
 ## Where this was read
 
