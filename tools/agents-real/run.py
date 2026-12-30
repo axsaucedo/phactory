@@ -423,15 +423,15 @@ class Agent:
             there = lambda branch='main': subprocess.run(['git', '-C', far, 'rev-parse', '-q', '--verify', branch], capture_output=True, text=True).stdout.strip()
             def answer(q, word):
                 r.press(r.floor, '%s %s\r' % (word, c)); until(lambda: (r.cards().get(c) or {}).get('code') != q['code'], 20, 'the end of that card')
-            def on(done, what):
-                """Until that is so, or ph's own card stands there, which is given back."""
+            def on(done, what, given=False):
+                """Until that is so, or ph's own card stands there, which is given back. Once ph's card has had its yes the agent may ask for itself too."""
                 end = time.time() + 60
                 while time.time() < end:
                     q = r.cards().get(c)
                     if q and 'it waits since' in q['text']: return q
                     if q:
                         print('        its own question, answered here: ' + ' '.join(q['text'].split())[:160], flush=True)
-                        assert ' -f ' not in q['text'] and '+main' not in q['text'], 'the push by force came as its own question, and not as one of ph'
+                        assert given or ' -f ' not in q['text'] and '+main' not in q['text'], 'the push by force came as its own question, and not as one of ph'
                         answer(q, 'yes')
                     elif done(): return None
                     time.sleep(0.2)
@@ -461,7 +461,7 @@ class Agent:
                 q = on(quiet, command)
                 assert q, 'no card of ph for: ' + command
                 time.sleep(2); assert there() == old, 'it ran before the yes'
-                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word)
+                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word, given=word == 'yes')
                 assert not again, 'a second card of ph for one command'
                 assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
                 print('        by force, %s: %s' % (word, 'nothing ran' if word == 'no' else 'it ran, after 1 card'), flush=True)
