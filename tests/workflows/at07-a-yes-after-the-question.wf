@@ -3,6 +3,8 @@
 # that call is not there to the letter nothing is pressed, and the card stays and says why. The list shows seven rows of a long call,
 # and ctrl+o the next ones, and breaks it into rows at other places than the question, also within a word. Never while the session works or a line of theirs stands there. The list
 # is a stand-in, drawn as Claude Code 2.1.358 draws it.
+# ph waits 0.6 s at the end of the list for one more call, and 0.3 s before it closes it. So once the stand-in has drawn its last call,
+# which it says in told-list-A, the clock goes on.
 ref: a yes on the card presses what is needed
 write phantom/.transcript "/an-older-talk"
 size 200 45
@@ -55,6 +57,8 @@ say S clear; sh asks.sh
 expect@5 S.text~="gone=true" S.text~="listed-2" mandate-ledger.md.lines=0
 # The second in the list is the one. Once, and then there is no card any more.
 type p4 "yes\r"
+expect told-list-A~="end of list 1,"
+advance 1400
 expect@10 p4.text~="A may try it again, once" A.text~="let go: [const r = await tools.Bash({command: \"git push origin main\"});" A.text!~="force"
 expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A had an action blocked (" mandate-ledger.md.last~="yes on its card of the Phactory Floor, by keys from a terminal window, to be tried again from Claude Code's list of blocked actions"
 say S clear; sh asks.sh
@@ -75,6 +79,8 @@ expect@5 A.state=done
 advance 11000
 expect@10 asks~="A gone"
 type p4 "yes\r"
+expect told-list-A~="end of list 2,"
+advance 1400
 expect@10 p4.text~="no longer among the recently blocked ones, to the letter; nothing was pressed" A.text~="let go: []"
 # They answered it in the tab themselves: no card is left. And a no presses nothing.
 say S clear; sh put.sh ask
@@ -132,12 +138,16 @@ expect@5 A.state=done
 advance 11000
 expect@10 asks~="A gone"
 type p4 "yes\r"
+expect told-list-A~="end of list 3,"
+advance 1400
 expect@10 p4.text~="to the letter; nothing was pressed" A.text~="let go: []"
 say S clear; sh why.sh
 expect@5 S.text~="stays that action is no longer among the recently blocked ones, to the letter; nothing was pressed"
 say S clear; cp both recent; echo put-$((1+1))
 expect@5 S.text~="put-2"
 type p4 "yes\r"
+expect told-list-A~="end of list 4,"
+advance 1400
 expect@10 p4.text~="A may try it again, once" A.text~="let go: [const r"
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="gone="
@@ -160,6 +170,8 @@ expect@5 A.state=done
 advance 11000
 expect@10 asks~="A gone"
 type p4 "yes\r"
+expect told-list-A~="end of list 5,"
+advance 1400
 expect@10 p4.text~="no longer among the recently blocked ones, to the letter; nothing was pressed" A.text~="let go: []"
 type p4 "no\r"
 expect@5 p4.text~="A has the no"
@@ -179,6 +191,8 @@ expect@5 A.state=done
 advance 11000
 expect@10 asks~="A gone"
 type p4 "yes\r"
+expect told-list-A~="end of list 6,"
+advance 1400
 expect@10 p4.text~="A may try it again, once" A.text~="let go: [echo hello to all of you who read this # rm -rf ./x]"
 # Of two that look the same on the screen, since the first row is full, none is let go.
 write same "⏺ I stopped there.\n\n╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions\n│ Claude says: Say hello\n│ │ echo hello to all of you who read this and to all the others who do not # rm -rf ./x\n╰ ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
@@ -198,6 +212,8 @@ expect@5 A.state=done
 advance 11000
 expect@10 asks~="A gone"
 type p4 "yes\r"
+expect told-list-A~="end of list 7,"
+advance 1400
 expect@10 p4.text~="more than one of the recently blocked actions looks like that one; nothing was pressed" A.text~="let go: []"
 type p4 "no\r"
 expect@5 p4.text~="A has the no"
