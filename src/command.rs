@@ -606,7 +606,9 @@ impl Lexer {
 fn said(s: &Simple) -> Vec<String> {
     let words: Vec<&str> = s.words.iter().skip(1).map(|w| w.text.as_str()).skip_while(|w| ["-n", "-e", "-ne", "-en", "%s", "%s\\n", "--"].contains(w)).collect();
     if words.first().is_some_and(|w| w.contains("%s")) {
-        return vec![words[1..].iter().fold(words[0].to_string(), |all, w| all.replacen("%s", w, 1))];
+        // It begins again until no word is left.
+        let form = words[0].replace("\\n", "\n");
+        return vec![words[1..].chunks(form.matches("%s").count()).map(|some| some.iter().fold(form.clone(), |all, w| all.replacen("%s", w, 1))).collect::<Vec<_>>().join("\n")];
     }
     vec![words.join(" "), words.join("\n")]
 }
@@ -668,6 +670,7 @@ struct Found {
     unsure: bool,
     /// The word stands somewhere in the command.
     pushes: bool,
+    /// A text for GraphQL can change something: the word stands in the command, or the text comes out of a file.
     mutates: bool,
 }
 
@@ -687,7 +690,7 @@ impl Found {
             return;
         }
         self.pushes |= text.contains("push");
-        self.mutates |= text.contains("mutation");
+        self.mutates |= ["mutation", "$(cat ", "$(<"].iter().any(|w| text.contains(w));
         let l = lex(text, vars, deep);
         if l.lost || l.broken && mentions(text) {
             self.unsure = true;
@@ -759,8 +762,10 @@ impl Found {
             return;
         }
         // For an agent the words of ph are a task, and not a command.
-        let agent = |w: &[String]| ["claude", "codex", "copilot"].contains(&base(&w[1]).as_str()) && !["-n", "-c", "--pane"].contains(&w[0].as_str());
-        let task = name == "ph" && !words.iter().any(|w| w == "--shell") && words.get(1).is_some_and(|w| w == "quick" || w != "heavy" && words.windows(2).any(agent));
+        let of = |n: usize, names: &[&str]| names.contains(&base(&words[n]).as_str());
+        let agent = (1..words.len()).find(|n| of(*n, &["claude", "codex", "copilot"]) && !["-n", "-c", "-C", "--pane", "--right", "--below"].contains(&words[n - 1].as_str()));
+        let first = agent.is_some_and(|a| !(1..a).any(|n| of(n, &["git", "gh", "hub", "curl"]) || of(n, &SHELLS)));
+        let task = name == "ph" && !words.iter().any(|w| w == "--shell") && words.get(1).is_some_and(|w| w == "quick" || w != "heavy" && first);
         if task {
             return;
         }
@@ -769,20 +774,21 @@ impl Found {
                 self.judge(["-S", "-c", "--command="].iter().find_map(|o| w.strip_prefix(o)).unwrap_or(w), &l.vars, deep + 1);
             }
         }
-        // The program itself is not known, but what stands behind it is.
-        if name.starts_with([OPEN, MILD]) {
-            let mut as_if = Found { mutates: self.mutates, ..Found::default() };
-            as_if.git(&words[1..], None, set, false, l, deep);
-            as_if.gh(&words[1..], &Self::input(l, k), false);
-            words.iter().filter(|w| w.contains(char::is_whitespace)).for_each(|w| as_if.judge(w, &l.vars, deep + 1));
-            self.unsure |= as_if.any() || words.len() == 1 && mentions(whole);
-            return;
-        }
         // Behind sudo, xargs and the like the first word that is no option, no number and no NAME=value is the program.
         let value = |n: usize| ["-u", "-g", "-I", "-J", "-s", "-k"].contains(&words[n - 1].as_str());
         let begins = |n: usize| !words[n].starts_with(|c: char| c == '-' || c.is_ascii_digit()) && assigned(&words[n]).is_none() && !value(n) && words[n] != "heavy" && !STARTS.contains(&base(&words[n]).as_str());
         let program = if STARTS.contains(&name.as_str()) { (1..words.len()).find(|n| begins(*n)).unwrap_or(0) } else { 0 };
         if SHOWS.contains(&base(&words[program]).as_str()) {
+            return;
+        }
+        // The program itself is not known, but what stands behind it is.
+        if base(&words[program]).starts_with([OPEN, MILD]) {
+            let rest = &words[program + 1..];
+            let mut as_if = Found { mutates: self.mutates, ..Found::default() };
+            as_if.git(rest, None, set, false, l, deep);
+            as_if.gh(rest, &Self::input(l, k), false);
+            rest.windows(2).filter(|w| w[0].starts_with('-') && w[0].ends_with('c')).for_each(|w| as_if.judge(&w[1], &l.vars, deep + 1));
+            self.unsure |= as_if.any() || words.len() == 1 && mentions(whole);
             return;
         }
         if name == "ssh" && !words.iter().any(|w| w.contains(char::is_whitespace)) {
@@ -835,13 +841,13 @@ impl Found {
         for (at, _) in code.match_indices(['"', '\'', '`']).filter(|q| q.1 != "`" || !language.contains("python")) {
             let sign = &code[at..at + 1];
             let whole = code[at + 1..].split(sign).next().unwrap_or("");
-            for text in whole.lines().filter(|_| rows || !whole.contains('\n')) {
-                match base(text.split_whitespace().next().unwrap_or("")).as_str() {
-                    "git" if text == whole && !text.contains(' ') => of.git(&listed(&code[at..]), None, false, false, l, deep),
-                    "gh" if text == whole && !text.contains(' ') => of.gh(&listed(&code[at..]), &[], false),
-                    "git" | "gh" | "cd" | "sh" | "bash" | "zsh" | "env" | "sudo" => of.judge(&text.replace(['{', '%'], "\0"), &l.vars, deep + 1),
-                    _ => {}
-                }
+            let text = whole.replace(['{', '%'], "\0");
+            match base(whole.split_whitespace().next().unwrap_or("")).as_str() {
+                _ if whole.contains('\n') => if rows && mentions(whole) { of.judge(&text, &l.vars, deep + 1) },
+                "git" if !whole.contains(' ') => of.git(&listed(&code[at..]), None, false, false, l, deep),
+                "gh" if !whole.contains(' ') => of.gh(&listed(&code[at..]), &[], false),
+                "git" | "gh" | "cd" | "sh" | "bash" | "zsh" | "env" | "sudo" => of.judge(&text, &l.vars, deep + 1),
+                _ => {}
             }
         }
         self.unsure |= of.any();
