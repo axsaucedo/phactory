@@ -59,7 +59,7 @@
 //!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
 //!                   question of its own once the command is typed, or in place of what that key does there, once, and reports no state for it.
 //!                   box TEXT draws the input box of Claude Code with that in it. Copilot's looks the same,
-//!                   but in a window like Ghostty's: heavy TEXT.
+//!                   but in a window like Ghostty's: heavy TEXT. foot NAME is that box with the name of an account above it.
 //!                   trust asks whether the folder is trusted, as Copilot does: in a frame, with no line to type in, and still `idle`;
 //!                   trust help has a row below the frame.
 //!   phfake play TAPE  plays what a real agent once did (tests/recorded): it draws the same, and goes on only when ph has sent the very bytes
@@ -781,6 +781,8 @@ impl FakeProg {
             _ if w.first() == Some(&"box") => format!("{0}\r\n❯\u{a0}{1}\r\n{0}\r\n", "─".repeat(40), w[1..].join(" ")),
             // Copilot in a window whose colours it knows, seen in one that answers as Ghostty does.
             _ if w.first() == Some(&"heavy") => format!("╻{0}\r\n┃ {1}\r\n╹{2}\r\n", "▄".repeat(40), w[1..].join(" "), "▀".repeat(40)),
+            // The same with the row above it that names the account, as 1.0.130-18 draws it.
+            _ if w.first() == Some(&"foot") => format!(" {0}:~/work[⎇ main]\r\n╻{1}\r\n┃\r\n╹{2}\r\n", w[1..].join(" "), "▄".repeat(40), "▀".repeat(40)),
             // As Copilot 1.0.130 was recorded on 28 December 2026.
             "trust" | "trust help" => {
                 let rows = ["Confirm folder trust", "Do you trust the files in this folder?", "❯ 1. Yes", "  2. Yes, and remember this folder for future sessions", "  3. No (Esc)", "↑/↓ to navigate · enter to select · esc to cancel"];

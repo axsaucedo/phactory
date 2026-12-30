@@ -632,7 +632,7 @@ fn resumed(index: &Index, live: &Live, id: &str) -> Result<(String, String), Str
     }
     let home = std::env::var("HOME").unwrap_or_default();
     let folder = [&s.folder, &s.project, &home].into_iter().find(|d| Path::new(d).is_dir()).cloned().unwrap_or_default();
-    Ok((folder, crate::told::again(resume(s), &s.agent, !s.note.level.is_empty(), false)))
+    Ok((folder, crate::told::again(client::with_set(&s.agent, resume(s))?, &s.agent, !s.note.level.is_empty(), false)))
 }
 
 /// The same for several sessions that are in no pane, for `ph apply`. The index is read once.

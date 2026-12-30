@@ -351,6 +351,20 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
+## What each Copilot starts with
+
+```sh
+ph set copilot='--context long_context --allow-tool write'    # one line, as you type it
+ph set copilot=off
+ph set copilot-account=NAME                                   # the account that you mean
+```
+
+ph gives a new Copilot those options that its command line does not have. Your word there counts, and a `--deny-tool` is added to yours. That is so for `ph new`, `ph open`, a quick prompt and an automation, and for a `copilot` that you type yourself, if your zsh loads ph's `prompt.zsh` (`ph setup --zshrc`) and has no function of that name. One that runs keeps what it has, also after a restart. ph refuses an option that it does not know, a prompt and a session.
+
+Copilot has no option for the account. With `copilot-account` ph reads the name at the foot of each Copilot once, and tells you if it is another one: `/user switch` in that Copilot changes it. In a narrow pane, or with the name switched off in Copilot's `/statusline`, ph cannot read it and says nothing.
+
+Only you can change these two, and no session.
+
 ## Commands
 
 The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, `ph help COMMAND` tells all of one, and `ph skill` names the guides for whole jobs, such as starting a session and checking its work. What returns facts prints JSON with `--json`. A few to begin with are in [the README](../README.md#what-agents-get).

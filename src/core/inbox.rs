@@ -262,7 +262,7 @@ impl Core {
         self.comes(new);
     }
 
-    fn item(&self, p: &Pane, group: &str, kind: &str, says: String) -> Item {
+    pub(super) fn item(&self, p: &Pane, group: &str, kind: &str, says: String) -> Item {
         let mut row = self.row(p);
         // An agent that has just ended is still what broke off, and not the shell it leaves.
         if let Some(s) = p.agent.as_ref().filter(|_| row.agent.is_empty()) {
@@ -669,7 +669,7 @@ impl Core {
             Err(e) => return self.say(&i.who, e),
         };
         if there.is_none() {
-            self.panes[&id].input.send((crate::told::again(s.back(), &s.agent, !place.is_empty(), false) + "\r").into_bytes());
+            self.panes[&id].input.send((crate::told::again(self.with_set(&s.agent, s.back()), &s.agent, !place.is_empty(), false) + "\r").into_bytes());
         }
         let name = self.name_of(Some(id));
         self.change_items(|o| o.pane.is_empty() && o.session.as_ref().is_some_and(|o| o.id == s.id), |o| o.pane = name.clone());
