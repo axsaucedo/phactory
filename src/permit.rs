@@ -117,7 +117,9 @@ fn unmerged(g: &Gone, cwd: &str) -> Option<&'static str> {
 fn target(e: &Value) -> String {
     let command = e["tool_input"]["command"].as_str().unwrap_or("");
     let cwd = std::path::Path::new(e["cwd"].as_str().unwrap_or("."));
-    let parts = command::parts(command).unwrap_or_default();
+    // A sign that does not show has no parts there. It stands here as one that no remote and no folder has, so what has it in its name says nothing.
+    let command: String = command.chars().map(|c| if command::hidden(c) && !c.is_control() { '\u{fffd}' } else { c }).collect();
+    let parts = command::parts(&command).unwrap_or_default();
     let words: Vec<&str> = if let [one] = &parts[..] { one.words.iter().map(String::as_str).collect() } else { Vec::new() };
     let (at, rest) = match words[..] {
         ["git", "push", ref rest @ ..] => (cwd.to_path_buf(), rest),
