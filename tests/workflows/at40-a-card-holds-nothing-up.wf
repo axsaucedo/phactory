@@ -29,7 +29,7 @@ say A "permit Bash {\"command\":\"echo git push origin +main\"}"
 expect@10 A.text~="A rule for dangerous acts matched the text of this command" asks!~="A held"
 # In full: a card, and the session goes on.
 say S clear; sh push.sh main first
-expect@10 S.text~="asked-2" asks~="A held" A.text~="it is on their card"
+expect@10 S.text~="asked-2" asks~="A held" A.text~="it is on their card" A.state=working
 say A finish
 expect@5 A.state=done
 say S clear; sh asks.sh
@@ -43,8 +43,10 @@ expect asks~="A held"
 # The stand-in has 2 signs of that key in its line, which would stand before its next command.
 termkeys T Backspace Backspace
 # The same again, in other words of its own: no second card.
-say S clear; sh push.sh main second; sh asks.sh
-expect@10 S.text~="asked-2" S.text~="1\ntool: Bash"
+say S clear; sh push.sh main second
+expect@10 S.text~="asked-2" A.state=working
+say S clear; sh asks.sh
+expect@10 S.text~="listed-2" S.text~="1\ntool: Bash"
 say A finish
 advance 11000
 focus p5
@@ -55,14 +57,16 @@ say A finish
 expect@5 A.state=done
 # Another branch is another act, and has no yes.
 say S clear; sh push.sh other third
-expect@10 S.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\""
+expect@10 S.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\"" A.state=working
 say A finish
 # The very command goes through, and only once.
 say S clear; sh push.sh main fourth
-expect@10 A.text~="\"behavior\":\"allow\"" mandate-ledger.md.last~="A used the yes to this now, once"
+expect@10 A.text~="\"behavior\":\"allow\"" mandate-ledger.md.last~="A used the yes to this now, once" A.state=working
 say A finish
-say S clear; sh push.sh main fifth; sh asks.sh
-expect@10 S.text~="asked-2" S.text~="2\ntool: Bash"
+say S clear; sh push.sh main fifth
+expect@10 S.text~="asked-2" A.state=working
+say S clear; sh asks.sh
+expect@10 S.text~="listed-2" S.text~="2\ntool: Bash"
 say A finish
 # ctrl+c in its pane takes both back.
 advance 11000
@@ -70,7 +74,7 @@ type A "\x03"
 expect@10 asks!~="A held"
 # So it does with a yes that was not used yet.
 say S clear; sh push.sh main sixth
-expect@10 asks~="A held"
+expect@10 asks~="A held" A.state=working
 say A finish
 advance 11000
 focus p5
@@ -81,7 +85,7 @@ say A finish
 advance 11000
 type A "\x03"
 say S clear; sh push.sh main sixth
-expect@10 S.text~="asked-2" asks~="A held"
+expect@10 S.text~="asked-2" asks~="A held" A.state=working
 say A finish
 # What the card says beside the command counts too: the other side has another address by then, or the tool has one field more. Then there is a new card.
 advance 11000
@@ -92,7 +96,7 @@ expect@10 asks!~="A held" A.state=working
 say A finish
 write turn.sh "git -C r remote set-url origin $PWD/$1; echo turned-$((1+1))"
 say S clear; sh turn.sh other.git; sh push.sh main sixth
-expect@10 S.text~="turned-2" S.text~="asked-2" asks~="A held"
+expect@10 S.text~="turned-2" S.text~="asked-2" asks~="A held" A.state=working
 say A finish
 advance 11000
 focus p5
@@ -103,7 +107,7 @@ say A finish
 write field ",\"dangerouslyDisableSandbox\":true"
 write more.sh "sh push.sh main sixth \"$(cat field)\""
 say S clear; sh more.sh
-expect@10 S.text~="asked-2" asks~="A held"
+expect@10 S.text~="asked-2" asks~="A held" A.state=working
 say A finish
 say S clear; sh turn.sh far.git
 expect@5 S.text~="turned-2"
@@ -112,8 +116,10 @@ advance 11000
 type A "\x03"
 expect@10 asks!~="A held"
 write rel.sh "echo $1 > file; $PH_BIN send A \"permit Bash {\\\"command\\\":\\\"gh release create v9 -R github.com/me/shop --target $(cat new) $PWD/file\\\"}\" --enter; echo asked-$((1+1))"
-say S clear; sh rel.sh one; sh asks.sh
-expect@10 S.text~="asked-2" S.text~="the tag there now: none" S.text~="file: " asks~="A held"
+say S clear; sh rel.sh one
+expect@10 S.text~="asked-2" A.state=working
+say S clear; sh asks.sh
+expect@10 S.text~="listed-2" S.text~="the tag there now: none" S.text~="file: " asks~="A held"
 say A finish
 advance 11000
 focus p5
@@ -122,7 +128,7 @@ type p5 "yes A\r"
 expect@10 asks!~="A held" A.state=working
 say A finish
 say S clear; sh rel.sh two
-expect@10 S.text~="asked-2" asks~="A held"
+expect@10 S.text~="asked-2" asks~="A held" A.state=working
 say A finish
 advance 11000
 type A "\x03"
@@ -130,13 +136,13 @@ expect@10 asks!~="A held"
 # Five at most.
 write five.sh "for b in one two three four five six; do sh push.sh $b more; sleep 0.5; $PH_BIN send A finish --enter; sleep 1; done; jq length phantom/asks.json; echo five-$((1+1))"
 say S clear; sh five.sh
-expect@30 S.text~="5\nfive-2" A.text~="5 cards of this session wait already"
+expect@30 S.text~="5\nfive-2" A.text~="5 cards of this sess"
 advance 11000
 type A "\x03"
 expect@10 asks!~="A held"
 # A yes is over after 15 minutes.
 say S clear; sh push.sh main sixth
-expect@10 asks~="A held"
+expect@10 asks~="A held" A.state=working
 say A finish
 advance 11000
 focus p5
@@ -146,7 +152,7 @@ expect@10 asks!~="A held" A.state=working
 advance 901000
 say A finish
 say S clear; sh push.sh main seventh
-expect@10 S.text~="asked-2" asks~="A held"
+expect@10 S.text~="asked-2" asks~="A held" A.state=working
 # A no, with their words.
 say A finish
 advance 11000
@@ -187,7 +193,7 @@ say K clear
 say K claude --session-id kid-5
 expect@5 K.session=kid-5
 say S clear; sh yes.sh second
-expect@10 asks~="K held"
+expect@10 asks~="K held" K.state=working
 say K finish
 focus p5
 termkeys T C-u
@@ -201,11 +207,11 @@ say K clear
 say K claude --session-id kid-5
 expect@5 K.session=kid-5
 say S clear; sh yes.sh second
-expect@10 K.text~="\"behavior\":\"allow\"" mandate-ledger.md.last~="K used the yes to this now, once"
+expect@10 K.text~="\"behavior\":\"allow\"" mandate-ledger.md.last~="K used the yes to this now, once" K.state=working
 say K finish
 # After more than a minute it is gone, and there is a new card.
 say S clear; sh yes.sh third
-expect@10 asks~="K held"
+expect@10 asks~="K held" K.state=working
 say K finish
 focus p5
 termkeys T C-u
@@ -221,11 +227,11 @@ say K clear
 say K claude --session-id kid-5
 expect@5 K.session=kid-5
 say S clear; sh yes.sh third
-expect@10 S.text~="asked-2" asks~="K held" K.text!~="\"behavior\":\"allow\""
+expect@10 S.text~="asked-2" asks~="K held" K.text!~="\"behavior\":\"allow\"" K.state=working
 say K quit
 # Another conversation in that pane has nothing of the one before, also no yes.
 say S clear; sh push.sh main eighth
-expect@10 asks~="A held"
+expect@10 asks~="A held" A.state=working
 say A finish
 advance 11000
 focus p5
@@ -234,13 +240,15 @@ type p5 "yes A\r"
 expect@10 asks!~="A held" A.state=working
 say A finish
 say S clear; sh push.sh other eighth
-expect@10 asks~="A held"
+expect@10 asks~="A held" A.state=working
 say A finish
 say A agent --session-id kid-2
 expect@5 A.session=kid-2
-expect@10 asks!~="A held" A.text~="another conversation has begun in this pane"
+expect@10 asks!~="A held" A.text~="another conversation has begun in this pane" A.state=working
+say A finish
+expect@5 A.state=done
 say S clear; sh push.sh main eighth
-expect@10 S.text~="asked-2" asks~="A held"
+expect@10 S.text~="asked-2" asks~="A held" A.state=working
 say A finish
 # After a restart a yes is gone, and it hears that.
 advance 11000
@@ -253,10 +261,12 @@ expect@5 A.state=done
 restart
 term U 200 45 +shader
 expect@10 A.session=kid-2
-expect@15 A.text~="your question to the host user from before is gone"
+expect@15 A.text~="your question to the host user from before is gone" A.state=working
+say A finish
+expect@5 A.state=done
 expect asks!~="A held"
 newtab E /bin/sh
 termkeys U C-a g
 expect@15 focus=phantom U.screen~="FLOOR"
 say E sh push.sh main eighth
-expect@10 E.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\""
+expect@10 E.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\"" A.state=working
