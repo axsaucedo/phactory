@@ -6,8 +6,10 @@ size 160 40
 newtab L /bin/sh
 newtab C fake:copilot agent
 expect C.state=idle
-# Nothing is drawn yet.
-phrun A tell C "hello"
+# Nothing is drawn yet. A message waits 10 seconds for the line (j52), and is refused then.
+phbg A tell C "hello"
+expect log~="\"len\":5,\"op\":\"tell\""
+advance 11000
 expect A.code=1 A.err~="C did not get it: the line to type in is not on its screen, so it may be asking the host user something; nothing was typed" C.text!~="hello"
 # A question that it does not report.
 say C trust

@@ -5,6 +5,7 @@
 use super::Core;
 use super::children::Asked;
 use super::comments::Page;
+use super::dialog::stands;
 use super::feed::short;
 use super::pane::Pane;
 use super::requests::{REACTS, one_line};
@@ -36,6 +37,11 @@ const AGAIN: Duration = Duration::from_secs(15);
 /// arrive, though it had, and sent it twice.
 const SLOW: Duration = Duration::from_secs(15);
 
+/// For so long the message of a sender waits for Copilot's line to type in, which is gone for a moment while it starts or a menu closes,
+/// counted from when it came: those behind it do not add up to more than `ph tell` waits. And how often ph looks.
+const TRIES: Duration = Duration::from_secs(10);
+const LOOK: Duration = Duration::from_millis(500);
+
 /// How long a message is held for his line. Then its sender hears that it did not arrive.
 const HELD: Duration = Duration::from_secs(30 * 60);
 
@@ -47,6 +53,10 @@ pub(super) struct Tell {
     step: Step,
     /// When that step is over.
     due: Instant,
+    /// Until then it waits for a line to type in.
+    tries: Instant,
+    /// It has: a key of his that closed a menu there does not refuse it, and it is held.
+    waited: bool,
     /// None for what ph sends itself: it is tried again until it can be typed.
     reply: Option<SyncSender<Option<Reply>>>,
     /// The pane that sent it, which hears of it if it is held and then does not arrive.
@@ -69,7 +79,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), reply: None, from: None, held: false, id: String::new(), page: None, typed: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, typed: false }
     }
 }
 
@@ -129,7 +139,9 @@ impl Core {
         };
         let text = format!("From {who}, {}\n{}", crate::told::NOT_TYPED, no_sender(&said));
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| Asked::Need(p.needs.clone()));
-        self.tells.push(Tell { yes, reply: Some(reply), from, ..Tell::of_ph(id, text) });
+        // A yes is for what is asked now, so it does not wait.
+        let tries = Instant::now() + if r.yes.is_empty() { TRIES } else { Duration::ZERO };
+        self.tells.push(Tell { yes, tries, reply: Some(reply), from, ..Tell::of_ph(id, text) });
         self.go_on_telling();
     }
 
@@ -266,7 +278,7 @@ impl Core {
         // A held one goes on by the time since his keys.
         let (now, held) = (Instant::now(), self.tells.iter().filter(|t| t.held && t.step == Step::Wait).filter_map(|t| self.panes.get(&t.pane)));
         let keys = held.flat_map(|p| [p.typed.map(|t| t + PAUSE), p.typed.map(|t| t + HIS), p.asked.map(|t| t + PAUSE), p.asked.map(|t| t + HIS)]).flatten().filter(|t| *t > now);
-        self.tells.iter().filter(|t| t.step != Step::Wait || t.reply.is_none()).map(|t| t.due).chain(his).chain(keys).min()
+        self.tells.iter().filter(|t| t.step != Step::Wait || t.reply.is_none() || t.due > now).map(|t| t.due).chain(his).chain(keys).min()
     }
 
     /// Each message as far as it can go now, one after another for one pane.
@@ -295,7 +307,7 @@ impl Core {
                     left.push(t);
                 }
                 // Behind one that is held it is held too, or it would arrive before it.
-                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || left.iter().any(|l| l.held && l.pane == t.pane))) => {
+                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || t.waited && p.typed_lately(HIS).is_some() || left.iter().any(|l| l.held && l.pane == t.pane))) => {
                     if let Some(reply) = t.reply.take() {
                         let _ = reply.send(Some(Reply::text("held".into())));
                     }
@@ -408,6 +420,9 @@ impl Core {
         match t.step {
             // Enter was sent there just now, and what follows at once would be joined to that line.
             Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
+            Step::Wait if t.reply.is_some() && !over => return None,
+            // Not at a question that ph knows, nor behind a line of his: that is refused at once, or held.
+            Step::Wait if !t.held && now < t.tries && !p.at_prompt() && !p.unsent() && self.no_line(t.pane) && !stands(&p.term) => (t.due, t.waited) = (t.tries.min(now + LOOK), true),
             Step::Wait => {
                 let why = self.keeps_out(p, t.held);
                 // ph's word to go on is typed there if it can be: after a start of ph no hook may wait yet.
@@ -451,8 +466,10 @@ impl Core {
                     }
                     return Some(Ok("queued"));
                 }
-                // Where nobody waits for the answer there is time for an agent on a busy Mac.
-                (t.step, t.due) = (Step::Sent, Instant::now() + if t.reply.is_some() { REACTS } else { SLOW });
+                // Where nobody waits for the answer there is time for an agent on a busy Mac. And Copilot had a message and began 10 s
+                // after its sender had heard that it did not get it.
+                let slow = t.reply.is_none() || self.panes.get(&t.pane).is_some_and(|p| self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot"));
+                (t.step, t.due) = (Step::Sent, Instant::now() + if slow { SLOW } else { REACTS });
             }
             // It has said another state since.
             Step::Sent if p.asked.is_none() => {
