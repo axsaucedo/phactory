@@ -407,7 +407,11 @@ pub fn main() {
             Err(e) => fail(&e),
         },
         "hook" if arg(1) == "--read" => {
-            permit::before();
+            match arg(2).as_str() {
+                "codex" => permit::codex(),
+                "copilot" => permit::copilot(),
+                _ => permit::before(),
+            }
             0
         }
         "hook" => client::hook(arg(1) == "--hold"),
