@@ -237,6 +237,7 @@ impl Core {
             p.hand = if self.hand { Some(Instant::now()) } else { p.hand };
             p.typed = Some(Instant::now());
             let (mut first, mut waits) = (false, false);
+            let stops = matches!(&e, Ev::Key(k) if k.is('c', Mods::CTRL));
             match e {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(bytes),
                 Ev::Key(k) => {
@@ -259,6 +260,9 @@ impl Core {
                 _ => self.unhandled += 1,
             }
             self.typed_in(id, enter, true);
+            if stops {
+                self.permits.stopped(id);
+            }
             if first {
                 self.save();
             }
@@ -332,6 +336,10 @@ impl Core {
             p.his_key(k);
             let first = p.runs_again(&bytes, hand);
             p.his(bytes);
+            let id = p.id;
+            if k.is('c', Mods::CTRL) {
+                self.permits.stopped(id);
+            }
             if first {
                 self.save();
             }

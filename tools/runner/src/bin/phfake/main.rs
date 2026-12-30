@@ -470,9 +470,21 @@ static PLUGIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 /// A shell command that the model wants to run, as Copilot asks its hooks about it, by https://docs.github.com/en/copilot/reference/hooks-reference
 /// (read on 30 December 2026, not tried): the sections "preToolUse / PreToolUse", "preToolUse decision control" and "Exit codes for command
-/// hooks". Each hook with a fitting matcher gets the event on stdin. A `deny` or an exit code other than 0 is a no. No word, words that are no
+/// hooks". Tried with the real 1.0.130-18 on that day: a deny is obeyed, also after 330 s, and ctrl+c takes the command back but leaves the hook
+/// alone, so that it says "Cancelling" and works on until the hook ends by itself. Each hook with a fitting matcher gets the event on stdin. A `deny` or an exit code other than 0 is a no. No word, words that are no
 /// JSON, and a hook whose time is over let it run. Nothing is run here: it only says what Copilot would do.
 fn copilot_tool(input: &str) -> String {
+    HOOK.store(WAITS, Ordering::SeqCst);
+    let came = copilot_asks(input);
+    if HOOK.swap(0, Ordering::SeqCst) == TAKEN_BACK { osc7501("idle", "") + "taken back. " + &came } else { came }
+}
+
+/// Whether a hook of Copilot runs now, and whether ctrl+c has taken its command back meanwhile.
+static HOOK: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+const WAITS: u8 = 1;
+const TAKEN_BACK: u8 = 2;
+
+fn copilot_asks(input: &str) -> String {
     let input: serde_json::Value = serde_json::from_str(input).unwrap_or_default();
     let command = input["command"].as_str().unwrap_or("").to_string();
     let event = serde_json::json!({"hook_event_name": "PreToolUse", "session_id": "s", "timestamp": "2026-12-30T12:00:00.000Z", "cwd": "/work/shop", "tool_name": "Bash", "tool_input": input}).to_string();
@@ -660,6 +672,7 @@ impl FakeProg {
                     echo.extend_from_slice(format!("\r\x1b[K> {left}").as_bytes());
                     self.line = left.into();
                 }
+                0x03 if HOOK.compare_exchange(WAITS, TAKEN_BACK, Ordering::SeqCst, Ordering::SeqCst).is_ok() => echo.extend_from_slice(b"Cancelling\r\n"),
                 0x03 | 0x15 if self.pastes => {
                     self.line.clear();
                     echo.extend_from_slice(b"\r\x1b[K> ");
