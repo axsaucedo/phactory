@@ -153,7 +153,8 @@ impl Core {
         if let Some((c, _)) = &child {
             self.child_asks(id, c, &words);
         }
-        let menu = self.has_menus(id);
+        // Before a tool runs, Codex and Copilot show no question of their own.
+        let menu = r.kind != "no-menu" && self.has_menus(id);
         if r.text.is_empty() || !self.board_answers() || menu && self.sees(id) || self.permits.asks.len() >= MOST {
             let _ = reply.send(Some(Reply::ok()));
             return;

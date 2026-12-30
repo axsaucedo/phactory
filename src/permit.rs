@@ -70,6 +70,9 @@ const FAR: Duration = Duration::from_secs(5);
 /// may be old: somebody else can have pushed to the branch since. What cannot be found out is not merged.
 fn merged(g: &Gone, cwd: &str) -> bool {
     let at = std::path::Path::new(cwd).join(&g.folder);
+    if !at.is_absolute() {
+        return false; // the agent does not say where it runs, and another folder can have another remote
+    }
     let git = |a: &[&str]| {
         let mut c = std::process::Command::new("git");
         // It only reads, and asks nobody for a login: without one there is no answer, and then there is a card.
@@ -113,6 +116,9 @@ fn target(e: &Value) -> String {
         ["git", "-C", folder, "push", ref rest @ ..] => (cwd.join(folder), rest),
         _ => return String::new(),
     };
+    if !at.is_absolute() {
+        return String::new();
+    }
     let git = |a: &[&str]| std::process::Command::new("git").arg("-C").arg(&at).args(a).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty());
     let bare = |url: String| match url.split_once("://") {
         Some((kind, rest)) => format!("{kind}://{}", rest.rsplit_once('@').map_or(rest, |r| r.1)),
@@ -133,19 +139,23 @@ pub fn words(e: &Value) -> String {
 }
 
 /// All of what is asked: the tool, the folder and each field of its input.
-fn whole(e: &Value, why: &str) -> String {
+fn whole(e: &Value, target: &str, why: &str) -> String {
     let mut t = format!("tool: {}\nfolder: {}", e["tool_name"].as_str().unwrap_or("?"), e["cwd"].as_str().unwrap_or("?"));
     for (k, v) in e["tool_input"].as_object().into_iter().flatten() {
         let v = v.as_str().map_or_else(|| v.to_string(), String::from);
         t += &if v.contains('\n') { format!("\n{k}:\n    {}", v.replace('\n', "\n    ")) } else { format!("\n{k}: {v}") };
     }
     let why = if why.is_empty() { String::new() } else { format!("\nit waits since: {why}") };
-    client::plain(&(t + &target(e) + &why))
+    client::plain(&(t + target + &why))
 }
 
-/// `ph hook --hold`, with the event `PermissionRequest`. Says the decision to Claude Code, or nothing.
-pub fn hold(e: &Value) {
-    // Claude Code may end the shell that runs this and not this. Then nobody would hear the answer.
+/// What the agent says of its command, for the title of the card. It is a word of the agent's and may be wrong: the text is what counts.
+fn title(says: &str) -> String {
+    client::plain(&says.split_whitespace().collect::<Vec<_>>().join(" ")).chars().take(200).collect()
+}
+
+/// An agent may end the shell that runs this and not this. Then nobody would hear the answer.
+fn ends_with_its_shell() {
     std::thread::spawn(|| {
         // SAFETY: getppid only answers.
         let by = unsafe { libc::getppid() };
@@ -154,13 +164,66 @@ pub fn hold(e: &Value) {
         }
         std::process::exit(0);
     });
+}
+
+/// What the agent is told for an answer that is no yes, or None for an empty one.
+fn no(word: &str, why: &str) -> Option<String> {
+    Some(match word {
+        "no" => format!("The host user said no to this{}. Do not try it in another way; ask them what they want instead.", if why.is_empty() { String::new() } else { format!(": {why}") }),
+        "late" => format!("Nobody has answered this on the host user's card within {} minutes, so it is refused for now. Go on with the rest, and do not try it in another way. If it still matters at the end, tell them with ph needs what waits. Once they are there, run it again: their yes counts only on the card that comes then.", WAITS / 60),
+        "hangs" => "ph does not answer, so nobody can be asked, and this is refused for now. Go on with the rest, and do not try it in another way.".into(),
+        _ => return None,
+    })
+}
+
+/// So long before the time of its hook is over it says no by itself: Codex and Copilot run the command then.
+const BEFORE: u64 = 60;
+
+/// Why a command may not run now, or None: nothing of it waits for a yes, or the host user has said it on the card. For the hook of an
+/// agent that runs before a tool and shows no question of its own, so whatever is not a yes is a no. `cwd` is where the command runs, empty
+/// if the agent does not say it, and `child` the id of its subagent, if one asks.
+pub fn refused(command: &str, cwd: &str, says: &str, child: &str) -> Option<String> {
+    card(command, cwd, says, child, waits(command, cwd)?)
+}
+
+/// The same for an event `said` that has no command where ph knows one.
+pub fn unread(said: &str) -> Option<String> {
+    let word = |w: &str| matches!(w.to_lowercase().as_str(), "push" | "gh");
+    let speaks = said.to_lowercase().contains("api.github") || said.split(|c: char| !c.is_alphanumeric()).any(word);
+    if speaks { card(said, "", "", "", "ph cannot read what the agent is about to run, and it speaks of a push, gh or GitHub's interface") } else { None }
+}
+
+fn card(command: &str, cwd: &str, says: &str, child: &str, why: &str) -> Option<String> {
+    ends_with_its_shell();
+    let folder = if cwd.is_empty() { "the agent does not say it" } else { cwd };
+    let mut e = json!({"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}});
+    let target = target(&e);
+    e["cwd"] = folder.into();
+    let text = whole(&e, &target, why);
+    if text.len() > MOST {
+        return Some(format!("This waits for the host user's yes ({why}), and it is too long for a card, so it is refused. Run what needs the yes as a short command of its own."));
+    }
+    let ask = json!({"op": "permit", "pane": client::my_pane(), "title": title(says), "name": child, "kind": "no-menu", "data": client::b64(&words(&e)), "text": text});
+    let (say, said) = std::sync::mpsc::channel();
+    std::thread::spawn(move || say.send(client::ask(ask)));
+    let said = said.recv_timeout(Duration::from_secs(HOLD as u64 - BEFORE)).map_or("over".into(), |r| r.unwrap_or("hangs".into()));
+    let (word, reason) = said.split_once('\n').unwrap_or((&said, ""));
+    if word == "yes" {
+        return None;
+    }
+    let none = || format!("This waits for the host user's yes ({why}), and there is no card for it now: the Phactory Floor is not open, or the card was taken back before they answered. So it is refused for now. Go on with the rest, and do not try it in another way. If it still matters at the end, tell them with ph needs what waits.");
+    Some(no(word, reason).unwrap_or_else(none))
+}
+
+/// `ph hook --hold`, with the event `PermissionRequest`. Says the decision to Claude Code, or nothing.
+pub fn hold(e: &Value) {
+    ends_with_its_shell();
     let command = e["tool_input"]["command"].as_str().unwrap_or("");
     let why = waits(command, e["cwd"].as_str().unwrap_or("."));
-    let (me, text) = (client::my_pane(), whole(e, why.unwrap_or("")));
+    let (me, text) = (client::my_pane(), whole(e, &target(e), why.unwrap_or("")));
     // Without the text the daemon hears of the question, for a subagent's row, and does not hold it.
     let text = if text.len() > MOST || why.is_none() && !by_rule(command) { String::new() } else { text };
-    // What the agent says of its command, for the title of the card. It is a word of the agent's and may be wrong: `text` is what counts.
-    let says = client::plain(&e["tool_input"]["description"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ")).chars().take(200).collect::<String>();
+    let says = title(e["tool_input"]["description"].as_str().unwrap_or(""));
     let ask = json!({"op": "permit", "pane": me, "title": says, "name": e["agent_id"].as_str().unwrap_or(""), "data": client::b64(&words(e)), "text": text});
     // ph has gone or hangs. Where nobody sees a menu that has to end in a no, and else Claude Code asks in its own pane.
     let alone = crate::told::NOBODY_SITS.iter().any(|k| std::env::var(k).is_ok_and(|v| !v.is_empty()));
@@ -169,10 +232,10 @@ pub fn hold(e: &Value) {
     let decision = match word {
         // This one call, and nothing more: no rule for the next ones is ever sent (`updatedPermissions`).
         "yes" => json!({"behavior": "allow"}),
-        "no" => json!({"behavior": "deny", "message": format!("The host user said no to this{}. Do not try it in another way; ask them what they want instead.", if why.is_empty() { String::new() } else { format!(": {why}") })}),
-        "late" => json!({"behavior": "deny", "message": format!("Nobody has answered this on the host user's card within {} minutes, so it is refused for now. Go on with the rest, and do not try it in another way. If it still matters at the end, tell them with ph needs what waits. Once they are there, run it again: their yes counts only on the card that comes then.", WAITS / 60)}),
-        "hangs" => json!({"behavior": "deny", "message": "ph does not answer, so nobody can be asked, and this is refused for now. Go on with the rest, and do not try it in another way."}),
-        _ => return,
+        _ => match no(word, why) {
+            Some(message) => json!({"behavior": "deny", "message": message}),
+            None => return,
+        },
     };
     println!("{}", json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}));
 }
