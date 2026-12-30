@@ -12,6 +12,7 @@ use crate::layout::PaneId;
 use crate::proto::Req;
 use crate::screen::screen_text;
 use crate::state::State;
+use crate::vt::Terminal;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -120,18 +121,23 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
     Some(Shown { text: rows[start..=end].join("\n"), yes: if cut { Vec::new() } else { yes }, lasting, ends: !lasting, cut, ..Default::default() })
 }
 
-/// A question of Copilot, as 1.0.130 draws it, seen on 28 December 2026: whether a folder is trusted, for this session or for good, or a
-/// command may run. It stands in a frame at the end of the screen. Of a long command the beginning fits, and a row says that there is more.
+/// A question of Copilot, as 1.0.130 draws it, seen on 28 and 29 December 2026: whether a folder is trusted, for this session or for good,
+/// an extension is started, or a command may run. It stands in a frame at the end of the screen, with at most the status line of the
+/// host user below it, one row. Of a long command the beginning fits, and a row says that there is more.
 fn of_copilot(rows: &[&str]) -> Option<Shown> {
-    let end = rows.iter().rposition(|r| !r.is_empty())?;
+    let last = rows.iter().rposition(|r| !r.is_empty())?;
+    let end = if last > 0 && rows[last - 1].starts_with('╰') { last - 1 } else { last };
     let start = rows[..end].iter().rposition(|r| !r.starts_with('│')).filter(|i| rows[*i].starts_with('╭') && rows[end].starts_with('╰'))?;
     let inner: Vec<&str> = rows[start + 1..end].iter().map(|r| r.trim_matches('│').trim_end()).collect();
     inner.last().filter(|r| r.ends_with("enter to select · esc to cancel"))?;
-    let trust = inner.iter().any(|r| r.trim() == "Do you trust the files in this folder?");
-    if !trust && !inner.iter().any(|r| r.trim() == "Do you want to run this command?") {
+    let (first, all) = numbered(&inner, 3)?;
+    // Not in the first row: that is a title, which the session writes itself for a command (at27).
+    let asked = inner.get(1..first)?.iter().rev().map(|r| r.trim()).find(|r| ["Do you trust the files in this folder?", "Do you want to run this command?"].contains(r));
+    // A no to these two does not end the turn: an extension is left out, and the session goes on.
+    let trust = asked.map_or(inner[0].starts_with(" Launch extension \""), |r| r.starts_with("Do you trust"));
+    if !trust && asked.is_none() {
         return None;
     }
-    let (first, all) = numbered(&inner, 3)?;
     let yes = choose(&all, all.iter().position(|a| a.1 == "Yes")?)?;
     let cut = inner[..first].iter().any(|r| r.contains('…') || r.trim_start().starts_with(['↓', '↑']));
     Some(Shown { text: inner.join("\n"), yes: if cut { Vec::new() } else { yes }, ends: !trust, cut, ..Default::default() })
@@ -221,6 +227,11 @@ fn of_claude(rows: &[&str]) -> Option<Shown> {
     Some(Shown { text, yes: if cut { Vec::new() } else { choose(&all, yes)? }, no: choose(&all, no)?, lasting: lasting.is_some(), cut, ..Default::default() })
 }
 
+/// Whether one stands there now.
+pub(super) fn stands(t: &Terminal) -> bool {
+    dialog(&screen_text(t)).is_some()
+}
+
 impl Core {
     /// Whether the screens are to be looked at again, and when next.
     pub(super) fn dialogs_due(&self) -> Option<Instant> {
@@ -248,14 +259,15 @@ impl Core {
         }
     }
 
-    /// Copilot asks whether to trust a folder and says `idle`: the pane waits for them all the same, for as long as the question is there.
+    /// Copilot asks whether to trust a folder and says `idle`, and for an extension `blocked` without a word: the pane waits for them all the same, for as long as the question is there.
+    /// One that has said no state yet draws nothing: what stands there is from before it, and a yes would go to what it asks first (at26).
     pub(super) fn copilot_asks(&mut self, id: PaneId) {
-        const TRUST: &str = "trust this folder";
+        const ASKS: [&str; 2] = ["trust this folder", "start an extension"];
         let Some(p) = self.panes.get_mut(&id) else { return };
-        let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).is_some_and(|d| !d.ends);
-        if asks {
-            self.prompts(id, TRUST);
-        } else if p.prompt == TRUST {
+        let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).filter(|d| !d.ends && p.own.0 != State::None);
+        if let Some(d) = asks {
+            self.prompts(id, ASKS[d.text.starts_with(" Launch extension") as usize]);
+        } else if ASKS.contains(&p.prompt.as_str()) {
             p.prompt.clear();
             self.settle(id);
         }

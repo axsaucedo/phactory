@@ -46,9 +46,9 @@ pub(super) struct Started {
 }
 
 pub(super) struct Feed {
-    sub: Sub,
+    pub(super) sub: Sub,
     /// Empty for one that only listens.
-    name: String,
+    pub(super) name: String,
     /// The process group it is in, which tells one that ph started last from one of before.
     group: i32,
     /// What its entry in the sidebar says at the right, if it has one.
@@ -114,6 +114,7 @@ impl Core {
                 self.feeds[i].line = short(&r.text, 60);
                 Ok(())
             }
+            "float" => self.feed_float(&self.feeds[i].name.clone(), &r),
             "row" => self.feed_row(self.feeds[i].name.clone(), &r).map_err(|e| format!("{}: {e}", short(&r.pane, 60))),
             other => Err(format!("a feed has no op {other:?}")),
         });
@@ -132,6 +133,7 @@ impl Core {
         let Some(i) = self.feeds.iter().position(|f| f.sub.id == id) else { return };
         let f = self.feeds.remove(i);
         f.sub.close();
+        self.float.take_if(|x| x.feed == f.name);
         let left: Vec<PaneId> = self.panes.values().filter(|p| !f.name.is_empty() && p.feed == f.name && p.exit.is_empty() && p.reporter.is_none()).map(|p| p.id).collect();
         for id in left {
             self.panes.entry(id).and_modify(|p| p.set_children(&[]));
@@ -243,6 +245,7 @@ impl Core {
         }
         self.feeds = feeds;
         gone.into_iter().for_each(|id| self.feed_gone(id));
+        self.tell_float_panes();
     }
 
     /// An event of a pane, with what `ph ls --json` says of it, by the same names.

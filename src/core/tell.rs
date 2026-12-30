@@ -3,6 +3,7 @@
 // held: until he has sent the line that he may have there. And a yes in the
 // owner's name: only the phantom's, under a line of the mandate, which he writes, and in the ledger.
 use super::Core;
+use super::children::Asked;
 use super::comments::Page;
 use super::feed::short;
 use super::pane::Pane;
@@ -13,8 +14,10 @@ use crate::clock::Instant;
 use crate::input::{self, KeyEv};
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
+use crate::pty;
 use crate::screen::screen_text;
 use crate::vt::{self, Key, Mode, Mods};
+use std::os::fd::AsRawFd;
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
@@ -39,8 +42,8 @@ const HELD: Duration = Duration::from_secs(30 * 60);
 pub(super) struct Tell {
     pane: PaneId,
     text: String,
-    /// For a yes: what the session needed him for then.
-    yes: Option<String>,
+    /// For a yes: what it answers.
+    yes: Option<Asked>,
     step: Step,
     /// When that step is over.
     due: Instant,
@@ -98,7 +101,7 @@ impl Core {
 
     pub(super) fn tell(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
         let Some(id) = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()) else {
-            let _ = reply.send(Some(self.refuse("tell", &r.pane, format!("no such pane {}", r.pane))));
+            let _ = reply.send(Some(self.refuse("tell", &r.pane, "", format!("no such pane {}", r.pane))));
             return;
         };
         // In a shell the program in front is this very ph.
@@ -112,12 +115,12 @@ impl Core {
         let said = match said {
             Ok(said) => said,
             Err(e) => {
-                let _ = reply.send(Some(self.refuse("tell", &r.pane, format!("{e}; nothing was sent"))));
+                let _ = reply.send(Some(self.refuse("tell", &r.pane, &r.yes, format!("{e}; nothing was sent"))));
                 return;
             }
         };
         let text = format!("From {who}, {}\n{}", crate::told::NOT_TYPED, no_sender(&said));
-        let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| p.needs.clone());
+        let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| Asked::Need(p.needs.clone()));
         self.tells.push(Tell { yes, reply: Some(reply), from, ..Tell::of_ph(id, text) });
         self.go_on_telling();
     }
@@ -135,7 +138,7 @@ impl Core {
             let said = match new {
                 Ok(None) => None,
                 Ok(Some(before)) => Some(Reply::text(before)),
-                Err(e) => Some(self.refuse("enter", &r.pane, format!("{e}; nothing was typed"))),
+                Err(e) => Some(self.refuse("enter", &r.pane, "", format!("{e}; nothing was typed"))),
             };
             if said.is_some() {
                 let _ = reply.send(said);
@@ -143,21 +146,20 @@ impl Core {
             }
         }
         match self.line_of_card(&r) {
-            // As a yes: never held for later, and what the session needed them for is over once it is taken.
-            Ok((id, text)) => {
-                let needs = self.panes.get(&id).map(|p| p.needs.clone());
-                self.tells.push(Tell { yes: needs, reply: Some(reply), id: r.id, ..Tell::of_ph(id, text) });
+            // As a yes: never held for later, and what it answers is over once it is taken.
+            Ok((id, text, asked)) => {
+                self.tells.push(Tell { yes: Some(asked), reply: Some(reply), id: r.id, ..Tell::of_ph(id, text) });
                 self.go_on_telling();
             }
             Err(e) => {
                 self.answer_entered(&r.id, Err(&e), false);
-                let _ = reply.send(Some(self.refuse("enter", &r.pane, format!("{e}; nothing was typed"))));
+                let _ = reply.send(Some(self.refuse("enter", &r.pane, "", format!("{e}; nothing was typed"))));
             }
         }
     }
 
-    /// Where the answer goes and all that is typed, once it is sure that it can be, that a key of theirs sent it, and that the ledger has it.
-    fn line_of_card(&mut self, r: &Req) -> Result<(PaneId, String), String> {
+    /// Where the answer goes, all that is typed and the question that it ends, once it is sure that it can be, that a key of theirs sent it, and that the ledger has it.
+    fn line_of_card(&mut self, r: &Req) -> Result<(PaneId, String, Asked), String> {
         self.by_their_key(r)?;
         let id = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()).ok_or(format!("no such pane {}", r.pane))?;
         // The name of a pane that is closed can be that of another one now.
@@ -173,12 +175,15 @@ impl Core {
         if !["yes", "no"].contains(&r.text.as_str()) || r.name.is_empty() || !r.name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
             return Err("it needs yes or no, and the name of its card".into());
         }
-        if let Some(why) = self.keeps_out(&self.panes[&id], false) {
+        // The Floor shows what waited some seconds ago. What comes without an id is a comment to a dialog that is over, and no answer.
+        let p = &self.panes[&id];
+        let asked = if r.name == r.pane && !r.id.is_empty() { self.still_asks(p, &r.title)? } else { Asked::Need(p.needs.clone()) };
+        if let Some(why) = self.keeps_out(p, false) {
             return Err(why);
         }
         let card = if r.name == r.pane { "the card of this session".into() } else { format!("card {}", r.name) };
         self.ledger(&format!("{}, {} on {card} of the Phactory Floor (\"{}\"), by keys from a terminal window, typed there: {}", r.pane, r.text, one_line(&r.title), serde_json::json!(said)))?;
-        Ok((id, format!("{said}\n(Given by the host user with their own key on {card} of the Phactory Floor.)")))
+        Ok((id, format!("{said}\n(Given by the host user with their own key on {card} of the Phactory Floor.)"), asked))
     }
 
     /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session
@@ -303,7 +308,7 @@ impl Core {
                     }
                     if let Some(reply) = t.reply {
                         let pane = self.name_of(Some(t.pane));
-                        let _ = reply.send(Some(answer.map_or_else(|why| self.refuse("tell", &pane, why), |a| Reply::text(a.into()))));
+                        let _ = reply.send(Some(answer.map_or_else(|why| self.refuse("tell", &pane, "", why), |a| Reply::text(a.into()))));
                     }
                 }
                 None => left.push(t),
@@ -500,6 +505,23 @@ impl Pane {
     /// Bytes that he typed: after a message that is being typed there now, and never into it.
     pub(super) fn his(&mut self, b: Vec<u8>) {
         if self.telling.is_some() { self.later.push(b) } else { self.input.send(b) }
+    }
+
+    /// `bytes` are about to be typed here. If they are the first since a restart and Enter alone, the command that ran here before it
+    /// (saved.rs) goes in front of them. With anything else it is forgotten. It is not typed before that: what comes next would be
+    /// joined to it, and no key takes a line away in every shell and state. It has to stand on the screen still, since a shell can clear
+    /// that as it starts and an Enter out of habit must not run what nobody sees, and the shell has to be in front. True if there was one.
+    pub(super) fn runs_again(&mut self, bytes: &[u8]) -> bool {
+        if self.ran.is_empty() || bytes.is_empty() {
+            return false;
+        }
+        let ran = std::mem::take(&mut self.ran);
+        let bare = |s: &str| s.split_whitespace().collect::<String>(); // it can go over several rows
+        let seen = || bare(&screen_text(&self.term)).contains(&bare(&format!("{}: {ran}", super::saved::ENTER)));
+        if bytes == b"\r" && super::saved::fits(&ran) && pty::foreground(self.master.as_raw_fd()) == Some(self.pid) && seen() {
+            self.input.send(ran.into_bytes());
+        }
+        true
     }
 
     /// What a key of his does to his line. Only what puts text there makes one: letters, a paste, and

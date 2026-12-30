@@ -241,7 +241,7 @@ test-quick: build-quick tools ## Run only the workflows whose names start with O
 FAST_IN := target/fast
 FAST := $(CURDIR)/$(FAST_IN)/root/
 FAST_AS := target/release/ph target/tools/release/runner target/tools/release/phfake
-fast-build:
+fast-build: | $(GHOSTTY_DIR)/VERSION
 	cargo build --offline --locked --manifest-path tools/fast/Cargo.toml --target-dir $(FAST_IN)
 	@mkdir -p tmp $(FAST)forks $(FAST)target/release $(FAST)target/tools/release
 	@for f in $$(git ls-files | cut -d/ -f1 | sort -u) deps; do [ -L $(FAST)$$f ] || ln -s $(CURDIR)/$$f $(FAST)$$f; done

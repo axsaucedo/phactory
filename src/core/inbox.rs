@@ -5,7 +5,7 @@
 // It is in a file (waiting.rs) and not only in memory, since what waits has to be there after
 // a restart, a crash and a kill. Not here: the state of a pane (children.rs), and the list the
 // rows are drawn in (list.rs).
-use super::children::NEEDS;
+use super::children::{Asked, NEEDS};
 use super::list::Line;
 use super::news::HANGS;
 use super::pane::Pane;
@@ -357,6 +357,50 @@ impl Core {
         let name = self.name_of(Some(id));
         self.is_read(if one.is_some() { "settled by a yes" } else { "settled" }, |i| i.pane == name && i.kind == NEEDS && one.is_none_or(|o| i.said() == o));
         self.inbox.open.iter().rfind(|i| i.pane == name && i.run.is_empty() && i.kind == NEEDS).map(|i| i.said().to_string()).unwrap_or_default()
+    }
+
+    /// The answer to this row of the phantom's has been typed into its session.
+    pub(super) fn row_answered(&mut self, id: PaneId, says: &str) {
+        let name = self.name_of(Some(id));
+        self.is_read("answered", |i| i.pane == name && i.run.is_empty() && i.kind == ASKED && i.says == says);
+    }
+
+    /// What the rows of a session say that wait for an answer.
+    pub(super) fn asked_on_cards<'a>(&'a self, name: &'a str) -> impl Iterator<Item = String> + 'a {
+        self.inbox.open.iter().filter(move |i| i.pane == name && i.run.is_empty() && [ASKED, NEEDS].contains(&i.kind.as_str())).map(|i| i.says.clone())
+    }
+
+    /// The projects of the pieces of work that a session has or had, from the file that the Floor has them in: a piece can end between the
+    /// drawing of the card and the key. Without the file, or with a broken one, there are none.
+    fn projects_of(&self, name: &str) -> Vec<String> {
+        let file = self.dir().and_then(|d| std::fs::read(format!("{d}/phantom/board/.work")).ok());
+        let rows: Vec<Value> = file.and_then(|f| serde_json::from_slice(&f).ok()).unwrap_or_default();
+        rows.iter().filter(|w| w["session"] == name).filter_map(|w| w["project"].as_str()).filter(|j| !j.is_empty()).map(str::to_string).collect()
+    }
+
+    /// What an answer on the card of a session ends, if it still waits for what the card says. `title` is as the Floor makes it (waits() in its store.py): one line, cut above 180 characters,
+    /// and then with the project of the session's piece of work in front, unless the line begins with that already.
+    pub(super) fn still_asks(&self, p: &Pane, title: &str) -> Result<Asked, String> {
+        let projects = self.projects_of(&p.name);
+        let is = |says: &str| {
+            let all = says.split_whitespace().collect::<Vec<_>>().join(" ");
+            let line = match all.chars().count() {
+                0 => "It waits for you".into(),
+                1..=180 => all,
+                _ => all.chars().take(177).collect::<String>() + "...",
+            };
+            title == line || projects.iter().any(|j| !line.to_lowercase().starts_with(&format!("{}:", j.to_lowercase())) && title == format!("{j}: {line}"))
+        };
+        let rows = || self.inbox.open.iter().filter(|i| i.pane == p.name && i.run.is_empty());
+        // The phantom may have put it in other words.
+        if !p.needs.is_empty() && (is(&p.needs) || rows().any(|i| i.kind == NEEDS && i.said() == p.needs && is(&i.says))) {
+            return Ok(Asked::Need(p.needs.clone()));
+        }
+        if let Some(i) = rows().find(|i| i.kind == ASKED && is(&i.says)) {
+            return Ok(Asked::Row(i.says.clone()));
+        }
+        let now = Some(&p.needs).filter(|n| !n.is_empty()).or_else(|| rows().rfind(|i| i.kind == ASKED).map(|i| &i.says));
+        Err(now.map_or("what the card asks is over, and the session waits for nothing now".into(), |n| format!("it asks something else by now than the card says: {n}")))
     }
 
     /// The pane goes, and its rows are read, whoever closed it. If its program was killed or failed

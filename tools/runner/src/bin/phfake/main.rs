@@ -105,7 +105,7 @@
 //!   phfake floor    with a file `letters` a Floor that takes these after C-a (floor_keys). Else it
 //!                   stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
-//!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), enter-ready, send@ID TEXT, an answer for the
+//!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), title TEXT, what the cards after it are called, enter-ready, send@ID TEXT, an answer for the
 //!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, to the card as it stands now, but only once a file "late-goes" is in PH_DIR), wrong (yes, to a changed text), child (yes, by a program it
 //!                   starts). It prints what ph says.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
@@ -261,6 +261,10 @@ fn write_session(id: &str, prompt: &str) {
         }
         "codex" => {
             let Some(dir) = dir_of("CODEX_HOME") else { return };
+            // It names no session before the first prompt.
+            if prompt.is_empty() && id.starts_with("unsaid") {
+                return;
+            }
             id.push_str(&"0".repeat(36usize.saturating_sub(id.len()))); // Codex ids are 36-character UUIDs
             let day = format!("{dir}/sessions/{}", now(c"%Y/%m/%d"));
             mkdir_all(&day, 0o700);
@@ -268,7 +272,13 @@ fn write_session(id: &str, prompt: &str) {
             if !prompt.is_empty() {
                 s += &(codex_prompt("2026-01-02T03:04:05.000Z", prompt) + "\n");
             }
-            let _ = write_file(&format!("{day}/rollout-{}-{id}.jsonl", now(c"%Y-%m-%dT%H-%M-%S")), s.as_bytes(), 0o600);
+            let path = format!("{day}/rollout-{}-{id}.jsonl", now(c"%Y-%m-%dT%H-%M-%S"));
+            let _ = write_file(&path, s.as_bytes(), 0o600);
+            // It stays open for as long as the session does, as in a Codex without a server. An id that begins with
+            // "served" is of one whose sessions are open in a server of its own and not in it, as the real 0.180.0 has it.
+            if !id.starts_with("served") {
+                std::mem::forget(std::fs::OpenOptions::new().append(true).open(&path));
+            }
         }
         "copilot" => {
             let Some(dir) = dir_of("COPILOT_HOME").filter(|_| id != "unseen") else { return };
@@ -797,6 +807,14 @@ impl FakeProg {
                 write_name(&self.session, &line[7..]);
                 format!("renamed {}\r\n> ", &line[7..])
             }
+            // Another conversation in the same process, as after /clear or /new. Without an id it only prints its first line again.
+            _ if line == "agent" || line.starts_with("agent --session-id ") => {
+                if let Some(id) = line.strip_prefix("agent --session-id ") {
+                    self.session = id.into();
+                }
+                write_session(&self.session, "");
+                format!("agent {} ready\r\n{}> ", self.session, osc7501("idle", ""))
+            }
             "quit" => {
                 self.agent = false;
                 return (osc7501("clear", "") + "bye\r\n" + PROMPT, self.kind == "agent");
@@ -808,6 +826,14 @@ impl FakeProg {
             _ => {
                 if self.session.starts_with("unsaid") {
                     write_session(&self.session, line);
+                }
+                // The real one writes each prompt into its session.
+                if self.session.starts_with("served") && my_name() == "codex" {
+                    let day = format!("{}/sessions/{}", std::env::var("CODEX_HOME").unwrap_or_default(), now(c"%Y/%m/%d"));
+                    let end = format!("-{:0<36}.jsonl", self.session);
+                    let file = std::fs::read_dir(day).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with(&end));
+                    let file = file.and_then(|p| std::fs::OpenOptions::new().append(true).open(p).ok());
+                    let _ = file.map(|mut f| writeln!(f, "{}", codex_prompt("2026-01-02T03:04:05.000Z", line)));
                 }
                 format!("said: {line}\r\n> ")
             }
@@ -1334,6 +1360,7 @@ fn floor() {
         request(&serde_json::json!({"op": "answer", "text": "ready"}));
     }
     println!("FLOOR");
+    let mut title = "New work".to_string();
     // `2 A,B` answers both with the one key of that line.
     let each = |l: String| match l.split_once(' ') {
         Some((w, panes)) if w.starts_with(|c: char| c.is_ascii_digit()) => panes.split(',').map(|p| format!("{w} {p}")).collect::<Vec<_>>(),
@@ -1361,9 +1388,13 @@ fn floor() {
             println!("enter-ready: {:?}", request(&serde_json::json!({"op": "enter", "text": "ready"})));
             continue;
         }
+        if word == "title" {
+            title = why.into();
+            continue;
+        }
         if word == "enter" || word.starts_with("enter@") {
             let w: Vec<&str> = why.splitn(4, ' ').collect();
-            println!("entered: {}", request(&serde_json::json!({"op": "enter", "id": word.split('@').nth(1).unwrap_or(""), "session": word.split('@').nth(2).unwrap_or(""), "pane": w[0], "name": w[1], "text": w[2], "title": "New work", "data": b64_encode(w[3].as_bytes())})));
+            println!("entered: {}", request(&serde_json::json!({"op": "enter", "id": word.split('@').nth(1).unwrap_or(""), "session": word.split('@').nth(2).unwrap_or(""), "pane": w[0], "name": w[1], "text": w[2], "title": title, "data": b64_encode(w[3].as_bytes())})));
             continue;
         }
         if let Some(id) = word.strip_prefix("send@") {

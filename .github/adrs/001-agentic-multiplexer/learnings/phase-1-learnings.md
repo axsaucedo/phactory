@@ -558,3 +558,5 @@ Appended as they happen, newest last.
 - 2026-12-29: keys that ph sends one after the other can reach a program in one read. A stand-in that compares a whole read with one key drops them; the real Claude Code took eight answers of eight as chosen, up to two rows from the mark.
 - 2026-12-29: `make agents-real` had stopped at its first step since the phantom begins with a card of its own, and nobody saw it, since nothing runs it by itself.
 - 2026-12-29: Claude Code 2.1.358 writes the summary for an old conversation by itself, a little before it would compact. Taking it at a resume makes no further request to the model, and all of the old conversation stays in its file.
+- 2026-12-29: a resumed Copilot 1.0.130-6 keeps Allow All and autopilot, whatever its help says of the setting, and forgets its deny rules. From the help alone the mend would have been for the wrong half: 5 trials with the real program and a scripted model took 2 minutes.
+- 2026-12-29: ph's cards for Copilot had passed with the real program in a home of its own, and were missing for a host user with a status line, one row below the frame.

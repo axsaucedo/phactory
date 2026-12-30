@@ -2,7 +2,7 @@
 // the view into its history, and what runs in it (program, folder, agent).
 // Not here: where a pane is on screen, its focus and its closing (core.rs).
 use super::auto::Live;
-use super::children::{Child, NEEDS};
+use super::children::{Asked, Child, NEEDS};
 use super::temp::Temp;
 use super::{Core, Msg};
 use crate::state::State;
@@ -210,7 +210,7 @@ pub struct Pane {
     /// `ph done` was said in this turn, or in the one that has ended. What stands in `proof` can be of an older one.
     pub(super) said: bool,
     /// A yes that is in its box: the need that it answers.
-    pub(super) yes: Option<String>,
+    pub(super) yes: Option<Asked>,
     pub(super) prompt: String,
     /// How many of them have a name: what its row says, counted when a record comes.
     pub(super) count: usize,
@@ -254,6 +254,8 @@ pub struct Pane {
     pub(super) cards: Rc<BTreeSet<String>>,
     /// Its terminal changed since `drawn` was read.
     pub(super) stale: bool,
+    /// Whether a question of its agent stood on the screen that was read last, once something floats over it (float.rs).
+    pub(super) question: std::cell::OnceCell<bool>,
     /// Cursor shape the program asked for (DECSCUSR), 0 for the default.
     pub(super) shape: u8,
     /// The folder of its own shell, or of the agent in it, as last seen: where it comes back. Not that of what the shell runs.
@@ -265,6 +267,8 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
+    /// The command that ran here before a restart and was not run again, as one types it, until something is typed here.
+    pub(super) ran: String,
     /// An agent has said its state here, so that one that says none is noticed after a restart (cut.rs).
     pub(super) spoke: bool,
     /// A page of `ph view`: the document, the file of its comments and whose they are (comments.rs).
@@ -341,6 +345,8 @@ pub struct Pane {
     pub(super) env: BTreeMap<String, String>,
     /// When to look again at the pane's processes (after output settles).
     pub(super) learn_due: Option<Instant>,
+    /// When Enter was last pressed here, by the clock that files have.
+    pub(super) entered: Option<std::time::SystemTime>,
     /// It is a page of ph's own that takes a yes of the person. Decided once, before its program starts: a link can lead elsewhere later.
     pub(super) adds: bool,
 }
@@ -387,6 +393,7 @@ impl Pane {
                 self.drawn = None; // the same characters may show another picture
             }
             draw::read_pane(self.id, &mut self.drawn, &mut self.term, &self.pics, &self.cards);
+            self.question.take();
             self.stale = false;
         }
     }
@@ -672,10 +679,12 @@ impl Core {
                 drawn: None,
                 cards: Default::default(),
                 stale: true,
+                question: Default::default(),
                 shape: 0,
                 here: String::new(),
                 agent: None,
                 resuming: false,
+                ran: String::new(),
                 spoke: false,
                 temp: None,
                 notes: None,
@@ -711,6 +720,7 @@ impl Core {
                 under: String::new(),
                 env: more.iter().filter(|(k, _)| crate::told::kept(k)).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
+                entered: None,
                 adds,
             },
         );
@@ -805,7 +815,8 @@ impl Core {
         let conf = std::path::Path::new(&self.cfg.state_path).with_file_name("resume.conf");
         let found = p.exit.is_empty().then(|| {
             let fg = self.fg_info(p);
-            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref()));
+            let taken: Vec<&str> = self.panes.iter().filter(|(i, _)| **i != id).filter_map(|(_, p)| Some(p.agent.as_ref()?.id.as_str())).collect();
+            let agent = fg.agent.and_then(|(pid, k)| agents::find(pid, k, &conf.to_string_lossy(), p.agent.as_ref(), &taken, p.entered));
             // What its shell runs may work anywhere, and be another shell, or one that macOS says nothing of, as sudo.
             let own = fg.agent.map_or(p.pid, |a| a.0);
             (fg, agent, proc::cwd(own).filter(|_| own > 0))

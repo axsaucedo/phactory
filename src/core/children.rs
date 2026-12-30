@@ -15,6 +15,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// The kind of what a session itself says it needs him for (`ph needs`).
 pub(super) const NEEDS: &str = "needs";
 
+/// What a yes or an answer is for: what a session needs him for, or a row that the phantom has put up for it. By its words, since
+/// it can be another one by the time that the answer is there.
+pub(super) enum Asked {
+    Need(String),
+    Row(String),
+}
+
 /// No more than this many for one pane, whatever a program prints.
 const MOST: usize = 256;
 
@@ -219,10 +226,15 @@ impl Core {
 
     /// The lead has said yes in his name and the agent has it, so its session does not need him
     /// any more, unless by now for something else. The line of the yes in the ledger names the need.
-    pub(super) fn answered(&mut self, id: PaneId, need: Option<String>) {
-        if need.as_ref().is_some_and(|n| !n.is_empty() && self.panes.get(&id).is_some_and(|p| p.needs == *n)) {
-            let next = self.settled(id, need.as_deref());
-            self.needs(id, &next);
+    /// If it was a row that the phantom has put up, that one is over, and the session's own need stays.
+    pub(super) fn answered(&mut self, id: PaneId, asked: Option<Asked>) {
+        match asked {
+            Some(Asked::Need(n)) if !n.is_empty() && self.panes.get(&id).is_some_and(|p| p.needs == n) => {
+                let next = self.settled(id, Some(&n));
+                self.needs(id, &next);
+            }
+            Some(Asked::Row(says)) => self.row_answered(id, &says),
+            _ => {}
         }
     }
 
