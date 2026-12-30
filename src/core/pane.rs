@@ -801,7 +801,7 @@ impl Core {
     /// A card needs the whole question. Here a part of it near the end of the screen is enough, also where a narrow pane breaks its words, and
     /// so are the words of Claude Code's list of blocked actions. A session that only quotes them there takes messages, and no keys but theirs.
     fn asks(&self, p: &Pane, text: &str) -> bool {
-        const WORDS: [&str; 4] = ["Runanyway?", "ctrl+xo", "ctrl+xd", "rtoretry"];
+        const WORDS: [&str; 4] = ["Runanyway?", "ctrl+xo", "ctrl+xd", "·rtoretry"];
         let rows: Vec<&str> = text.trim_end().lines().rev().take(12).collect();
         let end: String = rows.iter().rev().flat_map(|r| r.chars()).filter(|c| !c.is_whitespace() && !"│╰╭".contains(*c)).collect();
         (WORDS.iter().any(|w| end.contains(w)) || dialog::dialog(text).is_some()) && self.fg_agent(p).is_some()
