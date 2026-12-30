@@ -292,7 +292,7 @@ impl Core {
         let line = if a.cmd.is_empty() {
             let file = format!("{}/prompt", auto::folder(dir, &run.run_id));
             std::fs::write(&file, temp::argument(asked)).map_err(|e| format!("cannot write {file}: {e}"))?;
-            temp::command(&session.map_or(a.agent.clone(), Session::back), &a.agent, &a.model, &file) + &crate::told::typed(&a.agent, true)
+            temp::command(&session.map_or(a.agent.clone(), Session::back), &a.agent, &a.model, &file) + &crate::told::typed(&a.agent, true, false)
         } else {
             a.cmd.clone()
         } + "; exit\r";
@@ -388,7 +388,8 @@ impl Core {
     /// What the pane of a run that stopped short had in its environment, for when it comes back.
     pub(super) fn run_env(&self, name: &str) -> Vec<(&'static str, String)> {
         let Some(dir) = self.dir().filter(|_| !name.is_empty()) else { return Vec::new() };
-        auto::unfinished(&auto::runs(&dir), name).last().map_or(Vec::new(), |r| env(&dir, r).into())
+        // One that went well has its name alone: its session is still one that nobody sits at.
+        auto::unfinished(&auto::runs(&dir), name).last().map_or(vec![("PH_AUTO_NAME", name.into())], |r| env(&dir, r).into())
     }
 
     /// ph has found the session of its agent, which a crash must not lose.

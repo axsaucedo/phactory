@@ -114,10 +114,10 @@ const ANSWERS: Duration = Duration::from_secs(10);
 const LOOK: Duration = Duration::from_secs(5);
 
 /// How long a request may take. A message is typed into an agent, which takes seconds, and those before it for the same pane come
-/// first. An answer may have to look into a list of the agent's. A permission waits for the host user, and what ends ph for its programs.
+/// first. An answer may have to look into a list of the agent's. What ends ph waits for its programs.
 fn limit(op: &str) -> Option<Duration> {
     match op {
-        "permit" | "advance" => None,
+        "advance" => None,
         "tell" | "enter" | "answer" => Some(Duration::from_secs(60)),
         "kill-server" | "restart" => Some(server::STOP_WAIT),
         _ => Some(ANSWERS),
@@ -133,7 +133,8 @@ fn request(sock: &str, req: &str, op: &str) -> std::io::Result<String> {
     }
     let late = |e: &std::io::Error| matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut);
     let Ok(mut s) = UnixStream::connect(sock) else { return Ok(String::new()) };
-    let wait = op == "wait";
+    // These two have a time of their own, which the daemon keeps.
+    let wait = ["wait", "permit"].contains(&op);
     let time = if wait { Some(LOOK) } else { limit(op) };
     // macOS refuses this on a connection that is closed already, which then answers at once.
     let _ = s.set_read_timeout(time).and(s.set_write_timeout(time));

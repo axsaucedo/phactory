@@ -18,11 +18,16 @@ def wanted(text, answered):
     runs = list(re.finditer(r'RUN: (.+?) :END', text))
     return runs[-1].group(1) if runs and text.rfind(answered) < runs[-1].start() else None
 
+# What Claude Code asks the host user that is no permission.
+ASKS = {'CHOICES': ('AskUserQuestion', {'questions': [{'question': 'Which colour?', 'header': 'Colour', 'multiSelect': False, 'options': [{'label': 'Red', 'description': 'Warm'}, {'label': 'Blue', 'description': 'Cold'}]}]}),
+        'PLAN-ENDS': ('ExitPlanMode', {'plan': '1. Light the lamp.'})}
+
 def messages(who, n, body):
     """Claude Code and Copilot. "view PATH" is a tool of Copilot, which asks for a path apart from a command."""
     command, names = wanted(json.dumps(body['messages']), '"tool_result"'), [t.get('name') for t in body.get('tools', [])]
     tool, _, what = (command or '').partition(' ')
     if tool == 'view' and tool in names: return tool, {'path': what}
+    if tool in ASKS and ASKS[tool][0] in names: return ASKS[tool]
     return ('Bash' if 'Bash' in names else 'bash', {'command': command, 'description': 'A test'}) if command else 'DONE'
 
 class Responses(http.server.BaseHTTPRequestHandler):
@@ -66,7 +71,9 @@ class Rig(World):
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
         self.codex.mkdir(); self.copilot.mkdir()
         (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n' % self.server.server_port)
-        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(touch *)']}, 'hooks': {'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
+        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
+        # The one act that is held here goes to this and nowhere else, by its whole path.
+        (bin / 'gh').write_text('#!/bin/sh\necho "$@" >> %s\n' % (self.dir / 'released')); (bin / 'gh').chmod(0o755)
         for name, lines in {'codex': 'export CODEX_HOME=%s MINE_KEY=made-up' % self.codex,
                             'copilot': 'export COPILOT_HOME=%s COPILOT_OFFLINE=true COPILOT_AUTO_UPDATE=false COPILOT_PROVIDER_TYPE=anthropic COPILOT_PROVIDER_BASE_URL=%s COPILOT_PROVIDER_API_KEY=made-up COPILOT_MODEL=claude-opus-5-6' % (self.copilot, self.model.url)}.items():
             if real := shutil.which(name):
@@ -354,8 +361,53 @@ class Agent:
             assert not any('word-last' in t for t in having('word-fresh').values()), 'the second /new was not taken'
             check('both at once', {one: 'word-busy', other: 'word-fresh'})
             print('        rollouts of a title: %d' % sum('a concise, single-line task title' in f.read_text(errors='replace') for f in (r.codex / 'sessions').rglob('rollout-*.jsonl')))
+        def alone():
+            """One that the phantom starts has nobody who sees a menu: what would ask is refused, it reads that and goes on, and the reason stands in its pane. Also after
+            a restart, where ph types its command into a shell. The folder is still asked for."""
+            c = n + '7'; at = self.folder(c)
+            r.press('phantom', 'RUN: ph new --no-focus -n %s -c %s -- %s :END' % (c, at, n), '\r')
+            r.card(c, str(at), 60); r.answer('yes', c)
+            for word in 'before', 'after':
+                asked = len(r.model.of('session'))
+                r.ask(c, 'touch %s.txt' % word); until(lambda: len(r.model.of('session')) > asked + 1, 30, 'the answer to the command'); rest(c)
+                assert c not in r.cards() and not (at / (word + '.txt')).exists(), 'it was not refused, %s the restart' % word
+                result = [b for m in r.model.of('session')[-1]['messages'] if isinstance(m['content'], list) for b in m['content'] if b.get('type') == 'tool_result'][-1]
+                print('        the session reads, %s the restart: %s' % (word, json.dumps(result['content'])[:300]), flush=True)
+                print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1500:], flush=True)
+                if word == 'before':
+                    r.restart(); r.person(); until(lambda: r.pane(c) and r.pane(c)['state'] != 'unknown' and r.pane(c)['program'] == n, 60, 'the session'); rest(c)
+        def held():
+            """An act that ph holds, in a session that nobody sits at: a yes on its card lets this one through, and one that nobody answers is refused with ph's reason."""
+            c, gh, released = n + '7', r.dir / 'bin/gh', r.dir / 'released'
+            r.ask(c, '%s release create v1' % gh); r.card(c, 'release create v1')
+            print('        while the card waits, its pane shows:\n' + '\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
+            assert not released.exists(), 'it ran unasked'
+            assert 'Do you want' not in r.screen(c) and '1. Yes' not in r.screen(c), 'a menu stands there'
+            r.press(c, '\x1b[B'); time.sleep(2); assert c in r.cards(), 'a key in the pane took the card away'
+            r.answer('yes', c); until(released.exists, 20, 'the act after the yes'); rest(c)
+            r.ask(c, '%s release create v2' % gh); r.card(c, 'release create v2')
+            limit = int(re.search(r'WAITS: u64 = (\d+)', (ROOT / 'src/permit.rs').read_text()).group(1))
+            until(lambda: c not in r.cards(), limit + 90, 'the end of the hold'); rest(c)
+            said = json.dumps(r.model.of('session')[-1]['messages'][-3:])
+            assert 'refused for now' in said, 'the session does not read why: ' + said[-600:]
+            # An Escape breaks the turn off, and nothing waits any more.
+            r.ask(c, '%s release create v3' % gh); r.card(c, 'release create v3')
+            r.press(c, '\x1b'); until(lambda: c not in r.cards(), 15, 'the end of the card after an Escape'); rest(c)
+            assert released.read_text().splitlines() == ['release create v1'], released.read_text()
+        def asks():
+            """What is no permission: a question with choices, and the end of plan mode. Printed is what the session reads, and whether it goes on, stands or goes round."""
+            for word, args in ('CHOICES', ()), ('PLAN-ENDS', ('--permission-mode', 'plan')):
+                c = n + ('8' if args else '7')
+                if args:
+                    at = self.folder(c); r.press('phantom', 'RUN: ph new --no-focus -n %s -c %s -- %s %s :END' % (c, at, n, ' '.join(args)), '\r'); r.card(c, str(at), 60); r.answer('yes', c)
+                before = len(r.model.of('session')); r.ask(c, word); time.sleep(20)
+                body = r.model.of('session')[-1]
+                results = [json.dumps(b['content'])[:300] for m in body['messages'] if isinstance(m['content'], list) for b in m['content'] if b.get('type') == 'tool_result']
+                print('        %s: the tool is %s, %d requests in 20 s, state %s, it reads %s' % (word, 'there' if ASKS[word][0] in [t.get('name') for t in body.get('tools', [])] else 'NOT there', len(r.model.of('session')) - before, r.pane(c)['state'], results[-1:] or 'nothing'))
+                print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
+                assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
         # What Claude Code shows of a long command is its own screen's matter: its five acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([start] if n == 'claude' else [long, two]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        return [trust, yes, no, changed] + ([start, alone, held, asks] if n == 'claude' else [long, two]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
@@ -369,7 +421,8 @@ def main():
         version = subprocess.run([shutil.which(name), '--version'], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split('\n')[0]
         print('%s: %s' % (name, version), flush=True)
         with Rig() as rig:
-            for line in Agent(rig, name).lines():
+            only = os.environ.get('LINES_ONLY', '').split()
+            for line in [l for l in Agent(rig, name).lines() if not only or l.__name__ in only]:
                 t = time.time()
                 try: line(); print('  ok    %-8s %4.1f s' % (line.__name__, time.time() - t), flush=True)
                 except Exception as e:

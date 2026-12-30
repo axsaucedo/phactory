@@ -1664,7 +1664,7 @@ impl Core {
             self.answers.went_on(id);
         }
         if !matches!(state, State::Blocked | State::Working) {
-            self.permits.over(id);
+            self.permits.turn_over(id);
         } else if p.own.0 == State::Blocked && (state != State::Blocked || p.own.1 != msg) {
             self.permits.went_on(id, &p.own.1);
         }
