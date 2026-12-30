@@ -20,8 +20,8 @@
 //   readlog                  read the daemon's log into keys log and log.lines
 //                            (banners, notify.jsonl, awake and auto/runs.jsonl need no step:
 //                            every expect that names them reads what the helper was told and what was decided;
-//                            mandate-ledger.md and the phantom's phantom/rules.md, told-PANE and
-//                            phantom/tasks.md are read the same way;
+//                            mandate-ledger.md and the phantom's phantom/rules.md, told-PANE,
+//                            phantom/tasks.md and any FILE.txt are read the same way;
 //                            .lines and .last are how many lines and the last of them)
 //   restart                  stop the daemon with SIGTERM and start it with restore. The
 //                            layout must be the same after it, as after crash; not with
@@ -769,8 +769,8 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
             m.insert(format!("{file}.last"), text.lines().last().unwrap_or_default().to_string());
             m.insert(file.into(), text);
         }
-        // What phfake was told in its system prompt.
-        for (file, ..) in want.iter().filter(|w| w.0.starts_with("told-")) {
+        // What phfake was told in its system prompt, and what a program of the test wrote down.
+        for (file, ..) in want.iter().filter(|w| w.0.starts_with("told-") || w.0.ends_with(".txt")) {
             m.insert(file.clone(), lossy(&std::fs::read(format!("{}/{file}", d.dir)).unwrap_or_default()));
         }
         if st.text.contains("daemon.") {
