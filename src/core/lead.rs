@@ -180,7 +180,8 @@ impl Core {
 
     /// An answer of the host user, from the program that stands there in place of that page: it goes to the phantom, and into the
     /// ledger if ph has seen a key of theirs there just now. The host user, 28 December 2026: "If i say yes in a card that is askin for
-    /// permissions, THIS IS THE PROTECTION". That program sends it by one of its own, on a Mac that may be busy, so not 5 seconds.
+    /// permissions, THIS IS THE PROTECTION". Only the program itself has the card and the key, so what another one sends there is never typed. On a
+    /// full Mac it can stand still for minutes between the key and this, so not 5 seconds.
     pub(super) fn floor(&mut self, r: &Req) -> Result<String, String> {
         let page = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name);
         let page = page.ok_or("only the program beside the phantom sends an answer of the host user; nothing was sent")?;
@@ -188,7 +189,7 @@ impl Core {
         if text.trim().is_empty() || text.starts_with(char::is_whitespace) || crate::notes::each(text).len() != 1 {
             return Err("an answer is one message: its first line is not set in, and all others are; nothing was sent".into());
         }
-        let typed = page.just_keyed(30);
+        let typed = page.just_keyed(180) && self.floor_of(r).is_ok();
         if let Some(before) = self.answer_comes(r, "", text).map_err(|e| format!("{e}; nothing was sent"))? {
             return Ok(before);
         }

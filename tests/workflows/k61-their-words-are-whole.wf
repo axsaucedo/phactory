@@ -15,16 +15,18 @@ write talk.sh "jq -nc --arg p \"$(sh long.sh talk)\" '{type:\"user\",timestamp:\
 say S clear; sh talk.sh
 expect@10 S.text~="1\ntalked-2"
 # On the Floor, a stand-in here: two answers on the same card, before the phantom has read the first one.
-write floor.sh "echo FLOOR; while read -r x; do { printf 'On the Phactory Floor, \"Publish the shop?\" (shop), the owner says:\\n    '; sh $PH_DIR/long.sh $x; echo; } | \"$PH_BIN\" floor; done"
+write cards.sh "for x in yes later; do { printf 'On the Phactory Floor, \"Publish the shop?\" (shop), the owner says:\\n    '; sh long.sh $x; echo; } > phantom/$x; done; echo cards-$((1+1))"
+say S clear; sh cards.sh
+expect@10 S.text~="cards-2"
 term T 160 45 +shader
 expect clients=1
-phrun P set "panel=sh $PH_DIR/floor.sh"
+phrun P set "panel=exec $PH_FAKE floor"
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
-type p3 "yes\r"
-expect@10 p3.text~="yes\ntyped"
-type p3 "later\r"
-expect@10 p3.text~="later\ntyped"
+type p3 "file@c1 yes\r"
+expect@10 p3.text~="sent c1: typed"
+type p3 "file@c2 later\r"
+expect@10 p3.text~="sent c2: typed"
 phbg W phantom-wait
 expect@15 W.code=2 W.err~="and yes ends" W.err~="and later ends"
 write both.sh "for w in yes later; do grep -c \"said: On the Phactory Floor, .Publish the shop?. (shop), the owner says: *$w begins word .* word and $w ends *$\" phantom/log.md; done; echo logged-$((1+1))"

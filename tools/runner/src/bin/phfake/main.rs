@@ -107,7 +107,7 @@
 //!                   stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), title TEXT, what the cards after it are called, enter-ready, send@ID TEXT, an answer for the
-//!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, to the card as it stands now, but only once a file "late-goes" is in PH_DIR), wrong (yes, to a changed text), child (yes, by a program it
+//!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, file@ID FILE, the text of that file once it is there, no WHY, late (yes, to the card as it stands now, but only once a file "late-goes" is in PH_DIR), wrong (yes, to a changed text), child (yes, by a program it
 //!                   starts). It prints what ph says.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
@@ -1418,6 +1418,13 @@ fn floor() {
             let state = file["answers"].as_array().into_iter().flatten().find(|a| a["id"] == id).map_or("not there".into(), |a| a["state"].as_str().unwrap_or("").to_string());
             let _ = std::fs::OpenOptions::new().create(true).append(true).open("sent").and_then(|mut f| writeln!(f, "{id} {began}"));
             println!("sent {id}: {said}, in the file: {state}");
+            continue;
+        }
+        if let Some(id) = word.strip_prefix("file@") {
+            let text = || std::fs::read_to_string(why).unwrap_or_default();
+            // A minute at most: the answer is sent as soon as its file is there, which can be long after the key.
+            (0..1200).take_while(|_| text().is_empty()).for_each(|_| sleep_ms(50));
+            println!("sent {id}: {}", request(&serde_json::json!({"op": "floor", "id": id, "text": text()})));
             continue;
         }
         if let Some(id) = word.strip_prefix("run@") {

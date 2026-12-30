@@ -64,8 +64,8 @@ pub fn show() -> i32 {
     1
 }
 
-/// `ph floor [--id ID]`, which the program there runs with an answer of the host user on its input. Whether it was they who typed it the
-/// daemon says, and nobody here.
+/// `ph floor [--id ID]`, which a program there runs with an answer on its input. It arrives and never counts as typed by the host user: for that the
+/// program of the pane asks the daemon itself.
 pub fn send(args: &[String]) -> Result<String, String> {
     let id = match args {
         [] => "",
