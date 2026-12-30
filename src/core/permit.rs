@@ -144,7 +144,7 @@ impl Core {
         let text = if name.is_empty() { r.text } else { format!("asked by its subagent: {name}\n{}", r.text) };
         // Claude Code can show a long script only in part, so ph asks again all the same.
         let (p, now) = (&self.panes[&id], clock::epoch());
-        let note = p.allowed.as_ref().filter(|a| a.1 == p.session() && (0..JUST).contains(&(now - a.0))).map_or(String::new(), |a| {
+        let note = p.allowed.as_ref().filter(|a| !a.1.is_empty() && a.1 == p.session() && (0..JUST).contains(&(now - a.0))).map_or(String::new(), |a| {
             // A yes lets all of it run, so only a command that is nothing else is called the release.
             let release = text.lines().find_map(|l| l.strip_prefix("command: ")).is_some_and(|c| c.starts_with("gh release create ") && !c.contains(['&', '|', ';', '$', '`', '\\', '<', '>', '(']));
             let (s, what) = (now - a.0, if release { "for the release alone" } else { "for this whole command" });

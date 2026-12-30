@@ -273,7 +273,7 @@ impl Pane {
             return false;
         }
         let marked = |d: &Shown| d.text.lines().map(str::trim).rfind(|r| r.starts_with('❯')) == Some("❯ 1. Yes");
-        let first = |d: &Shown| d.text.lines().any(|r| r.trim_start_matches([' ', '❯']).trim_end() == "1. Yes");
+        let first = |d: &Shown| d.text.lines().map(|r| r.trim_start_matches([' ', '❯']).trim_end()).rfind(|r| r.starts_with("1. ")) == Some("1. Yes");
         dialog(&screen_text(&self.term)).is_some_and(|d| if d.block { once } else { d.may_run() && (enter && marked(&d) || one && first(&d)) })
     }
 
