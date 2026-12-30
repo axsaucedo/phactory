@@ -17,7 +17,7 @@ pub struct Full {
 
 pub const FORMS: &str = "a forced push: git -C /WHOLE/PATH push --force-with-lease=BRANCH:OLD-HASH REMOTE NEW-HASH:refs/heads/BRANCH, with the name of the remote, and nothing beside it
 a branch deleted on the other side: the same with :refs/heads/BRANCH at the end
-a repository: gh repo edit|create|delete github.com/OWNER/REPO, without --source and --push
+a repository: gh repo edit|create|delete github.com/OWNER/REPO, a new one with nothing but --public, --private, --internal, --description, --homepage, --gitignore, --license, --team, --add-readme, --disable-issues and --disable-wiki
 a release: gh release create|delete TAG -R github.com/OWNER/REPO, a new one with --target HASH, and each file by its whole path
 Hashes have all their digits. It stands alone, with at most a cd before it, and without variables";
 

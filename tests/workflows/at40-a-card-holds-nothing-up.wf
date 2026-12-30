@@ -193,7 +193,7 @@ type p5 "yes K\r"
 expect@10 asks!~="K held" K.text~="the host user said yes on their card"
 say K finish
 say K quit
-expect@5 K.text~="bye"
+expect@5 K.text~="bye" K.session=
 sleep 300
 say K clear
 say K claude --session-id kid-5
@@ -208,10 +208,10 @@ say K finish
 focus p5
 termkeys T C-u
 type p5 "yes K\r"
-expect@10 asks!~="K held" mandate-ledger.md.last~="me/third"
+expect@10 asks!~="K held" mandate-ledger.md.last~="me/third" K.text~="the host user said yes on their card"
 say K finish
 say K quit
-expect@5 K.text~="bye"
+expect@5 K.text~="bye" K.session=
 sleep 300
 advance 65000
 sleep 300
