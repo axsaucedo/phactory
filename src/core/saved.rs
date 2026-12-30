@@ -269,7 +269,8 @@ impl Core {
             tabs: self.tabs.iter().map(|t| Tab { zoom: t.zoom.filter(|z| !self.zoomed_for_page(*z)), ..t.clone() }).collect(),
             cur: self.cur,
             next_id: self.next_id,
-            left: self.left.clone(),
+            // And of the panes that do not come back: what is in the popup, and an automation that runs.
+            left: self.left.iter().chain(self.panes.values().filter(|p| (p.run.is_some() || self.tab_of(p.id).is_none()) && self.is_a_sessions(p)).map(|p| &p.name)).cloned().collect(),
             cols: self.ui_cols,
             rows: self.ui_rows,
             facts: self.facts.clone(),

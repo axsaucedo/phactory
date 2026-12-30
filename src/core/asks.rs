@@ -1,7 +1,7 @@
 // Who asks, and what that one may. The daemon goes by the process at the other end of the connection (proc::line), never by
 // what a request says. It guards against mistakes and agents that a text has misled. It is no wall:
 // what it cannot tell stands in docs/security.md, under what ph does not protect against.
-use super::pane::takes_a_yes;
+use super::pane::{Pane, takes_a_yes};
 use super::popup::Kind;
 use super::{Core, PaneId};
 use crate::agents;
@@ -32,12 +32,16 @@ impl Core {
         own
     }
 
-    /// A pane closes. If it was a session's, what still runs of it must not count as the host user once the pane is gone. That an agent
-    /// has said its state there counts too, since its program may have ended already.
+    /// A pane is a session's also if an agent has said its state there, since its program may have ended already.
+    pub(super) fn is_a_sessions(&self, p: &Pane) -> bool {
+        p.name != PHANTOM && (p.spoke || !self.theirs(p.id, &[]))
+    }
+
+    /// A pane closes. If it was a session's, what still runs of it must not count as the host user once the pane is gone.
     /// A name goes by the last pane that had it.
     pub(super) fn keep_name(&mut self, id: PaneId) {
         let Some(p) = self.panes.get(&id) else { return };
-        let (name, sessions) = (p.name.clone(), p.name != PHANTOM && (p.spoke || !self.theirs(id, &[])));
+        let (name, sessions) = (p.name.clone(), self.is_a_sessions(p));
         self.left.retain(|n| *n != name);
         if sessions {
             self.left.push(name);

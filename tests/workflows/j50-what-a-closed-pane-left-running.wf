@@ -70,3 +70,14 @@ gone B
 say S sh see.sh later
 expect@10 S.text~="later code 0"
 gone E
+# A session in the popup does not come back after a restart. What it left running is still the session's.
+attach
+write pop.sh "id=$($PH_BIN do $PH_SOCK '{\"op\":\"popup\",\"argv\":[\"'$PH_FAKE'\",\"agent\"]}' | jq -r .text); sleep 1; $PH_FAKE as $id sh leave.sh popped close A; echo of-$id"
+say S clear; sh pop.sh
+expect@20 S.text~="left-popped" S.text~="of-p" popup~="p"
+restart runs
+expect@10 S.text~="$" popup= A.state=idle
+say S clear; sh see.sh popped
+expect@10 S.text~="ph cannot see that pane p" S.text~="popped code 1"
+phrun K read A
+expect K.code=0
