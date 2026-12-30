@@ -472,10 +472,7 @@ impl Core {
                 Err(e) => e,
             },
             "send" => match need(target) {
-                Ok(id) => {
-                    self.sent_to(id, &r.data, r.from.is_empty());
-                    self.type_into(id, r.from.is_empty(), r.hand, |_| r.data.clone())
-                }
+                Ok(id) => self.sent_to(id, r.data.clone(), r.from.is_empty(), r.hand),
                 Err(e) => e,
             },
             "key" => match need(target) {
@@ -485,8 +482,7 @@ impl Core {
                         None => Reply::err(format!("unknown key {spec:?}")),
                         Some(k) => {
                             let data = input::encode_for(&self.panes[&id].term, &k);
-                            self.sent_to(id, &data, r.from.is_empty());
-                            self.type_into(id, r.from.is_empty(), r.hand, |_| data)
+                            self.sent_to(id, data, r.from.is_empty(), r.hand)
                         }
                     }
                 }
@@ -806,7 +802,7 @@ impl Core {
         }
         let bytes = bytes(p);
         if let Some(why) = p.input.full(bytes.len()) {
-            return Reply::err(format!("{}: {why}; nothing of this was typed", p.name));
+            return Reply::err(format!("{} has no room for it: {why}", p.name));
         }
         p.quit = false; // it may start another agent
         p.hand = if hand { Some(Instant::now()) } else { p.hand };

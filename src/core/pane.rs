@@ -124,7 +124,7 @@ impl InputQ {
     /// Why `n` more bytes have no room, if they have none. Only the core sends, so what fits now still does when it is sent.
     pub(super) fn full(&self, n: usize) -> Option<String> {
         let waits = self.pending.load(Ordering::SeqCst);
-        (waits + n > MAX_PENDING_INPUT).then(|| format!("its program has not read what was typed there before: {waits} bytes wait, and ph keeps {MAX_PENDING_INPUT} at most"))
+        (waits + n > MAX_PENDING_INPUT).then(|| format!("{waits} bytes wait there that its program has not read, and with {n} more it would be over the {MAX_PENDING_INPUT} that ph keeps"))
     }
 
     /// What has no room is dropped whole, and nobody hears of it here: who can tell somebody asks `full` first.

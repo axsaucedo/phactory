@@ -336,7 +336,11 @@ impl Core {
         for p in self.panes.values_mut().filter(|p| Some(p.id) != visited && p.telling.is_some_and(|t| Instant::now() >= t)) {
             p.telling = None;
             for b in std::mem::take(&mut p.later) {
-                lost = p.his(b).or(lost);
+                match p.no_room(&b) {
+                    None => p.his(b),
+                    // What of his line is there is not known any more.
+                    why => (lost, p.line) = (why, None),
+                }
             }
         }
         if let Some(why) = lost {
@@ -381,14 +385,19 @@ impl Core {
     }
 
     /// `ph send` typed `data` in a pane: `he`, or another session, whose own text is no line of
-    /// his. An Enter ends the line.
-    pub(super) fn sent_to(&mut self, id: PaneId, data: &[u8], he: bool) {
-        let Some(p) = self.panes.get_mut(&id).filter(|p| !p.at_prompt()) else { return };
-        if data.ends_with(b"\r") || data == b"\x1b[13u" {
-            p.line = Some(String::new());
-        } else if he {
-            p.line = None;
+    /// his. An Enter ends the line. Nothing of that if it did not go in.
+    pub(super) fn sent_to(&mut self, id: PaneId, data: Vec<u8>, he: bool, hand: bool) -> Reply {
+        let asked = self.panes.get(&id).is_some_and(Pane::at_prompt); // it answers that, and then it asks no more
+        let enter = data.ends_with(b"\r") || data == b"\x1b[13u";
+        let sent = self.type_into(id, he, hand, |_| data);
+        if sent.ok
+            && !asked
+            && (enter || he)
+            && let Some(p) = self.panes.get_mut(&id)
+        {
+            p.line = enter.then(String::new);
         }
+        sent
     }
 
     /// The next step of a message, if it is time for it, and what came of it once that is known.
@@ -430,7 +439,8 @@ impl Core {
                 let enter = input::named_key("Enter")?;
                 let sent = self.type_into(t.pane, false, false, |p| input::encode_for(&p.term, &enter));
                 if !sent.ok {
-                    return Some(Err(sent.err));
+                    self.panes.entry(t.pane).and_modify(|p| p.line = None); // as above
+                    return Some(Err(format!("the text was typed, but not submitted, since its Enter was not: {}", sent.err)));
                 }
                 // As before the Enter: agents take what comes together with it for one paste.
                 self.panes.entry(t.pane).and_modify(|p| p.telling = Some(now + PAUSE));
@@ -528,17 +538,14 @@ impl Pane {
         rows.iter().rposition(|r| r.starts_with('❯')).is_some_and(|i| i > 0 && rows[i].trim() == "❯" && rule(i - 1) && rule(i + 1))
     }
 
-    /// Bytes that he typed: after a message that is being typed there now, and never into it. What it says is why they did not go in.
-    pub(super) fn his(&mut self, b: Vec<u8>) -> Option<String> {
-        if self.telling.is_some() {
-            self.later.push(b);
-            return None;
-        }
-        let why = self.input.full(b.len());
-        if why.is_none() {
-            self.input.send(b);
-        }
-        why
+    /// Bytes that he typed: after a message that is being typed there now, and never into it.
+    pub(super) fn his(&mut self, b: Vec<u8>) {
+        if self.telling.is_some() { self.later.push(b) } else { self.input.send(b) }
+    }
+
+    /// Why bytes that he types would not go in now. Behind a message it is asked when that is through.
+    pub(super) fn no_room(&self, b: &[u8]) -> Option<String> {
+        self.input.full(b.len()).filter(|_| self.telling.is_none())
     }
 
     /// `bytes` are about to be typed here. If they are the first since a restart and Enter alone, the command that ran here before it

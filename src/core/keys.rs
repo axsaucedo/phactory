@@ -215,6 +215,20 @@ impl Core {
                 self.say("not typed", self.not_his().into());
                 continue;
             }
+            // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
+            // what a terminal that tells them apart sends.
+            let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
+            let bytes = match &e {
+                Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => b"\t".to_vec(),
+                Ev::Key(k) => input::encode_for(&p.term, k),
+                Ev::Paste(text) => vt::paste(text, p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false)),
+                _ => Vec::new(),
+            };
+            // Before anything is noted of it: an Enter that does not go in sends no line and answers nothing.
+            if let Some(why) = p.no_room(&bytes) {
+                self.say("not typed", why);
+                continue;
+            }
             // ADR-003: typing from the owner's own client may go anywhere.
             self.fx.typed();
             self.notify.seen(&p.name);
@@ -222,31 +236,25 @@ impl Core {
             (p.quit, p.keyed) = (false, true);
             p.hand = if self.hand { Some(Instant::now()) } else { p.hand };
             p.typed = Some(Instant::now());
-            // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
-            // what a terminal that tells them apart sends.
-            let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
-            let (mut first, mut waits, mut lost) = (false, false, None);
+            let (mut first, mut waits) = (false, false);
             match e {
-                Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
+                Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(bytes),
                 Ev::Key(k) => {
                     if k.key == Key::Enter && k.mods.is_empty() {
                         enter = true;
                         p.entered = Some(std::time::SystemTime::now());
                     }
                     p.his_key(&k);
-                    let bytes = input::encode_for(&p.term, &k);
                     first = p.runs_again(&bytes, self.hand);
                     waits = enter && !self.hand && !p.ran.is_empty();
-                    lost = p.his(bytes);
+                    p.his(bytes);
                 }
-                Ev::Paste(text) => {
-                    let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
+                Ev::Paste(_) => {
                     if !p.at_prompt() {
                         p.line = None;
                     }
-                    let bytes = vt::paste(&text, bracketed);
                     first = p.runs_again(&bytes, self.hand);
-                    lost = p.his(bytes);
+                    p.his(bytes);
                 }
                 _ => self.unhandled += 1,
             }
@@ -257,14 +265,10 @@ impl Core {
             if waits {
                 self.say("not run", self.not_his().into());
             }
-            let told = lost.is_some();
-            if let Some(why) = lost {
-                self.say("not typed", why);
-            }
             if !self.visible(id) {
                 self.opened_item(id); // he is there, though his window has not said so
             }
-            passed += !(held || told) as usize;
+            passed += !held as usize;
         }
         self.come_back();
         passed < all
@@ -321,15 +325,15 @@ impl Core {
         let (hand, id) = (self.hand, pane.or(self.focus()));
         let no_line = !hand && id.is_some_and(|id| self.no_line(id));
         if let Some(p) = id.and_then(|id| self.panes.get_mut(&id)).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt() && !no_line)) {
-            p.his_key(k);
             let bytes = input::encode_for(&p.term, k);
+            if let Some(why) = p.no_room(&bytes) {
+                return self.say("not typed", why);
+            }
+            p.his_key(k);
             let first = p.runs_again(&bytes, hand);
-            let lost = p.his(bytes);
+            p.his(bytes);
             if first {
                 self.save();
-            }
-            if let Some(why) = lost {
-                self.say("not typed", why);
             }
         }
     }
