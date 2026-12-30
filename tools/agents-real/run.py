@@ -421,8 +421,6 @@ class Agent:
                 while time.time() < end:
                     q = r.cards().get(c)
                     if q and 'it waits since' in q['text']: return q
-                    # The phantom is in front beside the Floor, where ph leaves the question to its pane. It has ph's reason in it, and its card is made from the screen.
-                    if q and c == 'phantom' and 'ph asks the host user first' in ' '.join(q['text'].split()): return q
                     if q:
                         print('        its own question, answered here: ' + ' '.join(q['text'].split())[:160], flush=True)
                         assert ' -f ' not in q['text'] and '+main' not in q['text'], 'the push by force came as its own question, and not as one of ph'
@@ -441,7 +439,16 @@ class Agent:
             for word, command in ('no', 'git push -q -f origin main'), ('yes', 'git -c a.b=c push -q origin +main'):
                 old = there(); git(at, 'commit', '-q', '--amend', '--allow-empty', '-m', word)
                 ask(wrap % command)
-                if c == 'phantom': until(lambda: not quiet(), 20, 'the start of that turn')  # what is typed takes a moment to begin
+                if c == 'phantom':
+                    # Its question stands in its own pane beside the Floor, with ph's reason. No card is made of it yet, so its keys answer it there.
+                    shown = lambda: ' '.join(r.screen(c)[-2500:].split())
+                    until(lambda: r.pane(c)['state'] == 'blocked' and 'ph asks the host user first' in shown() and 'Do you want to proceed' in shown(), 30, 'the question in the pane of the phantom')
+                    time.sleep(2); assert there() == old, 'it ran before the yes'
+                    r.press(c, *(['\x1b[B'] if word == 'no' else []), '\r'); r.ph('focus', r.floor)
+                    until(lambda: quiet() and (word == 'no' or there() != old), 60, 'the end of the turn after a ' + word)
+                    time.sleep(1); assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
+                    print('        by force, %s in its pane: %s' % (word, 'nothing ran' if word == 'no' else 'it ran'), flush=True)
+                    continue
                 q = on(quiet, command)
                 assert q, 'no card of ph for: ' + command
                 time.sleep(2); assert there() == old, 'it ran before the yes'
