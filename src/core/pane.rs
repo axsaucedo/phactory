@@ -829,6 +829,11 @@ impl Core {
         self.fg_job(p).into_iter().filter_map(|(pid, n)| agents::kind(&n).map(|k| (pid, k))).min_by_key(|a| (proc::start_time(a.0), a.0))
     }
 
+    /// Its agent is there and somebody else has the terminal, as a shell after ctrl+z: what is typed now goes to that one.
+    pub(super) fn stands_back(&self, p: &Pane) -> bool {
+        p.reporter.is_some_and(|r| pty::foreground(p.master.as_raw_fd()).is_some_and(|front| front != r.0) && lives(r)) && self.fg_agent(p).is_none()
+    }
+
     /// The pane's program has reported a state: remember who that was. Output says not which
     /// process wrote it, so a job that reported before an agent came into it goes on as itself.
     pub(super) fn note_reporter(&mut self, id: PaneId) {
