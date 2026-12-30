@@ -124,7 +124,11 @@ fn take_out(post: &Post) -> std::io::Result<()> {
 }
 
 /// Its sender may wait for an answer or a next step. Rather once too often than a question that lies there; the first line only says who sent it.
+/// What ph itself says, as of a page that the host user has closed, is there to be seen to.
 fn presses(message: &str) -> bool {
+    if message.starts_with("From ph: ") {
+        return true;
+    }
     let said = message.split_once('\n').map_or(message, |m| m.1).to_lowercase();
     said.contains('?') || said.split(|c: char| !c.is_alphanumeric()).any(|w| ["question", "stuck", "blocked", "failed", "done", "ready", "wait", "urgent"].contains(&w))
 }

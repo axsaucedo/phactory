@@ -410,8 +410,8 @@ impl Core {
             Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
             Step::Wait => {
                 let why = self.keeps_out(p, t.held);
-                // The host user's comments on a page are their own words. Those and ph's word to go on are typed there if they can be.
-                if t.yes.is_none() && (t.page.is_none() && !t.typed || why.is_some()) && self.by_hook(p) && self.post(&t.text) {
+                // ph's word to go on is typed there if it can be: after a start of ph no hook may wait yet.
+                if t.yes.is_none() && (!t.typed || why.is_some()) && self.by_hook(p) && self.post(&t.text) {
                     let (pane, from) = (p.name.clone(), self.name_of(t.from));
                     let why = why.map(|w| super::reason(&w, std::slice::from_ref(&p.msg)));
                     self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
