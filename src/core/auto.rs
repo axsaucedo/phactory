@@ -233,7 +233,8 @@ impl Core {
         use std::os::unix::process::CommandExt;
         let out = || std::fs::File::create(&run.log);
         let mut cmd = std::process::Command::new("/bin/sh");
-        cmd.args(["-c", &a.skip_if]).current_dir(&a.folder).envs(env(dir, &run)).process_group(0).stdin(std::process::Stdio::null());
+        cmd.args(["-c", &a.skip_if]).current_dir(&a.folder).envs(env(dir, &run)).stdin(std::process::Stdio::null());
+        cmd.env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
         crate::pty::take_signals(&mut cmd);
         let child = out().and_then(|o| Ok((o.try_clone()?, o))).and_then(|(o, e)| cmd.stdout(o).stderr(e).spawn());
         match child {
