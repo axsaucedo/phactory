@@ -21,7 +21,9 @@ expect@20 W.text~="φactory" W.text!~="ph restarts in"
 say V clear; until $PH_BIN ls 2>/dev/null | grep -q attached; do sleep 0.1; done; echo ba''ck
 expect@20 V.text~="back"
 # Two wait, and the host user ends it.
-say S clear; $PH_BIN restart & $PH_BIN restart; echo "code $?"; wait $!; echo "other $?"
+# In a file, since a shell that is typed into takes the ! of $! for its history.
+write two.sh "$PH_BIN restart & p=$!; $PH_BIN restart; echo \"code $?\"; wait $p; echo \"other $?\""
+say S clear; sh two.sh
 expect W.text~=" ph restarts in "
 say V clear; $PH_BIN send p1 "$PH_BIN restart --now" --enter
 expect@20 S.text~="code 0" S.text~="other 0"
