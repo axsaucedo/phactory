@@ -713,7 +713,7 @@ Every row that enters the list of what waits for the owner (section 7) has one m
 | `agent` | `claude` (without it), `codex` or `copilot`. |
 | `model` | Given to the agent as `--model`. A name without a digit in it is an error. |
 | `folder` | Where it runs, seen from the file; without it the folder of the file. `ph auto add` always writes it. |
-| `skip-if` | Run first by `/bin/sh -c` in the folder. Exit 0: the run is over, with `nothing-to-do`. Anything else, or 60 s: the run goes on. Of ph it may only tell, read and wait. What it left in the background is killed when it ends. |
+| `skip-if` | Run first by `/bin/sh -c` in the folder. Exit 0: the run is over, with `nothing-to-do`. Anything else, or 60 s: the run goes on. Of ph it may only tell, read and wait. What it left in the background is killed when it ends, and all of it when ph stops. |
 | `timeout` | `90s`, `30m`, `2h`. The run is ended and its pane closed. The time that the Mac sleeps does not count. |
 | `resume` | `yes` (without it) or `no`: whether a run that was cut off is started again. |
 

@@ -249,6 +249,8 @@ impl Core {
             return Some(Reply::err(p.not_open()));
         }
         if let Err(e) = self.may(&r, target) {
+            let ran = self.panes.values().any(|p| p.name == r.from && !p.auto.is_empty());
+            let e = if ran { format!("{e}. An automation ran in this pane: if you are the host user, ask from another shell") } else { e };
             return Some(Reply::err(e));
         }
         // Who asks is not the owner: his typing stays where it was.

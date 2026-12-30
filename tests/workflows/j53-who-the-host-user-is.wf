@@ -19,7 +19,7 @@ phrun R auto add job --when "daily 07:00" --cmd "sh try.sh cmd.txt K1"
 expect R.code=0
 phrun R auto run job
 expect R.code=0
-expect@20 cmd.txt~="pane job did not start K1" cmd.txt~="close 1" cmd.txt~="only the host user changes the settings of the phantom" cmd.txt~="set 1"
+expect@20 cmd.txt~="pane job did not start K1" cmd.txt~="close 1" cmd.txt~="only the host user changes the settings of the phantom" cmd.txt~="set 1" cmd.txt~="An automation ran in this pane: if you are the host user, ask from another shell"
 # What such a command opens is the automation's too.
 phrun R auto add more --when "daily 07:00" --cmd "$PH_BIN new --no-focus -n M /bin/sh; sleep 1"
 phrun R auto run more
@@ -53,11 +53,16 @@ expect@20 w3.txt~="pane W3 did not start K1" w3.txt~="close 1" w3.txt~="set 1" K
 # The check left nothing behind that goes on.
 say S clear; sleep 1.5; ls late.txt; echo looked-$((1+1))
 expect@10 S.text~="looked-2" S.text~="No such file"
-# After a restart of ph it is as before.
+# After a restart of ph it is as before, and a --skip-if that ran then has ended with ph.
+phrun R auto add slow --when "daily 07:00" --resume no --skip-if "echo began > began.txt; sleep 3; sh try.sh over.txt K1" "Look id=l-2"
+phrun R auto run slow
+expect@10 began.txt~="began"
 restart
 expect@20 S.text~="$" W3.text~="$" K1.text~="$" A.state=idle
 say W3 clear; sh try.sh again.txt K1
 expect@20 again.txt~="pane W3 did not start K1" again.txt~="close 1" again.txt~="set 1" K1.text~="$"
+say S clear; sleep 3; ls over.txt; echo looked-$((1+1))
+expect@10 S.text~="looked-2" S.text~="No such file" K1.text~="$"
 # The host user in a shell of theirs, in one that they opened from there, in a popup of that, and from outside of ph.
 say S clear; $PH_BIN close K1; echo "his code $?"
 expect@10 S.text~="his code 0"

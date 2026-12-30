@@ -490,6 +490,12 @@ impl Core {
         }
     }
 
+    /// ph stops: a `skip-if` stops with it, since the next daemon would not know whose it is. Its run is still unfinished in the
+    /// ledger, so that one begins it again.
+    pub(super) fn stop_checks(&mut self) {
+        self.checks.drain(..).for_each(|c| pty::kill_group(c.pid, libc::SIGKILL));
+    }
+
     /// All that its pane has, as text. Not its raw output, in which an agent draws
     /// its screen again ten times a second: hours of that can be read by nobody.
     /// As much as a pane keeps, 5 MB of text, takes 20 ms.
