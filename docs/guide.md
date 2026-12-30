@@ -38,6 +38,8 @@ make upgrade    # install, do again what ph setup did, and restart ph
 
 `make upgrade` restarts the ph that runs: your window stays, tabs, splits and folders come back and agents are resumed, but other programs in the panes end. A pane that was started with a command (`ph new make watch`) says its program and first word, without the other arguments, since they can be a password. Enter as your first key there runs the whole command again. Another session's Enter doesn't, nor does one from iTerm2 for now. To do that later, `make install` alone puts the new build in place, and the daemon of the older one goes on until you run `ph restart`. `ph kill-server` stops the daemon and forgets the layout.
 
+While a window is open, ph counts down before it restarts, in red at the bottom left: 60 seconds when a session or a program asks for it, 10 when you type `ph restart` in a shell in ph. A click on `cancel` there stops it, and only your own click does. Whoever asked is told, and for 10 minutes ph refuses a restart from anybody but you. In the last 10 seconds it waits until you've stopped typing for 5. Beside it stands what doesn't come back, such as held messages and running programs. `ph restart --now` skips the countdown, and works only when you type it in a shell in ph. `make upgrade` counts as a program, since its build takes longer than the 10 seconds after your Enter: it counts from 60, and after a cancel it's refused for 10 minutes too.
+
 ## What you see
 
 Run `ph` in a Ghostty window (not inside tmux, which eats shift-enter). It starts the daemon in the background if none is running and attaches; `ph attach` does the same. The top row is the tab bar, with the name at its left end, or only its φ where the tabs need the room (with the shader, the strings that swing at its right end are livelier while agents work and warmer while one waits for you), and every pane has its own box; the one in front is lit in the colours of the theme. The bottom row counts, on its right, how many agents are blocked, failed, or done and not looked at yet (`▲ 1 blocked`). When nobody waits it is empty. If it says in red that a program of a closed pane does not end, macOS is stuck with it: save your work and restart before you open more, because new terminals may hang, in ph and elsewhere. `ph focus --waiting` goes to the next that waits: questions first, then what broke off, then what is to read, and in each the longest wait first. A tab is named after the folder it was opened in and keeps that name until you change it with `C-a ,`.
@@ -286,7 +288,7 @@ Everything is in `~/.ph/auto/`: a file for each automation, a line for each run 
 
 | Type | You get |
 |---|---|
-| words | your panes, those that wait for you first, and then every session of Claude Code and Codex on this machine that you typed in, the latest first. It searches in all your prompts, the titles and the project names |
+| words | your panes, those that wait for you first, and then every session of Claude Code, Codex and Copilot on this machine that you typed in, the latest first. It searches in all your prompts, the titles and the project names |
 | `@` | the same, agents only. `@project=shop` leaves those in a folder with `shop` in its path, `@harness=codex` (or `tool=`) those of one agent, and both go with words: `@harness=claude basket` |
 | `/` | the files under the folder of the pane you came from (what git would take). Enter opens one in your editor, `C-o` types its name into the pane you came from |
 | `>` | commands on the pane you came from, each with its key |
@@ -351,6 +353,22 @@ printf '\e[38;2;184;44;255mhello\e[0m\n'
 
 Inside tmux there is no shader, because tmux does not let its numbers through. If ph is killed with `kill -9`, the window's colours 16 to 255 stay changed until the next `ph` or `ph look` in it. `printf '\e]104\e\\'` puts them back by hand.
 
+## What each Copilot starts with
+
+```sh
+ph set copilot='--context long_context --allow-tool write'    # one line, as you type it
+ph set copilot=off
+ph set copilot-account=NAME                                   # the account that you mean
+```
+
+ph gives a new Copilot those options that its command line does not have. Your word there counts, and a `--deny-tool` is added to yours. That is so for `ph new`, `ph open`, a quick prompt and an automation, and for a `copilot` that you type yourself, if your zsh loads ph's `prompt.zsh` (`ph setup --zshrc`) and has no function of that name. One that runs keeps what it has, also after a restart. ph refuses an option that it does not know, a prompt, a session and a variable (`$HOME`; a `~/` is fine).
+
+Copilot has no option for the account. With `copilot-account` ph reads the name at the foot of each Copilot once, and tells you if it is another one: `/user switch` in that Copilot changes it. In a narrow pane, or with the name switched off in Copilot's `/statusline`, ph cannot read it and says nothing.
+
+While `copilot` has an option that gives rights, as `--yolo`, each new one gets it, also one that a session starts. For a Copilot that is to have less, take it out of the setting first. A `--deny-tool` on the command line still counts.
+
+Only you can change these two, and no session.
+
 ## Commands
 
 The other commands talk to the same daemon and are meant for agents as much as for you. `ph help` lists them, `ph help COMMAND` tells all of one, and `ph skill` names the guides for whole jobs, such as starting a session and checking its work. What returns facts prints JSON with `--json`. A few to begin with are in [the README](../README.md#what-agents-get).
@@ -369,7 +387,9 @@ session: 2 tabs, 3 panes (attached)
 
 `ph new`'s own options come before the program; everything after it is the program's (`ph new -n build /bin/sh -c 'make; exec sh'`), and `--` ends them too. It runs a program, not a shell function, and with a small environment (`PATH`, your locale and little else), not that of the shell you typed it in. To start Claude Code with your profile function, open a pane and type `claude` in it as usual.
 
-Agents may do this too, but type into, close and hide only the sessions that they started, or that those started; `ph level PANE worker --under PANE` puts one under another. Only you attach, press ph's keys (`ph press`) and stop ph. `ph setup --agents` (a part of `standard` and `full`) adds the standing rules to what Claude Code, Codex and Copilot CLI read at every start (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.copilot/copilot-instructions.md`). They count when `PH_PANE` is set, and name the guides for whole jobs in `~/.ph/guides`. An agent that a session starts with `ph new` or `ph quick` also has the text of its level, a coordinator, the main session of a project, or a worker, which does one piece of work, and a few lines to remind it at each prompt. Both come by flags for that session, so your settings stay as they are. Codex asks once whether you trust the hook of ph that prints those lines: `Trust all and continue`, and until then that session waits. `ph new --level coordinator` or `--level worker` says which; what you start yourself gets none. `ph level p3,p4 coordinator` gives sessions that are there already their level, under the phantom, and `ph level p5 worker --under p3` puts one under another; `none` takes it away. Their agents have the text from their next start, as after `ph restart`, but Claude Code goes on with the old one in a conversation until you type `/compact` in it. `ph ls` shows the level. `ph ls --screens` shows all that runs in one call. `ph setup --undo agents` takes the lines out. A pane that an agent opened is listed under the agent's in the sidebar and the overview. The same text is a skill folder in `skills/ph/`, if you want it as one.
+Agents may do this too, but close and hide only the sessions that they started, or that those started, and type only into programs in such panes, never where an agent runs; `ph level PANE worker --under PANE` puts one under another. Only you attach, press ph's keys (`ph press`) and stop ph. `ph setup --agents` (a part of `standard` and `full`) adds the standing rules to what Claude Code, Codex and Copilot CLI read at every start (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.copilot/copilot-instructions.md`). They count when `PH_PANE` is set, and name the guides for whole jobs in `~/.ph/guides`. An agent that a session starts with `ph new` or `ph quick` also has the text of its level, a coordinator, the main session of a project, or a worker, which does one piece of work, and a few lines to remind it at each prompt. Both come by flags for that session, so your settings stay as they are. Codex asks once whether you trust the hook of ph that prints those lines: `Trust all and continue`, and until then that session waits. `ph new --level coordinator` or `--level worker` says which; what you start yourself gets none. `ph level p3,p4 coordinator` gives sessions that are there already their level, under the phantom, and `ph level p5 worker --under p3` puts one under another; `none` takes it away. Their agents have the text from their next start, as after `ph restart`, but Claude Code goes on with the old one in a conversation until you type `/compact` in it. `ph ls` shows the level. `ph ls --screens` shows all that runs in one call. `ph setup --undo agents` takes the lines out. A pane that an agent opened is listed under the agent's in the sidebar and the overview. The same text is a skill folder in `skills/ph/`, if you want it as one.
+
+**Compacting.** `ph compact p3 p5` has Claude Code compact the talk of these sessions, and prints the size of each before and after, or why not. You and the phantom can run it, no other session. It leaves alone what works, asks something or has a line that you haven't sent: run it again later. Messages for a session wait until it is over, and a key of yours there can cancel it.
 
 ## Notifications when an agent needs you
 
@@ -440,7 +460,7 @@ ph
 
 The daemon notices an agent session a second after its pane's output settles. For Claude Code it reads the session id from Claude's own `~/.claude/sessions/<pid>.json`. For Codex it uses the id in `codex resume <id>` if that is how it was started, else the newest session file in the agent's folder made after it started; two Codex sessions started in one folder at the same moment can be mixed up.
 
-**Your own resume commands.** By default it types `claude --resume <id>` or `codex resume <id>`. If you start agents through a shell function or with a profile, write `~/.ph/resume.conf`, one rule per line: the agent, a match (`*`, or text that appears in the agent's command line), and the command, with `{id}` for the session id. The first matching rule wins:
+**Your own resume commands.** By default it types `claude --resume <id>`, `codex resume <id>` or `copilot --resume=<id>`. If you start agents through a shell function or with a profile, write `~/.ph/resume.conf`, one rule per line: the agent, a match (`*`, or text that appears in the agent's command line), and the command, with `{id}` for the session id. The first matching rule wins:
 
 ```
 # agent  match                command

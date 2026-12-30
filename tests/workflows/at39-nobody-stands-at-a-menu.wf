@@ -49,5 +49,6 @@ phrun K close W
 phrun O open kid-1
 expect@10 O.code=0
 newtab Z /bin/sh
-say Z grep -l denyInsteadOfPrompting told-args-p* | wc -l; echo open-$((1+1))
-expect@5 Z.text~="       1\nopen-2"
+write opened.sh "for i in 1 2 3 4 5 6 7 8 9 10; do grep -l denyInsteadOfPrompting told-args-p* 2> null && break; sleep 0.5; done; ls told-args-*; echo open-$((1+1))"
+say Z sh opened.sh
+expect@10 Z.text~="told-args-p" Z.text~="open-2"

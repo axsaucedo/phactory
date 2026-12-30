@@ -72,6 +72,8 @@ jobs:
         run: |
           tar xzf built.tgz
           brew install --quiet tmux fzf
+          # Only the newest commit is here, and k81 needs the page that ph wrote in this one.
+          git fetch --quiet --depth 1 origin f00a300607bb55c0b86dc3712a20a19f5f579121
       # What is built is not built again: -o says so to make.
       - name: The workflows of this part
         run: |

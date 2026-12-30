@@ -9,6 +9,7 @@ use super::render::Client;
 use super::saved::is_shell;
 use super::{Core, Msg};
 use crate::state::{State, WORDS};
+use crate::agents;
 use crate::clock;
 use crate::draw;
 use crate::fx::Win;
@@ -706,6 +707,16 @@ impl Core {
                 Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
             },
+            // What a Copilot gets of `ph set copilot=`: for the one that somebody types in the pane that asks, `argv`, what its line does not
+            // have, a word on each line; for a line that a command of ph is about to type, `text`, that line with it. One that comes back
+            // after a restart has its options, and gets none that it was not started with.
+            "copilot" => Reply::text(if r.argv.is_empty() {
+                self.with_set("copilot", r.text.clone())
+            } else if self.pane_by_name(&r.from).is_some_and(|id| self.panes[&id].resuming) {
+                String::new()
+            } else {
+                agents::copilot_more(&self.copilot, &r.argv).join("\n")
+            }),
             // `ph look`: who draws now, and when the lights rest.
             "look" => {
                 let look = self.fx.look;
@@ -762,19 +773,6 @@ impl Core {
                 self.end_runs("ph was stopped with ph kill-server");
                 let _ = std::fs::remove_file(&self.cfg.state_path);
                 self.notify.forget();
-                self.handle(Msg::Shutdown);
-                Reply::ok()
-            }
-            // Stop as on SIGTERM, and have the attached clients come back. `text`: what `from` is told then.
-            "restart" if !r.text.is_empty() && !self.leave_line(&r.from, &r.text) => Reply::err("cannot write working.jsonl, which keeps the text of --then; ph goes on"),
-            "restart" => {
-                (self.unsaved, self.worked) = (None, None); // he asks for it, and has seen what is gone
-                // Also in the last second, which ph has not looked at yet.
-                for id in self.panes.values().filter(|p| p.learn_due.is_some()).map(|p| p.id).collect::<Vec<_>>() {
-                    self.learn(id);
-                }
-                self.save();
-                self.restarting = true;
                 self.handle(Msg::Shutdown);
                 Reply::ok()
             }
@@ -920,7 +918,8 @@ impl Core {
                 "title": title, "state": p.state, "kind": p.kind, "unseen": p.unseen,
                 "text": p.text(false),
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
-                "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
+                // Without what ph gave it of a setting, which can name what is nobody else's business.
+                "argv": p.argv.iter().take(1).chain(p.argv.iter().skip(1 + p.given)).collect::<Vec<_>>(), "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
                 "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "to_try": p.to_try, "about": p.about, "children": children::json(p),
                 "session": p.session(),

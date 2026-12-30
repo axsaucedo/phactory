@@ -14,7 +14,7 @@ newtab K5 /bin/sh
 expect@10 A.state=idle K1.text~="$" K4.text~="$"
 write as.sh "p=$1; shift; clear; $PH_FAKE as $p $PH_BIN \"$@\"; echo \"$p $1 code $?\""
 # It writes what it got into a file of its own, whole at once.
-write try.sh "{ $PH_BIN close $2; echo \"close $?\"; $PH_BIN set model=other; echo \"set $?\"; } > $1.part 2>&1; mv $1.part $1"
+write try.sh "{ $PH_BIN close $2; echo \"close $?\"; $PH_BIN set model=claude-opus-5-6; echo \"set $?\"; } > $1.part 2>&1; mv $1.part $1"
 # The command of an automation.
 phrun R auto add job --when "daily 07:00" --cmd "sh try.sh cmd.txt K1"
 expect R.code=0
@@ -93,8 +93,8 @@ gone K5
 phrun R close K4
 expect R.code=0
 gone K4
-phrun R set model=other
+phrun R set model=claude-opus-5-6
 expect R.code=0
 # Also in the shell that was there before the restart.
-say S clear; $PH_BIN set model=mine; echo "his code $?"
+say S clear; $PH_BIN set model=claude-sonnet-5-6; echo "his code $?"
 expect@10 S.text~="his code 0"

@@ -20,8 +20,8 @@
 //   readlog                  read the daemon's log into keys log and log.lines
 //                            (banners, notify.jsonl, awake and auto/runs.jsonl need no step:
 //                            every expect that names them reads what the helper was told and what was decided;
-//                            mandate-ledger.md and the phantom's phantom/rules.md, told-PANE and
-//                            phantom/tasks.md are read the same way;
+//                            mandate-ledger.md and the phantom's phantom/rules.md, told-PANE,
+//                            phantom/tasks.md and any FILE.txt are read the same way;
 //                            .lines and .last are how many lines and the last of them)
 //   restart                  stop the daemon with SIGTERM and start it with restore. The
 //                            layout must be the same after it, as after crash; not with
@@ -29,7 +29,8 @@
 //                            was cut off begins again in a new pane, or not at all
 //   write FILE "text"        write a file in the run's folder (the daemon's state folder), and make the folder it is in.
 //                            With phantom/.transcript "/an-older-talk" somebody has used the phantom before, so
-//                            that it starts at once and not with its card (k62)
+//                            that it starts at once and not with its card (k62).
+//                            With counts "yes" a ph that starts after it counts down before a restart, as the real one does (rc01)
 //   advance MS               send the daemon's clock ahead: whatever is due in that time
 //                            happens now, in its order. For a wait on ph's own timers
 //                            (for an expect@N after it, that much sooner is late, but not under 5 s)
@@ -115,6 +116,10 @@ fn fields(mut l: &str) -> Result<Vec<Vec<u8>>, String> {
         let mut w = l.as_bytes()[..word].to_vec();
         l = &l[word..];
         if l.starts_with('"') {
+            // The runner takes this quote for its own, and then a pane gets what is no JSON.
+            if w.ends_with(b"{") {
+                return Err(r#"JSON outside of quotes loses its own; write "{\"a\": 1}""#.into());
+            }
             let (s, n) = unquote_prefix(l)?;
             w.extend(s);
             l = &l[n..];
@@ -134,7 +139,9 @@ pub fn load_workflows(dir: &str) -> Result<Vec<Workflow>, String> {
         .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".wf").map(String::from))
         .collect();
     names.sort();
-    names.iter().map(|n| load_workflow(dir, n)).collect()
+    let (good, bad): (Vec<_>, Vec<_>) = names.iter().map(|n| load_workflow(dir, n)).partition(Result::is_ok);
+    let bad: Vec<String> = bad.into_iter().filter_map(Result::err).collect();
+    if bad.is_empty() { Ok(good.into_iter().flatten().collect()) } else { Err(bad.join("\n")) }
 }
 
 /// Where a workflow failed, what was wrong, and the evidence.
@@ -768,8 +775,8 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
             m.insert(format!("{file}.last"), text.lines().last().unwrap_or_default().to_string());
             m.insert(file.into(), text);
         }
-        // What phfake was told in its system prompt.
-        for (file, ..) in want.iter().filter(|w| w.0.starts_with("told-")) {
+        // What phfake was told in its system prompt, and what a program of the test wrote down.
+        for (file, ..) in want.iter().filter(|w| w.0.starts_with("told-") || w.0.ends_with(".txt")) {
             m.insert(file.clone(), lossy(&std::fs::read(format!("{}/{file}", d.dir)).unwrap_or_default()));
         }
         if st.text.contains("daemon.") {

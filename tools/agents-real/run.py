@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The questions of the real Codex, Copilot and Claude Code on cards of the Phactory Floor, in a ph of its own with homes of its own and a
-scripted model: no login, no cost, nothing of the host user's. An agent counts as supported when all of its lines pass; which version
+scripted model: no login, no cost, nothing of the host user's. The phantom beside the Floor is a stand-in (phfake), and only where Claude Code
+itself is tried it is the real one. An agent counts as supported when all of its lines pass; which version
 that was stands in docs/agents-support.md.
 
     make agents-real [AGENTS="codex copilot claude"]
@@ -24,7 +25,9 @@ ASKS = {'CHOICES': ('AskUserQuestion', {'questions': [{'question': 'Which colour
 
 def messages(who, n, body):
     """Claude Code and Copilot. "view PATH" is a tool of Copilot, which asks for a path apart from a command."""
-    command, names = wanted(json.dumps(body['messages']), '"tool_result"'), [t.get('name') for t in body.get('tools', [])]
+    # Not what a hook adds: after a restart ph gives the phantom the end of its log, with an old order in it.
+    said = [m for m in body['messages'] if m['role'] != 'system']
+    command, names = wanted(json.dumps(said), '"tool_result"'), [t.get('name') for t in body.get('tools', [])]
     tool, _, what = (command or '').partition(' ')
     if tool == 'view' and tool in names: return tool, {'path': what}
     if tool == 'subagent' and 'Agent' in names: return 'Agent', {'description': 'A test', 'subagent_type': 'general-purpose', 'prompt': 'RUN: %s :END' % what}
@@ -65,14 +68,19 @@ def opened(*args):
     return found
 
 class Rig(World):
-    def __init__(self):
+    def __init__(self, agent):
         super().__init__('real', messages)
+        self.fake = ROOT / 'target/tools/release/phfake'
+        # Claude Code asks whether its folder is trusted, and that is the host user's to say. So whoever tries another agent starts no real one.
+        self.real = agent == 'claude'
+        if not self.real: (self.dir / 'bin/claude').unlink(); shutil.copy(self.fake, self.dir / 'bin/claude')
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Responses)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
         self.codex.mkdir(); self.copilot.mkdir()
         (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n' % self.server.server_port)
-        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh'), 'Bash(git -C * push *)']}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
+        # The pushes are allowed here, so what holds one is ph alone; only one with -C is asked for, as `held` needs it. Auto mode would ask a server for each, which this model does not have.
+        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'allow': ['Bash(git push *)', 'Bash(git -c *)', 'Agent'], 'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh'), 'Bash(git -C * push *)']}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
         # The one act that is held here goes to this and nowhere else, by its whole path.
         (bin / 'gh').write_text('#!/bin/sh\necho "$@" >> %s\n' % (self.dir / 'released')); (bin / 'gh').chmod(0o755)
         for name, lines in {'codex': 'export CODEX_HOME=%s MINE_KEY=made-up' % self.codex,
@@ -96,9 +104,10 @@ class Rig(World):
         self.start()
         self.person()
         self.ph('phantom'); until(lambda: self.pane('phantom'), 30, 'the pane of the phantom')
-        self.shows('phantom', 'Yes, I trust'); self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
+        if not self.real: until(lambda: self.pane('phantom')['state'] == 'working', 30, 'the first turn of the stand-in for the phantom')
+        else: self.shows('phantom', 'Yes, I trust'); self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
         before = {p['pane'] for p in self.rows()}
-        self.ph('set', 'panel=exec %s floor' % (ROOT / 'target/tools/release/phfake')); self.ph('focus', 'phantom')
+        self.ph('set', 'panel=exec %s floor' % self.fake); self.ph('focus', 'phantom')
         self.floor = until(lambda: next(iter({p['pane'] for p in self.rows()} - before), None), 20, 'the Floor')
         self.shows(self.floor, 'FLOOR')
 
@@ -263,10 +272,12 @@ class Agent:
             r.answer('no', pane)
         def rest(pane): until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the turn of ' + pane)
         def phantom():
-            """The phantom's yes by a line of the mandate: it runs `ph tell --yes` itself, and the ledger has what was asked."""
+            """The phantom's yes by a line of the mandate: `ph tell --yes` runs in its pane, and the ledger has what was asked."""
             (r.ph_dir / 'mandate.md').write_text('**Who:** the phantom.\n\n1. Copilot: answering its permission questions.\n')
             r.ask(a, 'touch phantom.txt'); r.card(a, 'touch phantom.txt')
-            r.press('phantom', 'RUN: ph read %s; ph tell %s --yes 1 the-words-of-the-phantom :END' % (a, a), '\r')
+            for words in ('read', a), ('tell', a, '--yes', '1', 'the-words-of-the-phantom'):
+                said = subprocess.run([r.fake, 'as', 'phantom', accept.PH, *words], env=r.env, cwd=r.home, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+                assert said.returncode == 0, said.stdout + said.stderr
             until((self.at / 'phantom.txt').exists, 30, 'the file'); rest(a)
             assert 'the-words-of-the-phantom' not in r.screen(a), 'the words were typed'
             last = (r.ph_dir / 'mandate-ledger.md').read_text().splitlines()[-1]
@@ -318,7 +329,6 @@ class Agent:
                 r.card(c, 'touch on.txt'); r.answer('yes', c); until((folder / 'on.txt').exists, 15, 'the file'); rest(c)
                 if word == 'yes': until(lit, 20, 'the word of the extension')
                 else: assert not lit(), 'it ran after a no'
-        if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         def rollout():
             """Two in one folder: ph names for each the session that has its prompt, also after /new. The rollouts are open in Codex's own server and not
             in the process of the pane (0.180.0), and ph goes by the last Enter there (agents::codex_id). Who has them open is printed at each step. Which session is the right one is read from the prompts alone."""
@@ -414,26 +424,45 @@ class Agent:
             there = lambda branch='main': subprocess.run(['git', '-C', far, 'rev-parse', '-q', '--verify', branch], capture_output=True, text=True).stdout.strip()
             def answer(q, word):
                 r.press(r.floor, '%s %s\r' % (word, c)); until(lambda: (r.cards().get(c) or {}).get('code') != q['code'], 20, 'the end of that card')
-            def on(done, what):
-                """Until that is so, or ph's own card stands there, which is given back."""
+            def on(done, what, given=False):
+                """Until that is so, or ph's own card stands there, which is given back. Once ph's card has had its yes the agent may ask for itself too."""
                 end = time.time() + 60
                 while time.time() < end:
                     q = r.cards().get(c)
                     if q and 'it waits since' in q['text']: return q
-                    if q: answer(q, 'yes')
+                    if q:
+                        print('        its own question, answered here: ' + ' '.join(q['text'].split())[:160], flush=True)
+                        assert given or ' -f ' not in q['text'] and '+main' not in q['text'], 'the push by force came as its own question, and not as one of ph'
+                        answer(q, 'yes')
                     elif done(): return None
                     time.sleep(0.2)
                 raise AssertionError('no end of: ' + what)
             quiet = lambda: r.pane(c)['state'] in ('idle', 'done')
-            t = time.time(); r.ask(c, wrap % 'git push -q origin main:plain')
+            def ask(command):
+                # What a session tells the phantom comes by its hook, which the scripted model does not read: so this is typed, as the host user does.
+                if c != 'phantom': return r.ask(c, command)
+                until(quiet, 60, c + ' at rest'); r.press(c, 'RUN: %s :END' % command, '\r'); r.ph('focus', r.floor)
+            t = time.time(); ask(wrap % 'git push -q origin main:plain')
             assert on(lambda: there('plain') and quiet(), 'an ordinary push') is None, 'an ordinary push waits'
             print('        an ordinary push: no card, %.1f s' % (time.time() - t), flush=True)
             for word, command in ('no', 'git push -q -f origin main'), ('yes', 'git -c a.b=c push -q origin +main'):
                 old = there(); git(at, 'commit', '-q', '--amend', '--allow-empty', '-m', word)
-                r.ask(c, wrap % command); q = on(quiet, command)
+                ask(wrap % command)
+                if c == 'phantom':
+                    # Its question stands in its own pane beside the Floor, with ph's reason. No card is made of it yet, so its keys answer it there.
+                    shown = lambda: ' '.join(r.screen(c)[-2500:].split())
+                    until(lambda: r.pane(c)['state'] == 'blocked' and 'ph asks the host user first' in shown() and 'Do you want to proceed' in shown(), 30, 'the question in the pane of the phantom')
+                    print('        its last rows: %r' % [l[-24:] for l in r.screen(c).rstrip().split('\n')[-5:]], flush=True)
+                    time.sleep(2); assert there() == old, 'it ran before the yes'
+                    r.press(c, *(['\x1b[B'] if word == 'no' else []), '\r'); r.ph('focus', r.floor)
+                    until(lambda: quiet() and (word == 'no' or there() != old), 60, 'the end of the turn after a ' + word)
+                    time.sleep(1); assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
+                    print('        by force, %s in its pane: %s' % (word, 'nothing ran' if word == 'no' else 'it ran'), flush=True)
+                    continue
+                q = on(quiet, command)
                 assert q, 'no card of ph for: ' + command
                 time.sleep(2); assert there() == old, 'it ran before the yes'
-                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word)
+                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word, given=word == 'yes')
                 assert not again, 'a second card of ph for one command'
                 assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
                 print('        by force, %s: %s' % (word, 'nothing ran' if word == 'no' else 'it ran, after 1 card'), flush=True)
@@ -446,9 +475,19 @@ class Agent:
                 for _ in range(2):
                     until(lambda: r.pane(c)['state'] in ('idle', 'done') or 'Yes, I' in r.screen(c), 60, 'its start')
                     if 'Yes, I' in r.screen(c): r.press(c, *([] if '\u276f 1. Yes' in r.screen(c) else ['\x1b[B']), '\r'); time.sleep(2)
+                r.ph('focus', r.floor)  # with its pane in front ph leaves the question to the pane
                 return folder
             pushes(n + '12', starts=starts)
-        def child(): pushes(n + '13', wrap='subagent %s')
+        def lead():
+            """The phantom itself, by the settings that ph gives it (dontAsk), in its own folder, with the Floor in front."""
+            def starts(c):
+                assert json.loads((r.lead_dir / '.claude/settings.json').read_text())['permissions']['defaultMode'] == 'dontAsk'
+                subprocess.run(['git', 'init', '-q', r.lead_dir], check=True); r.ph('focus', r.floor)
+                return r.lead_dir
+            pushes('phantom', starts=starts)
+        def child():
+            """What a subagent runs. In the default mode, since auto mode asks its server for each subagent, whatever is allowed."""
+            pushes(n + '13', wrap='subagent %s', starts=lambda c: self.open(c, args=('--permission-mode', 'default')))
         def printing():
             """`claude -p`, which has no pane to ask in: without a yes the push does not run."""
             c, sh = n + '14', n + '15'; at, far = self.folder(c), r.dir / 'far' / c
@@ -473,8 +512,9 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
                 print('        %s: the tool is %s, %d requests in 20 s, state %s, it reads %s' % (word, 'there' if ASKS[word][0] in [t.get('name') for t in body.get('tools', [])] else 'NOT there', len(r.model.of('session')) - before, r.pane(c)['state'], results[-1:] or 'nothing'))
                 print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
                 assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
+        if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
@@ -487,7 +527,7 @@ def main():
         if not shutil.which(name): print('%-8s is not installed' % name); bad += 1; continue
         version = subprocess.run([shutil.which(name), '--version'], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split('\n')[0]
         print('%s: %s' % (name, version), flush=True)
-        with Rig() as rig:
+        with Rig(name) as rig:
             only = os.environ.get('LINES_ONLY', '').split()
             for line in [l for l in Agent(rig, name).lines() if not only or l.__name__ in only]:
                 t = time.time()
@@ -495,7 +535,7 @@ def main():
                 except Exception as e:
                     bad += 1; print('  FAIL  %-8s %s' % (line.__name__, str(e)[:300]), flush=True)
                     for p in rig.rows():
-                        if p['pane'].startswith(name): print('        %s %s %s %s' % (p['pane'], p['state'], p['kind'], p['message'])); print('\n'.join('        | ' + l[:160] for l in rig.screen(p['pane']).splitlines() if l.strip())[-3000:])
+                        if p['pane'].startswith((name, 'phantom')): print('        %s %s %s %s' % (p['pane'], p['state'], p['kind'], p['message'])); print('\n'.join('        | ' + l[:160] for l in rig.screen(p['pane']).splitlines() if l.strip())[-3000:])
                     print('        cards: %s\n        Floor: %s' % ({k: q['text'][:200] for k, q in rig.cards().items()}, rig.screen(rig.floor)[-300:]), flush=True)
                     break  # what comes after would stand on it
     print('all passed' if not bad else '%d failed' % bad)

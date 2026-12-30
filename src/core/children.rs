@@ -1,4 +1,4 @@
-// What runs behind a pane's agent and has a record of its own: its subagents, for
+// What runs behind a pane's agent and has a record of its own: its subagents (those of Copilot from its log, copilot.rs), for
 // Claude Code also its background shells, and a question that Codex asks before it has
 // a state. And what its session says it needs him for. The pane shows how many there are, and waits for him when one of these does.
 // Not here: the agent's own state (core.rs), and what the row looks like (list.rs).
@@ -85,8 +85,8 @@ impl Pane {
         }
         // A prompt that only the hook told of is over when the agent speaks again.
         self.prompt.clear();
-        // Claude Code says `working` as long as anything runs behind it.
-        if matches!(state, State::Done | State::Idle) {
+        // Claude Code says `working` as long as anything runs behind it. Copilot's log says when each of its subagents ends.
+        if matches!(state, State::Done | State::Idle) && self.copilot.is_none() {
             self.children.clear();
         }
     }

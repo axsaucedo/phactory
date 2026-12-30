@@ -30,7 +30,7 @@ struct Query {
     agent: String,
     project: String,
     live: bool,
-    /// Also what agents ran themselves (`claude -p`, `codex exec`, subagents).
+    /// Also what agents ran themselves (`claude -p`, `codex exec`, `copilot -p`, subagents).
     all: bool,
     /// Only temporary sessions.
     temporary: bool,
@@ -110,7 +110,7 @@ fn base(folder: &str) -> &str {
 struct Live {
     /// By session, the pane it is in, as the daemon says it.
     panes: HashMap<String, Value>,
-    /// Sessions of Claude Code in other terminals, and their process.
+    /// Sessions of Claude Code and Copilot in other terminals, and their process.
     elsewhere: HashMap<String, i64>,
     /// The projects of all panes.
     projects: HashSet<String>,
@@ -130,6 +130,12 @@ fn live(index: &Index) -> Live {
             && agents::kind(&proc::name(pid as i32)).is_some()
         {
             elsewhere.insert(id.to_string(), pid);
+        }
+    }
+    // Copilot says it in each session's own folder, and most of the thousands are of runs that ended long ago.
+    for s in index.sessions.iter().filter(|s| (s.held || index::now() - s.changed < 86400) && !panes.contains_key(&s.id)) {
+        if let Some(pid) = s.open_in() {
+            elsewhere.insert(s.id.clone(), pid.into());
         }
     }
     Live { projects: all.iter().map(|p| index::project_of(&text(p, "folder"))).filter(|f| !f.is_empty()).collect(), panes, elsewhere }
@@ -626,7 +632,7 @@ fn resumed(index: &Index, live: &Live, id: &str) -> Result<(String, String), Str
     }
     let home = std::env::var("HOME").unwrap_or_default();
     let folder = [&s.folder, &s.project, &home].into_iter().find(|d| Path::new(d).is_dir()).cloned().unwrap_or_default();
-    Ok((folder, crate::told::again(resume(s), &s.agent, !s.note.level.is_empty(), false)))
+    Ok((folder, crate::told::again(client::with_set(&s.agent, resume(s))?, &s.agent, !s.note.level.is_empty(), false)))
 }
 
 /// The same for several sessions that are in no pane, for `ph apply`. The index is read once.

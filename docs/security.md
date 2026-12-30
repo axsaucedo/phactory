@@ -9,11 +9,11 @@ For whoever reviews ph or wants to know what it guards. The decisions behind it 
 | Who | Known by | May |
 |---|---|---|
 | **You** | a request from outside of every pane, or from a shell pane in which no agent and no automation runs, and which no session opened, nor anything that a session opened | everything |
-| **The phantom** | its pane, named `phantom`, a name that no session can give | reach every session, and say yes in your name only for a line of your mandate |
-| **A coordinator, a worker** | their pane | the same as each other: type into, close, hide and describe what they started and what that started |
+| **The phantom** | its pane, named `phantom`, a name that no session can give | close, hide and tell every session, type where no agent runs, and say yes in your name only for a line of your mandate |
+| **A coordinator, a worker** | their pane | the same as each other: close, hide and describe what they started and what that started, and type into those of them in which no agent runs |
 | **A plugin** | its folder in `~/.ph/plugins` | everything: its feed runs outside of the panes and so counts as you |
 
-Every session may read every pane, read ph's paste buffer, open tabs, splits and popups, change the focus and the look, add automations, restart ph and send a message to any agent. Only you stop ph, attach a window, press keys in one, or change the phantom's settings.
+Every session may read every pane, read ph's paste buffer, open tabs, splits and popups, change the focus and the look, add automations, restart ph and send a message to any agent. Only you stop ph, attach a window, press keys in one, or change the phantom's settings and what each Copilot starts with.
 
 ## The socket
 
@@ -25,6 +25,7 @@ Every session may read every pane, read ph's paste buffer, open tabs, splits and
 
 - `ph tell` reaches any agent. The first line, which ph writes, names the sender and says `not typed by the host user` ([src/core/tell.rs](../src/core/tell.rs)). A line in the text whose first word is `from` gets `> ` before it. Letters of another alphabet that look the same are not seen. A message is typed when the agent is ready, queued when it works, and held for at most 30 minutes while a line of yours stands there unsent. What sessions tell the phantom comes through a hook, and is not typed.
 - Nothing but your keyboard, or your answer on a card (below), types into a pane that shows a question. Into a page of yours only your keyboard types.
+- `ph compact` types `/compact` into a session of Claude Code, and can type nothing else: a request that brings a text is refused. Only you and the phantom may run it ([src/core/compact.rs](../src/core/compact.rs)).
 - A key counts as yours if it came through a `ph` window that runs in a window of a known terminal app. macOS says who signed that app, and its path counts for nothing ([src/proc.rs](../src/proc.rs)). Keys in iTerm2 do not count for now, since any program can use the server in which it keeps its windows. That says which program sent it, and not who sat there.
 
 ## Permissions
@@ -52,6 +53,7 @@ All of it is in `~/.ph`, which only you, your programs and an administrator can 
 
 - `layout.json` has the tabs, folders, commands and variables of the panes, **in plain text**. Give no password with `ph new`.
 - `log.jsonl`, and a packed file for each day before, has what was asked of ph, with folders, why ph refused something, and which programs your sessions ran and for how long. What was typed and the arguments of programs are not in it.
+- What you set with `ph set copilot=` stands in `settings.json`. Each Copilot that was started with it has it in `layout.json` too, and, while a row of it waits for you, in `waiting.jsonl`, as options that you type yourself. `ph ls`, the log and notifications leave it out, but `ph set` prints it, also to a session that asks. **Put no token and no password in it.**
 - `mandate-ledger.md` has the whole text of what was approved. The folder `phantom/` has your words to the phantom, and `notes/` your comments on pages.
 - `held/` keeps temporary folders of closed sessions for 24 hours.
 
@@ -62,6 +64,7 @@ ph itself sends nothing over the network but the notes of the phantom, and those
 - **A program that runs as you.** It can also write the file with the states of your answers on the Phactory Floor, so that one looks as if it had arrived. It cannot make a yes of yours that way: that you typed an answer is only in ph's memory. It can write the mandate, the ledger, ph's settings, the plugins and the settings of the agents, and it can have the terminal app type for it.
 - **A process that cuts itself loose from its pane** and does not say where it came from. It counts as you.
 - **Whoever misleads the phantom or a session can have commands run.** Each of them can start another session, and what an agent runs on your Mac is up to the settings of that agent, and to your answers. There is no list of allowed `ph` commands for the phantom: what it may not run itself, a session that it starts could.
+- **An agent inside of tmux, script or ssh in a pane.** ph sees an agent by the processes in front in the pane, so not one there, and a session that started the pane may type to it.
 - **One session that reads another,** or sends it a misleading message. The first line says who wrote it, and the agent has to go by that.
 - **What a program prints.** It can set the state that ph shows for its own pane, and write to your clipboard. It cannot read the clipboard through ph.
 - **What an agent does on your Mac** beyond the acts above. That is up to its own settings.

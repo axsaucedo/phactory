@@ -6,19 +6,23 @@ use super::Core;
 use super::answers::Effect;
 use super::pane::Pane;
 use super::tell::HIS;
+use crate::agents;
 use crate::client::plain;
 use crate::clock::{self, Instant};
-use crate::input;
+use crate::input::{self, KeyEv};
 use crate::layout::PaneId;
 use crate::proto::Req;
 use crate::screen::screen_text;
 use crate::state::State;
-use crate::vt::{Mode, Terminal};
+use crate::vt::{Key, Mode, Terminal};
 use serde_json::{Value, json};
 use std::time::Duration;
 
 /// How often the screens are looked at, while a Floor stands there that can answer.
 const LOOK: Duration = Duration::from_secs(1);
+
+/// How long ph looks for the line of an error.
+const LATE: Duration = Duration::from_secs(10);
 
 pub(super) struct Dialog {
     pub(super) code: String,
@@ -173,6 +177,16 @@ fn read(screen: &str) -> Option<Shown> {
     blocked(&rows).or_else(|| of_codex(&rows)).or_else(|| of_copilot(&rows)).or_else(|| of_claude(&rows)).or_else(|| with_options(&rows))
 }
 
+/// The screen without the rule that Claude Code draws under a question in a session with a name, as the phantom: "──── phantom ─", and
+/// whether there was one. Only as the last thing on the screen, under a question's own last row: any other rule can be the start of one (at50).
+fn unnamed<'a>(rows: &'a [&'a str]) -> (&'a [&'a str], bool) {
+    let Some(end) = rows.iter().rposition(|r| !r.is_empty()) else { return (rows, false) };
+    let name = rows[end].trim_matches('─');
+    let named = rows[end].starts_with("───") && rows[end].ends_with('─') && name.starts_with(' ') && name.ends_with(' ') && !name.trim().is_empty();
+    let under = rows[..end].iter().rfind(|r| !r.trim().is_empty()).is_some_and(|r| r.to_lowercase().contains("esc to "));
+    if named && under { (&rows[..end], true) } else { (rows, false) }
+}
+
 /// The answers of its questions at the start that have no numbers. Only these: of others nobody could tell where one ends and the next begins.
 const AT_START: [&str; 9] = ["Yes", "No (recommended)", "Use this MCP server", "Use this and all future MCP servers in this project", "Continue without using this MCP server", "No, disable external imports", "Yes, allow external imports", "No, exit", "Yes, I accept"];
 
@@ -181,6 +195,7 @@ const AT_START: [&str; 9] = ["Yes", "No (recommended)", "Use this MCP server", "
 /// screen. Only the numbered ones have options here. All others are answered in their tab, and so is one that allows everything or is
 /// about a login.
 fn with_options(rows: &[&str]) -> Option<Shown> {
+    let (rows, _) = unnamed(rows);
     let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
     let shown = |below: usize, options: Vec<Choice>| {
         let start = rows[..below].iter().rposition(|r| r.starts_with("───"))? + 1;
@@ -223,6 +238,7 @@ fn with_options(rows: &[&str]) -> Option<Shown> {
 }
 
 fn of_claude(rows: &[&str]) -> Option<Shown> {
+    let (rows, named) = unnamed(rows);
     // Those of "Trust this folder?" have no numbers. They count only as the last thing on the screen, over its own last row: a command
     // that quotes them above numbered answers would turn the keys round.
     let trust = |r: &str| ["No, exit", "Yes, I trust this folder"].into_iter().find(|w| r.trim_start_matches([' ', '❯']) == *w).map(|w| (r.trim_start().starts_with('❯'), w.to_string()));
@@ -237,7 +253,11 @@ fn of_claude(rows: &[&str]) -> Option<Shown> {
     // Numbers that a session only quotes have other rows below them. Below its own answers Claude
     // Code has one row, " tab to amend · esc to cancel". What stands under that can be a status line of theirs, but no rule: a dialog begins so.
     let mut below = rows[first..].iter().skip_while(|r| r.starts_with("   ") || r.starts_with(" ❯ ")).filter(still).filter(|r| !r.trim().is_empty());
-    if lasting.is_none() && (below.next().is_some_and(|r| !r.to_lowercase().ends_with("esc to cancel")) || below.any(|r| r.starts_with("───"))) {
+    if lasting.is_none() && (below.next().is_some_and(|r| !r.to_lowercase().ends_with("esc to cancel")) || below.any(|r| named || r.starts_with("───"))) {
+        return None;
+    }
+    // One question has one marked answer.
+    if rows[first..].iter().filter(|r| r.trim_start().starts_with('❯')).count() != 1 {
         return None;
     }
     // Its rule stands at the edge. One further in belongs to the command, and hides nothing of it.
@@ -256,9 +276,85 @@ fn copilots(t: &Terminal) -> Option<Shown> {
     of_copilot(&screen_text(t).lines().map(str::trim_end).collect::<Vec<_>>()).map(|d| Shown { text: plain(&d.text), ..d })
 }
 
+/// What a question of Copilot asks, for the row and the notification: Copilot reports that it waits and not what for. Only what kind it is,
+/// of a command its program, and of an address its host: the rest can hold a password, and the row is kept in a file (at47).
+fn in_short(d: &Shown) -> String {
+    let rows: Vec<&str> = d.text.lines().map(str::trim).collect();
+    let framed: Vec<&str> = rows.iter().skip(1).skip_while(|r| !r.starts_with('│')).map_while(|r| r.strip_prefix('│')).map(|r| r.trim_end_matches('│').trim()).collect();
+    match rows.iter().rfind(|r| r.starts_with("Do you ")).copied().filter(|_| d.ends) {
+        Some("Do you want to run this command?") => format!("run {}", program(framed.first().unwrap_or(&""))),
+        Some("Do you want to allow this access?") => {
+            // A long one goes over several rows. A password before the host can have a sign that ends a host: then an @ comes after that.
+            let whole = framed.concat();
+            let host = whole.split_once("://").and_then(|(_, r)| {
+                let host = r.split(['/', '?', '#']).next()?;
+                if r[host.len()..].contains('@') { None } else { host.rsplit('@').next() }
+            });
+            let plain = |h: &str| !h.is_empty() && h.len() <= 60 && h.chars().all(|c| c.is_ascii_alphanumeric() || "-.".contains(c));
+            let host = host.filter(|h| h.split_once(':').map_or(plain(h), |(h, port)| plain(h) && port.chars().all(|c| c.is_ascii_digit())));
+            host.map_or("open an address".into(), |h| format!("open an address at {h}"))
+        }
+        Some(_) => "use a path outside of its folder".into(),
+        None => ASKS[if d.yes.is_empty() && !d.cut { 2 } else { d.text.starts_with(" Launch extension") as usize }].into(),
+    }
+}
+
+/// The program of a command as it was typed, and the next word only of those whose next word says what they do: of another it can be the
+/// password itself. What begins with anything but a program, as `KEY=...`, says nothing.
+fn program(command: &str) -> String {
+    const WITH_NEXT: [&str; 8] = ["git", "gh", "cargo", "npm", "make", "docker", "kubectl", "pip"];
+    let plain = |w: &str, more: &str| !w.is_empty() && w.len() <= 60 && w.chars().all(|c| c.is_ascii_alphanumeric() || more.contains(c));
+    let mut words = command.split_whitespace();
+    let Some(first) = words.next().filter(|w| plain(w, "-_./")).and_then(|w| w.rsplit('/').next()).filter(|w| !w.is_empty()) else { return "a command".into() };
+    let next = words.next().filter(|w| WITH_NEXT.contains(&first) && w.len() <= 20 && !w.starts_with('-') && plain(w, "-_"));
+    next.map_or(first.into(), |w| format!("{first} {w}"))
+}
+
+/// The question that the session of Copilot asks itself, as 1.0.130-18 draws it: below a rule, from its title to the first empty row, and
+/// under the answers the row of its keys, with at most the status line of the host user after that. Not the answers.
+fn asked_in_words(t: &Terminal) -> Option<String> {
+    let screen = screen_text(t);
+    let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    rows.iter().rev().filter(|r| !r.is_empty()).take(2).find(|r| r.ends_with("ctrl+d decline · esc cancel"))?;
+    let title = rows.iter().rposition(|r| r.trim() == "Copilot needs information.").filter(|i| *i > 0 && rows[i - 1].starts_with("───"))?;
+    let asks: Vec<&str> = rows[title + 1..].iter().copied().take_while(|r| !r.is_empty()).collect();
+    Some(agents::in_a_line(&asks.join(" ")))
+}
+
+/// The questions of Copilot whose no does not end a turn.
+const ASKS: [&str; 3] = ["trust this folder", "start an extension", "a question for its tab"];
+
 /// Whether one stands there now.
 pub(super) fn stands(t: &Terminal) -> bool {
     dialog(&screen_text(t)).is_some()
+}
+
+/// So long after another key the screen may not show yet what that did, as a mark that moved: an Enter then is not taken for a yes.
+const DRAWN: Duration = Duration::from_secs(1);
+
+impl Pane {
+    /// This key of theirs is the yes to the question whether something may run, as it stands on the screen: Enter with the mark on it,
+    /// or its number, and after a block the letter behind C-x. Also where the command is cut, since the tab is the only place for that.
+    pub(super) fn says_yes(&self, k: &KeyEv) -> bool {
+        let (enter, one, once) = (k.key == Key::Enter && k.mods.is_empty(), k.text == "1", self.chord && k.text == "o");
+        if !(once || (enter || one) && self.at_prompt() && self.typed_lately(DRAWN).is_none()) {
+            return false;
+        }
+        let marked = |d: &Shown| d.text.lines().map(str::trim).rfind(|r| r.starts_with('❯')) == Some("❯ 1. Yes");
+        let first = |d: &Shown| d.text.lines().map(|r| r.trim_start_matches([' ', '❯']).trim_end()).rfind(|r| r.starts_with("1. ")) == Some("1. Yes");
+        dialog(&screen_text(&self.term)).is_some_and(|d| if d.block { once } else { d.may_run() && (enter && marked(&d) || one && first(&d)) })
+    }
+
+    pub(super) fn said_yes(&mut self) {
+        self.allowed = Some((clock::epoch(), self.session().to_string()));
+    }
+}
+
+impl Shown {
+    /// It asks whether something may run, and not whether a folder is trusted or which answer is meant.
+    fn may_run(&self) -> bool {
+        !self.lasting && self.options.is_empty()
+    }
 }
 
 impl Core {
@@ -293,15 +389,36 @@ impl Core {
     /// Copilot asks whether to trust a folder and says `idle`, and for an extension `blocked` without a word: the pane waits for them all the same, for as long as the question is there.
     /// One that has said no state yet draws nothing: what stands there is from before it, and a yes would go to what it asks first (at26).
     pub(super) fn copilot_asks(&mut self, id: PaneId) {
-        const ASKS: [&str; 3] = ["trust this folder", "start an extension", "a question for its tab"];
         let Some(p) = self.panes.get_mut(&id) else { return };
         let asks = of_copilot(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).filter(|d| !d.ends && p.own.0 != State::None);
         if let Some(d) = asks {
-            let which = if d.yes.is_empty() && !d.cut { 2 } else { d.text.starts_with(" Launch extension") as usize };
-            self.prompts(id, ASKS[which]);
+            self.prompts(id, &in_short(&d));
         } else if ASKS.contains(&p.prompt.as_str()) {
             p.prompt.clear();
             self.settle(id);
+        }
+    }
+
+    /// What Copilot waits for or why it failed, which its report does not say: from the question on its screen, or from its own record.
+    pub(super) fn copilot_says(&self, id: PaneId, state: State) -> String {
+        let of = |p: &&Pane| matches!(state, State::Blocked | State::Error) && self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot");
+        let Some(p) = self.panes.get(&id).filter(of) else { return String::new() };
+        match state {
+            State::Blocked => copilots(&p.term).map(|d| in_short(&d)).or_else(|| asked_in_words(&p.term)).unwrap_or_default(),
+            _ => p.agent.as_ref().map(agents::why_failed).unwrap_or_default(),
+        }
+    }
+
+    /// The same once more, where it was not there yet when Copilot reported. The line of an error can be written a moment later.
+    pub(super) fn copilot_says_late(&mut self, id: PaneId) {
+        let Some(state) = self.panes.get(&id).filter(|p| p.own.1.is_empty()).map(|p| p.own.0) else { return };
+        let says = self.copilot_says(id, state);
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        if !says.is_empty() {
+            p.own.1 = says;
+            self.settle(id);
+        } else if state == State::Error && p.since.elapsed() < LATE {
+            p.learn_due = Some(Instant::now() + LOOK);
         }
     }
 
@@ -407,6 +524,9 @@ impl Core {
         // A yes to what was refused lets the session go on. Anything else is over when the question has gone.
         let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
         self.press_answer(r, &r.text, id, press, &line, effect)?;
+        if r.text == "yes" && shown.may_run() {
+            self.panes.entry(id).and_modify(Pane::said_yes);
+        }
         Ok(format!("{name} has the {}{}", if option.is_some() { "answer " } else { "" }, r.text))
     }
 

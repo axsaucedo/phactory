@@ -114,7 +114,7 @@ fn finish_on_signals() {
 }
 
 fn usage(msg: &str) -> ! {
-    eprintln!("{msg}\nusage: runner run|battery|bench --daemon-cmd CMD ...");
+    eprintln!("{msg}\nusage: runner check --workflows DIR, or runner run|battery|bench --daemon-cmd CMD ...");
     std::process::exit(2);
 }
 
@@ -170,6 +170,10 @@ pub fn main() {
             "for-seconds" => opts.for_seconds = number(a, &value), // repeat the parts, a new seed a round
             _ => usage(&format!("unknown flag {a}")),
         }
+    }
+    if command == "check" {
+        dirs.iter().for_each(|d| _ = load_workflows(d).unwrap_or_else(|e| usage(&e)));
+        return;
     }
     if cmd.is_empty() {
         usage("--daemon-cmd is required");

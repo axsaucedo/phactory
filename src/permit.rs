@@ -131,11 +131,14 @@ fn unmerged(g: &Gone, cwd: &str) -> Option<&'static str> {
 fn target(e: &Value) -> String {
     let command = e["tool_input"]["command"].as_str().unwrap_or("");
     let cwd = std::path::Path::new(e["cwd"].as_str().unwrap_or("."));
-    let parts = command::parts(command).unwrap_or_default();
+    // A sign that does not show has no parts there, so another one stands for it. Only the name of a branch may have that one.
+    const UNSEEN: char = '\u{fffd}';
+    let command: String = command.chars().map(|c| if command::hidden(c) && !c.is_control() { UNSEEN } else { c }).collect();
+    let parts = command::parts(&command).unwrap_or_default();
     let words: Vec<&str> = if let [one] = &parts[..] { one.words.iter().map(String::as_str).collect() } else { Vec::new() };
     let (at, rest) = match words[..] {
         ["git", "push", ref rest @ ..] => (cwd.to_path_buf(), rest),
-        ["git", "-C", folder, "push", ref rest @ ..] => (cwd.join(folder), rest),
+        ["git", "-C", folder, "push", ref rest @ ..] if !folder.contains(UNSEEN) => (cwd.join(folder), rest),
         _ => return String::new(),
     };
     if !at.is_absolute() {
@@ -143,10 +146,10 @@ fn target(e: &Value) -> String {
     }
     let git = |a: &[&str]| std::process::Command::new("git").arg("-C").arg(&at).args(a).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty());
     // Options with a word of their own would be taken for the remote: then it says nothing.
-    let odd = rest.iter().any(|w| ["-o", "--push-option", "--receive-pack", "--exec", "--repo"].iter().any(|o| w.starts_with(o)));
+    let odd = rest.iter().any(|w| ["-o", "--push-option", "--receive-pack", "--exec", "--repo"].iter().any(|o| w.starts_with(o)) || w.starts_with('-') && w.contains(UNSEEN));
     let usual = || git(&["symbolic-ref", "HEAD"]).and_then(|b| git(&["for-each-ref", "--format=%(push:remotename)", &b])).unwrap_or("origin".into());
     let remote = rest.iter().find(|w| !w.starts_with('-')).map_or_else(usual, |w| w.to_string());
-    let to = git(&["remote", "get-url", "--push", &remote]).filter(|_| !odd).map(|u| format!("\ntarget: {}", bare(u))).unwrap_or_default();
+    let to = git(&["remote", "get-url", "--push", &remote]).filter(|_| !odd && !remote.contains(UNSEEN)).map(|u| format!("\ntarget: {}", bare(u))).unwrap_or_default();
     to + &git(&["log", "-1", "--no-show-signature", "--format=%h %s (%D)"]).map(|c| format!("\ncommit there now: {c}")).unwrap_or_default()
 }
 

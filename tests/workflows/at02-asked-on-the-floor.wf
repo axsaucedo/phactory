@@ -80,3 +80,23 @@ say S clear; sh asks.sh
 expect@5 S.text~="git push --force" S.text!~="target:" S.text~="listed-2"
 type p4 "no\r"
 expect@10 A.state=working
+# A sign that does not show in the name of the remote, or in that of the folder: no target.
+write more.sh "a=$(printf '\\342\\200\\213'); b=$(printf '\\357\\277\\275'); git -C r remote add \"oth${a}er\" https://example.com/one.git; git -C r remote add \"oth${b}er\" https://example.com/two.git; cp -R r \"r$a\"; cp -R r \"r$b\"; echo more-$(git -C r remote | grep -c .)-$(ls -d r?* | grep -c '^r[^a-z]*$')"
+say S clear; sh more.sh
+expect@10 S.text~="more-4-2"
+write q4 "permit Bash {\"command\":\"git -C $PH_DIR/r push --force oth\\u200ber main\"}"
+say S clear; sh ask.sh 4
+expect@5 A.state=blocked
+expect@10 asks~="A held"
+say S clear; sh asks.sh
+expect@5 S.text~="u{200b}" S.text~="the first lantern" S.text!~="target:" S.text~="listed-2"
+type p4 "no\r"
+expect@10 A.state=working
+write q5 "permit Bash {\"command\":\"git -C $PH_DIR/r\\u200b push --force origin main\"}"
+say S clear; sh ask.sh 5
+expect@5 A.state=blocked
+expect@10 asks~="A held"
+say S clear; sh asks.sh
+expect@5 S.text~="u{200b}" S.text!~="target:" S.text!~="commit there now:" S.text~="listed-2"
+type p4 "no\r"
+expect@10 A.state=working

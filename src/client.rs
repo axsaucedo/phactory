@@ -120,6 +120,8 @@ fn limit(op: &str) -> Option<Duration> {
         "advance" => None,
         "tell" | "enter" | "answer" => Some(Duration::from_secs(60)),
         "kill-server" | "restart" => Some(server::STOP_WAIT),
+        // It gives up after 5 minutes itself (core/compact.rs).
+        "compact" => Some(Duration::from_secs(330)),
         _ => Some(ANSWERS),
     }
 }
@@ -133,8 +135,9 @@ fn request(sock: &str, req: &str, op: &str) -> std::io::Result<String> {
     }
     let late = |e: &std::io::Error| matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut);
     let Ok(mut s) = UnixStream::connect(sock) else { return Ok(String::new()) };
-    // These two have a time of their own, which the daemon keeps.
-    let wait = ["wait", "permit"].contains(&op);
+    // These three have a time of their own, which the daemon keeps.
+    let wait = ["wait", "permit", "restart"].contains(&op);
+    let mut stops = op == "restart";
     let time = if wait { Some(LOOK) } else { limit(op) };
     // macOS refuses this on a connection that is closed already, which then answers at once.
     let _ = s.set_read_timeout(time).and(s.set_write_timeout(time));
@@ -143,6 +146,11 @@ fn request(sock: &str, req: &str, op: &str) -> std::io::Result<String> {
     while let Err(e) = s.read_to_end(&mut out) {
         match late(&e) {
             true if wait && proto::answers(sock, ANSWERS) => {}
+            // It may be on its way out, with the reply still to come.
+            true if stops => {
+                stops = false;
+                let _ = s.set_read_timeout(limit(op));
+            }
             true => return Err(e),
             false => break,
         }
@@ -208,6 +216,11 @@ pub fn ask(req: Value) -> Result<String, String> {
     }
 }
 
+/// A line that starts an `agent`, before a command types it, with what the host user gives each Copilot (`ph set copilot=`).
+pub fn with_set(agent: &str, line: String) -> Result<String, String> {
+    if agent == "copilot" { ask(json!({"op": "copilot", "text": line})) } else { Ok(line) }
+}
+
 /// `ph feed NAME`: each line of the input goes to the daemon as a request, and what that sends back is
 /// a line of the output. The end of the input ends it, but not one without a name that never said anything: it listens.
 pub fn feed(name: &str) -> Result<(), String> {
@@ -247,14 +260,15 @@ pub fn feed(name: &str) -> Result<(), String> {
 /// `ph restart`: the daemon stops with its layout saved, and each attached client
 /// becomes the ph that is installed now, which starts the new daemon.
 /// With `then`, the session in this pane leaves itself a line, which the next daemon tells it (core/cut.rs).
-pub fn restart(then: Option<&str>) -> Result<String, String> {
+/// While a window is open the daemon counts down first and replies at the end (core/countdown.rs), or with `now` at once.
+pub fn restart(then: Option<&str>, now: bool) -> Result<String, String> {
     if then.is_some() && my_pane().is_empty() {
         return Err("--then is for a session in a pane of ph, which is told the text after the restart".into());
     }
     if UnixStream::connect(sock()).is_err() {
         return Ok("no ph runs; ph starts the one that is installed".into());
     }
-    ask(json!({"op": "restart", "text": then.unwrap_or_default()}))?;
+    ask(json!({"op": "restart", "text": then.unwrap_or_default(), "now": now}))?;
     Ok(format!("ph restarts, and its windows come back by themselves; with none open, type {}", opens()))
 }
 

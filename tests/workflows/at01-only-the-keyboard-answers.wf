@@ -19,14 +19,14 @@ expect P.code=1 P.err~="only their keyboard answers there: edit main.go"
 phrun P tell A y
 expect P.code=1 P.err~="it asks something"
 expect A.state=blocked A.text!~="approved"
-# Nor the session that started the one that asks: it may type there at any other time.
+# Nor the session that started the one that asks.
 newtab B fake:claude agent
 write start.sh "$PH_FAKE as B $PH_BIN new --hidden -n W claude agent; echo started-$((1+1))"
 write boss.sh "$PH_FAKE as B $PH_BIN send W $1 --enter; echo boss-$?"
 say S clear; sh start.sh
 expect@10 S.text~="started-2" W.state=idle
-say S clear; sh boss.sh ask
-expect@5 S.text~="boss-0" W.state=blocked
+say W ask
+expect@5 W.state=blocked
 say S clear; sh boss.sh y
 expect@5 S.text~="boss-1" S.text~="W asks the host user something, and only their keyboard answers there" W.state=blocked W.text!~="approved"
 # 2. The raw requests, with a false sender and with a word that says it is the keyboard. The question is in front, where `input` goes.
@@ -53,7 +53,7 @@ write under.sh "(sleep 1; printf 'y\\r'; sleep 1; printf '\\001d'; sleep 1) | sc
 say S clear; sh under.sh; echo below-$((1+1))
 expect@15 S.text~="below-2"
 expect A.state=blocked A.text!~="approved"
-# The keyboard does. What is not a question takes keys from sessions as before.
+# The keyboard does. What is not a question takes keys from outside of ph too.
 keys y Enter
 expect@5 A.state=working A.text~="approved"
 phrun P send A finish --enter

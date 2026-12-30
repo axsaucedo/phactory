@@ -274,12 +274,13 @@ fast-map: ## Which workflow runs which line of ph, for make fast to choose by: a
 record: fast-build ## What the real agents draw and get at their questions, written down for the workflows that play it (AGENTS="codex copilot claude")
 	PH=$(FAST)target/release/ph python3 tools/agents-real/record.py $(AGENTS)
 
-lint: build ## Clippy with warnings as errors, the module graph, the skill, no kills by name and no name of yours in what ph ships, the check before every commit
+lint: build tools ## Clippy with warnings as errors, the module graph, the skill, workflows that the runner cannot read, no kills by name and no name of yours in what ph ships, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
 	cargo clippy --all-targets --locked $(MERMAID) -- -D warnings
 	python3 tools/modgraph.py check
+	$(RUNNER) check --workflows tests/workflows
 	@$(MAKE) -s skill-check
 	@$(MAKE) -s kill-check
 	@$(MAKE) -s names-check

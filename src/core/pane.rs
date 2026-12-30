@@ -3,6 +3,7 @@
 // Not here: where a pane is on screen, its focus and its closing (core.rs).
 use super::auto::Live;
 use super::children::{Asked, Child, NEEDS};
+use super::dialog;
 use super::temp::Temp;
 use super::{Core, Msg};
 use crate::state::State;
@@ -179,6 +180,10 @@ pub struct Pane {
     pub id: PaneId,
     pub name: String,
     pub argv: Vec<String>,
+    /// How many of its words, behind the first, are from `ph set copilot=`. They come back with it, and no list shows them.
+    pub(super) given: usize,
+    /// The Copilot at whose foot ph has looked for its account, by its pid, and how often (account.rs).
+    pub(super) foot: (i32, u8),
     /// Started with a program the owner or an agent named, not the default
     /// command: only then is a non-zero exit worth keeping on screen.
     pub(super) explicit: bool,
@@ -251,6 +256,8 @@ pub struct Pane {
     pub(super) msg: String,
     /// Its agent has ended its turn, and this many things still run behind it.
     pub(super) behind: usize,
+    /// How far the log of its Copilot was read, if that is what runs in it.
+    pub(super) copilot: Option<super::copilot::Followed>,
     /// The pane as last read for drawing, while its tab is in front. While its
     /// program holds the screen this stays the last whole frame.
     pub(super) drawn: Option<Drawn>,
@@ -321,6 +328,9 @@ pub struct Pane {
     pub(super) chord: bool,
     /// They have just answered the question of a block there (dialog.rs).
     pub(super) unblocked: bool,
+    /// When they last said yes to Claude Code's own question there, and ph saw it (dialog.rs), by the calendar, since the other clock
+    /// stands still while the Mac sleeps. And in which session.
+    pub(super) allowed: Option<(i64, String)>,
     /// Until then a message is being typed there, and what he types waits in `later`.
     pub(super) telling: Option<Instant>,
     pub(super) later: Vec<Vec<u8>>,
@@ -650,6 +660,8 @@ impl Core {
                 id,
                 name,
                 argv,
+                given: 0,
+                foot: (0, 0),
                 explicit: false,
                 cwd,
                 term,
@@ -683,6 +695,7 @@ impl Core {
                 held_alt: false,
                 msg: String::new(),
                 behind: 0,
+                copilot: None,
                 drawn: None,
                 cards: Default::default(),
                 stale: true,
@@ -713,6 +726,7 @@ impl Core {
                 line: Some(String::new()),
                 chord: false,
                 unblocked: false,
+                allowed: None,
                 telling: None,
                 later: Vec::new(),
                 fg: None,
@@ -766,14 +780,46 @@ impl Core {
     /// still draws and while it asks something in a frame, so its state alone does not say that text may go in. The screen is
     /// looked at first: which program is in front is asked of macOS.
     pub(super) fn no_line(&self, id: PaneId) -> bool {
-        let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty() && !p.unopened) else { return false };
-        let text = screen::screen_text(&p.term);
+        self.screen_of(id).is_some_and(|(p, text)| self.lineless(p, &text))
+    }
+
+    fn screen_of(&self, id: PaneId) -> Option<(&Pane, String)> {
+        self.panes.get(&id).filter(|p| p.exit.is_empty() && !p.unopened).map(|p| (p, screen::screen_text(&p.term)))
+    }
+
+    fn lineless(&self, p: &Pane, text: &str) -> bool {
         // The last such mark, near the end and with no frame after it: what stands higher up may be old, or come from a file.
         let mut after = text.trim_end().lines().rev().take_while(|r| !r.starts_with(['╭', '│', '╰'])).take(8);
         // In a window whose colours it knows, as Ghostty's, the line stands in a box of heavy strokes and has no mark.
         let mut below = "";
         let line = after.any(|r| r.starts_with('❯') || std::mem::replace(&mut below, r).starts_with('╹') && r.starts_with('┃'));
         !line && self.fg_agent(p).is_some_and(|a| a.1 == "copilot")
+    }
+
+    /// Only the host user's own keys go in: the line to type in is not there, or a question of its agent stands on the screen that its
+    /// state does not tell, as after a block, where Claude Code has ended its turn and asks above its usual line. A message goes in
+    /// there as ever, since it is typed into that line (tell.rs).
+    pub(super) fn only_theirs(&self, id: PaneId) -> bool {
+        self.screen_of(id).is_some_and(|(p, text)| self.lineless(p, &text) || self.asks(p, &text))
+    }
+
+    pub(super) fn asks_on_screen(&self, id: PaneId) -> bool {
+        self.screen_of(id).is_some_and(|(p, text)| self.asks(p, &text))
+    }
+
+    /// A card needs the whole question. Here a part of it near the end of the screen is enough, also where a narrow pane breaks its words, and
+    /// so are the words of Claude Code's list of blocked actions. A session that only quotes them there takes messages, and no keys but theirs.
+    fn asks(&self, p: &Pane, text: &str) -> bool {
+        const WORDS: [&str; 4] = ["Runanyway?", "ctrl+xo", "ctrl+xd", "·rtoretry"];
+        let rows: Vec<&str> = text.trim_end().lines().rev().take(12).collect();
+        let end: String = rows.iter().rev().flat_map(|r| r.chars()).filter(|c| !c.is_whitespace() && !"│╰╭".contains(*c)).collect();
+        (WORDS.iter().any(|w| end.contains(w)) || dialog::dialog(text).is_some()) && self.fg_agent(p).is_some()
+    }
+
+    /// C-x begins a command of Claude Code, and after a block an answer: only from the host user, whatever stands on its screen.
+    pub(super) fn begins_a_command(&self, id: PaneId, bytes: &[u8]) -> bool {
+        let c_x = bytes.contains(&0x18) || bytes.windows(5).any(|w| w == b"\x1b[120" || w == b";120~");
+        c_x && self.panes.get(&id).is_some_and(|p| self.fg_agent(p).is_some_and(|a| a.1 == "claude"))
     }
 
     /// A known agent in the pane's foreground job, recognised by its
@@ -851,10 +897,10 @@ impl Core {
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
-            let fg_copilot = fg.agent.is_some_and(|a| a.1 == "copilot");
+            let copilot = fg.agent.filter(|a| a.1 == "copilot").map(|a| a.0);
             (p.fg, p.fg_old) = (Some(fg), false);
             self.place_agent(id);
-            if fg_copilot {
+            if copilot.is_some() {
                 self.copilot_asks(id);
             }
             if gone {
@@ -877,11 +923,20 @@ impl Core {
             if let Some(pid) = pid {
                 self.note_session(id, pid);
             }
+            if let Some(pid) = copilot {
+                self.copilot_says_late(id);
+                self.look_at_account(id, pid);
+            }
             self.save();
             if new {
                 self.index_soon();
                 self.note_level(id, false);
                 self.run_session(id);
+            }
+            if copilot.is_some() {
+                self.follow_copilot(id);
+            } else {
+                self.panes.entry(id).and_modify(|p| p.copilot = None);
             }
             if left {
                 self.panes.entry(id).and_modify(|p| p.behind = 0);

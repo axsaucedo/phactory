@@ -2,6 +2,7 @@
 // end. Not here: what an automation is, its schedule and the record of its runs
 // (src/auto.rs), and the `ph auto` command (src/auto/cli.rs).
 use super::{Core, Dir};
+use super::children::NEEDS;
 use super::mac::{Held, caffeinate, let_go};
 use super::views::What;
 use crate::state::State;
@@ -63,6 +64,9 @@ impl Live {
     }
 }
 
+/// Why a run ended that took too long, before the time.
+const OVER_TIME: &str = "it was over its time limit of";
+
 /// A run whose `skip-if` is being asked.
 pub(super) struct Check {
     pid: i32,
@@ -104,7 +108,7 @@ impl Core {
         }
         let late: Vec<(PaneId, u64)> = self.panes.values().filter_map(|p| Some((p.id, p.run.as_ref()?.deadline.filter(|d| now >= d.0)?.1))).collect();
         for (id, limit) in late {
-            let why = format!("it was over its time limit of {}", if limit % 60 == 0 { format!("{} min", limit / 60) } else { format!("{limit} s") });
+            let why = format!("{OVER_TIME} {}", if limit % 60 == 0 { format!("{} min", limit / 60) } else { format!("{limit} s") });
             self.end_run(id, None, &why);
             self.discard(id);
             self.save();
@@ -233,6 +237,7 @@ impl Core {
         let out = || std::fs::File::create(&run.log);
         let mut cmd = std::process::Command::new("/bin/sh");
         cmd.args(["-c", &a.skip_if]).current_dir(&a.folder).envs(env(dir, &run)).stdin(std::process::Stdio::null());
+        cmd.env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
         crate::pty::take_signals(&mut cmd);
         crate::pty::own_session(&mut cmd);
         let child = out().and_then(|o| Ok((o.try_clone()?, o))).and_then(|(o, e)| cmd.stdout(o).stderr(e).spawn());
@@ -299,7 +304,7 @@ impl Core {
         let line = if a.cmd.is_empty() {
             let file = format!("{}/prompt", auto::folder(dir, &run.run_id));
             std::fs::write(&file, temp::argument(asked)).map_err(|e| format!("cannot write {file}: {e}"))?;
-            temp::command(&session.map_or(a.agent.clone(), Session::back), &a.agent, &a.model, &file) + &crate::told::typed(&a.agent, true, false)
+            self.with_set(&a.agent, temp::command(&session.map_or(a.agent.clone(), Session::back), &a.agent, &a.model, &file)) + &crate::told::typed(&a.agent, true, false)
         } else {
             a.cmd.clone()
         } + "; exit\r";
@@ -472,6 +477,12 @@ impl Core {
         let asked = std::fs::read_to_string(format!("{}/prompt", auto::folder(&dir, &l.run.run_id))).unwrap_or_default();
         if let Err(e) = auto::keep(&dir, &l.run, asked.trim_start(), session.as_ref()) {
             eprintln!("ph: {e}");
+        }
+        // Its turn or its program can have ended well, and whoever waits for all others would hear no more than that.
+        // A bad exit is told by the pane's state.
+        let silent = why.is_empty() && exit.is_none_or(|e| e == "0") || why.starts_with(OVER_TIME);
+        if silent && ["blocked-on-owner", "failed"].contains(&l.run.outcome.as_str()) {
+            self.event(id, NEEDS, format!("{} is {}", l.run.name, l.run.needs()));
         }
         let pane = self.name_of(Some(id));
         self.tell_feeds(&serde_json::json!({"event": "run", "name": l.run.name, "pane": pane, "run_id": l.run.run_id, "outcome": l.run.outcome}));

@@ -45,6 +45,12 @@ impl Session {
         folders.iter().flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten()).map(|e| e.path().to_string_lossy().into_owned()).filter(|p| p.ends_with(&end)).collect()
     }
 
+    /// The one of a Copilot, by its name and without a look into the thousands of folders beside it.
+    pub fn copilot_log(&self) -> String {
+        let store = if self.store.is_empty() { folder(0, "copilot") } else { self.store.clone() };
+        format!("{store}/session-state/{}/events.jsonl", self.id)
+    }
+
     /// All that the agent keeps of this one session and of no other, but for
     /// lines in files it shares between sessions.
     pub fn records(&self) -> Vec<String> {
@@ -171,9 +177,34 @@ fn codex_name(store: &str, id: &str) -> String {
 
 /// Copilot has it in the session's folder, with whether he gave it.
 fn copilot_name(store: &str, id: &str) -> String {
-    let all = std::fs::read_to_string(format!("{store}/session-state/{id}/workspace.yaml")).unwrap_or_default();
-    let of = |k: &str| all.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").trim().trim_matches(['"', '\'']);
-    if of("user_named:") == "true" { of("name:").into() } else { String::new() }
+    let (name, his, _) = copilot_says(&format!("{store}/session-state/{id}"));
+    if his { name } else { String::new() }
+}
+
+/// What the `workspace.yaml` in the folder of a Copilot session says: its name, whether he gave it, and the folder it works in.
+pub fn copilot_says(own: &str) -> (String, bool, String) {
+    let all = std::fs::read_to_string(format!("{own}/workspace.yaml")).unwrap_or_default();
+    let of = |key: &str| {
+        let mut lines = all.lines().skip_while(|l| !l.starts_with(key));
+        let v = lines.next().map_or("", |l| l[key.len()..].trim());
+        // A name of several lines stands below its key, further in.
+        if v.starts_with(['|', '>']) {
+            return lines.take_while(|l| l.is_empty() || l.starts_with(' ')).map(str::trim).collect::<Vec<_>>().join(" ").trim().to_string();
+        }
+        match v.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
+            Some(v) => v.replace("''", "'"),
+            None => serde_json::from_str(v).unwrap_or_else(|_| v.trim_matches('"').to_string()),
+        }
+    };
+    (of("name:"), all.lines().any(|l| l.trim_end() == "user_named: true"), of("cwd:"))
+}
+
+/// The process that has the Copilot session in the folder `own` open. The file of one that was killed stays, and its number may be
+/// another's.
+pub fn copilot_has(own: &str) -> Option<i32> {
+    let locks = std::fs::read_dir(own).into_iter().flatten().flatten();
+    let mut pids = locks.filter_map(|e| e.file_name().to_str()?.strip_prefix("inuse.")?.strip_suffix(".lock")?.parse().ok());
+    pids.find(|p| kind(&proc::name(*p)).is_some())
 }
 
 /// Codex keeps no file per process. Its sessions are
@@ -253,6 +284,54 @@ fn copilot_id(pid: i32, last: Option<&Session>) -> Option<String> {
         return Some(s.id.clone());
     }
     std::fs::read_dir(&all).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(open)
+}
+
+/// A sentence of Copilot's for a row and a notification: 1 line, short, with no address, of a page or of a person, no path and nothing like a key.
+pub fn in_a_line(text: &str) -> String {
+    const MOST: usize = 120;
+    let hides = |w: &str| w.chars().count() > 30 || w.contains("://") || w.contains('@') || w.len() > 1 && w.starts_with('/') || w.trim_start_matches(|c: char| !c.is_alphanumeric()).starts_with("sk-");
+    let text = text.split_whitespace().map(|w| if hides(w) { "…" } else { w }).collect::<Vec<_>>().join(" ");
+    let text: String = text.chars().filter(|c| !c.is_control()).collect();
+    if text.chars().count() <= MOST { text } else { text.chars().take(MOST - 1).collect::<String>() + "…" }
+}
+
+/// Why Copilot's turn failed, from the end of its own record: the kind of the error, its number and its first sentence, as
+/// `authentication 403: ...`, and the code at the end of a failed try, as `[ETIMEDOUT]`. Empty if the record names none since the last
+/// prompt. An error can quote what was sent, so its text ends where a quote, a bracket or "Last error" begins (at48).
+pub fn why_failed(s: &Session) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    const END: u64 = 64 << 10;
+    if s.agent != "copilot" {
+        return String::new();
+    }
+    let mut end = Vec::new();
+    let _ = std::fs::File::open(s.copilot_log()).and_then(|mut f| {
+        let from = f.metadata()?.len().saturating_sub(END);
+        f.seek(SeekFrom::Start(from))?;
+        f.take(END).read_to_end(&mut end)
+    });
+    for l in String::from_utf8_lossy(&end).lines().rev() {
+        let Ok(l) = serde_json::from_str::<serde_json::Value>(l) else { continue };
+        match l["type"].as_str().unwrap_or("") {
+            "session.error" => {
+                let d = &l["data"];
+                let kind = d["errorType"].as_str().filter(|k| is_id(k)).unwrap_or("error");
+                let kind = d["statusCode"].as_u64().map_or(kind.into(), |n| format!("{kind} {n}"));
+                let text = d["message"].as_str().unwrap_or("");
+                let is_code = |c: &&str| c.starts_with('E') && (4..=20).contains(&c.len()) && c.chars().all(|c| c.is_ascii_uppercase() || c == '_');
+                let code = text.split('[').skip(1).filter_map(|t| Some(t.split_once(']')?.0)).find(is_code);
+                let text = text.strip_prefix("Execution failed: ").unwrap_or(text);
+                let ends = ["\"", "`", "“", " '", "{", "[", "<", "(", "\n", ". ", "Last error"];
+                let text = &text[..ends.iter().filter_map(|e| text.find(e)).min().unwrap_or(text.len())];
+                let text = in_a_line(text.trim_end_matches([':', ';', '.', ' ']));
+                let says = [text.as_str(), code.unwrap_or("")].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(", ");
+                return if says.is_empty() { kind } else { format!("{kind}: {says}") };
+            }
+            "user.message" | "assistant.turn_start" | "assistant.message" => break,
+            _ => {}
+        }
+    }
+    String::new()
 }
 
 /// Folders `depth` levels below `root`.
@@ -433,9 +512,125 @@ fn with_options(line: &str, kind: &str, argv: &[String]) -> (String, Vec<String>
         }
         o.iter().for_each(|v| more += &format!(" {}", word(v)));
     }
-    // Before the session, or an option that takes all words up to the next one would take a prompt behind it too.
+    (put(line, &more), left)
+}
+
+/// `line` with `more`, before the session, or an option that takes all words up to the next one would take a prompt behind it too.
+fn put(line: &str, more: &str) -> String {
     let at = line.find(" --resume").or(line.find(" -r ")).unwrap_or(line.len());
-    (format!("{}{more}{}", &line[..at], &line[at..]), left)
+    format!("{}{more}{}", &line[..at], &line[at..])
+}
+
+/// The words of a line as a shell reads them, with its quotes. None if a quote has no end. Nothing else means something here: no variable
+/// and no pattern.
+fn shell_words(line: &str) -> Option<Vec<String>> {
+    let (mut all, mut word, mut quote) = (Vec::new(), None::<String>, None);
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if quote.is_none() && c.is_whitespace() {
+            all.extend(word.take());
+            continue;
+        }
+        let w = word.get_or_insert_with(String::new);
+        match c {
+            _ if quote == Some(c) => quote = None,
+            '\'' | '"' if quote.is_none() => quote = Some(c),
+            '\\' if quote != Some('\'') => {
+                let next = chars.next()?;
+                if quote.is_some() && !"\"\\$`".contains(next) {
+                    w.push(c);
+                }
+                w.push(next);
+            }
+            _ => w.push(c),
+        }
+    }
+    all.extend(word);
+    quote.is_none().then_some(all)
+}
+
+/// Whether a shell would put something else in the place of a part of this line: a `$` or a backtick that is not in single quotes and has no
+/// backslash before it.
+fn has_variable(line: &str) -> bool {
+    let (mut quote, mut chars) = (None, line.chars());
+    while let Some(c) = chars.next() {
+        match c {
+            _ if quote == Some(c) => quote = None,
+            '\\' if quote != Some('\'') => _ = chars.next(),
+            '\'' | '"' if quote.is_none() => quote = Some(c),
+            '$' | '`' if quote != Some('\'') => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// What the host user gives each Copilot (`ph set copilot=`), option by option, each with its values, or why that cannot be. No value of
+/// one is in what it says.
+pub fn copilot_options(line: &str) -> Result<Vec<Vec<String>>, String> {
+    if line.len() > TYPED || line.contains(char::is_control) {
+        return Err(format!("copilot= takes one line of at most {TYPED} characters"));
+    }
+    if has_variable(line) {
+        return Err("copilot= takes no variable and no command of the shell: write what it stands for, or single quotes around a $ that is meant as it is".into());
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    let words = shell_words(line).ok_or("a quote in copilot= has no end")?;
+    let words: Vec<String> = std::iter::once("copilot".into()).chain(words.into_iter().map(|w| w.strip_prefix("~/").map_or(w.clone(), |r| format!("{home}/{r}")))).collect();
+    let mut rest = words.iter().skip(1).peekable();
+    while let Some(w) = rest.next() {
+        if !w.starts_with('-') {
+            return Err("copilot= takes options only, and one word in it belongs to none: a prompt and a command cannot stand there".into());
+        }
+        let name = COPILOT.long(w);
+        let (flag, many) = (COPILOT.flags.contains(&name), COPILOT.many.contains(&name));
+        if COPILOT.quiet.contains(&name) {
+            return Err(format!("{name} cannot stand in copilot=: it is for one session and not for each"));
+        }
+        if !flag && !many && !COPILOT.one.contains(&name) && !COPILOT.each.contains(&name) {
+            return Err(format!("{name} is no option of Copilot that ph can give to each one"));
+        }
+        let value = w.split_once('=').map(|v| v.1);
+        if flag && value.is_some() {
+            return Err(format!("{name} takes no value"));
+        }
+        let mut next = || rest.next_if(|v| !v.starts_with('-')).map(String::as_str);
+        if !flag && value.or_else(&mut next).is_none_or(str::is_empty) {
+            return Err(format!("{name} needs a value"));
+        }
+        while many && value.is_none() && next().is_some() {}
+    }
+    Ok(COPILOT.again(&words).0)
+}
+
+/// Those of them, `set`, that this command line of a Copilot does not have. Of two that say the same the line's counts, also `--plan` for a
+/// `--mode`. What adds up is added, or a line with a `--deny-tool` of its own would lose the host user's; but not to the list of
+/// all tools that there are. None for a command of Copilot's own, as `copilot login`.
+pub fn copilot_more(set: &str, argv: &[String]) -> Vec<String> {
+    if set.is_empty() || argv.get(1).is_some_and(|a| !a.starts_with('-')) {
+        return Vec::new();
+    }
+    let has = COPILOT.again(argv).0;
+    let adds = |name: &str| name != "--available-tools" && (COPILOT.each.contains(&name) || COPILOT.many.contains(&name));
+    let same = |o: &[String]| match o[0].as_str() {
+        "--yolo" => "--allow-all".to_string(),
+        "--autopilot" | "--plan" => "--mode".to_string(),
+        name => name.to_string(),
+    };
+    let mut more = copilot_options(set).unwrap_or_default();
+    more.retain(|o| !has.iter().any(|h| if adds(&o[0]) { h == o } else { same(h) == same(o) }));
+    more.concat()
+}
+
+/// The same for a line that is typed into a shell to start an `agent`: the line with them.
+pub fn copilot_typed(set: &str, agent: &str, line: String) -> String {
+    if agent != "copilot" || line.is_empty() {
+        return line;
+    }
+    let words = shell_words(&line).unwrap_or_default();
+    // A variable before it can end in that name too.
+    let at = words.iter().position(|w| !w.contains('=') && w.rsplit('/').next().and_then(kind) == Some("copilot")).unwrap_or(0);
+    put(&line, &copilot_more(set, &words[at..]).iter().map(|w| format!(" {}", word(w))).collect::<String>())
 }
 
 /// The command line of an agent that ph starts itself, which has `--session-id ID`, to resume that session.
@@ -499,7 +694,7 @@ pub fn usual_store(kind: &str) -> String {
 
 /// The agent's folder that a resume command sets, if it sets one.
 pub fn store_in(command: &str) -> Option<String> {
-    let v = command.split_whitespace().find_map(|w| w.strip_prefix("CLAUDE_CONFIG_DIR=").or(w.strip_prefix("CODEX_HOME=")))?;
+    let v = command.split_whitespace().find_map(|w| ["CLAUDE_CONFIG_DIR=", "CODEX_HOME=", "COPILOT_HOME="].iter().find_map(|v| w.strip_prefix(v)))?;
     let v = v.trim_matches(['"', '\'']);
     let rest = v.strip_prefix("~/").or(v.strip_prefix("$HOME/"));
     Some(rest.map_or(v.to_string(), |r| format!("{}/{r}", std::env::var("HOME").unwrap_or_default())).trim_end_matches('/').to_string())

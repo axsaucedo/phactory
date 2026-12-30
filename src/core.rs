@@ -10,6 +10,7 @@
 // The rest of `impl Core` is in src/core/, one file per kind of work: the modules
 // below. Same struct, same thread; they are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
+mod account;
 mod again;
 mod answers;
 mod asks;
@@ -17,6 +18,9 @@ mod auto;
 mod children;
 mod commands;
 mod comments;
+mod compact;
+mod copilot;
+mod countdown;
 mod cut;
 mod dialog;
 mod feed;
@@ -107,6 +111,29 @@ struct Dying {
     due: Instant,
     killed: bool,
     stuck: bool,
+    /// The group of the job that was in front there, if that is another than the program's. A shell gives each job one of its own, by the
+    /// number of its first command, which may have ended before the others.
+    front: Option<i32>,
+    /// The program has ended, and what it left behind still runs.
+    gone: bool,
+}
+
+impl Dying {
+    /// The program of this pane is told that its terminal goes. When ph `stops`, a job is left as it is.
+    fn new(p: &Pane, stops: bool) -> Dying {
+        let front = pty::foreground(p.master.as_raw_fd()).filter(|g| *g != p.pid && !stops);
+        pty::kill_group(p.pid, libc::SIGHUP);
+        Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + KILL_GRACE, killed: false, stuck: false, front, gone: false }
+    }
+
+    /// Something of the pane still runs, though its program has ended.
+    fn leaves(&self) -> bool {
+        [Some(self.pid), self.front].into_iter().flatten().any(pty::group_lives)
+    }
+
+    fn end(&self) {
+        [Some(self.pid), self.front].into_iter().flatten().for_each(|g| pty::kill_group(g, libc::SIGKILL));
+    }
 }
 
 pub enum Msg {
@@ -211,6 +238,10 @@ pub struct Core {
     cur: usize,
     lead: Lead,
     awake: mac::Awake,
+    /// The options that the host user gives each Copilot (`ph set copilot=`), as they typed them.
+    copilot: String,
+    /// The account that a Copilot is meant to run with (account.rs).
+    account: String,
     health: mac::Health,
     ui_cols: u16,
     ui_rows: u16,
@@ -248,6 +279,7 @@ pub struct Core {
     shutting: Option<Instant>,
     /// It stops to be started again (`ph restart`).
     restarting: bool,
+    countdown: countdown::Countdown,
     /// And starts itself again (again.rs).
     again: bool,
     before: again::Before,
@@ -291,6 +323,7 @@ pub struct Core {
     /// The commands of sessions that run, for the line in the log when one ends.
     commands: commands::Commands,
     tells: Vec<tell::Tell>,
+    compacts: Vec<compact::Compact>,
     permits: permit::Permits,
     answers: answers::Answers,
     owed: comments::Owed,
@@ -435,6 +468,8 @@ impl Core {
             cur: 0,
             lead: Lead::default(),
             awake: Default::default(),
+            copilot: String::new(),
+            account: String::new(),
             health: Default::default(),
             ui_cols: 120,
             ui_rows: 40,
@@ -463,6 +498,7 @@ impl Core {
             again: false,
             before: Default::default(),
             restarting: false,
+            countdown: Default::default(),
             buffer: String::new(),
             ui: Vec::new(),
             term_focus: true,
@@ -485,6 +521,7 @@ impl Core {
             missing: Default::default(),
             commands: Default::default(),
             tells: Vec::new(),
+            compacts: Vec::new(),
             permits: Default::default(),
             answers: Default::default(),
             owed: Default::default(),
@@ -683,11 +720,10 @@ impl Core {
             self.guard("the feeds", Self::tell_changes);
             self.guard("a frame", Self::render);
             if let Some(t) = self.shutting
-                && (self.dying.is_empty() || Instant::now() > t + Duration::from_millis(500))
+                && (self.dying.iter().all(|d| d.gone) || Instant::now() > t + Duration::from_millis(500))
             {
-                for d in &self.dying {
-                    pty::kill_group(d.pid, libc::SIGKILL);
-                }
+                self.dying.iter().for_each(Dying::end);
+                self.dying.retain(|d| !d.gone);
                 if self.restarting {
                     self.send_restart();
                 }
@@ -785,6 +821,8 @@ impl Core {
                 self.log(serde_json::json!({"op": "tell", "from": r.from, "pane": self.pane_word(&r.pane), "len": r.text.len()}));
                 self.tell(*r, reply)
             }
+            Msg::Req(r, _, reply) if r.op == "compact" => self.compact(*r, reply),
+            Msg::Req(r, conn, reply) if r.op == "restart" => self.restart(*r, conn.map_or(0, |c| c.0), reply),
             Msg::Req(r, _, reply) if r.op == "permit" => self.permit(*r, reply),
             Msg::Req(r, _, reply) if r.op == "enter" => self.enter(*r, reply),
             Msg::Req(r, _, reply) if r.op == "answer" => {
@@ -855,6 +893,7 @@ impl Core {
                     s.id != id
                 });
                 self.waits.retain(|w| w.conn != id);
+                self.countdown.gone(id);
                 self.client_gone(id);
                 self.feed_gone(id);
             }
@@ -870,6 +909,7 @@ impl Core {
                     for id in ids {
                         self.close_pane(id);
                     }
+                    self.answer_restarts();
                 }
             }
             Msg::AppEnded => self.app_ended(),
@@ -885,7 +925,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.missing_due()).chain(self.commands_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.compact_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.countdown.due()).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.missing_due()).chain(self.commands_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -907,6 +947,7 @@ impl Core {
         self.see_to_panel();
         self.see_to_lent();
         self.end_waits();
+        self.go_on_compacting();
         self.go_on_telling();
         self.go_on_visiting();
         self.see_to_permits();
@@ -947,6 +988,7 @@ impl Core {
             self.notice = None;
             self.dirty = true;
         }
+        self.see_to_countdown();
         if self.spin_due().is_some_and(|t| now >= t) {
             self.spun = (self.spun.0 + 1, now);
             self.dirty = true;
@@ -976,10 +1018,12 @@ impl Core {
                 d.stuck = true;
                 stuck.push(serde_json::json!({"pane": d.pane, "stuck": d.pid}));
             } else {
-                pty::kill_group(d.pid, libc::SIGKILL);
+                d.end();
+                d.front = None; // its number may be a stranger's by the time ph stops
                 (d.killed, d.due) = (true, now + MUST_END);
             }
         }
+        self.dying.retain(|d| !(d.gone && d.killed));
         for e in stuck {
             self.log(e);
             self.dirty = true;
@@ -1195,7 +1239,7 @@ impl Core {
             return Err(format!("a pane's name has at most {LONGEST} characters, all on one line"));
         }
         let explicit = !argv.is_empty();
-        let argv = if argv.is_empty() { self.cfg.default_argv.clone() } else { argv };
+        let (argv, given) = if argv.is_empty() { (self.cfg.default_argv.clone(), 0) } else { self.argv_with_set(argv) };
         let cwd = if !cwd.is_empty() {
             cwd.to_string()
         } else if let Some(p) = at.and_then(|a| self.panes.get(&a)) {
@@ -1230,7 +1274,7 @@ impl Core {
         match self.start_pane(id, name, argv.clone(), argv, (cwd, env), size(r)) {
             Ok(()) => {
                 if let Some(p) = self.panes.get_mut(&id) {
-                    p.explicit = explicit;
+                    (p.explicit, p.given) = (explicit, given);
                 }
                 self.relayout();
                 self.mark_seen();
@@ -1326,8 +1370,7 @@ impl Core {
         let Some(mut p) = self.panes.remove(&id) else { return };
         let waits = std::mem::take(&mut p.page);
         if p.exit.is_empty() && p.pid > 0 {
-            pty::kill_group(p.pid, libc::SIGHUP);
-            self.dying.push(Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + KILL_GRACE, killed: false, stuck: false });
+            self.dying.push(Dying::new(&p, self.shutting.is_some()));
         }
         drop(p); // closes the pty master; reader and writer threads end with the program
         // Clients attached to this one pane have nothing left to show, but on
@@ -1398,6 +1441,12 @@ impl Core {
 
     fn exited(&mut self, pid: i32, status: String) {
         if let Some(i) = self.dying.iter().position(|d| d.pid == pid) {
+            // What it started can ignore the hangup, and would run on with nobody to see it: it has the same time to end. Not at a stop of
+            // ph, where the pane comes back and a job in it may be meant to stay.
+            if self.shutting.is_none() && !self.dying[i].killed && self.dying[i].leaves() {
+                self.dying[i].gone = true;
+                return;
+            }
             let d = self.dying.remove(i);
             if d.stuck {
                 self.log(serde_json::json!({"pane": d.pane, "stuck": pid, "exit": status}));
@@ -1656,10 +1705,12 @@ impl Core {
         self.clients > 0 && self.term_focus && self.list.is_none() && self.focus() == Some(id)
     }
 
-    /// An agent's own report. Claude Code says `working` for as long as anything
-    /// runs behind it, also when it has ended its turn and waits for him; its
-    /// hook has told us which it is (`turn_ended`), and holds until the next turn.
+    /// An agent's own report. Claude Code and Copilot say `working` for as long as anything
+    /// runs behind them, also when they have ended their turn and wait for him; the hook of the one
+    /// and the log of the other have told us which it is (`turn_ended`), and that holds until the next turn.
     fn reported(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
+        let says = if msg.is_empty() { self.copilot_says(id, state) } else { msg.into() };
+        let msg = says.as_str();
         let Some(p) = self.panes.get_mut(&id) else { return };
         if state == State::Working {
             self.answers.went_on(id);

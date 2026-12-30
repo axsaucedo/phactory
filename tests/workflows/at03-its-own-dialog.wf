@@ -29,7 +29,7 @@ say A "permit Bash {\"command\":\"gh repo delete three\"}"
 expect@5 A.msg="approve Bash: gh repo delete three"
 expect@10 asks~="A held"
 say S clear; sh asks.sh
-expect@5 S.text~="gh repo delete three\nlisted-2"
+expect@5 S.text~="gh repo delete three\nit waits since: it deletes a repository\nlisted-2"
 focus A
 expect@5 A.text~="no word from it: approve Bash: gh repo delete three" A.state=blocked
 say A y

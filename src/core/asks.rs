@@ -69,8 +69,15 @@ impl Core {
         self.panes.values().find(|p| p.name == r.from && !self.theirs(p.id, &r.line)).map_or(0, |p| p.id)
     }
 
-    fn no_agent(&self, id: PaneId, line: &[i32]) -> bool {
+    pub(super) fn no_agent(&self, id: PaneId, line: &[i32]) -> bool {
         self.fg_info(&self.panes[&id]).agent.is_none() && !line.iter().any(|pid| agents::kind(&proc::name(*pid)).is_some())
+    }
+
+    /// Whether a known agent runs in that pane: in front, behind a program that it started and that has the keys now, such as an editor,
+    /// or on its way back after a restart, for as long as ph waits for it (missing.rs).
+    fn agent_runs(&self, id: PaneId) -> bool {
+        let p = &self.panes[&id];
+        p.resuming && self.missing_due().is_some() || self.fg_info(p).agent.is_some() || agents::kind(&proc::name(p.agent_project.0)).is_some()
     }
 
     /// Whether the host user asks: from outside of every pane, or by hand in a shell of theirs.
@@ -109,6 +116,7 @@ impl Core {
         let named = || r.panes.iter().filter_map(|n| self.pane_by_name(n));
         let not = match op {
             "kill-server" | "attach" | "ui" | "input" | "press" => return if theirs() { Ok(()) } else { Err(format!("only the host user may do that, and pane {} asks", r.from)) },
+            "compact" => return if lead || theirs() { Ok(()) } else { Err(format!("only the phantom and the host user compact a session, and pane {} asks", r.from)) },
             // Whoever has that name counts as the phantom from then on. The real one is started by the daemon, outside of every pane.
             "newtab" | "split" if r.name == PHANTOM => return if theirs() { Ok(()) } else { Err(format!("a session cannot open a pane called {PHANTOM}, and pane {} asks: ph phantom starts it", r.from)) },
             // Their `n` on the card before its first start (lead/first.rs): no agent runs there yet, and no session can type there.
@@ -117,9 +125,19 @@ impl Core {
             // `ph phantom restore` asks whether it may, before it writes the notes.
             "phantom" if r.text == "restore" => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
             "set" if self.settings().iter().any(|s| s.group == "Phantom" && !(lead && s.name == "check") && r.argv.iter().any(|w| w.split('=').next() == Some(s.name))) => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
+            // One could give itself all rights that way.
+            "set" if r.argv.iter().any(|w| w.starts_with("copilot=") || w.starts_with("copilot-account=")) => return if theirs() { Ok(()) } else { Err("only the host user sets the options and the account of Copilot".into()) },
             "hook" | "needs" | "done" | "then" if target != Some(me) => return if theirs() { Ok(()) } else { Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from)) },
             "tried" if target == Some(me) => return Err("who built it cannot say that it was tried: another session does, or the host user".into()),
-            "send" | "key" => target.filter(|id| !under(*id)),
+            "send" | "key" => {
+                let not = target.filter(|id| !under(*id));
+                // The phantom too. What it started itself is no exception, nor is any key.
+                if let Some(id) = target.filter(|id| not.is_none() && self.agent_runs(*id) && !theirs()) {
+                    let p = &self.panes[&id];
+                    return Err(p.keyboard_only().unwrap_or_else(|| format!("an agent runs in {}, and only the host user types there: ph tell reaches it, and ph close ends it", p.name)));
+                }
+                not
+            }
             "about" | "kill" | "keep" => target.filter(|id| *id != me && !under(*id)),
             "kill-tab" => self.tab_panes(r.tab).into_iter().find(|id| *id != me && !under(*id)),
             "hide" | "show" => named().find(|id| *id != me && !under(*id)),

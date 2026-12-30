@@ -18,7 +18,7 @@ Read this before you start, brief, check, follow or stop another session.
 ph new --hidden -n login -c .github/worktrees/login --about "slow login test, ends at tests green" claude --model claude-opus-5-6 "Read your brief at /WHOLE/PATH/login.md and follow it."
 ```
 
-- A worker is hidden. The phantom starts a coordinator without `--hidden`, so it gets a tab. For a single piece the phantom adds `--level worker --hidden`.
+- Start each session with `--hidden`, also a coordinator. The tabs are the host user's own. For a single piece the phantom adds `--level worker`.
 - The phantom adds each new coordinator to `tasks.md`. For a session that it didn't start: `ph level PANE coordinator`.
 - Only the host user can answer whether to trust a folder.
 
@@ -39,12 +39,12 @@ ph new --hidden -n login -c .github/worktrees/login --about "slow login test, en
 ## Message it
 
 - `ph tell PANE "TEXT"` prints `taken`, `queued` (it's busy and gets it next) or `held` (the host user is typing there). Use a file for more than a sentence.
-- Don't type into a session with `ph send`, since a person may be writing there.
+- `ph send` is for programs that you opened, such as one you test. Where an agent runs ph refuses it: use `ph tell`, and `ph close` to end one.
 - Copy only what you need from a screen. It can hold private text.
 
 ## Stop it
 
-- `ph close PANE` when you have what you need and the host user doesn't want it open. Close only what you started.
+- `ph close PANE` when you have what you need and the host user doesn't want it open, also the shell of a run once you've read its result. Close only what you started.
 - Before you stop one, look at its last commit and at what it left running (`children` in `ph ls --json`).
 - After a restart, ph tells each session to go on. Send on the rest from their `STATUS.md`. If one was cut in the middle of something public or irreversible, ask the host user first.
 - If something goes wrong, tell the host user the cause and your proposal. The host user decides whether it becomes a rule.
