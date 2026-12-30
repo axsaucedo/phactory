@@ -575,9 +575,6 @@ impl Pane {
     /// out empty it again. Any other key leaves an empty line empty, but one with text may be changed by
     /// it (Tab completes, an arrow moves where Backspace takes out): then there may be a line until his next Enter.
     pub(super) fn his_key(&mut self, k: &KeyEv) {
-        if self.says_yes(k) {
-            self.allowed = Some(Instant::now());
-        }
         // It goes to the question and not into the box.
         if self.at_prompt() {
             return;

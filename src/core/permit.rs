@@ -23,8 +23,8 @@ const MOST: usize = 50;
 const SPENT: usize = 120;
 /// How often it is looked whether those who asked are still there.
 const LOOK: Duration = Duration::from_secs(2);
-/// So long after their yes to Claude Code's own question the next one of ph's says why it comes.
-const JUST: Duration = Duration::from_secs(120);
+/// For so many seconds after their yes to Claude Code's own question each one of ph's says why it comes.
+const JUST: i64 = 120;
 
 struct Ask {
     code: String,
@@ -143,10 +143,12 @@ impl Core {
         let (child, name) = child.unwrap_or_default();
         let text = if name.is_empty() { r.text } else { format!("asked by its subagent: {name}\n{}", r.text) };
         // Claude Code can show a long script only in part, so ph asks again all the same.
-        let note = self.panes[&id].allowed.map(|t| t.elapsed()).filter(|t| *t < JUST).map_or(String::new(), |t| {
-            let (s, what) = (t.as_secs(), if words.contains("gh release create") { "the release" } else { "this command" });
-            let at = auto::clock(clock::epoch() - s as i64);
-            format!("You answered Claude Code's own question in this session at {at}, {s} second{} before this one. This is ph's question, for {what} alone.", if s == 1 { "" } else { "s" })
+        let (p, now) = (&self.panes[&id], clock::epoch());
+        let note = p.allowed.as_ref().filter(|a| a.1 == p.session() && (0..JUST).contains(&(now - a.0))).map_or(String::new(), |a| {
+            // A yes lets all of it run, so only a command that is nothing else is called the release.
+            let release = text.lines().find_map(|l| l.strip_prefix("command: ")).is_some_and(|c| c.starts_with("gh release create ") && !c.contains(['&', '|', ';', '$', '`', '\\', '<', '>', '(']));
+            let (s, what) = (now - a.0, if release { "for the release alone" } else { "for this whole command" });
+            format!("You answered Claude Code's own question in this session at {}, {s} second{} before this one. This is ph's question, {what}.", auto::clock(a.0), if s == 1 { "" } else { "s" })
         });
         let code = self.permits.code(&text);
         // Never the command: log.jsonl has no arguments, which may hold a password. What they allowed stands in the ledger.

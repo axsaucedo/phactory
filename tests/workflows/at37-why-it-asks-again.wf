@@ -1,14 +1,17 @@
 # Claude Code asks about a whole script, and then ph asks about the release in it. The question that ph gives to the Phactory Floor says
 # then that they have just answered Claude Code's own, at what time and how many seconds before. ph saw that yes itself: on a card, or by their key in the tab.
-# After a no, after two minutes, or if nothing was asked before, it says nothing of it. It is only words: each question waits all the same.
+# A no there, a yes to a folder, a yes of more than two minutes before and a key of which ph cannot tell what it chose are not said. It is only
+# words: each question waits all the same.
 ref: own, 30 December 2026
 write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
-write notes.sh "i=0; until [ -n \"$(jq -r '.[] | select(.kind == \"permission\") | .code' phantom/asks.json)\" ] || [ $i -gt 40 ]; do sleep .1; i=$((i+1)); done; jq -r '.[] | \"note=<\" + .note + \"> \" + (.text | contains(\"You answered\") | tostring)' phantom/asks.json; echo noted-$((1+1))"
+write notes.sh "i=0; until [ -n \"$(jq -r '.[] | select(.kind == \"permission\") | .code' phantom/asks.json)\" ] || [ $i -gt 40 ]; do sleep .1; i=$((i+1)); done; jq -r '.[] | \"note=<\" + .note + \"> \" + (.text | contains(\"You answered\") | tostring) + ((.note // \"\") | if test(\"at [0-2][0-9]:[0-5][0-9], 2[0-9] seconds before\") then \" in-time\" else \"\" end)' phantom/asks.json; echo noted-$((1+1))"
 write perm "────────────────────────────────────────────────────────────\n Bash command\n\n   sh ship.sh\n   Ship it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel\n"
+write cut "────────────────────────────────────────────────────────────\n Bash command\n\n   sh ship.sh\n   … 40 more lines\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel\n"
+write refuse "────────────────────────────────────────────────────────────\n Bash command\n\n   sh ship.sh\n   Ship it\n\n Do you want to proceed?\n   1. Yes\n ❯ 2. No\n\n Esc to cancel\n"
 write trust "────────────────────────────────────────────────────────────\n Trust this folder?\n\n /work/shop\n\n Files here can run code without asking.\n\n ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel\n"
 write ask "⏺ I stopped there.\n\n╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions\n│ Claude says: Light the lamp\n│ │ make lamp\n╰ ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
 write went "# Went on.\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
@@ -39,7 +42,7 @@ advance 20000
 say A "permit Bash {\"command\":\"gh release create v1\"}"
 expect@10 asks~="A held"
 say S clear; sh notes.sh
-expect@5 S.text~="noted-2" S.text~="note=<You answered Claude Code's own question in this session at " S.text~=", 2" S.text~=" seconds before this one. This is ph's question, for the release alone.> false"
+expect@5 S.text~="noted-2" S.text~="note=<You answered Claude Code's own question in this session at " S.text~=" seconds before this one. This is ph's question, for the release alone.> false in-time"
 expect A.state=blocked A.text!~="hook:"
 type p4 "no\r"
 expect@5 A.state=working
@@ -82,7 +85,7 @@ say S clear; sh notes.sh
 expect@5 S.text~="noted-2" S.text~="note=<> false"
 type p4 "no\r"
 expect@5 A.state=working
-# Their Enter in its tab, on the marked yes. What is no release is called a command.
+# Their Enter in its tab, on the marked yes. A yes to ph lets the whole command run, so only one that is nothing else is called the release.
 say A dialog perm
 expect@5 A.state=blocked A.text~="sh ship.sh"
 focus A
@@ -92,10 +95,78 @@ say A finish
 expect@5 A.state=done
 termkeys T C-a g
 expect@5 focus=phantom
-say A "permit Bash {\"command\":\"git push --force origin main\"}"
+say A "permit Bash {\"command\":\"gh release create v5 && git push --force origin main\"}"
 expect@10 asks~="A held"
 say S clear; sh notes.sh
-expect@5 S.text~="noted-2" S.text~="note=<You answered Claude Code's own question" S.text~="for this command alone.> false"
+expect@5 S.text~="noted-2" S.text~="note=<You answered Claude Code's own question" S.text~="This is ph's question, for this whole command.> false"
+type p4 "no\r"
+expect@5 A.state=working
+advance 120000
+# The number of the yes does the same.
+say A dialog perm
+expect@5 A.state=blocked A.text~="ship"
+focus A
+termkeys T 1
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+termkeys T C-a g
+expect@5 focus=phantom
+say A "permit Bash {\"command\":\"gh release create v5\"}"
+expect@10 asks~="A held"
+say S clear; sh notes.sh
+expect@5 S.text~="noted-2" S.text~="note=<You answered Claude Code's own question" S.text~="for the release alone.> false"
+type p4 "no\r"
+expect@5 A.state=working
+advance 120000
+# A script that Claude Code shows only in part, which only its tab can answer: this is what the sentence is for.
+say A dialog cut
+expect@5 A.state=blocked A.text~="ship"
+focus A
+termkeys T Enter
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+termkeys T C-a g
+expect@5 focus=phantom
+say A "permit Bash {\"command\":\"gh release create v5\"}"
+expect@10 asks~="A held"
+say S clear; sh notes.sh
+expect@5 S.text~="noted-2" S.text~="note=<You answered Claude Code's own question" S.text~="for the release alone.> false"
+type p4 "no\r"
+expect@5 A.state=working
+advance 120000
+# Enter with the mark on the no.
+say A dialog refuse
+expect@5 A.state=blocked A.text~="ship"
+focus A
+termkeys T Enter
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+termkeys T C-a g
+expect@5 focus=phantom
+say A "permit Bash {\"command\":\"gh release create v5\"}"
+expect@10 asks~="A held"
+say S clear; sh notes.sh
+expect@5 S.text~="noted-2" S.text~="note=<> false"
+type p4 "no\r"
+expect@5 A.state=working
+advance 120000
+# The mark may have moved, and the screen does not show it yet.
+say A dialog perm
+expect@5 A.state=blocked A.text~="ship"
+focus A
+termkeys T Down Enter
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+termkeys T C-a g
+expect@5 focus=phantom
+say A "permit Bash {\"command\":\"gh release create v5\"}"
+expect@10 asks~="A held"
+say S clear; sh notes.sh
+expect@5 S.text~="noted-2" S.text~="note=<> false"
 type p4 "no\r"
 expect@5 A.state=working
 advance 120000

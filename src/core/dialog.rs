@@ -261,16 +261,24 @@ pub(super) fn stands(t: &Terminal) -> bool {
     dialog(&screen_text(t)).is_some()
 }
 
+/// So long after another key the screen may not show yet what that did, as a mark that moved: an Enter then is not taken for a yes.
+const DRAWN: Duration = Duration::from_secs(1);
+
 impl Pane {
-    /// This key of theirs is the yes to the question whether something may run, as it stands on the screen: Enter on it or its number,
-    /// and after a block the letter behind C-x.
+    /// This key of theirs is the yes to the question whether something may run, as it stands on the screen: Enter with the mark on it,
+    /// or its number, and after a block the letter behind C-x. Also where the command is cut, since the tab is the only place for that.
     pub(super) fn says_yes(&self, k: &KeyEv) -> bool {
-        let (enter, one, letter) = (k.key == Key::Enter && k.mods.is_empty(), k.text == "1", self.chord && ["o", "y"].contains(&k.text.as_str()));
-        (enter || one || letter)
-            && dialog(&screen_text(&self.term)).is_some_and(|d| {
-                let first = || d.text.lines().any(|r| r.trim_start_matches([' ', '❯']) == "1. Yes");
-                if d.block { letter } else { self.at_prompt() && d.may_run() && (enter && d.yes == ["Enter"] || one && first()) }
-            })
+        let (enter, one, once) = (k.key == Key::Enter && k.mods.is_empty(), k.text == "1", self.chord && k.text == "o");
+        if !(once || (enter || one) && self.at_prompt() && self.typed_lately(DRAWN).is_none()) {
+            return false;
+        }
+        let marked = |d: &Shown| d.text.lines().map(str::trim).rfind(|r| r.starts_with('❯')) == Some("❯ 1. Yes");
+        let first = |d: &Shown| d.text.lines().any(|r| r.trim_start_matches([' ', '❯']).trim_end() == "1. Yes");
+        dialog(&screen_text(&self.term)).is_some_and(|d| if d.block { once } else { d.may_run() && (enter && marked(&d) || one && first(&d)) })
+    }
+
+    pub(super) fn said_yes(&mut self) {
+        self.allowed = Some((clock::epoch(), self.session().to_string()));
     }
 }
 
@@ -428,7 +436,7 @@ impl Core {
         let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
         self.press_answer(r, &r.text, id, press, &line, effect)?;
         if r.text == "yes" && shown.may_run() {
-            self.panes.entry(id).and_modify(|p| p.allowed = Some(Instant::now()));
+            self.panes.entry(id).and_modify(Pane::said_yes);
         }
         Ok(format!("{name} has the {}{}", if option.is_some() { "answer " } else { "" }, r.text))
     }

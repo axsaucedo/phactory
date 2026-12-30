@@ -235,6 +235,9 @@ impl Core {
             let (id, mut enter) = (p.id, false);
             (p.quit, p.keyed) = (false, true);
             p.hand = if self.hand { Some(Instant::now()) } else { p.hand };
+            if self.hand && matches!(&e, Ev::Key(k) if p.says_yes(k)) {
+                p.said_yes();
+            }
             p.typed = Some(Instant::now());
             let (mut first, mut waits) = (false, false);
             match e {

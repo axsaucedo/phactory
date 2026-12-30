@@ -321,8 +321,9 @@ pub struct Pane {
     pub(super) chord: bool,
     /// They have just answered the question of a block there (dialog.rs).
     pub(super) unblocked: bool,
-    /// When they last said yes to Claude Code's own question there, and ph saw it (dialog.rs).
-    pub(super) allowed: Option<Instant>,
+    /// When they last said yes to Claude Code's own question there, and ph saw it (dialog.rs), by the calendar, since the other clock
+    /// stands still while the Mac sleeps. And in which session.
+    pub(super) allowed: Option<(i64, String)>,
     /// Until then a message is being typed there, and what he types waits in `later`.
     pub(super) telling: Option<Instant>,
     pub(super) later: Vec<Vec<u8>>,
