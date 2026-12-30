@@ -37,6 +37,8 @@ say L $PH_BIN read C > seen.txt; echo read-$?
 expect@5 L.text~="read-0"
 say phantom clear; sh y.sh C --yes 7 un1
 expect@10 phantom.text~="the question in C is another one than you read last; read it with ph read C, then answer. Nothing was answered\ncode=1 un1" C.state=blocked mandate-ledger.md.lines=2
+readlog
+expect log~="\"ok\":false,\"op\":\"tell\",\"pane\":\"C\""
 say phantom clear; $PH_BIN read C > seen.txt; echo read-$?
 expect@5 phantom.text~="read-0" C.text~="touch made.txt"
 write run "╭────────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                     │\n│ ──────────────────────────────────────────────────────────────────────     │\n│ ╭────────────────────────────────────────────────────────────────────╮     │\n│ │ touch next.txt                                                     │     │\n│ ╰────────────────────────────────────────────────────────────────────╯     │\n│                                                                            │\n│ Do you want to run this command?                                           │\n│                                                                            │\n│ ❯ 1. Yes                                                                   │\n│   2. Yes, and don't ask again for `touch` in this repo (/work/shop)        │\n│   3. No, and tell Copilot what to do differently (Esc to stop)             │\n│                                                                            │\n│ ↑/↓ to navigate · enter to select · esc to cancel                          │\n╰────────────────────────────────────────────────────────────────────────────╯\n  claude-opus-5.6 · medium  ctx:0% 0/200K  last:-      shop\n"

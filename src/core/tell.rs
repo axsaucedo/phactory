@@ -112,7 +112,7 @@ impl Core {
         let who = from.map_or("a program outside of ph".into(), |p| format!("{says}{} (pane {})", named(p), p.name));
         let from = from.map(|p| p.id);
         if !r.yes.is_empty() && self.copilot_shows(id) {
-            let _ = reply.send(Some(self.yes_to_copilot(&r, id, from).map_or_else(Reply::err, Reply::text)));
+            let _ = reply.send(Some(self.yes_to_copilot(&r, id, from).map_or_else(|why| self.refuse("tell", &r.pane, &r.yes, why), Reply::text)));
             return;
         }
         let said = if r.yes.is_empty() { Ok(r.text.trim().into()) } else { self.allowed(&r, id, from) };
