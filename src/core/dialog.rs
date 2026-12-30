@@ -8,12 +8,12 @@ use super::pane::Pane;
 use super::tell::HIS;
 use crate::client::plain;
 use crate::clock::{self, Instant};
-use crate::input;
+use crate::input::{self, KeyEv};
 use crate::layout::PaneId;
 use crate::proto::Req;
 use crate::screen::screen_text;
 use crate::state::State;
-use crate::vt::{Mode, Terminal};
+use crate::vt::{Key, Mode, Terminal};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -261,6 +261,26 @@ pub(super) fn stands(t: &Terminal) -> bool {
     dialog(&screen_text(t)).is_some()
 }
 
+impl Pane {
+    /// This key of theirs is the yes to the question whether something may run, as it stands on the screen: Enter on it or its number,
+    /// and after a block the letter behind C-x.
+    pub(super) fn says_yes(&self, k: &KeyEv) -> bool {
+        let (enter, one, letter) = (k.key == Key::Enter && k.mods.is_empty(), k.text == "1", self.chord && ["o", "y"].contains(&k.text.as_str()));
+        (enter || one || letter)
+            && dialog(&screen_text(&self.term)).is_some_and(|d| {
+                let first = || d.text.lines().any(|r| r.trim_start_matches([' ', '❯']) == "1. Yes");
+                if d.block { letter } else { self.at_prompt() && d.may_run() && (enter && d.yes == ["Enter"] || one && first()) }
+            })
+    }
+}
+
+impl Shown {
+    /// It asks whether something may run, and not whether a folder is trusted or which answer is meant.
+    fn may_run(&self) -> bool {
+        !self.lasting && self.options.is_empty()
+    }
+}
+
 impl Core {
     /// Whether the screens are to be looked at again, and when next.
     pub(super) fn dialogs_due(&self) -> Option<Instant> {
@@ -407,6 +427,9 @@ impl Core {
         // A yes to what was refused lets the session go on. Anything else is over when the question has gone.
         let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
         self.press_answer(r, &r.text, id, press, &line, effect)?;
+        if r.text == "yes" && shown.may_run() {
+            self.panes.entry(id).and_modify(|p| p.allowed = Some(Instant::now()));
+        }
         Ok(format!("{name} has the {}{}", if option.is_some() { "answer " } else { "" }, r.text))
     }
 

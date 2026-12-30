@@ -250,6 +250,7 @@ impl Core {
                 self.permits.dialogs.iter_mut().filter(|d| d.code == v.code).for_each(|d| (d.given, d.failed) = (said.is_ok(), said.as_ref().err().cloned().unwrap_or_default()));
                 match &said {
                     Ok(_) => {
+                        self.panes.entry(v.pane).and_modify(|p| p.allowed = Some(now));
                         self.answer_pressed(&v.id, v.pane, Effect::GoesOn(v.code.clone()), false);
                         // What they typed there meanwhile goes in now, and the session may work for that.
                         if self.panes.get(&v.pane).is_some_and(|p| !p.later.is_empty()) {
