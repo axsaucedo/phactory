@@ -72,6 +72,9 @@ pub(super) struct Inbox {
     last: u64,
 }
 
+/// What the row of an error says of which nobody knows more.
+const NO_WORDS: &str = "ended with an error";
+
 impl Inbox {
     pub(super) fn load(dir: Option<String>) -> Inbox {
         let all = dir.map(|d| waiting::load(&d)).unwrap_or_default();
@@ -135,7 +138,7 @@ impl Core {
             e.folder = self.tab_of(id).filter(|t| twin(&self.tabs[*t])).map(|_| super::folder_name(&fg.cwd)).unwrap_or_default();
             (e.pane, e.agent, e.worked) = (p.name.clone(), fg.prog, self.notify.worked(id));
             // Without words of its own the row has some of ph's, which the notification says better.
-            let bare = ["finished", "ended with an error"].contains(&i.says.as_str());
+            let bare = ["finished", NO_WORDS].contains(&i.says.as_str());
             if state == p.state && (bare || i.says == p.msg) {
                 e.msg = self.run_says(p).unwrap_or(if bare { String::new() } else { e.msg });
             } else if state == State::Done {
@@ -184,13 +187,16 @@ impl Core {
     }
 
     /// A row more, unless it is there: the same question twice is one, and so are two things to
-    /// read in one pane, or two times it broke off. Those keep their age and have the later words.
+    /// read in one pane, or two times it broke off. Those keep their age and have the later words. A question that had no words yet gets them.
     pub(super) fn comes(&mut self, mut new: Item) -> bool {
-        let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS && !new.pane.is_empty() || (&i.who, &i.kind, i.said()) == (&new.who, &new.kind, new.said()));
+        let bare = |i: &Item| new.group == HOLDS && !i.pane.is_empty() && i.says.is_empty() && i.kind == new.kind;
+        let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS && !new.pane.is_empty() || bare(i) || (&i.who, &i.kind, i.said()) == (&new.who, &new.kind, new.said()));
         if let Some(i) = self.inbox.open.iter_mut().find(|i| same(i)) {
-            let more = !(new.group == HOLDS || i.said() == new.says || new.says.is_empty());
+            let late = bare(i);
+            let more = !(new.group == HOLDS && !late || i.said() == new.says || new.says.is_empty());
             if more {
-                (i.says, i.own) = (new.says, String::new());
+                let own = if late { std::mem::take(&mut i.own) } else { String::new() };
+                (i.says, i.own) = (new.says, own);
             }
             let i = i.clone();
             if more {
@@ -276,7 +282,7 @@ impl Core {
             State::Blocked => Some((HOLDS, p.kind.as_str(), msg.clone())),
             State::Error if !p.exit.is_empty() && was.0 == State::Working => Some((BROKE, "", broke(&p.exit))),
             State::Error if !p.exit.is_empty() => Some((BROKE, "", format!("ended with {}", p.exit))),
-            State::Error => Some((BROKE, "", if msg.is_empty() { "ended with an error".into() } else { msg.clone() })),
+            State::Error => Some((BROKE, "", if msg.is_empty() { NO_WORDS.into() } else { msg.clone() })),
             // Not ready, and who started it has been told that. Without one it is said in the row.
             State::Done if !p.to_try.is_empty() && self.panes.get(&p.by).is_some_and(|s| s.own.0 != State::None) => None,
             State::Done if p.unseen => Some((READ, "", if msg.is_empty() { "finished".into() } else { msg.clone() })),
@@ -288,7 +294,7 @@ impl Core {
         // Its prompt is gone, or another one. Also when the agent itself is gone: nobody waits there for an answer, and the row led
         // to an empty shell for two hours (the host user, 28 December 2026: "i clicke d that and nothing is urrning there").
         if was.0 == State::Blocked && was.1 != NEEDS && state != State::Error {
-            self.is_read(if state == State::None { "ended" } else { "answered" }, |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && !(asks && i.says == msg));
+            self.is_read(if state == State::None { "ended" } else { "answered" }, |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && !(asks && (i.says == msg || i.says.is_empty())));
         }
         if state != State::Working {
             self.is_read("went on", |i| i.pane == name && i.kind == HANGS);
@@ -297,7 +303,8 @@ impl Core {
             self.is_read("read", |i| i.pane == name && i.kind == PAGE);
         }
         if state == State::Working || was.0 == State::Error && !matches!(state, State::None | State::Unknown) {
-            self.is_read("went on", |i| i.pane == name && i.group == BROKE);
+            // Not where an error that had no words gets them now: that is the same one.
+            self.is_read("went on", |i| i.pane == name && i.group == BROKE && !(state == State::Error && i.says == NO_WORDS));
         }
         new.into_iter().for_each(|i| self.arrives(i));
         if state == State::Working {

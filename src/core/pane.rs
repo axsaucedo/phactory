@@ -880,6 +880,9 @@ impl Core {
             if let Some(pid) = pid {
                 self.note_session(id, pid);
             }
+            if fg_copilot {
+                self.copilot_says_late(id);
+            }
             self.save();
             if new {
                 self.index_soon();

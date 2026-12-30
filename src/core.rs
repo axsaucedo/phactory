@@ -1660,6 +1660,8 @@ impl Core {
     /// runs behind them, also when they have ended their turn and wait for him; the hook of the one
     /// and the log of the other have told us which it is (`turn_ended`), and that holds until the next turn.
     fn reported(&mut self, id: PaneId, state: State, kind: &str, msg: &str) {
+        let says = if msg.is_empty() { self.copilot_says(id, state) } else { msg.into() };
+        let msg = says.as_str();
         let Some(p) = self.panes.get_mut(&id) else { return };
         if state == State::Working {
             self.answers.went_on(id);

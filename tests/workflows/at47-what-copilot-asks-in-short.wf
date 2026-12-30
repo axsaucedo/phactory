@@ -1,0 +1,81 @@
+# Copilot reports that it waits and not what for. ph takes that from the question on its screen, for the row and the notification, in a short
+# form: the program of a command, with its next word only for some as git, the host of an address, and that it is a path. All else can hold a password, and
+# is only on the card. What the session asks itself stands there in its own words, 1 line without the answers. A question that is drawn a moment after the report gets its words later, in the same row and the same notification.
+ref: what the real Copilot CLI 1.0.130-6 reports, as recorded in tests/recorded, and the question of its session as 1.0.130-18 draws it; the token here is made up
+size 200 45
+phrun N set mode=on wait=20
+newtab S /bin/sh
+newtab C fake:copilot agent
+write run "╭──────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                   │\n│ ────────────────────────────────────────────────────────────────────     │\n│ ╭──────────────────────────────────────────────────────────────────╮     │\n│ │ /usr/bin/mysql --password=made-up-token                          │     │\n│ ╰──────────────────────────────────────────────────────────────────╯     │\n│                                                                          │\n│ Do you want to run this command?                                         │\n│                                                                          │\n│ ❯ 1. Yes                                                                 │\n│   2. No, and tell Copilot what to do differently (Esc to stop)           │\n│                                                                          │\n│ ↑/↓ to navigate · enter to select · esc to cancel                        │\n╰──────────────────────────────────────────────────────────────────────────╯\n"
+write set "╭──────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                   │\n│ ────────────────────────────────────────────────────────────────────     │\n│ ╭──────────────────────────────────────────────────────────────────╮     │\n│ │ KEY=abc/made-up-token deploy s3 ls                               │     │\n│ ╰──────────────────────────────────────────────────────────────────╯     │\n│                                                                          │\n│ Do you want to run this command?                                         │\n│                                                                          │\n│ ❯ 1. Yes                                                                 │\n│   2. No, and tell Copilot what to do differently (Esc to stop)           │\n│                                                                          │\n│ ↑/↓ to navigate · enter to select · esc to cancel                        │\n╰──────────────────────────────────────────────────────────────────────────╯\n"
+write echo "╭──────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                   │\n│ ────────────────────────────────────────────────────────────────────     │\n│ ╭──────────────────────────────────────────────────────────────────╮     │\n│ │ echo madeupword | sudo -S ls                                     │     │\n│ ╰──────────────────────────────────────────────────────────────────╯     │\n│                                                                          │\n│ Do you want to run this command?                                         │\n│                                                                          │\n│ ❯ 1. Yes                                                                 │\n│   2. No, and tell Copilot what to do differently (Esc to stop)           │\n│                                                                          │\n│ ↑/↓ to navigate · enter to select · esc to cancel                        │\n╰──────────────────────────────────────────────────────────────────────────╯\n"
+write push "╭──────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                   │\n│ ────────────────────────────────────────────────────────────────────     │\n│ ╭──────────────────────────────────────────────────────────────────╮     │\n│ │ git push made-up-token                                           │     │\n│ ╰──────────────────────────────────────────────────────────────────╯     │\n│                                                                          │\n│ Do you want to run this command?                                         │\n│                                                                          │\n│ ❯ 1. Yes                                                                 │\n│   2. No, and tell Copilot what to do differently (Esc to stop)           │\n│                                                                          │\n│ ↑/↓ to navigate · enter to select · esc to cancel                        │\n╰──────────────────────────────────────────────────────────────────────────╯\n"
+write address "╭──────────────────────────────────────────────────────────────────────────╮\n│ Do you want to allow this?                                               │\n│ ────────────────────────────────────────────────────────────────────     │\n│ Copilot is attempting to access the following URL:                       │\n│                                                                          │\n│ ╭──────────────────────────────────────────────────────────────────╮     │\n│ │ https://me:made-up-token@example.com/a?key=made-up-token         │     │\n│ ╰──────────────────────────────────────────────────────────────────╯     │\n│                                                                          │\n│ Do you want to allow this access?                                        │\n│                                                                          │\n│ ❯ 1. Yes                                                                 │\n│   2. No, and tell Copilot what to do differently (Esc to stop)           │\n│                                                                          │\n│ ↑/↓ to navigate · enter to select · esc to cancel                        │\n╰──────────────────────────────────────────────────────────────────────────╯\n"
+write odd "╭──────────────────────────────────────────────────────────────────────────╮\n│ Do you want to allow this?                                               │\n│ ────────────────────────────────────────────────────────────────────     │\n│ Copilot is attempting to access the following URL:                       │\n│                                                                          │\n│ ╭──────────────────────────────────────────────────────────────────╮     │\n│ │ https://me:made/up-token@example.com/a                           │     │\n│ ╰──────────────────────────────────────────────────────────────────╯     │\n│                                                                          │\n│ Do you want to allow this access?                                        │\n│                                                                          │\n│ ❯ 1. Yes                                                                 │\n│   2. No, and tell Copilot what to do differently (Esc to stop)           │\n│                                                                          │\n│ ↑/↓ to navigate · enter to select · esc to cancel                        │\n╰──────────────────────────────────────────────────────────────────────────╯\n"
+write path "╭──────────────────────────────────────────────────────────────────────────╮\n│ Allow path access                                                        │\n│ ────────────────────────────────────────────────────────────────────     │\n│ This action may read the following path outside the paths currently      │\n│ allowed for this session.                                                │\n│ ╭──────────────────────────────────────────────────────────────────╮     │\n│ │ /work/made-up-token                                              │     │\n│ ╰──────────────────────────────────────────────────────────────────╯     │\n│                                                                          │\n│ Do you want to allow this?                                               │\n│                                                                          │\n│ ❯ 1. Yes                                                                 │\n│   2. Yes, and remember this path for this session                        │\n│                                                                          │\n│ ↑/↓ to navigate · enter to select · esc to cancel                        │\n╰──────────────────────────────────────────────────────────────────────────╯\n"
+write asks "● A made-up talk\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n Copilot needs information.\n Which lantern becomes the sign of the shop, now that made-up-token-0123456789-0123456789\n is there?\n\n Lantern:\n ❯ The blue one\n   The red one\n   Other (type your answer)\n\n ↑/↓ select · enter accept · ctrl+d decline · esc cancel\n\n a status line of their own\n"
+write late "nothing yet"
+term T 200 45
+focus C
+expect clients=1 C.state=idle
+say C wordless run
+expect@5 C.state=blocked C.kind=permission C.msg="run mysql"
+phrun W waiting
+expect W.out~="permission: run mysql" W.out!~="made-up"
+advance 21000
+expect@5 notify.jsonl.lines=1 notify.jsonl.last~="asks for permission: run mysql" banners~="asks for permission: run mysql"
+termkeys T Enter
+expect@5 C.state=working
+say C finish
+say C wordless set
+expect@5 C.state=blocked C.msg="run a command"
+termkeys T Enter
+expect@5 C.state=working
+say C finish
+say C wordless echo
+expect@5 C.state=blocked C.msg="run echo"
+termkeys T Enter
+expect@5 C.state=working
+say C finish
+say C wordless push
+expect@5 C.state=blocked C.msg="run git push"
+termkeys T Enter
+expect@5 C.state=working
+say C finish
+say C wordless address
+expect@5 C.state=blocked C.msg="open an address at example.com"
+termkeys T Enter
+expect@5 C.state=working
+say C finish
+say C wordless odd
+expect@5 C.state=blocked C.msg="open an address"
+termkeys T Enter
+expect@5 C.state=working
+say C finish
+say C wordless path
+expect@5 C.state=blocked C.msg="use a path outside of its folder"
+termkeys T Enter
+expect@5 C.state=working
+say C finish
+say C wordless asks
+expect@5 C.state=blocked C.kind=question C.msg="Which lantern becomes the sign of the shop, now that … is there?"
+phrun W waiting
+expect W.out~="question: Which lantern becomes the sign" W.out!~="The blue one" W.out!~="made-up-token"
+termkeys T Enter
+expect@5 C.state=working
+say C finish
+# The words come after the report: one row and one notification, with them.
+say C wordless late
+expect@5 C.text~="nothing yet" C.state=blocked
+write late "╭──────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                   │\n│ ────────────────────────────────────────────────────────────────────     │\n│ ╭──────────────────────────────────────────────────────────────────╮     │\n│ │ touch made.txt                                                   │     │\n│ ╰──────────────────────────────────────────────────────────────────╯     │\n│                                                                          │\n│ Do you want to run this command?                                         │\n│                                                                          │\n│ ❯ 1. Yes                                                                 │\n│   2. No, and tell Copilot what to do differently (Esc to stop)           │\n│                                                                          │\n│ ↑/↓ to navigate · enter to select · esc to cancel                        │\n╰──────────────────────────────────────────────────────────────────────────╯\n"
+expect@5 C.text~="touch made.txt"
+advance 1500
+expect@5 C.msg="run touch"
+phrun W waiting
+expect W.out~="permission: run touch"
+advance 21000
+expect@5 notify.jsonl.last~="asks for permission: run touch" notify.jsonl.last~="\"decision\":\"sent\""
+say S clear; grep -cE 'made.?up' waiting.jsonl ph.log notify.jsonl banners; echo looked-$((1+1))
+expect@5 S.text~="waiting.jsonl:0" S.text~="ph.log:0" S.text~="notify.jsonl:0" S.text~="banners:0" S.text~="looked-2"
+# 9 decisions: the first and the last question were sent, and the 7 between them answered in time. A tenth would be the last one, told twice.
+expect notify.jsonl.lines=9 notify.jsonl!~="\"body\":\"asks for permission\""
