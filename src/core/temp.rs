@@ -46,8 +46,7 @@ impl Core {
         // One that is resumed is still of the pane it worked under.
         let under = self.panes.get(&id).and_then(|p| p.env.get(told::STARTED_BY)).filter(|_| !r.session.is_empty());
         let by = under.and_then(|n| named(n)).or(named(&r.parent)).or(named(&r.from)).unwrap_or(0);
-        // What a pane opens that is not the host user's is not theirs either, however far down.
-        let opener = self.panes.values().find(|p| p.name == r.from && !self.theirs(p.id, &r.line)).map_or(0, |p| p.id);
+        let opener = self.opener(r);
         let Some(p) = self.panes.get_mut(&id) else { return };
         p.opener = opener;
         (p.parent, p.by, p.about) = (parent, by, super::requests::one_line(&r.about));

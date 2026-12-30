@@ -259,7 +259,7 @@ impl Core {
     pub(super) fn checked(&mut self, pid: i32, status: &str) -> bool {
         let Some(i) = self.checks.iter().position(|c| c.pid == pid) else { return false };
         let mut c = self.checks.remove(i);
-        // What it left in the background ends with it: nothing would say any more whose that is.
+        // What it left in its group ends with it: nothing would say any more whose that is.
         pty::kill_group(pid, libc::SIGKILL);
         if status != "0" {
             self.open_first(c.auto, c.run);

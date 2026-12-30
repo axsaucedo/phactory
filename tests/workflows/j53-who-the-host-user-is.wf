@@ -10,6 +10,7 @@ newtab K1 /bin/sh
 newtab K2 /bin/sh
 newtab K3 /bin/sh
 newtab K4 /bin/sh
+newtab K5 /bin/sh
 expect@10 A.state=idle K1.text~="$" K4.text~="$"
 write as.sh "p=$1; shift; clear; $PH_FAKE as $p $PH_BIN \"$@\"; echo \"$p $1 code $?\""
 # It writes what it got into a file of its own, whole at once.
@@ -50,6 +51,13 @@ say W2 $PH_BIN popup /bin/sh pop.sh
 expect@20 pop.txt~="did not start K1" pop.txt~="close 1" pop.txt~="set 1" W3.text~="$"
 say W3 sh try.sh w3.txt K1
 expect@20 w3.txt~="pane W3 did not start K1" w3.txt~="close 1" w3.txt~="set 1" K1.text~="$"
+# A row of a feed that a session began, once the host user has opened it.
+write row.sh "{ printf '{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"try.sh\",\"%s\",\"%s\"],\"cwd\":\"%s\",\"pane\":\"%s\",\"state\":\"idle\",\"text\":\"\"}\n' $3 $4 $PWD $2; sleep 1; } | $PH_BIN feed $1 > feed.out 2>&1; echo fed-$2"
+say S clear; $PH_FAKE as A /bin/sh row.sh shop one one.txt K1
+expect@20 S.text~="fed-one"
+phrun R focus one
+expect R.code=0
+expect@20 one.txt~="pane one did not start K1" one.txt~="close 1" one.txt~="set 1" K1.text~="$"
 # The check left nothing behind that goes on.
 say S clear; sleep 1.5; ls late.txt; echo looked-$((1+1))
 expect@10 S.text~="looked-2" S.text~="No such file"
@@ -75,6 +83,13 @@ gone K2
 advance 4000
 say H $PH_BIN popup $PH_BIN close K3
 gone K3
+# A row of a feed that they began themselves is theirs.
+say S clear; sh row.sh mine two two.txt K5
+expect@20 S.text~="fed-two"
+phrun R focus two
+expect R.code=0
+expect@20 two.txt~="close 0" two.txt~="set 0"
+gone K5
 phrun R close K4
 expect R.code=0
 gone K4

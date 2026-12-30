@@ -63,6 +63,12 @@ impl Core {
         p.name != PHANTOM && p.opener == 0 && p.auto.is_empty() && !p.env.contains_key(STARTED_BY) && self.no_agent(id, line)
     }
 
+    /// Whose a pane is that this one opens: 0 for the host user. What a pane opens that is not theirs is not theirs either,
+    /// however far down.
+    pub(super) fn opener(&self, r: &Req) -> PaneId {
+        self.panes.values().find(|p| p.name == r.from && !self.theirs(p.id, &r.line)).map_or(0, |p| p.id)
+    }
+
     fn no_agent(&self, id: PaneId, line: &[i32]) -> bool {
         self.fg_info(&self.panes[&id]).agent.is_none() && !line.iter().any(|pid| agents::kind(&proc::name(*pid)).is_some())
     }

@@ -51,6 +51,8 @@ pub(super) struct Feed {
     pub(super) name: String,
     /// The process group it is in, which tells one that ph started last from one of before.
     group: i32,
+    /// Whose its rows are, as `Pane::opener`.
+    opener: PaneId,
     /// What its entry in the sidebar says at the right, if it has one.
     entry: Option<String>,
     /// What it says on the status line, while ph has nothing to say there.
@@ -97,7 +99,7 @@ impl Core {
         // It says anew what there is, so nothing of an earlier run stays that he has not opened.
         let old: Vec<PaneId> = self.panes.values().filter(|p| p.unopened && p.feed == r.name).map(|p| p.id).collect();
         old.into_iter().for_each(|id| self.close_pane(id));
-        self.feeds.push(Feed { sub, name: r.name.clone(), group, entry: None, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default(), waiting: Value::Null });
+        self.feeds.push(Feed { sub, name: r.name.clone(), group, opener: self.opener(r), entry: None, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default(), waiting: Value::Null });
         None
     }
 
@@ -115,7 +117,7 @@ impl Core {
                 Ok(())
             }
             "float" => self.feed_float(&self.feeds[i].name.clone(), &r),
-            "row" => self.feed_row(self.feeds[i].name.clone(), &r).map_err(|e| format!("{}: {e}", short(&r.pane, 60))),
+            "row" => self.feed_row(self.feeds[i].name.clone(), self.feeds[i].opener, &r).map_err(|e| format!("{}: {e}", short(&r.pane, 60))),
             other => Err(format!("a feed has no op {other:?}")),
         });
         if let Err(e) = done {
@@ -144,7 +146,7 @@ impl Core {
     // ---- rows without a pane ----
 
     /// A row by its key, which is the pane's name: new, changed, or with the state `closed` gone.
-    fn feed_row(&mut self, feed: String, r: &Req) -> Result<(), String> {
+    fn feed_row(&mut self, feed: String, opener: PaneId, r: &Req) -> Result<(), String> {
         let state = State::of(&r.state).filter(|s| *s != State::None);
         if r.pane.is_empty() || r.pane != short(&r.pane, 60).trim() || state.is_none() && r.state != "closed" {
             return Err(format!("a row needs pane, its key of at most 60 characters, and a state: {WORDS}, closed"));
@@ -171,7 +173,7 @@ impl Core {
                 let (id, name) = self.fresh(&r.pane);
                 let run = ["/bin/sh", "-c", WAITS, "row"].map(String::from).into_iter().chain(r.argv.clone()).collect();
                 self.start_pane(id, name, r.argv.clone(), run, (r.cwd.clone(), &env_of(r)?), (80, 24))?;
-                self.panes.entry(id).and_modify(|p| (p.explicit, p.unopened, p.feed) = (true, true, feed));
+                self.panes.entry(id).and_modify(|p| (p.explicit, p.unopened, p.feed, p.opener) = (true, true, feed, opener));
                 self.panes.values_mut().filter(|p| p.under == r.pane).for_each(|p| p.by = id);
                 id
             }
