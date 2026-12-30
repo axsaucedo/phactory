@@ -262,6 +262,11 @@ impl Core {
         self.go_on_telling();
     }
 
+    /// Its session is back, so what waits for that waits no longer.
+    pub(super) fn tell_again(&mut self, id: PaneId) {
+        self.tells.iter_mut().filter(|t| t.pane == id && t.later()).for_each(|t| t.due = Instant::now());
+    }
+
     pub(super) fn tell_due(&self) -> Option<Instant> {
         let his = self.panes.values().filter_map(|p| p.telling);
         // A held one goes on by the time since his keys.
@@ -291,7 +296,8 @@ impl Core {
                     let came = if t.step == Step::Sent { "may have arrived; look before you send it again" } else { "did not arrive, and is given up" };
                     left.extend(t.from.map(|from| Tell::of_ph(from, format!("From ph: your message to {pane} {came}: {why}. It began: {}", short(&text, 80)))));
                 }
-                Some(Err(_)) if t.reply.is_none() && agent.is_some() => {
+                // Also if its session is still on its way back after a start of ph: that is told as soon as it is there (`tell_again`).
+                Some(Err(_)) if t.reply.is_none() && (agent.is_some() || t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.resuming)) => {
                     t.due = Instant::now() + AGAIN;
                     left.push(t);
                 }
