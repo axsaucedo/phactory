@@ -46,6 +46,8 @@ struct Answer {
     id: String,
     /// The session that it is typed into, empty for one to the phantom.
     pane: String,
+    /// The code of the question that it answers.
+    ask: String,
     /// The SHA-256 of the words, to know them again: they themselves stand in no more files than they have to.
     sum: String,
     state: String,
@@ -197,7 +199,7 @@ impl Core {
         let dir = self.dir().ok_or("ph has no folder for it")?;
         let now = clock::millis();
         let (state, stood) = if pane.is_empty() { (SENDING, stand(&dir, &sum)) } else { (ARRIVED, 0) };
-        self.answers.answers.push(Answer { id: r.id.clone(), pane: pane.into(), sum, state: state.into(), arrived: now, since: now, stood, ..Answer::default() });
+        self.answers.answers.push(Answer { id: r.id.clone(), pane: pane.into(), ask: r.name.clone(), sum, state: state.into(), arrived: now, since: now, stood, ..Answer::default() });
         if let Err(e) = self.write_answers() {
             self.answers.answers.pop();
             return Err(e);
@@ -329,8 +331,8 @@ impl Core {
                     self.answers.wrote = false;
                 }
             }
-            // They may have answered once more by then, and that went in.
-            let mended = !a.pane.is_empty() && rest.iter().any(|b| b.pane == a.pane && [ENTERED, DONE].contains(&b.state.as_str()));
+            // They may have answered the same question once more by then, and that went in.
+            let mended = !a.pane.is_empty() && rest.iter().any(|b| (&b.pane, &b.ask) == (&a.pane, &a.ask) && [ENTERED, DONE].contains(&b.state.as_str()));
             // What a stop of ph left open is news since this ph began.
             let age = now - if a.state == NOT_KNOWN && a.since - a.arrived < limit { a.since } else { a.arrived };
             if a.wrong() && !a.told && age >= limit {
