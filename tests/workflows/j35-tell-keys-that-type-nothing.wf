@@ -1,6 +1,8 @@
 # Only what puts text into the input line of an agent makes it a line that he has not sent. ph tell has been refused
 # in a pane with an empty line: after C-x and then o in Claude Code, which allows a blocked command to
 # be tried again, and after the dialog of /permissions was left with Escape.
+# ph waits 300 ms between a message and its Enter, and keys that come within 300 ms after that wait too. So a message that goes
+# in is waited for on the screen, and then the clock goes on by that.
 ref: own
 size 160 50
 newtab A fake agent --paste
@@ -10,51 +12,66 @@ focus A
 # The letter after C-x is a part of the command.
 keys C-x o
 advance 11000
-phrun T tell A "first"
+phbg T tell A "first"
+expect A.text~="first"
+advance 300
 expect@10 T.code=0 T.out="A taken" A.text~="| first"
 say A finish
 expect A.state=done
 # A command that opens a dialog, and Escape that leaves it.
 outer /permissions
 keys Enter
+advance 300
 expect A.text~="said: /permissions"
 keys Escape
 advance 11000
-phrun T tell A "second"
-expect@10 T.out="A taken" A.text~="| second"
+phbg T tell A "second"
+expect A.text~="second"
+advance 300
+expect@10 T.code=0 T.out="A taken" A.text~="| second"
 say A finish
 expect A.state=done
 # Typed and taken out again: letter by letter, by the word, and at once.
 keys a b c Backspace Backspace Backspace
 advance 11000
-phrun T tell A "third"
-expect@10 T.out="A taken" A.text~="| third"
+phbg T tell A "third"
+expect A.text~="third"
+advance 300
+expect@10 T.code=0 T.out="A taken" A.text~="| third"
 say A finish
 expect A.state=done
 keys a b c C-u
 advance 11000
-phrun T tell A "fourth"
-expect@10 T.out="A taken" A.text~="| fourth"
+phbg T tell A "fourth"
+expect A.text~="fourth"
+advance 300
+expect@10 T.code=0 T.out="A taken" A.text~="| fourth"
 say A finish
 expect A.state=done
 keys a b c Space d C-w C-w
 advance 11000
-phrun T tell A "by the word"
-expect@10 T.out="A taken" A.text~="| by the word"
+phbg T tell A "by the word"
+expect A.text~="by the word"
+advance 300
+expect@10 T.code=0 T.out="A taken" A.text~="| by the word"
 say A finish
 expect A.state=done
 keys a b c C-c
 advance 11000
-phrun T tell A "fifth"
-expect@10 T.out="A taken" A.text~="| fifth"
+phbg T tell A "fifth"
+expect A.text~="fifth"
+advance 300
+expect@10 T.code=0 T.out="A taken" A.text~="| fifth"
 say A finish
 expect A.state=done
 # Keys that only move.
 keys Up Down Left Right PageUp PageDown Tab S-Tab
 outer "\x1b[H\x1b[F"
 advance 11000
-phrun T tell A "sixth"
-expect@10 T.out="A taken" A.text~="| sixth"
+phbg T tell A "sixth"
+expect A.text~="sixth"
+advance 300
+expect@10 T.code=0 T.out="A taken" A.text~="| sixth"
 say A finish
 expect A.state=done
 # Letters that are still there are a line, also after a command with C-x.
@@ -82,6 +99,7 @@ advance 60000
 phrun T tell A "ninth"
 expect@10 T.out="A held" A.text!~="ninth"
 keys Enter
+advance 600
 expect@10 A.text~="ninth\nqueued"
 say A finish
 expect A.text~="| ninth" A.state=working
