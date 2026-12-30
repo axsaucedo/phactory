@@ -41,6 +41,12 @@ say A finish
 expect@5 A.state=done
 phrun P send A finish --enter
 expect P.code=0
+# A session that only writes such words asks nothing.
+say A echo Press Enter to retry
+expect@5 A.text~="Press Enter to retry"
+phrun P send A finish --enter
+expect P.code=0
+expect@5 A.state=done
 # The same in its list of blocked actions, which they have opened.
 write recent "[[\"Light the lamp\",\"make lamp\"]]"
 type A "/permissions\r"
