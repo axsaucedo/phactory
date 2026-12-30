@@ -36,6 +36,8 @@ expect@5 focus=A
 termkeys T Down
 sleep 2500
 expect asks~="A held" A.text!~="ran: gh release create v1"
+# The stand-in has 2 signs of that key in its line, which would stand before its next command.
+termkeys T Backspace Backspace
 focus p5
 expect@5 focus=p5
 termkeys T C-u

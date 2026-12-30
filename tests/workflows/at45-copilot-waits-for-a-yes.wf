@@ -34,6 +34,8 @@ expect@5 focus=A
 termkeys T Down
 sleep 300
 expect asks~="A held" A.text!~="git push --force origin main:" A.text!~="runs git push --force"
+# The stand-in has 2 signs of that key in its line, which would stand before its next command.
+termkeys T Backspace Backspace
 focus p5
 termkeys T C-u
 type p5 "yes A\r"
