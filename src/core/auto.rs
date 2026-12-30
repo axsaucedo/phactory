@@ -2,6 +2,7 @@
 // end. Not here: what an automation is, its schedule and the record of its runs
 // (src/auto.rs), and the `ph auto` command (src/auto/cli.rs).
 use super::{Core, Dir};
+use super::children::NEEDS;
 use super::mac::{Held, caffeinate, let_go};
 use super::views::What;
 use crate::state::State;
@@ -63,6 +64,9 @@ impl Live {
     }
 }
 
+/// Why a run ended that took too long, before the time.
+const LATE: &str = "it was over its time limit of";
+
 /// A run whose `skip-if` is being asked.
 pub(super) struct Check {
     pid: i32,
@@ -104,7 +108,7 @@ impl Core {
         }
         let late: Vec<(PaneId, u64)> = self.panes.values().filter_map(|p| Some((p.id, p.run.as_ref()?.deadline.filter(|d| now >= d.0)?.1))).collect();
         for (id, limit) in late {
-            let why = format!("it was over its time limit of {}", if limit % 60 == 0 { format!("{} min", limit / 60) } else { format!("{limit} s") });
+            let why = format!("{LATE} {}", if limit % 60 == 0 { format!("{} min", limit / 60) } else { format!("{limit} s") });
             self.end_run(id, None, &why);
             self.discard(id);
             self.save();
@@ -465,6 +469,12 @@ impl Core {
         let asked = std::fs::read_to_string(format!("{}/prompt", auto::folder(&dir, &l.run.run_id))).unwrap_or_default();
         if let Err(e) = auto::keep(&dir, &l.run, asked.trim_start(), session.as_ref()) {
             eprintln!("ph: {e}");
+        }
+        // Its turn or its program can have ended well, and whoever waits for all others would hear no more than that.
+        // A bad exit is told by the pane's state.
+        let silent = why.is_empty() && exit.is_none_or(|e| e == "0") || why.starts_with(LATE);
+        if silent && ["blocked-on-owner", "failed"].contains(&l.run.outcome.as_str()) {
+            self.event(id, NEEDS, format!("{} is {}", l.run.name, l.run.needs()));
         }
         let pane = self.name_of(Some(id));
         self.tell_feeds(&serde_json::json!({"event": "run", "name": l.run.name, "pane": pane, "run_id": l.run.run_id, "outcome": l.run.outcome}));

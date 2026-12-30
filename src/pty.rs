@@ -132,6 +132,12 @@ pub fn kill_group(pid: i32, sig: i32) {
     }
 }
 
+/// Whether anything is left in that process group.
+pub fn group_lives(pid: i32) -> bool {
+    // SAFETY: kill(2) with signal 0 only asks.
+    pid > 0 && unsafe { libc::kill(-pid, 0) } == 0
+}
+
 /// Reap one program that has ended, if any: its pid, and "N" for exit code N
 /// or "sigN" for a signal.
 pub fn reap() -> Option<(i32, String)> {
