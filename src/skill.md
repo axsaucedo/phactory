@@ -11,7 +11,7 @@ For every job:
 - Do in one shell call what needs no look in between: open everything, wait once for all, read all. Wait with `ph wait`, never with `sleep` and never by reading in a loop. Give it a `--timeout` below the limit of your shell tool, and wait again if it says `ph: timed out`.
 - You type into, close, hide and describe only the sessions that you started, and what those started. `ph tell` reaches every agent.
 - A command that fails exits with 1 and says why in one line. Put that right before you run it again.
-- `ph restart` returns only when ph restarts or the host user has cancelled it, after a minute or more. If it says that they cancelled, don't try again: ask them.
+- `ph restart` returns only when the restart begins or the host user has cancelled it, after a minute or more. If it says that they cancelled, don't try again: ask them.
 - Never run plain `ph` or `ph attach`: that is the whole window, for a person. Leave `ph setup`, `ph look`, `ph keys` and `ph kill-server` to the host user.
 - For anything else: `ph help` has a line for each command, and `ph help COMMAND` is one in full, with the shape of its `--json`.
 
