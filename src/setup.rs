@@ -138,7 +138,7 @@ impl Piece {
         match self {
             Shader => "lines, tabs and states drawn as light in Ghostty",
             Ghostty => "has Ghostty load that shader",
-            Prompt => "ph's colours for a powerlevel10k prompt",
+            Prompt => "ph's colours for a powerlevel10k prompt, and your options for Copilot",
             Colours => "loads those colours in every pane of ph",
             Cdp => "cdp goes to a project that you pick",
             Tmux => "a shell in a pane of ph does not attach to tmux; that line is yours to change",

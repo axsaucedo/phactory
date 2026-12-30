@@ -1,0 +1,76 @@
+# The host user says once what each Copilot starts with (ph set copilot='OPTIONS'). ph adds what the command line does not have: at ph new,
+# a quick prompt, an automation, and for one typed by hand through the function in ph's prompt.zsh. The line's own word counts, but a
+# --deny-tool is added to one of its own. One that comes back after a restart has the options that it had, not those of now. ph refuses
+# what it does not know, a prompt and a session, and names no value in that. No session sets it, and neither ph ls nor the log shows a value.
+# Not here: ph open, which finds no session of Copilot yet.
+ref: Copilot CLI 1.0.130-18, its --help, 30 December 2026
+size 200 45
+newtab S /bin/sh
+newtab A fake:claude agent
+expect A.state=idle
+phrun L set "copilot=--model M fix-it"
+expect L.code=1 L.err~="takes options only" L.err!~="fix-it"
+phrun L set "copilot=--yolo --resume=said-9"
+expect L.code=1 L.err~="--resume cannot stand in copilot=" L.err!~="said-9"
+phrun L set "copilot=-i hello"
+expect L.code=1 L.err~="--interactive cannot stand in copilot="
+phrun L set "copilot=--brand-new=private"
+expect L.code=1 L.err~="--brand-new is no option of Copilot that ph can give to each one" L.err!~="private"
+phrun L set "copilot=--model --yolo"
+expect L.code=1 L.err~="--model needs a value"
+phrun L set "copilot=--yolo=1"
+expect L.code=1 L.err~="--yolo takes no value"
+phrun L set "copilot=--deny-tool 'shell(git"
+expect L.code=1 L.err~="a quote in copilot= has no end"
+phrun N new -n N0 copilot --session-id=said-0
+expect@5 told-args-N0="--session-id=said-0"
+write as.sh "$PH_FAKE as A $PH_BIN set 'copilot=--yolo'; echo \"code $?\""
+say S clear; sh as.sh
+expect@5 S.text~="only the host user sets the options and the account of Copilot" S.text~="code 1"
+phrun L set "copilot=--context long_context --model PRIVATE --deny-tool 'shell(git push)' memory --allow-all"
+expect L.code=0
+# The line's model counts, also a --yolo for an --allow-all. What denies is added.
+phrun N new -n N copilot --model MINE --session-id=said-1
+expect@5 told-args-N="--context|long_context|--deny-tool|shell(git push)|memory|--allow-all|--model|MINE|--session-id=said-1" N.session=said-1
+phrun Y new -n Y copilot --yolo --deny-tool write --session-id=said-2
+expect@5 told-args-Y="--context|long_context|--model|PRIVATE|--deny-tool|shell(git push)|memory|--yolo|--deny-tool|write|--session-id=said-2" Y.session=said-2
+# A command of Copilot's own gets none, and another agent neither.
+phrun Z new -n Z copilot login
+expect@5 told-args-Z="login"
+phrun C new -n C claude --session-id said-5
+expect@5 told-args-C="--session-id|said-5"
+phrun L ls --json
+expect L.code=0 L.out~="MINE" L.out!~="PRIVATE" L.out!~="long_context"
+# By hand, in a zsh that loads ph's prompt.zsh. A function that is there already stays.
+write make.sh "mkdir -p home bin dots own; ln -s $PH_BIN bin/ph; HOME=$PWD/home XDG_CONFIG_HOME= PH_DIR= ZDOTDIR=$PWD/dots $PH_BIN setup --prompt > /dev/null; load=\"PATH=$PWD/bin:$PATH; source $PWD/home/.ph/prompt.zsh\"; echo \"$load\" > dots/.zshrc; { echo 'copilot() { echo my-own; }'; echo \"$load\"; } > own/.zshrc; for n in dots own; do $PH_BIN new -n $n --env ZDOTDIR=$PWD/$n /bin/zsh; done; echo ma''de"
+say S clear; sh make.sh
+expect@20 S.text~="made"
+say own copilot --model MINE
+expect@5 own.text~="my-own"
+say dots copilot --model MINE --session-id=said-3
+expect@5 told-args-dots="--context|long_context|--deny-tool|shell(git push)|memory|--allow-all|--model|MINE|--session-id=said-3" dots.session=said-3
+# A quick prompt and an automation.
+phrun Q quick --agent copilot "look here id=q-1"
+say S clear; until cat told-args-p* 2> /dev/null; do sleep 0.1; done
+expect@10 S.text~="-i|look here id=q-1|--context|long_context|--model|PRIVATE|--deny-tool|shell(git push)|memory|--allow-all"
+phrun U auto add due --when "daily 07:00" --agent copilot --model AUTO "Do it id=a-2"
+phrun U auto run due
+expect@10 told-args-due~="|--model|AUTO|--context|long_context|--deny-tool|shell(git push)|memory|--allow-all" told-args-due!~="PRIVATE"
+say S clear; cat ph.log *.jsonl | grep -c -e PRIVATE -e long_context; echo en''d
+expect@5 S.text~="0\nend"
+# Those of now are for the next one. What comes back has its own.
+phrun L set "copilot=--autopilot"
+expect L.code=0
+restart
+expect@10 told-args-N="--context|long_context|--deny-tool|shell(git push)|memory|--allow-all|--model|MINE|--resume=said-1" N.session=said-1
+expect@10 told-args-dots="--context|long_context|--deny-tool|shell(git push)|memory|--allow-all|--model|MINE|--resume=said-3" dots.session=said-3
+phrun L ls --json
+expect L.out!~="PRIVATE" L.out!~="long_context"
+say dots quit
+expect dots.text~="bye"
+say dots copilot --session-id=said-4
+expect@5 told-args-dots="--autopilot|--session-id=said-4"
+phrun L set copilot=off
+expect L.code=0
+phrun N new -n N1 copilot --model MINE
+expect@5 told-args-N1="--model|MINE"

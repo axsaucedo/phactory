@@ -13,7 +13,7 @@ For whoever reviews ph or wants to know what it guards. The decisions behind it 
 | **A coordinator, a worker** | their pane | the same as each other: type into, close, hide and describe what they started and what that started |
 | **A plugin** | its folder in `~/.ph/plugins` | everything: its feed runs outside of the panes and so counts as you |
 
-Every session may read every pane, read ph's paste buffer, open tabs, splits and popups, change the focus and the look, add automations, restart ph and send a message to any agent. Only you stop ph, attach a window, press keys in one, or change the phantom's settings.
+Every session may read every pane, read ph's paste buffer, open tabs, splits and popups, change the focus and the look, add automations, restart ph and send a message to any agent. Only you stop ph, attach a window, press keys in one, or change the phantom's settings and what each Copilot starts with.
 
 ## The socket
 
