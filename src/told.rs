@@ -153,9 +153,21 @@ fn codex_has_his() -> bool {
     std::fs::read_to_string(format!("{dir}/config.toml")).is_ok_and(|t| t.lines().any(|l| l.trim_start().starts_with("developer_instructions")))
 }
 
-/// A command that ph is about to start, with the text if it is an agent that takes one and has a level. Not one of the agent's own
-/// commands (`claude update`), nor a call that brings a text of its own.
-pub fn with(mut run: Vec<String>, env: &[(&str, String)]) -> Vec<String> {
+/// A command that ph is about to start, with all that ph gives it: the text of its level, and for Codex the check of what it runs.
+pub fn with(run: Vec<String>, env: &[(&str, String)]) -> Vec<String> {
+    let codex = run.first().and_then(|p| agents::kind(p.rsplit('/').next().unwrap_or(p))) == Some("codex");
+    let works = run.get(1).is_none_or(|a| !is_command(a) || CODEX_WORKS.contains(&a.as_str()));
+    let auto = env.iter().any(|(k, v)| *k == "PH_AUTO_NAME" && !v.is_empty());
+    let mut run = with_text(run, env);
+    if codex && works && !auto {
+        run.splice(1..1, ["-c".into(), codex_check()]);
+    }
+    run
+}
+
+/// With the text if it is an agent that takes one and has a level. Not one of the agent's own commands (`claude update`), nor a call
+/// that brings a text of its own.
+fn with_text(mut run: Vec<String>, env: &[(&str, String)]) -> Vec<String> {
     let kind = run.first().and_then(|p| agents::kind(p.rsplit('/').next().unwrap_or(p)));
     if run.get(1).is_some_and(|a| is_command(a)) {
         return run;
@@ -233,9 +245,20 @@ fn codex() -> String {
 pub const REMINDS: u32 = 5;
 const CODEX_HOOK: &str = "hooks.UserPromptSubmit";
 
+/// The hook of Codex before a command runs (permit::codex), in each session that ph starts, also of one that the host user starts themselves.
+/// It waits for the card, and Codex runs the
+/// command when the time of the hook is over, so ph refuses before that.
+fn codex_check() -> String {
+    format!("{CODEX_CHECK}=[{{matcher=\"^Bash$\",hooks=[{{type=\"command\",command={},timeout={}}}]}}]", json!(format!("{} {CHECKS} || true", me())), crate::permit::HOLD)
+}
+const CODEX_CHECK: &str = "hooks.PreToolUse";
+const CHECKS: &str = "hook --read codex";
+/// The commands of Codex's own in which it works, and takes such an option.
+const CODEX_WORKS: [&str; 5] = ["resume", "fork", "exec", "e", "review"];
+
 /// Whether a word of a command line is one that ph gave, and gives anew at the next start.
 pub fn ours(word: &str) -> bool {
-    word.starts_with("developer_instructions") || word.starts_with(CODEX_HOOK) || word.starts_with("{\"hooks\":{\"UserPromptSubmit\"") && word.contains("\"remind\"") || word == strict() || word == hooks("copilot")
+    word.starts_with("developer_instructions") || word.starts_with(CODEX_HOOK) || word.starts_with(CODEX_CHECK) && word.contains(CHECKS) || word.starts_with("{\"hooks\":{\"UserPromptSubmit\"") && word.contains("\"remind\"") || word == strict() || word == hooks("copilot")
 }
 
 /// The same for a line that is typed into a shell, where the host user's own functions add to it: the shell asks ph for the text
@@ -245,10 +268,15 @@ pub fn typed(agent: &str, auto: bool, own: bool) -> String {
     let me = me();
     match agent {
         "claude" => format!(" --append-system-prompt \"$({me} told)\"") + &typed_settings(own),
-        "codex" => [(!codex_has_his(), "codex"), (!auto, "codex-hook")].iter().filter(|w| w.0).map(|w| format!(" -c \"$({me} told {})\"", w.1)).collect(),
+        "codex" => typed_check(agent, auto) + &[(!codex_has_his(), "codex"), (!auto, "codex-hook")].iter().filter(|w| w.0).map(|w| format!(" -c \"$({me} told {})\"", w.1)).collect::<String>(),
         "copilot" if Path::new(&hooks("copilot")).is_dir() => format!(" --plugin-dir {}", agents::quoted(&hooks("copilot"))),
         _ => String::new(),
     }
+}
+
+/// Of that what a session without a level has too: Codex the check of what it runs.
+pub fn typed_check(agent: &str, auto: bool) -> String {
+    if agent == "codex" && !auto { format!(" -c \"$({} told codex-check)\"", me()) } else { String::new() }
 }
 
 fn strict() -> String {
@@ -261,19 +289,20 @@ fn typed_settings(own: bool) -> String {
 }
 
 /// What is typed to have a session back, `line`, in a pane that `has` a level or an `auto`mation: with the text, unless a rule of
-/// the host user's in resume.conf brings one.
+/// the host user's in resume.conf brings one. Codex has its check in any case.
 pub fn again(line: String, agent: &str, has: bool, auto: bool) -> String {
     let theirs = ["append-system-prompt", "developer_instructions"].iter().any(|w| line.contains(w));
     let own = line.contains("--settings");
     let more = match (has && !line.is_empty(), theirs) {
         (true, false) => typed(agent, auto, own),
         (true, true) if agent == "claude" => typed_settings(own),
-        _ => String::new(),
+        _ if line.is_empty() => String::new(),
+        _ => typed_check(agent, auto),
     };
     line + &more
 }
 
-/// `ph told [settings|codex|codex-hook|copilot]`, for such a line and for Copilot's hook.
+/// `ph told [settings|codex|codex-hook|codex-check|copilot]`, for such a line and for Copilot's hook.
 pub fn print(agent: &str) {
     let var = |k: &str| std::env::var(k).unwrap_or_default();
     let t = text(&var, None);
@@ -281,6 +310,7 @@ pub fn print(agent: &str) {
         "settings" => println!("{}", settings(&var)),
         "codex" => println!("{}", setting(&t)),
         "codex-hook" => println!("{}", codex()),
+        "codex-check" => println!("{}", codex_check()),
         "copilot" if t.is_empty() => {}
         "copilot" => println!("{}", json!({"additionalContext": t})),
         _ => println!("{t}"),
