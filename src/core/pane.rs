@@ -251,6 +251,8 @@ pub struct Pane {
     pub(super) msg: String,
     /// Its agent has ended its turn, and this many things still run behind it.
     pub(super) behind: usize,
+    /// How far the log of its Copilot was read, if that is what runs in it.
+    pub(super) copilot: Option<super::copilot::Followed>,
     /// The pane as last read for drawing, while its tab is in front. While its
     /// program holds the screen this stays the last whole frame.
     pub(super) drawn: Option<Drawn>,
@@ -683,6 +685,7 @@ impl Core {
                 held_alt: false,
                 msg: String::new(),
                 behind: 0,
+                copilot: None,
                 drawn: None,
                 cards: Default::default(),
                 stale: true,
@@ -882,6 +885,11 @@ impl Core {
                 self.index_soon();
                 self.note_level(id, false);
                 self.run_session(id);
+            }
+            if fg_copilot {
+                self.follow_copilot(id);
+            } else {
+                self.panes.entry(id).and_modify(|p| p.copilot = None);
             }
             if left {
                 self.panes.entry(id).and_modify(|p| p.behind = 0);
