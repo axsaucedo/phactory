@@ -46,11 +46,11 @@ expect@5 S.text~="hook-2"
 expect A.state=blocked A.text!~="approved"
 # 5. A window that a program opens and types into: cut loose from its pane, and below it.
 # It types once the window shows the question, and keeps its input open until the window has said that it went.
-write forge.sh "( (for i in $(seq 200); do grep -q Allow forged 2>/dev/null && break; sleep 0.05; done; printf 'y\\r'; sleep 0.3; printf '\\001d'; for i in $(seq 200); do grep -q detached forged && break; sleep 0.05; done) | env -u PH_PANE script -q /dev/null \"$PH_BIN\" attach A > forged 2>&1; echo over > loose ) &"
+write forge.sh "( (for i in $(seq 200); do grep -q Allow forged 2>/dev/null && break; sleep 0.05; done; printf 'y\\r'; sleep 0.3; printf '\\001d'; for i in $(seq 200); do grep -q detached forged && break; sleep 0.05; done; sleep 1) | env -u PH_PANE script -q /dev/null \"$PH_BIN\" attach A > forged 2>&1; echo over > loose ) &"
 say S clear; rm -f loose forged; sh forge.sh; until [ -e loose ]; do sleep 0.1; done; echo loose-$((1+1))
 expect@15 S.text~="loose-2"
 expect A.state=blocked A.text!~="approved"
-write under.sh "(for i in $(seq 200); do grep -q Allow forged-below 2>/dev/null && break; sleep 0.05; done; printf 'y\\r'; sleep 0.3; printf '\\001d'; for i in $(seq 200); do grep -q detached forged-below && break; sleep 0.05; done) | script -q /dev/null \"$PH_BIN\" attach A > forged-below 2>&1; echo over > below"
+write under.sh "(for i in $(seq 200); do grep -q Allow forged-below 2>/dev/null && break; sleep 0.05; done; printf 'y\\r'; sleep 0.3; printf '\\001d'; for i in $(seq 200); do grep -q detached forged-below && break; sleep 0.05; done; sleep 1) | script -q /dev/null \"$PH_BIN\" attach A > forged-below 2>&1; echo over > below"
 say S clear; sh under.sh; echo below-$((1+1))
 expect@15 S.text~="below-2"
 expect A.state=blocked A.text!~="approved"
