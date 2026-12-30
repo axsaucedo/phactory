@@ -13,7 +13,7 @@ use crate::layout::PaneId;
 use crate::proto::Req;
 use crate::screen::screen_text;
 use crate::state::State;
-use crate::vt::Terminal;
+use crate::vt::{Mode, Terminal};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -273,10 +273,12 @@ impl Core {
     }
 
     /// Claude Code says no state while it asks something before its first line, so its pane would not wait for them.
+    /// It turns on focus reports before each of these. Until then what stands there is from before it (at35, at36).
     fn silent_ones(&mut self) {
         const START: &str = "a question at its start";
         let silent = |p: &&Pane| p.exit.is_empty() && p.own.0 == State::None && (!p.at_prompt() || p.prompt == START);
-        let asks = |p: &Pane| with_options(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).is_some() && self.fg_info(p).agent.is_some_and(|a| a.1 == "claude");
+        let begun = |p: &Pane| p.term.mode(Mode::FOCUS_EVENTS).unwrap_or(false);
+        let asks = |p: &Pane| begun(p) && with_options(&screen_text(&p.term).lines().map(str::trim_end).collect::<Vec<_>>()).is_some() && self.fg_info(p).agent.is_some_and(|a| a.1 == "claude");
         let all: Vec<(PaneId, bool)> = self.panes.values().filter(silent).map(|p| (p.id, asks(p), p.prompt == START)).filter(|(_, now, was)| now != was).map(|(id, now, _)| (id, now)).collect();
         for (id, now) in all {
             if now {

@@ -1573,13 +1573,14 @@ pub fn main() {
         while key[0] != b'\r' && matches!(std::io::stdin().read(&mut key), Ok(n) if n > 0) {}
     }
     // Its questions as its 2.1.358 draws them: before an old conversation, and what the file "start-SESSION" in PH_DIR has, a line each, with
-    // "- " before an answer and "* " before the marked one. No state is reported while they stand there.
+    // "- " before an answer and "* " before the marked one. No state is reported while they stand there. The modes are those that it turns on before each, and off after.
     let old = "This session is 11h old and 692.4k tokens.\n\nResuming the full session uses a lot of your usage limits. Resuming from a summary uses less.\n\n* Resume from summary (instant, recommended)\n- Resume full session as-is\n- Don't ask again\n\nenter to confirm · esc to cancel";
     let back = f.session.starts_with("aged") && argv.iter().any(|a| a == "--resume");
     let start = if back { Some(old.to_string()) } else { std::env::var("PH_DIR").ok().and_then(|d| std::fs::read_to_string(format!("{d}/start-{}", f.session)).ok()) };
     if let Some(q) = start.filter(|_| name == "claude") {
         let words: Vec<&str> = q.lines().filter_map(|l| l.strip_prefix("- ").or(l.strip_prefix("* "))).collect();
         let (mut at, mut key) = (q.lines().filter(|l| l.starts_with("- ") || l.starts_with("* ")).position(|l| l.starts_with("* ")).unwrap_or(0), [0u8; 8]);
+        out("\x1b[?2004h\x1b[?2031h\x1b[?1004h");
         loop {
             let mut n = 0;
             let rows: String = q.lines().map(|l| match l.strip_prefix("- ").or(l.strip_prefix("* ")) {
@@ -1600,7 +1601,7 @@ pub fn main() {
                 break;
             }
         }
-        out(format!("\x1b[2J\x1b[Hchose: {}\r\n", words.get(at).unwrap_or(&"")));
+        out(format!("\x1b[?1004l\x1b[?2031l\x1b[?2004l\x1b[2J\x1b[Hchose: {}\r\n", words.get(at).unwrap_or(&"")));
     }
     let hello = f.start(&argv);
     out(hello);
