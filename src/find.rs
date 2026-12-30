@@ -364,7 +364,9 @@ pub fn find(a: &[String]) -> i32 {
     let text = if q.json {
         Value::Array(hits.into_iter().map(|h| h.json).collect()).to_string()
     } else {
-        hits.iter().map(|h| format!("{}\t{}", draw::plain(&h.id), h.line)).collect::<Vec<_>>().join("\n")
+        // For the finder each line carries, unseen, what it was found for.
+        let of = if q.palette { format!("\t{}\t{}\t{}", draw::plain(&q.typed), if q.all { "all" } else { "" }, draw::plain(&q.project)) } else { String::new() };
+        hits.iter().map(|h| format!("{}\t{}{of}", draw::plain(&h.id), h.line)).collect::<Vec<_>>().join("\n")
     };
     if !text.is_empty() {
         let _ = writeln!(std::io::stdout(), "{text}"); // fzf stops reading when he types on
@@ -907,12 +909,12 @@ fn pick(cmd: Command, input: &str) -> Result<Option<(String, String)>, String> {
 /// The same over lines that `input` writes while fzf is up already.
 fn pick_from(mut cmd: Command, input: impl FnOnce(&mut std::process::ChildStdin) + Send + 'static) -> Result<Option<(String, String)>, String> {
     cmd.arg("--print-query");
-    Ok(picked(cmd, input)?.filter(|p| !p.2.is_empty()).map(|p| (p.1, p.2)))
+    Ok(picked(cmd, input)?.map(|(_, key, line)| (key, line[0].clone())).filter(|p| !p.1.is_empty()))
 }
 
-/// The same, with --print-query: what was typed, the key, and the id, which is
-/// empty if there was no line.
-fn picked(mut cmd: Command, input: impl FnOnce(&mut std::process::ChildStdin) + Send + 'static) -> Result<Option<(String, String, String)>, String> {
+/// The same, with --print-query: what was typed, the key, and the parts of the line, of which
+/// the first is the id. It is empty if there was no line.
+fn picked(mut cmd: Command, input: impl FnOnce(&mut std::process::ChildStdin) + Send + 'static) -> Result<Option<(String, String, Vec<String>)>, String> {
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => "the finder needs fzf: brew install fzf".to_string(),
         _ => format!("cannot run fzf: {e}"),
@@ -928,8 +930,9 @@ fn picked(mut cmd: Command, input: impl FnOnce(&mut std::process::ChildStdin) + 
         Some(0 | 1) => {
             let mut lines = text.lines().map(String::from);
             let (typed, key, line) = (lines.next(), lines.next(), lines.next());
-            let id = line.and_then(|l| l.split('\t').next().map(|i| i.trim().to_string()));
-            Ok(typed.map(|t| (t, key.unwrap_or_default(), id.unwrap_or_default())))
+            let mut line: Vec<String> = line.unwrap_or_default().split('\t').map(String::from).collect();
+            line[0] = line[0].trim().into();
+            Ok(typed.map(|t| (t, key.unwrap_or_default(), line)))
         }
         Some(130) => Ok(None),
         _ => Err("fzf failed".into()),
@@ -981,6 +984,7 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
             "--disabled",
             "--ignore-case",
             "--no-sort",
+            "--with-nth=2", // after that is what the line was found for
             "--prompt=find> ",
             &format!("--query={typed}"),
             "--header=first type @ agents (project=… harness=…) · / files · ! what waited · > commands · ? keys\nenter tab · ^s right · ^i below · ^o here\n^t projects · ^r this project · ^e agents' own too",
@@ -995,19 +999,18 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
         ])?;
         let mut cmd = cmd;
         cmd.arg("--print-query");
-        let Some((typed, key, mut id)) = picked(cmd, |_| ())? else { return Ok(()) };
+        let Some((typed, key, line)) = picked(cmd, |_| ())? else { return Ok(()) };
+        let part = |i: usize| line.get(i).cloned().unwrap_or_default();
+        let mut id = part(0);
         // The list follows what he types a moment later, and he may be faster:
-        // then the line under the cursor is not one he asked for, and the first
-        // of those that he did is.
-        if !typed.trim().is_empty() {
+        // then the line under the cursor was found for something else, and the first
+        // of those that he asked for is it, in the same list. That the line fits too says
+        // nothing, since nearly every one does with gaps.
+        if !typed.trim().is_empty() && (id.is_empty() || part(2) != draw::plain(&typed)) {
             let projects = Path::new(&id).is_dir();
-            let now = |all| {
-                let q = Query { typed: typed.clone(), words: Filter::new(&typed).words, pane: at.clone(), all, projects, palette: true, ..Default::default() };
-                if projects { hits(&q, &index::load()) } else { palette(&q) }
-            };
-            if !now(true).iter().any(|h| h.id == id) {
-                id = now(false).into_iter().next().ok_or("nothing matches")?.id;
-            }
+            let q = Query { words: Filter::new(&typed).words, typed, pane: at.clone(), all: part(3) == "all", project: part(4), projects, palette: true, ..Default::default() };
+            let now = if projects { hits(&q, &index::load()) } else { palette(&q) };
+            id = now.into_iter().next().ok_or("nothing matches")?.id;
         }
         if let Some(pane) = id.strip_prefix("pane:") {
             return client::ask(json!({"op": "focus", "pane": pane})).map(|_| ());
