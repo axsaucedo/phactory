@@ -2,6 +2,7 @@
 // end. Not here: what an automation is, its schedule and the record of its runs
 // (src/auto.rs), and the `ph auto` command (src/auto/cli.rs).
 use super::{Core, Dir};
+use super::children::NEEDS;
 use super::mac::{Held, caffeinate, let_go};
 use super::views::What;
 use crate::state::State;
@@ -464,6 +465,10 @@ impl Core {
         let asked = std::fs::read_to_string(format!("{}/prompt", auto::folder(&dir, &l.run.run_id))).unwrap_or_default();
         if let Err(e) = auto::keep(&dir, &l.run, asked.trim_start(), session.as_ref()) {
             eprintln!("ph: {e}");
+        }
+        // Its turn or its program can have ended well, and whoever waits for all others would hear no more than that.
+        if why.is_empty() && ["blocked-on-owner", "failed"].contains(&l.run.outcome.as_str()) {
+            self.event(id, NEEDS, format!("{} is {}", l.run.name, l.run.needs()));
         }
         let pane = self.name_of(Some(id));
         self.tell_feeds(&serde_json::json!({"event": "run", "name": l.run.name, "pane": pane, "run_id": l.run.run_id, "outcome": l.run.outcome}));

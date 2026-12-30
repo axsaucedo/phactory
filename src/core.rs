@@ -54,7 +54,7 @@ use crate::notify::Notify;
 use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
 use crate::vt::Mode;
-use crate::pty;
+use crate::{proc, pty};
 use crate::rows;
 use keys::Drag;
 use lead::Lead;
@@ -107,6 +107,32 @@ struct Dying {
     due: Instant,
     killed: bool,
     stuck: bool,
+    /// The job that was in front there, if that is another than the program, and when it began. A shell gives each job a group of its own.
+    front: Option<(i32, u64)>,
+    /// The program has ended, and what it left behind still runs.
+    gone: bool,
+}
+
+impl Dying {
+    /// The program of this pane is told that its terminal goes. When ph `stops`, a job is left as it is.
+    fn new(p: &Pane, stops: bool) -> Dying {
+        let front = pty::foreground(p.master.as_raw_fd()).filter(|g| *g != p.pid && !stops).and_then(|g| Some((g, proc::start_time(g)?)));
+        pty::kill_group(p.pid, libc::SIGHUP);
+        Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + KILL_GRACE, killed: false, stuck: false, front, gone: false }
+    }
+
+    fn front(&self) -> Option<i32> {
+        self.front.filter(|f| proc::start_time(f.0) == Some(f.1)).map(|f| f.0)
+    }
+
+    /// Something of the pane still runs, though its program has ended.
+    fn leaves(&self) -> bool {
+        pty::group_lives(self.pid) || self.front().is_some()
+    }
+
+    fn end(&self) {
+        [Some(self.pid), self.front()].into_iter().flatten().for_each(|g| pty::kill_group(g, libc::SIGKILL));
+    }
 }
 
 pub enum Msg {
@@ -683,11 +709,10 @@ impl Core {
             self.guard("the feeds", Self::tell_changes);
             self.guard("a frame", Self::render);
             if let Some(t) = self.shutting
-                && (self.dying.is_empty() || Instant::now() > t + Duration::from_millis(500))
+                && (self.dying.iter().all(|d| d.gone) || Instant::now() > t + Duration::from_millis(500))
             {
-                for d in &self.dying {
-                    pty::kill_group(d.pid, libc::SIGKILL);
-                }
+                self.dying.iter().for_each(Dying::end);
+                self.dying.retain(|d| !d.gone);
                 if self.restarting {
                     self.send_restart();
                 }
@@ -975,10 +1000,11 @@ impl Core {
                 d.stuck = true;
                 stuck.push(serde_json::json!({"pane": d.pane, "stuck": d.pid}));
             } else {
-                pty::kill_group(d.pid, libc::SIGKILL);
+                d.end();
                 (d.killed, d.due) = (true, now + MUST_END);
             }
         }
+        self.dying.retain(|d| !(d.gone && d.killed));
         for e in stuck {
             self.log(e);
             self.dirty = true;
@@ -1325,8 +1351,7 @@ impl Core {
         let Some(mut p) = self.panes.remove(&id) else { return };
         let waits = std::mem::take(&mut p.page);
         if p.exit.is_empty() && p.pid > 0 {
-            pty::kill_group(p.pid, libc::SIGHUP);
-            self.dying.push(Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + KILL_GRACE, killed: false, stuck: false });
+            self.dying.push(Dying::new(&p, self.shutting.is_some()));
         }
         drop(p); // closes the pty master; reader and writer threads end with the program
         // Clients attached to this one pane have nothing left to show, but on
@@ -1397,6 +1422,12 @@ impl Core {
 
     fn exited(&mut self, pid: i32, status: String) {
         if let Some(i) = self.dying.iter().position(|d| d.pid == pid) {
+            // What it started can ignore the hangup, and would run on with nobody to see it: it has the same time to end. Not at a stop of
+            // ph, where the pane comes back and a job in it may be meant to stay.
+            if self.shutting.is_none() && !self.dying[i].killed && self.dying[i].leaves() {
+                self.dying[i].gone = true;
+                return;
+            }
             let d = self.dying.remove(i);
             if d.stuck {
                 self.log(serde_json::json!({"pane": d.pane, "stuck": pid, "exit": status}));

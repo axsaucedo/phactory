@@ -1,0 +1,41 @@
+# A session opens a page in a tab or beside its pane while the host user is in another pane. It stays where it is, and they stay where they
+# are: only the row says that there is something to read, as for a page over a pane. If they are in the pane that asks, or ask from outside
+# of ph, the page comes in front of them.
+ref: own, 30 December 2026: a page took the front while they typed
+size 160 40
+newtab S /bin/sh
+newtab A fake:claude agent
+newtab B /bin/sh
+write doc.md "# Plan\n\nFirst we build it."
+write tab.sh "$PH_BIN view --tab doc.md; echo opened-$((1+1))"
+write split.sh "$PH_BIN view --split doc.md; echo opened-$((1+1))"
+term G 160 40 +shader
+expect clients=1 tabs=3
+focus S
+say B sh tab.sh
+expect@5 B.text~="opened-2" tabs=4 p4.text~="q closes"
+expect focus=S p4.state=blocked p4.kind=needs p4.msg="read doc.md"
+# What they type goes on where it was.
+termkeys G h e r e
+expect@5 S.text~="here"
+termkeys G C-u
+phrun W waiting
+expect W.out~="read doc.md"
+say B clear; sh split.sh
+expect@5 B.text~="opened-2" p5.text~="q closes"
+expect focus=S p5.kind=needs tabs=4
+# It is read and closed, and nobody waits any more.
+kill p4
+kill p5
+expect focus=S tabs=3
+phrun W waiting
+expect W.out!~="read doc.md"
+# They are in the pane that asks.
+focus B
+say B clear; sh tab.sh
+expect@5 tabs=4 focus=p6 p6.kind!=needs
+kill p6
+# From outside of ph.
+focus S
+phrun V view --tab doc.md
+expect@5 V.code=0 tabs=4 focus=p7 p7.kind!=needs

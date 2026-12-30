@@ -506,7 +506,8 @@ pub fn session(dir: &str, run_id: &str) -> Option<agents::Session> {
 /// What a run said of itself: one of OUTCOMES, and the rest of the file.
 pub fn said(dir: &str, run_id: &str) -> Option<(String, String)> {
     let text = fs::read_to_string(format!("{}/outcome", folder(dir, run_id))).ok()?;
-    let (word, rest) = text.trim().split_once(char::is_whitespace).unwrap_or((text.trim(), ""));
+    // Written as a sentence it has a colon behind it: "failed: no disk".
+    let (word, rest) = text.trim().split_once(|c: char| c == ':' || c.is_whitespace()).unwrap_or((text.trim(), ""));
     OUTCOMES.contains(&word).then(|| (word.into(), rest.trim().into()))
 }
 

@@ -339,8 +339,7 @@ impl Core {
         let Some(mut p) = self.panes.remove(&id) else { return };
         self.is_read("closed", |i| i.pane == p.name); // what the list says of it, as that it failed, is over
         if p.exit.is_empty() && p.pid > 0 {
-            pty::kill_group(p.pid, libc::SIGHUP);
-            self.dying.push(super::Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + super::KILL_GRACE, killed: false, stuck: false });
+            self.dying.push(super::Dying::new(&p, false));
         }
         match self.start_pane(id, p.name.clone(), p.argv.clone(), p.argv.clone(), (p.cwd.clone(), &[]), (p.cols, p.rows)) {
             Ok(()) => {
