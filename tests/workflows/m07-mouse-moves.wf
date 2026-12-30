@@ -10,7 +10,7 @@ say p1 echo alpha beta gamma
 # With exec the shell starts no job: for one the sh of macOS now and then says "child setpgid: Operation not permitted", between the words looked for here.
 split p1 h M /bin/sh
 expect M.size=58x26
-say M stty raw -echo; printf '\033[?1002h\033[?1006h'; printf ready; exec cat -v
+say M stty raw -echo; printf '\033[?1002h\033[?1006h'; printf rea''dy; exec cat -v
 expect M.text~="ready" G.modes!~="any=1"
 split M v A /bin/sh
 expect A.size=58x12 M.size=58x12
