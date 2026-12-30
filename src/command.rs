@@ -750,7 +750,7 @@ impl Found {
             self.simple(&l, k, text, folder.clone(), set, deep);
         }
         // What stands in a script is known if this very command writes it and then runs it. A few are looked at, or a long command takes too long.
-        let starts = |w: &str| w.starts_with(|c: char| c == '-' || c.is_ascii_digit()) || ["source", ".", "heavy"].contains(&w) || [&SHELLS[..], &STARTS, &BEFORE].iter().any(|all| all.contains(&base(w).as_str()));
+        let starts = |w: &str| assigned(w).is_some() || w.starts_with(|c: char| c == '-' || c.is_ascii_digit()) || ["source", ".", "heavy"].contains(&w) || [&SHELLS[..], &STARTS, &BEFORE].iter().any(|all| all.contains(&base(w).as_str()));
         for k in (0..l.simple.len()).filter(|k| !l.simple[*k].writes.is_empty()).take(50) {
             let (s, file) = (&l.simple[k], base(&l.simple[k].writes[0].text));
             if !unknown(&file) && l.simple[k + 1..].iter().any(|s| s.words.iter().find(|w| !starts(&w.text)).is_some_and(|w| base(&w.text) == file)) {
