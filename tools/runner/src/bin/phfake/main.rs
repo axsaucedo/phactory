@@ -463,6 +463,8 @@ fn codex_tool(command: &str) -> String {
         _ => return ran,
     };
     format!("Command blocked by PreToolUse hook: {why}. Command: {command}\r\n")
+}
+
 /// The folder that Copilot was started with.
 static PLUGIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
@@ -866,6 +868,7 @@ impl FakeProg {
                 let command = line[11..].to_string();
                 std::thread::spawn(move || out(codex_tool(&command)));
                 osc7501("working", "") + "about to run it\r\n"
+            }
             _ if line.starts_with("copilot-tool ") => {
                 let input = line[13..].to_string();
                 std::thread::spawn(move || out(copilot_tool(&input)));
