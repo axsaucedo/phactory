@@ -793,7 +793,7 @@ impl Found {
                 w => w.strip_prefix("-I").map(String::from),
             });
             let sign = sign.unwrap_or("{}".into());
-            let had = words.iter().any(|w| *w == sign);
+            let had = words.contains(&sign);
             words.iter_mut().for_each(|w| *w = w.replace(&sign, "\0"));
             if !had && name != "find" {
                 words.push(OPEN.into());
@@ -883,8 +883,13 @@ impl Found {
             let sign = &code[at..at + 1];
             let whole = code[at + 1..].split(sign).next().unwrap_or("");
             let text = whole.replace(['{', '%'], "\0");
+            if whole.contains('\n') {
+                if rows && mentions(whole) {
+                    of.judge(&text, &l.vars, deep + 1);
+                }
+                continue;
+            }
             match base(whole.split_whitespace().next().unwrap_or("")).as_str() {
-                _ if whole.contains('\n') => if rows && mentions(whole) { of.judge(&text, &l.vars, deep + 1) },
                 "git" if !whole.contains(' ') => of.git(&listed(&code[at..]), None, false, false, l, deep),
                 "gh" if !whole.contains(' ') => of.gh(&listed(&code[at..]), &[], false),
                 "git" | "gh" | "cd" | "sh" | "bash" | "zsh" | "env" | "sudo" => of.judge(&text, &l.vars, deep + 1),
@@ -1052,7 +1057,7 @@ impl Found {
             return;
         }
         match (group, what) {
-            ("api", _) => return self.gh_api(words, input),
+            ("api", _) => self.gh_api(words, input),
             ("repo", "edit") if all.iter().any(|w| w.starts_with("--visibility")) => self.does(Act::Visibility),
             ("repo", "create" | "new") if has("--public") => self.does(Act::PublicRepo),
             ("repo", "create" | "new") if has("--private") || has("--internal") => {}
