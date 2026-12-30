@@ -74,6 +74,7 @@ While a session's dialog is open (`Pane::at_prompt`), ph types nothing into its 
 - Only a question that ph knows and reads whole. A cut command, and a frame that ph does not know, are answered in their tab.
 - Only the plain yes, for this once. Never an answer that is remembered, and none in a frame that has no plain yes, as "Enable autopilot mode" and "Session in use".
 - Only the question that the phantom has read. ph keeps the words of the question that stood in a pane when the phantom ran `ph read` on it, and forgets them at each key that goes to that pane, whoever pressed it, and when the turn of its agent is over. If another one stands there, or none was read, the yes is refused. Each blank counts, and only the mark at an answer does not, so after a change of the pane's width the phantom reads again.
+- Not within 10 seconds after a key of the host user in that pane, as with any message.
 - ph reads the screen in the same step in which it presses the key. The ledger has all that was asked before the key is pressed, and without the ledger there is no key.
 - TEXT goes into the ledger and is not typed. While ph looks what comes of a yes, a second one to the same question is refused.
 

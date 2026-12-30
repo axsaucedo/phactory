@@ -27,7 +27,7 @@ const PAUSE: Duration = Duration::from_millis(300);
 
 /// For so long after the owner typed in a pane nothing is typed there: he may not be done, also
 /// when the line he typed is sent. A line that he has not sent keeps it out for as long as it is there.
-const HIS: Duration = Duration::from_secs(10);
+pub(super) const HIS: Duration = Duration::from_secs(10);
 
 /// When a message of ph's own is tried again, if the owner types there or a question is open.
 const AGAIN: Duration = Duration::from_secs(15);
@@ -481,8 +481,8 @@ impl Core {
             return Some("the line to type in is not on its screen, so it may be asking the host user something".into());
         }
         let rest = if held && p.state == State::Working { PAUSE } else { HIS };
-        if let Some(t) = p.typed.filter(|t| t.elapsed() < rest) {
-            return Some(format!("the host user typed there {} seconds ago", t.elapsed().as_secs()));
+        if let Some(why) = p.typed_lately(rest) {
+            return Some(why);
         }
         if p.unsent() {
             return Some("the host user may have a line there that they have not sent".into());
@@ -497,6 +497,11 @@ impl Core {
 }
 
 impl Pane {
+    /// The host user typed there less than `rest` ago.
+    pub(super) fn typed_lately(&self, rest: Duration) -> Option<String> {
+        self.typed.filter(|t| t.elapsed() < rest).map(|t| format!("the host user typed there {} seconds ago", t.elapsed().as_secs()))
+    }
+
     /// He may have a line there that he has not sent.
     fn unsent(&self) -> bool {
         let shown = || [self.typed, self.asked].into_iter().flatten().all(|t| t.elapsed() >= HIS);

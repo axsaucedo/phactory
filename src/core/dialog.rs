@@ -5,6 +5,7 @@
 use super::Core;
 use super::answers::Effect;
 use super::pane::Pane;
+use super::tell::HIS;
 use crate::client::plain;
 use crate::clock::{self, Instant};
 use crate::input;
@@ -441,6 +442,10 @@ impl Core {
         }
         if shown.yes.is_empty() {
             return Err(in_its_tab(&name));
+        }
+        // A key of theirs may have moved the mark, and the screen does not show it yet.
+        if let Some(why) = self.panes[&id].typed_lately(HIS) {
+            return Err(format!("{why}; nothing was answered"));
         }
         let here = self.permits.dialogs.iter().find(|d| d.pane == id && words(&d.shown) == words(&shown));
         if here.is_some_and(|d| d.given) {

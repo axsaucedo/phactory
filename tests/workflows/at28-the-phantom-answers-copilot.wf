@@ -164,3 +164,14 @@ write run "╭──────────────────────
 expect@5 C.text~="❯ 2. Yes"
 say phantom clear; sh y.sh C --yes 7 go7
 expect@10 phantom.text~="C has the yes\ncode=0 go7" C.text~="pressed" mandate-ledger.md.last~="Up Enter pressed there: "
+# Not while the host user types there: as for any message, 10 seconds have to pass after their last key.
+write run "╭────────────────────────────────────────────────────────────────────────────╮\n│ A test                                                                     │\n│ ──────────────────────────────────────────────────────────────────────     │\n│ ╭────────────────────────────────────────────────────────────────────╮     │\n│ │ touch made.txt                                                     │     │\n│ ╰────────────────────────────────────────────────────────────────────╯     │\n│                                                                            │\n│ Do you want to run this command?                                           │\n│                                                                            │\n│ ❯ 1. Yes                                                                   │\n│   2. Yes, and don't ask again for `touch` in this repo (/work/shop)        │\n│   3. No, and tell Copilot what to do differently (Esc to stop)             │\n│                                                                            │\n│ ↑/↓ to navigate · enter to select · esc to cancel                          │\n╰────────────────────────────────────────────────────────────────────────────╯\n  claude-opus-5.6 · medium  ctx:0% 0/200K  last:-      shop\n"
+say C finish
+say C dialog run
+expect@5 C.text~="touch made.txt"
+keys Down
+say phantom clear; sh r.sh C --yes 7 un6
+expect@10 phantom.text~="the host user typed there " phantom.text~=" seconds ago; nothing was answered\ncode=1 un6" C.text!~="pressed" mandate-ledger.md.last!~="un6"
+advance 11000
+say phantom clear; sh y.sh C --yes 7 go8
+expect@10 phantom.text~="C has the yes\ncode=0 go8" C.text~="pressed" mandate-ledger.md.last~="go8"
