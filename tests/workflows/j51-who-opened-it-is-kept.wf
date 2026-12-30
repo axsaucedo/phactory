@@ -16,11 +16,20 @@ expect K.code=0
 say S sh as.sh A close one
 expect@10 S.text~="A close code 0"
 gone one
+# One whose opener closes before the restart is nobody's afterwards.
+say S sh as.sh C new --hidden -n three claude agent --paste --session-id s-three
+expect@20 three.state=idle S.text~="C new code 0"
+kill C
+gone C
+newtab D fake:claude agent --paste --session-id s-d
+expect@10 D.state=idle
 restart
-expect@20 S.text~="$" A.state=idle B.state=idle C.state=idle two.state=idle
+expect@20 S.text~="$" A.state=idle B.state=idle D.state=idle two.state=idle three.state=idle
 # Who had nothing to do with it still may not.
-say S sh as.sh C close two
-expect@10 S.text~="pane C did not start two" S.text~="C close code 1" two.state=idle
+say S sh as.sh D close two
+expect@10 S.text~="pane D did not start two" S.text~="D close code 1" two.state=idle
+say S sh as.sh D close three
+expect@10 S.text~="pane D did not start three" S.text~="D close code 1" three.state=idle
 say S sh as.sh A close two
 expect@10 S.text~="A close code 0"
 gone two
