@@ -100,7 +100,7 @@ impl Set {
 
     /// The command that does the same.
     fn runs(&self) -> String {
-        if self.name == ALL_KEYS { "ph keys".into() } else { format!("ph set {}", if self.value.contains(' ') { crate::agents::quoted(&self.next(1)) } else { self.next(1) }) }
+        if self.name == ALL_KEYS { "ph keys".into() } else { format!("ph set {}", self.next(1)) }
     }
 }
 
@@ -282,7 +282,8 @@ impl Core {
     /// What `ph set` lists, and at the end the way to the keys.
     fn setting_rows(&self) -> Vec<Set> {
         let keys = Set { group: "Keys", name: ALL_KEYS, what: "the list of them, to look one up or press it", choices: &[], or: "", value: String::new() };
-        self.settings().into_iter().chain([keys]).collect()
+        // Those of Agents are a line to type, which is for a shell.
+        self.settings().into_iter().filter(|s| s.group != "Agents").chain([keys]).collect()
     }
 
     fn plugin_at(&self, id: PaneId) -> Option<&plug::Row> {
@@ -300,7 +301,7 @@ impl Core {
             return self.toggle_popup('?', "keys", "keys", LIST);
         }
         if s.typed() {
-            let now = if [PREFIX, "map"].contains(&s.name) || s.value == "off" { String::new() } else { s.value };
+            let now = if [PREFIX, "map"].contains(&s.name) { String::new() } else { s.value };
             return self.list.iter_mut().for_each(|l| (l.ask, l.value) = (Some(s.name.into()), now.clone()));
         }
         self.set_here(&s.next(by));

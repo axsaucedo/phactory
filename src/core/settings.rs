@@ -1,5 +1,5 @@
 // What the owner can set, in one table: `ph set` lists and changes it, and the settings box (C-a S,
-// views.rs) shows it. Not here: the file it is kept in (saved.rs), and what a setting does.
+// views.rs) shows it, but for the group Agents. Not here: the file it is kept in (saved.rs), and what a setting does.
 use super::Core;
 use crate::{agents, look, notify, rows};
 use serde_json::{Value, json};
@@ -137,8 +137,8 @@ impl Core {
 
     /// The same by a key or a click: in the log like the command, and what is wrong is said in the status line.
     pub(super) fn set_here(&mut self, word: &str) {
-        // An address may have a password in it, and so may a command, so the log has no value at all. On the status line those of backup and copilot are hidden.
-        let shown = ["backup=...", "copilot=..."].into_iter().find(|s| word.starts_with(&s[..s.len() - 3])).unwrap_or(word);
+        // An address may have a password in it, and so may a command, so the log has no value at all. On the status line that of backup is hidden.
+        let shown = if word.starts_with("backup=") { "backup=..." } else { word };
         let name = word.split_once('=').map_or("...".into(), |w| format!("{}=...", w.0));
         self.log(json!({"op": "set", "argv": [name], "from": format!("client {}", self.from.unwrap_or(0))}));
         if let Err(e) = self.set(&[word.into()]) {
