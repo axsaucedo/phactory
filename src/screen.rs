@@ -170,7 +170,7 @@ pub fn replay(cols: u16, rows: u16, mut from: impl Read) -> Result<Value, String
 }
 
 /// The same for bytes that keep coming: each part is its length (4 bytes, big-endian) and
-/// itself, and after each comes the whole dump as a line. The runner looks thousands of times
+/// itself, and after each comes the whole dump as a line. The test tool looks thousands of times
 /// a run, and a program and a replay from the start for each look was most of its time. A
 /// row that is as in the line before is null.
 pub fn follow(cols: u16, rows: u16, mut from: impl Read, mut to: impl std::io::Write) -> Result<(), String> {
