@@ -1,0 +1,37 @@
+# ph compact types nothing into a session that asks something, waits for an answer, works or has a line that is not sent, nor where no
+# Claude Code runs or nothing was said yet, nor into the phantom. Each is named with the reason, and nothing waits for its turn.
+ref: own
+size 200 40
+phrun K set "phantom=ph new -n phantom --no-focus -- claude --session-id phantom-1"
+newtab ask fake:claude agent --session-id s-1
+newtab need fake:claude agent --session-id s-2
+newtab work fake:claude agent --session-id s-3
+newtab line fake:claude agent --session-id s-4
+newtab shell /bin/sh
+newtab cop fake:copilot agent --session-id s-6
+newtab new fake:claude agent --session-id unsaid-7
+phrun K phantom
+expect@10 phantom.state=idle ask.state=idle need.state=idle work.state=idle line.state=idle cop.state=idle new.state=idle
+say ask ask
+say need needs which colour
+say work work
+expect@10 ask.state=blocked need.state=blocked work.state=working
+attach
+focus line
+keys h a l f
+expect line.text~="> half"
+advance 11000
+phrun P compact ask need work line shell cop new phantom
+expect@10 P.code=1 P.err= P.out~="ask      not: it asks something (permission: edit main.go)" P.out~="need     not: it waits for an answer" P.out~="work     not: it is at work"
+expect P.out~="line     not: the host user may have a line there that they have not sent" P.out~="shell    not: Claude Code does not run there" P.out~="cop      not: Claude Code does not run there"
+expect P.out~="new      not: nothing was said in it yet" P.out~="phantom  not: it is the phantom"
+advance 5000
+expect ask.text!~="compact" need.text!~="compact" work.text!~="compact" line.text!~="compact" shell.text!~="compact" cop.text!~="compact" new.text!~="compact" phantom.text!~="compact"
+expect ask.state=blocked need.state=blocked work.state=working
+# It is no queue: once that turn is over nothing comes by itself, and the next one does it.
+say work finish
+expect work.state=done
+advance 5000
+expect work.text!~="compact"
+phrun Q compact work
+expect@10 Q.code=0 Q.out="work     compacted, 356,000 to 15,000 tokens"

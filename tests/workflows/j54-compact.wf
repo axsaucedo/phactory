@@ -1,0 +1,24 @@
+# ph compact types /compact into the sessions that are named, and says for each how it ended by the record that the session keeps: with its
+# size before and after, or why not. An older end in that record is not taken for this one.
+ref: own
+size 160 40
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+newtab C fake:claude agent --session-id s-c
+expect@5 A.session=s-a B.session=s-b C.session=s-c A.state=idle B.state=idle C.state=idle
+phrun P compact A B
+expect@20 P.code=0 P.err= P.out~="A        compacted, 356,000 to 15,000 tokens" P.out~="B        compacted, 356,000 to 15,000 tokens"
+expect A.text~="> /compact\ncompacting\ncompact is over" B.text~="> /compact\ncompacting\ncompact is over" C.text!~="compact"
+# It has been compacted once, and now fails. The other one is not held up by that.
+write compact-s-a "300 fails You've hit your weekly limit"
+phrun Q compact A B
+expect@20 Q.code=1 Q.err= Q.out~="A        not: You've hit your weekly limit" Q.out~="B        compacted, 356,000 to 15,000 tokens" Q.out!~="A        compacted"
+# They press a key in the middle, which goes in as ever.
+write compact-s-c "300"
+write compact-holds ""
+phbg R compact C
+expect@10 C.text~="compacting" C.state=working
+attach
+focus C
+keys Escape
+expect@10 R.code=1 R.out="C        not: it was cancelled" C.text~="canceled"
