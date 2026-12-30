@@ -1,0 +1,100 @@
+# The host user is who types by hand in a shell of theirs, or in a terminal outside of ph. What an automation runs, and all that a
+# session opened, however far down, has the rights of a session: it closes only what it started, and changes no setting of the phantom.
+# A --skip-if reads, waits and tells. What it leaves in the background is still its own, and ends with it.
+write now "2026-12-26 08:59"
+size 200 44
+term T 200 44
+newtab S /bin/sh
+newtab A fake:claude agent --paste --session-id s-a
+newtab K1 /bin/sh
+newtab K2 /bin/sh
+newtab K3 /bin/sh
+newtab K4 /bin/sh
+newtab K5 /bin/sh
+expect@10 A.state=idle K1.text~="$" K4.text~="$"
+write as.sh "p=$1; shift; clear; $PH_FAKE as $p $PH_BIN \"$@\"; echo \"$p $1 code $?\""
+# It writes what it got into a file of its own, whole at once.
+write try.sh "{ $PH_BIN close $2; echo \"close $?\"; $PH_BIN set model=claude-opus-5-6; echo \"set $?\"; } > $1.part 2>&1; mv $1.part $1"
+# The command of an automation.
+phrun R auto add job --when "daily 07:00" --cmd "sh try.sh cmd.txt K1"
+expect R.code=0
+phrun R auto run job
+expect R.code=0
+expect@20 cmd.txt~="pane job did not start K1" cmd.txt~="close 1" cmd.txt~="only the host user changes the settings of the phantom" cmd.txt~="set 1" cmd.txt~="An automation ran in this pane: if you are the host user, ask from another shell"
+# What such a command opens is the automation's too.
+phrun R auto add more --when "daily 07:00" --cmd "$PH_BIN new --no-focus -n M /bin/sh; sleep 1"
+phrun R auto run more
+expect@20 M.text~="$"
+say M sh try.sh m.txt K1
+expect@20 m.txt~="pane M did not start K1" m.txt~="close 1" m.txt~="set 1"
+# Its --skip-if, itself and from the background of it. It may tell.
+phrun R auto add look --when "daily 07:00" --skip-if "sh try.sh skip.txt K1; (sh try.sh back.txt K1 &); $PH_BIN tell A looked > told.txt 2>&1; while ! test -s back.txt; do sleep 0.1; done; (sleep 1; echo late > late.txt) & true" "Look id=l-1"
+phrun R auto run look
+expect R.code=0
+expect@20 skip.txt~="the skip-if of look may only tell, read and wait" skip.txt~="close 1" skip.txt~="set 1"
+expect@20 back.txt~="the skip-if of look may only tell, read and wait" back.txt~="close 1" back.txt~="set 1"
+expect@20 A.text~="From the skip-if of look, not typed by the host user: | looked"
+expect@20 auto/runs.jsonl~="\"outcome\":\"nothing-to-do\""
+say A finish
+expect A.state=done
+# A shell that a session opened, one that this opened, and a popup from there with what that opens.
+focus S
+say S sh as.sh A new --no-focus -n W /bin/sh
+expect@20 W.text~="$" S.text~="A new code 0"
+say W $PH_BIN new --no-focus -n W2 /bin/sh
+expect@20 W2.text~="$"
+say W2 sh try.sh w2.txt K1
+expect@20 w2.txt~="pane W2 did not start K1" w2.txt~="close 1" w2.txt~="set 1"
+write pop.sh "sh try.sh pop.txt K1; $PH_BIN new --no-focus -n W3 /bin/sh"
+advance 4000
+say W2 $PH_BIN popup /bin/sh pop.sh
+expect@20 pop.txt~="did not start K1" pop.txt~="close 1" pop.txt~="set 1" W3.text~="$"
+say W3 sh try.sh w3.txt K1
+expect@20 w3.txt~="pane W3 did not start K1" w3.txt~="close 1" w3.txt~="set 1" K1.text~="$"
+# A row of a feed that a session began, once the host user has opened it.
+write row.sh "{ printf '{\"op\":\"row\",\"argv\":[\"/bin/sh\",\"try.sh\",\"%s\",\"%s\"],\"cwd\":\"%s\",\"pane\":\"%s\",\"state\":\"idle\",\"text\":\"\"}\n' $3 $4 $PWD $2; sleep 1; } | $PH_BIN feed $1 > feed.out 2>&1; echo fed-$2"
+say S clear; $PH_FAKE as A /bin/sh row.sh shop one one.txt K1
+expect@20 S.text~="fed-one"
+phrun R focus one
+expect R.code=0
+expect@20 one.txt~="pane one did not start K1" one.txt~="close 1" one.txt~="set 1" K1.text~="$"
+# The check left nothing behind that goes on.
+say S clear; sleep 1.5; ls late.txt; echo looked-$((1+1))
+expect@10 S.text~="looked-2" S.text~="No such file"
+# After a restart of ph it is as before, and a --skip-if that ran then has ended with ph.
+phrun R auto add slow --when "daily 07:00" --resume no --skip-if "echo began > began.txt; sleep 3; sh try.sh over.txt K1" "Look id=l-2"
+phrun R auto run slow
+expect@10 began.txt~="began"
+restart
+expect@20 S.text~="$" W3.text~="$" K1.text~="$" A.state=idle
+say W3 clear; sh try.sh again.txt K1
+expect@20 again.txt~="pane W3 did not start K1" again.txt~="close 1" again.txt~="set 1" K1.text~="$"
+say S clear; sleep 3; ls over.txt; echo looked-$((1+1))
+expect@10 S.text~="looked-2" S.text~="No such file" K1.text~="$"
+# The host user in a shell of theirs, in one that they opened from there, in a popup of that, and from outside of ph.
+say S clear; $PH_BIN close K1; echo "his code $?"
+expect@10 S.text~="his code 0"
+gone K1
+say S clear; $PH_BIN new --no-focus -n H /bin/sh
+expect@20 H.text~="$"
+say H $PH_BIN close K2; echo "his code $?"
+expect@10 H.text~="his code 0"
+gone K2
+advance 4000
+say H $PH_BIN popup $PH_BIN close K3
+gone K3
+# A row of a feed that they began themselves is theirs.
+say S clear; sh row.sh mine two two.txt K5
+expect@20 S.text~="fed-two"
+phrun R focus two
+expect R.code=0
+expect@20 two.txt~="close 0" two.txt~="set 0"
+gone K5
+phrun R close K4
+expect R.code=0
+gone K4
+phrun R set model=claude-opus-5-6
+expect R.code=0
+# Also in the shell that was there before the restart.
+say S clear; $PH_BIN set model=claude-sonnet-5-6; echo "his code $?"
+expect@10 S.text~="his code 0"
