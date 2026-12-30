@@ -5,9 +5,12 @@ use super::Core;
 use super::answers::Effect;
 use super::dialog::Dialog;
 use super::recent::Visit;
+use super::render::Client;
 use crate::clock::Instant;
 use crate::input::Ev;
 use crate::layout::PaneId;
+use crate::permit::WAITS;
+use crate::told::{NO_MENU, STARTED_BY};
 use crate::proto::{Reply, Req};
 use crate::vt::{Key, Mods};
 use crate::{auto, clock, proc};
@@ -21,6 +24,8 @@ use std::time::Duration;
 const MOST: usize = 50;
 /// So many codes are not used again: an old one may still be on the Floor.
 const SPENT: usize = 120;
+/// So long after a key they still are where they pressed it.
+const THERE: Duration = Duration::from_secs(60);
 /// How often it is looked whether those who asked are still there.
 const LOOK: Duration = Duration::from_secs(2);
 /// For so many seconds after their yes to Claude Code's own question each one of ph's says why it comes.
@@ -38,6 +43,10 @@ struct Ask {
     /// Why it comes, if they have just said yes to Claude Code's own question there.
     note: String,
     since: i64,
+    /// The same moment by the clock that stands still while the Mac sleeps.
+    asked: Instant,
+    /// Its own menu may stand in the pane.
+    menu: bool,
     /// The hook that waits, by its pid and when that began.
     hook: (i32, Option<u64>),
     reply: SyncSender<Option<Reply>>,
@@ -82,17 +91,29 @@ const GLOW: u32 = SIGN + 1;
 const GLOWS: Duration = Duration::from_secs(5);
 
 impl Permits {
-    /// A key went to the pane, or its agent's turn is over: whatever it asked may have its answer there, and Claude Code does not
-    /// end the hook then. Without its reply that ends with no word. What the phantom has read there is over too.
+    /// A key went to the pane: whatever its menu asked may have its answer there, and Claude Code does not end the hook then. Where no menu stands a key has answered nothing. What the phantom has read there is over too.
     pub(super) fn over(&mut self, id: PaneId) {
-        self.asks.retain(|a| a.pane != id);
+        self.let_go(|a| a.pane == id && a.menu);
         self.read.remove(&id);
+    }
+
+    /// With an empty reply, or the hook would take it that ph has gone.
+    fn let_go(&mut self, which: impl Fn(&Ask) -> bool) {
+        for a in self.asks.extract_if(.., |a| which(a)) {
+            let _ = a.reply.send(Some(Reply::ok()));
+        }
+    }
+
+    /// Its turn is over, so nothing of it waits any more, with a menu or without. A subagent can work on.
+    pub(super) fn turn_over(&mut self, id: PaneId) {
+        self.over(id);
+        self.let_go(|a| a.pane == id && a.child.is_empty());
     }
 
     /// The agent goes on from what it asked last. A long question is cut in its report. In other words than ours it is not known.
     pub(super) fn went_on(&mut self, id: PaneId, asked: &str) {
         let start = asked.trim_end_matches(['\u{2026}', '.']);
-        self.asks.retain(|a| a.pane != id || start.is_empty() || !a.words.starts_with(start));
+        self.let_go(|a| a.pane == id && !start.is_empty() && a.words.starts_with(start));
     }
 
     pub(super) fn due(&self) -> Option<Instant> {
@@ -136,7 +157,8 @@ impl Core {
         if let Some((c, _)) = &child {
             self.child_asks(id, c, &words);
         }
-        if r.text.is_empty() || !self.board_answers() || self.sees(id) || self.permits.asks.len() >= MOST {
+        let menu = self.has_menus(id);
+        if r.text.is_empty() || !self.board_answers() || menu && self.sees(id) || self.permits.asks.len() >= MOST {
             let _ = reply.send(Some(Reply::ok()));
             return;
         }
@@ -153,7 +175,7 @@ impl Core {
         let code = self.permits.code(&text);
         // Never the command: log.jsonl has no arguments, which may hold a password. What they allowed stands in the ledger.
         self.log(json!({"pane": r.pane, "permit": code}));
-        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, note, since: clock::epoch(), hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply });
+        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, note, since: clock::epoch(), asked: Instant::now(), menu, hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply });
         self.see_to_permits();
     }
 
@@ -224,17 +246,49 @@ impl Core {
         self.visible(id) || self.ui.iter().any(|c| c.pane == Some(id))
     }
 
+    /// It works for another session or for an automation (told.rs).
+    fn alone(&self, id: PaneId) -> bool {
+        self.panes.get(&id).is_some_and(|p| p.env.contains_key(STARTED_BY) || !p.auto.is_empty())
+    }
+
+    /// Whether its Claude Code can show a menu: it was started without the setting that ph gives where nobody sits, as one from before, one
+    /// with settings of its own, or one that somebody typed into a shell. Its own command line says so.
+    fn has_menus(&self, id: PaneId) -> bool {
+        let pid = self.panes.get(&id).and_then(|p| self.fg_info(p).agent).map(|a| a.0);
+        // The word behind --settings alone: a prompt can have these letters too.
+        let no = |a: &str| a.split_whitespace().collect::<String>().contains(&format!("\"{NO_MENU}\":true"));
+        let argv = pid.map_or(Vec::new(), proc::argv);
+        !(argv.windows(2).any(|w| w[0] == "--settings" && no(&w[1])) || argv.iter().filter_map(|a| a.strip_prefix("--settings=")).any(no))
+    }
+
+    /// The host user is where they can answer it, and pressed a key there in the last minute: on the Floor, with this card open perhaps, in the
+    /// pane, or in a window of that pane alone. Nobody is refused what they are about to answer.
+    fn at_it(&self, id: PaneId) -> bool {
+        let here = |c: &Client| c.used.elapsed() < THERE;
+        let front = self.visible(id) || self.panel().is_some_and(|f| self.visible(f));
+        self.ui.iter().any(|c| here(c) && (c.pane == Some(id) || front && c.pane.is_none()))
+    }
+
     /// Lets go of what cannot wait here any longer: they have come to its pane, the Floor is gone, or the hook or the pane is. Its
     /// own dialog stands there. And writes what is left for the Floor.
     pub(super) fn see_to_permits(&mut self) {
         let answers = self.board_answers();
         for a in std::mem::take(&mut self.permits.asks) {
             let gone = !self.panes.contains_key(&a.pane) || a.hook.1.is_none() || proc::start_time(a.hook.0) != a.hook.1;
-            if gone || !answers || self.sees(a.pane) {
+            if gone || !answers || a.menu && self.sees(a.pane) {
                 let _ = a.reply.send(Some(Reply::ok()));
                 if gone {
                     self.child_heard(a.pane, &a.child, &a.words);
                 }
+            } else if self.alone(a.pane) && a.asked.elapsed().as_secs() >= WAITS && !self.at_it(a.pane) {
+                let name = self.name_of(Some(a.pane));
+                // It is refused also where that cannot be written.
+                if let Err(e) = self.ledger(&format!("{name} asked for a permission ({}), and nobody answered within {} minutes, so ph refused it for now: {}", a.code, WAITS / 60, json!(a.text))) {
+                    eprintln!("ph: {e}");
+                }
+                let _ = a.reply.send(Some(Reply::text("late")));
+                self.child_heard(a.pane, &a.child, &a.words);
+                self.log(json!({"pane": name, "permit": a.code, "answer": "late"}));
             } else {
                 self.permits.asks.push(a);
             }
