@@ -23,7 +23,7 @@ expect@10 T.screen~="q closes"
 kill p3
 expect@10 tab.2.panes=phantom,p3
 # Claude Code ended while it worked: it is there again, and nothing says that it is gone.
-write kill.sh "p=$($PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"phantom\") | .pid')\n[ $p -gt 1 ] || exit\nkill -9 $p; sleep 1; echo killed-$p; $PH_BIN waiting --history | grep -c gone"
+write kill.sh "p=$($PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"phantom\") | .pid')\n[ $p -gt 1 ] || exit\nkill -9 $p; n=0; q=; until [ ${q:-0} -gt 1 ] && [ $q != $p ] || [ $n -ge 200 ]; do n=$((n+1)); sleep 0.05; q=$($PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"phantom\") | .pid'); done; echo killed-$p; $PH_BIN waiting --history | grep -c gone"
 say S clear; sh kill.sh
 expect@15 S.text~="killed-" S.text~="\n0" tab.2.panes=phantom,p3 phantom.exit=
 expect T.screen!~="error"
@@ -56,7 +56,8 @@ say S clear; rm phantom/.claude/settings.json; mkdir phantom/.claude/settings.js
 expect S.text~="broken-2"
 kill phantom
 expect@15 phantom.exit=1 phantom.state=error phantom.text~="cannot write" phantom.text~="it ended 3 times in a minute" phantom.text~="C-a x here starts it, ph set phantom=off turns it off"
-sleep 1500
+# Whatever ph would still start by a time of its own has its time now.
+advance 1500
 expect phantom.exit=1 tabs=2
 say S clear; rmdir phantom/.claude/settings.json; echo mended-$((1+1))
 expect S.text~="mended-2"
