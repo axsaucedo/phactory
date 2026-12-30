@@ -55,6 +55,12 @@ What ph makes of each, for the Phactory Floor. "Options": the card has each answ
 
 The phantom can say yes to a question of Copilot whose card has yes and no, by a line of the mandate that names these (`ph tell PANE --yes LINE TEXT`). Real for a command, with 1.0.130-16. Fake: `at28`, `at29` and `at31`.
 
+A no to Copilot is Escape. With the real 1.0.130-16 it did the same as the frame's plain No for each kind:
+
+- A command, a path and an address: nothing is done, the turn is over and the model isn't asked again.
+- Start an extension: it is left out, and the session goes on.
+- Trust this folder: Copilot ends.
+
 ## What is missing, in short
 
 - **Codex:** its questions in words, for edits and for the network.
