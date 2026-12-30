@@ -19,5 +19,6 @@ phrun C tmp clean --older-than 0d
 expect C.code=0 C.out="discarded 1 folder, held for a day"
 phrun R tmp restore the-basket-id-tmp-1
 expect@5 R.code=0
-say S clear; grep -rl mine claude/projects; ls held; echo lo''oked
+# Only the name of the file: the folder above it has the word that must not be in the list of held ones.
+say S clear; grep -rl mine claude/projects | sed 's@.*/@@'; ls held; echo lo''oked
 expect S.text~="looked" S.text~="tmp-1.jsonl" S.text!~="the-basket-id"
