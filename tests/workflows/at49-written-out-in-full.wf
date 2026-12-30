@@ -23,6 +23,6 @@ write gh.sh "try 1 'gh repo delete'; try 2 'gh repo create github.com/me/new --p
 say K clear; sh try.sh gh.sh
 expect@30 K.text~="1-short\n2-short\n3-short\n4-short\n5-short\n6-short\n7-short\n8-short\n9-short\n10-short\n11-short\n13-short\n12-short\ntried-2"
 # A new repository: only with the options that ph knows.
-write create.sh "c='gh repo create github.com/me/new'; try 1 \"$c --private --description 'a shop' --license=mit --add-readme\"; try 2 \"$c --public --template github.com/me/shop\"; try 3 \"$c --public --template=github.com/me/shop\"; try 4 \"$c --public -p github.com/me/shop\"; try 5 \"$c --public --odd\"; try 6 \"$c --public more\"; try 7 \"$c --public --description\"; try 8 \"$c --description --public --push\""
+write create.sh "c='gh repo create github.com/me/new'; try 1 \"$c --public --description 'a shop' --license=mit --add-readme\"; try 2 \"$c --public --template github.com/me/shop\"; try 3 \"$c --public --template=github.com/me/shop\"; try 4 \"$c --public -p github.com/me/shop\"; try 5 \"$c --public --odd\"; try 6 \"$c --public more\"; try 7 \"$c --public --description\"; try 8 \"$c --description --public --push\"; try 9 \"$c --public --clone\"; grep -o 'it has an option that ph does not let through for a new repository' said"
 say K clear; sh try.sh create.sh
-expect@30 K.text~="1-full\n2-short\n3-short\n4-short\n5-short\n6-short\n7-short\n8-short\ntried-2"
+expect@30 K.text~="1-full\n2-short\n3-short\n4-short\n5-short\n6-short\n7-short\n8-short\n9-short\nit has an option that ph does not let through for a new repository\ntried-2"

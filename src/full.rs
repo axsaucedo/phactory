@@ -38,7 +38,7 @@ pub fn read(command: &str, cwd: &str) -> Result<Full, String> {
         ["git", "-C", dir, "push", lease, remote, spec] => push(dir, lease, remote, spec),
         ["gh", "repo", what @ ("edit" | "create" | "delete"), repo, ref rest @ ..] if slug(repo) => {
             if what == "create" && !plain(rest) {
-                return Err("it can bring commits along that no card shows: create the repository first, with long options, and then push".into());
+                return Err("it has an option that ph does not let through for a new repository".into());
             }
             Ok(Full { act: format!("{what} {repo}"), facts: String::new() })
         }

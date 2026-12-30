@@ -29,7 +29,7 @@ say A "permit Bash {\"command\":\"echo git push origin +main\"}"
 expect@10 A.text~="A rule for dangerous acts matched the text of this command" asks!~="A held"
 # In full: a card, and the session goes on.
 say S clear; sh push.sh main first
-expect@10 S.text~="asked-2" asks~="A held" A.text~="it is on their card now"
+expect@10 S.text~="asked-2" asks~="A held" A.text~="it is on their card"
 say A finish
 expect@5 A.state=done
 say S clear; sh asks.sh
@@ -40,6 +40,8 @@ expect@5 focus=A
 termkeys T Down
 sleep 300
 expect asks~="A held"
+# The stand-in has 2 signs of that key in its line, which would stand before its next command.
+termkeys T Backspace Backspace
 # The same again, in other words of its own: no second card.
 say S clear; sh push.sh main second; sh asks.sh
 expect@10 S.text~="asked-2" S.text~="1\ntool: Bash"
@@ -48,7 +50,7 @@ advance 11000
 focus p5
 termkeys T C-u
 type p5 "yes A\r"
-expect@10 asks!~="A held" A.text~="the host user said yes on their card" mandate-ledger.md.last~="yes on its card"
+expect@10 asks!~="A held" A.text~="the host user said yes on their card" mandate-ledger.md.last~=", yes (A) on its card of the Phactory Floor"
 say A finish
 expect@5 A.state=done
 # Another branch is another act, and has no yes.
