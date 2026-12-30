@@ -188,7 +188,9 @@ fn card_links(pane: PaneId, row: &mut [Cell], cards: &BTreeSet<String>) {
         let id: String = row[x + 1..=x + ID].iter().map(|c| c.ch).collect();
         if cards.contains(&id) && !word(x.checked_sub(1).and_then(|b| row.get(b))) && !word(row.get(x + ID + 1)) {
             let to = link(pane, format!("{}{id}", &CARD[1..]).as_bytes());
-            row[x..=x + ID].iter_mut().for_each(|c| c.link.clone_from(&to));
+            for c in &mut row[x..=x + ID] {
+                (c.link, c.st.underline) = (to.clone(), true);
+            }
         }
     }
 }
