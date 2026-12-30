@@ -61,7 +61,7 @@ The panel beside you, with a card for each thing. Put one up only if the work ca
 
 ## Notes
 
-- `kb/` is what we know and why. Write down each decision and learning in the same turn, in `kb/log.md` and on its page. Look there before you answer from memory.
+- `kb/` is what we know and why. Write down each important decision and learning, also from a comment on a page, in the same turn, in `kb/log.md` and on its page, and correct what says otherwise. Look there before you answer from memory.
 - `tasks.md` has the projects, and under `## Wake` what you do at a set time: `- 2026-12-27 07:30 the plan limit ends`.
 - `log.md` has the host user's words, written by ph. Add what you decided while the host user was away.
 - `briefs/` has each brief, and each message longer than a sentence.
