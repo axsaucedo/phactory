@@ -37,7 +37,7 @@ write setup.sh "h=$PWD/home; c=$h/.config/ghostty/config; l='config-file = ?~/.p
 # Each in a folder of its own, all at once. Those that go on from each other's files share one.
 write all.sh "n=0; for g in 'none files' 'upgrade leftover' 'others again undo' spelled link broken byhand which xdg open wrong loop; do n=$((n+1)); mkdir g$n; (cd g$n && exec sh ../setup.sh $g > ../part$n 2>&1) & done; wait; for i in $(seq $n); do cat part$i; done; echo end"
 say S clear; sh all.sh
-# Case by case, since on a busy Mac all 16 together may take longer than one wait.
+expect@90 S.text~="\nend"
 expect@20 S.text~="none: ok"
 expect@20 S.text~="files: ok"
 expect@20 S.text~="upgrade: ok"
