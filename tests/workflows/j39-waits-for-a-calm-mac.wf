@@ -6,6 +6,8 @@ size 120 40
 write .git "none"
 write load 125
 newtab S /bin/sh
+# ph looks at it a moment after the clock has gone on, on a full Mac a longer one.
+write row.sh "until $PH_BIN waiting | grep -q \"$1\"; do sleep 0.1; done; echo row-$((1+1))"
 newtab A fake agent
 expect A.state=idle
 say A work
@@ -21,7 +23,8 @@ expect W.out="no pane is waiting for you"
 advance 240000
 sleep 300
 advance 61000
-sleep 300
+say S clear; sh row.sh 'waits in ph heavy since'
+expect S.text~="row-2"
 phrun W waiting
 expect W.out~="waits in ph heavy since " W.out~=" for a calm Mac or a free place: true"
 # The Mac is calm again, the command runs and ends, and the row goes.
@@ -29,6 +32,7 @@ write load 5
 say S clear; while kill -0 $(cat spawned.pid) 2>/dev/null; do sleep 0.2; done; echo gone-$((1+1))
 expect@40 S.text~="gone-2"
 advance 61000
-sleep 300
+say S clear; sh row.sh 'no pane is waiting'
+expect S.text~="row-2"
 phrun W waiting
 expect W.out="no pane is waiting for you" A.state=working

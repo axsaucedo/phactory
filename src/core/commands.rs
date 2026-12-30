@@ -1,6 +1,6 @@
 // The commands that sessions run: a line in the log when one has ended, with the session, how long it ran and the name of its program.
-// Never an argument, which may hold a password. ph looks every few seconds and only while an agent works, so one that is shorter
-// than that is not seen, and a time can be too long by as much. How it ended is not known here: only its parent hears that.
+// Never an argument, which may hold a password. ph looks every few seconds, while an agent works or a command that it saw still runs, so one
+// that is shorter than that is not seen, and a time can be too long by as much. How it ended is not known here: only its parent hears that.
 use super::saved::is_shell;
 use super::Core;
 use crate::clock::{self, Instant};
@@ -69,7 +69,8 @@ impl Core {
         for c in new {
             match self.commands.all.iter_mut().find(|o| (o.pid, o.start) == (c.pid, c.start)) {
                 // The first program that its shell ran, and not the last of a row of them.
-                Some(o) if is_shell(std::slice::from_ref(&o.program)) || o.program == NAMELESS => o.program = c.program,
+                // Nor the `ph heavy` that waited its turn before it had one.
+                Some(o) if is_shell(std::slice::from_ref(&o.program)) || o.program == NAMELESS || ["ph", "ph-dev"].contains(&o.program.as_str()) => o.program = c.program,
                 Some(_) => {}
                 None => self.commands.all.push(c),
             }

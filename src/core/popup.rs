@@ -309,9 +309,11 @@ impl Core {
     }
 
     /// A quick prompt that starts: its agent takes the place of the box it was
-    /// typed in. `data` is typed into its shell.
+    /// typed in. `data` is typed into its shell. Only the program in the box gives up the box: to
+    /// anybody else it is an open popup, since what he typed in it is nowhere else.
     pub(super) fn request_quick(&mut self, r: &Req) -> Result<PaneId, String> {
-        let boxed = self.popup.take_if(|p| p.kind == Kind::Own(' '));
+        // By its process: `from` is empty for it, as for him outside of ph.
+        let boxed = self.popup.take_if(|p| p.kind == Kind::Own(' ') && self.panes.get(&p.id).is_some_and(|b| b.pid > 0 && r.line.contains(&b.pid)));
         let id = match self.request_popup(r) {
             Ok(id) => {
                 self.back = None; // it led somewhere

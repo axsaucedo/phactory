@@ -119,7 +119,7 @@ impl Core {
     pub(super) fn permit(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
         let Some(p) = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()).and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name) else {
             // No session may ask in the name of another.
-            let _ = reply.send(Some(self.refuse("permit", &r.pane, "no such pane, or the question does not come from it".into())));
+            let _ = reply.send(Some(self.refuse("permit", &r.pane, "", "no such pane, or the question does not come from it".into())));
             return;
         };
         let id = p.id;

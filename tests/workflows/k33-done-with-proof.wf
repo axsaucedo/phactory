@@ -57,8 +57,8 @@ expect F.code=1 F.err~="no such pane nobody"
 say A work
 expect A.state=working
 focus S
-say S cd ..; clear; sh as.sh A done '7 pages are in guide'
-expect S.text~="code 0"
+say S cd ..; clear; sh as.sh A done '7 pages are in guide'; echo proof-$((1+1))
+expect S.text~="proof-2" S.text~="code 0"
 say A finish
 expect@5 A.state=done
 restart

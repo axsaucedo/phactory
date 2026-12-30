@@ -34,6 +34,7 @@ phrun L set colours=off
 advance 3000
 expect@8 H.quiet>=700 H.fx.level=255
 termkeys H x
+# Nobody wrote down what this waits for, and neither the code nor the history says it.
 sleep 100
 split p1 h W fake agent
 expect H.fx.panes=2 H.fx.moving=0 H.fx.pane.2.from=100,1,0,28

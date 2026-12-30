@@ -31,8 +31,7 @@ expect@10 asks~="A dialog"
 type p4 "yes@w1\r"
 expect@5 p4.text~="A has the yes"
 say S clear; sh put.sh narrow
-expect@5 S.text~="put-narrow-2"
-sleep 300
+expect@5 S.text~="put-narrow-2" A.text~="make lamp and shade\n"
 advance 1500
 say S clear; sh see.sh; sh asks.sh; sh told.sh
 expect@5 S.text~="told-2"
@@ -60,7 +59,6 @@ expect@5 p4.text~="A has the yes"
 say S clear; sh put.sh went
 expect@5 S.text~="put-went-2"
 expect@5 A.text~="Went on"
-sleep 300
 advance 1500
 say S clear; sh put.sh perm
 expect@5 S.text~="put-perm-2"
@@ -185,9 +183,8 @@ type p4 "yes@q1\r"
 expect@5 p4.text~="A has the yes"
 write q.json "{\"hook_event_name\":\"PermissionRequest\",\"cwd\":\"/work/shop\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"gh repo delete me/lamp --yes\"}}"
 write q.sh "$PH_BIN hook --hold < $PH_DIR/q.json"
-say S clear; $PH_FAKE as A sh $PH_DIR/q.sh > q.out 2>&1 & sleep 1; echo asked-$((1+1))
-expect@5 S.text~="asked-2"
-sleep 300
+say S clear; $PH_FAKE as A sh $PH_DIR/q.sh > q.out 2>&1 & echo asked-$((1+1))
+expect@5 S.text~="asked-2" asks~="A held"
 advance 6000
 say S clear; sh see.sh; sh asks.sh; sh told.sh
 expect@5 S.text~="told-2"
@@ -213,7 +210,6 @@ expect@5 p4.text~="B has the yes"
 advance 38100
 say S clear; sh put.sh went
 expect@5 S.text~="put-went-2" B.text~="Went on"
-sleep 300
 advance 1500
 advance 600
 say S clear; sh see.sh; sh put.sh perm

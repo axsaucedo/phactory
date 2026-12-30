@@ -273,7 +273,7 @@ pub fn edit(dir: &str, name: &str, set: &BTreeMap<String, String>) -> Result<Aut
 fn write_conf(name: &str, path: &Path, text: &str, set: &BTreeMap<String, String>) -> Result<Auto, String> {
     let new = KEYS.iter().filter_map(|k| Some((k, set.get(*k)?))).fold(text.to_string(), |t, (k, v)| with(&t, k, v));
     let a = check(name, path, &new)?;
-    fs::write(path, new).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    write(&path.to_string_lossy(), new.as_bytes())?;
     Ok(a)
 }
 
@@ -310,11 +310,21 @@ fn make(folder: &str) -> Result<(), String> {
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder).map_err(|e| format!("cannot make {folder}: {e}"))
 }
 
-/// All of a file at once, so that nobody reads half of it.
+/// All of a file at once, so that nobody reads half of it and it is never lost on the way. Its rights stay.
 fn write(path: &str, b: &[u8]) -> Result<(), String> {
-    let tmp = format!("{path}.tmp");
-    let f = fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp);
-    f.and_then(|mut f| f.write_all(b)).and_then(|_| fs::rename(&tmp, path)).map_err(|e| format!("cannot write {path}: {e}"))
+    let tmp = format!("{path}.ph-{}", std::process::id());
+    let put = || {
+        let mut f = fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp)?;
+        f.write_all(b)?;
+        if let Ok(m) = fs::metadata(path) {
+            f.set_permissions(m.permissions())?;
+        }
+        fs::rename(&tmp, path)
+    };
+    put().map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("cannot write {path}: {e}")
+    })
 }
 
 // ---- runs ----

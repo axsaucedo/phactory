@@ -10,13 +10,11 @@ phrun A auto add scan --when "daily 07:00" "Scan it all id=s-1"
 phrun R auto run scan
 expect scan.state=working scan.session=s-1
 write now "2026-12-24 15:10"
-sleep 300
 crash runs
 expect scan.text~="resumed s-1" scan.state=working auto/runs.jsonl.lines=2
 phrun W waiting
 expect W.out="no pane is waiting for you"
 write now "2026-12-24 15:20"
-sleep 300
 crash runs
 expect auto/runs.jsonl.lines=2 auto/runs.jsonl!~="\"end\":null" banners.last~="scan · claude	unfinished: ph was stopped while it ran"
 phrun W waiting
@@ -25,7 +23,6 @@ write now "2026-12-24 15:30"
 phrun C auto continue scan
 expect@6 C.code=0 C.out=scan-20261224-1510 scan.state=working
 write now "2026-12-24 15:40"
-sleep 300
 crash runs
 expect scan.state=working auto/runs.jsonl.lines=3
 write now "2026-12-24 15:50"
@@ -40,7 +37,6 @@ expect W.out!~="unfinished"
 phrun A auto add once --when "daily 07:00" --resume no "Scan it all id=s-2"
 phrun R auto run once
 expect once.state=working once.session=s-2
-sleep 300
 crash runs
 phrun W waiting
 expect W.out~="once " W.out~="unfinished: ph was stopped while it ran"

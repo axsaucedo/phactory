@@ -80,8 +80,8 @@ say one finish
 expect@5 one.state=done
 phrun R waiting
 expect R.out!~="the map moves"
-say S sh as.sh B tried one 'it moves, but not back'
-expect S.text~="B tried code 0"
+say S sh as.sh B tried one 'it moves, but not back'; echo tried-$((1+1))
+expect S.text~="tried-2" S.text~="B tried code 0"
 phrun R waiting
 expect R.out~="the map moves | tried by B, ph map" R.out~="it moves, but not back"
 # What is not committed is said too.

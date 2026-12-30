@@ -159,6 +159,10 @@ pub struct Req {
     /// `row`: the kind of question of a blocked one, and what runs behind it.
     pub kind: String,
     pub children: Vec<Child>,
+    /// `float`: a PNG in base64, which of its cells take the mouse, and its column and row (core/float.rs).
+    pub picture: String,
+    pub shape: Vec<String>,
+    pub place: (f64, f64),
     pub timeout_ms: i64,
     /// `wait`: the panes, and whether for all of them or the first.
     pub panes: Vec<String>,

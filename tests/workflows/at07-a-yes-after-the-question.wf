@@ -88,7 +88,7 @@ termkeys T C-x d
 expect@5 A.text~="pressed"
 say A finish
 termkeys T C-a g
-sleep 300
+expect@5 A.state=done focus=phantom
 advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="gone="
@@ -109,7 +109,7 @@ expect A.text!~="pressed"
 expect@5 A.text~="pressed"
 say A finish
 termkeys T C-a g
-sleep 300
+expect@5 A.state=done focus=phantom
 advance 1500
 say S clear; rm slowly; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="gone="
