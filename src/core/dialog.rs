@@ -273,7 +273,7 @@ impl Core {
     }
 
     /// Claude Code says no state while it asks something before its first line, so its pane would not wait for them.
-    /// It turns on focus reports right before each of these. Until then what stands there is from before it (at35, at36).
+    /// It turns on focus reports before each of these. Until then what stands there is from before it (at35, at36).
     fn silent_ones(&mut self) {
         const START: &str = "a question at its start";
         let silent = |p: &&Pane| p.exit.is_empty() && p.own.0 == State::None && (!p.at_prompt() || p.prompt == START);
