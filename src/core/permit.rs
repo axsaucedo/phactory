@@ -249,19 +249,18 @@ impl Core {
         let now = clock::epoch();
         let here = |id: &PaneId, s: &str| self.panes.get(id).is_some_and(|p| p.session() == s);
         self.permits.yeses.retain(|y| y.at.0.elapsed().as_secs() < COUNTS as u64 && (0..COUNTS).contains(&(now - y.at.1)) && here(&y.pane, &y.session));
-        // ph can miss the agent for a moment, and the session would wait for an answer that never comes.
+        // ph can miss the agent for a moment, and the session would wait for an answer that never comes. After a minute nobody is there to hear that it is gone.
         let missed = |a: &mut Ask| self.panes.get(&a.pane).is_some_and(|p| p.session().is_empty()) && a.lost.get_or_insert_with(Instant::now).elapsed() < LOST;
         let mut over = Vec::new();
         self.permits.asks.retain_mut(|a| {
             let there = here(&a.pane, &a.session);
             a.lost = a.lost.filter(|_| !there);
             let stays = a.reply.is_some() || there || missed(a);
-            if !stays && self.panes.get(&a.pane).is_some_and(|p| !p.session().is_empty()) {
+            if !stays && !over.contains(&a.pane) && self.panes.get(&a.pane).is_some_and(|p| !p.session().is_empty()) {
                 over.push(a.pane);
             }
             stays
         });
-        over.dedup();
         over.into_iter().for_each(|id| self.ph_tells(id, "From ph: another conversation has begun in this pane, so what the one before asked the host user for on a card is gone. If it still matters, run the command again: it gets a new card.".into()));
     }
 
@@ -441,6 +440,10 @@ impl Core {
         let (a, word) = (&self.permits.asks[i], &r.text);
         if !["yes", "no"].contains(&word.as_str()) || r.data != a.text.as_bytes() {
             return Err("the card does not say letter by letter what is asked; nothing was answered".into());
+        }
+        // ph tells the session, so it has to be there: a shell in its place would run what is typed.
+        if a.reply.is_none() && !self.panes.get(&a.pane).is_some_and(|p| p.session() == a.session && self.fg_info(p).agent.is_some()) {
+            return Err("ph does not see its session in that pane now; nothing was answered. Try it again in a moment".into());
         }
         let name = self.name_of(Some(a.pane));
         let why = if r.title.is_empty() { String::new() } else { format!(" ({})", r.title) };

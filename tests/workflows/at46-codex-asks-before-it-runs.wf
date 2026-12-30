@@ -43,6 +43,7 @@ sleep 2500
 expect asks~="H held" H.text!~="ran: gh release create v1"
 focus p6
 expect@5 focus=p6
+focus p6
 termkeys T C-u
 type p6 "no H\r"
 expect@10 H.text~="Command blocked by PreToolUse hook: The host user said no to this" asks!~="H held"
@@ -51,6 +52,7 @@ expect H.text!~="ran: gh release create v1" mandate-ledger.md.lines=1 mandate-le
 say H codex-tool gh release create v2
 expect@10 asks~="H held"
 expect H.text!~="ran: gh release create v2"
+focus p6
 termkeys T C-u
 type p6 "yes H\r"
 expect@10 H.text~="ran: gh release create v2" asks!~="H held"
@@ -62,6 +64,7 @@ expect@10 A.text~="it is on their card now" asks~="A held"
 say A finish
 expect@5 A.state=done
 advance 11000
+focus p6
 termkeys T C-u
 type p6 "yes A\r"
 expect@10 asks!~="A held" A.text~="the host user said yes on their card"
@@ -83,6 +86,7 @@ expect@10 H.text~="ran: gh release create v3"
 write odd.sh "say() { echo \"$1\" | $PH_BIN hook --read codex | wc -c | tr -d ' '; }; say '{\"tool_input\":{\"cmd\":\"ls\"}}'; say 'through the night'; (unset PH_PANE; say '{\"tool_input\":{\"command\":\"gh release create v4\"}}'); echo quiet-$((1+1)); echo '{\"tool_input\":{\"cmd\":\"gh release create v5\"}}' | $PH_BIN hook --read codex | jq -r .hookSpecificOutput.permissionDecision; echo odd-$((1+1))"
 say S clear; sh odd.sh
 expect@10 S.text~="0\n0\n0\nquiet-2" asks~="S held"
+focus p6
 termkeys T C-u
 type p6 "no S\r"
 expect@10 S.text~="quiet-2\ndeny\nodd-2"

@@ -113,7 +113,7 @@ fn release(what: &str, tag: &str, rest: &[&str], cwd: &str) -> Result<Full, Stri
     for f in files {
         let at = Path::new(cwd).join(f);
         // gh opens a pattern itself.
-        if f.contains(['*', '?', '[']) {
+        if f.contains(['*', '?', '[', '\\']) {
             return Err("a file is a pattern: name each one".into());
         }
         if !at.is_absolute() || !at.is_file() {

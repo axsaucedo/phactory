@@ -21,11 +21,11 @@ phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
 # In a short form: refused, with the forms, and the ledger has no command.
-say A permit Bash {"command":"git push --force origin main"}
+say A "permit Bash {\"command\":\"git push --force origin main\"}"
 expect@10 A.text~="only if it is written out in full" A.text~="force-with-lease=BRANCH:OLD-HASH" asks!~="A held"
 expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A was refused what it asked for, without a card" mandate-ledger.md.last!~="origin main"
 # Only the words of such an act.
-say A permit Bash {"command":"echo git push origin +main"}
+say A "permit Bash {\"command\":\"echo git push origin +main\"}"
 expect@10 A.text~="A rule for dangerous acts matched the text of this command" asks!~="A held"
 # In full: a card, and the session goes on.
 say S clear; sh push.sh main first
@@ -83,6 +83,8 @@ expect@10 S.text~="asked-2" asks~="A held"
 say A finish
 # What the card says beside the command counts too: the other side has another address by then, or the tool has one field more. Then there is a new card.
 advance 11000
+focus p5
+termkeys T C-u
 type p5 "yes A\r"
 expect@10 asks!~="A held"
 say A finish
@@ -91,10 +93,14 @@ say S clear; sh turn.sh other.git; sh push.sh main sixth
 expect@10 S.text~="turned-2" S.text~="asked-2" asks~="A held"
 say A finish
 advance 11000
+focus p5
+termkeys T C-u
 type p5 "yes A\r"
 expect@10 asks!~="A held"
 say A finish
-say S clear; sh push.sh main sixth ',\\\"dangerouslyDisableSandbox\\\":true'
+write field ",\"dangerouslyDisableSandbox\":true"
+write more.sh "sh push.sh main sixth \"$(cat field)\""
+say S clear; sh more.sh
 expect@10 S.text~="asked-2" asks~="A held"
 say A finish
 say S clear; sh turn.sh far.git
@@ -108,6 +114,8 @@ say S clear; sh rel.sh one; sh asks.sh
 expect@10 S.text~="asked-2" S.text~="the tag there now: none" S.text~="file: " asks~="A held"
 say A finish
 advance 11000
+focus p5
+termkeys T C-u
 type p5 "yes A\r"
 expect@10 asks!~="A held"
 say A finish
@@ -118,7 +126,7 @@ advance 11000
 type A "\x03"
 expect@10 asks!~="A held"
 # Five at most.
-write five.sh "for b in one two three four five; do sh push.sh $b more; sleep 0.5; $PH_BIN send A finish --enter; sleep 0.5; done; jq length phantom/asks.json; echo five-$((1+1))"
+write five.sh "for b in one two three four five six; do sh push.sh $b more; sleep 0.5; $PH_BIN send A finish --enter; sleep 1; done; jq length phantom/asks.json; echo five-$((1+1))"
 say S clear; sh five.sh
 expect@30 S.text~="5\nfive-2" A.text~="5 cards of this session wait already"
 advance 11000
@@ -146,7 +154,7 @@ type p5 "no A not today\r"
 expect@10 asks!~="A held" A.text~="the host user said no on their card" A.text~="not today"
 say A finish
 # One of B, at which they sit, waits for as long as they need.
-say B permit Bash {"command":"gh release create v2"}
+say B "permit Bash {\"command\":\"gh release create v2\"}"
 expect@10 asks~="B held"
 advance 3600000
 sleep 300
@@ -155,11 +163,29 @@ focus p5
 termkeys T C-u
 type p5 "yes B\r"
 expect@10 B.text~="\"behavior\":\"allow\""
+# In a shell whose session has just ended nobody is there to be told: a yes is refused, the ledger has none, and the card stays for a minute.
+write shell.sh "$PH_FAKE as B $PH_BIN new --no-focus -n K /bin/sh; echo made-$((1+2))"
+say S clear; sh shell.sh
+expect@10 S.text~="made-3"
+say K claude --session-id kid-5
+expect@5 K.session=kid-5
+say K "permit Bash {\"command\":\"gh repo delete github.com/me/first --yes\"}"
+expect@10 asks~="K held"
+say K quit
+expect@5 K.text~="bye"
+focus p5
+termkeys T C-u
+type p5 "yes K\r"
+expect@5 p5.text~="nothing was answered" asks~="K held" mandate-ledger.md.last!~="me/first" K.text!~="the host user said"
+advance 65000
+expect@10 asks!~="K held"
 # Another conversation in that pane has nothing of the one before, also no yes.
 say S clear; sh push.sh main eighth
 expect@10 asks~="A held"
 say A finish
 advance 11000
+focus p5
+termkeys T C-u
 type p5 "yes A\r"
 expect@10 asks!~="A held"
 say A finish
@@ -174,6 +200,8 @@ expect@10 S.text~="asked-2" asks~="A held"
 say A finish
 # After a restart a yes is gone, and it hears that.
 advance 11000
+focus p5
+termkeys T C-u
 type p5 "yes A\r"
 expect@10 asks!~="A held"
 say A finish
@@ -182,3 +210,8 @@ restart
 expect@10 A.session=kid-2
 expect@15 A.text~="your question to the host user from before is gone"
 expect asks!~="A held"
+newtab E /bin/sh
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+say E sh push.sh main eighth
+expect@10 E.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\""
