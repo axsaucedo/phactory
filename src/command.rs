@@ -9,6 +9,7 @@ use std::collections::HashMap;
 #[derive(Debug)]
 pub struct Part {
     pub words: Vec<String>,
+    #[expect(dead_code, reason = "for the answer that ph gives by itself, fr6 step 2")]
     pub writes: Vec<String>,
 }
 
@@ -70,6 +71,7 @@ fn bare(command: &str) -> String {
 }
 
 /// All parts of a command, or None if anything in it is not sure: a variable, a pattern for files, a loop, a here-document and the like.
+/// Also if a file stands behind <, since no part would name what is read there.
 pub fn parts(command: &str) -> Option<Vec<Part>> {
     const SHELL: [&str; 27] = ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "repeat", "{", "}", "!", "[[", "eval", "source", ".", "exec", "alias", "trap", "set", "coproc"];
     let l = std::panic::catch_unwind(|| lex(command, &Vars::new(), 0)).ok()?;
@@ -79,7 +81,7 @@ pub fn parts(command: &str) -> Option<Vec<Part>> {
     let mut all = Vec::new();
     for s in l.simple {
         let first = s.words.first().map_or("", |w| &w.text);
-        if s.input.is_some() || s.words.iter().any(|w| !w.sure) || s.writes.iter().any(|w| !w.sure) || SHELL.contains(&first) || assigned(first).is_some() {
+        if s.input.is_some() || s.reads || s.words.iter().any(|w| !w.sure) || s.writes.iter().any(|w| !w.sure) || SHELL.contains(&first) || assigned(first).is_some() {
             return None;
         }
         if !s.words.is_empty() || !s.writes.is_empty() {
@@ -115,6 +117,8 @@ struct Simple {
     writes: Vec<Word>,
     /// What a here-document or <<< gives it to read.
     input: Option<String>,
+    /// A file stands behind <.
+    reads: bool,
     /// It reads what the one before it prints.
     piped: bool,
 }
@@ -155,7 +159,7 @@ struct Lexer {
     i: usize,
     out: Lexed,
     word: Option<Word>,
-    /// Where the next word goes, if it is not one of the command's: `>`, `<`, `<<<`, `<<`, or `<<-`.
+    /// Where the next word goes, if it is not one of the command's: `>`, `<`, `<>`, `>&`, `<&`, `<<<`, `<<`, or `<<-`.
     goes: Option<&'static str>,
     /// Here-documents whose text begins at the next line: of which command, their last line, whether tabs are cut, and whether it is as it stands.
     here: Vec<(usize, String, bool, bool)>,
@@ -504,8 +508,8 @@ impl Lexer {
             '<' if rest == "<<" => ("<<<", 2),
             '<' if rest == "<-" => ("<<-", 2),
             '<' if rest.starts_with('<') => ("<<", 1),
-            '<' if rest.starts_with('>') => (">", 1),
-            '<' if rest.starts_with('&') => ("<", 1),
+            '<' if rest.starts_with('>') => ("<>", 1),
+            '<' if rest.starts_with('&') => ("<&", 1),
             '<' => ("<", 0),
             _ if rest.starts_with('&') => (">&", 1),
             _ if rest.starts_with(['>', '|', '!']) => (">", 1),
@@ -522,14 +526,18 @@ impl Lexer {
         let s = &mut self.out.simple[n];
         match self.goes.take() {
             None => s.words.push(w),
-            Some(">&") if w.text == "-" || w.text.chars().all(|c| c.is_ascii_digit()) => {}
+            Some(">&" | "<&") if w.text == "-" || w.text.chars().all(|c| c.is_ascii_digit()) => {}
+            Some("<>") => {
+                s.reads = true;
+                s.writes.push(w);
+            }
             Some(">" | ">&") => s.writes.push(w),
             Some("<<<") => s.input = Some(w.text),
             Some(kind @ ("<<" | "<<-")) => {
                 s.input = Some(OPEN.into());
                 self.here.push((n, w.text, kind == "<<-", quoted));
             }
-            Some(_) => {}
+            Some(_) => s.reads = true,
         }
     }
 
