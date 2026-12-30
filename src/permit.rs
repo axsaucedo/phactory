@@ -5,7 +5,8 @@
 use crate::client;
 use crate::command::{self, Act, Gone, Reading};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 /// So many seconds the hook may wait, by its entry in Claude Code's settings (setup/agents.rs). Then the question goes to its own pane.
 pub const HOLD: i64 = 86400;
@@ -32,7 +33,7 @@ fn by_rule(command: &str) -> bool {
 fn waits(command: &str, cwd: &str) -> Option<&'static str> {
     Some(match command::read(command) {
         Reading::None => return None,
-        Reading::Act(Act::DeleteBranch(Some(g))) if merged(&g, cwd) => return None,
+        Reading::Act(Act::DeleteBranch(Some(g))) => return unmerged(&g, cwd),
         Reading::Act(a) => match a {
             Act::Visibility => "it changes who can see a repository",
             Act::PublicRepo => "it creates a public repository",
@@ -40,7 +41,7 @@ fn waits(command: &str, cwd: &str) -> Option<&'static str> {
             Act::Release => "it publishes a release",
             Act::ForcePush => "it pushes by force, over what stands there",
             Act::DeleteRelease => "it deletes a release",
-            Act::DeleteBranch(_) => "it deletes a branch on the other side whose work is not known to be merged there",
+            Act::DeleteBranch(_) => BRANCH,
         },
         Reading::Unsure => UNSURE,
     })
@@ -61,47 +62,54 @@ pub fn before() {
     }
 }
 
+const BRANCH: &str = "it deletes a branch on the other side whose work is not known to be merged there";
 const UNSURE: &str = "ph cannot tell what it does: a push, gh or GitHub's interface may be in it";
 
 /// How long the other side may take to say where its branches stand. The hook that asks has 10 seconds in all.
 const FAR: Duration = Duration::from_secs(5);
 
-/// Whether all that a push deletes is in the main branch of the other side, as that says itself now, or is no branch there. The copy here
-/// may be old: somebody else can have pushed to the branch since. What cannot be found out is not merged.
-fn merged(g: &Gone, cwd: &str) -> bool {
+/// Why the branches that a push deletes need a yes, or None if all of them are in the main branch of the other side, as that says itself now,
+/// or are no branches there. The copy here may be old: somebody else can have pushed since. What cannot be found out is not merged.
+fn unmerged(g: &Gone, cwd: &str) -> Option<&'static str> {
     let at = std::path::Path::new(cwd).join(&g.folder);
     if !at.is_absolute() {
-        return false; // the agent does not say where it runs, and another folder can have another remote
+        return Some(BRANCH); // the agent does not say where it runs, and another folder can have another remote
     }
+    let until = Instant::now() + FAR;
     let git = |a: &[&str]| {
         let mut c = std::process::Command::new("git");
-        // It only reads, and asks nobody for a login: without one there is no answer, and then there is a card.
+        // It asks nobody for a login: without one there is no answer, and then there is a card.
         c.envs([("GIT_TERMINAL_PROMPT", "0"), ("GIT_ASKPASS", "/usr/bin/false"), ("SSH_ASKPASS", "/usr/bin/false"), ("GIT_SSH_COMMAND", "ssh -oBatchMode=yes")]);
-        c.args(["-c", "credential.interactive=false", "-C"]).arg(&at).args(a).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-        c
+        c.args(["-c", "credential.interactive=false", "-C"]).arg(&at).args(a).stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped());
+        let mut runs = c.spawn().ok()?;
+        let mut out = runs.stdout.take()?;
+        let (say, said) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = std::io::Read::read_to_string(&mut out, &mut text).map(|_| say.send(text));
+        });
+        let text = said.recv_timeout(until.saturating_duration_since(Instant::now()));
+        if text.is_err() {
+            let _ = runs.kill();
+        }
+        runs.wait().is_ok_and(|s| s.success()).then_some(text.ok()?)
     };
-    let to = git(&["remote", "get-url", "--push", "--", &g.remote]).output().ok().filter(|o| o.status.success()).map_or(g.remote.clone(), |o| String::from_utf8_lossy(&o.stdout).trim().to_string());
-    let Ok(mut far) = git(&["ls-remote", "--symref", "--", &to, "HEAD", "refs/heads/*"]).stdout(std::process::Stdio::piped()).spawn() else { return false };
-    let Some(mut out) = far.stdout.take() else { return false };
-    let (say, said) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = std::io::Read::read_to_string(&mut out, &mut text).map(|_| say.send(text));
-    });
-    let Ok(refs) = said.recv_timeout(FAR) else {
-        let _ = far.kill();
-        return false;
-    };
-    if !far.wait().is_ok_and(|s| s.success()) {
-        return false;
-    }
+    let to = git(&["remote", "get-url", "--push", "--", &g.remote]).map_or(g.remote.clone(), |t| t.trim().to_string());
+    let Some(refs) = git(&["ls-remote", "--symref", "--", &to, "HEAD", "refs/heads/*"]) else { return Some(BRANCH) };
     let find = |name: &str| refs.lines().filter_map(|l| l.split_once('\t')).find(|(at, n)| *n == name && !at.starts_with("ref:")).map(|(at, _)| at);
     let main = refs.lines().find_map(|l| l.strip_prefix("ref: ")?.strip_suffix("\tHEAD"));
-    let (Some(main), Some(top)) = (main, find("HEAD")) else { return false };
-    g.branches.iter().all(|b| {
-        let name = format!("refs/heads/{b}");
-        name != main && find(&name).is_none_or(|tip| git(&["merge-base", "--is-ancestor", tip, top]).status().is_ok_and(|s| s.success()))
-    })
+    let (Some(main), Some(top)) = (main, find("HEAD")) else { return Some(BRANCH) };
+    let names: Vec<String> = g.branches.iter().map(|b| format!("refs/heads/{b}")).collect();
+    let tips: Vec<&str> = names.iter().filter_map(|n| find(n)).collect();
+    if names.iter().any(|n| n == main) {
+        return Some(BRANCH);
+    }
+    // After a merge on GitHub its commit is not here yet. It is fetched as it is: no branch, no FETCH_HEAD and no tag here changes.
+    let here = || git(&["cat-file", "-e", &format!("{top}^{{commit}}")]).is_some();
+    if !tips.is_empty() && !here() && (git(&["fetch", "-q", "--no-write-fetch-head", "--no-tags", "--refmap=", "--no-recurse-submodules", "--no-auto-maintenance", "--", &to, main]).is_none() || !here()) {
+        return Some("it deletes a branch on the other side whose work is not known to be merged there: run git fetch first, then ph can see it");
+    }
+    (!tips.iter().all(|tip| git(&["merge-base", "--is-ancestor", tip, top]).is_some())).then_some(BRANCH)
 }
 
 /// Where a push goes, without a password in the address, and the commit in its folder. Only of a plain `git push` or
@@ -193,6 +201,10 @@ pub fn unread(said: &str) -> Option<String> {
     if speaks { card(said, "", "", "", "ph cannot read what the agent is about to run, and it speaks of a push, gh or GitHub's interface") } else { None }
 }
 
+fn too_long(why: &str) -> String {
+    format!("This waits for the host user's yes ({why}), and it is too long for a card, so it is refused. Run what needs the yes as a short command of its own.")
+}
+
 fn card(command: &str, cwd: &str, says: &str, child: &str, why: &str) -> Option<String> {
     ends_with_its_shell();
     let folder = if cwd.is_empty() { "the agent does not say it" } else { cwd };
@@ -201,7 +213,7 @@ fn card(command: &str, cwd: &str, says: &str, child: &str, why: &str) -> Option<
     e["cwd"] = folder.into();
     let text = whole(&e, &target, why);
     if text.len() > MOST {
-        return Some(format!("This waits for the host user's yes ({why}), and it is too long for a card, so it is refused. Run what needs the yes as a short command of its own."));
+        return Some(too_long(why));
     }
     let ask = json!({"op": "permit", "pane": client::my_pane(), "title": title(says), "name": child, "kind": "no-menu", "data": client::b64(&words(&e)), "text": text});
     let (say, said) = std::sync::mpsc::channel();
@@ -242,17 +254,19 @@ pub fn hold(e: &Value) {
     let why = waits(command, e["cwd"].as_str().unwrap_or("."));
     let (me, text) = (client::my_pane(), whole(e, &target(e), why.unwrap_or("")));
     // Without the text the daemon hears of the question, for a subagent's row, and does not hold it.
-    let text = if text.len() > MOST || why.is_none() && !by_rule(command) { String::new() } else { text };
+    let asks = why.is_some() || by_rule(command);
+    // Where nobody sees a menu it has to end in a no, also if ph has gone or hangs. Else Claude Code asks in its own pane.
+    let alone = crate::told::NOBODY_SITS.iter().any(|k| std::env::var(k).is_ok_and(|v| !v.is_empty()));
+    let long = asks && text.len() > MOST;
+    let text = if long || !asks { String::new() } else { text };
     let says = title(e["tool_input"]["description"].as_str().unwrap_or(""));
     let ask = json!({"op": "permit", "pane": me, "title": says, "name": e["agent_id"].as_str().unwrap_or(""), "data": client::b64(&words(e)), "text": text});
-    // ph has gone or hangs. Where nobody sees a menu that has to end in a no, and else Claude Code asks in its own pane.
-    let alone = crate::told::NOBODY_SITS.iter().any(|k| std::env::var(k).is_ok_and(|v| !v.is_empty()));
     let said = client::ask(ask).unwrap_or_else(|_| if alone { "hangs".into() } else { String::new() });
-    let (word, why) = said.split_once('\n').unwrap_or((&said, ""));
+    let (word, reason) = said.split_once('\n').unwrap_or((&said, ""));
     let decision = match word {
         // This one call, and nothing more: no rule for the next ones is ever sent (`updatedPermissions`).
         "yes" => json!({"behavior": "allow"}),
-        _ => match no(word, why) {
+        _ => match no(word, reason).or((long && alone).then(|| too_long(why.unwrap_or("Claude Code asks for it by a rule")))) {
             Some(message) => json!({"behavior": "deny", "message": message}),
             None => return,
         },

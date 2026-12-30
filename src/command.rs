@@ -48,6 +48,9 @@ pub fn read(command: &str) -> Reading {
         if !["git", "gh", "hub"].iter().any(|w| bare(command).contains(w)) {
             return Reading::None;
         }
+        if command.len() > LONG {
+            return Reading::Unsure;
+        }
         let mut all = Found::default();
         all.judge(command, &Vars::new(), 0);
         match (all.act, all.unsure, all.gone.len()) {
@@ -158,10 +161,14 @@ struct Lexer {
     here: Vec<(usize, String, bool, bool)>,
     quoted: bool,
     deep: usize,
+    /// How many $( in " " stand in each other where the end of one is looked for.
+    within: usize,
 }
 
 /// So deep are commands read that stand in others. Nobody writes more, and one made to go on without end would take all the time there is.
 const DEEP: usize = 8;
+/// So many bytes of a command are read, since the hook has 10 seconds. A search over a thousand files has fewer.
+const LONG: usize = 400_000;
 
 /// In a loop or a function a variable can have a value that stands further down, so there it is read twice.
 fn lex(text: &str, vars: &Vars, deep: usize) -> Lexed {
@@ -170,7 +177,7 @@ fn lex(text: &str, vars: &Vars, deep: usize) -> Lexed {
     }
     let once = |vars: &Vars| {
         let out = Lexed { simple: vec![Simple::default()], vars: vars.clone(), ..Lexed::default() };
-        let mut l = Lexer { text: text.chars().collect(), i: 0, out, word: None, goes: None, here: Vec::new(), quoted: false, deep };
+        let mut l = Lexer { text: text.chars().collect(), i: 0, out, word: None, goes: None, here: Vec::new(), quoted: false, deep, within: 0 };
         l.run();
         l.out
     };
@@ -218,7 +225,7 @@ impl Lexer {
                 }
                 ';' | '&' | '|' => {
                     let or = c == '|' && self.at(0) == '|';
-                    self.i += or as usize;
+                    self.i += (or || c == '|' && self.at(0) == '&') as usize;
                     self.end_simple(c == '|' && !or);
                 }
                 '(' | ')' => {
@@ -248,7 +255,7 @@ impl Lexer {
                 '$' | '`' => self.expand(c, false),
                 '{' => {
                     // {a,b} becomes several words.
-                    let to = self.text[self.i..].iter().position(|c| *c == '}' || c.is_whitespace()).map_or(self.i, |n| self.i + n);
+                    let to = self.text[self.i..].iter().take(1000).position(|c| *c == '}' || c.is_whitespace()).map_or(self.i, |n| self.i + n);
                     let inside: String = self.text[self.i..to].iter().collect();
                     if inside.contains(',') || inside.contains("..") {
                         self.unsure();
@@ -295,7 +302,14 @@ impl Lexer {
                 // One in " " has quotes of its own.
                 '$' if quote == '"' && self.at(0) == '(' => {
                     self.i += 1;
-                    self.until_closed('(', ')');
+                    self.within += 1;
+                    if self.within > DEEP {
+                        self.out.lost = true;
+                        self.i = self.text.len();
+                    } else {
+                        self.until_closed('(', ')');
+                    }
+                    self.within -= 1;
                 }
                 '#' if quote == ' ' && open == '(' && self.text[self.i - 2].is_whitespace() => {
                     while self.more() && self.at(0) != '\n' {
@@ -304,8 +318,7 @@ impl Lexer {
                 }
                 // The text of a here-document can have any quote in it.
                 '<' if quote == ' ' && open == '(' && self.at(0) == '<' => {
-                    let to = self.text[self.i..].iter().position(|c| *c == '\n').map_or(self.text.len(), |n| self.i + n);
-                    let line: String = self.text[self.i + 1..to].iter().collect();
+                    let line: String = self.text[self.i + 1..].iter().take(200).take_while(|c| **c != '\n').collect();
                     if line.starts_with('<') {
                         self.i += 2;
                     } else {
@@ -469,6 +482,7 @@ impl Lexer {
         const NAMES: [&str; 6] = ["--abbrev-ref", "--short", "--show-toplevel", "HEAD", "--verify", "-q"];
         let value = match words[..] {
             ["echo" | "printf", ..] if one => said(&l.simple[0]).swap_remove(0),
+            ["cat"] if one => l.simple[0].input.clone().unwrap_or(OPEN.into()),
             ["git", "branch", "--show-current"] | ["pwd"] | ["gh", "auth", "token"] if one => MILD.into(),
             // For a name that is none it prints the name, so that may begin with no sign.
             ["git", "rev-parse" | "symbolic-ref", ref rest @ ..] if one && rest.iter().all(|w| NAMES.contains(w) || w.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '@' || c == MILD)) => MILD.into(),
@@ -549,6 +563,10 @@ impl Lexer {
     fn end_simple(&mut self, piped: bool) {
         self.end_word();
         self.goes = None;
+        // What stands behind a | can begin on another row or in brackets.
+        if self.out.simple.last().is_some_and(|s| s.piped && s.words.is_empty()) {
+            return;
+        }
         self.variables();
         self.out.simple.push(Simple { piped, ..Simple::default() });
     }
@@ -587,6 +605,9 @@ impl Lexer {
 /// What echo or printf prints: with blanks between, and each word on a line of its own, since printf can do that.
 fn said(s: &Simple) -> Vec<String> {
     let words: Vec<&str> = s.words.iter().skip(1).map(|w| w.text.as_str()).skip_while(|w| ["-n", "-e", "-ne", "-en", "%s", "%s\\n", "--"].contains(w)).collect();
+    if words.first().is_some_and(|w| w.contains("%s")) {
+        return vec![words[1..].iter().fold(words[0].to_string(), |all, w| all.replacen("%s", w, 1))];
+    }
     vec![words.join(" "), words.join("\n")]
 }
 
@@ -602,12 +623,12 @@ const PH_SAYS: [&str; 10] = ["tell", "then", "about", "needs", "done", "find", "
 const STARTS: [&str; 20] = ["env", "sudo", "doas", "command", "builtin", "exec", "nohup", "nice", "timeout", "gtimeout", "caffeinate", "stdbuf", "xargs", "gxargs", "parallel", "noglob", "nocorrect", "setsid", "arch", "ph"];
 /// These give a word with blanks in it to a shell.
 const HANDS_ON: [&str; 16] = ["ssh", "watch", "parallel", "su", "tmux", "screen", "ph", "script", "env", "trap", "entr", "hyperfine", "npx", "find", "fswatch", "expect"];
-const SHELLS: [&str; 7] = ["sh", "bash", "zsh", "dash", "ksh", "fish", "rbash"];
-const LANGUAGES: [&str; 11] = ["python", "node", "deno", "bun", "ruby", "perl", "php", "osascript", "lua", "tclsh", "ipython"];
+const SHELLS: [&str; 9] = ["sh", "bash", "zsh", "dash", "ksh", "fish", "rbash", "csh", "tcsh"];
+const LANGUAGES: [&str; 13] = ["awk", "gawk", "python", "node", "deno", "bun", "ruby", "perl", "php", "osascript", "lua", "tclsh", "ipython"];
 /// The commands of git itself and what is often added. Another one can be an alias, also for a push.
-const GIT: &str = " add am annotate apply archive bisect blame branch bugreport bundle cat-file check-attr check-ignore check-mailmap check-ref-format checkout checkout-index cherry cherry-pick citool clean clone column commit commit-graph commit-tree config count-objects credential credential-osxkeychain daemon describe diagnose diff diff-files diff-index diff-tree difftool fast-export fast-import fetch fetch-pack filter-branch filter-repo flow fmt-merge-msg for-each-ref for-each-repo format-patch fsck fsmonitor--daemon gc get-tar-commit-id grep gui hash-object help hook imap-send index-pack init instaweb interpret-trailers lfs log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge merge-base merge-file merge-index merge-tree mergetool mktag mktree multi-pack-index mv name-rev notes pack-objects pack-refs patch-id prune pull range-diff read-tree rebase reflog refs remote repack replace replay request-pull rerere reset restore rev-list rev-parse revert rm send-email shortlog show show-branch show-index show-ref sparse-checkout stash status stripspace submodule subtree switch symbolic-ref tag unpack-file unpack-objects update-index update-ref update-server-info upload-pack var verify-commit verify-pack verify-tag version whatchanged worktree write-tree absorb delta secrets crypt ";
+const GIT: &str = " stage init-db merge-ours merge-recursive merge-resolve merge-octopus merge-subtree merge-one-file receive-pack upload-archive credential-cache credential-store p4 svn add am annotate apply archive bisect blame branch bugreport bundle cat-file check-attr check-ignore check-mailmap check-ref-format checkout checkout-index cherry cherry-pick citool clean clone column commit commit-graph commit-tree config count-objects credential credential-osxkeychain daemon describe diagnose diff diff-files diff-index diff-tree difftool fast-export fast-import fetch fetch-pack filter-branch filter-repo flow fmt-merge-msg for-each-ref for-each-repo format-patch fsck fsmonitor--daemon gc get-tar-commit-id grep gui hash-object help hook imap-send index-pack init instaweb interpret-trailers lfs log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge merge-base merge-file merge-index merge-tree mergetool mktag mktree multi-pack-index mv name-rev notes pack-objects pack-refs patch-id prune pull range-diff read-tree rebase reflog refs remote repack replace replay request-pull rerere reset restore rev-list rev-parse revert rm send-email shortlog show show-branch show-index show-ref sparse-checkout stash status stripspace submodule subtree switch symbolic-ref tag unpack-file unpack-objects update-index update-ref update-server-info upload-pack var verify-commit verify-pack verify-tag version whatchanged worktree write-tree absorb delta secrets crypt ";
 /// The commands of gh itself. Another one is an alias of theirs or an extension.
-const GH: &str = " agent-task attestation auth browse cache co codespace completion config copilot extensions gist gpg-key help issue label licenses org preview project ruleset run search secret skill ssh-key status variable version workflow pr repo release api alias extension ";
+const GH: &str = " ext cs at agent agents agent-tasks preview agent-task attestation auth browse cache co codespace completion config copilot extensions gist gpg-key help issue label licenses org project ruleset run search secret skill ssh-key status variable version workflow pr repo release api alias extension ";
 
 /// The program that a word names, also with its folder, in capitals (the disk of a Mac does not mind) or as =git of zsh.
 fn base(w: &str) -> String {
@@ -628,7 +649,7 @@ pub fn mentions(text: &str) -> bool {
 
 /// The words of a list in code that begins with one of git or gh, as in `["git", "push", name]`, from behind that word. What is no text is open.
 fn listed(code: &str) -> Vec<String> {
-    let list = code.split(']').next().unwrap_or(code);
+    let list: String = code.chars().take(1000).take_while(|c| *c != ']').collect();
     let word = |w: &str| {
         let w = w.trim();
         let text = w.strip_prefix(['"', '\'']).and_then(|w| w.strip_suffix(['"', '\'']));
@@ -647,11 +668,16 @@ struct Found {
     unsure: bool,
     /// The word stands somewhere in the command.
     pushes: bool,
+    mutates: bool,
 }
 
 impl Found {
     fn does(&mut self, act: Act) {
         self.act.get_or_insert(act);
+    }
+
+    fn any(&self) -> bool {
+        self.unsure || self.act.is_some() || !self.gone.is_empty()
     }
 
     fn judge(&mut self, text: &str, vars: &Vars, deep: usize) {
@@ -661,6 +687,7 @@ impl Found {
             return;
         }
         self.pushes |= text.contains("push");
+        self.mutates |= text.contains("mutation");
         let l = lex(text, vars, deep);
         if l.lost || l.broken && mentions(text) {
             self.unsure = true;
@@ -672,7 +699,7 @@ impl Found {
         let sets = |names: &[&str]| l.simple.iter().flat_map(|s| s.words.iter()).any(|w| names.iter().any(|v| w.text.starts_with(v)));
         // By the first git takes settings from the variables, and by the others another repository.
         let set = sets(&["GIT_CONFIG_COUNT=", "GIT_CONFIG_KEY", "GIT_CONFIG_PARAMETERS="]);
-        let moved = sets(&["GIT_DIR=", "GIT_WORK_TREE=", "GIT_NAMESPACE=", "CDPATH="]);
+        let moved = sets(&["GIT_DIR=", "GIT_WORK_TREE=", "GIT_NAMESPACE=", "CDPATH=", "set-url"]);
         let (mut folder, mut leads) = (if l.nested || moved || deep > 0 { None } else { Some(String::new()) }, true);
         for k in 0..l.simple.len() {
             let words = &l.simple[k].words;
@@ -732,45 +759,55 @@ impl Found {
             return;
         }
         // For an agent the words of ph are a task, and not a command.
-        let task = name == "ph" && (words.iter().any(|w| ["claude", "codex", "copilot"].contains(&base(w).as_str())) || words.get(1).is_some_and(|w| w == "quick") && !words.iter().any(|w| w == "--shell"));
+        let agent = |w: &[String]| ["claude", "codex", "copilot"].contains(&base(&w[1]).as_str()) && !["-n", "-c", "--pane"].contains(&w[0].as_str());
+        let task = name == "ph" && !words.iter().any(|w| w == "--shell") && words.get(1).is_some_and(|w| w == "quick" || w != "heavy" && words.windows(2).any(agent));
         if task {
             return;
         }
         if HANDS_ON.contains(&name.as_str()) {
             for w in words[1..].iter().filter(|w| w.contains(char::is_whitespace)) {
-                self.judge(w.strip_prefix("-S").unwrap_or(w), &l.vars, deep + 1);
+                self.judge(["-S", "-c", "--command="].iter().find_map(|o| w.strip_prefix(o)).unwrap_or(w), &l.vars, deep + 1);
             }
         }
         // The program itself is not known, but what stands behind it is.
-        if words[0].starts_with([OPEN, MILD]) {
-            let mut as_if = Found::default();
-            as_if.git(&words[1..], None, set, true, l, deep);
-            as_if.gh(&words[1..], &Self::input(l, k), true);
-            let known = ["push", "repo", "release", "api"].iter().any(|w| words.get(1).is_some_and(|x| x == w));
-            self.unsure |= known && (as_if.act.is_some() || as_if.unsure || !as_if.gone.is_empty()) || words.len() == 1 && mentions(whole);
+        if name.starts_with([OPEN, MILD]) {
+            let mut as_if = Found { mutates: self.mutates, ..Found::default() };
+            as_if.git(&words[1..], None, set, false, l, deep);
+            as_if.gh(&words[1..], &Self::input(l, k), false);
+            words.iter().filter(|w| w.contains(char::is_whitespace)).for_each(|w| as_if.judge(w, &l.vars, deep + 1));
+            self.unsure |= as_if.any() || words.len() == 1 && mentions(whole);
             return;
         }
-        let surely = STARTS.contains(&name.as_str());
+        // Behind sudo, xargs and the like the first word that is no option, no number and no NAME=value is the program.
+        let value = |n: usize| ["-u", "-g", "-I", "-J", "-s", "-k"].contains(&words[n - 1].as_str());
+        let begins = |n: usize| !words[n].starts_with(|c: char| c == '-' || c.is_ascii_digit()) && assigned(&words[n]).is_none() && !value(n) && words[n] != "heavy" && !STARTS.contains(&base(&words[n]).as_str());
+        let program = if STARTS.contains(&name.as_str()) { (1..words.len()).find(|n| begins(*n)).unwrap_or(0) } else { 0 };
+        if SHOWS.contains(&base(&words[program]).as_str()) {
+            return;
+        }
+        if name == "ssh" && !words.iter().any(|w| w.contains(char::is_whitespace)) {
+            Self::input(l, k).iter().filter(|t| !t.starts_with(OPEN)).for_each(|t| self.judge(t, &l.vars, deep + 1));
+        }
         for i in 0..words.len() {
             let (name, rest) = (base(&words[i]), &words[i + 1..]);
-            let sure = i == 0 || surely;
+            let sure = i == 0 || i == program;
             match name.as_str() {
                 "git" | "hub" => return self.git(rest, if i == 0 { folder } else { None }, set, sure, l, deep),
                 "gh" => return self.gh(rest, &Self::input(l, k), sure),
                 "curl" | "curlie" => return self.curl(rest, &Self::input(l, k), whole),
-                "wget" | "http" | "https" | "xh" | "xhs" if i == 0 || surely => {
+                "wget" | "http" | "https" | "xh" | "xhs" if sure => {
                     let writes = |w: &String| ["--method", "--post", "--body"].iter().any(|o| w.starts_with(o)) || name != "wget" && (["POST", "PUT", "PATCH", "DELETE"].contains(&w.to_uppercase().as_str()) || w.contains('=') && !w.contains("==") && !w.starts_with(['-', 'h']));
                     self.unsure |= rest.iter().any(|w| api_path(w).is_some()) && rest.iter().any(writes);
                     return;
                 }
                 "eval" => return self.judge(&rest.join(" "), &l.vars, deep + 1),
-                n if n.starts_with("git-") && n.len() > 4 && (i == 0 || surely) => {
+                n if n.starts_with("git-") && n.len() > 4 && sure => {
                     let as_git: Vec<String> = [n[4..].to_string()].into_iter().chain(rest.iter().cloned()).collect();
                     return self.git(&as_git, folder, set, false, l, deep);
                 }
-                n if SHELLS.contains(&n) && (i == 0 || surely || rest.iter().any(|w| w.starts_with('-') && w.ends_with('c'))) => return self.shell(rest, l, k, whole, deep),
+                n if SHELLS.contains(&n) && (sure || s.input.is_some() || rest.iter().any(|w| w.starts_with('-') && w.ends_with(['c', 's']))) => return self.shell(rest, l, k, whole, deep),
                 "source" | "." if i == 0 => return self.printed(l, deep),
-                n if is_language(n) && (i == 0 || surely) => {
+                n if is_language(n) && (sure || s.input.is_some() || rest.iter().any(|w| ["-c", "-e", "-"].contains(&w.as_str()))) => {
                     let code = rest.iter().filter(|w| w.contains(|c: char| c.is_whitespace() || c == '(' || c == '`')).chain(s.input.iter());
                     return self.code(&code.cloned().collect::<Vec<_>>().join("\n"), n, l, deep);
                 }
@@ -791,20 +828,23 @@ impl Found {
         if !has(&["subprocess", "system", "popen", "exec", "spawn", "shell script", "`", "%x", "qx", "sh(", "run("]) {
             return;
         }
+        // A text of several rows is one for a shell only where the code starts one.
+        let rows = has(&["shell=true", "system(", "execsync"]);
         let mut of = Found::default();
         // In Python a ` is only a sign in a text.
         for (at, _) in code.match_indices(['"', '\'', '`']).filter(|q| q.1 != "`" || !language.contains("python")) {
             let sign = &code[at..at + 1];
-            let Some(text) = code[at + 1..].split(sign).next().filter(|t| !t.contains('\n')) else { continue };
-            let first = base(text.split_whitespace().next().unwrap_or(""));
-            match first.as_str() {
-                "git" if text.trim() == text && !text.contains(' ') => of.git(&listed(&code[at..]), None, false, false, l, deep),
-                "gh" if !text.contains(' ') => of.gh(&listed(&code[at..]), &[], false),
-                "git" | "gh" | "cd" | "sh" | "bash" | "zsh" | "env" | "sudo" => of.judge(&text.replace(['{', '%'], "\0"), &l.vars, deep + 1),
-                _ => {}
+            let whole = code[at + 1..].split(sign).next().unwrap_or("");
+            for text in whole.lines().filter(|_| rows || !whole.contains('\n')) {
+                match base(text.split_whitespace().next().unwrap_or("")).as_str() {
+                    "git" if text == whole && !text.contains(' ') => of.git(&listed(&code[at..]), None, false, false, l, deep),
+                    "gh" if text == whole && !text.contains(' ') => of.gh(&listed(&code[at..]), &[], false),
+                    "git" | "gh" | "cd" | "sh" | "bash" | "zsh" | "env" | "sudo" => of.judge(&text.replace(['{', '%'], "\0"), &l.vars, deep + 1),
+                    _ => {}
+                }
             }
         }
-        self.unsure |= of.unsure || of.act.is_some() || !of.gone.is_empty();
+        self.unsure |= of.any();
     }
 
     /// A shell that runs what a <( ) prints.
@@ -817,11 +857,12 @@ impl Found {
     }
 
     fn shell(&mut self, words: &[String], l: &Lexed, k: usize, whole: &str, deep: usize) {
-        let (mut i, mut command) = (0, false);
+        let (mut i, mut command, mut reads) = (0, false, false);
         while let Some(w) = words.get(i).filter(|w| w.starts_with(['-', '+']) && w.len() > 1) {
             i += 1;
             if !w.starts_with("--") {
                 command |= w.contains('c');
+                reads |= w.contains('s');
                 i += w.ends_with(['o', 'O']) as usize;
             } else if ["--rcfile", "--init-file"].contains(&w.as_str()) {
                 i += 1;
@@ -834,7 +875,7 @@ impl Found {
             }
             Some(w) if *w == OPEN.to_string() => self.printed(l, deep),
             // What stands in a script is not known here.
-            Some(w) if w != "-" && w != "/dev/stdin" => {}
+            Some(w) if !reads && w != "-" && w != "/dev/stdin" => {}
             _ => Self::input(l, k).iter().filter(|t| !t.starts_with(OPEN)).for_each(|t| self.judge(t, &l.vars, deep + 1)),
         }
     }
@@ -847,7 +888,7 @@ impl Found {
         if key.starts_with("alias.") {
             let mut of = Found::default();
             of.judge(&value.strip_prefix('!').map_or(format!("git {value}"), String::from), &l.vars, deep + 1);
-            self.unsure |= of.unsure || of.act.is_some() || !of.gone.is_empty();
+            self.unsure |= of.any();
         }
         key.starts_with(OPEN) || key.starts_with("remote.") && (key.ends_with(".mirror") && value != "false" || key.ends_with(".push") && value.starts_with(['+', ':', OPEN]))
     }
@@ -865,6 +906,7 @@ impl Found {
                 }
                 "--git-dir" | "--work-tree" | "--namespace" | "--super-prefix" | "--attr-source" => folder = None,
                 w => {
+                    self.unsure |= w.starts_with("--config-env=");
                     if w.starts_with("--git-dir") || w.starts_with("--namespace") {
                         folder = None;
                     }
@@ -958,13 +1000,17 @@ impl Found {
         let (group, what) = (plain.next().copied().unwrap_or(""), plain.next().copied().unwrap_or(""));
         let has = |o: &str| all.iter().any(|w| w.split('=').next() == Some(o) && !w.ends_with("=false"));
         let short = |c: char| all.iter().any(|w| w.starts_with('-') && !w.starts_with("--") && w[1..].chars().take_while(|x| x.is_ascii_alphabetic() && *x != 'c' && *x != 't').any(|x| x == c));
+        // Behind an option it could be the value of that.
+        if all.last().is_some_and(|w| *w == "--help" || *w == "-h") && all.iter().rev().nth(1).is_none_or(|w| !w.starts_with('-')) {
+            return;
+        }
         match (group, what) {
             ("api", _) => return self.gh_api(words, input),
             ("repo", "edit") if all.iter().any(|w| w.starts_with("--visibility")) => self.does(Act::Visibility),
             ("repo", "create" | "new") if has("--public") => self.does(Act::PublicRepo),
-            ("repo", "create" | "new") if has("--private") || has("--internal") || has("--help") => {}
+            ("repo", "create" | "new") if has("--private") || has("--internal") => {}
             // A copy of a public one is public too.
-            ("repo", "create" | "new" | "fork") => self.unsure |= !has("--help"),
+            ("repo", "create" | "new" | "fork") => self.unsure = true,
             ("repo", "delete") => self.does(Act::DeleteRepo),
             ("repo", "sync") if has("--force") => self.does(Act::ForcePush),
             ("release", "create" | "new") => self.does(Act::Release),
@@ -973,6 +1019,10 @@ impl Found {
             ("pr", "close") if has("--delete-branch") || short('d') => self.gone.push(None),
             ("alias", "set" | "import") => self.unsure = true,
             ("repo" | "release", w) if w.starts_with(OPEN) => self.unsure = true,
+            ("extension" | "extensions" | "ext", "exec") => self.unsure |= sure,
+            // An extension for pull requests that stand on each other: these only look or move here.
+            ("stack", "view" | "up" | "down" | "top" | "bottom" | "checkout") => {}
+            (g, "list" | "view" | "status" | "diff" | "checks") if unknown(g) => {}
             (g, _) => self.unsure |= sure && !g.is_empty() && !GH.contains(&format!(" {g} ")),
         }
     }
@@ -1116,8 +1166,8 @@ impl Found {
         let is = |m: &str| any || method == m;
         match at[..] {
             ["graphql"] => {
-                let acts = ["updateref", "deleteref", "createrepository", "clonetemplaterepository", "updaterepository", "deleterepository", "release", "visibility"].iter().any(|w| says(w));
-                self.unsure |= secret || says("mutation") && acts;
+                let acts = ["updateref", "deleteref", "createrepository", "clonetemplaterepository", "updaterepository", "deleterepository"].iter().any(|w| says(w));
+                self.unsure |= secret || says("mutation") && acts || self.mutates && (says("query:\0") || says("query:\u{1}"));
             }
             ["repos", _, _] if method == "DELETE" => self.does(Act::DeleteRepo),
             ["repos", _, _] => match says("visibility:") || says("private:") {
