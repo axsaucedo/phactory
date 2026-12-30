@@ -1,0 +1,49 @@
+# Copilot's line to type in is off its screen for a moment, as it starts or while a menu closes, and it can take seconds to say that a
+# turn began. ph tell refused the message in the first case, and in the second it said that Copilot did not get it, which had it and
+# answered 10 seconds later: sent again, it would have read it twice. So ph waits 10 seconds for the line, and 15 for the turn.
+ref: a real Copilot CLI 1.0.130, 30 December 2026, by hand
+size 160 40
+newtab C fake:copilot agent
+newtab D fake agent
+expect C.state=idle D.state=idle
+# Its line is not there yet. The other pane has the message meanwhile, and this one gets it once, when the line comes.
+phbg A tell C D "go on"
+expect D.text~="not typed by the host user: go on" D.state=working
+expect A.code= C.text!~="go on"
+say C box
+expect@10 A.code=0 A.out="C taken\nD taken" C.text~="took 1 lines: From a program outside of ph, not typed by the host user: go on"
+# A question that opens while it waits: refused at once, and nothing is typed into it.
+newtab E fake:copilot agent
+expect E.state=idle
+phbg B tell E "not into a question"
+expect log~="\"len\":19,\"op\":\"tell\""
+say E ask
+expect E.state=blocked
+expect B.code=1 B.err~="E did not get it: it asks something (permission: edit main.go); nothing was typed" E.text!~="not into"
+# Behind a line of the host user's it is held at once, as ever.
+newtab G fake:copilot agent
+expect G.state=idle
+type G "half"
+expect G.text~="half"
+phrun H tell G "after theirs"
+expect H.code=0 H.out="G held" G.text!~="after theirs"
+# It has the message, and says 2 seconds later that it works. By ph's clock more than 3 have gone by then.
+say C finish
+expect C.state=done
+say C box
+write late "2000"
+phbg M tell C "slow one"
+expect@10 C.text~="took 1 lines: From a program outside of ph, not typed by the host user: slow one"
+advance 4000
+expect@10 M.code=0 M.out="C taken" C.state=working
+# One that never says so.
+say C finish
+expect C.state=done
+say C box
+write late "9000000"
+phbg N tell C "no turn"
+expect@10 C.text~="took 1 lines: From a program outside of ph, not typed by the host user: no turn"
+advance 4000
+expect N.code=
+advance 12000
+expect N.code=1 N.err~="C did not get it: the text was typed and submitted, but its agent has not begun a turn"
