@@ -57,7 +57,7 @@ expect@10 H.text~="ran: gh release create v2" asks!~="H held"
 # One that nobody sits at: refused at once, a short form without a card, and one that is written out in full with one. After the yes the very same runs.
 say A codex-tool git push --force origin main
 expect@10 A.text~="Command blocked by PreToolUse hook: This needs the host user's yes" A.text~="written out in full" asks!~="A held"
-say A codex-tool gh repo delete me/first --yes
+say A codex-tool gh repo delete github.com/me/first --yes
 expect@10 A.text~="it is on their card now" asks~="A held"
 say A finish
 expect@5 A.state=done
@@ -66,8 +66,8 @@ termkeys T C-u
 type p6 "yes A\r"
 expect@10 asks!~="A held" A.text~="the host user said yes on their card"
 say A finish
-say A codex-tool gh repo delete me/first --yes
-expect@10 A.text~="ran: gh repo delete me/first --yes"
+say A codex-tool gh repo delete github.com/me/first --yes
+expect@10 A.text~="ran: gh repo delete github.com/me/first --yes"
 expect A.text!~="ran: git push --force origin main"
 # The card of the one that the host user started waits for as long as they need.
 say H codex-tool gh release create v3

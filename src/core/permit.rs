@@ -25,6 +25,8 @@ const MOST: usize = 50;
 const SPENT: usize = 120;
 /// So many cards and yeses a session can have at once that do not hold it up.
 const EACH: usize = 5;
+/// So long a card stays without its conversation.
+const LOST: Duration = Duration::from_secs(60);
 /// How often it is looked whether those who asked are still there.
 const LOOK: Duration = Duration::from_secs(2);
 
@@ -47,6 +49,8 @@ struct Ask {
     /// Then the act and the conversation that it is for.
     act: String,
     session: String,
+    /// Since when ph sees no conversation in its pane.
+    lost: Option<Instant>,
 }
 
 /// A yes that no command has used yet. It is only here, in no file, since any program of the host user could write one into that.
@@ -195,7 +199,7 @@ impl Core {
         let code = self.permits.code(&text);
         // Never the command: log.jsonl has no arguments, which may hold a password. What they allowed stands in the ledger.
         self.log(json!({"pane": r.pane, "permit": code}));
-        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, since: clock::epoch(), menu, hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply: Some(reply), act: String::new(), session: String::new() });
+        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, since: clock::epoch(), menu, hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply: Some(reply), act: String::new(), session: String::new(), lost: None });
         self.see_to_permits();
     }
 
@@ -234,7 +238,7 @@ impl Core {
         }
         let code = self.permits.code(&r.text);
         self.log(json!({"pane": name, "permit": code}));
-        self.permits.asks.push(Ask { code, pane: id, child: String::new(), words, says: r.title, text: r.text, since: clock::epoch(), menu: false, hook: (0, None), reply: None, act: r.about, session });
+        self.permits.asks.push(Ask { code, pane: id, child: String::new(), words, says: r.title, text: r.text, since: clock::epoch(), menu: false, hook: (0, None), reply: None, act: r.about, session, lost: None });
         self.save();
         self.see_to_permits();
         "card"
@@ -245,7 +249,20 @@ impl Core {
         let now = clock::epoch();
         let here = |id: &PaneId, s: &str| self.panes.get(id).is_some_and(|p| p.session() == s);
         self.permits.yeses.retain(|y| y.at.0.elapsed().as_secs() < COUNTS as u64 && (0..COUNTS).contains(&(now - y.at.1)) && here(&y.pane, &y.session));
-        self.permits.asks.retain(|a| a.reply.is_some() || here(&a.pane, &a.session));
+        // ph can miss the agent for a moment, and the session would wait for an answer that never comes.
+        let missed = |a: &mut Ask| self.panes.get(&a.pane).is_some_and(|p| p.session().is_empty()) && a.lost.get_or_insert_with(Instant::now).elapsed() < LOST;
+        let mut over = Vec::new();
+        self.permits.asks.retain_mut(|a| {
+            let there = here(&a.pane, &a.session);
+            a.lost = a.lost.filter(|_| !there);
+            let stays = a.reply.is_some() || there || missed(a);
+            if !stays && self.panes.get(&a.pane).is_some_and(|p| !p.session().is_empty()) {
+                over.push(a.pane);
+            }
+            stays
+        });
+        over.dedup();
+        over.into_iter().for_each(|id| self.ph_tells(id, "From ph: another conversation has begun in this pane, so what the one before asked the host user for on a card is gone. If it still matters, run the command again: it gets a new card.".into()));
     }
 
     /// The questions that ph has for the Floor, for `state`: `A held` for one that Claude Code waits for, `A dialog` for one on its screen,

@@ -15,10 +15,10 @@ pub struct Full {
     pub facts: String,
 }
 
-pub const FORMS: &str = "a forced push: git -C /WHOLE/PATH push --force-with-lease=BRANCH:OLD-HASH REMOTE NEW-HASH:refs/heads/BRANCH, and nothing beside it
+pub const FORMS: &str = "a forced push: git -C /WHOLE/PATH push --force-with-lease=BRANCH:OLD-HASH REMOTE NEW-HASH:refs/heads/BRANCH, with the name of the remote, and nothing beside it
 a branch deleted on the other side: the same with :refs/heads/BRANCH at the end
-a repository: gh repo edit|create|delete OWNER/REPO, without --source and --push
-a release: gh release create|delete TAG -R OWNER/REPO, a new one with --target HASH, and each file by its whole path
+a repository: gh repo edit|create|delete github.com/OWNER/REPO, without --source and --push
+a release: gh release create|delete TAG -R github.com/OWNER/REPO, a new one with --target HASH, and each file by its whole path
 Hashes have all their digits. It stands alone, with at most a cd before it, and without variables";
 
 /// The act, or why it gets no card. `cwd` is empty if the agent does not say where the command runs.
@@ -32,11 +32,8 @@ pub fn read(command: &str, cwd: &str) -> Result<Full, String> {
     if !act.writes.is_empty() {
         return Err("it writes into a file too".into());
     }
-    let mut words: Vec<&str> = act.words.iter().map(String::as_str).collect();
-    // A program by its whole path is one that the card shows.
-    if words.first().is_some_and(|w| w.starts_with('/')) {
-        words[0] = words[0].rsplit('/').next().unwrap_or("");
-    }
+    // Only git and gh by their names: the file at a path of its own could be another one by then.
+    let words: Vec<&str> = act.words.iter().map(String::as_str).collect();
     match words[..] {
         ["git", "-C", dir, "push", lease, remote, spec] => push(dir, lease, remote, spec),
         ["gh", "repo", what @ ("edit" | "create" | "delete"), repo, ref rest @ ..] if slug(repo) => {
@@ -45,7 +42,7 @@ pub fn read(command: &str, cwd: &str) -> Result<Full, String> {
             if what == "create" && rest.iter().any(brings) {
                 return Err("it can bring commits along that no card shows: create the repository first, with long options, and then push".into());
             }
-            Ok(Full { act: format!("{what} {repo}"), facts: format!("\nat: {}", host(repo)) })
+            Ok(Full { act: format!("{what} {repo}"), facts: String::new() })
         }
         ["gh", "release", what @ ("create" | "delete"), tag, ref rest @ ..] if !tag.starts_with('-') => release(what, tag, rest, if moved { "" } else { cwd }),
         _ => Err("it does not say everything itself".into()),
@@ -56,15 +53,10 @@ fn hash(s: &str) -> bool {
     [40, 64].contains(&s.len()) && s.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
 }
 
-/// OWNER/REPO, or HOST/OWNER/REPO.
+/// HOST/OWNER/REPO. Without the host gh takes the one of a variable or of its login.
 fn slug(s: &str) -> bool {
     let word = |w: &str| !w.is_empty() && !w.starts_with(['-', '.']) && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
-    (2..=3).contains(&s.split('/').count()) && s.split('/').all(word)
-}
-
-fn host(repo: &str) -> String {
-    let named = (repo.split('/').count() == 3).then(|| repo.split('/').next().unwrap_or("").to_string());
-    named.or_else(|| std::env::var("GH_HOST").ok().filter(|h| !h.is_empty())).unwrap_or("github.com".into())
+    s.split('/').count() == 3 && s.contains('.') && s.split('/').all(word)
 }
 
 fn push(dir: &str, lease: &str, remote: &str, spec: &str) -> Result<Full, String> {
@@ -77,11 +69,11 @@ fn push(dir: &str, lease: &str, remote: &str, spec: &str) -> Result<Full, String
     }
     let (at, until) = (Path::new(dir), Instant::now() + FAR);
     let names = git(at, until, &["config", "--list", "--name-only"]).ok_or("git did not say its settings there")?;
-    if names.lines().any(|n| n.starts_with("remote.") && n.ends_with(".mirror") || n == "push.recursesubmodules") {
-        return Err("git's settings there push more than the command says (remote.NAME.mirror or push.recurseSubmodules)".into());
+    if names.lines().any(|n| n.starts_with("remote.") && n.ends_with(".mirror") || ["push.recursesubmodules", "submodule.recurse", "push.followtags"].contains(&n)) {
+        return Err("git's settings there push more than the command says (remote.NAME.mirror, push.recurseSubmodules, submodule.recurse or push.followTags)".into());
     }
-    // One remote can have several addresses, and a push goes to all of them.
-    let to = git(at, until, &["remote", "get-url", "--push", "--all", "--", remote]).or_else(|| remote.contains(['/', ':']).then(|| remote.into())).ok_or("git knows no such remote there")?;
+    // One remote can have several addresses, and a push goes to all of them. Not an address as it is typed: git's settings can make another of it.
+    let to = git(at, until, &["remote", "get-url", "--push", "--all", "--", remote]).ok_or("git knows no such remote there")?;
     let to: Vec<String> = to.lines().map(|l| bare(l.into())).collect();
     let what = if new.is_empty() { "nothing: the branch is deleted".into() } else { git(at, until, &["log", "-1", "--no-show-signature", "--format=%h %s", new, "--"]).ok_or("there is no such commit there")?.trim().to_string() };
     Ok(Full { act: format!("push {branch} {}", to.join(" ")), facts: format!("\ntarget: {}\nit puts there: {what}", to.join(" and ")) })
@@ -109,17 +101,21 @@ fn release(what: &str, tag: &str, rest: &[&str], cwd: &str) -> Result<Full, Stri
     if !slug(repo) || what == "delete" && !files.is_empty() {
         return Err("it does not say everything itself".into());
     }
-    let (host, until) = (host(repo), Instant::now() + FAR);
-    let path = repo.strip_prefix(&format!("{host}/")).unwrap_or(repo);
-    let refs = git(Path::new("/"), until, &["ls-remote", "--", &format!("https://{host}/{path}"), &format!("refs/tags/{tag}"), &format!("refs/tags/{tag}^{{}}")]).ok_or("the other side did not say whether that tag is there")?;
-    // The last one is the commit of a tag that has words of its own.
-    let there = refs.lines().last().and_then(|l| l.split_whitespace().next());
+    let (light, own) = (format!("refs/tags/{tag}"), format!("refs/tags/{tag}^{{}}"));
+    let refs = git(Path::new("/"), Instant::now() + FAR, &["ls-remote", "--", &format!("https://{repo}"), &light, &own]).ok_or("git could not ask the other side for that tag: it needs a login for https there")?;
+    // git finds other names too that only end so. A tag with words of its own has its commit behind the second.
+    let find = |name: &str| refs.lines().filter_map(|l| l.split_once('\t')).find(|l| l.1 == name).map(|l| l.0);
+    let there = find(&own).or_else(|| find(&light));
     if there.is_none() && what == "create" && !hash(target) {
         return Err("that tag is not there, and without --target HASH it would come from whatever stands there by then".into());
     }
-    let mut facts = format!("\nat: {host}\nthe tag there now: {}", there.unwrap_or("none"));
+    let mut facts = format!("\nthe tag there now: {}", there.unwrap_or("none"));
     for f in files {
         let at = Path::new(cwd).join(f);
+        // gh opens a pattern itself.
+        if f.contains(['*', '?', '[']) {
+            return Err("a file is a pattern: name each one".into());
+        }
         if !at.is_absolute() || !at.is_file() {
             return Err(format!("ph finds no file {f}: write its whole path"));
         }

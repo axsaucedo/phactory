@@ -20,8 +20,8 @@ expect@10 A.text~="copilot: runs git status (hook silent)"
 say A copilot-tool {"command":"git push origin main","description":"Push"}
 expect@10 A.text~="copilot: runs git push origin main (hook silent)"
 # With no Floor nobody can be asked.
-say A copilot-tool {"command":"gh repo delete me/first --yes","description":"Delete it"}
-expect@10 A.text~="copilot: no to gh repo delete me/first --yes: "
+say A copilot-tool {"command":"gh repo delete github.com/me/first --yes","description":"Delete it"}
+expect@10 A.text~="copilot: no to gh repo delete github.com/me/first --yes: "
 expect asks!~="A held" A.text!~="runs gh"
 phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
@@ -102,17 +102,17 @@ expect A.text!~="runs gh" A.text!~="hook says"
 # very same runs, once.
 say K copilot-tool {"command":"git push -f origin main","description":"Push"}
 expect@10 K.text~="copilot: no to git push -f origin main: " K.text~="written out in full" asks!~="K held"
-say K copilot-tool {"command":"gh repo delete me/first --yes","description":"Delete it"}
-expect@10 K.text~="copilot: no to gh repo delete me/first --yes: " K.text~="it is on their card now" asks~="K held"
+say K copilot-tool {"command":"gh repo delete github.com/me/first --yes","description":"Delete it"}
+expect@10 K.text~="copilot: no to gh repo delete github.com/me/first --yes: " K.text~="it is on their card now" asks~="K held"
 say K finish
 expect@5 K.state=done
 advance 11000
 type p6 "yes K\r"
 expect@10 asks!~="K held" K.text~="the host user said yes on their card"
 say K finish
-say K copilot-tool {"command":"gh repo delete me/first --yes","description":"Now"}
-expect@10 K.text~="copilot: runs gh repo delete me/first --yes (hook silent)"
-say K copilot-tool {"command":"gh repo delete me/first --yes","description":"And again"}
+say K copilot-tool {"command":"gh repo delete github.com/me/first --yes","description":"Now"}
+expect@10 K.text~="copilot: runs gh repo delete github.com/me/first --yes (hook silent)"
+say K copilot-tool {"command":"gh repo delete github.com/me/first --yes","description":"And again"}
 expect@10 asks~="K held"
 say K finish
 type K "\x03"
