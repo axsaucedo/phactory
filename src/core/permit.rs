@@ -10,7 +10,7 @@ use crate::input::Ev;
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
 use crate::vt::{Key, Mods};
-use crate::{clock, proc};
+use crate::{auto, clock, proc};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -23,6 +23,8 @@ const MOST: usize = 50;
 const SPENT: usize = 120;
 /// How often it is looked whether those who asked are still there.
 const LOOK: Duration = Duration::from_secs(2);
+/// For so many seconds after their yes to Claude Code's own question each one of ph's says why it comes.
+const JUST: i64 = 120;
 
 struct Ask {
     code: String,
@@ -33,6 +35,8 @@ struct Ask {
     /// What the agent says of its command, in its own words.
     says: String,
     text: String,
+    /// Why it comes, if they have just said yes to Claude Code's own question there.
+    note: String,
     since: i64,
     /// The hook that waits, by its pid and when that began.
     hook: (i32, Option<u64>),
@@ -138,10 +142,18 @@ impl Core {
         }
         let (child, name) = child.unwrap_or_default();
         let text = if name.is_empty() { r.text } else { format!("asked by its subagent: {name}\n{}", r.text) };
+        // Claude Code can show a long script only in part, so ph asks again all the same.
+        let (p, now) = (&self.panes[&id], clock::epoch());
+        let note = p.allowed.as_ref().filter(|a| !a.1.is_empty() && a.1 == p.session() && (0..JUST).contains(&(now - a.0))).map_or(String::new(), |a| {
+            // A yes lets all of it run, so only a command that is nothing else is called the release.
+            let release = text.lines().find_map(|l| l.strip_prefix("command: ")).is_some_and(|c| c.starts_with("gh release create ") && !c.contains(['&', '|', ';', '$', '`', '\\', '<', '>', '(']));
+            let (s, what) = (now - a.0, if release { "for the release alone" } else { "for this whole command" });
+            format!("You answered Claude Code's own question in this session at {}, {s} second{} before this one. This is ph's question, {what}.", auto::clock(a.0), if s == 1 { "" } else { "s" })
+        });
         let code = self.permits.code(&text);
         // Never the command: log.jsonl has no arguments, which may hold a password. What they allowed stands in the ledger.
         self.log(json!({"pane": r.pane, "permit": code}));
-        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, since: clock::epoch(), hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply });
+        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, note, since: clock::epoch(), hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply });
         self.see_to_permits();
     }
 
@@ -233,7 +245,7 @@ impl Core {
         }
         let of = |a: &Ask| {
             let p = &self.panes[&a.pane];
-            json!({"code": a.code, "kind": "permission", "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "says": a.says, "text": a.text, "since": a.since, "options": [], "same": "", "age": "", "size": ""})
+            json!({"code": a.code, "kind": "permission", "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(a.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": a.words, "says": a.says, "text": a.text, "note": a.note, "since": a.since, "options": [], "same": "", "age": "", "size": ""})
         };
         let all = Value::from(self.permits.asks.iter().map(of).chain(self.dialogs_for_floor()).collect::<Vec<_>>()).to_string();
         if let Some(dir) = self.dir().filter(|_| all != self.permits.wrote) {
