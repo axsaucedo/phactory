@@ -227,6 +227,7 @@ One box finds everything. The first character you type says what it lists: nothi
 | What you can do, and why | How | Proof |
 |---|---|---|
 | Get to any pane, agent, past session, file or command from one box, which leaves what is under it alone. | `C-a f` | `k01`, `k02`, `n05`. Fakes only. Owner: "Good". |
+| Find a pane, a past session, a project or a key there by a few of its letters, as in `C-a w`: `lntn` for `lantern-app`, or `splt rgt` for the key that splits to the right, the best first. What you typed in a session is found by the words as they are. | `C-a f` or `C-a ?`, and type | `k83`, `k84`, `n12`. Fakes only. |
 | Do something to the pane in front without knowing its key, and learn the key by it. | then `>` | `k02`, `k04` |
 | Open a file near the pane you are in with your editor, or put its name into what you type to an agent. | then `/`; Enter, or `C-o` for the name | `k01` |
 | Leave only the agents of one project or one tool, in any list. | `@project=shop`, `@harness=codex` | `k01`, `k03` |
@@ -313,6 +314,7 @@ In Ghostty a shader draws lines, light and motion. In any other terminal plain c
 | See tabs, panes and states as light: a glowing line round the pane in front, colours that turn, light that travels to where you go. | `ph setup --ghostty` | `l01`, `l04`, `l10`, `make shader-check`. Owner: the borders are right. |
 | See that an agent is at work: a light runs round its pane's line and over its logo. | automatic | `make shader-check`, `z03` |
 | See everything you can set in one list, change it with a key and see what changes, and learn the command for it. | `C-a S`, or `>settings` in the palette | `y04`, `y05` |
+| Find a setting, a plugin, an automation or one of its runs by a few letters, the best first and the letters that hit lit. | `/` in `C-a S` or `C-a a`, and type | `y10`. Fakes only. |
 | Have a complete look where there is no shader. | automatic, or `ph set shader=off` | `l02`, `l08`, `l15`, `d06` |
 | Keep ph cheap when you have several windows. Only the one you are in moves, and the others update at most 4 times a second. | automatic | `l30`, `l32`. Real: measured in large test windows. |
 | Let every light rest when you are idle: a minute after your last key, on battery after 5 s. What waits for you stays lit, news still flashes, and the first key wakes it all. The mark at the bottom right says which power it is. | automatic; `ph set colours=always` never rests, `active` rests after 5 s, `off` stops the turning | `l05`, `l20`, `l24`, `l41`, `l42`. Owner: works, when it was the colours on battery alone. |

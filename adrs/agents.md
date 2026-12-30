@@ -292,9 +292,9 @@ Why: two agents on one transcript lose messages, and there is one set of rules f
 
 **Over a quick prompt's agent** the palette is about that agent, and closing it leads back (`Popup::under`).
 
-**The line under the cursor may be old.** Sessions are searched by us at every letter, so the list follows what he types by some 50 ms, and an Enter in that time would run a line he did not ask for. fzf says what was typed (`--print-query`), and if the line is not among what that finds, the first that is counts.
+**The line under the cursor may be old.** All but the files is searched by us at every letter, so the list follows what he types by some 50 ms, and an Enter in that time would run a line he did not ask for. fzf says what was typed (`--print-query`), and each line carries, unseen, what it was found for and in which list (`find::find`). If that is not what was typed, the first hit for that counts, in the same list. That a line fits what was typed is not enough: with gaps nearly every old one does.
 
-Sessions are searched in all the prompts, the few projects by fzf, which forgives a letter left out, and files by `fzf --filter`.
+Panes, sessions, projects and keys are searched by us, letters with gaps too, but for what was typed in a session (`client.md`, "What is typed there finds as fzf does"). Sessions are searched in all the prompts. The projects go through fzf as well, which lights what hit, and files through `fzf --filter`.
 
 Why: the owner wants fzf unless we need our own, and one palette with the first character as in VS Code. The overview and the sidebar are drawn by ph (`client.md` says why fzf cannot), so what the three share is not the drawing but the rows and the filter: `rows::Row`, made by `Core::row`, and `rows::Filter`.
 

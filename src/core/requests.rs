@@ -539,7 +539,7 @@ impl Core {
                     let fg = self.fg_info(p);
                     let a = p.agent.as_ref();
                     serde_json::json!({
-                        "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "focused": self.running().or(self.front()) == Some(p.id), "state": Self::shown(p, &fg),
+                        "pane": p.name, "tab": self.tab_of(p.id).map(|t| t + 1), "active": self.tab_of(p.id).is_some_and(|t| self.tabs[t].active == p.id), "project": self.project_of(p), "focused": self.running().or(self.front()) == Some(p.id), "state": Self::shown(p, &fg),
                         "program": fg.prog, "folder": fg.cwd, "shell": self.at_shell(p), "session": a.map(|a| &a.id), "resume": a.map(|a| &a.resume),
                         "temporary": p.temp.as_ref().map(|t| &t.key), "row": self.row(p),
                     })

@@ -325,8 +325,7 @@ impl Core {
         // The number of its tab is among what a pane is found by, and the name of its project,
         // whose path would have every word in it that his folders do.
         let found = |o: &Open| {
-            let tab = if o.row.hidden { HIDDEN.into() } else { o.row.number().to_string() };
-            let hits = o.row.hits(&tab, &if by_tab { String::new() } else { folder_name(&o.project) }, &filter)?;
+            let hits = o.row.hits(&if by_tab { String::new() } else { folder_name(&o.project) }, &filter)?;
             Some(Open { hits, ..o.clone() })
         };
         for o in all.iter().filter_map(found) {
@@ -745,7 +744,7 @@ impl Core {
 
     /// What he typed has changed: the first that fits is selected, or with
     /// nothing typed where he was.
-    fn first_found(&mut self) {
+    pub(super) fn first_found(&mut self) {
         if let Some(l) = self.keyed() {
             l.at = if l.filter.is_empty() { l.from } else { 0 };
         }
@@ -1567,13 +1566,13 @@ fn group_lines(groups: &[Group], at: PaneId, by_tab: bool, typed: &str, w: i32, 
 }
 
 /// The words that he typed, each with how it hits a pane.
-fn marks<'a>(words: &'a [String], hits: &[Hit]) -> Vec<(&'a str, rows::How)> {
+pub(super) fn marks<'a>(words: &'a [String], hits: &[Hit]) -> Vec<(&'a str, rows::How)> {
     words.iter().map(String::as_str).zip(hits.iter().map(|h| h.0)).collect()
 }
 
 /// Pieces of a row in which the letters that hit are lit, in the colour that fzf has for them in the palette. Each piece alone, as it is
 /// searched, if it is; and only where a word hits as well as it does anywhere in the row.
-fn light(pieces: &[(&str, bool)], ink: Style, name: bool, marks: &[(&str, rows::How)]) -> Vec<(String, Style)> {
+pub(super) fn light(pieces: &[(&str, bool)], ink: Style, name: bool, marks: &[(&str, rows::How)]) -> Vec<(String, Style)> {
     let mut out: Vec<(String, Style)> = Vec::new();
     for (text, searched) in pieces {
         // All of a piece is no better here than a whole word in it: a row breaks what is said into several.

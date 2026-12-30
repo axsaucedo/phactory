@@ -45,6 +45,8 @@ struct Query {
 /// One line of `ph find`.
 struct Hit {
     id: String,
+    /// How far what was typed is from the best hit; this goes before the score.
+    far: usize,
     score: f64,
     changed: i64,
     line: String,
@@ -134,13 +136,17 @@ fn live(index: &Index) -> Live {
 }
 
 /// How well a session or a project matches: every word must be somewhere, and
-/// counts by the best place it is in. None if one is nowhere.
-fn score(words: &[String], places: &[(f64, &str)]) -> Option<f64> {
-    let mut sum = 0.0;
+/// counts by the best place it is in. One that is nowhere can still be in one of
+/// `names` with gaps, which the first number counts, more for a later name. None if it is not.
+fn score(words: &[String], places: &[(f64, &str)], names: &[(&str, bool)]) -> Option<(usize, f64)> {
+    let (mut far, mut sum) = (0, 0.0);
     for w in words {
-        sum += places.iter().filter(|p| p.1.contains(w.as_str())).map(|p| p.0).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b))))?;
+        match places.iter().filter(|p| p.1.contains(w.as_str())).map(|p| p.0).max_by(f64::total_cmp) {
+            Some(n) => sum += n,
+            None => far += names.iter().position(|(t, name)| rows::hit(t, w, *name).is_some())? + 1,
+        }
     }
-    Some(sum)
+    Some((far, sum))
 }
 
 /// Being recent counts as much as a word in the title, and half of that a
@@ -230,13 +236,17 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             if (s.note.discarded && pane.is_none()) || (q.temporary && !temporary) {
                 continue;
             }
-            let mut points = recent(s.changed);
+            let (mut far, mut points) = (0, recent(s.changed));
+            // For the palette with gaps too. A title that an agent made is a sentence.
+            let names = [(s.title.as_str(), s.has_name()), (base(&s.project), true)];
+            let names = if q.palette { &names[..] } else { &[] };
             if !q.words.is_empty() {
                 let (t, p) = (s.title.to_lowercase(), s.project.to_lowercase());
                 let first = s.prompts.first().map(|p| p.to_lowercase()).unwrap_or_default();
                 let rest = s.prompts.iter().skip(1).map(|p| p.to_lowercase()).collect::<Vec<_>>().join("\n");
-                let Some(n) = score(&q.words, &[(8.0, &t), (4.0, &p), (3.0, &first), (1.0, &rest), (8.0, &s.id), (4.0, if temporary { "temporary" } else { "" })]) else { continue };
-                points += n;
+                let Some(n) = score(&q.words, &[(8.0, &t), (4.0, &p), (3.0, &first), (1.0, &rest), (8.0, &s.id), (4.0, if temporary { "temporary" } else { "" })], names) else { continue };
+                far = n.0;
+                points += n.1;
             }
             let shown = pane.map(|p| (p["pane"].as_str().unwrap_or(""), p["state"].as_str().unwrap_or("")));
             let mark = match shown {
@@ -246,7 +256,8 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             };
             let mark = if temporary { mark + &paint.theme(2, "[temporary] ") } else { mark };
             let title = title(s);
-            let found = if q.words.iter().all(|w| title.to_lowercase().contains(w.as_str())) { String::new() } else { excerpt(s, &q.words) };
+            let in_title = |w: &String| title.to_lowercase().contains(w.as_str()) || names.first().is_some_and(|(t, name)| rows::hit(t, w, *name).is_some());
+            let found = if q.words.iter().all(in_title) { String::new() } else { excerpt(s, &q.words) };
             let found_there = if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) };
             let line = if q.palette {
                 // For the palette: what it is called, and all else after that.
@@ -260,7 +271,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
                 "match": found, "pane": shown.map(|p| p.0), "state": shown.map(|p| p.1), "open_elsewhere": live.elsewhere.contains_key(&s.id), "by_agent": !s.held,
                 "temporary": temporary, "parent": Some(&s.note.parent).filter(|p| !p.is_empty()),
             });
-            let hit = Hit { id: s.id.clone(), score: points, changed: s.changed, line, json };
+            let hit = Hit { id: s.id.clone(), far, score: points, changed: s.changed, line, json };
             // A session can have more than one transcript, left by a move or a
             // copy: the one that went on last is it.
             match seen.get(s.id.as_str()) {
@@ -284,15 +295,16 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
                 continue;
             }
             let (name, path) = (base(&p).to_lowercase(), p.to_lowercase());
-            let Some(n) = score(&q.words, &[(8.0, &name), (4.0, &path)]) else { continue };
+            let names = [(base(&p), true)];
+            let Some((far, n)) = score(&q.words, &[(8.0, &name), (4.0, &path)], if q.palette { &names } else { &[] }) else { continue };
             let sessions = format!("{count} session{}", if count == 1 { "" } else { "s" });
             let mark = if now { paint.theme(1, "[open] ") } else { String::new() };
             let line = format!("{} {} {} {mark}{} {}", paint.dim(&format!("{:>4}", age(changed))), paint.dim("folder"), paint.theme(0, &format!("{:<18}", base(&p))), short(&p), paint.dim(&format!("· {sessions}")));
             let json = json!({"kind": "project", "id": p, "project": p, "folder": p, "title": base(&p), "changed": changed, "sessions": count, "open": now});
-            out.push(Hit { id: p, score: n + recent(changed), changed, line, json });
+            out.push(Hit { id: p, far, score: n + recent(changed), changed, line, json });
         }
     }
-    out.sort_by(|a, b| b.score.total_cmp(&a.score).then(b.changed.cmp(&a.changed)));
+    out.sort_by(|a, b| a.far.cmp(&b.far).then(b.score.total_cmp(&a.score)).then(b.changed.cmp(&a.changed)));
     out
 }
 
@@ -352,7 +364,9 @@ pub fn find(a: &[String]) -> i32 {
     let text = if q.json {
         Value::Array(hits.into_iter().map(|h| h.json).collect()).to_string()
     } else {
-        hits.iter().map(|h| format!("{}\t{}", draw::plain(&h.id), h.line)).collect::<Vec<_>>().join("\n")
+        // For the finder each line carries, unseen, what it was found for.
+        let of = if q.palette { format!("\t{}\t{}\t{}", draw::plain(&q.typed), if q.all { "all" } else { "" }, draw::plain(&q.project)) } else { String::new() };
+        hits.iter().map(|h| format!("{}\t{}{of}", draw::plain(&h.id), h.line)).collect::<Vec<_>>().join("\n")
     };
     if !text.is_empty() {
         let _ = writeln!(std::io::stdout(), "{text}"); // fzf stops reading when he types on
@@ -366,7 +380,7 @@ pub fn find(a: &[String]) -> i32 {
 /// `/` files, `!` what waited for him and is gone from the list, `@` agents, and else panes and then past sessions.
 fn palette(q: &Query) -> Vec<Hit> {
     let paint = Paint::new(q.palette);
-    let hit = |id: String, line: String| Hit { id, score: 0.0, changed: 0, line, json: Value::Null };
+    let hit = |id: String, line: String| Hit { id, far: 0, score: 0.0, changed: 0, line, json: Value::Null };
     let typed = q.typed.trim_start();
     match typed.chars().next() {
         Some(c @ ('>' | '?')) => {
@@ -374,8 +388,14 @@ fn palette(q: &Query) -> Vec<Hit> {
             let said = |t: &str| rows::keyed(t, leader);
             let own = KEYS.iter().filter(|k| c == '?' || k.on == On::Pane).map(|k| (if k.on == On::Read { "note" } else { "key" }, k.key.to_string(), k.does.to_string()));
             let plugins = if c == '?' { plug::keys(&client::dir()) } else { Vec::new() }.into_iter().map(|(key, does)| ("key", key, does));
-            let rows = own.chain(plugins).filter(|(_, key, does)| words.iter().all(|w| said(&format!("{key} {does}")).to_lowercase().contains(w.as_str())));
-            rows.map(|(kind, key, does)| hit(format!("{kind}:{key}"), format!(" {} {}", paint.theme(0, &format!("{:<13}", said(&key))), said(&does)))).collect()
+            let row = |(kind, key, does): (&str, String, String)| {
+                let (shown, does) = (said(&key), said(&does));
+                let far = rows::hits(&words, &shown, &[], &[&does])?.iter().map(rows::far).sum();
+                Some(Hit { far, ..hit(format!("{kind}:{key}"), format!(" {} {does}", paint.theme(0, &format!("{shown:<13}")))) })
+            };
+            let mut rows: Vec<Hit> = own.chain(plugins).filter_map(row).collect();
+            rows.sort_by_key(|h| h.far);
+            rows
         }
         Some('!') => {
             let panes = client::panes();
@@ -401,15 +421,20 @@ fn palette(q: &Query) -> Vec<Hit> {
             let past = hits(&Query { sessions: true, words: filter.words.clone(), project: q.project.clone(), all: q.all, palette: q.palette, ..Default::default() }, &index::load());
             // One that runs in a pane is found by what was typed in it as well.
             let said: HashSet<&str> = past.iter().filter_map(|h| h.json["pane"].as_str()).collect();
-            let mut live: Vec<Row> = Vec::new();
+            // As in the overview: the best hit first, and before all a number is the tab that has it, and there the pane in front.
+            let number = typed.trim().parse::<usize>().ok();
+            let mut live: Vec<(_, Row)> = Vec::new();
             for p in client::panes() {
                 let Ok(r) = serde_json::from_value::<Row>(p["row"].clone()) else { continue };
                 let here = q.project.is_empty() || index::project_of(p["folder"].as_str().unwrap_or("")) == q.project;
-                if here && (r.is(&filter) || filter.fits(&r.agent, &r.path) && said.contains(r.pane.as_str())) {
-                    live.push(r);
+                let far = r.hits(base(p["project"].as_str().unwrap_or("")), &filter).map(|h| h.iter().map(rows::far).sum());
+                let typed_in = || Some(usize::MAX).filter(|_| filter.fits(&r.agent, &r.path) && said.contains(r.pane.as_str()));
+                if let Some(far) = far.or_else(typed_in).filter(|_| here) {
+                    let tab = number.map(|n| (r.number() != n, p["active"] != true));
+                    live.push(((tab, far, !r.waits, r.front, r.tab), r)); // he is in the one in front
                 }
             }
-            live.sort_by_key(|r| (!r.waits, r.front, r.tab)); // he is in the one in front
+            live.sort_by_key(|r| r.0);
             let row = |r: &Row| {
                 let tab = if r.tab == usize::MAX { if r.tab_name.is_empty() { "in the popup" } else { "not open" }.into() } else if r.lead { "the phantom".into() } else if r.hidden { "hidden".into() } else { format!("tab {}", r.number()) };
                 let temporary = if r.temporary { paint.theme(2, " [temporary]") } else { String::new() };
@@ -418,7 +443,7 @@ fn palette(q: &Query) -> Vec<Hit> {
                 let first = if r.state == State::None { "   ".into() } else { format!(" {}", paint.logo(&r.agent, r.state)) };
                 format!("{first}{}{temporary}  {}", paint.theme(1, &one_line(&r.name, 60)), paint.dim(&one_line(&more.join(" · "), 120)))
             };
-            let live: Vec<Hit> = live.iter().map(|r| hit(format!("pane:{}", r.pane), row(r))).collect();
+            let live: Vec<Hit> = live.iter().map(|(_, r)| hit(format!("pane:{}", r.pane), row(r))).collect();
             live.into_iter().chain(past.into_iter().filter(|h| h.json["pane"].is_null() && filter.fits(h.json["agent"].as_str().unwrap_or(""), &format!("{} {}", h.json["project"], h.json["folder"])))).collect()
         }
     }
@@ -884,12 +909,12 @@ fn pick(cmd: Command, input: &str) -> Result<Option<(String, String)>, String> {
 /// The same over lines that `input` writes while fzf is up already.
 fn pick_from(mut cmd: Command, input: impl FnOnce(&mut std::process::ChildStdin) + Send + 'static) -> Result<Option<(String, String)>, String> {
     cmd.arg("--print-query");
-    Ok(picked(cmd, input)?.filter(|p| !p.2.is_empty()).map(|p| (p.1, p.2)))
+    Ok(picked(cmd, input)?.map(|(_, key, line)| (key, line[0].clone())).filter(|p| !p.1.is_empty()))
 }
 
-/// The same, with --print-query: what was typed, the key, and the id, which is
-/// empty if there was no line.
-fn picked(mut cmd: Command, input: impl FnOnce(&mut std::process::ChildStdin) + Send + 'static) -> Result<Option<(String, String, String)>, String> {
+/// The same, with --print-query: what was typed, the key, and the parts of the line, of which
+/// the first is the id. It is empty if there was no line.
+fn picked(mut cmd: Command, input: impl FnOnce(&mut std::process::ChildStdin) + Send + 'static) -> Result<Option<(String, String, Vec<String>)>, String> {
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => "the finder needs fzf: brew install fzf".to_string(),
         _ => format!("cannot run fzf: {e}"),
@@ -905,8 +930,9 @@ fn picked(mut cmd: Command, input: impl FnOnce(&mut std::process::ChildStdin) + 
         Some(0 | 1) => {
             let mut lines = text.lines().map(String::from);
             let (typed, key, line) = (lines.next(), lines.next(), lines.next());
-            let id = line.and_then(|l| l.split('\t').next().map(|i| i.trim().to_string()));
-            Ok(typed.map(|t| (t, key.unwrap_or_default(), id.unwrap_or_default())))
+            let mut line: Vec<String> = line.unwrap_or_default().split('\t').map(String::from).collect();
+            line[0] = line[0].trim().into();
+            Ok(typed.map(|t| (t, key.unwrap_or_default(), line)))
         }
         Some(130) => Ok(None),
         _ => Err("fzf failed".into()),
@@ -944,9 +970,9 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
             agents::quoted(&here),
             agents::quoted(&at)
         );
-        // Sessions are searched by us, in everything he typed in them; the few
-        // projects by fzf, which forgives a letter left out.
-        let go = |to: &str| format!("change-prompt({to}> )+{}+reload:{list}", if to.starts_with("projects") { "enable-search+unbind(change)" } else { "disable-search+rebind(change)" });
+        // All is searched by us. fzf goes through the few projects as well, which is at
+        // once and lights what hit, and leaves them in our order.
+        let go = |to: &str| format!("change-prompt({to}> )+{}+reload:{list}", if to.starts_with("projects") { "enable-search" } else { "disable-search" });
         let switch = |key: &str, cases: &[(&str, &str)]| {
             let arms: String = cases.iter().map(|(from, to)| format!("'{from}> ') cat <<'PH'\n{}\nPH\n;; ", go(to))).collect();
             format!("{key}:transform:case $FZF_PROMPT in {arms}esac")
@@ -956,6 +982,9 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
         let all = switch("ctrl-e", &[("find", "find all"), ("find here", "find all here"), ("find all", "find"), ("find all here", "find here")]);
         let cmd = fzf(&[
             "--disabled",
+            "--ignore-case",
+            "--no-sort",
+            "--with-nth=2", // after that is what the line was found for
             "--prompt=find> ",
             &format!("--query={typed}"),
             "--header=first type @ agents (project=… harness=…) · / files · ! what waited · > commands · ? keys\nenter tab · ^s right · ^i below · ^o here\n^t projects · ^r this project · ^e agents' own too",
@@ -970,15 +999,18 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
         ])?;
         let mut cmd = cmd;
         cmd.arg("--print-query");
-        let Some((typed, key, mut id)) = picked(cmd, |_| ())? else { return Ok(()) };
+        let Some((typed, key, line)) = picked(cmd, |_| ())? else { return Ok(()) };
+        let part = |i: usize| line.get(i).cloned().unwrap_or_default();
+        let mut id = part(0);
         // The list follows what he types a moment later, and he may be faster:
-        // then the line under the cursor is not one he asked for, and the first
-        // of those that he did is. The projects are searched by fzf at once.
-        if !typed.trim().is_empty() && !Path::new(&id).is_dir() {
-            let now = |all| palette(&Query { typed: typed.clone(), pane: at.clone(), all, palette: true, ..Default::default() });
-            if !now(true).iter().any(|h| h.id == id) {
-                id = now(false).into_iter().next().ok_or("nothing matches")?.id;
-            }
+        // then the line under the cursor was found for something else, and the first
+        // of those that he asked for is it, in the same list. That the line fits too says
+        // nothing, since nearly every one does with gaps.
+        if !typed.trim().is_empty() && (id.is_empty() || part(2) != draw::plain(&typed)) {
+            let projects = Path::new(&id).is_dir();
+            let q = Query { words: Filter::new(&typed).words, typed, pane: at.clone(), all: part(3) == "all", project: part(4), projects, palette: true, ..Default::default() };
+            let now = if projects { hits(&q, &index::load()) } else { palette(&q) };
+            id = now.into_iter().next().ok_or("nothing matches")?.id;
         }
         if let Some(pane) = id.strip_prefix("pane:") {
             return client::ask(json!({"op": "focus", "pane": pane})).map(|_| ());

@@ -400,6 +400,11 @@ fn typed(text: &str) -> Option<String> {
 }
 
 impl Session {
+    /// Its title is a name: the owner gave it, or it is one word. All others are sentences.
+    pub fn has_name(&self) -> bool {
+        self.named || !self.note.name.is_empty() || !self.title.contains(' ')
+    }
+
     /// Read what was added since the last time. Whether anything changed; a
     /// transcript that is gone loses its path.
     fn refresh(&mut self) -> bool {

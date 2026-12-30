@@ -1032,7 +1032,7 @@ impl Core {
     /// Where he is in the settings: whatever closes the box, a key, a click or a request, comes after the last move in it.
     fn note_setting(&mut self) {
         if let Some(l) = self.list.as_ref().filter(|l| l.what == views::What::Settings) {
-            self.set_at = l.at;
+            self.set_at = if l.at == 0 { l.from } else { l.at }; // 0 while he types in the filter
         }
     }
 

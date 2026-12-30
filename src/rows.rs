@@ -50,27 +50,28 @@ impl Row {
         if self.lead || self.hidden { 0 } else { self.tab.wrapping_add(1) }
     }
 
-    /// Whether it is of the kind asked for and has every word.
-    pub fn is(&self, f: &Filter) -> bool {
-        let all = [&self.name, &self.tab_name, &self.pane, &self.program, &self.folder, self.state.word(), &self.about, &self.says, self.temporary()].join(" ").to_lowercase();
-        f.fits(&self.agent, &self.path) && f.words.iter().all(|w| all.contains(w.as_str()))
+    /// The number of its tab as it is searched: the hidden ones have a word in its place.
+    pub fn tab_word(&self) -> String {
+        if self.hidden { "hidden".into() } else { self.number().to_string() }
     }
 
-    fn temporary(&self) -> &'static str {
-        if self.temporary { "temporary" } else { "" }
+    /// How each word hits it where it does so best, or none if one does not or it is not of the kind asked for. The `project`
+    /// it is in by its name can have the words too.
+    pub fn hits(&self, project: &str, f: &Filter) -> Option<Vec<Hit>> {
+        let temporary = if self.temporary { "temporary" } else { "" };
+        let names = [&self.tab_name, &self.pane, &self.program, &self.folder, self.state.word(), temporary, &self.tab_word(), project];
+        hits(&f.words, &self.name, &names, &[&self.about, &self.says]).filter(|_| f.fits(&self.agent, &self.path))
     }
+}
 
-    /// The same as in fzf, where letters with gaps are enough and what stands for its tab and its project can have the words
-    /// too: how each word hits it where it does so best, or none if one does not.
-    pub fn hits(&self, tab: &str, project: &str, f: &Filter) -> Option<Vec<Hit>> {
-        let names = [&self.tab_name, &self.pane, &self.program, &self.folder, self.state.word(), self.temporary(), tab, project];
-        let best = |w: &String| {
-            let name = hit(&self.name, w, true).map(|h| (h.0, false));
-            let rest = names.iter().filter_map(|t| hit(t, w, true)).chain([&self.about, &self.says].into_iter().filter_map(|t| hit(t, w, false)));
-            name.into_iter().chain(rest.map(|h| (h.0, true))).min_by_key(far)
-        };
-        f.words.iter().map(best).collect::<Option<Vec<_>>>().filter(|_| f.fits(&self.agent, &self.path))
-    }
+/// How each word hits a row of a list where it does so best, as in fzf, where letters with gaps are enough: the row's name, what
+/// else in it is a name, or what it says in sentences. None if one word hits nothing.
+pub fn hits(words: &[String], name: &str, names: &[&str], said: &[&str]) -> Option<Vec<Hit>> {
+    let best = |w: &String| {
+        let rest = names.iter().filter_map(|t| hit(t, w, true)).chain(said.iter().filter_map(|t| hit(t, w, false)));
+        hit(name, w, true).map(|h| (h.0, false)).into_iter().chain(rest.map(|h| (h.0, true))).min_by_key(far)
+    };
+    words.iter().map(best).collect()
 }
 
 /// How a word hits a text, the best first: it is all of it, or a whole word in it.
