@@ -23,7 +23,7 @@ expect@10 T.screen~="q closes"
 kill p3
 expect@10 tab.2.panes=phantom,p3
 # Claude Code ended while it worked: it is there again, and nothing says that it is gone.
-write kill.sh "p=$($PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"phantom\") | .pid')\n[ $p -gt 1 ] || exit\nkill -9 $p; sleep 1; echo killed-$p; $PH_BIN waiting --history | grep -c gone"
+write kill.sh "p=$($PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"phantom\") | .pid')\n[ $p -gt 1 ] || exit\nkill -9 $p; n=0; q=; until [ ${q:-0} -gt 1 ] && [ $q != $p ] || [ $n -ge 200 ]; do n=$((n+1)); sleep 0.05; q=$($PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"phantom\") | .pid'); done; echo killed-$p; $PH_BIN waiting --history | grep -c gone"
 say S clear; sh kill.sh
 expect@15 S.text~="killed-" S.text~="\n0" tab.2.panes=phantom,p3 phantom.exit=
 expect T.screen!~="error"

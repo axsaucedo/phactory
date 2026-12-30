@@ -9,14 +9,19 @@ newtab L /bin/sh
 expect A.state=idle B.state=idle
 write b.sh "$PH_FAKE as B $PH_BIN tell A \"$1\"; echo \"$1\""
 type A "half"
-say L clear; echo 5000 > late; sh b.sh one-1
+say L clear; echo 3000 > late; sh b.sh one-1
 expect@10 L.text~="A held"
 type A " line\r"
 expect@5 A.text~="said: half line"
 expect@10 A.text~="took 2 lines: From claude (pane B), not typed by the host user: | one-1" A.state=idle
-sleep 4000
+# 5 s of ph's time go by with no turn told of, and then its agent says it.
+advance 5000
+expect A.state=idle
 expect@10 A.state=working
-sleep 500
+# What ph would type there comes before this line, so it is on the screen by then.
+advance 500
+say B hello
+expect B.text~="said: hello"
 expect B.state=idle B.text!~="your message"
 say L clear; rm late; echo ready-$((1+1))
 expect@5 L.text~="ready-2"
