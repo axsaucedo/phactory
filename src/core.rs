@@ -378,8 +378,8 @@ pub struct Core {
     /// The projects he has pinned, and the headings of the sidebar that he closed,
     /// each as the key of its group. Those are open again after a restart.
     pins: Vec<String>,
-    /// The pane that C-a } or C-a { led into a tab, and how that tab was before (pane_on).
-    passes: Option<(PaneId, Node)>,
+    /// The pane that C-a } or C-a { led into a tab, how that tab was before, and how it stood after the last of these keys (pane_on).
+    passes: Option<(PaneId, Node, Node)>,
     closed: BTreeSet<String>,
     aged: Instant,
     /// When to look which automations are due; None without any. Those whose
@@ -1455,6 +1455,22 @@ impl Core {
     /// before, as its last. So the same key leads through all panes. With no tab that way it goes round in its own, and a pane that is alone
     /// stays, since its tab would close.
     fn pane_on(&mut self, id: PaneId, back: bool) -> Result<(), String> {
+        let pane = self.under(id);
+        // Whoever moved a divider or rearranged the tab since the last of these keys made it as it is now: how it was before does not come back.
+        if self.passes.as_ref().is_some_and(|(p, _, stood)| *p == pane && self.tab_of(pane).is_none_or(|ti| self.tabs[ti].root != *stood)) {
+            self.passes = None;
+        }
+        let done = self.pane_step(id, back);
+        let now = self.tab_of(pane).map(|ti| self.tabs[ti].root.clone());
+        if let (Some((p, _, stood)), Some(now)) = (&mut self.passes, now)
+            && *p == pane
+        {
+            *stood = now;
+        }
+        done
+    }
+
+    fn pane_step(&mut self, id: PaneId, back: bool) -> Result<(), String> {
         let edge = |n: &Node, first: bool| {
             let mut all = Vec::new();
             n.leaves(&mut all);
@@ -1482,7 +1498,8 @@ impl Core {
             n.leaves(&mut all);
             all
         };
-        if let Some((_, tree)) = self.passes.replace((pane, before)).filter(|(p, tree)| *p == pane && panes(tree) == panes(&self.tabs[left].root)) {
+        let stands = self.tabs[to].root.clone();
+        if let Some((_, tree, _)) = self.passes.replace((pane, before, stands)).filter(|(p, tree, _)| *p == pane && panes(tree) == panes(&self.tabs[left].root)) {
             self.tabs[left].root = tree;
         }
         self.relayout();
