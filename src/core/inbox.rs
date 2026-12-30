@@ -251,9 +251,10 @@ impl Core {
 
     /// At a start: a question whose session has finished something since is over, though its row is still there. None finishes with a question open.
     /// One that was open when ph stopped stays, since nobody has answered it (a04).
+    /// Only what the session said itself to the phantom counts: `ph waiting --look` puts such a row there at any time.
     pub(super) fn old_questions(&mut self) {
         let of = |i: &Item| (i.pane.clone(), i.session.as_ref().map(|s| s.id.clone()));
-        let done: Vec<_> = self.inbox.open.iter().chain(&self.inbox.read).filter(|i| i.group == READ && i.run.is_empty() && i.session.is_some()).map(|i| (i.n, of(i))).collect();
+        let done: Vec<_> = self.inbox.read.iter().filter(|i| i.group == READ && i.how == TOLD && i.session.is_some()).map(|i| (i.n, of(i))).collect();
         self.is_read("went on", |i| i.left == 0 && i.group == HOLDS && i.run.is_empty() && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && done.iter().any(|(n, o)| *n > i.n && *o == of(i)));
     }
 
