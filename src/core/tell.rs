@@ -111,6 +111,7 @@ impl Core {
         let says = if r.claims { "a program that says it is " } else { "" };
         let who = match from {
             Some(p) => format!("{says}{} (pane {})", named(p), p.name),
+            None if r.from.starts_with(super::asks::CHECK) => r.from.clone(),
             None if r.claims => format!("{says}of pane {}, which has closed", r.from),
             None => "a program outside of ph".into(),
         };

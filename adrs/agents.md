@@ -430,7 +430,7 @@ Not cron: it leaves out what was due in sleep, and runs outside his login sessio
 
 **`--model` takes a whole id.** `opus` is refused, by having no digit in it: a short name means another model after an update, and nobody notices.
 
-**`--skip-if`** is a command run first with `/bin/sh` in the folder. If it exits with 0 there is nothing to do, and no agent is woken for that. It has 60 seconds; then the run begins.
+**`--skip-if`** is a command run first with `/bin/sh` in the folder. If it exits with 0 there is nothing to do, and no agent is woken for that. It has 60 seconds; then the run begins. Of ph it may only tell, read and wait, and what it leaves in the background ends with it. A run and its `--skip-if` never count as the host user, since any session may add an automation. Rejected: to note who added it, since any session may also edit it.
 
 The parser of schedules is ours (`src/auto/when.rs`, one page). A crate for cron brings one for dates as well, and reads no "weekly sat 09:00". When the clocks change, a time that is left out comes an hour later, and one that is there twice counts once.
 
