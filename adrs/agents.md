@@ -119,6 +119,15 @@ The host user, 27 December 2026: "how do we make it such that these requests can
 - **If ph hangs or is gone** the hook says no by itself there, with that reason: it asks every 5 s whether ph still answers.
 - **What still can stand still:** a question that is no permission (trust in a folder, a project's MCP servers, how to resume an old conversation, a login), "Run anyway?" after a block, where the turn is over, a Claude Code that is not the program of its pane but started by a shell in it (`ph new sh -c`, `ph quick --shell`), and Codex and Copilot, which have no such setting.
 
+**Copilot asks before it runs a shell command** (`at45`). The folder that ph starts it with has a hook for its event `PreToolUse`, which runs `ph hook --read copilot`. An act, or what ph cannot tell, goes to the same hold and the same card as Claude Code's question (`permit::refused`).
+
+- **The hook says no, or nothing.** By its documentation Copilot goes on after no word, and a hook's yes would stand above its own `--deny-tool`. So a yes on the card is no word: Copilot's own rules decide as they would have.
+- **Whatever is not a yes is a no there,** with the reason: no Floor, a text too long for a card, a ph that does not answer, 5 minutes where nobody sits. Claude Code has a menu of its own to fall back to, and here no word means that the command runs. For the same reason a look or a key in the pane lets no card go.
+- **The hook has a day, as the hold.** When its time is over Copilot kills it and the command runs. So ph says no before that by itself.
+- **`PreToolUse` and not `preToolUse`:** under that spelling Copilot gives the event with the names of Claude Code (`tool_name`, `tool_input.command`), so one reading serves both. The matcher `Bash` stands for its shells, so no other tool starts ph.
+- **The line ends in `|| true`,** as the one for Claude Code, since Copilot refuses every command, harmless ones too, while a hook fails.
+- **Only read and not tried,** in the documentation of its hooks on 30 December 2026 (docs.github.com, "GitHub Copilot hooks reference") and in the list of changes that comes with 1.0.130. What the real one does with a hook that waits for minutes nobody has seen yet.
+
 Tested with stand-ins (`at02` to `at04`, `s10`). On 28 December the real Claude Code and the real Floor did it with a scripted model and repositories on the disk: yes, no, once, and its own pane without ph, without the Floor and after the Floor was killed. Not tried with them: a subagent, a restart of ph while a card waits, and the commands of `gh`.
 
 ## A yes on a card does whatever is needed
@@ -540,7 +549,7 @@ All of it is in `src/texts/`, a file for each text, and `src/told.rs` brings it 
 |---|---|---|
 | Claude Code | `--append-system-prompt` | `--settings JSON`, with a hook that it reads beside those of the host user, and with `denyInsteadOfPrompting` if nobody sits at the session. In the command and not in a file: a file could be missing, from another ph, or changed by any session. If the session brings a `--settings` of its own, none: Claude Code takes one |
 | Codex | `-c developer_instructions=`, unless the host user has that setting, whose place it would take | `-c hooks.UserPromptSubmit=`, beside their own hooks. Codex asks once whether the command is trusted and keeps the answer itself. Only another command asks again, so no text stands in it |
-| Copilot | `--plugin-dir ~/.ph/agent-hooks/copilot`, its hook `sessionStart` | the same folder, its hook `userPromptTransformed`, which gives the prompt back with the lines before it |
+| Copilot | `--plugin-dir ~/.ph/agent-hooks/copilot`, its hook `sessionStart` | the same folder, its hook `userPromptTransformed`, which gives the prompt back with the lines before it. A third hook there is for its commands (`at45`) |
 
 **No prompt waits for the reminder** (`ph remind`). It asks no running ph, reads one variable of the pane and prints a text that is in the program. Claude Code starts it itself (`args`, `told::hook`), with no shell before it, and the other hooks of the phantom too. On 29 December 2026, at a load of 60 to 86, `/bin/sh` alone took 0.4 to 1.5 s in the middle and up to 14 s until it began, with no time of the processor, and the hook ran into its 5 s 33 times in an hour; `ph remind` itself took 0.1 s, at most 0.3. If the program is gone, Claude Code shows an error and goes on with the prompt (tried with the real one). Codex and Copilot take only a line for a shell, and there it ends well also then. Rejected: the hook in `~/.claude/settings.json`, which runs in each session outside of ph too and changes a file of theirs.
 

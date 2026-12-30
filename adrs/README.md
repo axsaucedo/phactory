@@ -40,7 +40,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 | `ph`, or `ph attach` with no pane | The client in the owner's terminal: starts the daemon if nothing answers on the socket, then attaches. |
 | `ph ls`, `ph new`, `ph send`, ... | One request each, for the owner and for agents. There is one daemon and one session: `ph ls` lays it out for a person as tabs that hold panes, and `--json` is the stable flat list for agents. |
 | `ph index` | Now and then, started by the daemon: brings the index of sessions up to date and ends. |
-| `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended, or that a prompt waits. With `--hold`, for a permission, it waits until that is answered, a day at most. |
+| `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended, or that a prompt waits. With `--hold`, for a permission, it waits until that is answered, a day at most. `--read copilot` does so before a shell command of Copilot. |
 | `ph phantom-run`, `ph phantom-panel`, `ph phantom-wait` | The phantom's pane, the page beside it, and the wait behind each of its turns, which wakes it. |
 | `ph phantom-send` | For a moment, started by the hook at the end of a turn of the phantom: sends the history of its notes to the address that the owner gave. |
 | `φactory.app` | For a moment, started by the daemon for each notification, and by macOS when one is clicked. |
