@@ -45,7 +45,7 @@ expect S.text~="code 0" A.kind= A.msg="round 2 is in results.md"
 phrun J ls --json
 expect J.out!~="round 2 starts now"
 # The folder of a session, and nothing outside of it.
-say S clear; mkdir -p x/sub; echo 1 > x/results.md; cd x; git init -q; git add results.md; git -c user.name=a -c user.email=a@b commit -qm 'feat: the numbers'; echo 2 > new.txt; clear; echo ready
+say S clear; mkdir -p x/sub; echo 1 > x/results.md; cd x; git init -q; git add results.md; git -c user.name=a -c user.email=a@b commit -qm 'feat: the numbers'; echo 2 > new.txt; clear; echo rea''dy
 expect@5 S.text~="ready\n"
 phrun F files S
 expect F.code=0 F.out~="results.md" F.out~="sub/" F.out~="?? new.txt" F.out~=": feat: the numbers"
