@@ -530,13 +530,15 @@ impl Pane {
     /// (saved.rs) goes in front of them. With anything else it is forgotten. It is not typed before that: what comes next would be
     /// joined to it, and no key takes a line away in every shell and state. It has to stand on the screen still, since a shell can clear
     /// that as it starts and an Enter out of habit must not run what nobody sees, and the shell has to be in front. True if there was one.
-    pub(super) fn runs_again(&mut self, bytes: &[u8]) -> bool {
-        if self.ran.is_empty() || bytes.is_empty() {
+    /// Only the keyboard itself (`hand`) runs it. An Enter of anybody else is one at an empty line, and the command waits on: a session
+    /// cannot run it, nor take it from them, and theirs can come before macOS has said whose the window is.
+    pub(super) fn runs_again(&mut self, bytes: &[u8], hand: bool) -> bool {
+        if self.ran.is_empty() || bytes.is_empty() || !hand && bytes == b"\r" {
             return false;
         }
         let ran = std::mem::take(&mut self.ran);
         let bare = |s: &str| s.split_whitespace().collect::<String>(); // it can go over several rows
-        let seen = || bare(&screen_text(&self.term)).contains(&bare(&format!("{}: {ran}", super::saved::ENTER)));
+        let seen = || bare(&screen_text(&self.term)).contains(&bare(&format!("{}: {}", super::saved::ENTER, super::saved::short(&ran))));
         if bytes == b"\r" && super::saved::fits(&ran) && pty::foreground(self.master.as_raw_fd()) == Some(self.pid) && seen() {
             self.input.send(ran.into_bytes());
         }
