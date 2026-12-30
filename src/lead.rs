@@ -505,7 +505,7 @@ pub fn tell(hook: bool) {
         if given["hook_event_name"] == "SessionStart" {
             wait::begins(since);
         }
-        print!("{}", wait::ended());
+        wait::tell_ended();
         let _ = fs::write(format!("{}/.transcript", dir()), given["transcript_path"].as_str().unwrap_or(""));
         let _ = fs::write(format!("{}/.said", dir()), facts.iter().map(|(name, text)| format!("{name}\t{text}\n")).collect::<String>());
     }
