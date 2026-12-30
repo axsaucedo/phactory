@@ -16,6 +16,8 @@ phrun W waiting
 expect W.out="no pane is waiting for you"
 write now "2026-12-24 15:20"
 crash runs
+# The notification comes after the 2 seconds that were set, on ph's own clock.
+advance 2000
 expect auto/runs.jsonl.lines=2 auto/runs.jsonl!~="\"end\":null" banners.last~="scan · claude	unfinished: ph was stopped while it ran"
 phrun W waiting
 expect W.out~="scan " W.out~="needs you: unfinished: ph was stopped while it ran"
