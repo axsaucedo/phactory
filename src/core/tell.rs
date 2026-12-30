@@ -295,7 +295,7 @@ impl Core {
                     left.push(t);
                 }
                 // Behind one that is held it is held too, or it would arrive before it.
-                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || left.iter().any(|l| l.held && l.pane == t.pane))) => {
+                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || self.stands_back(p) || left.iter().any(|l| l.held && l.pane == t.pane))) => {
                     if let Some(reply) = t.reply.take() {
                         let _ = reply.send(Some(Reply::text("held".into())));
                     }
@@ -497,6 +497,9 @@ impl Core {
         if p.at_prompt() {
             let asks = [p.kind.as_str(), &p.msg].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(": ");
             return Some(format!("it asks something ({asks})"));
+        }
+        if self.stands_back(p) {
+            return Some("its agent is stopped, and another program has the terminal".into());
         }
         if self.no_line(p.id) {
             return Some("the line to type in is not on its screen, so it may be asking the host user something".into());
