@@ -767,8 +767,14 @@ impl Core {
     /// still draws and while it asks something in a frame, so its state alone does not say that text may go in. The screen is
     /// looked at first: which program is in front is asked of macOS.
     pub(super) fn no_line(&self, id: PaneId) -> bool {
-        let Some(p) = self.panes.get(&id).filter(|p| p.exit.is_empty() && !p.unopened) else { return false };
-        let text = screen::screen_text(&p.term);
+        self.screen_of(id).is_some_and(|(p, text)| self.lineless(p, &text))
+    }
+
+    fn screen_of(&self, id: PaneId) -> Option<(&Pane, String)> {
+        self.panes.get(&id).filter(|p| p.exit.is_empty() && !p.unopened).map(|p| (p, screen::screen_text(&p.term)))
+    }
+
+    fn lineless(&self, p: &Pane, text: &str) -> bool {
         // The last such mark, near the end and with no frame after it: what stands higher up may be old, or come from a file.
         let mut after = text.trim_end().lines().rev().take_while(|r| !r.starts_with(['╭', '│', '╰'])).take(8);
         // In a window whose colours it knows, as Ghostty's, the line stands in a box of heavy strokes and has no mark.
@@ -781,11 +787,26 @@ impl Core {
     /// state does not tell, as after a block, where Claude Code has ended its turn and asks above its usual line. A message goes in
     /// there as ever, since it is typed into that line (tell.rs).
     pub(super) fn only_theirs(&self, id: PaneId) -> bool {
-        self.no_line(id) || self.asks_on_screen(id)
+        self.screen_of(id).is_some_and(|(p, text)| self.lineless(p, &text) || self.asks(p, &text))
     }
 
     pub(super) fn asks_on_screen(&self, id: PaneId) -> bool {
-        self.panes.get(&id).is_some_and(|p| p.exit.is_empty() && !p.unopened && dialog::stands(&p.term) && self.fg_agent(p).is_some())
+        self.screen_of(id).is_some_and(|(p, text)| self.asks(p, &text))
+    }
+
+    /// A card needs the whole question. Here a part of it near the end of the screen is enough, also where a narrow pane breaks its words, and
+    /// so are the words of Claude Code's list of blocked actions. A session that only quotes them there takes messages, and no keys but theirs.
+    fn asks(&self, p: &Pane, text: &str) -> bool {
+        const WORDS: [&str; 4] = ["Runanyway?", "ctrl+xo", "ctrl+xd", "rtoretry"];
+        let rows: Vec<&str> = text.trim_end().lines().rev().take(12).collect();
+        let end: String = rows.iter().rev().flat_map(|r| r.chars()).filter(|c| !c.is_whitespace() && !"│╰╭".contains(*c)).collect();
+        (WORDS.iter().any(|w| end.contains(w)) || dialog::dialog(text).is_some()) && self.fg_agent(p).is_some()
+    }
+
+    /// C-x begins a command of Claude Code, and after a block an answer: only from the host user, whatever stands on its screen.
+    pub(super) fn begins_a_command(&self, id: PaneId, bytes: &[u8]) -> bool {
+        let c_x = bytes.contains(&0x18) || bytes.windows(5).any(|w| w == b"\x1b[120" || w == b";120~");
+        c_x && self.panes.get(&id).is_some_and(|p| self.fg_agent(p).is_some_and(|a| a.1 == "claude"))
     }
 
     /// A known agent in the pane's foreground job, recognised by its

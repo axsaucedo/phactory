@@ -8,6 +8,13 @@ newtab A fake:claude agent
 write ask "⏺ I stopped there.\n\n╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions\n│ Claude says: Light the lamp\n│ │ make lamp\n╰ ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
 term T 160 40
 expect clients=1 A.state=idle
+# Such a window types into it, as long as nothing is asked. C-x is a command of Claude Code, and theirs at any time.
+write before.sh "(sleep 1; printf 'by-hand'; sleep 1; printf '\\001d'; sleep 1) | script -q /dev/null \"$PH_BIN\" attach A > before 2>&1; echo before-$((1+1))"
+say S sh before.sh
+expect@15 S.text~="before-2" A.text~="by-hand"
+keys C-u
+phrun P send A --key C-x
+expect P.code=1 P.err~="C-x begins a command of Claude Code in A, and only the host user's keyboard does that"
 say A dialog ask
 expect@5 A.state=done A.text~="Run anyway?"
 # ph send, by its key and by its text.
@@ -34,6 +41,14 @@ say A finish
 expect@5 A.state=done
 phrun P send A finish --enter
 expect P.code=0
+# The same in its list of blocked actions, which they have opened.
+write recent "[[\"Light the lamp\",\"make lamp\"]]"
+type A "/permissions\r"
+expect@5 A.text~="r to retry"
+phrun P send A --key r
+expect P.code=1 P.err~="only their keyboard answers there" A.text!~="let go: ["
+termkeys T Escape
+expect@5 A.text!~="r to retry"
 # A message goes in as ever.
 say A dialog ask
 expect@5 A.state=done A.text~="Run anyway?"

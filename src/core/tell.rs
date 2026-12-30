@@ -388,8 +388,14 @@ impl Core {
     /// his. An Enter ends the line. Nothing of that if it did not go in.
     pub(super) fn sent_to(&mut self, id: PaneId, data: Vec<u8>, he: bool, hand: bool) -> Reply {
         let asked = self.panes.get(&id).is_some_and(Pane::at_prompt); // it answers that, and then it asks no more
-        if !hand && !asked && self.asks_on_screen(id) {
-            return Reply::err(format!("{} asks the host user something on its screen, and only their keyboard answers there; ph tell reaches it", self.name_of(Some(id))));
+        if !hand && !asked {
+            let name = self.name_of(Some(id));
+            if self.asks_on_screen(id) {
+                return Reply::err(format!("{name} asks the host user something on its screen, and only their keyboard answers there; ph tell reaches it"));
+            }
+            if self.begins_a_command(id, &data) {
+                return Reply::err(format!("C-x begins a command of Claude Code in {name}, and only the host user's keyboard does that"));
+            }
         }
         let enter = data.ends_with(b"\r") || data == b"\x1b[13u";
         let sent = self.type_into(id, he, hand, |_| data);
