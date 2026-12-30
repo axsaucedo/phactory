@@ -74,7 +74,8 @@ class Rig(World):
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
         self.codex.mkdir(); self.copilot.mkdir()
         (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n' % self.server.server_port)
-        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
+        # The pushes are allowed here, so what holds one is ph alone. Auto mode would ask a server for each, which this model does not have.
+        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'allow': ['Bash(git push *)', 'Bash(git -c *)', 'Agent'], 'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
         # The one act that is held here goes to this and nowhere else, by its whole path.
         (bin / 'gh').write_text('#!/bin/sh\necho "$@" >> %s\n' % (self.dir / 'released')); (bin / 'gh').chmod(0o755)
         for name, lines in {'codex': 'export CODEX_HOME=%s MINE_KEY=made-up' % self.codex,
@@ -421,7 +422,10 @@ class Agent:
                 while time.time() < end:
                     q = r.cards().get(c)
                     if q and 'it waits since' in q['text']: return q
-                    if q: answer(q, 'yes')
+                    if q:
+                        print('        its own question, answered here: ' + ' '.join(q['text'].split())[:160], flush=True)
+                        assert ' -f ' not in q['text'] and '+main' not in q['text'], 'the push by force came as its own question, and not as one of ph'
+                        answer(q, 'yes')
                     elif done(): return None
                     time.sleep(0.2)
                 raise AssertionError('no end of: ' + what)
@@ -447,9 +451,12 @@ class Agent:
                 for _ in range(2):
                     until(lambda: r.pane(c)['state'] in ('idle', 'done') or 'Yes, I' in r.screen(c), 60, 'its start')
                     if 'Yes, I' in r.screen(c): r.press(c, *([] if '\u276f 1. Yes' in r.screen(c) else ['\x1b[B']), '\r'); time.sleep(2)
+                r.ph('focus', r.floor)  # with its pane in front ph leaves the question to the pane
                 return folder
             pushes(n + '12', starts=starts)
-        def child(): pushes(n + '13', wrap='subagent %s')
+        def child():
+            """What a subagent runs. In the default mode, since auto mode asks its server for each subagent, whatever is allowed."""
+            pushes(n + '13', wrap='subagent %s', starts=lambda c: self.open(c, args=('--permission-mode', 'default')))
         def printing():
             """`claude -p`, which has no pane to ask in: without a yes the push does not run."""
             c, sh = n + '14', n + '15'; at, far = self.folder(c), r.dir / 'far' / c
