@@ -1147,6 +1147,18 @@ fn caffeinate(args: &[String]) {
     }
 }
 
+/// `phfake cut-short CMD...`: runs it, reads the first 5 letters of what it says on stderr and no more, and then kills it. One that says
+/// more than a pipe holds is in the middle of that.
+fn cut_short(cmd: &[String]) {
+    let mut child = Command::new(&cmd[0]).args(&cmd[1..]).stderr(Stdio::piped()).spawn().expect("a program to cut short");
+    let (mut said, mut b) = (child.stderr.take().expect("its stderr"), [0; 5]);
+    let began = said.read_exact(&mut b).is_ok();
+    let runs = matches!(child.try_wait(), Ok(None));
+    let _ = child.kill();
+    let _ = child.wait();
+    println!("began {began}: {}\nstill ran {runs}", lossy(&b));
+}
+
 /// Where `phfake as` leaves its commands for the program in a pane, a folder each.
 fn asked(pane: &str) -> std::path::PathBuf {
     std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("as").join(pane)
@@ -1446,6 +1458,9 @@ pub fn main() {
     }
     if argv.get(1).is_some_and(|a| a == "helper") {
         return sleep_ms(argv.get(2).map_or(0, |ms| atoi(ms)) as _);
+    }
+    if argv.get(1).is_some_and(|a| a == "cut-short") && argv.len() > 2 {
+        return cut_short(&argv[2..]);
     }
     if argv.get(1).is_some_and(|a| a == "as") && argv.len() > 3 {
         say_as(&argv[2..]);
