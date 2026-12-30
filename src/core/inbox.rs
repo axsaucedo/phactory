@@ -399,7 +399,13 @@ impl Core {
         if let Some(i) = rows().find(|i| i.kind == ASKED && is(&i.says)) {
             return Ok(Asked::Row(i.says.clone()));
         }
-        let now = Some(&p.needs).filter(|n| !n.is_empty()).or_else(|| rows().rfind(|i| i.kind == ASKED).map(|i| &i.says));
+        // The row of a run has no pane of its own: it stands for the one that its agent is still in, as in `waiting`.
+        let runs = self.auto_needs();
+        let run = self.inbox.open.iter().find(|i| runs.iter().any(|r| r["pane"] == p.name.as_str() && r["run_id"] == i.run.as_str()));
+        if run.is_some_and(|i| is(&i.says) || is(i.said())) {
+            return Ok(Asked::Run);
+        }
+        let now = Some(&p.needs).filter(|n| !n.is_empty()).or_else(|| rows().rfind(|i| i.kind == ASKED).or(run).map(|i| &i.says));
         Err(now.map_or("what the card asks is over, and the session waits for nothing now".into(), |n| format!("it asks something else by now than the card says: {n}")))
     }
 

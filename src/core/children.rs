@@ -20,6 +20,8 @@ pub(super) const NEEDS: &str = "needs";
 pub(super) enum Asked {
     Need(String),
     Row(String),
+    /// What a run that stopped short needs. That is over by itself once its agent works again (`taken_up`).
+    Run,
 }
 
 /// No more than this many for one pane, whatever a program prints.
