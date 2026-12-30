@@ -1,7 +1,7 @@
 # Codex asks ph before it runs a command, by its hook PreToolUse, which ph gives it on the command line. An act that waits for a yes gets its card,
 # and Codex waits with it. The hook says no with its reason, or nothing: after a yes the command runs as it would have. A command that does no
 # such act runs at once. Codex shows no question meanwhile, so a look at its pane or a key there answers nothing. Where nobody sits the act is
-# refused after 5 minutes, and without a Phactory Floor at once. The commands are only words here: the stand-in runs none. How the hook is called
+# refused at once, and its card holds nothing up. The commands are only words here: the stand-in runs none. How the hook is called
 # was read in the documentation of Codex 0.180.0 (codex_tool in phfake) and not tried with the real one. Nor does this try the day that the hook has.
 ref: work m4m, part 4, 30 December 2026
 write phantom/.transcript "/an-older-talk"
@@ -15,68 +15,85 @@ expect clients=1 B.state=idle
 say S sh new.sh
 expect@10 S.text~="made-2" A.session~="kid-1"
 expect@5 told-args-A~="|hooks.PreToolUse=" told-args-A~="hook --read codex" told-args-A~="|-c|hooks.UserPromptSubmit="
-# No Floor is there that could show a card.
-say A codex-tool gh release create v0
-expect@10 A.text~="Command blocked by PreToolUse hook: This waits for the host user's yes"
-expect A.text!~="ran: gh release create v0" asks!~="A held"
-phrun P set "panel=exec sh $PH_DIR/floor.sh"
-termkeys T C-a g
-expect@15 focus=phantom T.screen~="FLOOR"
-# What does no such act.
-say A codex-tool cargo build --release
-expect@10 A.text~="ran: cargo build --release"
-say A codex-tool git push origin main
-expect@10 A.text~="ran: git push origin main"
-expect asks!~="A held" mandate-ledger.md.lines=0
-# A no.
-say A codex-tool gh release create v1
-expect@10 asks~="A held"
-focus A
-expect@5 focus=A
-termkeys T Down
-sleep 2500
-expect asks~="A held" A.text!~="ran: gh release create v1"
-# The stand-in has 2 signs of that key in its line, which would stand before its next command.
-termkeys T Backspace Backspace
-focus p5
-expect@5 focus=p5
-termkeys T C-u
-type p5 "no A\r"
-expect@10 A.text~="Command blocked by PreToolUse hook: The host user said no to this" asks!~="A held"
-expect A.text!~="ran: gh release create v1" mandate-ledger.md.lines=1 mandate-ledger.md.last~="gh release create v1"
-# A yes, for this one.
-say A codex-tool gh release create v2
-expect@10 asks~="A held"
-expect A.text!~="ran: gh release create v2"
-termkeys T C-u
-type p5 "yes A\r"
-expect@10 A.text~="ran: gh release create v2" asks!~="A held"
-# Nobody answers.
-say A codex-tool git push --force origin main
-expect@10 asks~="A held"
-advance 310000
-expect@10 A.text~="Command blocked by PreToolUse hook: Nobody has answered this" asks!~="A held"
-expect A.text!~="ran: git push --force origin main" mandate-ledger.md.last~="nobody answered within 5 minutes, so ph refused it for now"
-# One that the host user starts has the check too, and no reminder. Its card waits for as long as they need.
+# One that the host user starts has the check too, and no reminder.
 write own.sh "$PH_BIN new --no-focus -n H codex 'look id=his-1'; echo own-$((1+1))"
 say S clear; sh own.sh
 expect@10 S.text~="own-2" H.session~="his-1"
 expect@5 told-args-H~="hooks.PreToolUse=" told-args-H!~="UserPromptSubmit"
-say H codex-tool gh release create v3
+# No Floor is there that could show a card.
+say H codex-tool gh release create v0
+expect@10 H.text~="Command blocked by PreToolUse hook: This waits for the host user's yes"
+expect H.text!~="ran: gh release create v0" asks!~="H held"
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+# What does no such act.
+say H codex-tool cargo build --release
+expect@10 H.text~="ran: cargo build --release"
+say H codex-tool git push origin main
+expect@10 H.text~="ran: git push origin main"
+expect asks!~="H held" mandate-ledger.md.lines=0
+# A no.
+say H codex-tool gh release create v1
 expect@10 asks~="H held"
+focus H
+expect@5 focus=H
+termkeys T Down
+sleep 2500
+expect asks~="H held" H.text!~="ran: gh release create v1"
+# The stand-in has 2 signs of that key in its line, which would stand before its next command.
+termkeys T Backspace Backspace
+focus p6
+expect@5 focus=p6
+focus p6
+termkeys T C-u
+type p6 "no H\r"
+expect@10 H.text~="Command blocked by PreToolUse hook: The host user said no to this" asks!~="H held"
+expect H.text!~="ran: gh release create v1" mandate-ledger.md.lines=1 mandate-ledger.md.last~="gh release create v1"
+# A yes, for this one.
+say H codex-tool gh release create v2
+expect@10 asks~="H held"
+expect H.text!~="ran: gh release create v2"
+focus p6
+termkeys T C-u
+type p6 "yes H\r"
+expect@10 H.text~="ran: gh release create v2" asks!~="H held"
+# One that nobody sits at: refused at once, a short form without a card, and one that is written out in full with one. After the yes the very same runs.
+say A codex-tool git push --force origin main
+expect@10 A.text~="Command blocked by PreToolUse hook: This needs the host user's yes" A.text~="written out in full" asks!~="A held"
+say A codex-tool gh repo delete github.com/me/first --yes
+expect@10 A.text~="it is on their card now" asks~="A held"
+say A finish
+expect@5 A.state=done
+advance 11000
+focus p6
+termkeys T C-u
+type p6 "yes A\r"
+expect@10 asks!~="A held" A.text~="the host user said yes on their card" A.state=working
+say A finish
+say A codex-tool gh repo delete github.com/me/first --yes
+expect@10 A.text~="ran: gh repo delete github.com/me/first --yes"
+expect A.text!~="ran: git push --force origin main"
+# The card of one that the host user started waits for as long as they need. A new one, on whose screen no earlier no stands.
+write own2.sh "$PH_BIN new --no-focus -n I codex 'look id=his-2'; echo own-$((1+2))"
+say S clear; sh own2.sh
+expect@10 S.text~="own-3" I.session~="his-2"
+say I codex-tool gh release create v3
+expect@10 asks~="I held"
 advance 3600000
 sleep 300
-expect asks~="H held" H.text!~="ran: gh release create v3" H.text!~="Command blocked"
-focus p5
+expect asks~="I held" I.text!~="ran: gh release create v3" I.text!~="Command blocked"
+focus p6
 termkeys T C-u
-type p5 "yes H\r"
-expect@10 H.text~="ran: gh release create v3"
+type p6 "yes I\r"
+expect@10 I.text~="ran: gh release create v3"
 # An event that ph cannot read waits if it speaks of such a thing, and else not. Outside of ph the hook says nothing.
 write odd.sh "say() { echo \"$1\" | $PH_BIN hook --read codex | wc -c | tr -d ' '; }; say '{\"tool_input\":{\"cmd\":\"ls\"}}'; say 'through the night'; (unset PH_PANE; say '{\"tool_input\":{\"command\":\"gh release create v4\"}}'); echo quiet-$((1+1)); echo '{\"tool_input\":{\"cmd\":\"gh release create v5\"}}' | $PH_BIN hook --read codex | jq -r .hookSpecificOutput.permissionDecision; echo odd-$((1+1))"
 say S clear; sh odd.sh
 expect@10 S.text~="0\n0\n0\nquiet-2" asks~="S held"
+focus p6
 termkeys T C-u
-type p5 "no S\r"
+type p6 "no S\r"
 expect@10 S.text~="quiet-2\ndeny\nodd-2"
 # Both have it again after a restart, where ph types the command, and so does a quick prompt.
 write told-args-A "nothing"

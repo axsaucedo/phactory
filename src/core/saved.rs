@@ -107,6 +107,9 @@ struct SavedPane {
     proof: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     to_try: String,
+    /// It has a card or a yes that did not hold it up (permit.rs). Only that, and never which.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    owes: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     tried: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -301,7 +304,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), given: p.given, explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, opener: p.opener, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() }, from: if p.here.is_empty() || p.here == p.cwd { String::new() } else { p.cwd.clone() }, ran: p.ran.clone(), held: p.held.clone(), unknown: if p.agent.is_none() { p.fg.as_ref().and_then(|f| f.agent).map_or(String::new(), |a| a.1.into()) } else { String::new() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), given: p.given, explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), owes: self.permits.owes(p.id), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, opener: p.opener, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() }, from: if p.here.is_empty() || p.here == p.cwd { String::new() } else { p.cwd.clone() }, ran: p.ran.clone(), held: p.held.clone(), unknown: if p.agent.is_none() { p.fg.as_ref().and_then(|f| f.agent).map_or(String::new(), |a| a.1.into()) } else { String::new() } }))
                 .collect(),
         }
     }
@@ -551,6 +554,9 @@ impl Core {
                 if let Some(p) = self.panes.get_mut(&id).filter(|_| sp.spoke) {
                     p.spoke = true;
                     self.comes_back(id);
+                }
+                if sp.owes && sp.agent.is_some() {
+                    self.ph_tells(id, "From ph: ph was started again, so your question to the host user from before is gone, and a yes to it too. If it still matters, run the command again: it gets a new card.".into());
                 }
                 if let Some(c) = cut.iter().position(|c| c.pane == sp.name && sp.feed.is_empty()) {
                     self.was_cut(cut.swap_remove(c), id, sp.agent.clone());

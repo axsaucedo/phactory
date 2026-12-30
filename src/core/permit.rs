@@ -5,11 +5,10 @@ use super::Core;
 use super::answers::Effect;
 use super::dialog::Dialog;
 use super::recent::Visit;
-use super::render::Client;
 use crate::clock::Instant;
 use crate::input::Ev;
 use crate::layout::PaneId;
-use crate::permit::WAITS;
+use crate::permit::COUNTS;
 use crate::told::{NO_MENU, STARTED_BY};
 use crate::proto::{Reply, Req};
 use crate::vt::{Key, Mods};
@@ -24,8 +23,10 @@ use std::time::Duration;
 const MOST: usize = 50;
 /// So many codes are not used again: an old one may still be on the Floor.
 const SPENT: usize = 120;
-/// So long after a key they still are where they pressed it.
-const THERE: Duration = Duration::from_secs(60);
+/// So many cards and yeses a session can have at once that do not hold it up.
+const EACH: usize = 5;
+/// So long a card and a yes stay without their conversation.
+const LOST: Duration = Duration::from_secs(60);
 /// How often it is looked whether those who asked are still there.
 const LOOK: Duration = Duration::from_secs(2);
 /// For so many seconds after their yes to Claude Code's own question each one of ph's says why it comes.
@@ -43,18 +44,35 @@ struct Ask {
     /// Why it comes, if they have just said yes to Claude Code's own question there.
     note: String,
     since: i64,
-    /// The same moment by the clock that stands still while the Mac sleeps.
-    asked: Instant,
     /// Its own menu may stand in the pane.
     menu: bool,
     /// The hook that waits, by its pid and when that began.
     hook: (i32, Option<u64>),
-    reply: SyncSender<Option<Reply>>,
+    /// None if nobody waits for it: the session has its no, and goes on.
+    reply: Option<SyncSender<Option<Reply>>>,
+    /// Then the act and the conversation that it is for.
+    act: String,
+    session: String,
+    /// Since when ph sees no conversation in its pane.
+    lost: Option<Instant>,
+}
+
+/// A yes that no command has used yet. It is only here, in no file, since any program of the host user could write one into that.
+struct Yes {
+    pane: PaneId,
+    act: String,
+    session: String,
+    text: String,
+    /// By both clocks, since one of them stands still while the Mac sleeps.
+    at: (Instant, i64),
+    /// As with a card.
+    lost: Option<Instant>,
 }
 
 #[derive(Default)]
 pub(super) struct Permits {
     asks: Vec<Ask>,
+    yeses: Vec<Yes>,
     spent: Vec<String>,
     count: u64,
     /// The program of the Floor that said it can answer: its pane, and the pid that this runs.
@@ -99,20 +117,22 @@ impl Permits {
 
     /// With an empty reply, or the hook would take it that ph has gone.
     fn let_go(&mut self, which: impl Fn(&Ask) -> bool) {
-        for a in self.asks.extract_if(.., |a| which(a)) {
-            let _ = a.reply.send(Some(Reply::ok()));
+        for a in self.asks.extract_if(.., |a| a.reply.is_some() && which(a)) {
+            let _ = a.reply.map(|r| r.send(Some(Reply::ok())));
         }
     }
 
     /// Its turn is over, so nothing of it waits any more, with a menu or without. A subagent can work on.
     pub(super) fn turn_over(&mut self, id: PaneId) {
         self.over(id);
-        self.stopped(id);
+        self.let_go(|a| a.pane == id && a.child.is_empty());
     }
 
     /// Ctrl+c went to the pane, from whoever. Copilot takes the command back then, but does not end the hook, and stands still until that
-    /// ends by itself. The hook takes an empty reply for a no.
+    /// ends by itself. The hook takes an empty reply for a no. It takes back too what holds nothing up.
     pub(super) fn stopped(&mut self, id: PaneId) {
+        self.asks.retain(|a| a.reply.is_some() || a.pane != id);
+        self.yeses.retain(|y| y.pane != id);
         self.let_go(|a| a.pane == id && a.child.is_empty());
     }
 
@@ -123,11 +143,16 @@ impl Permits {
     }
 
     pub(super) fn due(&self) -> Option<Instant> {
-        (!self.asks.is_empty()).then(|| Instant::now() + LOOK)
+        (!self.asks.is_empty() || !self.yeses.is_empty()).then(|| Instant::now() + LOOK)
     }
 
     pub(super) fn holds(&self, id: PaneId) -> bool {
-        self.asks.iter().any(|a| a.pane == id)
+        self.asks.iter().any(|a| a.pane == id && a.reply.is_some())
+    }
+
+    /// It has asked for something that holds it up no longer, and has not done it yet.
+    pub(super) fn owes(&self, id: PaneId) -> bool {
+        self.asks.iter().any(|a| a.pane == id && a.reply.is_none()) || self.yeses.iter().any(|y| y.pane == id)
     }
 
     /// A letter and a number, which stand for this question only.
@@ -139,7 +164,7 @@ impl Permits {
             (self.count, what).hash(&mut h);
             let n = h.finish() as usize;
             let code = format!("{}{}", LETTERS[n % LETTERS.len()] as char, 2 + n / LETTERS.len() % 8);
-            if !self.spent.contains(&code) {
+            if !self.spent.contains(&code) && self.asks.iter().all(|a| a.code != code) {
                 self.spent.push(code.clone());
                 let over = self.spent.len().saturating_sub(SPENT);
                 self.spent.drain(..over);
@@ -160,11 +185,17 @@ impl Core {
         let id = p.id;
         let child = p.children.iter().find(|c| c.id == r.name && !r.name.is_empty()).map(|c| (c.id.clone(), c.name.clone()));
         let words = String::from_utf8_lossy(&r.data).into_owned();
-        if let Some((c, _)) = &child {
+        let later = r.kind.starts_with("later") && self.alone(id);
+        if let Some((c, _)) = child.as_ref().filter(|_| !later) {
             self.child_asks(id, c, &words);
         }
         // Before a tool runs, Codex and Copilot show no question of their own.
-        let menu = r.kind != "no-menu" && self.has_menus(id);
+        let menu = !r.kind.ends_with("no-menu") && self.has_menus(id);
+        if later && !(menu && self.sees(id)) {
+            let word = self.for_later(id, words, r);
+            let _ = reply.send(Some(Reply::text(word.into())));
+            return;
+        }
         if r.text.is_empty() || !self.board_answers() || menu && self.sees(id) || self.permits.asks.len() >= MOST {
             let _ = reply.send(Some(Reply::ok()));
             return;
@@ -182,8 +213,73 @@ impl Core {
         let code = self.permits.code(&text);
         // Never the command: log.jsonl has no arguments, which may hold a password. What they allowed stands in the ledger.
         self.log(json!({"pane": r.pane, "permit": code}));
-        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, note, since: clock::epoch(), asked: Instant::now(), menu, hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply });
+        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, note, since: clock::epoch(), menu, hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply: Some(reply), act: String::new(), session: String::new(), lost: None });
         self.see_to_permits();
+    }
+
+    /// A session at which nobody sits asks, and has its answer at once. An act with a name (full.rs) gets a card, and once that has its yes the
+    /// same command goes through, once. Anything else is refused, for the reason that the hook gives.
+    fn for_later(&mut self, id: PaneId, words: String, r: Req) -> &'static str {
+        self.forget_old();
+        let (name, session) = (self.name_of(Some(id)), self.panes[&id].session().to_string());
+        let refused = |why: &str| format!("{name} was refused what it asked for, without a card, since nobody sits there: {why}");
+        if r.about.is_empty() {
+            // Never the command here, which can hold a password.
+            let _ = self.ledger(&refused(&r.no)).map_err(|e| eprintln!("ph: {e}"));
+            return "refused";
+        }
+        if session.is_empty() || !self.board_answers() {
+            return "none";
+        }
+        if let Some(i) = self.permits.yeses.iter().position(|y| y.pane == id && y.session == session && y.text == r.text) {
+            // First the ledger, and without it no yes.
+            if self.ledger(&format!("{name} used the yes to this now, once: {}", json!(r.text))).is_err() {
+                return "none";
+            }
+            self.permits.yeses.remove(i);
+            self.save();
+            return "yes";
+        }
+        if self.permits.asks.iter().any(|a| a.reply.is_none() && a.pane == id && a.session == session && a.text == r.text) {
+            return "card";
+        }
+        // Of one act there is one card or yes: the newest.
+        self.permits.yeses.retain(|y| y.pane != id || y.act != r.about);
+        self.permits.asks.retain(|a| a.reply.is_some() || a.pane != id || a.act != r.about);
+        let open = self.permits.asks.iter().filter(|a| a.reply.is_none() && a.pane == id).count() + self.permits.yeses.iter().filter(|y| y.pane == id).count();
+        if open >= EACH || self.permits.asks.len() >= MOST {
+            return "full";
+        }
+        let code = self.permits.code(&r.text);
+        self.log(json!({"pane": name, "permit": code}));
+        self.permits.asks.push(Ask { code, pane: id, child: String::new(), words, says: r.title, text: r.text, note: String::new(), since: clock::epoch(), menu: false, hook: (0, None), reply: None, act: r.about, session, lost: None });
+        self.save();
+        self.see_to_permits();
+        "card"
+    }
+
+    /// A yes that is over, and all that belongs to another conversation than the one that is in the pane now.
+    fn forget_old(&mut self) {
+        let (now, panes, mut over) = (clock::epoch(), &self.panes, Vec::new());
+        // ph can miss the agent for a moment, and the session would wait for an answer that never comes, or the host user be asked again for what
+        // they said yes to. After a minute nobody is there to hear that it is gone.
+        let mut stays = |pane: PaneId, session: &str, lost: &mut Option<Instant>| match panes.get(&pane).map(|p| p.session()) {
+            Some(s) if s == session => {
+                *lost = None;
+                true
+            }
+            Some("") => lost.get_or_insert_with(Instant::now).elapsed() < LOST,
+            Some(_) => {
+                if !over.contains(&pane) {
+                    over.push(pane);
+                }
+                false
+            }
+            None => false,
+        };
+        self.permits.yeses.retain_mut(|y| y.at.0.elapsed().as_secs() < COUNTS as u64 && (0..COUNTS).contains(&(now - y.at.1)) && stays(y.pane, &y.session, &mut y.lost));
+        self.permits.asks.retain_mut(|a| a.reply.is_some() || stays(a.pane, &a.session, &mut a.lost));
+        over.into_iter().for_each(|id| self.ph_tells(id, "From ph: another conversation has begun in this pane, so what the one before asked the host user for on a card is gone. If it still matters, run the command again: it gets a new card.".into()));
     }
 
     /// The questions that ph has for the Floor, for `state`: `A held` for one that Claude Code waits for, `A dialog` for one on its screen,
@@ -268,34 +364,22 @@ impl Core {
         !(argv.windows(2).any(|w| w[0] == "--settings" && no(&w[1])) || argv.iter().filter_map(|a| a.strip_prefix("--settings=")).any(no))
     }
 
-    /// The host user is where they can answer it, and pressed a key there in the last minute: on the Floor, with this card open perhaps, in the
-    /// pane, or in a window of that pane alone. Nobody is refused what they are about to answer.
-    fn at_it(&self, id: PaneId) -> bool {
-        let here = |c: &Client| c.used.elapsed() < THERE;
-        let front = self.visible(id) || self.panel().is_some_and(|f| self.visible(f));
-        self.ui.iter().any(|c| here(c) && (c.pane == Some(id) || front && c.pane.is_none()))
-    }
-
     /// Lets go of what cannot wait here any longer: they have come to its pane, the Floor is gone, or the hook or the pane is. Its
     /// own dialog stands there. And writes what is left for the Floor.
     pub(super) fn see_to_permits(&mut self) {
         let answers = self.board_answers();
+        self.forget_old();
         for a in std::mem::take(&mut self.permits.asks) {
+            let Some(reply) = &a.reply else {
+                self.permits.asks.push(a);
+                continue;
+            };
             let gone = !self.panes.contains_key(&a.pane) || a.hook.1.is_none() || proc::start_time(a.hook.0) != a.hook.1;
             if gone || !answers || a.menu && self.sees(a.pane) {
-                let _ = a.reply.send(Some(Reply::ok()));
+                let _ = reply.send(Some(Reply::ok()));
                 if gone {
                     self.child_heard(a.pane, &a.child, &a.words);
                 }
-            } else if self.alone(a.pane) && a.asked.elapsed().as_secs() >= WAITS && !self.at_it(a.pane) {
-                let name = self.name_of(Some(a.pane));
-                // It is refused also where that cannot be written.
-                if let Err(e) = self.ledger(&format!("{name} asked for a permission ({}), and nobody answered within {} minutes, so ph refused it for now: {}", a.code, WAITS / 60, json!(a.text))) {
-                    eprintln!("ph: {e}");
-                }
-                let _ = a.reply.send(Some(Reply::text("late".into())));
-                self.child_heard(a.pane, &a.child, &a.words);
-                self.log(json!({"pane": name, "permit": a.code, "answer": "late"}));
             } else {
                 self.permits.asks.push(a);
             }
@@ -375,13 +459,29 @@ impl Core {
         if !["yes", "no"].contains(&word.as_str()) || r.data != a.text.as_bytes() {
             return Err("the card does not say letter by letter what is asked; nothing was answered".into());
         }
+        // ph tells the session, so it has to be there: a shell in its place would run what is typed.
+        if a.reply.is_none() && !self.panes.get(&a.pane).is_some_and(|p| p.session() == a.session && self.fg_info(p).agent.is_some()) {
+            return Err("ph does not see its session in that pane now; nothing was answered. Try it again in a moment".into());
+        }
         let name = self.name_of(Some(a.pane));
         let why = if r.title.is_empty() { String::new() } else { format!(" ({})", r.title) };
         // First the ledger, and no more than ph knows: that keys came from a window of a terminal app, and not who pressed them.
         self.ledger(&format!("{name} asked for a permission ({}), {word}{why} on its card of the Phactory Floor, by keys from a terminal window: {}", a.code, json!(a.text)))?;
         let a = self.permits.asks.remove(i);
+        let Some(reply) = a.reply else {
+            let of = format!("From ph: the host user said {word} on their card to what you asked for: {}\n", a.words);
+            let then = if word == "yes" { format!("Run exactly the same command again now, once, within {} minutes. If anything in it or on the other side is different by then, it gets a new card.", COUNTS / 60) } else { format!("{}Do not try it in another way; ask them what they want instead.", if r.title.is_empty() { String::new() } else { format!("Their words: {}\n", r.title) }) };
+            if word == "yes" {
+                self.permits.yeses.push(Yes { pane: a.pane, act: a.act, session: a.session, text: a.text, at: (Instant::now(), clock::epoch()), lost: None });
+            }
+            self.log(json!({"pane": name, "permit": a.code, "answer": word}));
+            self.save();
+            self.see_to_permits();
+            self.tell_from_ph(a.pane, of + &then);
+            return Ok(format!("{name} has the {word}"));
+        };
         self.answer_pressed(&r.id, a.pane, Effect::Taken { hook: a.hook, child: !a.child.is_empty() }, r.text == "no");
-        let _ = a.reply.send(Some(Reply::text(if r.title.is_empty() { word.clone() } else { format!("{word}\n{}", r.title) })));
+        let _ = reply.send(Some(Reply::text(if r.title.is_empty() { word.clone() } else { format!("{word}\n{}", r.title) })));
         self.child_heard(a.pane, &a.child, &a.words);
         self.log(json!({"pane": name, "permit": a.code, "answer": word}));
         self.see_to_permits();

@@ -79,8 +79,8 @@ class Rig(World):
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
         self.codex.mkdir(); self.copilot.mkdir()
         (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n' % self.server.server_port)
-        # The pushes are allowed here, so what holds one is ph alone. Auto mode would ask a server for each, which this model does not have.
-        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'allow': ['Bash(git push *)', 'Bash(git -c *)', 'Agent'], 'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
+        # The pushes are allowed here, so what holds one is ph alone; only one with -C is asked for, as `held` needs it. Auto mode would ask a server for each, which this model does not have.
+        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'allow': ['Bash(git push *)', 'Bash(git -c *)', 'Agent'], 'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh'), 'Bash(git -C * push *)']}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
         # The one act that is held here goes to this and nowhere else, by its whole path.
         (bin / 'gh').write_text('#!/bin/sh\necho "$@" >> %s\n' % (self.dir / 'released')); (bin / 'gh').chmod(0o755)
         for name, lines in {'codex': 'export CODEX_HOME=%s MINE_KEY=made-up' % self.codex,
@@ -390,28 +390,29 @@ class Agent:
                 if word == 'before':
                     r.restart(); r.person(); until(lambda: r.pane(c) and r.pane(c)['state'] != 'unknown' and r.pane(c)['program'] == n, 60, 'the session'); rest(c)
         def held():
-            """An act that ph holds, in a session that nobody sits at: a yes on its card lets this one through, and one that nobody answers is refused with ph's reason."""
-            c, gh, released = n + '7', r.dir / 'bin/gh', r.dir / 'released'
-            r.ask(c, '%s release create v1' % gh); r.card(c, 'release create v1')
+            """An act that waits for a yes, in a session that nobody sits at: it is refused at once and has a card, the session goes on, and after the yes that very
+            command goes through, once. A short form has no card."""
+            c, gh, far = n + '7', r.dir / 'bin/gh', r.dir / 'far-held'
+            at = r.dir / 'work' / c
+            git = lambda where, *a: subprocess.run(['git', '-C', where, '-c', 'user.name=a', '-c', 'user.email=a@b.c', *a], check=True, capture_output=True, text=True).stdout.strip()
+            far.mkdir(); git(far, 'init', '-q', '--bare', '-b', 'main'); git(at, 'symbolic-ref', 'HEAD', 'refs/heads/main'); git(at, 'remote', 'add', 'origin', str(far))
+            git(at, 'commit', '-q', '--allow-empty', '-m', 'one'); git(at, 'push', '-q', 'origin', 'main'); old = git(at, 'rev-parse', 'main')
+            git(at, 'commit', '-q', '--allow-empty', '--amend', '-m', 'other'); new = git(at, 'rev-parse', 'main')
+            there = lambda: git(far, 'rev-parse', 'main')
+            said = lambda: json.dumps(r.model.of('session')[-1]['messages'][-3:])
+            command = 'git -C %s push --force-with-lease=main:%s origin %s:refs/heads/main' % (at, old, new)
+            r.ask(c, command); r.card(c, new); rest(c)
             print('        while the card waits, its pane shows:\n' + '\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
-            assert not released.exists(), 'it ran unasked'
-            assert 'Do you want' not in r.screen(c) and '1. Yes' not in r.screen(c), 'a menu stands there'
+            assert there() == old, 'it ran unasked'
+            assert 'on their card now' in said(), 'the session does not read why: ' + said()[-600:]
             r.press(c, '\x1b[B'); time.sleep(2); assert c in r.cards(), 'a key in the pane took the card away'
-            r.answer('yes', c); until(released.exists, 20, 'the act after the yes'); rest(c)
-            # An Escape while the hook waits, as a terminal with kitty keys sends it: a lone ESC is no key there, and ph drops it. Whether it ends the turn is
-            # Claude Code's matter. ph's card has to go with the turn, and to stay with it.
-            r.ask(c, '%s release create v3' % gh); r.card(c, 'release create v3'); r.press(c, '\x1b[27u'); time.sleep(8)
-            over = r.pane(c)['state'] in ('idle', 'done')
-            print('        an Escape while the card waits: the turn %s, the card %s\n' % ('is over' if over else 'goes on', 'is there' if c in r.cards() else 'is gone') + '\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-900:], flush=True)
-            assert over != (c in r.cards()), 'the card and the turn do not go together'
-            if not over: r.answer('no', c)
-            rest(c)
-            r.ask(c, '%s release create v2' % gh); r.card(c, 'release create v2')
-            limit = int(re.search(r'WAITS: u64 = (\d+)', (ROOT / 'src/permit.rs').read_text()).group(1))
-            until(lambda: c not in r.cards(), limit + 90, 'the end of the hold'); rest(c)
-            said = json.dumps(r.model.of('session')[-1]['messages'][-3:])
-            assert 'refused for now' in said, 'the session does not read why: ' + said[-600:]
-            assert released.read_text().splitlines() == ['release create v1'], released.read_text()
+            r.answer('yes', c); until(lambda: 'the host user said yes on their card' in json.dumps(r.model.of('session')[-1]['messages']), 60, 'the word of the yes'); rest(c)
+            r.ask(c, command); until(lambda: there() == new, 20, 'the push after the yes'); rest(c)
+            r.ask(c, command); r.card(c, new); rest(c)
+            r.ask(c, '%s release create v2' % gh); rest(c)
+            assert 'written out in full' in said(), 'the session does not read the forms: ' + said()[-600:]
+            r.press(c, '\x03'); until(lambda: c not in r.cards(), 15, 'the end of the card after ctrl+c'); rest(c)
+            assert not (r.dir / 'released').exists(), 'a release went out to the stand-in'
         def pushes(c, args=(), before=lambda c: None, wrap='%s', starts=None):
             """Real git and a folder as the other side. An ordinary push gets no card of ph's, and one by force waits for it: with a no the other side
             stays as it is, with a yes it has the new commit. A question of the agent's own is answered with yes, since only ph's counts here."""
