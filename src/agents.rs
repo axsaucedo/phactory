@@ -255,6 +255,43 @@ fn copilot_id(pid: i32, last: Option<&Session>) -> Option<String> {
     std::fs::read_dir(&all).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(open)
 }
 
+/// Why Copilot's turn failed, from the end of its own record: the kind of the error, its number and its first sentence, as
+/// `authentication 403: ...`. Empty if the record names none since the last prompt. An error can quote what was sent, so its text
+/// ends where a quote or data begins, and it says no address and no word as long as a key (at48).
+pub fn why_failed(s: &Session) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    const END: u64 = 64 << 10;
+    if s.agent != "copilot" {
+        return String::new();
+    }
+    let store = if s.store.is_empty() { folder(0, "copilot") } else { s.store.clone() };
+    let mut end = Vec::new();
+    let _ = std::fs::File::open(format!("{store}/session-state/{}/events.jsonl", s.id)).and_then(|mut f| {
+        let from = f.metadata()?.len().saturating_sub(END);
+        f.seek(SeekFrom::Start(from))?;
+        f.take(END).read_to_end(&mut end)
+    });
+    for l in String::from_utf8_lossy(&end).lines().rev() {
+        let Ok(l) = serde_json::from_str::<serde_json::Value>(l) else { continue };
+        match l["type"].as_str().unwrap_or("") {
+            "session.error" => {
+                let d = &l["data"];
+                let kind = d["errorType"].as_str().filter(|k| is_id(k)).unwrap_or("error");
+                let kind = d["statusCode"].as_u64().map_or(kind.into(), |n| format!("{kind} {n}"));
+                let text = d["message"].as_str().unwrap_or("");
+                let ends = ["\"", "`", "“", " '", "{", "[", "<", "\n", ". ", " (Request"];
+                let text = &text[..ends.iter().filter_map(|e| text.find(e)).min().unwrap_or(text.len())];
+                let text = text.split_whitespace().filter(|w| w.len() <= 30 && !w.contains("://")).collect::<Vec<_>>().join(" ");
+                let text: String = text.trim_end_matches([':', '.', ' ']).chars().filter(|c| !c.is_control()).take(120).collect();
+                return if text.is_empty() { kind } else { format!("{kind}: {text}") };
+            }
+            "user.message" | "assistant.turn_start" | "assistant.message" => break,
+            _ => {}
+        }
+    }
+    String::new()
+}
+
 /// Folders `depth` levels below `root`.
 fn walk(root: &str, depth: usize) -> Vec<String> {
     let mut out = vec![root.to_string()];

@@ -48,6 +48,7 @@
 //!                   With a file "asks-at-paste" in PH_DIR it asks something right after the next paste, once.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
+//!                   wordless FILE is the same with no word of what it asks, as Copilot reports it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
@@ -689,10 +690,12 @@ impl FakeProg {
                     String::new()
                 }
             }
-            _ if line.starts_with("dialog ") => {
-                let (file, screen) = (line[7..].to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
+            // `wordless FILE`: the same as the real Copilot 1.0.130 reports it, that it waits and not what for.
+            _ if line.starts_with("dialog ") || line.starts_with("wordless ") => {
+                let (cue, file) = line.split_once(' ').unwrap_or_default();
+                let (file, screen) = (file.to_string(), |t: &str| format!("\x1b[2J\x1b[H{}", t.replace('\n', "\r\n")));
                 let mut was = std::fs::read_to_string(&file).unwrap_or_default();
-                let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") } + &screen(&was);
+                let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", if cue == "wordless" { "permission" } else { "permission:msg=ZWRpdCBtYWluLmdv" }) } + &screen(&was);
                 self.dialog = Some(Vec::new());
                 let mine = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
                 std::thread::spawn(move || {

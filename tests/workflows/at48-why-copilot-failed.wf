@@ -1,0 +1,35 @@
+# Copilot reports that it failed and not why. ph takes that from the last error of that session's own record: its kind, its number and its first
+# sentence, for the row and the notification. The text ends where a quote begins, so nothing of the talk comes along, and a word as long as a key is left out. The line can be
+# written a moment after the report. An error from before the last prompt is not why this turn failed.
+ref: the names of the fields in the record of Copilot CLI 1.0.130; the words here are made up
+size 160 40
+newtab S /bin/sh
+newtab C fake:copilot agent
+write add.sh "f=$(ls $COPILOT_HOME/session-state/*/events.jsonl); echo >> $f; cat $1 >> $f; echo added-$((1+1))"
+write account "{\"type\":\"session.error\",\"data\":{\"errorType\":\"authentication\",\"message\":\"This account made-up-token-0123456789-0123456789 may not use the model `words of the talk`. More words of the talk.\",\"statusCode\":403}}\n{\"type\":\"session.usage_checkpoint\",\"data\":{}}\n"
+write prompt "{\"type\":\"user.message\",\"data\":{\"content\":\"words of the talk\"}}\n"
+write network "{\"type\":\"session.error\",\"data\":{\"errorType\":\"query\",\"message\":\"Execution failed: connect ETIMEDOUT 192.0.2.1:443\"}}\n"
+expect C.state=idle
+advance 1500
+expect@5 C.session~="fake-"
+say C work
+expect C.state=working
+say S clear; sh add.sh account
+expect@5 S.text~="added-2"
+say C fail
+expect@5 C.state=error C.msg="authentication 403: This account may not use the model"
+expect@5 notify.jsonl.last~="failed: authentication 403: This account may not use the model" notify.jsonl!~="words of the talk" notify.jsonl!~="made-up-token"
+phrun W waiting
+expect W.out~="authentication 403: This account may not use the model" W.out!~="words of the talk"
+# The next turn fails, and its line is there only later.
+say C work
+expect C.state=working
+say S clear; sh add.sh prompt
+expect@5 S.text~="added-2"
+say C fail
+expect@5 C.state=error C.msg=""
+say S clear; sh add.sh network
+expect@5 S.text~="added-2"
+expect@5 C.msg="query: Execution failed: connect ETIMEDOUT 192.0.2.1:443"
+phrun W waiting
+expect W.out~="connect ETIMEDOUT" W.out!~="ended with an error"

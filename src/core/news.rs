@@ -62,7 +62,7 @@ fn below(pid: i32, under: bool, job: &[i32], all: &mut Vec<Below>) {
 
 /// The program of a command line and at most one plain word after it, as `cargo test`. No more: the rest can hold a password or a
 /// token, and the row is kept in a file and shown in a banner. For the same reason the log has only the number of arguments.
-fn short(argv: &[String]) -> String {
+pub(super) fn short(argv: &[String]) -> String {
     let plain = |w: &&str| !w.is_empty() && w.len() <= 20 && !w.starts_with('-') && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c));
     // A program can write what it likes over its own first word.
     let first = argv.first().and_then(|w| w.split_whitespace().next()?.rsplit('/').next()).filter(|w| w.len() <= 40 && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)));
