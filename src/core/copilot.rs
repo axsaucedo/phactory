@@ -15,8 +15,11 @@ use std::time::Duration;
 /// The log says that a turn ends after each answer of the model. It goes on within 0.3 s with what a tool brought, and in
 /// autopilot by itself, 98 of 100 times within 1 s (measured in the logs of 1.0.97 to 1.0.130-18).
 const SETTLE: Duration = Duration::from_secs(2);
-/// The most that is read at once. Of a longer log only its end counts.
-const MOST: u64 = 4 << 20;
+/// The most that is read at the first look: of a longer log only its end counts.
+const FIRST: u64 = 4 << 20;
+/// And of what was added since: a few seconds of real logs brought more than 4 MB, one 18.6 MB, and a line that is left out can be
+/// the start of a turn or the end of a subagent.
+const MOST: u64 = 32 << 20;
 /// All others are not even parsed: what tools printed can be megabytes.
 const KINDS: [&str; 7] = ["assistant.turn_start", "assistant.turn_end", "subagent.started", "subagent.completed", "subagent.failed", "session.start", "session.resume"];
 
@@ -34,9 +37,10 @@ impl Followed {
     fn news(&mut self) -> std::io::Result<(Vec<Value>, bool)> {
         let mut f = std::fs::File::open(&self.path)?;
         let len = f.metadata()?.len();
-        let skipped = len < self.at || len - self.at > MOST;
+        let most = if self.at == 0 || len < self.at { FIRST } else { MOST };
+        let skipped = len < self.at || len - self.at > most;
         if skipped {
-            self.at = len.saturating_sub(MOST);
+            self.at = len.saturating_sub(most);
         }
         let mut new = Vec::new();
         if len > self.at {
