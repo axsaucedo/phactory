@@ -108,11 +108,12 @@
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), title TEXT, what the cards after it are called, enter-ready, send@ID TEXT, an answer for the
 //!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, no WHY, late (yes, after 2 s), wrong (yes, to a changed text), child (yes, by a program it
 //!                   starts). It prints what ph says.
-//!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
+//!   phfake transcript claude|codex|copilot ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
-//!                   that agent (./claude, ./codex, or $STORE), as it would keep
-//!                   them. HOW is what started it (cli, sdk-cli, exec); AGE is
-//!                   how long ago, as 5m, 2h or 3d. FOLDER is made if needed.
+//!                   that agent (./claude, ./codex, ./copilot, or $STORE), as it
+//!                   would keep them. HOW is what started it (cli, sdk-cli, exec,
+//!                   and for copilot cli or -p); AGE is how long ago, as 5m, 2h
+//!                   or 3d. FOLDER is made if needed.
 //!
 //! Every program sets its title to size=WxH so a test sees the size it was given.
 use ph_tools::{Rng, atoi, b64_decode, b64_encode, lossy, mkdir_all, quote, write_file};
@@ -327,7 +328,7 @@ fn codex_prompt(time: &str, prompt: &str) -> String {
 
 /// A session as its agent keeps it in `store`: see `transcript` at the top.
 fn transcript(a: &[String], store: &str) {
-    let [agent, id, folder, how, age, prompts @ ..] = a else { panic!("phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...") };
+    let [agent, id, folder, how, age, prompts @ ..] = a else { panic!("phfake transcript claude|codex|copilot ID FOLDER HOW AGE PROMPT...") };
     let unit = match age.chars().last() {
         Some('m') => 60,
         Some('h') => 3600,
@@ -347,6 +348,12 @@ fn transcript(a: &[String], store: &str) {
     let q = |s: &str| quote(s.as_bytes());
     let (path, mut text) = if agent == "claude" {
         (format!("{store}/projects/{}/{id}.jsonl", cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-")), String::new())
+    } else if agent == "copilot" {
+        let own = format!("{store}/session-state/{id}");
+        mkdir_all(&own, 0o700);
+        let _ = write_file(&format!("{own}/workspace.yaml"), format!("id: {id}\ncwd: {cwd}\nuser_named: false\n").as_bytes(), 0o600);
+        let start = format!(r#"{{"type":"session.start","data":{{"sessionId":{},"context":{{"cwd":{}}}}},"timestamp":"{time}"}}"#, q(id), q(&cwd));
+        (format!("{own}/events.jsonl"), start + "\n")
     } else {
         let meta = format!(r#"{{"timestamp":"{time}","type":"session_meta","payload":{{"id":{},"cwd":{},"source":{}}}}}"#, q(id), q(&cwd), q(how));
         (format!("{store}/sessions/2026/01/02/rollout-2026-01-02T03-04-05-{id}.jsonl"), meta + "\n")
@@ -354,6 +361,10 @@ fn transcript(a: &[String], store: &str) {
     for p in prompts {
         text += &if agent == "claude" {
             format!(r#"{{"isSidechain":false,"message":{{"role":"user","content":{}}},"type":"user","timestamp":"{time}","cwd":{},"entrypoint":{}}}"#, q(p), q(&cwd), q(how))
+        } else if agent == "copilot" {
+            // As 1.0.130 has it: nothing says that it was a -p, but a message that was typed has these two.
+            let typed = if how == "cli" { r#","agentMode":"interactive","clientTurnId":"t-1""# } else { "" };
+            format!(r#"{{"type":"user.message","data":{{"content":{}{typed}}},"timestamp":"{time}"}}"#, q(p))
         } else {
             codex_prompt(&time, p)
         };
