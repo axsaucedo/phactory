@@ -61,6 +61,31 @@ expect@10 asks~="A held"
 type A "\x03"
 expect@10 asks!~="A held" A.text~="taken back. copilot: no to gh release create v3: " A.state=idle
 expect mandate-ledger.md.last~="gh release create v1"
+# Several commands of one answer start their hooks side by side. Each has a card of its own, and an answer goes to its own command.
+write two.sh "jq length phantom/asks.json; echo two-$((1+1))"
+say A copilot-tool {"command":"git push -f origin one","description":"Push"}
+expect@10 asks~="A held"
+say A copilot-tool {"command":"git push -f origin two","description":"Push"}
+sleep 500
+say S clear; sh two.sh
+expect@5 S.text~="2\ntwo-2"
+focus p5
+termkeys T C-u
+type p5 "yes A\r"
+expect@10 A.text~="copilot: runs git push -f origin one (hook silent)"
+expect asks~="A held" A.text!~="to git push -f origin two" A.text!~="runs git push -f origin two"
+termkeys T C-u
+type p5 "no A\r"
+expect@10 A.text~="copilot: no to git push -f origin two: The host user said no" asks!~="A held"
+# And ctrl+c ends both.
+say A copilot-tool {"command":"git push -f origin three","description":"Push"}
+expect@10 asks~="A held"
+say A copilot-tool {"command":"git push -f origin four","description":"Push"}
+sleep 500
+say S clear; sh two.sh
+expect@5 S.text~="2\ntwo-2"
+type A "\x03"
+expect@10 asks!~="A held" A.text~="copilot: no to git push -f origin three: " A.text~="copilot: no to git push -f origin four: "
 # What cannot be told waits too, and after 5 minutes it is refused for now.
 say A copilot-tool {"command":"git push $WHERE main","description":"Push"}
 expect@10 asks~="A held"
@@ -78,3 +103,8 @@ write plain.json "{\"toolName\":\"bash\",\"toolArgs\":\"ls\"}"
 write hook.sh "h=agent-hooks/copilot/hooks.json; c=$(jq -r '.hooks.PreToolUse[0].bash' $h); echo outside-$(env -u PH_PANE sh -c \"$c\" < ev.json | wc -c | tr -d ' '); export PH_SOCK=$PWD/none; for e in ev other; do echo $e-$(sh -c \"$c\" < $e.json | jq -r .permissionDecision); done; echo plain-$(sh -c \"$c\" < plain.json | wc -c | tr -d ' '); echo longer-$(jq '.hooks.PreToolUse[0].timeoutSec > 300' $h); echo end-$((1+1))"
 say S clear; sh hook.sh
 expect@15 S.text~="outside-0\nev-deny\nother-deny\nplain-0\nlonger-true\nend-2"
+# A ph that is missing, and one that ends with an error: the line of the hook itself says no to what has git, gh, hub or curl in the command. The
+# folder does not count, and all else runs.
+write broken.sh "c=$(jq -r '.hooks.PreToolUse[0].bash' agent-hooks/copilot/hooks.json); say() { printf '{\"cwd\":\"/work/github\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"%s\"}}' \"$1\" | sh -c \"$l\" 2>/dev/null | jq -r '.permissionDecision + \" \" + .permissionDecisionReason' | cut -c1-20; }; for p in \"$PWD/none\" 'false'; do l=$(printf %s \"$c\" | sed \"s#| .* hook --read copilot#| $p hook --read copilot#\"); for w in 'git push' 'curl x' 'gh pr list' 'cargo test'; do echo \"$w: $(say \"$w\")\"; done; done; echo broken-$((1+1))"
+say S clear; sh broken.sh
+expect@10 S.text~="git push: deny The check of ph\ncurl x: deny The check of ph\ngh pr list: deny The check of ph\ncargo test: \ngit push: deny The check of ph\ncurl x: deny The check of ph\ngh pr list: deny The check of ph\ncargo test: \nbroken-2"

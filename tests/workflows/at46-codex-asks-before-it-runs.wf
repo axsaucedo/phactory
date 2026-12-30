@@ -86,3 +86,8 @@ write quick.sh "for i in 1 2 3 4 5 6 7 8 9 10; do grep -l hooks.PreToolUse told-
 phrun Q quick --agent codex "count id=tmp-1"
 say S clear; sh quick.sh
 expect@10 S.text~="told-args-p" S.text~="quick-2"
+# A ph that is missing, and one that ends with an error: the line of the hook itself says no to what has git, gh, hub or curl in the command, and all
+# else runs.
+write broken.sh "c=$($PH_BIN told codex-check | sed 's/.*,command=\\(.*\\),timeout=.*/\\1/' | jq -r .); say() { printf '{\"cwd\":\"/work/github\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"%s\"}}' \"$1\" | sh -c \"$l\" 2>/dev/null | jq -r '.hookSpecificOutput | .hookEventName + \" \" + .permissionDecision + \" \" + .permissionDecisionReason' | cut -c1-31; }; for p in \"$PWD/none\" 'false'; do l=$(printf %s \"$c\" | sed \"s#| .* hook --read codex#| $p hook --read codex#\"); for w in 'git push' 'cargo test'; do echo \"$w: $(say \"$w\")\"; done; done; echo broken-$((1+1))"
+say S clear; sh broken.sh
+expect@10 S.text~="git push: PreToolUse deny The check of ph\ncargo test: \ngit push: PreToolUse deny The check of ph\ncargo test: \nbroken-2"

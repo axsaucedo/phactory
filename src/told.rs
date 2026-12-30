@@ -4,7 +4,7 @@
 // session, so nothing of it stands in a setting of the host user's, and a session that they start themselves has none.
 // Not here: writing into their files (setup/agents.rs), and the folder of the phantom (lead.rs).
 use crate::{agents, client, lead, permit};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
 
@@ -81,7 +81,7 @@ pub fn write() -> Result<(), String> {
     let copilot = |what: &str| json!([{"type": "command", "bash": format!("{} {what} copilot || true", me()), "timeoutSec": 5}]);
     // Under this spelling of its name Copilot gives the event in the form of Claude Code, and calls each shell `Bash`. Once the time is over the
     // command runs, so it is longer than ph ever waits for a card (permit.rs).
-    let before = json!([{"type": "command", "matcher": "Bash", "bash": format!("{} hook --read copilot || true", me()), "timeoutSec": permit::HOLD}]);
+    let before = json!([{"type": "command", "matcher": "Bash", "bash": checks("copilot", &json!({"permissionDecision": "deny", "permissionDecisionReason": BROKEN})), "timeoutSec": permit::HOLD}]);
     let hooks = [
         ("copilot/plugin.json", json!({"name": "ph", "version": "1.0.0", "description": "What ph tells the sessions that it starts", "hooks": "hooks.json"})),
         ("copilot/hooks.json", json!({"version": 1, "hooks": {"sessionStart": copilot("told"), "userPromptTransformed": copilot("remind"), "PreToolUse": before}})),
@@ -252,10 +252,18 @@ const CODEX_HOOK: &str = "hooks.UserPromptSubmit";
 /// It waits for the card, and Codex runs the
 /// command when the time of the hook is over, so ph refuses before that.
 fn codex_check() -> String {
-    format!("{CODEX_CHECK}=[{{matcher=\"^Bash$\",hooks=[{{type=\"command\",command={},timeout={}}}]}}]", json!(format!("{} {CHECKS} || true", me())), crate::permit::HOLD)
+    format!("{CODEX_CHECK}=[{{matcher=\"^Bash$\",hooks=[{{type=\"command\",command={},timeout={}}}]}}]", json!(checks("codex", &json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": BROKEN}}))), permit::HOLD)
 }
 const CODEX_CHECK: &str = "hooks.PreToolUse";
 const CHECKS: &str = "hook --read codex";
+
+/// The line of a hook that checks a command before it runs. If ph is missing or ends with an error, the line itself says no to what has git, gh,
+/// hub or curl in it, and all other work goes on. What stands before the input of the tool, such as the folder, does not count.
+fn checks(agent: &str, no: &Value) -> String {
+    format!("i=$(cat); printf %s \"$i\" | {} hook --read {agent} || case ${{i#*tool_input}} in *git*|*gh*|*hub*|*curl*) echo '{no}';; esac", me())
+}
+/// It stands between ' ' and has none in it.
+const BROKEN: &str = "The check of ph that runs before each command is missing or broken, so nobody can be asked, and this is refused for now. Go on with the rest, do not try it in another way, and tell the host user of it.";
 /// The commands of Codex's own in which it works, and takes such an option.
 const CODEX_WORKS: [&str; 5] = ["resume", "fork", "exec", "e", "review"];
 

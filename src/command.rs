@@ -813,7 +813,6 @@ impl Found {
             as_if.gh(rest, &Self::input(l, k), false);
             rest.windows(2).filter(|w| w[0].starts_with('-') && w[0].ends_with('c')).for_each(|w| as_if.judge(&w[1], &l.vars, deep + 1));
             self.unsure |= as_if.any() || words.len() == 1 && mentions(whole);
-            return;
         }
         if name == "ssh" && !words.iter().any(|w| w.contains(char::is_whitespace)) {
             Self::input(l, k).iter().filter(|t| !t.starts_with(OPEN)).for_each(|t| self.judge(t, &l.vars, deep + 1));
