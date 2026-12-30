@@ -82,7 +82,9 @@ expect@5 S.text~="0\nend"
 # Those of now are for the next one. What comes back has its own.
 phrun L set "copilot=--autopilot"
 expect L.code=0
-restart
+# The automation is at work, so its run is cut, and ph starts it again as a new one.
+restart runs
+expect auto/runs.jsonl.lines=2 auto/runs.jsonl~="has started it again" tabs=13
 expect@10 told-args-N="--context|long_context|--deny-tool|shell(git push)|memory|--allow-all|--model|MINE|--resume=said-1" N.session=said-1
 expect@10 told-args-dots="--context|long_context|--deny-tool|shell(git push)|memory|--allow-all|--model|MINE|--resume=said-3" dots.session=said-3
 phrun L ls --json
