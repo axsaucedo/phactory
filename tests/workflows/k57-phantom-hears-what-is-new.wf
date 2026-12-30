@@ -30,7 +30,8 @@ say B needs 4 downloads
 expect B.kind=needs
 say S clear; sh hook.sh UserPromptSubmit five; grep -c '^- Needs the host user: B .*waits since [0-9][0-9]:[0-9][0-9] UTC): 4 downloads$' five; grep -c 'need the host user 1' five; echo end-$((4+0))
 expect@10 S.text~="1\n1\nend-4"
-sleep 1500
+# Time of the machine, at least 1 s, so that a count of seconds would differ. advance would move the time that is shown.
+sleep 1100
 say S clear; sh hook.sh UserPromptSubmit six; grep -c '^- ' six; echo end-$((5+0))
 expect@10 S.text~="0\nend-5"
 # One that is closed is said, and a new yes in his name.
