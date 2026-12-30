@@ -30,7 +30,7 @@ expect@10 waits>=1
 say B finish
 expect B.state=done
 # The one that waits keeps the end for later in .wake, and it decides there and then whether to wake.
-write kept.sh "until grep -q 'ended.:..-' phantom/.wake; do sleep 0.05; done; clear; echo kept-$1"
+write kept.sh "for i in $(seq 200); do grep -q 'ended.:..-' phantom/.wake && { clear; echo kept-$1; break; }; sleep 0.05; done"
 say S sh kept.sh 1
 expect@10 S.text~="kept-1"
 expect W.code=
@@ -42,7 +42,7 @@ expect A.state=blocked
 say A y
 expect A.state=working
 # It has seen the question once it has moved on past it.
-write moved.sh "until [ 0$(jq .since phantom/.wake 2>/dev/null) -gt $(cat was.txt) ]; do sleep 0.05; done; clear; echo moved-on"
+write moved.sh "for i in $(seq 200); do [ 0$(jq .since phantom/.wake 2>/dev/null) -gt $(cat was.txt) ] && { clear; echo moved-on; break; }; sleep 0.05; done"
 say S sh moved.sh
 expect@10 S.text~="moved-on"
 expect W.code=
