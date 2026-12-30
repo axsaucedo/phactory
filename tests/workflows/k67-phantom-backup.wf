@@ -5,7 +5,8 @@ ref: .github/adrs/005-share-the-phantom
 size 180 50
 term T 180 50
 newtab S /bin/sh
-write turn.sh "echo \"$1\" > clock; echo \"- $2\" >> phantom/rules.md; echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-state --hook"
+# ph sends with a program of its own, which outlives the turn. It has the 9 too, so cat ends when that one has: then all is sent that will be.
+write turn.sh "echo \"$1\" > clock; echo \"- $2\" >> phantom/rules.md; echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-state --hook 9>&1 | cat"
 # Until a command says that, or 10 seconds are over.
 write until.sh "want=$1; shift; i=0; while [ $i -lt 100 ]; do got=$(\"$@\" 2>&1); [ \"$got\" = \"$want\" ] && break; sleep 0.1; i=$((i+1)); done; echo \"got $got\""
 write there.sh "git --git-dir=there.git rev-list --count main"
@@ -31,7 +32,7 @@ expect@15 S.text~="1\n2\n2\n"
 # Three turns: the first is sent at once, the second waits, and the third brings both.
 say S clear; sh turn.sh '2026-12-28 09:00' one; sh until.sh 3 sh there.sh; sh until.sh 3 sh state.sh .sent
 expect@15 S.text~="got 3\ngot 3\n"
-say S clear; sh turn.sh '2026-12-28 09:05' two; sleep 1; sh there.sh; sh turn.sh '2026-12-28 09:11' three; sh until.sh 5 sh there.sh; sh until.sh 5 sh state.sh .sent; git --git-dir=there.git show main:rules.md | tail -3
+say S clear; sh turn.sh '2026-12-28 09:05' two; sh there.sh; sh turn.sh '2026-12-28 09:11' three; sh until.sh 5 sh there.sh; sh until.sh 5 sh state.sh .sent; git --git-dir=there.git show main:rules.md | tail -3
 expect@15 S.text~="3\ngot 5\ngot 5\n- one\n- two\n- three\n"
 # It is gone for a while: the next turn tries again, and does not wait for the 10 minutes.
 say S clear; mv there.git away.git; sh turn.sh '2026-12-28 09:30' four; sh until.sh true sh state.sh '.failing>0'; mv away.git there.git; sh turn.sh '2026-12-28 09:31' five; sh until.sh 7 sh there.sh; sh until.sh 0 sh state.sh .failing
@@ -39,21 +40,21 @@ expect@15 S.text~="got true\ngot 7\ngot 0\n"
 phrun W waiting
 expect W.out!~="have not reached"
 # For a day: a row, once.
-say S clear; mv there.git away.git; sh turn.sh '2026-12-28 10:00' six; sh until.sh true sh state.sh '.failing>0'; sleep 1; sh turn.sh '2026-12-29 10:01' seven; sh until.sh fails sh state.sh .told; sleep 1; sh turn.sh '2026-12-29 10:02' eight; sleep 1; echo tried
+say S clear; mv there.git away.git; sh turn.sh '2026-12-28 10:00' six; sh until.sh true sh state.sh '.failing>0'; sh turn.sh '2026-12-29 10:01' seven; sh until.sh fails sh state.sh .told; sh turn.sh '2026-12-29 10:02' eight; echo tried
 expect@25 S.text~="got true\ngot fails\ntried"
 phrun W waiting
 expect W.out~="the notes of the phantom have not reached " W.out~="for a day: "
 say S clear; mv away.git there.git; sh turn.sh '2026-12-29 10:03' nine; sh until.sh 11 sh there.sh; sh until.sh 11 sh state.sh .sent
 expect@15 S.text~="got 11\ngot 11\n"
 # The same address again asks nothing, sends what is new at once, as before one leaves a Mac, and says how that went.
-say S clear; sh turn.sh '2026-12-29 10:05' more; sleep 1; sh there.sh; $PH_BIN set backup=$PWD/there.git | grep -c 'the history of the notes has arrived at .*/there.git'; sh there.sh
+say S clear; sh turn.sh '2026-12-29 10:05' more; sh there.sh; $PH_BIN set backup=$PWD/there.git | grep -c 'the history of the notes has arrived at .*/there.git'; sh there.sh
 expect@15 S.text~="11\n1\n12\n" popup=
 # Another address in the file is no yes: not while ph runs, and not after a restart, and then the host user has a row.
 say S clear; git init -q --bare other.git; sed 's|/there.git|/other.git|' settings.json > s; cp s settings.json; sh turn.sh '2026-12-29 11:00' moved; sh until.sh 13 sh there.sh; git --git-dir=other.git rev-list --all --count; cp s settings.json; grep -c other.git settings.json
 expect@15 S.text~="got 13\n0\n1\n"
 # A clean stop would write the settings as the daemon knows them.
 crash
-say S clear; export PH_NOW_FILE=$PWD/clock; jq -r .backup settings.json | grep -c other.git; sh turn.sh '2026-12-29 11:20' again; sleep 1; sh there.sh; git --git-dir=other.git rev-list --all --count
+say S clear; export PH_NOW_FILE=$PWD/clock; jq -r .backup settings.json | grep -c other.git; sh turn.sh '2026-12-29 11:20' again; sh there.sh; git --git-dir=other.git rev-list --all --count
 expect@15 S.text~="1\n13\n0\n"
 phrun W waiting
 expect W.out~="nobody said yes to " W.out~="/other.git by a key"
@@ -64,7 +65,7 @@ crash
 restart
 phrun G set check=5
 expect G.code=0
-say S clear; export PH_NOW_FILE=$PWD/clock; sh turn.sh '2026-12-29 11:40' kept; sh until.sh 15 sh there.sh; $PH_BIN set backup=off; jq -r .backup settings.json; sh turn.sh '2026-12-30 13:03' ten; sleep 1; sh there.sh
+say S clear; export PH_NOW_FILE=$PWD/clock; sh turn.sh '2026-12-29 11:40' kept; sh until.sh 15 sh there.sh; $PH_BIN set backup=off; jq -r .backup settings.json; sh turn.sh '2026-12-30 13:03' ten; sh there.sh
 expect@15 S.text~="got 15\nbackup=off: the history of its notes stays on this Mac\nnull\n15\n"
 # In the settings there is only its end: an address needs the page.
 phrun F set backup=/x/there.git glow=high
