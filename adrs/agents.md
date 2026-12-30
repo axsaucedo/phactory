@@ -77,7 +77,6 @@ Why: a spike with the real Claude Code that day ran two commands without them. O
 - **Keys in iTerm2 answer no question for now** (`proc::SERVER`). iTerm2 keeps its windows in a server of its own, `iTermServer`, which is signed as the app is, and which any program can start and have open a terminal. So that server says nothing of who types, and the status line says so in a sentence at the first key. The way back, a piece of its own: count the server only while the other end of its socket is a running iTerm2 that is signed as such.
 - **It is never refused without a word.** The question takes a tenth of a second, seconds on a busy Mac, so it runs beside the window that opens (`Core::ask_whose`). A key before the answer, or when macOS could not say, does nothing in a session's question, the status line says why, and ph asks again at that key. The log has a line for each window. The result is read from the output of `codesign`, since the daemon collects every child that ends and its exit code could be lost.
 - **The price:** inside tmux or ssh, and in a terminal app that ph does not know, a question can be seen and not answered. The status line says why. The list is in `is_terminal`.
-- **What it does not keep out:** a program that sets out to forge a yes, since it runs as the host user. Touch ID would help; they refused it: "no. not later. this is too much overhead".
 - **A coordinator no longer answers its worker's dialog.** The skill had taught that.
 - All attacks that were tried are in `at01`, with stand-ins for the agent.
 
