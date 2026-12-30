@@ -13,5 +13,5 @@ restart
 expect@10 A.state=idle
 term T 120 40
 newtab W /bin/sh
-say W touch enough; while [ ! -s watched ]; do sleep 0.2; done; echo "saw: $(cat watched)."
+say W sleep 2; touch enough; while [ ! -s watched ]; do sleep 0.2; done; echo "saw: $(cat watched)."
 expect@15 W.text~="saw: True."
