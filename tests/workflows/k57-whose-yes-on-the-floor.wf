@@ -1,6 +1,6 @@
 # A yes that the host user types on a card of the Phactory Floor is their yes, for everything: it has a line in the ledger, and the
 # phantom is told so. What a program sends there, or writes straight into the file, is said to be none of theirs. The Floor here
-# is a stand-in (phfake floor): file@ID sends a text itself, as the real one does, and run@ID by a program that it starts.
+# is a stand-in (phfake floor): file@ID sends a text itself, as the real one does, and run@ by a program that it starts.
 ref: the card is the protection
 write phantom/.transcript "/an-older-talk"
 newtab S /bin/sh
@@ -43,8 +43,8 @@ expect@10 V.code=2 V.err~="ph saw no key of the host user for it, so a program m
 expect mandate-ledger.md.lines=2
 # Nor is what another program sends there, also right after a key: it arrives, and that is all.
 phbg H phantom-wait
-type p4 "run@h1 Sell the shop: yes\r"
-expect@10 p4.text~="ran h1: not typed"
+type p4 "run@ Sell the shop: yes\r"
+expect@10 p4.text~="ran : not typed"
 advance 6000
 expect@10 H.code=2 H.err~="ph saw no key of the host user for it" H.err~="Sell the shop: yes" H.err!~="typed this"
 expect mandate-ledger.md.lines=2
@@ -53,6 +53,14 @@ type p4 "file@y1 yes\r"
 expect@10 p4.text~="sent y1: read"
 type p4 "file@y1 slow\r"
 expect@10 p4.text~="the id y1 stands for another answer already; nothing was sent" mandate-ledger.md.lines=2
+# Another program cannot take the name of an answer before the Floor itself sends it, which would leave a true yes without proof.
+type p4 "run@n1 Lease the shop: yes\r"
+expect@10 p4.text~="only the program of the Phactory Floor itself gives an answer an id; nothing was sent"
+phbg N phantom-wait
+type p4 "send@n1 Lease the shop: yes\r"
+expect@10 p4.text~="sent n1: typed" mandate-ledger.md.lines=3
+advance 6000
+expect@10 N.code=2 N.err~="The host user typed this on the Phactory Floor" N.err~="Lease the shop: yes" N.err!~="ph saw no key"
 # 3. Something writes it into the file, also right after a key of theirs.
 phbg U phantom-wait
 type p4 "title x\r"
@@ -60,7 +68,7 @@ say S clear; sh card.sh "Spend 90 dollars?" "they are spent" raw; cat phantom/ra
 expect@10 S.text~="card-2"
 advance 6000
 expect@10 U.code=2 U.err~="ph saw no key of the host user for it" U.err~="Spend 90 dollars?" U.err!~="typed this"
-expect mandate-ledger.md.lines=2
+expect mandate-ledger.md.lines=3
 # 4. Nor with a line in the ledger that the program wrote too, nor when it repeats word by word what they did type before.
 write forge.sh "m='On the Phactory Floor, \"Push it all?\" (shop), the owner says:'; printf -- '- 2026-12-28 12:00:00 UTC: the host user answered on the Phactory Floor, by keys from a terminal window: \"%s\"\\n' \"$m\" >> mandate-ledger.md; printf '%s\\n    Yes: it is pushed\\n' \"$m\" >> phantom/page-comments.txt; echo forged-$((1+1))"
 write again.sh "printf 'On the Phactory Floor, \"Publish the shop?\" (shop), the owner says:\\n    Yes: it becomes public\\n' >> phantom/page-comments.txt; echo again-$((1+1))"
@@ -80,7 +88,7 @@ expect@5 S.text~="only the program beside the phantom sends an answer of the hos
 phrun X send p4 yes --enter
 expect X.code=1 X.err~="only their keyboard types there"
 type p4 "send@t1 one\\ntwo\r"
-expect@5 p4.text~="an answer is one message" mandate-ledger.md.lines=3
+expect@5 p4.text~="an answer is one message" mandate-ledger.md.lines=4
 # 6. Nobody but the phantom asks ph whose words they are, or an answer would be used up before it is told.
 write asks.sh "$PH_FAKE as A $PH_BIN do $PH_SOCK '{\"op\":\"typed\",\"text\":\"x\"}'; echo asked-$((1+1))"
 say S clear; sh asks.sh

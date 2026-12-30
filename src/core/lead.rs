@@ -189,7 +189,12 @@ impl Core {
         if text.trim().is_empty() || text.starts_with(char::is_whitespace) || crate::notes::each(text).len() != 1 {
             return Err("an answer is one message: its first line is not set in, and all others are; nothing was sent".into());
         }
-        let typed = page.just_keyed(180) && self.floor_of(r).is_ok();
+        let own = self.floor_of(r).is_ok();
+        if !own && !r.id.is_empty() {
+            // It would stand in the way of the answer that has this id, and that one is theirs.
+            return Err("only the program of the Phactory Floor itself gives an answer an id; nothing was sent".into());
+        }
+        let typed = own && page.just_keyed(180);
         if let Some(before) = self.answer_comes(r, "", text).map_err(|e| format!("{e}; nothing was sent"))? {
             return Ok(before);
         }

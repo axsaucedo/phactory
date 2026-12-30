@@ -107,7 +107,7 @@
 //!                   stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), title TEXT, what the cards after it are called, enter-ready, send@ID TEXT, an answer for the
-//!                   phantom and what $PH_ANSWERS says of it right after, run@ID TEXT, the same by ph floor --id, file@ID FILE, the text of that file once it is there, no WHY, late (yes, to the card as it stands now, but only once a file "late-goes" is in PH_DIR), wrong (yes, to a changed text), child (yes, by a program it
+//!                   phantom and what $PH_ANSWERS says of it right after, run@ TEXT, the same by ph floor, run@ID TEXT, by another program at the socket, file@ID FILE, the text of that file once it is there, no WHY, late (yes, to the card as it stands now, but only once a file "late-goes" is in PH_DIR), wrong (yes, to a changed text), child (yes, by a program it
 //!                   starts). It prints what ph says.
 //!   phfake transcript claude|codex ID FOLDER HOW AGE PROMPT...
 //!                   not for a pane: adds prompts to a session in the store of
@@ -1428,7 +1428,10 @@ fn floor() {
             continue;
         }
         if let Some(id) = word.strip_prefix("run@") {
-            let o = Command::new("/bin/sh").args(["-c", "printf %s \"$1\" | \"$PH_BIN\" floor --id \"$0\" 2>&1", id, why]).output();
+            // The command knows no id, so with one the program asks at the socket.
+            let q = serde_json::json!({"op": "floor", "id": id, "text": why}).to_string();
+            let how = if id.is_empty() { "printf %s \"$0\" | \"$PH_BIN\" floor 2>&1" } else { "\"$PH_BIN\" do \"$PH_SOCK\" \"$1\" 2>&1" };
+            let o = Command::new("/bin/sh").args(["-c", how, why, &q]).output();
             println!("ran {id}: {}", o.map(|o| lossy(&o.stdout)).unwrap_or_default());
             continue;
         }
