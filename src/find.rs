@@ -365,7 +365,7 @@ pub fn find(a: &[String]) -> i32 {
         Value::Array(hits.into_iter().map(|h| h.json).collect()).to_string()
     } else {
         // For the finder each line carries, unseen, what it was found for.
-        let of = if q.palette { format!("\t{}\t{}\t{}", draw::plain(&q.typed), if q.all { "all" } else { "" }, draw::plain(&q.project)) } else { String::new() };
+        let of = if q.palette { format!("\t{}", draw::plain(&q.typed)) } else { String::new() };
         hits.iter().map(|h| format!("{}\t{}{of}", draw::plain(&h.id), h.line)).collect::<Vec<_>>().join("\n")
     };
     if !text.is_empty() {
@@ -988,7 +988,6 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
             "--prompt=find> ",
             &format!("--query={typed}"),
             "--header=first type @ agents (project=… harness=…) · / files · ! what waited · > commands · ? keys\nenter tab · ^s right · ^i below · ^o here\n^t projects · ^r this project · ^e agents' own too",
-            "--expect=ctrl-s,tab,ctrl-o",
             &format!("--preview={ph} show {{1}} --for-finder -- {{q}}"),
             "--bind", &if typed.is_empty() { format!("start:reload:{ph} index > /dev/null; {list}") } else { format!("start:hide-preview+reload:{list}") },
             // A key's row says all there is of it, and there are many.
@@ -999,7 +998,10 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
         ])?;
         let mut cmd = cmd;
         cmd.arg("--print-query");
+        // The key with the prompt, since an empty list has no line that says which it was.
+        cmd.args(["enter", "ctrl-s", "tab", "ctrl-o"].map(|key| format!("--bind={key}:transform:echo \"print({key} $FZF_PROMPT)+accept\"")));
         let Some((typed, key, line)) = picked(cmd, |_| ())? else { return Ok(()) };
+        let (key, list) = key.split_once(' ').unwrap_or((&key, ""));
         let part = |i: usize| line.get(i).cloned().unwrap_or_default();
         let mut id = part(0);
         // The list follows what he types a moment later, and he may be faster:
@@ -1007,8 +1009,9 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
         // of those that he asked for is it, in the same list. That the line fits too says
         // nothing, since nearly every one does with gaps.
         if !typed.trim().is_empty() && (id.is_empty() || part(2) != draw::plain(&typed)) {
-            let projects = Path::new(&id).is_dir();
-            let q = Query { words: Filter::new(&typed).words, typed, pane: at.clone(), all: part(3) == "all", project: part(4), projects, palette: true, ..Default::default() };
+            let is = |w: &str| list.contains(w);
+            let (projects, project) = (is("projects"), if is("here") { here } else { String::new() });
+            let q = Query { words: Filter::new(&typed).words, typed, pane: at.clone(), all: is("all"), project, projects, palette: true, ..Default::default() };
             let now = if projects { hits(&q, &index::load()) } else { palette(&q) };
             id = now.into_iter().next().ok_or("nothing matches")?.id;
         }
@@ -1021,7 +1024,7 @@ pub fn finder(a: &[String], typed: &str) -> i32 {
         if id.is_empty() || id.starts_with("note:") {
             return Ok(());
         }
-        let pane = if Path::new(&id).is_file() { open_file(&id, &folder, place(&key), &at)? } else { open_at(&index::load(), &id, place(&key), &at, "")? };
+        let pane = if Path::new(&id).is_file() { open_file(&id, &folder, place(key), &at)? } else { open_at(&index::load(), &id, place(key), &at, "")? };
         follow(a, &pane)
     };
     match run() {
