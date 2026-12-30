@@ -137,7 +137,7 @@ fn target(e: &Value) -> String {
     let usual = || git(&["symbolic-ref", "HEAD"]).and_then(|b| git(&["for-each-ref", "--format=%(push:remotename)", &b])).unwrap_or("origin".into());
     let remote = rest.iter().find(|w| !w.starts_with('-')).map_or_else(usual, |w| w.to_string());
     let to = git(&["remote", "get-url", "--push", &remote]).filter(|_| !odd).map(|u| format!("\ntarget: {}", bare(u))).unwrap_or_default();
-    to + &git(&["log", "-1", "--format=%h %s (%D)"]).map(|c| format!("\ncommit there now: {c}")).unwrap_or_default()
+    to + &git(&["log", "-1", "--no-show-signature", "--format=%h %s (%D)"]).map(|c| format!("\ncommit there now: {c}")).unwrap_or_default()
 }
 
 /// The question in the words of the agent's own record, by which the two are known to be one.
