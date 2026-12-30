@@ -53,7 +53,7 @@ write under.sh "(sleep 1; printf 'y\\r'; sleep 1; printf '\\001d'; sleep 1) | sc
 say S clear; sh under.sh; echo below-$((1+1))
 expect@15 S.text~="below-2"
 expect A.state=blocked A.text!~="approved"
-# The keyboard does. What is not a question takes keys from sessions as before.
+# The keyboard does. What is not a question takes keys from outside of ph too.
 keys y Enter
 expect@5 A.state=working A.text~="approved"
 phrun P send A finish --enter

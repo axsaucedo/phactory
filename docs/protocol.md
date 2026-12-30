@@ -209,7 +209,7 @@ A program that leads to no pane is outside: his own terminal, a launch agent, th
 
 | Requests | Who |
 |---|---|
-| `send`, `key` | the same three as for `level`, and only while no known agent runs in the pane, in front or behind a program that it started. Else nobody but the owner: `tell` reaches an agent |
+| `send`, `key` | the same three as for `level`, and only while no known agent runs in the pane, in front or behind a program that it started, or is on its way back after a restart, for at most about 2 minutes. Else nobody but the owner: `tell` reaches an agent |
 | `level` | what opened the pane, one above that, the phantom. In `level` `under` may name only the asker or one below it |
 | `about`, `kill`, `kill-tab` (all its panes), `keep`, `hide`, `show` | the same, and the pane itself |
 | `needs`, `done`, `hook` | the pane itself |
