@@ -261,23 +261,37 @@ fn copilots(t: &Terminal) -> Option<Shown> {
 }
 
 /// What a question of Copilot asks, for the row and the notification: Copilot reports that it waits and not what for. Only what kind it is,
-/// and of a command and an address no more than `hangs` says of one: the rest can hold a password, and the row is kept in a file (at47).
+/// of a command its program, and of an address its host: the rest can hold a password, and the row is kept in a file (at47).
 fn in_short(d: &Shown) -> String {
     let rows: Vec<&str> = d.text.lines().map(str::trim).collect();
-    let framed = rows.iter().skip(1).find_map(|r| r.strip_prefix('│')).unwrap_or("").trim_end_matches('│').trim();
+    let framed: Vec<&str> = rows.iter().skip(1).skip_while(|r| !r.starts_with('│')).map_while(|r| r.strip_prefix('│')).map(|r| r.trim_end_matches('│').trim()).collect();
     match rows.iter().rfind(|r| r.starts_with("Do you ")).copied().filter(|_| d.ends) {
-        Some("Do you want to run this command?") => {
-            let words: Vec<String> = framed.split_whitespace().map(String::from).collect();
-            format!("run {}", super::news::short(&words))
-        }
+        Some("Do you want to run this command?") => format!("run {}", program(framed.first().unwrap_or(&""))),
         Some("Do you want to allow this access?") => {
-            let host = framed.split_once("://").and_then(|(_, r)| r.split(['/', '?', '#']).next()?.rsplit('@').next());
-            let host = host.filter(|h| !h.is_empty() && h.len() <= 60 && h.chars().all(|c| c.is_ascii_alphanumeric() || "-.:".contains(c)));
+            // A long one goes over several rows. A password before the host can have a sign that ends a host: then an @ comes after that.
+            let whole = framed.concat();
+            let host = whole.split_once("://").and_then(|(_, r)| {
+                let host = r.split(['/', '?', '#']).next()?;
+                if r[host.len()..].contains('@') { None } else { host.rsplit('@').next() }
+            });
+            let plain = |h: &str| !h.is_empty() && h.len() <= 60 && h.chars().all(|c| c.is_ascii_alphanumeric() || "-.".contains(c));
+            let host = host.filter(|h| h.split_once(':').map_or(plain(h), |(h, port)| plain(h) && port.chars().all(|c| c.is_ascii_digit())));
             host.map_or("open an address".into(), |h| format!("open an address at {h}"))
         }
         Some(_) => "use a path outside of its folder".into(),
         None => ASKS[if d.yes.is_empty() && !d.cut { 2 } else { d.text.starts_with(" Launch extension") as usize }].into(),
     }
+}
+
+/// The program of a command as it was typed, and the next word only of those whose next word says what they do: of another it can be the
+/// password itself. What begins with anything but a program, as `KEY=...`, says nothing.
+fn program(command: &str) -> String {
+    const WITH_NEXT: [&str; 8] = ["git", "gh", "cargo", "npm", "make", "docker", "kubectl", "pip"];
+    let plain = |w: &str, more: &str| !w.is_empty() && w.len() <= 60 && w.chars().all(|c| c.is_ascii_alphanumeric() || more.contains(c));
+    let mut words = command.split_whitespace();
+    let Some(first) = words.next().filter(|w| plain(w, "-_./")).and_then(|w| w.rsplit('/').next()).filter(|w| !w.is_empty()) else { return "a command".into() };
+    let next = words.next().filter(|w| WITH_NEXT.contains(&first) && w.len() <= 20 && !w.starts_with('-') && plain(w, "-_"));
+    next.map_or(first.into(), |w| format!("{first} {w}"))
 }
 
 /// The question that the session of Copilot asks itself, as 1.0.130-18 draws it: below a rule, from its title to the first empty row, and

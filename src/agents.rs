@@ -255,18 +255,18 @@ fn copilot_id(pid: i32, last: Option<&Session>) -> Option<String> {
     std::fs::read_dir(&all).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(open)
 }
 
-/// A sentence of Copilot's for a row and a notification: 1 line, short, with no address and no word as long as a key.
+/// A sentence of Copilot's for a row and a notification: 1 line, short, with no address, of a page or of a person, and nothing like a key.
 pub fn in_a_line(text: &str) -> String {
     const MOST: usize = 120;
-    let hides = |w: &str| w.chars().count() > 30 || w.contains("://");
+    let hides = |w: &str| w.chars().count() > 30 || w.contains("://") || w.contains('@') || w.trim_start_matches(|c: char| !c.is_alphanumeric()).starts_with("sk-");
     let text = text.split_whitespace().map(|w| if hides(w) { "…" } else { w }).collect::<Vec<_>>().join(" ");
     let text: String = text.chars().filter(|c| !c.is_control()).collect();
     if text.chars().count() <= MOST { text } else { text.chars().take(MOST - 1).collect::<String>() + "…" }
 }
 
 /// Why Copilot's turn failed, from the end of its own record: the kind of the error, its number and its first sentence, as
-/// `authentication 403: ...`. Empty if the record names none since the last prompt. An error can quote what was sent, so its text
-/// ends where a quote, a bracket or its "Last error" begins (at48).
+/// `authentication 403: ...`, and the code at the end of a failed try, as `[ETIMEDOUT]`. Empty if the record names none since the last
+/// prompt. An error can quote what was sent, so its text ends where a quote, a bracket, a path or "Last error" begins (at48).
 pub fn why_failed(s: &Session) -> String {
     use std::io::{Read, Seek, SeekFrom};
     const END: u64 = 64 << 10;
@@ -288,11 +288,14 @@ pub fn why_failed(s: &Session) -> String {
                 let kind = d["errorType"].as_str().filter(|k| is_id(k)).unwrap_or("error");
                 let kind = d["statusCode"].as_u64().map_or(kind.into(), |n| format!("{kind} {n}"));
                 let text = d["message"].as_str().unwrap_or("");
+                let is_code = |c: &&str| c.starts_with('E') && (4..=20).contains(&c.len()) && c.chars().all(|c| c.is_ascii_uppercase() || c == '_');
+                let code = text.split('[').skip(1).filter_map(|t| Some(t.split_once(']')?.0)).find(is_code);
                 let text = text.strip_prefix("Execution failed: ").unwrap_or(text);
-                let ends = ["\"", "`", "“", " '", "{", "[", "<", "(", "\n", ". ", "Last error"];
+                let ends = ["\"", "`", "“", " '", "{", "[", "<", "(", " /", "\n", ". ", "Last error"];
                 let text = &text[..ends.iter().filter_map(|e| text.find(e)).min().unwrap_or(text.len())];
                 let text = in_a_line(text.trim_end_matches([':', ';', '.', ' ']));
-                return if text.is_empty() { kind } else { format!("{kind}: {text}") };
+                let says = [text.as_str(), code.unwrap_or("")].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(", ");
+                return if says.is_empty() { kind } else { format!("{kind}: {says}") };
             }
             "user.message" | "assistant.turn_start" | "assistant.message" => break,
             _ => {}
