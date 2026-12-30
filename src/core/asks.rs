@@ -81,7 +81,7 @@ impl Core {
             "phantom" if r.text == "restore" => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
             "set" if self.settings().iter().any(|s| s.group == "Phantom" && !(lead && s.name == "check") && r.argv.iter().any(|w| w.split('=').next() == Some(s.name))) => return if theirs() { Ok(()) } else { Err("only the host user changes the settings of the phantom".into()) },
             // One could give itself all rights that way.
-            "set" if r.argv.iter().any(|w| w.starts_with("copilot=")) => return if theirs() { Ok(()) } else { Err("only the host user sets the options of Copilot".into()) },
+            "set" if r.argv.iter().any(|w| w.starts_with("copilot=") || w.starts_with("copilot-account=")) => return if theirs() { Ok(()) } else { Err("only the host user sets the options and the account of Copilot".into()) },
             "hook" | "needs" | "done" | "then" if target != Some(me) => return if theirs() { Ok(()) } else { Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from)) },
             "tried" if target == Some(me) => return Err("who built it cannot say that it was tried: another session does, or the host user".into()),
             "send" | "key" => target.filter(|id| !under(*id)),

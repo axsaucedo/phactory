@@ -177,6 +177,8 @@ pub struct Pane {
     pub argv: Vec<String>,
     /// How many of its words, behind the first, are from `ph set copilot=`. They come back with it, and no list shows them.
     pub(super) given: usize,
+    /// The Copilot at whose foot ph has looked for its account, by its pid, and how often (account.rs).
+    pub(super) foot: (i32, u8),
     /// Started with a program the owner or an agent named, not the default
     /// command: only then is a non-zero exit worth keeping on screen.
     pub(super) explicit: bool,
@@ -649,6 +651,7 @@ impl Core {
                 name,
                 argv,
                 given: 0,
+                foot: (0, 0),
                 explicit: false,
                 cwd,
                 term,
@@ -850,11 +853,12 @@ impl Core {
             // What is drawn was looked up as the output came, which is often
             // before the program it started was in front.
             self.dirty |= p.fg.as_ref() != Some(&fg);
-            let fg_copilot = fg.agent.is_some_and(|a| a.1 == "copilot");
+            let fg_copilot = fg.agent.filter(|a| a.1 == "copilot").map(|a| a.0);
             (p.fg, p.fg_old) = (Some(fg), false);
             self.place_agent(id);
-            if fg_copilot {
+            if let Some(pid) = fg_copilot {
                 self.copilot_asks(id);
+                self.look_at_account(id, pid);
             }
             if gone {
                 self.needs(id, "");

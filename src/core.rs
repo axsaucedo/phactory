@@ -10,6 +10,7 @@
 // The rest of `impl Core` is in src/core/, one file per kind of work: the modules
 // below. Same struct, same thread; they are only separate files. Here: the struct, the loop, opening, closing and
 // moving panes, attention and layout.
+mod account;
 mod again;
 mod answers;
 mod asks;
@@ -213,6 +214,8 @@ pub struct Core {
     awake: mac::Awake,
     /// The options that the host user gives each Copilot (`ph set copilot=`), as they typed them.
     copilot: String,
+    /// The account that a Copilot is meant to run with (account.rs).
+    account: String,
     health: mac::Health,
     ui_cols: u16,
     ui_rows: u16,
@@ -434,6 +437,7 @@ impl Core {
             lead: Lead::default(),
             awake: Default::default(),
             copilot: String::new(),
+            account: String::new(),
             health: Default::default(),
             ui_cols: 120,
             ui_rows: 40,

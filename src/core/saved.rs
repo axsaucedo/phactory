@@ -175,6 +175,9 @@ struct Settings {
     /// The options for each Copilot that starts, as they were typed.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     copilot: String,
+    /// The account that it is meant to run with.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    copilot_account: String,
 }
 
 impl Core {
@@ -200,7 +203,7 @@ impl Core {
         self.lead.backup = s.backup;
         self.lead.agreed = crate::lead::keep::agreed();
         self.awake.mode = s.awake;
-        self.copilot = s.copilot;
+        (self.copilot, self.account) = (s.copilot, s.copilot_account);
     }
 
     /// A file of ours, or None if there is none or it cannot be read. The next save would
@@ -229,7 +232,7 @@ impl Core {
 
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), backup: self.lead.backup.clone(), awake: self.awake.mode.clone(), copilot: self.copilot.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), backup: self.lead.backup.clone(), awake: self.awake.mode.clone(), copilot: self.copilot.clone(), copilot_account: self.account.clone() }) else { return };
         if b == self.last_settings {
             return;
         }

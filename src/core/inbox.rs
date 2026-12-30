@@ -256,7 +256,7 @@ impl Core {
         self.comes(new);
     }
 
-    fn item(&self, p: &Pane, group: &str, kind: &str, says: String) -> Item {
+    pub(super) fn item(&self, p: &Pane, group: &str, kind: &str, says: String) -> Item {
         let mut row = self.row(p);
         // An agent that has just ended is still what broke off, and not the shell it leaves.
         if let Some(s) = p.agent.as_ref().filter(|_| row.agent.is_empty()) {

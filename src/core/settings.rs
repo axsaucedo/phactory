@@ -37,6 +37,8 @@ impl Core {
             set("Phantom", "map", "what Tab shows on that page", &[], "a command, or off", &or_else(&l.map, "off")),
             set("Phantom", "backup", "a private repository that gets the history of its notes", &[], "off here; an address with ph set backup=ADDRESS in a shell", &or_else(&l.backup, "off")),
             set("Agents", "copilot", "options for each Copilot that starts", &[], "a line of its options as you type them, or off", &or_else(&self.copilot, "off")),
+            // Not which one: any session can read this list.
+            set("Agents", "copilot-account", "ph says so if a Copilot runs with another account", &[], "the name at the foot of a Copilot, or off", if self.account.is_empty() { "off" } else { "set" }),
             set("Mac", "awake", "the Mac stays awake: always, or while an agent works", &["off", "working", "on"], "", &or_else(&self.awake.mode, "off")),
             set("Keys", "prefix", "the key before ph's own", &[], "ctrl and a letter, as C-b", &format!("C-{}", self.leader)),
         ];
@@ -104,6 +106,13 @@ impl Core {
                     agents::copilot_options(line)?;
                     self.copilot = line.into();
                     format!("copilot={}", if line.is_empty() { "off" } else { line })
+                }
+                "copilot-account" => {
+                    if value.is_empty() || value.len() > 100 || !value.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c)) {
+                        return Err("copilot-account= takes the name of an account on GitHub, or off".into());
+                    }
+                    self.account = if value == "off" { String::new() } else { value.into() };
+                    format!("copilot-account={}", if value == "off" { "off" } else { "set" })
                 }
                 "awake" => format!("awake={}", self.change_awake(value)?),
                 _ => self.change_lead(name, value)?,
