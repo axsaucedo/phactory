@@ -295,7 +295,8 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
                 continue;
             }
             let (name, path) = (base(&p).to_lowercase(), p.to_lowercase());
-            let Some((far, n)) = score(&q.words, &[(8.0, &name), (4.0, &path)], if q.palette { &[(base(&p), true)] } else { &[] }) else { continue };
+            let names = [(base(&p), true)];
+            let Some((far, n)) = score(&q.words, &[(8.0, &name), (4.0, &path)], if q.palette { &names } else { &[] }) else { continue };
             let sessions = format!("{count} session{}", if count == 1 { "" } else { "s" });
             let mark = if now { paint.theme(1, "[open] ") } else { String::new() };
             let line = format!("{} {} {} {mark}{} {}", paint.dim(&format!("{:>4}", age(changed))), paint.dim("folder"), paint.theme(0, &format!("{:<18}", base(&p))), short(&p), paint.dim(&format!("· {sessions}")));

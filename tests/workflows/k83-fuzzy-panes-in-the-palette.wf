@@ -3,7 +3,7 @@
 ref: the host user's yes of 29 December 2026 to the search of the overview in the other lists
 term T 160 40
 newtab M /bin/sh
-write make.sh "mkdir -p water/.git kompass/.git garden/.git; for n in ladybin island lamp lantern-app lan; do $PH_BIN new -n $n -c water $PH_FAKE agent; done >new.txt; $PH_BIN new -n checks -c kompass $PH_FAKE agent >>new.txt; $PH_BIN new -n roses -c garden $PH_FAKE agent >>new.txt; $PH_BIN about roses 'late train, next evening, red noon'; echo ma''de"
+write make.sh "mkdir -p water/.git kompass/.git garden/.git; for n in ladybin island lamp lantern-app lan; do $PH_BIN new -n $n -c water $PH_FAKE agent; done >new.txt; $PH_BIN new -n checks -c kompass $PH_FAKE agent >>new.txt; $PH_BIN new -n roses -c garden $PH_FAKE agent >>new.txt; $PH_BIN about lamp 'one lan of lights'; $PH_BIN about roses 'late train, next evening, red noon'; echo ma''de"
 say M sh make.sh
 expect@15 M.text~="made" tabs=9 roses.state=idle
 say M clear

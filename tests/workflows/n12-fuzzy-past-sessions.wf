@@ -27,20 +27,20 @@ termkeys T C-u z n z b r
 expect@20 T.screen~="find> znzbr" T.screen!~="lantern-app"
 termkeys T C-u z a n z i
 expect@20 T.screen~="find> zanzi" T.row.10~="lantern-app"
-# The projects, by what stands there already and by what is typed next, capitals or not.
+# fzf moves a long row so that what it lit is in view, so here their number is looked at and what the page beside them says. The projects, by what stands there already and by what is typed next, capitals or not.
 termkeys T C-u k m p s
 expect@20 T.screen~="find> kmps" T.row.10~="lantern-app"
 termkeys T C-t
-expect@20 T.screen~="projects> kmps" T.row.10~="folder kompass" T.screen!~="folder shop"
+expect@20 T.screen~="projects> kmps" T.screen~=" 1/1" T.screen~="lantern-app"
 termkeys T C-u
 expect@20 T.screen~="folder kompass" T.screen~="folder shop" T.screen~="folder garden"
 termkeys T G R D N
-expect@20 T.screen~="projects> GRDN" T.row.10~="folder garden" T.screen!~="folder kompass"
+expect@20 T.screen~="projects> GRDN" T.screen~=" 1/1" T.screen~="ladybin"
 # These letters are in its row, but not in this order in its name.
 termkeys T C-u p k m
-expect@20 T.screen~="projects> pkm" T.screen!~="folder kompass"
+expect@20 T.screen~="projects> pkm" T.screen~=" 0/0"
 termkeys T C-u k m p Enter
-expect@20 popup= tabs=3 focus=p5 p5.cwd~="/kompass"
+expect@20 popup= tabs=3 focus=p4 p4.cwd~="/kompass"
 # For agents all is as it was.
 phrun F find lnapp
 expect F.out!~="lantern"
