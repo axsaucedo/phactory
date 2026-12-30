@@ -26,7 +26,8 @@ say M claude --session-id main-1
 expect@5 M.session=main-1
 say M quit
 expect M.text~="bye"
-write go.sh "sleep 1; $PH_BIN new -n W claude --session-id kid-1; $PH_BIN new -n X codex 'look id=kid-2'; $PH_BIN new -n C copilot --session-id=kid-3; $PH_BIN new -n O claude --settings mine --session-id kid-4"
+# It starts them once Claude Code is there again in its pane.
+write go.sh "for i in $(seq 100); do $PH_BIN ls --json | jq -e '.[] | select(.pane == \"M\" and .state == \"idle\")' > /dev/null && break; sleep 0.05; done; $PH_BIN new -n W claude --session-id kid-1; $PH_BIN new -n X codex 'look id=kid-2'; $PH_BIN new -n C copilot --session-id=kid-3; $PH_BIN new -n O claude --settings mine --session-id kid-4"
 say M sh go.sh & claude --resume main-1
 expect@8 W.session=kid-1 X.session~="kid-2" C.session=kid-3 O.session=kid-4
 expect@5 told-args-W~="|--settings|" told-args-X~="|-c|hooks.UserPromptSubmit=" told-args-C~="--plugin-dir|" told-args-O~="--settings|mine" told-args-O!~="UserPromptSubmit" told-args-O~="--append-system-prompt"
