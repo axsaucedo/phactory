@@ -17,10 +17,18 @@ advance 600
 expect@3 G.fx.cursor.typed=0 G.fx.cursor.moves=0
 # A program that prints, long after his last key.
 termkeys G C-u
-say B sleep 2; printf 'one two three'; sleep 1; echo; echo over-$((1+1))
-sleep 2300
-expect G.fx.cursor.typed=0 G.fx.cursor.moves=0
-expect@5 B.text~="over-2" G.fx.cursor.typed=0 G.fx.cursor.moves=0
+advance 2000
+# A light is over before an expect stops looking again, so what is asked is whether one came at all while the program printed
+# (fx.since). That counts from the last thing that the terminal sent, which is nothing here, once the typed line has been drawn.
+# The program prints in two parts and waits for a file before each.
+write print.sh "w() { for i in $(seq 200); do [ -e $1 ] && return; sleep 0.05; done; }; w go; printf 'one two three'; w on; echo; echo over-$((1+1))"
+say B sh print.sh
+expect G.screen~="sh print.sh" G.fx.cursor.moves=0
+termraw G ""
+write go ""
+expect G.screen~="one two three" G.fx.cursor.typed=0 G.fx.cursor.moves=0 G.fx.since.typed=0 G.fx.since.moves=0
+write on ""
+expect@5 B.text~="over-2" G.screen~="over-2" G.fx.cursor.typed=0 G.fx.cursor.moves=0 G.fx.since.typed=0 G.fx.since.moves=0
 # To another pane it flies, and nothing was typed.
 termkeys G C-h
 expect focus=p1 G.fx.since.moves=1 G.fx.since.typed=0
