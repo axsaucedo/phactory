@@ -21,6 +21,14 @@ kill F
 gone F
 say S clear; sh gone.sh front
 expect@10 S.text~="front-gone-2"
+# The first command of a job names its group, and may have ended long before.
+newtab P /bin/sh
+say P echo x | sh stay.sh pipe
+expect@5 pipe.id.lines=1
+kill P
+gone P
+say S clear; sh gone.sh pipe
+expect@10 S.text~="pipe-gone-2"
 newtab N /bin/sh
 say N nohup sh stay.sh behind > out 2>&1 &
 expect@5 behind.id.lines=1
@@ -37,3 +45,13 @@ advance 30000
 expect@20 auto/runs.jsonl.last~="over its time limit of 30 s"
 say S clear; sh gone.sh limit
 expect@10 S.text~="limit-gone-2"
+# When ph stops, the pane comes back, and a job in it is left as it is.
+newtab R /bin/sh
+say R sh stay.sh stop
+expect@5 stop.id.lines=1
+restart
+newtab V /bin/sh
+say V sh gone.sh stop
+expect@15 V.text~="stop-stays-2"
+say V clear; kill -9 $(cat stop.id); echo ended-$((1+1))
+expect@5 V.text~="ended-2"

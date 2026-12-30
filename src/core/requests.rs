@@ -254,7 +254,7 @@ impl Core {
         // Who asks is not the owner: his typing stays where it was. A page comes in front of them in the pane that asks, or by their own click
         // or key (a plugin was asked for that above), and nowhere else.
         let theirs = !r.notes.is_empty() && (r.click || !r.plugin.is_empty() || self.focus() == self.pane_by_name(&r.from));
-        let aside = (!r.from.is_empty() || !r.plugin.is_empty()) && !theirs;
+        let aside = !r.from.is_empty() || !r.plugin.is_empty();
         let need = |t: Option<PaneId>| t.ok_or_else(|| Reply::err("no pane"));
         let rep = match r.op.as_str() {
             "newtab" | "split" => {
@@ -281,7 +281,12 @@ impl Core {
                         if aside || r.no_focus {
                             self.view_again(was, id);
                         }
-                        if aside && !r.notes.is_empty() {
+                        if theirs {
+                            self.focus_pane(id);
+                            if r.from.is_empty() {
+                                self.uncover(id);
+                            }
+                        } else if !r.notes.is_empty() {
                             self.page_waits(id, &r.title);
                         }
                         Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() }

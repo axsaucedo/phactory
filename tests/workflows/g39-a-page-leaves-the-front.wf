@@ -30,6 +30,22 @@ kill p5
 expect focus=S tabs=3
 phrun W waiting
 expect W.out!~="read doc.md"
+# A session that waits for all others is not woken by the page that it opens itself, nor by its end.
+newtab L fake:claude agent
+expect L.state=idle
+focus S
+write lead.sh "$PH_FAKE as L $PH_BIN wait --any > woken 2>&1; echo woken-$((1+1))"
+write page.sh "$PH_FAKE as L $PH_BIN view --tab doc.md; echo opened-$((1+1))"
+say S clear; sh lead.sh &
+expect@10 waits>=1
+say B clear; sh page.sh
+expect@5 B.text~="opened-2" tabs=5
+sleep 500
+kill p7
+sleep 500
+expect S.text!~="woken-2" waits>=1
+kill L
+expect@5 S.text~="woken-2"
 # They are in the pane that asks.
 focus B
 say B clear; sh tab.sh

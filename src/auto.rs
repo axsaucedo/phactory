@@ -506,9 +506,10 @@ pub fn session(dir: &str, run_id: &str) -> Option<agents::Session> {
 /// What a run said of itself: one of OUTCOMES, and the rest of the file.
 pub fn said(dir: &str, run_id: &str) -> Option<(String, String)> {
     let text = fs::read_to_string(format!("{}/outcome", folder(dir, run_id))).ok()?;
-    // Written as a sentence it has a colon behind it: "failed: no disk".
-    let (word, rest) = text.trim().split_once(|c: char| c == ':' || c.is_whitespace()).unwrap_or((text.trim(), ""));
-    OUTCOMES.contains(&word).then(|| (word.into(), rest.trim().into()))
+    // Agents write it as a sentence too: "failed: no disk", "Failed, no disk".
+    let (word, rest) = text.trim().split_once(|c: char| ":,.;".contains(c) || c.is_whitespace()).unwrap_or((text.trim(), ""));
+    let word = word.to_lowercase();
+    OUTCOMES.contains(&word.as_str()).then(|| (word, rest.trim().into()))
 }
 
 /// A run is over: what it said counts, else how it ended. `why` is for one that did not

@@ -54,7 +54,7 @@ use crate::notify::Notify;
 use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
 use crate::vt::Mode;
-use crate::{proc, pty};
+use crate::pty;
 use crate::rows;
 use keys::Drag;
 use lead::Lead;
@@ -107,8 +107,9 @@ struct Dying {
     due: Instant,
     killed: bool,
     stuck: bool,
-    /// The job that was in front there, if that is another than the program, and when it began. A shell gives each job a group of its own.
-    front: Option<(i32, u64)>,
+    /// The group of the job that was in front there, if that is another than the program's. A shell gives each job one of its own, by the
+    /// number of its first command, which may have ended before the others.
+    front: Option<i32>,
     /// The program has ended, and what it left behind still runs.
     gone: bool,
 }
@@ -116,22 +117,18 @@ struct Dying {
 impl Dying {
     /// The program of this pane is told that its terminal goes. When ph `stops`, a job is left as it is.
     fn new(p: &Pane, stops: bool) -> Dying {
-        let front = pty::foreground(p.master.as_raw_fd()).filter(|g| *g != p.pid && !stops).and_then(|g| Some((g, proc::start_time(g)?)));
+        let front = pty::foreground(p.master.as_raw_fd()).filter(|g| *g != p.pid && !stops);
         pty::kill_group(p.pid, libc::SIGHUP);
         Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + KILL_GRACE, killed: false, stuck: false, front, gone: false }
     }
 
-    fn front(&self) -> Option<i32> {
-        self.front.filter(|f| proc::start_time(f.0) == Some(f.1)).map(|f| f.0)
-    }
-
     /// Something of the pane still runs, though its program has ended.
     fn leaves(&self) -> bool {
-        pty::group_lives(self.pid) || self.front().is_some()
+        [Some(self.pid), self.front].into_iter().flatten().any(pty::group_lives)
     }
 
     fn end(&self) {
-        [Some(self.pid), self.front()].into_iter().flatten().for_each(|g| pty::kill_group(g, libc::SIGKILL));
+        [Some(self.pid), self.front].into_iter().flatten().for_each(|g| pty::kill_group(g, libc::SIGKILL));
     }
 }
 

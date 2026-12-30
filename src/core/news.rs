@@ -73,7 +73,7 @@ fn short(argv: &[String]) -> String {
 struct Event {
     number: u64,
     pane: String,
-    /// Which pane closed it, if one did: that is no news to itself.
+    /// Which pane closed it, if one did, or opened this page: that is no news to itself.
     by: String,
     why: &'static str,
     kind: String,
@@ -111,7 +111,9 @@ impl Core {
     pub(super) fn event(&mut self, id: PaneId, why: &'static str, message: String) {
         let Some(p) = self.panes.get(&id) else { return };
         self.news.last += 1;
-        self.news.events.push_back(Event { number: self.news.last, pane: p.name.clone(), by: p.closer.clone(), why, kind: if why == NEEDS { String::new() } else { p.kind.clone() }, message });
+        // That its own page waits to be read, and is closed, is no news to the session that opened it: its notes come to it.
+        let by = if p.closer.is_empty() { p.notes.as_ref().map_or(String::new(), |n| n.to.clone()) } else { p.closer.clone() };
+        self.news.events.push_back(Event { number: self.news.last, pane: p.name.clone(), by, why, kind: if why == NEEDS { String::new() } else { p.kind.clone() }, message });
         if self.news.events.len() > KEPT {
             self.news.first = self.news.events.pop_front().map_or(0, |e| e.number);
         }

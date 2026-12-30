@@ -26,3 +26,17 @@ phrun R auto run job
 expect@20 auto/runs.jsonl.last~="\"outcome\":\"ok\"" auto/runs.jsonl.last~="\"reason\":\"all is scanned\""
 phrun Y wait --any --timeout 0.5 --since X.since
 expect Y.out!~="job is unfinished"
+# Another sign behind the word, and a large letter.
+write d.sh "echo Failed, no disk > $PH_RUN_DIR/outcome"
+phrun E auto edit job --cmd "sh d.sh"
+phrun R auto run job
+expect@20 auto/runs.jsonl.last~="\"outcome\":\"failed\"" auto/runs.jsonl.last~="\"reason\":\"no disk\""
+# A command over its time limit has no state that would tell it.
+phrun Z wait --any --timeout 0.5
+phrun E auto edit job --cmd "sleep 1000" --timeout 30s
+phrun R auto run job
+expect@5 job.text~="sleep 1000"
+phbg W wait --any --since Z.since
+expect@10 waits>=1
+advance 30000
+expect@20 W.code=0 W.out~="needs: job is unfinished, it failed: it was over its time limit of 30 s"
