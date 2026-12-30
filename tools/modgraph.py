@@ -44,8 +44,9 @@ def under(root, code):
 def uses(module, code, modules):
     # At the root but not a module (`crate::fail`): main.rs's own.
     names = [n if n in modules else "main" for n in under("crate", code)]
-    # These can also be a path inside the module, so only module names count.
-    names += [n for n in under("super", code) if n in modules]
+    # These can also be a path inside the module, so only module names count, and not one that its folder has too: in
+    # src/core/dialog.rs, super::tell is src/core/tell.rs.
+    names += [n for n in under("super", code) if n in modules and not (ROOT / "src" / module / f"{n}.rs").exists()]
     if module == "main":
         names += [n for n in re.findall(r"(?<![\w:])(\w+)::", code) if n in modules]
     return set(names) - {module}
