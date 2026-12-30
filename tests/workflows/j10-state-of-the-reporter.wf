@@ -6,7 +6,7 @@
 ref: own
 size 120 40
 newtab S /bin/sh
-write boss.sh "say() { printf '\\033]7501;state=%s\\033\\\\' $1; }\nsay working; echo began; until [ -e start ]; do sleep .01; done\nuntil [ -e go ]; do sleep .1; done | claude agent --session-id kid-1 > kid 2>&1 &\nuntil [ -s kid ]; do sleep .1; done; echo has a child; wait; echo alone; read x\nsay done; echo said done; read x\nsay working; echo again; read x\necho bye\n"
+write boss.sh "say() { printf '\\033]7501;state=%s\\033\\\\' $1; }\nsay working; echo began; n=0; until [ -e start ] || [ $n -ge 1000 ]; do n=$((n+1)); sleep .01; done\nuntil [ -e go ]; do sleep .1; done | claude agent --session-id kid-1 > kid 2>&1 &\nuntil [ -s kid ]; do sleep .1; done; echo has a child; wait; echo alone; read x\nsay done; echo said done; read x\nsay working; echo again; read x\necho bye\n"
 say S sh boss.sh
 # ph looks at what runs a second after something is printed, by its own clock. It has looked before the agent begins.
 expect@15 S.text~="\nbegan" S.state=working

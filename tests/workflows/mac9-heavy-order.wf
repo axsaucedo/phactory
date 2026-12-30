@@ -19,7 +19,7 @@ write dead.sh "ls heavy/next | wc -l | tr -d ' '; touch -t 202612010000 heavy/ne
 say S clear; sh dead.sh
 expect@25 S.text~="0\n0\nwent past the dead one\nph heavy: waiting, others came before it\nnot yet\n0\nover"
 # A suite, for which the load is too high, and one that wants a load below 50 wait on their own, and another one goes.
-write past.sh "touch hold.end; : > ran; sh h.sh sh job.sh suite test-all 2> said.s & HEAVY_LOAD=50 sh h.sh sh job.sh calm 2> said.l & until [ -s said.s ] && [ -s said.l ]; do sleep 0.02; done; sh h.sh sh job.sh plain; echo past: $(cat ran); echo '30 50 1' > load; wait; echo all: $(sort ran)"
+write past.sh "touch hold.end; : > ran; sh h.sh sh job.sh suite test-all 2> said.s & HEAVY_LOAD=50 sh h.sh sh job.sh calm 2> said.l & n=0; until [ -s said.s ] && [ -s said.l ] || [ $n -ge 500 ]; do n=$((n+1)); sleep 0.02; done; sh h.sh sh job.sh plain; echo past: $(cat ran); echo '30 50 1' > load; wait; echo all: $(sort ran)"
 say S clear; sh past.sh
 expect@10 S.text~="past: plain"
 expect@25 S.text~="all: calm plain suite"
