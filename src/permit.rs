@@ -3,6 +3,7 @@
 // returns their yes or no for this one call. If there is none, for whatever reason, it returns nothing, and Claude Code asks in
 // its own pane as ever. Not here: what is held and whose answer counts (core/permit.rs).
 use crate::client;
+use crate::command::{self, Act, Gone, Reading};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -16,8 +17,8 @@ const MOST: usize = 6000;
 /// would be far too many questions. Any other question stays in its own pane. `*` is any text.
 pub const ACTS: [&str; 12] = ["gh repo edit *--visibility*", "gh repo create *--public*", "gh repo delete *", "gh release create *", "git push *--force*", "git push -f*", "git push * -f*", "git push * +*", "git -C * push *--force*", "git -C * push -f*", "git -C * push * -f*", "git -C * push * +*"];
 
-/// Whether a command does one of them, also behind another one or a variable.
-fn acts(command: &str) -> bool {
+/// Whether Claude Code asks for a command by one of these rules.
+fn by_rule(command: &str) -> bool {
     let has = |act: &str| {
         let mut rest = command;
         act.split('*').all(|part| rest.find(part).map(|i| rest = &rest[i + part.len()..]).is_some())
@@ -25,14 +26,67 @@ fn acts(command: &str) -> bool {
     ACTS.iter().any(|a| has(a))
 }
 
+/// What of a command waits for their yes, in words, or None if nothing of it does.
+fn waits(command: &str, cwd: &str) -> Option<&'static str> {
+    Some(match command::read(command) {
+        Reading::None => return None,
+        Reading::Act(Act::DeleteBranch(Some(g))) if merged(&g, cwd) => return None,
+        Reading::Act(a) => match a {
+            Act::Visibility => "it changes who can see a repository",
+            Act::PublicRepo => "it creates a public repository",
+            Act::DeleteRepo => "it deletes a repository",
+            Act::Release => "it publishes a release",
+            Act::ForcePush => "it pushes by force, over what stands there",
+            Act::DeleteRelease => "it deletes a release",
+            Act::DeleteBranch(_) => "it deletes a branch on the other side whose work is not known to be merged there",
+        },
+        Reading::Unsure => "ph cannot tell what it does: a push, gh or GitHub's interface may be in it",
+    })
+}
+
+/// How long the other side may take to say where its branches stand. The hook that asks has 10 seconds in all.
+const FAR: Duration = Duration::from_secs(5);
+
+/// Whether all that a push deletes is in the main branch of the other side, as that says itself now, or is no branch there. The copy here
+/// may be old: somebody else can have pushed to the branch since. What cannot be found out is not merged.
+fn merged(g: &Gone, cwd: &str) -> bool {
+    let at = std::path::Path::new(cwd).join(&g.folder);
+    let git = |a: &[&str]| {
+        let mut c = std::process::Command::new("git");
+        c.arg("-C").arg(&at).args(a).env("GIT_TERMINAL_PROMPT", "0").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        c
+    };
+    let to = git(&["remote", "get-url", "--push", "--", &g.remote]).output().ok().filter(|o| o.status.success()).map_or(g.remote.clone(), |o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let Ok(mut far) = git(&["ls-remote", "--symref", "--", &to, "HEAD", "refs/heads/*"]).stdout(std::process::Stdio::piped()).spawn() else { return false };
+    let Some(mut out) = far.stdout.take() else { return false };
+    let (say, said) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = std::io::Read::read_to_string(&mut out, &mut text).map(|_| say.send(text));
+    });
+    let Ok(refs) = said.recv_timeout(FAR) else {
+        let _ = far.kill();
+        return false;
+    };
+    if !far.wait().is_ok_and(|s| s.success()) {
+        return false;
+    }
+    let find = |name: &str| refs.lines().filter_map(|l| l.split_once('\t')).find(|(at, n)| *n == name && !at.starts_with("ref:")).map(|(at, _)| at);
+    let main = refs.lines().find_map(|l| l.strip_prefix("ref: ")?.strip_suffix("\tHEAD"));
+    let (Some(main), Some(top)) = (main, find("HEAD")) else { return false };
+    g.branches.iter().all(|b| {
+        let name = format!("refs/heads/{b}");
+        name != main && find(&name).is_none_or(|tip| git(&["merge-base", "--is-ancestor", tip, top]).status().is_ok_and(|s| s.success()))
+    })
+}
+
 /// Where a push goes, without a password in the address, and the commit in its folder. Only of a plain `git push` or
 /// `git -C FOLDER push`: of any other command, such as one behind `cd`, it says nothing, since a wrong target is worse than none.
 fn target(e: &Value) -> String {
     let command = e["tool_input"]["command"].as_str().unwrap_or("");
     let cwd = std::path::Path::new(e["cwd"].as_str().unwrap_or("."));
-    let plain = |w: &str| w.trim_matches(['"', '\'']).to_string();
-    let words: Vec<String> = if command.contains(['&', '|', ';', '$', '`', '\n', '\\', '<', '>', '(']) { Vec::new() } else { command.split_whitespace().map(plain).collect() };
-    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let parts = command::parts(command).unwrap_or_default();
+    let words: Vec<&str> = if let [one] = &parts[..] { one.words.iter().map(String::as_str).collect() } else { Vec::new() };
     let (at, rest) = match words[..] {
         ["git", "push", ref rest @ ..] => (cwd.to_path_buf(), rest),
         ["git", "-C", folder, "push", ref rest @ ..] => (cwd.join(folder), rest),
@@ -58,13 +112,14 @@ pub fn words(e: &Value) -> String {
 }
 
 /// All of what is asked: the tool, the folder and each field of its input.
-fn whole(e: &Value) -> String {
+fn whole(e: &Value, why: &str) -> String {
     let mut t = format!("tool: {}\nfolder: {}", e["tool_name"].as_str().unwrap_or("?"), e["cwd"].as_str().unwrap_or("?"));
     for (k, v) in e["tool_input"].as_object().into_iter().flatten() {
         let v = v.as_str().map_or_else(|| v.to_string(), String::from);
         t += &if v.contains('\n') { format!("\n{k}:\n    {}", v.replace('\n', "\n    ")) } else { format!("\n{k}: {v}") };
     }
-    client::plain(&(t + &target(e)))
+    let why = if why.is_empty() { String::new() } else { format!("\nit waits since: {why}") };
+    client::plain(&(t + &target(e) + &why))
 }
 
 /// `ph hook --hold`, with the event `PermissionRequest`. Says the decision to Claude Code, or nothing.
@@ -78,9 +133,11 @@ pub fn hold(e: &Value) {
         }
         std::process::exit(0);
     });
-    let (me, text) = (client::my_pane(), whole(e));
+    let command = e["tool_input"]["command"].as_str().unwrap_or("");
+    let why = waits(command, e["cwd"].as_str().unwrap_or("."));
+    let (me, text) = (client::my_pane(), whole(e, why.unwrap_or("")));
     // Without the text the daemon hears of the question, for a subagent's row, and does not hold it.
-    let text = if text.len() > MOST || !e["tool_input"]["command"].as_str().is_some_and(acts) { String::new() } else { text };
+    let text = if text.len() > MOST || why.is_none() && !by_rule(command) { String::new() } else { text };
     // What the agent says of its command, for the title of the card. It is a word of the agent's and may be wrong: `text` is what counts.
     let says = client::plain(&e["tool_input"]["description"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ")).chars().take(200).collect::<String>();
     let ask = json!({"op": "permit", "pane": me, "title": says, "name": e["agent_id"].as_str().unwrap_or(""), "data": client::b64(&words(e)), "text": text});

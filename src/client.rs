@@ -334,8 +334,7 @@ pub fn hook(hold: bool) -> i32 {
 
 /// What does not show, or changes the order of what does, written out: they must see all that they say yes to.
 pub fn plain(s: &str) -> String {
-    let hidden = |c: char| c.is_control() && !matches!(c, '\n' | '\t') || matches!(c as u32, 0xad | 0x61c | 0x115f | 0x1160 | 0x180b..=0x180f | 0x200b..=0x200f | 0x2028..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f | 0xfeff | 0xffa0 | 0xfff9..=0xfffb | 0xe0000..=0xe0fff);
-    s.chars().map(|c| if hidden(c) { c.escape_unicode().to_string() } else { c.into() }).collect()
+    s.chars().map(|c| if crate::command::hidden(c) { c.escape_unicode().to_string() } else { c.into() }).collect()
 }
 
 /// The letter of ph's prefix.

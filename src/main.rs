@@ -6,6 +6,7 @@ mod apply;
 mod auto;
 mod client;
 mod clock;
+mod command;
 mod copy;
 mod core;
 mod disk;
