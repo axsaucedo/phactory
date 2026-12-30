@@ -11,7 +11,7 @@ phrun N2 @none ls
 expect N2.code=1
 term T 100 30 @own
 termkeys T c d Space / u s r / l i b Enter
-expect T.screen~="/usr/lib"
+expect T.screen~="/usr/lib" T.row.1~=" · lib "
 termkeys T C-a s
 termkeys T e c h o Space o l d Enter
 expect T.screen~="echo old"
