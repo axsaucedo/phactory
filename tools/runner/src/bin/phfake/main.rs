@@ -786,7 +786,7 @@ impl FakeProg {
         }
         match line {
             "work" | "y" => self.busy = true,
-            "finish" | "fail" => self.busy = false,
+            "finish" | "fail" | "report state=idle" => self.busy = false,
             _ => {}
         }
         let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
