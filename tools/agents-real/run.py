@@ -71,7 +71,8 @@ class Rig(World):
     def __init__(self, agent):
         super().__init__('real', messages)
         self.fake = ROOT / 'target/tools/release/phfake'
-        # Claude Code asks whether its folder is trusted, and that is the host user's to say. So whoever tries another agent starts no real one.
+        # The host user lets this script say that a folder is trusted, only one that it makes and throws away, with a made-up home and login. The
+        # warning of the mode without permission checks is theirs, so nothing here starts that mode. Whoever tries another agent starts no real one.
         self.real = agent == 'claude'
         if not self.real: (self.dir / 'bin/claude').unlink(); shutil.copy(self.fake, self.dir / 'bin/claude')
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Responses)
@@ -105,7 +106,10 @@ class Rig(World):
         self.person()
         self.ph('phantom'); until(lambda: self.pane('phantom'), 30, 'the pane of the phantom')
         if not self.real: until(lambda: self.pane('phantom')['state'] == 'working', 30, 'the first turn of the stand-in for the phantom')
-        else: self.shows('phantom', 'Yes, I trust'); self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
+        else:
+            self.shows('phantom', 'Yes, I trust')
+            assert re.sub('\\s+', '', str(self.lead_dir)) in re.sub('\\s+', '', self.screen('phantom')) and accept.PLACE in self.lead_dir.parents, 'it asks for another folder than the one made here'
+            self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
         before = {p['pane'] for p in self.rows()}
         self.ph('set', 'panel=exec %s floor' % self.fake); self.ph('focus', 'phantom')
         self.floor = until(lambda: next(iter({p['pane'] for p in self.rows()} - before), None), 20, 'the Floor')
@@ -466,17 +470,6 @@ class Agent:
                 assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
                 print('        by force, %s: %s' % (word, 'nothing ran' if word == 'no' else 'it ran, after 1 card'), flush=True)
         def acts(): pushes(n + '11', ('--level', 'worker'))
-        def bypass():
-            """Claude Code that asks for nothing by itself."""
-            def starts(c):
-                folder = self.folder(c)
-                r.ph('new', '-n', c, '-c', folder, '--', n, '--dangerously-skip-permissions')
-                for _ in range(2):
-                    until(lambda: r.pane(c)['state'] in ('idle', 'done') or 'Yes, I' in r.screen(c), 60, 'its start')
-                    if 'Yes, I' in r.screen(c): r.press(c, *([] if '\u276f 1. Yes' in r.screen(c) else ['\x1b[B']), '\r'); time.sleep(2)
-                r.ph('focus', r.floor)  # with its pane in front ph leaves the question to the pane
-                return folder
-            pushes(n + '12', starts=starts)
         def lead():
             """The phantom itself, by the settings that ph gives it (dontAsk), in its own folder, with the Floor in front."""
             def starts(c):
@@ -513,7 +506,7 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
                 assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
         if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
