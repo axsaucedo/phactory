@@ -1,0 +1,65 @@
+# ph starts Copilot with a folder of its own, whose hook reads each shell command before it runs. One that pushes by force, deletes or publishes waits
+# for the host user's card, by the same hold as Claude Code's question (at40). The hook says no with the reason, or nothing: a yes on the card ends in
+# no word, and Copilot goes on as it would have. So whatever is not a yes is a no: nobody who can show a card, 5 minutes without an answer, or no ph.
+# The stand-in asks the hook as Copilot's documentation has it and only says what Copilot would do. Nothing here is run. The real one: not tried.
+ref: work m4m, part 3, 30 December 2026
+write phantom/.transcript "/an-older-talk"
+size 200 45
+newtab S /bin/sh
+newtab B fake:claude agent
+write floor.sh "exec $PH_FAKE floor"
+write new.sh "$PH_FAKE as B $PH_BIN new --no-focus -n A copilot --session-id=kid-1; echo made-$((1+1))"
+term T 200 45 +shader
+expect clients=1 B.state=idle
+say S sh new.sh
+expect@10 S.text~="made-2" A.session=kid-1
+expect told-args-A~="--plugin-dir|"
+# An ordinary command runs at once, and an ordinary push too.
+say A copilot-tool {"command":"git status","description":"Look"}
+expect@10 A.text~="copilot: runs git status (hook silent)"
+say A copilot-tool {"command":"git push origin main","description":"Push"}
+expect@10 A.text~="copilot: runs git push origin main (hook silent)"
+# With no Floor nobody can be asked.
+say A copilot-tool {"command":"gh repo delete me/first --yes","description":"Delete it"}
+expect@10 A.text~="copilot: no to gh repo delete me/first --yes: "
+expect asks!~="A held" A.text!~="runs gh"
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+# A yes. Neither a look at the pane nor a key there answers it or lets it go, since no menu stands there.
+say A copilot-tool {"command":"git push --force origin main","description":"Push over it"}
+expect@10 asks~="A held"
+termkeys T C-a 3
+expect@5 focus=A
+termkeys T Down
+sleep 300
+expect asks~="A held" A.text!~="git push --force origin main:" A.text!~="runs git push --force"
+focus p5
+termkeys T C-u
+type p5 "yes A\r"
+expect@10 A.text~="copilot: runs git push --force origin main (hook silent)" asks!~="A held"
+expect mandate-ledger.md.last~="yes on its card" mandate-ledger.md.last~="git push --force origin main"
+# A no.
+say A copilot-tool {"command":"gh release create v1","description":"Publish"}
+expect@10 asks~="A held"
+focus p5
+termkeys T C-u
+type p5 "no A\r"
+expect@10 A.text~="copilot: no to gh release create v1: The host user said no" asks!~="A held"
+# What cannot be told waits too, and after 5 minutes it is refused for now.
+say A copilot-tool {"command":"git push $WHERE main","description":"Push"}
+expect@10 asks~="A held"
+advance 200000
+sleep 300
+expect asks~="A held"
+advance 110000
+expect@10 A.text~="copilot: no to git push $WHERE main: " A.text~="refused for now" asks!~="A held"
+expect mandate-ledger.md.last~="nobody answered within 5 minutes" A.text!~="runs gh" A.text!~="hook says"
+# The command of the hook by itself: outside of ph no word, and with a ph that is gone a no. An event in another form waits too if it speaks of a push,
+# and not if it does not. The hook has more time than the hold, since Copilot runs the command once that is over.
+write ev.json "{\"hook_event_name\":\"PreToolUse\",\"cwd\":\"/work\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git push --force\"}}"
+write other.json "{\"toolName\":\"bash\",\"toolArgs\":\"git push --force\"}"
+write plain.json "{\"toolName\":\"bash\",\"toolArgs\":\"ls\"}"
+write hook.sh "h=agent-hooks/copilot/hooks.json; c=$(jq -r '.hooks.PreToolUse[0].bash' $h); echo outside-$(env -u PH_PANE sh -c \"$c\" < ev.json | wc -c | tr -d ' '); export PH_SOCK=$PWD/none; for e in ev other; do echo $e-$(sh -c \"$c\" < $e.json | jq -r .permissionDecision); done; echo plain-$(sh -c \"$c\" < plain.json | wc -c | tr -d ' '); echo longer-$(jq '.hooks.PreToolUse[0].timeoutSec > 300' $h); echo end-$((1+1))"
+say S clear; sh hook.sh
+expect@15 S.text~="outside-0\nev-deny\nother-deny\nplain-0\nlonger-true\nend-2"

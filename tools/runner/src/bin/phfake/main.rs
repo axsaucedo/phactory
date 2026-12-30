@@ -22,6 +22,7 @@
 //!                   runs COMMAND runs the hook before a command, and if that says to ask, asks as permit does.
 //!                   codex-tool COMMAND, as codex: it is about to run that and calls the hook that it was started with (codex_tool). It
 //!                   prints "ran: COMMAND" or why not, and runs nothing.
+//!                   copilot-tool {JSON} asks the hooks of Copilot's --plugin-dir before a shell command, and says whether that would run. It runs nothing.
 //!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
@@ -462,6 +463,42 @@ fn codex_tool(command: &str) -> String {
         _ => return ran,
     };
     format!("Command blocked by PreToolUse hook: {why}. Command: {command}\r\n")
+/// The folder that Copilot was started with.
+static PLUGIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// A shell command that the model wants to run, as Copilot asks its hooks about it, by https://docs.github.com/en/copilot/reference/hooks-reference
+/// (read on 30 December 2026, not tried): the sections "preToolUse / PreToolUse", "preToolUse decision control" and "Exit codes for command
+/// hooks". Each hook with a fitting matcher gets the event on stdin. A `deny` or an exit code other than 0 is a no. No word, words that are no
+/// JSON, and a hook whose time is over let it run. Nothing is run here: it only says what Copilot would do.
+fn copilot_tool(input: &str) -> String {
+    let input: serde_json::Value = serde_json::from_str(input).unwrap_or_default();
+    let command = input["command"].as_str().unwrap_or("").to_string();
+    let event = serde_json::json!({"hook_event_name": "PreToolUse", "session_id": "s", "timestamp": "2026-12-30T12:00:00.000Z", "cwd": "/work/shop", "tool_name": "Bash", "tool_input": input}).to_string();
+    let file = PLUGIN.get().and_then(|d| std::fs::read_to_string(format!("{d}/hooks.json")).ok()).unwrap_or_default();
+    let all: serde_json::Value = serde_json::from_str(&file).unwrap_or_default();
+    let mut said = String::from("silent");
+    for h in all["hooks"]["PreToolUse"].as_array().into_iter().flatten().filter(|h| h["matcher"].as_str().is_none_or(|m| ["", "*", "**"].contains(&m) || m.split('|').any(|t| ["Bash", "bash"].contains(&t)))) {
+        let child = Command::new("/bin/bash").args(["-c", h["bash"].as_str().unwrap_or("")]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+        let Ok(mut child) = child else { return "copilot: no, the hook does not start\r\n".into() };
+        let _ = child.stdin.take().map(|mut i| i.write_all(event.as_bytes()));
+        let until = std::time::Instant::now() + Duration::from_secs(h["timeoutSec"].as_u64().unwrap_or(30));
+        while matches!(child.try_wait(), Ok(None)) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if matches!(child.try_wait(), Ok(None)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            said = "too late".into();
+            continue;
+        }
+        let Ok(o) = child.wait_with_output() else { continue };
+        let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_default();
+        if !o.status.success() || v["permissionDecision"] == "deny" {
+            return format!("copilot: no to {command}: {}\r\n", v["permissionDecisionReason"].as_str().unwrap_or("hook errored"));
+        }
+        said = v["permissionDecision"].as_str().map_or(said, |d| format!("says {d}"));
+    }
+    format!("copilot: runs {command} (hook {said})\r\n")
 }
 
 const PROMPT: &str = "\x1b]133;A\x07$ ";
@@ -829,6 +866,10 @@ impl FakeProg {
                 let command = line[11..].to_string();
                 std::thread::spawn(move || out(codex_tool(&command)));
                 osc7501("working", "") + "about to run it\r\n"
+            _ if line.starts_with("copilot-tool ") => {
+                let input = line[13..].to_string();
+                std::thread::spawn(move || out(copilot_tool(&input)));
+                osc7501("working", "") + "asking its hooks\r\n"
             }
             _ if line.starts_with("needs ") => {
                 let bin = std::env::var("PH_BIN").unwrap_or_default();
@@ -1547,6 +1588,9 @@ pub fn main() {
         if hook.starts_with("hooks.PreToolUse=[{matcher=\"^Bash$\"") && let Some(command) = command {
             let _ = CHECK.set((command, time.unwrap_or(600)));
         }
+    }
+    if let Some(w) = argv.windows(2).find(|w| w[0] == "--plugin-dir").filter(|_| name == "copilot") {
+        let _ = PLUGIN.set(w[1].clone());
     }
     for option in ["--model", "--name", "--settings", "--plugin-dir"] {
         if let Some(i) = argv.iter().position(|a| a == option).filter(|_| agent) {
