@@ -6,16 +6,21 @@
 ref: own
 size 120 40
 newtab S /bin/sh
-write boss.sh "say() { printf '\\033]7501;state=%s\\033\\\\' $1; }\nsay working; echo began; sleep 1\nuntil [ -e go ]; do sleep .1; done | claude agent --session-id kid-1 > kid 2>&1 &\nuntil [ -s kid ]; do sleep .1; done; echo has a child; wait; echo alone; read x\nsay done; echo said done; read x\nsay working; echo again; read x\n"
+write boss.sh "say() { printf '\\033]7501;state=%s\\033\\\\' $1; }\nsay working; echo began; until [ -e start ]; do sleep .01; done\nuntil [ -e go ]; do sleep .1; done | claude agent --session-id kid-1 > kid 2>&1 &\nuntil [ -s kid ]; do sleep .1; done; echo has a child; wait; echo alone; read x\nsay done; echo said done; read x\nsay working; echo again; read x\necho bye\n"
 say S sh boss.sh
+# ph looks at what runs a second after something is printed, by its own clock. It has looked before the agent begins.
+expect@15 S.text~="\nbegan" S.state=working
+advance 1100
+write start "x"
 # That is said once the agent has begun, since ph looks for one when something was printed and not by a clock.
 expect@15 S.text~="has a child" S.state=working
 phbg W wait S --state done --timeout 40
+advance 1100
 # ph has seen the agent, which stays until then, and then that it is gone.
 expect@15 S.session=kid-1
 write go "x"
 expect@10 S.text~="alone"
-sleep 2500
+advance 2500
 expect S.session= S.state=working S.shown=working W.code=
 type S "\r"
 expect S.text~="said done" S.state=done W.code=0 W.out=done
@@ -23,10 +28,14 @@ type S "\r"
 expect S.text~="again" S.state=working
 phbg Q wait S --state done --timeout 40
 type S "\r"
+expect@8 S.text~="bye"
+advance 1100
 expect@8 S.state=none Q.code=1 Q.out=quit Q.err~="the agent in S has quit"
 # An agent that a script without a word of its own runs is still the one that reports.
 write wrap.sh "claude --session-id one-1 </dev/tty & c=$!; echo up; until [ -e gone ]; do sleep 0.1; done; kill -9 $c; echo after it; read x\n"
 say S sh wrap.sh
+expect@8 S.text~="\nup" S.state=idle
+advance 1100
 expect@8 S.session=one-1 S.state=idle
 say S work
 expect S.state=working
@@ -34,4 +43,5 @@ phbg V wait S --state done --timeout 40
 expect waits>=1
 write gone "x"
 expect@10 S.text~="after it"
+advance 1100
 expect@8 S.state=none V.code=1 V.out=quit
