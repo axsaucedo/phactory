@@ -5,11 +5,12 @@
 # The host user, 28 December 2026: "ok but let's explore this addition, seems owrth it".
 ref: own
 term G 120 30 +shader
-expect clients=1 tabs=1 G.modes~="mouse=1" G.modes!~="any=1"
+expect clients=1 tabs=1 p1.text~="$" G.modes~="mouse=1" G.modes!~="any=1"
 say p1 echo alpha beta gamma
 # With exec the shell starts no job: for one the sh of macOS now and then says "child setpgid: Operation not permitted", between the words looked for here.
 split p1 h M /bin/sh
-expect M.size=58x26
+# Its answer, and not only the line that was typed: a drag over a row that is still empty copies nothing.
+expect M.size=58x26 p1.text~="\nalpha beta gamma"
 say M stty raw -echo; printf '\033[?1002h\033[?1006h'; printf rea''dy; exec cat -v
 expect M.text~="ready" G.modes!~="any=1"
 split M v A /bin/sh
