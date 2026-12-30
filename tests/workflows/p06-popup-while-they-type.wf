@@ -6,10 +6,9 @@ newtab S /bin/sh
 newtab B /bin/sh
 term T 120 40
 expect clients=1
-write ask.sh "sleep 1; $PH_BIN popup cat; echo code $?"
+write ask.sh "until $PH_BIN read B | grep -q half; do sleep 0.1; done; $PH_BIN popup cat; echo code $?"
 say S sh ask.sh
 focus B
-sleep 300
 termkeys T h a l f
 expect B.text~="half"
 expect@5 S.text~="code 1" S.text~="the host user types in pane B just now" popup=

@@ -45,8 +45,8 @@ expect@5 S.text~="what you put up for B stays" S.text~="--drop code 1" T.screen~
 say A yes
 say A ask
 expect@5 A.kind=permission T.screen~="edit main.go"
-say S sh ph.sh --drop A "too early"
-expect@5 S.text~="--drop code 1"
+say S sh ph.sh --drop A "too early"; echo refused-$((1+1))
+expect@5 S.text~="refused-2" S.text~="--drop code 1"
 write kill.sh "p=$($PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"A\") | .pid'); [ $p -gt 1 ] && kill -9 $p; echo kil''led"
 say S clear; sh kill.sh
 expect@5 S.text~="killed"

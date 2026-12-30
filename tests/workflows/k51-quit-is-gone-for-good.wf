@@ -13,6 +13,7 @@ write helper 700
 phrun N new -n X claude "read the brief and begin"
 phrun M new -n Y claude "read the other brief"
 expect N.code=0 M.code=0 X.state=working Y.state=working
+# The program that the stand-in starts beside itself has to be gone, and no state shows that.
 sleep 1500
 # The next output, at which ph looks who runs there. The fork is gone by then.
 type X "\r"

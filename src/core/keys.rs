@@ -42,6 +42,8 @@ pub(super) enum Drag {
     Select { pane: PaneId, x: u16, y: u32, on: bool, live: bool },
     /// Moving the divider whose second box starts at `at`, crossing `cross`.
     Border { dir: Dir, at: i32, cross: i32, grab: i32 },
+    /// What floats has the mouse (float.rs).
+    Float,
     /// Moving the sidebar's edge, held this many cells right of it.
     Side { grab: i32 },
 }
@@ -223,25 +225,34 @@ impl Core {
             // fzf in a popup of ph's own knows ctrl+i only as Tab, and would type
             // what a terminal that tells them apart sends.
             let fzf = over && p.term.kitty_flags().unwrap_or(0) == 0 && self.popup.as_ref().is_some_and(|p| matches!(p.kind, Kind::Own(_)));
+            let mut first = false;
             match e {
                 Ev::Key(k) if fzf && k.is('i', Mods::CTRL) => p.input.send(b"\t".to_vec()),
                 Ev::Key(k) => {
                     if k.key == Key::Enter && k.mods.is_empty() {
                         enter = true;
+                        p.entered = Some(std::time::SystemTime::now());
                     }
                     p.his_key(&k);
-                    p.his(input::encode_for(&p.term, &k));
+                    let bytes = input::encode_for(&p.term, &k);
+                    first = p.runs_again(&bytes);
+                    p.his(bytes);
                 }
                 Ev::Paste(text) => {
                     let bracketed = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
                     if !p.at_prompt() {
                         p.line = None;
                     }
-                    p.his(vt::paste(&text, bracketed));
+                    let bytes = vt::paste(&text, bracketed);
+                    first = p.runs_again(&bytes);
+                    p.his(bytes);
                 }
                 _ => self.unhandled += 1,
             }
             self.typed_in(id, enter, true);
+            if first {
+                self.save();
+            }
             if !self.visible(id) {
                 self.opened_item(id); // he is there, though his window has not said so
             }
@@ -303,7 +314,12 @@ impl Core {
         let no_line = !hand && id.is_some_and(|id| self.no_line(id));
         if let Some(p) = id.and_then(|id| self.panes.get_mut(&id)).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt() && !no_line)) {
             p.his_key(k);
-            p.his(input::encode_for(&p.term, k));
+            let bytes = input::encode_for(&p.term, k);
+            let first = p.runs_again(&bytes);
+            p.his(bytes);
+            if first {
+                self.save();
+            }
         }
     }
 
@@ -676,9 +692,15 @@ impl Core {
             }
             if !m.press {
                 self.drag = None;
+                if let Drag::Float = d {
+                    self.float_mouse("dropped", &m);
+                }
                 self.drag_end(d);
                 return;
             }
+        }
+        if click && self.press_float(&m) {
+            return;
         }
         if wheel && m.y < self.area().y && self.list.is_none() && self.popup.is_none() {
             self.turn_row(m.b);
@@ -883,6 +905,7 @@ impl Core {
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
         match d {
             Drag::Side { grab } => self.set_side_width(m.x - grab),
+            Drag::Float => self.float_mouse("moved", &m),
             Drag::Border { dir, at, cross, grab } => {
                 let area = self.area();
                 let Some(t) = self.tabs.get_mut(self.cur) else { return };

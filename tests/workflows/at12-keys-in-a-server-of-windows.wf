@@ -16,7 +16,7 @@ advance 11000
 expect T.screen!~="keys in iTerm2 answer no question"
 say A ask
 expect@5 A.state=blocked
-say S clear; sh look.sh y
+say S clear; sh look.sh y; echo done-$((1+1))
 expect@20 T.screen~="keys in iTerm2 answer no question for now, since ph cannot tell who types there; answer it in Ghostty or in Terminal"
-expect@20 S.text~="over-2"
+expect@20 S.text~="done-2" S.text~="over-2"
 expect A.state=blocked A.text!~="approved"

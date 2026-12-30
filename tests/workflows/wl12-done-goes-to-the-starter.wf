@@ -27,7 +27,7 @@ expect boss.state=done
 write w.sh "$PH_FAKE as boss $PH_BIN wait two --timeout 20; echo he''ard"
 newtab Q /bin/sh
 say Q sh w.sh
-sleep 500
+expect waits>=1
 say two work
 say S sh as.sh two done 'the page is there'
 expect@5 S.text~="two code 0"
@@ -50,8 +50,8 @@ expect@10 boss.text~="pane three, which you started, is done: round 3 is measure
 # The starter is gone: the phantom has it among what ended.
 kill boss
 say one work
-say S sh as.sh one done 'and the rest too'
-expect@5 S.text~="one code 0"
+say S sh as.sh one done 'and the rest too'; echo rest-$((1+1))
+expect@5 S.text~="rest-2" S.text~="one code 0"
 say one finish
 expect@5 one.state=done T.row.8~="Nothing waits for you."
 phrun H waiting --history rest

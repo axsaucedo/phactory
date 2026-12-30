@@ -27,6 +27,10 @@ So a program that knows only cells can move, scroll, cover and clip a picture. T
 - **The library we use for panes has a store of its own** (`GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT`), on at 10 MB. It says yes to a program that asks, and nobody sees the picture. `[run]`
 - **Redrawing a picture under the same number** clears it first. A new number for the new one, and then deleting the old one, shows no gap. `[run]`
 
+## Above the text
+
+A picture placed at the cursor with `z=1` lies above the letters, and what is clear in it shows them. Placed again under the same number and placement (`i`, `p`) it moves, also by pixels (`X`, `Y`), with no gap and no text sent. It lies on everything that a multiplexer draws, so that has to take it away itself. `[run]`
+
 Programs that place a picture at the cursor (`kitten icat`, `timg` and `chafa` unless told otherwise) can't go through that way. A multiplexer could turn the one into the other by writing the characters itself. We don't.
 
 **In phactory:** `src/pictures.rs`, and [adrs/client.md](../../adrs/client.md) for what we decided.

@@ -24,9 +24,10 @@ What you can do with ph today, why it is there, how, and what proves it. The oth
 | Lose at most about a second of that when the Mac loses its power. | by itself | `r18`: that it is forced, and how often. `r34`: a layout that is empty or cut short. Nobody: a real power cut. |
 | Get them all back also when something outside of ph ended your shells first and then ph, or when a stop was cut short. | automatic | `r12`, `r11`. Not tried for real. |
 | Go back to the tabs from before you lost some. ph keeps the last five such layouts. | by hand, `docs/guide.md` | `r13` |
-| Get each agent back in its own conversation, or begun again if nothing was said in it yet. | automatic | `r01`, `r02`, `r04`, `r06`, `r07`, `w07`. Real: Claude Code and Copilot. Codex was resumed for real, but not again since a fix for its second restore. |
+| Get each agent back in its own conversation, or begun again if nothing was said in it yet. | automatic | `r01`, `r02`, `r04`, `r06`, `r07`, `r53`, `w07`. Real: Claude Code and Copilot. Codex was resumed for real, but not again since a fix for its second restore. |
 | Get a shell in its own folder again where anything else ran, also if that worked in another one. An editor or a build doesn't come back. | automatic | `r01`, `r02`, `r03`, `r40` |
-| Get an agent back with the permissions, the model and the other options it was started with (Claude Code and Codex). | automatic | `r15`, `r16`. Fakes only. |
+| See in a pane that was started with a command which one ran there before the restart, and run it again with Enter as the first key. ph doesn't do it by itself. With any other key first, ph forgets it. | automatic | `r52`. Not tried for real. |
+| Get an agent back with the permissions, the model and the other options it was started with (Claude Code, Codex and Copilot), so also with what it was told never to do. | automatic | `r15`, `r16`, `r44`. Fakes only. |
 | Resume agents through your own profile or function. | `~/.ph/resume.conf` | `r03`. Fakes only. |
 | Attach from 2 windows at once. Both show the same tab. The layout has the size of the window in use: the one that came, changed, or got a key, a click or the focus last, and when it leaves the one used before it, at once. The other shows its part of it. | `ph` in each | `d04`, `d35`, `g25`, `l12`, `l30` |
 | Show one pane alone with no chrome, for the terminal's own tabs. It ends when the pane closes. | `ph attach <pane>` | `d15`, `d20`, `f4b`, `f4c` |
@@ -254,7 +255,7 @@ One box finds everything. The first character you type says what it lists: nothi
 | Close it while another pane works in its folder, and lose nothing: the folder stays, and the status line says who is in it. | automatic; `ph tmp clean` when that one has gone | `q12` |
 | Undo that for 24 hours. | `ph tmp restore` | `q06`, `q07`. Real: as above, both resumed. |
 | Keep a good one: it gets a name and a folder while it works, and you find it later. | `C-o` in the popup, `C-a K` in a pane, `ph keep` | `q05`. Real: the folder of a running Claude Code and of a running Codex moved, and both went on. |
-| See what is temporary, left behind or still held, and clean up. | `ph tmp list`, `ph tmp clean` | `q07` |
+| See what is temporary, left behind or still held, and clean up. | `ph tmp list`, `ph tmp clean` | `q07`, `q13` |
 
 ## Automations
 
@@ -273,7 +274,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | Never lose sight of a run that stopped short: one that needs your answer, failed, or was cut off twice stays with who waits for you until it is finished or dismissed, also without a pane and after a restart. | automatic: `ph waiting`, the count in the status line, `ph auto`; `ph auto dismiss NAME` | `u10`, `u12`. Fakes only. |
 | Give it your answer, and it goes on where it stopped, as the same run. | `ph auto continue NAME [ANSWER]`, or type in its pane | `u11`. Fakes only. |
 | See all that happened to a run: started, cut off, started again, blocked and why, continued, ended. | `ph auto log NAME` | `u11`, `u12` |
-| Keep an automation in a repository, beside the skill it runs. A commit changes it. | `ph auto add PATH/NAME.conf` | `u07` |
+| Keep an automation in a repository, beside the skill it runs. A commit changes it. | `ph auto add PATH/NAME.conf` | `u07`, `u14` |
 | Type a new one, or change one, and see what ph makes of the time while you type it. | `n` and `e` in `C-a a`; `ph auto add`, `ph auto edit NAME` | `y03` |
 | Run it now, stop it for a while, change it, forget it. | `ph auto run`, `pause`, `resume`, `edit`, `rm` | `u01`, `u04`, `u07` |
 | Let a long run finish: the Mac does not go to sleep by itself under it. | automatic | `u02` that it is asked for. Real: `caffeinate` came with a run and went with it. |
@@ -356,7 +357,7 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | Know that no session answers a question that another asks you, nor a program that types: only your own keyboard does, in a window of a terminal app. | automatic | `at01`, with fakes, and `at09` for Copilot, which was tried with the real one too. |
 | Answer a card of the Phactory Floor only with `C-a` first, so that letters typed by mistake answer nothing. At `C-a` its buttons glow with the tabs; after 5 seconds, or with any other key, it is over. | On an open card `C-a y`, `C-a n`, and `C-a Enter` to send | `k82`, with a stand-in for the Floor. The real one was not tried with it yet. |
 | Say yes or no on a card of the Phactory Floor before a session makes something public, deletes a repository, releases or force-pushes: the very command, where it goes, what the session works on, and with a no your words. | `ph setup --notify` once; then open the card, `C-a y` or `C-a n`, and `C-a Enter` | `at02`, `at03`, `at04`, `s10`, with a stand-in for the Floor and for Claude Code. |
-| Answer any session that waits from its card on the Phactory Floor: your words go in as your own line, and a dialog there, also "Run anyway?" after a block, later too, and "trust this folder", gets the key it asks for. Claude Code, Codex and Copilot. A command that is shown only in part gets its yes in its tab. | Open the card, `C-a y` or `C-a n`, and `C-a Enter` | `at05` to `at08`, `at13` and `at14`, with stand-ins for the Floor and the agents. Real: what `adrs/agents.md` says. |
+| Answer any session that waits from its card on the Phactory Floor: your words go in as your own line, and a dialog there, also "Run anyway?" after a block, later too, and "trust this folder", gets the key it asks for. Claude Code, Codex and Copilot. A command that is shown only in part gets its yes in its tab. | Open the card, `C-a y` or `C-a n`, and `C-a Enter` | `at05` to `at08`, `at13`, `at14`, `at25` to `at27` and `at30`, with stand-ins for the Floor and the agents. Real: what `adrs/agents.md` says. |
 | Answer what Claude Code asks at its start from a card of the Phactory Floor: how to resume an old conversation, from a summary or whole, for several sessions at once. What a project brings along, what allows everything or is about a login has a card that says in which tab it is answered. | Open the card, `C-a y` or `C-a n` | `at22`, `at23`, `at24`, with stand-ins for the Floor and for Claude Code. Real, on 29 December 2026: how to resume an old conversation, asked by two sessions after a restart, and with `make agents-real` a new MCP server and imports from outside. |
 | Say yes on a card of the Phactory Floor, and have it count for everything the card asks, also publishing, pushing, deleting and spending. What a program sends there is marked as not yours. | `C-a y` and `C-a Enter` on the Floor; `~/.ph/mandate-ledger.md` has each | `k56`, `k57`, with a stand-in for the Floor. |
 | Run a command that stands on a page, with one key, and see it run beside the page. | `r` on a block for a shell in `ph view` | `g33`, with the real `md-editor`. |
@@ -387,7 +388,7 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | Teach an agent how to do a job in ph: start, brief, check and follow other sessions, take a project, a feature or research from the question to the proof, and put cards on the Phactory Floor. It reads the guide before the job, and `ph help` has every command. | `ph skill`, `ph skill sessions`, `ph skill rav`, `ph skill cards`; the files in `~/.ph/guides` | `s01`, `j07`, `j08`, `j49`, `k70`. How well a model does with these guides: not tried. |
 | Start ph from anywhere, an agent's pane too, without that shell's variables ending up in every pane. | automatic | `d25` |
 | Let a program know it is in ph, and in which pane. | `PH_PANE`, `PH_SOCK` | `d13` |
-| After a restart, find out what is not back of the sessions, the Floor, the plugins and the window, 75 seconds after the start. | automatic: a line in `~/.ph/log.jsonl`, and for a moment on the status line | `r41`, `r42`, `r43`, with stand-ins |
+| After a restart, find out what is not back of the sessions, the Floor, the plugins and the window, 75 seconds after the start, or a minute later if a session or a plugin is slow to come back. | automatic: a line in `~/.ph/log.jsonl`, and for a moment on the status line | `r41`, `r42`, `r43`, `r45`, with stand-ins |
 | Find out how long a command of a session ran, and why ph refused something. | `~/.ph/log.jsonl` | `d43` |
 | Look back at what was asked and what changed, with nothing you typed in it. Each day before today is a packed file of its own. | `~/.ph/log.jsonl`, `gunzip -c ~/.ph/log-2026-12-28.jsonl.gz` | `d14`, `d42` |
 
@@ -403,6 +404,7 @@ A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. Two come with ph: 
 | Keep a plugin's view open for good: after a restart of ph it runs again in its place. | automatic, with `place` other than `popup` | `pl04` |
 | See what each plugin has, and what is wrong with one, in words that say what to do. | `ph plugins`, `--json` | `pl07`, `pl14`, `pl18` |
 | Have a plugin show something all the time: a line in the sidebar, or words in the status line. | `feed`, then `entry` and `status` | `pl08`, `pl09`. Real: free space, and how many worktrees are finished. |
+| Have a mascot of a plugin fly over the panes, with the text whole round it: drag it and drop it. It is gone while anything asks. | `float` in a feed | `fl01` to `fl05` |
 | See agents that run without a pane among the others, be told when one asks, and open it to answer. | `row` in a feed; `ph focus` | `pl10` to `pl12`, `pl17`, `pl19` to `pl21`, `pl24` to `pl26`. Made-up sessions only. |
 | Have a program hear what happens in ph, and who waits for you, in place of asking every second. | `ph feed` | `pl13`, `pl30`. Real: a map of ten panes was right after 96 changes. |
 | Not look after a feed: ph starts and ends it, starts it once more when it fell over, and a broken one costs only itself. | `feed = COMMAND`, `ph plugins restart NAME` | `pl14`, `pl16`, `pl22`, `pl23`, `pl27`, `pl29` |

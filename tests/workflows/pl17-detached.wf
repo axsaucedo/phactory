@@ -23,15 +23,15 @@ type cart "ours\r"
 expect cart.text~="you said ours" cart.state=done
 say S grep -v docs plugins/detached/sessions.jsonl > plugins-data/detached/sessions.jsonl; echo cu''t
 expect S.text~="cut"
-sleep 2500
+expect@10 unopened!~="docs"
 phrun L ls
 expect L.out~="fix the cart" L.out!~="write the docs"
 phrun C close cart
-sleep 2500
+expect@10 unopened~="cart"
 phrun P plugins
 expect P.out~="feed: running; rows: cart blocked"
-say S kill -9 $(cat plugins/detached/pid); echo kil''led
-sleep 500
+say S kill -9 $(cat plugins/detached/pid); until $PH_BIN plugins | grep -q 'ended with'; do sleep 0.1; done; echo it is o''ver
+expect S.text~="it is over"
 phrun P plugins
 expect P.out~="feed: ended with sig9; rows: cart unknown"
 phrun R plugins restart detached

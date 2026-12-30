@@ -13,14 +13,14 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := dd3e3c643111be6496b00c662cdbfa98ba6b09c4
+EDITOR_AT    := 8a5af521725ecef77b16d8c9a4e31c6805d889de
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
-VIM_AT       := f44fed1c8a649e25dbd9d636266ee642d18f3975
+VIM_AT       := 65793cb2e2f39382825e16088dacf1fd620ca114
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
-MERMAID_AT   := 6c1dd1eb11f80bf94c7b45e5b3bb5ee117eb0f74
+MERMAID_AT   := 179e9606c6318dbfde90f9ae6b22a882464389bb
 MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git
 # The Phactory Floor, a plugin that comes with ph. It is built with the editor above. Where its repository cannot be read, ph is built without it.
-FLOOR_AT     := bd60aacf6b046a40f70da8e45ab63d9ffaf7ee14
+FLOOR_AT     := fe5f54cbf2bb49e662aa06ceb156f1950ce547f3
 FLOOR_FROM   ?= https://github.com/axsaucedo/phactory-floor.git
 FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py shipped/floor/docs
 
@@ -241,7 +241,7 @@ test-quick: build-quick tools ## Run only the workflows whose names start with O
 FAST_IN := target/fast
 FAST := $(CURDIR)/$(FAST_IN)/root/
 FAST_AS := target/release/ph target/tools/release/runner target/tools/release/phfake
-fast-build:
+fast-build: | $(GHOSTTY_DIR)/VERSION
 	cargo build --offline --locked --manifest-path tools/fast/Cargo.toml --target-dir $(FAST_IN)
 	@mkdir -p tmp $(FAST)forks $(FAST)target/release $(FAST)target/tools/release
 	@for f in $$(git ls-files | cut -d/ -f1 | sort -u) deps; do [ -L $(FAST)$$f ] || ln -s $(CURDIR)/$$f $(FAST)$$f; done
@@ -258,8 +258,9 @@ fast: fast-build ## While you work: the workflows that your change touches, in s
 
 fast-run:
 	@# Whatever name a workflow gives a program, it has to be known which of the three it is.
-	@rm -f $(FAST)wrong; find $(FAST)forks -type f -delete
-	@FAST_LINKS=$(FAST) PH_BIN=$(FAST)target/release/ph $(FAST)target/tools/release/runner run --daemon-cmd '$(FAST)target/release/ph daemon {sock} {state} {log} {restore}' --workflows tests/workflows --jobs $(FAST_JOBS) --all yes --only '$(RUN)' --json tmp/fast.json; bad=$$?; [ ! -s $(FAST)wrong ] || { echo 'FAIL, started under a name that is none of ours:'; cat $(FAST)wrong; exit 1; }; exit $$bad
+	@# Another run may be under way here, so each has a list of its own and leaves the files of those that run.
+	@find $(FAST)forks -type f -mtime +1 -delete
+	@wrong=$(FAST)wrong-$$$$; FAST_WRONG=$$wrong FAST_LINKS=$(FAST) PH_BIN=$(FAST)target/release/ph $(FAST)target/tools/release/runner run --daemon-cmd '$(FAST)target/release/ph daemon {sock} {state} {log} {restore}' --workflows tests/workflows --jobs $(FAST_JOBS) --all yes --only '$(RUN)' --json tmp/fast.json; bad=$$?; [ ! -s $$wrong ] || { echo 'FAIL, started under a name that is none of ours:'; cat $$wrong; rm -f $$wrong; exit 1; }; exit $$bad
 
 # A ph that counts how often each of its lines ran. macOS wants the counters at the start of a page, or all stay 0 without a word.
 TRACE_FLAGS := -Cinstrument-coverage $(foreach s,cnts bits data,-Clink-arg=-Wl$(comma)-sectalign$(comma)__DATA$(comma)__llvm_prf_$(s)$(comma)0x4000)

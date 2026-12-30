@@ -39,7 +39,7 @@
 // codex blocked`), N.pictures (those sent to the terminal, and
 // how many of them more than once), N.programs (the pictures of programs that
 // the terminal has now, each as its data), N.programs.size (the sizes in pixels they have, as
-// `1696x264`) and N.fx.*, what a shader would read in the
+// `1696x264`), N.float (where the one over the text stands, `108,1 10x5`, or nothing) and N.fx.*, what a shader would read in the
 // terminal's palette (docs/protocol.md section 10, see fx_keys). N.links are the
 // links (OSC 8) in the cells, as `3-9,2 https://example.com, ...`: from and to
 // column, row, where it leads. N.links.ids is how many ids the client gave links so
@@ -361,6 +361,16 @@ fn held(out: &[u8]) -> BTreeMap<u32, String> {
         }
     }
     all
+}
+
+/// Where the picture stands that lies over the text, if one does: `column,row 10x5`.
+fn floats(out: &[u8], held: &BTreeMap<u32, String>) -> String {
+    let all = lossy(out);
+    let Some((before, after)) = all.rsplit_once("\x1b_Ga=p,i=").filter(|p| p.1.contains(",z=1,")) else { return String::new() };
+    let of = |k: &str| after.split(',').find_map(|w| w.strip_prefix(k)).unwrap_or("?");
+    let at = before.rsplit_once("\x1b[").and_then(|p| p.1.strip_suffix('H')?.split_once(';')).and_then(|(y, x)| Some((x.parse::<i32>().ok()? - 1, y.parse::<i32>().ok()? - 1)));
+    let there = after.split(',').next().and_then(|i| i.parse().ok()).is_some_and(|i: u32| held.contains_key(&i));
+    at.filter(|_| there).map_or(String::new(), |(x, y)| format!("{x},{y} {}x{}", of("c="), of("r=")))
 }
 
 /// The sizes in pixels that those pictures were made in, each once.
@@ -751,12 +761,14 @@ impl Term {
             }
         };
         m.insert(format!("{name}.screen"), v.rows.join("\n"));
-        let (held, sizes) = {
+        let (held, sizes, floats) = {
             let out = &self.seen.lock().unwrap().out;
             let held = held(out);
             let sizes = sizes(out, &held);
-            (held, sizes)
+            let floats = floats(out, &held);
+            (held, sizes, floats)
         };
+        m.insert(format!("{name}.float"), floats);
         m.insert(format!("{name}.programs"), held.values().cloned().collect::<Vec<_>>().join(", "));
         m.insert(format!("{name}.programs.size"), sizes);
         for (y, r) in v.rows.iter().enumerate() {

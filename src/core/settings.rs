@@ -113,7 +113,7 @@ impl Core {
 
     /// The same by a key or a click: in the log like the command, and what is wrong is said in the status line.
     pub(super) fn set_here(&mut self, word: &str) {
-        // An address may have a password in it, and so may a command: neither is said again, and the log has no value at all.
+        // An address may have a password in it, and so may a command, so the log has no value at all. On the status line that of backup is hidden.
         let shown = if word.starts_with("backup=") { "backup=..." } else { word };
         let name = word.split_once('=').map_or("...".into(), |w| format!("{}=...", w.0));
         self.log(json!({"op": "set", "argv": [name], "from": format!("client {}", self.from.unwrap_or(0))}));
