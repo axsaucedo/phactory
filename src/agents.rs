@@ -45,6 +45,11 @@ impl Session {
         folders.iter().flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten()).map(|e| e.path().to_string_lossy().into_owned()).filter(|p| p.ends_with(&end)).collect()
     }
 
+    /// The one of a Copilot, by its name and without a look into the folders beside it.
+    pub fn copilot_log(&self) -> String {
+        format!("{}/session-state/{}/events.jsonl", self.store, self.id)
+    }
+
     /// All that the agent keeps of this one session and of no other, but for
     /// lines in files it shares between sessions.
     pub fn records(&self) -> Vec<String> {

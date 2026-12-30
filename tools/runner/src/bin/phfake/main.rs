@@ -20,6 +20,7 @@
 //!                   permit [ID] TOOL {JSON} asks for a permission with the hook that waits
 //!                   for the answer, and prints what that says. With a file "asks-next" in PH_DIR it asks something else in the same moment.
 //!                   needs REASON is `ph needs`, run from inside the agent.
+//!                   As copilot, event KIND [ID [NAME]] adds a line to the log of its session, of the subagent ID if there is one, and says how many it has.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
 //!                   transcript in its store, and works on it. id=S in
@@ -285,7 +286,7 @@ fn write_session(id: &str, prompt: &str) {
             let own = format!("{dir}/session-state/{id}");
             mkdir_all(&own, 0o700);
             let _ = write_file(&format!("{own}/inuse.{pid}.lock"), b"", 0o600);
-            let said = format!(r#"{{"type":"user.message","data":{{"content":{}}}}}"#, quote(prompt.as_bytes()));
+            let said = format!(r#"{{"type":"user.message","data":{{"content":{}}}}}"#, quote(prompt.as_bytes())) + "\n";
             if !prompt.is_empty() || !id.starts_with("unsaid") {
                 let _ = write_file(&format!("{own}/events.jsonl"), said.as_bytes(), 0o600);
             }
@@ -739,6 +740,17 @@ impl FakeProg {
                     _ => f.into(),
                 };
                 format!("\x1b]7501;{}\x1b\\", line[7..].split(',').map(field).collect::<Vec<_>>().join(":"))
+            }
+            // A line in Copilot's log of its session, laid out as 1.0.130-18 has it, and how many it has now.
+            _ if w.len() > 1 && w[0] == "event" => {
+                let path = format!("{}/session-state/{}/events.jsonl", std::env::var("COPILOT_HOME").unwrap_or_default(), if self.session.is_empty() { format!("fake-{}", std::process::id()) } else { self.session.clone() });
+                let data = if w.len() > 3 { format!(r#"{{"agentName":"general-purpose","agentDisplayName":{}}}"#, quote(w[3..].join(" ").as_bytes())) } else { "{}".into() };
+                let of = w.get(2).map(|id| format!(r#","agentId":{}"#, quote(id.as_bytes()))).unwrap_or_default();
+                let added = std::fs::OpenOptions::new().append(true).open(&path).and_then(|mut f| writeln!(f, r#"{{"type":"{}","data":{data}{of}}}"#, w[1]));
+                match added.and_then(|()| std::fs::read_to_string(&path)) {
+                    Ok(all) => format!("log has {}\r\n> ", all.lines().count()),
+                    Err(e) => format!("{e}\r\n> "),
+                }
             }
             // As Claude Code 2.1.358 was recorded, with the subagent's id and type but not its name.
             _ if w.len() > 2 && w[0] == "asks" => {

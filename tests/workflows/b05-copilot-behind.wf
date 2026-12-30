@@ -1,0 +1,89 @@
+# Copilot reports `working` for as long as a shell or a subagent runs behind it, also when it has ended its turn and waits for
+# him: 47 seconds in a small task, where Claude Code was done after 1. And it reports none of its subagents. Both are in
+# the log that it keeps of its session, whose lines here are laid out as those of 1.0.130-18, with made-up names.
+# Red before: A stayed working with no children.
+ref: tried with the real one on 30 December 2026, beside a Claude Code with the same task
+size 140 40
+newtab S /bin/sh
+newtab A fake:copilot agent
+newtab B fake:copilot agent
+focus S
+expect@5 A.session~=fake- B.session~=fake- A.state=idle
+say A report state=working
+expect A.state=working
+say A event assistant.turn_start
+expect A.text~="log has 2"
+say A event subagent.started 1f0c-a1 reader two
+expect A.text~="log has 3"
+advance 1100
+expect@5 A.children="reader two working" A.state=working B.children=
+# The model has answered with a tool: a turn ends in the log, and the next one begins at once.
+say A event assistant.turn_end
+say A event assistant.turn_start
+expect A.text~="log has 5"
+advance 5000
+expect A.state=working
+# In autopilot it goes on by itself, a second later.
+say A event assistant.turn_end
+expect A.text~="log has 6"
+advance 1100
+expect A.state=working
+say A event assistant.turn_start
+expect A.text~="log has 7"
+advance 5000
+expect A.state=working
+# A turn of the subagent is not one of its own.
+say A event assistant.turn_end 1f0c-a1
+expect A.text~="log has 8"
+advance 5000
+expect A.state=working A.children="reader two working"
+# It has answered, and that one still runs. That it says `working` meanwhile changes nothing.
+say A event assistant.turn_end
+expect A.text~="log has 9"
+advance 3500
+expect@5 A.state=done A.msg="1 thing still running" A.children="reader two working"
+say A report state=working
+advance 2000
+expect A.state=done A.msg="1 thing still running"
+# A subagent asks: Copilot's own report says so, and the pane waits. Answered, it waits as before.
+say A bg-ask
+expect A.state=blocked A.kind=permission
+say A y
+expect A.state=idle A.children="reader two working"
+# The subagent ends, and Copilot goes on with what it brought.
+say A event subagent.completed 1f0c-a1 reader two
+say A event assistant.turn_start
+expect A.text~="log has 11"
+advance 1100
+expect@5 A.state=working A.children=
+# A shell runs on behind it, which the log does not count. It ends, and no turn comes of it: that is the end of the work.
+say A event assistant.turn_end
+expect A.text~="log has 12"
+advance 3500
+expect@5 A.state=done A.msg="1 thing still running" A.children=
+say A report state=idle
+expect@5 A.state=done A.msg=
+# With nothing behind it Copilot's own report is the end, and the log adds nothing.
+say B report state=working
+say B event assistant.turn_start
+say B event assistant.turn_end
+expect B.text~="log has 3"
+say B finish
+expect B.state=done B.msg=
+advance 5000
+expect B.state=done B.msg=
+# The next turn is not over by the end of the last one.
+say B report state=working
+advance 5000
+expect B.state=working
+# It says that it is done while a subagent runs: that one still shows. A session that is resumed begins without any.
+say B event subagent.started 1f0c-b1 writer one
+expect B.text~="log has 4"
+advance 1100
+expect@5 B.children="writer one working"
+say B finish
+expect B.state=done B.children="writer one working"
+say B event session.resume
+expect B.text~="log has 5"
+advance 1100
+expect@5 B.children= B.state=done
