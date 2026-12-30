@@ -421,7 +421,7 @@ impl Core {
     /// The phantom reads a pane: which question stands there, since its yes is only for one that it has read.
     pub(super) fn phantom_read(&mut self, id: PaneId) {
         match dialog(&screen_text(&self.panes[&id].term)) {
-            Some(d) => self.permits.read.insert(id, words(&d)),
+            Some(d) => self.permits.read.insert(id, to_the_letter(&d)),
             None => self.permits.read.remove(&id),
         };
     }
@@ -446,7 +446,7 @@ impl Core {
         if here.is_some_and(|d| d.given) {
             return Err(format!("{name} was given an answer to this question a moment ago, and ph still looks what comes of it; nothing was answered"));
         }
-        if self.permits.read.get(&id) != Some(&words(&shown)) {
+        if self.permits.read.get(&id) != Some(&to_the_letter(&shown)) {
             return Err(format!("the question in {name} is another one than you read last; read it with ph read {name}, then answer. Nothing was answered"));
         }
         let known = here.map(|d| d.code.clone());
@@ -465,6 +465,12 @@ impl Core {
 /// The words of a question without the mark at one of its answers, and without the rows that its width makes.
 fn words(s: &Shown) -> String {
     s.text.split_whitespace().collect::<String>().replace(['❯', '›'], "")
+}
+
+/// The question as it is shown, but for the mark at one of its answers. Each blank counts, since a command can be another one by it.
+fn to_the_letter(s: &Shown) -> String {
+    let row = |r: &str| if r.trim_start().starts_with(['❯', '›']) { r.replacen(['❯', '›'], " ", 1) } else { r.into() };
+    s.text.lines().map(row).collect::<Vec<_>>().join("\n")
 }
 
 fn too_long(agent: &str, name: &str, there: &str) -> String {
