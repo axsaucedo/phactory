@@ -36,8 +36,8 @@ expect@5 Y.code=0 Y.out=done
 newtab B /bin/sh
 phrun J ls --json
 expect J.out~="\"shell\":true"
-write s.sh "sleep 30"
+write s.sh "echo ru''ns; sleep 30"
 say B sh s.sh
-sleep 300
+expect B.text~="runs"
 phrun J ls --json
 expect J.out!~="\"shell\":true"

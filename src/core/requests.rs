@@ -82,6 +82,8 @@ pub(super) fn one_line(s: &str) -> String {
     s.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
+type View = (Option<PaneId>, Vec<(PaneId, Option<PaneId>, bool)>);
+
 impl Core {
     /// `ph wait`: reply now if a pane (or all of them) is already in one of the
     /// states, else when it reports one, closes, or the timeout passes.
@@ -597,7 +599,7 @@ impl Core {
                 let facts = r.facts.clone().unwrap_or_default();
                 let cell = (facts.cell_w, facts.cell_h);
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
-                self.ui.push(Client { sub, hand: r.hand, window: r.window, asking: false, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), pixels: false, hover: false, win, facts, sent: Vec::new(), drew: None });
+                self.ui.push(Client { sub, hand: r.hand, window: r.window, asking: false, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), floats: None, pixels: false, hover: false, win, facts, sent: Vec::new(), drew: None });
                 self.ask_whose(sid);
                 self.take_window(sid);
                 self.clients += 1;
@@ -636,6 +638,9 @@ impl Core {
                     // A quick prompt's agent or a page leaves the popup or its pane first.
                     let out = self.leaves() == Some(id) || self.under(id) != id;
                     if out {
+                        if let Err(e) = self.joins(id, r.tab, dir) {
+                            return Some(Reply::err(e));
+                        }
                         self.take_out(id, None);
                     }
                     match if out && r.tab == 0 { Ok(()) } else { self.move_pane(id, r.tab, dir) } {
@@ -803,10 +808,16 @@ impl Core {
         p.hand = if hand { Some(Instant::now()) } else { p.hand };
         p.asked = Some(Instant::now());
         let bytes = bytes(p);
+        let first = p.runs_again(&bytes);
         // Enter, as either kind of terminal sends it: something was asked.
         let enter = bytes.contains(&b'\r') || bytes == b"\x1b[13u";
+        // Before it is sent, or what the program writes at it could be older.
+        p.entered = if enter { Some(std::time::SystemTime::now()) } else { p.entered };
         p.input.send(bytes);
         self.typed_in(id, enter, he);
+        if first {
+            self.save();
+        }
         Reply::ok()
     }
 
@@ -837,17 +848,17 @@ impl Core {
     }
 
     /// What he looks at: the pane in front, and of every tab the one in front
-    /// there and whether it is zoomed.
-    pub(super) fn view(&self) -> (Option<PaneId>, Vec<(PaneId, Option<PaneId>)>) {
-        (self.front(), self.tabs.iter().map(|t| (t.active, t.zoom)).collect())
+    /// there and whether it is zoomed or has the whole window.
+    pub(super) fn view(&self) -> View {
+        (self.front(), self.tabs.iter().map(|t| (t.active, t.zoom, t.full)).collect())
     }
 
     /// After an agent changed the layout about pane `new`: he looks at what he
     /// did before.
-    pub(super) fn view_again(&mut self, (front, tabs): (Option<PaneId>, Vec<(PaneId, Option<PaneId>)>), new: PaneId) {
-        for (active, zoom) in tabs.into_iter().filter(|t| t.0 != new) {
+    pub(super) fn view_again(&mut self, (front, tabs): View, new: PaneId) {
+        for (active, zoom, full) in tabs.into_iter().filter(|t| t.0 != new) {
             if let Some(t) = self.tab_of(active).map(|ti| &mut self.tabs[ti]) {
-                (t.active, t.zoom) = (active, zoom);
+                (t.active, t.zoom, t.full) = (active, zoom, full);
             }
         }
         self.cur = front.and_then(|f| self.tab_of(f)).unwrap_or(self.cur);

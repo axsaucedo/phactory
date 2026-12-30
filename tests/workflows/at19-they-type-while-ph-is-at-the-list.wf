@@ -62,8 +62,7 @@ focus A
 termkeys T r Escape
 advance 5000
 expect@5 T.screen~="was left as it stands, so what you typed there just before was not typed"
-sleep 1000
-say S clear; sh see.sh
+say S clear; until grep -q "has not read the last key" phantom/answers.json; do sleep 0.1; done; sh see.sh
 expect@5 S.text~="seen-2" S.text~="v2 not entered its program has not read the last key"
 say S clear; sh go.sh
 expect@5 S.text~="goes-2"

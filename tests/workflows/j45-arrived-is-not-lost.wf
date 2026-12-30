@@ -29,6 +29,5 @@ say L clear; echo 9000000 > late; sh b.sh two-2
 expect@10 L.text~="A held"
 type A " line\r"
 expect@10 A.text~="| two-2"
-sleep 500
 advance 16000
 expect@10 B.text~="From ph: your message to pane A may have arrived; look before you send it again" B.text!~="did not arrive"

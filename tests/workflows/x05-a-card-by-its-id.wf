@@ -33,8 +33,8 @@ expect@5 S.text~="k7m looked-2"
 # The click that brings the phantom to the front does only that.
 termraw T "\x1b[<0;9;3M\x1b[<0;9;3m"
 expect focus=phantom
-say S clear; sh look.sh
-expect@5 S.text~="k7m looked-2"
+say S clear; sh look.sh; echo front-$((1+1))
+expect@5 S.text~="front-2" S.text~="k7m looked-2"
 termraw T "\x1b[<0;9;3M\x1b[<0;9;3m"
 expect@5 focus=p4
 say S clear; sh look.sh

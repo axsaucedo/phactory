@@ -15,7 +15,8 @@ phrun G @own auto log cmd
 expect G.out~="failed" G.out~="ph was stopped with ph kill-server" G.out!~="running" G.out!~="1530-2"
 phrun L @own auto
 expect L.out~="every day at 07:00" L.out~="2026-12-25 07:00"
+expect U.screen!~="2 auto"
 write now "2026-12-25 07:00"
-sleep 600
+expect@10 U.screen~="2 auto"
 phrun G @own auto log cmd
 expect G.out~="cmd-20261225-0700"

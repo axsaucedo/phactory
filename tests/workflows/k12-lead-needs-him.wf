@@ -31,8 +31,8 @@ newtab S /bin/sh
 say S sh one.sh
 expect@5 S.text~="leads: [\"phantom\",0]"
 restart
-say S clear; sh one.sh
-expect@10 S.text~="leads: [\"phantom\",0]"
+say S clear; sh one.sh; echo again-$((1+1))
+expect@10 S.text~="again-2" S.text~="leads: [\"phantom\",0]"
 kill phantom
 say S clear; sh one.sh
 expect@5 S.text~="leads: []"

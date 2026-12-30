@@ -29,8 +29,8 @@ expect@10 S.text~="hooked\nasked 1 times"
 focus B
 restart
 expect@15 phantom.text~="resumed" focus=B tabs=4
-say S clear; sh asked.sh
-expect@10 S.text~="asked 1 times"
+say S clear; sh asked.sh; echo anew-$((1+1))
+expect@10 S.text~="anew-2" S.text~="asked 1 times"
 # He closes it.
 kill phantom
 expect@15 tabs=4 phantom.text~="resumed" focus=B

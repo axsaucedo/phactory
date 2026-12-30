@@ -12,7 +12,7 @@ say B work
 expect A.state=working B.state=working
 write w.sh "$PH_BIN wait --any --json > one; echo first; read x; $PH_BIN wait --any --json --since $(jq .since one) > two; jq -r '.events[] | \"two: \\(.pane) \\(.why)\"' two; $PH_BIN wait --any --timeout 0.3 --since $(jq .since two); echo code=$?; read x; $PH_BIN wait --any --since $(jq .since two)"
 say L sh w.sh
-sleep 500
+expect waits>=1
 say A ask
 expect L.text~="first"
 say A y

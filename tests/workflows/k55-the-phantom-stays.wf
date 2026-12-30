@@ -48,7 +48,8 @@ termkeys T C-a x
 expect@10 tabs=1
 phrun P set phantom=claude
 termkeys T C-a g
-expect@15 tabs=2 focus=phantom
+# Its program writes its files as it starts: only then can one be taken away for good.
+expect@15 tabs=2 focus=phantom phantom.text~="ready"
 # One that cannot start is tried three times, and then the pane says what is wrong and what he can do. Here it cannot write one
 # of its files.
 say S clear; rm phantom/.claude/settings.json; mkdir phantom/.claude/settings.json; echo broken-$((1+1))

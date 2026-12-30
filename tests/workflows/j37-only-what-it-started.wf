@@ -40,8 +40,8 @@ say S sh raw.sh B "'{\"op\":\"done\",\"pane\":\"A\",\"text\":\"all of it\"}'"
 expect@10 S.text~="only the session in a pane says that of itself, and pane B asks"
 phrun J ls --json
 expect J.out!~="all of it"
-say S sh raw.sh B "'{\"op\":\"needs\",\"pane\":\"A\",\"text\":\"a yes\"}'"
-expect@10 S.text~="only the session in a pane says that of itself, and pane B asks" A.state=idle
+say S sh raw.sh B "'{\"op\":\"needs\",\"pane\":\"A\",\"text\":\"a yes\"}'"; echo needs-$((1+1))
+expect@10 S.text~="needs-2" S.text~="only the session in a pane says that of itself, and pane B asks" A.state=idle
 # Its own word is its own.
 say S sh as.sh B about "\"round 3\""
 expect@10 S.text~="B about code 0"
@@ -58,16 +58,16 @@ expect@10 S.text~="only the host user may do that, and pane B asks" S.text~="B p
 say S sh as.sh B set phantom=off
 expect@10 S.text~="only the host user changes the settings of the phantom" S.text~="B set code 1"
 # also beside one that anybody may change, and then neither is changed
-say S clear; sh as.sh B set glow=low model=other
-expect@10 S.text~="only the host user changes the settings of the phantom" S.text~="B set code 1"
+say S clear; sh as.sh B set glow=low model=other; echo both-$((1+1))
+expect@10 S.text~="both-2" S.text~="only the host user changes the settings of the phantom" S.text~="B set code 1"
 phrun J set --json
 expect J.code=0 J.out!~="other" J.out!~="\"glow\":\"low\""
 say S clear; sh as.sh B set glow=low
 expect@10 S.text~="B set code 0"
-say S sh raw.sh B "'{\"op\":\"ui\",\"cols\":80,\"rows\":24}'"
-expect@10 S.text~="only the host user may do that, and pane B asks"
-say S sh raw.sh B "'{\"op\":\"input\",\"data\":\"eA==\"}'"
-expect@10 S.text~="only the host user may do that, and pane B asks"
+say S sh raw.sh B "'{\"op\":\"ui\",\"cols\":80,\"rows\":24}'"; echo sizes-$((1+1))
+expect@10 S.text~="sizes-2" S.text~="only the host user may do that, and pane B asks"
+say S sh raw.sh B "'{\"op\":\"input\",\"data\":\"eA==\"}'"; echo keys-$((1+1))
+expect@10 S.text~="keys-2" S.text~="only the host user may do that, and pane B asks"
 # Anyone may tell.
 say S sh as.sh B tell one "\"how far are you?\""
 expect@10 S.text~="one taken" S.text~="B tell code 0" one.text~="From claude (pane B), not typed by the host user:"
