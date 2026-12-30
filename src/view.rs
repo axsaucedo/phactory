@@ -228,6 +228,10 @@ fn open(r: &Asked, argv: Vec<String>, notes: PathBuf, env: std::collections::BTr
         _ => json!({"op": if r.place == "full" { "popup" } else { "page" }, "pane": if r.place == "full" { "" } else { &me }, "cwd": cwd, "size": "90x92", "title": title, "argv": argv, "env": env, "notes": notes, "click": click}),
     })
     .inspect_err(|_| notes::forget(&notes))?;
+    if ["split", "tab"].contains(&r.place) {
+        // One whose program has ended by now is closed already, and was there all the same.
+        let _ = client::ask(json!({"op": "focus", "pane": pane}));
+    }
     if r.json {
         return Ok(json!({"pane": pane, "notes": notes}).to_string());
     }

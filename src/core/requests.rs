@@ -251,9 +251,7 @@ impl Core {
         if let Err(e) = self.may(&r, target) {
             return Some(Reply::err(e));
         }
-        // Who asks is not the owner: his typing stays where it was. A page comes in front of them in the pane that asks, or by their own click
-        // or key (a plugin was asked for that above), and nowhere else.
-        let theirs = !r.notes.is_empty() && (r.click || !r.plugin.is_empty() || self.focus() == self.pane_by_name(&r.from));
+        // Who asks is not the owner: his typing stays where it was.
         let aside = !r.from.is_empty() || !r.plugin.is_empty();
         let need = |t: Option<PaneId>| t.ok_or_else(|| Reply::err("no pane"));
         let rep = match r.op.as_str() {
@@ -284,14 +282,6 @@ impl Core {
                         // where it was.
                         if aside || r.no_focus {
                             self.view_again(was, id);
-                        }
-                        if theirs {
-                            self.focus_pane(id);
-                            if r.from.is_empty() {
-                                self.uncover(id);
-                            }
-                        } else if !r.notes.is_empty() {
-                            self.page_waits(id, &r.title);
                         }
                         Reply { ok: true, id, text: self.panes[&id].name.clone(), ..Default::default() }
                     }
@@ -789,7 +779,7 @@ impl Core {
             other => Reply::err(format!("unknown op {other}")),
         };
         // Only what was done uses it: a popup refused because one is open does not.
-        if (moves || theirs) && rep.ok {
+        if moves && rep.ok {
             self.panes.values_mut().filter(|p| p.name == r.from).for_each(|p| p.keyed = false);
         }
         Some(rep)
