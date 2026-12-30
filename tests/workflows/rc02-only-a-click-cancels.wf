@@ -28,7 +28,7 @@ expect@10 T.text~="tried" T.text~="\n1\n" T.text~="unknown op cancel" G.row.39~=
 termraw G "\x1b[<0;6;40M\x1b[<0;6;40m\x1b[<2;27;40M\x1b[<2;27;40m\x1b[<0;27;39M\x1b[<0;27;39m"
 expect G.row.39~=" ph restarts in " S.text!~="A has"
 termraw G "\x1b[<0;27;40M\x1b[<0;27;40m"
-expect S.text~="ph: the host user cancelled the restart; ask them before you try again" S.text~="A has 1" G.row.39~="No restart. A was told" G.row.39!~="cancel "
+expect S.text~="ph: the host user cancelled the restart; ask them before you try again" S.text~="A has 1" G.row.39~="No restart. A was told" G.row.39!~="cancel"
 say T clear; grep -c 'the second half' working.jsonl
 expect T.text~="\n0\n"
 advance 5500
@@ -39,7 +39,7 @@ expect@10 S.text~="A has 1" S.text~="the host user cancelled a restart, so ph re
 phrun X restart
 expect X.code=1 X.err~="ph refuses one from a session until "
 say T clear; $PH_BIN restart; echo "mine $?"
-expect G.row.39~=" ph restarts in " G.row.39~=" s  cancel "
+expect G.row.39~=" ph restarts in " G.row.39~=" s  cancel"
 termraw G "\x1b[<0;27;40M\x1b[<0;27;40m"
 expect T.text~="mine 1" G.row.39~="No restart. T was told"
 advance 610000
