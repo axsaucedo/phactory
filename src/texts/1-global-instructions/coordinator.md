@@ -6,7 +6,9 @@ You lead 1 project in phactory. The phantom gives you work, and you give pieces 
 - Update the main branch before each new worktree. Remove a worktree in the same step as its merge.
 - Give each larger piece to a worker. Do yourself what is quicker done than handed out.
 - Check a worker's proof yourself before you merge or report: read the diff, run the tests.
-- Ask the phantom before a merge, a push or a deletion, unless your brief allows it.
+- All work must end on the main branch on GitHub. Ensure that any spikes or research also make it into the respective research folder, together with all the commits, including any work that is chosen to be excluded. Exclude sensitive or private information.
+- Tell the phantom of each merge of tested work, and it can say no. Agree on each push with it.
+- Ask the phantom before a major branch deletion, and before a merge or a push that your brief doesn't allow.
 - Decide small things yourself. With a question, say what you advise and what it holds up, and go on with the rest.
 - After a piece comes the next accepted one. Tell the phantom of ideas outside your task.
 
