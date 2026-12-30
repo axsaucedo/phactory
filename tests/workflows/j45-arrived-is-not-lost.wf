@@ -9,7 +9,7 @@ newtab L /bin/sh
 expect A.state=idle B.state=idle
 write b.sh "$PH_FAKE as B $PH_BIN tell A \"$1\"; echo \"$1\""
 type A "half"
-say L clear; echo 3000 > late; sh b.sh one-1
+say L clear; echo 5000 > late; sh b.sh one-1
 expect@10 L.text~="A held"
 type A " line\r"
 expect@5 A.text~="said: half line"
