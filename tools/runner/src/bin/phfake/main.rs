@@ -20,6 +20,8 @@
 //!                   permit [ID] TOOL {JSON} asks for a permission with the hook that waits
 //!                   for the answer, and prints what that says. With a file "asks-next" in PH_DIR it asks something else in the same moment.
 //!                   runs COMMAND runs the hook before a command, and if that says to ask, asks as permit does.
+//!                   codex-tool COMMAND, as codex: it is about to run that and calls the hook that it was started with (codex_tool). It
+//!                   prints "ran: COMMAND" or why not, and runs nothing.
 //!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
@@ -434,6 +436,34 @@ fn permit(event: &str, about: &str) -> String {
     osc7501("working", "") + &format!("hook: {}\r\n", said.trim()) + &next
 }
 
+/// The hook PreToolUse that this Codex was started with: its command, and its time in seconds.
+static CHECK: std::sync::OnceLock<(String, u64)> = std::sync::OnceLock::new();
+
+/// A tool call of Codex 0.180.0 with its hook PreToolUse, as https://learn.chatgpt.com/docs/hooks has it on 30 December 2026 ("Common input
+/// fields", "PreToolUse") and the schemas in that program: read, and not tried with the real one. A shell runs the hook, and Codex waits.
+/// Only `deny` with a reason, or 2 as its end with one on stderr, stops the command. After its time, with any other end and with words that are
+/// none of its own, the command runs. The command itself is only a text here: nothing runs it.
+fn codex_tool(command: &str) -> String {
+    let ran = format!("ran: {command}\r\n");
+    let Some((hook, time)) = CHECK.get() else { return ran };
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let event = serde_json::json!({"session_id": "s", "transcript_path": null, "cwd": cwd, "hook_event_name": "PreToolUse", "model": "fake", "permission_mode": "default", "turn_id": "t", "tool_name": "Bash", "tool_use_id": "u", "tool_input": {"command": command}});
+    let child = Command::new("/bin/sh").args(["-c", hook]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let Ok(mut child) = child else { return ran };
+    let _ = child.stdin.take().map(|mut i| i.write_all(event.to_string().as_bytes()));
+    let (say, said) = sync_channel(1);
+    std::thread::spawn(move || say.send(child.wait_with_output()));
+    let Ok(Ok(o)) = said.recv_timeout(Duration::from_secs(*time)) else { return ran };
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_default();
+    let v = &v["hookSpecificOutput"];
+    let why = match (o.status.code(), v["permissionDecisionReason"].as_str()) {
+        (Some(0), Some(why)) if v["hookEventName"] == "PreToolUse" && v["permissionDecision"] == "deny" && !why.is_empty() => why.to_string(),
+        (Some(2), _) if !o.stderr.is_empty() => lossy(&o.stderr),
+        _ => return ran,
+    };
+    format!("Command blocked by PreToolUse hook: {why}. Command: {command}\r\n")
+}
+
 const PROMPT: &str = "\x1b]133;A\x07$ ";
 
 impl FakeProg {
@@ -794,6 +824,11 @@ impl FakeProg {
                 let words = about.clone();
                 std::thread::spawn(move || out(permit(&event, &about)));
                 if child.is_empty() { format!("\x1b]7501;state=blocked:kind=permission:msg={}\x1b\\its own dialog? [y/n] ", b64_encode(words.as_bytes())) } else { osc7501("working", "") + "asking\r\n" }
+            }
+            _ if line.starts_with("codex-tool ") => {
+                let command = line[11..].to_string();
+                std::thread::spawn(move || out(codex_tool(&command)));
+                osc7501("working", "") + "about to run it\r\n"
             }
             _ if line.starts_with("needs ") => {
                 let bin = std::env::var("PH_BIN").unwrap_or_default();
@@ -1503,9 +1538,15 @@ pub fn main() {
         let of = |n: &str| std::env::var(n).unwrap_or_default();
         let _ = write_file(&format!("{}/told-args-{}", of("PH_DIR"), of("PH_PANE")), argv[1..].join("|").as_bytes(), 0o600);
     }
-    // ph's hook for Codex, which is not the text of the level.
-    if let Some(i) = argv.windows(2).position(|w| w[0] == "-c" && w[1].starts_with("hooks.")).filter(|_| agent) {
-        argv.drain(i..i + 2);
+    // ph's hooks for Codex, which are not the text of the level.
+    while let Some(i) = argv.windows(2).position(|w| w[0] == "-c" && w[1].starts_with("hooks.")).filter(|_| agent) {
+        let hook = argv.drain(i..i + 2).nth(1).unwrap_or_default();
+        // A text of TOML's as ph writes it is one of JSON's too.
+        let command = hook.split_once(",command=").and_then(|(_, c)| serde_json::Deserializer::from_str(c).into_iter::<String>().next()?.ok());
+        let time = hook.split_once(",timeout=").and_then(|(_, t)| t.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
+        if hook.starts_with("hooks.PreToolUse=[{matcher=\"^Bash$\"") && let Some(command) = command {
+            let _ = CHECK.set((command, time.unwrap_or(600)));
+        }
     }
     for option in ["--model", "--name", "--settings", "--plugin-dir"] {
         if let Some(i) = argv.iter().position(|a| a == option).filter(|_| agent) {
