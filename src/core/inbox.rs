@@ -276,7 +276,7 @@ impl Core {
     pub(super) fn waits_now(&mut self, id: PaneId, was: (State, &str)) {
         let Some(p) = self.panes.get(&id).filter(|_| self.shutting.is_none()) else { return };
         let (name, state, msg) = (p.name.clone(), p.state, p.msg.clone());
-        let asks = p.at_prompt();
+        let (asks, lives) = (p.at_prompt(), p.exit.is_empty());
         let new = match state {
             _ if p.kind == NEEDS => Some((HOLDS, if p.needs.is_empty() { PAGE } else { NEEDS }, msg.clone())),
             State::Blocked => Some((HOLDS, p.kind.as_str(), msg.clone())),
@@ -293,7 +293,8 @@ impl Core {
         let read = p.page.is_empty();
         // Its prompt is gone, or another one. Also when the agent itself is gone: nobody waits there for an answer, and the row led
         // to an empty shell for two hours (the host user, 28 December 2026: "i clicke d that and nothing is urrning there").
-        if was.0 == State::Blocked && was.1 != NEEDS && state != State::Error {
+        // An agent that lives and says an error asks no more either, as after its own dialog about a limit is closed.
+        if was.0 == State::Blocked && was.1 != NEEDS && (state != State::Error || lives) {
             self.is_read(if state == State::None { "ended" } else { "answered" }, |i| i.pane == name && i.group == HOLDS && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && !(asks && (i.says == msg || i.says.is_empty())));
         }
         if state != State::Working {

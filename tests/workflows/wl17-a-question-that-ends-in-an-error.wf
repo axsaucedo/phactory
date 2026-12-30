@@ -1,0 +1,18 @@
+# A question whose session goes on with an error, as Claude Code's dialog about its limit when it is closed, waits for nobody any more: its row
+# goes, and the error has one of its own. When the session works again that one goes too, and nothing is left.
+ref: own, 30 December 2026: such a row stood under "Blocking" for half an hour after the question was closed, and neither a new turn nor the phantom took it away
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+expect A.state=idle
+say A ask
+expect@5 A.state=blocked
+phrun W waiting
+expect W.out~="edit main.go"
+say A fail
+expect@5 A.state=error
+phrun W waiting
+expect W.out!~="edit main.go" W.out~="ended with an error"
+say A work
+expect@5 A.state=working
+phrun W waiting
+expect W.out="no pane is waiting for you"
