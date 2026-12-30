@@ -16,7 +16,7 @@ expect G.row.39~=" ph restarts in "
 phrun P send S x
 expect S.text~="ax" G.row.39~=" ph restarts in "
 termkeys G b
-expect S.text~="axb" G.row.39~=" ph restarts when you stop typing  cancel "
+expect S.text~="axb" G.row.39~=" ph restarts when you stop typing  cancel"
 advance 3000
 termkeys G c
 expect S.text~="axbc"

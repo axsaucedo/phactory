@@ -74,7 +74,23 @@ pub fn end_run() {
         let _ = kill(*pid, libc::SIGKILL);
     }
     crate::tmuxref::end_tmux();
+    for f in std::fs::read_dir(run_dir()).into_iter().flatten().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "sock")) {
+        stop_daemon(&f.path().to_string_lossy());
+    }
     let _ = std::fs::remove_dir_all(run_dir());
+}
+
+/// Stop the daemon that listens there, if one does. The runner has no pid of one that a window started, as after `ph restart`, or a
+/// shell in a pane, and a workflow that fails never comes to its own last lines.
+fn stop_daemon(sock: &str) {
+    let _ = crate::proto::call(sock, &crate::proto::op("kill-server"), Duration::from_secs(5));
+    for _ in 0..500 {
+        if std::os::unix::net::UnixStream::connect(sock).is_err() {
+            return;
+        }
+        sleep_ms(10);
+    }
+    eprintln!("runner: a daemon still listens on {sock}");
 }
 
 /// A child process that a thread of its own waits for.
@@ -414,6 +430,7 @@ impl Daemon {
         if !p.wait(Duration::from_millis(500)) {
             p.end();
         }
+        stop_daemon(&self.sock);
         let _ = std::fs::remove_file(&self.sock);
         let _ = std::fs::remove_file(format!("{}.lock", self.sock)); // the daemon's lock, which it leaves
         // Only the processes that are still the ones the daemon started: a

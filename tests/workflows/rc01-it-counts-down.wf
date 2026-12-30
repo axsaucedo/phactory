@@ -10,15 +10,15 @@ restart
 term G 160 40
 expect A.state=idle
 phbg R restart
-expect G.row.39~=" ph restarts in " G.row.39~=" s  cancel " G.row.39!~="lost then" R.code=
+expect G.row.39~=" ph restarts in " G.row.39~=" s  cancel" G.row.39!~="lost then" R.code=
 advance 21000
 # A second one joins, and the count goes on.
 phbg Q restart
 readlog
 expect log~="\"counts\":true"
 expect G.row.39~=" ph restarts in 3" R.code= Q.code=
-# The field is the red of an alarm, and the button in it a darker one.
-expect G.sgr.3.39~="48;2;64;23;23" G.sgr.26.39~="48;2;31;11;11"
+# The field is the red of an alarm, and the button in it a darker one, with a blank on each side of its word and the red again behind it.
+expect G.sgr.3.39~="48;2;64;23;23" G.sgr.22.39~="48;2;64;23;23" G.sgr.23.39~="48;2;31;11;11" G.sgr.26.39~="48;2;31;11;11" G.sgr.30.39~="48;2;31;11;11" G.sgr.31.39~="48;2;64;23;23"
 termkeys G C-a 1
 expect focus=S G.row.39~=" ph restarts in "
 termkeys G C-a Z
@@ -44,7 +44,7 @@ advance 1000
 expect G.row.39~=" s  cancel " G.row.39~="  lost then: 1 held message, 2 programs"
 # The narrow one keeps the seconds and the button.
 termsize G 30 20
-expect G.row.19~=" s  cancel " G.row.19!~="restarts" G.row.19!~="lost"
+expect G.row.19~=" s  cancel" G.row.19!~="restarts" G.row.19!~="lost"
 termsize G 160 40
 expect G.row.39~=" ph restarts in "
 termraw G "\x1b[<0;27;40M\x1b[<0;27;40m"
