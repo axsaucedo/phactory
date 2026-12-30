@@ -183,7 +183,7 @@ impl Core {
         let menu = !r.kind.ends_with("no-menu") && self.has_menus(id);
         if later && !(menu && self.sees(id)) {
             let word = self.for_later(id, words, r);
-            let _ = reply.send(Some(Reply::text(word)));
+            let _ = reply.send(Some(Reply::text(word.into())));
             return;
         }
         if r.text.is_empty() || !self.board_answers() || menu && self.sees(id) || self.permits.asks.len() >= MOST {

@@ -94,7 +94,7 @@ fn release(what: &str, tag: &str, rest: &[&str], cwd: &str) -> Result<Full, Stri
         let (option, mut value) = w.split_once('=').filter(|_| w.starts_with("--")).map_or((*w, None), |(o, v)| (o, Some(v)));
         let takes = ["-R", "--repo", "--target", "-t", "--title", "-n", "--notes", "-F", "--notes-file", "--notes-start-tag", "--discussion-category"].contains(&option);
         if takes && value.is_none() {
-            value = Some(words.next().ok_or("an option has no value")?);
+            value = Some(*words.next().ok_or("an option has no value")?);
         }
         match (option, value) {
             ("-R" | "--repo", Some(v)) => repo = v,
