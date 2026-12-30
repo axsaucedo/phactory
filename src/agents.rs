@@ -57,6 +57,17 @@ impl Session {
         all
     }
 
+    /// Its resume command gets the options of `argv`, with which its pane was started. A ph that did not know the options of an agent
+    /// yet noted the command without them. The names of those that cannot be given again.
+    pub fn as_started(&mut self, argv: &[String]) -> Vec<String> {
+        let (resume, mut left) = with_options(&self.resume, &self.agent, argv);
+        self.resume = resume;
+        left.retain(|o| Options::of(&self.agent).is_none_or(|k| !k.apart.contains(&o.as_str())));
+        // Of whoever started it. No shell gives it again.
+        left.extend(argv.iter().filter_map(|a| a.split('=').next()).filter(|a| ["--append-system-prompt", "--append-system-prompt-file"].contains(a)).map(String::from));
+        left
+    }
+
     /// What to type to have it back: resumed, or begun again if there is
     /// nothing to resume, under the same id where the agent takes one, so that
     /// what ph noted of it still holds. Copilot does take one, but was seen to
@@ -281,6 +292,8 @@ struct Options {
     /// Left out and not worth a line in the log, with their value if they have one: which conversation, a single
     /// answer, and the text at the end of the system prompt, which told.rs gives anew.
     quiet: &'static [&'static str],
+    /// Left out with a line in the log, and no limit: the agent comes back without them.
+    apart: &'static [&'static str],
     short: &'static [(&'static str, &'static str)],
 }
 
@@ -301,8 +314,8 @@ const CLAUDE: Options = Options {
     each: &["--plugin-dir", "--plugin-url"],
     many: &["--allowedTools", "--disallowedTools", "--tools", "--add-dir", "--mcp-config", "--betas"],
     quiet: &["--session-id", "--resume", "--continue", "--fork-session", "--from-pr", "--print", "--append-system-prompt", "--append-system-prompt-file"],
-    // Not in it, so left out with a line in the log: what makes something new each time (--worktree, --tmux, --bg,
-    // --cloud, --file), opens a way in from outside (--remote-control), or is for looking for faults (--debug).
+    // What makes something new each time, opens a way in from outside, or is for looking for faults.
+    apart: &["--worktree", "-w", "--tmux", "--bg", "--cloud", "--file", "--remote-control", "--debug", "-d", "--debug-file"],
     short: &[("-n", "--name"), ("-r", "--resume"), ("-c", "--continue"), ("-p", "--print"), ("--allowed-tools", "--allowedTools"), ("--disallowed-tools", "--disallowedTools")],
 };
 
@@ -313,6 +326,7 @@ const CODEX: Options = Options {
     many: &[],
     // The folder is the pane's, and the pictures were for the first prompt.
     quiet: &["--last", "--all", "--cd", "--image"],
+    apart: &[],
     short: &[("-s", "--sandbox"), ("-a", "--ask-for-approval"), ("-m", "--model"), ("-p", "--profile"), ("-c", "--config"), ("-C", "--cd"), ("-i", "--image")],
 };
 
@@ -339,7 +353,8 @@ const COPILOT: Options = Options {
     many: &["--allow-tool", "--deny-tool", "--allow-url", "--deny-url", "--available-tools", "--excluded-tools", "--secret-env-vars"],
     // The name is in the session, and the folder is the pane's.
     quiet: &["--session-id", "--resume", "--continue", "--connect", "--resume-all", "--interactive", "--prompt", "--name", "-C"],
-    // Not in it: what Copilot keeps in its settings (--experimental, --mouse, --bash-env), and what is for one answer only.
+    // What Copilot keeps in its settings, and what is for one answer only.
+    apart: &["--experimental", "--no-experimental", "--mouse", "--no-mouse", "--bash-env", "--no-bash-env", "--silent", "-s", "--output-format", "--share", "--share-gist"],
     short: &[("-r", "--resume"), ("-i", "--interactive"), ("-p", "--prompt"), ("-n", "--name")],
 };
 
@@ -380,7 +395,8 @@ impl Options {
                 option.push(v.into());
             } else if has(self.many) {
                 option.extend(std::iter::from_fn(|| words.next_if(|a| !is_option(a))).cloned());
-            } else if has(self.one) || has(self.each) || name.starts_with("--append-system-prompt") {
+            } else if has(self.one) || has(self.each) || name.starts_with("--append-system-prompt") || ["--interactive", "--prompt"].contains(&name) {
+                // Also a first prompt that begins with a dash is no option.
                 option.extend(words.next().cloned());
             }
             if has(self.flags) || has(self.one) {

@@ -533,6 +533,9 @@ impl Pane {
     /// Only the keyboard itself (`hand`) runs it. An Enter of anybody else is one at an empty line, and the command waits on: a session
     /// cannot run it, nor take it from them, and theirs can come before macOS has said whose the window is.
     pub(super) fn runs_again(&mut self, bytes: &[u8], hand: bool) -> bool {
+        if self.agent.is_none() && !bytes.is_empty() {
+            self.held.clear();
+        }
         if self.ran.is_empty() || bytes.is_empty() || !hand && bytes == b"\r" {
             return false;
         }
