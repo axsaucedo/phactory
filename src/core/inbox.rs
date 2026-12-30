@@ -249,6 +249,14 @@ impl Core {
         }
     }
 
+    /// At a start: a question whose session has finished something since is over, though its row is still there. None finishes with a question open.
+    /// One that was open when ph stopped stays, since nobody has answered it (a04).
+    pub(super) fn old_questions(&mut self) {
+        let of = |i: &Item| (i.pane.clone(), i.session.as_ref().map(|s| s.id.clone()));
+        let done: Vec<_> = self.inbox.open.iter().chain(&self.inbox.read).filter(|i| i.group == READ && i.run.is_empty() && i.session.is_some()).map(|i| (i.n, of(i))).collect();
+        self.is_read("went on", |i| i.left == 0 && i.group == HOLDS && i.run.is_empty() && ![NEEDS, PAGE, ASKED, HANGS].contains(&i.kind.as_str()) && done.iter().any(|(n, o)| *n > i.n && *o == of(i)));
+    }
+
     /// What a pane says is to read, whether it said it just now or the host user has seen that pane since.
     pub(super) fn is_to_read(&mut self, id: PaneId) {
         let Some(p) = self.panes.get(&id) else { return };

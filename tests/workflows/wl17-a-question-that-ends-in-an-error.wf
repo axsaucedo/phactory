@@ -16,3 +16,19 @@ say A work
 expect@5 A.state=working
 phrun W waiting
 expect W.out="no pane is waiting for you"
+# The list of a ph from before, in which such a row was left: A has finished something since it was asked, so its question goes at the start.
+# B has not, so nobody has answered that one, and it stays (a04).
+newtab B fake:claude agent --session-id s-b
+expect B.state=idle
+say A ask
+say B ask
+expect@5 A.state=blocked B.state=blocked
+write later.sh "row=$(grep '\"pane\":\"A\"' waiting.jsonl | grep 'edit main.go' | tail -1); printf '\n%s' \"$row\" | jq -c '.n = 900 | .group = \"read\" | .kind = \"\" | .says = \"finished\" | .left = .since' > later; printf '\n' >> waiting.jsonl; cat later >> waiting.jsonl; echo rows-$(grep -c '\"n\":900' waiting.jsonl)"
+say S clear; sh later.sh
+expect@5 S.text~="rows-1"
+phrun W waiting --json
+expect W.out~="\"pane\":\"A\"" W.out~="\"pane\":\"B\""
+crash
+expect@20 A.state=idle B.state=idle
+phrun W waiting --json
+expect W.out!~="\"pane\":\"A\"" W.out~="\"pane\":\"B\""
