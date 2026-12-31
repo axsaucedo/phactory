@@ -216,7 +216,9 @@ fn with_options(rows: &[&str]) -> Option<Shown> {
         let low = text.to_lowercase();
         let login = ["login", "log in", "sign in", "sign-in", "api key", "password", "credential"].iter().any(|w| low.contains(w));
         let allows = options.iter().any(|o| ["Yes", "No"].contains(&o.words.split([' ', ',']).next().unwrap_or("")));
-        let cut = text.contains('…');
+        // Also where it only counts the rest, as "and 3 more": a yes is for names and paths that stand there whole.
+        let rest = low.split_whitespace().collect::<Vec<_>>().windows(2).any(|w| w[1].starts_with("more") && w[0].trim_start_matches('+').parse::<u32>().is_ok());
+        let cut = text.contains('…') || rest;
         Some(Shown { text, no: Vec::new(), cut, options: if cut || login || allows && options.iter().all(|o| o.is.is_empty()) { Vec::new() } else { options }, ..Default::default() })
     };
     if rows[end].trim() == "space to select · esc to reject all" {
