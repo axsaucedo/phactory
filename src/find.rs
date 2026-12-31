@@ -239,7 +239,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
                 continue;
             }
             // While it runs, its pane knows what it works on.
-            let about = pane.map_or(s.note.about.as_str(), |p| p["about"].as_str().unwrap_or(""));
+            let about = pane.map_or(s.note.about.as_str(), |p| p["row"]["about"].as_str().unwrap_or(""));
             let temporary = !s.note.temporary.is_empty();
             if (s.note.discarded && pane.is_none()) || (q.temporary && !temporary) {
                 continue;
