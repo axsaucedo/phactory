@@ -75,8 +75,8 @@ fn short(argv: &[String]) -> String {
 struct Event {
     number: u64,
     pane: String,
-    /// Which pane closed it, if one did: that is no news to itself.
-    by: String,
+    /// Which pane closed it, if one did, and which opened this page: that is no news to either.
+    by: [String; 2],
     why: &'static str,
     kind: String,
     message: String,
@@ -113,7 +113,8 @@ impl Core {
     pub(super) fn event(&mut self, id: PaneId, why: &'static str, message: String) {
         let Some(p) = self.panes.get(&id) else { return };
         self.news.last += 1;
-        self.news.events.push_back(Event { number: self.news.last, pane: p.name.clone(), by: p.closer.clone(), why, kind: if why == NEEDS { String::new() } else { p.kind.clone() }, message });
+        // Its notes come to the session that opened a page, so that this waits to be read, and is closed, is no news to it.
+        self.news.events.push_back(Event { number: self.news.last, pane: p.name.clone(), by: [p.closer.clone(), p.shown_by.clone()], why, kind: if why == NEEDS { String::new() } else { p.kind.clone() }, message });
         if self.news.events.len() > KEPT {
             self.news.first = self.news.events.pop_front().map_or(0, |e| e.number);
         }
@@ -122,7 +123,7 @@ impl Core {
     /// What no pane needs him for, but the Mac under them (mac.rs).
     pub(super) fn mac_event(&mut self, message: String) {
         self.news.last += 1;
-        self.news.events.push_back(Event { number: self.news.last, pane: String::new(), by: String::new(), why: NEEDS, kind: String::new(), message });
+        self.news.events.push_back(Event { number: self.news.last, pane: String::new(), by: Default::default(), why: NEEDS, kind: String::new(), message });
     }
 
     /// A pane goes from state `was` to the one it is in now.
@@ -142,7 +143,7 @@ impl Core {
     /// the number to go on from.
     pub(super) fn any_news(&self, a: &Any) -> Option<Reply> {
         let of = |e: &Event| serde_json::json!({"pane": e.pane, "why": e.why, "kind": e.kind, "message": e.message});
-        let mut events: Vec<_> = self.news.events.iter().filter(|e| e.number > a.since && e.pane != a.from && (e.by.is_empty() || e.by != a.from)).map(of).collect();
+        let mut events: Vec<_> = self.news.events.iter().filter(|e| e.number > a.since && e.pane != a.from && (a.from.is_empty() || !e.by.contains(&a.from))).map(of).collect();
         if a.since < self.news.first || a.since > self.news.last {
             events.insert(0, serde_json::json!({"pane": "", "why": "unknown", "kind": "", "message": "ph was restarted since that number, or too much has happened: look at ph ls"}));
         }

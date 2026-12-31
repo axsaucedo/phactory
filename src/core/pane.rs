@@ -294,6 +294,8 @@ pub struct Pane {
     pub(super) spoke: bool,
     /// A page of `ph view`: the document, the file of its comments and whose they are (comments.rs).
     pub(super) notes: Option<super::comments::Page>,
+    /// The session that opened this page, also once its comments are taken: what becomes of the page is no news to it (news.rs).
+    pub(super) shown_by: String,
     /// The pane that he first came to this page from, and the page itself until he has.
     pub(super) was: Option<PaneId>,
     /// When a key of the host user's own keyboard went to it last (`Core::hand`).
@@ -717,6 +719,7 @@ impl Core {
                 spoke: false,
                 temp: None,
                 notes: None,
+                shown_by: String::new(),
                 was: None,
                 over: None,
                 page: String::new(),
