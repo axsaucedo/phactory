@@ -238,10 +238,11 @@ test-quick: build-quick tools ## Run only the workflows whose names start with O
 
 # The same workflows on several machines: all parts and `alone` together are the workflows of test-all, each once.
 # `alone` are those that judge a time, so nothing else may run beside them. tests/parts.txt has the seconds that make the parts equal.
+test-part: JOBS := $(if $(filter alone,$(PART)),1,$(JOBS))
 test-part: build tools ## Run one part of all workflows: make test-part PART=2/8, PART=alone, or PART="rest FOLDER" for what a run elsewhere has not shown green
 	@test -n "$(PART)" || { echo "say which: make test-part PART=2/8, or PART=alone"; exit 2; }
 	@mkdir -p tmp
-	@only=$$(python3 -B tools/parts.py $(PART)) && $(WORKFLOWS) --all yes --only "$$only" --json tmp/test-part.json
+	@only=$$(python3 -B tools/parts.py $(PART)) || exit 1; [ -z "$$only" ] || $(WORKFLOWS) --all yes --only "$$only" --json tmp/test-part.json
 
 # ph and the test tools as one program that forks itself where macOS would look at each start: see tools/fast/src/main.rs.
 # Its place is laid out as this folder is, since scripts in the workflows look for the repository from the path of ph.
