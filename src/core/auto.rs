@@ -643,6 +643,7 @@ fn says(outcome: &str, more: &str) -> String {
     if more.is_empty() { what.into() } else { format!("{what}: {more}") }
 }
 
-fn env(dir: &str, r: &Run) -> [(&'static str, String); 3] {
-    [("PH_RUN_ID", r.run_id.clone()), ("PH_AUTO_NAME", r.name.clone()), ("PH_RUN_DIR", auto::folder(dir, &r.run_id))]
+/// `PH_RUN_BEFORE` is the run that was cut and that this one begins again, empty for any other, so that none is inherited.
+fn env(dir: &str, r: &Run) -> [(&'static str, String); 4] {
+    [("PH_RUN_ID", r.run_id.clone()), ("PH_AUTO_NAME", r.name.clone()), ("PH_RUN_DIR", auto::folder(dir, &r.run_id)), ("PH_RUN_BEFORE", r.resumed_from.clone())]
 }
