@@ -698,7 +698,9 @@ def main():
         print('%s: %s' % (name, version), flush=True)
         with Rig(name) as rig:
             only = os.environ.get('LINES_ONLY', '').split()
-            for line in [l for l in Agent(rig, name).lines() if not only or l.__name__ in only]:
+            lines = Agent(rig, name).lines()
+            for n in set(only) - {l.__name__ for l in lines}: print('  FAIL  %-8s is in no list of %s' % (n, name)); bad += 1
+            for line in [l for l in lines if not only or l.__name__ in only]:
                 t = time.time()
                 try: line(); print('  ok    %-8s %4.1f s' % (line.__name__, time.time() - t), flush=True)
                 except Exception as e:
