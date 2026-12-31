@@ -31,6 +31,7 @@ mod proc;
 mod proto;
 mod pty;
 mod quick;
+mod ran;
 mod rows;
 mod screen;
 mod server;
@@ -402,6 +403,8 @@ pub fn main() {
         "phantom" if arg(1) == "restore" => say(lead::keep::restore(a[2..].join(" ").trim())),
         "phantom" if a.len() < 2 => told(client::ask(json!({"op": "phantom"})), false, ""),
         "awake" => told(client::ask(json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
+        "heavy" if arg(1) == "--list" => say(ran::list(&heavy::dir(), &without_json(&a[2..]).join(" "), json)),
+        "heavy" if arg(1) == "--why" => say(ran::why(&heavy::dir(), &arg(2))),
         "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(&a[1..]),
