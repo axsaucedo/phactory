@@ -15,7 +15,9 @@ tab 1
 # He has a line in its box: held, and there once he has sent it.
 type A "half a line"
 say S clear; sh view.sh A --tab
-expect tabs=4 focus=p4 G.screen~="q closes"
+expect tabs=4 focus=S p4.msg="read doc.md"
+focus p4
+expect G.screen~="q closes"
 tab 2
 termkeys G m y Space l i n e
 tab 4
@@ -30,7 +32,9 @@ phrun W waiting
 expect W.out~="1 comment on doc.md did not reach A" W.out~="/notes/doc-1.txt"
 # Its session has ended while the page was open: at once.
 say S clear; sh view.sh B --tab
-expect tabs=4 focus=p5 G.screen~="q closes"
+expect tabs=4 focus=S p5.msg="read doc.md"
+focus p5
+expect G.screen~="q closes"
 type p5 "\rto nobody\r"
 expect G.screen~="kept in doc-2.txt"
 say B quit

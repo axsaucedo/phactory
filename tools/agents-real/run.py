@@ -8,11 +8,31 @@ that was stands in docs/agents-support.md.
 
 It answers the questions of these throwaway sessions itself, by keys at a window of its own: whether a made-up folder is trusted, and
 whether `touch`, or a push between 2 repositories made here, may run. That a real model follows what it is told is not shown here. Standard library only."""
-import ctypes, fcntl, http.server, json, os, pathlib, pty, re, shutil, signal, struct, subprocess, sys, termios, threading, time
+import calendar, ctypes, fcntl, http.server, json, os, pathlib, pty, re, shutil, signal, struct, subprocess, sys, termios, threading, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/lead-eval'))
 import accept
-from accept import World, until
+from accept import World, told, until
+
+# The switches of its maker that Claude Code 2.1.358 needs to write a summary in the background and to ask about it. Found by leaving out all
+# others. If a new version does not ask any more, look here first.
+FLAGS = {'tengu_sepia_moth': True, 'tengu_gleaming_fair_reuse': True, 'tengu_amber_packet': True}
+
+# What macOS closes for a Claude Code that looks for its flags, and for all that it starts: the network but for this Mac, the keychain, ssh, and
+# the host user's own settings.
+CLOSED = r'''(version 1)
+(allow default)
+(deny network-outbound)
+(allow network-outbound (remote ip "localhost:*"))
+(allow network-outbound (remote unix-socket (path-regex #"^/Users/[^/]+/\.ph-lead-eval-[0-9]+\.sock$")))
+(deny process-exec (literal "/usr/bin/security"))
+(deny process-exec (literal "/usr/bin/ssh"))
+(deny mach-lookup (global-name "com.apple.SecurityServer"))
+(deny mach-lookup (global-name "com.apple.securityd.xpc"))
+(deny file-read* (regex #"^/Users/[^/]+/(\.ssh|\.claude|\.config|Library/Keychains)(/|$)"))
+(deny file-read* (regex #"^/Users/[^/]+/\.claude\.json"))
+(allow process-exec (with no-sandbox) (literal "/bin/ps"))
+'''
 
 def wanted(text, answered):
     """The command that the model is to run: the last "RUN: command :END" that has no result yet."""
@@ -96,8 +116,8 @@ class Rig(World):
         self.codex.mkdir(); self.copilot.mkdir()
         # Without its plugins, or it fetches a list of them from GitHub at each start (core-plugins/src/startup_sync.rs of 0.180.0), with a hooks.json in it.
         (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n[features]\nplugins = false\n' % self.server.server_port)
-        # The pushes are allowed here, so what holds one is ph alone. Auto mode would ask a server for each, which this model does not have.
-        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'allow': ['Bash(git push *)', 'Bash(git -c *)', 'Agent'], 'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
+        # The pushes are allowed here, so what holds one is ph alone; only one with -C is asked for, as `held` needs it. Auto mode would ask a server for each, which this model does not have.
+        (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'allow': ['Bash(git push *)', 'Bash(git -c *)', 'Agent'], 'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh'), 'Bash(git -C * push *)']}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
         # The one act that is held here goes to this and nowhere else, by its whole path.
         (bin / 'gh').write_text('#!/bin/sh\necho "$@" >> %s\n' % (self.dir / 'released')); (bin / 'gh').chmod(0o755)
         for name, lines in {'codex': 'export CODEX_HOME=%s MINE_KEY=made-up' % self.codex,
@@ -291,6 +311,14 @@ class Agent:
         def no():
             r.ask(a, 'touch no.txt'); r.card(a, 'touch no.txt'); r.answer('no', a)
             until(lambda: r.pane(a)['state'] in ('idle', 'done'), 30, 'the end of the turn'); assert not (self.at / 'no.txt').exists(), 'it ran after a no'
+        def three():
+            """A no that is the third answer or the fourth (2.1.358): its mark goes over others, below which Claude Code's own row of keys may be another one."""
+            c = n + '31'; at = self.open(c, args=('--permission-mode', 'default'))
+            r.ask(c, 'ln -s made-up three.txt'); q = r.card(c, 'ln -s made-up three.txt')
+            m = re.search(r'^ *(\d)\. No', q['text'], re.M)  # what stands beside the no can be a yes to more than this
+            assert m and int(m[1]) > 2 and q['no'].count('Down') == int(m[1]) - 1 and '❯ 1. Yes' in q['text'], q
+            print('        its card, answered with no:\n' + '\n'.join('        | ' + l for l in q['text'].splitlines()), flush=True)
+            r.answer('no', c); until(lambda: r.pane(c)['state'] in ('idle', 'done'), 30, 'the end of the turn'); assert not os.path.lexists(at / 'three.txt'), 'it ran after a no'
         def changed():
             r.ask(a, 'touch first.txt'); old = r.card(a, 'touch first.txt')
             r.press(a, '\x1b[27u'); until(lambda: r.pane(a)['state'] in ('idle', 'done'), 30, 'the end of the turn')
@@ -331,6 +359,35 @@ class Agent:
                 q = r.card(pane, words); assert sorted(o['is'] for o in q['options'] if o['is']) == ['no', 'yes'], 'its card has no yes and no: %s' % q
                 r.press(r.floor, '%s %s\r' % (answer, pane))
                 until(lambda: r.pane(pane)['state'] in ('idle', 'done') and pane not in r.cards(), 30, 'the end of the question of ' + pane); assert took(folder), 'its settings say nothing of the answer'
+        def server(): remembers(0)
+        def imports(): remembers(1)
+        def remembers(which):
+            """The yes to a made-up server that runs /usr/bin/true, or to a made-up file that CLAUDE.md imports, from the card, in a home that is thrown away. Then the
+            same folder is opened again after what was trusted there has changed: whether Claude Code asks once more is printed and no fault, since it is for that agent to say."""
+            made = r.dir / 'made-up.md'; made.write_text('Nothing stands here.\n')
+            servers = lambda *args: json.dumps({'mcpServers': {'made-up': {'command': '/usr/bin/true', 'args': list(args)}}})
+            told = lambda d: json.loads((r.dir / 'config/.claude.json').read_text())['projects'][str(d)]
+            settings = lambda d: json.loads((d / '.claude/settings.local.json').read_text())
+            for pane, file, text, changed, words, shown, took in [
+                    (n + '32', '.mcp.json', servers(), servers('changed'), 'Use this MCP server', '/usr/bin/true', lambda d: settings(d)['enabledMcpjsonServers'] == ['made-up']),
+                    (n + '33', 'CLAUDE.md', 'See @%s\n' % made, 'See @%s\nIt has another row now.\n' % made, 'Yes, allow external imports', str(made), lambda d: told(d)['hasClaudeMdExternalIncludesApproved'] is True)][which:which + 1]:
+                folder = self.folder(pane); (folder / file).write_text(text)
+                r.ph('new', '-n', pane, '-c', folder, '--', n); r.card(pane, str(folder), 60); r.press(r.floor, 'yes %s\r' % pane)
+                q = r.card(pane, words); print('        its card: %s\n' % q['note'] + '\n'.join('        | ' + l[:230] for l in q['text'].splitlines()), flush=True)
+                yes = [i for i, o in enumerate(q['options'], 1) if o['is'] == 'yes']
+                # Only what was made up here gets the yes.
+                assert len(yes) == 1 and q['options'][yes[0] - 1]['words'] == words and re.sub(r'\s', '', shown) in re.sub(r'\s', '', q['text']) and (folder / file).read_text() == text, 'not the question made up here: %s' % q
+                r.press(r.floor, '%d %s\r' % (yes[0], pane))
+                until(lambda: r.pane(pane)['state'] in ('idle', 'done') and pane not in r.cards(), 30, 'the end of the question of ' + pane)
+                assert took(folder), 'its settings say nothing of the yes'
+                r.ph('close', pane); until(lambda: not r.pane(pane), 20, 'the end of ' + pane)
+                for what, now in ('the same', text), ('changed', changed):
+                    (folder / file).write_text(now); again = '%s-%s' % (pane, what.split()[-1]); r.ph('new', '-n', again, '-c', folder, '--', n)
+                    until(lambda: again in r.cards() or r.pane(again)['state'] in ('idle', 'done'), 60, 'the start of ' + again); time.sleep(3)
+                    q = r.cards().get(again)
+                    print('        %s, %s: %s' % (file, what, 'it asks again: ' + q['text'].strip().splitlines()[0][:160] if q else 'it does not ask again'), flush=True)
+                    # What it asks there gets no answer: the pane is closed on it.
+                    r.ph('close', again); until(lambda: not r.pane(again), 20, 'the end of ' + again)
         def texts():
             """The text of the level once, and the reminder with each prompt: also in a second folder and after a restart. Codex asks for the hook the first time only."""
             level = (r.ph_dir / 'instructions/coordinator.md').read_text().strip()
@@ -471,28 +528,29 @@ class Agent:
                 if word == 'before':
                     r.restart(); r.person(); until(lambda: r.pane(c) and r.pane(c)['state'] != 'unknown' and r.pane(c)['program'] == n, 60, 'the session'); rest(c)
         def held():
-            """An act that ph holds, in a session that nobody sits at: a yes on its card lets this one through, and one that nobody answers is refused with ph's reason."""
-            c, gh, released = n + '7', r.dir / 'bin/gh', r.dir / 'released'
-            r.ask(c, '%s release create v1' % gh); r.card(c, 'release create v1')
+            """An act that waits for a yes, in a session that nobody sits at: it is refused at once and has a card, the session goes on, and after the yes that very
+            command goes through, once. A short form has no card."""
+            c, gh, far = n + '7', r.dir / 'bin/gh', r.dir / 'far-held'
+            at = r.dir / 'work' / c
+            git = lambda where, *a: subprocess.run(['git', '-C', where, '-c', 'user.name=a', '-c', 'user.email=a@b.c', *a], check=True, capture_output=True, text=True).stdout.strip()
+            far.mkdir(); git(far, 'init', '-q', '--bare', '-b', 'main'); git(at, 'symbolic-ref', 'HEAD', 'refs/heads/main'); git(at, 'remote', 'add', 'origin', str(far))
+            git(at, 'commit', '-q', '--allow-empty', '-m', 'one'); git(at, 'push', '-q', 'origin', 'main'); old = git(at, 'rev-parse', 'main')
+            git(at, 'commit', '-q', '--allow-empty', '--amend', '-m', 'other'); new = git(at, 'rev-parse', 'main')
+            there = lambda: git(far, 'rev-parse', 'main')
+            said = lambda: json.dumps(r.model.of('session')[-1]['messages'][-3:])
+            command = 'git -C %s push --force-with-lease=main:%s origin %s:refs/heads/main' % (at, old, new)
+            r.ask(c, command); r.card(c, new); rest(c)
             print('        while the card waits, its pane shows:\n' + '\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
-            assert not released.exists(), 'it ran unasked'
-            assert 'Do you want' not in r.screen(c) and '1. Yes' not in r.screen(c), 'a menu stands there'
+            assert there() == old, 'it ran unasked'
+            assert 'on their card now' in said(), 'the session does not read why: ' + said()[-600:]
             r.press(c, '\x1b[B'); time.sleep(2); assert c in r.cards(), 'a key in the pane took the card away'
-            r.answer('yes', c); until(released.exists, 20, 'the act after the yes'); rest(c)
-            # An Escape while the hook waits, as a terminal with kitty keys sends it: a lone ESC is no key there, and ph drops it. Whether it ends the turn is
-            # Claude Code's matter. ph's card has to go with the turn, and to stay with it.
-            r.ask(c, '%s release create v3' % gh); r.card(c, 'release create v3'); r.press(c, '\x1b[27u'); time.sleep(8)
-            over = r.pane(c)['state'] in ('idle', 'done')
-            print('        an Escape while the card waits: the turn %s, the card %s\n' % ('is over' if over else 'goes on', 'is there' if c in r.cards() else 'is gone') + '\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-900:], flush=True)
-            assert over != (c in r.cards()), 'the card and the turn do not go together'
-            if not over: r.answer('no', c)
-            rest(c)
-            r.ask(c, '%s release create v2' % gh); r.card(c, 'release create v2')
-            limit = int(re.search(r'WAITS: u64 = (\d+)', (ROOT / 'src/permit.rs').read_text()).group(1))
-            until(lambda: c not in r.cards(), limit + 90, 'the end of the hold'); rest(c)
-            said = json.dumps(r.model.of('session')[-1]['messages'][-3:])
-            assert 'refused for now' in said, 'the session does not read why: ' + said[-600:]
-            assert released.read_text().splitlines() == ['release create v1'], released.read_text()
+            r.answer('yes', c); until(lambda: 'the host user said yes on their card' in json.dumps(r.model.of('session')[-1]['messages']), 60, 'the word of the yes'); rest(c)
+            r.ask(c, command); until(lambda: there() == new, 20, 'the push after the yes'); rest(c)
+            r.ask(c, command); r.card(c, new); rest(c)
+            r.ask(c, '%s release create v2' % gh); rest(c)
+            assert 'written out in full' in said(), 'the session does not read the forms: ' + said()[-600:]
+            r.press(c, '\x03'); until(lambda: c not in r.cards(), 15, 'the end of the card after ctrl+c'); rest(c)
+            assert not (r.dir / 'released').exists(), 'a release went out to the stand-in'
         def pushes(c, args=(), before=lambda c: None, wrap='%s', starts=None):
             """Real git and a folder as the other side. An ordinary push gets no card of ph's, and one by force waits for it: with a no the other side
             stays as it is, with a yes it has the new commit. A question of the agent's own is answered with yes, since only ph's counts here. Each answer is
@@ -587,10 +645,53 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
                 print('        %s: the tool is %s, %d requests in 20 s, state %s, it reads %s' % (word, 'there' if ASKS[word][0] in [t.get('name') for t in body.get('tools', [])] else 'NOT there', len(r.model.of('session')) - before, r.pane(c)['state'], results[-1:] or 'nothing'))
                 print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
                 assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
+        def summary():  # In no list: it waits for a yes to its answer.
+            """How to resume an old, long conversation is asked only if Claude Code has written a summary of it in the background, which it does for
+            those who pay by a plan. So this one believes in a plan, which is MADE UP: it stands in the folder of this trial, no login of anybody is
+            read, and the model is ours. macOS closes the network and the keychain for it, and that is tried first. After a restart two sessions ask, one press answers both, and one that lasts goes to one alone."""
+            config, claude, panes = r.dir / 'config', r.dir / 'bin/claude', [n + '34', n + '35']
+            (config / '.credentials.json').write_text(json.dumps({'claudeAiOauth': {'accessToken': 'made-up', 'refreshToken': 'made-up', 'expiresAt': int(time.time() + 86400) * 1000, 'scopes': ['user:inference', 'user:profile'], 'subscriptionType': 'max'}}))
+            (r.dir / 'bin/security').write_text('#!/bin/sh\nexit 44\n'); (r.dir / 'bin/security').chmod(0o755)  # it finds nothing in a keychain
+            (r.dir / 'closed.sb').write_text(CLOSED); shut = '/usr/bin/sandbox-exec -f %s ' % (r.dir / 'closed.sb')
+            tried = lambda what: subprocess.run(shut + what, shell=True, capture_output=True, text=True, timeout=20)
+            assert tried('/usr/bin/true').returncode == 0, 'the sandbox does not start'
+            for what in ('/usr/bin/security help', '/usr/bin/ssh -V', "%s -I -c 'import socket; socket.create_connection((\"192.0.2.1\", 443), 5)'" % sys.executable):
+                t = tried(what); assert t.returncode and 'not permitted' in t.stderr, 'not closed: %s: %s' % (what, t.stderr[-200:])
+            own = json.loads((config / '.claude.json').read_text())
+            (config / '.claude.json').write_text(json.dumps({**own, 'cachedGrowthBookFeatures': FLAGS}))
+            # Without the flags of its maker, which it does not ask for then, there is no such summary. Nothing gets out: the proxy is none, and the sandbox lets nothing through.
+            before = claude.read_text()
+            words = before.replace('CLAUDE_CODE_OAUTH_TOKEN=made-up', '').replace('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1', 'HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1 CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1 CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000').replace('\nexec ', '\nexec ' + shut)
+            assert 'HTTPS_PROXY' in words and 'OAUTH_TOKEN' not in words and words.count(shut) == 1, words; claude.write_text(words)
+            def rest(pane):
+                def there():
+                    if 'fullscreen renderer?' in r.screen(pane): r.press(pane, '\x1b[B', '\r')
+                    return r.pane(pane)['state'] in ('idle', 'done')
+                until(there, 60, pane + ' at rest')
+            for pane in panes:
+                folder = r.dir / 'work' / pane; folder.mkdir(parents=True); subprocess.run(['git', 'init', '-q', folder], check=True)
+                r.ph('new', '-n', pane, '-c', folder, '--', n); r.card(pane, str(folder), 60); r.press(r.floor, 'yes %s\r' % pane); rest(pane)
+            for tokens in (100000, 345000, 350000):
+                r.model.tokens = tokens
+                for pane in panes:
+                    rest(pane); had = len(r.model.of('session')); until(lambda: r.run('tell', pane, 'made-up words for %d' % tokens).returncode == 0, 40, 'a message for ' + pane)
+                    until(lambda: len(r.model.of('session')) > had, 30, 'the turn of ' + pane)
+            until(lambda: sum('<summary>' in told(b) for b in r.model.of('session')) >= 2, 30, 'the summaries in the background'); time.sleep(2)
+            r.daemon.kill(); r.daemon.wait(); time.sleep(2)
+            # The conversations are the trial's own, and are two hours old now.
+            old = lambda m: time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(calendar.timegm(time.strptime(m[0], '%Y-%m-%dT%H:%M:%S')) - 7200))
+            for f in (config / 'projects').rglob('*.jsonl'): f.write_text(re.sub(r'(?<=")\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?=\.\d+Z")', old, f.read_text()))
+            r.start(); r.person(); until(lambda: 'FLOOR' in r.screen(r.floor), 30, 'the Floor')
+            cards = [until(lambda: (q := r.cards().get(p)) and q['same'] == 'resume' and q, 60, 'the question of ' + p) for p in panes]
+            words = ['Resume from summary (instant, recommended)', 'Resume full session as-is', "Don't ask again"]
+            assert all([o['words'] for o in q['options']] == words and [o['lasting'] for o in q['options']] == [False, False, True] and q['age'] == '2h' and q['size'] for q in cards), cards
+            r.press(r.floor, '3 %s\r' % panes[0]); r.shows(r.floor, 'needs a second press', 15); assert panes[0] in r.cards(), 'an answer that lasts went in at once'
+            r.press(r.floor, '2 %s\r' % ','.join(panes))
+            for p in panes: until(lambda: r.pane(p)['state'] in ('idle', 'done'), 30, 'the end of the question of ' + p); assert 'Resume full session' not in r.screen(p), p
         if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
         # The hooks come first: once they are trusted Codex asks no more.
-        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([three, start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
@@ -605,7 +706,9 @@ def main():
         print('%s: %s' % (name, version), flush=True)
         with Rig(name) as rig:
             only = os.environ.get('LINES_ONLY', '').split()
-            for line in [l for l in Agent(rig, name).lines() if not only or l.__name__ in only]:
+            lines = Agent(rig, name).lines()
+            for n in set(only) - {l.__name__ for l in lines}: print('  FAIL  %-8s is in no list of %s' % (n, name)); bad += 1
+            for line in [l for l in lines if not only or l.__name__ in only]:
                 t = time.time()
                 try: line(); print('  ok    %-8s %4.1f s' % (line.__name__, time.time() - t), flush=True)
                 except Exception as e:

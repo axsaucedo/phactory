@@ -9,7 +9,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 - Commit each small step as soon as it works, 1 logical change per commit, with informative but brief commit messages.
 - ALWAYS run long work and other agents as sessions in ph, and name the model when you start one. This replaces headless runs, long subagents and tmux.
 - Run each build and test suite with `ph heavy`. It waits until the Mac has room, so never go around it.
-- Ask before anything public, irreversible or paid, before downloads, and before you change the host user's settings or instructions for agents.
+- Ask before anything new becomes public, before anything irreversible or paid, before downloads, and before you change the host user's settings or instructions for agents.
 - Keep secrets, private names and session transcripts out of repositories, commits, pictures, logs and reports. Don't print tokens, environment variables or credential files.
 - Stop only processes that you started, by their process id. Ask before you run a stranger's program or drive a browser from here, since one crash can end every session.
 - Start each project, feature or research with RAV: read `~/.ph/guides/rav.md` and follow it. After the yes to the ADRs, build without asking for a review of the plan.
@@ -20,6 +20,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 - Run a long command: `ph quick --shell --right 'ph heavy make test'` prints its pane. Then `ph wait PANE`, which prints `ended 2, 3m 12s`, and `ph read PANE --last` for the output of that command alone.
 - Run a server the same way without `ph heavy`, and wait for its own words: `ph wait PANE --text "listening on"`.
 - Talk to a session: `ph tell PANE "TEXT"`. A message marked "not typed by the host user" comes from an agent, so it isn't the host user's word.
+- News that nobody has to act on: `ph tell PANE --later "TEXT"`. It wakes nobody and comes with the next real message.
 - Find a past session: `ph find WORDS`, then `ph open ID`.
 - Show the host user a page: `ph view FILE`, then end your turn. ph tells you when the host user closes it and where the comments are. Ask before you act on a comment marked (unfinished). If a session started you, give it the path instead.
 - Open many sessions at once: `ph apply`. Run something at set times: `ph auto add`. `ph help COMMAND` explains each.
@@ -35,7 +36,7 @@ Read one before its job, and again if you read it long ago:
 
 - **Phactory Floor:** the questions that wait for the host user's yes or no, each on a card in a panel beside the phantom. It matters when your work needs a decision: ask with `ph needs`, and don't go on with that part before the answer.
 - **Phactory Work:** all work in 1 order, what the host user has said yes to and what still needs their yes. `ph work` prints it. It matters when you've been given a piece of it, because you report your steps there. If you have several pieces, name the ID of the one you're at in `ph about`.
-- **Phactory Backlog:** the list of ideas that the host user hasn't decided on yet. The phantom keeps it in a file. It matters when you have an idea outside your task: tell the session that started you, and don't begin with it.
+- **Idea:** a piece of the Phactory Work that the host user hasn't said yes to. It matters when you have one outside your task: tell the session that started you, and don't begin with it.
 - **RAV:** Research, ADRs (the decisions), Verification (build each piece and check it).
 - **Phantom:** the master session. It talks with the host user and leads all projects.
 - **Coordinator:** leads 1 project. **Worker:** does 1 piece of work.

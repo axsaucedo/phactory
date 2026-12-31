@@ -1,0 +1,57 @@
+# A message that ph holds back, and one of ph's own such as the report of a done, are there after a restart and after a kill: ph hands
+# each over once, to the same session. One that cannot go any more is not typed, and its sender is told. Before, all of them were gone
+# and nobody was told. A yes in the owner's name is never held and never written.
+ref: adrs/agents.md, "Such a message is held until his next Enter"
+size 220 40
+phrun K set phantom=true
+newtab phantom /bin/sh
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+expect A.state=idle B.state=idle
+attach
+# A yes to one with a line of his there is refused, and no file has it.
+write mandate.md "**Who:** the phantom, whatever it is called.\n\n1. A plan that spends nothing.\n"
+write y.sh "$PH_BIN tell B --yes 1 go 2>&1; echo code=$?; ls tells.json"
+say B needs a plan
+focus B
+keys d r
+say phantom sh y.sh
+expect@10 phantom.text~="a yes is not held for later" phantom.text~="code=1" phantom.text~="No such file"
+keys C-u
+# Half a line holds what comes for A, in a file that only he reads.
+focus A
+keys w o
+phrun T tell A "the first bench"
+expect@10 T.out="A held"
+write m.sh "stat -f 'mode=%Lp' tells.json"
+say phantom clear; sh m.sh
+expect@10 phantom.text~="mode=600"
+restart
+expect@20 A.text~="the first bench" B.state=idle
+say A finish
+expect A.state=done
+# It is gone from the file, and the next ph does not type it again.
+say phantom clear; ls tells.json
+expect@10 phantom.text~="No such file"
+restart
+expect@20 A.state=idle B.state=idle
+advance 20000
+expect A.text!~="the first bench"
+# The same after a kill.
+attach
+focus A
+keys w o
+phrun U tell A "the second bench"
+expect@10 U.out="A held"
+crash
+expect@20 A.text~="the second bench" B.state=idle
+say A finish
+expect A.state=done
+# Three that cannot go: ph stopped while it typed one, the session of one is not there, and one has waited too long.
+write tells.json "[{\"pane\":\"A\",\"from\":\"B\",\"session\":\"s-a\",\"text\":\"From x\\ncaught\",\"typed\":false,\"held\":true,\"typing\":true,\"until\":9999999999},{\"pane\":\"A\",\"from\":\"B\",\"session\":\"s-old\",\"text\":\"From x\\nstranger\",\"typed\":false,\"held\":true,\"typing\":false,\"until\":9999999999},{\"pane\":\"A\",\"from\":\"B\",\"session\":\"s-a\",\"text\":\"From x\\nstale\",\"typed\":false,\"held\":true,\"typing\":false,\"until\":1}]"
+crash
+expect@20 B.text~="may have arrived; look before you send it again: ph stopped while it typed it. It began: caught" B.text~="given up: its session is gone. It began: stranger" B.text~="given up: it waited 30 minutes. It began: stale"
+expect A.text!~="caught" A.text!~="stranger" A.text!~="stale"
+# And the help says so.
+phrun H help tell
+expect H.out~="it also arrives after a restart of ph." H.out!~="loses it"

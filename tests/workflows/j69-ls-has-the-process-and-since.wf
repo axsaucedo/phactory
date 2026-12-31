@@ -1,0 +1,16 @@
+# ph ls --json says which process each pane's program is, and since when its agent is in its state.
+ref: the host user on card 7ae, 31 December 2026, to the words of ph ls --json
+size 160 40
+newtab S /bin/sh
+newtab A /bin/sh
+newtab B fake:claude agent
+say B work
+expect B.state=working
+write pid.sh "$PH_BIN ls --json | jq -e \".[]|select(.pane==\\\"A\\\").pid==$$\""
+say A clear; . ./pid.sh
+expect@10 A.text~="true"
+write since.sh "$PH_BIN ls --json | jq -r '.[]|select(.pane==\"B\")|\"ago-ok \\(now - .since < 60 and now - .since > -5)\"'; $PH_BIN ls --json | jq -r '.[]|select(.pane==\"A\")|\"shell \\(.since)\"'"
+say S clear; sh since.sh
+expect@10 S.text~="ago-ok true" S.text~="shell null"
+phrun H help ls
+expect H.out~="since the second in which its agent came into its state"

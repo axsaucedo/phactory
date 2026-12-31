@@ -74,6 +74,11 @@ pub struct Session {
     /// What resumes it, if ph has seen it run in a pane: only then is the
     /// command line known that a rule in resume.conf looks at.
     pub resume: String,
+    /// The last answer is wanted whole, and the message of Claude Code that it is so far (`answer`).
+    #[serde(skip)]
+    whole: bool,
+    #[serde(skip)]
+    message: Option<String>,
 }
 
 pub struct Index {
@@ -444,6 +449,17 @@ impl Session {
         self.named || !self.note.name.is_empty() || !self.title.contains(' ')
     }
 
+    /// The whole of the last answer in its transcript, without tools; empty if there is none.
+    pub fn answer(&self) -> String {
+        let mut s = Session { path: self.path.clone(), agent: self.agent.clone(), whole: true, ..Default::default() };
+        s.refresh();
+        s.reply
+    }
+
+    fn replied(&mut self, t: &str) {
+        self.reply = clean(t, if self.whole { usize::MAX } else { SHORT });
+    }
+
     /// Read what was added since the last time. Whether anything changed; a
     /// transcript that is gone loses its path.
     fn refresh(&mut self) -> bool {
@@ -544,7 +560,14 @@ impl Session {
         if l.kind == "assistant" {
             let t = from(l.message, |_| true);
             if !t.trim().is_empty() {
-                self.reply = clean(&t, SHORT);
+                // Claude Code writes a message of several parts as a line each, with one id.
+                let id = l.message.and_then(|m| serde_json::from_str::<Body>(m.get()).ok()).and_then(|b| b.id);
+                if self.whole && id.is_some() && id == self.message {
+                    self.reply = format!("{}\n{}", self.reply, clean(&t, usize::MAX));
+                } else {
+                    self.replied(&t);
+                }
+                self.message = id;
             }
         } else if l.tool.is_none() && l.meta != Some(true) && l.summary != Some(true) {
             let t = from(l.message, |_| true);
@@ -568,7 +591,7 @@ impl Session {
         } else if b.kind == "message" && b.role == "user" {
             self.prompt(&text_of(b.content));
         } else if b.kind == "message" && b.role == "assistant" {
-            self.reply = clean(&text_of(b.content), SHORT);
+            self.replied(&text_of(b.content));
         }
     }
 
@@ -590,7 +613,7 @@ impl Session {
             "assistant.message" => {
                 let t = text_of(d.content);
                 if !t.trim().is_empty() {
-                    self.reply = clean(&t, SHORT);
+                    self.replied(&t);
                 }
             }
             _ => {}

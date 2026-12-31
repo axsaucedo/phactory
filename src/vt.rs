@@ -67,6 +67,24 @@ pub trait Effects {
     fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
         None
     }
+    /// Whether the background is dark, for who asks light or dark (`CSI ? 996 n`). None: nobody knows, and no answer.
+    fn dark(&mut self) -> Option<bool> {
+        None
+    }
+}
+
+/// GhosttyTerminalColorSchemeFn from terminal.h: 0 is light and 1 is dark.
+unsafe extern "C" fn on_scheme(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, out: *mut u32) -> bool {
+    let mut got = None;
+    with_fx(ud, |fx| got = fx.dark());
+    // SAFETY: C passes a valid out-pointer for the call.
+    match (got, unsafe { out.as_mut() }) {
+        (Some(dark), Some(o)) => {
+            *o = u32::from(dark);
+            true
+        }
+        _ => false,
+    }
 }
 
 /// GhosttySizeReportSize and GhosttyTerminalSizeFn from size_report.h and
@@ -334,12 +352,14 @@ impl Terminal {
         let sz: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, *mut SizeReport) -> bool = on_size;
         let hold: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, bool) = on_render_hold;
         let clip: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, *const ClipboardWrite) = on_clipboard_write;
+        let scheme: unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, *mut u32) -> bool = on_scheme;
         // The header takes userdata and callbacks as the pointer value itself.
         let r = self.set(O::GHOSTTY_TERMINAL_OPT_USERDATA, ud as *const _)
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_WRITE_PTY, pty.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS, st.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, sp.map_or(ptr::null(), |f| f as *const _)))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_SIZE, sz as *const _))
+            .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_COLOR_SCHEME, scheme as *const _))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_RENDER_HOLD, hold as *const _))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, clip as *const _))
             .and_then(|_| self.set(O::GHOSTTY_TERMINAL_OPT_BELL, bell as *const _));

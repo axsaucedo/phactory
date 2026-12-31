@@ -85,6 +85,8 @@ impl Page {
     }
 
     fn settled(&self) {
+        // They may have waited for weeks, and are read only now.
+        let _ = std::fs::File::open(&self.file).and_then(|f| f.set_modified(std::time::SystemTime::now()));
         let _ = std::fs::remove_file(notes::owed(&self.file));
     }
 }
@@ -112,7 +114,7 @@ impl Core {
         {
             self.say("ph view", format!("after a restart of ph nobody would know whose the comments are: {e}"));
         }
-        self.panes.entry(id).and_modify(|p| (p.notes, p.was) = (Some(page), Some(id)));
+        self.panes.entry(id).and_modify(|p| (p.shown_by, p.notes, p.was) = (page.to.clone(), Some(page), Some(id)));
     }
 
     fn has_agent(&self, p: &Pane) -> bool {

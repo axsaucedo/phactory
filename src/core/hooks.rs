@@ -52,6 +52,8 @@ pub(super) fn page(screen: &str) -> Option<Page> {
     let cells = |r: &str| r.strip_prefix("› ").or(r.strip_prefix("  ")).map(|c| (r.starts_with('›'), c.to_string()));
     let counted = rows.iter().any(|r| r.trim().ends_with("new or changed."));
     match rows[last].trim() {
+        // The page of an event without hooks, which the host user can open. It is none of ph's to read, and what was read stays for the list.
+        "esc back" if at("  No hooks installed for this event.").is_some() => Some(Page::Hooks(String::new(), Vec::new(), String::new())),
         "enter confirm · esc skip" => ["  Hooks need review", "› 1. Review hooks", "  2. Trust all and continue", "  3. Continue without trusting (hooks won't run)"].iter().all(|r| at(r).is_some() && counted).then_some(Page::Asks),
         "t trust · esc back" => {
             let none = || Some(Page::Hooks(String::new(), Vec::new(), String::new()));

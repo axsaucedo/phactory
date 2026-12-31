@@ -64,16 +64,14 @@ pub fn show() -> i32 {
     1
 }
 
-/// `ph floor [--id ID]`, which the program there runs with an answer of the host user on its input. Whether it was they who typed it the
-/// daemon says, and nobody here.
+/// `ph floor`, which a program there runs with an answer on its input. It arrives and never counts as typed by the host user: for that the
+/// program of the pane asks the daemon itself.
 pub fn send(args: &[String]) -> Result<String, String> {
-    let id = match args {
-        [] => "",
-        [o, id] if o == "--id" && !id.is_empty() => id,
-        _ => return Err("it is ph floor [--id ID], with the answer on its input; nothing was sent".into()),
-    };
+    if !args.is_empty() {
+        return Err("it is ph floor, with the answer on its input; nothing was sent".into());
+    }
     let text = std::io::read_to_string(std::io::stdin()).map_err(|e| format!("cannot read the answer: {e}"))?;
-    client::ask(json!({"op": "floor", "text": text, "id": id}))
+    client::ask(json!({"op": "floor", "text": text}))
 }
 
 /// The comments that are in the file, each with its lines. The editor writes all of them anew each time, in the order of the page.

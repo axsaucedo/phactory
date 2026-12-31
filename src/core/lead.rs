@@ -9,12 +9,15 @@ use super::{Core, Node, PaneId, Tab, layout};
 use crate::state::State;
 use crate::client::{self, PHANTOM as LEAD};
 use crate::clock::Instant;
+use crate::plug::sha256;
 use crate::proto::Req;
 use crate::pty;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+/// For so many answers of the Floor ph can say whether they typed them.
+const ASKED_FOR: usize = 500;
 const OFF: &str = "the phantom is off: ph set phantom=claude turns it on";
 /// Claude Code itself (lead.rs beside main.rs), or none. The first is what a new ph has.
 pub(super) const USE: [&str; 2] = ["claude", "off"];
@@ -52,6 +55,9 @@ pub(super) struct Lead {
     /// The answers that they typed on the Phactory Floor and that the phantom has not had yet. Only here: what stands in a file any
     /// program can write, also the line in the ledger. A restart of ph forgets them, and they are then said to be not proven.
     typed: Vec<String>,
+    /// Each answer with an id that the program of the Floor itself has sent, by the SHA-256 of all it says (`all_of`), and whether they typed it,
+    /// the last `ASKED_FOR` of them. Only here too, for `whose`.
+    whose: Vec<(String, String, bool)>,
     /// That page while there is no room for it: in no tab, and its program runs on.
     pub(super) away: Option<PaneId>,
     /// When one of the two ended by itself lately, so that ph does not start for ever what cannot run.
@@ -180,7 +186,8 @@ impl Core {
 
     /// An answer of the host user, from the program that stands there in place of that page: it goes to the phantom, and into the
     /// ledger if ph has seen a key of theirs there just now. The host user, 28 December 2026: "If i say yes in a card that is askin for
-    /// permissions, THIS IS THE PROTECTION". That program sends it by one of its own, on a Mac that may be busy, so not 5 seconds.
+    /// permissions, THIS IS THE PROTECTION". Only the program itself has the card and the key, so what another one sends there is never typed. On a
+    /// full Mac it can stand still for minutes between the key and this, so not 5 seconds.
     pub(super) fn floor(&mut self, r: &Req) -> Result<String, String> {
         let page = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name);
         let page = page.ok_or("only the program beside the phantom sends an answer of the host user; nothing was sent")?;
@@ -188,7 +195,12 @@ impl Core {
         if text.trim().is_empty() || text.starts_with(char::is_whitespace) || crate::notes::each(text).len() != 1 {
             return Err("an answer is one message: its first line is not set in, and all others are; nothing was sent".into());
         }
-        let typed = page.just_keyed(30);
+        let own = self.floor_of(r).is_ok();
+        if !own && !r.id.is_empty() {
+            // It would stand in the way of the answer that has this id, and that one is theirs.
+            return Err("only the program of the Phactory Floor itself gives an answer an id; nothing was sent".into());
+        }
+        let typed = own && page.just_keyed(180);
         if let Some(before) = self.answer_comes(r, "", text).map_err(|e| format!("{e}; nothing was sent"))? {
             return Ok(before);
         }
@@ -197,6 +209,9 @@ impl Core {
         sent.map_err(|e| format!("{e}; nothing was sent"))?;
         if typed {
             self.lead.typed.push(text.into());
+        }
+        if own {
+            self.keep_whose(r, false, typed);
         }
         Ok(if typed { "typed" } else { "not typed" }.into())
     }
@@ -224,6 +239,28 @@ impl Core {
         let at = self.lead.typed.iter().position(|t| t == text);
         self.answer_read(text, at.is_some());
         Ok(at.map(|i| self.lead.typed.remove(i)).map_or(String::new(), |_| "typed".into()))
+    }
+
+    /// An answer of the Floor's own program came, for the phantom or, by `enter`, for a session.
+    pub(super) fn keep_whose(&mut self, r: &Req, enter: bool, typed: bool) {
+        if r.id.is_empty() {
+            return;
+        }
+        self.lead.whose.push((r.id.clone(), all_of(r, enter), typed));
+        let over = self.lead.whose.len().saturating_sub(ASKED_FOR);
+        self.lead.whose.drain(..over);
+    }
+
+    /// Whether they typed the answer with this id and exactly these words, for whoever is about to begin what it allows. It only reads, so
+    /// anybody may ask, and as often as they like. An id with other words is not known, as is all from before a start of ph. With a pane it is
+    /// one that came by `enter`, and has all that `enter` had.
+    pub(super) fn whose(&self, r: &Req) -> Result<String, String> {
+        if r.id.is_empty() || r.text.trim().is_empty() {
+            return Err("it takes the id of an answer and its whole text".into());
+        }
+        let sum = all_of(r, !r.pane.is_empty());
+        let one = self.lead.whose.iter().find(|a| a.0 == r.id && a.1 == sum);
+        Ok(one.map_or("not known", |a| if a.2 { "typed" } else { "not typed" }).into())
     }
 
     /// The page of its tasks at the right of its tab, whenever the phantom that is Claude Code is there, however it came
@@ -582,4 +619,10 @@ impl Core {
             }
         }
     }
+}
+
+/// What an answer says, to know it again: its words, and for one that goes into a session also the pane, yes or no, the card and what that is called.
+fn all_of(r: &Req, enter: bool) -> String {
+    let all = if enter { serde_json::json!([r.pane, r.text, r.name, r.title, String::from_utf8_lossy(&r.data)]) } else { serde_json::json!(r.text.trim_end()) };
+    sha256(all.to_string().as_bytes())
 }

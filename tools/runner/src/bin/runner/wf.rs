@@ -118,6 +118,10 @@ fn fields(mut l: &str) -> Result<Vec<Vec<u8>>, String> {
         let mut w = l.as_bytes()[..word].to_vec();
         l = &l[word..];
         if l.starts_with('"') {
+            // The runner takes this quote for its own, and then a pane gets what is no JSON.
+            if w.ends_with(b"{") {
+                return Err(r#"JSON outside of quotes loses its own; write "{\"a\": 1}""#.into());
+            }
             let (s, n) = unquote_prefix(l)?;
             w.extend(s);
             l = &l[n..];
@@ -137,7 +141,9 @@ pub fn load_workflows(dir: &str) -> Result<Vec<Workflow>, String> {
         .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".wf").map(String::from))
         .collect();
     names.sort();
-    names.iter().map(|n| load_workflow(dir, n)).collect()
+    let (good, bad): (Vec<_>, Vec<_>) = names.iter().map(|n| load_workflow(dir, n)).partition(Result::is_ok);
+    let bad: Vec<String> = bad.into_iter().filter_map(Result::err).collect();
+    if bad.is_empty() { Ok(good.into_iter().flatten().collect()) } else { Err(bad.join("\n")) }
 }
 
 /// Where a workflow failed, what was wrong, and the evidence.
@@ -765,7 +771,7 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);
         d.term_keys(&st.text, &mut m);
-        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl", "mandate-ledger.md", "phantom/rules.md", "phantom/tasks.md", "phantom/.wake"].into_iter().filter(|f| st.text.contains(f)) {
+        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl", "mandate-ledger.md", "phantom/rules.md", "phantom/tasks.md", "phantom/.wake", "later.json"].into_iter().filter(|f| st.text.contains(f)) {
             let text = lossy(&std::fs::read(format!("{}/{file}", d.dir)).unwrap_or_default());
             m.insert(format!("{file}.lines"), text.matches('\n').count().to_string());
             m.insert(format!("{file}.last"), text.lines().last().unwrap_or_default().to_string());

@@ -1,0 +1,27 @@
+# A Copilot that ended while a subagent ran is resumed. Its log still says that the subagent began, and `session.resume` comes a moment after the
+# screen is drawn, when nothing else moves there. The old subagent must not stand on the row until the next prompt. Red before: it did.
+ref: seen with the real 1.0.130-18 on 31 December 2026; the names are made up
+size 140 40
+write began "{\"type\":\"subagent.started\",\"data\":{\"agentName\":\"general-purpose\",\"agentDisplayName\":\"attic\"},\"agentId\":\"1f0c-a1\"}\n"
+write resumed "{\"type\":\"session.resume\",\"data\":{}}\n"
+write add.sh "cat $1 >> $COPILOT_HOME/session-state/unsaid-1/events.jsonl; echo added-$1"
+newtab S /bin/sh
+newtab A fake:copilot agent --session-id unsaid-1
+focus S
+expect@5 A.session=unsaid-1 A.state=idle A.children=
+# Its log from before, which ph has not seen yet. A report makes ph look.
+say S clear; sh add.sh began
+expect@5 S.text~="added-began"
+say A report state=idle
+advance 1100
+expect@5 A.children="attic working"
+# A real one says working and idle at its start. Each brings a look, and the later look must still come.
+say A report state=working
+expect@5 A.state=working
+say A report state=idle
+expect@5 A.state=idle A.children="attic working"
+# The line that it was resumed: A itself draws nothing.
+say S clear; sh add.sh resumed
+expect@5 S.text~="added-resumed"
+advance 2100
+expect@5 A.children= A.state=idle

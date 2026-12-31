@@ -1,0 +1,10 @@
+# A picture given as a file that does not exist is refused, and not said to be kept. One that is there is taken.
+ref: own
+newtab A fake pictures
+expect A.text~="pictures ready"
+term G 160 40 +shader
+# /nonexistent, then /bin/sh.
+type A "put 5 a=t,U=1,t=f,f=100 L25vbmV4aXN0ZW50\n"
+expect A.text~="got \\x1b_Gi=5;ENOENT:ph finds no such file"
+type A "clear\nput 6 a=t,U=1,t=f,f=100 L2Jpbi9zaA==\n"
+expect A.text~="got \\x1b_Gi=6;OK"

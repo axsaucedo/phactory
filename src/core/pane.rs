@@ -18,7 +18,7 @@ use crate::pty;
 use crate::screen;
 use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -64,6 +64,8 @@ pub(super) struct Seen {
     /// Columns, rows and the cell size in pixels, for size queries; None
     /// until a client has said how big its cells are.
     pub(super) size: Option<(u16, u16, u32, u32)>,
+    /// Whether the background of the owner's terminal is dark, once a client has said it.
+    pub(super) dark: Option<bool>,
     /// The program rang the bell.
     pub(super) bell: bool,
     /// What the program put on the clipboard.
@@ -106,6 +108,9 @@ impl vt::Effects for Fx {
     }
     fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
         self.seen.borrow().size
+    }
+    fn dark(&mut self) -> Option<bool> {
+        self.seen.borrow().dark
     }
     fn bell(&mut self) {
         self.seen.borrow_mut().bell = true;
@@ -251,6 +256,8 @@ pub struct Pane {
     /// the step forward after which it was told to have stalled (news.rs).
     pub(super) worker: Option<Instant>,
     pub(super) stalled: Option<Instant>,
+    /// The lines of its screen without the clocks, as they were at the last look for a stall, and when that was (news.rs).
+    pub(super) looked: Option<(Instant, HashSet<u64>)>,
     /// The pane that is closing it.
     pub(super) closer: String,
     pub exit: String,
@@ -299,6 +306,8 @@ pub struct Pane {
     pub(super) spoke: bool,
     /// A page of `ph view`: the document, the file of its comments and whose they are (comments.rs).
     pub(super) notes: Option<super::comments::Page>,
+    /// The session that opened this page, also once its comments are taken: what becomes of the page is no news to it (news.rs).
+    pub(super) shown_by: String,
     /// The pane that he first came to this page from, and the page itself until he has.
     pub(super) was: Option<PaneId>,
     /// When a key of the host user's own keyboard went to it last (`Core::hand`).
@@ -759,6 +768,7 @@ impl Core {
                 about: String::new(),
                 worker: None,
                 stalled: None,
+                looked: None,
                 closer: String::new(),
                 exit: String::new(),
                 copy: None,
@@ -782,6 +792,7 @@ impl Core {
                 spoke: false,
                 temp: None,
                 notes: None,
+                shown_by: String::new(),
                 was: None,
                 over: None,
                 page: String::new(),
@@ -902,6 +913,11 @@ impl Core {
         self.fg_job(p).into_iter().filter_map(|(pid, n)| agents::kind(&n).map(|k| (pid, k))).min_by_key(|a| (proc::start_time(a.0), a.0))
     }
 
+    /// Its agent is there and somebody else has the terminal, as a shell after ctrl+z: what is typed now goes to that one.
+    pub(super) fn stands_back(&self, p: &Pane) -> bool {
+        p.reporter.is_some_and(|r| pty::foreground(p.master.as_raw_fd()).is_some_and(|front| front != r.0) && lives(r)) && self.fg_agent(p).is_none()
+    }
+
     /// The pane's program has reported a state: remember who that was. Output says not which
     /// process wrote it, so a job that reported before an agent came into it goes on as itself.
     pub(super) fn note_reporter(&mut self, id: PaneId) {
@@ -923,6 +939,7 @@ impl Core {
             return;
         }
         let _ = p.term.set_colors(hex(&f.fg), hex(&f.bg), hex(&f.cursor), &palette(&f.palette));
+        p.seen.borrow_mut().dark = hex(&f.bg).map(is_dark);
         if f.cell_w > 0 && f.cell_h > 0 {
             let _ = p.term.resize(p.cols, p.rows, f.cell_w, f.cell_h);
             p.stale = true; // a resize ends a hold, so what was kept for it is old
@@ -1022,7 +1039,7 @@ impl Core {
 /// The variables of a request, for `start_pane`. A pane's name, socket and folder are ph's to say, and
 /// the two that a plugin's program has are for its lifetime: they are not kept (`Pane::env`).
 pub(super) fn env_of(r: &Req) -> Result<Vec<(&str, String)>, String> {
-    let wrong = |k: &str, v: &str| k.is_empty() || k.contains(['=', '\0']) || v.contains('\0') || k.starts_with("PH_") && !["PH_PLUGIN", "PH_BIN"].contains(&k);
+    let wrong = |k: &str, v: &str| k.is_empty() || k.contains(['=', '\0']) || v.contains('\0') || k.starts_with("PH_") && !["PH_PLUGIN", "PH_BIN", crate::told::SKILLS].contains(&k);
     match r.env.iter().find(|(k, v)| wrong(k, v)) {
         Some((k, _)) => Err(format!("{k:?} cannot be set for a pane")),
         None => Ok(r.env.iter().map(|(k, v)| (k.as_str(), v.clone())).collect()),
@@ -1098,4 +1115,9 @@ pub(super) fn cursor_shape(b: &[u8]) -> Option<u8> {
         i = start;
     }
     found
+}
+
+/// By how bright it looks: green counts most and blue least.
+fn is_dark((r, g, b): (u8, u8, u8)) -> bool {
+    299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b) < 128_000
 }

@@ -44,6 +44,14 @@ pub struct Note {
     pub level: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub under: String,
+    /// The name that somebody gave its pane, and what it said it works on (`ph about`), for `ph find` and `ph open`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub called: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub about: String,
+    /// The skills that it was opened with.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub skills: String,
 }
 
 impl Note {

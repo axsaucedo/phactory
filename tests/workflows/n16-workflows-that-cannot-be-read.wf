@@ -1,0 +1,8 @@
+# A line that the runner cannot split stops the whole suite, and JSON outside of quotes loses its own, so that a pane gets something else and a
+# test can be green for nothing. `runner check` names each such file at once, starts nothing, and make lint runs it.
+ref: own
+size 120 40
+newtab S /bin/sh
+write t.sh "repo=${PH_BIN%/target/*}; mkdir wf\nr() { $repo/target/tools/release/runner check --workflows wf > out 2>&1; echo \"$1: code $? $(grep -o '^[a-z]*:[0-9][0-9]*' out | tr '\\n' ' ')end\"; }\necho 'say S echo \"{\\\"a\\\": 1}\"' > wf/good.wf; echo 'say S echo \"x {y\"' > wf/also.wf; r good\necho 'say S echo '\"'\"'{\"a\": 1}'\"'\" > wf/json.wf; printf 'newtab S\\nwrite a.sh \"a\\\\|b\"\\n' > wf/sign.wf; echo 'write a.sh \"no end' > wf/open.wf; r bad\nsed -n '/^lint:/,/^$/p' $repo/Makefile | grep -c 'check --workflows'"
+say S clear; sh t.sh; echo th''ere
+expect@20 S.text~="good: code 0 end\nbad: code 2 json:1 open:1 sign:2 end\n1\nthere"

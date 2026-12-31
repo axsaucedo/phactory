@@ -1,6 +1,6 @@
 # ph starts Copilot with a folder of its own, whose hook reads each shell command before it runs. One that pushes by force, deletes or publishes waits
 # for the host user's card, by the same hold as Claude Code's question (at40). The hook says no with the reason, or nothing: a yes on the card ends in
-# no word, and Copilot goes on as it would have. So whatever is not a yes is a no: nobody who can show a card, 5 minutes without an answer, or no ph.
+# no word, and Copilot goes on as it would have. So whatever is not a yes is a no: nobody who can show a card, or no ph. One that the host user starts waits with it, and one that nobody sits at has a no at once and its card without waiting.
 # The stand-in asks the hook as Copilot's documentation has it and only says what Copilot would do. Nothing here is run.
 ref: work m4m, part 3, 30 December 2026
 write phantom/.transcript "/an-older-talk"
@@ -8,11 +8,11 @@ size 200 45
 newtab S /bin/sh
 newtab B fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
-write new.sh "$PH_FAKE as B $PH_BIN new --no-focus -n A copilot --session-id=kid-1; echo made-$((1+1))"
+write new.sh "$PH_BIN new --no-focus --level coordinator -n A copilot --session-id=kid-1; $PH_FAKE as B $PH_BIN new --no-focus -n K copilot --session-id=kid-2; echo made-$((1+1))"
 term T 200 45 +shader
 expect clients=1 B.state=idle
 say S sh new.sh
-expect@10 S.text~="made-2" A.session=kid-1
+expect@10 S.text~="made-2" A.session=kid-1 K.session=kid-2
 expect told-args-A~="--plugin-dir|"
 # An ordinary command runs at once, and an ordinary push too.
 say A "copilot-tool {\"command\":\"git status\",\"description\":\"Look\"}"
@@ -20,8 +20,8 @@ expect@10 A.text~="copilot: runs git status (hook silent)"
 say A "copilot-tool {\"command\":\"git push origin main\",\"description\":\"Push\"}"
 expect@10 A.text~="copilot: runs git push origin main (hook silent)"
 # With no Floor nobody can be asked.
-say A "copilot-tool {\"command\":\"gh repo delete me/first --yes\",\"description\":\"Delete it\"}"
-expect@10 A.text~="copilot: no to gh repo delete me/first --yes: "
+say A "copilot-tool {\"command\":\"gh repo delete github.com/me/first --yes\",\"description\":\"Delete it\"}"
+expect@10 A.text~="copilot: no to gh repo delete github.com/me/first --yes: "
 expect asks!~="A held" A.text!~="runs gh"
 phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
@@ -36,17 +36,17 @@ sleep 300
 expect asks~="A held" A.text!~="git push --force origin main:" A.text!~="runs git push --force"
 # The stand-in has 2 signs of that key in its line, which would stand before its next command.
 termkeys T Backspace Backspace
-focus p5
+focus p6
 termkeys T C-u
-type p5 "yes A\r"
+type p6 "yes A\r"
 expect@10 A.text~="copilot: runs git push --force origin main (hook silent)" asks!~="A held"
 expect mandate-ledger.md.last~=", yes (A) on its card of the Phactory Floor, by keys from a terminal window" mandate-ledger.md.last~="git push --force origin main"
 # A no.
 say A "copilot-tool {\"command\":\"gh release create v1\",\"description\":\"Publish\"}"
 expect@10 asks~="A held"
-focus p5
+focus p6
 termkeys T C-u
-type p5 "no A\r"
+type p6 "no A\r"
 expect@10 A.text~="copilot: no to gh release create v1: The host user said no" asks!~="A held"
 # Ctrl+c takes the command back, and Copilot stands still until its hook ends. So ph ends it with a no, whoever sent the key. Escape does nothing there.
 say A "copilot-tool {\"command\":\"gh release create v2\",\"description\":\"Publish\"}"
@@ -71,13 +71,14 @@ say A "copilot-tool {\"command\":\"git push -f origin two\",\"description\":\"Pu
 sleep 500
 say S clear; sh two.sh
 expect@5 S.text~="2\ntwo-2"
-focus p5
+focus p6
 termkeys T C-u
-type p5 "yes A\r"
+type p6 "yes A\r"
 expect@10 A.text~="copilot: runs git push -f origin one (hook silent)"
 expect asks~="A held" A.text!~="to git push -f origin two" A.text!~="runs git push -f origin two"
+focus p6
 termkeys T C-u
-type p5 "no A\r"
+type p6 "no A\r"
 expect@10 A.text~="copilot: no to git push -f origin two: The host user said no" asks!~="A held"
 # And ctrl+c ends both.
 say A "copilot-tool {\"command\":\"git push -f origin three\",\"description\":\"Push\"}"
@@ -88,15 +89,40 @@ say S clear; sh two.sh
 expect@5 S.text~="2\ntwo-2"
 type A "\x03"
 expect@10 asks!~="A held" A.text~="copilot: no to git push -f origin three: " A.text~="copilot: no to git push -f origin four: "
-# What cannot be told waits too, and after 5 minutes it is refused for now.
+# What cannot be told waits too, for as long as the host user needs.
 say A "copilot-tool {\"command\":\"git push $WHERE main\",\"description\":\"Push\"}"
 expect@10 asks~="A held"
-advance 200000
+advance 3600000
 sleep 300
 expect asks~="A held"
-advance 110000
-expect@10 A.text~="copilot: no to git push $WHERE main: " A.text~="refused for now" asks!~="A held"
-expect mandate-ledger.md.last~="nobody answered within 5 minutes" A.text!~="runs gh" A.text!~="hook says"
+focus p6
+termkeys T C-u
+type p6 "no A\r"
+expect@10 A.text~="copilot: no to git push $WHERE main: The host user said no" asks!~="A held"
+expect A.text!~="runs gh" A.text!~="hook says"
+# One that nobody sits at: a short form is refused at once, and one that is written out in full has its card and holds nothing up. After the yes the
+# very same runs, once.
+say K "copilot-tool {\"command\":\"git push -f origin main\",\"description\":\"Push\"}"
+expect@10 K.text~="copilot: no to git push -f origin main: " K.text~="written out in full" asks!~="K held"
+say K "copilot-tool {\"command\":\"gh repo delete github.com/me/first --yes\",\"description\":\"Delete it\"}"
+expect@10 K.text~="copilot: no to gh repo delete github.com/me/first --yes: " K.text~="it is on their card now" asks~="K held"
+say K finish
+expect@5 K.state=done
+# Its line to type in is there again, or no message goes in (at09).
+say K box
+advance 11000
+focus p6
+termkeys T C-u
+type p6 "yes K\r"
+expect@10 asks!~="K held" K.text~="the host user said yes on their card" K.state=working
+say K finish
+say K "copilot-tool {\"command\":\"gh repo delete github.com/me/first --yes\",\"description\":\"Now\"}"
+expect@10 K.text~="copilot: runs gh repo delete github.com/me/first --yes (hook silent)"
+say K "copilot-tool {\"command\":\"gh repo delete github.com/me/first --yes\",\"description\":\"And again\"}"
+expect@10 asks~="K held"
+say K finish
+type K "\x03"
+expect@10 asks!~="K held"
 # The command of the hook by itself: outside of ph no word, and with a ph that is gone a no. An event in another form waits too if it speaks of a push,
 # and not if it does not. The hook has more time than the hold, since Copilot runs the command once that is over.
 write ev.json "{\"hook_event_name\":\"PreToolUse\",\"cwd\":\"/work\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git push --force\"}}"
