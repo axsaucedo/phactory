@@ -18,10 +18,10 @@ crash
 # The window went with ph, so this is a new one.
 term V 140 40
 expect@20 A.state=idle V.row.0~="φactory"
-# The program that asked in A has ended with ph, and the one that is back asks nothing.
 phrun W waiting --json
 expect W.out!~="old-1" W.out!~="old-2" W.out~="old-3"
-expect@5 V.row.39!~="blocked"
+expect@5 V.row.39!~="2 blocked" V.row.39!~="3 blocked"
+# Only the pane that is there counts, once it asks again.
 say A ask
 expect@5 A.state=blocked V.row.39~="1 blocked"
 phrun W waiting --json
