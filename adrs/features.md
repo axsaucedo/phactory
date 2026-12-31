@@ -363,6 +363,7 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | What you or an agent can do, and why | How | Proof |
 |---|---|---|
 | See the session as tabs that hold panes, or as a flat list for an agent, which also says what each pane was opened with and how a program that failed ended. | `ph ls`, `ph ls --json` | `d22`, `d09`, `f1a` |
+| See from another program the process of each pane and since when its agent is in its state. | `pid` and `since` in `ph ls --json` | `j69`. Fakes only. |
 | Start something in a new tab, or right of or below any pane. From inside a pane it doesn't take your focus or your zoom, nor from a script anywhere else with `--no-focus`. | `ph new [--right [PANE] \| --below [PANE]] [--no-focus] [CMD]` | `d09`, `d17`, `d26`, `j01`, `s01` |
 | Give a program variables that it has again after a restart. They are saved in plain text. | `ph new --env NAME=VALUE CMD`, `ph popup` too | `pl02` |
 | Know that no session answers a question that another asks you, nor a program that types: only your own keyboard does, in a window of a terminal app. The one exception is the row below. | automatic | `at01` and `at38`, with fakes, and `at09` for Copilot, which was tried with the real one too. |

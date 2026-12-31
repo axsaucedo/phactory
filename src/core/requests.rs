@@ -926,6 +926,8 @@ impl Core {
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
                 "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "to_try": p.to_try, "about": p.about, "children": children::json(p),
                 "session": p.session(),
+                // When its agent came into its state, in seconds since 1970.
+                "since": (p.state != State::None).then(|| index::now() - p.since.elapsed().as_secs() as i64),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 // The phantom's pane may be closed, and is another one when it is opened again.
                 "parent": self.panes.get(&p.by).map(|p| p.name.as_str()).or(p.env.get(crate::told::STARTED_BY).map(String::as_str).filter(|n| *n == crate::client::PHANTOM)).unwrap_or_default(), "level": p.env.get(crate::told::LEVEL).map_or("", |l| l), "auto": p.auto, "over": self.name_of(p.over.as_ref().map(|o| o.on)),

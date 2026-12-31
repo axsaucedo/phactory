@@ -378,6 +378,7 @@ Each of `panes`:
 | `why_done` | What it said with `ph done`, else empty. Kept over a restart. `ph ls --json` has it. |
 | `to_try` | What it said can be tried (`ph done --try`), as long as no other session has, else empty. |
 | `waiting_since` | Since when the pane waits for the owner, in seconds since 1970, if it is one that `ph focus --waiting` visits, else null: the oldest of what waits in it, also after a restart. `ph ls --json` has it too. |
+| `since` | When its agent came into its state, in seconds since 1970, else null. A restart of ph begins it anew. `ph ls --json` has it too, and `pid`, the process of the pane's program. |
 | `waiting` | All that waits for the owner, the newest first: the unread rows of the sidebar, the counts of the status line and of `ph waiting`. `held` beside it is a line for each that the phantom has. Each has `group`, `n`, `who`, `pane` (empty if it is gone, and then `state` is `gone`), `tab`, `tab_name`, `state` as the pane is now, `kind`, `message`, `needs`, `waiting_since`, and `run_id` for a run. |
 | `unseen` | A `done` or `error` nobody has looked at: true when it arrives while the pane is not focused with a client attached, false once it is. |
 | `text` | The visible screen as plain text, trailing spaces and trailing empty lines trimmed, rows joined with `\n`. |
