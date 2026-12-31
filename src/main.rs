@@ -319,11 +319,12 @@ pub fn main() {
         "compact" if a.len() > 1 => tell::compact(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().filter(|w| !w.starts_with("--")).map(|p| client::pane(p)).collect::<Vec<_>>().as_slice() {
             [] => wrong(),
-            [p] => told(client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})), json, "text"),
+            _ if flag("--history") && flag("--answer") => fail(&format!("--history or --answer; {}", rows::usage("read"))),
+            [p] => told(read(p, flag("--history"), flag("--answer")), json, "text"),
             all if (1..all.len()).any(|i| all[..i].contains(&all[i])) => fail(&format!("a pane named twice is one word too many; {}", rows::usage("read"))),
             // All that can be read is, and what can't is said.
             all => {
-                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})))).partition(|r| r.1.is_ok());
+                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, read(p, flag("--history"), flag("--answer")))).partition(|r| r.1.is_ok());
                 let read = read.into_iter().map(|(p, t)| (p, t.unwrap_or_default()));
                 if json {
                     println!("{}", read.map(|(p, t)| json!({"pane": p, "text": t})).collect::<Value>());
@@ -638,6 +639,12 @@ fn files(pane: &str, sub: &str) -> Result<String, String> {
     Ok(format!("{}\n{}\nnot committed:\n{}last commits:\n{}", dir.display(), names.join("\n"), git(&["status", "--short", "--branch"]), git(&["log", "-5", "--format=%h %cr: %s"])).trim_end().into())
 }
 
+/// What `ph read` shows of one pane. The daemon is asked also for an answer: it says who may read there.
+fn read(pane: &str, history: bool, answer: bool) -> Result<String, String> {
+    let screen = client::ask(json!({"op": "read", "pane": pane, "history": history}))?;
+    if answer { find::answer(pane) } else { Ok(screen) }
+}
+
 /// How many words a command takes at most, and which options, if it does something or
 /// nothing and more words could only be a mistake. The others look at their own.
 fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
@@ -649,7 +656,7 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
         "restart" => (0, &["--now"]),
         "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
-        "read" => (usize::MAX, &["--history", "--json"]),
+        "read" => (usize::MAX, &["--history", "--answer", "--json"]),
         "apply" => (1, &["--dry"]),
         "zoom" => (1, &["--off", "--full"]),
         "swap-pane" => (1, &["--back"]),

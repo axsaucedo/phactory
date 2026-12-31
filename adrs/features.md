@@ -389,7 +389,7 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 | Know that a session closes only what it started, and types only into programs there, or what that started, and that no other says for it that it is done or needs you. The phantom may reach all, and no session can open a pane of that name. Attaching, ph's keys, `kill-server` and the settings of the phantom are yours alone. It is a guard against mistakes and misled agents, and no wall. What an automation runs, and all that a session opened, however far down, counts as a session and never as you. | automatic; `ph level` puts a session under another | `j37`, `j53`. Fakes only. |
 | Not find a session under "waits for you" that has had its yes in your name. | automatic; the line of the yes in the ledger says what it was for | `j23`. Fakes only. |
 | Ask an agent something and get that answer, and not the one from before. | `ph send`, then `ph wait` | `j09`. Fakes only. |
-| Read a pane, with its history if you want it, or what was copied last. | `ph read <pane>... [--history]`, `ph copied` | `d09`, `j06`, `j29`. History: `f3a`, through the socket and not the command. |
+| Read a pane, with its history if you want it, only the last whole answer of its agent, or what was copied last. | `ph read <pane>... [--history \| --answer]`, `ph copied` | `d09`, `j06`, `j29`, `j67`. History: `f3a`, through the socket and not the command. |
 | Bring a pane or a tab to the front, move, zoom, resize or close it. | `ph focus`, `move`, `zoom`, `resize`, `close` | `j05`, `e01`, `s01` |
 | Press any key of ph's own. | `ph press C-a w` | `j05` |
 | Run a command in your shell beside the work, and leave the shell open for whoever goes on in it. | `ph quick --shell "make test"` | `q11` |

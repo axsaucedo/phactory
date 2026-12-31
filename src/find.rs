@@ -349,6 +349,16 @@ pub fn short(path: &str) -> String {
 
 /// `ph index`: only bring the index up to date, out of the way of everything
 /// else. The daemon runs this when it starts and when it sees a new session.
+/// `ph read PANE --answer`: the last answer of the agent there, from its transcript.
+pub fn answer(pane: &str) -> Result<String, String> {
+    let id = client::panes().iter().find(|p| p["pane"] == pane).and_then(|p| p["session"].as_str().map(String::from)).unwrap_or_default();
+    if id.is_empty() {
+        return Err(format!("{pane} has no session of an agent that ph knows"));
+    }
+    let answer = index::update(false)?.sessions.iter().find(|s| s.id == id).map(Session::answer).unwrap_or_default();
+    if answer.is_empty() { Err(format!("{pane} has given no answer yet")) } else { Ok(answer) }
+}
+
 pub fn index() -> Result<String, String> {
     // SAFETY: setpriority on this process.
     unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10) };
