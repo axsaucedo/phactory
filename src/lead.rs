@@ -109,9 +109,11 @@ fn rights() -> Value {
 
 fn put(name: &str, text: &str, ours: bool) -> Result<String, String> {
     let path = format!("{}/{name}", dir());
-    match fs::read_to_string(&path) {
-        Ok(old) if old == text || !ours => Ok(format!("already there, not changed: {path}\n")),
-        _ => fs::write(&path, text).map(|_| format!("wrote {path}\n")).map_err(|e| format!("cannot write {path}: {e}")),
+    // A note that cannot be read, as with one broken letter in it, is a note all the same.
+    let there = if ours { fs::read_to_string(&path).is_ok_and(|old| old == text) } else { fs::symlink_metadata(&path).is_ok() };
+    match there {
+        true => Ok(format!("already there, not changed: {path}\n")),
+        false => fs::write(&path, text).map(|_| format!("wrote {path}\n")).map_err(|e| format!("cannot write {path}: {e}")),
     }
 }
 
