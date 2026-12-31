@@ -7,21 +7,24 @@
 #
 # Nothing can ignore SIGKILL. So this daemon runs in a sandbox that lets it signal nobody,
 # and the program ignores the hangup of its terminal. The script in R is outside of that
-# sandbox and ends it, also when the workflow fails.
+# sandbox and ends it, also when the workflow fails. A number typed there sends the clock of that ph ahead by so many ms.
 ref: own
 size 170 40
 term T 170 40
-write try.sh "D=$PH_RUN_DIR/stuck-$$; mkdir -p $D; nap() { sleep $1 & wait $!; }\ntrap 'kill -9 $P $B 2>/dev/null; rm -rf $D' EXIT; trap exit HUP TERM\n E=\"env -u PH_SOCK -u PH_PANE PH_DIR=$D\"; pid() { $E $PH_BIN do $D/ph.sock '{\"op\":\"state\"}' | grep -o 'pid[^,]*' | grep -o '[0-9]*' | tail -1; }\n$E sandbox-exec -p '(version 1)(allow default)(deny signal (target others))' $PH_BIN daemon $D/ph.sock $D/layout.json $D/log.jsonl >/dev/null 2>&1 & B=$!; nap 2; echo $D > dir\n$E $PH_BIN new -n A /bin/sh >/dev/null; $E $PH_BIN new -n H claude hupless >/dev/null; $E $PH_BIN wait H --text ready --timeout 9; P=$(pid); ps -o comm= -p $P | grep -c claude\n$E $PH_BIN close H; nap 4; echo early:$($E $PH_BIN ls | grep -c 'does not end'); echo go\nread x; echo said:$($E $PH_BIN ls | grep -c \"does not end (pid $P)\") json:$($E $PH_BIN ls --json | grep -c \"stuck.:.$P.\") log:$(grep -c stuck $D/log.jsonl)\nkill -9 $P; read x; echo said:$($E $PH_BIN ls | grep -c 'not end') json:$($E $PH_BIN ls --json | grep -c stuck) left:$(ps -o pid= -p $P | grep -c .) log:$(grep -c stuck $D/log.jsonl)\nread x; $E $PH_BIN kill-server; sleep 1; rm -rf $D; echo over\n"
+write try.sh "D=$PH_RUN_DIR/stuck-$$; mkdir -p $D; ahead() { $E $PH_BIN do $D/ph.sock '{\"op\":\"advance\",\"a\":'$1'}' > /dev/null; }; turn() { while read x; do case $x in [0-9]*) ahead $x;; *) return;; esac; done; }\ntrap 'kill -9 $P $B 2>/dev/null; rm -rf $D' EXIT; trap exit HUP TERM\n E=\"env -u PH_SOCK -u PH_PANE PH_DIR=$D\"; pid() { $E $PH_BIN do $D/ph.sock '{\"op\":\"state\"}' | grep -o 'pid[^,]*' | grep -o '[0-9]*' | tail -1; }\n$E sandbox-exec -p '(version 1)(allow default)(deny signal (target others))' $PH_BIN daemon $D/ph.sock $D/layout.json $D/log.jsonl >/dev/null 2>&1 & B=$!; n=0; until $E $PH_BIN do $D/ph.sock '{\"op\":\"state\"}' | grep -q tabs || [ $n -gt 200 ]; do n=$((n+1)); sleep 0.05; done; echo $D > dir\n$E $PH_BIN new -n A /bin/sh >/dev/null; $E $PH_BIN new -n H claude hupless >/dev/null; $E $PH_BIN wait H --text ready --timeout 9; P=$(pid); ps -o comm= -p $P | grep -c claude\n$E $PH_BIN close H; ahead 1500; echo early:$($E $PH_BIN ls | grep -c 'does not end'); echo go\nturn; echo said:$($E $PH_BIN ls | grep -c \"does not end (pid $P)\") json:$($E $PH_BIN ls --json | grep -c \"stuck.:.$P.\") log:$(grep -c stuck $D/log.jsonl)\nkill -9 $P; turn; echo said:$($E $PH_BIN ls | grep -c 'not end') json:$($E $PH_BIN ls --json | grep -c stuck) left:$(ps -o pid= -p $P | grep -c .) log:$(grep -c stuck $D/log.jsonl)\nturn; $E $PH_BIN kill-server; wait $B; rm -rf $D; echo over\n"
 newtab R /bin/sh
 say R clear; sh try.sh
 expect@30 R.text~="1\nearly:0\ngo"
 # A window of that ph, in a pane of this one.
 newtab W /bin/sh -c "D=$(cat dir); exec env -u PH_SOCK -u PH_PANE PH_DIR=$D PH_BIN= $PH_BIN attach"
+expect@20 W.text~="φactory" W.text!~="does not end"
+say R 10500
 expect@20 W.text~="φactory" W.text~="a program of a closed pane does not end (pid " W.text~="): save your work and restart the Mac before opening more panes"
 expect T.row.37~=" ✕ a program of a closed pane does not end" T.sgr.6.37~="38;2;255;92;92"
 # Something said for a moment takes its place, and then it is back.
 type W "\x01n"
 expect W.text~="is no key of ph" W.text!~="does not end"
+say R 2000
 expect W.text~="does not end" W.text!~="is no key of ph"
 # A narrow window has as much of it as fits.
 termsize T 70 40

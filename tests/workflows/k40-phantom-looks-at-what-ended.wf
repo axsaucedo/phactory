@@ -20,9 +20,13 @@ phbg W phantom-wait
 expect@10 waits>=1
 say A finish
 expect A.state=done
-sleep 1900
+# The waiter has seen that end: it keeps it for the host user's next words.
+expect phantom/.wake~="shop\\\" done"
 write now "2026-12-27 03:00"
-sleep 1900
+# Its look ends by ph's clock, and it looks again, at the new time: it waits anew.
+expect waits>=1
+advance 2000
+expect waits>=1
 expect W.code=
 # On, it counts at once. What ended before is no news.
 phrun G set check=soon
@@ -31,7 +35,9 @@ phrun G set check=1
 expect G.code=0 G.out~="check=1: 1 min after"
 # Nothing has ended: no turn.
 write now "2026-12-27 03:10"
-sleep 1900
+expect waits>=1
+advance 2000
+expect waits>=1
 expect W.code=
 # One says how it ended, one asks in words, and one that ended is at work again.
 say A work
@@ -46,16 +52,20 @@ say A finish
 say B finish
 say C finish
 expect A.state=done B.state=done C.state=done
-sleep 1900
+# The waiter has all 3 ends.
+expect phantom/.wake~="\"A\"" phantom/.wake~="\"B\"" phantom/.wake~="\"C\""
 say C work
 expect C.state=working W.code=
 write now "2026-12-27 03:11"
+advance 2000
 expect@15 W.code=2 W.out= W.err~="ph woke you: these ended a turn and did not say how. The end of each screen:\n- A \"shop\" (" W.err~="shall I drop the old table?" W.err~="See to each: is it a question for the host user, done, or stuck?"
 expect W.err!~="- B" W.err!~="- C" W.err!~="Ended meanwhile"
 # Once, and the one that said how it ended is not brought up later either.
 phbg W phantom-wait
 write now "2026-12-27 03:30"
-sleep 1900
+expect waits>=1
+advance 2000
+expect waits>=1
 expect W.code=
 # Kept over a restart and in C-a S, and off again.
 restart

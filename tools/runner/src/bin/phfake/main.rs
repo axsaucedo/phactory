@@ -61,7 +61,8 @@
 //!                   wordless FILE is the same with no word of what it asks, as Copilot reports it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
-//!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
+//!                   goes on. Once its last call is marked and ph has read that, "told-list-PANE" in PH_DIR says "end of list N,", for the Nth time it is open.
+//!                   With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
 //!                   While there is a file "deaf" in PH_DIR it reads nothing that is typed, until there is a file "hears" too.
 //!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn, and takes that file away just before.
 //!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
@@ -657,7 +658,8 @@ impl FakeProg {
                 _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
             }
             self.blocked = Some((at, again, page));
-            return (blocked_list(&rows, at, page).into(), false);
+            show_list(&rows, at, page);
+            return (Vec::new(), false);
         }
         if let Some(mut keys) = self.dialog.take() {
             keys.extend_from_slice(b);
@@ -822,11 +824,12 @@ impl FakeProg {
                     return (asks, false);
                 }
                 self.blocked = Some((0, Vec::new(), 0));
-                let list = blocked_list(&recent().unwrap_or_default(), 0, 0);
+                let rows = recent().unwrap_or_default();
+                LISTS.fetch_add(1, Ordering::SeqCst);
+                show_list(&rows, 0, 0);
                 if !in_dir("hangs") {
-                    list
+                    String::new()
                 } else {
-                    out(list);
                     let _ = std::fs::remove_file(format!("{}/hangs", std::env::var("PH_DIR").unwrap_or_default()));
                     // SAFETY: raise only signals this process, which stands still until somebody sends it SIGCONT.
                     unsafe { libc::raise(libc::SIGSTOP) };
@@ -1515,6 +1518,26 @@ fn blocked_list(rows: &[(String, String)], at: usize, page: usize) -> String {
     };
     let call = call[above..].iter().take(7).cloned().collect::<String>() + &cut;
     format!("{tabs}  Commands auto mode recently blocked. Approving adds no rule.\n\n{all}\n  {line}\n{call}  {line}\n\n  ↑/↓ to navigate · r to retry · enter to approve · esc to close\n").replace('\n', "\r\n")
+}
+
+/// How often that list was opened.
+static LISTS: AtomicI32 = AtomicI32::new(0);
+
+/// Draws it, and once its last call is marked and ph has read that says so in the file "told-list-PANE", for a workflow that then sends the
+/// clock ahead: before that ph would take the row before for the last one. One that is about to hang does not wait for ph.
+fn show_list(rows: &[(String, String)], at: usize, page: usize) {
+    out(blocked_list(rows, at, page));
+    if at + 1 >= rows.len() {
+        let var = |n: &str| std::env::var(n).unwrap_or_default();
+        let last = format!("❯ {}. ✘", at + 1);
+        for _ in 0..1000 {
+            if in_dir("hangs") || request(&serde_json::json!({"op": "read", "pane": var("PH_PANE")})).contains(&last) {
+                break;
+            }
+            sleep_ms(10);
+        }
+        let _ = std::fs::write(format!("{}/told-list-{}", var("PH_DIR"), var("PH_PANE")), format!("end of list {},", LISTS.load(Ordering::SeqCst)));
+    }
 }
 
 /// In what the host user answers on a card.

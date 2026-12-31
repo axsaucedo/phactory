@@ -38,14 +38,14 @@ termkeys T Space
 termpaste T "project=shop"
 expect@20 T.row.10~="plant the beans" T.row.11~="count the seeds" p5.text!~="blue fan" p5.text!~="lamps"
 termpaste T " harness=co"
-expect@20 T.row.10~="count the seeds" p5.text!~="plant"
+expect@20 T.row.10~="count the seeds" p5.text!~="plant the beans"
 termkeys T C-u
 termpaste T "@tool=claude project=k01 fan"
-expect@20 T.row.10~="  ✻ blue fan" p5.text!~="lamps" p5.text!~="plant" p5.text!~="seeds"
+expect@20 T.row.10~="  ✻ blue fan" p5.text!~="lamps" p5.text!~="plant the beans" p5.text!~="seeds"
 termkeys T C-u @
 expect@20 T.row.10~="lamps" T.row.13~="seeds"
 termkeys T b l u e
-expect@20 p5.text~="> @blue" T.row.10~="  ✻ blue fan" p5.text!~="lamps" p5.text!~="plant"
+expect@20 p5.text~="> @blue" T.row.10~="  ✻ blue fan" p5.text!~="lamps" p5.text!~="plant the beans"
 termkeys T Enter
 expect@20 popup= focus=B
 # What was typed in an agent finds it, wherever it runs, and a past one resumes.

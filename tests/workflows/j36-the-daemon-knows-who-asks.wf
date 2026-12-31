@@ -33,13 +33,14 @@ expect@10 phantom.text~="ledger 1" phantom.text~=" UTC: A asked, phantom said ye
 say A finish
 expect A.state=done
 # A command in the background whose parent has ended is still of the pane.
-say S clear; ( (sleep 1; $PH_BIN tell A three) & )
+write orphan.sh "n=0; while [ $(ps -o ppid= -p $$) -ne 1 ]; do n=$((n+1)); [ $n -lt 500 ] || exit 1; sleep 0.02; done; $PH_BIN tell A three; true"
+say S clear; ( sh orphan.sh & )
 expect@10 A.text~="took 2 lines: From sh (pane S), not typed by the host user: | three"
 say A finish
 expect A.state=done
 # With a session of its own and nothing above it, it leads to no pane. What it says of itself then gives it less than the host user
 # has: it may tell, read and wait, and nothing else, also not to a pane that this one opened.
-write loose.pl "use POSIX; fork and exit; POSIX::setsid(); sleep 1; exec @ARGV;"
+write loose.pl "use POSIX; fork and exit; POSIX::setsid(); my $n = 0; select(undef, undef, undef, 0.01) until getppid() == 1 || ++$n > 1000; exit 1 unless getppid() == 1; exec @ARGV;"
 say S clear; /usr/bin/perl loose.pl $PH_BIN tell A four
 expect@10 A.text~="took 2 lines: From a program that says it is sh (pane S), not typed by the host user: | four"
 say A finish
