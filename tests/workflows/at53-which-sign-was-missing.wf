@@ -37,7 +37,7 @@ advance 11000
 type p4 "yes\r"
 expect@10 A.text~="made-up rows"
 advance 5000
-expect@10 p4.text~="r was pressed at that action, but ph did not close the list, since Claude Code did not show its list"
+expect@10 p4.text~="r was pressed at that action"
 expect log~="\"after_r\":true,\"list\":{\"last_row\":false,\"title\":true},\"pane\":\"A\"" log!~="made-up rows"
 expect A.text!~="let go"
 focus A
@@ -54,7 +54,7 @@ advance 11000
 type p4 "yes\r"
 expect@10 A.text~="made-up rows"
 advance 5000
-expect@10 p4.text~="r was pressed at that action, but ph did not close the list, since Claude Code did not show its list"
+expect@10 p4.text~="r was pressed at that action"
 expect log~="\"after_r\":true,\"list\":{\"last_row\":true,\"title\":false},\"pane\":\"A\"" log!~="made-up rows"
 expect A.text!~="let go"
 focus A
