@@ -1,0 +1,46 @@
+# What begins work behind a yes on the Phactory Floor asks ph first whether the host user typed exactly that answer (the request
+# `whose`). It only reads: any session may ask, as often as it likes, and the phantom still hears the answer as theirs. No file is
+# asked, so what a program writes into one changes nothing, and after a start of ph an answer from before is not known.
+# The Floor here is a stand-in (phfake floor): send@ID sends an answer from its own process, as the real one does.
+ref: the card is the protection
+write phantom/.transcript "/an-older-talk"
+newtab S /bin/sh
+newtab A fake:claude agent
+write whose.sh "echo \"$1: $($PH_BIN do $PH_SOCK \"{\\\"op\\\":\\\"whose\\\",\\\"id\\\":\\\"$1\\\",\\\"text\\\":\\\"$2\\\"}\")\" | tr -d '\"{}'; echo asked-$((1+1))"
+term T 200 45 +shader
+expect clients=1 A.state=idle
+phrun P set "panel=exec $PH_FAKE floor"
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+# 1. Before it came nobody knows it. Then it is typed, also when asked twice, and never with other words or another id.
+say S clear; sh whose.sh w1 "Publish the shop: yes"
+expect@5 S.text~="text:not known" S.text~="asked-2"
+type p4 "send@w1 Publish the shop: yes\r"
+expect@10 p4.text~="sent w1: typed"
+say S clear; for n in 1 2; do sh whose.sh w1 "Publish the shop: yes"; done > both; echo found-$(grep -c text:typed both)
+expect@5 S.text~="found-2"
+say S clear; sh whose.sh w1 "Delete the shop: yes"
+expect@5 S.text~="text:not known" S.text~="asked-2"
+say S clear; sh whose.sh w9 "Publish the shop: yes"
+expect@5 S.text~="text:not known" S.text~="asked-2"
+# 2. One that the Floor sends long after their last key is not typed.
+type p4 "file@w2 late\r"
+expect p4.text~="file@w2"
+advance 181000
+say S clear; echo "Delete it all: yes" > new; mv new phantom/late; echo late-$((1+1))
+expect@10 p4.text~="sent w2: not typed"
+say S clear; sh whose.sh w2 "Delete it all: yes"
+expect@5 S.text~="text:not typed" S.text~="asked-2"
+# 3. The question took nothing from it: the phantom hears that the first one is theirs.
+phbg W phantom-wait
+advance 6000
+expect@10 W.code=2 W.err~="The host user typed this on the Phactory Floor" W.err~="Publish the shop: yes"
+# 4. The file that says what became of each answer is no proof, and an answer without an id is not asked for.
+say S clear; jq -c '.answers += [.answers[0] | .id = "w3"]' phantom/answers.json > new; mv new phantom/answers.json; sh whose.sh w3 "Publish the shop: yes"
+expect@5 S.text~="text:not known" S.text~="asked-2"
+say S clear; sh whose.sh "" "Publish the shop: yes"
+expect@5 S.text~="it takes the id of an answer and its whole text" S.text~="asked-2"
+# 5. After a start of ph nothing from before is known.
+restart
+say S clear; sh whose.sh w1 "Publish the shop: yes"
+expect@10 S.text~="text:not known" S.text~="asked-2"
