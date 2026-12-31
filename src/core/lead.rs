@@ -9,12 +9,15 @@ use super::{Core, Node, PaneId, Tab, layout};
 use crate::state::State;
 use crate::client::{self, PHANTOM as LEAD};
 use crate::clock::Instant;
+use crate::plug::sha256;
 use crate::proto::Req;
 use crate::pty;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+/// For so many answers of the Floor ph can say whether they typed them.
+const ASKED_FOR: usize = 500;
 const OFF: &str = "the phantom is off: ph set phantom=claude turns it on";
 /// Claude Code itself (lead.rs beside main.rs), or none. The first is what a new ph has.
 pub(super) const USE: [&str; 2] = ["claude", "off"];
@@ -52,6 +55,9 @@ pub(super) struct Lead {
     /// The answers that they typed on the Phactory Floor and that the phantom has not had yet. Only here: what stands in a file any
     /// program can write, also the line in the ledger. A restart of ph forgets them, and they are then said to be not proven.
     typed: Vec<String>,
+    /// Each answer with an id that the program of the Floor itself has sent, by the SHA-256 of its words, and whether they typed it, the last
+    /// `ASKED_FOR` of them. Only here too, for `whose`.
+    whose: Vec<(String, String, bool)>,
     /// That page while there is no room for it: in no tab, and its program runs on.
     pub(super) away: Option<PaneId>,
     /// When one of the two ended by itself lately, so that ph does not start for ever what cannot run.
@@ -204,6 +210,11 @@ impl Core {
         if typed {
             self.lead.typed.push(text.into());
         }
+        if own && !r.id.is_empty() {
+            self.lead.whose.push((r.id.clone(), sha256(text.as_bytes()), typed));
+            let over = self.lead.whose.len().saturating_sub(ASKED_FOR);
+            self.lead.whose.drain(..over);
+        }
         Ok(if typed { "typed" } else { "not typed" }.into())
     }
 
@@ -230,6 +241,17 @@ impl Core {
         let at = self.lead.typed.iter().position(|t| t == text);
         self.answer_read(text, at.is_some());
         Ok(at.map(|i| self.lead.typed.remove(i)).map_or(String::new(), |_| "typed".into()))
+    }
+
+    /// Whether they typed the answer with this id and exactly these words, for whoever is about to begin what it allows. It only reads, so
+    /// anybody may ask, and as often as they like. An id with other words is not known, as is all from before a start of ph.
+    pub(super) fn whose(&self, r: &Req) -> Result<String, String> {
+        if r.id.is_empty() || r.text.trim().is_empty() {
+            return Err("it takes the id of an answer and its whole text".into());
+        }
+        let sum = sha256(r.text.trim_end().as_bytes());
+        let one = self.lead.whose.iter().find(|a| a.0 == r.id && a.1 == sum);
+        Ok(one.map_or("not known", |a| if a.2 { "typed" } else { "not typed" }).into())
     }
 
     /// The page of its tasks at the right of its tab, whenever the phantom that is Claude Code is there, however it came
