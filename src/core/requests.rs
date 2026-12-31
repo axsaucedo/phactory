@@ -6,7 +6,7 @@ use super::news::Any;
 use super::pane::{Fg, Pane, env_of};
 use super::popup::Kind;
 use super::render::Client;
-use super::saved::is_shell;
+use super::saved::{is_shell, runs_something};
 use super::{Core, Msg};
 use crate::state::{State, WORDS};
 use crate::agents;
@@ -69,8 +69,8 @@ struct Met {
 /// `ph wait`. It says that it works within a moment, unless it had nothing to do.
 pub(super) const REACTS: Duration = Duration::from_secs(3);
 
-/// How long a new shell may take until its first prompt.
-pub(super) const STARTS: Duration = Duration::from_secs(10);
+/// How long a new shell may take until its first prompt, on a busy Mac too.
+pub(super) const STARTS: Duration = Duration::from_secs(20);
 
 /// A wait that names no time ends after this one: nobody sits for a day at a command.
 const LONGEST: Duration = Duration::from_secs(86400);
@@ -234,13 +234,16 @@ impl Core {
             return None;
         }
         let seen = p.seen.borrow();
+        if seen.marks.nothing {
+            return end("nothing");
+        }
         if let Some(e) = seen.marks.over() {
             return Some(Met { state: "ended".into(), text: false, ok: true, needs: String::new(), ran: Some((e.code, e.took.as_secs())) });
         }
-        // A command runs that the shell has not marked, or its prompt has come back without a word. A new shell may still be reading its files.
-        let since = p.asked.filter(|_| !seen.marks.came && !p.explicit)?.elapsed();
-        let shell = pty::foreground(p.master.as_raw_fd()) == Some(p.pid);
-        (since >= if shell { STARTS } else { REACTS } && self.fg_agent(p).is_none()).then(|| end("unmarked")).flatten()
+        // Something was typed in a shell that is no longer new, and it has sent no mark. An agent there has a state of its own to say.
+        let own = p.argv == self.cfg.default_argv || is_shell(&p.argv) && !runs_something(&p.argv);
+        let none = own && !seen.marks.came && p.since.elapsed() >= STARTS && p.asked.is_some_and(|t| t.elapsed() >= REACTS);
+        (none && self.fg_agent(p).is_none()).then(|| end("unmarked")).flatten()
     }
 
     // ---- requests ----
@@ -844,8 +847,7 @@ impl Core {
         // Before it is sent, or what the program writes at it could be older.
         p.entered = if enter { Some(std::time::SystemTime::now()) } else { p.entered };
         let stops = bytes.contains(&3) || input::named_key("C-c").is_some_and(|k| bytes == input::encode_for(&p.term, &k));
-        // An Enter of the host user on an empty line begins nothing.
-        if enter && !(hand && bytes.len() == 1 && p.line.as_deref() == Some("")) {
+        if enter {
             p.seen.borrow_mut().marks.entered();
         }
         p.input.send(bytes);

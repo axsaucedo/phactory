@@ -327,8 +327,10 @@ impl Core {
         if let Some(b) = boxed {
             self.close_pane(b.id);
         }
-        if let (Some(p), Some(pane)) = (&mut self.popup, self.panes.get(&id)) {
+        if let (Some(p), Some(pane)) = (&mut self.popup, self.panes.get_mut(&id)) {
             p.kind = Kind::Quick { agent: !r.text.is_empty() };
+            pane.asked = Some(Instant::now());
+            pane.seen.borrow_mut().marks.entered();
             pane.input.send(r.data.clone());
         }
         self.opened(id, r);

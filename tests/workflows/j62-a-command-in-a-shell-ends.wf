@@ -2,8 +2,8 @@
 # no text to look for, and ph read --last prints what that command wrote and nothing else.
 ref: own
 size 60 20
-# The marks come where the prompt of powerlevel10k sends them.
-write rc "precmd() { local c=$?; printf '\\e]133;D;%s\\a\\e]133;A\\a' $c }\npreexec() { printf '\\e]133;C\\a' }\nPS1='ok> '\n"
+# The marks come as powerlevel10k sends them: also a beginning and an end at once, when its prompt comes back and nothing ran.
+write rc "precmd() { local c=$?; (( ran == 1 )) && printf '\\e]133;C;\\a'; (( ran )) && printf '\\e]133;D;%s\\a' $c; ran=1; printf '\\e]133;A\\a' }\npreexec() { printf '\\e]133;C;\\a'; ran=2 }\nPS1='ok> '\n"
 newtab S /bin/zsh -f
 say S . ./rc
 expect S.text~="ok>"
@@ -32,6 +32,34 @@ expect B.out~="1\n2\n3" B.out~="49\n50"
 size 40 20
 phrun Z read S --last
 expect Z.out~="1\n2\n3" Z.out~="49\n50"
+# The prompt that stood there while the size changed is still there.
+expect S.text~="50\nok>"
+# An empty Enter after a command that failed is none, and what is asked for is still that one.
+say S sh -c 'echo last words; exit 5'
+expect S.text~="\nlast words\nok>"
+phrun E1 wait S --timeout 10
+expect E1.code=0 E1.out~="ended 5, "
+phrun E2 send S --key Enter
+expect S.text~="ok>\nok>"
+phrun E3 read S --last
+expect E3.code=0 E3.out="last words"
+# A line that the shell can't read begins no command. The wait ends too, and not with the code of the one before.
+phrun E4 send S "fi" --enter
+phrun E5 wait S --timeout 10
+expect E5.code=1 E5.err~="ph: the last line sent to S began no command"
+say S true
+phrun E6 wait S --timeout 10
+expect E6.code=0 E6.out="ended 0, 0s"
 # With a state named it is as before.
 phrun T wait S --state done --timeout 0.3
 expect T.code=1 T.err~="ph: timed out: S is none"
+# A shell without marks is named while its command runs, with what to type, and that works then.
+newtab M /bin/sh
+say M echo begins; sleep 2; (exit 4)
+expect M.text~="4)\nbegins"
+phbg U wait M --timeout 60
+advance 21000
+expect U.code=1 U.err~="the shell in M does not mark its commands" U.err~="ph send M 'echo \"exit\"_code=$?' --enter; then ph wait M --text exit_code= and ph read M"
+phrun V send M "echo \"exit\"_code=$?" --enter
+phrun Y wait M --text exit_code= --timeout 10
+expect Y.code=0 M.text~="exit_code=4"
