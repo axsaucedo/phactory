@@ -25,6 +25,9 @@ use std::time::Duration;
 /// How often the screens are looked at, while a Floor stands there that can answer.
 const LOOK: Duration = Duration::from_secs(1);
 
+/// How long ph waits for the mark to move after a key of an answer.
+const BETWEEN_KEYS: Duration = Duration::from_secs(8);
+
 /// How long ph looks for the line of an error.
 const LATE: Duration = Duration::from_secs(10);
 
@@ -41,6 +44,28 @@ pub(super) struct Dialog {
     pub(super) left: Option<Instant>,
     /// Why nothing came of their last answer to it, for its card.
     pub(super) failed: String,
+}
+
+/// What ph says of an answer whose keys it did not all press.
+const BETWEEN: &str = "The question changed, or ph could not read it, after the first keys, so ph pressed nothing more. Answer in the tab.";
+
+/// The keys of an answer that has more than one. They go out one at a time, and the screen is looked at before each, so that
+/// none reaches the next question.
+pub(super) struct Pressing {
+    req: String,
+    answer: String,
+    pane: PaneId,
+    /// The question as it stood before the first key.
+    shown: Shown,
+    /// All of its keys, how many have gone, and which of its answers they give.
+    keys: Vec<&'static str>,
+    sent: usize,
+    which: usize,
+    effect: Effect,
+    /// It is their yes to something that runs then.
+    runs: bool,
+    pub(super) next: Instant,
+    until: Instant,
 }
 
 #[derive(PartialEq, Clone)]
@@ -501,6 +526,11 @@ impl Shown {
         Shown { text: plain(text), note, ..self }
     }
 
+    /// The keys of each of its answers.
+    fn choices(&self) -> impl Iterator<Item = &Vec<&'static str>> {
+        [&self.yes, &self.no].into_iter().chain(self.options.iter().map(|o| &o.press))
+    }
+
     /// Whether it is Codex's list of new hooks, where one key trusts all of them.
     pub(super) fn trusts_all(&self) -> bool {
         self.options.iter().any(|o| o.press == ["t"])
@@ -744,27 +774,86 @@ impl Core {
             self.press_answer(&r.id, answer, id, press, &line, effect)?;
         }
         if r.text == "yes" && shown.may_run() {
-            self.panes.entry(id).and_modify(Pane::said_yes);
+            match self.permits.pressing.iter_mut().find(|k| k.pane == id) {
+                Some(k) => k.runs = true,
+                None => _ = self.panes.entry(id).and_modify(Pane::said_yes),
+            }
         }
         Ok(format!("{name} has the {}{}", if option.is_some() { "answer " } else { "" }, r.text))
     }
 
-    /// The keys of an answer to the question that stands on the screen of a pane, once the ledger has it.
+    /// The keys of an answer to the question that stands on the screen of a pane, once the ledger has it. Of more than one
+    /// only the first goes now (go_on_pressing).
     pub(super) fn press_answer(&mut self, req: &str, answer: &str, id: PaneId, press: &[&'static str], line: &str, effect: Effect) -> Result<(), String> {
         self.panes[&id].hears()?;
         self.ledger(line)?;
-        for k in press.iter().filter_map(|k| input::named_key(k)) {
-            let sent = self.type_into(id, false, true, |p| input::encode_for(&p.term, &k));
-            if !sent.ok {
-                return Err(sent.err);
-            }
+        let Some(&first) = press.first() else { return Ok(()) };
+        self.press_key(id, first)?;
+        let (Effect::Left(code) | Effect::GoesOn(code)) = &effect else { return Ok(()) };
+        let mut shown = Shown::default();
+        self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| (d.given, shown) = (true, d.shown.clone()));
+        let which = shown.choices().position(|k| k == press).unwrap_or(0);
+        let now = Instant::now();
+        let k = Pressing { req: req.into(), answer: answer.into(), pane: id, shown, keys: press.to_vec(), sent: 1, which, effect, runs: false, next: now + hooks::STEP, until: now + BETWEEN_KEYS };
+        if press.len() > 1 {
+            self.permits.pressing.push(k);
+        } else {
+            self.all_pressed(k);
         }
-        if let Effect::Left(code) | Effect::GoesOn(code) = &effect {
-            self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| d.given = true);
-            self.log(json!({"pane": self.name_of(Some(id)), "permit": code, "answer": answer}));
-        }
-        self.answer_pressed(req, id, effect, answer == "no");
         Ok(())
+    }
+
+    fn press_key(&mut self, id: PaneId, key: &str) -> Result<(), String> {
+        let Some(k) = input::named_key(key) else { return Ok(()) };
+        let sent = self.type_into(id, false, true, |p| input::encode_for(&p.term, &k));
+        if sent.ok { Ok(()) } else { Err(sent.err) }
+    }
+
+    fn all_pressed(&mut self, k: Pressing) {
+        if let Effect::Left(code) | Effect::GoesOn(code) = &k.effect {
+            self.log(json!({"pane": self.name_of(Some(k.pane)), "permit": code, "answer": k.answer}));
+        }
+        if k.runs {
+            self.panes.entry(k.pane).and_modify(Pane::said_yes);
+        }
+        self.answer_pressed(&k.req, k.pane, k.effect, k.answer == "no");
+    }
+
+    /// The next key of an answer, once the question still stands there and the mark is where the keys before it have put it:
+    /// what ph would press for this answer now is what is left of it. A chord moves no mark, and then it is all of it still.
+    pub(super) fn go_on_pressing(&mut self) {
+        let now = Instant::now();
+        for mut k in std::mem::take(&mut self.permits.pressing) {
+            if now < k.next {
+                self.permits.pressing.push(k);
+                continue;
+            }
+            let expect = if ["Up", "Down"].contains(&k.keys[k.sent - 1]) { &k.keys[k.sent..] } else { &k.keys[..] };
+            let reads = self.panes.get(&k.pane).filter(|p| p.exit.is_empty() && p.hears().is_ok());
+            let ready = reads.and_then(|p| self.in_full(p, dialog(&screen_text(&p.term))?)).is_some_and(|d| words(&d) == words(&k.shown) && d.choices().nth(k.which).is_some_and(|c| c[..] == *expect));
+            let why = match ready.then(|| self.press_key(k.pane, k.keys[k.sent])) {
+                Some(Ok(())) => {
+                    k.sent += 1;
+                    if k.sent == k.keys.len() {
+                        self.all_pressed(k);
+                        continue;
+                    }
+                    None
+                }
+                Some(Err(e)) => Some(e),
+                None => (now >= k.until).then(|| BETWEEN.into()),
+            };
+            let Some(why) = why else {
+                k.next = now + hooks::STEP;
+                self.permits.pressing.push(k);
+                continue;
+            };
+            if let Effect::Left(code) | Effect::GoesOn(code) = &k.effect {
+                self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| (d.given, d.failed) = (false, why.clone()));
+                self.log(json!({"pane": self.name_of(Some(k.pane)), "permit": code, "answer": "not pressed", "why": why}));
+            }
+            self.answer_entered(&k.req, Err(&why), false);
+        }
     }
 
     /// Whether Copilot asks something in that pane, so that a yes for it is a key there and no message.

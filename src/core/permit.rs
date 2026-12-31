@@ -81,6 +81,8 @@ pub(super) struct Permits {
     wrote: String,
     /// The dialogs on the screens of agents, and when they were looked for (dialog.rs).
     pub(super) dialogs: Vec<Dialog>,
+    /// The answers of which keys are still to go.
+    pub(super) pressing: Vec<super::dialog::Pressing>,
     pub(super) looked: Option<Instant>,
     /// What ph has read of the new hooks that a Codex asks about (hooks.rs).
     pub(super) hooks: HashMap<PaneId, super::hooks::Reading>,
