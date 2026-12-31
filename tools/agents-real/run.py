@@ -461,6 +461,7 @@ class Agent:
                     until(lambda: r.pane(c)['state'] == 'blocked' and 'ph asks the host user first' in shown() and 'Do you want to proceed' in shown(), 30, 'the question in the pane of the phantom')
                     print('        its last rows: %r' % [l[-24:] for l in r.screen(c).rstrip().split('\n')[-5:]], flush=True)
                     time.sleep(2); assert there() == old, 'it ran before the yes'
+                    assert 'Bash command' in r.screen(c)[-2500:], 'no question about a command stands there'
                     assert bare(command) in bare(shown()), 'it asks about something else than %s: %s' % (command, shown()[:300])
                     r.press(c, *(['\x1b[B'] if word == 'no' else []), '\r'); r.ph('focus', r.floor)
                     until(lambda: quiet() and (word == 'no' or there() != old), 60, 'the end of the turn after a ' + word)
