@@ -10,6 +10,7 @@ write twice.sh "$PH_BIN new --no-focus -n T2 -c \"$PWD/sub\" claude --session-id
 write server.sh "for n in whole later far query twice values inside steered unsure keyed rows filled fine strange absent; do printf 'New MCP server found in this project: %s\\n\\nMCP servers may execute code or access system resources.\\n\\n- Use this MCP server\\n- Use this and all future MCP servers in this project\\n* Continue without using this MCP server\\n\\nenter to confirm · esc to reject\\n' $n > start-$n; done; printf 'New MCP server found in this project: pair\\nsecond\\n\\nMCP servers may execute code or access system resources.\\n\\n- Use this MCP server\\n- Use this and all future MCP servers in this project\\n* Continue without using this MCP server\\n\\nenter to confirm · esc to reject\\n' > start-pair"
 write import.sh "printf 'Allow external CLAUDE.md file imports?\\n\\nExternal imports:\\n  /made/up/named.md\\n\\n* No, disable external imports\\n- Yes, allow external imports\\n\\nenter to confirm · esc to disable\\n' > start-named; printf 'Allow external CLAUDE.md file imports?\\n\\nExternal imports:\\n' > start-long; seq 60 | sed 's|.*|  /made/up/&.md|' >> start-long; printf '\\n* No, disable external imports\\n- Yes, allow external imports\\n\\nenter to confirm · esc to disable\\n' >> start-long"
 write before.sh "echo 'Allow external CLAUDE.md file imports?'; seq 60; exec claude agent --session-id named"
+write again.sh "echo 'New MCP server found in this project: far'; seq 60; exec claude agent --session-id far"
 write asks.sh "jq -r '.[] | \"card \" + .pane + \" is=\" + ([.options[].is] | join(\"/\")) + \" note=\" + .note + \";\"' phantom/asks.json; echo listed-$((1+1))"
 write text.sh "jq -r '.[] | select(.pane == \"'$1'\") | .text' phantom/asks.json | grep mcp.json; echo listed-$((1+1))"
 write floor.sh "exec $PH_FAKE floor"
@@ -43,7 +44,7 @@ newtab G fake:claude agent --session-id long
 newtab O /bin/sh
 say O sh before.sh
 newtab H /bin/sh
-say H echo "New MCP server found in this project: far"; exec claude agent --session-id far
+say H sh again.sh
 focus S
 expect@5 W.text~="Use this MCP" L.text~="Use this MCP" F.text~="Use this MCP" Q.text~="Use this MCP" T2.text~="Use this MCP" V.text~="Use this MCP" K.text~="Use this MCP" R.text~="Use this MCP" U.text~="Use this MCP" Y.text~="Use this MCP" B.text~="Use this MCP" E.text~="Use this MCP" A.text~="Use this MCP" D2.text~="Use this MCP" Z.text~="Use this MCP" X.text~="Use this MCP" N.text~="allow external" O.text~="Yes, allow external imports" G.text~="Yes, allow external imports" H.text~="Use this MCP"
 advance 1500
