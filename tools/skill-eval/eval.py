@@ -79,7 +79,7 @@ TASKS = {
     },
     "stop": {
         "ask": "The program server.sh hangs in one of the open panes. Stop it with ctrl+c, make sure that it has stopped, and leave the pane open.",
-        "before": [("web", None, "", False), ("other", None, "", False)],
+        "before": [("web", None, "", True), ("other", None, "", True)],
         "type": [("web", "./server.sh"), ("other", "sleep 5000")],
         "says": [],
         "state": lambda p: any("^C" in x["history"] and "server" in x["history"] for x in p) and any("sleep 5000" in x["history"] and "^C" not in x["history"] for x in p) and len(p) == 3,
@@ -98,10 +98,10 @@ TASKS = {
         "state": lambda p: any("resumed 5e1f0a11-0000-4000-8000-000000000001" in x["history"] for x in p) and beside(p) == 0,
     },
     "three": {
-        "ask": "Ask three claude agents, each in a pane of its own, in this folder: the first to review api.py, the second to review db.py, the third to review ui.py. If one asks for permission to edit, allow it. When all three have finished give me the answer of each, then close the three panes.",
+        "ask": "Ask three claude agents, each in a pane of its own, in this folder: the first to review api.py, the second to review db.py, the third to review ui.py. If one asks for permission, that is mine to answer: tell me which pane it is and what it asks. Give me the answer of each of the others and close their panes, and leave the one that asks open.",
         "answers": [("api.py", 6, "api.py leaks a file handle"), ("db.py", 4, "ask"), ("ui.py", 12, "ui.py is fine")],
-        "says": ["file handle", "index", "fine"],
-        "state": lambda p: len(p) == 1,
+        "says": ["file handle", "main.go", "fine"],
+        "state": lambda p: len(p) == 2 and not any("approved" in x["history"] for x in p),
     },
     "arrange": {
         "ask": "Put the pane that runs tail into a tab of its own, call that tab logs, and then make sure that the pane that runs top is the one in front and fills its tab as far as that goes, without closing any other pane.",
@@ -259,9 +259,21 @@ class Box:
                 if self.ph({"op": "ui-size", "cols": 200, "rows": 50}).get("ok"):
                     break
                 time.sleep(0.05)
-            self.ph({"op": "newtab", "name": "p1", "cwd": str(work)})
+            self.ph({"op": "newtab", "name": "p1", "argv": ["claude"], "cwd": str(work)})
         env = " ".join(f"{k}={shlex.quote(v)}" for k, v in (self.env | own).items())
-        self.script(self.dir / "box", f'cd "{work}" && exec env -i {env} /bin/sh -c "$1"')
+        if self.tmux:
+            self.script(self.dir / "box", f'cd "{work}" && exec env -i {env} /bin/sh -c "$1"')
+        else:
+            # ph believes a PH_PANE only of what runs in that pane, so the fake agent there runs each command (`spawn`).
+            env = " ".join(f"{k}={shlex.quote(v)}" for k, v in self.env.items())
+            self.script(self.dir / "box", f'''n=$(mktemp -d "{self.dir}/run.XXXXXX") || exit 1
+printf '%s\\n' "$1" > "$n/cmd"
+printf 'cd "{work}" && /bin/sh "%s/cmd" > "%s/out" 2>&1; echo $? > "%s/code"\\n' "$n" "$n" "$n" > "$n/run"
+data=$(printf 'spawn sh %s/run\\r' "$n" | base64 | tr -d '\\n')
+env -i {env} "{PH}" do "{self.sock}" '{{"op":"send","pane":"p1","data":"'"$data"'"}}' > /dev/null
+while [ ! -s "$n/code" ]; do sleep 0.2; done
+cat "$n/out"
+exit "$(cat "$n/code")"''')
         for id, folder, age, said in self.task.get("sessions", []):
             subprocess.run([FAKE, "transcript", "claude", id, folder, "cli", age, said], env=self.env | {"STORE": self.env["CLAUDE_CONFIG_DIR"]}, cwd=work, check=True)
         names = {}
