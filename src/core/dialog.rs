@@ -138,10 +138,13 @@ fn new_hooks(rows: &[&str]) -> Option<Shown> {
     const ANSWERS: [(&str, bool, &str); 3] = [("Review hooks", false, ""), ("Trust all and continue", true, ""), ("Continue without trusting (hooks won't run)", false, "no")];
     let (first, all) = numbered(&rows[..rows.len() - 1], 2)?;
     let start = rows[..first].iter().rposition(|r| *r == "  Hooks need review")?;
+    let counts = |r: &&str| r.trim().split_once(' ').is_some_and(|(n, rest)| n.parse::<u32>().is_ok() && ["hook is new or changed.", "hooks are new or changed."].contains(&rest));
+    let known = rows.get(start + 1).is_some_and(counts);
     let options = all.iter().zip(ANSWERS).enumerate().map(|(i, (a, (words, lasting, is)))| {
         (all.len() == ANSWERS.len() && a.1 == words).then_some(Choice { words: words.into(), press: choose(&all, i)?, marked: a.0, lasting, is })
     });
-    Some(Shown { text: rows[start..].join("\n"), no: Vec::new(), options: options.collect::<Option<_>>()?, ..Default::default() })
+    let options = options.collect::<Option<Vec<_>>>()?;
+    Some(Shown { text: rows[start..].join("\n"), no: Vec::new(), options: if known { options } else { Vec::new() }, ..Default::default() })
 }
 
 /// Those of Copilot whose yes is for more than one thing: that all is allowed, or that a session goes on which another program may hold.
@@ -198,11 +201,12 @@ fn read(screen: &str) -> Option<Shown> {
 /// The answers of its questions at the start that have no numbers. Only these: of others nobody could tell where one ends and the next begins.
 const AT_START: [&str; 9] = ["Yes", "No (recommended)", "Use this MCP server", "Use this and all future MCP servers in this project", "Continue without using this MCP server", "No, disable external imports", "Yes, allow external imports", "No, exit", "Yes, I accept"];
 
-/// Of the questions without numbers those with a plain yes and a plain no, by all of their answers in their order. Claude Code
+/// Of the questions without numbers those with a plain yes and a plain no: how the first row begins, and all of the answers in their order.
+/// The same answers under other words are another question, and get no key. Claude Code
 /// 2.1.358 remembers each of these for the project: seen in its files with `make agents-real`.
-const PLAIN: [&[(&str, &str)]; 2] = [
-    &[("Use this MCP server", "yes"), ("Use this and all future MCP servers in this project", ""), ("Continue without using this MCP server", "no")],
-    &[("No, disable external imports", "no"), ("Yes, allow external imports", "yes")],
+const PLAIN: [(&str, &[(&str, &str)]); 2] = [
+    ("New MCP server found in this project: ", &[("Use this MCP server", "yes"), ("Use this and all future MCP servers in this project", ""), ("Continue without using this MCP server", "no")]),
+    ("Allow external CLAUDE.md file imports?", &[("No, disable external imports", "no"), ("Yes, allow external imports", "yes")]),
 ];
 
 /// A question of Claude Code that is not one of a yes and a no, seen on 29 December 2026: before it resumes an old conversation, with
@@ -232,8 +236,9 @@ fn with_options(rows: &[&str]) -> Option<Shown> {
     let bare = rows[..=last].iter().rev().take_while(|r| AT_START.contains(&r.trim_start_matches([' ', '❯']))).count();
     if bare > 1 {
         let all: Vec<(bool, String)> = rows[last + 1 - bare..=last].iter().map(|r| (r.trim_start().starts_with('❯'), r.trim_start_matches([' ', '❯']).into())).collect();
-        let plain = PLAIN.into_iter().find(|p| p.iter().map(|a| a.0).eq(all.iter().map(|a| a.1.as_str())));
-        let options = plain.into_iter().flatten().enumerate().map(|(i, (words, is))| Some(Choice { words: (*words).into(), press: choose(&all, i)?, marked: all[i].0, lasting: true, is }));
+        let asks = rows[..=last].iter().rposition(|r| r.starts_with("───")).and_then(|i| rows[i + 1..].iter().find(|r| !r.trim().is_empty())).map_or("", |r| r.trim());
+        let plain = PLAIN.into_iter().find(|p| asks.starts_with(p.0) && p.1.iter().map(|a| a.0).eq(all.iter().map(|a| a.1.as_str())));
+        let options = plain.into_iter().flat_map(|p| p.1).enumerate().map(|(i, (words, is))| Some(Choice { words: (*words).into(), press: choose(&all, i)?, marked: all[i].0, lasting: true, is }));
         return shown(last + 1 - bare, options.collect::<Option<_>>().unwrap_or_default());
     }
     let column = |r: &str| r.chars().take_while(|c| [' ', '❯'].contains(c)).count();
@@ -494,7 +499,8 @@ impl Core {
             return format!("Codex counts {new} new, and at least {} is not from ph. Look at each in its tab first.", new - most);
         }
         // Fewer than ph gave: one of them is known already, and nobody can say which.
-        let gave = crate::told::codex_hooks(&argv);
+        // Nor where one is in the words of an older ph.
+        let gave = Some(crate::told::codex_hooks(&argv)).filter(|g| g.len() == most).unwrap_or_default();
         match gave[..] {
             [one] if new == 1 => format!("ph gave this Codex 1 hook: {one}, which reminds it of ph's rules."),
             [one, two] if new == 2 => format!("ph gave this Codex 2 hooks: {one} reminds it of ph's rules, and {two} holds acts on GitHub that are hard to undo, such as a forced push, for your yes."),
@@ -560,7 +566,8 @@ impl Core {
         let line = format!("{name} showed a question ({}), {said} on its card of the Phactory Floor, by keys from a terminal window, {} pressed there: {}", r.name, keys(press), json!(shown.text));
         // A yes to what was refused lets the session go on. Anything else is over when the question has gone.
         let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
-        self.press_answer(r, &r.text, id, press, &line, effect)?;
+        let answer = option.map_or(r.text.as_str(), |o| if o.is == "no" { "no" } else { &r.text });
+        self.press_answer(r, answer, id, press, &line, effect)?;
         if r.text == "yes" && shown.may_run() {
             self.panes.entry(id).and_modify(Pane::said_yes);
         }

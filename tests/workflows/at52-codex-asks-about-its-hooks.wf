@@ -38,6 +38,15 @@ expect@5 A.state=blocked
 advance 1500
 sleep 1500
 expect asks!~="A dialog"
+say A finish
+# The known answers under other words are another question too: a card, and no key on it.
+write words "\n  Hooks need review\n  Something else is asked here.\n\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n"
+say A dialog words
+expect@5 A.state=blocked
+advance 1500
+expect@10 asks~="A dialog"
+type p4 "3 A\r"
+expect@5 p4.text~="this question is answered in its tab, A; nothing was answered" mandate-ledger.md.lines=1
 # What ph itself gave that Codex stands beside the question, where it is as many as Codex calls new. One that the host user typed in has none of ph's.
 write new.sh "$PH_FAKE as A $PH_BIN new --no-focus -n B codex 'look id=kid-1'; echo made-$((1+1))"
 write two "\n  Hooks need review\n  2 hooks are new or changed.\n  Hooks can run outside the sandbox after you trust them.\n\n\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n"
