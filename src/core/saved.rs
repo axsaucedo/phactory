@@ -404,6 +404,8 @@ impl Core {
             }
         });
         if let Err(e) = kept {
+            // Still new, so that the next save writes it.
+            self.noted = before;
             eprintln!("ph: {e}");
         }
     }
