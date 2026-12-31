@@ -168,7 +168,8 @@ pub fn main() {
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
         std::process::exit(2);
     }
-    if documented && ["--help", "-h"].contains(&arg(1).as_str()) {
+    // Also behind the word of what an automation is to do, which was taken for the name of one.
+    if documented && (["--help", "-h"].contains(&arg(1).as_str()) || name == "auto" && ["--help", "-h"].contains(&arg(2).as_str())) {
         print!("{}", rows::keyed(&rows::help(&name), client::leader()));
         std::process::exit(0);
     }
