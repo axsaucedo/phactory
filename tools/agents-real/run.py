@@ -119,13 +119,21 @@ class Rig(World):
         try: super().__exit__(True)
         finally:
             self.server.shutdown()
-            # Codex leaves a server of its own behind, which is under no pane: it runs from this folder, which has our number in it.
+            # Codex leaves a server of its own behind, which is under no pane. It writes its pid and the second it began into its made-up home when it
+            # starts: only a process with both is stopped. What else still runs from there is named and left.
+            ps = lambda *a: subprocess.run(['/bin/ps', *a], capture_output=True, text=True, env={**os.environ, 'LC_ALL': 'C'}).stdout
+            wrote = []
+            for f in self.codex.glob('app-server-daemon/*.pid'):
+                try: wrote.append(json.loads(f.read_text()))
+                except (OSError, ValueError): print('no pid in ' + f.name, flush=True)
             for sig in (signal.SIGTERM, signal.SIGKILL):
-                ours = [int(l.split(None, 1)[0]) for l in subprocess.run(['/bin/ps', '-axo', 'pid=,command='], capture_output=True, text=True).stdout.splitlines() if str(self.dir) + '/codex/' in l]
+                ours = [d['pid'] for d in wrote if ps('-o', 'lstart=', '-p', str(d['pid'])).split() == d['processStartTime'].split()]
                 for pid in ours:
                     try: os.kill(pid, sig)
                     except ProcessLookupError: pass
                 time.sleep(1 if ours else 0)
+            left = [l.split(None, 1)[0] for l in ps('-axo', 'pid=,command=').splitlines() if str(self.dir) + '/codex/' in l]
+            if left: print('still running from the made-up home of Codex, and not stopped: ' + ' '.join(left), flush=True)
             if not failed: shutil.rmtree(accept.PLACE, ignore_errors=True)
 
     def person(self):
