@@ -224,6 +224,10 @@ class Agent:
     def reviewing(self, pane): return re.search(r'hooks? needs? review', self.rig.screen(pane), re.I)
     def asks_for_hooks(self, pane): return 'Hooks need review' in self.rig.cards().get(pane, {'text': ''})['text']
 
+    def two_answers(self, q):
+        """Before any number is sent: on the card that ph makes when it could not read the hooks, the same number is another answer."""
+        assert [(o['words'], o['is']) for o in q['options']] == [('Trust all and continue', 'yes'), ("Continue without trusting (hooks won't run)", 'no')], q
+
     def trust_hooks(self, pane, folder):
         """Only the hooks that the ph tried here gave this Codex: they are read where they come from, the number on the card has to be theirs, and each
         command on it has to run this very ph. Only then the yes is given, from the card."""
@@ -237,7 +241,7 @@ class Agent:
         new, asked, bare = given - getattr(self, 'trusted', set()), to_review(q['text']), lambda t: re.sub(r'\s', '', t)
         assert new and asked == len(new), 'it asks about %d hooks, and %d of ph are new' % (asked, len(new))
         assert bare(q['text']).count(bare(accept.PH)) == len(re.findall('^  Command  ', q['text'], re.M)) == asked, 'a command on the card is not of this ph: ' + q['text']
-        assert [(o['words'], o['is']) for o in q['options']] == [('Trust all and continue', 'yes'), ("Continue without trusting (hooks won't run)", 'no')], q
+        self.two_answers(q)
         r.press(r.floor, '1 %s\r' % pane); until(lambda: pane not in r.cards() and not self.reviewing(pane), 60, 'the end of the page with the hooks')
         self.trusted = given | getattr(self, 'trusted', set())
 
@@ -259,6 +263,7 @@ class Agent:
             for c, yes in (n + '22', False), (n + '21', True):
                 folder = self.folder(c); r.ph('new', '-n', c, '-c', folder, '--level', 'worker', '--', n); r.card(c, str(folder), 60); r.answer('yes', c)
                 q = r.card(c, 'Hooks need review', 60); print('        its card\n' + '\n'.join('        | ' + l[:230] for l in q['text'].splitlines()), flush=True)
+                self.two_answers(q)
                 if yes: self.trust_hooks(c, folder)
                 else: r.press(r.floor, '2 %s\r' % c)
                 until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards() and not self.reviewing(c), 60, 'the end of the question about the hooks'); show(c, 'after the yes' if yes else 'after the no')
