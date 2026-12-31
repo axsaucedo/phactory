@@ -139,7 +139,7 @@ fn new_hooks(rows: &[&str]) -> Option<Shown> {
     let (first, all) = numbered(&rows[..rows.len() - 1], 2)?;
     let start = rows[..first].iter().rposition(|r| *r == "  Hooks need review")?;
     let counts = |r: &&str| r.trim().split_once(' ').is_some_and(|(n, rest)| n.parse::<u32>().is_ok() && ["hook is new or changed.", "hooks are new or changed."].contains(&rest));
-    let known = rows.get(start + 1).is_some_and(counts);
+    let known = rows.get(start + 1).is_some_and(counts) && once(rows, "Hooks need review");
     let options = all.iter().zip(ANSWERS).enumerate().map(|(i, (a, (words, lasting, is)))| {
         (all.len() == ANSWERS.len() && a.1 == words).then_some(Choice { words: words.into(), press: choose(&all, i)?, marked: a.0, lasting, is })
     });
@@ -201,6 +201,11 @@ fn read(screen: &str) -> Option<Shown> {
 /// The answers of its questions at the start that have no numbers. Only these: of others nobody could tell where one ends and the next begins.
 const AT_START: [&str; 9] = ["Yes", "No (recommended)", "Use this MCP server", "Use this and all future MCP servers in this project", "Continue without using this MCP server", "No, disable external imports", "Yes, allow external imports", "No, exit", "Yes, I accept"];
 
+/// Whether the first row of a question stands on the screen once. Where it is there twice, one may only be quoted, and its tab is the better place.
+fn once(rows: &[&str], heading: &str) -> bool {
+    rows.iter().filter(|r| r.trim().starts_with(heading)).count() == 1
+}
+
 /// Of the questions without numbers those with a plain yes and a plain no: how the first row begins, and all of the answers in their order.
 /// The same answers under other words are another question, and get no key. Claude Code
 /// 2.1.358 remembers each of these for the project: seen in its files with `make agents-real`.
@@ -237,7 +242,7 @@ fn with_options(rows: &[&str]) -> Option<Shown> {
     if bare > 1 {
         let all: Vec<(bool, String)> = rows[last + 1 - bare..=last].iter().map(|r| (r.trim_start().starts_with('❯'), r.trim_start_matches([' ', '❯']).into())).collect();
         let asks = rows[..=last].iter().rposition(|r| r.starts_with("───")).and_then(|i| rows[i + 1..].iter().find(|r| !r.trim().is_empty())).map_or("", |r| r.trim());
-        let plain = PLAIN.into_iter().find(|p| asks.starts_with(p.0) && p.1.iter().map(|a| a.0).eq(all.iter().map(|a| a.1.as_str())));
+        let plain = PLAIN.into_iter().find(|p| asks.starts_with(p.0) && once(rows, p.0) && p.1.iter().map(|a| a.0).eq(all.iter().map(|a| a.1.as_str())));
         let options = plain.into_iter().flat_map(|p| p.1).enumerate().map(|(i, (words, is))| Some(Choice { words: (*words).into(), press: choose(&all, i)?, marked: all[i].0, lasting: true, is }));
         return shown(last + 1 - bare, options.collect::<Option<_>>().unwrap_or_default());
     }
