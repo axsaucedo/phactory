@@ -12,6 +12,9 @@ phrun R rename-tab 3 docs
 phrun R rename-tab 4 yard
 expect A.state=idle B.state=idle C.state=idle
 write hook.sh "jq -nc --arg e \"$1\" --arg p \"$2\" '{hook_event_name:$e,prompt:$p}' | $PH_BIN phantom-state --hook > $3"
+# In files, since the runner takes the quotes of a row for its own.
+write two.sh "sh hook.sh UserPromptSubmit 'how is it?' two; echo \"A $(grep -c '\"shop\"' two) C $(grep -c '\"yard\"' two) D $(grep -c 'closed, after: .*issue 5 closed' two) $(grep -c 'Ended since' two)\""
+write three.sh "sh hook.sh UserPromptSubmit 'and now?' three; echo \"order $(grep -oE '\"(docs|shop)\"' three | tr '\\n' ' ')\""
 write t.sh "$PH_BIN setup --phantom > /dev/null; echo set''up"
 say S sh t.sh
 expect@10 S.text~="setup"
@@ -43,7 +46,7 @@ sleep 1900
 phrun X close D
 expect X.code=0
 sleep 1900
-say S clear; sh hook.sh UserPromptSubmit 'how is it?' two; echo "A $(grep -c '"shop"' two) C $(grep -c '"yard"' two) D $(grep -c 'closed, after: .*issue 5 closed' two) $(grep -c 'Ended since' two)"
+say S clear; sh two.sh
 expect@10 S.text~="A 1 C 0 D 1 0"
 # B asks, A ends again: what asks stands first.
 say B ask
@@ -56,5 +59,5 @@ expect A.state=working
 say A finish
 expect A.state=done
 sleep 1900
-say S clear; sh hook.sh UserPromptSubmit 'and now?' three; echo "order $(grep -o '"docs"\|"shop"' three | tr '\n' ' ')"
+say S clear; sh three.sh
 expect@10 S.text~="order \"docs\" \"shop\""
