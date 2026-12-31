@@ -17,6 +17,7 @@ use crate::screen::screen_text;
 use crate::state::State;
 use crate::vt::{Key, Mode, Terminal};
 use serde_json::{Value, json};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -202,12 +203,12 @@ const UNREAD: &str = "ph can't read what a yes would trust here, so Yes opens th
 /// A question about what a folder brings along, with what its files say of it. The screen has only the name of an MCP server, and a yes is
 /// remembered: so its command stands on the card too, and there is no yes where a file cannot be read, says something else than the
 /// screen, or has anything in it that is not shown.
-fn with_files(mut d: Shown, folder: &str) -> Shown {
+fn with_files(mut d: Shown, folder: &str, began: u64) -> Shown {
     let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return d };
     let first = d.text.lines().next().unwrap_or("").to_string();
     let says = match first.trim().strip_prefix(PLAIN[0].0) {
-        Some(name) => server(name, folder).map(|c| format!("{first}\nIn .mcp.json: {}", plain(&c))),
-        None => imports(&d.text, folder).then(|| first.clone()),
+        Some(name) => server(name, folder, began).map(|c| format!("{first}\nIn .mcp.json: {}", plain(&c))),
+        None => imports(&d.text, folder, began).then(|| first.clone()),
     };
     match says {
         Some(s) => d.text = d.text.replacen(&first, &s, 1),
@@ -230,10 +231,10 @@ fn steers(name: &str) -> bool {
 /// What an MCP server of a project runs or where it is, or None if ph does not know all that stands there. A value of a variable, of a header or
 /// behind the ? of an address may be a password, so only their names are shown. One in the command itself is for its tab: the text of a card is
 /// kept in files.
-fn server(name: &str, folder: &str) -> Option<String> {
+fn server(name: &str, folder: &str, began: u64) -> Option<String> {
     // Claude Code takes the files of the folders above too. With the name in two of them nobody can say which one counts.
     let files = Path::new(folder).ancestors().map(|d| d.join(".mcp.json")).filter(|f| f.exists());
-    let all: Vec<Value> = files.map(|f| small(&f).and_then(|t| serde_json::from_str(&t).ok())).collect::<Option<_>>()?;
+    let all: Vec<Value> = files.map(|f| small(&f, began).and_then(|t| serde_json::from_str(&t).ok())).collect::<Option<_>>()?;
     let mut with = all.iter().filter_map(|v| v["mcpServers"].get(name));
     let (it, None) = (with.next()?.as_object()?, with.next()) else { return None };
     let text = |k: &str| it.get(k).and_then(Value::as_str);
@@ -273,14 +274,14 @@ fn server(name: &str, folder: &str) -> Option<String> {
 
 /// Whether each path that the question names is a file, and is one that an instruction file of the folder or of one above it brings in, itself
 /// or by a file that it brings in.
-fn imports(text: &str, folder: &str) -> bool {
+fn imports(text: &str, folder: &str, began: u64) -> bool {
     let real = |p: &Path| p.canonicalize().ok().filter(|f| f.is_file());
     let home = |p: &str| PathBuf::from(p.strip_prefix("~/").map_or(p.to_string(), |r| format!("{}/{r}", std::env::var("HOME").unwrap_or_default())));
     let mut named: Vec<PathBuf> = Path::new(folder).ancestors().flat_map(|d| ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"].map(|f| d.join(f))).filter_map(|f| real(&f)).collect();
     let mut at = 0;
     while let Some(f) = named.get(at).filter(|_| at < 100).cloned() {
         at += 1;
-        let (Some(from), Some(t)) = (f.parent(), small(&f)) else { continue };
+        let (Some(from), Some(t)) = (f.parent(), small(&f, began)) else { continue };
         let brings = t.split_whitespace().filter_map(|w| real(&from.join(home(w.strip_prefix('@')?.trim_end_matches(['.', ',', ';', ':', ')'])))));
         for b in brings.collect::<Vec<_>>() {
             if !named.contains(&b) {
@@ -289,12 +290,14 @@ fn imports(text: &str, folder: &str) -> bool {
         }
     }
     let mut rows = text.lines().map(str::trim).skip_while(|r| *r != "External imports:").skip(1).take_while(|r| !r.is_empty()).peekable();
-    rows.peek().is_some() && rows.all(|r| r.starts_with(['/', '~']) && real(&home(r)).is_some_and(|f| named.contains(&f)))
+    rows.peek().is_some() && rows.all(|r| r.starts_with(['/', '~']) && real(&home(r)).is_some_and(|f| named.contains(&f) && small(&f, began).is_some()))
 }
 
-/// A file of a project, if it is no longer than such a one is.
-fn small(f: &Path) -> Option<String> {
-    std::fs::metadata(f).ok().filter(|m| m.is_file() && m.len() <= 256 * 1024)?;
+/// A file of a project, if it is no longer than such a one is and stands as it did when the agent began, in microseconds: that one has read it
+/// at its start and not since. By the time of the last change of any kind, which also a file that was moved there has.
+fn small(f: &Path, began: u64) -> Option<String> {
+    let changed = |m: &std::fs::Metadata| (m.ctime() * 1_000_000 + m.ctime_nsec() / 1000) as u64;
+    std::fs::metadata(f).ok().filter(|m| m.is_file() && m.len() <= 256 * 1024 && changed(m) <= began)?;
     std::fs::read_to_string(f).ok()
 }
 
@@ -597,8 +600,13 @@ impl Core {
 
     /// A question with what the files of the folder say of it, where its program runs.
     fn in_full(&self, p: &Pane, d: Shown) -> Shown {
-        let folder = || self.fg_info(p).agent.and_then(|a| proc::cwd(a.0)).unwrap_or_default();
-        if d.options.iter().any(|o| o.is == "yes") { with_files(d, &folder()) } else { d }
+        if d.options.iter().all(|o| o.is != "yes") {
+            return d;
+        }
+        // Without its folder or its start no file counts.
+        let at = self.fg_info(p).agent.and_then(|a| Some((proc::cwd(a.0)?, proc::start_time(a.0)?)));
+        let (folder, began) = at.unwrap_or_default();
+        with_files(d, &folder, began)
     }
 
     /// A line of ph's own for the card, about what the question does not say: only what ph knows for sure, and nothing that it guesses.
