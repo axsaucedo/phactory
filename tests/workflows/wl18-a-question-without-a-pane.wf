@@ -1,0 +1,22 @@
+# A question on the screen of a pane that is gone waits for nobody: at its start ph marks it as read, so the status line and `ph waiting` don't count it
+# as blocked. 5 such rows, "trust this folder", were 5 days old when the host user saw "5 blocked" with nothing open on 31 December 2026. What broke
+# off without a pane stays, since its session can be resumed, and so does the question of a pane that is there.
+ref: own, after what the host user saw on 31 December 2026
+size 140 40
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+term T 140 40
+focus S
+expect A.state=idle
+say A ask
+expect@5 A.state=blocked T.row.39~="1 blocked"
+write old.sh "row=$(grep '\"pane\":\"A\"' waiting.jsonl | tail -1); add() { echo \"$row\" | jq -c \".n = $1 | .pane = \\\"$2\\\" | .who = \\\"$3\\\" | $4\" >> waiting.jsonl; }; add 901 '' old-1 '.session = null'; add 902 gone-2 old-2 .; add 903 '' old-3 '.group = \"broke\" | .kind = \"\" | .says = \"work was running\"'; echo rows-$((1+1))"
+say S clear; sh old.sh
+expect@5 S.text~="rows-2"
+crash
+expect@20 A.state=idle
+phrun W waiting --json
+expect W.out~="\"who\":\"A\"" W.out!~="old-1" W.out!~="old-2" W.out~="old-3"
+expect@5 T.row.39~="1 blocked" T.row.39!~="3 blocked"
+phrun H waiting --history
+expect H.out~="old-1" H.out~="old-2" unhandled=0

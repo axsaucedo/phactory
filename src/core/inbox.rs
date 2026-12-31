@@ -511,7 +511,8 @@ impl Core {
     pub fn check_items(&mut self) {
         let here: Vec<String> = self.panes.values().map(|p| p.name.clone()).collect();
         self.change_items(|i| !i.pane.is_empty() && !here.contains(&i.pane), |i| i.pane.clear());
-        self.is_read("closed", |i| i.kind == PAGE);
+        // Nothing asks any more where the pane with the question is gone, so it is not counted as blocked.
+        self.is_read("closed", |i| i.kind == PAGE || i.kind == "permission" && i.pane.is_empty() && i.run.is_empty());
     }
 
     /// The runs that stopped short and the Mac say themselves what waits: the rows are made to be
