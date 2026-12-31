@@ -1,0 +1,19 @@
+# What a session needs is one row, however often it comes to wait again, also when the session is called otherwise by then.
+ref: work 9tu, line 32, 31 December 2026
+size 140 40
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+write rows.sh "clear; $PH_BIN waiting --json | jq -c '[.[] | select(.kind == \"needs\") | .who]'; echo counted-$((1+1))"
+say A needs a colour
+expect@5 A.kind=needs
+say S sh rows.sh
+expect@5 S.text~="counted-2" S.text~="[\"A\"]"
+phrun R rename-tab 2 harbour
+expect R.code=0
+# A dialog comes before it and goes: what it needs waits again.
+say A ask
+expect@5 A.kind=permission
+say A yes
+expect@5 A.kind=needs
+say S sh rows.sh
+expect@5 S.text~="counted-2" S.text~="[\"harbour\"]"
