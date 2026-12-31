@@ -20,9 +20,9 @@ VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
 MERMAID_AT   := 179e9606c6318dbfde90f9ae6b22a882464389bb
 MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git
 # The Phactory Floor, a plugin that comes with ph. It is built with the editor above. Where its repository cannot be read, ph is built without it.
-FLOOR_AT     := 05807786e7240e1e767bae26f1fa07b968f56db1
+FLOOR_AT     := 549a2ad8c66302ed8bafb68ab08e31e9d623bc7a
 FLOOR_FROM   ?= https://github.com/axsaucedo/phactory-floor.git
-FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py shipped/floor/docs
+FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py shipped/floor/pieces.py shipped/floor/docs
 
 PH := target/release/ph
 RUNNER := target/tools/release/runner
@@ -111,7 +111,7 @@ floor: editor-source ## Build the Phactory Floor into shipped/floor, for ph set 
 	@if (export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true; $(call pinned,phactory-floor,$(FLOOR_FROM),$(FLOOR_AT))) 2>/dev/null; then \
 		set -e; mkdir -p deps/phactory-floor/deps; ln -sfn ../../md-editor deps/phactory-floor/deps/md-editor; \
 		cargo build --release --locked --manifest-path deps/phactory-floor/Cargo.toml --target-dir deps/phactory-floor/target; \
-		rm -rf $(FLOOR_BUILT); mkdir -p shipped/floor/target/release; cd deps/phactory-floor; cp -R bin store.py work.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; \
+		rm -rf $(FLOOR_BUILT); mkdir -p shipped/floor/target/release; cd deps/phactory-floor; cp -R bin store.py work.py pieces.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; \
 		[ ! -f docs/cards.md ] || { mkdir ../../shipped/floor/docs; cp docs/cards.md ../../shipped/floor/docs/; }; \
 	else echo "The Phactory Floor cannot be fetched from $(FLOOR_FROM): one that was built or installed before stays, and without one ph works all the same."; fi
 
