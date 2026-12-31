@@ -315,7 +315,8 @@ class Agent:
             """A no that is the third answer or the fourth (2.1.358): its mark goes over others, below which Claude Code's own row of keys may be another one."""
             c = n + '31'; at = self.open(c, args=('--permission-mode', 'default'))
             r.ask(c, 'ln -s made-up three.txt'); q = r.card(c, 'ln -s made-up three.txt')
-            assert re.search(r'^ *[34]\. No', q['text'], re.M) and q['no'].count('Down') >= 2 and '❯ 1. Yes' in q['text'], q
+            m = re.search(r'^ *(\d)\. No', q['text'], re.M)  # what stands beside the no can be a yes to more than this
+            assert m and int(m[1]) > 2 and q['no'].count('Down') == int(m[1]) - 1 and '❯ 1. Yes' in q['text'], q
             print('        its card, answered with no:\n' + '\n'.join('        | ' + l for l in q['text'].splitlines()), flush=True)
             r.answer('no', c); until(lambda: r.pane(c)['state'] in ('idle', 'done'), 30, 'the end of the turn'); assert not os.path.lexists(at / 'three.txt'), 'it ran after a no'
         def changed():
