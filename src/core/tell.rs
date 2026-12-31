@@ -11,7 +11,7 @@ use super::pane::Pane;
 use super::requests::{REACTS, one_line};
 use crate::client::PHANTOM;
 use crate::state::State;
-use crate::clock::Instant;
+use crate::clock::{self, Instant};
 use crate::input::{self, KeyEv};
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
@@ -465,7 +465,7 @@ impl Core {
             let due = Instant::now() + if w.held { Duration::from_secs((w.until - clock::epoch()).max(0) as u64) } else { Duration::ZERO };
             let t = Tell { from: named(&w.from), typed: w.typed, held: w.held, until: w.until, back: Some(w.session), due, ..Tell::of_ph(named(&w.pane).unwrap_or(0), w.text) };
             if w.typing {
-                back.extend(self.given_up(&Tell { step: Step::Sent, ..t }, CUT));
+                back.extend(self.not_arrived(&Tell { step: Step::Sent, ..t }, CUT));
             } else {
                 back.push(t);
             }
@@ -475,7 +475,7 @@ impl Core {
     }
 
     /// Why one of the ph before is not handed over any more: only the session that it was for gets it, and not for good.
-    fn lost(&self, t: &Tell) -> Option<&'static str> {
+    fn way_gone(&self, t: &Tell) -> Option<&'static str> {
         let session = t.back.as_ref().filter(|_| t.step == Step::Wait)?;
         if clock::epoch() >= t.until {
             return Some(LATE);
@@ -490,7 +490,7 @@ impl Core {
     }
 
     /// Its sender hears of one that is given up.
-    fn given_up(&self, t: &Tell, why: &str) -> Option<Tell> {
+    fn not_arrived(&self, t: &Tell, why: &str) -> Option<Tell> {
         let (pane, text) = (self.name_of(Some(t.pane)), one_line(t.text.split_once('\n').map_or("", |t| t.1)));
         let pane = if pane.is_empty() { "a pane".into() } else { format!("pane {pane}") };
         let came = if t.step == Step::Sent { "may have arrived; look before you send it again" } else { "did not arrive, and is given up" };
@@ -501,8 +501,8 @@ impl Core {
     pub(super) fn go_on_telling(&mut self) {
         let mut left: Vec<Tell> = Vec::new();
         for mut t in std::mem::take(&mut self.tells) {
-            if let Some(why) = self.lost(&t) {
-                left.extend(self.given_up(&t, why));
+            if let Some(why) = self.way_gone(&t) {
+                left.extend(self.not_arrived(&t, why));
                 continue;
             }
             // One that is to be tried again holds nothing up.
@@ -518,7 +518,7 @@ impl Core {
             let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != State::None && t.step == Step::Wait);
             match answer {
                 Some(Err(_)) if t.held && (agent.is_some() || coming) && Instant::now() < t.due => left.push(t),
-                Some(Err(why)) if t.held => left.extend(self.given_up(&t, &why)),
+                Some(Err(why)) if t.held => left.extend(self.not_arrived(&t, &why)),
                 // Also if its session is still on its way back after a start of ph: that is told as soon as it is there (`tell_again`).
                 Some(Err(_)) if t.reply.is_none() && (agent.is_some() || coming || t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.agent.is_some() && p.exit.is_empty())) => {
                     t.due = Instant::now() + AGAIN;
