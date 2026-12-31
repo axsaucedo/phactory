@@ -122,6 +122,8 @@ impl Core {
             c.turn(r.state, r.kind, if r.state == State::Blocked { &r.msg } else { "" }, false);
         }
         self.settle(id);
+        // Their names are with those that are in a turn, for after a crash (cut.rs).
+        self.save();
     }
 
     /// `ph hook`: a subagent asks for a permission. One that is not known has ended
