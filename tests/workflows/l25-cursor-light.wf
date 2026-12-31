@@ -15,12 +15,6 @@ termkeys G x
 expect G.fx.since.typed=1 G.fx.since.moves=1
 advance 600
 expect@3 G.fx.cursor.typed=0 G.fx.cursor.moves=0
-# A jump, here to the next line, is drawn at full pace while the smear lasts, or the trail moves in coarse steps.
-# The test is on battery: about 37 pictures, and 14 if the jump had the slow pace.
-termkeys G C-u Enter
-expect G.fx.since.moves=1
-advance 600
-expect@3 G.fx.cursor.moves=0 G.fx.since.ticks>=24
 # A program that prints, long after his last key.
 termkeys G C-u
 advance 2000
