@@ -1,0 +1,14 @@
+# What the phantom may do without a question is this list and no more: ph writes it at each start. It may search the web, and
+# not fetch a page. All else is refused.
+ref: the host user, 31 December 2026, on the phantom's own list: a search of the web is added
+write phantom/.transcript "/an-older-talk"
+size 200 40
+newtab S /bin/sh
+write phantom/.claude/settings.json "old"
+phrun P phantom
+expect@15 phantom.state=working
+# The one with ph's own path differs from Mac to Mac.
+write has.sh "jq -c '.permissions | [.allow[] | select(startswith(\"Bash(/\") | not)], .defaultMode' phantom/.claude/settings.json; jq -c '[(.permissions.allow, .permissions.deny | length), (.hooks | keys)]' phantom/.claude/settings.json; echo en''d"
+say S clear; sh has.sh
+expect@10 S.text~="\nend"
+expect S.text~="[\"Read\",\"Glob\",\"Grep\",\"Agent\",\"WebSearch\",\"Edit(**)\",\"Bash(ph *)\",\"Bash(date *)\",\"Bash(date)\"]\n\"dontAsk\"\n[10,14,[\"SessionStart\",\"Stop\",\"UserPromptSubmit\"]]\n" S.text!~="WebFetch"

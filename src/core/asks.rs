@@ -16,6 +16,9 @@ const CLAIMED: [&str; 8] = ["version", "state", "panes", "read", "get-buffer", "
 /// So many names of closed panes are kept.
 const LEFT: usize = 1000;
 
+/// How a `skip-if` is called in what ph says of it, before the name of its automation.
+pub(super) const CHECK: &str = "the skip-if of ";
+
 impl Core {
     /// Fill in who asks: the pane that the process runs in, by those above it. Says whether it is a popup of ph's
     /// own, in which only the host user types.
@@ -29,6 +32,10 @@ impl Core {
         // What started it has ended, and nothing leads to a pane any more: its own word gives it little.
         r.claims = id.is_none() && !r.says.is_empty() && (self.panes.values().any(|p| p.name == r.says) || self.left.contains(&r.says));
         r.from = if r.claims { r.says.clone() } else { self.name_of(id.filter(|_| !own)) };
+        // A `skip-if` has no pane. It is a session of its own, so what it leaves in the background leads to it too.
+        if let Some(name) = self.check_of(&r.line).filter(|_| id.is_none()) {
+            (r.claims, r.from) = (true, format!("{CHECK}{name}"));
+        }
         own
     }
 
@@ -49,10 +56,17 @@ impl Core {
         }
     }
 
-    /// Whether the host user types there: no known agent is on the way up from the command, and no session opened the pane.
-    fn theirs(&self, id: PaneId, line: &[i32]) -> bool {
+    /// Whether the host user types there: no known agent is on the way up from the command, no session opened the pane, and
+    /// no automation runs in it, since any session can add one.
+    pub(super) fn theirs(&self, id: PaneId, line: &[i32]) -> bool {
         let p = &self.panes[&id];
-        p.name != PHANTOM && p.opener == 0 && !p.env.contains_key(STARTED_BY) && self.no_agent(id, line)
+        p.name != PHANTOM && p.opener == 0 && p.auto.is_empty() && !p.env.contains_key(STARTED_BY) && self.no_agent(id, line)
+    }
+
+    /// Whose a pane is that this one opens: 0 for the host user. What a pane opens that is not theirs is not theirs either,
+    /// however far down.
+    pub(super) fn opener(&self, r: &Req) -> PaneId {
+        self.panes.values().find(|p| p.name == r.from && !self.theirs(p.id, &r.line)).map_or(0, |p| p.id)
     }
 
     pub(super) fn no_agent(&self, id: PaneId, line: &[i32]) -> bool {
@@ -92,7 +106,7 @@ impl Core {
             return Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from));
         }
         if r.claims {
-            return if CLAIMED.contains(&op) { Ok(()) } else { Err(format!("ph cannot see that pane {} asks, since what started this command has ended: such a one may only tell, read and wait. If you are the host user, ask from a new window of your terminal", r.from)) };
+            return if CLAIMED.contains(&op) { Ok(()) } else if r.from.starts_with(CHECK) { Err(format!("{} may only tell, read and wait", r.from)) } else { Err(format!("ph cannot see that pane {} asks, since what started this command has ended: such a one may only tell, read and wait. If you are the host user, ask from a new window of your terminal", r.from)) };
         }
         let Some(me) = self.panes.values().find(|p| p.name == r.from).map(|p| p.id) else { return Ok(()) };
         let lead = self.lead() == Some(me);

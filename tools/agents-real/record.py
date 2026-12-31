@@ -46,7 +46,7 @@ def record(name):
         q = card(self, pane, *more); cards.append({**{k: q[k] for k in ('pane', 'text', 'yes', 'no', 'cut')}, 'options': [{'words': o['words']} for o in q['options']]}); return q
     Rig.start, Rig.card = with_tapes, with_cards
     try:
-        with Rig() as rig:
+        with Rig(name) as rig:
             place = str(rig.dir)
             for line in Agent(rig, name).lines():
                 if line.__name__ in LINES[name]: t = time.time(); line(); print('  taken  %-8s %-8s %4.1f s' % (name, line.__name__, time.time() - t), flush=True)

@@ -43,7 +43,7 @@ Every session may read every pane, read ph's paste buffer, open tabs, splits and
 
 - **Plugins** run as you, and ph cannot hold them back. `ph plugins add` shows you the plugin and takes only a yes by your key. ph keeps a checksum of each file and switches the plugin off if one changes. One that you switched off in the settings, `C-a S`, is off by your key, and only a key of yours there switches it on; the file that says so guards against mistakes, and not against a program that runs as you. A folder that you put there by hand is used as it is ([docs/plugins.md](plugins.md)).
 - **`r` on a page of `ph view`** runs a block of shell text from the page, in a shell pane beside it. It needs a key of yours on that page, stands in the ledger, and is refused if the text has characters that do not show ([src/view.rs](../src/view.rs)).
-- **Automations** start an agent at set times, in your shell. What a run may do is up to the settings of that agent.
+- **Automations** start an agent at set times, in your shell. What a run may do is up to the settings of that agent. Since any session may add one, its pane has the rights of a session with ph, also if you added it, and its `--skip-if` may only tell, read and wait.
 - **`ph new`** can give a program variables. Names that begin with `PH_` are refused, but for `PH_PLUGIN` and `PH_BIN`. The daemon keeps only a short list of its own environment, so a token in the shell that started it does not reach the panes.
 - **`ph restart`** resumes agents in their conversations, with the options they had.
 

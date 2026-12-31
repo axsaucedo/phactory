@@ -26,6 +26,7 @@ mod dialog;
 mod feed;
 mod float;
 mod hidden;
+mod hooks;
 mod inbox;
 mod keys;
 mod lead;
@@ -904,6 +905,7 @@ impl Core {
                     crate::server::stops(&self.cfg.sock_path);
                     let _ = std::fs::remove_file(&self.cfg.sock_path);
                     self.stop_starting_lead();
+                    self.stop_checks();
                     let ids: Vec<PaneId> = self.panes.keys().copied().collect();
                     for id in ids {
                         self.close_pane(id);
