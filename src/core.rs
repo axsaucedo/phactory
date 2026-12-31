@@ -266,6 +266,8 @@ pub struct Core {
     left: Vec<String>,
     dying: Vec<Dying>,
     last_saved: Vec<u8>,
+    /// The name and the line of each session that has a pane, as they were last noted by its id (saved.rs).
+    noted: BTreeMap<String, (String, String)>,
     /// How many panes the layout on disk has, and when one that had more was kept.
     on_disk: (usize, Option<Instant>),
     /// Until when nothing is saved, since panes were lost to a signal (LOST_FOR).
@@ -490,6 +492,7 @@ impl Core {
             left: Vec::new(),
             dying: Vec::new(),
             last_saved: Vec::new(),
+            noted: BTreeMap::new(),
             on_disk: (0, None),
             unsaved: None,
             worked: None,

@@ -356,7 +356,7 @@ impl Core {
                 self.save_err.clear();
                 self.unwritten.remove(&self.cfg.state_path);
                 let was = std::mem::replace(&mut self.last_saved, b);
-                self.note_sessions(&s, &was);
+                self.note_sessions(&s);
                 if !was.is_empty() {
                     self.before.keep(&self.cfg.state_path, was);
                 }
@@ -375,10 +375,11 @@ impl Core {
 
     /// The name and the line of each session, noted by its id when they change, so that they are there once its pane is closed. Only
     /// of one that has a line or a name that somebody gave: of the others there is nothing to keep.
-    fn note_sessions(&self, now: &Saved, was: &[u8]) {
-        let was: Saved = serde_json::from_slice(was).unwrap_or_default();
+    fn note_sessions(&mut self, now: &Saved) {
         let of = |p: &SavedPane| p.agent.as_ref().map(|a| a.id.clone()).filter(|id| !id.is_empty() && p.feed.is_empty());
-        let before: BTreeMap<String, (&str, &str)> = was.panes.values().filter_map(|p| Some((of(p)?, (p.name.as_str(), p.about.as_str())))).collect();
+        let current: BTreeMap<String, (String, String)> = now.panes.values().filter_map(|p| Some((of(p)?, (p.name.clone(), p.about.clone())))).collect();
+        // Of the panes there are now only: one that was closed and is opened again has no line yet, which is not a line taken back.
+        let before = std::mem::replace(&mut self.noted, current);
         // Not a name that ph gave, as p7.
         let given = |n: &str| n != crate::client::PHANTOM && !n.strip_prefix('p').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
         let news: Vec<_> = now
@@ -387,7 +388,7 @@ impl Core {
             .filter_map(|p| {
                 let id = of(p)?;
                 let seen = before.get(&id);
-                let new = seen != Some(&(p.name.as_str(), p.about.as_str()));
+                let new = seen.is_none_or(|s| (&s.0, &s.1) != (&p.name, &p.about));
                 // One that had no line here yet may have one from before it was closed, which an empty one must not take.
                 let line = Some(&p.about).filter(|a| !a.is_empty() || seen.is_some_and(|s| !s.1.is_empty()));
                 let name = Some(&p.name).filter(|n| given(n));
