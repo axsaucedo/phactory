@@ -285,6 +285,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 | See all that happened to a run: started, cut off, started again, blocked and why, continued, ended. | `ph auto log NAME` | `u11`, `u12` |
 | Keep an automation in a repository, beside the skill it runs. A commit changes it. | `ph auto add PATH/NAME.conf` | `u07`, `u14` |
 | Type a new one, or change one, and see what ph makes of the time while you type it. | `n` and `e` in `C-a a`; `ph auto add`, `ph auto edit NAME` | `y03` |
+| Type an automation that runs a command in the same box. | `!` as the first letter of a new one; Backspace in the empty field turns it back | `y11`. Fakes only. |
 | Run it now, stop it for a while, change it, forget it. | `ph auto run`, `pause`, `resume`, `edit`, `rm` | `u01`, `u04`, `u07` |
 | Let a long run finish: the Mac does not go to sleep by itself under it. | automatic | `u02` that it is asked for. Real: `caffeinate` came with a run and went with it. |
 
