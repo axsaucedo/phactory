@@ -28,4 +28,4 @@ focus S
 advance 1500
 expect@10 asks~="A dialog"
 say S clear; sh asks.sh
-expect@5 S.text~="listed-2" S.text~="card A note=ph can't read what a yes would trust here, so Yes opens the tab.;"
+expect@5 S.text~="listed-2" S.text~="card A note=Codex counts 1 new, and at least 1 is not from ph.;" S.text~="Command   /made/up/first --now" S.text~="option 1 Trust all and continue lasting=true is=yes"

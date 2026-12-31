@@ -25,7 +25,7 @@ expect S.text~="ready-2"
 type p4 "no\r"
 expect@5 p4.text~="A has the no" A.text~="run  nightly"
 advance 9000
-say S clear; grep -c 'ph pressed nothing more' log.jsonl; echo seen-$((1+1))
+say S clear; grep -c 'ph pressed nothing more' ph.log; echo seen-$((1+1))
 expect@5 S.text~="1\nseen-2" A.text!~="pressed" A.text~="run  nightly" A.state=blocked
 # What stands below the answers is no part of the question. At the first Down it stands there with its mark on 2, without
 # "tab to amend" and with a row below it, and the no gets through.
@@ -39,6 +39,6 @@ expect@10 asks~="A dialog"
 say S clear; cp moved turns; echo again-$((1+1))
 expect S.text~="again-2"
 type p4 "no\r"
-expect@5 p4.text~="A has the no" A.text~="made-up status"
-advance 1500
-expect@5 A.text~="pressed \"" A.text~="[B"
+expect@10 A.text~="pressed \"\\x1b[B\\x1b[B\\r\""
+say S clear; ls turns; echo gone-$((1+1))
+expect S.text~="No such file" S.text~="gone-2"

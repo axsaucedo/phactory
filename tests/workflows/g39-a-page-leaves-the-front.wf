@@ -50,7 +50,9 @@ kill L
 # They are in the pane that asks.
 focus B
 say B clear; sh tab.sh
-expect@5 tabs=4 focus=p8 p8.kind!=needs
+expect@5 tabs=4 focus=p8
+phrun WA waiting
+expect WA.out!~="p8"
 kill p8
 # Beside that pane too, and the key to the last pane leads back.
 say B clear; sh split.sh
