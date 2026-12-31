@@ -37,15 +37,14 @@ expect@5 A.text~="said: on"
 advance 11000
 type p4 "yes\r"
 expect@10 A.text~="touch other" p4.text~="something else asks there now" A.text!~="odd key"
-sleep 600
 advance 9000
-sleep 600
 expect A.text~="touch other" A.text!~="pressed"
 say S clear; sh why.sh
 expect@5 S.text~="stays something else asks there now"
 focus A
-termkeys T Escape
-expect@5 A.text~="pressed \"\\x1b\""
+# A key of ph's would be in the terminal before these two, and the question would say it with them.
+termkeys T n Enter
+expect@5 A.text~="pressed \"n\\r\""
 say A finish
 termkeys T C-a g
 expect@5 A.state=done
@@ -56,15 +55,14 @@ expect@5 A.text~="said: on"
 advance 11000
 type p4 "yes\r"
 expect@10 A.text~="touch other" p4.text~="something else asks there now" A.text!~="odd key"
-sleep 600
 advance 9000
-sleep 600
 expect A.text~="touch other" A.text!~="pressed"
 say S clear; sh why.sh
 expect@5 S.text~="stays something else asks there now"
 focus A
-termkeys T Escape
-expect@5 A.text~="pressed \"\\x1b\""
+# A key of ph's would be in the terminal before these two, and the question would say it with them.
+termkeys T n Enter
+expect@5 A.text~="pressed \"n\\r\""
 say A finish
 termkeys T C-a g
 expect@5 A.state=done
@@ -75,15 +73,14 @@ expect@5 A.text~="said: on"
 advance 11000
 type p4 "yes\r"
 expect@10 A.text~="touch other" p4.text~="something else asks there now" A.text!~="odd key"
-sleep 600
 advance 9000
-sleep 600
 expect A.text~="touch other" A.text!~="pressed"
 say S clear; sh why.sh
 expect@5 S.text~="stays something else asks there now"
 focus A
-termkeys T Escape
-expect@5 A.text~="pressed \"\\x1b\""
+# A key of ph's would be in the terminal before these two, and the question would say it with them.
+termkeys T n Enter
+expect@5 A.text~="pressed \"n\\r\""
 say A finish
 termkeys T C-a g
 expect@5 A.state=done
@@ -94,15 +91,14 @@ expect@5 A.text~="said: on"
 advance 11000
 type p4 "yes\r"
 expect@10 A.text~="touch other" p4.text~="r was pressed at that action" A.text!~="odd key"
-sleep 600
 advance 9000
-sleep 600
 expect A.text~="touch other" A.text!~="pressed"
 say S clear; sh why.sh
 expect@5 S.text~="stays r was pressed at that action"
 focus A
-termkeys T Escape
-expect@5 A.text~="pressed \"\\x1b\""
+# A key of ph's would be in the terminal before these two, and the question would say it with them.
+termkeys T n Enter
+expect@5 A.text~="pressed \"n\\r\""
 say A finish
 termkeys T C-a g
 expect@5 A.state=done
@@ -118,12 +114,13 @@ focus A
 termkeys T z Enter
 expect@10 A.text~="touch other"
 expect@5 T.screen~="what you typed there just before was not typed"
-sleep 1000
+advance 1000
 expect A.text!~="pressed"
 say S clear; sh see.sh
 expect@5 S.text~="seen-2" S.text~="k1 not known r was pressed at that action"
-termkeys T Escape
-expect@5 A.text~="pressed \"\\x1b\""
+# A key of ph's would be in the terminal before these two, and the question would say it with them.
+termkeys T n Enter
+expect@5 A.text~="pressed \"n\\r\""
 say A finish
 termkeys T C-a g
 expect@5 A.state=done

@@ -45,6 +45,12 @@ def until(true, seconds=60, what='it'):
     return got
 
 
+def running():
+    """Every process by its number: its parent, and when it began, since a number can be given to another program later."""
+    rows = [l.split(None, 2) for l in subprocess.run(['/bin/ps', '-axo', 'pid=,ppid=,lstart='], capture_output=True, text=True).stdout.splitlines()]
+    return {int(pid): (int(parent), began.strip()) for pid, parent, began in rows}
+
+
 class Model:
     """Speaks just enough of the Messages API. answer(who, n, body) gives a text, or (tool, input)."""
 
@@ -118,7 +124,7 @@ class World:
         self.home, self.ph_dir, bin, config = (self.dir / d for d in ('home', 'ph', 'bin', 'config'))
         for d in (self.home, self.ph_dir, bin, config):
             d.mkdir(parents=True)
-        self.lead_dir, self.model, self.daemon = self.ph_dir / 'phantom', Model(answer), None
+        self.lead_dir, self.model, self.daemon, self.noted = self.ph_dir / 'phantom', Model(answer), None, {}
         (bin / 'ph').symlink_to(PH)
         # The questions of a first start are answered here, but not whether he trusts a folder.
         (config / '.claude.json').write_text(json.dumps({'hasCompletedOnboarding': True, 'theme': 'dark'}))
@@ -154,19 +160,41 @@ exec %s --model claude-opus-5-6 "$@"
             found += [p for p, parent in rows if parent == pid]
         return found[1:]
 
+    def still(self, now):
+        """The noted ones that run on: the same number with the same start."""
+        return [p for p, began in self.noted.items() if p in now and now[p][1] == began]
+
+    def note(self):
+        """Writes down what runs under our ph now, and under what was noted before: one that leaves its parent, as Codex's server does, is known then."""
+        now = running()
+        found = self.still(now) + ([self.daemon.pid] if self.daemon.poll() is None else [])
+        for pid in found:
+            found += [p for p, (parent, _) in now.items() if parent == pid and p not in found]
+        self.noted.update({p: now[p][1] for p in found if p in now and p != self.daemon.pid})
+
+    def end_noted(self):
+        """Only by number and start. What was never seen under our ph is not ended here."""
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            self.note()
+            ours = self.still(running())
+            for pid in ours:
+                try:
+                    os.kill(pid, sig)
+                except ProcessLookupError:  # it ended just now
+                    pass
+            if ours and sig == signal.SIGTERM:
+                time.sleep(1)
+
     def __exit__(self, failed, *_):
-        mine = self.below()
+        self.note()
         self.tmux('kill-server')
         self.daemon.terminate()
         try:
             self.daemon.wait(20)
         except subprocess.TimeoutExpired:
             self.daemon.kill()
-        for pid in mine:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:  # it ended with ph
-                pass
+            self.daemon.wait()
+        self.end_noted()
         self.model.server.shutdown()
         for f in (self.sock, self.sock + '.lock'):
             pathlib.Path(f).unlink(missing_ok=True)
@@ -178,6 +206,7 @@ exec %s --model claude-opus-5-6 "$@"
         until(lambda: self.run('ls', '--json').returncode == 0, 20, 'the start of ph')
 
     def restart(self):
+        self.note()  # what outlives this ph has no parent of ours afterwards
         self.daemon.kill()
         self.daemon.wait()
         self.start()

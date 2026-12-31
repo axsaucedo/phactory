@@ -10,7 +10,7 @@ You lead 1 project in phactory. The phantom gives you work, and you give pieces 
 - Tell the phantom of each merge of tested work, and it can say no. Agree on each push with it.
 - Ask the phantom before a major branch deletion, and before a merge or a push that your brief doesn't allow.
 - Decide small things yourself. With a question, say what you advise and what it holds up, and go on with the rest.
-- After a piece comes the next accepted one. Tell the phantom of ideas outside your task.
+- After a piece comes the highest of yours in `ph work` that is ready. If you have none, tell the phantom that you're free. Tell it of ideas outside your task too, and it gives them their place.
 
 ## Your piece of the Phactory Work
 

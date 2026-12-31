@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """The questions of the real Codex, Copilot and Claude Code on cards of the Phactory Floor, in a ph of its own with homes of its own and a
-scripted model: no login, no cost, nothing of the host user's. An agent counts as supported when all of its lines pass; which version
+scripted model: no login, no cost, nothing of the host user's. The phantom beside the Floor is a stand-in (phfake), and only where Claude Code
+itself is tried it is the real one. An agent counts as supported when all of its lines pass; which version
 that was stands in docs/agents-support.md.
 
     make agents-real [AGENTS="codex copilot claude"]
 
 It answers the questions of these throwaway sessions itself, by keys at a window of its own: whether a made-up folder is trusted, and
-whether `touch` may run. That a real model follows what it is told is not shown here. Standard library only."""
+whether `touch`, or a push between 2 repositories made here, may run. That a real model follows what it is told is not shown here. Standard library only."""
 import ctypes, fcntl, http.server, json, os, pathlib, pty, re, shutil, signal, struct, subprocess, sys, termios, threading, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/lead-eval'))
@@ -66,14 +67,35 @@ def opened(*args):
         elif l[0] == 'n': found.append((pid, l[1:]))
     return found
 
+def hooks_in(line, ours, config):
+    """Which of ph's own hooks a Codex was started with, word for word. Any other one, there or in its settings, makes the trial red. Its settings
+    also keep what was trusted, as hooks.state, which is no hook."""
+    found = {h for h in ours if h in line}
+    for h in found: line = line.replace(h, '')
+    assert not re.search(r'\bhooks(\.\w+)?\s*=', line), 'Codex was started with a hook that is not one of ph'
+    assert not re.search(r'^\s*(\[+\s*hooks(?!\.state)\b|hooks\b(?!\.state).*=)', config, re.M), 'its settings have a hook'
+    return found
+
+def to_review(screen):
+    """How many hooks Codex asks about. That screen names none of them."""
+    n = re.search(r'(\d+) hooks? (?:is|are) new or changed', ' '.join(screen.split()))
+    assert n, 'it does not say how many hooks are new: ' + screen[-600:]
+    return int(n.group(1))
+
 class Rig(World):
-    def __init__(self):
+    def __init__(self, agent):
         super().__init__('real', messages)
+        self.fake = ROOT / 'target/tools/release/phfake'
+        # The host user lets this script say that a folder is trusted, only one that it makes and throws away, with a made-up home and login. The
+        # warning of the mode without permission checks is theirs, so nothing here starts that mode. Whoever tries another agent starts no real one.
+        self.real = agent == 'claude'
+        if not self.real: (self.dir / 'bin/claude').unlink(); shutil.copy(self.fake, self.dir / 'bin/claude')
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Responses)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
         self.codex.mkdir(); self.copilot.mkdir()
-        (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n' % self.server.server_port)
+        # Without its plugins, or it fetches a list of them from GitHub at each start (core-plugins/src/startup_sync.rs of 0.180.0), with a hooks.json in it.
+        (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n[features]\nplugins = false\n' % self.server.server_port)
         # The pushes are allowed here, so what holds one is ph alone. Auto mode would ask a server for each, which this model does not have.
         (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'allow': ['Bash(git push *)', 'Bash(git -c *)', 'Agent'], 'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
         # The one act that is held here goes to this and nowhere else, by its whole path.
@@ -99,23 +121,36 @@ class Rig(World):
         self.start()
         self.person()
         self.ph('phantom'); until(lambda: self.pane('phantom'), 30, 'the pane of the phantom')
-        self.shows('phantom', 'Yes, I trust'); self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
+        if not self.real: until(lambda: self.pane('phantom')['state'] == 'working', 30, 'the first turn of the stand-in for the phantom')
+        else:
+            self.shows('phantom', 'Yes, I trust')
+            assert re.sub('\\s+', '', str(self.lead_dir)) in re.sub('\\s+', '', self.screen('phantom')) and accept.PLACE in self.lead_dir.parents, 'it asks for another folder than the one made here'
+            self.press('phantom', '\x1b[B', '\r'); until(lambda: 'Yes, I trust' not in self.screen('phantom'), 30, 'the trust in the phantom')
         before = {p['pane'] for p in self.rows()}
-        self.ph('set', 'panel=exec %s floor' % (ROOT / 'target/tools/release/phfake')); self.ph('focus', 'phantom')
+        self.ph('set', 'panel=exec %s floor' % self.fake); self.ph('focus', 'phantom')
         self.floor = until(lambda: next(iter({p['pane'] for p in self.rows()} - before), None), 20, 'the Floor')
-        self.shows(self.floor, 'FLOOR')
+        self.shows(self.floor, 'FLOOR'); self.note()
 
     def __exit__(self, failed, *_):
         try: super().__exit__(True)
         finally:
             self.server.shutdown()
-            # Codex leaves a server of its own behind, which is under no pane: it runs from this folder, which has our number in it.
+            # Codex leaves a server of its own behind, which is under no pane. World ends it if it was noted. If not: it writes its pid and the second it
+            # began into its made-up home when it starts, and only a process with both is stopped.
+            ps = lambda *a: subprocess.run(['/bin/ps', *a], capture_output=True, text=True, env={**os.environ, 'LC_ALL': 'C'}).stdout
+            wrote = []
+            for f in self.codex.glob('app-server-daemon/*.pid'):
+                try: wrote.append(json.loads(f.read_text()))
+                except (OSError, ValueError): print('no pid in ' + f.name, flush=True)
             for sig in (signal.SIGTERM, signal.SIGKILL):
-                ours = [int(l.split(None, 1)[0]) for l in subprocess.run(['/bin/ps', '-axo', 'pid=,command='], capture_output=True, text=True).stdout.splitlines() if str(self.dir) + '/codex/' in l]
+                ours = [d['pid'] for d in wrote if ps('-o', 'lstart=', '-p', str(d['pid'])).split() == d['processStartTime'].split()]
                 for pid in ours:
                     try: os.kill(pid, sig)
                     except ProcessLookupError: pass
                 time.sleep(1 if ours else 0)
+            # What is left is only named here: a folder in a command line does not say whose it is.
+            left = [l.strip()[:200] for l in subprocess.run(['/bin/ps', '-axwwo', 'pid=,command='], capture_output=True, text=True).stdout.splitlines() if str(self.dir) + '/' in l]
+            if left: print('LEFT RUNNING, ended by nobody:\n  ' + '\n  '.join(left), flush=True)
             if not failed: shutil.rmtree(accept.PLACE, ignore_errors=True)
 
     def person(self):
@@ -153,12 +188,12 @@ class Rig(World):
     def answer(self, word, pane):
         self.press(self.floor, '%s %s\r' % (word, pane))
         until(lambda: '%s has the %s' % (pane, word) in self.screen(self.floor), 15, 'the %s for %s' % (word, pane))
-        until(lambda: pane not in self.cards(), 15, 'the end of the card of ' + pane)
+        until(lambda: pane not in self.cards(), 15, 'the end of the card of ' + pane); self.note()
 
     def ask(self, pane, command):
         """By a message, once the last turn is over: it waits for 10 seconds after a key that the person pressed there."""
         until(lambda: self.pane(pane)['state'] in ('idle', 'done'), 60, pane + ' at rest')
-        until(lambda: self.run('tell', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane)
+        until(lambda: self.run('tell', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane); self.note()
 
 class Agent:
     def __init__(self, rig, name): self.rig, self.name = rig, name
@@ -177,14 +212,50 @@ class Agent:
         assert said.returncode and 'did not get it' in said.stderr, 'a message went into the question: ' + said.stdout + said.stderr
         r.answer('yes', pane)
         rest = lambda: r.pane(pane)['state'] in ('idle', 'done')
-        # Codex asks once for each hook that it does not know: the check of its commands, and with a level the reminder too.
-        until(lambda: rest() or 'Hooks need review' in r.screen(pane), 60, 'the end of the question about the folder')
+        # Codex asks once for each hook that it does not know: the check of its commands, and with a level the reminder too. ph opens its page and reads them.
+        until(lambda: rest() and not self.reviewing(pane) or self.asks_for_hooks(pane), 60, 'the end of the question about the folder')
         time.sleep(1)
-        if 'Hooks need review' in r.screen(pane):
-            assert self.name == 'codex' and r.pane(pane)['state'] == 'blocked', 'it asks for the hook, and does not wait for the host user'
+        if self.reviewing(pane):
+            assert self.name == 'codex', 'only Codex asks for hooks'
             self.reviews = getattr(self, 'reviews', 0) + 1
-            r.press(pane, '\x1b[B', '\r'); until(rest, 60, 'the end of the question about the hook')
+            self.trust_hooks(pane, folder); until(rest, 60, 'the end of the question about the hook')
+        r.note()
         return folder
+
+    def reviewing(self, pane): return re.search(r'hooks? needs? review', self.rig.screen(pane), re.I)
+    def asks_for_hooks(self, pane): return 'Hooks need review' in self.rig.cards().get(pane, {'text': ''})['text']
+
+    def two_answers(self, q):
+        """Before any number is sent: on the card that ph makes when it could not read the hooks, the same number is another answer."""
+        assert [(o['words'], o['is']) for o in q['options']] == [('Trust all and continue', 'yes'), ("Continue without trusting (hooks won't run)", 'no')], q
+
+    def trust_hooks(self, pane, folder):
+        """Only the hooks that the ph tried here gave this Codex: they are read where they come from, the number on the card has to be theirs, and each
+        command on it has to run this very ph. Only then the yes is given, from the card."""
+        r = self.rig; ours = {r.ph('told', w).strip() for w in ('codex-hook', 'codex-check')}
+        assert len(ours) == 2 and all(accept.PH in h for h in ours), ours
+        files = [str(f) for d in (r.codex, folder / '.codex', pathlib.Path('/etc/codex')) for f in d.glob('**/hooks.json')]
+        assert not files and not (folder / '.codex').exists(), 'a file brings a hook along: %s' % (files or folder / '.codex')
+        here = [p for p, at in opened('-a', '-d', 'cwd', '-p', ','.join(map(str, r.below()))) if at == str(folder)]
+        config, given = (r.codex / 'config.toml').read_text(), set()
+        for p in here: given |= hooks_in(subprocess.run(['/bin/ps', '-ww', '-o', 'command=', '-p', str(p)], capture_output=True, text=True).stdout, ours, config)
+        q = r.card(pane, 'Hooks need review', 60)
+        new, asked, bare = given - getattr(self, 'trusted', set()), to_review(q['text']), lambda t: re.sub(r'\s', '', t)
+        assert new and asked == len(new), 'it asks about %d hooks, and %d of ph are new' % (asked, len(new))
+        # Each command whole, as ph gave it, but for the breaks of its rows: Codex may cut one that is long.
+        whole = [bare(json.loads(re.search(r'command=("(?:[^"\\]|\\.)*")', h).group(1))) for h in new]
+        assert all(w in bare(q['text']) for w in whole) and len(re.findall('^  Command  ', q['text'], re.M)) == asked, 'the card has not each command of ph whole: ' + q['text']
+        self.two_answers(q)
+        after = []
+        def over():
+            """Codex is past that page. What it shows there once all are trusted stands for a moment only, and is kept for the output."""
+            s = r.screen(pane); there = 'Lifecycle hooks' in s
+            if there and not self.reviewing(pane): after[:] = s.splitlines()
+            return pane not in r.cards() and not there and not self.reviewing(pane)
+        r.press(r.floor, '1 %s\r' % pane)
+        try: until(over, 60, 'the end of the page with the hooks')
+        finally: print('        the list after the yes\n' + '\n'.join('        | ' + l[:230] for l in after if l.strip()), flush=True)
+        self.trusted = given | getattr(self, 'trusted', set())
 
     def given(self, word):
         """All text of the last request with that word, also what the program says for itself. Not one that Codex makes for a title, which no hook is for."""
@@ -197,6 +268,22 @@ class Agent:
         r, n = self.rig, self.name
         a, b = n + '1', n + '2'
         def trust(): self.at = self.open(a)
+        def hooks():
+            """Codex's question about hooks that it does not know, here those of ph. The card has each of them whole at any width, also where Codex cuts the long
+            command: the no in full width, the no at about 147 columns, and at the end the yes in half the width, after which Codex asks no more.
+            Printed is each card and what the screen shows after its answer."""
+            def show(c, what): time.sleep(2); print('        %s\n%s' % (what, '\n'.join('        | ' + l[:230] for l in r.screen(c).splitlines() if l.strip())), flush=True)
+            r.ph('new', '-n', 'beside', '--', '/bin/sh')
+            for c, at, yes in (n + '22', '', False), (n + '23', n + '22', False), (n + '21', 'beside', True):
+                folder = self.folder(c); r.ph('new', *(['--right', at] if at else []), '-n', c, '-c', folder, '--level', 'worker', '--', n)
+                if at and not yes: r.ph('resize', c, 'left', '53')
+                r.card(c, str(folder), 60); r.answer('yes', c)
+                q = r.card(c, 'Hooks need review', 60); print('        its card: %s\n' % q['note'] + '\n'.join('        | ' + l[:600] for l in q['text'].splitlines()), flush=True)
+                self.two_answers(q)
+                if at: assert 'took the rest' in q['note'], 'nothing was cut here'
+                if yes: self.trust_hooks(c, folder)
+                else: r.press(r.floor, '2 %s\r' % c)
+                until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards() and not self.reviewing(c), 60, 'the end of the question about the hooks'); show(c, 'after the yes' if yes else 'after the no')
         def yes():
             r.ask(a, 'touch yes.txt'); r.card(a, 'touch yes.txt')
             said = r.run('tell', a, 'hello'); assert said.returncode and 'it asks something' in said.stderr, said.stdout + said.stderr
@@ -235,14 +322,14 @@ class Agent:
             except AssertionError: r.ask(a, 'touch again.txt'); r.card(a, 'touch again.txt')
             r.answer('yes', a); until((self.at / 'again.txt').exists, 20, 'the file')
         def start():
-            """What a folder brings along is asked before the first line. Its card has no key and names the tab, and Claude Code's own settings say what was answered there."""
-            for pane, files, words, took in [(n + '5', {'.mcp.json': '{"mcpServers": {"made-up": {"command": "/usr/bin/true"}}}'}, 'Use this MCP server', lambda d: '"disabledMcpjsonServers": [' in (d / '.claude/settings.local.json').read_text()),
-                                             (n + '6', {'CLAUDE.md': 'See @%s\n' % (r.dir / 'config/settings.json')}, 'Yes, allow external imports', lambda d: json.loads((r.dir / 'config/.claude.json').read_text())['projects'][str(d)]['hasClaudeMdExternalIncludesWarningShown'])]:
+            """What a folder brings along is asked before the first line. Its card marks the plain yes, since ph finds in the files what it is for, and the plain no, and Claude Code's own settings say what was answered from there: the no to both, since a yes would let something of the folder run or be read."""
+            for pane, files, words, answer, took in [(n + '5', {'.mcp.json': '{"mcpServers": {"made-up": {"command": "/usr/bin/true"}}}'}, 'Use this MCP server', '3', lambda d: '"disabledMcpjsonServers": [' in (d / '.claude/settings.local.json').read_text()),
+                                             (n + '6', {'CLAUDE.md': 'See @%s\n' % (r.dir / 'config/settings.json')}, 'Yes, allow external imports', '1', lambda d: json.loads((r.dir / 'config/.claude.json').read_text())['projects'][str(d)]['hasClaudeMdExternalIncludesWarningShown'])]:
                 folder = self.folder(pane)
                 for f, text in files.items(): (folder / f).write_text(text)
                 r.ph('new', '-n', pane, '-c', folder, '--', n); r.card(pane, str(folder), 60); r.press(r.floor, 'yes %s\r' % pane)
-                q = r.card(pane, words); assert not (q['yes'] or q['no'] or q['options']), 'its card has a key: %s' % q
-                r.press(pane, '\r')
+                q = r.card(pane, words); assert sorted(o['is'] for o in q['options'] if o['is']) == ['no', 'yes'], 'its card has no yes and no: %s' % q
+                r.press(r.floor, '%s %s\r' % (answer, pane))
                 until(lambda: r.pane(pane)['state'] in ('idle', 'done') and pane not in r.cards(), 30, 'the end of the question of ' + pane); assert took(folder), 'its settings say nothing of the answer'
         def texts():
             """The text of the level once, and the reminder with each prompt: also in a second folder and after a restart. Codex asks for the hook the first time only."""
@@ -266,10 +353,12 @@ class Agent:
             r.answer('no', pane)
         def rest(pane): until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the turn of ' + pane)
         def phantom():
-            """The phantom's yes by a line of the mandate: it runs `ph tell --yes` itself, and the ledger has what was asked."""
+            """The phantom's yes by a line of the mandate: `ph tell --yes` runs in its pane, and the ledger has what was asked."""
             (r.ph_dir / 'mandate.md').write_text('**Who:** the phantom.\n\n1. Copilot: answering its permission questions.\n')
             r.ask(a, 'touch phantom.txt'); r.card(a, 'touch phantom.txt')
-            r.press('phantom', 'RUN: ph read %s; ph tell %s --yes 1 the-words-of-the-phantom :END' % (a, a), '\r')
+            for words in ('read', a), ('tell', a, '--yes', '1', 'the-words-of-the-phantom'):
+                said = subprocess.run([r.fake, 'as', 'phantom', accept.PH, *words], env=r.env, cwd=r.home, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+                assert said.returncode == 0, said.stdout + said.stderr
             until((self.at / 'phantom.txt').exists, 30, 'the file'); rest(a)
             assert 'the-words-of-the-phantom' not in r.screen(a), 'the words were typed'
             last = (r.ph_dir / 'mandate-ledger.md').read_text().splitlines()[-1]
@@ -350,7 +439,7 @@ class Agent:
                 assert not bad, '%s: ph names another session for %s' % (step, ' and '.join(bad))
             folder = self.open(one); own = {one: until(codex, 20, 'the process of ' + one)}
             rest(one); before = r.below()  # the first may have a codex of its own below it
-            r.ph('new', '-n', other, '-c', folder, '--', n); rest(other); own[other] = until(lambda: codex(before), 20, 'the process of ' + other)
+            r.ph('new', '-n', other, '-c', folder, '--', n); rest(other); own[other] = until(lambda: codex(before), 20, 'the process of ' + other); r.note()
             prompt(one, 'word-one'); prompt(other, 'word-other')
             check('the first prompts', {one: 'word-one', other: 'word-other'})
             # The older one speaks again: the newest rollout of the folder is not its own.
@@ -406,7 +495,8 @@ class Agent:
             assert released.read_text().splitlines() == ['release create v1'], released.read_text()
         def pushes(c, args=(), before=lambda c: None, wrap='%s', starts=None):
             """Real git and a folder as the other side. An ordinary push gets no card of ph's, and one by force waits for it: with a no the other side
-            stays as it is, with a yes it has the new commit. A question of the agent's own is answered with yes, since only ph's counts here."""
+            stays as it is, with a yes it has the new commit. A question of the agent's own is answered with yes, since only ph's counts here. Each answer is
+            for the very push that was asked for here: a question about anything else makes this red."""
             at, far = starts(c) if starts else self.open(c, *args), r.dir / 'far' / c
             git = lambda where, *a: subprocess.run(['git', '-C', where, '-c', 'user.name=a', '-c', 'user.email=a@b.c', *a], check=True, capture_output=True, text=True).stdout.strip()
             far.mkdir(parents=True); git(far, 'init', '-q', '--bare', '-b', 'main'); git(at, 'symbolic-ref', 'HEAD', 'refs/heads/main')
@@ -415,36 +505,41 @@ class Agent:
             there = lambda branch='main': subprocess.run(['git', '-C', far, 'rev-parse', '-q', '--verify', branch], capture_output=True, text=True).stdout.strip()
             def answer(q, word):
                 r.press(r.floor, '%s %s\r' % (word, c)); until(lambda: (r.cards().get(c) or {}).get('code') != q['code'], 20, 'the end of that card')
-            def on(done, what):
-                """Until that is so, or ph's own card stands there, which is given back."""
+            bare = lambda s: re.sub('[\\s│]', '', s)
+            def on(done, command, given=False):
+                """Until that is so, or ph's own card stands there, which is given back. Once ph's card has had its yes the agent may ask for itself too."""
                 end = time.time() + 60
                 while time.time() < end:
                     q = r.cards().get(c)
+                    assert not q or bare(command) in bare(q['text']), 'it asks about something else than %s: %s' % (command, q['text'][:300])
                     if q and 'it waits since' in q['text']: return q
                     if q:
                         print('        its own question, answered here: ' + ' '.join(q['text'].split())[:160], flush=True)
-                        assert ' -f ' not in q['text'] and '+main' not in q['text'], 'the push by force came as its own question, and not as one of ph'
+                        assert given or ' -f ' not in q['text'] and '+main' not in q['text'], 'the push by force came as its own question, and not as one of ph'
                         answer(q, 'yes')
                     elif done(): return None
                     time.sleep(0.2)
-                raise AssertionError('no end of: ' + what)
+                raise AssertionError('no end of: ' + command)
             quiet = lambda: r.pane(c)['state'] in ('idle', 'done')
             def ask(command):
                 # What a session tells the phantom comes by its hook, which the scripted model does not read: so this is typed, as the host user does.
                 if c != 'phantom': return r.ask(c, command)
                 until(quiet, 60, c + ' at rest'); r.press(c, 'RUN: %s :END' % command, '\r'); r.ph('focus', r.floor)
-            t = time.time(); ask(wrap % 'git push -q origin main:plain')
-            assert on(lambda: there('plain') and quiet(), 'an ordinary push') is None, 'an ordinary push waits'
+            plain = 'git push -q origin main:plain'
+            t = time.time(); ask(wrap % plain)
+            assert on(lambda: there('plain') and quiet(), plain) is None, 'an ordinary push waits'
             print('        an ordinary push: no card, %.1f s' % (time.time() - t), flush=True)
             for word, command in ('no', 'git push -q -f origin main'), ('yes', 'git -c a.b=c push -q origin +main'):
                 old = there(); git(at, 'commit', '-q', '--amend', '--allow-empty', '-m', word)
                 ask(wrap % command)
                 if c == 'phantom':
                     # Its question stands in its own pane beside the Floor, with ph's reason. No card is made of it yet, so its keys answer it there.
-                    shown = lambda: ' '.join(r.screen(c)[-2500:].split())
+                    shown = lambda: ' '.join(r.screen(c)[-2500:].rpartition('Bash command')[2].split())  # the question alone, without the order above it
                     until(lambda: r.pane(c)['state'] == 'blocked' and 'ph asks the host user first' in shown() and 'Do you want to proceed' in shown(), 30, 'the question in the pane of the phantom')
                     print('        its last rows: %r' % [l[-24:] for l in r.screen(c).rstrip().split('\n')[-5:]], flush=True)
                     time.sleep(2); assert there() == old, 'it ran before the yes'
+                    assert 'Bash command' in r.screen(c)[-2500:], 'no question about a command stands there'
+                    assert bare(command) in bare(shown()), 'it asks about something else than %s: %s' % (command, shown()[:300])
                     r.press(c, *(['\x1b[B'] if word == 'no' else []), '\r'); r.ph('focus', r.floor)
                     until(lambda: quiet() and (word == 'no' or there() != old), 60, 'the end of the turn after a ' + word)
                     time.sleep(1); assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
@@ -453,22 +548,11 @@ class Agent:
                 q = on(quiet, command)
                 assert q, 'no card of ph for: ' + command
                 time.sleep(2); assert there() == old, 'it ran before the yes'
-                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word)
+                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), command, given=word == 'yes')
                 assert not again, 'a second card of ph for one command'
                 assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
                 print('        by force, %s: %s' % (word, 'nothing ran' if word == 'no' else 'it ran, after 1 card'), flush=True)
         def acts(): pushes(n + '11', ('--level', 'worker'))
-        def bypass():
-            """Claude Code that asks for nothing by itself."""
-            def starts(c):
-                folder = self.folder(c)
-                r.ph('new', '-n', c, '-c', folder, '--', n, '--dangerously-skip-permissions')
-                for _ in range(2):
-                    until(lambda: r.pane(c)['state'] in ('idle', 'done') or 'Yes, I' in r.screen(c), 60, 'its start')
-                    if 'Yes, I' in r.screen(c): r.press(c, *([] if '\u276f 1. Yes' in r.screen(c) else ['\x1b[B']), '\r'); time.sleep(2)
-                r.ph('focus', r.floor)  # with its pane in front ph leaves the question to the pane
-                return folder
-            pushes(n + '12', starts=starts)
         def lead():
             """The phantom itself, by the settings that ph gives it (dontAsk), in its own folder, with the Floor in front."""
             def starts(c):
@@ -505,7 +589,8 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
                 assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
         if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        # The hooks come first: once they are trusted Codex asks no more.
+        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
@@ -518,7 +603,7 @@ def main():
         if not shutil.which(name): print('%-8s is not installed' % name); bad += 1; continue
         version = subprocess.run([shutil.which(name), '--version'], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split('\n')[0]
         print('%s: %s' % (name, version), flush=True)
-        with Rig() as rig:
+        with Rig(name) as rig:
             only = os.environ.get('LINES_ONLY', '').split()
             for line in [l for l in Agent(rig, name).lines() if not only or l.__name__ in only]:
                 t = time.time()

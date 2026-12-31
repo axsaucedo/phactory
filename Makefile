@@ -316,8 +316,8 @@ skill-check:
 # record tells of such lines and may.
 KILLS_IN := .
 kill-check:
-	@! git -C $(KILLS_IN) grep -n -I -E '[p]kill|[k]illall|[p]grep' -- . ':!kb' ':!.github/adrs' | grep -v -E "$$(sed 's/ *#.*//; /^$$/d' tools/kills-allowed.txt)" \
-		|| { echo "These lines find processes by name or pattern, and what fits is ended on the whole Mac, the owner's agents too. Stop a process by the pid that was written down when it started (\$$!, a pid file, daemon.log). Text that is not run goes into tools/kills-allowed.txt"; exit 1; }
+	@! git -C $(KILLS_IN) grep -n -I -E "[p]kill|[k]illall|[p]grep|[p]s['\", ]+-[a-zA-Z]*[axAe][^|;)]*(command|args|comm)=" -- . ':!kb' ':!.github/adrs' | grep -v -E "$$(sed 's/ *#.*//; /^$$/d' tools/kills-allowed.txt)" \
+		|| { echo "These lines find processes by name, path or pattern, and what fits is ended on the whole Mac, the owner's agents too. Stop a process by the pid that was written down when it started (\$$!, a pid file, daemon.log). Text that is not run goes into tools/kills-allowed.txt"; exit 1; }
 
 NAMES_IN := .
 names-check:

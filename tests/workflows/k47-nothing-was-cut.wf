@@ -35,8 +35,12 @@ expect S.text~="\n0 lines"
 restart
 expect@15 A.state=idle B.state=idle C.state=idle D.state=idle
 say S clear; $PH_FAKE as phantom sh wait.sh 1 SessionStart
-sleep 2400
+expect waits>=1
+advance 2400
+# One that ph woke has gone and waits no more.
+expect waits>=1
 expect S.text!~="code"
 advance 601000
+expect waits>=1
 phrun W waiting
 expect W.out!~="work was running" W.out!~="cut by" S.text!~="code" unhandled=0
