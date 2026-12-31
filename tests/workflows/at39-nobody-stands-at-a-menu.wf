@@ -46,9 +46,9 @@ restart
 expect@10 W.session=kid-1 H.session=his-1 O.session=kid-2 scan.session=a-1
 expect@5 told-args-W~="denyInsteadOfPrompting" told-args-H!~="denyInsteadOfPrompting" told-args-O~="--settings|mine" told-args-O!~="denyInsteadOfPrompting" told-args-scan~="denyInsteadOfPrompting"
 phrun K close W
+# It comes back under its name, so what it was started with is written anew.
+write told-args-W "nothing"
 phrun O open kid-1
 expect@10 O.code=0
 newtab Z /bin/sh
-write opened.sh "for i in 1 2 3 4 5 6 7 8 9 10; do grep -l denyInsteadOfPrompting told-args-p* 2> null && break; sleep 0.5; done; ls told-args-*; echo open-$((1+1))"
-say Z sh opened.sh
-expect@10 Z.text~="told-args-p" Z.text~="open-2"
+expect@10 told-args-W~="denyInsteadOfPrompting"

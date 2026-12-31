@@ -58,9 +58,7 @@ type p3 "2 B\r"
 expect@5 B.text!~="chose" B.state=blocked
 type p3 "1 K\r"
 expect@5 p3.text~="this question is answered in its tab, K; nothing was answered" K.text!~="chose"
-# Nor for a yes that is remembered and that ph has not read, for one server or for every one to come.
-type p3 "1 M\r"
-expect@5 p3.text~="this answer lasts beyond this question, so it is given in its tab, M; nothing was answered" M.text!~="chose"
+# Nor for a yes to every server to come. The one for this server is played in at54, also where ph cannot read its command.
 type p3 "2 M\r"
 expect@5 p3.text~="this answer lasts beyond this question, so it is given in its tab, M; nothing was answered" M.text!~="chose" mandate-ledger.md.lines=0
 # The plain no, for both.
