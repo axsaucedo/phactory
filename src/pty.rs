@@ -61,6 +61,14 @@ pub fn take_signals(cmd: &mut Command) {
     }
 }
 
+/// It leads a session and a process group of its own, without a terminal.
+pub fn own_session(cmd: &mut Command) {
+    // SAFETY: setsid is async-signal-safe.
+    unsafe {
+        cmd.pre_exec(|| if libc::setsid() < 0 { Err(io::Error::last_os_error()) } else { Ok(()) });
+    }
+}
+
 pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows: u16) -> io::Result<Spawned> {
     if argv.is_empty() || argv[0].is_empty() {
         return Err(io::Error::other("empty argv"));

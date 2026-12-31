@@ -6,6 +6,7 @@ mod apply;
 mod auto;
 mod client;
 mod clock;
+mod command;
 mod copy;
 mod core;
 mod disk;
@@ -314,6 +315,7 @@ pub fn main() {
             arg(1).split(',').map(client::pane).collect::<Vec<_>>().into_iter().map(to).max().unwrap_or(0)
         }
         "tell" if a.len() > 2 => tell::tell(&a[1..]),
+        "compact" if a.len() > 1 => tell::compact(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().filter(|w| !w.starts_with("--")).map(|p| client::pane(p)).collect::<Vec<_>>().as_slice() {
             [] => wrong(),
             [p] => told(client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})), json, "text"),
@@ -405,6 +407,14 @@ pub fn main() {
             Ok((pane, json)) => told(Ok(pane), json, "pane"),
             Err(e) => fail(&e),
         },
+        "hook" if arg(1) == "--read" => {
+            match arg(2).as_str() {
+                "codex" => permit::codex(),
+                "copilot" => permit::copilot(),
+                _ => permit::before(),
+            }
+            0
+        }
         "hook" => client::hook(arg(1) == "--hold"),
         "index" => say(find::index()),
         "move" => match direction(&arg(1)) {
@@ -472,6 +482,8 @@ pub fn main() {
             told::print(&arg(1));
             0
         }
+        // For the function `copilot` in shell/prompt.zsh.
+        "copilot-options" => say(client::ask(json!({"op": "copilot", "argv": std::iter::once("copilot").chain(a[1..].iter().map(String::as_str)).collect::<Vec<_>>()}))),
         "remind" => {
             told::remind(&arg(1));
             0
@@ -522,11 +534,18 @@ pub fn main() {
             }
             client::ending(|| quiet(json!({"op": "kill-server"})))
         }
-        "restart" => match &a[1..] {
-            [] => say(client::restart(None)),
-            [o, text] if o == "--then" && !text.trim().is_empty() => say(client::restart(Some(text.trim()))),
-            _ => wrong(),
-        },
+        "restart" => {
+            let (now, rest) = match &a[1..] {
+                [o, rest @ ..] if o == "--now" => (true, rest),
+                [rest @ .., o] if o == "--now" && rest.len() == 2 => (true, rest),
+                rest => (false, rest),
+            };
+            match rest {
+                [] => say(client::restart(None, now)),
+                [o, text] if o == "--then" && !text.trim().is_empty() => say(client::restart(Some(text.trim()), now)),
+                _ => wrong(),
+            }
+        }
         "--version" | "version" => {
             println!("ph {}", env!("CARGO_PKG_VERSION"));
             0
@@ -624,9 +643,10 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
     Some(match name {
         "ls" => (0, &["--json", "--screens"]),
         "copied" => (0, &["--json"]),
-        "restart" if std::env::args().any(|w| w == "--then") => (1, &["--then"]),
+        "restart" if std::env::args().any(|w| w == "--then") => (1, &["--then", "--now"]),
         "kill-server" => (0, &["--force"]),
-        "restart" | "version" => (0, &[]),
+        "restart" => (0, &["--now"]),
+        "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
         "read" => (usize::MAX, &["--history", "--json"]),
         "apply" => (1, &["--dry"]),

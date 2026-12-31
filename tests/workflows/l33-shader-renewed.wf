@@ -45,7 +45,12 @@ say S sh see.sh; echo twice-$((1+1))
 expect@5 S.text~="twice-2" S.text~="now: Ghostty's shader draws it" S.text~="reloads 1"
 # and a restart keeps the window and its shader
 say S clear; HOME=$PWD/home PH_DIR=$PWD/home/.ph PH_SOCK=$(cat sock) $PH_BIN restart
-expect S.text~="ph restarts"
+# This ph has its folder in HOME, as the real one, so it heeds no PH_COUNTDOWN and counts down.
+expect G.text~=" ph restarts in "
+newtab T /bin/sh
+write over.sh "$PH_BIN do $(cat sock) '{\"op\":\"advance\",\"a\":61000}'"
+say T sh over.sh
+expect S.text~="ph restarts, and its windows come back by themselves" G.text!~="ph restarts in"
 expect@8 G.text~="φactory"
 say S sh see.sh; echo kept-$((1+1))
 expect@8 S.text~="kept-2" S.text~="now: Ghostty's shader draws it" S.text~="reloads 1"

@@ -18,7 +18,7 @@ expect@10 p3.text~="copilot1 has the yes"
 expect@10 copilot1.state!~="blocked" copilot1.state!~="working"
 advance 1500
 phrun M tell copilot1 "RUN: touch yes.txt :END"
-expect@15 M.code=0 copilot1.state=blocked copilot1.text~="touch yes.txt"
+expect@15 M.code=0 copilot1.state=blocked copilot1.text~="touch yes.txt" copilot1.msg="run touch"
 advance 1500
 phrun R tell copilot1 hello
 expect R.code=1 R.err~="it asks something"

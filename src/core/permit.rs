@@ -107,6 +107,12 @@ impl Permits {
     /// Its turn is over, so nothing of it waits any more, with a menu or without. A subagent can work on.
     pub(super) fn turn_over(&mut self, id: PaneId) {
         self.over(id);
+        self.stopped(id);
+    }
+
+    /// Ctrl+c went to the pane, from whoever. Copilot takes the command back then, but does not end the hook, and stands still until that
+    /// ends by itself. The hook takes an empty reply for a no.
+    pub(super) fn stopped(&mut self, id: PaneId) {
         self.let_go(|a| a.pane == id && a.child.is_empty());
     }
 
@@ -157,7 +163,8 @@ impl Core {
         if let Some((c, _)) = &child {
             self.child_asks(id, c, &words);
         }
-        let menu = self.has_menus(id);
+        // Before a tool runs, Codex and Copilot show no question of their own.
+        let menu = r.kind != "no-menu" && self.has_menus(id);
         if r.text.is_empty() || !self.board_answers() || menu && self.sees(id) || self.permits.asks.len() >= MOST {
             let _ = reply.send(Some(Reply::ok()));
             return;

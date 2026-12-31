@@ -74,7 +74,23 @@ pub fn end_run() {
         let _ = kill(*pid, libc::SIGKILL);
     }
     crate::tmuxref::end_tmux();
+    for f in std::fs::read_dir(run_dir()).into_iter().flatten().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "sock")) {
+        stop_daemon(&f.path().to_string_lossy());
+    }
     let _ = std::fs::remove_dir_all(run_dir());
+}
+
+/// Stop the daemon that listens there, if one does. The runner has no pid of one that a window started, as after `ph restart`, or a
+/// shell in a pane, and a workflow that fails never comes to its own last lines.
+fn stop_daemon(sock: &str) {
+    let _ = crate::proto::call(sock, &crate::proto::op("kill-server"), Duration::from_secs(5));
+    for _ in 0..500 {
+        if std::os::unix::net::UnixStream::connect(sock).is_err() {
+            return;
+        }
+        sleep_ms(10);
+    }
+    eprintln!("runner: a daemon still listens on {sock}");
 }
 
 /// A child process that a thread of its own waits for.
@@ -173,6 +189,14 @@ pub fn no_phantom(cmd: &mut Command, dir: &str) {
     }
 }
 
+/// ph counts down before it restarts, and a workflow that restarts it is about something else: so not here, but for one that says
+/// `write counts` before it starts ph again or on a socket of its own.
+pub fn no_countdown(cmd: &mut Command, dir: &str) {
+    if !std::path::Path::new(&format!("{dir}/counts")).exists() {
+        cmd.env("PH_COUNTDOWN", "0");
+    }
+}
+
 /// In the program that is ph and the test tools in one (tools/fast) ours are started by a fork, and Rust only forks when something is to
 /// be done in the child. Elsewhere this changes nothing.
 pub fn by_fork(cmd: &mut Command) -> &mut Command {
@@ -231,6 +255,7 @@ impl Daemon {
         let words = self.expand(restore);
         let mut cmd = Command::new(words.first().ok_or("no daemon command")?);
         no_phantom(&mut cmd, &self.dir);
+        no_countdown(&mut cmd, &self.dir);
         let child = by_fork(&mut cmd)
             .args(&words[1..])
             .env("PH_DEFAULT_CMD", format!("{} sh", self.fake))
@@ -405,6 +430,7 @@ impl Daemon {
         if !p.wait(Duration::from_millis(500)) {
             p.end();
         }
+        stop_daemon(&self.sock);
         let _ = std::fs::remove_file(&self.sock);
         let _ = std::fs::remove_file(format!("{}.lock", self.sock)); // the daemon's lock, which it leaves
         // Only the processes that are still the ones the daemon started: a

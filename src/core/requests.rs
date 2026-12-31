@@ -9,6 +9,7 @@ use super::render::Client;
 use super::saved::is_shell;
 use super::{Core, Msg};
 use crate::state::{State, WORDS};
+use crate::agents;
 use crate::clock;
 use crate::draw;
 use crate::fx::Win;
@@ -249,6 +250,8 @@ impl Core {
             return Some(Reply::err(p.not_open()));
         }
         if let Err(e) = self.may(&r, target) {
+            let ran = self.panes.values().any(|p| p.name == r.from && !p.auto.is_empty());
+            let e = if ran { format!("{e}. An automation ran in this pane: if you are the host user, ask from another shell") } else { e };
             return Some(Reply::err(e));
         }
         // Who asks is not the owner: his typing stays where it was.
@@ -704,6 +707,16 @@ impl Core {
                 Ok(said) => Reply::text(said),
                 Err(e) => Reply::err(e),
             },
+            // What a Copilot gets of `ph set copilot=`: for the one that somebody types in the pane that asks, `argv`, what its line does not
+            // have, a word on each line; for a line that a command of ph is about to type, `text`, that line with it. One that comes back
+            // after a restart has its options, and gets none that it was not started with.
+            "copilot" => Reply::text(if r.argv.is_empty() {
+                self.with_set("copilot", r.text.clone())
+            } else if self.pane_by_name(&r.from).is_some_and(|id| self.panes[&id].resuming) {
+                String::new()
+            } else {
+                agents::copilot_more(&self.copilot, &r.argv).join("\n")
+            }),
             // `ph look`: who draws now, and when the lights rest.
             "look" => {
                 let look = self.fx.look;
@@ -763,19 +776,6 @@ impl Core {
                 self.handle(Msg::Shutdown);
                 Reply::ok()
             }
-            // Stop as on SIGTERM, and have the attached clients come back. `text`: what `from` is told then.
-            "restart" if !r.text.is_empty() && !self.leave_line(&r.from, &r.text) => Reply::err("cannot write working.jsonl, which keeps the text of --then; ph goes on"),
-            "restart" => {
-                (self.unsaved, self.worked) = (None, None); // he asks for it, and has seen what is gone
-                // Also in the last second, which ph has not looked at yet.
-                for id in self.panes.values().filter(|p| p.learn_due.is_some()).map(|p| p.id).collect::<Vec<_>>() {
-                    self.learn(id);
-                }
-                self.save();
-                self.restarting = true;
-                self.handle(Msg::Shutdown);
-                Reply::ok()
-            }
             other => Reply::err(format!("unknown op {other}")),
         };
         // Only what was done uses it: a popup refused because one is open does not.
@@ -816,8 +816,12 @@ impl Core {
         let enter = bytes.contains(&b'\r') || bytes == b"\x1b[13u";
         // Before it is sent, or what the program writes at it could be older.
         p.entered = if enter { Some(std::time::SystemTime::now()) } else { p.entered };
+        let stops = bytes.contains(&3) || input::named_key("C-c").is_some_and(|k| bytes == input::encode_for(&p.term, &k));
         p.input.send(bytes);
         self.typed_in(id, enter, he);
+        if stops {
+            self.permits.stopped(id);
+        }
         if first {
             self.save();
         }
@@ -914,7 +918,8 @@ impl Core {
                 "title": title, "state": p.state, "kind": p.kind, "unseen": p.unseen,
                 "text": p.text(false),
                 "cursor": format!("{},{}", p.term.cursor_x().unwrap_or(0), p.term.cursor_y().unwrap_or(0)),
-                "argv": p.argv, "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
+                // Without what ph gave it of a setting, which can name what is nobody else's business.
+                "argv": p.argv.iter().take(1).chain(p.argv.iter().skip(1 + p.given)).collect::<Vec<_>>(), "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
                 "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "to_try": p.to_try, "about": p.about, "children": children::json(p),
                 "session": p.session(),

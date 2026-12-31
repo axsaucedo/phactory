@@ -86,9 +86,10 @@ fn ask(sock: &str, req: &Value) -> Result<String, String> {
     if v["ok"] == true { Ok(v["text"].as_str().unwrap_or("").into()) } else { Err(format!("{req}: {}", v["err"])) }
 }
 
-/// A socket that passes everything on to the daemon and counts the connections: a request is one.
+/// A socket that passes everything on to the daemon and counts the connections: a request is one. It ends with the runner and is no
+/// daemon, so its name doesn't end in .sock, which end_run would take for one and wait for.
 fn counting(to: &str, n: Arc<AtomicUsize>) -> Result<String, String> {
-    let (at, to) = (format!("{}/count{}.sock", run_dir(), crate::daemon::SOCK_N.fetch_add(1, Ordering::SeqCst)), to.to_string());
+    let (at, to) = (format!("{}/count{}.pass", run_dir(), crate::daemon::SOCK_N.fetch_add(1, Ordering::SeqCst)), to.to_string());
     let l = UnixListener::bind(&at).map_err(|e| e.to_string())?;
     std::thread::spawn(move || {
         for mut c in l.incoming().map_while(Result::ok) {

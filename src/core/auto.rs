@@ -234,11 +234,12 @@ impl Core {
             self.open_first(a, run);
             return Ok(id);
         }
-        use std::os::unix::process::CommandExt;
         let out = || std::fs::File::create(&run.log);
         let mut cmd = std::process::Command::new("/bin/sh");
-        cmd.args(["-c", &a.skip_if]).current_dir(&a.folder).envs(env(dir, &run)).process_group(0).stdin(std::process::Stdio::null());
+        cmd.args(["-c", &a.skip_if]).current_dir(&a.folder).envs(env(dir, &run)).stdin(std::process::Stdio::null());
+        cmd.env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env_remove("PH_PANE");
         crate::pty::take_signals(&mut cmd);
+        crate::pty::own_session(&mut cmd);
         let child = out().and_then(|o| Ok((o.try_clone()?, o))).and_then(|(o, e)| cmd.stdout(o).stderr(e).spawn());
         match child {
             // Its end is told to the core like that of any program (`checked`).
@@ -254,10 +255,17 @@ impl Core {
         }
     }
 
+    /// The automation whose `skip-if` is among these processes (`proc::line`).
+    pub(super) fn check_of(&self, line: &[i32]) -> Option<&str> {
+        self.checks.iter().find(|c| line.contains(&c.pid)).map(|c| c.auto.name.as_str())
+    }
+
     /// A program ended: was it a `skip-if`? With 0 there is nothing to do.
     pub(super) fn checked(&mut self, pid: i32, status: &str) -> bool {
         let Some(i) = self.checks.iter().position(|c| c.pid == pid) else { return false };
         let mut c = self.checks.remove(i);
+        // What it left in its group ends with it: nothing would say any more whose that is.
+        pty::kill_group(pid, libc::SIGKILL);
         if status != "0" {
             self.open_first(c.auto, c.run);
         } else if let Some(dir) = self.dir() {
@@ -296,7 +304,7 @@ impl Core {
         let line = if a.cmd.is_empty() {
             let file = format!("{}/prompt", auto::folder(dir, &run.run_id));
             std::fs::write(&file, temp::argument(asked)).map_err(|e| format!("cannot write {file}: {e}"))?;
-            temp::command(&session.map_or(a.agent.clone(), Session::back), &a.agent, &a.model, &file) + &crate::told::typed(&a.agent, true, false)
+            self.with_set(&a.agent, temp::command(&session.map_or(a.agent.clone(), Session::back), &a.agent, &a.model, &file)) + &crate::told::typed(&a.agent, true, false)
         } else {
             a.cmd.clone()
         } + "; exit\r";
@@ -491,6 +499,12 @@ impl Core {
             auto::end(&dir, &mut c.run, None, why);
             self.record(&dir, &c.run);
         }
+    }
+
+    /// ph stops: a `skip-if` stops with it, since the next daemon would not know whose it is. Its run is still unfinished in the
+    /// ledger, so that one begins it again.
+    pub(super) fn stop_checks(&mut self) {
+        self.checks.drain(..).for_each(|c| pty::kill_group(c.pid, libc::SIGKILL));
     }
 
     /// All that its pane has, as text. Not its raw output, in which an agent draws

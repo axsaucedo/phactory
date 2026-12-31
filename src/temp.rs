@@ -431,7 +431,7 @@ pub fn start(s: &Start) -> Result<String, String> {
                 folder(&dir, &key)
             }
         };
-        let line = command(s.agent, s.agent, "", &prompt_file(&dir, &key)) + if s.from.is_empty() { String::new() } else { crate::told::typed(s.agent, false, false) }.as_str() + "\r";
+        let line = client::with_set(s.agent, command(s.agent, s.agent, "", &prompt_file(&dir, &key)))? + if s.from.is_empty() { crate::told::typed_check(s.agent, false) } else { crate::told::typed(s.agent, false, false) }.as_str() + "\r";
         open(s, &cwd, if s.project.is_none() { &key } else { "" }, if s.agent.is_empty() { &typed } else { &line })
     };
     run().inspect_err(|_| drop(remove(&dir, &key)))
