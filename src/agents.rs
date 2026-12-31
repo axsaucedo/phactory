@@ -312,6 +312,10 @@ pub fn why_failed(s: &Session) -> String {
     });
     for l in String::from_utf8_lossy(&end).lines().rev() {
         let Ok(l) = serde_json::from_str::<serde_json::Value>(l) else { continue };
+        // Of a subagent, which can go on beside it: neither why the session failed nor a new turn of its own.
+        if l["agentId"].as_str().is_some_and(|a| !a.is_empty()) {
+            continue;
+        }
         match l["type"].as_str().unwrap_or("") {
             "session.error" => {
                 let d = &l["data"];
