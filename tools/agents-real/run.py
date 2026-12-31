@@ -94,7 +94,8 @@ class Rig(World):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
         self.codex.mkdir(); self.copilot.mkdir()
-        (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n' % self.server.server_port)
+        # Without its plugins, or it fetches a list of them from GitHub at each start (core-plugins/src/startup_sync.rs of 0.180.0), with a hooks.json in it.
+        (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n[features]\nplugins = false\n' % self.server.server_port)
         # The pushes are allowed here, so what holds one is ph alone. Auto mode would ask a server for each, which this model does not have.
         (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'allow': ['Bash(git push *)', 'Bash(git -c *)', 'Agent'], 'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
         # The one act that is held here goes to this and nowhere else, by its whole path.
@@ -233,7 +234,8 @@ class Agent:
         command on it has to run this very ph. Only then the yes is given, from the card."""
         r = self.rig; ours = {r.ph('told', w).strip() for w in ('codex-hook', 'codex-check')}
         assert len(ours) == 2 and all(accept.PH in h for h in ours), ours
-        assert not [f for d in (r.codex, folder / '.codex', pathlib.Path('/etc/codex')) for f in d.glob('**/hooks.json')] and not (folder / '.codex').exists(), 'a file brings a hook along'
+        files = [str(f) for d in (r.codex, folder / '.codex', pathlib.Path('/etc/codex')) for f in d.glob('**/hooks.json')]
+        assert not files and not (folder / '.codex').exists(), 'a file brings a hook along: %s' % (files or folder / '.codex')
         here = [p for p, at in opened('-a', '-d', 'cwd', '-p', ','.join(map(str, r.below()))) if at == str(folder)]
         config, given = (r.codex / 'config.toml').read_text(), set()
         for p in here: given |= hooks_in(subprocess.run(['/bin/ps', '-ww', '-o', 'command=', '-p', str(p)], capture_output=True, text=True).stdout, ours, config)
