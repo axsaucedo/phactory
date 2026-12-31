@@ -21,7 +21,7 @@ const LONGEST: usize = 6000;
 const MOST: usize = 12;
 
 const LIST: &str = "t trust all · enter review · esc close";
-const CHANGED: &str = "A hook has changed since your yes, so nothing was pressed. Look at it again.";
+const CHANGED: &str = "A hook has changed since this card was made, so your yes pressed nothing. Read it again and answer.";
 
 pub(super) enum Page {
     /// The question itself, with the mark at "Review hooks".

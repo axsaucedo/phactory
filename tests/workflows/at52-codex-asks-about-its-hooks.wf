@@ -47,7 +47,7 @@ type p4 "1 A\r"
 expect@5 asks!~="A dialog"
 expect@20 asks~="A dialog"
 say S clear; sh asks.sh
-expect@5 S.text~="listed-2" S.text~="card A note=A hook has changed since your yes, so nothing was pressed. Look at it again.;" S.text~="Command   /made/up/another"
+expect@5 S.text~="listed-2" S.text~="card A note=A hook has changed since this card was made, so your yes pressed nothing. Read it again and answer.;" S.text~="Command   /made/up/another"
 expect A.text!~="trusted" mandate-ledger.md.lines=2
 type p4 "1 A\r"
 expect@20 A.text~="trusted /made/up/first and /made/up/another and /made/up/third" mandate-ledger.md.lines=3
