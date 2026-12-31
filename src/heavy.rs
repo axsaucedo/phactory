@@ -52,6 +52,8 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     let _held = loop {
         let load = proc::load().unwrap_or(0.0) as u64;
         let (calm, few, idle, held) = calm(&dir).unwrap_or((MOST, usize::MAX, IDLE, String::new()));
+        // One at a time may also be a whole suite. It takes its two places all the same, so it goes alone.
+        let few = if few == 1 { want } else { few };
         let places = PLACES.iter().find(|p| load < p.0).map_or(1, |p| p.1).min(slots.max(want)).min(few);
         // Everybody waits for those who came before. But who waits for more than those behind it would, a suite for a lower load or for
         // two places where there is one, and one with a limit of its own, does not hold them up meanwhile.
@@ -81,8 +83,9 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
 }
 
 /// While the host user works at the Mac, or somebody measures, a file `calm` beside the places can hold more back: `50 1` is no start above a
-/// load of 50, and one at a time. What may follow: first a number, how much of the processor has to be idle; then `22:47Z`, when that is
-/// over, in UTC, and for whom it is. It is read at each look, so it counts at once, and so does that it is gone. The last is what those who wait are told.
+/// load of 50, and one at a time, be it a whole suite. What may follow: first a number, how much of the processor has to be idle; then
+/// `22:47Z`, when that is over, in UTC, and for whom it is. It is read at each look, so it counts at once, and so does that it is gone. The
+/// last is what those who wait are told.
 fn calm(dir: &str) -> Option<(u64, usize, u64, String)> {
     let path = format!("{dir}/calm");
     let text = std::fs::read_to_string(&path).ok()?;
