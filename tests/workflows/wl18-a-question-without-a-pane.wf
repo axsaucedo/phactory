@@ -10,7 +10,8 @@ focus S
 expect A.state=idle
 say A ask
 expect@5 A.state=blocked T.row.39~="1 blocked"
-write old.sh "row=$(grep '\"pane\":\"A\"' waiting.jsonl | tail -1); add() { echo \"$row\" | jq -c \".n = $1 | .pane = \\\"$2\\\" | .who = \\\"$3\\\" | $4\" >> waiting.jsonl; }; add 901 '' old-1 '.session = null'; add 902 gone-2 old-2 .; add 903 '' old-3 '.group = \"broke\" | .kind = \"\" | .says = \"work was running\"'; echo rows-$((1+1))"
+# The last row of the file has no end of line: ph writes that before each row.
+write old.sh "row=$(grep '\"pane\":\"A\"' waiting.jsonl | tail -1); add() { echo \"$row\" | jq -c \".n = $1 | .pane = \\\"$2\\\" | .who = \\\"$3\\\" | $4\" >> waiting.jsonl; }; echo >> waiting.jsonl; add 901 '' old-1 '.session = null'; add 902 gone-2 old-2 .; add 903 '' old-3 '.group = \"broke\" | .kind = \"\" | .says = \"work was running\"'; echo rows-$((1+1))"
 say S clear; sh old.sh
 expect@5 S.text~="rows-2"
 crash
