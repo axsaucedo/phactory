@@ -50,6 +50,9 @@ const GONE: &str = "its session is gone";
 const LATE: &str = "it waited 30 minutes";
 const CUT: &str = "ph stopped while it typed it";
 
+/// How the word of a yes on a card begins (permit.rs). The yes itself is in memory only, so the word of it is not kept either.
+const CARD_YES: &str = "From ph: the host user said yes on their card";
+
 pub(super) struct Tell {
     pane: PaneId,
     text: String,
@@ -318,7 +321,7 @@ impl Core {
         let mut kept = Vec::new();
         for i in 0..self.tells.len() {
             let t = &self.tells[i];
-            if t.reply.is_some() || t.yes.is_some() || !t.id.is_empty() || t.page.is_some() || t.step == Step::Sent {
+            if t.reply.is_some() || t.yes.is_some() || !t.id.is_empty() || t.page.is_some() || t.step == Step::Sent || t.text.starts_with(CARD_YES) {
                 continue;
             }
             let session = t.back.clone().unwrap_or_else(|| self.panes.get(&t.pane).and_then(|p| p.agent.as_ref()).map_or(String::new(), |a| a.id.clone()));
