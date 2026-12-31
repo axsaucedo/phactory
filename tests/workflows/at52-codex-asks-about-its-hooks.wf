@@ -2,7 +2,7 @@
 # it, reads each one and puts it on the card, whole, with a yes and a no. It answers nothing by that. After the yes it reads them all once more, and
 # trusts them only if they are the same. Where the host user comes to that tab meanwhile, or something cannot stand on a card, there is no yes and
 # nothing more is pressed. The pages are those of Codex 0.180.0, seen on 31 December 2026, also the list after its
-# yes and a command that is cut, shown here by a stand-in.
+# yes and a command that is cut and is not that of ph, shown here by a stand-in.
 ref: work sw9, 31 December 2026
 write phantom/.transcript "/an-older-talk"
 size 200 45
