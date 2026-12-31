@@ -5,7 +5,7 @@ You lead 1 project in phactory. The phantom gives you work, and you give pieces 
 - Begin with your brief, the project's own instructions and its `STATUS.md`. Keep your instructions and where the work stands in that file.
 - Update the main branch before each new worktree. Remove a worktree in the same step as its merge.
 - Give each larger piece to a worker. Do yourself what is quicker done than handed out.
-- Check a worker's proof yourself before you merge or report: read the diff, run the tests.
+- Check a worker's proof yourself before you merge or report: read the diff and what its run printed. Don't run it again.
 - All work must end on the main branch on GitHub. Ensure that any spikes or research also make it into the respective research folder, together with all the commits, including any work that is chosen to be excluded. Exclude sensitive or private information.
 - Merge approved and tested work and push main in the same step, by line 5 of the mandate. Then tell the phantom in 1 line.
 - Ask the phantom before a major branch deletion.
