@@ -24,8 +24,9 @@ write send.sh "\"$PH_BIN\" send C 1 --enter; echo one=$?"
 say L clear; sh send.sh
 expect@5 L.text~="one=1" C.text!~="said:"
 # Its line is there: then as for any agent.
+# What is typed goes through one queue, so a refused one that was typed all the same would stand between the frame and this line.
 say C box
-expect C.text~="❯"
+expect C.text~="╯box\n"
 phrun E tell C "hello"
 expect@10 E.code=0 E.out="C taken" C.text~="not typed by the host user: hello"
 # An older mark higher up is not its line, nor is one in a frame, also with a row of help below that.
@@ -40,7 +41,7 @@ phrun H send C --key Enter
 expect H.code=1 H.err~="only their keyboard answers there"
 # In a window like Ghostty's its line stands in a box of heavy strokes, with no mark.
 say C heavy
-expect C.text~="┃"
+expect C.text~="┃" C.text~="? help\nheavy\n"
 advance 11000
 phrun K tell C "once more"
 expect@10 K.code=0 K.out="C taken" C.text~="not typed by the host user: once more"
@@ -54,8 +55,9 @@ advance 1500
 crash
 expect@5 G.text~="resumed said-9" G.state=idle
 advance 40000
-sleep 500
 expect G.text!~="From ph"
 say G box
 advance 40000
 expect@10 G.text~="From ph: ph stopped at"
+# By the same queue: what ph typed while the line was missing would stand before the line that brought it.
+expect G.text~="resumed said-9\n> box\n"
