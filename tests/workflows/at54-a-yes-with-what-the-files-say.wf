@@ -49,9 +49,9 @@ expect@5 W.state=blocked L.state=blocked F.state=blocked Q.state=blocked T2.stat
 advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2"
-expect S.text~="card W is=yes//no note=;" S.text~="card L is=yes//no note=;" S.text~="card F is=yes//no note=;" S.text~="card Q is=yes//no note=;"
+expect S.text~="card W is=yes//no note=Claude Code remembers this yes by the server's name. If its command changes later, it may not ask again.;" S.text~="card L is=yes//no note=Claude Code remembers this yes" S.text~="card F is=yes//no note=Claude Code remembers this yes" S.text~="card Q is=yes//no note=Claude Code remembers this yes"
 # A server with a password in its command, one with a variable that can change what runs, one with something that ph does not know, one that no file has, and one that 2 files have.
-expect S.text~="card V is=yes//no note=;" S.text~="card K is=//no note=ph can't" S.text~="card R is=//no note=ph can't" S.text~="card Z is=//no note=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text~="card T2 is=//no note=ph can't" S.text~="card X is=//no note=ph can't"
+expect S.text~="card V is=yes//no note=Claude Code remembers this yes" S.text~="card K is=//no note=ph can't" S.text~="card R is=//no note=ph can't" S.text~="card Z is=//no note=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text~="card T2 is=//no note=ph can't" S.text~="card X is=//no note=ph can't"
 # Also none: a variable that is not surely a setting, what looks like a key, a line break or a ${...} in the command, a name of 2 rows, and a file
 # with a name that is not plain.
 expect S.text~="card U is=//no note=ph can't" S.text~="card Y is=//no note=ph can't" S.text~="card B is=//no note=ph can't" S.text~="card E is=//no note=ph can't" S.text~="card A is=//no note=ph can't" S.text~="card D2 is=//no note=ph can't"

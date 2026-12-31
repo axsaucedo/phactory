@@ -207,6 +207,9 @@ pub(super) fn dialog(screen: &str) -> Option<Shown> {
 /// Beside a question whose yes would be for something that ph has not read whole.
 const UNREAD: &str = "ph can't read what a yes would trust here, so Yes opens the tab.";
 
+/// And beside one for an MCP server: its yes counts for more than what the card shows. Seen with Claude Code 2.1.358, whose settings keep the name alone.
+const BY_NAME: &str = "Claude Code remembers this yes by the server's name. If its command changes later, it may not ask again.";
+
 /// A question about a new MCP server, with what the files of the folder say of it. The screen has only its name, and a yes is remembered: so
 /// its command stands on the card too, and there is no yes where a file cannot be read, says something else than the screen, or has anything
 /// in it that is not shown.
@@ -219,7 +222,7 @@ fn with_files(mut d: Shown, at: Option<(String, u64)>) -> Shown {
     let Some(name) = first.trim().strip_prefix(PLAIN[0].0) else { return d };
     let says = at.filter(|_| whole).and_then(|(folder, began)| server(name, &folder, began)).map(|c| format!("{first}\nIn .mcp.json: {}", plain(&c)));
     match says {
-        Some(s) => d.text = d.text.replacen(&first, &s, 1),
+        Some(s) => (d.text, d.note) = (d.text.replacen(&first, &s, 1), BY_NAME),
         None => {
             d.options[yes].is = "";
             d.note = UNREAD;
