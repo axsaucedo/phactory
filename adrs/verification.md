@@ -34,6 +34,8 @@ What made single workflows fail once in a while, and how each is written now: an
 
 `make test-all` asks nobody what passed before and runs everything. It is the check before a merge.
 
+Several machines can share its workflows: `make test-part PART=2/8` plays one part, and `PART=alone` those that judge a time, one after the other with nothing beside them. All parts and `alone` together are every workflow once, and the parts are the same on every system. `tests/parts.txt` has the seconds by which they are made equally long, and `tools/parts.py` says what it leaves out: on Linux those that only a Mac can check. A new workflow needs no line there. `PART="rest FOLDER"` plays what a run elsewhere has not shown green, and refuses results of another commit. The parts are only the workflows: the unit tests, those of the diagram engine and the shader check are in `make test-all` alone, which stays the check before a merge.
+
 Why: he waits for the tests many times a day, and most of those times little has changed. The rule knows only contents and never guesses which tests a change touches. What it can hide is a workflow that passes only most of the time: it is run once for a build and not again. That is why a merge needs `make test-all`.
 
 ## While one works: the workflows that a change touches

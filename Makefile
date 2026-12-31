@@ -54,7 +54,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: fast fast-map fast-run fast-build record help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
+.PHONY: fast fast-map fast-run fast-build record help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick test-part lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -235,6 +235,14 @@ test-quick: build-quick tools ## Run only the workflows whose names start with O
 	@test -n "$(ONLY)" || { echo "say which: make test-quick ONLY=q"; exit 2; }
 	@mkdir -p tmp
 	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
+
+# The same workflows on several machines: all parts and `alone` together are the workflows of test-all, each once.
+# `alone` are those that judge a time, so nothing else may run beside them. tests/parts.txt has the seconds that make the parts equal.
+test-part: override JOBS := $(if $(filter alone,$(PART)),1,$(JOBS))
+test-part: build tools ## Run one part of all workflows: make test-part PART=2/8, PART=alone, or PART="rest FOLDER" for what a run elsewhere has not shown green
+	@test -n "$(PART)" || { echo "say which: make test-part PART=2/8, or PART=alone"; exit 2; }
+	@mkdir -p tmp
+	@only=$$(python3 -B tools/parts.py $(PART)) || exit 1; [ -z "$$only" ] || $(WORKFLOWS) --all yes --only "$$only" --json tmp/test-part.json
 
 # ph and the test tools as one program that forks itself where macOS would look at each start: see tools/fast/src/main.rs.
 # Its place is laid out as this folder is, since scripts in the workflows look for the repository from the path of ph.
