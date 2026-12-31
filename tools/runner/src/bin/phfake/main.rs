@@ -629,13 +629,15 @@ impl FakeProg {
                 (HooksAt::Asks, _) => return end(format!("pressed {}", quote(b))),
                 (HooksAt::List(false), b"t") => on = HooksAt::List(true),
                 (HooksAt::List(trusted), b"\x1b") => return end(if *trusted { format!("trusted {}", all.iter().map(|h| h.1.as_str()).collect::<Vec<_>>().join(" and ")) } else { "trusted none".into() }),
-                (HooksAt::List(false), b"\r") if here(at) > 0 => on = HooksAt::One(0),
+                (HooksAt::List(false), b"\r") => on = HooksAt::One(0),
                 (HooksAt::List(_), _) => at = moved(at, EVENTS.len()),
                 (HooksAt::One(_), b"\x1b") => on = HooksAt::List(false),
                 (HooksAt::One(_), b"t") => return end("trusted one alone".into()),
                 (HooksAt::One(i), _) => on = HooksAt::One(moved(*i, here(at))),
             }
-            let shown = hooks_page(&file, &all, at, &on);
+            // By then it is not reported to ask anything, or the list would keep a card without ph.
+            let quiet = if matches!(on, HooksAt::One(_)) && here(at) == 0 { osc7501("idle", "") } else { String::new() };
+            let shown = quiet + &hooks_page(&file, &all, at, &on);
             self.hooks = Some((file, at, on));
             return (shown.into(), false);
         }
@@ -1478,6 +1480,7 @@ fn hooks_page(file: &str, all: &[(String, String)], at: usize, on: &HooksAt) -> 
             let review = if *trusted { "" } else { "Review      " };
             format!("  Hooks\n  Lifecycle hooks from config and enabled plugins.\n\n{head}  Event                 Installed   Active      {review}Description\n\n{above}{rows}{below}\n  {keys}\n")
         }
+        HooksAt::One(_) if !all.iter().any(|h| h.0 == EVENTS[at]) => format!("  {} hooks\n  Turn hooks on or off. Your changes are saved automatically.\n\n  No hooks installed for this event.\n\n  esc back\n", EVENTS[at]),
         HooksAt::One(i) => {
             let said = std::fs::read_to_string(format!("{file}-as")).unwrap_or("^Bash$|Session flags - /<session-flags>/config.toml|5".into());
             let said: Vec<&str> = said.trim().split('|').collect();
