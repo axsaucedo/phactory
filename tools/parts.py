@@ -1,8 +1,10 @@
 """The names of the workflows of one part, with commas, as ONLY and the runner's --only take them: parts.py 2/8, or parts.py alone.
-parts.py rest FILE...: every workflow that is not green in these results of another machine, so what still has to be played here.
+parts.py rest FOLDER: every workflow that is not green in the results of a run elsewhere, so what still has to be played here. FOLDER has
+run.json, with the branch_commit that was played, and the results of each part in */test-quick.json.
 All parts and alone together are every workflow once. What is left out is said on stderr. tests/parts.txt has the seconds."""
 import json
 import pathlib
+import subprocess
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -34,9 +36,20 @@ alone = [n for n in names if word(n) == "alone"]
 if part == "alone":
     mine = alone
 elif part == "rest":
-    if not sys.argv[2:]:
-        sys.exit("parts: rest needs the results of the other machine")
-    results = [r for f in sys.argv[2:] for r in json.loads(pathlib.Path(f).read_text())["results"]]
+    if len(sys.argv) != 3:
+        sys.exit("parts: rest needs the folder with the results of the run elsewhere")
+    run = pathlib.Path(sys.argv[2])
+
+    def git(*words):
+        return subprocess.run(["git", "-C", root, *words], capture_output=True, text=True, check=True).stdout.strip()
+
+    # Green there says something about these files only if they are the same.
+    played = json.loads((run / "run.json").read_text())["branch_commit"]
+    if played != git("rev-parse", "HEAD"):
+        sys.exit(f"parts: that run played {played}, and this folder is at another commit")
+    if git("status", "--porcelain"):
+        sys.exit("parts: this folder has changes that no commit has, so that run says nothing about it")
+    results = [r for f in sorted(run.glob("*/test-quick.json")) for r in json.loads(f.read_text())["results"]]
     # One that was red anywhere is not green, whatever another part says of it.
     red = {r["name"] for r in results if not r["ok"]}
     mine = [n for n in names if n in red or n not in {r["name"] for r in results}]
