@@ -354,12 +354,24 @@ pub fn state() -> String {
 
 /// With his words: the first line, and under it only what differs from `known`, which is what it was told the last
 /// time. A session that is not named is as it was, so each old copy in its talk stays short.
-fn news(known: &str, facts: &[(String, String)], panes: &[Value]) -> String {
+///
+/// One line for each session: what failed or asks first, then the closed ones, which are nowhere else if they are cut, then
+/// the rest. One that ended since (`ended`, wait.rs) is named though it
+/// looks as before. None for one that only is at work or has things still running: the first line counts them.
+fn news(known: &str, facts: &[(String, String)], panes: &[Value], ended: &[(String, String)]) -> String {
     let known: Vec<(&str, &str)> = known.lines().filter_map(|l| l.split_once('\t')).collect();
-    let mut new: String = facts.iter().filter(|(name, text)| !known.contains(&(name.as_str(), text.as_str()))).map(|(_, text)| format!("- {text}\n")).collect();
-    let mut closed: Vec<&str> = known.iter().map(|k| k.0).filter(|name| !name.is_empty() && !facts.iter().any(|f| f.0 == *name)).collect();
-    closed.dedup();
-    closed.iter().for_each(|name| new += &format!("- {name}: closed\n"));
+    let of = |name: &str| ended.iter().find(|e| !name.is_empty() && e.0 == name);
+    let runs = |name: &str| panes.iter().any(|p| p["name"] == name && !needs(p) && p["shown"] != "error" && p["msg"].as_str().is_some_and(|m| m.ends_with("still running")));
+    let mut changed: Vec<&(String, String)> = facts.iter().filter(|(name, text)| !known.contains(&(name.as_str(), text.as_str())) || of(name).is_some()).filter(|(name, text)| !text.starts_with(GROUPS[1].0) && !runs(name)).collect();
+    let (first, rest): (Vec<_>, Vec<_>) = changed.drain(..).partition(|f| f.1.starts_with(GROUPS[0].0) || f.1.starts_with(GROUPS[3].0));
+    let lines = |of: Vec<&(String, String)>| of.iter().map(|(_, text)| format!("- {text}\n")).collect::<String>();
+    let mut new = lines(first);
+    // Those that are there no more: told before, or ended since.
+    let mut left: Vec<&str> = known.iter().map(|k| k.0).chain(ended.iter().map(|e| e.0.as_str())).filter(|name| !name.is_empty() && !facts.iter().any(|f| f.0 == *name)).collect();
+    left.sort_unstable();
+    left.dedup();
+    left.iter().for_each(|name| new += &of(name).map_or_else(|| format!("- {name}: closed\n"), |e| format!("{}\n", e.1)));
+    new += &lines(rest);
     let out = gone() + &if new.is_empty() { String::new() } else { format!("\n## New since you last heard\n{new}") };
     head("Only what is new, the rest is as before (ph ls --screens)", &told(panes)) + &cut(&out, MOST, "ph ls --screens has every session")
 }
@@ -500,7 +512,8 @@ pub fn tell(hook: bool) {
     let since = snapshot()["since"].as_u64().unwrap_or(0);
     let panes = panes();
     let facts = facts(&panes);
-    let text = if given["hook_event_name"] == "UserPromptSubmit" { news(&file(".said"), &facts, &panes) } else if hook { now() } else { state() };
+    let ended = wait::ended();
+    let text = if given["hook_event_name"] == "UserPromptSubmit" { news(&file(".said"), &facts, &panes, &wait::one_each(&ended)) } else if hook { now() } else { state() };
     if hook {
         if given["hook_event_name"] == "SessionStart" {
             wait::begins(since);
@@ -510,4 +523,8 @@ pub fn tell(hook: bool) {
         let _ = fs::write(format!("{}/.said", dir()), facts.iter().map(|(name, text)| format!("{name}\t{text}\n")).collect::<String>());
     }
     print!("{text}");
+    // Dropped only now that the list was given.
+    if hook {
+        wait::given(&ended);
+    }
 }
