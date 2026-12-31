@@ -70,8 +70,9 @@ say U $PH_FAKE as phantom sh wait.sh 5
 expect waits>=2
 advance 2000
 expect@10 S.text~="code 0\n" U.text!~="code"
-say S clear; sh later.sh 16
-expect S.text~="now-16"
+say S clear; sh later.sh 17
+# A minute more than the 15, since the file has no seconds and ph's own clock is ahead by then.
+expect S.text~="now-17"
 expect waits>=1
 advance 2000
 expect@15 U.text~="code 2\n" U.text~="\nnearly there\n"
