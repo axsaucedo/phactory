@@ -485,6 +485,11 @@ impl Shown {
         Shown { text: plain(text), note, ..self }
     }
 
+    /// Whether it is Codex's list of new hooks, where one key trusts all of them.
+    pub(super) fn trusts_all(&self) -> bool {
+        self.options.iter().any(|o| o.press == ["t"])
+    }
+
     /// Without its yes, since ph could not read what that is for.
     pub(super) fn unread(mut self) -> Shown {
         self.options.iter_mut().filter(|o| o.is == "yes").for_each(|o| (o.is, self.note) = ("", UNREAD));
@@ -615,7 +620,7 @@ impl Core {
     /// A question with what the files of the folder say of it, where its program runs.
     /// None while ph still reads what a yes would be for.
     fn in_full(&self, p: &Pane, mut d: Shown) -> Option<Shown> {
-        if self.permits.hooks.contains_key(&p.id) || d.options.iter().any(|o| o.press == ["t"]) {
+        if self.permits.hooks.contains_key(&p.id) || d.trusts_all() {
             return self.with_hooks(p.id, d);
         }
         let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return Some(d) };

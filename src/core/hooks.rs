@@ -223,9 +223,10 @@ impl Core {
             let screen = screen_text(&self.panes[&id].term);
             let theirs = self.they_are_at(id);
             let mut r = match self.permits.hooks.remove(&id) {
-                Some(r) => r,
-                None if theirs => continue,
-                None => Reading::default(),
+                // What was read counts for its list alone. The question itself is a new one.
+                Some(r) if r.over || r.reads() || !matches!(page(&screen), Some(Page::Asks)) => r,
+                _ if theirs => continue,
+                _ => Reading::default(),
             };
             if theirs && r.reads() {
                 self.let_go(&mut r, THERE);
@@ -305,7 +306,7 @@ impl Core {
     pub(super) fn with_hooks(&self, id: PaneId, d: Shown) -> Option<Shown> {
         match self.permits.hooks.get(&id) {
             Some(r) if r.reads() => None,
-            Some(Reading { over: false, whole: Some(text), changed, .. }) => Some(d.read(text, if *changed { CHANGED } else { "" })),
+            Some(Reading { over: false, whole: Some(text), changed, .. }) if d.trusts_all() => Some(d.read(text, if *changed { CHANGED } else { "" })),
             _ => Some(d.unread()),
         }
     }
