@@ -30,7 +30,8 @@ expect S.text~="option 1 Trust all and continue lasting=true is=yes\noption 2 Co
 # The yes, after another look.
 type p4 "1@h1 A\r"
 expect@15 A.text~="trusted /made/up/first --now" mandate-ledger.md.lines=1 mandate-ledger.md.last~="answer 1 (Trust all and continue) on its card of the Phactory Floor, by keys from a terminal window, t pressed there" mandate-ledger.md.last~="/made/up/first --now"
-# The plain no.
+# The plain no, to the same question once more: for a few seconds after an answer the same words are still the old one.
+advance 5000
 say A hooks one
 advance 1500
 expect@15 asks~="A dialog"
@@ -56,6 +57,7 @@ expect A.text!~="trusted" mandate-ledger.md.lines=2
 type p4 "1 A\r"
 expect@20 A.text~="trusted /made/up/first and /made/up/another and /made/up/third" mandate-ledger.md.lines=3
 # The host user comes to the tab after their yes, while ph reads once more: it is not pressed, and the Floor hears why.
+advance 5000
 say A hooks two
 advance 1500
 expect@20 asks~="A dialog"

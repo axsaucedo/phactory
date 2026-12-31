@@ -11,7 +11,7 @@ write server.sh "for n in whole later far query twice values inside steered unsu
 write import.sh "printf 'Allow external CLAUDE.md file imports?\\n\\nExternal imports:\\n  /made/up/named.md\\n\\n* No, disable external imports\\n- Yes, allow external imports\\n\\nenter to confirm · esc to disable\\n' > start-named; printf 'Allow external CLAUDE.md file imports?\\n\\nExternal imports:\\n' > start-long; seq 60 | sed 's|.*|  /made/up/&.md|' >> start-long; printf '\\n* No, disable external imports\\n- Yes, allow external imports\\n\\nenter to confirm · esc to disable\\n' >> start-long"
 write before.sh "echo 'Allow external CLAUDE.md file imports?'; seq 60; exec claude agent --session-id named"
 write asks.sh "jq -r '.[] | \"card \" + .pane + \" is=\" + ([.options[].is] | join(\"/\")) + \" note=\" + .note + \";\"' phantom/asks.json; echo listed-$((1+1))"
-write text.sh "jq -r '.[] | select(.pane == \"'$1'\") | .text' phantom/asks.json; echo listed-$((1+1))"
+write text.sh "jq -r '.[] | select(.pane == \"'$1'\") | .text' phantom/asks.json | grep mcp.json; echo listed-$((1+1))"
 write floor.sh "exec $PH_FAKE floor"
 size 200 45
 newtab S /bin/sh
