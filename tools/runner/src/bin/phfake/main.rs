@@ -55,7 +55,8 @@
 //!                   With a file "asks-at-paste" in PH_DIR it asks something right after the next paste, once.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
-//!                   hooks FILE is Codex's question about new hooks, those of that file, an EVENT|COMMAND in each row, with the pages behind it.
+//!                   hooks FILE is Codex's question about new hooks, those of that file, an EVENT|COMMAND in each row, with the pages behind it. One without
+//!                   a command is counted in the list and is not on the page of its event.
 //!                   It says "trusted COMMAND and COMMAND" or "trusted none" at the end.
 //!                   wordless FILE is the same with no word of what it asks, as Copilot reports it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
@@ -1462,7 +1463,7 @@ fn hooks_page(all: &[(String, String)], at: usize, on: &HooksAt) -> String {
             format!("  Hooks\n  Lifecycle hooks from config and enabled plugins.\n\n{head}  Event                 Installed   Active      Review      Description\n\n{above}{rows}{below}\n  {keys}\n")
         }
         HooksAt::One(i) => {
-            let here: Vec<&String> = all.iter().filter(|h| h.0 == EVENTS[at]).map(|h| &h.1).collect();
+            let here: Vec<&String> = all.iter().filter(|h| h.0 == EVENTS[at] && !h.1.is_empty()).map(|h| &h.1).collect();
             let rows: String = (0..here.len()).map(|k| format!("{} [!]  {}  Unnamed hook · new\n", mark(k == *i), k + 1)).collect();
             format!("  {0} hooks\n  {1}\n\n{rows}\n  Event     {0}\n  Matcher   ^Bash$\n  Source    Session flags - /<session-flags>/config.toml\n  Command   {2}\n  Mode      Sync\n  Timeout   5s\n  Trust     New hook - review required\n\n\n  t trust · esc back\n", EVENTS[at], need(here.len()), here[*i])
         }

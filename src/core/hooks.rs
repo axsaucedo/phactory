@@ -13,9 +13,10 @@ use crate::layout::PaneId;
 use crate::screen::screen_text;
 use std::time::Duration;
 
-/// How often the screen is looked at while ph reads there, and how long one key may take.
-pub(super) const STEP: Duration = Duration::from_millis(250);
+/// How often the screen is looked at while ph reads there, how long one key may take, and all of the reading. The Floor waits 60 s to hear of a yes.
+pub(super) const STEP: Duration = Duration::from_millis(150);
 const TAKES: Duration = Duration::from_secs(8);
+const READS: Duration = Duration::from_secs(40);
 /// More than this nobody reads on a card, nor how many there may be.
 const LONGEST: usize = 6000;
 const MOST: usize = 12;
@@ -54,7 +55,7 @@ pub(super) fn page(screen: &str) -> Option<Page> {
             let all: Vec<(bool, bool)> = rows[..from].iter().filter_map(|r| cells(r)).filter(|c| c.1.starts_with('[')).map(|(marked, c)| (c.starts_with("[!]"), marked)).collect();
             let text = rows[from..=to].join("\n");
             let whole = rows[from].split_whitespace().nth(1) == Some(event) && text.contains("\n  Command  ") && all.iter().filter(|h| h.1).count() == 1;
-            let cut = rows[..=last].iter().any(|r| r.contains('…') || r.trim_start().starts_with(['↑', '↓']));
+            let cut = rows[..=last].iter().any(|r| r.contains('…') || r.ends_with("...") || r.trim_start().starts_with(['↑', '↓']));
             if whole && !cut { Some(Page::Hooks(event.into(), all, text)) } else { none() }
         }
         end if end.ends_with("esc close") => {
@@ -82,15 +83,47 @@ struct Given {
     line: String,
 }
 
+/// What has to stand there after a key of ph's, before the next one goes out: another key at the same page could answer it.
+enum Want {
+    List,
+    /// The list with the mark at this event, or at one that is none of these.
+    At(String),
+    Beyond(Vec<String>),
+    /// The page of this event, with the mark at this one.
+    Hooks(String, usize),
+    Trusted,
+    Gone,
+}
+
+impl Want {
+    fn met(&self, page: &Page) -> bool {
+        let marked = |events: &[(String, usize, bool)]| events.iter().find(|e| e.2).map(|e| e.0.clone()).unwrap_or_default();
+        match (self, page) {
+            (Want::List, Page::List(..)) | (Want::Trusted, Page::Trusted) => true,
+            (Want::At(e), Page::List(events, ..)) => marked(events) == *e,
+            (Want::Beyond(old), Page::List(events, ..)) => !old.contains(&marked(events)),
+            // One that is not whole says so itself, and has no event.
+            (Want::Hooks(e, i), Page::Hooks(event, all, _)) => all.is_empty() || event == e && all.get(*i).is_some_and(|h| h.1),
+            _ => false,
+        }
+    }
+}
+
 /// What ph has read of the hooks in a pane.
 #[derive(Default)]
 pub(super) struct Reading {
     /// The event, which of its hooks, and what its page says.
     seen: Vec<(String, usize, String)>,
-    /// How many rows the mark went down in the list, for the way back.
+    /// How many rows the mark went down in the list, and the event where it began, for the way back.
     down: usize,
-    /// The screen at which ph pressed something, and when: until it is another one nothing more is pressed.
-    pressed: Option<(String, Instant)>,
+    top: String,
+    /// What the last key leads to, and when it went out.
+    pressed: Option<(Want, Instant)>,
+    /// The last look. Only a screen that stands there twice counts: a frame may be drawn by half.
+    last: String,
+    began: Option<Instant>,
+    /// How many new hooks the list says that the event has whose page is open.
+    says: usize,
     /// All of them as the card shows them, once they are read.
     whole: Option<String>,
     /// Why there is no yes, for good: ph could not read all, or the host user came to the pane. Nothing more is pressed then.
@@ -104,7 +137,7 @@ pub(super) struct Reading {
 
 enum Step {
     Wait,
-    Press(Vec<&'static str>),
+    Press(Vec<&'static str>, Want),
     /// All are read, just now.
     Read(String),
     /// It cannot be read, or is no longer there.
@@ -117,46 +150,38 @@ impl Reading {
     }
 
     fn step(&mut self, screen: &str) -> Step {
-        if let Some((was, when)) = &self.pressed {
-            if was == screen {
-                return if when.elapsed() > TAKES { Step::Fail } else { Step::Wait };
-            }
+        let twice = std::mem::replace(&mut self.last, screen.into()) == screen;
+        let late = self.pressed.as_ref().is_some_and(|p| p.1.elapsed() > TAKES) || self.began.get_or_insert_with(Instant::now).elapsed() > READS;
+        let wait = if late { Step::Fail } else { Step::Wait };
+        let Some(page) = page(screen).filter(|p| twice && self.pressed.as_ref().is_none_or(|w| w.0.met(p))) else { return wait };
+        if late {
+            return Step::Fail;
         }
-        let Some(page) = page(screen) else {
-            // It draws, or it is over.
-            let since = self.pressed.as_ref().map_or(TAKES, |p| p.1.elapsed());
-            return if since >= TAKES { Step::Fail } else { Step::Wait };
-        };
-        let go = |from: usize, to: usize| Step::Press(vec![if to < from { "Up" } else { "Down" }; to.abs_diff(from)]);
         match page {
-            Page::Trusted if self.trusted => Step::Press(vec!["Escape"]),
-            Page::Trusted => Step::Fail,
-            _ if self.trusted => if self.pressed.as_ref().is_some_and(|p| p.1.elapsed() < TAKES) { Step::Wait } else { Step::Fail },
-            Page::Asks if self.seen.is_empty() && self.given.is_none() => Step::Press(vec!["Enter"]),
-            Page::Asks => Step::Fail,
-            Page::Hooks(_, all, _) if all.is_empty() || self.unfit => {
-                self.unfit = true;
-                Step::Press(vec!["Escape"])
-            }
+            Page::Trusted if self.trusted => Step::Press(vec!["Escape"], Want::Gone),
+            Page::Asks if self.pressed.is_none() && self.given.is_none() => Step::Press(vec!["Enter"], Want::List),
+            Page::Trusted | Page::Asks => Step::Fail,
             Page::Hooks(event, all, text) => {
-                let known = |i: usize| self.seen.iter().any(|s| s.0 == event && s.1 == i);
                 let at = all.iter().position(|h| h.1).unwrap_or(0);
                 // Its command may have a password in it, and what a card says is kept in files.
                 let command = text.split_once("\n  Command  ").map_or("", |t| t.1);
                 let joined = command.lines().map(str::trim).collect::<String>();
-                if all[at].0 && !known(at) {
-                    if secret(command) || secret(&joined) {
-                        self.unfit = true;
-                        return Step::Press(vec!["Escape"]);
-                    }
-                    self.seen.push((event, at, text));
-                    return self.step_on(&all, at);
+                self.unfit |= all.iter().filter(|h| h.0).count() != self.says || secret(command) || secret(&joined);
+                let known = |seen: &[(String, usize, String)], i: usize| seen.iter().any(|s| s.0 == event && s.1 == i);
+                if !self.unfit && all[at].0 && !known(&self.seen, at) {
+                    self.seen.push((event.clone(), at, text));
                 }
-                self.step_on_from(&event, &all, at)
+                match (0..all.len()).find(|i| all[*i].0 && !known(&self.seen, *i)).filter(|_| !self.unfit) {
+                    Some(to) => Step::Press(vec![if to < at { "Up" } else { "Down" }; to.abs_diff(at)], Want::Hooks(event, to)),
+                    None => Step::Press(vec!["Escape"], Want::List),
+                }
             }
             Page::List(events, new, more) => {
                 let left = |e: &(String, usize, bool)| self.seen.iter().filter(|s| s.0 == e.0).count() < e.1;
                 let at = events.iter().position(|e| e.2).unwrap_or(0);
+                if self.top.is_empty() {
+                    self.top = events[at].0.clone();
+                }
                 if self.unfit || new > MOST || self.seen.len() > new {
                     Step::Fail
                 } else if self.seen.len() == new {
@@ -165,29 +190,20 @@ impl Reading {
                     let text = format!("  Hooks need review\n  {head}\n\n{}", all.join("\n\n"));
                     if text.len() > LONGEST { Step::Fail } else { Step::Read(text) }
                 } else if left(&events[at]) {
-                    Step::Press(vec!["Enter"])
+                    self.says = events[at].1;
+                    // The mark begins at the first one there.
+                    Step::Press(vec!["Enter"], Want::Hooks(events[at].0.clone(), 0))
                 } else if let Some(to) = (at..events.len()).find(|i| left(&events[*i])) {
                     self.down += to - at;
-                    go(at, to)
+                    Step::Press(vec!["Down"; to - at], Want::At(events[to].0.clone()))
                 } else if more {
                     self.down += events.len() - at;
-                    go(at, events.len())
+                    Step::Press(vec!["Down"; events.len() - at], Want::Beyond(events.into_iter().map(|e| e.0).collect()))
                 } else {
                     Step::Fail
                 }
             }
         }
-    }
-
-    /// To the next new hook of the same event, or back to the list.
-    fn step_on(&self, all: &[(bool, bool)], at: usize) -> Step {
-        let event = self.seen.last().map_or("", |s| s.0.as_str());
-        self.step_on_from(event, all, at)
-    }
-
-    fn step_on_from(&self, event: &str, all: &[(bool, bool)], at: usize) -> Step {
-        let next = (0..all.len()).find(|i| all[*i].0 && !self.seen.iter().any(|s| s.0 == event && s.1 == *i));
-        Step::Press(next.map_or(vec!["Escape"], |to| vec![if to < at { "Up" } else { "Down" }; to.abs_diff(at)]))
     }
 }
 
@@ -195,17 +211,17 @@ impl Core {
     /// Goes on with the reading of new hooks, a key at a time, wherever the host user is not. If they come to such a pane, ph lets go of it at
     /// once: it presses nothing more there, and the card has no yes.
     pub(super) fn read_hooks(&mut self) {
-        self.permits.hooks.retain(|id, _| self.panes.contains_key(id));
-        let codex = |id: &PaneId| self.panes.get(id).is_some_and(|p| p.exit.is_empty() && self.fg_info(p).agent.is_some_and(|a| a.1 == "codex"));
         let asks = self.panes.values().filter(|p| p.at_prompt() && matches!(page(&screen_text(&p.term)), Some(Page::Asks))).map(|p| p.id);
         let all: Vec<PaneId> = asks.chain(self.permits.hooks.keys().copied()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         for id in all {
-            if !codex(&id) {
-                self.permits.hooks.remove(&id);
+            if !self.panes.get(&id).is_some_and(|p| p.exit.is_empty() && self.fg_info(p).agent.is_some_and(|a| a.1 == "codex")) {
+                if let Some(mut r) = self.permits.hooks.remove(&id) {
+                    self.let_go(&mut r, UNREADABLE);
+                }
                 continue;
             }
             let screen = screen_text(&self.panes[&id].term);
-            let theirs = self.sees(id) || self.panes[&id].typed_lately(HIS).is_some();
+            let theirs = self.they_are_at(id);
             let mut r = match self.permits.hooks.remove(&id) {
                 Some(r) => r,
                 None if theirs => continue,
@@ -223,14 +239,13 @@ impl Core {
             }
             match r.step(&screen) {
                 Step::Wait => {}
-                Step::Press(keys) => {
-                    let over = r.trusted;
+                Step::Press(keys, want) => {
                     if self.press_there(id, &keys).is_err() {
                         self.let_go(&mut r, UNREADABLE);
-                    } else if over {
+                    } else if matches!(want, Want::Gone) {
                         continue;
                     }
-                    r.pressed = Some((screen, Instant::now()));
+                    r.pressed = Some((want, Instant::now()));
                 }
                 Step::Fail => self.let_go(&mut r, UNREADABLE),
                 Step::Read(text) => {
@@ -239,7 +254,7 @@ impl Core {
                         if same {
                             self.permits.dialogs.iter_mut().filter(|d| d.code == g.code).for_each(|d| d.left = None);
                             match self.press_answer(&g.id, "1", id, &["t"], &g.line, Effect::Left(g.code.clone())) {
-                                Ok(()) => (r.trusted, r.pressed) = (true, Some((screen, Instant::now()))),
+                                Ok(()) => (r.trusted, r.pressed, r.began) = (true, Some((Want::Trusted, Instant::now())), None),
                                 Err(e) => {
                                     self.permits.dialogs.iter_mut().filter(|d| d.code == g.code).for_each(|d| (d.given, d.failed) = (false, e.clone()));
                                     self.answer_entered(&g.id, Err(&e), false);
@@ -270,6 +285,11 @@ impl Core {
         self.answer_entered(&g.id, Err(why), false);
     }
 
+    /// They see that pane, or typed there a moment ago.
+    fn they_are_at(&self, id: PaneId) -> bool {
+        self.sees(id) || self.panes[&id].typed_lately(HIS).is_some()
+    }
+
     fn press_there(&mut self, id: PaneId, keys: &[&'static str]) -> Result<(), String> {
         self.panes[&id].hears()?;
         for k in keys.iter().filter_map(|k| input::named_key(k)) {
@@ -292,15 +312,17 @@ impl Core {
 
     /// Their yes to all of them: ph reads each once more, and presses it only if they are what the card said.
     pub(super) fn trust_hooks(&mut self, id: PaneId, req: &str, code: &str, line: &str) -> Result<(), String> {
-        let r = self.permits.hooks.get_mut(&id).filter(|r| !r.over && r.whole.is_some() && !r.reads()).ok_or("ph has not read these hooks; nothing was answered")?;
-        // Before anything else: a yes that comes back with an error must not be pressed later.
-        self.panes[&id].hears()?;
-        r.given = Some(Given { id: req.into(), code: code.into(), line: line.into() });
-        r.seen.clear();
-        r.changed = false;
-        let up = vec!["Up"; std::mem::take(&mut r.down)];
-        r.pressed = if up.is_empty() { None } else { Some((screen_text(&self.panes[&id].term), Instant::now())) };
+        let r = self.permits.hooks.get(&id).filter(|r| !r.over && r.whole.is_some() && !r.reads()).ok_or("ph has not read these hooks; nothing was answered")?;
+        let (up, top) = (vec!["Up"; r.down], r.top.clone());
+        if self.they_are_at(id) {
+            return Err(THERE.into());
+        }
+        // A yes that comes back with an error is not kept, so it can press nothing later.
+        self.press_there(id, &up)?;
+        let whole = self.permits.hooks.remove(&id).and_then(|r| r.whole);
+        let given = Some(Given { id: req.into(), code: code.into(), line: line.into() });
+        self.permits.hooks.insert(id, Reading { whole, given, pressed: Some((Want::At(top), Instant::now())), ..Reading::default() });
         self.permits.dialogs.iter_mut().filter(|d| d.code == code).for_each(|d| d.given = true);
-        self.press_there(id, &up)
+        Ok(())
     }
 }

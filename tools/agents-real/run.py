@@ -240,7 +240,9 @@ class Agent:
         q = r.card(pane, 'Hooks need review', 60)
         new, asked, bare = given - getattr(self, 'trusted', set()), to_review(q['text']), lambda t: re.sub(r'\s', '', t)
         assert new and asked == len(new), 'it asks about %d hooks, and %d of ph are new' % (asked, len(new))
-        assert bare(q['text']).count(bare(accept.PH)) == len(re.findall('^  Command  ', q['text'], re.M)) == asked, 'a command on the card is not of this ph: ' + q['text']
+        # Each command whole, as ph gave it, but for the breaks of its rows: Codex may cut one that is long.
+        whole = [bare(json.loads(re.search(r'command=("(?:[^"\\]|\\.)*")', h).group(1))) for h in new]
+        assert all(w in bare(q['text']) for w in whole) and len(re.findall('^  Command  ', q['text'], re.M)) == asked, 'the card has not each command of ph whole: ' + q['text']
         self.two_answers(q)
         r.press(r.floor, '1 %s\r' % pane); until(lambda: pane not in r.cards() and not self.reviewing(pane), 60, 'the end of the page with the hooks')
         self.trusted = given | getattr(self, 'trusted', set())
@@ -261,7 +263,8 @@ class Agent:
             Printed is what the screen shows after each."""
             def show(c, what): time.sleep(2); print('        %s\n%s' % (what, '\n'.join('        | ' + l[:230] for l in r.screen(c).splitlines() if l.strip())), flush=True)
             for c, yes in (n + '22', False), (n + '21', True):
-                folder = self.folder(c); r.ph('new', '-n', c, '-c', folder, '--level', 'worker', '--', n); r.card(c, str(folder), 60); r.answer('yes', c)
+                # The second one in half the width: whether Codex cuts a long command there nobody has seen yet.
+                folder = self.folder(c); r.ph('new', *(['--right', n + '22'] if yes else []), '-n', c, '-c', folder, '--level', 'worker', '--', n); r.card(c, str(folder), 60); r.answer('yes', c)
                 q = r.card(c, 'Hooks need review', 60); print('        its card\n' + '\n'.join('        | ' + l[:230] for l in q['text'].splitlines()), flush=True)
                 self.two_answers(q)
                 if yes: self.trust_hooks(c, folder)
