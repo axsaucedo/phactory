@@ -83,7 +83,7 @@ flowchart TD
   main --> added & apply & auto & client & find & heavy & input & lead & notify & permit & plug & quick & ran & rows & screen & server & setup & tell & told & view & waiting
   added --> client & index & plug & quick
   agents --> proc & told
-  apply --> client & find
+  apply --> client & find & told
   auto --> agents & client & quick & rows
   client --> command & fx & permit & proto & server
   clock
@@ -96,7 +96,7 @@ flowchart TD
   find --> agents & client & draw & index & look & plug & proc & rows & state & temp & told & waiting
   full --> command & permit
   fx --> auto & clock & draw & layout & look & state
-  heavy --> client & clock & proc & ran
+  heavy --> client & clock & main & proc & ran
   index --> agents & client & temp
   input --> clock & vt
   layout
