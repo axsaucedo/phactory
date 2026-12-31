@@ -21,6 +21,8 @@ const LONGEST: usize = 6000;
 const MOST: usize = 12;
 
 const LIST: &str = "t trust all · enter review · esc close";
+const UNREADABLE: &str = "ph couldn't read the hooks again, so your yes pressed nothing. Answer in the tab.";
+const THERE: &str = "You were in its tab, so your yes pressed nothing. Answer there.";
 const CHANGED: &str = "A hook has changed since this card was made, so your yes pressed nothing. Read it again and answer.";
 
 pub(super) enum Page {
@@ -210,7 +212,7 @@ impl Core {
                 None => Reading::default(),
             };
             if theirs && r.reads() {
-                self.let_go(&mut r);
+                self.let_go(&mut r, THERE);
             }
             if !r.reads() {
                 // It is kept for as long as one of those pages is there.
@@ -224,13 +226,13 @@ impl Core {
                 Step::Press(keys) => {
                     let over = r.trusted;
                     if self.press_there(id, &keys).is_err() {
-                        self.let_go(&mut r);
+                        self.let_go(&mut r, UNREADABLE);
                     } else if over {
                         continue;
                     }
                     r.pressed = Some((screen, Instant::now()));
                 }
-                Step::Fail => self.let_go(&mut r),
+                Step::Fail => self.let_go(&mut r, UNREADABLE),
                 Step::Read(text) => {
                     let same = r.whole.as_ref() == Some(&text);
                     if let Some(g) = r.given.take() {
@@ -255,10 +257,10 @@ impl Core {
         }
     }
 
-    fn let_go(&mut self, r: &mut Reading) {
+    fn let_go(&mut self, r: &mut Reading, why: &str) {
         r.over = true;
         if let Some(g) = r.given.take() {
-            self.not_pressed(&g, "ph could not read the hooks once more, or you came to their tab, so nothing was pressed");
+            self.not_pressed(&g, why);
         }
     }
 

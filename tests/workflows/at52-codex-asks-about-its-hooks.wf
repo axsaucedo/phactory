@@ -55,6 +55,21 @@ expect@5 S.text~="listed-2" S.text~="card A note=A hook has changed since this c
 expect A.text!~="trusted" mandate-ledger.md.lines=2
 type p4 "1 A\r"
 expect@20 A.text~="trusted /made/up/first and /made/up/another and /made/up/third" mandate-ledger.md.lines=3
+# The host user comes to the tab after their yes, while ph reads once more: it is not pressed, and the Floor hears why.
+say A hooks two
+advance 1500
+expect@20 asks~="A dialog"
+type p4 "1@h3 A\r"
+expect@5 A.text~="PreToolUse hooks"
+focus A
+advance 1500
+focus S
+say S clear; sh see.sh
+expect@5 S.text~="h3 not entered You were in its tab, so your yes pressed nothing. Answer there." A.text!~="trusted" mandate-ledger.md.lines=3
+type A "\x1b"
+sleep 300
+type A "\x1b"
+expect@5 A.text~="trusted none"
 # What looks like a password stands on no card: no yes, and none that the Floor sends.
 write word "Stop|/made/up/first --password abc"
 say A hooks word
