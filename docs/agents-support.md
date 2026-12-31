@@ -16,7 +16,7 @@ As of 28 December 2026. The versions tried were Claude Code 2.1.353 to 2.1.358, 
 **A push by force that waits for your yes,** with the real programs, a scripted model and 2 made-up repositories: an ordinary push goes through without a card of ph, a no stops the one by force, and a yes lets it run.
 
 - **Claude Code 2.1.358,** 31 December 2026: for a worker, for a subagent, and for the phantom, whose question stands in its own pane. `claude -p` has nobody to ask, so it is refused. With `--dangerously-skip-permissions` it passed on a build of 30 December.
-- **Codex 0.180.0,** on a build of 30 December: for a worker.
+- **Codex 0.180.0,** 31 December 2026: for a worker.
 - **Copilot CLI 1.0.130,** 30 December: for a worker. One with `--allow-all` was not tried.
 - The other acts that ph holds were tried with stand-ins only.
 
