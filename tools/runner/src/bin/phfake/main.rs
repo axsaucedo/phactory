@@ -62,6 +62,7 @@
 //!                   With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
 //!                   While there is a file "deaf" in PH_DIR it reads nothing that is typed, until there is a file "hears" too.
 //!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn, and takes that file away just before.
+//!                   With a file "slowly" a dialog that has its keys says so in "told-slowly-PANE" and stands there until that file is gone, a minute at most.
 //!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
 //!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
 //!                   question of its own once the command is typed, or in place of what that key does there, once, and reports no state for it.
@@ -654,9 +655,16 @@ impl FakeProg {
                 return (Vec::new(), false);
             }
             SHOWN.fetch_add(1, Ordering::SeqCst);
-            // On a busy Mac the question stands there for a while after its key.
-            if std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("slowly").exists() {
-                std::thread::sleep(Duration::from_millis(1500));
+            // On a busy Mac the question stands there for a while after its key: here until the workflow takes the file away.
+            if in_dir("slowly") {
+                let var = |n: &str| std::env::var(n).unwrap_or_default();
+                let _ = std::fs::write(format!("{}/told-slowly-{}", var("PH_DIR"), var("PH_PANE")), "has its key");
+                for _ in 0..6000 {
+                    if !in_dir("slowly") {
+                        break;
+                    }
+                    sleep_ms(10);
+                }
             }
             return ((osc7501("working", "") + &format!("\x1b[2J\x1b[Hpressed {}\r\n", quote(&keys))).into(), false);
         }
