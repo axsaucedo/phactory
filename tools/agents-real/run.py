@@ -368,8 +368,8 @@ class Agent:
             told = lambda d: json.loads((r.dir / 'config/.claude.json').read_text())['projects'][str(d)]
             settings = lambda d: json.loads((d / '.claude/settings.local.json').read_text())
             for pane, file, text, changed, words, shown, took in [
-                    (n + '7', '.mcp.json', servers(), servers('changed'), 'Use this MCP server', '/usr/bin/true', lambda d: settings(d)['enabledMcpjsonServers'] == ['made-up']),
-                    (n + '8', 'CLAUDE.md', 'See @%s\n' % made, 'See @%s\nIt has another row now.\n' % made, 'Yes, allow external imports', str(made), lambda d: told(d)['hasClaudeMdExternalIncludesApproved'] is True)][which:which + 1]:
+                    (n + '32', '.mcp.json', servers(), servers('changed'), 'Use this MCP server', '/usr/bin/true', lambda d: settings(d)['enabledMcpjsonServers'] == ['made-up']),
+                    (n + '33', 'CLAUDE.md', 'See @%s\n' % made, 'See @%s\nIt has another row now.\n' % made, 'Yes, allow external imports', str(made), lambda d: told(d)['hasClaudeMdExternalIncludesApproved'] is True)][which:which + 1]:
                 folder = self.folder(pane); (folder / file).write_text(text)
                 r.ph('new', '-n', pane, '-c', folder, '--', n); r.card(pane, str(folder), 60); r.press(r.floor, 'yes %s\r' % pane)
                 q = r.card(pane, words); print('        its card: %s\n' % q['note'] + '\n'.join('        | ' + l[:230] for l in q['text'].splitlines()), flush=True)
@@ -648,7 +648,7 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
             """How to resume an old, long conversation is asked only if Claude Code has written a summary of it in the background, which it does for
             those who pay by a plan. So this one believes in a plan, which is MADE UP: it stands in the folder of this trial, no login of anybody is
             read, and the model is ours. macOS closes the network and the keychain for it, and that is tried first. After a restart two sessions ask, one press answers both, and one that lasts goes to one alone."""
-            config, claude, panes = r.dir / 'config', r.dir / 'bin/claude', [n + '11', n + '12']
+            config, claude, panes = r.dir / 'config', r.dir / 'bin/claude', [n + '34', n + '35']
             (config / '.credentials.json').write_text(json.dumps({'claudeAiOauth': {'accessToken': 'made-up', 'refreshToken': 'made-up', 'expiresAt': int(time.time() + 86400) * 1000, 'scopes': ['user:inference', 'user:profile'], 'subscriptionType': 'max'}}))
             (r.dir / 'bin/security').write_text('#!/bin/sh\nexit 44\n'); (r.dir / 'bin/security').chmod(0o755)  # it finds nothing in a keychain
             (r.dir / 'closed.sb').write_text(CLOSED); shut = '/usr/bin/sandbox-exec -f %s ' % (r.dir / 'closed.sb')
