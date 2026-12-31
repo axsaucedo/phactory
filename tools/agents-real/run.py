@@ -311,6 +311,13 @@ class Agent:
         def no():
             r.ask(a, 'touch no.txt'); r.card(a, 'touch no.txt'); r.answer('no', a)
             until(lambda: r.pane(a)['state'] in ('idle', 'done'), 30, 'the end of the turn'); assert not (self.at / 'no.txt').exists(), 'it ran after a no'
+        def three():
+            """A no that is the third answer: its mark goes over the second one, below which Claude Code's own row of keys may be another one."""
+            c = n + '31'; at = self.open(c, args=('--permission-mode', 'default'))
+            r.ask(c, 'ln -s made-up three.txt'); q = r.card(c, 'ln -s made-up three.txt')
+            assert re.search(r'^ *3\. No', q['text'], re.M) and q['no'] and '❯ 1. Yes' in q['text'], q
+            print('        its card, answered with no:\n' + '\n'.join('        | ' + l for l in q['text'].splitlines()), flush=True)
+            r.answer('no', c); until(lambda: r.pane(c)['state'] in ('idle', 'done'), 30, 'the end of the turn'); assert not os.path.lexists(at / 'three.txt'), 'it ran after a no'
         def changed():
             r.ask(a, 'touch first.txt'); old = r.card(a, 'touch first.txt')
             r.press(a, '\x1b[27u'); until(lambda: r.pane(a)['state'] in ('idle', 'done'), 30, 'the end of the turn')
@@ -683,7 +690,7 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
         if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
         # The hooks come first: once they are trusted Codex asks no more.
-        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([three, start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
