@@ -36,19 +36,26 @@ expect@20 A.state=working B.state=working C.text~="No conversation found" D.stat
 expect A.text~="took 1 lines: From ph: ph stopped at " B.text~="took 1 lines: From ph: ph stopped at " D.text!~="From ph"
 focus S
 say S clear; $PH_FAKE as phantom sh wait.sh 1 SessionStart
-# So long it may still come back by itself.
-sleep 1500
-expect S.text!~="code"
+# So long it may still come back by itself. ph looks at these with each thing that is due, and a wait that has heard something is no longer held.
+expect@10 waits>=1
+advance 1000
+expect@10 waits>=1 S.text!~="code"
 advance 31000
 expect@20 S.text~="code 2\n" S.text~="\nend" S.text~=" C \"cherries\" cut: by a restart of ph at " S.text~=", was: the page\n" S.text!~=" A " S.text!~=" B " S.text!~=" D "
 # Once: the next wait hears nothing of it. A new one is started there and goes on, so it is no row for him either.
 say S clear; $PH_FAKE as phantom sh wait.sh 2 Stop
+expect@10 waits>=1
 say C claude --session-id s-c
 expect@10 C.state=idle C.text!~="From ph"
 phrun N tell C "go on"
 expect N.code=0 C.state=working
 advance 601000
-sleep 2100
-expect S.text!~="code"
+expect@10 waits>=1 S.text!~="code"
 phrun W waiting
 expect W.out!~="work was running" W.out!~="cut by" unhandled=0
+# The wait still stood: what wakes it now is the only thing that it says, and nothing cut is with it.
+say C ask
+expect@20 S.text~="code 2\nend"
+# What is typed goes through one queue, so whatever ph had told this one would stand before this line.
+say D look
+expect@5 D.text~="resumed s-d\n> look\nsaid: look"

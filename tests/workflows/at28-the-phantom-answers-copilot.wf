@@ -124,8 +124,10 @@ say N clear; cat $PH_DIR/second; copilot keylog
 expect@5 N.text~="Do you want to run this command?" N.text~="keys ready"
 say phantom clear; sh y.sh N --yes 7 no11
 expect@10 phantom.text~="N did not get it: the line to type in is not on its screen" phantom.text~="code=1 no11"
-sleep 300
 expect N.state=none N.text!~="all=" mandate-ledger.md.last~="N did not get the yes above: the line to type in is not on its screen"
+# It shows all that it ever got, in its order, and this key comes after whatever ph had pressed.
+type N z
+expect@5 N.text~="all=z"
 # What it has read counts until a key goes to that pane, whoever pressed it, also where the same question stands there again.
 attach
 focus C
@@ -183,3 +185,9 @@ expect@5 C.text~="outside the sandbox"
 advance 11000
 say phantom clear; sh r.sh C --yes 7 un7
 expect@10 phantom.text~="ph does not know the question on its screen, so it is answered in its tab, C; nothing was answered\ncode=1 un7" C.text!~="pressed" mandate-ledger.md.last!~="un7"
+# The question says which keys ended it: only this one, and none of ph's before it.
+keys Escape
+expect@5 C.text~="pressed \"\\x1b\""
+type A "\x1b"
+type X "\x1b"
+expect@5 A.text~="pressed \"\\x1b\"" X.text~="pressed \"\\x1b\""
