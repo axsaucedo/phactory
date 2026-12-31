@@ -59,6 +59,7 @@
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
+//!                   While there is a file "after-r" in PH_DIR it draws that in place of the list once r was pressed, and Escape closes it.
 //!                   While there is a file "deaf" in PH_DIR it reads nothing that is typed, until there is a file "hears" too.
 //!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn, and takes that file away just before.
 //!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
@@ -631,6 +632,9 @@ impl FakeProg {
                 _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
             }
             self.blocked = Some((at, again, page));
+            if let Some(drawn) = (b == b"r").then(|| std::fs::read_to_string(std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("after-r")).ok()).flatten() {
+                return (format!("\x1b[2J\x1b[H{}", drawn.replace('\n', "\r\n")).into(), false);
+            }
             return (blocked_list(&rows, at, page).into(), false);
         }
         if let Some(mut keys) = self.dialog.take() {

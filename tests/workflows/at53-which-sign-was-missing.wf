@@ -1,0 +1,65 @@
+# Once r was pressed ph closes Claude Code's list, and only then the yes counts. If ph does not know the list any more, it presses nothing,
+# says so on the card, and its log says which of the two signs of the list was missing, its title or its last row: with no word of the screen.
+# The list and what comes in its place are made up.
+ref: a yes on the card presses what is needed
+size 200 45
+newtab S /bin/sh
+newtab A fake:claude agent
+write floor.sh "exec $PH_FAKE floor"
+write ask "⏺ I stopped there.\n\n╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions\n│ Claude says: Push the three lines\n│ │ const r = await tools.Bash({command: \"git push origin main\"});\n│ │ r\n╰ ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
+write went "# Went on.\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
+write recent "[[\"Push with force\",\"const r = await tools.Bash({command: \\\"git push origin main --force\\\"});\"],[\"Push the three lines\",\"const r = await tools.Bash({command: \\\"git push origin main\\\"});\\nr\"]]"
+write put.sh "cp $1 now; echo put-$1-$((1+1))"
+term T 200 45 +shader
+expect clients=1 A.state=idle
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+say S clear; sh put.sh ask
+expect@5 S.text~="put-ask-2"
+say A dialog now
+expect@5 A.state=done
+advance 1500
+expect@10 asks~="A dialog"
+say S clear; sh put.sh went
+expect@5 S.text~="put-went-2" A.text~="Went on"
+advance 1500
+expect@10 asks~="A gone"
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+# The title stands, and the last row is another one.
+write after-r "  Permissions  Recently blocked   Allow\n\n  made-up rows\n\n  1 to retry\n"
+type A "on\r"
+expect@5 A.text~="said: on"
+advance 11000
+type p4 "yes\r"
+expect@10 A.text~="made-up rows"
+advance 5000
+expect@10 p4.text~="r was pressed at that action, but ph did not close the list, since Claude Code did not show its list"
+expect log~="\"after_r\":true,\"list\":{\"last_row\":false,\"title\":true},\"pane\":\"A\"" log!~="made-up rows"
+expect A.text!~="let go"
+focus A
+termkeys T Escape
+expect@5 A.text~="let go: ["
+say A finish
+termkeys T C-a g
+expect@5 A.state=done
+# The last row stands, below another title.
+write after-r "  Permissions   Allow\n\n  made-up rows\n\n  esc to close\n"
+type A "on\r"
+expect@5 A.text~="said: on"
+advance 11000
+type p4 "yes\r"
+expect@10 A.text~="made-up rows"
+advance 5000
+expect@10 p4.text~="r was pressed at that action, but ph did not close the list, since Claude Code did not show its list"
+expect log~="\"after_r\":true,\"list\":{\"last_row\":true,\"title\":false},\"pane\":\"A\"" log!~="made-up rows"
+expect A.text!~="let go"
+focus A
+termkeys T Escape
+expect@5 A.text~="let go: ["
+say A finish
+termkeys T C-a g
+expect@5 A.state=done
