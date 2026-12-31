@@ -421,8 +421,14 @@ impl Core {
         // Only for one that cannot be read. One that is not there was forgotten on purpose.
         let good = std::path::Path::new(&path).exists().then(|| std::fs::read(format!("{path}{}", disk::GOOD)).ok()).flatten().and_then(|b| serde_json::from_slice::<Saved>(&b).ok());
         let then = if good.is_some() { "the last one that was whole is taken, from about a second before" } else { "ph starts empty" };
+        let there = std::path::Path::new(&path).exists();
         let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", then).or(good) else {
-            self.save_waiting(&[]); // forgotten with the panes that they were for
+            // Forgotten on purpose, the messages go with the panes that they were for. A broken layout takes none of them with it.
+            if !there {
+                self.save_waiting(&[]);
+            } else if let Some(d) = self.dir() {
+                set_aside(&format!("{d}/{WAITING}"));
+            }
             return;
         };
         self.on_disk.0 = s.panes.len();
@@ -587,7 +593,12 @@ impl Core {
             }
         }
         if let Some(file) = self.dir().map(|d| format!("{d}/{WAITING}")) {
-            let waiting: Vec<super::tell::Waiting> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).map_err(|e| eprintln!("ph: cannot read {file}: {e}")).ok()).unwrap_or_default();
+            let read = std::fs::read(&file).ok().map(|b| serde_json::from_slice::<Vec<super::tell::Waiting>>(&b));
+            if let Some(Err(e)) = &read {
+                eprintln!("ph: cannot read {file}: {e}");
+                set_aside(&file);
+            }
+            let waiting = read.and_then(Result::ok).unwrap_or_default();
             self.take_back(waiting);
         }
         self.missing.also(unknown);
@@ -600,6 +611,12 @@ impl Core {
         self.relayout();
         self.save();
     }
+}
+
+/// Kept under another name, so that the next write does not go over it.
+fn set_aside(file: &str) {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let _ = std::fs::rename(file, format!("{file}.unreadable-{secs}"));
 }
 
 /// A shell, by its program's name: it comes back as itself after a restart.

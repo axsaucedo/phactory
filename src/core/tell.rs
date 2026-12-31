@@ -381,8 +381,13 @@ impl Core {
         if clock::epoch() >= t.until {
             return Some(LATE);
         }
-        let there = self.panes.get(&t.pane).and_then(|p| p.agent.as_ref()).is_some_and(|a| !a.id.is_empty() && a.id == *session);
-        (!there).then_some(GONE)
+        let pane = self.panes.get(&t.pane);
+        match pane.and_then(|p| p.agent.as_ref()).filter(|a| !a.id.is_empty()) {
+            Some(a) if a.id == *session => None,
+            // ph may learn the id only once the agent is back.
+            None if pane.is_some_and(|p| p.resuming && p.exit.is_empty()) => None,
+            _ => Some(GONE),
+        }
     }
 
     /// Its sender hears of one that is given up.
@@ -416,7 +421,7 @@ impl Core {
                 Some(Err(_)) if t.held && (agent.is_some() || coming) && Instant::now() < t.due => left.push(t),
                 Some(Err(why)) if t.held => left.extend(self.given_up(&t, &why)),
                 // Also if its session is still on its way back after a start of ph: that is told as soon as it is there (`tell_again`).
-                Some(Err(_)) if t.reply.is_none() && (agent.is_some() || t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.agent.is_some() && p.exit.is_empty())) => {
+                Some(Err(_)) if t.reply.is_none() && (agent.is_some() || coming || t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.agent.is_some() && p.exit.is_empty())) => {
                     t.due = Instant::now() + AGAIN;
                     left.push(t);
                 }
