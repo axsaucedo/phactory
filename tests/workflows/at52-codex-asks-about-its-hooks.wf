@@ -219,8 +219,8 @@ say S clear; sh rest.sh B
 expect@5 S.text~="rest-2" S.text~="is=yes;" S.text~="whole-2" S.text~="took-2"
 type p4 "1 B\r"
 expect@15 B.text~="trusted i="
-# And of 110.
-termsize T 110 45
+# And where Codex has about 100: below 124 columns the Floor is not on the screen, and nothing has a card.
+termsize T 126 45
 advance 5000
 say B hooks check
 expect@5 B.state=blocked
