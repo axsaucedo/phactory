@@ -695,6 +695,10 @@ impl Core {
             return Err(in_its_tab(&name));
         }
         let option = r.text.parse::<usize>().ok().and_then(|n| shown.options.get(n.checked_sub(1)?));
+        // One whose yes could not be read has only its no here.
+        if r.text == "yes" && shown.options.iter().any(|o| o.is == "no") && shown.options.iter().all(|o| o.is != "yes") {
+            return Err(in_its_tab(&name));
+        }
         if option.is_none() && !shown.options.is_empty() {
             return Err(format!("this question has the answers 1 to {}, and no {}; nothing was answered", shown.options.len(), r.text));
         }

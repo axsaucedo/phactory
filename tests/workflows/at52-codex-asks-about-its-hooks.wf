@@ -10,7 +10,7 @@ newtab S /bin/sh
 newtab A fake:codex agent
 write floor.sh "exec $PH_FAKE floor"
 write asks.sh "jq -r '.[] | \"card \" + .pane + \" note=\" + .note + \";\", .text, (.options[] | \"option \" + (.n|tostring) + \" \" + .words + \" lasting=\" + (.lasting|tostring) + \" is=\" + .is)' phantom/asks.json; echo listed-$((1+1))"
-write same.sh "$PH_FAKE as S $PH_BIN read $1 > one; sleep 1; $PH_FAKE as S $PH_BIN read $1 > two; cmp one two && echo the-same-$((1+1))"
+write same.sh "$PH_BIN read $1 > one; sleep 1; $PH_BIN read $1 > two; cmp one two && echo the-same-$((1+1))"
 write see.sh "jq -r '.answers[] | [.id, .state, .why] | join(\" \") | rtrimstr(\" \")' phantom/answers.json; echo seen-$((1+1))"
 write one "UserPromptSubmit|/made/up/first --now"
 write other "\n  Hooks need review\n  1 hook is new or changed.\n\n› 1. Review hooks\n  2. Trust none\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n"
@@ -25,7 +25,7 @@ advance 1500
 expect@15 asks~="A dialog"
 expect A.text~="Lifecycle hooks from config" mandate-ledger.md.lines=0
 say S clear; sh asks.sh
-expect@5 S.text~="listed-2" S.text~="card A note=;" S.text~="1 hook is new or changed." S.text~="Event     UserPromptSubmit" S.text~="Command   /made/up/first --now"
+expect@5 S.text~="listed-2" S.text~="card A note=Codex counts 1 new, and at least 1 is not from ph.;" S.text~="1 hook is new or changed." S.text~="Event     UserPromptSubmit" S.text~="Command   /made/up/first --now"
 expect S.text~="option 1 Trust all and continue lasting=true is=yes\noption 2 Continue without trusting (hooks won't run) lasting=false is=no\n"
 # The yes, after another look.
 type p4 "1@h1 A\r"
