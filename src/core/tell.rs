@@ -581,8 +581,9 @@ impl Core {
                 let whole = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
                 self.about_to_type(t);
                 if hook {
-                    if !self.post(&t.text) {
-                        return None; // the mark is taken off again at the end of this pass
+                    // Refused as one that cannot be typed: with no answer a sender waits for ever, and ph's own would be tried again at once.
+                    if let Err(e) = self.post(&t.text) {
+                        return Some(Err(format!("the phantom's messages cannot be written ({e}); nothing was typed")));
                     }
                     let (pane, from) = (self.name_of(Some(t.pane)), self.name_of(t.from));
                     self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
@@ -641,16 +642,16 @@ impl Core {
     }
 
     /// Puts a message where that hook finds it. A file, so that a restart loses none.
-    fn post(&self, text: &str) -> bool {
+    fn post(&self, text: &str) -> Result<(), String> {
         use std::io::Write;
-        let Some(dir) = self.dir() else { return false };
+        let dir = self.dir().ok_or("ph has no folder of its own")?;
         let line = format!("{}\n", serde_json::json!({"t": crate::clock::epoch(), "text": text}));
         let put = || {
             let mut f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/{PHANTOM}/.post"))?;
             f.lock()?;
             f.write_all(line.as_bytes())
         };
-        put().map_err(|e: std::io::Error| eprintln!("ph: a message for the phantom: {e}")).is_ok()
+        put().map_err(|e: std::io::Error| e.to_string())
     }
 
     /// A message for that pane waits, or is being typed there.
