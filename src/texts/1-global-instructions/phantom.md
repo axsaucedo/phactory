@@ -31,11 +31,10 @@ The panel beside you, with a card for each thing. Put one up only if the work ca
 - Before a text in the host user's name, such as a blog post, ask on a card for the content: the reason, the story and what has to be in it. The draft waits for the answer.
 - `ph work help` has the rest.
 
-## Phactory Backlog: ideas
+## Ideas
 
-- `backlog.md` has a heading for each project and a line for each idea, the best first.
-- Add what comes up and what was stopped, with the reason. Nothing here starts without the host user's yes.
-- When little work is left, bring the host user the best ideas on 1 card.
+- An idea is a piece without a yes: `ph work add "TITLE" WORKSTREAM` puts it at the end of the order. Nobody begins it before the host user's yes.
+- Once a week, and when little work is left, bring the host user the 5 best on 1 card, with 1 sentence each on what it brings them. A no ends the idea: `ph work end ID "no: REASON" phantom`.
 
 ## Yes in the host user's name
 
