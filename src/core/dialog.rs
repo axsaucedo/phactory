@@ -232,10 +232,15 @@ pub(super) fn dialog(screen: &str) -> Option<Shown> {
 /// Beside a question whose yes would be for something that ph has not read whole.
 const UNREAD: &str = "ph can't read what a yes would trust here, so Yes opens the tab.";
 
-/// Beside a question about a new MCP server whose command ph cannot say. The second half is BY_NAME, since its yes is remembered too.
-const UNNAMED: &str = "ph can't read which command this starts. Claude Code remembers this yes by the server's name. If its command changes later, it may not ask again.";
-/// And beside one for an MCP server: its yes counts for more than what the card shows. Seen with Claude Code 2.1.358, whose settings keep the name alone.
-const BY_NAME: &str = "Claude Code remembers this yes by the server's name. If its command changes later, it may not ask again.";
+/// Beside one for an MCP server: its yes counts for more than what the card shows. Seen with Claude Code 2.1.358, whose settings keep the name alone.
+macro_rules! by_name {
+    () => {
+        "Claude Code remembers this yes by the server's name. If its command changes later, it may not ask again."
+    };
+}
+const BY_NAME: &str = by_name!();
+/// Beside one whose command ph cannot say: that, and BY_NAME, since its yes is remembered too.
+const UNNAMED: &str = concat!("ph can't read which command this starts. ", by_name!());
 
 /// A question about a new MCP server, with what the files of the folder say of it. The screen has only its name, and a yes is remembered: so
 /// its command stands on the card too. Where a file cannot be read, says something else than the screen, or has anything in it that is not
