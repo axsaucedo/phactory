@@ -223,7 +223,7 @@ fn with_files(mut d: Shown, folder: &str) -> Shown {
 /// loaded before, and from where a package comes. These are the known ones; the names of all others stand on the card.
 fn steers(name: &str) -> bool {
     let n = name.to_uppercase();
-    let begins = ["DYLD_", "LD_", "PYTHON", "NODE_", "NPM_", "PERL", "RUBY", "GEM_", "BUNDLE_", "GIT_", "PIP_", "UV_", "BUN_", "DENO_", "JAVA_", "JDK_", "CARGO_", "RUST", "GOFLAGS", "GOPROXY", "GOROOT", "DOCKER_", "BASH", "ZDOTDIR", "XDG_"];
+    let begins = ["DYLD_", "LD_", "PYTHON", "NODE_", "NPM_", "PERL", "RUBY", "GEM_", "BUNDLE_", "GIT_", "PIP_", "UV_", "BUN_", "DENO_", "JAVA_", "JDK_", "CARGO_", "RUST", "GOPATH", "GOROOT", "GOBIN", "GOFLAGS", "GOPROXY", "GOTOOLCHAIN", "GOENV", "GOSUMDB", "GONOSUMDB", "GOPRIVATE", "DOCKER_", "BASH", "ZDOTDIR", "XDG_"];
     ["PATH", "HOME", "SHELL", "ENV", "IFS", "CLASSPATH", "EDITOR", "PAGER"].contains(&n.as_str()) || n != "NODE_ENV" && begins.iter().any(|b| n.starts_with(b)) || ["_OPTIONS", "_OPTS", "_PATH"].iter().any(|e| n.ends_with(e))
 }
 
