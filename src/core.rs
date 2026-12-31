@@ -324,6 +324,8 @@ pub struct Core {
     /// The commands of sessions that run, for the line in the log when one ends.
     commands: commands::Commands,
     tells: Vec<tell::Tell>,
+    /// `ph tell --later`: the pane by its name, and the message.
+    later: Vec<(String, String)>,
     compacts: Vec<compact::Compact>,
     permits: permit::Permits,
     answers: answers::Answers,
@@ -522,6 +524,7 @@ impl Core {
             missing: Default::default(),
             commands: Default::default(),
             tells: Vec::new(),
+            later: Vec::new(),
             compacts: Vec::new(),
             permits: Default::default(),
             answers: Default::default(),
@@ -1359,6 +1362,7 @@ impl Core {
                 self.log(serde_json::json!({"pane": self.name_of(Some(id)), "state": State::None, "kind": ""}));
             }
             self.item_pane_gone(id);
+            self.later_gone(&self.name_of(Some(id)));
             self.notify.closed(id, &self.name_of(Some(id)));
             self.end_run(id, None, "its pane was closed");
         } else {

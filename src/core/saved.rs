@@ -565,6 +565,7 @@ impl Core {
             self.remove_from_layout(id);
         }
         self.relayout();
+        self.load_later();
         self.save();
     }
 }

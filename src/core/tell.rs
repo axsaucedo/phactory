@@ -109,6 +109,85 @@ impl Core {
         self.tells.push(Tell::of_ph(id, text));
     }
 
+    /// What waits for a next message to that pane (`ph tell --later`), in the order in which it was sent.
+    fn later_of(&self, pane: &str) -> Vec<String> {
+        self.later.iter().filter(|l| l.0 == pane).map(|l| l.1.clone()).collect()
+    }
+
+    /// They are on their way, or their pane is gone. Says whether there were any.
+    fn drop_later(&mut self, pane: &str) -> bool {
+        let had = self.later.len();
+        self.later.retain(|l| l.0 != pane);
+        let any = had != self.later.len();
+        if any {
+            self.keep_later();
+        }
+        any
+    }
+
+    /// The pane is closed: nobody is woken for what waited for it.
+    pub(super) fn later_gone(&mut self, pane: &str) {
+        if self.drop_later(pane) {
+            self.log(serde_json::json!({"op": "tell", "by": "gone", "pane": pane}));
+        }
+    }
+
+    /// Into `later.json`, so that a restart or a crash loses none. By a rename, so that the file is whole.
+    fn keep_later(&self) {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let Some(dir) = self.dir() else { return };
+        let (path, tmp) = (format!("{dir}/later.json"), format!("{dir}/later.json.tmp"));
+        let put = || {
+            if self.later.is_empty() {
+                return std::fs::remove_file(&path);
+            }
+            let mut f = std::fs::OpenOptions::new().create(true).truncate(true).write(true).mode(0o600).open(&tmp)?;
+            f.write_all(&serde_json::to_vec(&self.later)?)?;
+            std::fs::rename(&tmp, &path)
+        };
+        if let Err(e) = put().or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) {
+            eprintln!("ph: {path}: {e}");
+        }
+    }
+
+    /// Those of the ph before, for the panes that are back.
+    pub(super) fn load_later(&mut self) {
+        let Some(dir) = self.dir() else { return };
+        let Ok(b) = std::fs::read(format!("{dir}/later.json")) else { return };
+        self.later = serde_json::from_slice(&b).unwrap_or_else(|e| {
+            eprintln!("ph: {dir}/later.json: {e}");
+            Vec::new()
+        });
+        let gone: Vec<String> = self.later.iter().filter(|l| !self.panes.values().any(|p| p.name == l.0)).map(|l| l.0.clone()).collect();
+        gone.iter().for_each(|pane| self.later_gone(pane));
+    }
+
+    /// `ph tell --later`: it wakes nobody. For the phantom it stands in `.post`, marked, and for every other agent it waits until
+    /// ph types a message there, and goes before that one.
+    fn keep_for_later(&mut self, id: PaneId, from: Option<PaneId>, text: String) -> Result<(), String> {
+        let p = self.panes.get(&id).ok_or("it was closed")?;
+        if !p.exit.is_empty() {
+            return Err("its program has ended".into());
+        }
+        let agent = self.fg_info(p).agent;
+        if p.own.0 == State::None && p.agent.is_none() && agent.is_none() {
+            return Err("no agent runs there (ph send types into any program)".into());
+        }
+        let pane = p.name.clone();
+        if self.lead() == Some(id) && agent.is_some_and(|a| a.1 == "claude") {
+            if !self.post(&[(&text, true)]) {
+                return Err("it could not be written".into());
+            }
+        } else {
+            self.later.push((pane.clone(), text));
+            self.keep_later();
+        }
+        let from = self.name_of(from);
+        self.log(serde_json::json!({"op": "tell", "by": "later", "pane": pane, "from": from}));
+        Ok(())
+    }
+
     pub(super) fn tell(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
         let Some(id) = self.pane_by_name(&r.pane).filter(|_| !r.pane.is_empty()) else {
             let _ = reply.send(Some(self.refuse("tell", &r.pane, "", format!("no such pane {}", r.pane))));
@@ -139,6 +218,11 @@ impl Core {
             }
         };
         let text = format!("From {who}, {}\n{}", crate::told::NOT_TYPED, no_sender(&said));
+        if r.state == "later" {
+            let kept = if r.yes.is_empty() { self.keep_for_later(id, from, text) } else { Err("a yes is not held for later".into()) };
+            let _ = reply.send(Some(kept.map_or_else(|why| self.refuse("tell", &r.pane, "", why), |()| Reply::text("later".into()))));
+            return;
+        }
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| Asked::Need(p.needs.clone()));
         // A yes is for what is asked now, so it does not wait.
         let tries = Instant::now() + if r.yes.is_empty() { TRIES } else { Duration::ZERO };
@@ -436,24 +520,38 @@ impl Core {
             Step::Wait if !t.held && now < t.tries && !p.at_prompt() && !p.unsent() && self.no_line(t.pane) && !stands(&p.term) => (t.due, t.waited) = (t.tries.min(now + LOOK), true),
             Step::Wait => {
                 let why = self.keeps_out(p, t.held);
+                let pane = p.name.clone();
+                // What waited for a next message goes before this one. Not before a yes, or the host user's own line.
+                let mut waits = if t.yes.is_none() && t.id.is_empty() { self.later_of(&pane) } else { Vec::new() };
                 // ph's word to go on is typed there if it can be: after a start of ph no hook may wait yet.
-                if t.yes.is_none() && (!t.typed || why.is_some()) && self.by_hook(p) && self.post(&t.text) {
-                    let (pane, from) = (p.name.clone(), self.name_of(t.from));
+                if t.yes.is_none() && (!t.typed || why.is_some()) && self.by_hook(p) && self.post(&waits.iter().map(|w| (w.as_str(), true)).chain([(t.text.as_str(), false)]).collect::<Vec<_>>()) {
                     let why = why.map(|w| super::reason(&w, std::slice::from_ref(&p.msg)));
+                    if !waits.is_empty() {
+                        self.drop_later(&pane);
+                    }
+                    let from = self.name_of(t.from);
                     self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
                     return Some(Ok("taken"));
                 }
+                waits.push(t.text.clone());
+                let all = waits.join("\n\n");
                 // With room for the marks of a paste and the Enter, or that would be left out.
-                if let Some(why) = why.or_else(|| p.input.full(t.text.len() + 20)) {
+                if let Some(why) = why.or_else(|| p.input.full(all.len() + 20)) {
                     let late = if t.yes.is_some() && p.unsent() { ", and a yes is not held for later" } else { "" };
                     return Some(Err(format!("{why}{late}; nothing was typed")));
                 }
                 // Without bracketed paste each line would be a message of its own.
                 let whole = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
-                let text = if whole { t.text.clone() } else { one_line(&t.text) };
+                let text = if whole { all } else { one_line(&all) };
                 (t.step, t.due) = (Step::Typed, now + PAUSE);
-                p.input.send(vt::paste(text.as_bytes(), whole));
-                self.panes.entry(t.pane).and_modify(|p| p.telling = Some(now + PAUSE));
+                // Out of the file before they are typed: they never come twice.
+                if waits.len() > 1 {
+                    self.drop_later(&pane);
+                }
+                self.panes.entry(t.pane).and_modify(|p| {
+                    p.input.send(vt::paste(text.as_bytes(), whole));
+                    p.telling = Some(now + PAUSE);
+                });
             }
             Step::Typed if over && (p.at_prompt() || self.no_line(t.pane)) => {
                 self.panes.entry(t.pane).and_modify(|p| p.line = None); // the next message would be joined to it
@@ -501,14 +599,15 @@ impl Core {
     }
 
     /// Puts a message where that hook finds it. A file, so that a restart loses none.
-    fn post(&self, text: &str) -> bool {
+    fn post(&self, messages: &[(&str, bool)]) -> bool {
         use std::io::Write;
         let Some(dir) = self.dir() else { return false };
-        let line = format!("{}\n", serde_json::json!({"t": crate::clock::epoch(), "text": text}));
+        // With the mark `later` one begins no turn (lead/wait.rs).
+        let lines: String = messages.iter().map(|(text, later)| format!("{}\n", serde_json::json!({"t": crate::clock::epoch(), "text": text, "later": later}))).collect();
         let put = || {
             let mut f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/{PHANTOM}/.post"))?;
             f.lock()?;
-            f.write_all(line.as_bytes())
+            f.write_all(lines.as_bytes())
         };
         put().map_err(|e: std::io::Error| eprintln!("ph: a message for the phantom: {e}")).is_ok()
     }
