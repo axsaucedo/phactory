@@ -243,10 +243,8 @@ fn settings(var: &dyn Fn(&str) -> String) -> String {
     }
     // Each step reads the whole talk again: one that a session opened has no list of skills, but for those that it was opened with (`text`), no tool
     // Workflow, whose description alone is about 8,700 tokens, and less of a long output. An automation is left as it is.
-    if !var(STARTED_BY).is_empty() {
-        if var(SKILLS) != ALL {
-            all["permissions"]["deny"] = json!(["Skill", "Workflow"]);
-        }
+    if !var(STARTED_BY).is_empty() && var(SKILLS) != ALL {
+        all["permissions"]["deny"] = json!(["Skill", "Workflow"]);
         all["env"] = json!({"BASH_MAX_OUTPUT_LENGTH": "10000"});
     }
     all.to_string()
