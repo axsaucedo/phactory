@@ -9,7 +9,7 @@ write load "30 50 1"
 write h.sh "exec perl -e 'alarm 90; exec @ARGV' $PH_BIN heavy \"$@\""
 write job.sh "echo $1 >> ran; n=0; while [ -e hold.$2 ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done; [ -z \"$HEAVY_SUITE\" ] || echo leaks >> ran"
 # Two suites and two others: one suite begins, and nothing beside it. The suite is not said to the command.
-write suites.sh "rm -f said; touch hold.suite; : > ran; for i in 1 2; do HEAVY_SUITE=1 sh h.sh sh job.sh suite suite 2>> said & done; sleep 0.7; for i in 1 2; do sh h.sh sh job.sh j suite 2>> said & sleep 0.5; done; sleep 1.5; sort ran | uniq -c | tr -s ' '; cat said"
+write suites.sh "rm -f said; touch hold.suite; : > ran; for i in 1 2; do HEAVY_SUITE=1 sh h.sh sh job.sh suite suite 2>> said & until grep -q suite ran; do sleep 0.1; done; done; sleep 0.7; for i in 1 2; do sh h.sh sh job.sh j suite 2>> said & sleep 0.5; done; sleep 1.5; sort ran | uniq -c | tr -s ' '; cat said"
 say S clear; sh suites.sh
 expect@10 S.text~=" 1 suite\n" S.text!~=" 1 j\n" S.text~="ph heavy: waiting, others came before it" S.text~="the 3 places at this load are taken"
 say S clear; rm hold.suite; until [ $(grep -c . ran) = 4 ]; do sleep 0.2; done; sort ran | uniq -c | tr -s ' '
@@ -33,8 +33,8 @@ expect@25 S.text~="ran []" S.text~="the load is 50, above 45"
 write load "30 90 1"
 say S clear; until [ -s out ]; do sleep 0.2; done; echo all we''nt
 expect@25 S.text~="all went"
-# It keeps its rank while too little of the processor is idle, and the one behind it waits too. At 60 there are two places, which the
-# suite takes both: so what the two write is in the order in which ph let them go.
+# It keeps its rank while too little of the processor is idle, and the one behind it waits too. The suite takes all
+# the places: so what the two write is in the order in which ph let them go.
 write load "35 0 1"
 write rank.sh "rm -f said; : > ran; sh h.sh sh -c 'echo suite >> ran' test-all 2>> said & until [ -s said ]; do sleep 0.1; done; sleep 1.1; sh h.sh sh -c 'echo plain >> ran' 2>> said & until [ $(grep -c . said) = 2 ]; do sleep 0.1; done; echo none $(cat ran); echo '60 90 1' > load; wait; cat said; echo rank $(cat ran); echo ran''ked"
 say S clear; sh rank.sh
