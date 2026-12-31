@@ -1905,7 +1905,7 @@ impl Core {
             self.mark_seen();
         }
         self.relayout();
-        self.focus_moved(old);
+        self.focus_moved();
     }
 
     /// The front changes in more ways than by a move to it: a new tab, a close, a pane that goes elsewhere. Who was in
@@ -1913,15 +1913,16 @@ impl Core {
     /// back is no move.
     fn see_front(&mut self) {
         if self.front() != self.told_front {
-            self.focus_moved(self.told_front);
+            self.focus_moved();
         }
     }
 
     /// Programs that asked for focus events hear when the owner's keys
     /// leave them and come to them, as in tmux. A popup is no such move.
-    fn focus_moved(&mut self, old: Option<PaneId>) {
+    fn focus_moved(&mut self) {
+        // From who was last told, and not from before this move: `open` may have changed the front on the way.
         let new = self.front();
-        self.told_front = new;
+        let old = std::mem::replace(&mut self.told_front, new);
         if old == new {
             return;
         }
@@ -1943,7 +1944,6 @@ impl Core {
         if n == 0 {
             return;
         }
-        let old = self.front();
         if a > 0 && a <= n {
             self.cur = (a - 1) as usize;
         } else if a <= 0 && b != 0 {
@@ -1952,7 +1952,7 @@ impl Core {
             self.cur = (cur + b.signum()).rem_euclid(n) as usize;
         }
         self.mark_seen();
-        self.focus_moved(old);
+        self.focus_moved();
     }
 
     /// `ph focus --waiting`: go to the next session that waits for the owner, as the status

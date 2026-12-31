@@ -89,7 +89,7 @@ impl Core {
             self.focus_pane(to);
         } else if self.front() != old {
             self.mark_seen();
-            self.focus_moved(old);
+            self.focus_moved();
         }
         Ok(())
     }
