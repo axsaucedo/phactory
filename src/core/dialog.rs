@@ -924,7 +924,7 @@ impl Core {
 
 /// The words of a question without the mark at one of its answers, and without the rows that its width makes.
 fn words(s: &Shown) -> String {
-    s.text.split_whitespace().collect::<String>().replace(['❯', '›'], "")
+    asked(s).split_whitespace().collect::<String>().replace(['❯', '›'], "")
 }
 
 /// The question as it is shown, but for the mark at one of its answers. Each blank counts, since a command can be another one by it.
