@@ -3,8 +3,8 @@
 # names. The files are read again at the key. Whatever ph cannot read or show whole has no yes, and the card says so.
 ref: work sw9, 31 December 2026
 write phantom/.transcript "/an-older-talk"
-write .mcp.json "{\"mcpServers\": {\"whole\": {\"command\": \"/made/up/server\", \"args\": [\"--name\", \"two words\"]}, \"later\": {\"command\": \"/made/up/first\"}, \"far\": {\"type\": \"http\", \"url\": \"https://made-up.invalid/mcp\"}, \"values\": {\"command\": \"/made/up/server\", \"env\": {\"MADE_UP\": \"a value\", \"OTHER\": \"b\"}}, \"inside\": {\"command\": \"/made/up/server\", \"args\": [\"--token\", \"a value\"]}, \"strange\": {\"command\": \"/made/up/server\", \"somethingNew\": 1}}}"
-write server.sh "for n in whole later far values inside strange absent; do printf 'New MCP server found in this project: %s\\n\\nMCP servers may execute code or access system resources.\\n\\n- Use this MCP server\\n- Use this and all future MCP servers in this project\\n* Continue without using this MCP server\\n\\nenter to confirm · esc to reject\\n' $n > start-$n; done"
+write .mcp.json "{\"mcpServers\": {\"whole\": {\"command\": \"/made/up/server\", \"args\": [\"--name\", \"two words\"]}, \"later\": {\"command\": \"/made/up/first\"}, \"far\": {\"type\": \"http\", \"url\": \"https://made-up.invalid/mcp\"}, \"values\": {\"command\": \"/made/up/server\", \"env\": {\"MADE_UP\": \"a value\", \"OTHER\": \"b\"}}, \"inside\": {\"command\": \"/made/up/server\", \"args\": [\"--token\", \"a value\"]}, \"steered\": {\"command\": \"/made/up/server\", \"env\": {\"NODE_OPTIONS\": \"b\"}}, \"strange\": {\"command\": \"/made/up/server\", \"somethingNew\": 1}}}"
+write server.sh "for n in whole later far values inside steered strange absent; do printf 'New MCP server found in this project: %s\\n\\nMCP servers may execute code or access system resources.\\n\\n- Use this MCP server\\n- Use this and all future MCP servers in this project\\n* Continue without using this MCP server\\n\\nenter to confirm · esc to reject\\n' $n > start-$n; done"
 write import.sh "mkdir -p out; echo named > out/named.md; echo other > out/other.md; echo 'See @out/named.md for more.' > CLAUDE.md; for n in named other gone; do printf 'Allow external CLAUDE.md file imports?\\n\\nExternal imports:\\n  %s\\n\\n* No, disable external imports\\n- Yes, allow external imports\\n\\nenter to confirm · esc to disable\\n' \"$PWD/out/$n.md\" > start-$n; done"
 write asks.sh "jq -r '.[] | \"card \" + .pane + \" is=\" + ([.options[].is] | join(\"/\")) + \" note=\" + .note + \";\"' phantom/asks.json; echo listed-$((1+1))"
 write text.sh "jq -r '.[] | select(.pane == \"'$1'\") | .text' phantom/asks.json; echo listed-$((1+1))"
@@ -23,21 +23,22 @@ newtab L fake:claude agent --session-id later
 newtab F fake:claude agent --session-id far
 newtab V fake:claude agent --session-id values
 newtab K fake:claude agent --session-id inside
+newtab R fake:claude agent --session-id steered
 newtab Z fake:claude agent --session-id strange
 newtab X fake:claude agent --session-id absent
 newtab N fake:claude agent --session-id named
 newtab O fake:claude agent --session-id other
 newtab G fake:claude agent --session-id gone
 focus S
-expect@5 W.text~="Use this MCP" L.text~="Use this MCP" F.text~="Use this MCP" V.text~="Use this MCP" K.text~="Use this MCP" Z.text~="Use this MCP" X.text~="Use this MCP" N.text~="allow external" O.text~="allow external" G.text~="allow external"
+expect@5 W.text~="Use this MCP" L.text~="Use this MCP" F.text~="Use this MCP" V.text~="Use this MCP" K.text~="Use this MCP" R.text~="Use this MCP" Z.text~="Use this MCP" X.text~="Use this MCP" N.text~="allow external" O.text~="allow external" G.text~="allow external"
 advance 1500
-expect@5 W.state=blocked L.state=blocked F.state=blocked V.state=blocked K.state=blocked Z.state=blocked X.state=blocked N.state=blocked O.state=blocked G.state=blocked
+expect@5 W.state=blocked L.state=blocked F.state=blocked V.state=blocked K.state=blocked R.state=blocked Z.state=blocked X.state=blocked N.state=blocked O.state=blocked G.state=blocked
 advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2"
 expect S.text~="card W is=yes//no note=;" S.text~="card L is=yes//no note=;" S.text~="card F is=yes//no note=;" S.text~="card N is=no/yes note=;"
-# A server with a password in its command, one with something that ph does not know, one that no file has, an import that no instruction file names, and one that is not there.
-expect S.text~="card V is=yes//no note=;" S.text~="card K is=//no note=ph can't" S.text~="card Z is=//no note=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text~="card X is=//no note=ph can't" S.text~="card O is=no/ note=ph can't" S.text~="card G is=no/ note=ph can't"
+# A server with a password in its command, one with a variable that can change what runs, one with something that ph does not know, one that no file has, an import that no instruction file names, and one that is not there.
+expect S.text~="card V is=yes//no note=;" S.text~="card K is=//no note=ph can't" S.text~="card R is=//no note=ph can't" S.text~="card Z is=//no note=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text~="card X is=//no note=ph can't" S.text~="card O is=no/ note=ph can't" S.text~="card G is=no/ note=ph can't"
 say S clear; sh text.sh W; sh text.sh F; sh text.sh V
 expect@5 S.text~="In .mcp.json: /made/up/server --name 'two words'" S.text~="In .mcp.json: https://made-up.invalid/mcp" S.text~="In .mcp.json: /made/up/server, with the variables MADE_UP and OTHER, values hidden"
 # A value may be a password: it stands nowhere.

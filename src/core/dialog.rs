@@ -219,6 +219,14 @@ fn with_files(mut d: Shown, folder: &str) -> Shown {
     d
 }
 
+/// Whether a variable can change which code runs, so that a command says too little with it: where programs and modules are found, what is
+/// loaded before, and from where a package comes. These are the known ones; the names of all others stand on the card.
+fn steers(name: &str) -> bool {
+    let n = name.to_uppercase();
+    let begins = ["DYLD_", "LD_", "PYTHON", "NODE_", "NPM_", "PERL", "RUBY", "GEM_", "BUNDLE_", "GIT_", "PIP_", "UV_", "BUN_", "DENO_", "JAVA_", "JDK_", "CARGO_", "RUST", "GO", "DOCKER_", "BASH", "ZDOTDIR", "XDG_"];
+    ["PATH", "HOME", "SHELL", "ENV", "IFS", "CLASSPATH", "EDITOR", "PAGER"].contains(&n.as_str()) || n != "NODE_ENV" && begins.iter().any(|b| n.starts_with(b)) || ["_OPTIONS", "_OPTS", "_PATH"].iter().any(|e| n.ends_with(e))
+}
+
 /// What an MCP server of a project runs or where it is, or None if ph does not know all that stands there. A value of a variable, of a header or
 /// behind the ? of an address may be a password, so only their names are shown. One in the command itself is for its tab: the text of a card is
 /// kept in files.
@@ -246,7 +254,7 @@ fn server(name: &str, folder: &str) -> Option<String> {
             let args = it.get("args").map_or(Some(Vec::new()), |a| a.as_array()?.iter().map(Value::as_str).collect::<Option<_>>())?;
             let bare = |w: &&str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=@,+".contains(c));
             let all = [vec![text("command")?], args].concat();
-            if all.iter().any(|w| secret(w)) {
+            if all.iter().any(|w| secret(w)) || it.get("env").and_then(Value::as_object).is_some_and(|e| e.keys().any(|k| steers(k))) {
                 return None;
             }
             all.iter().map(|w| if bare(w) { w.to_string() } else { crate::agents::quoted(w) }).collect::<Vec<_>>().join(" ") + &names("env", "variables")?
