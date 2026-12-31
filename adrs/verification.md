@@ -34,7 +34,7 @@ What made single workflows fail once in a while, and how each is written now: an
 
 `make test-all` asks nobody what passed before and runs everything. It is the check before a merge.
 
-Several machines can share it: `make test-part PART=2/8` plays one part, and `PART=alone` the workflows that judge a time, with nothing beside them. All parts and `alone` together are every workflow once. `tests/parts.txt` has the seconds of each on a Mac and on Linux, by which the parts are made equally long, and `tools/parts.py` says what it leaves out: on Linux those that only a Mac can check. A new workflow needs no line there. `PART="rest FILE..."` plays what is not green in the results of the other machines, so before a merge every workflow has been green once, there or here, on the same commit.
+Several machines can share it: `make test-part PART=2/8` plays one part, and `PART=alone` the workflows that judge a time, with nothing beside them. All parts and `alone` together are every workflow once. `tests/parts.txt` has the seconds of each on a Mac and on Linux, by which the parts are made equally long, and `tools/parts.py` says what it leaves out: on Linux those that only a Mac can check. A new workflow needs no line there. `PART="rest FOLDER"` plays what is not green in the results of a run elsewhere, and refuses results of another commit. So before a merge every workflow has been green once, there or here, on the same commit.
 
 Why: he waits for the tests many times a day, and most of those times little has changed. The rule knows only contents and never guesses which tests a change touches. What it can hide is a workflow that passes only most of the time: it is run once for a build and not again. That is why a merge needs `make test-all`.
 
