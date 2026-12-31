@@ -19,12 +19,13 @@ use std::process::{Command, Stdio};
 
 const MANDATE: &str = include_str!("mandate.md");
 /// His notes, and what is in them at first.
-const NOTES: [(&str, &str); 5] = [
-    ("tasks.md", "# Tasks\n\n## Projects\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n"),
+const NOTES: [(&str, &str); 6] = [
+    ("tasks.md", "# Tasks\n\n## Wake\n"),
     ("backlog.md", "<!-- Ideas and possible work that nobody has decided on: a heading for each project, a line for each. Nothing here starts without your yes. -->\n<!-- Only the phantom writes here: tell it `later: ...` or `sound before the sidebar`, or leave notes in ph view. -->\n"),
     ("log.md", "# Log\n\nWhat you said (written by ph) and what happened, a line each, in UTC.\n"),
     ("kb/index.md", "# Knowledge base\n\nWhat we know, and why. A page says what is true now, with its date and source. Each page has a line below.\n\n## Decisions\n\n## Learnings\n\n## Projects\n"),
-    ("kb/log.md", "# Log\n\nEach learning and each decision, a line each, with the time in UTC and the source.\n"),
+    ("kb/decisions.md", "# Decisions\n\nWhat holds today, by project, 1 or 2 lines each, with the time in UTC and the source. One that is replaced goes out.\n"),
+    ("kb/projects/index.md", "# Projects\n\nEach project with its folder and its main session.\n"),
 ];
 /// What one that knows them is asked when its talk begins (a new one: first.rs), so that its first words are how things stand. Never again in that talk.
 const FIRST: &str = "How do things stand?";
@@ -115,7 +116,7 @@ fn put(name: &str, text: &str, ours: bool) -> Result<String, String> {
 
 /// His notes. What is there stays.
 pub fn notes() -> Result<String, String> {
-    fs::create_dir_all(format!("{}/kb", dir())).map_err(|e| format!("cannot make {}/kb: {e}", dir()))?;
+    fs::create_dir_all(format!("{}/kb/projects", dir())).map_err(|e| format!("cannot make {}/kb/projects: {e}", dir()))?;
     NOTES.iter().map(|(name, text)| put(name, text, false)).collect()
 }
 
