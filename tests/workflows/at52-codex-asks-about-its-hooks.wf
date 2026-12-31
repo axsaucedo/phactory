@@ -51,7 +51,7 @@ expect@5 B.state=blocked
 advance 1500
 expect@10 asks~="B dialog"
 say S clear; sh note.sh
-expect@5 S.text~="noted-2" S.text~="note B=ph gave this Codex 2 hooks: ph remind and ph hook --read codex.;"
+expect@5 S.text~="noted-2" S.text~="note B=ph gave this Codex 2 hooks: ph remind, and ph hook --read codex, which looks at each command before it runs.;"
 type p4 "3 B\r"
 expect@5 B.text~="pressed"
 say B finish

@@ -492,7 +492,7 @@ impl Core {
         let gave = crate::told::codex_hooks(&self.fg_info(p).agent.map_or(Vec::new(), |a| proc::argv(a.0)));
         match gave[..] {
             [one] if new == 1 => format!("ph gave this Codex 1 hook: {one}."),
-            [one, two] if new == 2 => format!("ph gave this Codex 2 hooks: {one} and {two}."),
+            [one, two] if new == 2 => format!("ph gave this Codex 2 hooks: {one}, and {two}, which looks at each command before it runs."),
             _ => String::new(),
         }
     }
