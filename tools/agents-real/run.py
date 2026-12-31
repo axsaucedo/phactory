@@ -133,7 +133,7 @@ class Rig(World):
                     except ProcessLookupError: pass
                 time.sleep(1 if ours else 0)
             # What is left is only named here: a folder in a command line does not say whose it is.
-            left = [l.strip()[:200] for l in subprocess.run(['/bin/ps', '-ww', '-axo', 'pid=,command='], capture_output=True, text=True).stdout.splitlines() if str(self.dir) + '/' in l]
+            left = [l.strip()[:200] for l in subprocess.run(['/bin/ps', '-axwwo', 'pid=,command='], capture_output=True, text=True).stdout.splitlines() if str(self.dir) + '/' in l]
             if left: print('LEFT RUNNING, ended by nobody:\n  ' + '\n  '.join(left), flush=True)
             if not failed: shutil.rmtree(accept.PLACE, ignore_errors=True)
 
@@ -229,8 +229,8 @@ class Agent:
                     def show(what): time.sleep(2); print('        %s\n%s' % (what, '\n'.join('        | ' + l[:230] for l in r.screen(c).splitlines())), flush=True); return r.screen(c)
                     assert any(l.strip() == '› 1. Review hooks' for l in r.screen(c).splitlines()), 'the mark does not stand on Review hooks: ' + r.screen(c)[-400:]
                     r.press(c, '\r'); first = show('Review hooks')
-                    # Only where the page itself says that Enter shows more: other keys there trust.
-                    if re.search(r'enter (to )?(review|details|view)', first.lower()): r.press(c, '\r'); show('Enter there')
+                    # Only where its last row says that Enter shows more: other keys there trust, and the text of a hook can have any words.
+                    if re.search(r'enter (to )?(review|details|view)', first.strip().splitlines()[-1].lower()): r.press(c, '\r'); show('Enter there')
                     r.press(c, '\x1b[27u'); show('Escape'); r.press(c, '\x1b[27u'); show('Escape again'); r.run('close', c)
                 else: r.press(r.floor, '3 %s\r' % c); until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards(), 60, 'the end of the question about the hooks')
         def yes():
