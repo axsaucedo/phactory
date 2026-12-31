@@ -65,6 +65,7 @@ impl Core {
             Followed { path, ..Default::default() }
         });
         let had = p.children.len();
+        let first = log.at == 0;
         let (lines, skipped) = log.news().unwrap_or_default();
         if skipped {
             p.children.clear();
@@ -105,6 +106,11 @@ impl Core {
         }
         if over.is_some() {
             p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
+        }
+        // A resumed Copilot notes that it is one only after it has drawn its screen, and then it is quiet. Until then its log tells of the
+        // subagents that ended with the last one as if they still ran, so it is looked at once more.
+        if first && !p.children.is_empty() {
+            p.learn_due.get_or_insert(Instant::now() + SETTLE);
         }
         p.copilot = Some(log);
     }
