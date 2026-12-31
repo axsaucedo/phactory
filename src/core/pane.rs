@@ -18,7 +18,7 @@ use crate::pty;
 use crate::screen;
 use crate::vt::{self, Coordinate, Point, StatusKind, StatusState, Terminal};
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -239,6 +239,8 @@ pub struct Pane {
     /// the step forward after which it was told to have stalled (news.rs).
     pub(super) worker: Option<Instant>,
     pub(super) stalled: Option<Instant>,
+    /// The lines of its screen without the clocks, as they were at the last look for a stall, and when that was (news.rs).
+    pub(super) looked: Option<(Instant, HashSet<u64>)>,
     /// The pane that is closing it.
     pub(super) closer: String,
     pub exit: String,
@@ -686,6 +688,7 @@ impl Core {
                 about: String::new(),
                 worker: None,
                 stalled: None,
+                looked: None,
                 closer: String::new(),
                 exit: String::new(),
                 copy: None,
