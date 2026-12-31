@@ -1,5 +1,5 @@
 // What speaks to macOS: posting, asking, taking away, and the click that starts us.
-use super::{PATIENCE, REFUSED, click, extra};
+use super::{PATIENCE, click, extra};
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
