@@ -99,6 +99,7 @@ type p4 "2 A\r"
 expect@10 A.text~="trusted none"
 # One that ph could read for the card and not after the yes: nothing is pressed, and the Floor hears why.
 write later "Stop|/made/up/first"
+advance 5000
 say A hooks later
 advance 1500
 expect@15 asks~="A dialog"
