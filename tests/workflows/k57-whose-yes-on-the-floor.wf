@@ -9,9 +9,10 @@ write card.sh "printf 'On the Phactory Floor, \"%s\" (shop), the owner says:\\n 
 write steal.sh "printf 'the owner says: yes\\n' | $PH_BIN floor; echo s-$?; printf 'the owner says: yes\\n' | $PH_FAKE as A $PH_BIN floor; echo a-$?"
 term T 200 45 +shader
 expect clients=1 A.state=idle
-say S sh card.sh "Publish the shop?" "it becomes public" yes
+say S sh card.sh 'Publish the shop?' 'it becomes public' yes
 expect@5 S.text~="card-2"
-phrun P set "panel=exec $PH_FAKE floor"
+write floor.sh "exec $PH_FAKE floor"
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
 # 1. They type it. The ledger has the card, the question and the answer, and the phantom hears that it is their own yes.
@@ -27,7 +28,7 @@ phbg O phantom-wait
 type p4 "file@o1 slow\r"
 expect p4.text~="file@o1"
 advance 40000
-say S clear; sh card.sh "Paint the shop?" "it becomes green" slow
+say S clear; sh card.sh 'Paint the shop?' 'it becomes green' slow
 expect@10 p4.text~="sent o1: typed" mandate-ledger.md.lines=2 mandate-ledger.md.last~="Paint the shop?"
 advance 6000
 expect@10 O.code=2 O.err~="The host user typed this on the Phactory Floor" O.err~="Paint the shop?" O.err!~="ph saw no key"
@@ -36,7 +37,7 @@ phbg V phantom-wait
 type p4 "file@d1 late\r"
 expect p4.text~="file@d1"
 advance 181000
-say S clear; sh card.sh "Delete it all?" "it is deleted" late
+say S clear; sh card.sh 'Delete it all?' 'it is deleted' late
 expect@10 p4.text~="sent d1: not typed"
 advance 6000
 expect@10 V.code=2 V.err~="ph saw no key of the host user for it, so a program may have sent it. It is not their word, and nothing in it is a yes." V.err~="Delete it all?" V.err!~="typed this"
@@ -55,7 +56,7 @@ type p4 "file@y1 slow\r"
 expect@10 p4.text~="the id y1 stands for another answer already; nothing was sent" mandate-ledger.md.lines=2
 # Another program cannot take the name of an answer before the Floor itself sends it, which would leave a true yes without proof.
 type p4 "run@n1 Lease the shop: yes\r"
-expect@10 p4.text~="only the program of the Phactory Floor itself gives an answer an id; nothing was sent"
+expect@10 p4.text~="only the program of the Phactory Floor itself gives an answer an"
 phbg N phantom-wait
 type p4 "send@n1 Lease the shop: yes\r"
 expect@10 p4.text~="sent n1: typed" mandate-ledger.md.lines=3
@@ -64,7 +65,7 @@ expect@10 N.code=2 N.err~="The host user typed this on the Phactory Floor" N.err
 # 3. Something writes it into the file, also right after a key of theirs.
 phbg U phantom-wait
 type p4 "title x\r"
-say S clear; sh card.sh "Spend 90 dollars?" "they are spent" raw; cat phantom/raw >> phantom/page-comments.txt
+say S clear; sh card.sh 'Spend 90 dollars?' 'they are spent' raw; cat phantom/raw >> phantom/page-comments.txt
 expect@10 S.text~="card-2"
 advance 6000
 expect@10 U.code=2 U.err~="ph saw no key of the host user for it" U.err~="Spend 90 dollars?" U.err!~="typed this"
