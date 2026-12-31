@@ -128,7 +128,7 @@ An editor or fzf in a popup has its own use for Escape, so there Escape goes to 
 | Paste over a slow connection, or something very long, without half of it being typed as keys. | paste | `i01`, `i02`, `i03`. Real: Claude Code and Codex, up to 2.3 MB with pauses up to 3 s. After a pause of more than 5 s the rest is still typed as keys. |
 | Keep typing while a program isn't reading, and lose nothing. | type | `i04` |
 | Send ph's own keys to a program. | `C-a C-a` for `C-a` | `d12` |
-| Have programs pick colours that match your terminal, and get one answer to each question they ask it. | automatic | `c01`, `w11`. Test terminal only. |
+| Have programs pick colours that match your terminal, and get one answer to each question they ask it. | automatic | `c01`, `w11`, `h27` light or dark. Test terminal only. |
 | See a program's colours as in a plain terminal, in empty space too. | automatic | `d23`. Real: Neovim, the same as in Ghostty and tmux cell for cell. |
 | Never see an agent's screen half drawn, or something old left on it. | automatic | `d24`, `d28`, and `d29` with emoji. Fakes only. Owner: saw one stale line on 24 December. That is still open. |
 | Print a lot in view, or have a client that is stuck, without anything else slowing down. | automatic | `w14`, `w10`, `w13`, `f4a` |

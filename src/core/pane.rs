@@ -64,6 +64,8 @@ pub(super) struct Seen {
     /// Columns, rows and the cell size in pixels, for size queries; None
     /// until a client has said how big its cells are.
     pub(super) size: Option<(u16, u16, u32, u32)>,
+    /// Whether the background of the owner's terminal is dark, once a client has said it.
+    pub(super) dark: Option<bool>,
     /// The program rang the bell.
     pub(super) bell: bool,
     /// What the program put on the clipboard.
@@ -94,6 +96,9 @@ impl vt::Effects for Fx {
     }
     fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
         self.seen.borrow().size
+    }
+    fn dark(&mut self) -> Option<bool> {
+        self.seen.borrow().dark
     }
     fn bell(&mut self) {
         self.seen.borrow_mut().bell = true;
@@ -858,6 +863,7 @@ impl Core {
             return;
         }
         let _ = p.term.set_colors(hex(&f.fg), hex(&f.bg), hex(&f.cursor), &palette(&f.palette));
+        p.seen.borrow_mut().dark = hex(&f.bg).map(is_dark);
         if f.cell_w > 0 && f.cell_h > 0 {
             let _ = p.term.resize(p.cols, p.rows, f.cell_w, f.cell_h);
             p.stale = true; // a resize ends a hold, so what was kept for it is old
@@ -1033,4 +1039,9 @@ pub(super) fn cursor_shape(b: &[u8]) -> Option<u8> {
         i = start;
     }
     found
+}
+
+/// By how bright it looks: green counts most and blue least.
+fn is_dark((r, g, b): (u8, u8, u8)) -> bool {
+    299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b) < 128_000
 }
