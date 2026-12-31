@@ -51,7 +51,7 @@ What ph makes of each, for the Phactory Floor. "Options": the card has each answ
 | Claude Code: "Resume this conversation?" (go on, or begin a new one) | Options if its answers are numbered, else nothing | Read. Its screen was not seen. |
 | Claude Code: a new MCP server in this project | Yes and no | Fake: `at23`, `at54`. The real question was answered in its tab only. |
 | Claude Code: several new MCP servers in this project | Its tab | Real, and fake: `at23` |
-| Claude Code: imports of CLAUDE.md from outside of the folder | Yes and no | Fake: `at23`, `at54`. The real question was answered in its tab only. |
+| Claude Code: imports of CLAUDE.md from outside of the folder | Yes and no. Claude Code keeps the yes for the folder: it does not ask again, also not when CLAUDE.md has other rows beside the same import | Real, 2.1.358: the yes from the card. Whether it asks for an import that is added later was not tried. Fake: `at23`, `at54`. |
 | Claude Code: the warning of the mode without permissions | Its tab | Real, and fake: `at23` |
 | Claude Code: an API key in the environment | Its tab | Real, and fake: `at23` |
 | Claude Code: not logged in | Nothing. It asks no question and says so at its usual line | Real |
