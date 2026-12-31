@@ -63,7 +63,7 @@ struct Choice {
     words: String,
     press: Vec<&'static str>,
     marked: bool,
-    /// It is remembered for good, so it is given in its tab and never from a card, but where it is the plain yes or no: the card says so then.
+    /// It is remembered for good, so it is given in its tab and never from a card, but where it is the plain no: the card says so then.
     lasting: bool,
     /// `yes` or `no` if it is the plain one of its question, so that a card can have it at the top. Else empty.
     is: &'static str,
@@ -206,12 +206,13 @@ fn once(rows: &[&str], heading: &str) -> bool {
     rows.iter().filter(|r| r.trim().starts_with(heading)).count() == 1
 }
 
-/// Of the questions without numbers those with a plain yes and a plain no: how the first row begins, and all of the answers in their order.
+/// Of the questions without numbers those with a plain no: how the first row begins, and all of the answers in their order. Their yes is
+/// remembered, and is for names or paths out of the files of a project, so it is given in the tab and never from a card.
 /// The same answers under other words are another question, and get no key. Claude Code
 /// 2.1.358 remembers each of these for the project: seen in its files with `make agents-real`.
 const PLAIN: [(&str, &[(&str, &str)]); 2] = [
-    ("New MCP server found in this project: ", &[("Use this MCP server", "yes"), ("Use this and all future MCP servers in this project", ""), ("Continue without using this MCP server", "no")]),
-    ("Allow external CLAUDE.md file imports?", &[("No, disable external imports", "no"), ("Yes, allow external imports", "yes")]),
+    ("New MCP server found in this project: ", &[("Use this MCP server", ""), ("Use this and all future MCP servers in this project", ""), ("Continue without using this MCP server", "no")]),
+    ("Allow external CLAUDE.md file imports?", &[("No, disable external imports", "no"), ("Yes, allow external imports", "")]),
 ];
 
 /// A question of Claude Code that is not one of a yes and a no, seen on 29 December 2026: before it resumes an old conversation, with

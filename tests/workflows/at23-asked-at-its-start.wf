@@ -1,6 +1,6 @@
 # What Claude Code asks at its start in a folder that brings something along. It says no state then, so ph looks for it, and the
-# pane waits for them. A new MCP server and imports have a plain yes and a plain no, which the card marks, and can be answered there. An answer that is
-# for all servers to come cannot. All others have a card without a key, which says in which tab it is answered.
+# pane waits for them. A new MCP server and imports have a plain no, which the card marks and can give. Their yes is remembered, and is for names or
+# paths out of the files of a project, so it is given in the tab. All others have a card without a key, which says in which tab it is answered.
 write phantom/.transcript "/an-older-talk"
 write start-m "New MCP server found in this project: made-up\n\nMCP servers may execute code or access system resources.\n\n- Use this MCP server\n- Use this and all future MCP servers in this project\n* Continue without using this MCP server\n\nenter to confirm · esc to reject"
 write start-i "Allow external CLAUDE.md file imports?\n\nExternal imports:\n  /made/up/outside.md\n\n* No, disable external imports\n- Yes, allow external imports\n\nenter to confirm · esc to disable"
@@ -38,8 +38,8 @@ expect@5 F.state=blocked E.state=blocked C.state=blocked D.state=blocked M.state
 advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2"
-expect S.text~="card M yes= no= options=3\noption 1 Use this MCP server lasting=true is=yes\noption 2 Use this and all future MCP servers in this project lasting=true is=\noption 3 Continue without using this MCP server lasting=true is=no\n"
-expect S.text~="card I yes= no= options=2\noption 1 No, disable external imports lasting=true is=no\noption 2 Yes, allow external imports lasting=true is=yes\n"
+expect S.text~="card M yes= no= options=3\noption 1 Use this MCP server lasting=true is=\noption 2 Use this and all future MCP servers in this project lasting=true is=\noption 3 Continue without using this MCP server lasting=true is=no\n"
+expect S.text~="card I yes= no= options=2\noption 1 No, disable external imports lasting=true is=no\noption 2 Yes, allow external imports lasting=true is=\n"
 expect S.text~="card B yes= no= options=0" S.text~="card N yes= no= options=0" S.text~="card K yes= no= options=0" S.text!~="card U"
 # Where a path is cut, or only counted, nobody can read all that a yes is for: in the tab.
 expect S.text~="card C yes= no= options=0" S.text~="card D yes= no= options=0"
@@ -57,12 +57,16 @@ type p3 "2 B\r"
 expect@5 B.text!~="chose" B.state=blocked
 type p3 "1 K\r"
 expect@5 p3.text~="this question is answered in its tab, K; nothing was answered" K.text!~="chose"
-# Nor for the answer that is for every server to come.
+# Nor for a yes that is remembered, for one server, for every one to come or for imports.
+type p3 "1 M\r"
+expect@5 p3.text~="this answer lasts beyond this question, so it is given in its tab, M; nothing was answered" M.text!~="chose"
+type p3 "2 I\r"
+expect@5 p3.text~="this answer lasts beyond this question, so it is given in its tab, I; nothing was answered" I.text!~="chose"
 type p3 "2 M\r"
 expect@5 p3.text~="this answer lasts beyond this question, so it is given in its tab, M; nothing was answered" M.text!~="chose" mandate-ledger.md.lines=0
-# The plain yes and the plain no.
-type p3 "2 I\r"
-expect@5 I.text~="chose: Yes, allow external imports" mandate-ledger.md.lines=1 mandate-ledger.md.last~="answer 2 (Yes, allow external imports) on its card of the Phactory Floor"
+# The plain no, for both.
+type p3 "1 I\r"
+expect@5 I.text~="chose: No, disable external imports" mandate-ledger.md.lines=1 mandate-ledger.md.last~="answer 1 (No, disable external imports) on its card of the Phactory Floor"
 type p3 "3 M\r"
 expect@5 M.text~="chose: Continue without using this MCP server" mandate-ledger.md.lines=2
 # Answered in its tab, the card goes with the question.

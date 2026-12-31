@@ -258,13 +258,13 @@ class Agent:
             except AssertionError: r.ask(a, 'touch again.txt'); r.card(a, 'touch again.txt')
             r.answer('yes', a); until((self.at / 'again.txt').exists, 20, 'the file')
         def start():
-            """What a folder brings along is asked before the first line. Its card marks the plain yes and the plain no, and Claude Code's own settings say what was answered from there: the no to both, since a yes would let something of the folder run or be read."""
+            """What a folder brings along is asked before the first line. Its card marks the plain no alone, and Claude Code's own settings say what was answered from there: the no to both, since a yes would let something of the folder run or be read."""
             for pane, files, words, answer, took in [(n + '5', {'.mcp.json': '{"mcpServers": {"made-up": {"command": "/usr/bin/true"}}}'}, 'Use this MCP server', '3', lambda d: '"disabledMcpjsonServers": [' in (d / '.claude/settings.local.json').read_text()),
                                              (n + '6', {'CLAUDE.md': 'See @%s\n' % (r.dir / 'config/settings.json')}, 'Yes, allow external imports', '1', lambda d: json.loads((r.dir / 'config/.claude.json').read_text())['projects'][str(d)]['hasClaudeMdExternalIncludesWarningShown'])]:
                 folder = self.folder(pane)
                 for f, text in files.items(): (folder / f).write_text(text)
                 r.ph('new', '-n', pane, '-c', folder, '--', n); r.card(pane, str(folder), 60); r.press(r.floor, 'yes %s\r' % pane)
-                q = r.card(pane, words); assert sorted(o['is'] for o in q['options'] if o['is']) == ['no', 'yes'], 'its card has no yes and no: %s' % q
+                q = r.card(pane, words); assert [o['is'] for o in q['options'] if o['is']] == ['no'], 'its card has not the plain no alone: %s' % q
                 r.press(r.floor, '%s %s\r' % (answer, pane))
                 until(lambda: r.pane(pane)['state'] in ('idle', 'done') and pane not in r.cards(), 30, 'the end of the question of ' + pane); assert took(folder), 'its settings say nothing of the answer'
         def texts():
