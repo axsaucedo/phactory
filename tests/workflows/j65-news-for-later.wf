@@ -39,7 +39,7 @@ expect@5 B.state=done
 sleep 11000
 phrun T tell B second-try
 expect@15 T.out="B taken"
-expect@10 B.text~="second-try"
+expect@10 B.text~="second-try" later.json!~="keep me"
 # The phantom: a question for later, older than any message waits, and nobody is woken.
 write wait.sh "echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-wait 2> woke$1; echo \"code $?\"; cat woke$1; echo end"
 write later.sh "date -v+$1M '+%Y-%m-%d %H:%M' > now; echo now-$1"

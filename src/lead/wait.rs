@@ -78,10 +78,14 @@ fn post(all: bool) -> Option<Post> {
     at.lock().ok()?;
     let mut text = String::new();
     at.read_to_string(&mut text).ok()?;
-    let new: Vec<(i64, String, bool, &str)> = text.lines().filter_map(|l| Some((serde_json::from_str::<Value>(l).ok()?, l))).map(|(v, l)| (v["t"].as_i64().unwrap_or(0), v["text"].as_str().unwrap_or("").into(), v["later"] == true, l)).collect();
+    let mut new: Vec<(i64, String, bool, &str)> = text.lines().filter_map(|l| Some((serde_json::from_str::<Value>(l).ok()?, l))).map(|(v, l)| (v["t"].as_i64().unwrap_or(0), v["text"].as_str().unwrap_or("").into(), v["later"] == true, l)).collect();
     // One of `ph tell --later` begins no turn, whatever it says and however old it is.
     if new.is_empty() || !all && !new.iter().any(|(t, m, later, _)| !later && (auto::now() - t >= LONGEST || presses(m))) {
         return None;
+    }
+    // Where not all fit, the news for later is what stays: no question waits behind it.
+    if new.iter().map(|n| n.1.len()).sum::<usize>() > POST {
+        new.sort_by_key(|n| n.2);
     }
     let sizes = new.iter().scan(0, |sum, (_, m, _, _)| {
         *sum += m.len();
