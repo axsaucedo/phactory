@@ -51,7 +51,7 @@ expect@5 B.state=blocked
 advance 1500
 expect@10 asks~="B dialog"
 say S clear; sh note.sh
-expect@5 S.text~="noted-2" S.text~="note B=ph gave this Codex 2 hooks: ph remind, and ph hook --read codex, which looks at each command before it runs.;"
+expect@5 S.text~="noted-2" S.text~="note B=ph gave this Codex 2 hooks: ph remind reminds it of ph's rules, and ph hook --read codex holds acts on GitHub that are hard to undo, such as a forced push, for your yes.;"
 type p4 "3 B\r"
 expect@5 B.text~="pressed"
 say B finish
@@ -61,3 +61,14 @@ advance 1500
 expect@10 asks~="B dialog"
 say S clear; sh note.sh
 expect@5 S.text~="noted-2" S.text~="note B=;"
+# More than ph gave: the card says so, since one of somebody else is among them.
+write three "\n  Hooks need review\n  3 hooks are new or changed.\n  Hooks can run outside the sandbox after you trust them.\n\n\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n"
+type p4 "3 B\r"
+expect@5 B.text~="pressed"
+say B finish
+say B dialog three
+expect@5 B.state=blocked
+advance 1500
+expect@10 asks~="B dialog"
+say S clear; sh note.sh
+expect@5 S.text~="noted-2" S.text~="note B=Codex counts 3 new, and at least 1 is not from ph. Look at each in its tab first.;"

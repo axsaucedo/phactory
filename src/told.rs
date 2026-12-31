@@ -262,6 +262,11 @@ pub fn codex_hooks(argv: &[String]) -> Vec<&'static str> {
     [(codex(), "ph remind"), (codex_check(), "ph hook --read codex")].into_iter().filter(|h| argv.contains(&h.0)).map(|h| h.1).collect()
 }
 
+/// How many of its hooks may be from ph, also from an older one whose words were others: never too few, so that none of ph's is called a stranger's.
+pub fn codex_hooks_at_most(argv: &[String]) -> usize {
+    argv.iter().filter(|w| w.starts_with(CODEX_HOOK) || w.starts_with(CODEX_CHECK)).count()
+}
+
 /// The line of a hook that checks a command before it runs. If ph is missing or ends with an error, the line itself says no to what has git, gh,
 /// hub or curl in it, and all other work goes on. What stands before the input of the tool, such as the folder, does not count.
 fn checks(agent: &str, no: &Value) -> String {

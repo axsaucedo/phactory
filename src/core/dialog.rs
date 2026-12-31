@@ -488,11 +488,16 @@ impl Core {
         if new == 0 {
             return String::new();
         }
-        // Not where the numbers differ: then one of another is among them, or one of ph's is known already.
-        let gave = crate::told::codex_hooks(&self.fg_info(p).agent.map_or(Vec::new(), |a| proc::argv(a.0)));
+        let argv = self.fg_info(p).agent.map_or(Vec::new(), |a| proc::argv(a.0));
+        let most = crate::told::codex_hooks_at_most(&argv);
+        if new > most && !argv.is_empty() {
+            return format!("Codex counts {new} new, and at least {} is not from ph. Look at each in its tab first.", new - most);
+        }
+        // Fewer than ph gave: one of them is known already, and nobody can say which.
+        let gave = crate::told::codex_hooks(&argv);
         match gave[..] {
-            [one] if new == 1 => format!("ph gave this Codex 1 hook: {one}."),
-            [one, two] if new == 2 => format!("ph gave this Codex 2 hooks: {one}, and {two}, which looks at each command before it runs."),
+            [one] if new == 1 => format!("ph gave this Codex 1 hook: {one}, which reminds it of ph's rules."),
+            [one, two] if new == 2 => format!("ph gave this Codex 2 hooks: {one} reminds it of ph's rules, and {two} holds acts on GitHub that are hard to undo, such as a forced push, for your yes."),
             _ => String::new(),
         }
     }
