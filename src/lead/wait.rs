@@ -209,7 +209,7 @@ fn of(line: &str) -> &str {
 /// Whether a line of `line` is that of a close: by what stands where the event's `why` does, not by how its message
 /// ends. A closed pane has no tab to stand before it.
 fn closes(line: &str) -> bool {
-    line.split(' ').nth(3) == Some("closed")
+    matches!(line.split(' ').nth(3), Some("closed" | "closed:"))
 }
 
 /// One line for each session, by the name of its pane: what came of it last, also if it was closed since.
