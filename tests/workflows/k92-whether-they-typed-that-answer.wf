@@ -9,7 +9,8 @@ newtab A fake:claude agent
 write whose.sh "q=\"{\\\"op\\\":\\\"whose\\\",\\\"id\\\":\\\"$1\\\",\\\"text\\\":\\\"$2\\\"}\"; $PH_BIN do $PH_SOCK \"$q\" | tr -d '\"{}'; echo asked-$((1+1))"
 term T 200 45 +shader
 expect clients=1 A.state=idle
-phrun P set "panel=exec $PH_FAKE floor"
+write floor.sh "exec $PH_FAKE floor"
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
 # 1. Before it came nobody knows it. Then it is typed, also when asked twice, and never with other words or another id.

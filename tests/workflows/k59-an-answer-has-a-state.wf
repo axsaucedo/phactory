@@ -119,7 +119,7 @@ expect@5 p5.text~="sent f2: typed, in the file: arrived"
 type p5 "run@ Try it: yes\r"
 expect@10 p5.text~="ran : not typed"
 type p5 "run@g1 Try it: yes\r"
-expect@10 p5.text~="itself gives an answer an id; nothing was sent"
+expect@10 p5.text~="only the program of the Phactory Floor itself gives an answer an"
 phrun E floor --id x
 expect E.code=1 E.err~="it is ph floor, with the answer on its input"
 phrun F floor

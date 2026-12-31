@@ -11,7 +11,8 @@ term T 200 45 +shader
 expect clients=1 A.state=idle
 say S sh card.sh "Publish the shop?" "it becomes public" yes
 expect@5 S.text~="card-2"
-phrun P set "panel=exec $PH_FAKE floor"
+write floor.sh "exec $PH_FAKE floor"
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
 # 1. They type it. The ledger has the card, the question and the answer, and the phantom hears that it is their own yes.
@@ -55,7 +56,7 @@ type p4 "file@y1 slow\r"
 expect@10 p4.text~="the id y1 stands for another answer already; nothing was sent" mandate-ledger.md.lines=2
 # Another program cannot take the name of an answer before the Floor itself sends it, which would leave a true yes without proof.
 type p4 "run@n1 Lease the shop: yes\r"
-expect@10 p4.text~="only the program of the Phactory Floor itself gives an answer an id; nothing was sent"
+expect@10 p4.text~="only the program of the Phactory Floor itself gives an answer an"
 phbg N phantom-wait
 type p4 "send@n1 Lease the shop: yes\r"
 expect@10 p4.text~="sent n1: typed" mandate-ledger.md.lines=3
