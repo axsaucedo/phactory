@@ -223,8 +223,9 @@ impl Core {
             let screen = screen_text(&self.panes[&id].term);
             let theirs = self.they_are_at(id);
             let mut r = match self.permits.hooks.remove(&id) {
-                // What was read counts for its list alone. The question itself is a new one.
-                Some(r) if r.over || r.reads() || !matches!(page(&screen), Some(Page::Asks)) => r,
+                // What was read counts for its list alone, also that ph let go of it. The question itself is a new one, but for a reading that
+                // never came further than that.
+                Some(r) if r.over && r.top.is_empty() || r.reads() || !matches!(page(&screen), Some(Page::Asks)) => r,
                 _ if theirs => continue,
                 _ => Reading::default(),
             };
@@ -322,7 +323,7 @@ impl Core {
         self.press_there(id, &up)?;
         let whole = self.permits.hooks.remove(&id).and_then(|r| r.whole);
         let given = Some(Given { id: req.into(), code: code.into(), line: line.into() });
-        self.permits.hooks.insert(id, Reading { whole, given, pressed: Some((Want::At(top), Instant::now())), ..Reading::default() });
+        self.permits.hooks.insert(id, Reading { whole, given, top: top.clone(), pressed: Some((Want::At(top), Instant::now())), ..Reading::default() });
         self.permits.dialogs.iter_mut().filter(|d| d.code == code).for_each(|d| d.given = true);
         Ok(())
     }

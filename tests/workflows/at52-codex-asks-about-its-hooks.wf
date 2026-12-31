@@ -102,6 +102,8 @@ write later "Stop|/made/up/first"
 say A hooks later
 advance 1500
 expect@15 asks~="A dialog"
+say S clear; sh asks.sh
+expect@5 S.text~="listed-2" S.text~="Command   /made/up/first" S.text~="option 1 Trust all and continue lasting=true is=yes"
 write later "Stop|/made/up/first --password abc"
 type p4 "1@h4 A\r"
 expect@5 asks!~="A dialog"
