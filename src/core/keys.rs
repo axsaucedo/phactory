@@ -968,6 +968,8 @@ impl Core {
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
         match d {
             Drag::Side { grab } => self.set_side_width(m.x - grab),
+            // Its moves went to its program before this.
+            Drag::Theirs(_) => {}
             Drag::Float => self.float_mouse("moved", &m),
             Drag::Border { dir, at, cross, grab } => {
                 let area = self.area();

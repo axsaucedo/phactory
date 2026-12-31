@@ -13,7 +13,7 @@ term T 200 45 +shader
 expect clients=1 B.state=idle
 say S sh new.sh
 expect@10 S.text~="made-2" W.session=kid-1 O.session=kid-2 P.session=kid-3
-expect@5 told-args-W~="\"permissions\":{\"denyInsteadOfPrompting\":true}" told-args-W~="UserPromptSubmit" told-args-P~="denyInsteadOfPrompting" told-args-C~="denyInsteadOfPrompting" told-args-C~="/review"
+expect@5 told-args-W~="\"permissions\":{\"deny\":[\"Skill\",\"Workflow\"],\"denyInsteadOfPrompting\":true}" told-args-W~="UserPromptSubmit" told-args-P~="denyInsteadOfPrompting" told-args-C~="denyInsteadOfPrompting" told-args-C~="/review"
 # Settings of its own stay alone, since Claude Code takes one.
 expect told-args-O~="--settings|mine" told-args-O!~="denyInsteadOfPrompting"
 expect S.text~="this session has settings of its own" S.text~="Claude Code stands behind env here" S.text~="ph takes continue for a command of Claude Code"

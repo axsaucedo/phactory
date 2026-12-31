@@ -11,7 +11,7 @@ use super::pane::Pane;
 use super::requests::{REACTS, one_line};
 use crate::client::PHANTOM;
 use crate::state::State;
-use crate::clock::Instant;
+use crate::clock::{self, Instant};
 use crate::input::{self, KeyEv};
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
@@ -79,6 +79,8 @@ pub(super) struct Tell {
     until: i64,
     /// Of one that a ph before this one had: the session that it is for.
     back: Option<String>,
+    /// The news for later that was typed in front of it, for if ph knows that the typing failed.
+    news: Vec<String>,
     /// For the phantom too it is typed if it can be: it is to go on after a stop of ph, and no session's message.
     typed: bool,
 }
@@ -108,7 +110,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, until: 0, back: None, typed: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, until: 0, back: None, news: Vec::new(), typed: false }
     }
 }
 
@@ -136,6 +138,94 @@ impl Core {
     /// A message of ph itself, which waits like any other until that session can take it.
     pub(super) fn ph_tells(&mut self, id: PaneId, text: String) {
         self.tells.push(Tell::of_ph(id, text));
+    }
+
+    /// What waits for a next message to that pane (`ph tell --later`), in the order in which it was sent.
+    fn later_of(&self, pane: &str) -> Vec<String> {
+        self.later.iter().filter(|l| l.0 == pane).map(|l| l.1.clone()).collect()
+    }
+
+    /// They are on their way, or their pane is gone. Says whether there were any.
+    fn drop_later(&mut self, pane: &str) -> bool {
+        let had = self.later.len();
+        self.later.retain(|l| l.0 != pane);
+        let any = had != self.later.len();
+        if any {
+            self.keep_later();
+        }
+        any
+    }
+
+    /// The typing failed: they wait again, ahead of what came since. Twice does no harm here.
+    fn take_later_back(&mut self, pane: PaneId, news: Vec<String>) {
+        let pane = self.name_of(Some(pane));
+        if !news.is_empty() && !pane.is_empty() {
+            self.later.splice(0..0, news.into_iter().map(|n| (pane.clone(), n)));
+            self.keep_later();
+        }
+    }
+
+    /// The pane is closed: nobody is woken for what waited for it.
+    pub(super) fn later_gone(&mut self, pane: &str) {
+        if self.drop_later(pane) {
+            self.log(serde_json::json!({"op": "tell", "by": "gone", "pane": pane}));
+        }
+    }
+
+    /// Into `later.json`, so that a restart or a crash loses none. By a rename, so that the file is whole.
+    fn keep_later(&self) {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let Some(dir) = self.dir() else { return };
+        let (path, tmp) = (format!("{dir}/later.json"), format!("{dir}/later.json.tmp"));
+        let put = || {
+            if self.later.is_empty() {
+                return std::fs::remove_file(&path);
+            }
+            let mut f = std::fs::OpenOptions::new().create(true).truncate(true).write(true).mode(0o600).open(&tmp)?;
+            f.write_all(&serde_json::to_vec(&self.later)?)?;
+            std::fs::rename(&tmp, &path)
+        };
+        if let Err(e) = put().or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) {
+            eprintln!("ph: {path}: {e}");
+        }
+    }
+
+    /// Those of the ph before, for the panes that are back.
+    pub(super) fn load_later(&mut self) {
+        let Some(dir) = self.dir() else { return };
+        let Ok(b) = std::fs::read(format!("{dir}/later.json")) else { return };
+        self.later = serde_json::from_slice(&b).unwrap_or_else(|e| {
+            eprintln!("ph: {dir}/later.json: {e}");
+            Vec::new()
+        });
+        let gone: Vec<String> = self.later.iter().filter(|l| !self.panes.values().any(|p| p.name == l.0)).map(|l| l.0.clone()).collect();
+        gone.iter().for_each(|pane| self.later_gone(pane));
+    }
+
+    /// `ph tell --later`: it wakes nobody. For the phantom it stands in `.post`, marked, and for every other agent it waits until
+    /// ph types a message there, and goes before that one.
+    fn keep_for_later(&mut self, id: PaneId, from: Option<PaneId>, text: String) -> Result<(), String> {
+        let p = self.panes.get(&id).ok_or("it was closed")?;
+        if !p.exit.is_empty() {
+            return Err("its program has ended".into());
+        }
+        let agent = self.fg_info(p).agent;
+        if p.own.0 == State::None && p.agent.is_none() && agent.is_none() {
+            return Err("no agent runs there (ph send types into any program)".into());
+        }
+        let pane = p.name.clone();
+        if self.lead() == Some(id) && agent.is_some_and(|a| a.1 == "claude") {
+            if let Err(e) = self.post(&[(&text, true)]) {
+                return Err(format!("it could not be written ({e})"));
+            }
+        } else {
+            self.later.push((pane.clone(), text));
+            self.keep_later();
+        }
+        let from = self.name_of(from);
+        self.log(serde_json::json!({"op": "tell", "by": "later", "pane": pane, "from": from}));
+        Ok(())
     }
 
     pub(super) fn tell(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
@@ -168,6 +258,11 @@ impl Core {
             }
         };
         let text = format!("From {who}, {}\n{}", crate::told::NOT_TYPED, no_sender(&said));
+        if r.state == "later" {
+            let kept = if r.yes.is_empty() { self.keep_for_later(id, from, text) } else { Err("a yes is not held for later".into()) };
+            let _ = reply.send(Some(kept.map_or_else(|why| self.refuse("tell", &r.pane, "", why), |()| Reply::text("later".into()))));
+            return;
+        }
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| Asked::Need(p.needs.clone()));
         // A yes is for what is asked now, so it does not wait.
         let tries = Instant::now() + if r.yes.is_empty() { TRIES } else { Duration::ZERO };
@@ -370,7 +465,7 @@ impl Core {
             let due = Instant::now() + if w.held { Duration::from_secs((w.until - clock::epoch()).max(0) as u64) } else { Duration::ZERO };
             let t = Tell { from: named(&w.from), typed: w.typed, held: w.held, until: w.until, back: Some(w.session), due, ..Tell::of_ph(named(&w.pane).unwrap_or(0), w.text) };
             if w.typing {
-                back.extend(self.given_up(&Tell { step: Step::Sent, ..t }, CUT));
+                back.extend(self.not_arrived(&Tell { step: Step::Sent, ..t }, CUT));
             } else {
                 back.push(t);
             }
@@ -380,7 +475,7 @@ impl Core {
     }
 
     /// Why one of the ph before is not handed over any more: only the session that it was for gets it, and not for good.
-    fn lost(&self, t: &Tell) -> Option<&'static str> {
+    fn way_gone(&self, t: &Tell) -> Option<&'static str> {
         let session = t.back.as_ref().filter(|_| t.step == Step::Wait)?;
         if clock::epoch() >= t.until {
             return Some(LATE);
@@ -395,7 +490,7 @@ impl Core {
     }
 
     /// Its sender hears of one that is given up.
-    fn given_up(&self, t: &Tell, why: &str) -> Option<Tell> {
+    fn not_arrived(&self, t: &Tell, why: &str) -> Option<Tell> {
         let (pane, text) = (self.name_of(Some(t.pane)), one_line(t.text.split_once('\n').map_or("", |t| t.1)));
         let pane = if pane.is_empty() { "a pane".into() } else { format!("pane {pane}") };
         let came = if t.step == Step::Sent { "may have arrived; look before you send it again" } else { "did not arrive, and is given up" };
@@ -406,8 +501,8 @@ impl Core {
     pub(super) fn go_on_telling(&mut self) {
         let mut left: Vec<Tell> = Vec::new();
         for mut t in std::mem::take(&mut self.tells) {
-            if let Some(why) = self.lost(&t) {
-                left.extend(self.given_up(&t, why));
+            if let Some(why) = self.way_gone(&t) {
+                left.extend(self.not_arrived(&t, why));
                 continue;
             }
             // One that is to be tried again holds nothing up.
@@ -423,7 +518,7 @@ impl Core {
             let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != State::None && t.step == Step::Wait);
             match answer {
                 Some(Err(_)) if t.held && (agent.is_some() || coming) && Instant::now() < t.due => left.push(t),
-                Some(Err(why)) if t.held => left.extend(self.given_up(&t, &why)),
+                Some(Err(why)) if t.held => left.extend(self.not_arrived(&t, &why)),
                 // Also if its session is still on its way back after a start of ph: that is told as soon as it is there (`tell_again`).
                 Some(Err(_)) if t.reply.is_none() && (agent.is_some() || coming || t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.agent.is_some() && p.exit.is_empty())) => {
                     t.due = Instant::now() + AGAIN;
@@ -570,10 +665,20 @@ impl Core {
             Step::Wait if !t.held && now < t.tries && !p.at_prompt() && !p.unsent() && self.no_line(t.pane) && !stands(&p.term) => (t.due, t.waited) = (t.tries.min(now + LOOK), true),
             Step::Wait => {
                 let why = self.keeps_out(p, t.held);
+                let pane = p.name.clone();
+                // What waited for a next message goes before this one. Not before a yes, or the host user's own line.
+                let mut waits = if t.yes.is_none() && t.id.is_empty() { self.later_of(&pane) } else { Vec::new() };
                 // ph's word to go on is typed there if it can be: after a start of ph no hook may wait yet.
                 let hook = t.yes.is_none() && (!t.typed || why.is_some()) && self.by_hook(p);
+                let why = if hook { why.map(|w| super::reason(&w, std::slice::from_ref(&p.msg))) } else { why };
+                // What does not fit with it stays: it never keeps a real message out.
+                if !hook && p.input.full(waits.iter().map(|w| w.len() + 2).sum::<usize>() + t.text.len() + 20).is_some() {
+                    waits.clear();
+                }
+                // For the hook each is a line of its own, and typed they are one message.
+                let all = waits.iter().chain([&t.text]).map(String::as_str).collect::<Vec<_>>().join("\n\n");
                 // With room for the marks of a paste and the Enter, or that would be left out.
-                let why = if hook { why.map(|w| super::reason(&w, std::slice::from_ref(&p.msg))) } else { why.or_else(|| p.input.full(t.text.len() + 20)) };
+                let why = if hook { why } else { why.or_else(|| p.input.full(all.len() + 20)) };
                 if let Some(why) = why.as_ref().filter(|_| !hook) {
                     let late = if t.yes.is_some() && p.unsent() { ", and a yes is not held for later" } else { "" };
                     return Some(Err(format!("{why}{late}; nothing was typed")));
@@ -583,15 +688,24 @@ impl Core {
                 self.about_to_type(t);
                 if hook {
                     // Refused as one that cannot be typed: with no answer a sender waits for ever, and ph's own would be tried again at once.
-                    if let Err(e) = self.post(&t.text) {
+                    let lines: Vec<(&str, bool)> = waits.iter().map(|w| (w.as_str(), true)).chain([(t.text.as_str(), false)]).collect();
+                    if let Err(e) = self.post(&lines) {
                         return Some(Err(format!("the phantom's messages cannot be written ({e}); nothing was typed")));
+                    }
+                    if !waits.is_empty() {
+                        self.drop_later(&pane);
                     }
                     let (pane, from) = (self.name_of(Some(t.pane)), self.name_of(t.from));
                     self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
                     return Some(Ok("taken"));
                 }
-                let text = if whole { t.text.clone() } else { one_line(&t.text) };
+                let text = if whole { all } else { one_line(&all) };
                 (t.step, t.due) = (Step::Typed, now + PAUSE);
+                // Out of the file before they are typed: they never come twice.
+                if !waits.is_empty() {
+                    self.drop_later(&pane);
+                    t.news = waits;
+                }
                 self.panes.entry(t.pane).and_modify(|p| {
                     p.input.send(vt::paste(text.as_bytes(), whole));
                     p.telling = Some(now + PAUSE);
@@ -599,6 +713,7 @@ impl Core {
             }
             Step::Typed if over && (p.at_prompt() || self.no_line(t.pane)) => {
                 self.panes.entry(t.pane).and_modify(|p| p.line = None); // the next message would be joined to it
+                self.take_later_back(t.pane, std::mem::take(&mut t.news));
                 return Some(Err("it asked something just now; the text was typed, but not submitted".into()));
             }
             Step::Typed if over => {
@@ -608,6 +723,7 @@ impl Core {
                 let sent = self.type_into(t.pane, false, false, |p| input::encode_for(&p.term, &enter));
                 if !sent.ok {
                     self.panes.entry(t.pane).and_modify(|p| p.line = None); // as above
+                    self.take_later_back(t.pane, std::mem::take(&mut t.news));
                     return Some(Err(format!("the text was typed, but not submitted, since its Enter was not: {}", sent.err)));
                 }
                 // As before the Enter: agents take what comes together with it for one paste.
@@ -643,14 +759,15 @@ impl Core {
     }
 
     /// Puts a message where that hook finds it. A file, so that a restart loses none.
-    fn post(&self, text: &str) -> Result<(), String> {
+    fn post(&self, messages: &[(&str, bool)]) -> Result<(), String> {
         use std::io::Write;
         let dir = self.dir().ok_or("ph has no folder of its own")?;
-        let line = format!("{}\n", serde_json::json!({"t": crate::clock::epoch(), "text": text}));
+        // With the mark `later` one begins no turn (lead/wait.rs).
+        let lines: String = messages.iter().map(|(text, later)| format!("{}\n", serde_json::json!({"t": crate::clock::epoch(), "text": text, "later": later}))).collect();
         let put = || {
             let mut f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/{PHANTOM}/.post"))?;
             f.lock()?;
-            f.write_all(line.as_bytes())
+            f.write_all(lines.as_bytes())
         };
         put().map_err(|e: std::io::Error| e.to_string())
     }

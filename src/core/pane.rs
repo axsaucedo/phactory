@@ -966,7 +966,7 @@ impl Core {
 /// The variables of a request, for `start_pane`. A pane's name, socket and folder are ph's to say, and
 /// the two that a plugin's program has are for its lifetime: they are not kept (`Pane::env`).
 pub(super) fn env_of(r: &Req) -> Result<Vec<(&str, String)>, String> {
-    let wrong = |k: &str, v: &str| k.is_empty() || k.contains(['=', '\0']) || v.contains('\0') || k.starts_with("PH_") && !["PH_PLUGIN", "PH_BIN"].contains(&k);
+    let wrong = |k: &str, v: &str| k.is_empty() || k.contains(['=', '\0']) || v.contains('\0') || k.starts_with("PH_") && !["PH_PLUGIN", "PH_BIN", crate::told::SKILLS].contains(&k);
     match r.env.iter().find(|(k, v)| wrong(k, v)) {
         Some((k, _)) => Err(format!("{k:?} cannot be set for a pane")),
         None => Ok(r.env.iter().map(|(k, v)| (k.as_str(), v.clone())).collect()),
