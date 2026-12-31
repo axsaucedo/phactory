@@ -219,14 +219,17 @@ class Agent:
             """Codex's question about hooks that it does not know, here those of ph: its card has the three answers and marks the plain no, and that is pressed from the
             card. Printed is what stands behind "Review hooks"."""
             for c, review in (n + '21', True), (n + '22', False):
-                folder = self.folder(c); r.ph('new', '-n', c, '-c', folder, '--', n); r.card(c, str(folder), 60); r.answer('yes', c)
+                folder = self.folder(c); r.ph('new', '-n', c, '-c', folder, '--level', 'worker', '--', n); r.card(c, str(folder), 60); r.answer('yes', c)
                 q = r.card(c, 'Hooks need review', 60)
                 assert [(o['words'], o['lasting'], o['is']) for o in q['options']] == [('Review hooks', False, ''), ('Trust all and continue', True, ''), ("Continue without trusting (hooks won't run)", False, 'no')], q
                 # The same key one row lower trusts all of them. That a card refuses this is shown with a stand-in (at52), and never tried here.
                 if review:
+                    def show(what): time.sleep(2); print('        %s\n%s' % (what, '\n'.join('        | ' + l[:230] for l in r.screen(c).splitlines())), flush=True); return r.screen(c)
                     assert any(l.strip() == '› 1. Review hooks' for l in r.screen(c).splitlines()), 'the mark does not stand on Review hooks: ' + r.screen(c)[-400:]
-                    r.press(c, '\r'); time.sleep(2)
-                    print('\n'.join('        | ' + l[:190] for l in r.screen(c).splitlines() if l.strip()), flush=True); r.run('close', c)
+                    r.press(c, '\r'); first = show('Review hooks')
+                    # Only where the page itself says that Enter shows more: other keys there trust.
+                    if re.search(r'enter (to )?(review|details|view)', first.lower()): r.press(c, '\r'); show('Enter there')
+                    r.press(c, '\x1b[27u'); show('Escape'); r.press(c, '\x1b[27u'); show('Escape again'); r.run('close', c)
                 else: r.press(r.floor, '3 %s\r' % c); until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards(), 60, 'the end of the question about the hooks')
         def yes():
             r.ask(a, 'touch yes.txt'); r.card(a, 'touch yes.txt')
