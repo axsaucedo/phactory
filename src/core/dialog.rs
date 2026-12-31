@@ -586,8 +586,12 @@ impl Core {
     }
 
     /// A question with what the files of the folder say of it, where its program runs.
-    fn in_full(&self, p: &Pane, d: Shown) -> Shown {
-        if d.options.iter().all(|o| o.is != "yes") {
+    fn in_full(&self, p: &Pane, mut d: Shown) -> Shown {
+        let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return d };
+        // Of one that is longer than its pane the beginning has scrolled away, and what stands on the screen could be taken for the whole.
+        let there = || crate::screen::history_text(&p.term).lines().filter(|r| r.trim().starts_with(PLAIN[1].0)).count();
+        if d.text.trim_start().starts_with(PLAIN[1].0) && (p.cols < 60 || there() != 1) {
+            (d.options[yes].is, d.note) = ("", UNREAD);
             return d;
         }
         let at = self.fg_info(p).agent.and_then(|a| Some((proc::cwd(a.0)?, proc::start_time(a.0)?)));
