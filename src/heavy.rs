@@ -7,7 +7,7 @@
 //
 // The places are files in ph's folder that are locked with flock, as lockf(1) does it. So a script that takes them by the same rule
 // counts together with ph, if `heavy` there is a link to its folder.
-use crate::{client, clock, proc};
+use crate::{client, clock, proc, ran};
 use std::fs::{DirEntry, File};
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
@@ -38,8 +38,9 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     // From outside the rule can only be made stricter: many calls carry a number of before.
     let number = |name: &str, usual: u64| set(name).map_or(Ok(usual), |v| v.parse().map(|n: u64| n.min(usual)).map_err(|_| format!("{name} is {v:?} and not a number")));
     let (most, slots) = (number("HEAVY_LOAD", MOST)?, number("HEAVY_SLOTS", u64::MAX)? as usize);
-    let dir = set("HEAVY_DIR").unwrap_or_else(|| format!("{}/heavy", client::dir()));
+    let dir = dir();
     std::fs::create_dir_all(format!("{dir}/next")).map_err(|e| format!("cannot make {dir}/next: {e}"))?;
+    let mut line = ran::Run::asked(&dir, cmd);
     // A whole suite starts hundreds of programs by itself. Those of ph are known by their name.
     let suite = set("HEAVY_SUITE").is_some() || cmd.iter().any(|w| ["test-all", "battery", "crash"].contains(&w.as_str()));
     let want = if suite { 2 } else { 1 };
@@ -76,8 +77,16 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     for (name, two) in [("CARGO_BUILD_JOBS", "2"), ("MAKEFLAGS", "-j2")] {
         run.env(name, set(name).unwrap_or(two.into()));
     }
+    line.begins(&dir);
     let how = run.status().map_err(|e| format!("cannot run {}: {e}", cmd[0]))?;
-    Ok(how.code().unwrap_or(128 + how.signal().unwrap_or(0)))
+    let code = how.code().unwrap_or(128 + how.signal().unwrap_or(0));
+    line.ends(&dir, code);
+    Ok(code)
+}
+
+/// Where the places are, and what was run. A test has its own.
+pub fn dir() -> String {
+    std::env::var("HEAVY_DIR").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/heavy", client::dir()))
 }
 
 /// While the host user works at the Mac, or somebody measures, a file `calm` beside the places can hold more back: `50 1` is no start above a

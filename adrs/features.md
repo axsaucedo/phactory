@@ -438,6 +438,7 @@ A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. Two come with ph: 
 |---|---|---|
 | Leave, and find the Mac awake and its screen unlocked, always or only while an agent works. The bottom right says `awake` while it is. | `ph awake on`, `working`, `off`; `ph awake` says which | `mac1`, `mac2`, with a fake in place of `caffeinate`. Not tried for a night. |
 | Let many sessions build and test without the Mac going down. What has to wait for its turn says so, and until when somebody holds it back. | automatic: `ph heavy COMMAND`, which the skill tells agents to use for builds and tests, and not for a bench | `mac3`, `mac6`, `mac7`, `mac9`, `mac11`, with a load that is only a number. Not tried with a night of real builds. |
+| See what a day of builds and tests was: how long each waited and ran, how it ended, and why it was red. | `ph heavy --list`, or with a day; a session says why with `ph heavy --why test` | `mac14` |
 | Be told when the Mac is overloaded, and when macOS no longer knows your login: `ph lost your login: run ph restart in a new window`. The phantom hears it too. | automatic: the status line, the φ, `ph waiting`, a notification, `ph wait --any` | `mac4`, with a load and a login that are words in a file. **Never tried with a login that is really gone.** |
 
 ## Speed
