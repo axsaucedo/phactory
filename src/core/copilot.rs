@@ -30,6 +30,8 @@ pub(super) struct Followed {
     at: u64,
     /// When the end of a turn was read, until another begins or the pane shows it.
     over: Option<Instant>,
+    /// Until when it is looked at once more after the first look. A change of state in between brings a look of its own, which must not take that one away.
+    again: Option<Instant>,
 }
 
 impl Followed {
@@ -97,6 +99,15 @@ impl Core {
         // With nothing behind it Copilot says itself that it is done. An end that was read then is of no use any more.
         log.over = log.over.filter(|_| matches!(p.own.0, State::Working | State::Blocked));
         let over = log.over.filter(|_| p.own.0 == State::Working);
+        // A resumed Copilot notes that it is one only after it has drawn its screen, and then it is quiet. Until then its log tells of the
+        // subagents that ended with the last one as if they still ran, so it is looked at once more.
+        if first && !p.children.is_empty() {
+            log.again = Some(Instant::now() + SETTLE);
+        }
+        log.again = log.again.filter(|t| *t > Instant::now());
+        if let Some(t) = log.again {
+            p.learn_due.get_or_insert(t);
+        }
         if over.is_some_and(|t| t.elapsed() >= SETTLE) {
             log.over = None;
             // The log does not say how many shells still run, so without a subagent it is one thing.
@@ -105,12 +116,8 @@ impl Core {
             return self.turn_ended(id, behind);
         }
         if over.is_some() {
-            p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
-        }
-        // A resumed Copilot notes that it is one only after it has drawn its screen, and then it is quiet. Until then its log tells of the
-        // subagents that ended with the last one as if they still ran, so it is looked at once more.
-        if first && !p.children.is_empty() {
-            p.learn_due.get_or_insert(Instant::now() + SETTLE);
+            let soon = Instant::now() + LEARN_AFTER;
+            p.learn_due = Some(p.learn_due.map_or(soon, |t| t.min(soon)));
         }
         p.copilot = Some(log);
     }
