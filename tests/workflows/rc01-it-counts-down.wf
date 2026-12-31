@@ -41,7 +41,8 @@ expect A.text~="> wo"
 phrun M tell A hello
 expect M.out="A held"
 advance 1000
-expect G.row.39~=" s  cancel " G.row.39~="  lost then: 1 held message, 2 programs"
+# The second restart has long arrived, and the minute has not begun anew.
+expect G.row.39~=" s  cancel " G.row.39~="  lost then: 1 held message, 2 programs" G.row.39!~="restarts in 5" G.row.39!~="restarts in 4"
 # The narrow one keeps the seconds and the button.
 termsize G 30 20
 expect G.row.19~=" s  cancel" G.row.19!~="restarts" G.row.19!~="lost"
