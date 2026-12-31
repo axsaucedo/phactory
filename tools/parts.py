@@ -1,5 +1,7 @@
 """The names of the workflows of one part, with commas, as ONLY and the runner's --only take them: parts.py 2/8, or parts.py alone.
+parts.py rest FILE...: every workflow that is not green in these results of another machine, so what still has to be played here.
 All parts and alone together are every workflow once. What is left out is said on stderr. tests/parts.txt has the seconds."""
+import json
 import pathlib
 import sys
 
@@ -31,6 +33,15 @@ names = [n for n in names if not (linux and word(n) == "mac")]
 alone = [n for n in names if word(n) == "alone"]
 if part == "alone":
     mine = alone
+elif part == "rest":
+    if not sys.argv[2:]:
+        sys.exit("parts: rest needs the results of the other machine")
+    results = [r for f in sys.argv[2:] for r in json.loads(pathlib.Path(f).read_text())["results"]]
+    # One that was red anywhere is not green, whatever another part says of it.
+    red = {r["name"] for r in results if not r["ok"]}
+    mine = [n for n in names if n in red or n not in {r["name"] for r in results}]
+    if not mine:
+        sys.exit("parts: nothing is left to play here")
 else:
     k, of = map(int, part.split("/"))
     if not 1 <= k <= of:
