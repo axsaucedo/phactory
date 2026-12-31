@@ -667,7 +667,7 @@ impl Core {
             let resume = d.shown.options.iter().any(|o| o.words == "Resume full session as-is");
             let old = d.shown.text.lines().find_map(|l| l.trim().strip_prefix("This session is ")?.strip_suffix(" tokens.")?.split_once(" old and "));
             let (age, size) = old.filter(|_| resume).map_or_else(Default::default, |(a, s)| (a.to_string(), format!("{s} tokens")));
-            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "failed": d.failed, "lasting": d.shown.lasting, "ends": d.shown.ends, "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "note": self.beside(p, &d.shown), "yes": yes, "no": no, "cut": d.shown.cut, "since": d.since, "options": options, "same": if resume { "resume" } else { "" }, "age": age, "size": size})
+            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "failed": d.failed, "lasting": d.shown.lasting, "ends": d.shown.ends, "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "note": format!("{} {}", self.beside(p, &d.shown), self.longer(d.pane)).trim(), "yes": yes, "no": no, "cut": d.shown.cut, "since": d.since, "options": options, "same": if resume { "resume" } else { "" }, "age": age, "size": size})
         };
         self.permits.dialogs.iter().filter(|d| !d.given && self.panes.contains_key(&d.pane)).map(of).collect()
     }

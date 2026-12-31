@@ -195,6 +195,84 @@ advance 1500
 expect@20 asks~="B dialog"
 say S clear; sh note.sh
 expect@5 S.text~="noted-2" S.text~="note B=;"
+# The hook of ph that checks commands is longer than what Codex shows in most panes. Its card has it whole, by the command line of that Codex, with
+# its yes. That holds only for the very hook that ph gave: the same beginning from another source, or one beside it on the command line, has none.
+write check.sh "$PH_BIN told codex-check | sed 's/.*,command=//; s/,timeout=[0-9]*}]}].*//' | jq -r . > whole; printf 'PreToolUse|' > check; cat whole >> check; echo check-$((1+1))"
+write rest.sh "jq -r '.[] | select(.pane == \"'$1'\") | \"is=\" + .options[0].is + \" note=\" + .note + \";\"' phantom/asks.json; jq -r '.[] | select(.pane == \"'$1'\") | .text' phantom/asks.json | grep -qF -- \"$(cat whole)\" && echo whole-$((1+1)); echo rest-$((1+1))"
+write more.sh "$PH_FAKE as A $PH_BIN new --no-focus -n C codex -c 'hooks.Stop=[{hooks=[{type=\"command\",command=\"/made/up/other\",timeout=5}]}]' 'look id=kid-3'; echo more-$((1+1))"
+type p4 "2 B\r"
+expect@10 B.text~="trusted none"
+say S clear; sh check.sh; sh more.sh
+expect@10 S.text~="check-2" S.text~="more-2" C.session~="kid-3"
+expect@5 told-args-C~="hook --read codex" told-args-C~="/made/up/other"
+say C finish
+write check-as "^Bash$|Session flags - /<session-flags>/config.toml|86400"
+# In a window of 147 columns.
+termsize T 147 45
+advance 5000
+say B hooks check
+expect@5 B.state=blocked
+advance 1500
+expect@20 asks~="B dialog"
+say S clear; sh rest.sh B
+expect@5 S.text~="rest-2" S.text~="is=yes " S.text~="whole-2" S.text~="ph took the rest from how this Codex was started.;"
+type p4 "1 B\r"
+expect@15 B.text~="trusted i="
+# And of 110.
+termsize T 110 45
+advance 5000
+say B hooks check
+expect@5 B.state=blocked
+advance 1500
+expect@20 asks~="B dialog"
+say S clear; sh rest.sh B
+expect@5 S.text~="rest-2" S.text~="is=yes " S.text~="whole-2" S.text~="ph took the rest from how this Codex was started.;"
+type p4 "2 B\r"
+expect@10 B.text~="trusted none"
+# The same words from a file of the project.
+advance 5000
+write check-as "^Bash$|Project config - /made/up/.codex/config.toml|86400"
+say B hooks check
+expect@5 B.state=blocked
+advance 1500
+expect@20 asks~="B dialog"
+say S clear; sh rest.sh B
+expect@5 S.text~="rest-2" S.text~="is= " S.text!~="whole-2" S.text~="note=ph can't read what a yes would trust here, so Yes opens the tab.;"
+type p4 "2 B\r"
+expect@10 B.text~="trusted none"
+# Also if its matcher has the words of the other source.
+advance 5000
+write check-as "Session flags - /<session-flags>/config.toml|Project config - /made/up/.codex/config.toml|86400"
+say B hooks check
+expect@5 B.state=blocked
+advance 1500
+expect@20 asks~="B dialog"
+say S clear; sh rest.sh B
+expect@5 S.text~="rest-2" S.text~="is= " S.text!~="whole-2" S.text~="note=ph can't read what a yes would trust here, so Yes opens the tab.;"
+type p4 "2 B\r"
+expect@10 B.text~="trusted none"
+# Another one stands beside it on the command line.
+advance 5000
+write check-as "^Bash$|Session flags - /<session-flags>/config.toml|86400"
+say C hooks check
+expect@5 C.state=blocked
+advance 1500
+expect@20 asks~="C dialog"
+say S clear; sh rest.sh C
+expect@5 S.text~="rest-2" S.text~="is= " S.text!~="whole-2" S.text~="note=ph can't read what a yes would trust here, so Yes opens the tab.;"
+type p4 "2 C\r"
+expect@10 C.text~="trusted none"
+# A long one of somebody else, and then the card for what comes next.
+advance 5000
+say S clear; sed 's/^Stop/PreToolUse/' long-80 > check; echo other-$((1+1))
+expect@5 S.text~="other-2"
+say B hooks check
+expect@5 B.state=blocked
+advance 1500
+expect@20 asks~="B dialog"
+say S clear; sh rest.sh B
+expect@5 S.text~="rest-2" S.text~="is= " S.text!~="whole-2" S.text~="note=ph can't read what a yes would trust here, so Yes opens the tab.;"
+termsize T 200 45
 # More than ph gave: the card says so, since one of somebody else is among them.
 write three "PreToolUse|/made/up/check\nUserPromptSubmit|/made/up/remind\nStop|/made/up/other"
 type p4 "2 B\r"

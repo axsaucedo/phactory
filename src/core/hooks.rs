@@ -2,7 +2,8 @@
 // opens that, reads them one by one and puts them on the card (dialog.rs). From there no key leads back to the question: Escape goes on
 // without the trust. So ph stays on that page, whose own keys trust all or none, as Codex 0.180.0 draws it, seen on 31 December 2026.
 // None of the keys here answers anything. A yes is pressed only after ph has read them all once more.
-// Rejected: to read the hooks from Codex's files, since they also come from its command line, from plugins and from the project.
+// Codex cuts a command after 3 rows. ph's own hook is longer than that in most panes, so its rest comes from the command line of that Codex.
+// Rejected: to make the pane wider for the reading, which would do for any hook, but changes sizes under whoever comes to it. And to read the hooks from Codex's files, since they also come from its command line, from plugins and from the project.
 use super::Core;
 use super::answers::Effect;
 use super::dialog::{Shown, secret};
@@ -10,7 +11,10 @@ use super::tell::HIS;
 use crate::clock::Instant;
 use crate::input;
 use crate::layout::PaneId;
+use crate::permit;
+use crate::proc;
 use crate::screen::screen_text;
+use crate::told;
 use std::time::Duration;
 
 /// How often the screen is looked at while ph reads there, how long one key may take, and all of the reading. The Floor waits 60 s to hear of a yes.
@@ -26,6 +30,7 @@ const LIST: &str = "t trust all · enter review · esc close";
 const DONE: &str = "enter details · esc close";
 const UNREADABLE: &str = "ph couldn't read the hooks again, so your yes pressed nothing. Answer in the tab.";
 const THERE: &str = "You were in its tab, so your yes pressed nothing. Answer there.";
+const LONGER: &str = "Codex shows only the start of the long command. ph took the rest from how this Codex was started.";
 const CHANGED: &str = "A hook has changed since this card was made, so your yes pressed nothing. Read it again and answer.";
 
 pub(super) enum Page {
@@ -57,8 +62,9 @@ pub(super) fn page(screen: &str) -> Option<Page> {
             let all: Vec<(bool, bool)> = rows[..from].iter().filter_map(|r| cells(r)).filter(|c| c.1.starts_with('[')).map(|(marked, c)| (c.starts_with("[!]"), marked)).collect();
             let text = rows[from..=to].join("\n");
             let whole = rows[from].split_whitespace().nth(1) == Some(event) && text.contains("\n  Command  ") && all.iter().filter(|h| h.1).count() == 1;
-            // Codex shows 3 rows of a command, and … at the end of the third if there is more.
-            let cut = rows[head..=last].iter().any(|r| r.contains('…') || r.ends_with("...") || r.trim_start().starts_with(['↑', '↓']));
+            // Codex shows 3 rows of a command, and … at the end of the third if there is more. That one stays in the text (whole()).
+            let long = rows[from..to].iter().position(|r| r.starts_with("  Command  ")).map(|c| from + c + 2).filter(|r| *r < to && rows[*r].starts_with("            ") && rows[*r].matches('…').count() == 1 && rows[*r].ends_with('…'));
+            let cut = rows[head..=last].iter().enumerate().filter(|(i, _)| Some(head + i) != long).any(|(_, r)| r.contains('…') || r.ends_with("...") || r.trim_start().starts_with(['↑', '↓']));
             if whole && !cut { Some(Page::Hooks(event.into(), all, text)) } else { none() }
         }
         end if end.ends_with("esc close") => {
@@ -78,6 +84,20 @@ pub(super) fn page(screen: &str) -> Option<Page> {
         }
         _ => None,
     }
+}
+
+/// The page of ph's own hook where its command is cut, with the whole command, as this Codex was started with it. All other rows have to be those of
+/// that hook, each at its place, so that no word of a stranger's can stand for its source. Any other one stays cut, and has no yes.
+fn whole(text: &str, own: Option<String>) -> Option<String> {
+    let own = own?;
+    let rows: Vec<&str> = text.lines().collect();
+    let [event, matcher, source, one, two, three, mode, timeout, trust] = rows[..] else { return None };
+    let fits = [event, matcher, source, mode] == ["  Event     PreToolUse", "  Matcher   ^Bash$", "  Source    Session flags - /<session-flags>/config.toml", "  Mode      Sync"];
+    let fits = fits && timeout == format!("  Timeout   {}s", permit::HOLD) && trust.starts_with("  Trust     ");
+    let bare = |s: &str| s.split_whitespace().collect::<String>();
+    let seen = bare(one.strip_prefix("  Command   ")?) + &bare(two.strip_prefix("            ")?) + &bare(three.strip_prefix("            ")?.strip_suffix('…')?);
+    // At least to the name of what it runs.
+    (fits && seen.contains("hook--readcodex") && bare(&own).starts_with(&seen)).then(|| [event, matcher, source, &format!("  Command   {own}"), mode, timeout, trust].join("\n"))
 }
 
 /// Their yes, until all has been read once more.
@@ -137,6 +157,8 @@ pub(super) struct Reading {
     unfit: bool,
     trusted: bool,
     changed: bool,
+    /// Codex cuts one of them, and ph had the rest from its command line.
+    longer: bool,
 }
 
 enum Step {
@@ -153,7 +175,8 @@ impl Reading {
         !self.over && (self.whole.is_none() || self.given.is_some() || self.trusted)
     }
 
-    fn step(&mut self, screen: &str) -> Step {
+    /// `own`: the whole command of the hook that ph gave this Codex.
+    fn step(&mut self, screen: &str, own: &dyn Fn() -> Option<String>) -> Step {
         let twice = std::mem::replace(&mut self.last, screen.into()) == screen;
         let late = self.pressed.as_ref().is_some_and(|p| p.1.elapsed() > TAKES) || self.began.get_or_insert_with(Instant::now).elapsed() > READS;
         let wait = if late { Step::Fail } else { Step::Wait };
@@ -167,6 +190,10 @@ impl Reading {
             Page::Trusted | Page::Asks => Step::Fail,
             Page::Hooks(event, all, text) => {
                 let at = all.iter().position(|h| h.1).unwrap_or(0);
+                let cut = text.contains('…');
+                let text = if cut { whole(&text, own().filter(|_| all.len() == 1)).unwrap_or_default() } else { text };
+                self.unfit |= text.is_empty();
+                self.longer |= cut;
                 // Its command may have a password in it, and what a card says is kept in files.
                 let command = text.split_once("\n  Command  ").map_or("", |t| t.1);
                 let joined = command.lines().map(str::trim).collect::<String>();
@@ -243,7 +270,8 @@ impl Core {
                 }
                 continue;
             }
-            match r.step(&screen) {
+            let own = || self.fg_info(&self.panes[&id]).agent.and_then(|a| told::codex_whole(&proc::argv(a.0)));
+            match r.step(&screen, &own) {
                 Step::Wait => {}
                 Step::Press(keys, want) => {
                     if self.press_there(id, &keys).is_err() {
@@ -305,6 +333,11 @@ impl Core {
             }
         }
         Ok(())
+    }
+
+    /// What the card says where it shows more of a command than the page.
+    pub(super) fn longer(&self, id: PaneId) -> &'static str {
+        if self.permits.hooks.get(&id).is_some_and(|r| r.longer && !r.over) { LONGER } else { "" }
     }
 
     /// The question with what ph has read, or None while it reads.

@@ -252,7 +252,10 @@ const CODEX_HOOK: &str = "hooks.UserPromptSubmit";
 /// It waits for the card, and Codex runs the
 /// command when the time of the hook is over, so ph refuses before that.
 fn codex_check() -> String {
-    format!("{CODEX_CHECK}=[{{matcher=\"^Bash$\",hooks=[{{type=\"command\",command={},timeout={}}}]}}]", json!(checks("codex", &json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": BROKEN}}))), permit::HOLD)
+    format!("{CODEX_CHECK}=[{{matcher=\"^Bash$\",hooks=[{{type=\"command\",command={},timeout={}}}]}}]", json!(codex_checks()), permit::HOLD)
+}
+fn codex_checks() -> String {
+    checks("codex", &json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": BROKEN}}))
 }
 const CODEX_CHECK: &str = "hooks.PreToolUse";
 const CHECKS: &str = "hook --read codex";
@@ -260,6 +263,15 @@ const CHECKS: &str = "hook --read codex";
 /// The hooks of ph that a running Codex was started with, by its own words, letter by letter: one that only looks like it is not named.
 pub fn codex_hooks(argv: &[String]) -> Vec<&'static str> {
     [(codex(), "ph remind"), (codex_check(), "ph hook --read codex")].into_iter().filter(|h| argv.contains(&h.0)).map(|h| h.1).collect()
+}
+
+/// The whole command of the hook of ph that checks each command, for a page that shows only its beginning, from what a running Codex was started
+/// with. None unless that hook stands there once, letter by letter, and nothing else there could bring one along: any other word with "hook" in it,
+/// but in the text of the level, or a profile.
+pub fn codex_whole(argv: &[String]) -> Option<String> {
+    let ours = [codex(), codex_check()];
+    let other = |w: &String| !ours.contains(w) && !w.starts_with("developer_instructions=") && w.to_lowercase().contains("hook") || w.starts_with("-p") || w.starts_with("--profile");
+    (argv.iter().filter(|w| **w == ours[1]).count() == 1 && !argv.iter().any(other)).then(codex_checks)
 }
 
 /// How many of its hooks may be from ph, also from an older one whose words were others: never too few, so that none of ph's is called a stranger's.

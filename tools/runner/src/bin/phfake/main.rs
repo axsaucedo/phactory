@@ -56,7 +56,7 @@
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
 //!                   hooks FILE is Codex's question about new hooks, those of that file, an EVENT|COMMAND in each row, with the pages behind it. One without
-//!                   a command is counted in the list and is not on the page of its event.
+//!                   a command is counted in the list and is not on the page of its event. FILE-as has MATCHER|SOURCE|TIMEOUT for all of them.
 //!                   It says "trusted COMMAND and COMMAND" or "trusted none" at the end.
 //!                   wordless FILE is the same with no word of what it asks, as Copilot reports it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
@@ -631,7 +631,7 @@ impl FakeProg {
                 (HooksAt::One(_), b"t") => return end("trusted one alone".into()),
                 (HooksAt::One(i), _) => on = HooksAt::One(moved(*i, here(at))),
             }
-            let shown = hooks_page(&all, at, &on);
+            let shown = hooks_page(&file, &all, at, &on);
             self.hooks = Some((file, at, on));
             return (shown.into(), false);
         }
@@ -859,7 +859,7 @@ impl FakeProg {
             // `hooks FILE`: Codex's question about the new hooks in that file, an EVENT|COMMAND in each row, with the pages behind it as 0.180.0 draws them.
             _ if line.starts_with("hooks ") => {
                 self.hooks = Some((line[6..].to_string(), 0, HooksAt::Asks));
-                osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + &hooks_page(&new_hooks(&line[6..]), 0, &HooksAt::Asks)
+                osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + &hooks_page(&line[6..], &new_hooks(&line[6..]), 0, &HooksAt::Asks)
             }
             // `wordless FILE`: the same as the real Copilot 1.0.130 reports it, that it waits and not what for.
             _ if line.starts_with("dialog ") || line.starts_with("wordless ") => {
@@ -1445,7 +1445,8 @@ fn new_hooks(file: &str) -> Vec<(String, String)> {
     std::fs::read_to_string(file).unwrap_or_default().lines().filter_map(|l| l.split_once('|')).map(|(e, c)| (e.into(), c.into())).collect()
 }
 
-fn hooks_page(all: &[(String, String)], at: usize, on: &HooksAt) -> String {
+/// The matcher, the source and the timeout of all of them, with | between, are in FILE-as if there is one.
+fn hooks_page(file: &str, all: &[(String, String)], at: usize, on: &HooksAt) -> String {
     let n = all.len();
     let need = |n: usize| if n == 1 { "1 hook needs review before it can run.".into() } else { format!("{n} hooks need review before they can run.") };
     let mark = |yes: bool| if yes { '›' } else { ' ' };
@@ -1464,9 +1465,11 @@ fn hooks_page(all: &[(String, String)], at: usize, on: &HooksAt) -> String {
             format!("  Hooks\n  Lifecycle hooks from config and enabled plugins.\n\n{head}  Event                 Installed   Active      {review}Description\n\n{above}{rows}{below}\n  {keys}\n")
         }
         HooksAt::One(i) => {
+            let said = std::fs::read_to_string(format!("{file}-as")).unwrap_or("^Bash$|Session flags - /<session-flags>/config.toml|5".into());
+            let said: Vec<&str> = said.trim().split('|').collect();
             let here: Vec<&String> = all.iter().filter(|h| h.0 == EVENTS[at] && !h.1.is_empty()).map(|h| &h.1).collect();
             let rows: String = (0..here.len()).map(|k| format!("{} [!]  {}  Unnamed hook · new\n", mark(k == *i), k + 1)).collect();
-            format!("  {0} hooks\n  {1}\n\n{rows}\n  Event     {0}\n  Matcher   ^Bash$\n  Source    Session flags - /<session-flags>/config.toml\n  Command   {2}\n  Mode      Sync\n  Timeout   5s\n  Trust     New hook - review required\n\n\n  t trust · esc back\n", EVENTS[at], need(here.len()), three_rows(here[*i]))
+            format!("  {0} hooks\n  {1}\n\n{rows}\n  Event     {0}\n  Matcher   {3}\n  Source    {4}\n  Command   {2}\n  Mode      Sync\n  Timeout   {5}s\n  Trust     New hook - review required\n\n\n  t trust · esc back\n", EVENTS[at], need(here.len()), three_rows(here[*i]), said[0], said[1], said[2])
         }
     };
     format!("\x1b[2J\x1b[H\n  >_ OpenAI Codex (v0.180.0)\n\n{page}").replace('\n', "\r\n")

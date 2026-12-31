@@ -56,7 +56,7 @@ What ph makes of each, for the Phactory Floor. "Options": the card has each answ
 | Claude Code: an API key in the environment | Its tab | Real, and fake: `at23` |
 | Claude Code: not logged in | Nothing. It asks no question and says so at its usual line | Real |
 | Codex: trust this folder | Yes and no | Real |
-| Codex: hooks that are new or changed | Yes and no, with each hook whole. Codex shows 3 rows of a command at most: where one is longer, as in a narrow pane, there is only the no, and you say yes in its tab | Real, 0.180.0: the yes, the no and a pane where a command is cut. Fake: `at52`. |
+| Codex: hooks that are new or changed | Yes and no, with each hook whole. Codex shows 3 rows of a command at most. ph's own long one is whole on the card all the same, from the command line of that Codex, and the card says so. For any other that is cut there is only the no, and you say yes in its tab | Real, 0.180.0: the yes and the no, in a pane where no command is cut. Fake: `at52`. |
 | Codex: a new version, a login, and in which folder to resume | Nothing | Read |
 | Copilot: trust this folder | Yes and no | Real |
 | Copilot: start an extension | Yes and no | Real, 1.0.130-16. Several extensions are asked for one after the other, each with a card. |
