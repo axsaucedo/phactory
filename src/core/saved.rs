@@ -485,7 +485,8 @@ impl Core {
                     let shell = if sp.plugin.is_empty() && own { sp.argv.clone() } else { self.cfg.default_argv.clone() };
                     (shell.clone(), shell, sp.agent.as_ref().filter(|_| held.is_empty()).map(Session::back).filter(|c| !c.is_empty()))
                 };
-                let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(self.run_env(&sp.auto)).chain(view.iter().flat_map(|v| v.1.clone())).collect();
+                let all = (sp.opener == 0 && sp.env.contains_key(crate::told::STARTED_BY) && !sp.env.contains_key(crate::told::SKILLS)).then(|| (crate::told::SKILLS, crate::told::ALL.into()));
+                let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(all).chain(self.run_env(&sp.auto)).chain(view.iter().flat_map(|v| v.1.clone())).collect();
                 if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, (cwd, &env), size(r)) {
                     eprintln!("ph: cannot restart pane {}: {e}", sp.name);
                     continue;

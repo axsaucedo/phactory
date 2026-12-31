@@ -103,8 +103,8 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return String::new() };
         p.by = by;
         // One that the host user opened keeps its skills.
-        if !p.env.contains_key(told::STARTED_BY) {
-            p.env.insert(told::SKILLS.into(), told::ALL.into());
+        if p.opener == 0 {
+            p.env.entry(told::SKILLS.into()).or_insert(told::ALL.into());
         }
         p.env.retain(|k, _| k != told::LEVEL && k != told::STARTED_BY);
         if level != "none" {

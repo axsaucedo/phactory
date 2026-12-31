@@ -39,7 +39,8 @@ restart
 expect@10 W.session=kid-1 H.session=his-1 K.session=kid-3
 expect@5 told-args-W~="\"deny\":[\"Skill\"]" told-args-W~="BASH_MAX_OUTPUT_LENGTH" told-args-W~="remind" told-K~="/claude/shop/1/skills/basket/SKILL.md`" told-args-H~="remind" told-args-H!~="Skill"
 # ph gives its settings anew, and does not take the old ones for the host user's.
-expect W.text~="told settings"
+say S clear; $PH_BIN read W --history | tr -d '\n' | grep -c 'told settings'; echo anew-$((1+1))
+expect S.text~="\n1\nanew-2"
 phrun K close K
 expect K.code=0
 write told-K "nothing"

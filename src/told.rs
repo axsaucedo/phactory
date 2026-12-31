@@ -24,7 +24,7 @@ pub const STARTED_BY: &str = "PH_STARTED_BY";
 
 /// The skills of Claude Code that a session has which another one opened: their names with commas between them, none, or `ALL`.
 pub const SKILLS: &str = "PH_SKILLS";
-/// For one that the host user opened and put under another session later (`ph level`): it keeps what it had.
+/// For one that the host user opened and put under another session later (`ph level`), also before ph knew this: it keeps what it had.
 pub const ALL: &str = "all";
 
 /// The level of a session below the master (the Phantom): `coordinator` (the main session of a project) or `worker`.
@@ -167,7 +167,7 @@ pub fn skill(name: &str) -> Result<String, String> {
         let of = all["plugins"].as_object()?.iter().filter(|(k, _)| k.split('@').next() == Some(plugin)).flat_map(|(_, v)| v.as_array().into_iter().flatten());
         of.filter_map(|v| v["installPath"].as_str()).map(|p| format!("{p}/skills/{skill}/SKILL.md")).find(|f| Path::new(f).is_file())
     };
-    let file = if skill.is_empty() || name.contains(['/', ',']) { None } else if plugin.is_empty() { Some(format!("{dir}/skills/{skill}/SKILL.md")).filter(|f| Path::new(f).is_file()) } else { in_plugins() };
+    let file = if skill.is_empty() || name.contains(['/', ',']) || name == ALL { None } else if plugin.is_empty() { Some(format!("{dir}/skills/{skill}/SKILL.md")).filter(|f| Path::new(f).is_file()) } else { in_plugins() };
     file.ok_or(format!("no skill {name:?} in the plugins of Claude Code or in {dir}/skills; its name is PLUGIN:SKILL, as browser:z-browser"))
 }
 
@@ -369,10 +369,17 @@ pub fn again(line: String, agent: &str, has: bool, auto: bool) -> String {
 pub fn begins(line: &str) -> String {
     let (first, rest) = line.split_once(' ').unwrap_or((line, ""));
     let Some(agent) = agents::kind(first.rsplit('/').next().unwrap_or(first)) else { return line.into() };
-    if rest.split_whitespace().next().is_some_and(|w| is_command(w) && !w.starts_with(['\'', '"'])) || ["append-system-prompt", "developer_instructions"].iter().any(|w| line.contains(w)) {
+    if rest.split_whitespace().next().is_some_and(|w| is_command(w) && !w.starts_with(['\'', '"'])) {
         return line.into();
     }
-    format!("{first}{}{}{rest}", typed(agent, false, line.contains("--settings")), if rest.is_empty() { "" } else { " " })
+    // As `again`: a text of its own stays alone, and the settings are another thing.
+    let (theirs, own) = (["append-system-prompt", "developer_instructions"].iter().any(|w| line.contains(w)), line.contains("--settings"));
+    let more = match (theirs, agent) {
+        (false, _) => typed(agent, false, own),
+        (true, "claude") => typed_settings(own),
+        _ => typed_check(agent, false),
+    };
+    format!("{first}{more}{}{rest}", if rest.is_empty() { "" } else { " " })
 }
 
 /// `ph told [settings|codex|codex-hook|codex-check|copilot]`, for such a line and for Copilot's hook.
