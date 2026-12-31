@@ -259,15 +259,18 @@ fast-build: | $(GHOSTTY_DIR)/VERSION
 # Most of them wait for something real, and a fork takes little of the processor.
 FAST_JOBS := 16
 fast: fast-build ## While you work: the workflows that your change touches, in seconds (or make fast ONLY=q,p0). Before a merge it is make test-all
-	@only='$(subst $(comma),*$(comma),$(ONLY:%=%*))'; later=; \
-	[ -n "$$only" ] || { python3 -B tools/fast/choose.py > tmp/chosen || exit 1; { read -r only; read -r later; } < tmp/chosen; }; \
+	@only='$(subst $(comma),*$(comma),$(ONLY:%=%*))'; later=; blind=; \
+	[ -n "$$only" ] || { python3 -B tools/fast/choose.py > tmp/chosen || exit 1; { read -r only; read -r later; read -r blind; } < tmp/chosen; }; \
 	[ -z "$$only" ] || FAST_SAYS=1 $(MAKE) -s fast-run RUN="$$only" || exit 1; \
-	[ -z "$$later" ] || { echo "green so far, and these take longer: $$later"; $(MAKE) -s fast-run RUN="$$later"; }
+	[ -z "$$later" ] || { echo "green so far, and these take longer: $$later"; $(MAKE) -s fast-run RUN="$$later"; } || exit 1; \
+	[ -z "$$blind" ] || echo "green, BUT NOTHING HERE HAS CHECKED: $$blind"
 
 fast-run:
 	@# Whatever name a workflow gives a program, it has to be known which of the three it is.
 	@# Another run may be under way here, so each has a list of its own and leaves the files of those that run.
 	@find $(FAST)forks -type f -mtime +1 -delete
+	@# They are named by process id, and after a restart of the Mac the same ids are other programs.
+	@up=$$(sysctl -n kern.boottime | sed -n 's/^{ sec = \([0-9]*\),.*/\1/p'); [ -z "$$up" ] || find $(FAST)forks -type f -mmin +$$((($$(date +%s) - up) / 60)) -delete
 	@wrong=$(FAST)wrong-$$$$; FAST_WRONG=$$wrong FAST_LINKS=$(FAST) PH_BIN=$(FAST)target/release/ph $(FAST)target/tools/release/runner run --daemon-cmd '$(FAST)target/release/ph daemon {sock} {state} {log} {restore}' --workflows tests/workflows --jobs $(FAST_JOBS) --all yes --only '$(RUN)' --json tmp/fast.json; bad=$$?; [ ! -s $$wrong ] || { echo 'FAIL, started under a name that is none of ours:'; cat $$wrong; rm -f $$wrong; exit 1; }; exit $$bad
 
 # A ph that counts how often each of its lines ran. macOS wants the counters at the start of a page, or all stay 0 without a word.
