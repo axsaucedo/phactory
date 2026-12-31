@@ -197,6 +197,18 @@ class Agent:
         r, n = self.rig, self.name
         a, b = n + '1', n + '2'
         def trust(): self.at = self.open(a)
+        def hooks():
+            """Codex's question about hooks that it does not know, here those of ph: its card has the three answers and marks the plain no, and that is pressed from the
+            card. Printed is what stands behind "Review hooks"."""
+            for c, review in (n + '21', True), (n + '22', False):
+                folder = self.folder(c); r.ph('new', '-n', c, '-c', folder, '--', n); r.card(c, str(folder), 60); r.answer('yes', c)
+                q = r.card(c, 'Hooks need review', 60)
+                assert [(o['words'], o['lasting'], o['is']) for o in q['options']] == [('Review hooks', False, ''), ('Trust all and continue', True, ''), ("Continue without trusting (hooks won't run)", False, 'no')], q
+                r.press(r.floor, '2 %s\r' % c); r.shows(r.floor, 'given in its tab', 15); assert c in r.cards(), 'it was answered'
+                if review:
+                    r.press(c, '\r'); time.sleep(2)
+                    print('\n'.join('        | ' + l[:190] for l in r.screen(c).splitlines() if l.strip()), flush=True); r.run('close', c, '--force')
+                else: r.press(r.floor, '3 %s\r' % c); until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards(), 60, 'the end of the question about the hooks')
         def yes():
             r.ask(a, 'touch yes.txt'); r.card(a, 'touch yes.txt')
             said = r.run('tell', a, 'hello'); assert said.returncode and 'it asks something' in said.stderr, said.stdout + said.stderr
@@ -235,14 +247,14 @@ class Agent:
             except AssertionError: r.ask(a, 'touch again.txt'); r.card(a, 'touch again.txt')
             r.answer('yes', a); until((self.at / 'again.txt').exists, 20, 'the file')
         def start():
-            """What a folder brings along is asked before the first line. Its card has no key and names the tab, and Claude Code's own settings say what was answered there."""
-            for pane, files, words, took in [(n + '5', {'.mcp.json': '{"mcpServers": {"made-up": {"command": "/usr/bin/true"}}}'}, 'Use this MCP server', lambda d: '"disabledMcpjsonServers": [' in (d / '.claude/settings.local.json').read_text()),
-                                             (n + '6', {'CLAUDE.md': 'See @%s\n' % (r.dir / 'config/settings.json')}, 'Yes, allow external imports', lambda d: json.loads((r.dir / 'config/.claude.json').read_text())['projects'][str(d)]['hasClaudeMdExternalIncludesWarningShown'])]:
+            """What a folder brings along is asked before the first line. Its card marks the plain yes and the plain no, and Claude Code's own settings say what was answered from there."""
+            for pane, files, words, answer, took in [(n + '5', {'.mcp.json': '{"mcpServers": {"made-up": {"command": "/usr/bin/true"}}}'}, 'Use this MCP server', '3', lambda d: '"disabledMcpjsonServers": [' in (d / '.claude/settings.local.json').read_text()),
+                                             (n + '6', {'CLAUDE.md': 'See @%s\n' % (r.dir / 'config/settings.json')}, 'Yes, allow external imports', '2', lambda d: json.loads((r.dir / 'config/.claude.json').read_text())['projects'][str(d)]['hasClaudeMdExternalIncludesWarningShown'])]:
                 folder = self.folder(pane)
                 for f, text in files.items(): (folder / f).write_text(text)
                 r.ph('new', '-n', pane, '-c', folder, '--', n); r.card(pane, str(folder), 60); r.press(r.floor, 'yes %s\r' % pane)
-                q = r.card(pane, words); assert not (q['yes'] or q['no'] or q['options']), 'its card has a key: %s' % q
-                r.press(pane, '\r')
+                q = r.card(pane, words); assert sorted(o['is'] for o in q['options'] if o['is']) == ['no', 'yes'], 'its card has no yes and no: %s' % q
+                r.press(r.floor, '%s %s\r' % (answer, pane))
                 until(lambda: r.pane(pane)['state'] in ('idle', 'done') and pane not in r.cards(), 30, 'the end of the question of ' + pane); assert took(folder), 'its settings say nothing of the answer'
         def texts():
             """The text of the level once, and the reminder with each prompt: also in a second folder and after a restart. Codex asks for the hook the first time only."""
@@ -505,7 +517,8 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
                 assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
         if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
-        return [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        # The hooks come first: once they are trusted Codex asks no more.
+        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, alone, held, asks, acts, bypass, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0

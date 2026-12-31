@@ -197,10 +197,17 @@ fn read(screen: &str) -> Option<Shown> {
 /// The answers of its questions at the start that have no numbers. Only these: of others nobody could tell where one ends and the next begins.
 const AT_START: [&str; 9] = ["Yes", "No (recommended)", "Use this MCP server", "Use this and all future MCP servers in this project", "Continue without using this MCP server", "No, disable external imports", "Yes, allow external imports", "No, exit", "Yes, I accept"];
 
+/// Of the questions without numbers those with a plain yes and a plain no, by all of their answers in their order. Claude Code
+/// 2.1.358 remembers each of these for the project: seen in its files with `make agents-real`.
+const PLAIN: [&[(&str, &str)]; 2] = [
+    &[("Use this MCP server", "yes"), ("Use this and all future MCP servers in this project", ""), ("Continue without using this MCP server", "no")],
+    &[("No, disable external imports", "no"), ("Yes, allow external imports", "yes")],
+];
+
 /// A question of Claude Code that is not one of a yes and a no, seen on 29 December 2026: before it resumes an old conversation, with
 /// numbered answers, and at its start in a folder that brings something along. It stands below a rule, with its last row at the end of the
-/// screen. Only the numbered ones have options here. All others are answered in their tab, and so is one that allows everything or is
-/// about a login.
+/// screen. Only the numbered ones have options here, and those of PLAIN. All others are answered in their tab, and so is one that allows
+/// everything or is about a login.
 fn with_options(rows: &[&str]) -> Option<Shown> {
     let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
     let shown = |below: usize, options: Vec<Choice>| {
@@ -210,7 +217,7 @@ fn with_options(rows: &[&str]) -> Option<Shown> {
         let login = ["login", "log in", "sign in", "sign-in", "api key", "password", "credential"].iter().any(|w| low.contains(w));
         let allows = options.iter().any(|o| ["Yes", "No"].contains(&o.words.split([' ', ',']).next().unwrap_or("")));
         let cut = text.contains('…');
-        Some(Shown { text, no: Vec::new(), cut, options: if cut || login || allows { Vec::new() } else { options }, ..Default::default() })
+        Some(Shown { text, no: Vec::new(), cut, options: if cut || login || allows && options.iter().all(|o| o.is.is_empty()) { Vec::new() } else { options }, ..Default::default() })
     };
     if rows[end].trim() == "space to select · esc to reject all" {
         return shown(end, Vec::new());
@@ -221,7 +228,10 @@ fn with_options(rows: &[&str]) -> Option<Shown> {
     let last = rows[..end].iter().rposition(|r| !r.trim().is_empty())?;
     let bare = rows[..=last].iter().rev().take_while(|r| AT_START.contains(&r.trim_start_matches([' ', '❯']))).count();
     if bare > 1 {
-        return shown(last + 1 - bare, Vec::new());
+        let all: Vec<(bool, String)> = rows[last + 1 - bare..=last].iter().map(|r| (r.trim_start().starts_with('❯'), r.trim_start_matches([' ', '❯']).into())).collect();
+        let plain = PLAIN.into_iter().find(|p| p.iter().map(|a| a.0).eq(all.iter().map(|a| a.1.as_str())));
+        let options = plain.into_iter().flatten().enumerate().map(|(i, (words, is))| Some(Choice { words: (*words).into(), press: choose(&all, i)?, marked: all[i].0, lasting: true, is }));
+        return shown(last + 1 - bare, options.collect::<Option<_>>().unwrap_or_default());
     }
     let column = |r: &str| r.chars().take_while(|c| [' ', '❯'].contains(c)).count();
     let at = rows[..end].iter().rfind(|r| r.trim_start().starts_with("❯ ")).map(|r| column(r))?;

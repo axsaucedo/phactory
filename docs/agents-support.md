@@ -42,14 +42,15 @@ What ph makes of each, for the Phactory Floor. "Options": the card has each answ
 | Claude Code: how to resume an old conversation (from a summary, as it is, don't ask again) | Options, and the same question of several sessions is marked as such. The last answer is remembered, so it is given in its tab | Real, all three answers, with two sessions at once and one press, and fake: `at22`, `at24`. |
 | Claude Code: whether to try its fullscreen renderer | Its tab | Real |
 | Claude Code: "Resume this conversation?" (go on, or begin a new one) | Options if its answers are numbered, else nothing | Read. Its screen was not seen. |
-| Claude Code: a new MCP server in this project | Its tab | Real, and fake: `at23` |
+| Claude Code: a new MCP server in this project | Yes and no | Fake: `at23`. The real question was answered in its tab only. |
 | Claude Code: several new MCP servers in this project | Its tab | Real, and fake: `at23` |
-| Claude Code: imports of CLAUDE.md from outside of the folder | Its tab | Real, and fake: `at23` |
+| Claude Code: imports of CLAUDE.md from outside of the folder | Yes and no | Fake: `at23`. The real question was answered in its tab only. |
 | Claude Code: the warning of the mode without permissions | Its tab | Real, and fake: `at23` |
 | Claude Code: an API key in the environment | Its tab | Real, and fake: `at23` |
 | Claude Code: not logged in | Nothing. It asks no question and says so at its usual line | Real |
 | Codex: trust this folder | Yes and no | Real |
-| Codex: a new version, a login, hooks that are new, and in which folder to resume | Nothing | Read |
+| Codex: hooks that are new or changed | No, and for all else its tab, since it does not say which hooks | Its screen is real, 0.180.0, and fake: `at52` |
+| Codex: a new version, a login, and in which folder to resume | Nothing | Read |
 | Copilot: trust this folder | Yes and no | Real |
 | Copilot: start an extension | Yes and no | Real, 1.0.130-16. Several extensions are asked for one after the other, each with a card. |
 | Copilot: "Enable autopilot mode" | Its tab | Real, 1.0.130-16: its card has no key. Fake: `at28`, `at29`. With `"defaultPermissionMode": "allow-all"` in its settings it does not come. |
