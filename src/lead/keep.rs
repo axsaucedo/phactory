@@ -259,12 +259,12 @@ fn begin() -> Result<(), String> {
     git(&["init", "--bare", "--quiet", "--template=", "--initial-branch=main"], b"").map(|_| ())
 }
 
-/// The first line of a commit: what is new in kb/log.md, else the names.
+/// The first line of a commit: the new line of a decision or a learning, else the names.
 fn title(names: &[String], now: &BTreeMap<String, Vec<u8>>) -> String {
-    const LOG: &str = "kb/log.md";
-    let new = names.iter().any(|n| n == LOG).then(|| git(&["cat-file", "blob", &format!("{MAIN}:{LOG}")], b"").ok()).flatten().and_then(|old| {
-        let (old, new) = (String::from_utf8_lossy(&old), String::from_utf8_lossy(now.get(LOG)?));
-        new.lines().find(|l| !l.trim().is_empty() && !old.lines().any(|o| o == *l)).map(|l| l.trim_start_matches("- ").to_string())
+    let new = names.iter().filter(|n| *n == "kb/decisions.md" || n.starts_with("kb/learnings/")).find_map(|n| {
+        let old = git(&["cat-file", "blob", &format!("{MAIN}:{n}")], b"").unwrap_or_default();
+        let (old, new) = (String::from_utf8_lossy(&old), String::from_utf8_lossy(now.get(n)?));
+        new.lines().find(|l| l.starts_with("- ") && !old.lines().any(|o| o == *l)).map(|l| l.trim_start_matches("- ").to_string())
     });
     let said = new.filter(|l| !secret(l)).unwrap_or_else(|| names.join(", "));
     client::one_line(&said).chars().take(200).collect()
