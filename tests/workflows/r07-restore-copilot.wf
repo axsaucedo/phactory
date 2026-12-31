@@ -25,5 +25,6 @@ expect C.text~="agent unseen ready"
 advance 1500
 crash
 expect@5 A.text~="resumed said-1" B.text~="resumed fake-"
-sleep 500
-expect C.text!~="gone-3"
+# What ph types there goes in as it starts the shell, before it takes any request, so it would stand above this.
+say C echo as''ked
+expect C.text~="\nasked" C.text!~="gone-3"
