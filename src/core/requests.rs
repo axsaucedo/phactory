@@ -471,6 +471,7 @@ impl Core {
             },
             "floor" => self.floor(&r).map_or_else(Reply::err, Reply::text),
             "typed" => self.was_typed(&r).map_or_else(Reply::err, Reply::text),
+            "whose" => self.whose(&r).map_or_else(Reply::err, Reply::text),
             "run" => self.run_block(&r).map_or_else(Reply::err, Reply::text),
             "row" => self.edit_row(&r).map_or_else(Reply::err, Reply::text),
             // `ph done`: the work of this turn is done, and `text` shows it.
