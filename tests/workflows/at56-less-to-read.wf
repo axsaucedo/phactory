@@ -1,30 +1,51 @@
-# A session of Claude Code that another session opened has less to read at each step: the list of skills in short, and less of a long
-# output. It stands in the same settings as ph's reminder, since Claude Code takes one, and comes back with the session after a restart
-# and when it is opened again. Not for a session that the host user starts, nor for an automation.
-ref: the host user's yes on card 3sn, 31 December 2026: only sessions that agents open
+# A session of Claude Code that another session opened has less to read at each step: no skills, and less of a long output. It stands
+# in the same settings as ph's reminder, since Claude Code takes one, and comes back with the session after a restart and when it is
+# opened again. A skill that it needs is named as it is opened, by ph new and by ph apply, and its file stands in its text. Not for a
+# session that the host user starts, also if it is put under another one later, nor for an automation.
+ref: the host user's yes on card 3sn, 31 December 2026: only sessions that agents open, and later that day: skills that are named
 write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab B fake:claude agent
 expect B.state=idle
-write new.sh "f=\"$PH_FAKE as B $PH_BIN new --no-focus\"; $f -n W claude --session-id kid-1; $f -n O claude --settings mine --session-id kid-2; $PH_BIN new --no-focus -n H claude --session-id his-1; echo made-$((1+1))"
+write claude/shop/1/skills/basket/SKILL.md "how to fill a basket"
+write claude/skills/paint/SKILL.md "how to paint"
+write plug.sh "echo '{\"version\":2,\"plugins\":{\"shop@market\":[{\"installPath\":\"'$PWD'/claude/shop/1\"}],\"shopping@market\":[{\"installPath\":\"/none\"}]}}' > claude/plugins/installed_plugins.json"
+write claude/plugins/none "x"
+write new.sh "sh plug.sh; f=\"$PH_FAKE as B $PH_BIN new --no-focus\"; $f -n W claude --session-id kid-1; $f -n O claude --settings mine --session-id kid-2; $f -n K --skill shop:basket --skill paint claude --session-id kid-3; $f -n N --skill shop:lamp claude; $PH_BIN new --no-focus -n H claude --session-id his-1; echo made-$((1+1))"
 say S sh new.sh
-expect@10 S.text~="made-2" W.session=kid-1 O.session=kid-2 H.session=his-1
-expect@5 told-args-W~="\"skillListingMaxDescChars\":80" told-args-W~="\"env\":{\"BASH_MAX_OUTPUT_LENGTH\":\"10000\"}" told-args-W~="UserPromptSubmit" told-args-W~="remind"
-expect told-args-H!~="skillListingMaxDescChars" told-args-H!~="BASH_MAX_OUTPUT_LENGTH" told-args-O~="--settings|mine" told-args-O!~="skillListingMaxDescChars"
+expect@10 S.text~="made-2" W.session=kid-1 O.session=kid-2 K.session=kid-3 H.session=his-1
+expect S.text~="no skill \"shop:lamp\""
+expect@5 told-args-W~="\"deny\":[\"Skill\"]" told-args-W~="\"env\":{\"BASH_MAX_OUTPUT_LENGTH\":\"10000\"}" told-args-W~="UserPromptSubmit" told-args-W~="remind" told-W!~="Skills that you may use"
+expect told-args-K~="\"deny\":[\"Skill\"]" told-K~="- shop:basket: `" told-K~="/claude/shop/1/skills/basket/SKILL.md`" told-K~="/claude/skills/paint/SKILL.md`"
+expect told-args-H!~="Skill" told-args-H!~="BASH_MAX_OUTPUT_LENGTH" told-args-O~="--settings|mine" told-args-O!~="Skill"
+# ph apply, by a session: the same, and before what stood behind the agent's name.
+write doc.json "{\"tabs\": [{\"name\": \"yard\", \"panes\": [{\"name\": \"Y\", \"command\": \"claude 'fill it; id=kid-4'\", \"skills\": [\"shop:basket\"]}, {\"name\": \"Z\", \"command\": \"echo plain\"}]}]}"
+write wrong.json "{\"tabs\": [{\"name\": \"no\", \"panes\": [{\"name\": \"X\", \"command\": \"claude\", \"skills\": [\"lamp\"]}]}]}"
+say S clear; $PH_FAKE as B $PH_BIN apply doc.json; $PH_FAKE as B $PH_BIN apply wrong.json; echo applied-$((1+1))
+expect@10 S.text~="applied-2" S.text~="X: no skill \"lamp\"" Y.session=kid-4 Z.text~="\nplain"
+expect@5 told-args-Y~="\"deny\":[\"Skill\"]" told-args-Y~="fill it; id=kid-4" told-Y~="/claude/shop/1/skills/basket/SKILL.md`" told-Y~="session in pane `B`"
 write now "2026-12-24 15:00"
 phrun U auto add scan --when "daily 07:00" "look for dead links id=a-1"
 phrun U auto run scan
-expect@8 scan.session=a-1 told-args-scan~="denyInsteadOfPrompting" told-args-scan!~="skillListingMaxDescChars" told-args-scan!~="BASH_MAX_OUTPUT_LENGTH"
+expect@8 scan.session=a-1 told-args-scan~="denyInsteadOfPrompting" told-args-scan!~="Skill" told-args-scan!~="BASH_MAX_OUTPUT_LENGTH"
+# The host user's own, under B from now on.
+phrun L level H worker --under B
+expect L.code=0
 write told-args-W "nothing"
 write told-args-H "nothing"
+write told-K "nothing"
 restart
-expect@10 W.session=kid-1 H.session=his-1
-expect@5 told-args-W~="\"skillListingMaxDescChars\":80" told-args-W~="BASH_MAX_OUTPUT_LENGTH" told-args-W~="remind" told-args-H!~="skillListingMaxDescChars"
-phrun K close W
-phrun O open kid-1
+expect@10 W.session=kid-1 H.session=his-1 K.session=kid-3
+expect@5 told-args-W~="\"deny\":[\"Skill\"]" told-args-W~="BASH_MAX_OUTPUT_LENGTH" told-args-W~="remind" told-K~="/claude/shop/1/skills/basket/SKILL.md`" told-args-H~="remind" told-args-H!~="Skill"
+# ph gives its settings anew, and does not take the old ones for the host user's.
+expect W.text~="told settings"
+phrun K close K
+expect K.code=0
+write told-K "nothing"
+phrun O open kid-3
 expect@10 O.code=0
-newtab Z /bin/sh
-write opened.sh "for i in 1 2 3 4 5 6 7 8 9 10; do grep -l skillListingMaxDescChars told-args-p* 2> null && break; sleep 0.5; done; echo open-$((1+1))"
-say Z sh opened.sh
-expect@10 Z.text~="told-args-p" Z.text~="open-2"
+newtab Q /bin/sh
+write opened.sh "for i in 1 2 3 4 5 6 7 8 9 10; do grep -l 'skills/basket/SKILL.md' told-p* 2> null && break; sleep 0.5; done; echo open-$((1+1))"
+say Q sh opened.sh
+expect@10 Q.text~="told-p" Q.text~="open-2"

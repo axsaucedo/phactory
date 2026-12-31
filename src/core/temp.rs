@@ -102,6 +102,10 @@ impl Core {
         let by = self.panes.values().find(|p| p.name == under).map_or(0, |p| p.id);
         let Some(p) = self.panes.get_mut(&id) else { return String::new() };
         p.by = by;
+        // One that the host user opened keeps its skills.
+        if !p.env.contains_key(told::STARTED_BY) {
+            p.env.insert(told::SKILLS.into(), told::ALL.into());
+        }
         p.env.retain(|k, _| k != told::LEVEL && k != told::STARTED_BY);
         if level != "none" {
             p.env.extend([(told::LEVEL.into(), level.into()), (told::STARTED_BY.into(), under.into())]);
@@ -123,15 +127,22 @@ impl Core {
         if let Some(a) = p.agent.as_ref().filter(|_| none_too || !of(told::LEVEL).is_empty()) {
             self.note(&dir, |notes| {
                 let n = notes.entry(a.id.clone()).or_default();
-                (n.level, n.under) = (of(told::LEVEL), of(told::STARTED_BY));
+                (n.level, n.under, n.skills) = (of(told::LEVEL), of(told::STARTED_BY), of(told::SKILLS));
             });
         }
+    }
+
+    /// A line of `ph apply` as it is typed: with what ph tells a session, if the pane is one's that another opened.
+    pub(super) fn with_place(&self, id: PaneId, line: &[u8]) -> Vec<u8> {
+        let placed = self.panes.get(&id).is_some_and(|p| p.env.contains_key(told::STARTED_BY));
+        std::str::from_utf8(line).ok().filter(|_| placed).map_or(line.to_vec(), |l| told::begins(l.trim_end_matches('\r')).into_bytes().into_iter().chain([b'\r']).collect())
     }
 
     /// The variables for the pane in which this session is resumed.
     pub(super) fn place_of(&self, session: &str) -> Vec<(&'static str, String)> {
         let n = self.dir().and_then(|d| temp::notes(&d).remove(session)).filter(|n| !n.level.is_empty()).unwrap_or_default();
-        told::place(Some(n.under).filter(|u| !u.is_empty()), "", &n.level)
+        let skills = Some((told::SKILLS, n.skills)).filter(|s| !s.1.is_empty());
+        told::place(Some(n.under).filter(|u| !u.is_empty()), "", &n.level).into_iter().chain(skills).collect()
     }
 
     fn note(&self, dir: &str, change: impl FnOnce(&mut temp::Notes)) {

@@ -44,6 +44,9 @@ pub struct Note {
     pub level: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub under: String,
+    /// And the skills that it was opened with.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub skills: String,
 }
 
 impl Note {

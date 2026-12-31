@@ -226,9 +226,9 @@ pub fn main() {
             // Our own options end at the first word that is not one of them,
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
-            let mut env = serde_json::Map::new();
+            let (mut env, mut skills) = (serde_json::Map::new(), Vec::new());
             let (mut dir, mut name, mut about, mut level, mut as_json, mut split, mut at, mut no_focus, mut hidden) = (".".to_string(), String::new(), String::new(), String::new(), false, "", me.clone(), false, false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--level" | "--env" | "--json" | "--no-focus" | "--hidden" | "--right" | "--below" | "--")) {
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--level" | "--skill" | "--env" | "--json" | "--no-focus" | "--hidden" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
@@ -243,10 +243,14 @@ pub fn main() {
                         Some(v) if o == "--about" => about = v.clone(),
                         Some(v) if o == "--level" => level = v.clone(),
                         Some(v) if o == "--env" => env.extend([variable(v)]),
+                        Some(v) if o == "--skill" => skills.push(told::skill(v).map(|_| v.clone()).unwrap_or_else(|e| fail_exit(&e))),
                         Some(v) => name = v.clone(),
                         None => fail_exit(&format!("{o} needs a value")),
                     },
                 }
+            }
+            if !skills.is_empty() {
+                env.insert(told::SKILLS.into(), skills.join(",").into());
             }
             let cwd = folder(&dir);
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
