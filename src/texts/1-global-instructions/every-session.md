@@ -34,7 +34,7 @@ Read one before its job, and again if you read it long ago:
 ### Words
 
 - **Phactory Floor:** the questions that wait for the host user's yes or no, each on a card in a panel beside the phantom. It matters when your work needs a decision: ask with `ph needs`, and don't go on with that part before the answer.
-- **Phactory Work:** the list of work that the host user has said yes to, with who does it and how far it is. `ph work` prints it. It matters when you've been given a piece of it, because you report your steps there.
+- **Phactory Work:** all work in 1 order, what the host user has said yes to and what still needs their yes. `ph work` prints it. It matters when you've been given a piece of it, because you report your steps there. If you have several pieces, name the ID of the one you're at in `ph about`.
 - **Phactory Backlog:** the list of ideas that the host user hasn't decided on yet. The phantom keeps it in a file. It matters when you have an idea outside your task: tell the session that started you, and don't begin with it.
 - **RAV:** Research, ADRs (the decisions), Verification (build each piece and check it).
 - **Phantom:** the master session. It talks with the host user and leads all projects.

@@ -18,13 +18,15 @@ The panel beside you, with a card for each thing. Put one up only if the work ca
 - An answer on a card is the host user's own word, for exactly what the card says. Pass it on at once and don't ask again. If ph didn't see the host user type it, show it to the host user and ask.
 - ph makes the card itself when a session creates a public repository, changes who can see one, deletes one, releases or force-pushes. The session runs the command, and ph holds it until the host user answers. Don't put up a second card.
 
-## Phactory Work: what the host user accepted
+## Phactory Work: all work in 1 order
 
-- Write down each yes at once, also one in the chat, with the host user's words, who does it and where it ends:
-  - `ph work add --title "WHAT" --project NAME --yes "THE HOST USER'S WORDS" --source "log 28 14:08" --ends "WHERE" --guess MINUTES`. The source is the time in `log.md`, or a card as in "card dm7".
-  - `ph work give ID PANE`. A card with `--gives` has done both.
-- End a piece in the turn in which its last condition is met: `ph work end ID "commit REPO SHA" WHO-CHECKED-IT`.
-- When a session finishes, give it the next accepted piece of its project. Get going what stands still: `ph work check` finds it.
+- `work/` has a file for each piece, in the folder of its workstream. `work/priority.md` has the order of all that are open. `ph work` prints the first 30 and where each one stands.
+- A new wish or idea gets its place at once: `ph work add "TITLE" WORKSTREAM --at PLACE`. Without `--at` it goes to the end.
+- Then write into its file, at the top: `ends: WHERE`, and for a yes `yes: THE HOST USER'S WORDS` and `source: log 28 14:08` or `source: card dm7`. A piece without a yes needs a card.
+- Tell the host user when something enters the first 10. For the rest, say only where it's queued.
+- When a session is free, give it the highest piece that is ready and that it can do: `ph work give ID PANE`. If you begin a lower one first, write the reason into its file, in 1 line.
+- Move a piece with `ph work move ID PLACE`, or move its line by hand.
+- End a piece in the turn in which its last condition is met: `ph work end ID "commit REPO SHA" WHO-CHECKED-IT`. A no ends it too: `ph work end ID "no: REASON" phantom`.
 - Keep a request at the size the host user gave it. Agree on a direction with the host user before you have a site or a screen built.
 - Before a text in the host user's name, such as a blog post, ask on a card for the content: the reason, the story and what has to be in it. The draft waits for the answer.
 - `ph work help` has the rest.
