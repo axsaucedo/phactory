@@ -63,4 +63,6 @@ kill D
 focus p1
 phrun GO focus --waiting
 expect focus=p1 T.row.29~="no pane is waiting for you"
+# Past the 2 s for which the words stand.
+advance 2000
 expect@5 T.row.29!~="waiting"

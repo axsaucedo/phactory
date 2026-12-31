@@ -52,8 +52,11 @@ type p6 "\rwaited for\r"
 expect G.screen~="kept in doc-3.txt"
 type p6 "q"
 expect focus=S N.text~="waited" G.screen~="1 comment sent to A"
-sleep 1500
-expect A.text!~="doc-3.txt" A.state=done
+# A message would have been typed there as the page ended, and its Enter would follow within a pause of ph's own clock. What is sent
+# after that arrives behind it.
+advance 1500
+phrun F0 send A hello --enter
+expect@10 A.text~="said: hello" A.text!~="doc-3.txt" A.state=done
 # It is at work: the message is queued, and it has it when its turn ends.
 write cue.sh "PH_PANE=N $PH_BIN send A \"$*\" --enter"
 say S clear; sh view.sh A

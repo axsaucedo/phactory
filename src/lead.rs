@@ -19,12 +19,14 @@ use std::process::{Command, Stdio};
 
 const MANDATE: &str = include_str!("mandate.md");
 /// His notes, and what is in them at first.
-const NOTES: [(&str, &str); 5] = [
+const NOTES: [(&str, &str); 6] = [
     ("tasks.md", "# Tasks\n\n## Projects\n\n## Now\n\n## Next\n\n## Waits for you\n\n## Done\n"),
     ("backlog.md", "<!-- Ideas and possible work that nobody has decided on: a heading for each project, a line for each. Nothing here starts without your yes. -->\n<!-- Only the phantom writes here: tell it `later: ...` or `sound before the sidebar`, or leave notes in ph view. -->\n"),
     ("log.md", "# Log\n\nWhat you said (written by ph) and what happened, a line each, in UTC.\n"),
     ("kb/index.md", "# Knowledge base\n\nWhat we know, and why. A page says what is true now, with its date and source. Each page has a line below.\n\n## Decisions\n\n## Learnings\n\n## Projects\n"),
     ("kb/log.md", "# Log\n\nEach learning and each decision, a line each, with the time in UTC and the source.\n"),
+    // As the Phactory Floor writes it while there is no piece of work (`TOP` and `write` in its pieces.py).
+    ("work/priority.md", "# The order of all open work\n\nThe higher a line stands, the earlier it goes. `ph work` writes the numbers and the headings, and lines may be moved by hand.\n\n## Curated\n\n"),
 ];
 /// What one that knows them is asked when its talk begins (a new one: first.rs), so that its first words are how things stand. Never again in that talk.
 const FIRST: &str = "How do things stand?";
@@ -98,7 +100,7 @@ pub fn floor_dir() -> Option<String> {
 fn rights() -> Value {
     let me = me();
     let floor = floor().into_iter().flat_map(|p| ["add *", "end *", "ls", "top *", "back *"].map(|w| format!("Bash({p} {w})")));
-    let allow = ["Read", "Glob", "Grep", "Agent", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]).chain(floor);
+    let allow = ["Read", "Glob", "Grep", "Agent", "WebSearch", "Edit(**)", "Bash(ph *)", "Bash(date *)", "Bash(date)"].map(String::from).into_iter().chain([format!("Bash({me} *)")]).chain(floor);
     // What it says to a session goes by `ph tell`, which types nothing into an open question. These could answer one.
     let typed = ["Bash(ph send *)", "Bash(ph press *)", "Bash(ph do *)"].into_iter().filter(|_| knows("tell"));
     let deny = ["Edit(log.jsonl)", "ScheduleWakeup", "CronCreate", "Workflow", "Edit(CLAUDE.md)", "Edit(.claude/**)", "Bash(ph setup *)", "Bash(ph kill-server *)", "Bash(ph kill-server)"].into_iter().chain(typed).map(String::from);
@@ -107,15 +109,19 @@ fn rights() -> Value {
 
 fn put(name: &str, text: &str, ours: bool) -> Result<String, String> {
     let path = format!("{}/{name}", dir());
-    match fs::read_to_string(&path) {
-        Ok(old) if old == text || !ours => Ok(format!("already there, not changed: {path}\n")),
-        _ => fs::write(&path, text).map(|_| format!("wrote {path}\n")).map_err(|e| format!("cannot write {path}: {e}")),
+    // A note that cannot be read, as with one broken letter in it, is a note all the same.
+    let there = if ours { fs::read_to_string(&path).is_ok_and(|old| old == text) } else { fs::symlink_metadata(&path).is_ok() };
+    match there {
+        true => Ok(format!("already there, not changed: {path}\n")),
+        false => fs::write(&path, text).map(|_| format!("wrote {path}\n")).map_err(|e| format!("cannot write {path}: {e}")),
     }
 }
 
 /// His notes. What is there stays.
 pub fn notes() -> Result<String, String> {
-    fs::create_dir_all(format!("{}/kb", dir())).map_err(|e| format!("cannot make {}/kb: {e}", dir()))?;
+    for sub in ["kb", "work"] {
+        fs::create_dir_all(format!("{}/{sub}", dir())).map_err(|e| format!("cannot make {}/{sub}: {e}", dir()))?;
+    }
     NOTES.iter().map(|(name, text)| put(name, text, false)).collect()
 }
 

@@ -41,6 +41,9 @@ expect G.out~="resumed s-1"
 phrun R auto run scan
 expect scan.state=working
 say scan finish
+# ph takes a run as over 2 s after its agent is done (SETTLE, core/auto.rs).
+expect scan.state=done
+advance 2000
 expect@6 auto/runs.jsonl.last~="\"outcome\":\"ok\""
 restart
 expect scan.text~="claude --model claude-opus-5-6 --resume s-1" scan.text~="resumed s-1" scan.shown=idle auto/runs.jsonl.lines=6 tab.2.name=auto

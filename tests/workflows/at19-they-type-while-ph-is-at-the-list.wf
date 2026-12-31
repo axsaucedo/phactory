@@ -66,5 +66,10 @@ say S clear; until grep -q has.not.read.the.last.key phantom/answers.json; do sl
 expect@5 S.text~="seen-2" S.text~="v2 not entered its program has not read the last key"
 say S clear; sh go.sh
 expect@5 S.text~="goes-2"
-sleep 1000
+# It reads the key that ph pressed before it left, and the mark moves. Whatever ph would still send on a timer of its own, it sends now.
+expect@5 A.text~="❯ 2. ✘ Push the three lines"
+advance 1000
 expect A.text~="Recently blocked" A.text!~="let go" A.text!~="odd key"
+# A key of theirs comes behind all of that, and finds the list still open: nothing else had closed it or been read with it.
+termkeys T x
+expect@5 A.text~="odd key in the list \"x\""

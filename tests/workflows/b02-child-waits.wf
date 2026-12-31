@@ -26,8 +26,12 @@ expect W.code=0 W.out=blocked
 # The other one asks too: the first stays what he reads, and it is one notification.
 say A asks a1 make
 expect A.children="tests blocked approve Bash: make, docs blocked approve Bash: rm -r build" A.msg="docs: approve Bash: rm -r build"
+# Its notification comes after the 2 seconds that were set, on ph's own clock.
+advance 2000
 expect@6 banners.lines=1 banners.last~="docs: approve Bash: rm -r build" banners.last~="	sound	"
-sleep 2500
+# A second one would be due by now. The helper that writes the banners is a program of its own, so it gets real time for that.
+advance 2500
+sleep 500
 expect banners.lines=1
 phrun GO focus --waiting
 expect focus=A
