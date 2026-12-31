@@ -113,14 +113,14 @@ class Rig(World):
         before = {p['pane'] for p in self.rows()}
         self.ph('set', 'panel=exec %s floor' % self.fake); self.ph('focus', 'phantom')
         self.floor = until(lambda: next(iter({p['pane'] for p in self.rows()} - before), None), 20, 'the Floor')
-        self.shows(self.floor, 'FLOOR')
+        self.shows(self.floor, 'FLOOR'); self.note()
 
     def __exit__(self, failed, *_):
         try: super().__exit__(True)
         finally:
             self.server.shutdown()
-            # Codex leaves a server of its own behind, which is under no pane. It writes its pid and the second it began into its made-up home when it
-            # starts: only a process with both is stopped. What else still runs from there is named and left.
+            # Codex leaves a server of its own behind, which is under no pane. World ends it if it was noted. If not: it writes its pid and the second it
+            # began into its made-up home when it starts, and only a process with both is stopped.
             ps = lambda *a: subprocess.run(['/bin/ps', *a], capture_output=True, text=True, env={**os.environ, 'LC_ALL': 'C'}).stdout
             wrote = []
             for f in self.codex.glob('app-server-daemon/*.pid'):
@@ -132,8 +132,9 @@ class Rig(World):
                     try: os.kill(pid, sig)
                     except ProcessLookupError: pass
                 time.sleep(1 if ours else 0)
-            left = [l.split(None, 1)[0] for l in ps('-axo', 'pid=,command=').splitlines() if str(self.dir) + '/codex/' in l]
-            if left: print('still running from the made-up home of Codex, and not stopped: ' + ' '.join(left), flush=True)
+            # What is left is only named here: a folder in a command line does not say whose it is.
+            left = [l.strip()[:200] for l in subprocess.run(['/bin/ps', '-ww', '-axo', 'pid=,command='], capture_output=True, text=True).stdout.splitlines() if str(self.dir) + '/' in l]
+            if left: print('LEFT RUNNING, ended by nobody:\n  ' + '\n  '.join(left), flush=True)
             if not failed: shutil.rmtree(accept.PLACE, ignore_errors=True)
 
     def person(self):
@@ -171,12 +172,12 @@ class Rig(World):
     def answer(self, word, pane):
         self.press(self.floor, '%s %s\r' % (word, pane))
         until(lambda: '%s has the %s' % (pane, word) in self.screen(self.floor), 15, 'the %s for %s' % (word, pane))
-        until(lambda: pane not in self.cards(), 15, 'the end of the card of ' + pane)
+        until(lambda: pane not in self.cards(), 15, 'the end of the card of ' + pane); self.note()
 
     def ask(self, pane, command):
         """By a message, once the last turn is over: it waits for 10 seconds after a key that the person pressed there."""
         until(lambda: self.pane(pane)['state'] in ('idle', 'done'), 60, pane + ' at rest')
-        until(lambda: self.run('tell', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane)
+        until(lambda: self.run('tell', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane); self.note()
 
 class Agent:
     def __init__(self, rig, name): self.rig, self.name = rig, name
@@ -202,6 +203,7 @@ class Agent:
             assert self.name == 'codex' and r.pane(pane)['state'] == 'blocked', 'it asks for the hook, and does not wait for the host user'
             self.reviews = getattr(self, 'reviews', 0) + 1
             r.press(pane, '\x1b[B', '\r'); until(rest, 60, 'the end of the question about the hook')
+        r.note()
         return folder
 
     def given(self, word):
@@ -386,7 +388,7 @@ class Agent:
                 assert not bad, '%s: ph names another session for %s' % (step, ' and '.join(bad))
             folder = self.open(one); own = {one: until(codex, 20, 'the process of ' + one)}
             rest(one); before = r.below()  # the first may have a codex of its own below it
-            r.ph('new', '-n', other, '-c', folder, '--', n); rest(other); own[other] = until(lambda: codex(before), 20, 'the process of ' + other)
+            r.ph('new', '-n', other, '-c', folder, '--', n); rest(other); own[other] = until(lambda: codex(before), 20, 'the process of ' + other); r.note()
             prompt(one, 'word-one'); prompt(other, 'word-other')
             check('the first prompts', {one: 'word-one', other: 'word-other'})
             # The older one speaks again: the newest rollout of the folder is not its own.
