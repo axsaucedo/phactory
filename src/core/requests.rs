@@ -6,7 +6,7 @@ use super::news::Any;
 use super::pane::{Fg, Pane, env_of};
 use super::popup::Kind;
 use super::render::Client;
-use super::saved::is_shell;
+use super::saved::{is_shell, runs_something};
 use super::{Core, Msg};
 use crate::state::{State, WORDS};
 use crate::agents;
@@ -833,7 +833,7 @@ impl Core {
 
     /// Its own shell is in front, so what is typed is a command.
     fn at_shell(&self, p: &Pane) -> bool {
-        pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) || p.argv == self.cfg.default_argv)
+        pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) && !runs_something(&p.argv) || p.argv == self.cfg.default_argv)
     }
 
     pub(super) fn name_of(&self, id: Option<PaneId>) -> String {
