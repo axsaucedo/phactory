@@ -284,7 +284,7 @@ impl Core {
                 let behind = |p: &Pane| p.env.get(crate::told::STARTED_BY).cloned().or_else(|| self.panes.get(&p.opener).map(|o| o.name.clone())).or_else(|| (!p.auto.is_empty()).then(|| p.name.clone()));
                 let by = from.filter(session).map(|p| p.name.clone()).or_else(|| from.and_then(behind));
                 let place = if r.session.is_empty() { crate::told::place(by, &r.name, &r.level) } else { self.place_of(&r.session) };
-                match env_of(&r).and_then(|env| self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &env.into_iter().chain(place).collect::<Vec<_>>())) {
+                match env_of(&r).and_then(|env| self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &place.into_iter().chain(env).collect::<Vec<_>>())) {
                     Ok(id) => {
                         self.opened(id, &r);
                         // A pane opened by an agent (from a pane), or by a program that
@@ -494,6 +494,7 @@ impl Core {
                 Err(e) => e,
             },
             "send" => match need(target) {
+                Ok(id) if r.state == "start" => self.sent_to(id, self.with_place(id, &r.data), r.from.is_empty(), r.hand),
                 Ok(id) => self.sent_to(id, r.data.clone(), r.from.is_empty(), r.hand),
                 Err(e) => e,
             },
