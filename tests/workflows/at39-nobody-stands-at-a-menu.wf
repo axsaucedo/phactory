@@ -50,5 +50,4 @@ phrun K close W
 write told-args-W "nothing"
 phrun O open kid-1
 expect@10 O.code=0
-newtab Z /bin/sh
 expect@10 told-args-W~="denyInsteadOfPrompting"
