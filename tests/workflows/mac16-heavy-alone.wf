@@ -1,0 +1,23 @@
+# A whole run of ph heavy (test-all, battery, crash, or HEAVY_SUITE=1) is alone: it begins once no other runs, and none begins beside it. Those that
+# came later wait for it, so that it has its turn.
+ref: the accepted piece on what wakes sessions, 31 December 2026: one whole run at a time, with nothing beside it
+size 150 40
+newtab S /bin/sh
+# Whatever waits here ends by itself, or a test that fails would leave it waiting for ever: ph heavy by an alarm, a job after a minute.
+write h.sh "exec perl -e 'alarm 90; exec @ARGV' $PH_BIN heavy \"$@\""
+write job.sh "echo +$1 >> ran; n=0; while [ -e hold.$1 ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done; echo -$1 >> ran"
+write has.sh "until grep -q -e \"$1\" $2; do sleep 0.1; done"
+write load "30 50 1"
+# Two small ones run and one place is free. The whole one waits for both, and c, which came later, for the whole one.
+write alone.sh "touch hold.a hold.b hold.w; : > ran; for j in a b; do sh h.sh sh job.sh $j & sh has.sh +$j ran; done; sh h.sh sh job.sh w test-all 2> said.w & sh has.sh waiting said.w; sleep 1.1; sh h.sh sh job.sh c 2> said.c & sh has.sh waiting said.c; rm hold.a; sh has.sh -a ran; sleep 3; echo drained: $(cat ran); rm hold.b; sh has.sh +w ran; sleep 3; echo alone: $(cat ran); rm hold.w; wait; echo all: $(cat ran); echo do''ne"
+say S clear; sh alone.sh
+expect@60 S.text~="\ndone"
+expect S.text~="drained: +a +b -a\n" S.text~="alone: +a +b -a -b +w\n" S.text~="all: +a +b -a -b +w -w +c -c\n"
+# Three whole ones begin one after the other, in the order in which they came.
+write three.sh "touch hold.x; : > ran; for j in x y z; do HEAVY_SUITE=1 sh h.sh sh job.sh $j & sleep 1.1; done; sleep 2; echo one: $(cat ran); rm hold.x; wait; echo three: $(cat ran)"
+say S clear; sh three.sh
+expect@60 S.text~="one: +x\n" S.text~="three: +x -x +y -y +z -z"
+# One that is killed while it runs, by the number that it was started with, holds up nobody.
+write dead.sh "touch hold.w; : > ran; sh h.sh sh job.sh w test-all & w=$!; sh has.sh +w ran; sh h.sh sh job.sh c 2> said.c & c=$!; sh has.sh waiting said.c; kill -9 $w; wait $c; echo behind: $(cat ran); rm hold.w; sh has.sh -w ran; echo de''ad"
+say S clear; sh dead.sh
+expect@40 S.text~="behind: +w +c -c" S.text~="\ndead"

@@ -8,7 +8,9 @@
 // The places are files in ph's folder that are locked with flock, as lockf(1) does it. So a script that takes them by the same rule
 // counts together with ph, if `heavy` there is a link to its folder.
 use crate::{client, clock, proc, ran};
+use serde_json::{Value, json};
 use std::fs::{DirEntry, File};
+use std::io::Write;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::Command;
@@ -18,6 +20,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const MOST: u64 = 120;
 /// How many run at once on the whole Mac below a load; above the last one it is a single one.
 const PLACES: [(u64, usize); 2] = [(40, 3), (80, 2)];
+/// All the places there are. A whole suite takes them all, so nothing is on beside it.
+const ALL: usize = PLACES[0].1;
 /// So much of the processor has to be idle, in percent.
 const IDLE: u64 = 40;
 /// What macOS calls critical of its memory (kern.memorystatus_vm_pressure_level).
@@ -43,24 +47,24 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     let mut line = ran::Run::asked(&dir, cmd);
     // A whole suite starts hundreds of programs by itself. Those of ph are known by their name.
     let suite = set("HEAVY_SUITE").is_some() || cmd.iter().any(|w| ["test-all", "battery", "crash"].contains(&w.as_str()));
-    let want = if suite { 2 } else { 1 };
+    // It begins below a load at which there are two places, and then takes all.
+    let (least, want) = if suite { (2, ALL) } else { (1, 1) };
     // What was said of the file `calm`, if anything was said at all: once more when that changes.
     let mut said = None;
-    let one = if suite { Some(only(&dir, &mut said)?) } else { None };
     let ticket = Ticket::new(&dir);
     // Held until the command has ended. The command itself does not get them, or a server
     // that it leaves behind would keep the place.
     let _held = loop {
         let load = proc::load().unwrap_or(0.0) as u64;
         let (calm, few, idle, held) = calm(&dir).unwrap_or((MOST, usize::MAX, IDLE, String::new()));
-        let places = PLACES.iter().find(|p| load < p.0).map_or(1, |p| p.1).min(slots.max(want)).min(few);
+        let places = PLACES.iter().find(|p| load < p.0).map_or(1, |p| p.1).min(slots.max(least)).min(few);
         // Everybody waits for those who came before. But who waits for more than those behind it would, a suite for a lower load or for
         // two places where there is one, and one with a limit of its own, does not hold them up meanwhile.
-        let turn = ticket.is_first(places >= want && most == MOST && slots >= PLACES[0].1);
+        let turn = ticket.is_first(places >= least && most == MOST && slots >= ALL);
         let why = if turn { no_room(load, most.min(calm), idle, suite) } else { Some("others came before it".into()) };
         let why = match why {
-            None => match free(&dir, places, want)? {
-                Some(held) => break (one, held),
+            None => match free(&dir, if suite && places >= least { ALL } else { places }, want)? {
+                Some(held) => break held,
                 None => format!("{} at this load {} taken", if places == 1 { "the one place".into() } else { format!("the {places} places") }, if places == 1 { "is" } else { "are" }),
             },
             Some(why) => why,
@@ -149,25 +153,32 @@ fn open(path: &str) -> Result<File, String> {
     File::options().create(true).append(true).open(path).map_err(|e| format!("cannot open {path}: {e}"))
 }
 
-/// A place in the queue: a file `next/SECONDS.PID` beside the places, touched at each look. The first by name has the turn. One that was
-/// not touched for `STALE` is of somebody who is dead, and counts no more. Not a lock: macOS wakes those who wait at one in any order.
-struct Ticket(PathBuf);
+/// A place in the queue: a file `next/SECONDS.PID` beside the places with the piece of work that it is for, written at each look. They go in the
+/// order of `ph work`, and those of one piece by name, which is by time. One that was not written for `STALE` is of somebody who is dead, and
+/// counts no more. Not a lock: macOS wakes those who wait at one in any order.
+struct Ticket(PathBuf, String);
 
 impl Ticket {
     fn new(dir: &str) -> Ticket {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        Ticket(format!("{dir}/next/{now}.{}", std::process::id()).into())
+        Ticket(format!("{dir}/next/{now}.{}", std::process::id()).into(), piece().unwrap_or("-".into()))
     }
 
     /// Whether nobody came before it who still waits. The others see it if it is `shown`, and by its name since when it waits. A
     /// folder that cannot be read holds nobody back.
     fn is_first(&self, shown: bool) -> bool {
-        let _ = if shown { std::fs::write(&self.0, "") } else { std::fs::remove_file(&self.0) };
+        // Over what is there and never emptied first: who looks right then would see no piece, and go past it.
+        let write = || File::options().create(true).write(true).truncate(false).open(&self.0)?.write_all(self.1.as_bytes());
+        let _ = if shown { write() } else { std::fs::remove_file(&self.0) };
         let Some(all) = self.0.parent().and_then(|d| std::fs::read_dir(d).ok()) else { return true };
         let age = |e: DirEntry| Some((e.path(), e.metadata().ok()?.modified().ok()?.elapsed().unwrap_or_default()));
         let all: Vec<(PathBuf, Duration)> = all.flatten().filter_map(age).collect();
         all.iter().filter(|t| t.1 > OLD).for_each(|t| _ = std::fs::remove_file(&t.0));
-        !all.iter().any(|t| t.0 < self.0 && t.1 < STALE)
+        // Read at each look, so a piece that is moved counts at once. Without a piece it comes after those that have one.
+        let order = order();
+        let rank = |piece: &str| order.iter().position(|id| id == piece).unwrap_or(usize::MAX);
+        let ours = (rank(&self.1), &self.0);
+        !all.iter().any(|t| t.1 < STALE && (rank(&std::fs::read_to_string(&t.0).unwrap_or_default()), &t.0) < ours)
     }
 }
 
@@ -177,16 +188,45 @@ impl Drop for Ticket {
     }
 }
 
-/// There is one whole suite at a time.
-fn only(dir: &str, said: &mut Option<String>) -> Result<File, String> {
-    let path = format!("{dir}/suite.lock");
-    let f = open(&path)?;
-    if f.try_lock().is_err() {
-        eprintln!("ph heavy: waiting, another whole suite runs or waits");
-        *said = Some(String::new());
-        f.lock().map_err(|e| format!("cannot lock {path}: {e}"))?;
+fn work() -> String {
+    format!("{}/phantom/work", client::dir())
+}
+
+/// The pieces of work in their order. A line of the list is `12. a2b its title`, and for the number there may be a dash or nothing. Without
+/// the list all go by time.
+fn order() -> Vec<String> {
+    let text = std::fs::read_to_string(format!("{}/priority.md", work())).unwrap_or_default();
+    let id = |l: &str| l.split_whitespace().take(2).find(|w| w.len() == 3 && !w.ends_with('.') && w.chars().any(|c| c.is_ascii_digit())).map(String::from);
+    text.lines().filter_map(id).collect()
+}
+
+/// The piece that this session is at, by the rule of `ph work runs`: the one that its `ph about` names, else the one that has it as its session, else
+/// that of the session that started it. Of several the lowest counts, so that nobody gets ahead by not saying which.
+fn piece() -> Option<String> {
+    let (order, mut who) = (order(), client::my_pane());
+    if order.is_empty() || who.is_empty() {
+        return None;
     }
-    Ok(f)
+    let state: Value = client::ask(json!({"op": "state"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let panes = crate::panes(&state);
+    // A piece is a file in the folder of its workstream.
+    let folders: Vec<PathBuf> = std::fs::read_dir(work()).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    let session = |id: &String| {
+        let text = folders.iter().find_map(|d| std::fs::read_to_string(d.join(format!("{id}.md"))).ok())?;
+        text.lines().take_while(|l| !l.is_empty()).find_map(|l| Some(l.strip_prefix("session:")?.trim().to_string()))
+    };
+    let of: Vec<Option<String>> = order.iter().map(session).collect();
+    // From one session to the one that started it, and no further than so many.
+    for _ in 0..10 {
+        let pane = panes.iter().find(|p| p["pane"] == who.as_str());
+        let about = pane.and_then(|p| p["about"].as_str()).unwrap_or("");
+        let named = order.iter().rposition(|id| about.split(|c: char| !c.is_alphanumeric()).any(|w| w == id));
+        if let Some(n) = named.or_else(|| of.iter().rposition(|s| s.as_ref() == Some(&who))) {
+            return Some(order[n].clone());
+        }
+        who = pane?["parent"].as_str()?.to_string();
+    }
+    None
 }
 
 /// So many of the places that nobody has, now ours, or none.
