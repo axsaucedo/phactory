@@ -328,6 +328,8 @@ pub struct Core {
     tells: Vec<tell::Tell>,
     /// What of those `tells.json` has.
     waiting_kept: Vec<tell::Waiting>,
+    /// `ph tell --later`: the pane by its name, and the message.
+    later: Vec<(String, String)>,
     compacts: Vec<compact::Compact>,
     permits: permit::Permits,
     answers: answers::Answers,
@@ -530,6 +532,7 @@ impl Core {
             commands: Default::default(),
             tells: Vec::new(),
             waiting_kept: Vec::new(),
+            later: Vec::new(),
             compacts: Vec::new(),
             permits: Default::default(),
             answers: Default::default(),
@@ -1369,6 +1372,7 @@ impl Core {
                 self.log(serde_json::json!({"pane": self.name_of(Some(id)), "state": State::None, "kind": ""}));
             }
             self.item_pane_gone(id);
+            self.later_gone(&self.name_of(Some(id)));
             self.notify.closed(id, &self.name_of(Some(id)));
             self.end_run(id, None, "its pane was closed");
         } else {

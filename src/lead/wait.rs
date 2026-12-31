@@ -78,18 +78,23 @@ fn post(all: bool) -> Option<Post> {
     at.lock().ok()?;
     let mut text = String::new();
     at.read_to_string(&mut text).ok()?;
-    let new: Vec<(i64, String, &str)> = text.lines().filter_map(|l| Some((serde_json::from_str::<Value>(l).ok()?, l))).map(|(v, l)| (v["t"].as_i64().unwrap_or(0), v["text"].as_str().unwrap_or("").into(), l)).collect();
-    if new.is_empty() || !all && !new.iter().any(|(t, m, _)| auto::now() - t >= LONGEST || presses(m)) {
+    let mut new: Vec<(i64, String, bool, &str)> = text.lines().filter_map(|l| Some((serde_json::from_str::<Value>(l).ok()?, l))).map(|(v, l)| (v["t"].as_i64().unwrap_or(0), v["text"].as_str().unwrap_or("").into(), v["later"] == true, l)).collect();
+    // One of `ph tell --later` begins no turn, whatever it says and however old it is.
+    if new.is_empty() || !all && !new.iter().any(|(t, m, later, _)| !later && (auto::now() - t >= LONGEST || presses(m))) {
         return None;
     }
-    let sizes = new.iter().scan(0, |sum, (_, m, _)| {
+    // Where not all fit, the news for later is what stays: no question waits behind it.
+    if new.iter().map(|n| n.1.len()).sum::<usize>() > POST {
+        new.sort_by_key(|n| n.2);
+    }
+    let sizes = new.iter().scan(0, |sum, (_, m, _, _)| {
         *sum += m.len();
         Some(*sum)
     });
     let fit = sizes.take_while(|sum| *sum <= POST).count().max(1);
     let more = if fit < new.len() { format!("\n\nAnd {} more, with your next turn.", new.len() - fit) } else { String::new() };
-    let text = format!("{POSTED}\n\n{}{more}", new[..fit].iter().map(|(_, m, _)| m.as_str()).collect::<Vec<_>>().join("\n\n"));
-    Some(Post { text, lines: new[..fit].iter().map(|(_, _, l)| l.to_string()).collect() })
+    let text = format!("{POSTED}\n\n{}{more}", new[..fit].iter().map(|(_, m, _, _)| m.as_str()).collect::<Vec<_>>().join("\n\n"));
+    Some(Post { text, lines: new[..fit].iter().map(|(_, _, _, l)| l.to_string()).collect() })
 }
 
 /// Messages as they are printed, and their lines in the file.

@@ -771,7 +771,7 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);
         d.term_keys(&st.text, &mut m);
-        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl", "mandate-ledger.md", "phantom/rules.md", "phantom/tasks.md", "phantom/.wake"].into_iter().filter(|f| st.text.contains(f)) {
+        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl", "mandate-ledger.md", "phantom/rules.md", "phantom/tasks.md", "phantom/.wake", "later.json"].into_iter().filter(|f| st.text.contains(f)) {
             let text = lossy(&std::fs::read(format!("{}/{file}", d.dir)).unwrap_or_default());
             m.insert(format!("{file}.lines"), text.matches('\n').count().to_string());
             m.insert(format!("{file}.last"), text.lines().last().unwrap_or_default().to_string());
