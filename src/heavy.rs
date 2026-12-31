@@ -51,9 +51,9 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     // that it leaves behind would keep the place.
     let _held = loop {
         let load = proc::load().unwrap_or(0.0) as u64;
-        let (calm, few, idle, held) = calm(&dir).unwrap_or((MOST, usize::MAX, IDLE, String::new()));
-        // One at a time may also be a whole suite. It takes its two places all the same, so it goes alone.
-        let few = if few == 1 { want } else { few };
+        let (calm, few, idle, with, held) = calm(&dir).unwrap_or((MOST, usize::MAX, IDLE, false, String::new()));
+        // The one that may go can be a whole suite, if calm says so. It takes its two places all the same, so it goes alone.
+        let few = if with && few == 1 { want } else { few };
         let places = PLACES.iter().find(|p| load < p.0).map_or(1, |p| p.1).min(slots.max(want)).min(few);
         // Everybody waits for those who came before. But who waits for more than those behind it would, a suite for a lower load or for
         // two places where there is one, and one with a limit of its own, does not hold them up meanwhile.
@@ -83,15 +83,15 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
 }
 
 /// While the host user works at the Mac, or somebody measures, a file `calm` beside the places can hold more back: `50 1` is no start above a
-/// load of 50, and one at a time, be it a whole suite. What may follow: first a number, how much of the processor has to be idle; then
+/// load of 50, and one at a time, but no whole suite. What may follow: first a number, how much of the processor has to be idle; then
 /// `22:47Z`, when that is over, in UTC, and for whom it is. It is read at each look, so it counts at once, and so does that it is gone. The
-/// last is what those who wait are told.
-fn calm(dir: &str) -> Option<(u64, usize, u64, String)> {
+/// last is what those who wait are told. With the word `+suite`, which the guard of the Mac writes, the one may also be a whole suite.
+fn calm(dir: &str) -> Option<(u64, usize, u64, bool, String)> {
     let path = format!("{dir}/calm");
     let text = std::fs::read_to_string(&path).ok()?;
     let mut words = text.split_whitespace();
     let (most, few) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
-    let (mut idle, mut until, mut whom) = (IDLE, String::new(), Vec::new());
+    let (mut idle, mut until, mut with, mut whom) = (IDLE, String::new(), false, Vec::new());
     for (i, w) in words.enumerate() {
         if let Some(end) = clock(w) {
             let secs = |t: SystemTime| t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -107,12 +107,14 @@ fn calm(dir: &str) -> Option<(u64, usize, u64, String)> {
             until = format!(" with no end that can be read, {w},");
         } else if i == 0 && let Ok(n) = w.parse() {
             idle = n;
+        } else if w == "+suite" {
+            with = true;
         } else {
             whom.push(w);
         }
     }
     let whom = if whom.is_empty() { String::new() } else { format!(", for {}", whom.join(" ")) };
-    Some((most, few, idle, format!(", held back{until} by the file calm{whom}")))
+    Some((most, few, idle, with, format!(", held back{until} by the file calm{whom}")))
 }
 
 /// `22:47Z` as the second of its day.
