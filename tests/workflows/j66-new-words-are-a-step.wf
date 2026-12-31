@@ -11,6 +11,8 @@ say A 1m 0s
 expect A.text~="said: 1m 0s"
 phbg W wait --any --stall 100
 advance 50000
+say A 5d:71% used
+expect A.text~="said: 5d:71% used"
 say A compiling alpha
 expect A.text~="said: compiling alpha"
 advance 30000
@@ -18,10 +20,12 @@ say A compiling beta
 expect A.text~="said: compiling beta"
 advance 40000
 expect W.code=
-# Only the clock from here on.
+# Only the clock and the share of a plan from here on.
 advance 50000
 say A 2m 0s
 expect A.text~="said: 2m 0s"
+say A 5d:72% used
+expect A.text~="said: 5d:72% used"
 advance 40000
 expect W.code=0 W.out~="A stalled: works for "
 phrun H help wait

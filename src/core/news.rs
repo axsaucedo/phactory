@@ -280,10 +280,10 @@ fn next_look(p: &Pane, limit: Duration) -> Instant {
     p.looked.as_ref().map_or(p.since, |l| l.0.max(p.since)) + limit / 10
 }
 
-/// A line of a screen without what a clock changes: the times, and the marks that spin. None if nothing is left.
+/// A line of a screen without what a clock or another session changes: each word that begins with a digit, as a time or what
+/// is used of a plan, and the marks that spin. None if nothing is left.
 fn without_clocks(line: &str) -> Option<u64> {
-    let time = |w: &str| w.starts_with(|c: char| c.is_ascii_digit()) && w.chars().all(|c| c.is_ascii_digit() || "hms:.".contains(c));
-    let words: Vec<&str> = line.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty() && !time(w)).collect();
+    let words: Vec<&str> = line.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty() && !w.starts_with(|c: char| c.is_ascii_digit())).collect();
     let mut hash = DefaultHasher::new();
     words.hash(&mut hash);
     (!words.is_empty()).then(|| hash.finish())
