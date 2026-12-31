@@ -269,25 +269,25 @@ class Agent:
         a, b = n + '1', n + '2'
         def trust(): self.at = self.open(a)
         def hooks():
-            """Codex's question about hooks that it does not know, here those of ph. Where the pane is wide enough its card has each of them whole: first the no
-            from there, and at the end the yes, after which Codex asks no more. Between them one of half the width, where Codex cuts the long command, so
-            its card has no yes: that page is opened by hand and printed, and nothing is trusted there. Printed is what the screen shows after each."""
+            """Codex's question about hooks that it does not know, here those of ph. The card has each of them whole at any width, also where Codex cuts the long
+            command: the no in full width, the no at about 147 columns, and at the end the yes in half the width, after which Codex asks no more. The page
+            that is cut is opened by hand and printed, and nothing is trusted there. Printed is what the screen shows after each."""
             def show(c, what): time.sleep(2); print('        %s\n%s' % (what, '\n'.join('        | ' + l[:230] for l in r.screen(c).splitlines() if l.strip())), flush=True)
-            for c, yes, half in (n + '22', False, False), (n + '23', False, True), (n + '21', True, False):
-                folder = self.folder(c); r.ph('new', *(['--right', n + '22'] if half else []), '-n', c, '-c', folder, '--level', 'worker', '--', n); r.card(c, str(folder), 60); r.answer('yes', c)
-                if half:
-                    q = r.card(c, '2 hooks need review', 60); print('        in half the width: %s %s' % (q['note'], [(o['words'], o['is']) for o in q['options']]), flush=True)
-                    assert not [o for o in q['options'] if o['is'] == 'yes'], 'a yes to hooks that are cut'
-                    r.press(c, '\r'); until(lambda: 'esc back' in r.screen(c), 15, 'the page of the first event'); show(c, 'the page of the first event there')
-                    r.press(c, '\x1b[27u'); q = r.card(c, '2 hooks need review', 60); time.sleep(11)
-                    assert [(o['words'], o['is']) for o in q['options']] == [('Trust all and continue', ''), ("Continue without trusting (hooks won't run)", 'no')], q
-                    r.press(r.floor, '2 %s\r' % c)
-                    until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards() and not self.reviewing(c), 60, 'the end of the question in half the width'); show(c, 'after the no there')
-                    continue
-                q = r.card(c, 'Hooks need review', 60); print('        its card\n' + '\n'.join('        | ' + l[:230] for l in q['text'].splitlines()), flush=True)
+            r.ph('new', '-n', 'beside', '--', '/bin/sh')
+            for c, at, yes in (n + '22', '', False), (n + '23', n + '22', False), (n + '21', 'beside', True):
+                folder = self.folder(c); r.ph('new', *(['--right', at] if at else []), '-n', c, '-c', folder, '--level', 'worker', '--', n)
+                if at and not yes: r.ph('resize', c, 'left', '53')
+                r.card(c, str(folder), 60); r.answer('yes', c)
+                q = r.card(c, 'Hooks need review', 60); print('        its card: %s\n' % q['note'] + '\n'.join('        | ' + l[:600] for l in q['text'].splitlines()), flush=True)
                 self.two_answers(q)
+                if at: assert 'took the rest' in q['note'], 'nothing was cut here'
                 if yes: self.trust_hooks(c, folder)
-                else: r.press(r.floor, '2 %s\r' % c)
+                else:
+                    if at:
+                        r.press(c, '\x1b[A' * 9); show(c, 'the list there')
+                        r.press(c, '\r'); until(lambda: 'esc back' in r.screen(c), 15, 'the page of the first event'); show(c, 'the page of the first event there')
+                        r.press(c, '\x1b[27u'); q = r.card(c, 'Hooks need review', 60); time.sleep(11); self.two_answers(q)
+                    r.press(r.floor, '2 %s\r' % c)
                 until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards() and not self.reviewing(c), 60, 'the end of the question about the hooks'); show(c, 'after the yes' if yes else 'after the no')
         def yes():
             r.ask(a, 'touch yes.txt'); r.card(a, 'touch yes.txt')
