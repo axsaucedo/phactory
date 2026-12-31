@@ -9,6 +9,7 @@ use crate::clock::Instant;
 use crate::layout::PaneId;
 use crate::state::State;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::time::Duration;
 
@@ -30,6 +31,8 @@ pub(super) struct Followed {
     at: u64,
     /// When the end of a turn was read, until another begins or the pane shows it.
     over: Option<Instant>,
+    /// The subagents that have answered, by their ids: the name, and when a turn of one that was given more to do ended.
+    rested: HashMap<String, (String, Option<Instant>)>,
 }
 
 impl Followed {
@@ -69,6 +72,7 @@ impl Core {
         let (lines, skipped) = log.news().unwrap_or_default();
         if skipped {
             p.children.clear();
+            log.rested.clear();
         }
         let mut began = false;
         for l in &lines {
@@ -78,15 +82,34 @@ impl Core {
                 "assistant.turn_end" if of.is_empty() => log.over = Some(Instant::now()),
                 "session.start" | "session.resume" => {
                     log.over = None;
+                    log.rested.clear();
                     self.panes.entry(id).and_modify(|p| p.children.clear());
                 }
                 kind if kind.starts_with("subagent.") && !of.is_empty() => {
                     let state = if kind == "subagent.started" { State::Working } else { State::None };
                     let name = ["agentDisplayName", "agentName"].iter().find_map(|k| l["data"][k].as_str().filter(|n| !n.is_empty())).unwrap_or("subagent");
+                    match state {
+                        State::Working => _ = log.rested.remove(of),
+                        _ => _ = log.rested.insert(of.into(), (name.into(), None)),
+                    }
                     self.child_says(id, Report { id: of.into(), app: String::new(), title: name.into(), state, kind: "", msg: String::new() });
                 }
+                // More to do for one that has answered. The log has only its turns then, and says neither that it began nor that it ended.
+                "assistant.turn_start" => {
+                    if let Some((name, end)) = log.rested.get_mut(of) {
+                        *end = None;
+                        let title = name.clone();
+                        self.child_says(id, Report { id: of.into(), app: String::new(), title, state: State::Working, kind: "", msg: String::new() });
+                    }
+                }
+                "assistant.turn_end" => _ = log.rested.get_mut(of).map(|r| r.1 = Some(Instant::now())),
                 _ => {}
             }
+        }
+        // As with its own turns: another one that follows at once is the same work.
+        for (of, (_, end)) in log.rested.iter_mut().filter(|(_, r)| r.1.is_some_and(|t| t.elapsed() >= SETTLE)) {
+            *end = None;
+            self.child_says(id, Report { id: of.clone(), app: String::new(), title: String::new(), state: State::None, kind: "", msg: String::new() });
         }
         if began {
             self.turn_began(id);
@@ -97,6 +120,9 @@ impl Core {
         // With nothing behind it Copilot says itself that it is done. An end that was read then is of no use any more.
         log.over = log.over.filter(|_| matches!(p.own.0, State::Working | State::Blocked));
         let over = log.over.filter(|_| p.own.0 == State::Working);
+        if log.rested.values().any(|r| r.1.is_some()) {
+            p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
+        }
         if over.is_some_and(|t| t.elapsed() >= SETTLE) {
             log.over = None;
             // The log does not say how many shells still run, so without a subagent it is one thing.
