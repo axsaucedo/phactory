@@ -67,6 +67,8 @@ pub(super) struct Tell {
     id: String,
     /// It is about the comments on this page (comments.rs).
     page: Option<Page>,
+    /// The news for later that was typed in front of it, for if ph knows that the typing failed.
+    news: Vec<String>,
     /// For the phantom too it is typed if it can be: it is to go on after a stop of ph, and no session's message.
     typed: bool,
 }
@@ -79,7 +81,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, typed: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, news: Vec::new(), typed: false }
     }
 }
 
@@ -123,6 +125,15 @@ impl Core {
             self.keep_later();
         }
         any
+    }
+
+    /// The typing failed: they wait again, ahead of what came since. Twice does no harm here.
+    fn take_later_back(&mut self, pane: PaneId, news: Vec<String>) {
+        let pane = self.name_of(Some(pane));
+        if !news.is_empty() && !pane.is_empty() {
+            self.later.splice(0..0, news.into_iter().map(|n| (pane.clone(), n)));
+            self.keep_later();
+        }
     }
 
     /// The pane is closed: nobody is woken for what waited for it.
@@ -533,6 +544,10 @@ impl Core {
                     self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
                     return Some(Ok("taken"));
                 }
+                // What does not fit with it stays: it never keeps a real message out.
+                if p.input.full(waits.iter().map(|w| w.len() + 2).sum::<usize>() + t.text.len() + 20).is_some() {
+                    waits.clear();
+                }
                 waits.push(t.text.clone());
                 let all = waits.join("\n\n");
                 // With room for the marks of a paste and the Enter, or that would be left out.
@@ -547,6 +562,8 @@ impl Core {
                 // Out of the file before they are typed: they never come twice.
                 if waits.len() > 1 {
                     self.drop_later(&pane);
+                    waits.pop();
+                    t.news = waits;
                 }
                 self.panes.entry(t.pane).and_modify(|p| {
                     p.input.send(vt::paste(text.as_bytes(), whole));
@@ -555,6 +572,7 @@ impl Core {
             }
             Step::Typed if over && (p.at_prompt() || self.no_line(t.pane)) => {
                 self.panes.entry(t.pane).and_modify(|p| p.line = None); // the next message would be joined to it
+                self.take_later_back(t.pane, std::mem::take(&mut t.news));
                 return Some(Err("it asked something just now; the text was typed, but not submitted".into()));
             }
             Step::Typed if over => {
@@ -564,6 +582,7 @@ impl Core {
                 let sent = self.type_into(t.pane, false, false, |p| input::encode_for(&p.term, &enter));
                 if !sent.ok {
                     self.panes.entry(t.pane).and_modify(|p| p.line = None); // as above
+                    self.take_later_back(t.pane, std::mem::take(&mut t.news));
                     return Some(Err(format!("the text was typed, but not submitted, since its Enter was not: {}", sent.err)));
                 }
                 // As before the Enter: agents take what comes together with it for one paste.
