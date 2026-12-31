@@ -293,6 +293,7 @@ impl Core {
         match self.line_of_card(&r) {
             // As a yes: never held for later, and what it answers is over once it is taken.
             Ok((id, text, asked)) => {
+                self.keep_whose(&r, true, true);
                 self.tells.push(Tell { yes: Some(asked), reply: Some(reply), id: r.id, ..Tell::of_ph(id, text) });
                 self.go_on_telling();
             }

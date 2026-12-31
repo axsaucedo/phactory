@@ -55,8 +55,8 @@ pub(super) struct Lead {
     /// The answers that they typed on the Phactory Floor and that the phantom has not had yet. Only here: what stands in a file any
     /// program can write, also the line in the ledger. A restart of ph forgets them, and they are then said to be not proven.
     typed: Vec<String>,
-    /// Each answer with an id that the program of the Floor itself has sent, by the SHA-256 of its words, and whether they typed it, the last
-    /// `ASKED_FOR` of them. Only here too, for `whose`.
+    /// Each answer with an id that the program of the Floor itself has sent, by the SHA-256 of all it says (`all_of`), and whether they typed it,
+    /// the last `ASKED_FOR` of them. Only here too, for `whose`.
     whose: Vec<(String, String, bool)>,
     /// That page while there is no room for it: in no tab, and its program runs on.
     pub(super) away: Option<PaneId>,
@@ -210,10 +210,8 @@ impl Core {
         if typed {
             self.lead.typed.push(text.into());
         }
-        if own && !r.id.is_empty() {
-            self.lead.whose.push((r.id.clone(), sha256(text.as_bytes()), typed));
-            let over = self.lead.whose.len().saturating_sub(ASKED_FOR);
-            self.lead.whose.drain(..over);
+        if own {
+            self.keep_whose(r, false, typed);
         }
         Ok(if typed { "typed" } else { "not typed" }.into())
     }
@@ -243,13 +241,24 @@ impl Core {
         Ok(at.map(|i| self.lead.typed.remove(i)).map_or(String::new(), |_| "typed".into()))
     }
 
+    /// An answer of the Floor's own program came, for the phantom or, by `enter`, for a session.
+    pub(super) fn keep_whose(&mut self, r: &Req, enter: bool, typed: bool) {
+        if r.id.is_empty() {
+            return;
+        }
+        self.lead.whose.push((r.id.clone(), all_of(r, enter), typed));
+        let over = self.lead.whose.len().saturating_sub(ASKED_FOR);
+        self.lead.whose.drain(..over);
+    }
+
     /// Whether they typed the answer with this id and exactly these words, for whoever is about to begin what it allows. It only reads, so
-    /// anybody may ask, and as often as they like. An id with other words is not known, as is all from before a start of ph.
+    /// anybody may ask, and as often as they like. An id with other words is not known, as is all from before a start of ph. With a pane it is
+    /// one that came by `enter`, and has all that `enter` had.
     pub(super) fn whose(&self, r: &Req) -> Result<String, String> {
         if r.id.is_empty() || r.text.trim().is_empty() {
             return Err("it takes the id of an answer and its whole text".into());
         }
-        let sum = sha256(r.text.trim_end().as_bytes());
+        let sum = all_of(r, !r.pane.is_empty());
         let one = self.lead.whose.iter().find(|a| a.0 == r.id && a.1 == sum);
         Ok(one.map_or("not known", |a| if a.2 { "typed" } else { "not typed" }).into())
     }
@@ -610,4 +619,10 @@ impl Core {
             }
         }
     }
+}
+
+/// What an answer says, to know it again: its words, and for one that goes into a session also the pane, yes or no, the card and what that is called.
+fn all_of(r: &Req, enter: bool) -> String {
+    let all = if enter { serde_json::json!([r.pane, r.text, r.name, r.title, String::from_utf8_lossy(&r.data)]) } else { serde_json::json!(r.text.trim_end()) };
+    sha256(all.to_string().as_bytes())
 }
