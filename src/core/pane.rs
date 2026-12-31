@@ -431,7 +431,9 @@ impl Pane {
         if b.is_empty() {
             return;
         }
-        self.seen.borrow_mut().marks.reads(b);
+        if self.argv.first().is_some_and(|a| a.trim_start_matches('-').rsplit('/').next() == Some("zsh")) {
+            self.seen.borrow_mut().marks.reads(b);
+        }
         self.term.vt_write(b);
         self.keep_view();
         if self.seen.borrow().held.is_none() {

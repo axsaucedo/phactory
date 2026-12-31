@@ -747,7 +747,7 @@ fn wait(a: &[String]) -> i32 {
                 "closed" => format!("{name} was closed"),
                 "quit" => format!("the agent in {name} has quit"),
                 "nothing" => format!("the last line sent to {name} began no command; ph read {name} shows why"),
-                "unmarked" => format!("the shell in {name} does not mark its commands, so ph cannot see when one ends. Type this, also while it still runs: ph send {name} 'echo \"exit\"_code=$?' --enter; then ph wait {name} --text exit_code= and ph read {name}"),
+                "unmarked" => format!("the shell in {name} does not mark its commands, so ph cannot see when one ends. Type this, also while it runs if it asks nothing: ph send {name} 'echo \"exit\"_code=$?' --enter; then ph wait {name} --text exit_code= and ph read {name}"),
                 "blocked" => format!("{name} waits for the host user and is not done"),
                 _ => format!("the program in {name} failed; ph read {name} shows why"),
             });

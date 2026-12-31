@@ -7,6 +7,8 @@ use std::time::Duration;
 
 /// How many commands of a pane are kept: the library follows 3 places for each.
 const KEPT: usize = 100;
+/// How much of the output so far is kept: the longest beginning, and an end with its code.
+const TAIL: usize = 24;
 
 pub(super) struct Command {
     began: Instant,
@@ -15,7 +17,7 @@ pub(super) struct Command {
     /// Where its output begins, and where it ended. None: the library could not follow it.
     pub(super) from: Option<Tracked>,
     pub(super) end: Option<End>,
-    /// Somebody's Enter was due when it began.
+    /// Somebody's Enter had begun nothing until then.
     due: bool,
 }
 
@@ -75,24 +77,30 @@ impl Marks {
         self.typed = typed;
     }
 
-    /// Output is about to be read. powerlevel10k sends a beginning and an end at once when its prompt comes back and nothing ran, as after an
-    /// Enter on an empty line. After a command zsh writes at least the end of its line in between, also if the command wrote nothing.
+    /// Output of a zsh is about to be read. powerlevel10k sends a beginning and an end at once when its prompt comes back and nothing ran, as
+    /// after an Enter on an empty line. After a command zsh itself writes the end of its line in between, also if the command wrote nothing.
+    /// Other shells don't, so there each pair is a command.
     pub(super) fn reads(&mut self, b: &[u8]) {
         const END: &[u8] = b"\x1b]133;D";
+        const STARTS: [&[u8]; 4] = [b"\x1b]133;C;\x07", b"\x1b]133;C\x07", b"\x1b]133;C;\x1b\\", b"\x1b]133;C\x1b\\"];
+        const LONGEST: usize = 10;
         // One that has begun and has no last byte yet is still to come.
         let open = self.tail.windows(END.len()).rposition(|w| w == END).is_some_and(|i| !self.tail[i..].contains(&7) && !self.tail[i..].contains(&b'\\'));
         if !open {
             self.pairs.clear();
         }
-        if self.came {
-            let had = self.tail.len();
-            self.tail.extend_from_slice(b);
-            let all = &self.tail;
-            let starts: [&[u8]; 4] = [b"\x1b]133;C;\x07", b"\x1b]133;C\x07", b"\x1b]133;C;\x1b\\", b"\x1b]133;C\x1b\\"];
-            let ends = all.windows(END.len()).enumerate().filter(|(i, w)| *w == END && i + END.len() > had);
-            self.pairs.extend(ends.map(|(i, _)| starts.iter().any(|s| all[..i].ends_with(s))));
-        }
-        self.tail.drain(..self.tail.len().saturating_sub(24));
+        let ends = |all: &[u8], from: usize, to: usize| -> Vec<bool> {
+            let marks = (from..to.min(all.len())).filter(|i| all[*i] == 0x1b && all[*i..].starts_with(END));
+            marks.map(|i| STARTS.iter().any(|s| all[..i].ends_with(s))).collect()
+        };
+        // Those that are cut, or whose beginning can be, are looked for where the 2 pieces meet, and the others in this one.
+        let had = self.tail.len();
+        let mut meet = std::mem::take(&mut self.tail);
+        meet.extend_from_slice(&b[..b.len().min(TAIL)]);
+        self.pairs.extend(ends(&meet, (had + 1).saturating_sub(END.len()), had + LONGEST));
+        self.pairs.extend(ends(b, LONGEST, b.len()));
+        self.tail = if b.len() >= TAIL { b[b.len() - TAIL..].to_vec() } else { meet };
+        self.tail.drain(..self.tail.len().saturating_sub(TAIL));
     }
 
     /// Enter goes to a program that runs, or else begins a command.
@@ -103,7 +111,7 @@ impl Marks {
 
     pub(super) fn began(&mut self, from: Option<Tracked>) {
         self.came = true;
-        let due = std::mem::take(&mut self.due);
+        let due = std::mem::take(&mut self.due) | std::mem::take(&mut self.nothing);
         if self.all.len() == KEPT {
             self.all.remove(0);
         }

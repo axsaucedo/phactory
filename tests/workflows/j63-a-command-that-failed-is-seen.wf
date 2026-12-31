@@ -36,3 +36,11 @@ expect T.cursor="1,2"
 termkeys T y
 buffer
 expect buffer="one\ntwo" S.mode= T.screen!~="COPY"
+# What the host user types after a line that began nothing is what counts.
+phrun F send S fi --enter
+phrun G wait S --timeout 10
+expect G.code=1 G.err~="began no command"
+termkeys T t r u e Enter
+expect S.text~="near `fi'\nok> true\nok>"
+phrun H wait S --timeout 10
+expect H.code=0 H.out="ended 0, 0s"

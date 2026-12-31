@@ -50,6 +50,14 @@ expect E5.code=1 E5.err~="ph: the last line sent to S began no command"
 say S true
 phrun E6 wait S --timeout 10
 expect E6.code=0 E6.out="ended 0, 0s"
+# Only zsh writes between the marks of a silent command. In another shell the 2 at once are a command.
+write marks "printf '\\033]133;A\\007'\n"
+write pair "printf '\\033]133;C;\\007\\033]133;D;0\\007'; echo sent\n"
+newtab B /bin/sh
+say B sh marks; sh pair
+expect B.text~="\nsent"
+phrun E7 wait B --timeout 10
+expect E7.code=0 E7.out="ended 0, 0s"
 # With a state named it is as before.
 phrun T wait S --state done --timeout 0.3
 expect T.code=1 T.err~="ph: timed out: S is none"
