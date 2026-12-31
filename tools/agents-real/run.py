@@ -121,7 +121,7 @@ class Rig(World):
             self.server.shutdown()
             # Codex leaves a server of its own behind, which is under no pane. World ends it if it was noted. What was not is only named here: a folder in a
             # command line does not say whose it is.
-            left = [l.strip()[:200] for l in subprocess.run(['/bin/ps', '-ww', '-axo', 'pid=,command='], capture_output=True, text=True).stdout.splitlines() if str(self.dir) + '/' in l]
+            left = [l.strip()[:200] for l in subprocess.run(['/bin/ps', '-axwwo', 'pid=,command='], capture_output=True, text=True).stdout.splitlines() if str(self.dir) + '/' in l]
             if left: print('LEFT RUNNING, ended by nobody:\n  ' + '\n  '.join(left), flush=True)
             if not failed: shutil.rmtree(accept.PLACE, ignore_errors=True)
 

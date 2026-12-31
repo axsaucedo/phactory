@@ -1,4 +1,5 @@
 # What `make lint` lets keep a command that finds processes by name (kill-check in the Makefile): a regular
 # expression for FILE:LINE:TEXT, then why. Only for text that is not run, or that says not to do it.
 ^tools/kills-allowed\.txt:                              # this list
+^tools/agents-real/run\.py:[0-9]+: +left = \[.*'-axwwo', 'pid=,command='\].* if str\(self\.dir\)  # printed, ended by nobody
 ^tools/runner/src/bin/runner/wf\.rs:[0-9]+: +if let Some\(bad\) = \["pkill", "killall"\] # the runner's own refusal
