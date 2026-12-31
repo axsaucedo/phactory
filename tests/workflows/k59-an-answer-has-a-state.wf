@@ -115,14 +115,14 @@ expect@5 p5.text~="entered: not known: ph stopped while it was typed"
 expect A.text!~="yes, push"
 type p5 "send@f2 Tag it: yes\r"
 expect@5 p5.text~="sent f2: typed, in the file: arrived"
-# 6. The command, for a program that has no socket of its own.
+# 6. The command, for a program that has no socket of its own. What it sends has no name, and is not said to be typed by the host user.
+type p5 "run@ Try it: yes\r"
+expect@10 p5.text~="ran : not typed"
 type p5 "run@g1 Try it: yes\r"
-expect@10 p5.text~="ran g1: typed"
-type p5 "run@g1 Try it: yes\r"
-expect@10 p5.text~="ran g1: arrived"
-phrun E floor --is x
-expect E.code=1 E.err~="it is ph floor [--id ID]"
-phrun F floor --id x
+expect@10 p5.text~="itself gives an answer an id; nothing was sent"
+phrun E floor --id x
+expect E.code=1 E.err~="it is ph floor, with the answer on its input"
+phrun F floor
 expect F.code=1 F.err~="only the program beside the phantom sends an answer"
 # 7. A card of a session goes to no other one that has its pane's name by now.
 newtab B fake:claude agent --session-id one-1
