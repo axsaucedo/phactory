@@ -47,3 +47,10 @@ write row.sh "touch hold.a hold.b hold.c; : > ran; for j in a b c; do sh h.sh sh
 say S clear; sh row.sh
 expect@60 S.text~="in-a-row"
 expect S.text~="kept a b c\n" S.text~="order a b c suite d e\n"
+# A file calm that lets one at a time go lets a suite go too, and nothing beside it: not while another runs, and none while it runs.
+write load "30 50 1"
+write heavy/calm "50 1"
+write alone.sh "rm -f said.*; : > ran; touch hold.a hold.suite; sh h.sh sh job.sh a a & until grep -q a ran; do sleep 0.1; done; HEAVY_SUITE=1 sh h.sh sh job.sh suite suite 2> said.s & until [ -s said.s ]; do sleep 0.1; done; sh h.sh sh job.sh b b 2> said.b & until [ -s said.b ]; do sleep 0.1; done; echo first $(cat ran); rm hold.a; until grep -q suite ran; do sleep 0.1; done; sleep 9; echo then $(cat ran); rm hold.suite; wait; echo all $(cat ran); echo al''one"
+say S clear; sh alone.sh
+expect@60 S.text~="alone"
+expect S.text~="first a\nthen a suite\nall a suite b\n"
