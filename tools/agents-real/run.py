@@ -336,6 +336,33 @@ class Agent:
                 q = r.card(pane, words); assert sorted(o['is'] for o in q['options'] if o['is']) == ['no', 'yes'], 'its card has no yes and no: %s' % q
                 r.press(r.floor, '%s %s\r' % (answer, pane))
                 until(lambda: r.pane(pane)['state'] in ('idle', 'done') and pane not in r.cards(), 30, 'the end of the question of ' + pane); assert took(folder), 'its settings say nothing of the answer'
+        def remembers():
+            """The yes to a made-up server that runs /usr/bin/true, and to a made-up file that CLAUDE.md imports, both from the card, in a home that is thrown away. Then the
+            same folder is opened again after what was trusted there has changed: whether Claude Code asks once more is printed and no fault, since it is for that agent to say."""
+            made = r.dir / 'made-up.md'; made.write_text('Nothing stands here.\n')
+            server = lambda *args: json.dumps({'mcpServers': {'made-up': {'command': '/usr/bin/true', 'args': list(args)}}})
+            told = lambda d: json.loads((r.dir / 'config/.claude.json').read_text())['projects'][str(d)]
+            settings = lambda d: json.loads((d / '.claude/settings.local.json').read_text())
+            for pane, file, text, changed, words, shown, took in [
+                    (n + '7', '.mcp.json', server(), server('changed'), 'Use this MCP server', '/usr/bin/true', lambda d: settings(d)['enabledMcpjsonServers'] == ['made-up']),
+                    (n + '8', 'CLAUDE.md', 'See @%s\n' % made, 'See @%s\nIt has another row now.\n' % made, 'Yes, allow external imports', str(made), lambda d: told(d)['hasClaudeMdExternalIncludesApproved'] is True)]:
+                folder = self.folder(pane); (folder / file).write_text(text)
+                r.ph('new', '-n', pane, '-c', folder, '--', n); r.card(pane, str(folder), 60); r.press(r.floor, 'yes %s\r' % pane)
+                q = r.card(pane, words); print('        its card: %s\n' % q['note'] + '\n'.join('        | ' + l[:230] for l in q['text'].splitlines()), flush=True)
+                yes = [i for i, o in enumerate(q['options'], 1) if o['is'] == 'yes']
+                # Only what was made up here gets the yes.
+                assert len(yes) == 1 and re.sub(r'\s', '', shown) in re.sub(r'\s', '', q['text']) and (folder / file).read_text() == text, 'not the question made up here: %s' % q
+                r.press(r.floor, '%d %s\r' % (yes[0], pane))
+                until(lambda: r.pane(pane)['state'] in ('idle', 'done') and pane not in r.cards(), 30, 'the end of the question of ' + pane)
+                assert took(folder), 'its settings say nothing of the yes'
+                r.ph('close', pane); until(lambda: not r.pane(pane), 20, 'the end of ' + pane)
+                for what, now in ('the same', text), ('changed', changed):
+                    (folder / file).write_text(now); again = '%s-%s' % (pane, what.split()[-1]); r.ph('new', '-n', again, '-c', folder, '--', n)
+                    until(lambda: again in r.cards() or r.pane(again)['state'] in ('idle', 'done'), 60, 'the start of ' + again); time.sleep(3)
+                    q = r.cards().get(again)
+                    print('        %s, %s: %s' % (file, what, 'it asks again: ' + q['text'].strip().splitlines()[0][:160] if q else 'it does not ask again'), flush=True)
+                    # What it asks there gets no answer: the pane is closed on it.
+                    r.ph('close', again); until(lambda: not r.pane(again), 20, 'the end of ' + again)
         def texts():
             """The text of the level once, and the reminder with each prompt: also in a second folder and after a restart. Codex asks for the hook the first time only."""
             level = (r.ph_dir / 'instructions/coordinator.md').read_text().strip()
@@ -595,7 +622,7 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
         if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
         # The hooks come first: once they are trusted Codex asks no more.
-        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
+        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, remembers, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
