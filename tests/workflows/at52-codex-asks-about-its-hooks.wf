@@ -199,7 +199,7 @@ expect@5 S.text~="noted-2" S.text~="note B=;"
 # its yes. That holds only for the very hook that ph gave: the same beginning from another source, or one beside it on the command line, has none.
 write check.sh "$PH_BIN told codex-check | sed 's/.*,command=//; s/,timeout=[0-9]*}]}].*//' | jq -r . > whole; printf 'PreToolUse|' > check; cat whole >> check; echo check-$((1+1))"
 # Short words only: a long row breaks in a narrow window.
-write rest.sh "of() { jq -r '.[] | select(.pane == \"'$1'\") | '$2 phantom/asks.json; }; echo \"is=$(of $1 .options[0].is) \"; of $1 .text | grep -qF -- \"$(cat whole)\" && echo whole-$((1+1)); of $1 .note | grep -qF 'ph took the rest from how this Codex was started.' && echo took-$((1+1)); of $1 .note | grep -qxF \"ph can't read what a yes would trust here, so Yes opens the tab.\" && echo opens-$((1+1)); echo rest-$((1+1))"
+write rest.sh "of() { jq -r '.[] | select(.pane == \"'$1'\") | '$2 phantom/asks.json; }; echo \"is=$(of $1 .options[0].is);\"; of $1 .text | grep -qF -- \"$(cat whole)\" && echo whole-$((1+1)); of $1 .note | grep -qF 'ph took the rest from how this Codex was started.' && echo took-$((1+1)); of $1 .note | grep -qxF \"ph can't read what a yes would trust here, so Yes opens the tab.\" && echo opens-$((1+1)); echo rest-$((1+1))"
 write more.sh "$PH_FAKE as A $PH_BIN new --no-focus -n C codex -c 'hooks.Stop=[{hooks=[{type=\"command\",command=\"/made/up/other\",timeout=5}]}]' 'look id=kid-3'; echo more-$((1+1))"
 type p4 "2 B\r"
 expect@10 B.text~="trusted none"
@@ -216,7 +216,7 @@ expect@5 B.state=blocked
 advance 1500
 expect@20 asks~="B dialog"
 say S clear; sh rest.sh B
-expect@5 S.text~="rest-2" S.text~="is=yes " S.text~="whole-2" S.text~="took-2"
+expect@5 S.text~="rest-2" S.text~="is=yes;" S.text~="whole-2" S.text~="took-2"
 type p4 "1 B\r"
 expect@15 B.text~="trusted i="
 # And of 110.
@@ -227,7 +227,7 @@ expect@5 B.state=blocked
 advance 1500
 expect@20 asks~="B dialog"
 say S clear; sh rest.sh B
-expect@5 S.text~="rest-2" S.text~="is=yes " S.text~="whole-2" S.text~="took-2"
+expect@5 S.text~="rest-2" S.text~="is=yes;" S.text~="whole-2" S.text~="took-2"
 type p4 "2 B\r"
 expect@10 B.text~="trusted none"
 # The same words from a file of the project.
@@ -238,7 +238,7 @@ expect@5 B.state=blocked
 advance 1500
 expect@20 asks~="B dialog"
 say S clear; sh rest.sh B
-expect@5 S.text~="rest-2" S.text~="is= " S.text!~="whole-2" S.text~="opens-2" S.text!~="took-2"
+expect@5 S.text~="rest-2" S.text~="is=;" S.text!~="whole-2" S.text~="opens-2" S.text!~="took-2"
 type p4 "2 B\r"
 expect@10 B.text~="trusted none"
 # Also if its matcher has the words of the other source.
@@ -249,7 +249,7 @@ expect@5 B.state=blocked
 advance 1500
 expect@20 asks~="B dialog"
 say S clear; sh rest.sh B
-expect@5 S.text~="rest-2" S.text~="is= " S.text!~="whole-2" S.text~="opens-2" S.text!~="took-2"
+expect@5 S.text~="rest-2" S.text~="is=;" S.text!~="whole-2" S.text~="opens-2" S.text!~="took-2"
 type p4 "2 B\r"
 expect@10 B.text~="trusted none"
 # Another one stands beside it on the command line.
@@ -260,7 +260,7 @@ expect@5 C.state=blocked
 advance 1500
 expect@20 asks~="C dialog"
 say S clear; sh rest.sh C
-expect@5 S.text~="rest-2" S.text~="is= " S.text!~="whole-2" S.text~="opens-2" S.text!~="took-2"
+expect@5 S.text~="rest-2" S.text~="is=;" S.text!~="whole-2" S.text~="opens-2" S.text!~="took-2"
 type p4 "2 C\r"
 expect@10 C.text~="trusted none"
 # A long one of somebody else, and then the card for what comes next.
@@ -272,7 +272,7 @@ expect@5 B.state=blocked
 advance 1500
 expect@20 asks~="B dialog"
 say S clear; sh rest.sh B
-expect@5 S.text~="rest-2" S.text~="is= " S.text!~="whole-2" S.text~="opens-2" S.text!~="took-2"
+expect@5 S.text~="rest-2" S.text~="is=;" S.text!~="whole-2" S.text~="opens-2" S.text!~="took-2"
 termsize T 200 45
 # More than ph gave: the card says so, since one of somebody else is among them.
 write three "PreToolUse|/made/up/check\nUserPromptSubmit|/made/up/remind\nStop|/made/up/other"
