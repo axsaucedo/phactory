@@ -62,8 +62,10 @@ struct Choice {
     words: String,
     press: Vec<&'static str>,
     marked: bool,
-    /// It is remembered for good, so it is given in its tab and never from a card.
+    /// It is remembered for good, so it is given in its tab and never from a card, but where it is the plain yes or no: the card says so then.
     lasting: bool,
+    /// `yes` or `no` if it is the plain one of its question, so that a card can have it at the top. Else empty.
+    is: &'static str,
 }
 
 impl Default for Shown {
@@ -111,6 +113,9 @@ fn choose(all: &[(bool, String)], i: usize) -> Option<Vec<&'static str>> {
 /// long command it leaves the middle out: "[… 33 lines] ⌃a view all".
 fn of_codex(rows: &[&str]) -> Option<Shown> {
     let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
+    if rows[end].trim() == "enter confirm · esc skip" {
+        return new_hooks(&rows[..=end]);
+    }
     let (begins, yes) = match rows[end].trim() {
         "enter continue · esc back · ⌃c quit" => ("Folder access", "Trust and continue"),
         "Press enter to confirm or esc to cancel" => ("Would you like to run the following command?", "Yes, proceed (y)"),
@@ -124,6 +129,18 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
     // Also where the row that says so is cut itself, and where the command has that sign: then there is one look into the tab too many.
     let cut = rows[start..first].iter().any(|r| r.contains('…'));
     Some(Shown { text: rows[start..=end].join("\n"), yes: if cut { Vec::new() } else { yes }, lasting, ends: !lasting, cut, ..Default::default() })
+}
+
+/// Codex asks about hooks that are new or changed, as 0.180.0 draws it, seen on 31 December 2026. It says how many and not which, so no answer
+/// here is a yes to what they have read: that stands in its tab, behind "Review hooks". To go on without them is a plain no.
+fn new_hooks(rows: &[&str]) -> Option<Shown> {
+    const ANSWERS: [(&str, bool, &str); 3] = [("Review hooks", false, ""), ("Trust all and continue", true, ""), ("Continue without trusting (hooks won't run)", false, "no")];
+    let (first, all) = numbered(&rows[..rows.len() - 1], 2)?;
+    let start = rows[..first].iter().rposition(|r| *r == "  Hooks need review")?;
+    let options = all.iter().zip(ANSWERS).enumerate().map(|(i, (a, (words, lasting, is)))| {
+        (all.len() == ANSWERS.len() && a.1 == words).then_some(Choice { words: words.into(), press: choose(&all, i)?, marked: a.0, lasting, is })
+    });
+    Some(Shown { text: rows[start..].join("\n"), no: Vec::new(), options: options.collect::<Option<_>>()?, ..Default::default() })
 }
 
 /// Those of Copilot whose yes is for more than one thing: that all is allowed, or that a session goes on which another program may hold.
@@ -221,7 +238,7 @@ fn with_options(rows: &[&str]) -> Option<Shown> {
     }
     let options = words.into_iter().enumerate().map(|(i, words)| {
         let lasting = ["ask again", "always", "never", "all future"].iter().any(|w| words.to_lowercase().contains(w));
-        Some(Choice { press: choose(&all, i)?, marked: all[i].0, lasting, words: plain(&words) })
+        Some(Choice { press: choose(&all, i)?, marked: all[i].0, lasting, words: plain(&words), is: "" })
     });
     shown(first, options.collect::<Option<_>>()?)
 }
@@ -453,7 +470,7 @@ impl Core {
         let of = |d: &Dialog| {
             let p = &self.panes[&d.pane];
             let (yes, no) = if d.gone { (if d.shown.cut { String::new() } else { "/permissions r".into() }, "nothing".into()) } else { (keys(&d.shown.yes), keys(&d.shown.no)) };
-            let options: Vec<Value> = d.shown.options.iter().enumerate().map(|(i, o)| json!({"n": i + 1, "words": o.words, "marked": o.marked, "recommended": o.words.contains("recommended)"), "lasting": o.lasting})).collect();
+            let options: Vec<Value> = d.shown.options.iter().enumerate().map(|(i, o)| json!({"n": i + 1, "words": o.words, "marked": o.marked, "recommended": o.words.contains("recommended)"), "lasting": o.lasting, "is": o.is})).collect();
             let resume = d.shown.options.iter().any(|o| o.words == "Resume full session as-is");
             let old = d.shown.text.lines().find_map(|l| l.trim().strip_prefix("This session is ")?.strip_suffix(" tokens.")?.split_once(" old and "));
             let (age, size) = old.filter(|_| resume).map_or_else(Default::default, |(a, s)| (a.to_string(), format!("{s} tokens")));
@@ -493,7 +510,7 @@ impl Core {
         if option.is_none() && !shown.options.is_empty() {
             return Err(format!("this question has the answers 1 to {}, and no {}; nothing was answered", shown.options.len(), r.text));
         }
-        if option.is_some_and(|o| o.lasting) {
+        if option.is_some_and(|o| o.lasting && o.is.is_empty()) {
             return Err(format!("this answer lasts beyond this question, so it is given in its tab, {name}; nothing was answered"));
         }
         if r.data != shown.text.as_bytes() || option.is_none() && !["yes", "no"].contains(&r.text.as_str()) {
