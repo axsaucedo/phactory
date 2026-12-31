@@ -213,12 +213,18 @@ fn is_command(word: &str) -> bool {
     !word.starts_with(['-', '/']) && !word.contains(char::is_whitespace)
 }
 
-/// The settings for Claude Code, as it reads them beside those of the host user: the reminder, and no menu if nobody sits at the session. They
+/// The settings for Claude Code, as it reads them beside those of the host user: the reminder, no menu if nobody sits at the session, and less to read in one that a session opened. They
 /// stand in the command itself, so that no file can be missing, from another ph, or changed by somebody. Of two such flags it takes one, so theirs stays alone.
 fn settings(var: &dyn Fn(&str) -> String) -> String {
     let mut all = json!({"hooks": {"UserPromptSubmit": [{"hooks": [hook(&["remind"], REMINDS)]}]}});
     if NOBODY_SITS.iter().any(|k| !var(k).is_empty()) {
         all["permissions"] = json!({NO_MENU: true});
+    }
+    // Each step reads the whole talk again: one that a session opened has the list of skills in short, where each still opens by its name, and
+    // less of a long output. An automation is left as it is.
+    if !var(STARTED_BY).is_empty() {
+        all["skillListingMaxDescChars"] = json!(80);
+        all["env"] = json!({"BASH_MAX_OUTPUT_LENGTH": "10000"});
     }
     all.to_string()
 }
