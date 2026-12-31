@@ -28,18 +28,21 @@ termkeys T C-a h
 expect T.row.39~="C-a h no edge to move there"
 advance 3000
 expect T.row.39!~="no edge"
-termkeys T C-a Escape
-sleep 200
-expect T.row.39!~="no key"
+# What a key says goes after 2 s, so a look for "it says nothing" is right in the end with any ph. So a key that does say something is
+# pressed first: its words stay only if nothing came over them, and don't come back. The split or the Z is drawn by a key pressed after
+# the silent one, and ph takes keys one by one, so the picture that shows it has what the silent one would have said.
+termkeys T C-a q C-a Escape C-a s
+expect tab.1.panes=S,p2 focus=p2 unhandled=3 T.row.1~="╮╭" T.row.39~="C-a q is no key of ph"
 # With somewhere to go they say nothing.
-termkeys T C-a s
-expect tab.1.panes=S,p2 focus=p2
-termkeys T C-h
-expect focus=S T.row.39!~="no pane"
+termkeys T C-a q C-h C-a z
+expect focus=S tab.1.zoom=S unhandled=4 T.row.0~=" Z" T.row.39~="C-a q is no key of ph"
+termkeys T C-a z
+expect focus=S tab.1.zoom= T.row.0!~=" Z"
 # A pane that is too narrow to be split says so, and nothing is opened.
 termsize T 12 12
-expect tab.1.panes=S,p2
-termkeys T C-a s
-termkeys T C-a s
+expect cols=12 rows=12 tab.1.panes=S,p2
+# The Escape is counted once both splits were refused, so the window is not wide again before.
+termkeys T C-a s C-a s C-a Escape
+expect unhandled=5
 termsize T 160 40
-expect T.row.39~="pane too small to split"
+expect cols=160 T.row.39~="pane too small to split" tab.1.panes=S,p2
