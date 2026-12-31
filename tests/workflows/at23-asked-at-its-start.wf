@@ -1,6 +1,6 @@
 # What Claude Code asks at its start in a folder that brings something along. It says no state then, so ph looks for it, and the
-# pane waits for them. A new MCP server and imports have a plain no, which the card marks and can give. Their yes is remembered, and is for names or
-# paths out of the files of a project, so it is given in the tab. All others have a card without a key, which says in which tab it is answered.
+# pane waits for them. A new MCP server and imports have a plain no, which the card marks and can give. Their yes is remembered, so it is on the
+# card only where ph finds in the files of the project what it is for (at54). Here it finds nothing. All others have a card without a key, which says in which tab it is answered.
 write phantom/.transcript "/an-older-talk"
 write start-m "New MCP server found in this project: made-up\n\nMCP servers may execute code or access system resources.\n\n- Use this MCP server\n- Use this and all future MCP servers in this project\n* Continue without using this MCP server\n\nenter to confirm · esc to reject"
 write start-i "Allow external CLAUDE.md file imports?\n\nExternal imports:\n  /made/up/outside.md\n\n* No, disable external imports\n- Yes, allow external imports\n\nenter to confirm · esc to disable"
@@ -49,7 +49,7 @@ expect S.text~="card E yes= no= options=0"
 expect S.text~="card F yes= no= options=0"
 write note.sh "jq -r '.[] | \"note \" + .pane + \"=\" + .note + \";\"' phantom/asks.json; echo noted-$((1+1))"
 say S clear; sh note.sh
-expect@5 S.text~="noted-2" S.text~="note M=Claude Code doesn't show the command behind it.;" S.text~="note I=;" S.text~="note B=;"
+expect@5 S.text~="noted-2" S.text~="note M=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text~="note I=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text~="note B=;"
 # No key for the others, whatever the Floor sends.
 type p3 "yes B\r"
 expect@5 p3.text~="this question is answered in its tab, B; nothing was answered"
@@ -57,7 +57,7 @@ type p3 "2 B\r"
 expect@5 B.text!~="chose" B.state=blocked
 type p3 "1 K\r"
 expect@5 p3.text~="this question is answered in its tab, K; nothing was answered" K.text!~="chose"
-# Nor for a yes that is remembered, for one server, for every one to come or for imports.
+# Nor for a yes that is remembered and that ph has not read, for one server, for every one to come or for imports.
 type p3 "1 M\r"
 expect@5 p3.text~="this answer lasts beyond this question, so it is given in its tab, M; nothing was answered" M.text!~="chose"
 type p3 "2 I\r"

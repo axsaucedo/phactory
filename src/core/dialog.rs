@@ -17,6 +17,7 @@ use crate::screen::screen_text;
 use crate::state::State;
 use crate::vt::{Key, Mode, Terminal};
 use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// How often the screens are looked at, while a Floor stands there that can answer.
@@ -56,6 +57,8 @@ pub(super) struct Shown {
     block: bool,
     /// The answers of one that is neither yes nor no, in their order. With no key at all it is answered in its tab.
     options: Vec<Choice>,
+    /// A line of ph's own beside it, no part of what is asked.
+    note: &'static str,
 }
 
 #[derive(PartialEq, Clone)]
@@ -63,7 +66,7 @@ struct Choice {
     words: String,
     press: Vec<&'static str>,
     marked: bool,
-    /// It is remembered for good, so it is given in its tab and never from a card, but where it is the plain no: the card says so then.
+    /// It is remembered for good, so it is given in its tab and never from a card, but where it is the plain yes or no: the card says so then.
     lasting: bool,
     /// `yes` or `no` if it is the plain one of its question, so that a card can have it at the top. Else empty.
     is: &'static str,
@@ -71,7 +74,7 @@ struct Choice {
 
 impl Default for Shown {
     fn default() -> Shown {
-        Shown { text: String::new(), yes: Vec::new(), no: vec!["Escape"], lasting: false, ends: false, cut: false, block: false, options: Vec::new() }
+        Shown { text: String::new(), yes: Vec::new(), no: vec!["Escape"], lasting: false, ends: false, cut: false, block: false, options: Vec::new(), note: "" }
     }
 }
 
@@ -193,6 +196,100 @@ pub(super) fn dialog(screen: &str) -> Option<Shown> {
     read(screen).map(|d| Shown { text: plain(&d.text), ..d })
 }
 
+/// Beside a question whose yes would be for something that ph has not read whole.
+const UNREAD: &str = "ph can't read what a yes would trust here, so Yes opens the tab.";
+
+/// A question about what a folder brings along, with what its files say of it. The screen has only the name of an MCP server, and a yes is
+/// remembered: so its command stands on the card too, and there is no yes where a file cannot be read, says something else than the
+/// screen, or has anything in it that is not shown.
+fn with_files(mut d: Shown, folder: &str) -> Shown {
+    let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return d };
+    let first = d.text.lines().next().unwrap_or("").to_string();
+    let says = match first.trim().strip_prefix(PLAIN[0].0) {
+        Some(name) => server(name, folder).map(|c| format!("{first}\nIn .mcp.json: {}", plain(&c))),
+        None => imports(&d.text, folder).then(|| first.clone()),
+    };
+    match says {
+        Some(s) => d.text = d.text.replacen(&first, &s, 1),
+        None => {
+            d.options[yes].is = "";
+            d.note = UNREAD;
+        }
+    }
+    d
+}
+
+/// What an MCP server of a project runs or where it is, or None if ph does not know all that stands there. A value of a variable, of a header or
+/// behind the ? of an address may be a password, so only their names are shown. One in the command itself is for its tab: the text of a card is
+/// kept in files.
+fn server(name: &str, folder: &str) -> Option<String> {
+    // Claude Code takes the files of the folders above too. With the name in two of them nobody can say which one counts.
+    let files = Path::new(folder).ancestors().map(|d| d.join(".mcp.json")).filter(|f| f.exists());
+    let all: Vec<Value> = files.map(|f| small(&f).and_then(|t| serde_json::from_str(&t).ok())).collect::<Option<_>>()?;
+    let mut with = all.iter().filter_map(|v| v["mcpServers"].get(name));
+    let (it, None) = (with.next()?.as_object()?, with.next()) else { return None };
+    let text = |k: &str| it.get(k).and_then(Value::as_str);
+    let only = |known: &[&str]| it.keys().all(|k| known.contains(&k.as_str()));
+    let secret = |s: &str| {
+        let low = s.to_lowercase();
+        let long = |w: &str| w.len() >= 24 && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && w.contains(|c: char| c.is_ascii_digit());
+        ["token", "secret", "password", "passwd", "apikey", "api-key", "api_key", "bearer", "credential", "auth"].iter().any(|w| low.contains(w))
+            || low.split_once("://").is_some_and(|(_, u)| u.split('/').next().is_some_and(|h| h.contains('@')))
+            || s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(long)
+    };
+    let names = |k: &str, what: &str| {
+        let all = it.get(k).map_or(Some(Vec::new()), |v| Some(v.as_object()?.keys().map(String::as_str).collect()))?;
+        Some(if all.is_empty() { String::new() } else { format!(", with the {what} {}, values hidden", all.join(" and ")) })
+    };
+    let says = match text("type").unwrap_or("stdio") {
+        "stdio" if only(&["type", "command", "args", "env", "timeout"]) => {
+            let args = it.get("args").map_or(Some(Vec::new()), |a| a.as_array()?.iter().map(Value::as_str).collect::<Option<_>>())?;
+            let bare = |w: &&str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=@,+".contains(c));
+            let all = [vec![text("command")?], args].concat();
+            if all.iter().any(|w| secret(w)) {
+                return None;
+            }
+            all.iter().map(|w| if bare(w) { w.to_string() } else { crate::agents::quoted(w) }).collect::<Vec<_>>().join(" ") + &names("env", "variables")?
+        }
+        "http" | "sse" if only(&["type", "url", "headers", "timeout"]) => {
+            let (url, more) = text("url")?.split_once('?').map_or((text("url")?, ""), |u| (u.0, "?..., the rest hidden"));
+            if secret(url) {
+                return None;
+            }
+            format!("{url}{more}") + &names("headers", "headers")?
+        }
+        _ => return None,
+    };
+    (says.len() <= 3000).then_some(says)
+}
+
+/// Whether each path that the question names is a file, and is one that an instruction file of the folder or of one above it brings in, itself
+/// or by a file that it brings in.
+fn imports(text: &str, folder: &str) -> bool {
+    let real = |p: &Path| p.canonicalize().ok().filter(|f| f.is_file());
+    let home = |p: &str| PathBuf::from(p.strip_prefix("~/").map_or(p.to_string(), |r| format!("{}/{r}", std::env::var("HOME").unwrap_or_default())));
+    let mut named: Vec<PathBuf> = Path::new(folder).ancestors().flat_map(|d| ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"].map(|f| d.join(f))).filter_map(|f| real(&f)).collect();
+    let mut at = 0;
+    while let Some(f) = named.get(at).filter(|_| at < 100).cloned() {
+        at += 1;
+        let (Some(from), Some(t)) = (f.parent(), small(&f)) else { continue };
+        let brings = t.split_whitespace().filter_map(|w| real(&from.join(home(w.strip_prefix('@')?.trim_end_matches(['.', ',', ';', ':', ')'])))));
+        for b in brings.collect::<Vec<_>>() {
+            if !named.contains(&b) {
+                named.push(b);
+            }
+        }
+    }
+    let mut rows = text.lines().map(str::trim).skip_while(|r| *r != "External imports:").skip(1).take_while(|r| !r.is_empty()).peekable();
+    rows.peek().is_some() && rows.all(|r| r.starts_with(['/', '~']) && real(&home(r)).is_some_and(|f| named.contains(&f)))
+}
+
+/// A file of a project, if it is no longer than such a one is.
+fn small(f: &Path) -> Option<String> {
+    std::fs::metadata(f).ok().filter(|m| m.is_file() && m.len() <= 256 * 1024)?;
+    std::fs::read_to_string(f).ok()
+}
+
 fn read(screen: &str) -> Option<Shown> {
     let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
     blocked(&rows).or_else(|| of_codex(&rows)).or_else(|| of_copilot(&rows)).or_else(|| of_claude(&rows)).or_else(|| with_options(&rows))
@@ -206,13 +303,13 @@ fn once(rows: &[&str], heading: &str) -> bool {
     rows.iter().filter(|r| r.trim().starts_with(heading)).count() == 1
 }
 
-/// Of the questions without numbers those with a plain no: how the first row begins, and all of the answers in their order. Their yes is
-/// remembered, and is for names or paths out of the files of a project, so it is given in the tab and never from a card.
+/// Of the questions without numbers those with a plain yes and a plain no: how the first row begins, and all of the answers in their order.
+/// Their yes is remembered, so it is on a card only where `with_files` has read what it is for.
 /// The same answers under other words are another question, and get no key. Claude Code
 /// 2.1.358 remembers each of these for the project: seen in its files with `make agents-real`.
 const PLAIN: [(&str, &[(&str, &str)]); 2] = [
-    ("New MCP server found in this project: ", &[("Use this MCP server", ""), ("Use this and all future MCP servers in this project", ""), ("Continue without using this MCP server", "no")]),
-    ("Allow external CLAUDE.md file imports?", &[("No, disable external imports", "no"), ("Yes, allow external imports", "")]),
+    ("New MCP server found in this project: ", &[("Use this MCP server", "yes"), ("Use this and all future MCP servers in this project", ""), ("Continue without using this MCP server", "no")]),
+    ("Allow external CLAUDE.md file imports?", &[("No, disable external imports", "no"), ("Yes, allow external imports", "yes")]),
 ];
 
 /// A question of Claude Code that is not one of a yes and a no, seen on 29 December 2026: before it resumes an old conversation, with
@@ -462,7 +559,7 @@ impl Core {
         // The screen first: which program is in front is asked of macOS, and most panes at rest show no dialog.
         let shown = |p: &Pane| dialog(&screen_text(&p.term)).filter(|d| p.at_prompt() || d.block);
         let rest = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && (p.own.0 != State::None || p.at_prompt()) && !asked(p.id));
-        let now: Vec<(PaneId, Shown)> = rest.filter_map(|p| Some((p, shown(p)?))).filter(|(p, _)| self.fg_info(p).agent.is_some()).map(|(p, d)| (p.id, d)).collect();
+        let now: Vec<(PaneId, Shown)> = rest.filter_map(|p| Some((p, shown(p)?))).filter(|(p, _)| self.fg_info(p).agent.is_some()).map(|(p, d)| (p.id, self.in_full(p, d))).collect();
         let mut was = std::mem::take(&mut self.permits.dialogs);
         let mut still = Vec::new();
         for (pane, shown) in now {
@@ -490,10 +587,16 @@ impl Core {
         self.panes.values_mut().filter(|p| !still.contains(&p.id)).for_each(|p| p.unblocked = false);
     }
 
+    /// A question with what the files of the folder say of it, where its program runs.
+    fn in_full(&self, p: &Pane, d: Shown) -> Shown {
+        let folder = || self.fg_info(p).agent.and_then(|a| proc::cwd(a.0)).unwrap_or_default();
+        if d.options.iter().any(|o| o.is == "yes") { with_files(d, &folder()) } else { d }
+    }
+
     /// A line of ph's own for the card, about what the question does not say: only what ph knows for sure, and nothing that it guesses.
     fn beside(&self, p: &Pane, d: &Shown) -> String {
-        if d.options.iter().any(|o| o.words == "Use this MCP server") {
-            return "Claude Code doesn't show the command behind it.".into();
+        if !d.note.is_empty() {
+            return d.note.into();
         }
         let new = d.text.strip_prefix("  Hooks need review\n").and_then(|t| t.split_whitespace().next()?.parse::<usize>().ok()).unwrap_or(0);
         if new == 0 {
@@ -545,8 +648,8 @@ impl Core {
         if left {
             return self.answer_blocked(r, id, &shown.text);
         }
-        // As it is now, and not at the last look.
-        if dialog(&screen_text(&p.term)).as_ref() != Some(&shown) {
+        // As it is now, and not at the last look, and the files that it is about too.
+        if dialog(&screen_text(&p.term)).map(|d| self.in_full(p, d)).as_ref() != Some(&shown) {
             self.permits.looked = None;
             return Err(gone());
         }

@@ -49,9 +49,9 @@ What ph makes of each, for the Phactory Floor. "Options": the card has each answ
 | Claude Code: how to resume an old conversation (from a summary, as it is, don't ask again) | Options, and the same question of several sessions is marked as such. The last answer is remembered, so it is given in its tab | Real, all three answers, with two sessions at once and one press, and fake: `at22`, `at24`. |
 | Claude Code: whether to try its fullscreen renderer | Its tab | Real |
 | Claude Code: "Resume this conversation?" (go on, or begin a new one) | Options if its answers are numbered, else nothing | Read. Its screen was not seen. |
-| Claude Code: a new MCP server in this project | No, and its yes in the tab | Fake: `at23`. The real question was answered in its tab only. |
+| Claude Code: a new MCP server in this project | Yes and no | Fake: `at23`, `at54`. The real question was answered in its tab only. |
 | Claude Code: several new MCP servers in this project | Its tab | Real, and fake: `at23` |
-| Claude Code: imports of CLAUDE.md from outside of the folder | No, and its yes in the tab | Fake: `at23`. The real question was answered in its tab only. |
+| Claude Code: imports of CLAUDE.md from outside of the folder | Yes and no | Fake: `at23`, `at54`. The real question was answered in its tab only. |
 | Claude Code: the warning of the mode without permissions | Its tab | Real, and fake: `at23` |
 | Claude Code: an API key in the environment | Its tab | Real, and fake: `at23` |
 | Claude Code: not logged in | Nothing. It asks no question and says so at its usual line | Real |
