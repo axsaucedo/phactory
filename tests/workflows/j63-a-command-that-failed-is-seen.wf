@@ -1,0 +1,35 @@
+# A command that failed has a cross in the border of its pane, at the row it was typed in, and
+# the title says its code and its time until the next one starts. In copy mode [ and ] go
+# from command to command, with what each wrote selected, and C-a y copies the last output.
+ref: own
+size 60 20
+write rc "precmd() { local c=$?; printf '\\e]133;D;%s\\a\\e]133;A\\a' $c }\npreexec() { printf '\\e]133;C\\a' }\nPS1=$'ok> %{\\e]133;B\\a%}'\nclear\n"
+newtab S /bin/zsh -f
+term T 100 24
+expect clients=1
+say S . ./rc
+expect S.text~="ok>" S.text!~="rc"
+say S echo one; echo two
+expect S.text~="\none\ntwo" T.row.2~="│ok> echo one"
+say S echo bad; (exit 3)
+expect S.text~="\nbad" T.row.5~="✗ok> echo bad" T.row.1~=" ✗ 3 · 0s ─╮" T.row.2~="│ok> echo one"
+termkeys T C-a y
+buffer
+expect buffer=bad T.row.23~="copied 1 line of the last command"
+# The next one takes the title back, and the cross stays.
+say S true
+expect T.row.7~="│ok> true" T.row.1!~="✗" T.row.5~="✗ok> echo bad"
+termkeys T C-a [
+termkeys T [
+expect T.row.1~="COPY · 0s · command 1 back · q leaves" T.cursor="1,7"
+termkeys T [
+expect T.row.1~="COPY · ✗ 3 · 0s · command 2 back · q leaves" T.cursor="1,5" T.sgr.1.6~="48;2;50;34;77" T.sgr.1.7!~="48;2;50;34;77"
+termkeys T [
+expect T.row.1~="COPY · 0s · command 3 back · q leaves" T.cursor="1,2" T.sgr.1.3~="48;2;50;34;77" T.sgr.1.4~="48;2;50;34;77" T.sgr.1.5!~="48;2;50;34;77"
+termkeys T ]
+expect T.cursor="1,5"
+termkeys T [
+expect T.cursor="1,2"
+termkeys T y
+buffer
+expect buffer="one\ntwo" S.mode= T.screen!~="COPY"

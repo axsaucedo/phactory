@@ -224,6 +224,7 @@ pub const KEYS: &[KeyRow] = &[
     k("C-a p", On::Pane, "ph press C-a p", "projects: pick one, for a new tab in it"),
     k("C-a S", On::Pane, "ph press C-a S", "settings: the look, the sidebar, notifications, keys and plugins, to change on the spot"),
     k("C-a [", On::Pane, "ph read PANE --history", "copy mode"),
+    k("C-a y", On::Pane, "ph read PANE --last", "copy what the last command wrote"),
     k("C-a PageUp", On::Pane, "ph read PANE --history", "copy mode, a page up"),
     k("C-a c", On::Any, "ph new", "new tab"),
     k("C-a 1 .. 9", On::Read, "ph focus --tab N", "go to a tab by its number"),
@@ -265,7 +266,7 @@ pub const KEYS: &[KeyRow] = &[
     k("automations", On::Read, "ph auto", "r run now, p pause, e edit, n new, d remove, / filter, Enter its runs and then the log, o go on with a run"),
     k("settings", On::Read, "ph set glow=high", "Enter or right the next value, left the one before, / filter; each row has the command that does the same"),
     k("page", On::Read, "ph view FILE", "j k from paragraph to paragraph, C-d C-u half a page, C-f C-b a page, Tab and S-Tab from link to link and picture, Enter then opens it and everywhere else comments on where you are, Backspace goes back, / n N search, ]c [c the next comment, v or drag to select, q closes; in ph edit Vim's keys, and :w saves; C-a s, i or c take it to a pane of its own, C-a z gives it the whole window, and again its place"),
-    k("copy mode", On::Read, "ph copied", "v select, V rows, y copy, / ? search, n N again, q leave"),
+    k("copy mode", On::Read, "ph copied", "v select, V rows, y copy, / ? search, n N again, [ ] the command before and after, q leave"),
 ];
 
 /// What the status line and `ph ls` say of programs that do not end though their pane was

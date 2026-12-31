@@ -16,6 +16,9 @@ pub struct Copy {
     anchor: Option<(u16, u32)>,
     /// `V`: the selection is whole rows.
     lines: bool,
+    /// What the command wrote that `[` or `]` went to, until another key: it is selected without the cursor.
+    output: Option<((u16, u32), (u16, u32))>,
+    command: bool,
     /// The view's first row when the rows above were last lined up with it.
     base: u32,
     /// A search being typed after `/` or `?`.
@@ -152,7 +155,7 @@ impl Copy {
     pub fn enter(t: &Terminal, top: u32, held: bool) -> Self {
         let rows = t.rows().unwrap_or(1).max(1) as u32;
         let (x, y) = if held { (0, top + rows - 1) } else { (t.cursor_x().unwrap_or(0), top + t.cursor_y().unwrap_or(0) as u32) };
-        let mut c = Copy { x, y: y.min(total(t) - 1), anchor: None, lines: false, base: top, prompt: None, query: String::new(), up: false, lastcx: 0, lastsx: 0 };
+        let mut c = Copy { x, y: y.min(total(t) - 1), anchor: None, lines: false, output: None, command: false, base: top, prompt: None, query: String::new(), up: false, lastcx: 0, lastsx: 0 };
         c.settle(t);
         c
     }
@@ -179,6 +182,7 @@ impl Copy {
         let mv = |y: u32| (y as i64 + d).max(0) as u32;
         self.y = mv(self.y);
         self.anchor = self.anchor.map(|(x, y)| (x, mv(y)));
+        self.output = self.output.map(|(a, b)| ((a.0, mv(a.1)), (b.0, mv(b.1))));
         self.base = top;
         self.settle(t);
     }
@@ -207,10 +211,23 @@ impl Copy {
 
     /// The selection, start and end in reading order, both included.
     pub fn selection(&self, cols: u16) -> Option<((u16, u32), (u16, u32))> {
+        if self.output.is_some() {
+            return self.output;
+        }
         let a = self.anchor?;
         let b = (self.x, self.y);
         let (s, e) = if (a.1, a.0) <= (b.1, b.0) { (a, b) } else { (b, a) };
         Some(if self.lines { ((0, s.1), (cols.saturating_sub(1), e.1)) } else { (s, e) })
+    }
+
+    /// To the row of a command, with what it wrote selected.
+    pub fn command(&mut self, y: u32, output: Option<((u16, u32), (u16, u32))>, t: &Terminal) {
+        (self.x, self.y, self.anchor, self.output, self.command) = (0, y, None, output, true);
+        self.settle(t);
+    }
+
+    pub fn of_command(&self) -> bool {
+        self.command
     }
 
     /// Only what is selected, without the search.
@@ -299,6 +316,8 @@ impl Copy {
             return Outcome::Stay;
         }
         let cols = t.cols().unwrap_or(1).max(1);
+        self.command = false;
+        let output = self.output.take();
         let plain = k.mods.is_empty() || k.mods == Mods::SHIFT;
         let ch = if plain && !k.text.is_empty() { k.text.chars().next().unwrap_or('\0') } else { '\0' };
         let ctrl = |c: char| k.mods == Mods::CTRL && k.cp == c;
@@ -350,7 +369,8 @@ impl Copy {
                 self.lines = true;
             }
             ('y', _) | (_, Key::Enter) => {
-                if self.anchor.is_none() {
+                self.output = output;
+                if self.selection(cols).is_none() {
                     return Outcome::Leave;
                 }
                 return Outcome::Copied(self.text(t));
@@ -360,7 +380,7 @@ impl Copy {
             ('N', _) => self.find(t, !self.up),
             // Escape clears a selection first, as in tmux, and leaves when
             // there is none.
-            (_, Key::Escape) if self.anchor.is_some() => self.anchor = None,
+            (_, Key::Escape) if self.anchor.is_some() || output.is_some() => self.anchor = None,
             ('q', _) | (_, Key::Escape) => return Outcome::Leave,
             _ if ctrl('c') => return Outcome::Leave,
             _ => {}

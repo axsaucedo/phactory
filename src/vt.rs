@@ -49,6 +49,8 @@ pub trait Effects {
     fn pty_write(&mut self, _data: &[u8]) {}
     fn program_status(&mut self, _s: ProgramStatus) {}
     fn prompt_start(&mut self) {}
+    /// The prompt is there, and what is typed begins at this cell.
+    fn input_start(&mut self, _at: Option<Tracked>) {}
     /// A command began, and its output comes from this cell on.
     fn command_start(&mut self, _at: Option<Tracked>) {}
     /// It ended, with its exit code if the shell says it. The output ends before this cell.
@@ -256,6 +258,7 @@ unsafe extern "C" fn on_semantic_prompt(t: ffi::GhosttyTerminal, ud: *mut std::f
     let here = || t.track(Point::Active(Coordinate { x: t.cursor_x().ok()?, y: t.cursor_y().ok()?.into() }));
     match e.kind {
         K::GHOSTTY_SEMANTIC_PROMPT_PROMPT_START => with_fx(ud, |fx| fx.prompt_start()),
+        K::GHOSTTY_SEMANTIC_PROMPT_INPUT_START => with_fx(ud, |fx| fx.input_start(here())),
         K::GHOSTTY_SEMANTIC_PROMPT_OUTPUT_START => with_fx(ud, |fx| fx.command_start(here())),
         K::GHOSTTY_SEMANTIC_PROMPT_COMMAND_END => with_fx(ud, |fx| fx.command_end(e.has_exit_code.then_some(e.exit_code), here())),
         _ => {}

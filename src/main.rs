@@ -739,7 +739,7 @@ fn wait(a: &[String]) -> i32 {
         let got = if m["text"] == true { &text } else { m["state"].as_str().unwrap_or("") };
         if !as_json {
             let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the host user: {n}"));
-            let ran = m["seconds"].as_u64().map_or(String::new(), |s| m["code"].as_i64().map_or(String::new(), |c| format!(" {c}")) + ", " + &took(s));
+            let ran = m["seconds"].as_u64().map_or(String::new(), |s| m["code"].as_i64().map_or(String::new(), |c| format!(" {c}")) + ", " + &clock::took(s));
             println!("{}{got}{ran}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
         }
         if m["ok"] != true {
@@ -753,15 +753,6 @@ fn wait(a: &[String]) -> i32 {
         }
     }
     code
-}
-
-/// `42s`, `3m 12s`, `1h 4m`.
-fn took(s: u64) -> String {
-    match s {
-        0..60 => format!("{s}s"),
-        60..3600 => format!("{}m {}s", s / 60, s % 60),
-        _ => format!("{}h {}m", s / 3600, s % 3600 / 60),
-    }
 }
 
 /// `ph wait --any`: a line for each thing that happened, or `still` stands, and the number to go on from.

@@ -11,7 +11,7 @@ phrun N read S --last
 expect N.code=1 N.err~="ph: no command has run in S yet"
 phbg W wait S --timeout 20
 say S echo one; until [ -e go ]; do sleep 0.05; done; echo two; (exit 3)
-expect S.text~="one\n"
+expect S.text~="3)\none"
 phrun P read S --last
 expect P.code=0 P.out=one W.code=
 write go ""
