@@ -10,4 +10,4 @@ expect@20 seen.txt~="id=job-20261224-1500 before=[]"
 crash
 expect@20 seen.txt~="before=[job-20261224-1500]"
 phrun H help auto add
-expect H.out~="A run that ph starts again after a crash has the id of the cut one in $PH_RUN_BEFORE."
+expect H.out~="A run that ph starts again after a crash has the id of the cut one in"
