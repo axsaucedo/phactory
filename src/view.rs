@@ -190,9 +190,13 @@ fn name(r: &Asked) -> &str {
     if r.file.is_empty() { "diff" } else { &r.file }
 }
 
+/// A name may begin with a dash or a plus, and the editor has no word that ends its options.
+fn no_option(file: &str) -> String {
+    if file.starts_with(['-', '+']) { format!("./{file}") } else { file.into() }
+}
+
 fn page(editor: &Path, how: Option<&str>, notes: &Path, line: u32, file: String) -> Vec<String> {
-    // A name may begin with a dash or a plus, and the editor has no word that ends its options.
-    let file = if file.starts_with(['-', '+']) { format!("./{file}") } else { file };
+    let file = no_option(&file);
     let at = (line > 0).then(|| format!("+{line}"));
     [editor.display().to_string()].into_iter().chain(how.map(String::from)).chain(["--theme".into(), theme(), "--notes".into(), notes::draft(notes).display().to_string()]).chain(at).chain([file]).collect()
 }
@@ -293,5 +297,5 @@ fn print(r: &Asked) -> String {
             c
         }
     };
-    format!("cannot start it: {}", c.args(Some(&r.file).filter(|f| !f.is_empty())).exec())
+    format!("cannot start it: {}", c.args(Some(no_option(&r.file)).filter(|f| !f.is_empty())).exec())
 }
