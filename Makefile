@@ -238,7 +238,7 @@ test-quick: build-quick tools ## Run only the workflows whose names start with O
 
 # The same workflows on several machines: all parts and `alone` together are the workflows of test-all, each once.
 # `alone` are those that judge a time, so nothing else may run beside them. tests/parts.txt has the seconds that make the parts equal.
-test-part: build tools ## Run one part of all workflows: make test-part PART=2/8, or PART=alone
+test-part: build tools ## Run one part of all workflows: make test-part PART=2/8, PART=alone, or PART="rest FILE..." for what is not green in the results of another machine
 	@test -n "$(PART)" || { echo "say which: make test-part PART=2/8, or PART=alone"; exit 2; }
 	@mkdir -p tmp
 	@only=$$(python3 -B tools/parts.py $(PART)) && $(WORKFLOWS) --all yes --only "$$only" --json tmp/test-part.json
