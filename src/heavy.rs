@@ -52,9 +52,14 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     // What was said of the file `calm`, if anything was said at all: once more when that changes.
     let mut said = None;
     let ticket = Ticket::new(&dir);
+    // One that a heavy command starts would wait for the places of its own parent.
+    let inside = set("HEAVY_HELD").is_some_and(|d| d == dir);
     // Held until the command has ended. The command itself does not get them, or a server
     // that it leaves behind would keep the place.
     let _held = loop {
+        if inside {
+            break Vec::new();
+        }
         let load = proc::load().unwrap_or(0.0) as u64;
         let (calm, few, idle, held) = calm(&dir).unwrap_or((MOST, usize::MAX, IDLE, String::new()));
         // One at a time may also be a whole suite. It takes all the places all the same, so it goes alone.
@@ -79,7 +84,7 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     };
     drop(ticket);
     let mut run = Command::new("/usr/bin/nice");
-    run.args(["-n", "10", "/usr/sbin/taskpolicy", "-c", "utility"]).args(cmd).env_remove("HEAVY_SUITE").env_remove("HEAVY_LOAD").env_remove("HEAVY_SLOTS");
+    run.args(["-n", "10", "/usr/sbin/taskpolicy", "-c", "utility"]).args(cmd).env_remove("HEAVY_SUITE").env_remove("HEAVY_LOAD").env_remove("HEAVY_SLOTS").env("HEAVY_HELD", &dir);
     for (name, two) in [("CARGO_BUILD_JOBS", "2"), ("MAKEFLAGS", "-j2")] {
         run.env(name, set(name).unwrap_or(two.into()));
     }

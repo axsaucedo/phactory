@@ -21,3 +21,8 @@ expect@60 S.text~="one: +x\n" S.text~="three: +x -x +y -y +z -z"
 write dead.sh "touch hold.w; : > ran; sh h.sh sh job.sh w test-all & w=$!; sh has.sh +w ran; sh h.sh sh job.sh c 2> said.c & c=$!; sh has.sh waiting said.c; kill -9 $w; wait $c; echo behind: $(cat ran); rm hold.w; sh has.sh -w ran; echo de''ad"
 say S clear; sh dead.sh
 expect@40 S.text~="behind: +w +c -c" S.text~="\ndead"
+# One within a whole run begins at once, or it would wait for its own parent for ever. With places of its own, as in a test of ph heavy, it waits there.
+write in.sh "sh h.sh sh job.sh in; mkdir -p other; echo '1 1' > other/calm; HEAVY_DIR=$PWD/other sh h.sh sh job.sh other 2> said.o & until [ -s said.o ]; do sleep 0.1; done; echo in: $(cat ran); cat said.o; rm other/calm; wait"
+write within.sh ": > ran; sh h.sh sh in.sh test-all; echo within: $(cat ran)"
+say S clear; sh within.sh
+expect@40 S.text~="in: +in -in\nph heavy: waiting, the load is 30, above 1, held back by the file calm\nwithin: +in -in +other -other"
