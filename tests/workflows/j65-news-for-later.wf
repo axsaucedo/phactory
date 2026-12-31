@@ -21,7 +21,7 @@ expect@10 A.text~="the shelf is empty From a program outside of ph, not typed by
 say A finish
 expect@5 A.state=done
 phrun T tell A "and again"
-expect@15 T.out="A taken" A.text~="said: From a program outside of ph, not typed by the host user: and again"
+expect@15 T.out="A taken" A.text~="took 1 lines: From a program outside of ph, not typed by the host user: and again"
 # The agent asks between the text and the Enter: the message was not submitted, and the news waits again.
 newtab B fake:claude agent --session-id s-c --paste
 expect B.state=idle
@@ -64,4 +64,4 @@ expect C.code=0
 newtab A fake:claude agent --session-id s-b
 expect A.state=idle
 phrun T tell A "who is there"
-expect@15 T.out="A taken" A.text~="said: From a program outside of ph, not typed by the host user: who is there" A.text!~="too late"
+expect@15 T.out="A taken" A.text~="took 1 lines: From a program outside of ph, not typed by the host user: who is there" A.text!~="too late"

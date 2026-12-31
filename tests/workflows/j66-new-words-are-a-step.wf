@@ -29,4 +29,4 @@ expect A.text~="said: 5d:72% used"
 advance 40000
 expect W.code=0 W.out~="A stalled: works for "
 phrun H help wait
-expect H.out~="and nothing new on its screen but a clock"
+expect H.out~="nothing new on its screen but a clock"

@@ -27,14 +27,15 @@ write m.sh "stat -f 'mode=%Lp' tells.json"
 say phantom clear; sh m.sh
 expect@10 phantom.text~="mode=600"
 restart
-expect@20 A.text~="the first bench" B.state=idle
+# B said that it needs the host user, and that is there after a restart too.
+expect@20 A.text~="the first bench" B.state=blocked
 say A finish
 expect A.state=done
 # It is gone from the file, and the next ph does not type it again.
 say phantom clear; ls tells.json
 expect@10 phantom.text~="No such file"
 restart
-expect@20 A.state=idle B.state=idle
+expect@20 A.state=idle B.state=blocked
 advance 20000
 expect A.text!~="the first bench"
 # The same after a kill.
@@ -44,7 +45,7 @@ keys w o
 phrun U tell A "the second bench"
 expect@10 U.out="A held"
 crash
-expect@20 A.text~="the second bench" B.state=idle
+expect@20 A.text~="the second bench" B.state=blocked
 say A finish
 expect A.state=done
 # Three that cannot go: ph stopped while it typed one, the session of one is not there, and one has waited too long.
