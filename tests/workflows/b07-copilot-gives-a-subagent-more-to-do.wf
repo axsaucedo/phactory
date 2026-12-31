@@ -1,0 +1,50 @@
+# A subagent of Copilot has answered, and is given more to do. The log says no `subagent.started` for that, only the turns of that subagent, and no end.
+# It stands on the row by its name again, until 2 s after its last turn. Red before: the row said "1 thing still running" and no name.
+ref: seen with the real 1.0.130-18 on 31 December 2026, with write_agent; the names are made up
+size 140 40
+newtab S /bin/sh
+newtab A fake:copilot agent
+focus S
+expect@5 A.session~=fake- A.state=idle
+say A report state=working
+say A event assistant.turn_start
+say A event subagent.started 1f0c-a1 lamp
+expect A.text~="log has 3"
+advance 1100
+expect@5 A.children="lamp working"
+# Its last turn ends before it does, and that brings nothing back.
+say A event assistant.turn_end 1f0c-a1
+say A event subagent.completed 1f0c-a1 lamp
+expect A.text~="log has 5"
+advance 3500
+expect@5 A.children= A.state=working
+# More to do. A turn of one that nobody knows is nobody on the row.
+say A event assistant.turn_start 1f0c-a1
+say A event assistant.turn_start 1f0c-zz
+expect A.text~="log has 7"
+advance 1100
+expect@5 A.children="lamp working"
+# The turn of the session itself ends meanwhile, and that one still runs.
+say A event assistant.turn_end
+expect A.text~="log has 8"
+advance 3500
+expect@5 A.state=done A.msg="1 thing still running" A.children="lamp working"
+# It goes on at once after a tool: the same work.
+say A event assistant.turn_end 1f0c-a1
+say A event assistant.turn_start 1f0c-a1
+expect A.text~="log has 10"
+advance 5000
+expect A.children="lamp working"
+# Its last turn, and nothing after it.
+say A event assistant.turn_end 1f0c-a1
+expect A.text~="log has 11"
+advance 1100
+expect A.children="lamp working"
+advance 3500
+expect@5 A.children=
+# Resumed, it knows none of them.
+say A event session.resume
+say A event assistant.turn_start 1f0c-a1
+expect A.text~="log has 13"
+advance 1100
+expect A.children=
