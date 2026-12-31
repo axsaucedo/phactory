@@ -23,7 +23,7 @@ The panel beside you, with a card for each thing. Put one up only if the work ca
 - `work/` has a file for each piece, in the folder of its workstream. `work/priority.md` has the order of all that are open. `ph work` prints the first 30 and where each one stands.
 - A new wish or idea gets its place at once: `ph work add "TITLE" WORKSTREAM --at PLACE`. Without `--at` it goes to the end.
 - Then write into its file, at the top: `ends: WHERE`, and for a yes `yes: THE HOST USER'S WORDS` and `source: log 28 14:08` or `source: card dm7`. A piece without a yes needs a card.
-- Tell the host user when something enters the first 10. For the rest, say only where it's queued.
+- Tell the host user the place of each new task, relative to the top 10, and what moves because of it.
 - When a session is free, give it the highest piece that is ready and that it can do: `ph work give ID PANE`. If you begin a lower one first, write the reason into its file, in 1 line.
 - Move a piece with `ph work move ID PLACE`, or move its line by hand.
 - End a piece in the turn in which its last condition is met: `ph work end ID "commit REPO SHA" WHO-CHECKED-IT`. A no ends it too: `ph work end ID "no: REASON" phantom`.
