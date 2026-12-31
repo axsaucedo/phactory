@@ -398,7 +398,7 @@ impl Core {
         self.last = Some(front);
         self.relayout();
         self.mark_seen();
-        self.focus_moved(Some(front));
+        self.focus_moved();
     }
 
     /// The quick prompt is a box to type in: about 84 by 18 cells whatever the

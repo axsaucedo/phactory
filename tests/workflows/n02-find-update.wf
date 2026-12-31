@@ -35,7 +35,7 @@ say S clear; rm -r index; echo go''ne
 expect S.text~="gone"
 phrun F find porcupine
 expect F.out~="aaa-1"
-say S clear; echo '{"version":0}' > index/sessions.jsonl; echo ol''d
+say S clear; echo "'{\"version\":0}'" > index/sessions.jsonl; echo ol''d
 expect S.text~="old"
 phrun G find capybara
 expect G.out~="aaa-1"

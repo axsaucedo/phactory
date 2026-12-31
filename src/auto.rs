@@ -527,11 +527,16 @@ pub fn end(dir: &str, r: &mut Run, exit: Option<&str>, why: &str) {
     };
     r.outcome = if why.is_empty() { word.clone() } else { "failed".into() };
     // Anything it likes: the path of a report, numbers as JSON, words.
-    let (text, json) = rest.split_at(rest.find('{').unwrap_or(rest.len()));
-    match serde_json::Deserializer::from_str(json).into_iter::<Value>().next() {
-        Some(Ok(v)) => r.counters = v,
-        _ if json.is_empty() => {}
-        _ => r.reason = rest.clone(),
+    // The words may have a `{` of their own: the JSON starts at the first one from which all the rest is one value, or
+    // else at the first from which a value can be read.
+    let starts = || rest.match_indices('{').map(|b| b.0);
+    let value = |at: usize| serde_json::Deserializer::from_str(&rest[at..]).into_iter::<Value>().next().and_then(Result::ok);
+    let at = starts().find(|&at| serde_json::from_str::<Value>(&rest[at..]).is_ok()).or_else(|| starts().find(|&at| value(at).is_some()));
+    let text = &rest[..at.or_else(|| starts().next()).unwrap_or(rest.len())];
+    match at.and_then(value) {
+        Some(v) => r.counters = v,
+        None if text.len() < rest.len() => r.reason = rest.clone(),
+        None => {}
     }
     for l in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let path: PathBuf = Path::new(&r.folder).join(l);

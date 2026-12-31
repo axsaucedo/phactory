@@ -31,7 +31,7 @@ expect popup= G.row.39~=" ph restarts in "
 # What something else has to say for a moment moves to the right of it.
 termkeys G C-a 7
 expect G.row.39~=" s  cancel " G.row.39~="C-a 7"
-# Two programs and a held message would be gone.
+# Two programs would be gone. The held message would not.
 write work.sh "echo it wo''rks; sleep 300"
 newtab W sh work.sh
 say S sleep 300
@@ -41,7 +41,7 @@ expect A.text~="> wo"
 phrun M tell A hello
 expect M.out="A held"
 advance 1000
-expect G.row.39~=" s  cancel " G.row.39~="  lost then: 1 held message, 2 programs"
+expect G.row.39~=" s  cancel " G.row.39~="  lost then: 2 programs" G.row.39!~="held"
 # The narrow one keeps the seconds and the button.
 termsize G 30 20
 expect G.row.19~=" s  cancel" G.row.19!~="restarts" G.row.19!~="lost"

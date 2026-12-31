@@ -267,6 +267,8 @@ pub struct Core {
     left: Vec<String>,
     dying: Vec<Dying>,
     last_saved: Vec<u8>,
+    /// The name and the line of each session that has a pane, as they were last noted by its id (saved.rs).
+    noted: BTreeMap<String, (String, String)>,
     /// How many panes the layout on disk has, and when one that had more was kept.
     on_disk: (usize, Option<Instant>),
     /// Until when nothing is saved, since panes were lost to a signal (LOST_FOR).
@@ -324,6 +326,8 @@ pub struct Core {
     /// The commands of sessions that run, for the line in the log when one ends.
     commands: commands::Commands,
     tells: Vec<tell::Tell>,
+    /// What of those `tells.json` has.
+    waiting_kept: Vec<tell::Waiting>,
     compacts: Vec<compact::Compact>,
     permits: permit::Permits,
     answers: answers::Answers,
@@ -336,6 +340,8 @@ pub struct Core {
     log_day: String,
     /// The pane `ph focus --waiting` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, (usize, i64, u64))>,
+    /// The pane that was last told that the owner's keys go to it.
+    told_front: Option<PaneId>,
     /// When to interrupt him with a notification.
     notify: Notify,
     /// Said on the status line until then: the key it answers, and what.
@@ -489,6 +495,7 @@ impl Core {
             left: Vec::new(),
             dying: Vec::new(),
             last_saved: Vec::new(),
+            noted: BTreeMap::new(),
             on_disk: (0, None),
             unsaved: None,
             worked: None,
@@ -522,6 +529,7 @@ impl Core {
             missing: Default::default(),
             commands: Default::default(),
             tells: Vec::new(),
+            waiting_kept: Vec::new(),
             compacts: Vec::new(),
             permits: Default::default(),
             answers: Default::default(),
@@ -533,6 +541,7 @@ impl Core {
             trail: Trail::default(),
             visit: None,
             jumped: None,
+            told_front: None,
             notify: Notify::new(None, ""),
             notice: None,
             unread: Vec::new(),
@@ -718,6 +727,7 @@ impl Core {
             }
             self.flush_output(&mut out);
             self.guard("a timer", Self::tick);
+            self.guard("the focus", Self::see_front);
             self.guard("the feeds", Self::tell_changes);
             self.guard("a frame", Self::render);
             if let Some(t) = self.shutting
@@ -1780,10 +1790,14 @@ impl Core {
         }
         // It is back, so whether to resume is answered. The key that did it left a pane with no state, which answers nothing.
         let back = p.spoke.then(|| p.name.clone());
+        let first = p.own.0 == State::None;
         p.own = (state, msg.into(), kind.into());
         // That its program ended is no word of its own.
         if state != State::None && p.exit.is_empty() {
             self.missing.came_back(id);
+            if first {
+                self.tell_again(id);
+            }
         }
         if let Some(name) = back.filter(|_| state != State::None) {
             self.is_read("answered", |i| i.pane == name && i.says == cut::ASKS);
@@ -1893,13 +1907,24 @@ impl Core {
             self.mark_seen();
         }
         self.relayout();
-        self.focus_moved(old);
+        self.focus_moved();
+    }
+
+    /// The front changes in more ways than by a move to it: a new tab, a close, a pane that goes elsewhere. Who was in
+    /// front hears of it all the same. Looked at once after all that came together, so that what an agent does and takes
+    /// back is no move.
+    fn see_front(&mut self) {
+        if self.front() != self.told_front {
+            self.focus_moved();
+        }
     }
 
     /// Programs that asked for focus events hear when the owner's keys
     /// leave them and come to them, as in tmux. A popup is no such move.
-    fn focus_moved(&self, old: Option<PaneId>) {
+    fn focus_moved(&mut self) {
+        // From who was last told, and not from before this move: `open` may have changed the front on the way.
         let new = self.front();
+        let old = std::mem::replace(&mut self.told_front, new);
         if old == new {
             return;
         }
@@ -1921,7 +1946,6 @@ impl Core {
         if n == 0 {
             return;
         }
-        let old = self.front();
         if a > 0 && a <= n {
             self.cur = (a - 1) as usize;
         } else if a <= 0 && b != 0 {
@@ -1930,7 +1954,7 @@ impl Core {
             self.cur = (cur + b.signum()).rem_euclid(n) as usize;
         }
         self.mark_seen();
-        self.focus_moved(old);
+        self.focus_moved();
     }
 
     /// `ph focus --waiting`: go to the next session that waits for the owner, as the status

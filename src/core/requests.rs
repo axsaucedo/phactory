@@ -6,7 +6,7 @@ use super::news::Any;
 use super::pane::{Fg, Pane, env_of};
 use super::popup::Kind;
 use super::render::Client;
-use super::saved::is_shell;
+use super::saved::{is_shell, runs_something};
 use super::{Core, Msg};
 use crate::state::{State, WORDS};
 use crate::agents;
@@ -36,6 +36,8 @@ pub(super) struct Wait {
     panes: Vec<(PaneId, String, Option<Met>)>,
     want: Vec<String>,
     text: String,
+    /// Text that ends it once it is not on the screen.
+    gone: String,
     all: bool,
     /// For no pane by name, but for the next thing that happens to any other.
     pub(super) any: Option<Any>,
@@ -101,7 +103,7 @@ impl Core {
                 let _ = reply.send(Some(stands));
                 return;
             }
-            self.waits.push(Wait { from: r.from, panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { look_again(r.until) } else { deadline }, until: r.until, conn, reply });
+            self.waits.push(Wait { from: r.from, panes: Vec::new(), want: Vec::new(), text: String::new(), gone: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { look_again(r.until) } else { deadline }, until: r.until, conn, reply });
             return self.end_waits();
         }
         let names = if r.panes.is_empty() { vec![r.pane] } else { r.panes };
@@ -114,15 +116,15 @@ impl Core {
             panes.push((id, self.panes[&id].name.clone(), None));
         }
         let want: Vec<String> = r.state.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-        if want.is_empty() && r.text.is_empty() {
-            let _ = reply.send(Some(Reply::err("say what to wait for: --state done or --text TEXT")));
+        if want.is_empty() && r.text.is_empty() && r.gone.is_empty() {
+            let _ = reply.send(Some(Reply::err("say what to wait for: --state done, --text TEXT or --gone TEXT")));
             return;
         }
         if let Some(w) = want.iter().find(|w| !waits_for(w)) {
             let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {WORDS}, none, quit, closed"))));
             return;
         }
-        self.waits.push(Wait { from: r.from, panes, want, text: r.text, all: r.all, any: None, deadline, until: 0, conn, reply });
+        self.waits.push(Wait { from: r.from, panes, want, text: r.text, gone: r.gone, all: r.all, any: None, deadline, until: 0, conn, reply });
         self.end_waits();
     }
 
@@ -213,11 +215,14 @@ impl Core {
         if !w.text.is_empty() && p.text(false).contains(w.text.as_str()) {
             return Some(Met { state: self.shown_now(p).word().into(), text: true, ok: true, needs: String::new() });
         }
+        if !w.gone.is_empty() && !p.text(false).contains(w.gone.as_str()) {
+            return Some(Met { state: self.shown_now(p).word().into(), text: true, ok: true, needs: String::new() });
+        }
         if !p.exit.is_empty() {
             return end("error");
         }
         // Text can still come from the shell that the agent left.
-        if p.quit && (w.text.is_empty() || wants("quit")) { end("quit") } else { None }
+        if p.quit && (w.text.is_empty() && w.gone.is_empty() || wants("quit")) { end("quit") } else { None }
     }
 
     // ---- requests ----
@@ -830,7 +835,7 @@ impl Core {
 
     /// Its own shell is in front, so what is typed is a command.
     fn at_shell(&self, p: &Pane) -> bool {
-        pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) || p.argv == self.cfg.default_argv)
+        pty::foreground(p.master.as_raw_fd()) == Some(p.pid) && (is_shell(&p.argv) && !runs_something(&p.argv) || p.argv == self.cfg.default_argv)
     }
 
     pub(super) fn name_of(&self, id: Option<PaneId>) -> String {
@@ -923,6 +928,8 @@ impl Core {
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
                 "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "to_try": p.to_try, "about": p.about, "children": children::json(p),
                 "session": p.session(),
+                // When its agent came into its state, in seconds since 1970.
+                "since": (p.state != State::None).then(|| index::now() - p.since.elapsed().as_secs() as i64),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
                 // The phantom's pane may be closed, and is another one when it is opened again.
                 "parent": self.panes.get(&p.by).map(|p| p.name.as_str()).or(p.env.get(crate::told::STARTED_BY).map(String::as_str).filter(|n| *n == crate::client::PHANTOM)).unwrap_or_default(), "level": p.env.get(crate::told::LEVEL).map_or("", |l| l), "auto": p.auto, "over": self.name_of(p.over.as_ref().map(|o| o.on)),

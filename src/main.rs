@@ -13,6 +13,7 @@ mod disk;
 mod draw;
 mod ended;
 mod find;
+mod full;
 mod fx;
 mod heavy;
 mod index;
@@ -167,7 +168,8 @@ pub fn main() {
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
         std::process::exit(2);
     }
-    if documented && ["--help", "-h"].contains(&arg(1).as_str()) {
+    // Also behind the word of what an automation is to do, which was taken for the name of one.
+    if documented && (["--help", "-h"].contains(&arg(1).as_str()) || name == "auto" && ["--help", "-h"].contains(&arg(2).as_str())) {
         print!("{}", rows::keyed(&rows::help(&name), client::leader()));
         std::process::exit(0);
     }
@@ -318,11 +320,12 @@ pub fn main() {
         "compact" if a.len() > 1 => tell::compact(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().filter(|w| !w.starts_with("--")).map(|p| client::pane(p)).collect::<Vec<_>>().as_slice() {
             [] => wrong(),
-            [p] => told(client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})), json, "text"),
+            _ if flag("--history") && flag("--answer") => fail(&format!("--history or --answer; {}", rows::usage("read"))),
+            [p] => told(read(p, flag("--history"), flag("--answer")), json, "text"),
             all if (1..all.len()).any(|i| all[..i].contains(&all[i])) => fail(&format!("a pane named twice is one word too many; {}", rows::usage("read"))),
             // All that can be read is, and what can't is said.
             all => {
-                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})))).partition(|r| r.1.is_ok());
+                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, read(p, flag("--history"), flag("--answer")))).partition(|r| r.1.is_ok());
                 let read = read.into_iter().map(|(p, t)| (p, t.unwrap_or_default()));
                 if json {
                     println!("{}", read.map(|(p, t)| json!({"pane": p, "text": t})).collect::<Value>());
@@ -637,6 +640,12 @@ fn files(pane: &str, sub: &str) -> Result<String, String> {
     Ok(format!("{}\n{}\nnot committed:\n{}last commits:\n{}", dir.display(), names.join("\n"), git(&["status", "--short", "--branch"]), git(&["log", "-5", "--format=%h %cr: %s"])).trim_end().into())
 }
 
+/// What `ph read` shows of one pane. The daemon is asked also for an answer: it says who may read there.
+fn read(pane: &str, history: bool, answer: bool) -> Result<String, String> {
+    let screen = client::ask(json!({"op": "read", "pane": pane, "history": history}))?;
+    if answer { find::answer(pane) } else { Ok(screen) }
+}
+
 /// How many words a command takes at most, and which options, if it does something or
 /// nothing and more words could only be a mistake. The others look at their own.
 fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
@@ -648,7 +657,7 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
         "restart" => (0, &["--now"]),
         "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
-        "read" => (usize::MAX, &["--history", "--json"]),
+        "read" => (usize::MAX, &["--history", "--answer", "--json"]),
         "apply" => (1, &["--dry"]),
         "zoom" => (1, &["--off", "--full"]),
         "swap-pane" => (1, &["--back"]),
@@ -694,7 +703,7 @@ fn direction(word: &str) -> Option<&'static str> {
 /// did not in time, and why.
 fn wait(a: &[String]) -> i32 {
     let (mut panes, mut all, mut as_json, mut secs) = (Vec::new(), false, false, 0.0);
-    let (mut state, mut text) = (String::new(), String::new());
+    let (mut state, mut text, mut gone) = (String::new(), String::new(), String::new());
     let (mut any, mut since, mut stall, mut until) = (false, 0, 1800.0, 0);
     let mut it = a.iter();
     while let Some(w) = it.next() {
@@ -702,6 +711,7 @@ fn wait(a: &[String]) -> i32 {
         match w.as_str() {
             "--state" => state = value(),
             "--text" => text = value(),
+            "--gone" => gone = value(),
             "--timeout" => secs = value().parse::<f64>().ok().filter(|s| (0.0..1e9).contains(s)).unwrap_or_else(|| fail_exit("--timeout is in seconds, like 60")),
             "--all" => all = true,
             "--any" => (all, any) = (false, true),
@@ -716,16 +726,19 @@ fn wait(a: &[String]) -> i32 {
     if until > 0 && (!any || !panes.is_empty() || secs > 0.0) {
         return fail("--until goes with --any, and not with a pane or --timeout");
     }
-    if panes.is_empty() && any && state.is_empty() && text.is_empty() {
+    if !text.is_empty() && !gone.is_empty() {
+        return fail("--text or --gone, not both");
+    }
+    if panes.is_empty() && any && state.is_empty() && text.is_empty() && gone.is_empty() {
         return wait_any(json!({"op": "wait", "any": true, "since": since, "stall_ms": (stall * 1000.0) as i64, "timeout_ms": (secs * 1000.0) as i64, "until": until}), as_json);
     }
     if panes.is_empty() {
         return fail(&rows::usage("wait"));
     }
-    if state.is_empty() && text.is_empty() {
+    if state.is_empty() && text.is_empty() && gone.is_empty() {
         state = "done,blocked,error".into();
     }
-    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "timeout_ms": (secs * 1000.0) as i64})) {
+    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "gone": gone, "timeout_ms": (secs * 1000.0) as i64})) {
         Ok(r) => r,
         Err(e) => return fail(&e),
     };
@@ -735,7 +748,7 @@ fn wait(a: &[String]) -> i32 {
     let mut code = 0;
     for m in serde_json::from_str::<Vec<Value>>(&r).unwrap_or_default() {
         let name = m["pane"].as_str().unwrap_or("");
-        let got = if m["text"] == true { &text } else { m["state"].as_str().unwrap_or("") };
+        let got = if m["text"] == true { if gone.is_empty() { &text } else { &gone } } else { m["state"].as_str().unwrap_or("") };
         if !as_json {
             let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the host user: {n}"));
             println!("{}{got}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
@@ -834,7 +847,7 @@ fn panes(s: &Value) -> Vec<Value> {
             let phantom = t["phantom"] == true && p["name"] == client::PHANTOM;
             let mut row = json!({
                 "tab": if i < count && t["phantom"] != true && t["hidden"] != true { i + 1 } else { 0 }, "hidden": t["hidden"] == true, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "yes": p["yes"], "no": p["no"], "why_done": p["why_done"], "to_try": p["to_try"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "level": p["level"], "phantom": phantom,
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "yes": p["yes"], "no": p["no"], "why_done": p["why_done"], "to_try": p["to_try"], "waiting_since": p["waiting_since"], "pid": p["pid"], "since": p["since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "level": p["level"], "phantom": phantom,
                 "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"] || t["zoom"] == p["over"] && p["over"] != "", "over": p["over"], "temporary": p["temporary"] != "",
             });
             // The list has only panes, and this is about one that is gone, so each says it.

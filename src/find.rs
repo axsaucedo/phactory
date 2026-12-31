@@ -238,6 +238,8 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             if pane.is_none() && (q.live || s.prompts.is_empty() || !(q.all || s.held)) {
                 continue;
             }
+            // While it runs, its pane knows what it works on.
+            let about = pane.map_or(s.note.about.as_str(), |p| p["about"].as_str().unwrap_or(""));
             let temporary = !s.note.temporary.is_empty();
             if (s.note.discarded && pane.is_none()) || (q.temporary && !temporary) {
                 continue;
@@ -250,7 +252,8 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
                 let (t, p) = (s.title.to_lowercase(), s.project.to_lowercase());
                 let first = s.prompts.first().map(|p| p.to_lowercase()).unwrap_or_default();
                 let rest = s.prompts.iter().skip(1).map(|p| p.to_lowercase()).collect::<Vec<_>>().join("\n");
-                let Some(n) = score(&q.words, &[(8.0, &t), (4.0, &p), (3.0, &first), (1.0, &rest), (8.0, &s.id), (4.0, if temporary { "temporary" } else { "" })], names) else { continue };
+                let works_on = about.to_lowercase();
+                let Some(n) = score(&q.words, &[(8.0, &t), (6.0, &works_on), (4.0, &p), (3.0, &first), (1.0, &rest), (8.0, &s.id), (4.0, if temporary { "temporary" } else { "" })], names) else { continue };
                 far = n.0;
                 points += n.1;
             }
@@ -263,7 +266,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
             let mark = if temporary { mark + &paint.theme(2, "[temporary] ") } else { mark };
             let title = title(s);
             let in_title = |w: &String| title.to_lowercase().contains(w.as_str()) || names.first().is_some_and(|(t, name)| rows::hit(t, w, *name).is_some());
-            let found = if q.words.iter().all(in_title) { String::new() } else { excerpt(s, &q.words) };
+            let found = if q.words.iter().all(in_title) { String::new() } else { Some(excerpt(s, &q.words)).filter(|e| !e.is_empty()).unwrap_or_else(|| one_line(about, 80)) };
             let found_there = if found.is_empty() { String::new() } else { paint.dim(&format!("  … {found}")) };
             let line = if q.palette {
                 // For the palette: what it is called, and all else after that.
@@ -342,6 +345,16 @@ fn projects(index: &Index, live: &Live) -> BTreeMap<String, (i64, usize)> {
 pub fn short(path: &str) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
     draw::plain(&path.strip_prefix(&home).filter(|r| !home.is_empty() && r.starts_with('/')).map_or(path.into(), |r| format!("~{r}")))
+}
+
+/// `ph read PANE --answer`: the last answer of the agent there, from its transcript.
+pub fn answer(pane: &str) -> Result<String, String> {
+    let id = client::panes().iter().find(|p| p["pane"] == pane).and_then(|p| p["session"].as_str().map(String::from)).unwrap_or_default();
+    if id.is_empty() {
+        return Err(format!("{pane} has no session of an agent that ph knows"));
+    }
+    let answer = index::update(false)?.sessions.iter().find(|s| s.id == id).map(Session::answer).unwrap_or_default();
+    if answer.is_empty() { Err(format!("{pane} has given no answer yet")) } else { Ok(answer) }
 }
 
 /// `ph index`: only bring the index up to date, out of the way of everything
@@ -653,14 +666,16 @@ pub fn back(ids: &[&str]) -> Result<Vec<(String, String)>, String> {
 /// is the pane that asks, or empty for the owner, who is taken there. Returns
 /// the name of the pane it is in.
 fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result<String, String> {
-    let (mut temporary, mut resumes) = (String::new(), "");
+    let (mut temporary, mut resumes, mut name, mut about) = (String::new(), "", String::new(), String::new());
     let (folder, command) = if id.starts_with('/') {
         if !Path::new(id).is_dir() {
             return Err(format!("the folder is gone: {id}"));
         }
         (id.to_string(), String::new())
     } else {
-        temporary = session(index, id)?.note.temporary.clone();
+        let note = &session(index, id)?.note;
+        temporary = note.temporary.clone();
+        (name, about) = (note.called.clone(), note.about.clone());
         let live = live(index);
         let back = resumed(index, &live, id)?;
         if let Some(p) = live.panes.get(id).and_then(|p| p["pane"].as_str()) {
@@ -685,8 +700,14 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
     } else {
         let split = if place == "--below" { "v" } else { "h" };
         let op = if place == "--tab" { "newtab" } else { "split" };
-        (client::ask(json!({"op": op, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder, "temporary": temporary, "session": resumes, "parent": if id.starts_with('/') { from } else { "" }}))?, command)
+        // Its name again, unless another pane has it by now.
+        let name = if client::panes().iter().any(|p| p["pane"] == name.as_str()) { String::new() } else { name };
+        (client::ask(json!({"op": op, "name": name, "pane": if op == "split" { at } else { "" }, "data": client::b64(split), "cwd": folder, "temporary": temporary, "session": resumes, "parent": if id.starts_with('/') { from } else { "" }}))?, command)
     };
+    if !about.is_empty() {
+        // Refused to a session for a pane that is not its own to change: it is open all the same.
+        let _ = client::ask(json!({"op": "about", "pane": pane, "text": about}));
+    }
     // Typed into his own shell, as after a restart, so his functions and
     // profiles are there.
     if !typed.is_empty() {

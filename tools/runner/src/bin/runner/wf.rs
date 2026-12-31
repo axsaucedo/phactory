@@ -118,6 +118,10 @@ fn fields(mut l: &str) -> Result<Vec<Vec<u8>>, String> {
         let mut w = l.as_bytes()[..word].to_vec();
         l = &l[word..];
         if l.starts_with('"') {
+            // The runner takes this quote for its own, and then a pane gets what is no JSON.
+            if w.ends_with(b"{") {
+                return Err(r#"JSON outside of quotes loses its own; write "{\"a\": 1}""#.into());
+            }
             let (s, n) = unquote_prefix(l)?;
             w.extend(s);
             l = &l[n..];
@@ -137,7 +141,9 @@ pub fn load_workflows(dir: &str) -> Result<Vec<Workflow>, String> {
         .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".wf").map(String::from))
         .collect();
     names.sort();
-    names.iter().map(|n| load_workflow(dir, n)).collect()
+    let (good, bad): (Vec<_>, Vec<_>) = names.iter().map(|n| load_workflow(dir, n)).partition(Result::is_ok);
+    let bad: Vec<String> = bad.into_iter().filter_map(Result::err).collect();
+    if bad.is_empty() { Ok(good.into_iter().flatten().collect()) } else { Err(bad.join("\n")) }
 }
 
 /// Where a workflow failed, what was wrong, and the evidence.

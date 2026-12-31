@@ -94,6 +94,7 @@ flowchart TD
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
   ended --> proc
   find --> agents & client & draw & index & look & plug & proc & rows & state & temp & told & waiting
+  full --> command & permit
   fx --> auto & clock & draw & layout & look & state
   heavy --> client & clock & proc
   index --> agents & client & temp
@@ -104,7 +105,7 @@ flowchart TD
   marks --> look & state
   notes
   notify --> client & clock & layout & state
-  permit --> client & command & told
+  permit --> client & command & full & told
   pictures --> draw & marks & vt
   plug --> added & agents & client & layout & rows
   proc

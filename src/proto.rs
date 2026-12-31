@@ -218,6 +218,8 @@ pub struct Req {
     pub id: String,
     /// `wait`: text that ends the wait once it is on the pane's screen.
     pub text: String,
+    /// `wait`: text that ends it once it is not on the pane's screen.
+    pub gone: String,
     /// `restart`: without the countdown, which only the host user may skip.
     pub now: bool,
     /// `newtab`, `split`: the key of a temporary pane (temp.rs), and the pane
