@@ -292,7 +292,7 @@ An agent or a command that ph starts by itself, at set times. ph is the clock; w
 
 | What you can do, and why | How | Proof |
 |---|---|---|
-| See pictures that a program shows in its pane, and scroll them with the rest. Only from programs that place them by characters (the kitty protocol with `U=1`). | automatic, in Ghostty | `g01`, `g02`, `g03`. Real: Ghostty, with our own reader only. |
+| See pictures that a program shows in its pane, and scroll them with the rest. Only from programs that place them by characters (the kitty protocol with `U=1`). | automatic, in Ghostty | `g01`, `g02`, `g42`, `g03`. Real: Ghostty, with our own reader only. |
 | Click a file that your agent names in its answer, and read it beside the pane, at the line it names. | a click on the link, in the pane you are in | `x04`. Real: Claude Code 2.1.358 in a stand-in for Ghostty, by script: a file, one with a line, a folder, a web address, a drag, and the click that comes back. Owner: not tried yet. |
 | Click a folder, as in your agent's status line, and have Neovim open in it beside the pane. | a click on the link, if you have Neovim | `x04`, with a stand-in for Neovim. |
 | Click the ID of a card that the phantom names, as `#q4d`, and that card is open on the Phactory Floor. A thin line under the ID shows that it can be clicked. Nothing is answered by it, and a comment that you are typing there stays. | a click on the ID, in the phantom's pane | `x05`, with a stand-in for the Floor. Real: the Floor of 0949197, by script, also with a comment that is half typed there. The real Claude Code was not tried with it yet. |
