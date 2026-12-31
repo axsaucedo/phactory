@@ -39,6 +39,8 @@ expect A.children="writer one blocked approve Bash: echo written > perm-aff061.t
 # A subagent that waits for its own is over in the records, and comes back later.
 say A report state=clear,id=a9f407939cac1179f
 expect T.row.8~=" +2 now " A.state=blocked
+# Past the 2 s that a notification waits (wait=2).
+advance 2000
 expect@6 banners.lines=1 banners.last~="writer one: approve Bash"
 say A report state=blocked,app=claude-code,kind=permission,msg=approve Bash: echo written > perm-700aac.txt
 expect A.msg="inner writer: approve Bash: echo written > perm-700aac.txt" A.children="writer one working, inner writer blocked approve Bash: echo written > perm-700aac.txt"

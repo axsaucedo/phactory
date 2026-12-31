@@ -19,8 +19,11 @@ say one finish
 expect@5 one.state=done
 say S sh as.sh phantom waiting --look one 'the new list'
 expect S.text~="nobody but one has tried it, so it is not ready for the host user: ph list" S.text~="phantom waiting code 1"
-write hears.sh "clear; $PH_FAKE as phantom $PH_BIN wait --any --timeout 20 > heard & sleep 1; $PH_FAKE as B $PH_BIN tried one 'it opens'; wait; cat heard; echo over"
+write hears.sh "clear; $PH_FAKE as phantom $PH_BIN wait --any --timeout 20 > heard & for i in $(seq 200); do [ -e go ] && break; sleep 0.05; done; $PH_FAKE as B $PH_BIN tried one 'it opens'; wait; cat heard; echo over"
 say S sh hears.sh
+# The try comes once ph counts the wait.
+expect waits=1
+write go ""
 expect@15 S.text~="one done: the list opens | tried by B, ph list" S.text~="it opens" S.text~="over"
 say S sh as.sh phantom waiting --look one 'the new list'
 expect S.text~="phantom waiting code 0"

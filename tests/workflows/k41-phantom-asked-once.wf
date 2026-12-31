@@ -35,13 +35,15 @@ expect@15 focus=phantom phantom.text~="resumed"
 say S clear; sh asked.sh; echo closed-$((1+1))
 expect S.text~="closed-2" S.text~="asked 1 times"
 # It is killed and ph starts it again in its pane.
-write kill.sh "p() { $PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"phantom\") | .pid'; }\none() { ps -axo pid=,ppid= | awk -v p=$(p) '$2 == p { print $1 }'; }\nc=$(one); [ $c -gt 1 ] || exit\nkill -9 $c; for i in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5; n=$(one); [ -n \"$n\" ] && [ \"$n\" != $c ] && echo again && exit; done"
-say S clear; sh kill.sh; sleep 1; sh asked.sh
+write kill.sh "p() { $PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"phantom\") | .pid'; }\none() { ps -axo pid=,ppid= | awk -v p=$(p) '$2 == p { print $1 }'; }\nc=$(one); [ $c -gt 1 ] || exit\nrm -f told-args-phantom\nkill -9 $c; for i in $(seq 100); do sleep 0.05; n=$(one); [ -n \"$n\" ] && [ \"$n\" != $c ] && [ -s told-args-phantom ] && echo again && exit; done"
+say S clear; sh kill.sh; sh asked.sh
 expect@15 S.text~="again\nasked 1 times"
+# The count can be read before a question is written down, so what Claude Code was started with is looked at too.
+expect told-args-phantom~="--resume" told-args-phantom!~="How do things stand?"
 # Its settings have ph wait at such a start, and at no other. An old need is no news then, a new one wakes it.
 say A ask
 expect A.state=blocked
-write wait.sh "jq -c '[.hooks.SessionStart[] | select(.hooks[0].asyncRewake) | .matcher]' phantom/.claude/settings.json; echo '{\"hook_event_name\":\"SessionStart\"}' | $PH_BIN phantom-wait 2> woke; echo \"code $?\"; grep -c blocked woke; grep -c '4 downloads' woke"
+write wait.sh "jq -c '[.hooks.SessionStart[] | select(.hooks[0].asyncRewake) | .matcher]' phantom/.claude/settings.json; echo '{\"hook_event_name\":\"SessionStart\"}' | PH_PACE=40 $PH_BIN phantom-wait 2> woke; echo \"code $?\"; grep -c blocked woke; grep -c '4 downloads' woke"
 say S clear; sh wait.sh
 expect S.text~="[\"resume\"]" waits>=1
 say A y

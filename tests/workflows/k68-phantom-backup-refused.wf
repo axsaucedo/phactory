@@ -10,10 +10,12 @@ newtab A fake:claude agent
 expect A.state=idle
 write turn.sh "echo \"$1\" > clock; echo \"- $2\" >> phantom/rules.md; echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-state --hook"
 write quiet.sh "echo \"$1\" > clock; echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-state --hook"
+# A turn and all that comes of it: ph sends with a program of its own, which outlives the turn. It has the 9 too, so cat ends when that one has.
+write whole.sh "\"$@\" 9>&1 | cat"
 # Until a command says that, or 10 seconds are over.
 write until.sh "want=$1; shift; i=0; while [ $i -lt 100 ]; do got=$(\"$@\" 2>&1); [ \"$got\" = \"$want\" ] && break; sleep 0.1; i=$((i+1)); done; echo \"got $got\""
 write as.sh "$PH_FAKE as $1 $PH_BIN set backup=/x/y.git; echo \"code $?\""
-write git.sh "#!/bin/sh\nREAL=$(cat $PH_DIR/real)\ncase \"$*\" in\n*ls-remote*) echo \"$* HOME=$HOME settings=$GIT_CONFIG_GLOBAL\" >> $PH_DIR/asked; cat $PH_DIR/says >&2; exit $(cat $PH_DIR/code);;\n*get-url*) [ -f $PH_DIR/elsewhere ] && echo https://example.org/elsewhere.git && exit 0;;\n*push*example.org*) [ -f $PH_DIR/slow ] && sleep 3; echo \"$*\" >> $PH_DIR/how; $REAL --git-dir=$PH_DIR/phantom.git push -q $PH_DIR/there.git refs/heads/main; echo pushed >> $PH_DIR/pushes; exit 0;;\nesac\nexec $REAL \"$@\"\n"
+write git.sh "#!/bin/sh\nread -r REAL < $PH_DIR/real\ncase \"$*\" in\n*ls-remote*) echo \"$* HOME=$HOME settings=$GIT_CONFIG_GLOBAL\" >> $PH_DIR/asked; cat $PH_DIR/says >&2; exit $(cat $PH_DIR/code);;\n*get-url*) [ -f $PH_DIR/elsewhere ] && echo https://example.org/elsewhere.git && exit 0;;\n*push*example.org*) n=0; while [ -f $PH_DIR/slow ] && [ $n -lt 60 ]; do sleep 0.05; n=$((n+1)); done; echo \"$*\" >> $PH_DIR/how; $REAL --git-dir=$PH_DIR/phantom.git push -q $PH_DIR/there.git refs/heads/main; echo pushed >> $PH_DIR/pushes; exit 0;;\nesac\nexec $REAL \"$@\"\n"
 say S mkdir bin; command -v git > real; cp git.sh bin/git; chmod +x bin/git; export PATH=$PWD/bin:$PATH PH_NOW_FILE=$PWD/clock; $PH_BIN setup --phantom > /dev/null; git init -q --bare there.git; echo '- a rule' >> phantom/rules.md; echo '2026-12-28 08:00' > clock; echo '{"hook_event_name":"Stop"}' | $PH_BIN phantom-state --hook; touch pushes; clear; echo made
 expect@10 S.text~="made"
 write words.sh "p=blue; for a in https://me:$p'42fish'@example.org/n.git https://$p'42fish'@example.org/n.git me:$p'42fish'@example.org:n.git ssh://me:$p'42fish'@example.org/n.git 'https://example.org/n.git?token='$p'42fish' 'ext::sh -c x' http://example.org/n.git ../n.git -x; do $PH_BIN set backup=\"$a\" 2>&1; done"
@@ -74,19 +76,19 @@ expect popup=
 say S clear; cat pushes; grep -c 'core.hooksPath=/dev/null push' how; jq .sent phantom.git/ph.json
 expect@10 S.text~="pushed\n1\n1\n"
 # No answer any more: nothing goes until there is one again.
-say S clear; echo "fatal: unable to access: Could not resolve host: example.org" > says; sh turn.sh '2026-12-28 09:00' one; sh until.sh true jq '.failing>0' phantom.git/ph.json; cat pushes; echo "fatal: Authentication failed for 'https://example.org/me/notes.git/'" > says; sh turn.sh '2026-12-28 09:01' two; sh until.sh 3 jq .sent phantom.git/ph.json
+say S clear; echo "fatal: unable to access: Could not resolve host: example.org" > says; sh whole.sh sh turn.sh '2026-12-28 09:00' one; sh until.sh true jq '.failing>0' phantom.git/ph.json; cat pushes; echo "fatal: Authentication failed for 'https://example.org/me/notes.git/'" > says; sh whole.sh sh turn.sh '2026-12-28 09:01' two; sh until.sh 3 jq .sent phantom.git/ph.json
 expect@20 S.text~="got true\npushed\ngot 3\n"
 # Somebody makes it public: nothing more goes, and the host user has a row, also when nothing is new for a day.
-say S clear; rm pushes; echo 0 > code; sh quiet.sh '2026-12-29 09:20'; sh until.sh public jq -r .told phantom.git/ph.json; sleep 1; sh turn.sh '2026-12-29 09:40' three; sleep 1; cat pushes
+say S clear; rm pushes; echo 0 > code; sh whole.sh sh quiet.sh '2026-12-29 09:20'; sh until.sh public jq -r .told phantom.git/ph.json; sh whole.sh sh turn.sh '2026-12-29 09:40' three; cat pushes
 expect@20 S.text~="got public\n" S.text~="pushes: No such file"
 phrun W waiting
 expect W.out~="anybody can read https://example.org/me/notes.git, without a login"
-# A yes to one whose server cannot say holds for that one, and the turn is over before a slow network is.
+# A yes to one whose server cannot say holds for that one, and the turn is over before a slow network is: that one takes 3 seconds, or until `slow` is gone.
 say S clear; echo 128 > code; echo "fatal: unable to access: Could not resolve host: example.org" > says; $PH_BIN set backup=git@example.org:me/other.git
 expect@10 T.screen~="ph cannot tell whether a stranger can read it" T.screen~="send them, now and from now on"
 termkeys T y
 expect@10 T.screen~="Done: "
 termkeys T Enter
 expect popup=
-say S clear; touch slow; rm pushes; sh turn.sh '2026-12-29 10:10' four; cat pushes; sh until.sh pushed cat pushes
+say S clear; touch slow; rm pushes; sh turn.sh '2026-12-29 10:10' four; cat pushes; rm slow; sh until.sh pushed cat pushes
 expect@20 S.text~="No such file or directory\ngot pushed\n"
