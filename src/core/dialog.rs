@@ -281,16 +281,16 @@ fn server(name: &str, folder: &str, began: u64) -> Option<String> {
     (says.len() <= 3000).then_some(says)
 }
 
-/// Whether each path that the question names is a file, and is one that an instruction file of the folder or of one above it brings in, itself
-/// or by a file that it brings in.
+/// Whether the question names just what the instruction files of the folder and of those above it bring in from outside of it, themselves or by
+/// a file that they bring in: each path there is such a file, and none is missing. And whether ph could look through all of them.
 fn imports(text: &str, folder: &str, began: u64) -> bool {
     let real = |p: &Path| p.canonicalize().ok().filter(|f| f.is_file());
     let home = |p: &str| PathBuf::from(p.strip_prefix("~/").map_or(p.to_string(), |r| format!("{}/{r}", std::env::var("HOME").unwrap_or_default())));
     let mut named: Vec<PathBuf> = Path::new(folder).ancestors().flat_map(|d| ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"].map(|f| d.join(f))).filter_map(|f| real(&f)).collect();
-    let mut at = 0;
-    while let Some(f) = named.get(at).filter(|_| at < 100).cloned() {
+    let (own, mut at) = (named.len(), 0);
+    while let Some(f) = named.get(at).cloned() {
         at += 1;
-        let (Some(from), Some(t)) = (f.parent(), small(&f, began)) else { continue };
+        let (Some(from), Some(t), true) = (f.parent(), small(&f, began), at <= 100) else { return false };
         let brings = t.split_whitespace().filter_map(|w| real(&from.join(home(w.strip_prefix('@')?.trim_end_matches(['.', ',', ';', ':', ')'])))));
         for b in brings.collect::<Vec<_>>() {
             if !named.contains(&b) {
@@ -298,8 +298,10 @@ fn imports(text: &str, folder: &str, began: u64) -> bool {
             }
         }
     }
-    let mut rows = text.lines().map(str::trim).skip_while(|r| *r != "External imports:").skip(1).take_while(|r| !r.is_empty()).peekable();
-    rows.peek().is_some() && rows.all(|r| r.starts_with(['/', '~']) && real(&home(r)).is_some_and(|f| named.contains(&f) && small(&f, began).is_some()))
+    let rows = text.lines().map(str::trim).skip_while(|r| *r != "External imports:").skip(1).take_while(|r| !r.is_empty());
+    let listed: Option<Vec<PathBuf>> = rows.map(|r| real(&home(r)).filter(|f| r.starts_with(['/', '~']) && named.contains(f))).collect();
+    let (Some(listed), Ok(folder)) = (listed, Path::new(folder).canonicalize()) else { return false };
+    !listed.is_empty() && named[own..].iter().all(|f| f.starts_with(&folder) || listed.contains(f))
 }
 
 /// A file of a project, if it is no longer than such a one is and stands as it did when the agent began, in microseconds: that one has read it
