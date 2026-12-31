@@ -207,7 +207,7 @@ class Agent:
                 r.press(r.floor, '2 %s\r' % c); r.shows(r.floor, 'given in its tab', 15); assert c in r.cards(), 'it was answered'
                 if review:
                     r.press(c, '\r'); time.sleep(2)
-                    print('\n'.join('        | ' + l[:190] for l in r.screen(c).splitlines() if l.strip()), flush=True); r.run('close', c, '--force')
+                    print('\n'.join('        | ' + l[:190] for l in r.screen(c).splitlines() if l.strip()), flush=True); r.run('close', c)
                 else: r.press(r.floor, '3 %s\r' % c); until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards(), 60, 'the end of the question about the hooks')
         def yes():
             r.ask(a, 'touch yes.txt'); r.card(a, 'touch yes.txt')
