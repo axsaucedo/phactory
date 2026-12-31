@@ -232,11 +232,16 @@ pub(super) fn dialog(screen: &str) -> Option<Shown> {
 /// Beside a question whose yes would be for something that ph has not read whole.
 const UNREAD: &str = "ph can't read what a yes would trust here, so Yes opens the tab.";
 
+/// Beside a question about a new MCP server whose command ph cannot say.
+const UNNAMED: &str = "ph can't read which command this starts.";
+
 /// A question about a new MCP server, with what the files of the folder say of it. The screen has only its name, and a yes is remembered: so
-/// its command stands on the card too, and there is no yes where a file cannot be read, says something else than the screen, or has anything
-/// in it that is not shown.
+/// its command stands on the card too. Where a file cannot be read, says something else than the screen, or has anything in it that is not
+/// shown, the card says that in a line, and has Claude Code's question as it is (the phantom, 31 December 2026).
 fn with_files(mut d: Shown, at: Option<(String, u64)>) -> Shown {
-    let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return d };
+    if d.options.iter().all(|o| o.is != "yes") {
+        return d;
+    }
     let first = d.text.lines().next().unwrap_or("").to_string();
     // A name that goes on in the next row is not whole.
     let whole = d.text.lines().nth(1).is_some_and(|r| r.trim().is_empty());
@@ -245,10 +250,7 @@ fn with_files(mut d: Shown, at: Option<(String, u64)>) -> Shown {
     let says = at.filter(|_| whole).and_then(|(folder, began)| server(name, &folder, began)).map(|c| format!("{first}\nIn .mcp.json: {}", plain(&c)));
     match says {
         Some(s) => d.text = d.text.replacen(&first, &s, 1),
-        None => {
-            d.options[yes].is = "";
-            d.note = UNREAD;
-        }
+        None => d.note = UNNAMED,
     }
     d
 }
@@ -671,8 +673,10 @@ impl Core {
         }
         let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return Some(d) };
         // Of one that is longer than its pane the beginning has scrolled away, and what stands on the screen could be taken for the whole.
-        let there = || crate::screen::history_text(&p.term).lines().filter(|r| r.trim().starts_with(PLAIN[1].0)).count();
-        if d.text.trim_start().starts_with(PLAIN[1].0) && (p.cols < 60 || there() != 1) {
+        // And one that stands there twice, or did: one of the two may only be quoted.
+        let asks = d.text.trim_start().lines().next().unwrap_or("").trim_end();
+        let there = || crate::screen::history_text(&p.term).lines().filter(|r| r.trim() == asks).count();
+        if p.cols < 60 || there() != 1 {
             (d.options[yes].is, d.note) = ("", UNREAD);
             return Some(d);
         }
