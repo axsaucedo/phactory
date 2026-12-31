@@ -840,7 +840,7 @@ impl Fx {
         w[1] = clock & 0xff_ffff;
         w[2] = (win.cell.0 & 0xff) << 16 | (win.cell.1 & 0xff) << 8 | (still as u32) | (s.focus as u32) << 1 | (s.prefix as u32) << 2 | (moving as u32) << 3 | ((now < self.cursor[0]) as u32) << 4 | ((now < self.cursor[1]) as u32) << 5 | (s.logos as u32) << 6 | ((s.tabs.len() > MAX_TABS) as u32) << 7;
         w[3] = two(s.cols as i32, s.rows as i32);
-        w[4] = (order.len() as u32) << 16 | (s.tabs.len().min(MAX_TABS) as u32) << 8 | front;
+        w[4] = (order.len() as u32) << 16 | (s.tabs.len().clamp(1, MAX_TABS) as u32) << 8 | front;
         (w[5], w[6], w[7]) = (two(self.ring.0.x, self.ring.0.y), size(self.ring.0, 0), self.ring.1.stamp(now) << 8);
         let lit = if s.tab < MAX_TABS { s.tab as u32 } else { 255 };
         (w[8], w[9], w[10]) = (pair(self.tab.0), pair(self.tab.1), self.tab.2.stamp(now) << 8 | lit);
@@ -866,6 +866,11 @@ impl Fx {
         w[21] = (self.flow / 4.0) as u64 as u32 & 0xff_ffff;
         w[22] = two(win.cols as i32, win.rows as i32);
         w[LEAD_AT] = s.lead.map_or(0, |state| 1 << 5 | ((s.tab == IN_LEAD) as u32) << 4 | state.number());
+        // With every tab hidden the row is empty while the phantom is in front, and without a tab the shader draws nothing in the
+        // whole window. So it is told of one that is a blank cell behind the logo.
+        if s.tabs.is_empty() {
+            (w[TAB], w[TAB + 1], w[TAB + 2]) = (two(s.logo, 1), two(s.logo, 1), 1 << 7);
+        }
         for (i, q) in s.tabs.iter().enumerate().take(MAX_TABS) {
             let Some(t) = self.tabs.get(&q.id) else { continue };
             let o = TAB + i * 4;

@@ -645,7 +645,7 @@ A client whose terminal is Ghostty with our shader gets, besides the cells, numb
 | 1 | the daemon's clock in ms, 24 bits |
 | 2 | a cell's width and height in pixels (8 bits each); then bit 0 nothing may move, 1 the window has the focus, 2 ph waits for the key after its prefix (light round the icons that are keys), 3 a pane moves, 4 the cursor flares because he typed, 5 it has just moved, 6 the marks on the tabs and in the titles are logos, which are pictures, 7 there are more tabs than the 16 of entries 24 to 87, which cells draw |
 | 3 | columns, rows of the layout |
-| 4 | how many panes, how many tabs, which pane has the focus (8 bits each, 255 for none, as while a popup has it) |
+| 4 | how many panes, how many tabs, which pane has the focus (8 bits each, 255 for none, as while a popup has it). There is always a tab, since the shader draws nothing without one: while the row is empty, with every tab hidden and the phantom in front, it is one of a single blank cell behind the φ |
 | 5, 6, 7 | the box the line in front comes from (a box, below), since when |
 | 8, 9, 10 | the tab in front (`from,width`), where its light comes from, since when and in the low 8 bits which tab (255 for none) |
 | 11, 12, 13 | the three colours of the theme, the leading one first |
