@@ -53,10 +53,10 @@
 use crate::daemon::{Daemon, Keys, PACE, Proc, SOCK_N, proc_state, run_dir, sleep_ms};
 use crate::proto::{Reply, Req, Snap, call, op};
 use crate::wf::{NO_FOCUS, PATIENCE, Step, outer_key, settle, timed};
+use crate::sys;
 use ph_tools::{b64_decode, lossy, quote};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::CStr;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
@@ -190,8 +190,7 @@ fn open_pty() -> io::Result<(File, File)> {
     // open after it is closed.
     let open = |path: &str, flags| OpenOptions::new().read(true).write(true).custom_flags(libc::O_NOCTTY | flags).open(path);
     let m = open("/dev/ptmx", libc::O_NONBLOCK)?;
-    // SAFETY: two ioctls on the pty master.
-    if unsafe { libc::ioctl(m.as_raw_fd(), libc::TIOCPTYGRANT as _) | libc::ioctl(m.as_raw_fd(), libc::TIOCPTYUNLK as _) } != 0 {
+    if sys::unlock(&m) != 0 {
         return Err(io::Error::last_os_error());
     }
     let s = open(&device(&m)?, 0)?;
@@ -200,12 +199,7 @@ fn open_pty() -> io::Result<(File, File)> {
 
 /// The name of the program's side of a pty, `/dev/ttys016`.
 fn device(m: &File) -> io::Result<String> {
-    let mut name = [0u8; 128];
-    // SAFETY: writes at most 128 bytes.
-    if unsafe { libc::ioctl(m.as_raw_fd(), libc::TIOCPTYGNAME as _, name.as_mut_ptr()) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(CStr::from_bytes_until_nul(&name).unwrap_or_default().to_string_lossy().into_owned())
+    sys::device(m)
 }
 
 /// Wait up to `ms` for the pty to be ready.
