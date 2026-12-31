@@ -52,3 +52,6 @@ write tells.json "[{\"pane\":\"A\",\"from\":\"B\",\"session\":\"s-a\",\"text\":\
 crash
 expect@20 B.text~="may have arrived; look before you send it again: ph stopped while it typed it. It began: caught" B.text~="given up: its session is gone. It began: stranger" B.text~="given up: it waited 30 minutes. It began: stale"
 expect A.text!~="caught" A.text!~="stranger" A.text!~="stale"
+# And the help says so.
+phrun H help tell
+expect H.out~="it also arrives after a restart of ph." H.out!~="loses it"
