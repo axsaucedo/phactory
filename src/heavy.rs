@@ -232,7 +232,7 @@ fn piece() -> Option<String> {
         if let Some(n) = named.or_else(|| of.iter().rposition(|s| s.as_ref() == Some(&who))) {
             return Some(order[n].clone());
         }
-        who = pane?["parent"].as_str()?.to_string();
+        who = pane?["parent"].as_str().filter(|p| !p.is_empty())?.to_string();
     }
     None
 }
