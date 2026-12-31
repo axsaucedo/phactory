@@ -339,6 +339,8 @@ pub struct Core {
     log_day: String,
     /// The pane `ph focus --waiting` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, (usize, i64, u64))>,
+    /// The pane that was last told that the owner's keys go to it.
+    told_front: Option<PaneId>,
     /// When to interrupt him with a notification.
     notify: Notify,
     /// Said on the status line until then: the key it answers, and what.
@@ -538,6 +540,7 @@ impl Core {
             trail: Trail::default(),
             visit: None,
             jumped: None,
+            told_front: None,
             notify: Notify::new(None, ""),
             notice: None,
             unread: Vec::new(),
@@ -723,6 +726,7 @@ impl Core {
             }
             self.flush_output(&mut out);
             self.guard("a timer", Self::tick);
+            self.guard("the focus", Self::see_front);
             self.guard("the feeds", Self::tell_changes);
             self.guard("a frame", Self::render);
             if let Some(t) = self.shutting
@@ -1904,10 +1908,20 @@ impl Core {
         self.focus_moved(old);
     }
 
+    /// The front changes in more ways than by a move to it: a new tab, a close, a pane that goes elsewhere. Who was in
+    /// front hears of it all the same. Looked at once after all that came together, so that what an agent does and takes
+    /// back is no move.
+    fn see_front(&mut self) {
+        if self.front() != self.told_front {
+            self.focus_moved(self.told_front);
+        }
+    }
+
     /// Programs that asked for focus events hear when the owner's keys
     /// leave them and come to them, as in tmux. A popup is no such move.
-    fn focus_moved(&self, old: Option<PaneId>) {
+    fn focus_moved(&mut self, old: Option<PaneId>) {
         let new = self.front();
+        self.told_front = new;
         if old == new {
             return;
         }

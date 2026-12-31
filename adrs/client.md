@@ -357,7 +357,7 @@ Not built: the phantom hides nothing by itself, and ph does not know of Claude's
 
 ## Focus follows the owner, and programs hear about it
 
-A click focuses the pane under it or picks the tab. Programs that asked for focus events get them when the owner's keys move to or away from their pane, and when his terminal window gains or loses focus. Whether he is looking (a client attached, its window focused, the pane focused) decides when a done or error mark counts as seen (`Core::visible`).
+A click focuses the pane under it or picks the tab. Programs that asked for focus events get them when the owner's keys move to or away from their pane, also by a new tab or a close (`Core::see_front`, `j72`), and when his terminal window gains or loses focus. Whether he is looking (a client attached, its window focused, the pane focused) decides when a done or error mark counts as seen (`Core::visible`).
 
 Why: as in tmux, editors and agents can react to focus, and "seen" must mean he actually saw it.
 

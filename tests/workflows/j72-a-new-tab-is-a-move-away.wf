@@ -1,0 +1,11 @@
+# A program that asked for focus events hears that the keys have left it, also when that is by a new tab, and hears that they are
+# back when that tab is closed.
+ref: tmux
+term T 120 40
+expect clients=1 tabs=1
+split p1 h M fake mouse
+expect focus=M M.text~="mouse ready" M.text!~="\\x1b[O"
+termkeys T C-a c
+expect tabs=2 M.text~="\\x1b[O"
+termkeys T C-a x
+expect tabs=1 focus=M M.text~="\\x1b[I"
