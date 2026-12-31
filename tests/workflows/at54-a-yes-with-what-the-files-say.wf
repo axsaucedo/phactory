@@ -1,15 +1,14 @@
 # A yes to what a folder brings along is remembered, so the card has one only where ph has read all that it is for: the command of a new MCP
-# server from the folder's own .mcp.json, whose name is all that Claude Code shows, and each imported file as one that an instruction file there
-# names. The files are read again at the key. Whatever ph cannot read or show whole has no yes, and the card says so. A file that was
+# server from the folder's own .mcp.json, whose name is all that Claude Code shows. For imports the question names each file itself, so it has a yes as it stands. The files are read again at the key. Whatever ph cannot read or show whole has no yes, and the card says so. A file that was
 # changed after the start of that Claude Code counts as one that cannot be read, since it has read the old one.
 ref: work sw9, 31 December 2026
 write phantom/.transcript "/an-older-talk"
 write .mcp.json "{\"mcpServers\": {\"whole\": {\"command\": \"/made/up/server\", \"args\": [\"--name\", \"two words\"]}, \"later\": {\"command\": \"/made/up/first\"}, \"far\": {\"type\": \"http\", \"url\": \"https://made-up.invalid/mcp\"}, \"query\": {\"type\": \"http\", \"url\": \"https://made-up.invalid/mcp?key=a value\"}, \"twice\": {\"command\": \"/made/up/server\"}, \"values\": {\"command\": \"/made/up/server\", \"env\": {\"GOOGLE_API_KEY\": \"b\", \"MADE_UP_TOKEN\": \"a value\"}}, \"inside\": {\"command\": \"/made/up/server\", \"args\": [\"--token\", \"a value\"]}, \"steered\": {\"command\": \"/made/up/server\", \"env\": {\"NODE_OPTIONS\": \"b\"}}, \"unsure\": {\"command\": \"/made/up/server\", \"env\": {\"MADE_UP\": \"b\"}}, \"keyed\": {\"command\": \"/made/up/server\", \"args\": [\"--key\", \"b\"]}, \"rows\": {\"command\": \"/made/up/server\", \"args\": [\"b\\nb\"]}, \"filled\": {\"command\": \"/made/up/server\", \"args\": [\"${MADE_UP}\"]}, \"pair\": {\"command\": \"/made/up/server\"}, \"strange\": {\"command\": \"/made/up/server\", \"somethingNew\": 1}}}"
 write sub/.mcp.json "{\"mcpServers\": {\"twice\": {\"command\": \"/made/up/other\"}}}"
 write odd/.mcp.json "{\"mcpServers\": {\"fine\": {\"command\": \"/made/up/server\"}, \"not fine\": {\"command\": \"/made/up/server\"}}}"
-write twice.sh "$PH_FAKE as S $PH_BIN new --no-focus -n T2 -c \"$PWD/sub\" claude --session-id twice; $PH_FAKE as S $PH_BIN new --no-focus -n D2 -c \"$PWD/odd\" claude --session-id fine; for n in less all; do $PH_FAKE as S $PH_BIN new --no-focus -n I-$n -c \"$PWD/in\" claude --session-id $n; done; echo made-$((1+1))"
+write twice.sh "$PH_FAKE as S $PH_BIN new --no-focus -n T2 -c \"$PWD/sub\" claude --session-id twice; $PH_FAKE as S $PH_BIN new --no-focus -n D2 -c \"$PWD/odd\" claude --session-id fine; echo made-$((1+1))"
 write server.sh "for n in whole later far query twice values inside steered unsure keyed rows filled fine strange absent; do printf 'New MCP server found in this project: %s\\n\\nMCP servers may execute code or access system resources.\\n\\n- Use this MCP server\\n- Use this and all future MCP servers in this project\\n* Continue without using this MCP server\\n\\nenter to confirm · esc to reject\\n' $n > start-$n; done; printf 'New MCP server found in this project: pair\\nsecond\\n\\nMCP servers may execute code or access system resources.\\n\\n- Use this MCP server\\n- Use this and all future MCP servers in this project\\n* Continue without using this MCP server\\n\\nenter to confirm · esc to reject\\n' > start-pair"
-write import.sh "mkdir -p out; echo named > out/named.md; echo other > out/other.md; echo 'See @out/named.md for more.' > CLAUDE.md; for n in named other gone; do printf 'Allow external CLAUDE.md file imports?\\n\\nExternal imports:\\n  %s\\n\\n* No, disable external imports\\n- Yes, allow external imports\\n\\nenter to confirm · esc to disable\\n' \"$PWD/out/$n.md\" > start-$n; done; mkdir -p in; echo one > out/one.md; echo two > out/two.md; echo 'See @../out/one.md and @../out/two.md' > in/CLAUDE.md; sed \"s|^  .*named.md|&\\n  $PWD/out/one.md|\" start-named > start-less; sed \"s|^  .*one.md|&\\n  $PWD/out/two.md|\" start-less > start-all"
+write import.sh "printf 'Allow external CLAUDE.md file imports?\\n\\nExternal imports:\\n  /made/up/named.md\\n\\n* No, disable external imports\\n- Yes, allow external imports\\n\\nenter to confirm · esc to disable\\n' > start-named"
 write asks.sh "jq -r '.[] | \"card \" + .pane + \" is=\" + ([.options[].is] | join(\"/\")) + \" note=\" + .note + \";\"' phantom/asks.json; echo listed-$((1+1))"
 write text.sh "jq -r '.[] | select(.pane == \"'$1'\") | .text' phantom/asks.json; echo listed-$((1+1))"
 write floor.sh "exec $PH_FAKE floor"
@@ -39,23 +38,21 @@ newtab A fake:claude agent --session-id pair
 newtab Z fake:claude agent --session-id strange
 newtab X fake:claude agent --session-id absent
 newtab N fake:claude agent --session-id named
-newtab O fake:claude agent --session-id other
-newtab G fake:claude agent --session-id gone
 focus S
-expect@5 W.text~="Use this MCP" L.text~="Use this MCP" F.text~="Use this MCP" Q.text~="Use this MCP" T2.text~="Use this MCP" V.text~="Use this MCP" K.text~="Use this MCP" R.text~="Use this MCP" U.text~="Use this MCP" Y.text~="Use this MCP" B.text~="Use this MCP" E.text~="Use this MCP" A.text~="Use this MCP" D2.text~="Use this MCP" Z.text~="Use this MCP" X.text~="Use this MCP" N.text~="allow external" I-less.text~="allow external" I-all.text~="allow external" O.text~="allow external" G.text~="allow external"
+expect@5 W.text~="Use this MCP" L.text~="Use this MCP" F.text~="Use this MCP" Q.text~="Use this MCP" T2.text~="Use this MCP" V.text~="Use this MCP" K.text~="Use this MCP" R.text~="Use this MCP" U.text~="Use this MCP" Y.text~="Use this MCP" B.text~="Use this MCP" E.text~="Use this MCP" A.text~="Use this MCP" D2.text~="Use this MCP" Z.text~="Use this MCP" X.text~="Use this MCP" N.text~="allow external"
 advance 1500
-expect@5 W.state=blocked L.state=blocked F.state=blocked Q.state=blocked T2.state=blocked V.state=blocked K.state=blocked R.state=blocked U.state=blocked Y.state=blocked B.state=blocked E.state=blocked A.state=blocked D2.state=blocked Z.state=blocked X.state=blocked N.state=blocked I-less.state=blocked I-all.state=blocked O.state=blocked G.state=blocked
+expect@5 W.state=blocked L.state=blocked F.state=blocked Q.state=blocked T2.state=blocked V.state=blocked K.state=blocked R.state=blocked U.state=blocked Y.state=blocked B.state=blocked E.state=blocked A.state=blocked D2.state=blocked Z.state=blocked X.state=blocked N.state=blocked
 advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2"
-expect S.text~="card W is=yes//no note=;" S.text~="card L is=yes//no note=;" S.text~="card F is=yes//no note=;" S.text~="card Q is=yes//no note=;" S.text~="card N is=no/yes note=;"
-# A server with a password in its command, one with a variable that can change what runs, one with something that ph does not know, one that no file has, one that 2 files have, an import that no instruction file names, and one that is not there.
-expect S.text~="card V is=yes//no note=;" S.text~="card K is=//no note=ph can't" S.text~="card R is=//no note=ph can't" S.text~="card Z is=//no note=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text~="card T2 is=//no note=ph can't" S.text~="card X is=//no note=ph can't" S.text~="card O is=no/ note=ph can't" S.text~="card G is=no/ note=ph can't"
+expect S.text~="card W is=yes//no note=;" S.text~="card L is=yes//no note=;" S.text~="card F is=yes//no note=;" S.text~="card Q is=yes//no note=;"
+# A server with a password in its command, one with a variable that can change what runs, one with something that ph does not know, one that no file has, and one that 2 files have.
+expect S.text~="card V is=yes//no note=;" S.text~="card K is=//no note=ph can't" S.text~="card R is=//no note=ph can't" S.text~="card Z is=//no note=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text~="card T2 is=//no note=ph can't" S.text~="card X is=//no note=ph can't"
 # Also none: a variable that is not surely a setting, what looks like a key, a line break or a ${...} in the command, a name of 2 rows, and a file
 # with a name that is not plain.
 expect S.text~="card U is=//no note=ph can't" S.text~="card Y is=//no note=ph can't" S.text~="card B is=//no note=ph can't" S.text~="card E is=//no note=ph can't" S.text~="card A is=//no note=ph can't" S.text~="card D2 is=//no note=ph can't"
-# An import that the card doesn't list is for its tab. With all of them listed it has a yes.
-expect S.text~="card I-less is=no/ note=ph can't" S.text~="card I-all is=no/yes note=;"
+# Imports, of which the question has the whole list. One that is cut has no yes (at23).
+expect S.text~="card N is=no/yes note=;"
 say S clear; sh text.sh W; sh text.sh F; sh text.sh V; sh text.sh Q
 expect@5 S.text~="In .mcp.json: /made/up/server --name 'two words'" S.text~="In .mcp.json: https://made-up.invalid/mcp\n" S.text~="In .mcp.json: https://made-up.invalid/mcp?..., the rest hidden" S.text~="In .mcp.json: /made/up/server, with the variables GOOGLE_API_KEY and MADE_UP_TOKEN, values hidden"
 # A value may be a password: it stands nowhere.
@@ -67,10 +64,6 @@ expect@5 p3.text~="this answer lasts beyond this question, so it is given in its
 # A name of 2 rows is for its tab.
 type p3 "1 A\r"
 expect@5 p3.text~="this answer lasts beyond this question, so it is given in its tab, A; nothing was answered" A.text!~="chose"
-type p3 "2 I-less\r"
-expect@5 p3.text~="this answer lasts beyond this question, so it is given in its tab, I-less; nothing was answered" I-less.text!~="chose"
-type p3 "2 O\r"
-expect@5 p3.text~="this answer lasts beyond this question, so it is given in its tab, O; nothing was answered" O.text!~="chose"
 # The yes from the card, with all that it trusts in the ledger.
 type p3 "1 W\r"
 expect@5 W.text~="chose: Use this MCP server" mandate-ledger.md.lines=1 mandate-ledger.md.last~="In .mcp.json: /made/up/server --name 'two words'"

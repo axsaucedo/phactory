@@ -18,7 +18,7 @@ use crate::state::State;
 use crate::vt::{Key, Mode, Terminal};
 use serde_json::{Value, json};
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 /// How often the screens are looked at, while a Floor stands there that can answer.
@@ -200,18 +200,17 @@ pub(super) fn dialog(screen: &str) -> Option<Shown> {
 /// Beside a question whose yes would be for something that ph has not read whole.
 const UNREAD: &str = "ph can't read what a yes would trust here, so Yes opens the tab.";
 
-/// A question about what a folder brings along, with what its files say of it. The screen has only the name of an MCP server, and a yes is
-/// remembered: so its command stands on the card too, and there is no yes where a file cannot be read, says something else than the
-/// screen, or has anything in it that is not shown.
+/// A question about a new MCP server, with what the files of the folder say of it. The screen has only its name, and a yes is remembered: so
+/// its command stands on the card too, and there is no yes where a file cannot be read, says something else than the screen, or has anything
+/// in it that is not shown.
 fn with_files(mut d: Shown, at: Option<(String, u64)>) -> Shown {
     let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return d };
     let first = d.text.lines().next().unwrap_or("").to_string();
     // A name that goes on in the next row is not whole.
     let whole = d.text.lines().nth(1).is_some_and(|r| r.trim().is_empty());
-    let says = at.and_then(|(folder, began)| match first.trim().strip_prefix(PLAIN[0].0) {
-        Some(name) => server(name, &folder, began).filter(|_| whole).map(|c| format!("{first}\nIn .mcp.json: {}", plain(&c))),
-        None => imports(&d.text, &folder, began).then(|| first.clone()),
-    });
+    // Its imports Claude Code names itself, and in its tab they would see no more: that question is whole as it stands.
+    let Some(name) = first.trim().strip_prefix(PLAIN[0].0) else { return d };
+    let says = at.filter(|_| whole).and_then(|(folder, began)| server(name, &folder, began)).map(|c| format!("{first}\nIn .mcp.json: {}", plain(&c)));
     match says {
         Some(s) => d.text = d.text.replacen(&first, &s, 1),
         None => {
@@ -281,29 +280,6 @@ fn server(name: &str, folder: &str, began: u64) -> Option<String> {
     (says.len() <= 3000).then_some(says)
 }
 
-/// Whether the question names just what the instruction files of the folder and of those above it bring in from outside of it, themselves or by
-/// a file that they bring in: each path there is such a file, and none is missing. And whether ph could look through all of them.
-fn imports(text: &str, folder: &str, began: u64) -> bool {
-    let real = |p: &Path| p.canonicalize().ok().filter(|f| f.is_file());
-    let home = |p: &str| PathBuf::from(p.strip_prefix("~/").map_or(p.to_string(), |r| format!("{}/{r}", std::env::var("HOME").unwrap_or_default())));
-    let mut named: Vec<PathBuf> = Path::new(folder).ancestors().flat_map(|d| ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"].map(|f| d.join(f))).filter_map(|f| real(&f)).collect();
-    let (own, mut at) = (named.len(), 0);
-    while let Some(f) = named.get(at).cloned() {
-        at += 1;
-        let (Some(from), Some(t), true) = (f.parent(), small(&f, began), at <= 100) else { return false };
-        let brings = t.split_whitespace().filter_map(|w| real(&from.join(home(w.strip_prefix('@')?.trim_end_matches(['.', ',', ';', ':', ')'])))));
-        for b in brings.collect::<Vec<_>>() {
-            if !named.contains(&b) {
-                named.push(b);
-            }
-        }
-    }
-    let rows = text.lines().map(str::trim).skip_while(|r| *r != "External imports:").skip(1).take_while(|r| !r.is_empty());
-    let listed: Option<Vec<PathBuf>> = rows.map(|r| real(&home(r)).filter(|f| r.starts_with(['/', '~']) && named.contains(f))).collect();
-    let (Some(listed), Ok(folder)) = (listed, Path::new(folder).canonicalize()) else { return false };
-    !listed.is_empty() && named[own..].iter().all(|f| f.starts_with(&folder) || listed.contains(f))
-}
-
 /// A file of a project, if it is no longer than such a one is and stands as it did when the agent began, in microseconds: that one has read it
 /// at its start and not since. By the time of the last change of any kind, which also a file that was moved there has.
 fn small(f: &Path, began: u64) -> Option<String> {
@@ -326,7 +302,7 @@ fn once(rows: &[&str], heading: &str) -> bool {
 }
 
 /// Of the questions without numbers those with a plain yes and a plain no: how the first row begins, and all of the answers in their order.
-/// Their yes is remembered, so it is on a card only where `with_files` has read what it is for.
+/// Their yes is remembered, so it is on a card only where all that it is for stands there (`with_files`).
 /// The same answers under other words are another question, and get no key. Claude Code
 /// 2.1.358 remembers each of these for the project: seen in its files with `make agents-real`.
 const PLAIN: [(&str, &[(&str, &str)]); 2] = [
