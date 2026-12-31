@@ -1479,13 +1479,15 @@ fn hooks_page(file: &str, all: &[(String, String)], at: usize, on: &HooksAt) -> 
 fn three_rows(command: &str) -> String {
     let wide = (size().0 as usize).saturating_sub(14).max(1);
     let mut rows = vec![String::new()];
-    for w in command.split(' ') {
+    // A word that is longer than a row is broken, as the path of ph can be.
+    let words = command.split(' ').flat_map(|w| w.chars().collect::<Vec<_>>().chunks(wide).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>());
+    for w in words {
         let last = rows.len() - 1;
         if rows[last].is_empty() || rows[last].chars().count() + 1 + w.chars().count() <= wide {
             let between = if rows[last].is_empty() { "" } else { " " };
             rows[last] += &format!("{between}{w}");
         } else {
-            rows.push(w.into());
+            rows.push(w);
         }
     }
     if rows.len() > 3 {
