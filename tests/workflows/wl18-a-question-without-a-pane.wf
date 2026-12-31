@@ -1,6 +1,6 @@
 # A question on the screen of a pane that is gone waits for nobody: at its start ph marks it as read, so the status line and `ph waiting` don't count it
 # as blocked. 5 such rows, "trust this folder", were 5 days old when the host user saw "5 blocked" with nothing open on 31 December 2026. What broke
-# off without a pane stays, since its session can be resumed, and so does the question of a pane that is there.
+# off without a pane stays, since its session can be resumed, and so does a question that a pane asks after the start.
 ref: own, after what the host user saw on 31 December 2026
 size 140 40
 newtab S /bin/sh
@@ -15,8 +15,13 @@ say S clear; sh old.sh
 expect@5 S.text~="rows-2"
 crash
 expect@20 A.state=idle
+# The program that asked in A has ended with ph, and the one that is back asks nothing.
+phrun W waiting --json
+expect W.out!~="old-1" W.out!~="old-2" W.out~="old-3"
+expect@5 T.row.39!~="blocked"
+say A ask
+expect@5 A.state=blocked T.row.39~="1 blocked"
 phrun W waiting --json
 expect W.out~="\"who\":\"A\"" W.out!~="old-1" W.out!~="old-2" W.out~="old-3"
-expect@5 T.row.39~="1 blocked" T.row.39!~="3 blocked"
 phrun H waiting --history
 expect H.out~="old-1" H.out~="old-2" unhandled=0
