@@ -1,0 +1,46 @@
+# With his words the phantom gets one list of what is new, a line for each session: its newest state. What asks stands first. None
+# for a session that only is at work. One that came and went between two prompts is named once.
+ref: the host user on card gh3, 31 December 2026: less noise
+size 130 50
+write .git "none"
+newtab S /bin/sh
+newtab A fake:claude agent
+newtab B fake:claude agent
+newtab C fake:claude agent
+phrun R rename-tab 2 shop
+phrun R rename-tab 3 docs
+phrun R rename-tab 4 yard
+expect A.state=idle B.state=idle C.state=idle
+write hook.sh "jq -nc --arg e \"$1\" --arg p \"$2\" '{hook_event_name:$e,prompt:$p}' | $PH_BIN phantom-state --hook > $3"
+write t.sh "$PH_BIN setup --phantom > /dev/null; echo set''up"
+say S sh t.sh
+expect@10 S.text~="setup"
+say S clear; sh hook.sh SessionStart '' one; echo sta''rt
+expect@10 S.text~="start"
+phbg W phantom-wait
+expect@10 waits>=1
+# A works and ends twice, B asks, C is at work, and D comes and goes.
+say A work
+expect A.state=working
+say A finish
+expect A.state=done
+say A work
+expect A.state=working
+say A finish
+expect A.state=done
+say C work
+expect C.state=working
+newtab D fake:claude agent
+expect D.state=idle
+say D work
+expect D.state=working
+say D finish
+expect D.state=done
+sleep 1900
+phrun X close D
+expect X.code=0
+say B ask
+expect B.state=blocked
+expect@15 W.code=2
+say S clear; sh hook.sh UserPromptSubmit 'how is it?' two; echo "A $(grep -c '"shop"' two) C $(grep -c '"yard"' two) D $(grep -c '^- D: closed\|^- D.*closed' two)"; grep -o '^- [A-Z][^:(]*\((done)\)\?' two; grep -c 'Ended since' two
+expect@10 S.text~="A 1 C 0 D 1\n- Needs the host user" S.text~="\n0\n"

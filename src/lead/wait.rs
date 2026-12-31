@@ -180,16 +180,54 @@ pub fn clear_had() {
     let _ = with(|w| super::panel::take_out(&mut w.had));
 }
 
-/// Prints what has come and what has ended since it was told last, once: for his next words.
+/// Prints what has come since it was told last, once: for his next words.
 pub fn tell_ended() {
     let (notes, post) = (noted(None), post(true));
     let new: String = [notes.as_deref(), post.as_ref().map(|p| p.text.as_str())].into_iter().flatten().map(|n| format!("{n}\n\n")).collect();
-    say(std::io::stdout(), &(new + &over()), post.as_ref());
+    say(std::io::stdout(), &new, post.as_ref());
 }
 
-fn over() -> String {
-    let ended = with(|w| std::mem::take(&mut w.ended)).unwrap_or_default();
-    if ended.is_empty() { String::new() } else { format!("Ended since you last heard, and nobody woke you for it:\n{}\n\n", ended.join("\n")) }
+/// What has ended since it was told last. It stays in `.wake` until the list with it was given (`given`).
+pub fn ended() -> Vec<String> {
+    with(|w| w.ended.clone()).unwrap_or_default()
+}
+
+/// Those lines were in the list.
+pub fn given(lines: &[String]) {
+    let _ = with(|w| {
+        for line in lines {
+            w.ended.iter().position(|l| l == line).map(|i| w.ended.remove(i));
+        }
+    });
+}
+
+/// Of a line of `line`: the pane.
+fn of(line: &str) -> &str {
+    line.split(' ').nth(2).unwrap_or("")
+}
+
+fn failed(line: &str) -> bool {
+    line.split(": ").next().is_some_and(|head| head.ends_with(" failed"))
+}
+
+/// One line for each session, by the name of its pane: what came of it last, also if it was closed since.
+pub fn one_each(lines: &[String]) -> Vec<(String, String)> {
+    let mut all: Vec<(String, String)> = Vec::new();
+    for name in lines.iter().map(|l| of(l)) {
+        if all.iter().any(|a| a.0 == name) {
+            continue;
+        }
+        let its = || lines.iter().filter(|l| of(l) == name);
+        let closed = its().last().is_some_and(|l| l.ends_with(" closed"));
+        let came = its().rfind(|l| !l.ends_with(" closed"));
+        let text = match came {
+            Some(l) if !closed => l.clone(),
+            Some(l) => format!("- {name}: closed, after: {}", l.trim_start_matches("- ")),
+            None => format!("- {name}: closed"),
+        };
+        all.push((name.into(), text));
+    }
+    all
 }
 
 fn line(e: &Value, panes: &[Value]) -> String {
@@ -306,13 +344,15 @@ pub fn hook() -> i32 {
         }
         let panes = panes();
         let (ended, needs): (Vec<Value>, Vec<Value>) = events.into_iter().partition(|e| e["why"] == "done" || e["why"] == "closed");
+        let events_that_failed: Vec<Value> = needs.iter().filter(|e| e["why"] == "failed").cloned().collect();
         let needs: Vec<String> = rings.into_iter().chain(needs.iter().filter(|e| open(e, &panes)).map(|e| line(e, &panes))).collect();
         let told = with(|w| {
             if w.turn != me {
                 return None; // the one after it hears the same
             }
             w.since = since;
-            w.ended.extend(ended.iter().map(|e| line(e, &panes)));
+            // Also one that failed, which wakes it: it may be closed by the time of the next list.
+            w.ended.extend(ended.iter().chain(events_that_failed.iter()).map(|e| line(e, &panes)));
             let over = w.ended.len().saturating_sub(KEPT);
             w.ended.drain(..over);
             let turns = if due { std::mem::take(&mut w.turns) } else { Vec::new() };
@@ -325,7 +365,9 @@ pub fn hook() -> i32 {
             w.ended.retain(|l| !look.iter().any(|p| l.split(' ').nth(2) == p["name"].as_str()));
             (!needs.is_empty() || !look.is_empty()).then(|| {
                 w.turn.clear();
-                (if needs.is_empty() { Vec::new() } else { std::mem::take(&mut w.ended) }, look)
+                let (kept, told): (Vec<String>, Vec<String>) = std::mem::take(&mut w.ended).into_iter().partition(|l| needs.is_empty() || failed(l));
+                w.ended = kept;
+                (told, look)
             })
         });
         if let Ok(Some((ended, look))) = told {
@@ -337,7 +379,7 @@ pub fn hook() -> i32 {
             let post = post(true);
             let more = post.as_ref().map(|p| format!("\n\n{}", p.text)).unwrap_or_default();
             let look = if look.is_empty() { more } else { format!("\n\nAnd {look}{more}") };
-            let ended = if ended.is_empty() { String::new() } else { format!("\n\nEnded meanwhile, which needs no turn of its own:\n{}", ended.join("\n")) };
+            let ended = if ended.is_empty() { String::new() } else { format!("\n\nEnded meanwhile, which needs no turn of its own:\n{}", one_each(&ended).into_iter().map(|e| e.1).collect::<Vec<_>>().join("\n")) };
             say(std::io::stderr(), &format!("{WOKE} this needs the host user or stands still.\n{}{ended}\n\nSee to the first part, put into the list of the host user what is theirs (ph waiting --add) or say why not (ph waiting --drop), tell them in a few sentences only what they have to know or do, and end your turn. ph waits for the next.{look}\n", needs.join("\n")), post.as_ref());
             return 2;
         }
