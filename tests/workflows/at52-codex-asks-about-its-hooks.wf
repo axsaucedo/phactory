@@ -72,6 +72,20 @@ type A "\x1b"
 sleep 300
 type A "\x1b"
 expect@5 A.text~="trusted none"
+# They typed there a moment before their yes, so they may be there still: ph refuses it at once and presses nothing.
+advance 5000
+say A hooks two
+advance 1500
+expect@20 asks~="A dialog"
+focus A
+termkeys T Up
+termkeys T C-a g
+expect@5 focus=phantom
+type p4 "1@h5 A\r"
+expect@5 p4.text~="You were in its tab, so your yes pressed nothing. Answer there." A.text~="Lifecycle hooks from config" A.text!~="trusted" mandate-ledger.md.lines=3
+advance 11000
+type p4 "2 A\r"
+expect@10 A.text~="trusted none"
 # What looks like a password stands on no card: no yes, and none that the Floor sends.
 write word "Stop|/made/up/first --password abc"
 say A hooks word
@@ -80,7 +94,7 @@ expect@15 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text~="card A note=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text!~="abc" S.text~="option 1 Trust all and continue lasting=true is=\n"
 type p4 "1 A\r"
-expect@5 p4.text~="this answer lasts beyond this question, so it is given in its tab, A; nothing was answered" A.text!~="trusted" mandate-ledger.md.lines=3
+expect@5 p4.text~="this answer lasts beyond this question, so it is given in its tab, A; nothing was answered" A.text!~="trusted" mandate-ledger.md.lines=4
 type p4 "2 A\r"
 expect@10 A.text~="trusted none"
 # One that ph could read for the card and not after the yes: nothing is pressed, and the Floor hears why.
@@ -92,7 +106,7 @@ write later "Stop|/made/up/first --password abc"
 type p4 "1@h4 A\r"
 expect@15 asks~="can't read what a yes would trust here"
 say S clear; sh see.sh
-expect@5 S.text~="h4 not entered ph couldn't read the hooks again, so your yes pressed nothing. Answer in the tab." A.text!~="trusted" mandate-ledger.md.lines=4
+expect@5 S.text~="h4 not entered ph couldn't read the hooks again, so your yes pressed nothing. Answer in the tab." A.text!~="trusted" mandate-ledger.md.lines=5
 type p4 "2 A\r"
 expect@10 A.text~="trusted none"
 # A list that counts more than the page of its event has: ph could not read all, so no yes.
