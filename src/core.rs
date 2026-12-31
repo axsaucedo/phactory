@@ -323,6 +323,8 @@ pub struct Core {
     /// The commands of sessions that run, for the line in the log when one ends.
     commands: commands::Commands,
     tells: Vec<tell::Tell>,
+    /// What of those `tells.json` has.
+    waiting_kept: Vec<tell::Waiting>,
     compacts: Vec<compact::Compact>,
     permits: permit::Permits,
     answers: answers::Answers,
@@ -521,6 +523,7 @@ impl Core {
             missing: Default::default(),
             commands: Default::default(),
             tells: Vec::new(),
+            waiting_kept: Vec::new(),
             compacts: Vec::new(),
             permits: Default::default(),
             answers: Default::default(),

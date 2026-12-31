@@ -19,10 +19,14 @@ use serde::{Deserialize, Serialize};
 use crate::clock::Instant;
 use crate::disk;
 use std::collections::BTreeMap;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::time::Duration;
 
 /// So many layouts from before panes were lost are kept.
 const KEPT: usize = 5;
+/// The file of the messages that wait.
+const WAITING: &str = "tells.json";
 /// How long the status line says that something cannot be saved.
 const SAID: Duration = Duration::from_secs(8);
 
@@ -237,6 +241,22 @@ impl Core {
         None
     }
 
+    /// The messages that wait (tell.rs), in a file that only the host user reads, and none once all are handed over.
+    pub(super) fn save_waiting(&self, waiting: &[super::tell::Waiting]) -> bool {
+        let Some(path) = self.dir().map(|d| format!("{d}/{WAITING}")) else { return false };
+        if waiting.is_empty() {
+            return std::fs::remove_file(&path).is_ok() || !std::path::Path::new(&path).exists();
+        }
+        let tmp = format!("{path}.tmp");
+        let file = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp);
+        let kept = file.and_then(|mut f| f.write_all(&serde_json::to_vec(waiting)?)).and_then(|_| std::fs::rename(&tmp, &path));
+        match &kept {
+            Ok(()) => disk::soon(&path),
+            Err(e) => eprintln!("ph: cannot write {path}: {e}"),
+        }
+        kept.is_ok()
+    }
+
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
         let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), backup: self.lead.backup.clone(), awake: self.awake.mode.clone(), copilot: self.copilot.clone(), copilot_account: self.account.clone() }) else { return };
@@ -401,7 +421,10 @@ impl Core {
         // Only for one that cannot be read. One that is not there was forgotten on purpose.
         let good = std::path::Path::new(&path).exists().then(|| std::fs::read(format!("{path}{}", disk::GOOD)).ok()).flatten().and_then(|b| serde_json::from_slice::<Saved>(&b).ok());
         let then = if good.is_some() { "the last one that was whole is taken, from about a second before" } else { "ph starts empty" };
-        let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", then).or(good) else { return };
+        let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", then).or(good) else {
+            self.save_waiting(&[]); // forgotten with the panes that they were for
+            return;
+        };
         self.on_disk.0 = s.panes.len();
         let mut cut = self.were_working();
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
@@ -562,6 +585,10 @@ impl Core {
                     self.was_cut(cut.swap_remove(c), id, sp.agent.clone());
                 }
             }
+        }
+        if let Some(file) = self.dir().map(|d| format!("{d}/{WAITING}")) {
+            let waiting: Vec<super::tell::Waiting> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).map_err(|e| eprintln!("ph: cannot read {file}: {e}")).ok()).unwrap_or_default();
+            self.take_back(waiting);
         }
         self.missing.also(unknown);
         self.notify.restore(s.notify, self.announced());

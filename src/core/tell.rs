@@ -45,6 +45,11 @@ const LOOK: Duration = Duration::from_millis(500);
 /// How long a message is held for his line. Then its sender hears that it did not arrive.
 const HELD: Duration = Duration::from_secs(30 * 60);
 
+/// Why one that a ph before had is not handed over.
+const GONE: &str = "its session is gone";
+const LATE: &str = "it waited 30 minutes";
+const CUT: &str = "ph stopped while it typed it";
+
 pub(super) struct Tell {
     pane: PaneId,
     text: String,
@@ -67,8 +72,29 @@ pub(super) struct Tell {
     id: String,
     /// It is about the comments on this page (comments.rs).
     page: Option<Page>,
+    /// `Waiting::until`, or 0 while it was never held or kept.
+    until: i64,
+    /// Of one that a ph before this one had: the session that it is for.
+    back: Option<String>,
     /// For the phantom too it is typed if it can be: it is to go on after a stop of ph, and no session's message.
     typed: bool,
+}
+
+/// A message that waits, as `tells.json` has it, so that a restart or a crash does not lose it.
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq)]
+pub(super) struct Waiting {
+    /// The panes by their names.
+    pane: String,
+    from: String,
+    /// The session in `pane`, which after a restart is the only one that gets it.
+    session: String,
+    text: String,
+    typed: bool,
+    held: bool,
+    /// It is being typed, or may be: it is never typed again.
+    typing: bool,
+    /// After a restart it is given up then, in seconds of the epoch: as long after it was first held as one is held at all.
+    until: i64,
 }
 
 impl Tell {
@@ -79,7 +105,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, typed: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, until: 0, back: None, typed: false }
     }
 }
 
@@ -273,9 +299,9 @@ impl Core {
         self.go_on_telling();
     }
 
-    /// Its session has said its first state, so what waits for that waits no longer.
+    /// Its session has said its first state, so what waits for that waits no longer. Not a held one: its `due` is when it is given up.
     pub(super) fn tell_again(&mut self, id: PaneId) {
-        self.tells.iter_mut().filter(|t| t.pane == id && t.later()).for_each(|t| t.due = Instant::now());
+        self.tells.iter_mut().filter(|t| t.pane == id && !t.held && t.later()).for_each(|t| t.due = Instant::now());
     }
 
     pub(super) fn tell_due(&self) -> Option<Instant> {
@@ -286,10 +312,95 @@ impl Core {
         self.tells.iter().filter(|t| t.step != Step::Wait || t.reply.is_none() || t.due > now).map(|t| t.due).chain(his).chain(keys).min()
     }
 
+    /// What has to be there after a restart: every message that nobody waits for and that its agent does not have yet. Not a yes, which
+    /// must not come late, not an answer from the Floor, and not what says that a page has comments.
+    fn to_keep(&mut self) -> Vec<Waiting> {
+        let mut kept = Vec::new();
+        for i in 0..self.tells.len() {
+            let t = &self.tells[i];
+            if t.reply.is_some() || t.yes.is_some() || !t.id.is_empty() || t.page.is_some() || t.step == Step::Sent {
+                continue;
+            }
+            let session = t.back.clone().unwrap_or_else(|| self.panes.get(&t.pane).and_then(|p| p.agent.as_ref()).map_or(String::new(), |a| a.id.clone()));
+            let (pane, from) = (self.name_of(Some(t.pane)), self.name_of(t.from));
+            let t = &mut self.tells[i];
+            if t.until == 0 {
+                t.until = clock::epoch() + HELD.as_secs() as i64;
+            }
+            kept.push(Waiting { pane, from, session, text: t.text.clone(), typed: t.typed, held: t.held, typing: t.step == Step::Typed, until: t.until });
+        }
+        kept
+    }
+
+    /// Into the file, if it is not what is there already. Not while ph stops, when the panes close one by one.
+    pub(super) fn keep_waiting(&mut self) {
+        if self.shutting.is_some() {
+            return;
+        }
+        let now = self.to_keep();
+        if now != self.waiting_kept && self.save_waiting(&now) {
+            self.waiting_kept = now;
+        }
+    }
+
+    /// Before anything of it reaches a pane: the file says that it may have, so that a ph that is killed now does not type it again.
+    fn about_to_type(&mut self, t: &Tell) {
+        let pane = self.name_of(Some(t.pane));
+        let mut kept = self.waiting_kept.clone();
+        let Some(w) = kept.iter_mut().find(|w| !w.typing && w.pane == pane && w.text == t.text) else { return };
+        w.typing = true;
+        // Without the mark there must be no file: a message that is lost can be sent again.
+        if !self.save_waiting(&kept) {
+            self.save_waiting(&[]);
+        }
+        self.waiting_kept = kept;
+    }
+
+    /// Those of the ph before, ahead of what this one has to say. Of one that was being typed nobody knows what came of it.
+    pub(super) fn take_back(&mut self, waiting: Vec<Waiting>) {
+        let mut back = Vec::new();
+        for w in waiting {
+            // An empty name means the pane in front to pane_by_name.
+            let named = |n: &str| self.pane_by_name(n).filter(|_| !n.is_empty());
+            // A held one is looked at until it is given up, any other now and then.
+            let due = Instant::now() + if w.held { Duration::from_secs((w.until - clock::epoch()).max(0) as u64) } else { Duration::ZERO };
+            let t = Tell { from: named(&w.from), typed: w.typed, held: w.held, until: w.until, back: Some(w.session), due, ..Tell::of_ph(named(&w.pane).unwrap_or(0), w.text) };
+            if w.typing {
+                back.extend(self.given_up(&Tell { step: Step::Sent, ..t }, CUT));
+            } else {
+                back.push(t);
+            }
+        }
+        self.tells.splice(0..0, back);
+        self.keep_waiting();
+    }
+
+    /// Why one of the ph before is not handed over any more: only the session that it was for gets it, and not for good.
+    fn lost(&self, t: &Tell) -> Option<&'static str> {
+        let session = t.back.as_ref().filter(|_| t.step == Step::Wait)?;
+        if clock::epoch() >= t.until {
+            return Some(LATE);
+        }
+        let there = self.panes.get(&t.pane).and_then(|p| p.agent.as_ref()).is_some_and(|a| !a.id.is_empty() && a.id == *session);
+        (!there).then_some(GONE)
+    }
+
+    /// Its sender hears of one that is given up.
+    fn given_up(&self, t: &Tell, why: &str) -> Option<Tell> {
+        let (pane, text) = (self.name_of(Some(t.pane)), one_line(t.text.split_once('\n').map_or("", |t| t.1)));
+        let pane = if pane.is_empty() { "a pane".into() } else { format!("pane {pane}") };
+        let came = if t.step == Step::Sent { "may have arrived; look before you send it again" } else { "did not arrive, and is given up" };
+        t.from.map(|from| Tell::of_ph(from, format!("From ph: your message to {pane} {came}: {why}. It began: {}", short(&text, 80))))
+    }
+
     /// Each message as far as it can go now, one after another for one pane.
     pub(super) fn go_on_telling(&mut self) {
         let mut left: Vec<Tell> = Vec::new();
         for mut t in std::mem::take(&mut self.tells) {
+            if let Some(why) = self.lost(&t) {
+                left.extend(self.given_up(&t, why));
+                continue;
+            }
             // One that is to be tried again holds nothing up.
             let first = (t.held || !t.later()) && !left.iter().any(|l| l.pane == t.pane && (!l.later() || t.held && l.held));
             let answer = if first { self.step(&mut t) } else { None };
@@ -297,16 +408,13 @@ impl Core {
                 left.extend(self.tell_page(t, page, answer));
                 continue;
             }
+            // A held one waits also for a session that is on its way back after a start of ph.
+            let coming = self.panes.get(&t.pane).is_some_and(|p| p.resuming && p.exit.is_empty() && t.step == Step::Wait);
             // Refused now, but its agent is there and may take it later.
             let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != State::None && t.step == Step::Wait);
             match answer {
-                Some(Err(_)) if t.held && agent.is_some() && Instant::now() < t.due => left.push(t),
-                Some(Err(why)) if t.held => {
-                    let (pane, text) = (self.name_of(Some(t.pane)), one_line(t.text.split_once('\n').map_or("", |t| t.1)));
-                    let pane = if pane.is_empty() { "a pane".into() } else { format!("pane {pane}") };
-                    let came = if t.step == Step::Sent { "may have arrived; look before you send it again" } else { "did not arrive, and is given up" };
-                    left.extend(t.from.map(|from| Tell::of_ph(from, format!("From ph: your message to {pane} {came}: {why}. It began: {}", short(&text, 80)))));
-                }
+                Some(Err(_)) if t.held && (agent.is_some() || coming) && Instant::now() < t.due => left.push(t),
+                Some(Err(why)) if t.held => left.extend(self.given_up(&t, &why)),
                 // Also if its session is still on its way back after a start of ph: that is told as soon as it is there (`tell_again`).
                 Some(Err(_)) if t.reply.is_none() && (agent.is_some() || t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.agent.is_some() && p.exit.is_empty())) => {
                     t.due = Instant::now() + AGAIN;
@@ -317,7 +425,11 @@ impl Core {
                     if let Some(reply) = t.reply.take() {
                         let _ = reply.send(Some(Reply::text("held".into())));
                     }
-                    (t.held, t.due) = (true, Instant::now() + HELD);
+                    // The 30 minutes of one that a ph before had go on from when they began.
+                    if t.back.is_none() {
+                        t.until = clock::epoch() + HELD.as_secs() as i64;
+                    }
+                    (t.held, t.due) = (true, Instant::now() + Duration::from_secs((t.until - clock::epoch()).max(0) as u64));
                     let (pane, from) = (self.name_of(Some(t.pane)), self.name_of(t.from));
                     self.log(serde_json::json!({"op": "tell", "by": "held", "pane": pane, "from": from}));
                     left.push(t);
@@ -347,6 +459,7 @@ impl Core {
             }
         }
         self.tells = left;
+        self.keep_waiting();
         // The message is sent: now what he typed meanwhile.
         // Never into Claude Code's list, while ph is at it.
         let visited = self.permits.visit.as_ref().map(|v| v.pane);
@@ -437,28 +550,42 @@ impl Core {
             // Enter was sent there just now, and what follows at once would be joined to that line.
             Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
             Step::Wait if t.reply.is_some() && !over => return None,
+            // One of a ph before waits until its agent is at rest.
+            Step::Wait if t.back.is_some() && p.state == State::Working => {
+                if !t.held {
+                    t.due = now + AGAIN;
+                }
+                return None;
+            }
             // Not at a question that ph knows, nor behind a line of his: that is refused at once, or held.
             Step::Wait if !t.held && now < t.tries && !p.at_prompt() && !p.unsent() && self.no_line(t.pane) && !stands(&p.term) => (t.due, t.waited) = (t.tries.min(now + LOOK), true),
             Step::Wait => {
                 let why = self.keeps_out(p, t.held);
                 // ph's word to go on is typed there if it can be: after a start of ph no hook may wait yet.
-                if t.yes.is_none() && (!t.typed || why.is_some()) && self.by_hook(p) && self.post(&t.text) {
-                    let (pane, from) = (p.name.clone(), self.name_of(t.from));
-                    let why = why.map(|w| super::reason(&w, std::slice::from_ref(&p.msg)));
-                    self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
-                    return Some(Ok("taken"));
-                }
+                let hook = t.yes.is_none() && (!t.typed || why.is_some()) && self.by_hook(p);
                 // With room for the marks of a paste and the Enter, or that would be left out.
-                if let Some(why) = why.or_else(|| p.input.full(t.text.len() + 20)) {
+                let why = if hook { why.map(|w| super::reason(&w, std::slice::from_ref(&p.msg))) } else { why.or_else(|| p.input.full(t.text.len() + 20)) };
+                if let Some(why) = why.as_ref().filter(|_| !hook) {
                     let late = if t.yes.is_some() && p.unsent() { ", and a yes is not held for later" } else { "" };
                     return Some(Err(format!("{why}{late}; nothing was typed")));
                 }
                 // Without bracketed paste each line would be a message of its own.
                 let whole = p.term.mode(Mode::BRACKETED_PASTE).unwrap_or(false);
+                self.about_to_type(t);
+                if hook {
+                    if !self.post(&t.text) {
+                        return None; // the mark is taken off again at the end of this pass
+                    }
+                    let (pane, from) = (self.name_of(Some(t.pane)), self.name_of(t.from));
+                    self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
+                    return Some(Ok("taken"));
+                }
                 let text = if whole { t.text.clone() } else { one_line(&t.text) };
                 (t.step, t.due) = (Step::Typed, now + PAUSE);
-                p.input.send(vt::paste(text.as_bytes(), whole));
-                self.panes.entry(t.pane).and_modify(|p| p.telling = Some(now + PAUSE));
+                self.panes.entry(t.pane).and_modify(|p| {
+                    p.input.send(vt::paste(text.as_bytes(), whole));
+                    p.telling = Some(now + PAUSE);
+                });
             }
             Step::Typed if over && (p.at_prompt() || self.no_line(t.pane)) => {
                 self.panes.entry(t.pane).and_modify(|p| p.line = None); // the next message would be joined to it
