@@ -7,6 +7,12 @@ term T 140 40
 newtab S /bin/sh
 say S mkdir -p plugins plugins-data/detached; cp -R ${PH_BIN%/target/*}/plugins/detached plugins/; echo do''ne
 expect S.text~="done"
+# Its program runs as it is, but with a clock that the file "later" sends ahead, in seconds, and it looks 20 times as often. After each
+# look there is a file "looked", so the second new one says that a whole look came after what was done before.
+write clock "#!/usr/bin/env python3\nimport os, time\nreal, nap, at = time.monotonic, time.sleep, os.environ['PH_DIR'] + '/'\ndef ahead():\n    try:\n        return float(open(at + 'later').read())\n    except OSError:\n        return 0\ndef look_again(s):\n    open(at + 'looked', 'w').close()\n    nap(s / 20)\ntime.monotonic, time.sleep = lambda: real() + ahead(), look_again\nexec(compile(open('real').read(), 'real', 'exec'))"
+write looks.sh "for i in 1 2; do rm -f looked; n=0; until [ -e looked ] || [ $n -gt 200 ]; do sleep 0.05; n=$((n+1)); done; done"
+say S clear; mv plugins/detached/feed plugins/detached/real; mv clock plugins/detached/feed; chmod +x plugins/detached/feed; echo wrap''ped
+expect S.text~="wrapped"
 write plugins-data/detached/sessions.jsonl "{\"name\":\"cart it\",\"state\":\"blocked\",\"words\":\"which shop?\",\"config\":\"/tmp/c\",\"project\":\"/no/such\",\"open\":[\"/bin/cat\"],\"key\":\"cart\"}\n{\"name\":\"docs it\",\"state\":\"working\",\"words\":\"\",\"config\":\"/tmp/c\",\"project\":\"/tmp\",\"open\":[\"/bin/cat\"],\"key\":\"docs\"}\n{\"name\":\"odd it\",\"state\":\"strange\",\"words\":\"\",\"config\":\"/tmp/c\",\"project\":\"/tmp\",\"open\":[\"/bin/cat\"],\"key\":\"odd\"}\n"
 phrun R plugins restart detached
 expect@10 T.row.39~="1 blocked"
@@ -16,13 +22,17 @@ write plugins-data/detached/sessions.jsonl "[1]\n{\"name\":\"docs it\",\"state\"
 expect@10 unopened~="odd"
 phrun J ls --json
 expect J.out~="cart it" J.out~="docs it" J.out~="odd it"
+write later "11"
 expect@15 T.row.39~="1 blocked"
 phrun J ls --json
 expect J.out!~="cart it" J.out~="docs it" J.out~="odd it"
-say S rm plugins-data/detached/sessions.jsonl; echo go''ne
+say S rm plugins-data/detached/sessions.jsonl; sh looks.sh; echo go''ne
 expect S.text~="gone"
-sleep 2500
+write later "13.5"
+say S clear; sh looks.sh; echo a-whi''le
+expect S.text~="a-while"
 expect T.row.39~="1 blocked"
+write later "22"
 expect@15 T.row.39!~="blocked"
 phrun J ls --json
 expect J.out~="docs it" J.out~="odd it" J.out~="\"message\":\"[Errno 2] No such file" J.out!~="\"state\":\"working\""

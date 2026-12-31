@@ -64,6 +64,8 @@ pub(super) struct Permits {
     /// The dialogs on the screens of agents, and when they were looked for (dialog.rs).
     pub(super) dialogs: Vec<Dialog>,
     pub(super) looked: Option<Instant>,
+    /// What ph has read of the new hooks that a Codex asks about (hooks.rs).
+    pub(super) hooks: HashMap<PaneId, super::hooks::Reading>,
     /// The words of the question that the phantom read last in a pane, until a key goes there or the turn is over (dialog.rs).
     pub(super) read: HashMap<PaneId, String>,
     /// The list of blocked actions that ph has open in a pane, for a yes (recent.rs).
@@ -249,7 +251,7 @@ impl Core {
     }
 
     /// They look at the pane, where its own dialog is.
-    fn sees(&self, id: PaneId) -> bool {
+    pub(super) fn sees(&self, id: PaneId) -> bool {
         self.visible(id) || self.ui.iter().any(|c| c.pane == Some(id))
     }
 

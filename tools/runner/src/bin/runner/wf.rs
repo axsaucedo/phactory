@@ -20,9 +20,11 @@
 //   readlog                  read the daemon's log into keys log and log.lines
 //                            (banners, notify.jsonl, awake and auto/runs.jsonl need no step:
 //                            every expect that names them reads what the helper was told and what was decided;
-//                            mandate-ledger.md and the phantom's phantom/rules.md, told-PANE,
+//                            mandate-ledger.md and the phantom's phantom/rules.md, phantom/.wake, told-PANE,
 //                            phantom/tasks.md and any FILE.txt are read the same way;
 //                            .lines and .last are how many lines and the last of them)
+//                            feed.NAME is how the feed of a plugin is, as `ph plugins` says it, and feed.NAME.again
+//                            whether ph is to start it once more: an expect that names them asks the daemon itself
 //   restart                  stop the daemon with SIGTERM and start it with restore. The
 //                            layout must be the same after it, as after crash; not with
 //                            "restart runs" or "crash runs": a run of an automation that
@@ -763,7 +765,7 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
     settle_for(d, patience, |s| {
         let mut m = flat(d, s);
         d.term_keys(&st.text, &mut m);
-        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl", "mandate-ledger.md", "phantom/rules.md", "phantom/tasks.md"].into_iter().filter(|f| st.text.contains(f)) {
+        for file in ["banners", "notify.jsonl", "awake", "auto/runs.jsonl", "mandate-ledger.md", "phantom/rules.md", "phantom/tasks.md", "phantom/.wake"].into_iter().filter(|f| st.text.contains(f)) {
             let text = lossy(&std::fs::read(format!("{}/{file}", d.dir)).unwrap_or_default());
             m.insert(format!("{file}.lines"), text.matches('\n').count().to_string());
             m.insert(format!("{file}.last"), text.lines().last().unwrap_or_default().to_string());
@@ -772,6 +774,13 @@ fn expect(d: &Daemon, st: &Step) -> Result<(), String> {
         // What phfake was told in its system prompt, and what a program of the test wrote down.
         for (file, ..) in want.iter().filter(|w| w.0.starts_with("told-") || w.0.ends_with(".txt")) {
             m.insert(file.clone(), lossy(&std::fs::read(format!("{}/{file}", d.dir)).unwrap_or_default()));
+        }
+        if want.iter().any(|w| w.0.starts_with("feed.")) {
+            let now: serde_json::Value = serde_json::from_str(&d.request(&op("plugins")).text).unwrap_or_default();
+            for (name, f) in now["feeds"].as_object().into_iter().flatten() {
+                m.insert(format!("feed.{name}"), f["feed"].as_str().unwrap_or_default().into());
+                m.insert(format!("feed.{name}.again"), f["again"].to_string());
+            }
         }
         if st.text.contains("daemon.") {
             m.insert("daemon.rss_mb".into(), format!("{:.0}", rss_mb(d.pid())));

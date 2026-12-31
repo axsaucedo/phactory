@@ -47,6 +47,7 @@ The panel beside you, with a card for each thing. Put one up only if the work ca
 ## Sessions
 
 - Each project has 1 coordinator, named in `tasks.md`. Go on with it, and start one only if there is none.
+- When opening more than one session at once, do not use `ph open`, use `ph apply` as this is best practice.
 - Message a session only when it has to do something different. Hand on the host user's words in quotes.
 - You steer every session in ph, also those that the host user opened.
 - ph wakes you when a session needs something. See to it within 10 minutes, then `ph waiting --drop PANE "WHY"`.

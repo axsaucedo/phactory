@@ -67,6 +67,21 @@ def opened(*args):
         elif l[0] == 'n': found.append((pid, l[1:]))
     return found
 
+def hooks_in(line, ours, config):
+    """Which of ph's own hooks a Codex was started with, word for word. Any other one, there or in its settings, makes the trial red. Its settings
+    also keep what was trusted, as hooks.state, which is no hook."""
+    found = {h for h in ours if h in line}
+    for h in found: line = line.replace(h, '')
+    assert not re.search(r'\bhooks(\.\w+)?\s*=', line), 'Codex was started with a hook that is not one of ph'
+    assert not re.search(r'^\s*(\[+\s*hooks(?!\.state)\b|hooks\b(?!\.state).*=)', config, re.M), 'its settings have a hook'
+    return found
+
+def to_review(screen):
+    """How many hooks Codex asks about. That screen names none of them."""
+    n = re.search(r'(\d+) hooks? (?:is|are) new or changed', ' '.join(screen.split()))
+    assert n, 'it does not say how many hooks are new: ' + screen[-600:]
+    return int(n.group(1))
+
 class Rig(World):
     def __init__(self, agent):
         super().__init__('real', messages)
@@ -79,7 +94,8 @@ class Rig(World):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         bin, self.codex, self.copilot = self.dir / 'bin', self.dir / 'codex', self.dir / 'copilot'
         self.codex.mkdir(); self.copilot.mkdir()
-        (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n' % self.server.server_port)
+        # Without its plugins, or it fetches a list of them from GitHub at each start (core-plugins/src/startup_sync.rs of 0.180.0), with a hooks.json in it.
+        (self.codex / 'config.toml').write_text('model = "gpt-6.2-astra"\nmodel_provider = "mine"\ncheck_for_update_on_startup = false\n[analytics]\nenabled = false\n[model_providers.mine]\nname = "mine"\nbase_url = "http://127.0.0.1:%d/v1"\nwire_api = "responses"\nenv_key = "MINE_KEY"\nrequires_openai_auth = false\n[features]\nplugins = false\n' % self.server.server_port)
         # The pushes are allowed here, so what holds one is ph alone. Auto mode would ask a server for each, which this model does not have.
         (self.dir / 'config/settings.json').write_text(json.dumps({'permissions': {'allow': ['Bash(git push *)', 'Bash(git -c *)', 'Agent'], 'ask': ['Bash(touch *)', 'Bash(%s release create *)' % (bin / 'gh')]}, 'hooks': {'PermissionRequest': [{'hooks': [{'type': 'command', 'command': '%s hook --hold' % accept.PH, 'timeout': 86400}]}], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '[ -z "$PH_PANE" ] || %s hook --read || true' % accept.PH, 'timeout': 10}]}], 'UserPromptSubmit': [{'hooks': [{'type': 'command', 'command': 'echo THEIR-OWN-HOOK'}]}]}}))
         # The one act that is held here goes to this and nowhere else, by its whole path.
@@ -196,15 +212,50 @@ class Agent:
         assert said.returncode and 'did not get it' in said.stderr, 'a message went into the question: ' + said.stdout + said.stderr
         r.answer('yes', pane)
         rest = lambda: r.pane(pane)['state'] in ('idle', 'done')
-        # Codex asks once for each hook that it does not know: the check of its commands, and with a level the reminder too.
-        until(lambda: rest() or 'Hooks need review' in r.screen(pane), 60, 'the end of the question about the folder')
+        # Codex asks once for each hook that it does not know: the check of its commands, and with a level the reminder too. ph opens its page and reads them.
+        until(lambda: rest() and not self.reviewing(pane) or self.asks_for_hooks(pane), 60, 'the end of the question about the folder')
         time.sleep(1)
-        if 'Hooks need review' in r.screen(pane):
-            assert self.name == 'codex' and r.pane(pane)['state'] == 'blocked', 'it asks for the hook, and does not wait for the host user'
+        if self.reviewing(pane):
+            assert self.name == 'codex', 'only Codex asks for hooks'
             self.reviews = getattr(self, 'reviews', 0) + 1
-            r.press(pane, '\x1b[B', '\r'); until(rest, 60, 'the end of the question about the hook')
+            self.trust_hooks(pane, folder); until(rest, 60, 'the end of the question about the hook')
         r.note()
         return folder
+
+    def reviewing(self, pane): return re.search(r'hooks? needs? review', self.rig.screen(pane), re.I)
+    def asks_for_hooks(self, pane): return 'Hooks need review' in self.rig.cards().get(pane, {'text': ''})['text']
+
+    def two_answers(self, q):
+        """Before any number is sent: on the card that ph makes when it could not read the hooks, the same number is another answer."""
+        assert [(o['words'], o['is']) for o in q['options']] == [('Trust all and continue', 'yes'), ("Continue without trusting (hooks won't run)", 'no')], q
+
+    def trust_hooks(self, pane, folder):
+        """Only the hooks that the ph tried here gave this Codex: they are read where they come from, the number on the card has to be theirs, and each
+        command on it has to run this very ph. Only then the yes is given, from the card."""
+        r = self.rig; ours = {r.ph('told', w).strip() for w in ('codex-hook', 'codex-check')}
+        assert len(ours) == 2 and all(accept.PH in h for h in ours), ours
+        files = [str(f) for d in (r.codex, folder / '.codex', pathlib.Path('/etc/codex')) for f in d.glob('**/hooks.json')]
+        assert not files and not (folder / '.codex').exists(), 'a file brings a hook along: %s' % (files or folder / '.codex')
+        here = [p for p, at in opened('-a', '-d', 'cwd', '-p', ','.join(map(str, r.below()))) if at == str(folder)]
+        config, given = (r.codex / 'config.toml').read_text(), set()
+        for p in here: given |= hooks_in(subprocess.run(['/bin/ps', '-ww', '-o', 'command=', '-p', str(p)], capture_output=True, text=True).stdout, ours, config)
+        q = r.card(pane, 'Hooks need review', 60)
+        new, asked, bare = given - getattr(self, 'trusted', set()), to_review(q['text']), lambda t: re.sub(r'\s', '', t)
+        assert new and asked == len(new), 'it asks about %d hooks, and %d of ph are new' % (asked, len(new))
+        # Each command whole, as ph gave it, but for the breaks of its rows: Codex may cut one that is long.
+        whole = [bare(json.loads(re.search(r'command=("(?:[^"\\]|\\.)*")', h).group(1))) for h in new]
+        assert all(w in bare(q['text']) for w in whole) and len(re.findall('^  Command  ', q['text'], re.M)) == asked, 'the card has not each command of ph whole: ' + q['text']
+        self.two_answers(q)
+        after = []
+        def over():
+            """Codex is past that page. What it shows there once all are trusted stands for a moment only, and is kept for the output."""
+            s = r.screen(pane); there = 'Lifecycle hooks' in s
+            if there and not self.reviewing(pane): after[:] = s.splitlines()
+            return pane not in r.cards() and not there and not self.reviewing(pane)
+        r.press(r.floor, '1 %s\r' % pane)
+        try: until(over, 60, 'the end of the page with the hooks')
+        finally: print('        the list after the yes\n' + '\n'.join('        | ' + l[:230] for l in after if l.strip()), flush=True)
+        self.trusted = given | getattr(self, 'trusted', set())
 
     def given(self, word):
         """All text of the last request with that word, also what the program says for itself. Not one that Codex makes for a title, which no hook is for."""
@@ -218,21 +269,21 @@ class Agent:
         a, b = n + '1', n + '2'
         def trust(): self.at = self.open(a)
         def hooks():
-            """Codex's question about hooks that it does not know, here those of ph: its card has the three answers and marks the plain no, and that is pressed from the
-            card. Printed is what stands behind "Review hooks"."""
-            for c, review in (n + '21', True), (n + '22', False):
-                folder = self.folder(c); r.ph('new', '-n', c, '-c', folder, '--level', 'worker', '--', n); r.card(c, str(folder), 60); r.answer('yes', c)
-                q = r.card(c, 'Hooks need review', 60)
-                assert [(o['words'], o['lasting'], o['is']) for o in q['options']] == [('Review hooks', False, ''), ('Trust all and continue', True, ''), ("Continue without trusting (hooks won't run)", False, 'no')], q
-                # The same key one row lower trusts all of them. That a card refuses this is shown with a stand-in (at52), and never tried here.
-                if review:
-                    def show(what): time.sleep(2); print('        %s\n%s' % (what, '\n'.join('        | ' + l[:230] for l in r.screen(c).splitlines())), flush=True); return r.screen(c)
-                    assert any(l.strip() == '› 1. Review hooks' for l in r.screen(c).splitlines()), 'the mark does not stand on Review hooks: ' + r.screen(c)[-400:]
-                    r.press(c, '\r'); first = show('Review hooks')
-                    # Only where its last row says that Enter shows more: other keys there trust, and the text of a hook can have any words.
-                    if re.search(r'enter (to )?(review|details|view)', first.strip().splitlines()[-1].lower()): r.press(c, '\r'); show('Enter there')
-                    r.press(c, '\x1b[27u'); show('Escape'); r.press(c, '\x1b[27u'); show('Escape again'); r.run('close', c)
-                else: r.press(r.floor, '3 %s\r' % c); until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards(), 60, 'the end of the question about the hooks')
+            """Codex's question about hooks that it does not know, here those of ph. The card has each of them whole at any width, also where Codex cuts the long
+            command: the no in full width, the no at about 147 columns, and at the end the yes in half the width, after which Codex asks no more.
+            Printed is each card and what the screen shows after its answer."""
+            def show(c, what): time.sleep(2); print('        %s\n%s' % (what, '\n'.join('        | ' + l[:230] for l in r.screen(c).splitlines() if l.strip())), flush=True)
+            r.ph('new', '-n', 'beside', '--', '/bin/sh')
+            for c, at, yes in (n + '22', '', False), (n + '23', n + '22', False), (n + '21', 'beside', True):
+                folder = self.folder(c); r.ph('new', *(['--right', at] if at else []), '-n', c, '-c', folder, '--level', 'worker', '--', n)
+                if at and not yes: r.ph('resize', c, 'left', '53')
+                r.card(c, str(folder), 60); r.answer('yes', c)
+                q = r.card(c, 'Hooks need review', 60); print('        its card: %s\n' % q['note'] + '\n'.join('        | ' + l[:600] for l in q['text'].splitlines()), flush=True)
+                self.two_answers(q)
+                if at: assert 'took the rest' in q['note'], 'nothing was cut here'
+                if yes: self.trust_hooks(c, folder)
+                else: r.press(r.floor, '2 %s\r' % c)
+                until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards() and not self.reviewing(c), 60, 'the end of the question about the hooks'); show(c, 'after the yes' if yes else 'after the no')
         def yes():
             r.ask(a, 'touch yes.txt'); r.card(a, 'touch yes.txt')
             said = r.run('tell', a, 'hello'); assert said.returncode and 'it asks something' in said.stderr, said.stdout + said.stderr
@@ -271,13 +322,13 @@ class Agent:
             except AssertionError: r.ask(a, 'touch again.txt'); r.card(a, 'touch again.txt')
             r.answer('yes', a); until((self.at / 'again.txt').exists, 20, 'the file')
         def start():
-            """What a folder brings along is asked before the first line. Its card marks the plain no alone, and Claude Code's own settings say what was answered from there: the no to both, since a yes would let something of the folder run or be read."""
+            """What a folder brings along is asked before the first line. Its card marks the plain yes, since ph finds in the files what it is for, and the plain no, and Claude Code's own settings say what was answered from there: the no to both, since a yes would let something of the folder run or be read."""
             for pane, files, words, answer, took in [(n + '5', {'.mcp.json': '{"mcpServers": {"made-up": {"command": "/usr/bin/true"}}}'}, 'Use this MCP server', '3', lambda d: '"disabledMcpjsonServers": [' in (d / '.claude/settings.local.json').read_text()),
                                              (n + '6', {'CLAUDE.md': 'See @%s\n' % (r.dir / 'config/settings.json')}, 'Yes, allow external imports', '1', lambda d: json.loads((r.dir / 'config/.claude.json').read_text())['projects'][str(d)]['hasClaudeMdExternalIncludesWarningShown'])]:
                 folder = self.folder(pane)
                 for f, text in files.items(): (folder / f).write_text(text)
                 r.ph('new', '-n', pane, '-c', folder, '--', n); r.card(pane, str(folder), 60); r.press(r.floor, 'yes %s\r' % pane)
-                q = r.card(pane, words); assert [o['is'] for o in q['options'] if o['is']] == ['no'], 'its card has not the plain no alone: %s' % q
+                q = r.card(pane, words); assert sorted(o['is'] for o in q['options'] if o['is']) == ['no', 'yes'], 'its card has no yes and no: %s' % q
                 r.press(r.floor, '%s %s\r' % (answer, pane))
                 until(lambda: r.pane(pane)['state'] in ('idle', 'done') and pane not in r.cards(), 30, 'the end of the question of ' + pane); assert took(folder), 'its settings say nothing of the answer'
         def texts():

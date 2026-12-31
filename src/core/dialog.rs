@@ -4,6 +4,7 @@
 // card: then only its tab can answer. Not here: the questions that Claude Code hands to ph itself (permit.rs).
 use super::Core;
 use super::answers::Effect;
+use super::hooks;
 use super::pane::Pane;
 use super::tell::HIS;
 use crate::agents;
@@ -17,6 +18,8 @@ use crate::screen::screen_text;
 use crate::state::State;
 use crate::vt::{Key, Mode, Terminal};
 use serde_json::{Value, json};
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::time::Duration;
 
 /// How often the screens are looked at, while a Floor stands there that can answer.
@@ -56,6 +59,8 @@ pub(super) struct Shown {
     block: bool,
     /// The answers of one that is neither yes nor no, in their order. With no key at all it is answered in its tab.
     options: Vec<Choice>,
+    /// A line of ph's own beside it, no part of what is asked.
+    note: &'static str,
 }
 
 #[derive(PartialEq, Clone)]
@@ -63,7 +68,7 @@ struct Choice {
     words: String,
     press: Vec<&'static str>,
     marked: bool,
-    /// It is remembered for good, so it is given in its tab and never from a card, but where it is the plain no: the card says so then.
+    /// It is remembered for good, so it is given in its tab and never from a card, but where it is the plain yes or no: the card says so then.
     lasting: bool,
     /// `yes` or `no` if it is the plain one of its question, so that a card can have it at the top. Else empty.
     is: &'static str,
@@ -71,7 +76,7 @@ struct Choice {
 
 impl Default for Shown {
     fn default() -> Shown {
-        Shown { text: String::new(), yes: Vec::new(), no: vec!["Escape"], lasting: false, ends: false, cut: false, block: false, options: Vec::new() }
+        Shown { text: String::new(), yes: Vec::new(), no: vec!["Escape"], lasting: false, ends: false, cut: false, block: false, options: Vec::new(), note: "" }
     }
 }
 
@@ -117,6 +122,12 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
     if rows[end].trim() == "enter confirm · esc skip" {
         return new_hooks(&rows[..=end]);
     }
+    if let Some(hooks::Page::List(..)) = hooks::page(&rows.join("\n")) {
+        // The words are those of the question that it stands behind.
+        let one = |words: &str, press, lasting, is| Choice { words: words.into(), press: vec![press], marked: false, lasting, is };
+        let options = vec![one("Trust all and continue", "t", true, "yes"), one("Continue without trusting (hooks won't run)", "Escape", false, "no")];
+        return Some(Shown { text: rows[..=end].join("\n"), no: Vec::new(), options, ..Default::default() });
+    }
     let (begins, yes) = match rows[end].trim() {
         "enter continue · esc back · ⌃c quit" => ("Folder access", "Trust and continue"),
         "Press enter to confirm or esc to cancel" => ("Would you like to run the following command?", "Yes, proceed (y)"),
@@ -133,7 +144,7 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
 }
 
 /// Codex asks about hooks that are new or changed, as 0.180.0 draws it, seen on 31 December 2026. It says how many and not which, so no answer
-/// here is a yes to what they have read: that stands in its tab, behind "Review hooks". To go on without them is a plain no.
+/// here is a yes to what they have read. ph opens "Review hooks" and reads them there (hooks.rs). To go on without them is a plain no.
 fn new_hooks(rows: &[&str]) -> Option<Shown> {
     const ANSWERS: [(&str, bool, &str); 3] = [("Review hooks", false, ""), ("Trust all and continue", true, ""), ("Continue without trusting (hooks won't run)", false, "no")];
     let (first, all) = numbered(&rows[..rows.len() - 1], 2)?;
@@ -193,6 +204,99 @@ pub(super) fn dialog(screen: &str) -> Option<Shown> {
     read(screen).map(|d| Shown { text: plain(&d.text), ..d })
 }
 
+/// Beside a question whose yes would be for something that ph has not read whole.
+const UNREAD: &str = "ph can't read what a yes would trust here, so Yes opens the tab.";
+
+/// A question about a new MCP server, with what the files of the folder say of it. The screen has only its name, and a yes is remembered: so
+/// its command stands on the card too, and there is no yes where a file cannot be read, says something else than the screen, or has anything
+/// in it that is not shown.
+fn with_files(mut d: Shown, at: Option<(String, u64)>) -> Shown {
+    let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return d };
+    let first = d.text.lines().next().unwrap_or("").to_string();
+    // A name that goes on in the next row is not whole.
+    let whole = d.text.lines().nth(1).is_some_and(|r| r.trim().is_empty());
+    // Its imports Claude Code names itself, and in its tab they would see no more: that question is whole as it stands.
+    let Some(name) = first.trim().strip_prefix(PLAIN[0].0) else { return d };
+    let says = at.filter(|_| whole).and_then(|(folder, began)| server(name, &folder, began)).map(|c| format!("{first}\nIn .mcp.json: {}", plain(&c)));
+    match says {
+        Some(s) => d.text = d.text.replacen(&first, &s, 1),
+        None => {
+            d.options[yes].is = "";
+            d.note = UNREAD;
+        }
+    }
+    d
+}
+
+/// Whether a variable is surely a setting of the server itself, by how its name ends. Any other could change which code runs, as PATH or
+/// NODE_OPTIONS do, and then a command says too little. Rejected: a list of those that do, which never gets complete. Only names that end the
+/// same and belong to a program that starts others are listed, as DOCKER_HOST.
+fn setting(name: &str) -> bool {
+    let ends = ["_KEY", "_TOKEN", "_SECRET", "_PASSWORD", "_USER", "_ID", "_REGION", "_HOST", "_PORT", "_LEVEL"];
+    let others = ["DYLD_", "LD_", "PYTHON", "NODE_", "NPM_", "PNPM_", "YARN_", "COREPACK_", "PERL", "RUBY", "GEM_", "BUNDLE_", "GIT_", "PIP_", "PIPX_", "UV_", "BUN_", "DENO_", "JAVA_", "JDK_", "CARGO_", "RUST", "DOCKER_", "DOTNET_", "PHP_", "CONDA_", "BASH"];
+    name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') && ends.iter().any(|e| name.ends_with(e)) && !others.iter().any(|b| name.starts_with(b))
+}
+
+/// Whether a word in it says or looks like a password, a key or a token.
+pub(super) fn secret(s: &str) -> bool {
+    let low = s.to_lowercase();
+    let long = |w: &str| w.len() >= 24 && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && w.contains(|c: char| c.is_ascii_digit());
+    ["token", "secret", "pass", "pwd", "key", "bearer", "credential", "auth"].iter().any(|w| low.contains(w))
+        || low.split_once("://").is_some_and(|(_, u)| u.split('/').next().is_some_and(|h| h.contains('@')))
+        || s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(long)
+}
+
+/// What an MCP server of a project runs or where it is, or None if ph does not know all that stands there. A value of a variable, of a header or
+/// behind the ? of an address may be a password, so only their names are shown. One in the command itself is for its tab: the text of a card is
+/// kept in files.
+fn server(name: &str, folder: &str, began: u64) -> Option<String> {
+    // Claude Code takes the files of the folders above too. With the name in two of them nobody can say which one counts.
+    let files = Path::new(folder).ancestors().map(|d| d.join(".mcp.json")).filter(|f| f.exists());
+    let all: Vec<Value> = files.map(|f| small(&f, began).and_then(|t| serde_json::from_str(&t).ok())).collect::<Option<_>>()?;
+    let named = |n: &String| !n.is_empty() && n.len() <= 60 && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    if !all.iter().filter_map(|v| v["mcpServers"].as_object()).all(|s| s.keys().all(named)) {
+        return None;
+    }
+    let mut with = all.iter().filter_map(|v| v["mcpServers"].get(name));
+    let (it, None) = (with.next()?.as_object()?, with.next()) else { return None };
+    let text = |k: &str| it.get(k).and_then(Value::as_str);
+    let only = |known: &[&str]| it.keys().all(|k| known.contains(&k.as_str()));
+    // Claude Code puts something else in the place of ${...}, and a line break would make a row of its own on the card.
+    let shows = |s: &str| !s.contains("${") && !s.chars().any(|c| c.is_control() || crate::command::hidden(c));
+    let names = |k: &str, what: &str| {
+        let all = it.get(k).map_or(Some(Vec::new()), |v| Some(v.as_object()?.keys().map(String::as_str).collect()))?;
+        Some(if all.is_empty() { String::new() } else { format!(", with the {what} {}, values hidden", all.join(" and ")) })
+    };
+    let says = match text("type").unwrap_or("stdio") {
+        "stdio" if only(&["type", "command", "args", "env", "timeout"]) => {
+            let args = it.get("args").map_or(Some(Vec::new()), |a| a.as_array()?.iter().map(Value::as_str).collect::<Option<_>>())?;
+            let bare = |w: &&str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=@,+".contains(c));
+            let all = [vec![text("command")?], args].concat();
+            if all.iter().any(|w| secret(w) || !shows(w)) || it.get("env").and_then(Value::as_object).is_some_and(|e| !e.keys().all(|k| setting(k))) {
+                return None;
+            }
+            all.iter().map(|w| if bare(w) { w.to_string() } else { crate::agents::quoted(w) }).collect::<Vec<_>>().join(" ") + &names("env", "variables")?
+        }
+        "http" | "sse" if only(&["type", "url", "headers", "timeout"]) => {
+            let (url, more) = text("url")?.split_once('?').map_or((text("url")?, ""), |u| (u.0, "?..., the rest hidden"));
+            if secret(url) || !shows(text("url")?) || it.get("headers").and_then(Value::as_object).is_some_and(|h| !h.keys().all(named)) {
+                return None;
+            }
+            format!("{url}{more}") + &names("headers", "headers")?
+        }
+        _ => return None,
+    };
+    (says.len() <= 3000).then_some(says)
+}
+
+/// A file of a project, if it is no longer than such a one is and stands as it did when the agent began, in microseconds: that one has read it
+/// at its start and not since. By the time of the last change of any kind, which also a file that was moved there has.
+fn small(f: &Path, began: u64) -> Option<String> {
+    let changed = |m: &std::fs::Metadata| (m.ctime() * 1_000_000 + m.ctime_nsec() / 1000) as u64;
+    std::fs::metadata(f).ok().filter(|m| m.is_file() && m.len() <= 256 * 1024 && changed(m) <= began)?;
+    std::fs::read_to_string(f).ok()
+}
+
 fn read(screen: &str) -> Option<Shown> {
     let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
     blocked(&rows).or_else(|| of_codex(&rows)).or_else(|| of_copilot(&rows)).or_else(|| of_claude(&rows)).or_else(|| with_options(&rows))
@@ -206,13 +310,13 @@ fn once(rows: &[&str], heading: &str) -> bool {
     rows.iter().filter(|r| r.trim().starts_with(heading)).count() == 1
 }
 
-/// Of the questions without numbers those with a plain no: how the first row begins, and all of the answers in their order. Their yes is
-/// remembered, and is for names or paths out of the files of a project, so it is given in the tab and never from a card.
+/// Of the questions without numbers those with a plain yes and a plain no: how the first row begins, and all of the answers in their order.
+/// Their yes is remembered, so it is on a card only where all that it is for stands there (`with_files`).
 /// The same answers under other words are another question, and get no key. Claude Code
 /// 2.1.358 remembers each of these for the project: seen in its files with `make agents-real`.
 const PLAIN: [(&str, &[(&str, &str)]); 2] = [
-    ("New MCP server found in this project: ", &[("Use this MCP server", ""), ("Use this and all future MCP servers in this project", ""), ("Continue without using this MCP server", "no")]),
-    ("Allow external CLAUDE.md file imports?", &[("No, disable external imports", "no"), ("Yes, allow external imports", "")]),
+    ("New MCP server found in this project: ", &[("Use this MCP server", "yes"), ("Use this and all future MCP servers in this project", ""), ("Continue without using this MCP server", "no")]),
+    ("Allow external CLAUDE.md file imports?", &[("No, disable external imports", "no"), ("Yes, allow external imports", "yes")]),
 ];
 
 /// A question of Claude Code that is not one of a yes and a no, seen on 29 December 2026: before it resumes an old conversation, with
@@ -376,6 +480,22 @@ impl Pane {
 }
 
 impl Shown {
+    /// With all that ph has read for it in place of what the screen says.
+    pub(super) fn read(self, text: &str, note: &'static str) -> Shown {
+        Shown { text: plain(text), note, ..self }
+    }
+
+    /// Whether it is Codex's list of new hooks, where one key trusts all of them.
+    pub(super) fn trusts_all(&self) -> bool {
+        self.options.iter().any(|o| o.press == ["t"])
+    }
+
+    /// Without its yes, since ph could not read what that is for.
+    pub(super) fn unread(mut self) -> Shown {
+        self.options.iter_mut().filter(|o| o.is == "yes").for_each(|o| (o.is, self.note) = ("", UNREAD));
+        self
+    }
+
     /// It asks whether something may run, and not whether a folder is trusted or which answer is meant.
     fn may_run(&self) -> bool {
         !self.lasting && self.options.is_empty()
@@ -385,7 +505,12 @@ impl Shown {
 impl Core {
     /// Whether the screens are to be looked at again, and when next.
     pub(super) fn dialogs_due(&self) -> Option<Instant> {
-        self.looks().then(|| self.permits.looked.map_or_else(Instant::now, |t| t + LOOK))
+        self.looks().then(|| self.permits.looked.map_or_else(Instant::now, |t| t + self.pace()))
+    }
+
+    /// Sooner while ph reads hooks there, a page at a time.
+    fn pace(&self) -> Duration {
+        if self.permits.hooks.values().any(|r| r.reads()) { hooks::STEP } else { LOOK }
     }
 
     /// With a Floor that can answer, and until something has come of what was answered there. Why nothing did outlasts a Floor that is closed.
@@ -453,16 +578,18 @@ impl Core {
             self.permits.dialogs.clear();
             return;
         }
-        if self.permits.looked.is_some_and(|t| t.elapsed() < LOOK) {
+        if self.permits.looked.is_some_and(|t| t.elapsed() < self.pace()) {
             return;
         }
         self.permits.looked = Some(Instant::now());
         self.silent_ones();
+        self.read_hooks();
         let asked = |id: PaneId| self.permits.holds(id);
         // The screen first: which program is in front is asked of macOS, and most panes at rest show no dialog.
-        let shown = |p: &Pane| dialog(&screen_text(&p.term)).filter(|d| p.at_prompt() || d.block);
-        let rest = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && (p.own.0 != State::None || p.at_prompt()) && !asked(p.id));
-        let now: Vec<(PaneId, Shown)> = rest.filter_map(|p| Some((p, shown(p)?))).filter(|(p, _)| self.fg_info(p).agent.is_some()).map(|(p, d)| (p.id, d)).collect();
+        let read = |p: &Pane| self.permits.hooks.contains_key(&p.id);
+        let shown = |p: &Pane| dialog(&screen_text(&p.term)).filter(|d| p.at_prompt() || d.block || read(p));
+        let rest = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && (p.own.0 != State::None || p.at_prompt() || read(p)) && !asked(p.id));
+        let now: Vec<(PaneId, Shown)> = rest.filter_map(|p| Some((p, shown(p)?))).filter(|(p, _)| self.fg_info(p).agent.is_some()).filter_map(|(p, d)| Some((p.id, self.in_full(p, d)?))).collect();
         let mut was = std::mem::take(&mut self.permits.dialogs);
         let mut still = Vec::new();
         for (pane, shown) in now {
@@ -490,10 +617,27 @@ impl Core {
         self.panes.values_mut().filter(|p| !still.contains(&p.id)).for_each(|p| p.unblocked = false);
     }
 
+    /// A question with what the files of the folder say of it, where its program runs.
+    /// None while ph still reads what a yes would be for.
+    fn in_full(&self, p: &Pane, mut d: Shown) -> Option<Shown> {
+        if self.permits.hooks.contains_key(&p.id) || d.trusts_all() {
+            return self.with_hooks(p.id, d);
+        }
+        let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return Some(d) };
+        // Of one that is longer than its pane the beginning has scrolled away, and what stands on the screen could be taken for the whole.
+        let there = || crate::screen::history_text(&p.term).lines().filter(|r| r.trim().starts_with(PLAIN[1].0)).count();
+        if d.text.trim_start().starts_with(PLAIN[1].0) && (p.cols < 60 || there() != 1) {
+            (d.options[yes].is, d.note) = ("", UNREAD);
+            return Some(d);
+        }
+        let at = self.fg_info(p).agent.and_then(|a| Some((proc::cwd(a.0)?, proc::start_time(a.0)?)));
+        Some(with_files(d, at))
+    }
+
     /// A line of ph's own for the card, about what the question does not say: only what ph knows for sure, and nothing that it guesses.
     fn beside(&self, p: &Pane, d: &Shown) -> String {
-        if d.options.iter().any(|o| o.words == "Use this MCP server") {
-            return "Claude Code doesn't show the command behind it.".into();
+        if !d.note.is_empty() {
+            return d.note.into();
         }
         let new = d.text.strip_prefix("  Hooks need review\n").and_then(|t| t.split_whitespace().next()?.parse::<usize>().ok()).unwrap_or(0);
         if new == 0 {
@@ -502,7 +646,8 @@ impl Core {
         let argv = self.fg_info(p).agent.map_or(Vec::new(), |a| proc::argv(a.0));
         let most = crate::told::codex_hooks_at_most(&argv);
         if new > most && !argv.is_empty() {
-            return format!("Codex counts {new} new, and at least {} is not from ph. Look at each in its tab first.", new - most);
+            let look = if d.options.iter().any(|o| o.is == "yes") { "" } else { " Look at each in its tab first." };
+            return format!("Codex counts {new} new, and at least {} is not from ph.{look}", new - most);
         }
         // Fewer than ph gave: one of them is known already, and nobody can say which.
         // Nor where one is in the words of an older ph.
@@ -522,7 +667,7 @@ impl Core {
             let resume = d.shown.options.iter().any(|o| o.words == "Resume full session as-is");
             let old = d.shown.text.lines().find_map(|l| l.trim().strip_prefix("This session is ")?.strip_suffix(" tokens.")?.split_once(" old and "));
             let (age, size) = old.filter(|_| resume).map_or_else(Default::default, |(a, s)| (a.to_string(), format!("{s} tokens")));
-            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "failed": d.failed, "lasting": d.shown.lasting, "ends": d.shown.ends, "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "note": self.beside(p, &d.shown), "yes": yes, "no": no, "cut": d.shown.cut, "since": d.since, "options": options, "same": if resume { "resume" } else { "" }, "age": age, "size": size})
+            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "failed": d.failed, "lasting": d.shown.lasting, "ends": d.shown.ends, "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "note": format!("{} {}", self.beside(p, &d.shown), self.longer(d.pane)).trim(), "yes": yes, "no": no, "cut": d.shown.cut, "since": d.since, "options": options, "same": if resume { "resume" } else { "" }, "age": age, "size": size})
         };
         self.permits.dialogs.iter().filter(|d| !d.given && self.panes.contains_key(&d.pane)).map(of).collect()
     }
@@ -545,8 +690,8 @@ impl Core {
         if left {
             return self.answer_blocked(r, id, &shown.text);
         }
-        // As it is now, and not at the last look.
-        if dialog(&screen_text(&p.term)).as_ref() != Some(&shown) {
+        // As it is now, and not at the last look, and the files that it is about too.
+        if dialog(&screen_text(&p.term)).and_then(|d| self.in_full(p, d)).as_ref() != Some(&shown) {
             self.permits.looked = None;
             return Err(gone());
         }
@@ -555,6 +700,10 @@ impl Core {
             return Err(in_its_tab(&name));
         }
         let option = r.text.parse::<usize>().ok().and_then(|n| shown.options.get(n.checked_sub(1)?));
+        // One whose yes could not be read has only its no here.
+        if r.text == "yes" && shown.options.iter().any(|o| o.is == "no") && shown.options.iter().all(|o| o.is != "yes") {
+            return Err(in_its_tab(&name));
+        }
         if option.is_none() && !shown.options.is_empty() {
             return Err(format!("this question has the answers 1 to {}, and no {}; nothing was answered", shown.options.len(), r.text));
         }
@@ -573,7 +722,11 @@ impl Core {
         // A yes to what was refused lets the session go on. Anything else is over when the question has gone.
         let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
         let answer = option.map_or(r.text.as_str(), |o| if o.is == "no" { "no" } else { &r.text });
-        self.press_answer(r, answer, id, press, &line, effect)?;
+        if option.is_some_and(|o| o.press == ["t"]) {
+            self.trust_hooks(id, &r.id, &r.name, &line)?;
+        } else {
+            self.press_answer(&r.id, answer, id, press, &line, effect)?;
+        }
         if r.text == "yes" && shown.may_run() {
             self.panes.entry(id).and_modify(Pane::said_yes);
         }
@@ -581,7 +734,7 @@ impl Core {
     }
 
     /// The keys of an answer to the question that stands on the screen of a pane, once the ledger has it.
-    fn press_answer(&mut self, r: &Req, answer: &str, id: PaneId, press: &[&'static str], line: &str, effect: Effect) -> Result<(), String> {
+    pub(super) fn press_answer(&mut self, req: &str, answer: &str, id: PaneId, press: &[&'static str], line: &str, effect: Effect) -> Result<(), String> {
         self.panes[&id].hears()?;
         self.ledger(line)?;
         for k in press.iter().filter_map(|k| input::named_key(k)) {
@@ -594,7 +747,7 @@ impl Core {
             self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| d.given = true);
             self.log(json!({"pane": self.name_of(Some(id)), "permit": code, "answer": answer}));
         }
-        self.answer_pressed(&r.id, id, effect, answer == "no");
+        self.answer_pressed(req, id, effect, answer == "no");
         Ok(())
     }
 
@@ -647,7 +800,7 @@ impl Core {
         if known.is_none() {
             self.permits.dialogs.push(Dialog { code: code.clone(), pane: id, shown, since: clock::epoch(), gone: false, given: false, left: None, failed: String::new() });
         }
-        self.press_answer(r, "yes", id, &press, &said, Effect::Left(code))?;
+        self.press_answer(&r.id, "yes", id, &press, &said, Effect::Left(code))?;
         Ok(format!("{name} has the yes"))
     }
 }

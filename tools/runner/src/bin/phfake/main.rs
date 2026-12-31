@@ -55,10 +55,14 @@
 //!                   With a file "asks-at-paste" in PH_DIR it asks something right after the next paste, once.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
+//!                   hooks FILE is Codex's question about new hooks, those of that file, an EVENT|COMMAND in each row, with the pages behind it. One without
+//!                   a command is counted in the list and is not on the page of its event. FILE-as has MATCHER|SOURCE|TIMEOUT for all of them.
+//!                   It says "trusted COMMAND and COMMAND" or "trusted none" at the end.
 //!                   wordless FILE is the same with no word of what it asks, as Copilot reports it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
-//!                   goes on. With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
+//!                   goes on. Once its last call is marked and ph has read that, "told-list-PANE" in PH_DIR says "end of list N,", for the Nth time it is open.
+//!                   With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
 //!                   While there is a file "deaf" in PH_DIR it reads nothing that is typed, until there is a file "hears" too.
 //!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn, and takes that file away just before.
 //!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
@@ -227,6 +231,8 @@ struct FakeProg {
     dialog: Option<Vec<u8>>,
     /// The list of blocked actions that is shown: the marked row, and what r was pressed on.
     blocked: Option<(usize, Vec<String>, usize)>,
+    /// Codex's question about new hooks, with the pages behind it: the file that has them, the marked row in its list, and the page.
+    hooks: Option<(String, usize, HooksAt)>,
     /// It works, and what was sent to it meanwhile.
     busy: bool,
     queue: Vec<String>,
@@ -609,6 +615,27 @@ impl FakeProg {
             record(&self.session, r#"{"type":"system","subtype":"local_command","content":"<local-command-stdout>Compaction canceled.</local-command-stdout>"}"#);
             out(osc7501("idle", "") + "canceled\r\n> ");
         }
+        if let Some((file, mut at, mut on)) = self.hooks.take() {
+            let all = new_hooks(&file);
+            let here = |at: usize| all.iter().filter(|h| h.0 == EVENTS[at]).count();
+            let (down, up) = (b.windows(3).filter(|w| *w == b"\x1b[B").count(), b.windows(3).filter(|w| *w == b"\x1b[A").count());
+            let moved = |at: usize, of: usize| (at + down).saturating_sub(up).min(of.max(1) - 1);
+            let end = |said: String| ((osc7501("idle", "") + &format!("\x1b[2J\x1b[H{said}\r\n> ")).into_bytes(), false);
+            match (&on, b) {
+                (HooksAt::Asks, b"\r") => on = HooksAt::List(false),
+                (HooksAt::Asks, _) => return end(format!("pressed {}", quote(b))),
+                (HooksAt::List(false), b"t") => on = HooksAt::List(true),
+                (HooksAt::List(trusted), b"\x1b") => return end(if *trusted { format!("trusted {}", all.iter().map(|h| h.1.as_str()).collect::<Vec<_>>().join(" and ")) } else { "trusted none".into() }),
+                (HooksAt::List(false), b"\r") if here(at) > 0 => on = HooksAt::One(0),
+                (HooksAt::List(_), _) => at = moved(at, EVENTS.len()),
+                (HooksAt::One(_), b"\x1b") => on = HooksAt::List(false),
+                (HooksAt::One(_), b"t") => return end("trusted one alone".into()),
+                (HooksAt::One(i), _) => on = HooksAt::One(moved(*i, here(at))),
+            }
+            let shown = hooks_page(&file, &all, at, &on);
+            self.hooks = Some((file, at, on));
+            return (shown.into(), false);
+        }
         if let Some((mut at, mut again, mut page)) = self.blocked.take() {
             let rows = recent().unwrap_or_default();
             let key = match b {
@@ -631,7 +658,8 @@ impl FakeProg {
                 _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
             }
             self.blocked = Some((at, again, page));
-            return (blocked_list(&rows, at, page).into(), false);
+            show_list(&rows, at, page);
+            return (Vec::new(), false);
         }
         if let Some(mut keys) = self.dialog.take() {
             keys.extend_from_slice(b);
@@ -796,11 +824,12 @@ impl FakeProg {
                     return (asks, false);
                 }
                 self.blocked = Some((0, Vec::new(), 0));
-                let list = blocked_list(&recent().unwrap_or_default(), 0, 0);
+                let rows = recent().unwrap_or_default();
+                LISTS.fetch_add(1, Ordering::SeqCst);
+                show_list(&rows, 0, 0);
                 if !in_dir("hangs") {
-                    list
+                    String::new()
                 } else {
-                    out(list);
                     let _ = std::fs::remove_file(format!("{}/hangs", std::env::var("PH_DIR").unwrap_or_default()));
                     // SAFETY: raise only signals this process, which stands still until somebody sends it SIGCONT.
                     unsafe { libc::raise(libc::SIGSTOP) };
@@ -829,6 +858,11 @@ impl FakeProg {
                     out(osc7501("idle", "") + "compact is over\r\n> ");
                 });
                 osc7501("working", "") + "compacting\r\n"
+            }
+            // `hooks FILE`: Codex's question about the new hooks in that file, an EVENT|COMMAND in each row, with the pages behind it as 0.180.0 draws them.
+            _ if line.starts_with("hooks ") => {
+                self.hooks = Some((line[6..].to_string(), 0, HooksAt::Asks));
+                osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + &hooks_page(&line[6..], &new_hooks(&line[6..]), 0, &HooksAt::Asks)
             }
             // `wordless FILE`: the same as the real Copilot 1.0.130 reports it, that it waits and not what for.
             _ if line.starts_with("dialog ") || line.starts_with("wordless ") => {
@@ -1400,6 +1434,72 @@ fn recent() -> Option<Vec<(String, String)>> {
     file.ok().and_then(|b| serde_json::from_slice(&b).ok())
 }
 
+enum HooksAt {
+    Asks,
+    /// Whether all are trusted by now.
+    List(bool),
+    One(usize),
+}
+
+const EVENTS: [&str; 10] = ["PreToolUse", "PermissionRequest", "PostToolUse", "PreCompact", "PostCompact", "SessionStart", "SessionEnd", "UserPromptSubmit", "SubagentStart", "Stop"];
+
+/// Read anew at each key, so that a test can change one meanwhile.
+fn new_hooks(file: &str) -> Vec<(String, String)> {
+    std::fs::read_to_string(file).unwrap_or_default().lines().filter_map(|l| l.split_once('|')).map(|(e, c)| (e.into(), c.into())).collect()
+}
+
+/// The matcher, the source and the timeout of all of them, with | between, are in FILE-as if there is one.
+fn hooks_page(file: &str, all: &[(String, String)], at: usize, on: &HooksAt) -> String {
+    let n = all.len();
+    let need = |n: usize| if n == 1 { "1 hook needs review before it can run.".into() } else { format!("{n} hooks need review before they can run.") };
+    let mark = |yes: bool| if yes { '›' } else { ' ' };
+    let page = match on {
+        HooksAt::Asks => format!("  Hooks need review\n  {}\n  Hooks can run outside the sandbox after you trust them.\n\n\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n", if n == 1 { "1 hook is new or changed.".into() } else { format!("{n} hooks are new or changed.") }),
+        HooksAt::List(trusted) => {
+            let from = at.saturating_sub(7);
+            let rows: String = EVENTS.iter().enumerate().skip(from).take(8).map(|(i, e)| {
+                let here = all.iter().filter(|h| h.0 == *e).count();
+                let (active, review) = if *trusted { (here, String::new()) } else { (0, format!("{here:<12}")) };
+                format!("{} {e:<21} {here:<11} {active:<11} {review}What it is for\n", mark(i == at))
+            }).collect();
+            let (above, below) = (if from > 0 { "  ↑\n" } else { "" }, if from + 8 < EVENTS.len() { "  ↓\n" } else { "" });
+            let (head, keys) = if *trusted { (String::new(), "enter details · esc close") } else { (format!("  ⚠ {}\n\n", need(n)), "t trust all · enter review · esc close") };
+            let review = if *trusted { "" } else { "Review      " };
+            format!("  Hooks\n  Lifecycle hooks from config and enabled plugins.\n\n{head}  Event                 Installed   Active      {review}Description\n\n{above}{rows}{below}\n  {keys}\n")
+        }
+        HooksAt::One(i) => {
+            let said = std::fs::read_to_string(format!("{file}-as")).unwrap_or("^Bash$|Session flags - /<session-flags>/config.toml|5".into());
+            let said: Vec<&str> = said.trim().split('|').collect();
+            let here: Vec<&String> = all.iter().filter(|h| h.0 == EVENTS[at] && !h.1.is_empty()).map(|h| &h.1).collect();
+            let rows: String = (0..here.len()).map(|k| format!("{} [!]  {}  Unnamed hook · new\n", mark(k == *i), k + 1)).collect();
+            format!("  {0} hooks\n  {1}\n\n{rows}\n  Event     {0}\n  Matcher   {3}\n  Source    {4}\n  Command   {2}\n  Mode      Sync\n  Timeout   {5}s\n  Trust     New hook - review required\n\n\n  t trust · esc back\n", EVENTS[at], need(here.len()), three_rows(here[*i]), said[0], said[1], said[2])
+        }
+    };
+    format!("\x1b[2J\x1b[H\n  >_ OpenAI Codex (v0.180.0)\n\n{page}").replace('\n', "\r\n")
+}
+
+/// A command as Codex 0.180.0 shows it, by its source (hooks_browser_render.rs): 3 rows at most, and … where there is more.
+fn three_rows(command: &str) -> String {
+    let wide = (size().0 as usize).saturating_sub(14).max(1);
+    let mut rows = vec![String::new()];
+    // A word that is longer than a row is broken, as the path of ph can be.
+    let words = command.split(' ').flat_map(|w| w.chars().collect::<Vec<_>>().chunks(wide).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>());
+    for w in words {
+        let last = rows.len() - 1;
+        if rows[last].is_empty() || rows[last].chars().count() + 1 + w.chars().count() <= wide {
+            let between = if rows[last].is_empty() { "" } else { " " };
+            rows[last] += &format!("{between}{w}");
+        } else {
+            rows.push(w);
+        }
+    }
+    if rows.len() > 3 {
+        rows.truncate(3);
+        rows[2] = rows[2].chars().take(wide - 1).chain(['…']).collect();
+    }
+    rows.join("\n            ")
+}
+
 /// As Claude Code 2.1.358 draws it, seen on 28 December 2026: seven rows of a call, and with ctrl+o the next ones, the last seven, and the first again.
 fn blocked_list(rows: &[(String, String)], at: usize, page: usize) -> String {
     let tabs = "\x1b[2J\x1b[H  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace\n\n";
@@ -1418,6 +1518,26 @@ fn blocked_list(rows: &[(String, String)], at: usize, page: usize) -> String {
     };
     let call = call[above..].iter().take(7).cloned().collect::<String>() + &cut;
     format!("{tabs}  Commands auto mode recently blocked. Approving adds no rule.\n\n{all}\n  {line}\n{call}  {line}\n\n  ↑/↓ to navigate · r to retry · enter to approve · esc to close\n").replace('\n', "\r\n")
+}
+
+/// How often that list was opened.
+static LISTS: AtomicI32 = AtomicI32::new(0);
+
+/// Draws it, and once its last call is marked and ph has read that says so in the file "told-list-PANE", for a workflow that then sends the
+/// clock ahead: before that ph would take the row before for the last one. One that is about to hang does not wait for ph.
+fn show_list(rows: &[(String, String)], at: usize, page: usize) {
+    out(blocked_list(rows, at, page));
+    if at + 1 >= rows.len() {
+        let var = |n: &str| std::env::var(n).unwrap_or_default();
+        let last = format!("❯ {}. ✘", at + 1);
+        for _ in 0..1000 {
+            if in_dir("hangs") || request(&serde_json::json!({"op": "read", "pane": var("PH_PANE")})).contains(&last) {
+                break;
+            }
+            sleep_ms(10);
+        }
+        let _ = std::fs::write(format!("{}/told-list-{}", var("PH_DIR"), var("PH_PANE")), format!("end of list {},", LISTS.load(Ordering::SeqCst)));
+    }
 }
 
 /// In what the host user answers on a card.

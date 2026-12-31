@@ -26,6 +26,7 @@ mod dialog;
 mod feed;
 mod float;
 mod hidden;
+mod hooks;
 mod inbox;
 mod keys;
 mod lead;

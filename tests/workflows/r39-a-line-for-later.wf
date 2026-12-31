@@ -19,7 +19,10 @@ say A finish
 expect A.state=done
 restart
 expect@10 A.text~="resumed s-a" A.state=idle
-sleep 1000
+# A line that came again would be typed before this one.
+advance 1000
+say A hello
+expect A.text~="said: hello"
 expect A.text!~="You left yourself"
 # After a crash, and one that is in a turn has its line in place of ph's words.
 write again.sh "$PH_FAKE as C $PH_BIN then 'read the log'; echo again $?"

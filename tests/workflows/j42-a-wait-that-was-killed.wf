@@ -17,7 +17,8 @@ say one work
 expect one.state=working
 say S sh as.sh '41 tests pass, committed abc123'
 expect@10 S.text~="code 0" boss.state=working boss.text~="the session in pane one, which you started, is done: 41 tests pass, committed abc123"
-write many.pl "use IO::Socket::UNIX; $r = '{\"op\":\"wait\",\"panes\":[\"S\"],\"state\":\"closed\"}'; for (1..600) { $s = IO::Socket::UNIX->new(Peer => $ENV{PH_SOCK}) or die \"none at $_\"; syswrite $s, 'J' . pack('N', length $r) . $r; close $s; select(undef, undef, undef, 0.01) } print \"all are go\", \"ne\\n\""
+# Each goes once ph has closed its end of it. If ph holds one for a second, the rest go one every 10 ms.
+write many.pl "use IO::Socket::UNIX; $r = '{\"op\":\"wait\",\"panes\":[\"S\"],\"state\":\"closed\"}'; for (1..600) { $s = IO::Socket::UNIX->new(Peer => $ENV{PH_SOCK}) or die \"none at $_\"; syswrite $s, 'J' . pack('N', length $r) . $r; shutdown $s, 1; if ($held) { select(undef, undef, undef, 0.01) } else { $v = ''; vec($v, fileno($s), 1) = 1; if (select($v, undef, undef, 1)) { 1 while sysread($s, $d, 4096) } else { $held = 1 } } close $s } print \"all are go\", \"ne\\n\""
 say S clear; /usr/bin/perl many.pl
 expect@60 S.text~="all are gone"
 phrun L ls

@@ -8,7 +8,7 @@ write new.sh "d=$PH_DIR/phantom; $PH_BIN setup --phantom > out; n=0; for f in $(
 say S sh new.sh
 expect@15 S.text~="\nend"
 expect S.text!~="missing" S.text~="named" S.text~="# Knowledge base" S.text~="# Decisions" S.text~="\n1\nend"
-# One in use, with a kb/ of its own that has no decisions yet.
-write old.sh "cd $PH_DIR/phantom; rm kb/decisions.md; for f in tasks.md backlog.md log.md kb/index.md kb/shop.md; do printf \"mine, $f, and no end\" > $f; done; sum() { cksum tasks.md backlog.md log.md kb/index.md kb/shop.md; }; sum > ../was; $PH_BIN setup --phantom > ../out; sum | cmp - ../was && echo same; head -1 kb/decisions.md; echo end"
+# One in use, with a kb/ of its own that has no decisions yet. 2 of its notes have a letter in them that is no UTF-8.
+write old.sh "cd $PH_DIR/phantom; rm kb/decisions.md; for f in tasks.md backlog.md log.md kb/index.md kb/shop.md; do printf \"mine, $f, and no end\" > $f; done; for f in tasks.md work/priority.md; do printf 'mine, a broken \\377 letter' > $f; done; sum() { cksum tasks.md backlog.md log.md kb/index.md kb/shop.md work/priority.md; }; sum > ../was; $PH_BIN setup --phantom > ../out; sum | cmp - ../was && echo same; head -1 kb/decisions.md; echo end"
 say S clear; sh old.sh
 expect@15 S.text~="same\n# Decisions\nend"

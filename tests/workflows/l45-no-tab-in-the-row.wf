@@ -1,0 +1,19 @@
+# With every tab hidden and the phantom in front the tab row is empty. The shader draws nothing in the whole window without a tab, so the lines, the
+# tab column and the phantom's pane had lost their look, while the plugin beside it, which draws itself, had kept its own. It is told of one tab
+# then, a blank cell behind the φ. The host user saw it on 31 December 2026, after 30 sessions had been closed and the others were hidden.
+ref: own, after what the host user saw on 31 December 2026
+term T 120 30
+term G 120 30 +shader
+phrun L set motion=off
+phrun L set "phantom=ph new -n phantom --no-focus -- $PH_FAKE agent"
+termkeys G M-0
+expect@5 focus=phantom phantom.state=idle G.fx=on G.fx.tabs=1 G.fx.tab.1~="10," G.fx.front=none
+phrun H hide p1
+expect@5 H.code=0 G.row.0!~="1 " G.fx=on G.fx.lead="idle in front" G.fx.front=none G.fx.panes=1 G.fx.active=1
+expect G.fx.tabs=1 G.fx.tab.1=10,1 G.fx.tab.1.hidden=1 G.fx.tab.1.state=none
+# A tab that comes has the first place in the row again.
+phrun R new --no-focus -n S -- /bin/sh
+expect@5 G.fx.tabs=1 G.fx.tab.1.hidden=0 G.fx.front=none G.row.0~=" φactory   1 "
+kill S
+gone S
+expect@5 G.fx=on G.fx.tabs=1 G.fx.tab.1=10,1 unhandled=0
