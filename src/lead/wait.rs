@@ -206,6 +206,12 @@ fn of(line: &str) -> &str {
     line.split(' ').nth(2).unwrap_or("")
 }
 
+/// Whether a line of `line` is that of a close: by what stands where the event's `why` does, not by how its message
+/// ends. A closed pane has no tab to stand before it.
+fn closes(line: &str) -> bool {
+    line.split(' ').nth(3) == Some("closed")
+}
+
 /// One line for each session, by the name of its pane: what came of it last, also if it was closed since.
 pub fn one_each(lines: &[String]) -> Vec<(String, String)> {
     let mut all: Vec<(String, String)> = Vec::new();
@@ -214,8 +220,8 @@ pub fn one_each(lines: &[String]) -> Vec<(String, String)> {
             continue;
         }
         let its = || lines.iter().filter(|l| of(l) == name);
-        let closed = its().last().is_some_and(|l| l.ends_with(" closed"));
-        let came = its().rfind(|l| !l.ends_with(" closed"));
+        let closed = its().next_back().is_some_and(|l| closes(l));
+        let came = its().rfind(|l| !closes(l));
         let text = match came {
             Some(l) if !closed => l.clone(),
             Some(l) => format!("- {name}: closed, after: {}", l.trim_start_matches("- ")),
