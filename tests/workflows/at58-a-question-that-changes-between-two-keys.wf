@@ -7,6 +7,8 @@ newtab S /bin/sh
 newtab A fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
 write perm "────────────────────────────────────────────────────────────\n Bash command\n\n   gh workflow run nightly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
+write amends "────────────────────────────────────────────────────────────\n Bash command\n\n   gh workflow run nightly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Tab to amend · Esc to cancel\n"
+write moved "────────────────────────────────────────────────────────────\n Bash command\n\n   gh workflow run nightly\n   Start it\n\n Do you want to proceed?\n   1. Yes\n ❯ 2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n  made-up status 10:01\n"
 write then-asks "────────────────────────────────────────────────────────────\n Bash command\n\n   gh workflow run  nightly\n   Start it\n\n Do you want to proceed?\n   1. Yes\n ❯ 2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n"
 term T 200 45 +shader
 expect clients=1 A.state=idle
@@ -25,3 +27,18 @@ expect@5 p4.text~="A has the no" A.text~="run  nightly"
 advance 9000
 say S clear; grep -c 'ph pressed nothing more' log.jsonl; echo seen-$((1+1))
 expect@5 S.text~="1\nseen-2" A.text!~="pressed" A.text~="run  nightly" A.state=blocked
+# What stands below the answers is no part of the question. At the first Down it stands there with its mark on 2, without
+# "tab to amend" and with a row below it, and the no gets through.
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+say A dialog amends
+expect@5 A.state=blocked
+advance 1500
+expect@10 asks~="A dialog"
+say S clear; cp moved turns; echo again-$((1+1))
+expect S.text~="again-2"
+type p4 "no\r"
+expect@5 p4.text~="A has the no" A.text~="made-up status"
+advance 1500
+expect@5 A.text~="pressed \"" A.text~="[B"

@@ -841,7 +841,7 @@ impl Core {
             }
             let expect = if ["Up", "Down"].contains(&k.keys[k.sent - 1]) { &k.keys[k.sent..] } else { &k.keys[..] };
             let reads = self.panes.get(&k.pane).filter(|p| p.exit.is_empty() && p.hears().is_ok());
-            let ready = reads.and_then(|p| self.in_full(p, dialog(&screen_text(&p.term))?)).is_some_and(|d| to_the_letter(&d) == to_the_letter(&k.shown) && d.choices().nth(k.which).is_some_and(|c| c[..] == *expect));
+            let ready = reads.and_then(|p| self.in_full(p, dialog(&screen_text(&p.term))?)).is_some_and(|d| asked(&d) == asked(&k.shown) && d.choices().nth(k.which).is_some_and(|c| c[..] == *expect));
             let why = match ready.then(|| self.press_key(k.pane, k.keys[k.sent])) {
                 Some(Ok(())) => {
                     k.sent += 1;
@@ -930,6 +930,16 @@ fn words(s: &Shown) -> String {
 fn to_the_letter(s: &Shown) -> String {
     let row = |r: &str| if r.trim_start().starts_with(['❯', '›']) { r.replacen(['❯', '›'], " ", 1) } else { r.into() };
     s.text.lines().map(row).collect::<Vec<_>>().join("\n")
+}
+
+/// The same without what stands below the answers, for the keys of one: the row of Claude Code's own keys loses its "tab to
+/// amend" at some answers, and a status line below it can have a clock. It is cut off only at such a row below the marked answer.
+fn asked(s: &Shown) -> String {
+    let rows: Vec<&str> = s.text.lines().collect();
+    let marked = rows.iter().rposition(|r| r.trim_start().starts_with(['❯', '›']));
+    let keys = rows.iter().rposition(|r| r.trim_end().to_lowercase().ends_with("esc to cancel"));
+    let end = keys.filter(|k| marked.is_some_and(|m| m < *k)).unwrap_or(rows.len());
+    to_the_letter(s).lines().take(end).collect::<Vec<_>>().join("\n")
 }
 
 fn too_long(agent: &str, name: &str, there: &str) -> String {
