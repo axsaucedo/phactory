@@ -244,7 +244,15 @@ class Agent:
         whole = [bare(json.loads(re.search(r'command=("(?:[^"\\]|\\.)*")', h).group(1))) for h in new]
         assert all(w in bare(q['text']) for w in whole) and len(re.findall('^  Command  ', q['text'], re.M)) == asked, 'the card has not each command of ph whole: ' + q['text']
         self.two_answers(q)
-        r.press(r.floor, '1 %s\r' % pane); until(lambda: pane not in r.cards() and not self.reviewing(pane), 60, 'the end of the page with the hooks')
+        after = []
+        def over():
+            """Codex is past that page. What it shows there once all are trusted stands for a moment only, and is kept for the output."""
+            s = r.screen(pane); there = 'Lifecycle hooks' in s
+            if there and not self.reviewing(pane): after[:] = s.splitlines()
+            return pane not in r.cards() and not there and not self.reviewing(pane)
+        r.press(r.floor, '1 %s\r' % pane)
+        try: until(over, 60, 'the end of the page with the hooks')
+        finally: print('        the list after the yes\n' + '\n'.join('        | ' + l[:230] for l in after if l.strip()), flush=True)
         self.trusted = given | getattr(self, 'trusted', set())
 
     def given(self, word):
@@ -259,12 +267,19 @@ class Agent:
         a, b = n + '1', n + '2'
         def trust(): self.at = self.open(a)
         def hooks():
-            """Codex's question about hooks that it does not know, here those of ph: its card has each of them whole. First the no from there, then the yes.
-            Printed is what the screen shows after each."""
+            """Codex's question about hooks that it does not know, here those of ph. Where the pane is wide enough its card has each of them whole: first the no
+            from there, and at the end the yes, after which Codex asks no more. Between them one of half the width, where Codex cuts the long command, so
+            its card has no yes: that page is opened by hand and printed, and nothing is trusted there. Printed is what the screen shows after each."""
             def show(c, what): time.sleep(2); print('        %s\n%s' % (what, '\n'.join('        | ' + l[:230] for l in r.screen(c).splitlines() if l.strip())), flush=True)
-            for c, yes in (n + '22', False), (n + '21', True):
-                # The second one in half the width: whether Codex cuts a long command there nobody has seen yet.
-                folder = self.folder(c); r.ph('new', *(['--right', n + '22'] if yes else []), '-n', c, '-c', folder, '--level', 'worker', '--', n); r.card(c, str(folder), 60); r.answer('yes', c)
+            for c, yes, half in (n + '22', False, False), (n + '23', False, True), (n + '21', True, False):
+                folder = self.folder(c); r.ph('new', *(['--right', n + '22'] if half else []), '-n', c, '-c', folder, '--level', 'worker', '--', n); r.card(c, str(folder), 60); r.answer('yes', c)
+                if half:
+                    q = r.card(c, '2 hooks need review', 60); print('        in half the width: %s %s' % (q['note'], [(o['words'], o['is']) for o in q['options']]), flush=True)
+                    assert not [o for o in q['options'] if o['is'] == 'yes'], 'a yes to hooks that are cut'
+                    r.press(c, '\r'); until(lambda: 'esc back' in r.screen(c), 15, 'the page of the first event'); show(c, 'the page of the first event there')
+                    r.press(c, '\x1b[27u'); r.card(c, '2 hooks need review', 60); time.sleep(11); r.press(r.floor, '2 %s\r' % c)
+                    until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards() and not self.reviewing(c), 60, 'the end of the question in half the width'); show(c, 'after the no there')
+                    continue
                 q = r.card(c, 'Hooks need review', 60); print('        its card\n' + '\n'.join('        | ' + l[:230] for l in q['text'].splitlines()), flush=True)
                 self.two_answers(q)
                 if yes: self.trust_hooks(c, folder)
