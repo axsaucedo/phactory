@@ -51,7 +51,7 @@ expect@5 told-Z=MINE
 say S clear; mkdir -p codex; echo "developer_instructions = 'mine'" >> codex/config.toml; $PH_FAKE as phantom $PH_BIN new -n V codex --yolo
 # What it was started with is written down before it says that it is ready.
 expect@5 V.text~="ready"
-say S ls told-V
+say S cat told-V
 expect@5 S.text~="told-V: No such file"
 # It has a level: the reminder is there, and only the text is left out.
 expect@5 told-args-V~="hooks.UserPromptSubmit=" told-args-V!~="developer_instructions"
