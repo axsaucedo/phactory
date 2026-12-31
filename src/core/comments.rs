@@ -85,6 +85,8 @@ impl Page {
     }
 
     fn settled(&self) {
+        // They may have waited for weeks, and are read only now.
+        let _ = std::fs::File::open(&self.file).and_then(|f| f.set_modified(std::time::SystemTime::now()));
         let _ = std::fs::remove_file(notes::owed(&self.file));
     }
 }
