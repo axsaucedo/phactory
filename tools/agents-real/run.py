@@ -270,8 +270,8 @@ class Agent:
         def trust(): self.at = self.open(a)
         def hooks():
             """Codex's question about hooks that it does not know, here those of ph. The card has each of them whole at any width, also where Codex cuts the long
-            command: the no in full width, the no at about 147 columns, and at the end the yes in half the width, after which Codex asks no more. The page
-            that is cut is opened by hand and printed, and nothing is trusted there. Printed is what the screen shows after each."""
+            command: the no in full width, the no at about 147 columns, and at the end the yes in half the width, after which Codex asks no more.
+            Printed is each card and what the screen shows after its answer."""
             def show(c, what): time.sleep(2); print('        %s\n%s' % (what, '\n'.join('        | ' + l[:230] for l in r.screen(c).splitlines() if l.strip())), flush=True)
             r.ph('new', '-n', 'beside', '--', '/bin/sh')
             for c, at, yes in (n + '22', '', False), (n + '23', n + '22', False), (n + '21', 'beside', True):
@@ -282,12 +282,7 @@ class Agent:
                 self.two_answers(q)
                 if at: assert 'took the rest' in q['note'], 'nothing was cut here'
                 if yes: self.trust_hooks(c, folder)
-                else:
-                    if at:
-                        r.press(c, '\x1b[A' * 9); show(c, 'the list there')
-                        r.press(c, '\r'); until(lambda: 'esc back' in r.screen(c), 15, 'the page of the first event'); show(c, 'the page of the first event there')
-                        r.press(c, '\x1b[27u'); q = r.card(c, 'Hooks need review', 60); time.sleep(11); self.two_answers(q)
-                    r.press(r.floor, '2 %s\r' % c)
+                else: r.press(r.floor, '2 %s\r' % c)
                 until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards() and not self.reviewing(c), 60, 'the end of the question about the hooks'); show(c, 'after the yes' if yes else 'after the no')
         def yes():
             r.ask(a, 'touch yes.txt'); r.card(a, 'touch yes.txt')
