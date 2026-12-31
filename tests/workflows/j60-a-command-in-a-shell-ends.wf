@@ -6,7 +6,7 @@ size 60 20
 write rc "precmd() { local c=$?; printf '\\e]133;D;%s\\a\\e]133;A\\a' $c }\npreexec() { printf '\\e]133;C\\a' }\nPS1='ok> '\n"
 newtab S /bin/zsh -f
 say S . ./rc
-expect S.text~="ok> "
+expect S.text~="ok>"
 phrun N read S --last
 expect N.code=1 N.err~="ph: no command has run in S yet"
 phbg W wait S --timeout 20
