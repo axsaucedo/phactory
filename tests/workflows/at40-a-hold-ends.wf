@@ -22,21 +22,23 @@ expect@10 asks~="A held" asks~="B held"
 # A key in its pane.
 termkeys T C-a 3
 expect@5 focus=A
+# ph lets go of a hold while it handles the key, so before the agent can draw it.
 termkeys T Down
-sleep 300
+expect@5 A.text~="[B"
 expect asks~="A held"
 # They are at it when the time is over.
 advance 290000
 termkeys T Down
+expect@5 A.text~="[B[B"
+# What is due in that time is done before the advance is answered, and a hold that is refused is no longer among these.
 advance 20000
-sleep 300
 expect asks~="A held" A.text!~="refused for now" mandate-ledger.md.lines=0
 # And on the Floor.
 focus p5
 expect@5 focus=p5
 termkeys T x
+expect@5 p5.text~="FLOOR\nx"
 advance 50000
-sleep 300
 expect asks~="A held" A.text!~="refused for now"
 advance 20000
 expect@10 A.text~="\"behavior\":\"deny\"" A.text~="refused for now" A.text~="ph needs" asks!~="A held"
@@ -47,7 +49,6 @@ say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="A\n"
 # Theirs waits on.
 advance 3600000
-sleep 300
 expect asks~="B held" B.text!~="hook:"
 focus p5
 termkeys T C-u
@@ -78,3 +79,5 @@ say F "permit Bash {\"command\":\"gh release create v5\"}"
 expect@10 asks~="F held"
 say F finish
 expect@10 asks!~="F held" F.text!~="ph does not answer"
+# Its hook has ended with no word, and the agent says one or the other.
+expect@10 F.text~="no word from it: " F.text!~="ph does not answer"
