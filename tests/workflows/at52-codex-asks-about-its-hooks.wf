@@ -1,8 +1,8 @@
 # Codex asks before its first line whether hooks that are new or changed may run, and says how many and not which. So ph opens "Review hooks" behind
 # it, reads each one and puts it on the card, whole, with a yes and a no. It answers nothing by that. After the yes it reads them all once more, and
 # trusts them only if they are the same. Where the host user comes to that tab meanwhile, or something cannot stand on a card, there is no yes and
-# nothing more is pressed. The pages are those of Codex 0.180.0, seen on 31 December 2026, shown here by a stand-in. What the list looks like
-# after its yes was not seen yet.
+# nothing more is pressed. The pages are those of Codex 0.180.0, seen on 31 December 2026, shown here by a stand-in. The list
+# after its yes and the 3 rows of a command are as the source of that version draws them.
 ref: work sw9, 31 December 2026
 write phantom/.transcript "/an-older-talk"
 size 200 45
@@ -95,6 +95,26 @@ say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text~="card A note=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text!~="abc" S.text~="option 1 Trust all and continue lasting=true is=\n"
 type p4 "1 A\r"
 expect@5 p4.text~="this answer lasts beyond this question, so it is given in its tab, A; nothing was answered" A.text!~="trusted" mandate-ledger.md.lines=4
+type p4 "2 A\r"
+expect@10 A.text~="trusted none"
+# Codex shows 3 rows of a command at most, so a longer one is not whole there: no yes. One of 2 rows is.
+write long.sh "for n in 20 80; do printf 'Stop|/made/up/first' > long-$n; for i in $(seq $n); do printf ' word-%s' $i >> long-$n; done; echo >> long-$n; done; echo long-$((1+1))"
+say S clear; sh long.sh
+expect@5 S.text~="long-2"
+advance 5000
+say A hooks long-80
+advance 1500
+expect@15 asks~="A dialog"
+say S clear; sh asks.sh
+expect@5 S.text~="listed-2" S.text~="card A note=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text!~="word-1" S.text~="option 1 Trust all and continue lasting=true is=\n"
+type p4 "2 A\r"
+expect@10 A.text~="trusted none"
+advance 5000
+say A hooks long-20
+advance 1500
+expect@15 asks~="A dialog"
+say S clear; sh asks.sh
+expect@5 S.text~="listed-2" S.text~="word-1 " S.text~="word-20" S.text~="option 1 Trust all and continue lasting=true is=yes"
 type p4 "2 A\r"
 expect@10 A.text~="trusted none"
 # One that ph could read for the card and not after the yes: nothing is pressed, and the Floor hears why.

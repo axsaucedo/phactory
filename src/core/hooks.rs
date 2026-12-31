@@ -22,6 +22,8 @@ const LONGEST: usize = 6000;
 const MOST: usize = 12;
 
 const LIST: &str = "t trust all · enter review · esc close";
+/// The same page once nothing is new any more. Its column "Review" is gone then.
+const DONE: &str = "enter details · esc close";
 const UNREADABLE: &str = "ph couldn't read the hooks again, so your yes pressed nothing. Answer in the tab.";
 const THERE: &str = "You were in its tab, so your yes pressed nothing. Answer there.";
 const CHANGED: &str = "A hook has changed since this card was made, so your yes pressed nothing. Read it again and answer.";
@@ -48,21 +50,23 @@ pub(super) fn page(screen: &str) -> Option<Page> {
         "enter confirm · esc skip" => ["  Hooks need review", "› 1. Review hooks", "  2. Trust all and continue", "  3. Continue without trusting (hooks won't run)"].iter().all(|r| at(r).is_some() && counted).then_some(Page::Asks),
         "t trust · esc back" => {
             let none = || Some(Page::Hooks(String::new(), Vec::new(), String::new()));
-            let event = rows[..last].iter().find_map(|r| r.strip_prefix("  ")?.strip_suffix(" hooks").filter(|e| e.chars().all(|c| c.is_ascii_alphabetic())));
+            let event = rows[..last].iter().enumerate().find_map(|(i, r)| r.strip_prefix("  ")?.strip_suffix(" hooks").filter(|e| e.chars().all(|c| c.is_ascii_alphabetic())).map(|e| (i, e)));
             let from = rows.iter().position(|r| r.starts_with("  Event  "));
             let to = from.and_then(|f| Some(f + rows[f..last].iter().position(|r| r.starts_with("  Trust  "))?));
-            let (Some(event), Some(from), Some(to)) = (event, from, to) else { return none() };
+            let (Some((head, event)), Some(from), Some(to)) = (event, from, to) else { return none() };
             let all: Vec<(bool, bool)> = rows[..from].iter().filter_map(|r| cells(r)).filter(|c| c.1.starts_with('[')).map(|(marked, c)| (c.starts_with("[!]"), marked)).collect();
             let text = rows[from..=to].join("\n");
             let whole = rows[from].split_whitespace().nth(1) == Some(event) && text.contains("\n  Command  ") && all.iter().filter(|h| h.1).count() == 1;
-            let cut = rows[..=last].iter().any(|r| r.contains('…') || r.ends_with("...") || r.trim_start().starts_with(['↑', '↓']));
+            // Codex shows 3 rows of a command, and … at the end of the third if there is more.
+            let cut = rows[head..=last].iter().any(|r| r.contains('…') || r.ends_with("...") || r.trim_start().starts_with(['↑', '↓']));
             if whole && !cut { Some(Page::Hooks(event.into(), all, text)) } else { none() }
         }
         end if end.ends_with("esc close") => {
             let head = at("  Lifecycle hooks from config and enabled plugins.")?;
-            let table = head + rows[head..].iter().position(|r| r.split_whitespace().take(4).eq(["Event", "Installed", "Active", "Review"]))?;
+            let table = head + rows[head..].iter().position(|r| r.split_whitespace().take(3).eq(["Event", "Installed", "Active"]))?;
+            let review = rows[table].split_whitespace().nth(3) == Some("Review");
             let new = rows[head..table].iter().find_map(|r| r.trim().strip_prefix("⚠ ")?.split_once(' ').filter(|n| n.1.starts_with("hook"))?.0.parse().ok());
-            let Some(new) = new.filter(|_| end == LIST) else { return rows[head..table].iter().all(|r| !r.contains("review")).then_some(Page::Trusted) };
+            let Some(new) = new.filter(|_| review && end == LIST) else { return (!review && end == DONE && rows[head..table].iter().all(|r| !r.contains("review"))).then_some(Page::Trusted) };
             let event = |r: &&str| {
                 let (marked, c) = cells(r)?;
                 let w: Vec<&str> = c.split_whitespace().collect();

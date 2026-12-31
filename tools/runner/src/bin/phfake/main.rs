@@ -1455,20 +1455,41 @@ fn hooks_page(all: &[(String, String)], at: usize, on: &HooksAt) -> String {
             let from = at.saturating_sub(7);
             let rows: String = EVENTS.iter().enumerate().skip(from).take(8).map(|(i, e)| {
                 let here = all.iter().filter(|h| h.0 == *e).count();
-                let (active, review) = if *trusted { (here, 0) } else { (0, here) };
-                format!("{} {e:<21} {here:<11} {active:<11} {review:<11} What it is for\n", mark(i == at))
+                let (active, review) = if *trusted { (here, String::new()) } else { (0, format!("{here:<12}")) };
+                format!("{} {e:<21} {here:<11} {active:<11} {review}What it is for\n", mark(i == at))
             }).collect();
             let (above, below) = (if from > 0 { "  ↑\n" } else { "" }, if from + 8 < EVENTS.len() { "  ↓\n" } else { "" });
             let (head, keys) = if *trusted { (String::new(), "enter details · esc close") } else { (format!("  ⚠ {}\n\n", need(n)), "t trust all · enter review · esc close") };
-            format!("  Hooks\n  Lifecycle hooks from config and enabled plugins.\n\n{head}  Event                 Installed   Active      Review      Description\n\n{above}{rows}{below}\n  {keys}\n")
+            let review = if *trusted { "" } else { "Review      " };
+            format!("  Hooks\n  Lifecycle hooks from config and enabled plugins.\n\n{head}  Event                 Installed   Active      {review}Description\n\n{above}{rows}{below}\n  {keys}\n")
         }
         HooksAt::One(i) => {
             let here: Vec<&String> = all.iter().filter(|h| h.0 == EVENTS[at] && !h.1.is_empty()).map(|h| &h.1).collect();
             let rows: String = (0..here.len()).map(|k| format!("{} [!]  {}  Unnamed hook · new\n", mark(k == *i), k + 1)).collect();
-            format!("  {0} hooks\n  {1}\n\n{rows}\n  Event     {0}\n  Matcher   ^Bash$\n  Source    Session flags - /<session-flags>/config.toml\n  Command   {2}\n  Mode      Sync\n  Timeout   5s\n  Trust     New hook - review required\n\n\n  t trust · esc back\n", EVENTS[at], need(here.len()), here[*i])
+            format!("  {0} hooks\n  {1}\n\n{rows}\n  Event     {0}\n  Matcher   ^Bash$\n  Source    Session flags - /<session-flags>/config.toml\n  Command   {2}\n  Mode      Sync\n  Timeout   5s\n  Trust     New hook - review required\n\n\n  t trust · esc back\n", EVENTS[at], need(here.len()), three_rows(here[*i]))
         }
     };
     format!("\x1b[2J\x1b[H\n  >_ OpenAI Codex (v0.180.0)\n\n{page}").replace('\n', "\r\n")
+}
+
+/// A command as Codex 0.180.0 shows it, by its source (hooks_browser_render.rs): 3 rows at most, and … where there is more.
+fn three_rows(command: &str) -> String {
+    let wide = (size().0 as usize).saturating_sub(14).max(1);
+    let mut rows = vec![String::new()];
+    for w in command.split(' ') {
+        let last = rows.len() - 1;
+        if rows[last].is_empty() || rows[last].chars().count() + 1 + w.chars().count() <= wide {
+            let between = if rows[last].is_empty() { "" } else { " " };
+            rows[last] += &format!("{between}{w}");
+        } else {
+            rows.push(w.into());
+        }
+    }
+    if rows.len() > 3 {
+        rows.truncate(3);
+        rows[2] = rows[2].chars().take(wide - 1).chain(['…']).collect();
+    }
+    rows.join("\n            ")
 }
 
 /// As Claude Code 2.1.358 draws it, seen on 28 December 2026: seven rows of a call, and with ctrl+o the next ones, the last seven, and the first again.
