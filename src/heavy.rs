@@ -77,10 +77,10 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     for (name, two) in [("CARGO_BUILD_JOBS", "2"), ("MAKEFLAGS", "-j2")] {
         run.env(name, set(name).unwrap_or(two.into()));
     }
-    let commit = line.begins(&dir);
+    line.begins(&dir);
     let how = run.status().map_err(|e| format!("cannot run {}: {e}", cmd[0]))?;
     let code = how.code().unwrap_or(128 + how.signal().unwrap_or(0));
-    line.ends(&dir, code, &commit);
+    line.ends(&dir, code);
     Ok(code)
 }
 
