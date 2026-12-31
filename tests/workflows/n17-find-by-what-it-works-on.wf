@@ -1,0 +1,24 @@
+# A session keeps its name and its line on what it works on after it was closed: ph find finds it by that line, running or closed,
+# and ph open brings both back.
+ref: own
+size 200 50
+attach
+newtab S /bin/sh
+write fix.sh "mkdir -p shop/.git; $PH_FAKE transcript claude aaa-1 shop cli 3d 'round the prices up'; echo ma''de"
+say S sh fix.sh
+expect S.text~="made"
+newtab basket /bin/sh
+say basket cd shop && claude --session-id aaa-1
+expect basket.session=aaa-1
+phrun A about basket "weaves the Tallinn lantern"
+expect A.code=0
+phrun F find Tallinn --json
+expect F.out~="\"id\":\"aaa-1\"" F.out~="\"pane\":\"basket\""
+phrun C close basket
+expect C.code=0
+phrun G find Tallinn --json
+expect G.out~="\"id\":\"aaa-1\"" G.out~="\"pane\":null" G.out~="weaves the Tallinn lantern"
+phrun O open aaa-1
+expect O.code=0 O.out=basket
+phrun J ls --json
+expect J.out~="\"about\":\"weaves the Tallinn lantern\""

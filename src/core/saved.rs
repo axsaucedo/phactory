@@ -356,6 +356,7 @@ impl Core {
                 self.save_err.clear();
                 self.unwritten.remove(&self.cfg.state_path);
                 let was = std::mem::replace(&mut self.last_saved, b);
+                self.note_sessions(&s, &was);
                 if !was.is_empty() {
                     self.before.keep(&self.cfg.state_path, was);
                 }
@@ -369,6 +370,40 @@ impl Core {
                 self.save_err = msg;
                 self.cannot_save(&self.cfg.state_path.clone(), "the tabs and panes that are new since then", &e);
             }
+        }
+    }
+
+    /// The name and the line of each session, noted by its id when they change, so that they are there once its pane is closed. Only
+    /// of one that has a line or a name that somebody gave: of the others there is nothing to keep.
+    fn note_sessions(&self, now: &Saved, was: &[u8]) {
+        let was: Saved = serde_json::from_slice(was).unwrap_or_default();
+        let of = |p: &SavedPane| p.agent.as_ref().map(|a| a.id.clone()).filter(|id| !id.is_empty() && p.feed.is_empty());
+        let before: BTreeMap<String, (&str, &str)> = was.panes.values().filter_map(|p| Some((of(p)?, (p.name.as_str(), p.about.as_str())))).collect();
+        // Not a name that ph gave, as p7.
+        let given = |n: &str| n != crate::client::PHANTOM && !n.strip_prefix('p').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+        let news: Vec<_> = now
+            .panes
+            .values()
+            .filter_map(|p| {
+                let id = of(p)?;
+                let seen = before.get(&id);
+                let new = seen != Some(&(p.name.as_str(), p.about.as_str()));
+                // One that had no line here yet may have one from before it was closed, which an empty one must not take.
+                let line = Some(&p.about).filter(|a| !a.is_empty() || seen.is_some_and(|s| !s.1.is_empty()));
+                let name = Some(&p.name).filter(|n| given(n));
+                (new && (line.is_some() || name.is_some())).then_some((id, name, line))
+            })
+            .collect();
+        let Some(dir) = self.dir().filter(|_| !news.is_empty()) else { return };
+        let kept = temp::note(&dir, |notes| {
+            for (id, name, line) in news {
+                let n = notes.entry(id).or_default();
+                name.into_iter().for_each(|name| n.called = name.clone());
+                line.into_iter().for_each(|line| n.about = line.clone());
+            }
+        });
+        if let Err(e) = kept {
+            eprintln!("ph: {e}");
         }
     }
 
