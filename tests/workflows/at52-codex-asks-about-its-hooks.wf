@@ -104,7 +104,8 @@ advance 1500
 expect@15 asks~="A dialog"
 write later "Stop|/made/up/first --password abc"
 type p4 "1@h4 A\r"
-expect@15 asks~="can't read what a yes would trust here"
+expect@5 asks!~="A dialog"
+expect@15 asks~="A dialog"
 say S clear; sh see.sh
 expect@5 S.text~="h4 not entered ph couldn't read the hooks again, so your yes pressed nothing. Answer in the tab." A.text!~="trusted" mandate-ledger.md.lines=5
 type p4 "2 A\r"
@@ -128,7 +129,8 @@ sleep 500
 focus S
 say S clear; sh same.sh A
 expect@10 S.text~="the-same-2" A.text!~="trusted"
-expect asks!~="\"is\":\"yes\""
+say S clear; sh asks.sh
+expect@5 S.text~="listed-2" S.text!~="is=yes"
 type A "\x1b"
 sleep 300
 type A "\x1b"
