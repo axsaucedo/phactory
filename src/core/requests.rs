@@ -36,6 +36,8 @@ pub(super) struct Wait {
     panes: Vec<(PaneId, String, Option<Met>)>,
     want: Vec<String>,
     text: String,
+    /// Text that ends it once it is not on the screen.
+    gone: String,
     all: bool,
     /// For no pane by name, but for the next thing that happens to any other.
     pub(super) any: Option<Any>,
@@ -101,7 +103,7 @@ impl Core {
                 let _ = reply.send(Some(stands));
                 return;
             }
-            self.waits.push(Wait { from: r.from, panes: Vec::new(), want: Vec::new(), text: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { look_again(r.until) } else { deadline }, until: r.until, conn, reply });
+            self.waits.push(Wait { from: r.from, panes: Vec::new(), want: Vec::new(), text: String::new(), gone: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { look_again(r.until) } else { deadline }, until: r.until, conn, reply });
             return self.end_waits();
         }
         let names = if r.panes.is_empty() { vec![r.pane] } else { r.panes };
@@ -114,15 +116,15 @@ impl Core {
             panes.push((id, self.panes[&id].name.clone(), None));
         }
         let want: Vec<String> = r.state.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-        if want.is_empty() && r.text.is_empty() {
-            let _ = reply.send(Some(Reply::err("say what to wait for: --state done or --text TEXT")));
+        if want.is_empty() && r.text.is_empty() && r.gone.is_empty() {
+            let _ = reply.send(Some(Reply::err("say what to wait for: --state done, --text TEXT or --gone TEXT")));
             return;
         }
         if let Some(w) = want.iter().find(|w| !waits_for(w)) {
             let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {WORDS}, none, quit, closed"))));
             return;
         }
-        self.waits.push(Wait { from: r.from, panes, want, text: r.text, all: r.all, any: None, deadline, until: 0, conn, reply });
+        self.waits.push(Wait { from: r.from, panes, want, text: r.text, gone: r.gone, all: r.all, any: None, deadline, until: 0, conn, reply });
         self.end_waits();
     }
 
@@ -213,11 +215,14 @@ impl Core {
         if !w.text.is_empty() && p.text(false).contains(w.text.as_str()) {
             return Some(Met { state: self.shown_now(p).word().into(), text: true, ok: true, needs: String::new() });
         }
+        if !w.gone.is_empty() && !p.text(false).contains(w.gone.as_str()) {
+            return Some(Met { state: self.shown_now(p).word().into(), text: true, ok: true, needs: String::new() });
+        }
         if !p.exit.is_empty() {
             return end("error");
         }
         // Text can still come from the shell that the agent left.
-        if p.quit && (w.text.is_empty() || wants("quit")) { end("quit") } else { None }
+        if p.quit && (w.text.is_empty() && w.gone.is_empty() || wants("quit")) { end("quit") } else { None }
     }
 
     // ---- requests ----

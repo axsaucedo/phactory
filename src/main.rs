@@ -702,7 +702,7 @@ fn direction(word: &str) -> Option<&'static str> {
 /// did not in time, and why.
 fn wait(a: &[String]) -> i32 {
     let (mut panes, mut all, mut as_json, mut secs) = (Vec::new(), false, false, 0.0);
-    let (mut state, mut text) = (String::new(), String::new());
+    let (mut state, mut text, mut gone) = (String::new(), String::new(), String::new());
     let (mut any, mut since, mut stall, mut until) = (false, 0, 1800.0, 0);
     let mut it = a.iter();
     while let Some(w) = it.next() {
@@ -710,6 +710,7 @@ fn wait(a: &[String]) -> i32 {
         match w.as_str() {
             "--state" => state = value(),
             "--text" => text = value(),
+            "--gone" => gone = value(),
             "--timeout" => secs = value().parse::<f64>().ok().filter(|s| (0.0..1e9).contains(s)).unwrap_or_else(|| fail_exit("--timeout is in seconds, like 60")),
             "--all" => all = true,
             "--any" => (all, any) = (false, true),
@@ -724,16 +725,19 @@ fn wait(a: &[String]) -> i32 {
     if until > 0 && (!any || !panes.is_empty() || secs > 0.0) {
         return fail("--until goes with --any, and not with a pane or --timeout");
     }
-    if panes.is_empty() && any && state.is_empty() && text.is_empty() {
+    if !text.is_empty() && !gone.is_empty() {
+        return fail("--text or --gone, not both");
+    }
+    if panes.is_empty() && any && state.is_empty() && text.is_empty() && gone.is_empty() {
         return wait_any(json!({"op": "wait", "any": true, "since": since, "stall_ms": (stall * 1000.0) as i64, "timeout_ms": (secs * 1000.0) as i64, "until": until}), as_json);
     }
     if panes.is_empty() {
         return fail(&rows::usage("wait"));
     }
-    if state.is_empty() && text.is_empty() {
+    if state.is_empty() && text.is_empty() && gone.is_empty() {
         state = "done,blocked,error".into();
     }
-    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "timeout_ms": (secs * 1000.0) as i64})) {
+    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "gone": gone, "timeout_ms": (secs * 1000.0) as i64})) {
         Ok(r) => r,
         Err(e) => return fail(&e),
     };
@@ -743,7 +747,7 @@ fn wait(a: &[String]) -> i32 {
     let mut code = 0;
     for m in serde_json::from_str::<Vec<Value>>(&r).unwrap_or_default() {
         let name = m["pane"].as_str().unwrap_or("");
-        let got = if m["text"] == true { &text } else { m["state"].as_str().unwrap_or("") };
+        let got = if m["text"] == true { if gone.is_empty() { &text } else { &gone } } else { m["state"].as_str().unwrap_or("") };
         if !as_json {
             let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the host user: {n}"));
             println!("{}{got}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
