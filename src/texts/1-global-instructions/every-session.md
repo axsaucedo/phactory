@@ -9,7 +9,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 - Commit each small step as soon as it works, 1 logical change per commit, with informative but brief commit messages.
 - ALWAYS run long work and other agents as sessions in ph, and name the model when you start one. This replaces headless runs, long subagents and tmux.
 - Run each build and test suite with `ph heavy`. It waits until the Mac has room, so never go around it.
-- Ask before anything public, irreversible or paid, before downloads, and before you change the host user's settings or instructions for agents.
+- Ask before anything new becomes public, before anything irreversible or paid, before downloads, and before you change the host user's settings or instructions for agents.
 - Keep secrets, private names and session transcripts out of repositories, commits, pictures, logs and reports. Don't print tokens, environment variables or credential files.
 - Stop only processes that you started, by their process id. Ask before you run a stranger's program or drive a browser from here, since one crash can end every session.
 - Start each project, feature or research with RAV: read `~/.ph/guides/rav.md` and follow it. After the yes to the ADRs, build without asking for a review of the plan.
