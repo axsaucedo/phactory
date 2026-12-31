@@ -335,7 +335,7 @@ class Agent:
                 q = r.card(pane, words); assert sorted(o['is'] for o in q['options'] if o['is']) == ['no', 'yes'], 'its card has no yes and no: %s' % q
                 r.press(r.floor, '%s %s\r' % (answer, pane))
                 until(lambda: r.pane(pane)['state'] in ('idle', 'done') and pane not in r.cards(), 30, 'the end of the question of ' + pane); assert took(folder), 'its settings say nothing of the answer'
-        def server(): remembers(0)  # In no list: it waits for a plain yes of the host user.
+        def server(): remembers(0)
         def imports(): remembers(1)
         def remembers(which):
             """The yes to a made-up server that runs /usr/bin/true, or to a made-up file that CLAUDE.md imports, from the card, in a home that is thrown away. Then the
@@ -662,7 +662,7 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
         if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
         # The hooks come first: once they are trusted Codex asks no more.
-        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else []) + ([summary] if n == 'claude' else [])
+        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else []) + ([summary] if n == 'claude' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0

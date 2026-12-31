@@ -50,7 +50,7 @@ expect S.text~="card E yes= no= options=0"
 expect S.text~="card F yes= no= options=0"
 write note.sh "jq -r '.[] | \"note \" + .pane + \"=\" + .note + \";\"' phantom/asks.json; echo noted-$((1+1))"
 say S clear; sh note.sh
-expect@5 S.text~="noted-2" S.text~="note M=ph can't read which command this starts.;" S.text~="note I=;" S.text~="note B=;"
+expect@5 S.text~="noted-2" S.text~="note M=ph can't read which command this starts. Claude Code remembers this yes" S.text~="note I=;" S.text~="note B=;"
 # No key for the others, whatever the Floor sends.
 type p3 "yes B\r"
 expect@5 p3.text~="this question is answered in its tab, B; nothing was answered"
