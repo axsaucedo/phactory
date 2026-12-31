@@ -203,13 +203,15 @@ const UNREAD: &str = "ph can't read what a yes would trust here, so Yes opens th
 /// A question about what a folder brings along, with what its files say of it. The screen has only the name of an MCP server, and a yes is
 /// remembered: so its command stands on the card too, and there is no yes where a file cannot be read, says something else than the
 /// screen, or has anything in it that is not shown.
-fn with_files(mut d: Shown, folder: &str, began: u64) -> Shown {
+fn with_files(mut d: Shown, at: Option<(String, u64)>) -> Shown {
     let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return d };
     let first = d.text.lines().next().unwrap_or("").to_string();
-    let says = match first.trim().strip_prefix(PLAIN[0].0) {
-        Some(name) => server(name, folder, began).map(|c| format!("{first}\nIn .mcp.json: {}", plain(&c))),
-        None => imports(&d.text, folder, began).then(|| first.clone()),
-    };
+    // A name that goes on in the next row is not whole.
+    let whole = d.text.lines().nth(1).is_some_and(|r| r.trim().is_empty());
+    let says = at.and_then(|(folder, began)| match first.trim().strip_prefix(PLAIN[0].0) {
+        Some(name) => server(name, &folder, began).filter(|_| whole).map(|c| format!("{first}\nIn .mcp.json: {}", plain(&c))),
+        None => imports(&d.text, &folder, began).then(|| first.clone()),
+    });
     match says {
         Some(s) => d.text = d.text.replacen(&first, &s, 1),
         None => {
@@ -220,12 +222,13 @@ fn with_files(mut d: Shown, folder: &str, began: u64) -> Shown {
     d
 }
 
-/// Whether a variable can change which code runs, so that a command says too little with it: where programs and modules are found, what is
-/// loaded before, and from where a package comes. These are the known ones; the names of all others stand on the card.
-fn steers(name: &str) -> bool {
-    let n = name.to_uppercase();
-    let begins = ["DYLD_", "LD_", "PYTHON", "NODE_", "NPM_", "PERL", "RUBY", "GEM_", "BUNDLE_", "GIT_", "PIP_", "UV_", "BUN_", "DENO_", "JAVA_", "JDK_", "CARGO_", "RUST", "GOPATH", "GOROOT", "GOBIN", "GOFLAGS", "GOPROXY", "GOTOOLCHAIN", "GOENV", "GOSUMDB", "GONOSUMDB", "GOPRIVATE", "DOCKER_", "BASH", "ZDOTDIR", "XDG_"];
-    ["PATH", "HOME", "SHELL", "ENV", "IFS", "CLASSPATH", "EDITOR", "PAGER"].contains(&n.as_str()) || n != "NODE_ENV" && begins.iter().any(|b| n.starts_with(b)) || ["_OPTIONS", "_OPTS", "_PATH"].iter().any(|e| n.ends_with(e))
+/// Whether a variable is surely a setting of the server itself, by how its name ends. Any other could change which code runs, as PATH or
+/// NODE_OPTIONS do, and then a command says too little. Rejected: a list of those that do, which never gets complete. Only names that end the
+/// same and belong to a program that starts others are listed, as DOCKER_HOST.
+fn setting(name: &str) -> bool {
+    let ends = ["_KEY", "_TOKEN", "_SECRET", "_PASSWORD", "_USER", "_ID", "_REGION", "_HOST", "_PORT", "_LEVEL"];
+    let others = ["DYLD_", "LD_", "PYTHON", "NODE_", "NPM_", "PNPM_", "YARN_", "COREPACK_", "PERL", "RUBY", "GEM_", "BUNDLE_", "GIT_", "PIP_", "PIPX_", "UV_", "BUN_", "DENO_", "JAVA_", "JDK_", "CARGO_", "RUST", "DOCKER_", "DOTNET_", "PHP_", "CONDA_", "BASH"];
+    name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') && ends.iter().any(|e| name.ends_with(e)) && !others.iter().any(|b| name.starts_with(b))
 }
 
 /// What an MCP server of a project runs or where it is, or None if ph does not know all that stands there. A value of a variable, of a header or
@@ -235,6 +238,10 @@ fn server(name: &str, folder: &str, began: u64) -> Option<String> {
     // Claude Code takes the files of the folders above too. With the name in two of them nobody can say which one counts.
     let files = Path::new(folder).ancestors().map(|d| d.join(".mcp.json")).filter(|f| f.exists());
     let all: Vec<Value> = files.map(|f| small(&f, began).and_then(|t| serde_json::from_str(&t).ok())).collect::<Option<_>>()?;
+    let named = |n: &String| !n.is_empty() && n.len() <= 60 && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    if !all.iter().filter_map(|v| v["mcpServers"].as_object()).all(|s| s.keys().all(named)) {
+        return None;
+    }
     let mut with = all.iter().filter_map(|v| v["mcpServers"].get(name));
     let (it, None) = (with.next()?.as_object()?, with.next()) else { return None };
     let text = |k: &str| it.get(k).and_then(Value::as_str);
@@ -242,10 +249,12 @@ fn server(name: &str, folder: &str, began: u64) -> Option<String> {
     let secret = |s: &str| {
         let low = s.to_lowercase();
         let long = |w: &str| w.len() >= 24 && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && w.contains(|c: char| c.is_ascii_digit());
-        ["token", "secret", "password", "passwd", "apikey", "api-key", "api_key", "bearer", "credential", "auth"].iter().any(|w| low.contains(w))
+        ["token", "secret", "pass", "pwd", "key", "bearer", "credential", "auth"].iter().any(|w| low.contains(w))
             || low.split_once("://").is_some_and(|(_, u)| u.split('/').next().is_some_and(|h| h.contains('@')))
             || s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(long)
     };
+    // Claude Code puts something else in the place of ${...}, and a line break would make a row of its own on the card.
+    let shows = |s: &str| !s.contains("${") && !s.chars().any(|c| c.is_control() || crate::command::hidden(c));
     let names = |k: &str, what: &str| {
         let all = it.get(k).map_or(Some(Vec::new()), |v| Some(v.as_object()?.keys().map(String::as_str).collect()))?;
         Some(if all.is_empty() { String::new() } else { format!(", with the {what} {}, values hidden", all.join(" and ")) })
@@ -255,14 +264,14 @@ fn server(name: &str, folder: &str, began: u64) -> Option<String> {
             let args = it.get("args").map_or(Some(Vec::new()), |a| a.as_array()?.iter().map(Value::as_str).collect::<Option<_>>())?;
             let bare = |w: &&str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=@,+".contains(c));
             let all = [vec![text("command")?], args].concat();
-            if all.iter().any(|w| secret(w)) || it.get("env").and_then(Value::as_object).is_some_and(|e| e.keys().any(|k| steers(k))) {
+            if all.iter().any(|w| secret(w) || !shows(w)) || it.get("env").and_then(Value::as_object).is_some_and(|e| !e.keys().all(|k| setting(k))) {
                 return None;
             }
             all.iter().map(|w| if bare(w) { w.to_string() } else { crate::agents::quoted(w) }).collect::<Vec<_>>().join(" ") + &names("env", "variables")?
         }
         "http" | "sse" if only(&["type", "url", "headers", "timeout"]) => {
             let (url, more) = text("url")?.split_once('?').map_or((text("url")?, ""), |u| (u.0, "?..., the rest hidden"));
-            if secret(url) {
+            if secret(url) || !shows(text("url")?) || it.get("headers").and_then(Value::as_object).is_some_and(|h| !h.keys().all(named)) {
                 return None;
             }
             format!("{url}{more}") + &names("headers", "headers")?
@@ -603,10 +612,8 @@ impl Core {
         if d.options.iter().all(|o| o.is != "yes") {
             return d;
         }
-        // Without its folder or its start no file counts.
         let at = self.fg_info(p).agent.and_then(|a| Some((proc::cwd(a.0)?, proc::start_time(a.0)?)));
-        let (folder, began) = at.unwrap_or_default();
-        with_files(d, &folder, began)
+        with_files(d, at)
     }
 
     /// A line of ph's own for the card, about what the question does not say: only what ph knows for sure, and nothing that it guesses.
