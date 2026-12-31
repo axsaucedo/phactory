@@ -794,19 +794,21 @@ impl Core {
     }
 
     /// The keys of an answer to the question that stands on the screen of a pane, once the ledger has it. Of more than one
-    /// only the first goes now (go_on_pressing).
+    /// only the first goes now (go_on_pressing). C-x and the letter after it are one: half of it would wait there for the next key.
     pub(super) fn press_answer(&mut self, req: &str, answer: &str, id: PaneId, press: &[&'static str], line: &str, effect: Effect) -> Result<(), String> {
         self.panes[&id].hears()?;
         self.ledger(line)?;
-        let Some(&first) = press.first() else { return Ok(()) };
-        self.press_key(id, first)?;
+        let at_once = if press.first() == Some(&"C-x") { press.len() } else { press.len().min(1) };
+        for key in &press[..at_once] {
+            self.press_key(id, key)?;
+        }
         let (Effect::Left(code) | Effect::GoesOn(code)) = &effect else { return Ok(()) };
         let mut shown = Shown::default();
         self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| (d.given, shown) = (true, d.shown.clone()));
         let which = shown.choices().position(|k| k == press).unwrap_or(0);
         let now = Instant::now();
-        let k = Pressing { req: req.into(), answer: answer.into(), pane: id, shown, keys: press.to_vec(), sent: 1, which, effect, runs: false, next: now + hooks::STEP, until: now + BETWEEN_KEYS };
-        if press.len() > 1 {
+        let k = Pressing { req: req.into(), answer: answer.into(), pane: id, shown, keys: press.to_vec(), sent: at_once, which, effect, runs: false, next: now + hooks::STEP, until: now + BETWEEN_KEYS };
+        if press.len() > at_once {
             self.permits.pressing.push(k);
         } else {
             self.all_pressed(k);
@@ -831,7 +833,7 @@ impl Core {
     }
 
     /// The next key of an answer, once the question still stands there and the mark is where the keys before it have put it:
-    /// what ph would press for this answer now is what is left of it. A chord moves no mark, and then it is all of it still.
+    /// what ph would press for this answer now is what is left of it.
     pub(super) fn go_on_pressing(&mut self) {
         let now = Instant::now();
         for mut k in std::mem::take(&mut self.permits.pressing) {
@@ -839,9 +841,8 @@ impl Core {
                 self.permits.pressing.push(k);
                 continue;
             }
-            let expect = if ["Up", "Down"].contains(&k.keys[k.sent - 1]) { &k.keys[k.sent..] } else { &k.keys[..] };
             let reads = self.panes.get(&k.pane).filter(|p| p.exit.is_empty() && p.hears().is_ok());
-            let ready = reads.and_then(|p| self.in_full(p, dialog(&screen_text(&p.term))?)).is_some_and(|d| asked(&d) == asked(&k.shown) && d.choices().nth(k.which).is_some_and(|c| c[..] == *expect));
+            let ready = reads.and_then(|p| self.in_full(p, dialog(&screen_text(&p.term))?)).is_some_and(|d| asked(&d) == asked(&k.shown) && d.choices().nth(k.which).is_some_and(|c| c[..] == k.keys[k.sent..]));
             let why = match ready.then(|| self.press_key(k.pane, k.keys[k.sent])) {
                 Some(Ok(())) => {
                     k.sent += 1;
