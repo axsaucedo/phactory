@@ -365,10 +365,10 @@ fn news(known: &str, facts: &[(String, String)], panes: &[Value], ended: &[(Stri
     changed.sort_by_key(|f| !(f.1.starts_with(GROUPS[0].0) || f.1.starts_with(GROUPS[3].0)));
     let mut new: String = changed.iter().map(|(_, text)| format!("- {text}\n")).collect();
     // Those that are there no more: told before, or ended since.
-    let mut gone: Vec<&str> = known.iter().map(|k| k.0).chain(ended.iter().map(|e| e.0.as_str())).filter(|name| !name.is_empty() && !facts.iter().any(|f| f.0 == *name)).collect();
-    gone.sort_unstable();
-    gone.dedup();
-    gone.iter().for_each(|name| new += &of(name).map_or_else(|| format!("- {name}: closed\n"), |e| format!("{}\n", e.1)));
+    let mut left: Vec<&str> = known.iter().map(|k| k.0).chain(ended.iter().map(|e| e.0.as_str())).filter(|name| !name.is_empty() && !facts.iter().any(|f| f.0 == *name)).collect();
+    left.sort_unstable();
+    left.dedup();
+    left.iter().for_each(|name| new += &of(name).map_or_else(|| format!("- {name}: closed\n"), |e| format!("{}\n", e.1)));
     let out = gone() + &if new.is_empty() { String::new() } else { format!("\n## New since you last heard\n{new}") };
     head("Only what is new, the rest is as before (ph ls --screens)", &told(panes)) + &cut(&out, MOST, "ph ls --screens has every session")
 }

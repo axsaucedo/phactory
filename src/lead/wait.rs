@@ -206,10 +206,6 @@ fn of(line: &str) -> &str {
     line.split(' ').nth(2).unwrap_or("")
 }
 
-fn failed(line: &str) -> bool {
-    line.split(": ").next().is_some_and(|head| head.ends_with(" failed"))
-}
-
 /// One line for each session, by the name of its pane: what came of it last, also if it was closed since.
 pub fn one_each(lines: &[String]) -> Vec<(String, String)> {
     let mut all: Vec<(String, String)> = Vec::new();
@@ -344,15 +340,13 @@ pub fn hook() -> i32 {
         }
         let panes = panes();
         let (ended, needs): (Vec<Value>, Vec<Value>) = events.into_iter().partition(|e| e["why"] == "done" || e["why"] == "closed");
-        let events_that_failed: Vec<Value> = needs.iter().filter(|e| e["why"] == "failed").cloned().collect();
         let needs: Vec<String> = rings.into_iter().chain(needs.iter().filter(|e| open(e, &panes)).map(|e| line(e, &panes))).collect();
         let told = with(|w| {
             if w.turn != me {
                 return None; // the one after it hears the same
             }
             w.since = since;
-            // Also one that failed, which wakes it: it may be closed by the time of the next list.
-            w.ended.extend(ended.iter().chain(events_that_failed.iter()).map(|e| line(e, &panes)));
+            w.ended.extend(ended.iter().map(|e| line(e, &panes)));
             let over = w.ended.len().saturating_sub(KEPT);
             w.ended.drain(..over);
             let turns = if due { std::mem::take(&mut w.turns) } else { Vec::new() };
@@ -365,9 +359,7 @@ pub fn hook() -> i32 {
             w.ended.retain(|l| !look.iter().any(|p| l.split(' ').nth(2) == p["name"].as_str()));
             (!needs.is_empty() || !look.is_empty()).then(|| {
                 w.turn.clear();
-                let (kept, told): (Vec<String>, Vec<String>) = std::mem::take(&mut w.ended).into_iter().partition(|l| needs.is_empty() || failed(l));
-                w.ended = kept;
-                (told, look)
+                (if needs.is_empty() { Vec::new() } else { std::mem::take(&mut w.ended) }, look)
             })
         });
         if let Ok(Some((ended, look))) = told {
