@@ -40,13 +40,13 @@ say S sh cue.sh ask
 expect@5 boss.state=blocked
 say S sh as.sh three done 'round 3 is measured'
 expect@5 S.text~="three code 0"
-sleep 300
-expect boss.text!~="round 3 is measured"
+# ph would type it before it answers ph done, so it would stand between the question and this y.
 say boss y
+expect boss.text~="Allow edit? [y/n] y\napproved"
 say S sh cue.sh finish
 expect@5 boss.state=done
 advance 16000
-expect@10 boss.text~="pane three, which you started, is done: round 3 is measured"
+expect@10 boss.text~="pane three, which you started, is done: round 3 is measured" boss.text!~="the page is there"
 # The starter is gone: the phantom has it among what ended.
 kill boss
 say one work

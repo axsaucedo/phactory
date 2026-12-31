@@ -3,6 +3,7 @@
 ref: own
 newtab S /bin/sh
 write glow.sh "jq -r .look.glow settings.json; echo looked-$((1+1))"
+write told.sh "echo said $(grep -cE 'cannot write .*(settings|state).json' daemon.stderr) times"
 term G 300 40 +shader
 expect clients=1 tabs=1
 say S chmod 500 .; echo shut-$((1+1))
@@ -15,8 +16,10 @@ expect G.row.39!~="not saved"
 phrun M set glow=low
 newtab T /bin/sh
 expect M.code=0 tabs=2
-sleep 300
-expect G.row.39!~="not saved"
+# The words go after 3 s, so that they aren't there says little. ph writes a line on stderr with each, which stays, and it has tried to
+# save before it answers the 2 requests.
+say S clear; sh told.sh
+expect S.text~="said 1 times" G.row.39!~="not saved"
 say S chmod 700 .; echo open-$((1+1))
 expect S.text~="open-2"
 phrun N set width=40

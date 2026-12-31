@@ -19,5 +19,8 @@ expect@5 A.exit=sig1
 advance 11000
 crash runs
 expect@20 A.text~="resumed s-a" A.state=idle
-sleep 1000
-expect A.text!~="From ph" unhandled=0
+# ph would tell it in the round in which it sees that A is back, and an advance ends such a round. Messages for one pane go in one after
+# the other, so its own would stand there before this one.
+advance 100
+phrun M tell A anybody-there
+expect M.code=0 A.text~="anybody-there" A.text!~="From ph" unhandled=0
