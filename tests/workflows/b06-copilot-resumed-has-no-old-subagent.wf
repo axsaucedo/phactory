@@ -15,6 +15,11 @@ expect@5 S.text~="added-began"
 say A report state=idle
 advance 1100
 expect@5 A.children="attic working"
+# A real one says working and idle at its start. Each brings a look, and the later look must still come.
+say A report state=working
+expect@5 A.state=working
+say A report state=idle
+expect@5 A.state=idle A.children="attic working"
 # The line that it was resumed: A itself draws nothing.
 say S clear; sh add.sh resumed
 expect@5 S.text~="added-resumed"

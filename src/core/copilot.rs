@@ -33,6 +33,8 @@ pub(super) struct Followed {
     over: Option<Instant>,
     /// The subagents that have answered, by their ids: the name, and when a turn of one that was given more to do ended.
     rested: HashMap<String, (String, Option<Instant>)>,
+    /// Until when it is looked at once more after the first look. A change of state in between brings a look of its own, which must not take that one away.
+    again: Option<Instant>,
 }
 
 impl Followed {
@@ -123,6 +125,15 @@ impl Core {
         if log.rested.values().any(|r| r.1.is_some()) {
             p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
         }
+        // A resumed Copilot notes that it is one only after it has drawn its screen, and then it is quiet. Until then its log tells of the
+        // subagents that ended with the last one as if they still ran, so it is looked at once more.
+        if first && !p.children.is_empty() {
+            log.again = Some(Instant::now() + SETTLE);
+        }
+        log.again = log.again.filter(|t| *t > Instant::now());
+        if let Some(t) = log.again {
+            p.learn_due.get_or_insert(t);
+        }
         if over.is_some_and(|t| t.elapsed() >= SETTLE) {
             log.over = None;
             // The log does not say how many shells still run, so without a subagent it is one thing.
@@ -131,12 +142,8 @@ impl Core {
             return self.turn_ended(id, behind);
         }
         if over.is_some() {
-            p.learn_due.get_or_insert(Instant::now() + LEARN_AFTER);
-        }
-        // A resumed Copilot notes that it is one only after it has drawn its screen, and then it is quiet. Until then its log tells of the
-        // subagents that ended with the last one as if they still ran, so it is looked at once more.
-        if first && !p.children.is_empty() {
-            p.learn_due.get_or_insert(Instant::now() + SETTLE);
+            let soon = Instant::now() + LEARN_AFTER;
+            p.learn_due = Some(p.learn_due.map_or(soon, |t| t.min(soon)));
         }
         p.copilot = Some(log);
     }
