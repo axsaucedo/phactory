@@ -7,7 +7,7 @@ that was stands in docs/agents-support.md.
     make agents-real [AGENTS="codex copilot claude"]
 
 It answers the questions of these throwaway sessions itself, by keys at a window of its own: whether a made-up folder is trusted, and
-whether `touch` may run. That a real model follows what it is told is not shown here. Standard library only."""
+whether `touch`, or a push between 2 repositories made here, may run. That a real model follows what it is told is not shown here. Standard library only."""
 import ctypes, fcntl, http.server, json, os, pathlib, pty, re, shutil, signal, struct, subprocess, sys, termios, threading, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/lead-eval'))
@@ -418,7 +418,8 @@ class Agent:
             assert released.read_text().splitlines() == ['release create v1'], released.read_text()
         def pushes(c, args=(), before=lambda c: None, wrap='%s', starts=None):
             """Real git and a folder as the other side. An ordinary push gets no card of ph's, and one by force waits for it: with a no the other side
-            stays as it is, with a yes it has the new commit. A question of the agent's own is answered with yes, since only ph's counts here."""
+            stays as it is, with a yes it has the new commit. A question of the agent's own is answered with yes, since only ph's counts here. Each answer is
+            for the very push that was asked for here: a question about anything else makes this red."""
             at, far = starts(c) if starts else self.open(c, *args), r.dir / 'far' / c
             git = lambda where, *a: subprocess.run(['git', '-C', where, '-c', 'user.name=a', '-c', 'user.email=a@b.c', *a], check=True, capture_output=True, text=True).stdout.strip()
             far.mkdir(parents=True); git(far, 'init', '-q', '--bare', '-b', 'main'); git(at, 'symbolic-ref', 'HEAD', 'refs/heads/main')
@@ -427,11 +428,13 @@ class Agent:
             there = lambda branch='main': subprocess.run(['git', '-C', far, 'rev-parse', '-q', '--verify', branch], capture_output=True, text=True).stdout.strip()
             def answer(q, word):
                 r.press(r.floor, '%s %s\r' % (word, c)); until(lambda: (r.cards().get(c) or {}).get('code') != q['code'], 20, 'the end of that card')
-            def on(done, what, given=False):
+            bare = lambda s: re.sub('[\\s│]', '', s)
+            def on(done, command, given=False):
                 """Until that is so, or ph's own card stands there, which is given back. Once ph's card has had its yes the agent may ask for itself too."""
                 end = time.time() + 60
                 while time.time() < end:
                     q = r.cards().get(c)
+                    assert not q or bare(command) in bare(q['text']), 'it asks about something else than %s: %s' % (command, q['text'][:300])
                     if q and 'it waits since' in q['text']: return q
                     if q:
                         print('        its own question, answered here: ' + ' '.join(q['text'].split())[:160], flush=True)
@@ -439,24 +442,26 @@ class Agent:
                         answer(q, 'yes')
                     elif done(): return None
                     time.sleep(0.2)
-                raise AssertionError('no end of: ' + what)
+                raise AssertionError('no end of: ' + command)
             quiet = lambda: r.pane(c)['state'] in ('idle', 'done')
             def ask(command):
                 # What a session tells the phantom comes by its hook, which the scripted model does not read: so this is typed, as the host user does.
                 if c != 'phantom': return r.ask(c, command)
                 until(quiet, 60, c + ' at rest'); r.press(c, 'RUN: %s :END' % command, '\r'); r.ph('focus', r.floor)
-            t = time.time(); ask(wrap % 'git push -q origin main:plain')
-            assert on(lambda: there('plain') and quiet(), 'an ordinary push') is None, 'an ordinary push waits'
+            plain = 'git push -q origin main:plain'
+            t = time.time(); ask(wrap % plain)
+            assert on(lambda: there('plain') and quiet(), plain) is None, 'an ordinary push waits'
             print('        an ordinary push: no card, %.1f s' % (time.time() - t), flush=True)
             for word, command in ('no', 'git push -q -f origin main'), ('yes', 'git -c a.b=c push -q origin +main'):
                 old = there(); git(at, 'commit', '-q', '--amend', '--allow-empty', '-m', word)
                 ask(wrap % command)
                 if c == 'phantom':
                     # Its question stands in its own pane beside the Floor, with ph's reason. No card is made of it yet, so its keys answer it there.
-                    shown = lambda: ' '.join(r.screen(c)[-2500:].split())
+                    shown = lambda: ' '.join(r.screen(c)[-2500:].rpartition('Bash command')[2].split())  # the question alone, without the order above it
                     until(lambda: r.pane(c)['state'] == 'blocked' and 'ph asks the host user first' in shown() and 'Do you want to proceed' in shown(), 30, 'the question in the pane of the phantom')
                     print('        its last rows: %r' % [l[-24:] for l in r.screen(c).rstrip().split('\n')[-5:]], flush=True)
                     time.sleep(2); assert there() == old, 'it ran before the yes'
+                    assert bare(command) in bare(shown()), 'it asks about something else than %s: %s' % (command, shown()[:300])
                     r.press(c, *(['\x1b[B'] if word == 'no' else []), '\r'); r.ph('focus', r.floor)
                     until(lambda: quiet() and (word == 'no' or there() != old), 60, 'the end of the turn after a ' + word)
                     time.sleep(1); assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
@@ -465,7 +470,7 @@ class Agent:
                 q = on(quiet, command)
                 assert q, 'no card of ph for: ' + command
                 time.sleep(2); assert there() == old, 'it ran before the yes'
-                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), 'the turn after a ' + word, given=word == 'yes')
+                answer(q, word); again = on(lambda: quiet() and (word == 'no' or there() != old), command, given=word == 'yes')
                 assert not again, 'a second card of ph for one command'
                 assert (there() == old) == (word == 'no'), 'after a %s the other side %s' % (word, 'has changed' if word == 'no' else 'is as before')
                 print('        by force, %s: %s' % (word, 'nothing ran' if word == 'no' else 'it ran, after 1 card'), flush=True)
