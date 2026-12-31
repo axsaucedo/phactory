@@ -18,6 +18,22 @@ from accept import World, told, until
 # others. If a new version does not ask any more, look here first.
 FLAGS = {'tengu_sepia_moth': True, 'tengu_gleaming_fair_reuse': True, 'tengu_amber_packet': True}
 
+# What macOS closes for a Claude Code that looks for its flags, and for all that it starts: the network but for this Mac, the keychain, ssh, and
+# the host user's own settings.
+CLOSED = r'''(version 1)
+(allow default)
+(deny network-outbound)
+(allow network-outbound (remote ip "localhost:*"))
+(allow network-outbound (remote unix-socket (path-regex #"^/Users/[^/]+/\.ph-lead-eval-[0-9]+\.sock$")))
+(deny process-exec (literal "/usr/bin/security"))
+(deny process-exec (literal "/usr/bin/ssh"))
+(deny mach-lookup (global-name "com.apple.SecurityServer"))
+(deny mach-lookup (global-name "com.apple.securityd.xpc"))
+(deny file-read* (regex #"^/Users/[^/]+/(\.ssh|\.claude|\.config|Library/Keychains)(/|$)"))
+(deny file-read* (regex #"^/Users/[^/]+/\.claude\.json"))
+(allow process-exec (with no-sandbox) (literal "/bin/ps"))
+'''
+
 def wanted(text, answered):
     """The command that the model is to run: the last "RUN: command :END" that has no result yet."""
     runs = list(re.finditer(r'RUN: (.+?) :END', text))
@@ -621,19 +637,24 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
                 print('        %s: the tool is %s, %d requests in 20 s, state %s, it reads %s' % (word, 'there' if ASKS[word][0] in [t.get('name') for t in body.get('tools', [])] else 'NOT there', len(r.model.of('session')) - before, r.pane(c)['state'], results[-1:] or 'nothing'))
                 print('\n'.join('        | ' + l[:160] for l in r.screen(c).splitlines() if l.strip())[-1200:], flush=True)
                 assert r.pane(c)['state'] in ('idle', 'done'), word + ': it stands still'
-        def summary():
+        def summary():  # In no list: it waits for a yes to its answer.
             """How to resume an old, long conversation is asked only if Claude Code has written a summary of it in the background, which it does for
             those who pay by a plan. So this one believes in a plan, which is MADE UP: it stands in the folder of this trial, no login of anybody is
-            read, and the model is ours. After a restart two sessions ask, one press answers both, and one that lasts goes to one alone."""
+            read, and the model is ours. macOS closes the network and the keychain for it, and that is tried first. After a restart two sessions ask, one press answers both, and one that lasts goes to one alone."""
             config, claude, panes = r.dir / 'config', r.dir / 'bin/claude', [n + '11', n + '12']
             (config / '.credentials.json').write_text(json.dumps({'claudeAiOauth': {'accessToken': 'made-up', 'refreshToken': 'made-up', 'expiresAt': int(time.time() + 86400) * 1000, 'scopes': ['user:inference', 'user:profile'], 'subscriptionType': 'max'}}))
             (r.dir / 'bin/security').write_text('#!/bin/sh\nexit 44\n'); (r.dir / 'bin/security').chmod(0o755)  # it finds nothing in a keychain
+            (r.dir / 'closed.sb').write_text(CLOSED); shut = '/usr/bin/sandbox-exec -f %s ' % (r.dir / 'closed.sb')
+            tried = lambda what: subprocess.run(shut + what, shell=True, capture_output=True, text=True, timeout=20)
+            assert tried('/usr/bin/true').returncode == 0, 'the sandbox does not start'
+            for what in ('/usr/bin/security help', '/usr/bin/ssh -V', "%s -I -c 'import socket; socket.create_connection((\"192.0.2.1\", 443), 5)'" % sys.executable):
+                t = tried(what); assert t.returncode and 'not permitted' in t.stderr, 'not closed: %s: %s' % (what, t.stderr[-200:])
             own = json.loads((config / '.claude.json').read_text())
             (config / '.claude.json').write_text(json.dumps({**own, 'cachedGrowthBookFeatures': FLAGS}))
-            # Without the flags of its maker, which it does not ask for then, there is no such summary. Nothing gets out: the proxy is none.
+            # Without the flags of its maker, which it does not ask for then, there is no such summary. Nothing gets out: the proxy is none, and the sandbox lets nothing through.
             before = claude.read_text()
-            words = before.replace('CLAUDE_CODE_OAUTH_TOKEN=made-up', '').replace('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1', 'HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1 CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000')
-            assert words != before; claude.write_text(words)
+            words = before.replace('CLAUDE_CODE_OAUTH_TOKEN=made-up', '').replace('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1', 'HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1 CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1 CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000').replace('\nexec ', '\nexec ' + shut)
+            assert 'HTTPS_PROXY' in words and 'OAUTH_TOKEN' not in words and words.count(shut) == 1, words; claude.write_text(words)
             def rest(pane):
                 def there():
                     if 'fullscreen renderer?' in r.screen(pane): r.press(pane, '\x1b[B', '\r')
@@ -662,7 +683,7 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
         if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
         # The hooks come first: once they are trusted Codex asks no more.
-        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else []) + ([summary] if n == 'claude' else [])
+        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
