@@ -277,7 +277,9 @@ class Agent:
                     q = r.card(c, '2 hooks need review', 60); print('        in half the width: %s %s' % (q['note'], [(o['words'], o['is']) for o in q['options']]), flush=True)
                     assert not [o for o in q['options'] if o['is'] == 'yes'], 'a yes to hooks that are cut'
                     r.press(c, '\r'); until(lambda: 'esc back' in r.screen(c), 15, 'the page of the first event'); show(c, 'the page of the first event there')
-                    r.press(c, '\x1b[27u'); r.card(c, '2 hooks need review', 60); time.sleep(11); r.press(r.floor, '2 %s\r' % c)
+                    r.press(c, '\x1b[27u'); q = r.card(c, '2 hooks need review', 60); time.sleep(11)
+                    assert [(o['words'], o['is']) for o in q['options']] == [('Trust all and continue', ''), ("Continue without trusting (hooks won't run)", 'no')], q
+                    r.press(r.floor, '2 %s\r' % c)
                     until(lambda: r.pane(c)['state'] in ('idle', 'done') and c not in r.cards() and not self.reviewing(c), 60, 'the end of the question in half the width'); show(c, 'after the no there')
                     continue
                 q = r.card(c, 'Hooks need review', 60); print('        its card\n' + '\n'.join('        | ' + l[:230] for l in q['text'].splitlines()), flush=True)
