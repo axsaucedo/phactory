@@ -1,0 +1,31 @@
+# ph heavy writes when each run was asked for, began and ended, and how, in runs.jsonl beside its places, and ph heavy --list shows a
+# day of it. Of the command only the program and its target: a key could stand in the rest. The session adds why one was red.
+ref: the accepted piece on what the factory measures of itself, 31 December 2026
+size 170 40
+newtab S /bin/sh
+write load "3.5 90 1"
+write makefile "good:\n\t@echo went $(KEY)\nbad:\n\t@exit 1\n"
+write h.sh "exec perl -e 'alarm 60; exec @ARGV' $PH_BIN heavy \"$@\""
+# One green and one red, which says how to give the reason. A word that is none is refused.
+write two.sh "git init -q; git -c user.name=t -c user.email=t@t commit -q --allow-empty -m one; sh h.sh make -s good KEY=sesame; sh h.sh make -s bad 2> said; echo code-$?; grep 'ph heavy' said; $PH_BIN heavy --why luck; $PH_BIN heavy --why test; $PH_BIN heavy --list; echo keys-$(grep -c sesame heavy/runs.jsonl) commits-$($PH_BIN heavy --list | grep -c $(git rev-parse --short HEAD))"
+say S clear; sh two.sh
+expect@20 S.text~="went sesame\ncode-2\n" S.text~="it ended with 2. Once you know why, say it: ph heavy --why code|test|load|script|meant" S.text~="why is one of code, test, load, script, meant" S.text~="make bad of "
+expect S.text~=": 2 runs, 1 green, 1 red (test 1), 0 cut, 0 run now, 0 wait" S.text~="red 2 test" S.text~="load   4  make good" S.text~="keys-0 commits-2"
+# Of a shell only the file of its script, and nothing of what follows -c.
+write shell.sh "sh h.sh sh -c 'echo sesame'; echo 'true' > quiet.sh; sh h.sh sh ./quiet.sh sesame; $PH_BIN heavy --list | tail -2; echo keys-$(grep -c sesame heavy/runs.jsonl)"
+say S clear; sh shell.sh
+expect@20 S.text~="  sh  " S.text~="  sh quiet.sh  " S.text~="keys-0"
+# One that runs, one that waits, and then both are stopped from outside: they can write nothing more, and stand there as cut.
+write job.sh "touch began; n=0; while [ -e hold ] && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done"
+write cut.sh "touch hold; sh h.sh sh job.sh & a=$!; until [ -e began ]; do sleep 0.1; done; echo 125 90 1 > load; sh h.sh make good 2> said & b=$!; until [ -s said ]; do sleep 0.1; done; $PH_BIN heavy --list | head -1; kill -9 $a $b; wait 2> gone; rm hold; $PH_BIN heavy --list | head -1; echo cu''t"
+say S clear; sh cut.sh
+expect@20 S.text~="0 cut, 1 run now, 1 wait" S.text~="2 cut, 0 run now, 0 wait" S.text~="\ncut"
+# A file that cannot be written stops nothing, and the exit code stands.
+write load "3.5 90 1"
+write no.sh "mkdir -p no/runs.jsonl no/runs.lock; HEAVY_DIR=$PWD/no sh h.sh sh -c 'echo went on; exit 7'; echo code-$?"
+say S clear; sh no.sh
+expect@15 S.text~="went on\n" S.text~="code-7"
+# Above its limit it is written anew with the last 5000 runs, one line for each.
+write long.sh "mkdir -p long; perl -e 'for (1..20000) { printf qq(\\n{\"id\":\"%013d.1\",\"what\":\"old\",\"folder\":\"%s\",\"asked\":1,\"began\":1,\"ended\":1}), $_, \"x\" x 200 }' > long/runs.jsonl; HEAVY_DIR=$PWD/long sh h.sh true; echo lines-$(grep -c what long/runs.jsonl) old-$(grep -c '\"0000000000001.1\"' long/runs.jsonl); HEAVY_DIR=$PWD/long $PH_BIN heavy --list | tail -1"
+say S clear; sh long.sh
+expect@20 S.text~="lines-5003 old-0" S.text~="green           load   4  true"
