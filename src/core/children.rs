@@ -103,7 +103,8 @@ impl Core {
     /// A record with an id: of a child of the pane's agent.
     pub(super) fn child_says(&mut self, id: PaneId, r: Report) {
         let Some(p) = self.panes.get_mut(&id) else { return };
-        let at = p.children.iter().position(|c| c.id == r.id);
+        let names = |p: &Pane| p.children.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        let (at, before) = (p.children.iter().position(|c| c.id == r.id), names(p));
         if matches!(r.state, State::None | State::Done | State::Error) {
             if let Some(i) = at {
                 p.children.remove(i);
@@ -121,9 +122,12 @@ impl Core {
             }
             c.turn(r.state, r.kind, if r.state == State::Blocked { &r.msg } else { "" }, false);
         }
+        let renamed = names(p) != before;
         self.settle(id);
         // Their names are with those that are in a turn, for after a crash (cut.rs).
-        self.save();
+        if renamed {
+            self.save();
+        }
     }
 
     /// `ph hook`: a subagent asks for a permission. One that is not known has ended
