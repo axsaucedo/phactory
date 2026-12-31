@@ -149,6 +149,8 @@ pub struct Req {
     pub a: i64,
     pub b: i64,
     pub history: bool,
+    /// `read`: only what the last command of its shell wrote. `wait`: its end counts too.
+    pub last: bool,
     pub tab: i64,
     pub to: i64,
     pub dir: String,

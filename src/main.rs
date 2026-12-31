@@ -318,11 +318,11 @@ pub fn main() {
         "compact" if a.len() > 1 => tell::compact(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().filter(|w| !w.starts_with("--")).map(|p| client::pane(p)).collect::<Vec<_>>().as_slice() {
             [] => wrong(),
-            [p] => told(client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})), json, "text"),
+            [p] => told(client::ask(json!({"op": "read", "pane": p, "history": flag("--history"), "last": flag("--last")})), json, "text"),
             all if (1..all.len()).any(|i| all[..i].contains(&all[i])) => fail(&format!("a pane named twice is one word too many; {}", rows::usage("read"))),
             // All that can be read is, and what can't is said.
             all => {
-                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})))).partition(|r| r.1.is_ok());
+                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, client::ask(json!({"op": "read", "pane": p, "history": flag("--history"), "last": flag("--last")})))).partition(|r| r.1.is_ok());
                 let read = read.into_iter().map(|(p, t)| (p, t.unwrap_or_default()));
                 if json {
                     println!("{}", read.map(|(p, t)| json!({"pane": p, "text": t})).collect::<Value>());
@@ -648,7 +648,7 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
         "restart" => (0, &["--now"]),
         "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
-        "read" => (usize::MAX, &["--history", "--json"]),
+        "read" => (usize::MAX, &["--history", "--last", "--json"]),
         "apply" => (1, &["--dry"]),
         "zoom" => (1, &["--off", "--full"]),
         "swap-pane" => (1, &["--back"]),
@@ -722,10 +722,11 @@ fn wait(a: &[String]) -> i32 {
     if panes.is_empty() {
         return fail(&rows::usage("wait"));
     }
-    if state.is_empty() && text.is_empty() {
+    let last = state.is_empty() && text.is_empty();
+    if last {
         state = "done,blocked,error".into();
     }
-    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "timeout_ms": (secs * 1000.0) as i64})) {
+    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "last": last, "state": state, "text": text, "timeout_ms": (secs * 1000.0) as i64})) {
         Ok(r) => r,
         Err(e) => return fail(&e),
     };
@@ -738,18 +739,29 @@ fn wait(a: &[String]) -> i32 {
         let got = if m["text"] == true { &text } else { m["state"].as_str().unwrap_or("") };
         if !as_json {
             let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the host user: {n}"));
-            println!("{}{got}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
+            let ran = m["seconds"].as_u64().map_or(String::new(), |s| m["code"].as_i64().map_or(String::new(), |c| format!(" {c}")) + ", " + &took(s));
+            println!("{}{got}{ran}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
         }
         if m["ok"] != true {
             code = fail(&match got {
                 "closed" => format!("{name} was closed"),
                 "quit" => format!("the agent in {name} has quit"),
+                "unmarked" => format!("the shell in {name} does not mark its commands, so ph does not see when one ends: have it print a mark, and wait for that with --text"),
                 "blocked" => format!("{name} waits for the host user and is not done"),
                 _ => format!("the program in {name} failed; ph read {name} shows why"),
             });
         }
     }
     code
+}
+
+/// `42s`, `3m 12s`, `1h 4m`.
+fn took(s: u64) -> String {
+    match s {
+        0..60 => format!("{s}s"),
+        60..3600 => format!("{}m {}s", s / 60, s % 60),
+        _ => format!("{}h {}m", s / 3600, s % 3600 / 60),
+    }
 }
 
 /// `ph wait --any`: a line for each thing that happened, or `still` stands, and the number to go on from.

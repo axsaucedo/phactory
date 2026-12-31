@@ -70,6 +70,7 @@ pub(super) struct Seen {
     pub(super) clip: Option<Vec<u8>>,
     /// The program holds its screen while it draws; until when we let it.
     pub(super) held: Option<Instant>,
+    pub(super) marks: super::ran::Marks,
 }
 
 /// The terminal's callbacks: replies go to the program, the rest is noted
@@ -90,7 +91,15 @@ impl vt::Effects for Fx {
         }
     }
     fn prompt_start(&mut self) {
-        self.seen.borrow_mut().status.push(None);
+        let mut seen = self.seen.borrow_mut();
+        seen.marks.came = true;
+        seen.status.push(None);
+    }
+    fn command_start(&mut self, at: Option<vt::Tracked>) {
+        self.seen.borrow_mut().marks.began(at);
+    }
+    fn command_end(&mut self, code: Option<i32>, at: Option<vt::Tracked>) {
+        self.seen.borrow_mut().marks.ended(code, at);
     }
     fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
         self.seen.borrow().size
@@ -490,6 +499,30 @@ impl Pane {
         self.pics.text(&self.term, text, (0, if history { 0 } else { all.saturating_sub(self.rows as u32) }), all - 1)
     }
 
+    /// What the last command of its shell wrote, so far if it still runs. What has left the history is missing at its start.
+    pub(super) fn last_output(&self) -> Result<String, String> {
+        let seen = self.seen.borrow();
+        let Some(c) = &seen.marks.last else {
+            return Err(if seen.marks.came { format!("no command has run in {} yet", self.name) } else { format!("the shell in {} does not mark its commands; read it without --last", self.name) });
+        };
+        if self.term.alt_screen().unwrap_or(false) {
+            return Ok(self.text(false));
+        }
+        let from = c.from.as_ref().and_then(vt::Tracked::at).unwrap_or(Coordinate { x: 0, y: 0 });
+        let to = match &c.end {
+            Some(e) => match e.at.as_ref().and_then(vt::Tracked::at) {
+                Some(at) => at,
+                None => return Ok(String::new()), // all of it has left the history
+            },
+            None => Coordinate { x: self.cols, y: self.term.total_rows().unwrap_or(1).max(1) as u32 - 1 },
+        };
+        if (to.y, to.x) <= (from.y, from.x) {
+            return Ok(String::new());
+        }
+        let to = if to.x > 0 { Coordinate { x: to.x - 1, y: to.y } } else { Coordinate { x: self.cols - 1, y: to.y - 1 } };
+        Ok(self.pics.text(&self.term, screen::text(&self.term, Point::Screen(from), Point::Screen(to), true), (0, from.y), to.y))
+    }
+
     /// What was selected, with what its pictures say in their place.
     pub(super) fn copied(&self, c: &Copy, text: String) -> String {
         let Some((s, e)) = c.selection(self.cols) else { return text };
@@ -825,7 +858,7 @@ impl Core {
     /// A known agent in the pane's foreground job, recognised by its
     /// process name: its pid and which agent it is. The oldest one: what an agent starts has
     /// its name too, for good or until it becomes another program, and macOS lists the newest first.
-    fn fg_agent(&self, p: &Pane) -> Option<(i32, &'static str)> {
+    pub(super) fn fg_agent(&self, p: &Pane) -> Option<(i32, &'static str)> {
         self.fg_job(p).into_iter().filter_map(|(pid, n)| agents::kind(&n).map(|k| (pid, k))).min_by_key(|a| (proc::start_time(a.0), a.0))
     }
 
