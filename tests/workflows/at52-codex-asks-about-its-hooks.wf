@@ -11,6 +11,7 @@ newtab A fake:codex agent
 write floor.sh "exec $PH_FAKE floor"
 write asks.sh "jq -r '.[] | \"card \" + .pane + \" note=\" + .note + \";\", .text, (.options[] | \"option \" + (.n|tostring) + \" \" + .words + \" lasting=\" + (.lasting|tostring) + \" is=\" + .is)' phantom/asks.json; echo listed-$((1+1))"
 write same.sh "$PH_FAKE as S $PH_BIN read $1 > one; sleep 1; $PH_FAKE as S $PH_BIN read $1 > two; cmp one two && echo the-same-$((1+1))"
+write see.sh "jq -r '.answers[] | [.id, .state, .why] | join(\" \") | rtrimstr(\" \")' phantom/answers.json; echo seen-$((1+1))"
 write one "UserPromptSubmit|/made/up/first --now"
 write other "\n  Hooks need review\n  1 hook is new or changed.\n\n› 1. Review hooks\n  2. Trust none\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n"
 term T 200 45 +shader
@@ -27,7 +28,7 @@ say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text~="card A note=;" S.text~="1 hook is new or changed." S.text~="Event     UserPromptSubmit" S.text~="Command   /made/up/first --now"
 expect S.text~="option 1 Trust all and continue lasting=true is=yes\noption 2 Continue without trusting (hooks won't run) lasting=false is=no\n"
 # The yes, after another look.
-type p4 "1 A\r"
+type p4 "1@h1 A\r"
 expect@15 A.text~="trusted /made/up/first --now" mandate-ledger.md.lines=1 mandate-ledger.md.last~="answer 1 (Trust all and continue) on its card of the Phactory Floor, by keys from a terminal window, t pressed there" mandate-ledger.md.last~="/made/up/first --now"
 # The plain no.
 say A hooks one
@@ -43,9 +44,12 @@ expect@20 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text~="3 hooks are new or changed." S.text~="Command   /made/up/first" S.text~="Command   /made/up/second" S.text~="Command   /made/up/third"
 write two "PreToolUse|/made/up/first\nPreToolUse|/made/up/another\nStop|/made/up/third"
-type p4 "1 A\r"
+type p4 "1@h2 A\r"
 expect@5 asks!~="A dialog"
 expect@20 asks~="A dialog"
+advance 5000
+say S clear; sh see.sh
+expect@5 S.text~="h1 done the question has left its screen" S.text~="h2 not entered A hook has changed since this card was made, so your yes pressed nothing. Read it again and answer."
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text~="card A note=A hook has changed since this card was made, so your yes pressed nothing. Read it again and answer.;" S.text~="Command   /made/up/another"
 expect A.text!~="trusted" mandate-ledger.md.lines=2

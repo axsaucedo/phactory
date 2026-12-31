@@ -238,10 +238,13 @@ impl Core {
                             self.permits.dialogs.iter_mut().filter(|d| d.code == g.code).for_each(|d| d.left = None);
                             match self.press_answer(&g.id, "1", id, &["t"], &g.line, Effect::Left(g.code.clone())) {
                                 Ok(()) => (r.trusted, r.pressed) = (true, Some((screen, Instant::now()))),
-                                Err(e) => self.permits.dialogs.iter_mut().filter(|d| d.code == g.code).for_each(|d| (d.given, d.failed) = (false, e.clone())),
+                                Err(e) => {
+                                    self.permits.dialogs.iter_mut().filter(|d| d.code == g.code).for_each(|d| (d.given, d.failed) = (false, e.clone()));
+                                    self.answer_entered(&g.id, Err(&e), false);
+                                }
                             }
                         } else {
-                            self.permits.dialogs.retain(|d| d.code != g.code);
+                            self.not_pressed(&g, CHANGED);
                             r.changed = true;
                         }
                     }
@@ -255,8 +258,14 @@ impl Core {
     fn let_go(&mut self, r: &mut Reading) {
         r.over = true;
         if let Some(g) = r.given.take() {
-            self.permits.dialogs.retain(|d| d.code != g.code);
+            self.not_pressed(&g, "ph could not read the hooks once more, or you came to their tab, so nothing was pressed");
         }
+    }
+
+    /// Nothing comes of their yes, and the Floor hears why. What stands there now gets a card of its own.
+    fn not_pressed(&mut self, g: &Given, why: &str) {
+        self.permits.dialogs.retain(|d| d.code != g.code);
+        self.answer_entered(&g.id, Err(why), false);
     }
 
     fn press_there(&mut self, id: PaneId, keys: &[&'static str]) -> Result<(), String> {
@@ -282,6 +291,8 @@ impl Core {
     /// Their yes to all of them: ph reads each once more, and presses it only if they are what the card said.
     pub(super) fn trust_hooks(&mut self, id: PaneId, req: &str, code: &str, line: &str) -> Result<(), String> {
         let r = self.permits.hooks.get_mut(&id).filter(|r| !r.over && r.whole.is_some() && !r.reads()).ok_or("ph has not read these hooks; nothing was answered")?;
+        // Before anything else: a yes that comes back with an error must not be pressed later.
+        self.panes[&id].hears()?;
         r.given = Some(Given { id: req.into(), code: code.into(), line: line.into() });
         r.seen.clear();
         r.changed = false;
