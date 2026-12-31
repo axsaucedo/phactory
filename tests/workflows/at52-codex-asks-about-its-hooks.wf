@@ -1,43 +1,88 @@
-# Codex asks before its first line whether hooks that are new or changed may run, and says how many and not which. The card has its three answers,
-# and says which one is a plain no, so that the Floor can put it at the top. None is a plain yes: what the hooks run stands only in the tab. To trust
-# all of them is remembered, so a card never does it. The screen is that of Codex 0.180.0, seen on 31 December 2026, shown here by a stand-in.
+# Codex asks before its first line whether hooks that are new or changed may run, and says how many and not which. So ph opens "Review hooks" behind
+# it, reads each one and puts it on the card, whole, with a yes and a no. It answers nothing by that. After the yes it reads them all once more, and
+# trusts them only if they are the same. Where the host user comes to that tab meanwhile, or something cannot stand on a card, there is no yes and
+# nothing more is pressed. The pages are those of Codex 0.180.0, seen on 31 December 2026, shown here by a stand-in. What the list looks like
+# after its yes was not seen yet.
 ref: work sw9, 31 December 2026
 write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab A fake:codex agent
 write floor.sh "exec $PH_FAKE floor"
-write asks.sh "jq -r '.[] | .kind + \" \" + .pane + \" yes=\" + .yes + \" no=\" + .no + \": \" + .text, (.options[] | \"option \" + (.n|tostring) + \" \" + .words + \" lasting=\" + (.lasting|tostring) + \" is=\" + .is)' phantom/asks.json; echo listed-$((1+1))"
-write hooks "\n  Hooks need review\n  1 hook is new or changed.\n  Hooks can run outside the sandbox after you trust them.\n\n\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n"
+write asks.sh "jq -r '.[] | \"card \" + .pane + \" note=\" + .note + \";\", .text, (.options[] | \"option \" + (.n|tostring) + \" \" + .words + \" lasting=\" + (.lasting|tostring) + \" is=\" + .is)' phantom/asks.json; echo listed-$((1+1))"
+write same.sh "$PH_FAKE as S $PH_BIN read $1 > one; sleep 1; $PH_FAKE as S $PH_BIN read $1 > two; cmp one two && echo the-same-$((1+1))"
+write one "UserPromptSubmit|/made/up/first --now"
 write other "\n  Hooks need review\n  1 hook is new or changed.\n\n› 1. Review hooks\n  2. Trust none\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n"
 term T 200 45 +shader
 expect clients=1 A.state=idle
 phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
-say A dialog hooks
+say A hooks one
 expect@5 A.state=blocked
 advance 1500
-expect@10 asks~="A dialog"
+expect@15 asks~="A dialog"
+expect A.text~="Lifecycle hooks from config" mandate-ledger.md.lines=0
 say S clear; sh asks.sh
-expect@5 S.text~="listed-2"
-expect S.text~="dialog A yes= no=:   Hooks need review" S.text~="1 hook is new or changed."
-expect S.text~="option 1 Review hooks lasting=false is=\noption 2 Trust all and continue lasting=true is=\noption 3 Continue without trusting (hooks won't run) lasting=false is=no\n"
-# Neither a yes nor the answer that trusts all of them comes from a card.
-type p4 "yes A\r"
-expect@5 p4.text~="this question has the answers 1 to 3, and no yes; nothing was answered"
-type p4 "2 A\r"
-expect@5 p4.text~="this answer lasts beyond this question, so it is given in its tab, A; nothing was answered" A.text!~="pressed" mandate-ledger.md.lines=0
+expect@5 S.text~="listed-2" S.text~="card A note=;" S.text~="1 hook is new or changed." S.text~="Event     UserPromptSubmit" S.text~="Command   /made/up/first --now"
+expect S.text~="option 1 Trust all and continue lasting=true is=yes\noption 2 Continue without trusting (hooks won't run) lasting=false is=no\n"
+# The yes, after another look.
+type p4 "1 A\r"
+expect@15 A.text~="trusted /made/up/first --now" mandate-ledger.md.lines=1 mandate-ledger.md.last~="answer 1 (Trust all and continue) on its card of the Phactory Floor, by keys from a terminal window, t pressed there" mandate-ledger.md.last~="/made/up/first --now"
 # The plain no.
-type p4 "3 A\r"
-expect@5 A.text~="pressed" mandate-ledger.md.lines=1 mandate-ledger.md.last~="answer 3 (Continue without trusting (hooks won't run)) on its card of the Phactory Floor, by keys from a terminal window, Down Down Enter pressed there"
-say A finish
-# With another answer among them it is a question that ph does not know: no card.
+say A hooks one
+advance 1500
+expect@15 asks~="A dialog"
+type p4 "2 A\r"
+expect@10 A.text~="trusted none" mandate-ledger.md.lines=2 mandate-ledger.md.last~="Escape pressed there"
+# One that has changed since the card is not trusted: nothing is pressed, and the next card has the new one and says why.
+write two "PreToolUse|/made/up/first\nPreToolUse|/made/up/second\nStop|/made/up/third"
+say A hooks two
+advance 1500
+expect@20 asks~="A dialog"
+say S clear; sh asks.sh
+expect@5 S.text~="listed-2" S.text~="3 hooks are new or changed." S.text~="Command   /made/up/first" S.text~="Command   /made/up/second" S.text~="Command   /made/up/third"
+write two "PreToolUse|/made/up/first\nPreToolUse|/made/up/another\nStop|/made/up/third"
+type p4 "1 A\r"
+expect@5 asks!~="A dialog"
+expect@20 asks~="A dialog"
+say S clear; sh asks.sh
+expect@5 S.text~="listed-2" S.text~="card A note=A hook has changed since your yes, so nothing was pressed. Look at it again.;" S.text~="Command   /made/up/another"
+expect A.text!~="trusted" mandate-ledger.md.lines=2
+type p4 "1 A\r"
+expect@20 A.text~="trusted /made/up/first and /made/up/another and /made/up/third" mandate-ledger.md.lines=3
+# What looks like a password stands on no card: no yes, and none that the Floor sends.
+write word "Stop|/made/up/first --password abc"
+say A hooks word
+advance 1500
+expect@15 asks~="A dialog"
+say S clear; sh asks.sh
+expect@5 S.text~="listed-2" S.text~="card A note=ph can't read what a yes would trust here, so Yes opens the tab.;" S.text!~="abc" S.text~="option 1 Trust all and continue lasting=true is=\n"
+type p4 "1 A\r"
+expect@5 p4.text~="this answer lasts beyond this question, so it is given in its tab, A; nothing was answered" A.text!~="trusted" mandate-ledger.md.lines=3
+type p4 "2 A\r"
+expect@10 A.text~="trusted none"
+# The host user comes to the tab while ph reads: it lets go at once, and presses nothing more there, also when they are gone.
+write many "PreToolUse|/made/up/a\nPreToolUse|/made/up/b\nPreToolUse|/made/up/c\nPreToolUse|/made/up/d\nPreToolUse|/made/up/e\nPreToolUse|/made/up/f\nPreToolUse|/made/up/g\nPreToolUse|/made/up/h"
+say A hooks many
+advance 1500
+expect@10 A.text~="PreToolUse hooks"
+focus A
+sleep 500
+focus S
+say S clear; sh same.sh A
+expect@10 S.text~="the-same-2" A.text!~="trusted"
+expect asks!~="\"is\":\"yes\""
+type A "\x1b"
+sleep 300
+type A "\x1b"
+expect@5 A.text~="trusted none"
+# With another answer among them it is a question that ph does not know: no card, and no key.
 say A dialog other
 expect@5 A.state=blocked
 advance 1500
 sleep 1500
-expect asks!~="A dialog"
+expect asks!~="A dialog" A.text!~="pressed"
 say A finish
 # The known answers under other words are another question too: a card, and no key on it.
 write words "\n  Hooks need review\n  Something else is asked here.\n\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n"
@@ -46,38 +91,36 @@ expect@5 A.state=blocked
 advance 1500
 expect@10 asks~="A dialog"
 type p4 "3 A\r"
-expect@5 p4.text~="this question is answered in its tab, A; nothing was answered" mandate-ledger.md.lines=1
+expect@5 p4.text~="this question is answered in its tab, A; nothing was answered" A.text!~="pressed"
 # What ph itself gave that Codex stands beside the question, where it is as many as Codex calls new. One that the host user typed in has none of ph's.
 write new.sh "$PH_FAKE as A $PH_BIN new --no-focus -n B codex 'look id=kid-1'; echo made-$((1+1))"
-write two "\n  Hooks need review\n  2 hooks are new or changed.\n  Hooks can run outside the sandbox after you trust them.\n\n\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n"
+write own "PreToolUse|/made/up/check\nUserPromptSubmit|/made/up/remind"
 write note.sh "jq -r '.[] | \"note \" + .pane + \"=\" + .note + \";\"' phantom/asks.json; echo noted-$((1+1))"
 say S clear; sh new.sh
 expect@10 S.text~="made-2" B.session~="kid-1"
 expect@5 told-args-B~="hook --read codex" told-args-B~="remind || true"
 say B finish
-say B dialog two
+say B hooks own
 expect@5 B.state=blocked
 advance 1500
-expect@10 asks~="B dialog"
+expect@20 asks~="B dialog"
 say S clear; sh note.sh
 expect@5 S.text~="noted-2" S.text~="note B=ph gave this Codex 2 hooks: ph remind reminds it of ph's rules, and ph hook --read codex holds acts on GitHub that are hard to undo, such as a forced push, for your yes.;"
-type p4 "3 B\r"
-expect@5 B.text~="pressed"
-say B finish
-say B dialog hooks
+type p4 "2 B\r"
+expect@10 B.text~="trusted none"
+say B hooks one
 expect@5 B.state=blocked
 advance 1500
-expect@10 asks~="B dialog"
+expect@20 asks~="B dialog"
 say S clear; sh note.sh
 expect@5 S.text~="noted-2" S.text~="note B=;"
 # More than ph gave: the card says so, since one of somebody else is among them.
-write three "\n  Hooks need review\n  3 hooks are new or changed.\n  Hooks can run outside the sandbox after you trust them.\n\n\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n"
-type p4 "3 B\r"
-expect@5 B.text~="pressed"
-say B finish
-say B dialog three
+write three "PreToolUse|/made/up/check\nUserPromptSubmit|/made/up/remind\nStop|/made/up/other"
+type p4 "2 B\r"
+expect@10 B.text~="trusted none"
+say B hooks three
 expect@5 B.state=blocked
 advance 1500
-expect@10 asks~="B dialog"
+expect@20 asks~="B dialog"
 say S clear; sh note.sh
-expect@5 S.text~="noted-2" S.text~="note B=Codex counts 3 new, and at least 1 is not from ph. Look at each in its tab first.;"
+expect@5 S.text~="noted-2" S.text~="note B=Codex counts 3 new, and at least 1 is not from ph.;"

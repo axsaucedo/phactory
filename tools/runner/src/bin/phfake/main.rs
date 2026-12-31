@@ -55,6 +55,8 @@
 //!                   With a file "asks-at-paste" in PH_DIR it asks something right after the next paste, once.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
+//!                   hooks FILE is Codex's question about new hooks, those of that file, an EVENT|COMMAND in each row, with the pages behind it.
+//!                   It says "trusted COMMAND and COMMAND" or "trusted none" at the end.
 //!                   wordless FILE is the same with no word of what it asks, as Copilot reports it.
 //!                   /permissions, with a file "recent" in PH_DIR, shows Claude Code's list of recently blocked actions from it (JSON, a list of
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
@@ -227,6 +229,8 @@ struct FakeProg {
     dialog: Option<Vec<u8>>,
     /// The list of blocked actions that is shown: the marked row, and what r was pressed on.
     blocked: Option<(usize, Vec<String>, usize)>,
+    /// Codex's question about new hooks, with the pages behind it: the file that has them, the marked row in its list, and the page.
+    hooks: Option<(String, usize, HooksAt)>,
     /// It works, and what was sent to it meanwhile.
     busy: bool,
     queue: Vec<String>,
@@ -609,6 +613,27 @@ impl FakeProg {
             record(&self.session, r#"{"type":"system","subtype":"local_command","content":"<local-command-stdout>Compaction canceled.</local-command-stdout>"}"#);
             out(osc7501("idle", "") + "canceled\r\n> ");
         }
+        if let Some((file, mut at, mut on)) = self.hooks.take() {
+            let all = new_hooks(&file);
+            let here = |at: usize| all.iter().filter(|h| h.0 == EVENTS[at]).count();
+            let (down, up) = (b.windows(3).filter(|w| *w == b"\x1b[B").count(), b.windows(3).filter(|w| *w == b"\x1b[A").count());
+            let moved = |at: usize, of: usize| (at + down).saturating_sub(up).min(of.max(1) - 1);
+            let end = |said: String| ((osc7501("idle", "") + &format!("\x1b[2J\x1b[H{said}\r\n> ")).into_bytes(), false);
+            match (&on, b) {
+                (HooksAt::Asks, b"\r") => on = HooksAt::List(false),
+                (HooksAt::Asks, _) => return end(format!("pressed {}", quote(b))),
+                (HooksAt::List(false), b"t") => on = HooksAt::List(true),
+                (HooksAt::List(trusted), b"\x1b") => return end(if *trusted { format!("trusted {}", all.iter().map(|h| h.1.as_str()).collect::<Vec<_>>().join(" and ")) } else { "trusted none".into() }),
+                (HooksAt::List(false), b"\r") if here(at) > 0 => on = HooksAt::One(0),
+                (HooksAt::List(_), _) => at = moved(at, EVENTS.len()),
+                (HooksAt::One(_), b"\x1b") => on = HooksAt::List(false),
+                (HooksAt::One(_), b"t") => return end("trusted one alone".into()),
+                (HooksAt::One(i), _) => on = HooksAt::One(moved(*i, here(at))),
+            }
+            let shown = hooks_page(&all, at, &on);
+            self.hooks = Some((file, at, on));
+            return (shown.into(), false);
+        }
         if let Some((mut at, mut again, mut page)) = self.blocked.take() {
             let rows = recent().unwrap_or_default();
             let key = match b {
@@ -829,6 +854,11 @@ impl FakeProg {
                     out(osc7501("idle", "") + "compact is over\r\n> ");
                 });
                 osc7501("working", "") + "compacting\r\n"
+            }
+            // `hooks FILE`: Codex's question about the new hooks in that file, an EVENT|COMMAND in each row, with the pages behind it as 0.180.0 draws them.
+            _ if line.starts_with("hooks ") => {
+                self.hooks = Some((line[6..].to_string(), 0, HooksAt::Asks));
+                osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv") + &hooks_page(&new_hooks(&line[6..]), 0, &HooksAt::Asks)
             }
             // `wordless FILE`: the same as the real Copilot 1.0.130 reports it, that it waits and not what for.
             _ if line.starts_with("dialog ") || line.starts_with("wordless ") => {
@@ -1398,6 +1428,46 @@ fn in_dir(file: &str) -> bool {
 fn recent() -> Option<Vec<(String, String)>> {
     let file = std::fs::read(format!("{}/recent", std::env::var("PH_DIR").unwrap_or_default()));
     file.ok().and_then(|b| serde_json::from_slice(&b).ok())
+}
+
+enum HooksAt {
+    Asks,
+    /// Whether all are trusted by now.
+    List(bool),
+    One(usize),
+}
+
+const EVENTS: [&str; 10] = ["PreToolUse", "PermissionRequest", "PostToolUse", "PreCompact", "PostCompact", "SessionStart", "SessionEnd", "UserPromptSubmit", "SubagentStart", "Stop"];
+
+/// Read anew at each key, so that a test can change one meanwhile.
+fn new_hooks(file: &str) -> Vec<(String, String)> {
+    std::fs::read_to_string(file).unwrap_or_default().lines().filter_map(|l| l.split_once('|')).map(|(e, c)| (e.into(), c.into())).collect()
+}
+
+fn hooks_page(all: &[(String, String)], at: usize, on: &HooksAt) -> String {
+    let n = all.len();
+    let need = |n: usize| if n == 1 { "1 hook needs review before it can run.".into() } else { format!("{n} hooks need review before they can run.") };
+    let mark = |yes: bool| if yes { '›' } else { ' ' };
+    let page = match on {
+        HooksAt::Asks => format!("  Hooks need review\n  {}\n  Hooks can run outside the sandbox after you trust them.\n\n\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n", if n == 1 { "1 hook is new or changed.".into() } else { format!("{n} hooks are new or changed.") }),
+        HooksAt::List(trusted) => {
+            let from = at.saturating_sub(7);
+            let rows: String = EVENTS.iter().enumerate().skip(from).take(8).map(|(i, e)| {
+                let here = all.iter().filter(|h| h.0 == *e).count();
+                let (active, review) = if *trusted { (here, 0) } else { (0, here) };
+                format!("{} {e:<21} {here:<11} {active:<11} {review:<11} What it is for\n", mark(i == at))
+            }).collect();
+            let (above, below) = (if from > 0 { "  ↑\n" } else { "" }, if from + 8 < EVENTS.len() { "  ↓\n" } else { "" });
+            let (head, keys) = if *trusted { (String::new(), "enter details · esc close") } else { (format!("  ⚠ {}\n\n", need(n)), "t trust all · enter review · esc close") };
+            format!("  Hooks\n  Lifecycle hooks from config and enabled plugins.\n\n{head}  Event                 Installed   Active      Review      Description\n\n{above}{rows}{below}\n  {keys}\n")
+        }
+        HooksAt::One(i) => {
+            let here: Vec<&String> = all.iter().filter(|h| h.0 == EVENTS[at]).map(|h| &h.1).collect();
+            let rows: String = (0..here.len()).map(|k| format!("{} [!]  {}  Unnamed hook · new\n", mark(k == *i), k + 1)).collect();
+            format!("  {0} hooks\n  {1}\n\n{rows}\n  Event     {0}\n  Matcher   ^Bash$\n  Source    Session flags - /<session-flags>/config.toml\n  Command   {2}\n  Mode      Sync\n  Timeout   5s\n  Trust     New hook - review required\n\n\n  t trust · esc back\n", EVENTS[at], need(here.len()), here[*i])
+        }
+    };
+    format!("\x1b[2J\x1b[H\n  >_ OpenAI Codex (v0.180.0)\n\n{page}").replace('\n', "\r\n")
 }
 
 /// As Claude Code 2.1.358 draws it, seen on 28 December 2026: seven rows of a call, and with ctrl+o the next ones, the last seven, and the first again.

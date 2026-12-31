@@ -4,6 +4,7 @@
 // card: then only its tab can answer. Not here: the questions that Claude Code hands to ph itself (permit.rs).
 use super::Core;
 use super::answers::Effect;
+use super::hooks;
 use super::pane::Pane;
 use super::tell::HIS;
 use crate::agents;
@@ -121,6 +122,12 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
     if rows[end].trim() == "enter confirm · esc skip" {
         return new_hooks(&rows[..=end]);
     }
+    if let Some(hooks::Page::List(..)) = hooks::page(&rows.join("\n")) {
+        // The words are those of the question that it stands behind.
+        let one = |words: &str, press, lasting, is| Choice { words: words.into(), press: vec![press], marked: false, lasting, is };
+        let options = vec![one("Trust all and continue", "t", true, "yes"), one("Continue without trusting (hooks won't run)", "Escape", false, "no")];
+        return Some(Shown { text: rows[..=end].join("\n"), no: Vec::new(), options, ..Default::default() });
+    }
     let (begins, yes) = match rows[end].trim() {
         "enter continue · esc back · ⌃c quit" => ("Folder access", "Trust and continue"),
         "Press enter to confirm or esc to cancel" => ("Would you like to run the following command?", "Yes, proceed (y)"),
@@ -137,7 +144,7 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
 }
 
 /// Codex asks about hooks that are new or changed, as 0.180.0 draws it, seen on 31 December 2026. It says how many and not which, so no answer
-/// here is a yes to what they have read: that stands in its tab, behind "Review hooks". To go on without them is a plain no.
+/// here is a yes to what they have read. ph opens "Review hooks" and reads them there (hooks.rs). To go on without them is a plain no.
 fn new_hooks(rows: &[&str]) -> Option<Shown> {
     const ANSWERS: [(&str, bool, &str); 3] = [("Review hooks", false, ""), ("Trust all and continue", true, ""), ("Continue without trusting (hooks won't run)", false, "no")];
     let (first, all) = numbered(&rows[..rows.len() - 1], 2)?;
@@ -230,6 +237,15 @@ fn setting(name: &str) -> bool {
     name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') && ends.iter().any(|e| name.ends_with(e)) && !others.iter().any(|b| name.starts_with(b))
 }
 
+/// Whether a word in it says or looks like a password, a key or a token.
+pub(super) fn secret(s: &str) -> bool {
+    let low = s.to_lowercase();
+    let long = |w: &str| w.len() >= 24 && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && w.contains(|c: char| c.is_ascii_digit());
+    ["token", "secret", "pass", "pwd", "key", "bearer", "credential", "auth"].iter().any(|w| low.contains(w))
+        || low.split_once("://").is_some_and(|(_, u)| u.split('/').next().is_some_and(|h| h.contains('@')))
+        || s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(long)
+}
+
 /// What an MCP server of a project runs or where it is, or None if ph does not know all that stands there. A value of a variable, of a header or
 /// behind the ? of an address may be a password, so only their names are shown. One in the command itself is for its tab: the text of a card is
 /// kept in files.
@@ -245,13 +261,6 @@ fn server(name: &str, folder: &str, began: u64) -> Option<String> {
     let (it, None) = (with.next()?.as_object()?, with.next()) else { return None };
     let text = |k: &str| it.get(k).and_then(Value::as_str);
     let only = |known: &[&str]| it.keys().all(|k| known.contains(&k.as_str()));
-    let secret = |s: &str| {
-        let low = s.to_lowercase();
-        let long = |w: &str| w.len() >= 24 && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && w.contains(|c: char| c.is_ascii_digit());
-        ["token", "secret", "pass", "pwd", "key", "bearer", "credential", "auth"].iter().any(|w| low.contains(w))
-            || low.split_once("://").is_some_and(|(_, u)| u.split('/').next().is_some_and(|h| h.contains('@')))
-            || s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(long)
-    };
     // Claude Code puts something else in the place of ${...}, and a line break would make a row of its own on the card.
     let shows = |s: &str| !s.contains("${") && !s.chars().any(|c| c.is_control() || crate::command::hidden(c));
     let names = |k: &str, what: &str| {
@@ -471,6 +480,17 @@ impl Pane {
 }
 
 impl Shown {
+    /// With all that ph has read for it in place of what the screen says.
+    pub(super) fn read(self, text: &str, note: &'static str) -> Shown {
+        Shown { text: plain(text), note, ..self }
+    }
+
+    /// Without its yes, since ph could not read what that is for.
+    pub(super) fn unread(mut self) -> Shown {
+        self.options.iter_mut().filter(|o| o.is == "yes").for_each(|o| (o.is, self.note) = ("", UNREAD));
+        self
+    }
+
     /// It asks whether something may run, and not whether a folder is trusted or which answer is meant.
     fn may_run(&self) -> bool {
         !self.lasting && self.options.is_empty()
@@ -480,7 +500,12 @@ impl Shown {
 impl Core {
     /// Whether the screens are to be looked at again, and when next.
     pub(super) fn dialogs_due(&self) -> Option<Instant> {
-        self.looks().then(|| self.permits.looked.map_or_else(Instant::now, |t| t + LOOK))
+        self.looks().then(|| self.permits.looked.map_or_else(Instant::now, |t| t + self.pace()))
+    }
+
+    /// Sooner while ph reads hooks there, a page at a time.
+    fn pace(&self) -> Duration {
+        if self.permits.hooks.values().any(|r| r.reads()) { hooks::STEP } else { LOOK }
     }
 
     /// With a Floor that can answer, and until something has come of what was answered there. Why nothing did outlasts a Floor that is closed.
@@ -548,16 +573,18 @@ impl Core {
             self.permits.dialogs.clear();
             return;
         }
-        if self.permits.looked.is_some_and(|t| t.elapsed() < LOOK) {
+        if self.permits.looked.is_some_and(|t| t.elapsed() < self.pace()) {
             return;
         }
         self.permits.looked = Some(Instant::now());
         self.silent_ones();
+        self.read_hooks();
         let asked = |id: PaneId| self.permits.holds(id);
         // The screen first: which program is in front is asked of macOS, and most panes at rest show no dialog.
-        let shown = |p: &Pane| dialog(&screen_text(&p.term)).filter(|d| p.at_prompt() || d.block);
-        let rest = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && (p.own.0 != State::None || p.at_prompt()) && !asked(p.id));
-        let now: Vec<(PaneId, Shown)> = rest.filter_map(|p| Some((p, shown(p)?))).filter(|(p, _)| self.fg_info(p).agent.is_some()).map(|(p, d)| (p.id, self.in_full(p, d))).collect();
+        let read = |p: &Pane| self.permits.hooks.contains_key(&p.id);
+        let shown = |p: &Pane| dialog(&screen_text(&p.term)).filter(|d| p.at_prompt() || d.block || read(p));
+        let rest = self.panes.values().filter(|p| p.exit.is_empty() && p.state != State::Working && (p.own.0 != State::None || p.at_prompt() || read(p)) && !asked(p.id));
+        let now: Vec<(PaneId, Shown)> = rest.filter_map(|p| Some((p, shown(p)?))).filter(|(p, _)| self.fg_info(p).agent.is_some()).filter_map(|(p, d)| Some((p.id, self.in_full(p, d)?))).collect();
         let mut was = std::mem::take(&mut self.permits.dialogs);
         let mut still = Vec::new();
         for (pane, shown) in now {
@@ -586,16 +613,20 @@ impl Core {
     }
 
     /// A question with what the files of the folder say of it, where its program runs.
-    fn in_full(&self, p: &Pane, mut d: Shown) -> Shown {
-        let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return d };
+    /// None while ph still reads what a yes would be for.
+    fn in_full(&self, p: &Pane, mut d: Shown) -> Option<Shown> {
+        if self.permits.hooks.contains_key(&p.id) || d.options.iter().any(|o| o.press == ["t"]) {
+            return self.with_hooks(p.id, d);
+        }
+        let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return Some(d) };
         // Of one that is longer than its pane the beginning has scrolled away, and what stands on the screen could be taken for the whole.
         let there = || crate::screen::history_text(&p.term).lines().filter(|r| r.trim().starts_with(PLAIN[1].0)).count();
         if d.text.trim_start().starts_with(PLAIN[1].0) && (p.cols < 60 || there() != 1) {
             (d.options[yes].is, d.note) = ("", UNREAD);
-            return d;
+            return Some(d);
         }
         let at = self.fg_info(p).agent.and_then(|a| Some((proc::cwd(a.0)?, proc::start_time(a.0)?)));
-        with_files(d, at)
+        Some(with_files(d, at))
     }
 
     /// A line of ph's own for the card, about what the question does not say: only what ph knows for sure, and nothing that it guesses.
@@ -610,7 +641,8 @@ impl Core {
         let argv = self.fg_info(p).agent.map_or(Vec::new(), |a| proc::argv(a.0));
         let most = crate::told::codex_hooks_at_most(&argv);
         if new > most && !argv.is_empty() {
-            return format!("Codex counts {new} new, and at least {} is not from ph. Look at each in its tab first.", new - most);
+            let look = if d.options.iter().any(|o| o.is == "yes") { "" } else { " Look at each in its tab first." };
+            return format!("Codex counts {new} new, and at least {} is not from ph.{look}", new - most);
         }
         // Fewer than ph gave: one of them is known already, and nobody can say which.
         // Nor where one is in the words of an older ph.
@@ -654,7 +686,7 @@ impl Core {
             return self.answer_blocked(r, id, &shown.text);
         }
         // As it is now, and not at the last look, and the files that it is about too.
-        if dialog(&screen_text(&p.term)).map(|d| self.in_full(p, d)).as_ref() != Some(&shown) {
+        if dialog(&screen_text(&p.term)).and_then(|d| self.in_full(p, d)).as_ref() != Some(&shown) {
             self.permits.looked = None;
             return Err(gone());
         }
@@ -681,7 +713,11 @@ impl Core {
         // A yes to what was refused lets the session go on. Anything else is over when the question has gone.
         let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
         let answer = option.map_or(r.text.as_str(), |o| if o.is == "no" { "no" } else { &r.text });
-        self.press_answer(r, answer, id, press, &line, effect)?;
+        if option.is_some_and(|o| o.press == ["t"]) {
+            self.trust_hooks(id, &r.id, &r.name, &line)?;
+        } else {
+            self.press_answer(&r.id, answer, id, press, &line, effect)?;
+        }
         if r.text == "yes" && shown.may_run() {
             self.panes.entry(id).and_modify(Pane::said_yes);
         }
@@ -689,7 +725,7 @@ impl Core {
     }
 
     /// The keys of an answer to the question that stands on the screen of a pane, once the ledger has it.
-    fn press_answer(&mut self, r: &Req, answer: &str, id: PaneId, press: &[&'static str], line: &str, effect: Effect) -> Result<(), String> {
+    pub(super) fn press_answer(&mut self, req: &str, answer: &str, id: PaneId, press: &[&'static str], line: &str, effect: Effect) -> Result<(), String> {
         self.panes[&id].hears()?;
         self.ledger(line)?;
         for k in press.iter().filter_map(|k| input::named_key(k)) {
@@ -702,7 +738,7 @@ impl Core {
             self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| d.given = true);
             self.log(json!({"pane": self.name_of(Some(id)), "permit": code, "answer": answer}));
         }
-        self.answer_pressed(&r.id, id, effect, answer == "no");
+        self.answer_pressed(req, id, effect, answer == "no");
         Ok(())
     }
 
@@ -755,7 +791,7 @@ impl Core {
         if known.is_none() {
             self.permits.dialogs.push(Dialog { code: code.clone(), pane: id, shown, since: clock::epoch(), gone: false, given: false, left: None, failed: String::new() });
         }
-        self.press_answer(r, "yes", id, &press, &said, Effect::Left(code))?;
+        self.press_answer(&r.id, "yes", id, &press, &said, Effect::Left(code))?;
         Ok(format!("{name} has the yes"))
     }
 }
