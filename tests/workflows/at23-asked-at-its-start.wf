@@ -39,6 +39,9 @@ expect S.text~="card I yes= no= options=2\noption 1 No, disable external imports
 expect S.text~="card B yes= no= options=0" S.text~="card N yes= no= options=0" S.text~="card K yes= no= options=0" S.text!~="card U"
 # Where a path is cut, or only counted, nobody can read all that a yes is for: in the tab.
 expect S.text~="card C yes= no= options=0" S.text~="card D yes= no= options=0"
+write note.sh "jq -r '.[] | \"note \" + .pane + \"=\" + .note + \";\"' phantom/asks.json; echo noted-$((1+1))"
+say S clear; sh note.sh
+expect@5 S.text~="noted-2" S.text~="note M=Claude Code doesn't show the command behind it.;" S.text~="note I=;" S.text~="note B=;"
 # No key for the others, whatever the Floor sends.
 type p3 "yes B\r"
 expect@5 p3.text~="this question is answered in its tab, B; nothing was answered"

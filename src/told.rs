@@ -257,6 +257,11 @@ fn codex_check() -> String {
 const CODEX_CHECK: &str = "hooks.PreToolUse";
 const CHECKS: &str = "hook --read codex";
 
+/// The hooks of ph that a running Codex was started with, by its own words, letter by letter: one that only looks like it is not named.
+pub fn codex_hooks(argv: &[String]) -> Vec<&'static str> {
+    [(codex(), "ph remind"), (codex_check(), "ph hook --read codex")].into_iter().filter(|h| argv.contains(&h.0)).map(|h| h.1).collect()
+}
+
 /// The line of a hook that checks a command before it runs. If ph is missing or ends with an error, the line itself says no to what has git, gh,
 /// hub or curl in it, and all other work goes on. What stands before the input of the tool, such as the folder, does not count.
 fn checks(agent: &str, no: &Value) -> String {

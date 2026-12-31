@@ -11,6 +11,7 @@ use crate::client::plain;
 use crate::clock::{self, Instant};
 use crate::input::{self, KeyEv};
 use crate::layout::PaneId;
+use crate::proc;
 use crate::proto::Req;
 use crate::screen::screen_text;
 use crate::state::State;
@@ -478,6 +479,24 @@ impl Core {
         self.panes.values_mut().filter(|p| !still.contains(&p.id)).for_each(|p| p.unblocked = false);
     }
 
+    /// A line of ph's own for the card, about what the question does not say: only what ph knows for sure, and nothing that it guesses.
+    fn beside(&self, p: &Pane, d: &Shown) -> String {
+        if d.options.iter().any(|o| o.words == "Use this MCP server") {
+            return "Claude Code doesn't show the command behind it.".into();
+        }
+        let new = d.text.strip_prefix("  Hooks need review\n").and_then(|t| t.split_whitespace().next()?.parse::<usize>().ok()).unwrap_or(0);
+        if new == 0 {
+            return String::new();
+        }
+        // Not where the numbers differ: then one of another is among them, or one of ph's is known already.
+        let gave = crate::told::codex_hooks(&self.fg_info(p).agent.map_or(Vec::new(), |a| proc::argv(a.0)));
+        match gave[..] {
+            [one] if new == 1 => format!("ph gave this Codex 1 hook: {one}."),
+            [one, two] if new == 2 => format!("ph gave this Codex 2 hooks: {one} and {two}."),
+            _ => String::new(),
+        }
+    }
+
     pub(super) fn dialogs_for_floor(&self) -> Vec<Value> {
         let of = |d: &Dialog| {
             let p = &self.panes[&d.pane];
@@ -486,7 +505,7 @@ impl Core {
             let resume = d.shown.options.iter().any(|o| o.words == "Resume full session as-is");
             let old = d.shown.text.lines().find_map(|l| l.trim().strip_prefix("This session is ")?.strip_suffix(" tokens.")?.split_once(" old and "));
             let (age, size) = old.filter(|_| resume).map_or_else(Default::default, |(a, s)| (a.to_string(), format!("{s} tokens")));
-            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "failed": d.failed, "lasting": d.shown.lasting, "ends": d.shown.ends, "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "yes": yes, "no": no, "cut": d.shown.cut, "since": d.since, "options": options, "same": if resume { "resume" } else { "" }, "age": age, "size": size})
+            json!({"code": d.code, "kind": "dialog", "gone": d.gone, "failed": d.failed, "lasting": d.shown.lasting, "ends": d.shown.ends, "agent": self.fg_info(p).agent.map_or("", |a| a.1), "pane": p.name, "session": p.session(), "name": self.called(d.pane), "about": p.about, "folder": self.fg_info(p).cwd, "asks": p.msg, "text": d.shown.text, "note": self.beside(p, &d.shown), "yes": yes, "no": no, "cut": d.shown.cut, "since": d.since, "options": options, "same": if resume { "resume" } else { "" }, "age": age, "size": size})
         };
         self.permits.dialogs.iter().filter(|d| !d.given && self.panes.contains_key(&d.pane)).map(of).collect()
     }

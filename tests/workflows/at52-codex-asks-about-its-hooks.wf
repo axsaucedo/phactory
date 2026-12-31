@@ -38,3 +38,26 @@ expect@5 A.state=blocked
 advance 1500
 sleep 1500
 expect asks!~="A dialog"
+# What ph itself gave that Codex stands beside the question, where it is as many as Codex calls new. One that the host user typed in has none of ph's.
+write new.sh "$PH_FAKE as A $PH_BIN new --no-focus -n B codex 'look id=kid-1'; echo made-$((1+1))"
+write two "\n  Hooks need review\n  2 hooks are new or changed.\n  Hooks can run outside the sandbox after you trust them.\n\n\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip\n"
+write note.sh "jq -r '.[] | \"note \" + .pane + \"=\" + .note + \";\"' phantom/asks.json; echo noted-$((1+1))"
+say S clear; sh new.sh
+expect@10 S.text~="made-2" B.session~="kid-1"
+expect@5 told-args-B~="hook --read codex" told-args-B~="remind || true"
+say B finish
+say B dialog two
+expect@5 B.state=blocked
+advance 1500
+expect@10 asks~="B dialog"
+say S clear; sh note.sh
+expect@5 S.text~="noted-2" S.text~="note B=ph gave this Codex 2 hooks: ph remind and ph hook --read codex.;"
+type p4 "3 B\r"
+expect@5 B.text~="pressed"
+say B finish
+say B dialog hooks
+expect@5 B.state=blocked
+advance 1500
+expect@10 asks~="B dialog"
+say S clear; sh note.sh
+expect@5 S.text~="noted-2" S.text~="note B=;"
