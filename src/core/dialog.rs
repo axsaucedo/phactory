@@ -47,7 +47,7 @@ pub(super) struct Dialog {
 }
 
 /// What ph says of an answer whose keys it did not all press.
-const BETWEEN: &str = "The question changed, or ph could not read it, after the first keys, so ph pressed nothing more. Answer in the tab.";
+const BETWEEN: &str = "The question changed after the first key, or ph couldn't read it, so ph pressed nothing more. Answer in the tab.";
 
 /// The keys of an answer that has more than one. They go out one at a time, and the screen is looked at before each, so that
 /// none reaches the next question.
@@ -836,7 +836,7 @@ impl Core {
             }
             let expect = if ["Up", "Down"].contains(&k.keys[k.sent - 1]) { &k.keys[k.sent..] } else { &k.keys[..] };
             let reads = self.panes.get(&k.pane).filter(|p| p.exit.is_empty() && p.hears().is_ok());
-            let ready = reads.and_then(|p| self.in_full(p, dialog(&screen_text(&p.term))?)).is_some_and(|d| words(&d) == words(&k.shown) && d.choices().nth(k.which).is_some_and(|c| c[..] == *expect));
+            let ready = reads.and_then(|p| self.in_full(p, dialog(&screen_text(&p.term))?)).is_some_and(|d| to_the_letter(&d) == to_the_letter(&k.shown) && d.choices().nth(k.which).is_some_and(|c| c[..] == *expect));
             let why = match ready.then(|| self.press_key(k.pane, k.keys[k.sent])) {
                 Some(Ok(())) => {
                     k.sent += 1;
