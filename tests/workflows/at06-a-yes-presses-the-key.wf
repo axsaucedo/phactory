@@ -119,3 +119,17 @@ advance 1500
 expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="yes=Enter no=Down Down Enter" S.text~="rm -rf all" S.text~="listed-2"
+# In a worktree Claude Code asks for the whole repository, in other words: as 2.1.358 draws it.
+write trustrepo "────────────────────────────────────────────────────────────\n Trust this repository?\n\n /work/shop\n\n Files here can run code without asking. Learn more\n\n ❯ No, exit\n   Yes, I trust this repository\n\n enter to confirm · esc to cancel\n"
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+say A dialog trustrepo
+expect@5 A.state=blocked
+advance 1500
+expect@10 asks~="A dialog"
+say S clear; sh asks.sh
+expect@5 S.text~="dialog A lasting=true yes=Down Enter no=Enter:  Trust this repository?" S.text~="/work/shop"
+type p4 "yes\r"
+expect@5 A.text~="pressed \"" A.text~="[B" mandate-ledger.md.last~="yes on its card of the Phactory Floor"
+say A finish
