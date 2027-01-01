@@ -6,7 +6,7 @@ size 200 45
 newtab S /bin/sh
 newtab A fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
-write see.sh "jq -r '.answers[] | [.id, .state, .why] | join(\" \") | rtrimstr(\" \")' phantom/answers.json; echo seen-$((1+1))"
+write see.sh "jq -r '.answers[] | [.id, .state, .why] | join(\" \") | rtrimstr(\" \")' ${1-phantom/answers.json}; echo seen-$((1+1))"
 write asks.sh "jq -r '.[] | \"card \" + .pane + \" gone=\" + (.gone|tostring) + \" failed=\" + .failed' phantom/asks.json; echo listed-$((1+1))"
 write told.sh "grep -c 'is stuck' phantom/.post; grep -o 'is stuck.*' phantom/.post | tail -1; echo told-$((1+1))"
 write perm "────────────────────────────────────────────────────────────\n Bash command\n\n   make lamp and shade and bulb\n   Light it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel\n"
@@ -44,8 +44,8 @@ advance 1500
 say S clear; sh see.sh; sh asks.sh; sh told.sh
 expect@5 S.text~="told-2"
 expect S.text~="w1 done"
-# Another screen hides it for a moment. After 4 seconds it counts as gone, so one script hides it, lets ph look and shows it again.
-write hide.sh "cp went now; n=0; until $PH_BIN read $1 | grep -q 'Went on'; do n=$((n+1)); [ $n -lt 2000 ] || exit 1; done; $PH_BIN do $PH_SOCK '{\"op\":\"advance\",\"a\":'$2'}' > looked; sh see.sh; cp perm now; echo hidden-$((1+1))"
+# Another screen hides it for a moment. After 4 seconds it counts as gone, so one script hides it, lets ph look and shows it again. What the answers said while it was hidden is copied then and read after.
+write hide.sh "cp went now; n=0; until $PH_BIN read $1 | grep -q 'Went on'; do n=$((n+1)); [ $n -lt 2000 ] || exit 1; done; $PH_BIN do $PH_SOCK '{\"op\":\"advance\",\"a\":'$2'}' > looked; cp phantom/answers.json held.json; cp perm now; sh see.sh held.json; echo hidden-$((1+1))"
 say A finish
 expect@5 A.state=done
 say S clear; sh put.sh perm

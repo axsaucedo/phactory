@@ -31,8 +31,10 @@ say A "copilot-tool {\"command\":\"git push --force origin main\",\"description\
 expect@10 asks~="A held"
 termkeys T C-a 3
 expect@5 focus=A
+# ph lets go of a hold while it handles the key, so before the agent can draw it, or at its next look, once a second.
 termkeys T Down
-sleep 300
+expect@5 A.text~="[B"
+advance 2500
 expect asks~="A held" A.text!~="git push --force origin main:" A.text!~="runs git push --force"
 # The stand-in has 2 signs of that key in its line, which would stand before its next command.
 termkeys T Backspace Backspace
@@ -53,9 +55,12 @@ say A "copilot-tool {\"command\":\"gh release create v2\",\"description\":\"Publ
 expect@10 asks~="A held"
 focus A
 expect@5 focus=A
-termkeys T Escape
-sleep 300
+# The agent draws nothing for it, so 3 letters come behind it, and go again. Written this way Escape is no part of the next key.
+termraw T "\x1b[27uq7q"
+expect@5 A.text~="q7q"
+advance 2500
 expect asks~="A held" A.state=working
+termkeys T Backspace Backspace Backspace
 termkeys T C-c
 expect@10 asks!~="A held" A.text~="Cancelling" A.text~="taken back. copilot: no to gh release create v2: " A.state=idle
 say A "copilot-tool {\"command\":\"gh release create v3\",\"description\":\"Publish\"}"
@@ -68,7 +73,7 @@ write two.sh "jq length phantom/asks.json; echo two-$((1+1))"
 say A "copilot-tool {\"command\":\"git push -f origin one\",\"description\":\"Push\"}"
 expect@10 asks~="A held"
 say A "copilot-tool {\"command\":\"git push -f origin two\",\"description\":\"Push\"}"
-sleep 500
+expect@10 asks~="A held,A held"
 say S clear; sh two.sh
 expect@5 S.text~="2\ntwo-2"
 focus p6
@@ -84,7 +89,7 @@ expect@10 A.text~="copilot: no to git push -f origin two: The host user said no"
 say A "copilot-tool {\"command\":\"git push -f origin three\",\"description\":\"Push\"}"
 expect@10 asks~="A held"
 say A "copilot-tool {\"command\":\"git push -f origin four\",\"description\":\"Push\"}"
-sleep 500
+expect@10 asks~="A held,A held"
 say S clear; sh two.sh
 expect@5 S.text~="2\ntwo-2"
 type A "\x03"
@@ -93,7 +98,6 @@ expect@10 asks!~="A held" A.text~="copilot: no to git push -f origin three: " A.
 say A "copilot-tool {\"command\":\"git push $WHERE main\",\"description\":\"Push\"}"
 expect@10 asks~="A held"
 advance 3600000
-sleep 300
 expect asks~="A held"
 focus p6
 termkeys T C-u

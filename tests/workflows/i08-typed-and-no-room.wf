@@ -12,11 +12,12 @@ say S clear; sh fill.sh
 expect@20 S.text~="filled code 0"
 focus S
 termkeys T e c h o
-expect S.text~="echo" T.screen!~="not typed"
+# A notice would be in the frame that has the letters, or in one before it.
+expect S.text~="echo" T.screen~="echo" T.screen!~="not typed"
 focus R
 termraw T "\x1b[200~some words\x1b[201~"
 expect T.row.39~="not typed" T.row.39~="4194304 bytes"
-sleep 3000
+advance 3000
 expect T.row.39!~="not typed"
 termkeys T z
 expect T.row.39~="not typed"

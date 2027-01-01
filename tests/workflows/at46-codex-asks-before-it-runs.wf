@@ -38,8 +38,10 @@ say H codex-tool gh release create v1
 expect@10 asks~="H held"
 focus H
 expect@5 focus=H
+# ph lets go of a hold while it handles the key, so before the agent can draw it, or at its next look, once a second.
 termkeys T Down
-sleep 2500
+expect@5 H.text~="[B"
+advance 2500
 expect asks~="H held" H.text!~="ran: gh release create v1"
 # The stand-in has 2 signs of that key in its line, which would stand before its next command.
 termkeys T Backspace Backspace
@@ -81,7 +83,6 @@ expect@10 S.text~="own-3" I.session~="his-2"
 say I codex-tool gh release create v3
 expect@10 asks~="I held"
 advance 3600000
-sleep 300
 expect asks~="I held" I.text!~="ran: gh release create v3" I.text!~="Command blocked"
 focus p6
 termkeys T C-u

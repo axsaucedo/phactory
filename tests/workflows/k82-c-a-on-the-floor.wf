@@ -31,7 +31,7 @@ expect@5 T.row.44~="is no key of ph" unhandled=1 p4.text!~="glow" p4.text!~="pla
 # A sentence that somebody writes there answers nothing.
 focus p4
 termkeys T n o t y e t
-expect@5 p4.text~="plain n\nplain o\nplain t\nplain y\nplain e\nplain t" A.state=blocked mandate-ledger.md.lines=0
+expect@5 p4.text~="takes [ynE]\nplain n\nplain o\nplain t\nplain y\nplain e\nplain t" A.state=blocked mandate-ledger.md.lines=0
 # The Floor hears of the C-a at once. With no key it ends after 5 seconds, in ph and there together, and a y after that is a plain one.
 termkeys T C-a
 expect@5 p4.text~="plain t\nglow" T.row.44~=" C-a"
@@ -43,19 +43,23 @@ say S clear; sh glowed.sh
 expect S.text~="[1,true]\nglowed-2"
 termkeys T y
 expect@5 p4.text~="glow\ndark\nplain y" A.state=blocked mandate-ledger.md.lines=0
-# What would be the sign of a yes is none from a keyboard or in a paste.
+# What would be the sign of a yes is none from a keyboard or in a paste. All that ph writes to the Floor goes through one queue, and the
+# Floor says each thing before it reads the next, so with the k there the yes would be there too. The same holds for the w and the k below.
 termraw T "\x1b[9121~\x1b[121;17u\x1b[200~\x1b[9121~\x1b[201~"
-sleep 200
-expect p4.text!~="yes:" A.state=blocked
+termkeys T k
+expect@5 p4.text~="plain k" p4.text!~="yes:" A.state=blocked mandate-ledger.md.lines=0
 # Nor from another session, whichever way it writes there: none of them is a key of the host user. eQ is y, AXk is C-a and y, and G1s5MTIxfg is the sign.
 write other.sh "r() { $PH_BIN do $PH_SOCK \"$1\"; }; for d in eQ== AXk= G1s5MTIxfg==; do r '{\"op\":\"send\",\"pane\":\"p4\",\"data\":\"'$d'\"}'; r '{\"op\":\"input\",\"hand\":true,\"data\":\"'$d'\"}'; done; r '{\"op\":\"key\",\"pane\":\"p4\",\"data\":\"eQ==\"}'; $PH_BIN send p4 y; $PH_BIN send p4 --key C-a --key y; $PH_BIN press C-a y; echo sent-$((1+1))"
 say S clear; sh other.sh > said 2>&1; echo sent-$((1+1))
 expect@10 S.text~="sent-2"
-sleep 200
-expect p4.text!~="yes:" p4.text!~="glow\ndark\nplain y\nglow" A.state=blocked mandate-ledger.md.lines=0
+termkeys T w
+expect@5 p4.text~="plain w" p4.text!~="yes:" A.state=blocked mandate-ledger.md.lines=0
+write since.sh "echo \"lit $($PH_BIN read p4 --history | sed '1,/plain k/d' | grep -c glow) times\""
+say S clear; sh since.sh
+expect@5 S.text~="lit 0 times"
 # C-a and the letter: that is the yes, once.
 termkeys T C-a y
-expect@10 p4.text~="plain y\nglow\nyes: A has the yes" A.state=working mandate-ledger.md.lines=1 T.row.44!~=" C-a"
+expect@10 p4.text~="plain w\nglow\nyes: A has the yes" A.state=working mandate-ledger.md.lines=1 T.row.44!~=" C-a"
 termkeys T y
 expect@5 p4.text~="A has the yes\nplain y" mandate-ledger.md.lines=1
 # Every other key is ph's as anywhere, also a letter that is not named now, and Escape. Pressed twice the C-a is the program's.
@@ -96,11 +100,10 @@ expect@5 p4.text~="takes [Eyn]\nglow"
 write letters ""
 expect@5 p4.text~="takes []"
 termkeys T y
-expect@5 p4.text~="takes []\ndark" p4.text!~="takes []\ndark\nyes"
-# With none named it hears nothing of a C-a.
-termkeys T C-a Escape
-sleep 200
-expect p4.text!~="takes []\ndark\nglow"
+expect@5 p4.text~="takes []\ndark"
+# With none named it hears nothing of a C-a, and nothing came of the y before.
+termkeys T C-a Escape k
+expect@5 p4.text~="takes []\ndark\nplain k"
 # Another pane in front, a popup, a click and a window that closes end it too.
 write letters "n"
 expect@5 p4.text~="takes [n]"
