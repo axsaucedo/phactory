@@ -2,7 +2,8 @@
 # a session that was cut stood still with the word to go on unsent, and nobody heard of it. Now ph presses Enter again until a turn
 # begins. Where none has begun after 10 minutes, the phantom is woken.
 ref: 2 sessions of the real Copilot CLI after a restart of ph on 1 January 2027, which stood still for 20 minutes
-size 160 40
+# Wide, so that the line of the stand-in stays within the last 8 rows, where ph looks for it.
+size 250 40
 write phantom/.transcript "/an-older-talk"
 newtab S /bin/sh
 newtab A /bin/sh
