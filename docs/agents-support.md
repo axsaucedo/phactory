@@ -45,7 +45,7 @@ What ph makes of each, for the Phactory Floor. "Options": the card has each answ
 
 | Question | What ph makes of it | How checked |
 |---|---|---|
-| Claude Code: trust this folder | Yes and no | Real |
+| Claude Code: trust this folder, or this repository | Yes and no | Real |
 | Claude Code: how to resume an old conversation (from a summary, as it is, don't ask again) | Options, and the same question of several sessions is marked as such. The last answer is remembered, so it is given in its tab | Real, all three answers, with two sessions at once and one press, and fake: `at22`, `at24`. |
 | Claude Code: whether to try its fullscreen renderer | Its tab | Real |
 | Claude Code: "Resume this conversation?" (go on, or begin a new one) | Options if its answers are numbered, else nothing | Read. Its screen was not seen. |
