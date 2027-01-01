@@ -1410,6 +1410,7 @@ impl Core {
             self.later_gone(&self.name_of(Some(id)));
             self.notify.closed(id, &self.name_of(Some(id)));
             self.end_run(id, None, "its pane was closed");
+            self.nobody_has(id);
         } else {
             self.keep_log(id);
         }

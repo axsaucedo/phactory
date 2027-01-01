@@ -1,0 +1,28 @@
+# A session is closed, and a piece of work has it that has not ended. ph tells the phantom at once, by the hook that it hears everything by,
+# also if the phantom closed it itself: that is how most pieces were lost. What has ended, or of which its session has said done, is no news, and
+# neither is a session without a piece, nor a restart. Here ph's own command is run as Claude Code runs it (k58).
+ref: the host user, 1 January 2027, on work that got lost: ph tells the phantom at once when a session closes with an unfinished piece
+size 200 40
+write phantom/.transcript "/an-older-talk"
+write wait.sh "echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-wait 2> woke$1; echo \"code $?\"; cat woke$1; echo end"
+write phantom/work/shop/a2b.md "id: a2b\ntitle: The sign over the door\nsession: smith\n\n## Reports\n\n- 2026-12-28 09:00 done: it hangs\n- 2026-12-28 09:10 going: it hangs askew\n"
+write phantom/work/yard/c3d.md "id: c3d\ntitle: The gate\nsession: smith\n\n## Reports\n\n- 2026-12-28 09:00 given: to smith\n"
+write phantom/work/yard/d4e.md "id: d4e\ntitle: The lamp\nsession: smith\n\n## Reports\n\n- 2026-12-28 09:00 done: it is lit\n- 2026-12-28 09:10 answered: fine\n"
+write phantom/work/yard/e5f.md "id: e5f\ntitle: The step\nsession: smith\nended: 2026-12-28 09:00\n\n## Reports\n\n"
+write phantom/work/yard/f6g.md "id: f6g\ntitle: The fence\nsession: cook\n\nsession: smith\n\n## Reports\n\n"
+newtab S /bin/sh
+phrun A new --hidden -n smith /bin/sh
+phrun B new --hidden -n baker /bin/sh
+phrun O set panel=off
+phrun P phantom
+expect@15 phantom.state=working
+say phantom finish
+expect phantom.state=done
+restart
+expect@15 phantom.state=working
+say phantom finish
+expect phantom.state=done
+write close.sh "$PH_FAKE as phantom $PH_BIN close $1; echo closed-$1"
+say S clear; sh close.sh baker; sh close.sh smith; $PH_FAKE as phantom sh wait.sh 0
+expect@15 S.text~="code 2\nph woke you: Messages for you" S.text~="From ph: smith was closed, and nobody has its unfinished work now: a2b The sign over the door, c3d The gate. ph work give ID PANE hands a piece to a session" S.text~="\nend"
+expect S.text!~="baker was" S.text!~="The lamp" S.text!~="The step" S.text!~="The fence"
