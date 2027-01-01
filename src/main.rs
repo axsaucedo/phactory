@@ -223,7 +223,7 @@ pub fn main() {
             }
         }
         "ls" if flag("--screens") => say(Ok(lead::screens())),
-        "ls" => ls(json),
+        "ls" => ls(&a[1..], json),
         "waiting" => say(waiting::command(&a[1..], json, panes)),
         "new" => {
             // Our own options end at the first word that is not one of them,
@@ -640,7 +640,8 @@ fn read(pane: &str, history: bool, answer: bool, last: bool) -> Result<String, S
 /// nothing and more words could only be a mistake. The others look at their own.
 fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
     Some(match name {
-        "ls" => (0, &["--json", "--screens"]),
+        "ls" if std::env::args().any(|w| w == "--screens") => (0, &["--screens"]),
+        "ls" => (usize::MAX, &["--json"]),
         "copied" => (0, &["--json"]),
         "restart" if std::env::args().any(|w| w == "--then") => (1, &["--then", "--now"]),
         "kill-server" => (0, &["--force"]),
@@ -856,15 +857,22 @@ fn panes(s: &Value) -> Vec<Value> {
 
 /// `ph ls`: the session, its tabs and their panes for a person to read, or
 /// with --json a flat list of panes for an agent.
-fn ls(as_json: bool) -> i32 {
+/// Of all panes, or only of those that are named.
+fn ls(a: &[String], as_json: bool) -> i32 {
     let v = match call(json!({"op": "state"})) {
         Ok(v) if v["ok"] == true => v,
         Ok(v) => return fail(v["err"].as_str().unwrap_or("failed")),
         Err(e) => return fail(&e),
     };
     let s: Value = serde_json::from_str(v["text"].as_str().unwrap_or("{}")).unwrap_or_default();
+    let only: Vec<String> = a.iter().filter(|w| *w != "--json").map(|p| client::pane(p)).collect();
+    let shown = |p: &Value| only.is_empty() || only.iter().any(|o| p == o.as_str());
+    let every = panes(&s);
+    if let Some(o) = only.iter().find(|o| !every.iter().any(|p| p["pane"] == o.as_str())) {
+        return fail(&format!("no such pane {o}"));
+    }
     if as_json {
-        println!("{}", Value::Array(panes(&s)));
+        println!("{}", every.into_iter().filter(|p| shown(&p["pane"])).collect::<Value>());
         return 0;
     }
     let loose = loose(&s);
@@ -878,15 +886,17 @@ fn ls(as_json: bool) -> i32 {
     let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     let panes = tabs.iter().map(|t| t.1.len()).sum();
     let attached = if s["clients"].as_i64().unwrap_or(0) > 0 { "attached" } else { "not attached" };
-    println!("session: {}, {} ({attached}){}", count(count_tabs - hidden, "tab"), if hidden > 0 { format!("{hidden} hidden, ") } else { String::new() } + &count(panes, "pane"), if s["awake"] == true { ", ph keeps the Mac awake" } else { "" });
-    for t in rows::stuck(&stuck).as_deref().into_iter().chain(s["mac"]["needs"].as_str()) {
-        println!("{t}");
+    if only.is_empty() {
+        println!("session: {}, {} ({attached}){}", count(count_tabs - hidden, "tab"), if hidden > 0 { format!("{hidden} hidden, ") } else { String::new() } + &count(panes, "pane"), if s["awake"] == true { ", ph keeps the Mac awake" } else { "" });
+        for t in rows::stuck(&stuck).as_deref().into_iter().chain(s["mac"]["needs"].as_str()) {
+            println!("{t}");
+        }
     }
     let home = std::env::var("HOME").unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
-    for (i, (t, panes)) in tabs.iter().enumerate() {
+    for (i, (t, panes)) in tabs.iter().enumerate().filter(|(_, t)| t.1.iter().any(|p| shown(&p["name"]))) {
         println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0 || t["phantom"] == true).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]) + if t["hidden"] == true { "  hidden" } else { "" });
-        for p in panes.iter() {
+        for p in panes.iter().filter(|p| shown(&p["name"])) {
             let mark = if focused(t, p) { "*" } else { " " };
             println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" } + &if p["level"] == "" { String::new() } else { format!("  {}", text(&p["level"])) });
             if p["about"] != "" {
