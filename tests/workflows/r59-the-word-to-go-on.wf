@@ -30,3 +30,18 @@ expect W.text!~="ph stopped" A.text!~="ph stopped" phantom.text!~="ph stopped" p
 write hook.sh "ls with-prompt; for n in 1 2; do PH_PANE=W PH_LEVEL=worker $PH_BIN remind > said; echo $n $(grep -c 'From ph: ph stopped at .*First look at what your last step did' said) $(grep -c . said | sed 's/^[1-9].*/more/'); done; ls with-prompt; echo hook-$((1+1))"
 say S clear; sh hook.sh
 expect@10 S.text~="W\n1 1 more\n2 0 more\nhook-2"
+# What nobody has fetched is not for the next session of that name. And a name can be anything, so none leads out of the folder: there all is typed.
+write keep "mine"
+say A finish
+expect A.state=done
+phrun X new -n ../keep --level worker claude --session-id s-x
+expect X.code=0
+write works.sh "$PH_BIN wait ../keep --state idle --timeout 10 > /dev/null; $PH_BIN send ../keep work --enter; $PH_BIN wait ../keep --state working --timeout 10 > /dev/null; echo works-$((1+1))"
+say S clear; sh works.sh
+expect@15 S.text~="works-2" W.state=working
+restart
+write after.sh "$PH_BIN wait ../keep --text 'First look at what' --timeout 20 > /dev/null && echo typed; n=0; until [ -s with-prompt/W ] || [ $n -ge 200 ]; do n=$((n+1)); sleep 0.1; done; ls with-prompt; $PH_BIN close W; $PH_BIN new -n W --level worker claude --session-id s-w2 > /dev/null; for p in W ../keep; do PH_PANE=$p PH_LEVEL=worker $PH_BIN remind | grep -cE 'ph stopped|mine'; done; cat keep; echo; echo after-$((1+1))"
+newtab R /bin/sh
+say R clear; sh after.sh
+expect@40 R.text~="after-2"
+expect R.text~="typed\nW\n0\n0\nmine"

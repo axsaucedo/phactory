@@ -270,7 +270,7 @@ impl Core {
                 // The phantom's own hook waits from its start on, so nothing is typed there. Any other session begins a turn only by what is typed:
                 // one word, and its hook at each prompt gives it the rest (told.rs). Without a level it has no such hook, and the word has to do.
                 let level = self.panes.get(&c.id).is_some_and(|p| p.env.contains_key(crate::told::LEVEL));
-                let word = self.lead() != Some(c.id) && (!level || self.dir().is_some_and(|d| crate::told::leave(&d, &c.pane, &why).is_ok()));
+                let word = self.lead() != Some(c.id) && (!level || self.dir().is_some_and(|d| crate::told::leave(&d, &c.pane, &why)));
                 self.tell_from_ph(c.id, if word { "continue".into() } else { why });
             }
             if !c.then.is_empty() && !c.told && (late && c.asks.is_none() || self.is_back(c.id)) && self.place_due().is_none() {

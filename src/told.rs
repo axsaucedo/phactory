@@ -103,17 +103,26 @@ pub fn write() -> Result<(), String> {
     Ok(())
 }
 
-/// What ph has to say to a session with its next prompt, and does not type there.
-pub fn leave(dir: &str, pane: &str, text: &str) -> std::io::Result<()> {
-    fs::create_dir_all(format!("{dir}/with-prompt"))?;
-    fs::write(format!("{dir}/with-prompt/{pane}"), text)
+/// Where that is for a pane. None for a name that would lead out of the folder: a pane may be called anything.
+fn with_prompt(dir: &str, pane: &str) -> Option<String> {
+    (!pane.is_empty() && !pane.contains('/') && !pane.starts_with('.')).then(|| format!("{dir}/with-prompt/{pane}"))
+}
+
+/// What ph has to say to a session with its next prompt, and does not type there. Whether it is kept for it.
+pub fn leave(dir: &str, pane: &str, text: &str) -> bool {
+    with_prompt(dir, pane).is_some_and(|path| fs::create_dir_all(format!("{dir}/with-prompt")).and_then(|()| fs::write(path, text)).is_ok())
+}
+
+/// A pane begins: what was left for one of that name before was for another session.
+pub fn forget(dir: &str, pane: &str) {
+    let _ = with_prompt(dir, pane).map(fs::remove_file);
 }
 
 /// That, once.
 fn left() -> String {
-    let path = format!("{}/with-prompt/{}", client::dir(), client::my_pane());
-    let text = fs::read_to_string(&path).unwrap_or_default();
-    let _ = fs::remove_file(path);
+    let (dir, pane) = (client::dir(), client::my_pane());
+    let text = with_prompt(&dir, &pane).and_then(|path| fs::read_to_string(path).ok()).unwrap_or_default();
+    forget(&dir, &pane);
     if text.is_empty() { text } else { text + "\n" }
 }
 

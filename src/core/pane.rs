@@ -658,6 +658,7 @@ impl Core {
         // 256 colours and true colour however the daemon was started.
         let mut env = vec![("PH_PANE", name.clone()), ("PH_SOCK", self.cfg.sock_path.clone()), ("COLORTERM", "truecolor".into()), ("PH_DIR", self.dir().unwrap_or_default())];
         env.extend_from_slice(more);
+        crate::told::forget(&self.dir().unwrap_or_default(), &name);
         // Not in argv, which is what he and a restart know of it.
         let mut run = crate::told::with(run, &env);
         let adds = takes_a_yes(&run);
