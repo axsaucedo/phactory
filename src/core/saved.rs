@@ -652,7 +652,8 @@ impl Core {
                 set_aside(&file);
             }
             let waiting = read.and_then(Result::ok).unwrap_or_default();
-            self.take_back(waiting);
+            drop(waiting);
+            self.take_back(Vec::new());
         }
         self.missing.also(unknown);
         self.notify.restore(s.notify, self.announced());
