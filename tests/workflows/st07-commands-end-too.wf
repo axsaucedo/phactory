@@ -1,0 +1,32 @@
+# What an agent runs behind its turn goes on after the key that ends the turn, so ph stop ends it, and one that heeds no request to end is
+# killed. That holds for a session at rest too. The commands of the session beside it run on, and so does an agent's helper, which it could not
+# go on without.
+ref: own
+size 160 40
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+newtab C fake:codex agent --session-id s-c
+write soft.sh "echo $$ > $1; exec sleep 600"
+write deaf.sh "trap '' HUP INT TERM; echo $$ > $1; while :; do sleep 1; done"
+write has.sh "until [ -s one ] && [ -s two ] && [ -s three ] && [ -s other ] && [ -s helper ]; do sleep 0.05; done; echo all-$((1+1))"
+write who.sh "clear; for n in one two three other helper; do kill -0 $(cat $n) 2>/dev/null && echo $n lives || echo $n ended; done; echo looked-$((1+1))"
+write end.sh "for n in other helper; do kill $(cat $n); done; echo over-$((1+1))"
+expect@5 A.state=idle B.state=idle C.state=idle
+say A spawn exec sh soft.sh one
+say A spawn sh deaf.sh two
+say A helps exec sh soft.sh helper
+say B spawn exec sh soft.sh other
+say C spawn sh deaf.sh three
+say S sh has.sh
+expect@10 S.text~="all-2"
+say C work
+expect@5 C.state=working
+phrun P stop A C
+expect@10 P.code=0 P.out~="A        stopped" P.out~="C        stopped" A.state=idle C.state=idle C.text~="Interrupted"
+say S sh who.sh
+expect@5 S.text~="one ended\ntwo ended\nthree ended\nother lives\nhelper lives\nlooked-2"
+# No key went into the one that rested.
+expect A.text!~="bye" A.text!~="Interrupted" B.state=idle
+say S clear; sh end.sh
+expect@5 S.text~="over-2"

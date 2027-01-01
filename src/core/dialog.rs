@@ -159,6 +159,12 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
         _ => return None,
     };
     let (first, all) = numbered(&rows[..end], 2)?;
+    // Its other questions have the same last row and the same yes. Above one of them the title of a command may only be quoted, so where
+    // any other title stands on the screen, also a quoted one, the tab is the better place.
+    let others = ["Would you like to ", "Do you want to approve network access to "];
+    if rows[..first].iter().filter_map(|r| r.strip_prefix("  ")).any(|r| r != begins && others.iter().any(|o| r.starts_with(o))) {
+        return None;
+    }
     // A command that has this very line in it stands further in, and does not begin the card.
     let start = rows[..first].iter().rposition(|r| r.strip_prefix("  ") == Some(begins))?;
     let yes = choose(&all, all.iter().position(|a| a.1 == yes)?)?;
@@ -490,11 +496,12 @@ fn program(command: &str) -> String {
 }
 
 /// The question that the session of Copilot asks itself, as 1.0.130-18 draws it: below a rule, from its title to the first empty row, and
-/// under the answers the row of its keys, with at most the status line of the host user after that. Not the answers.
+/// under the answers the row of its keys, with at most the status line of the host user after that, and since 1.0.130-23 a rule between the
+/// two. Not the answers.
 fn asked_in_words(t: &Terminal) -> Option<String> {
     let screen = screen_text(t);
     let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
-    rows.iter().rev().filter(|r| !r.is_empty()).take(2).find(|r| r.ends_with("ctrl+d decline · esc cancel"))?;
+    rows.iter().rev().filter(|r| !r.is_empty() && !r.starts_with("───")).take(2).find(|r| r.ends_with("ctrl+d decline · esc cancel"))?;
     let title = rows.iter().rposition(|r| r.trim() == "Copilot needs information.").filter(|i| *i > 0 && rows[i - 1].starts_with("───"))?;
     let asks: Vec<&str> = rows[title + 1..].iter().copied().take_while(|r| !r.is_empty()).collect();
     Some(agents::in_a_line(&asks.join(" ")))

@@ -43,3 +43,6 @@ phrun N show bbb-2
 expect N.code=0 N.out~="the login page is slow" N.out~="/review the flamingo branch" N.out~="and mind the ostrich" N.out~="The page waits for the pelican" N.out~="3 prompts" N.out!~="quagmire"
 phrun O show nothing
 expect O.code=1 O.err~="no session or project"
+# A session that was moved has a transcript in 2 places, and is found once, by the one that went on last.
+say S clear; $PH_FAKE transcript claude twice-1 shop cli 3d 'where is the quokka'; $PH_FAKE transcript claude twice-1 docs cli 1d 'the quokka is here'; $PH_BIN find quokka --sessions --json > q; echo fou''nd $(grep -o twice-1 q | wc -l) in $(grep -c docs q)
+expect S.text~="found 1 in 1"

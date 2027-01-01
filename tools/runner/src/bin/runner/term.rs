@@ -46,7 +46,7 @@
 // far: two links with one id are one link to a terminal. N.fx.since.typed
 // and N.fx.since.moves say whether the cursor's flare and smear were on at any
 // moment since the last key went to the client: they last 0.45 s, less than one
-// look at a busy machine takes. N.fx.since.pressed has the icons that sparks flew from since
+// look at a busy machine takes. N.fx.since.tabs says the same of tabs on their way to another place. N.fx.since.pressed has the icons that sparks flew from since
 // then, and "now" at the end while they do. N.fx.since.ticks is how many times the clock was
 // sent since then, each of which is a picture in Ghostty, N.since.first the ms from that key
 // to the first thing written after it, and N.since.over to the end of the flight of the light in front.
@@ -521,6 +521,8 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
         key(format!("{k}.was"), name_of(w[o + 3]));
         key(format!("{k}.note"), ((w[o + 4] & 15) * 2).to_string());
         key(format!("{k}.news"), when(w[o + 5]));
+        // How many ms of the clock in entry 1 ago that began.
+        key(format!("{k}.news.age"), if w[o + 5] >> 8 == 0 { String::new() } else { (((w[1] >> 2) & 0xffff).wrapping_sub(w[o + 5] >> 8) & 0xffff).wrapping_mul(4).to_string() });
         key(format!("{k}.label"), (w[o + 5] & 0xff).to_string());
     }
     for i in 0..tabs.min(16) {
@@ -544,24 +546,24 @@ fn fx_keys(name: &str, out: &[u8], m: &mut Keys) {
 }
 
 /// Whether any palette write in `b` set the cursor's flare (typed) or smear
-/// (moves) in entry 18, where fx_keys reads them.
-fn cursor_since(b: &[u8]) -> (bool, bool) {
-    let (mut typed, mut moves, mut b) = (false, false, b);
+/// (moves) in entry 18, where fx_keys reads them, or had the tabs on their way, in entry 32.
+fn cursor_since(b: &[u8]) -> (bool, bool, bool) {
+    let (mut typed, mut moves, mut tabs, mut b) = (false, false, false, b);
     while let Some(i) = find(b, "\x1b]4;") {
         b = &b[i + 4..];
         let end = find(b, "\x1b\\").unwrap_or(b.len());
         let words = lossy(&b[..end]);
         for w in words.split(';').collect::<Vec<_>>().chunks(2) {
             if let [n, c] = w
-                && *n == "18"
                 && let Some(v) = c.strip_prefix('#').and_then(|c| u32::from_str_radix(c, 16).ok())
             {
-                typed |= v >> 4 & 1 == 1;
-                moves |= v >> 5 & 1 == 1;
+                typed |= *n == "18" && v >> 4 & 1 == 1;
+                moves |= *n == "18" && v >> 5 & 1 == 1;
+                tabs |= *n == "32" && v >> 8 > 0;
             }
         }
     }
-    (typed, moves)
+    (typed, moves, tabs)
 }
 
 /// The icons that sparks flew from since a key, each once for every time that was sent for it,
@@ -806,7 +808,7 @@ impl Term {
         m.insert(format!("{name}.pictures.again"), (1..sent.len()).filter(|i| sent[..*i].contains(&sent[*i])).count().to_string());
         m.insert(format!("{name}.pictures"), sent.join(", "));
         fx_keys(name, &s.out, m);
-        let (typed, moves) = cursor_since(&s.out[s.keyed.min(s.out.len())..]);
+        let (typed, moves, tabs) = cursor_since(&s.out[s.keyed.min(s.out.len())..]);
         let ticks = count(&s.out[s.keyed.min(s.out.len())..], ";17;#");
         m.insert(format!("{name}.fx.since.ticks"), ticks.to_string());
         for (k, t) in [("first", s.first), ("over", s.over)] {
@@ -814,6 +816,7 @@ impl Term {
         }
         m.insert(format!("{name}.fx.since.typed"), (typed as u8).to_string());
         m.insert(format!("{name}.fx.since.moves"), (moves as u8).to_string());
+        m.insert(format!("{name}.fx.since.tabs"), (tabs as u8).to_string());
         m.insert(format!("{name}.fx.since.pressed"), pressed_since(&s.out, s.keyed));
         m.insert(format!("{name}.alive"), self.proc.alive().to_string());
     }

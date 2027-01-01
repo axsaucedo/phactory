@@ -1,0 +1,36 @@
+# With --all, what runs in a pane that a session opened ends too, as a test run, though no agent is there. A shell of the host user goes on
+# with what it runs, and a shell that a session opened and that rests is left alone. ph go does not start such a run again.
+ref: own
+size 160 40
+newtab S /bin/sh
+newtab M /bin/sh
+newtab A fake:claude agent --paste --session-id s-a
+write soft.sh "echo $$ > $1; exec sleep 600"
+write deaf.sh "trap '' HUP INT TERM; echo $$ > $1; while :; do sleep 1; done"
+write has.sh "until [ -s run ] && [ -s hers ] && [ -s mine ]; do sleep 0.05; done; echo all-$((1+1))"
+write who.sh "clear; for n in run hers mine; do kill -0 $(cat $n) 2>/dev/null && echo $n lives || echo $n ended; done; echo looked-$((1+1))"
+write end.sh "for n in mine; do kill $(cat $n); done; echo over-$((1+1))"
+write as.sh "p=$1; shift; clear; $PH_FAKE as $p $PH_BIN \"$@\"; echo \"$p $1 $4 code $?\""
+expect@5 A.state=idle
+say S sh as.sh A new --hidden -n test /bin/sh deaf.sh run
+expect@10 S.text~="A new test code 0"
+say S sh as.sh A new --hidden -n two /bin/sh
+expect@10 S.text~="A new two code 0"
+say S sh as.sh A new --hidden -n rest /bin/sh
+expect@10 S.text~="A new rest code 0"
+say two sh soft.sh hers
+say M sh soft.sh mine
+say S clear; sh has.sh
+expect@10 S.text~="all-2"
+say A work
+expect@5 A.state=working
+phrun P stop --all
+expect@10 P.code=0 P.out~="A        stopped" P.out~="test     stopped" P.out~="two      stopped" P.out!~="rest" P.out!~="M  " P.out!~="S  " A.state=idle
+say S sh who.sh
+expect@5 S.text~="run ended\nhers ended\nmine lives\nlooked-2"
+phrun G go --all
+expect@5 G.code=0 G.out="A        goes on" A.state=working
+say S sh who.sh
+expect@5 S.text~="run ended\nhers ended\nmine lives\nlooked-2"
+say S clear; sh end.sh
+expect@5 S.text~="over-2"
