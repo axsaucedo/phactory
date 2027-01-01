@@ -26,7 +26,7 @@ say A box
 advance 11000
 expect@10 A.text~="Policy is still loading" A.text~="From ph: ph stopped at" A.state=idle
 # What another one sends waits behind it, and is not joined to it.
-phrun H tell A "after that"
+phrun H tell --wake A "after that"
 expect@10 H.code=0 H.out="A held" A.text!~="after that" A.state=idle
 say S rm refuses; echo gone-$((1+1))
 expect S.text~="gone-2"
@@ -58,7 +58,7 @@ advance 110000
 expect@15 W.code=2 W.err~="B" W.err~="has not begun a turn in 10 minutes" B.state=idle
 # ph has given up, and its text stands there still. What comes now waits, and is not joined to it.
 advance 15000
-phrun K tell B "behind what stands"
+phrun K tell --wake B "behind what stands"
 expect@10 K.code=0 K.out="B held" B.text!~="behind what stands"
 # Somebody presses Enter once it takes one, and then that arrives.
 say S clear; rm refuses; echo gone-$((2+1))
