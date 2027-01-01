@@ -9,6 +9,7 @@ use super::dialog::stands;
 use super::feed::short;
 use super::pane::Pane;
 use super::requests::{REACTS, one_line};
+use super::saved::{LATER, set_aside};
 use crate::client::PHANTOM;
 use crate::state::State;
 use crate::clock::{self, Instant};
@@ -182,11 +183,11 @@ impl Core {
     }
 
     /// Into `later.json`, so that a restart or a crash loses none. By a rename, so that the file is whole.
-    fn keep_later(&self) {
+    pub(super) fn keep_later(&self) {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
         let Some(dir) = self.dir() else { return };
-        let (path, tmp) = (format!("{dir}/later.json"), format!("{dir}/later.json.tmp"));
+        let (path, tmp) = (format!("{dir}/{LATER}"), format!("{dir}/{LATER}.tmp"));
         let put = || {
             if self.later.is_empty() {
                 return std::fs::remove_file(&path);

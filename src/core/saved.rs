@@ -27,6 +27,8 @@ use std::time::Duration;
 const KEPT: usize = 5;
 /// The file of the messages that wait.
 const WAITING: &str = "tells.json";
+/// And of those of `ph tell --later` (tell.rs).
+pub(super) const LATER: &str = "later.json";
 /// How long the status line says that something cannot be saved.
 const SAID: Duration = Duration::from_secs(8);
 
@@ -469,8 +471,9 @@ impl Core {
             // Forgotten on purpose, the messages go with the panes that they were for. A broken layout takes none of them with it.
             if !there {
                 self.save_waiting(&[]);
+                self.keep_later();
             } else if let Some(d) = self.dir() {
-                set_aside(&format!("{d}/{WAITING}"));
+                [WAITING, LATER].iter().for_each(|f| set_aside(&format!("{d}/{f}")));
             }
             return;
         };
@@ -659,7 +662,7 @@ impl Core {
 }
 
 /// Kept under another name, so that the next write does not go over it.
-fn set_aside(file: &str) {
+pub(super) fn set_aside(file: &str) {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let _ = std::fs::rename(file, format!("{file}.unreadable-{secs}"));
 }
