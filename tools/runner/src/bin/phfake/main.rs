@@ -23,7 +23,7 @@
 //!                   codex-tool COMMAND, as codex: it is about to run that and calls the hook that it was started with (codex_tool). It
 //!                   prints "ran: COMMAND" or why not, and runs nothing.
 //!                   copilot-tool {JSON} asks the hooks of Copilot's --plugin-dir before a shell command, and says whether that would run. It runs nothing.
-//!                   turn PROMPT, as codex: it shows the prompt as 0.180.0 draws one that was sent, in 2 rows, with its line to type in below, and works on it.
+//!                   turn PROMPT, as codex: it shows the prompt as 0.180.0 draws one that was sent, in 2 rows, with its line to type in below, and works on it. Several stand with " / " between them.
 //!                   codex app-server is the server that its sessions share (codex_server.rs).
 //!                   wakes MS begins a turn by itself after that, as at a timer. As claude and codex an Escape ends a turn and a question (ask), as copilot C-c a turn.
 //!                   subs is a turn with two subagents: as claude they go on after Escape, C-c at rest ends them, and a second one within 1 s ends it.
@@ -1072,8 +1072,11 @@ impl FakeProg {
                 osc7501("working", "") + "about to run it\r\n"
             }
             _ if line.starts_with("turn ") => {
-                let half = line[5..].match_indices(' ').map(|(i, _)| i + 5).nth(1).unwrap_or(line.len());
-                osc7501("working", "") + &format!("\r\n\u{203a} {}\r\n  {}\r\n\r\n\u{2022} Working\r\n\r\n\u{203a} ", &line[5..half], line[half..].trim())
+                let one = |p: &str| {
+                    let (row, rest) = p.split_at(p.match_indices(' ').map(|(i, _)| i).nth(1).unwrap_or(p.len()));
+                    format!("\r\n\u{203a} {row}\r\n  {}\r\n\r\n\u{2022} Working\r\n", rest.trim())
+                };
+                osc7501("working", "") + &line[5..].split(" / ").map(one).collect::<String>() + "\r\n\u{203a} "
             }
             _ if line.starts_with("copilot-tool ") => {
                 let input = line[13..].to_string();

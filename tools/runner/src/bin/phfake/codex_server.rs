@@ -3,7 +3,7 @@
 //! on a Unix socket, to which a link in $CODEX_HOME leads, as in the real one.
 //!
 //! FILE has a thread in each line, `ID|PARENT|TURN|COMMAND|PROMPT`: PARENT is empty for a session, TURN for one at rest, COMMAND if none runs in the
-//! background, and with no PROMPT nothing was said in it yet. One whose ID begins with "leaves" is let go of after its first clean-up. The one word `silent` instead: it takes a connection and answers nothing.
+//! background, and with no PROMPT nothing was said in it yet; several stand with " / " between them. One whose ID begins with "leaves" is let go of after its first clean-up. The one word `silent` instead: it takes a connection and answers nothing.
 //! Each turn that it was told to end and each clean-up of commands is a line in the file `told`.
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -122,7 +122,7 @@ fn thread(t: &Thread, whole: bool) -> Value {
     let turn = json!({
         "id": t.turn.as_deref().unwrap_or("an-old-one"), "clientTurnId": null, "rootTurnId": null, "itemsView": "full", "error": null,
         "status": if t.turn.is_some() { t.status } else { "completed" }, "startedAt": 1767225600, "completedAt": null, "durationMs": null,
-        "items": [{"type": "userMessage", "id": "item-1", "clientId": null, "content": [{"type": "text", "text": t.prompt, "text_elements": []}]}],
+        "items": t.prompt.split(" / ").map(|p| json!({"type": "userMessage", "id": "item-1", "clientId": null, "content": [{"type": "text", "text": p, "text_elements": []}]})).collect::<Vec<_>>(),
     });
     json!({
         "id": t.id, "environments": null, "extra": null, "sessionId": t.parent.as_ref().unwrap_or(&t.id), "forkedFromId": null, "attachedToThreadId": null,

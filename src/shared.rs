@@ -127,13 +127,13 @@ impl Talk {
             };
             let t = read["thread"].take();
             let last = t["turns"].as_array().and_then(|t| t.last()).cloned().unwrap_or_default();
-            // The last of them: one that was typed while it worked is in the same turn.
-            let said = last["items"].as_array().into_iter().flatten().filter(|i| i["type"] == "userMessage").last();
-            let text = said.and_then(|s| s["content"].as_array()).into_iter().flatten().filter_map(|c| c["text"].as_str()).collect::<String>();
+            // One that was typed while it worked is in the same turn.
+            let said = t["turns"].as_array().into_iter().flatten().filter_map(|t| t["items"].as_array()).flatten().filter(|i| i["type"] == "userMessage");
+            let text = |s: &Value| s["content"].as_array().into_iter().flatten().filter_map(|c| c["text"].as_str()).collect::<String>();
             Some(Ok(Thread {
                 id: id.into(),
                 parent: t["parentThreadId"].as_str().map(String::from),
-                prompt: letters(&text),
+                prompts: said.map(|s| letters(&text(s))).collect(),
                 turn: last["id"].as_str().filter(|_| last["status"] == "inProgress").map(String::from),
             }))
         })
@@ -145,8 +145,8 @@ struct Thread {
     id: String,
     /// The one that started this as a subagent.
     parent: Option<String>,
-    /// The prompt of its last turn, in letters and digits alone: a screen breaks lines and draws around them.
-    prompt: String,
+    /// All its prompts, in letters and digits alone: a screen breaks lines and draws around them.
+    prompts: Vec<String>,
     /// The turn that it is in.
     turn: Option<String>,
 }
@@ -156,31 +156,37 @@ fn letters(text: &str) -> String {
     text.chars().filter(|c| c.is_alphanumeric()).take(200).collect()
 }
 
-/// The last prompt that was sent, on the screen of a Codex: from its mark at the start of a line to the next line that starts there. The last
+/// The prompts that were sent, on the screen of a Codex: each from its mark at the start of a line to the next line that starts there. The last
 /// mark of all is that of its input or of a menu. What a command has printed is moved in, so a prompt of another session that is quoted there
 /// is none.
-fn sent(text: &str) -> Option<String> {
+fn sent(text: &str) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     let mut open = false;
     for l in text.lines() {
         if let Some(rest) = l.strip_prefix('\u{203a}') {
             all.push(rest.into());
             open = true;
-        } else if open && (l.starts_with(' ') || l.is_empty()) {
-            let one = all.last_mut()?;
+        } else if let Some(one) = all.last_mut().filter(|_| open && (l.starts_with(' ') || l.is_empty())) {
             one.push_str(l);
         } else {
             open = false;
         }
     }
-    all.pop()?;
-    all.pop().map(|p| letters(&p))
+    all.pop();
+    all.iter().map(|p| letters(p)).collect()
+}
+
+/// The last prompt with all of ph's own word behind it, which it sends to many: that alone says of no session which it is.
+fn own(all: &[String]) -> Option<&[String]> {
+    let at = all.iter().rposition(|p| p != "continue")?;
+    (all[at].chars().count() >= SAYS).then(|| &all[at..])
 }
 
 /// The sessions that were sent the prompt on this screen: one, or more that are alike.
 fn fits(all: &[Thread], text: &str) -> Vec<String> {
-    let shown = sent(text).unwrap_or_default();
-    all.iter().filter(|t| t.parent.is_none() && t.prompt.chars().count() >= SAYS && t.prompt == shown).map(|t| t.id.clone()).collect()
+    let shown = sent(text);
+    let Some(shown) = own(&shown) else { return Vec::new() };
+    all.iter().filter(|t| t.parent.is_none() && own(&t.prompts) == Some(shown)).map(|t| t.id.clone()).collect()
 }
 
 /// These sessions with all subagents below them, each after the one that started it.
