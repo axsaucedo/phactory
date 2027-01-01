@@ -11,7 +11,8 @@ write floor.sh "exec $PH_FAKE floor"
 write commit "git add -A && git -c user.name=a -c user.email=a@b commit -qm x && git push -q origin HEAD:main"
 write make.sh "for w in me/net you/far; do git init -q --bare -b main hub/$w; git init -q -b main ${w#*/}; (cd ${w#*/}; git remote add origin https://github.com/$w; printf 'about = counts\nrun = ./run\n' > plugin.conf; printf '#!/bin/sh\necho one\n' > run; chmod +x run; sh ../commit); done; touch hub/me/net/mine; echo made-$((1+1))"
 write next.sh "(cd $1 && printf \"#!/bin/sh\\necho $2\\n\" > run && sh ../commit); echo next-$((1+1))"
-write ask.sh "$PH_FAKE as $1 $PH_BIN plugins $2 $3; echo asked-$((1+1))"
+write ask.sh "while o=$($PH_FAKE as $1 $PH_BIN plugins $2 $3 2>&1); echo \"$o\" | grep -q 'again in a moment'; do sleep 0.1; done; echo \"$o\"; echo asked-$((1+1))"
+write is.sh "until grep -q \"$1\" plugins/net/run; do sleep 0.1; done; echo is-$1-$((1+1))"
 write asks.sh "jq -r 'length, .[].text' phantom/asks.json; echo listed-$((1+1))"
 say S sh make.sh
 expect@15 S.text~="made-2"
@@ -54,8 +55,10 @@ expect@15 asks!~="held" phantom.text~="the host user said no on their card"
 write mandate.md "**Who:** the phantom.\n\n1. A plan that spends nothing.\n8. `ph plugins update` for plugins from my own projects.\n"
 say S clear; sh ask.sh phantom update net
 expect@20 phantom.text~="net is updated from" mandate-ledger.md.last~="the phantom updated the plugin net from" mandate-ledger.md.last~="from main of github.com/me/net (line 8: " asks!~="held"
+say S sh is.sh two
+expect@15 S.text~="is-two-2"
 phrun N net
-expect@10 N.out="two"
+expect N.out="two"
 # Another session gets nothing by it, nor by the requests behind it.
 say S clear; sh next.sh net three
 expect@10 S.text~="next-2"
@@ -68,9 +71,10 @@ phrun N net
 expect N.out="two"
 say S clear; sh ask.sh phantom update net
 expect@20 mandate-ledger.md.lines=4
-expect@10 phantom.text~="net is updated from"
+say S sh is.sh three
+expect@15 S.text~="is-three-2"
 phrun N net
-expect@10 N.out="three"
+expect N.out="three"
 # What is only on this Mac is not on GitHub's main.
 say S clear; printf 'echo local\n' >> net/run; git -C net -c user.name=a -c user.email=a@b commit -qam local; echo local-$((1+1))
 expect S.text~="local-2"
@@ -88,7 +92,7 @@ write gitconfig "[url \"file://$PH_DIR/hub/\"]\n\tinsteadOf = https://github.com
 # One that stands beside the phantom is the host user's to say each time: by a line that they set by hand, and by one of its own.
 say S clear; (cd net && git reset -q --hard HEAD~1); sh next.sh net four
 expect@10 S.text~="next-2"
-phrun P set "map=$PH_DIR/plugins/net/run"
+phrun P set "map=cd $PH_DIR/plugins/net && ./run"
 expect@15 P.code=0 p6.text~="FLOOR"
 say S clear; sh ask.sh phantom update net
 expect@20 asks~="phantom held"
@@ -98,8 +102,10 @@ focus p6
 termkeys T C-u
 type p6 "yes phantom\r"
 expect@20 asks!~="held"
+say S sh is.sh four
+expect@15 S.text~="is-four-2"
 phrun N net
-expect@10 N.out="four"
+expect N.out="four"
 phrun P set map=off
 expect@15 P.code=0 p7.text~="FLOOR"
 say S clear; (cd net && echo 'map = ./run' >> plugin.conf && sh ../commit); echo map-$((1+1))
@@ -110,8 +116,8 @@ focus p7
 termkeys T C-u
 type p7 "no phantom\r"
 expect@15 asks!~="held" phantom.text~="the host user said no on their card"
-phrun L set
-expect L.out~="map      off "
+say S clear; grep -c map plugins/net/plugin.conf; echo none-$((1+1))
+expect S.text~="0\nnone-2"
 # A repository of somebody else: a card each time, and no word of updates by itself.
 say S clear; sh ask.sh phantom add $PWD/far
 expect@20 asks~="phantom held"

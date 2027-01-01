@@ -111,7 +111,7 @@ impl Core {
         let new = plug::read(&found.stage, name)?;
         // The pane that it would stand in gets the keys that answer a permission, so that is the host user's to say each time.
         let old = plug::read(&self.dir().unwrap_or_default(), name).ok();
-        let beside = [Some(&new), old.as_ref()].into_iter().flatten().any(|p| plug::SETS.iter().any(|k| !p.get(k).is_empty())) || self.lead.by.values().any(|by| by.0 == *name) || [&self.lead.panel, &self.lead.map].iter().any(|l| l.contains(&format!("/plugins/{name}/")));
+        let beside = [Some(&new), old.as_ref()].into_iter().flatten().any(|p| plug::SETS.iter().any(|k| !p.get(k).is_empty())) || self.lead.by.values().any(|by| by.0 == *name) || [&self.lead.panel, &self.lead.map].iter().any(|l| l.split(|c: char| !c.is_ascii_alphanumeric() && !"-_".contains(c)).any(|w| w == name));
         if let Some((n, words)) = line.filter(|_| !beside) {
             self.ledger(&format!("the phantom updated the plugin {name} from {from} to {to}, from main of github.com/{repo} (line {n}: {words})"))?;
             let then = format!("{name} is updated from {from} to {to}, the newest commit on GitHub's main. Line {n} of the mandate allows it, and the ledger has it.");
