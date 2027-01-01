@@ -291,8 +291,9 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
-    /// What was typed to bring its Copilot back, until its account is known, and whether that is to be typed once more (account.rs).
-    pub(super) again: String,
+    /// The account at the foot of its Copilot, and another one that it came back with by itself (account.rs).
+    pub(super) login: String,
+    pub(super) wrong: String,
     pub(super) anew: Anew,
     /// The command that ran here before a restart and was not run again, as one types it, until something is typed here.
     pub(super) ran: String,
@@ -641,12 +642,14 @@ impl Drop for Pane {
     }
 }
 
-/// Whether its Copilot came back with another account than the one that is set, and is started anew for that, once (account.rs).
-#[derive(Clone, Copy, PartialEq)]
+/// Whether a Copilot that ph brought back is started anew, once, since it shows another account than before (account.rs).
+#[derive(PartialEq)]
 pub(super) enum Anew {
     No,
-    /// It was told to end, and its shell is not in front yet.
-    Ends,
+    /// Its account is not known yet. With what was typed to bring it back, and when.
+    May(String, Instant),
+    /// It was told to end, and then that is typed once more.
+    Ends(String, Instant),
     Was,
 }
 
@@ -794,7 +797,8 @@ impl Core {
                 here: String::new(),
                 agent: None,
                 resuming: false,
-                again: String::new(),
+                login: String::new(),
+                wrong: String::new(),
                 anew: Anew::No,
                 ran: String::new(),
                 held: String::new(),
@@ -1025,9 +1029,8 @@ impl Core {
             if let Some(pid) = copilot {
                 self.copilot_says_late(id);
                 self.look_at_account(id, pid);
-            } else {
-                self.back_anew(id);
             }
+            self.back_anew(id);
             self.save();
             if new {
                 self.index_soon();

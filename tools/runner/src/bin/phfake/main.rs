@@ -595,6 +595,8 @@ impl FakeProg {
                 let foots = format!("{0}/foots-{1}", std::env::var("PH_DIR").unwrap_or_default(), std::env::var("PH_PANE").unwrap_or_default());
                 if let Some((name, rest)) = std::fs::read_to_string(&foots).ok().as_deref().and_then(|s| s.split_once('\n')) {
                     let _ = std::fs::write(&foots, rest);
+                    // One that does not end when it is told to.
+                    let name = name.strip_prefix("stays ").inspect(|_| unsafe { _ = libc::signal(libc::SIGTERM, libc::SIG_IGN) }).unwrap_or(name);
                     return out + &hello + &osc7501("idle", "") + &foot(name);
                 }
                 out + &hello + if self.pastes { "\x1b[?2004h" } else { "" } + &blip + &osc7501("idle", "") + "> "
