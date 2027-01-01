@@ -102,3 +102,7 @@ say S clear; $PH_BIN setup
 expect@5 S.text~="do it?"
 type S "\x04"
 expect@5 S.text~="stopped. " S.text~="done now: nothing"
+# Ctrl-C while ph still writes the question, here by the stand-in that it starts just before: it ends at once and waits for no key.
+write int "#!/bin/sh\nkill -INT $PPID\necho '  1) ABC \"Apple Development: Ada Example (T1)\"'\n"
+say S clear; cp int bin/security; chmod +x bin/security; $PH_BIN setup --notify; echo "code $?"
+expect@5 S.text~="sign it with that? [y/N]" S.text~="code 130"
