@@ -26,6 +26,8 @@ Type, wait, read
   ph tell <pane>...           send agents a message, typed and submitted in one step
   ph read <pane>...           the visible text of a pane, or of several
   ph compact <pane>...        compact the named sessions of Claude Code
+  ph stop <pane>...           halt sessions at once, with their subagents and commands, until ph go
+  ph go <pane>...             let stopped sessions continue
   ph wait <pane>...           wait until a pane is done or asks; --any alone: all others at once
   ph done PROOF               say that your work is done, and what shows it, in one line
   ph then TEXT                leave yourself a line for after the next restart
@@ -263,6 +265,8 @@ For scripts and editors
                               moves what the host user looks at, whoever asks. Prints
                               the pane's name
                               --json: {"pane":"p5"}
+  ph go <pane>... | --all     let stopped sessions continue. Prints a line for each:
+                              goes on, or not, and why
   ph heavy COMMAND ARGS...    run a build or a test suite so that the Mac stays usable.
                               It waits until one of the places is free, in the order of
                               ph work and then of time, and while macOS calls its memory
@@ -660,6 +664,9 @@ For scripts and editors
                               sessions, to start, brief, check and follow others, rav,
                               for a project, a feature or research, and cards, for the
                               Phactory Floor. Prints the guide
+  ph stop <pane>... | --all   halt sessions at once, with their subagents and commands,
+                              until ph go. Prints a line for each: stopped, or not, and
+                              why
   ph swap-pane <pane> [--back]
                               a pane changes places with the next one of its tab, or the
                               one before. It goes round at the ends; both keep their
