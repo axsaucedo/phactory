@@ -717,6 +717,7 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
             for word in ('one', 'two', 'three'): until(lambda: r.run('tell', '--wake', c, 'made-up words ' + word).returncode == 0, 30, 'a message'); until(lambda: r.pane(c)['state'] in ('idle', 'done'), 60, c + ' at rest'); time.sleep(1)
             for p in r.rows():
                 if p['program'] == n and p['pane'] not in (c, 'phantom'): r.ph('close', p['pane'])
+            row = r.pane(c); print('        ph ls: %s tokens, cache %s min' % (row['tokens'], row['cache_minutes']), flush=True); assert row['tokens'], 'ph ls has no size'
             said = r.run('compact', '--all'); print('        ' + (said.stdout + said.stderr).strip(), flush=True)
             assert said.returncode == 0 and re.fullmatch(c + r'\s+compacted, [\d,]+ to [\d,]+ tokens\n', said.stdout), 'it was not compacted'
             # A line that the person has not sent stays as it is, also when their last key is long ago.
