@@ -3,7 +3,7 @@
 // 2. At its start Copilot asks GitHub whose login it has. Where that fails it takes the account of `gh`, which can be one that may not use
 // Copilot: so it was with 4 of 10 after a restart on 1 January 2027. So ph keeps the name that stood at the foot before, in the file of the
 // panes, and starts one that it brought back with another one anew, once. If that does not help the phantom hears it.
-use super::pane::{Anew, Pane};
+use super::pane::Anew;
 use super::{Core, PaneId};
 use crate::clock::Instant;
 use crate::pty;
