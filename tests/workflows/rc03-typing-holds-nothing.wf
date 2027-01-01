@@ -1,0 +1,17 @@
+# The countdown goes on while the host user types, also in its last 10 seconds, and what they type arrives.
+ref: the host user on the notice of a restart, 1 January 2027: the countdown and its buttons are enough
+size 160 40
+write counts "yes"
+newtab S /bin/sh
+restart
+term G 160 40
+phbg R restart
+expect G.row.39~=" ph restarts in "
+advance 52000
+termkeys G a
+expect S.text~="a" G.row.39~=" ph restarts in "
+advance 3000
+termkeys G b
+expect S.text~="ab" G.row.39~=" ph restarts in " G.row.39!~="in 8 s" G.row.39!~="in 7 s" G.row.39!~="in 6 s" R.code=
+termraw G "\x1b[<0;26;40M\x1b[<0;26;40m"
+expect G.row.39~="No restart" R.code=1 unhandled=0
