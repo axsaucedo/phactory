@@ -19,6 +19,10 @@ pub fn began(pid: i32) -> Option<std::time::SystemTime> {
     start_time(pid).map(|t| std::time::UNIX_EPOCH + std::time::Duration::from_micros(t))
 }
 
+pub fn file_clock() -> std::time::SystemTime {
+    std::time::SystemTime::now()
+}
+
 pub fn parent(pid: i32) -> i32 {
     // SAFETY: proc_bsdshortinfo is plain data; proc_pidinfo fills at most `size` bytes of it.
     let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };

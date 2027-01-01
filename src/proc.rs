@@ -27,6 +27,11 @@ pub fn began(pid: i32) -> Option<std::time::SystemTime> {
     os::began(pid)
 }
 
+/// Now, by the clock that dates files, so that the 2 can be compared.
+pub fn file_clock() -> std::time::SystemTime {
+    os::file_clock()
+}
+
 /// The parent of a process, also of one of root's, as `login` is.
 pub fn parent(pid: i32) -> i32 {
     os::parent(pid)

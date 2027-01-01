@@ -268,7 +268,7 @@ impl Core {
                 Ev::Key(k) => {
                     if k.key == Key::Enter && k.mods.is_empty() {
                         enter = true;
-                        p.entered = Some(std::time::SystemTime::now());
+                        p.entered = Some(crate::proc::file_clock());
                     }
                     p.his_key(&k);
                     first = p.runs_again(&bytes, self.hand);

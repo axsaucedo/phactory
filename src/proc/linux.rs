@@ -32,6 +32,14 @@ pub fn began(pid: i32) -> Option<std::time::SystemTime> {
     now.checked_sub(ago)
 }
 
+/// Linux dates a file by the last tick of its clock, up to 10 ms early.
+pub fn file_clock() -> std::time::SystemTime {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: it writes one timespec of ours.
+    unsafe { libc::clock_gettime(libc::CLOCK_REALTIME_COARSE, &mut t) };
+    std::time::UNIX_EPOCH + Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+}
+
 pub fn parent(pid: i32) -> i32 {
     stat(pid).and_then(|f| f[1].parse().ok()).unwrap_or(0)
 }
