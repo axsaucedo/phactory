@@ -3,9 +3,9 @@
 # next turn, whatever begins that, in the order sent, once, also after a restart and a crash. For the phantom it stays in .post.
 ref: the host user on how ph tell works, 1 January 2027, 11:21, and their yes on cards gh3 and t9f
 write phantom/.transcript "/an-older-talk"
-size 250 40
+size 330 40
 newtab S /bin/sh
-newtab M fake agent
+newtab M fake:claude agent
 newtab A fake:claude agent --session-id s-a
 expect A.state=idle M.state=idle
 write m.sh "$PH_FAKE as M $PH_BIN tell \"$@\"; echo \"code $?\""
@@ -16,17 +16,17 @@ newtab W fake agent
 say W work
 expect W.state=working
 say S clear; sh m.sh W A 'nor this'
-expect@10 S.text~="ph: A rests, nothing was sent." S.text~="\nW queued\n" S.text~="code 1"
+expect@10 S.text~="ph: A rests, nothing was sent." S.text~="W queued\n" S.text~="code 1"
 say S clear; sh m.sh --wake --later A 'nor both'
 expect@10 S.text~="choose one; nothing was sent" S.text~="code 1"
 say S clear; sh m.sh A --later 'the shelf is empty'
 expect@10 S.text~="A later\ncode 0"
 say S clear; sh m.sh A --later 'the lamp is lit'
-expect@10 S.text~="A later\ncode 0"
+expect@10 S.text~="A later\ncode 0" later.json~="the lamp is lit"
 restart
 expect@15 A.session=s-a A.state=idle
 say S clear; sh m.sh A --later 'the door is shut'
-expect@10 S.text~="A later"
+expect@10 S.text~="A later" later.json~="the door is shut"
 crash
 expect@15 A.session=s-a A.state=idle
 sleep 1500
@@ -49,11 +49,13 @@ attach
 focus A
 keys w o r k Enter
 expect@10 A.state=working A.text~="working...\nFrom claude (pane M), not typed by the host user: the cat is in\nqueued"
-expect later.json~="^$"
+expect later.json=
 say A finish
 expect@5 A.state=working
 say A finish
 expect@5 A.state=done
+# Nothing is typed where the host user typed in the last 10 seconds.
+advance 11000
 phrun T tell A --wake "and again"
 expect@15 T.out="A taken" A.text~="took 1 lines: From a program outside of ph, not typed by the host user: and again"
 # The agent asks between the text and the Enter: the message was not submitted, and what waits stays. It is told once more.
@@ -103,17 +105,19 @@ say S clear; sh m.sh N 'the red one'
 expect@15 S.text~="N taken" N.text~="the red one"
 newtab Q fake agent
 expect Q.state=idle
-write q.sh "$PH_FAKE as Q $PH_BIN wait M --text never-there --timeout 60 > /dev/null 2>&1 &\necho waits-now"
+write q.sh "$PH_FAKE as Q $PH_BIN wait M --text it-is-over --timeout 60 > /dev/null 2>&1 &\necho waits-now"
 say S clear; sh q.sh
 expect@10 S.text~="waits-now" waits>=1
 say S clear; $PH_FAKE as W $PH_BIN tell Q 'from another'
 expect@10 S.text~="ph: Q rests, nothing was sent."
 say S clear; sh m.sh Q 'here it is'
 expect@15 S.text~="Q taken" Q.text!~="from another"
+say M it-is-over
+expect@5 waits=0
 # The phantom has the same rule. What a command of a plugin sends, as ph work give, needs no word. A pane that closes takes what waits for it along.
 say S clear; $PH_FAKE as phantom $PH_BIN tell A 'begin with the roof'
 expect@10 S.text~="ph: A rests, nothing was sent."
-say S clear; PH_PLUGIN=floor sh m.sh A 'a piece of work'
+say S clear; $PH_FAKE as M env PH_PLUGIN=floor $PH_BIN tell A 'a piece of work'
 expect@15 S.text~="A taken"
 say A finish
 expect@5 A.state=done
