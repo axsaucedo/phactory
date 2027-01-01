@@ -207,7 +207,7 @@ impl Core {
         let after = |d: Duration| c.until - now <= LIMIT - d;
         match came {
             Some(came) => Some(came.map_err(|why| format!("not: {why}"))),
-            None if c.agent == "copilot" && c.so_far.is_empty() && after(BEGINS) && screen::screen_text(&p.term).contains("Nothing to compact") => not("it has nothing to compact"),
+            None if !left && c.agent == "copilot" && c.so_far.is_empty() && after(BEGINS) && screen::screen_text(&p.term).contains("Nothing to compact") => not("it has nothing to compact"),
             None if left && now >= c.until => {
                 self.panes.entry(c.pane).and_modify(|p| p.line = None); // what is held would be joined to it
                 not("the command was typed, but its agent did not take the Enter")
