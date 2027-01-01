@@ -43,6 +43,8 @@ expect@5 S.text~="card C yes=Up Up Enter no=Escape ends=true: " S.text~="listed-
 say phantom spawn cd $PH_DIR; $PH_BIN read C > seen.txt; sh y.sh C --yes 7 go1 > go1.txt 2>&1
 say S clear; sh see.sh go1.txt
 expect@10 S.text~="C has the yes\ncode=0 go1" mandate-ledger.md.last~="Allow path access" mandate-ledger.md.last~="/etc/shells"
+# ph says so after its first key. What is typed before the last one would get between them.
+expect@5 C.text~="pressed"
 say C finish
 say C dialog long
 expect@5 C.text~="to navigate"
@@ -73,6 +75,7 @@ expect@5 S.text~="card C yes=Enter no=Escape ends=true: " S.text~="cp made.txt /
 say phantom spawn cd $PH_DIR; $PH_BIN read C > seen.txt; sh y.sh C --yes 7 written1 > written.txt 2>&1
 say S clear; sh see.sh written.txt
 expect@10 S.text~="C has the yes\ncode=0 written1" mandate-ledger.md.lines=3 mandate-ledger.md.last~="cp made.txt /etc/made-up.txt"
+expect@5 C.text~="pressed"
 say C finish
 say C dialog address
 expect@5 C.text~="to navigate"
@@ -83,6 +86,7 @@ expect@5 S.text~="card C yes=Enter no=Escape ends=true: " S.text~="http://127.0.
 say phantom spawn cd $PH_DIR; $PH_BIN read C > seen.txt; sh y.sh C --yes 7 address1 > address.txt 2>&1
 say S clear; sh see.sh address.txt
 expect@10 S.text~="C has the yes\ncode=0 address1" mandate-ledger.md.lines=4 mandate-ledger.md.last~="http://127.0.0.1:8/made-up"
+expect@5 C.text~="pressed"
 say C finish
 say C dialog far
 expect@5 C.text~="to navigate"
