@@ -523,6 +523,10 @@ impl Core {
                 left.extend(self.not_arrived(&t, why));
                 continue;
             }
+            // Its time counts only from `ph go` on (`waits_anew`), also for one that waits behind another.
+            if t.held && self.is_stopped(t.pane) {
+                t.due = Instant::now() + HELD;
+            }
             // One that is to be tried again holds nothing up.
             // Typed now it would be joined to ph's own that stands there, and its sender does not wait 10 minutes to hear that.
             let behind = t.reply.is_some() && t.yes.is_none() && left.iter().any(|l| l.pane == t.pane && l.stands && l.reply.is_none());
@@ -537,13 +541,7 @@ impl Core {
             // Refused now, but its agent is there and may take it later.
             let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != State::None && t.step == Step::Wait);
             match answer {
-                Some(Err(_)) if t.held && ((agent.is_some() || coming) && Instant::now() < t.due || self.is_stopped(t.pane)) => {
-                    // Its time counts only from `ph go` on (`may_go_on`).
-                    if self.is_stopped(t.pane) {
-                        t.due = Instant::now() + HELD;
-                    }
-                    left.push(t);
-                }
+                Some(Err(_)) if t.held && (agent.is_some() || coming) && Instant::now() < t.due => left.push(t),
                 Some(Err(why)) if t.held => left.extend(self.not_arrived(&t, &why)),
                 // Also if its session is still on its way back after a start of ph: that is told as soon as it is there (`tell_again`).
                 Some(Err(_)) if t.reply.is_none() && (agent.is_some() || coming || t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.agent.is_some() && p.exit.is_empty())) => {
@@ -624,6 +622,9 @@ impl Core {
     pub(super) fn waits_anew(&mut self, id: PaneId) {
         for t in self.tells.iter_mut().filter(|t| t.pane == id && t.step == Step::Wait) {
             t.until = clock::epoch() + HELD.as_secs() as i64;
+            if t.held {
+                t.due = Instant::now() + HELD;
+            }
         }
     }
 

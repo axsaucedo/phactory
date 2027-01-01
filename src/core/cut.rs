@@ -150,7 +150,7 @@ impl Core {
     pub(super) fn was_cut(&mut self, c: Cut, id: PaneId, session: Option<Session>) {
         // A stopped one is not sent on. It has its line at `ph go`.
         if let Some(s) = self.panes.get_mut(&id).and_then(|p| p.stopped.as_mut()) {
-            s.then = c.then;
+            s.leaves(c.then);
             return;
         }
         self.cuts.all.push(Cut { id, session, ..c });
@@ -222,6 +222,12 @@ impl Core {
     fn place_due(&self) -> Option<Instant> {
         let first = self.cuts.going.iter().rev().nth(AT_ONCE - 1)?;
         Some(*first + APART).filter(|t| Instant::now() < *t)
+    }
+
+    /// It is stopped before ph has sent it on: `ph go` does that, with the line that it left itself.
+    pub(super) fn take_cut(&mut self, id: PaneId) -> Option<String> {
+        let at = self.cuts.all.iter().position(|c| c.id == id && !c.told)?;
+        Some(self.cuts.all.remove(at).then)
     }
 
     /// When one more can be sent on, which takes that place: also after `ph go --all`.

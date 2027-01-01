@@ -47,6 +47,15 @@ pub(super) struct Stopped {
     pub(super) then: String,
 }
 
+impl Stopped {
+    /// The line that it left itself. One that is there already is not lost to none.
+    pub(super) fn leaves(&mut self, then: String) {
+        if !then.is_empty() {
+            self.then = then;
+        }
+    }
+}
+
 /// One that is being stopped.
 pub(super) struct Halt {
     pane: PaneId,
@@ -61,8 +70,8 @@ pub(super) struct Halt {
     /// A Codex was looked at for a shared server, and whether that could stop it.
     asked: bool,
     shared: Option<Receiver<bool>>,
-    /// Whose command it is. None if ph stops it again.
-    reply: Option<SyncSender<Option<Reply>>>,
+    /// Whose commands it answers. None if ph stops it again.
+    replies: Vec<SyncSender<Option<Reply>>>,
 }
 
 /// The key that ends a turn, or a question (`asks`), for an agent that ph can stop. C-c opens a menu in Codex that can end it. In Copilot
@@ -119,7 +128,7 @@ impl Core {
     fn is_run(&self, p: &Pane) -> bool {
         let shown = p.over.is_some() || p.notes.is_some() || p.floor || p.unopened || !p.plugin.is_empty() || !p.feed.is_empty();
         let rests = is_shell(&p.argv) && !runs_something(&p.argv) && proc::children(p.pid).is_empty();
-        p.pid > 0 && p.exit.is_empty() && !shown && !rests && p.typed.is_none() && (p.opener != 0 || !p.auto.is_empty()) && self.fg_info(p).agent.is_none()
+        p.pid > 0 && p.exit.is_empty() && !p.resuming && !shown && !rests && p.typed.is_none() && (p.opener != 0 || !p.auto.is_empty()) && self.fg_info(p).agent.is_none()
     }
 
     /// Answers once it is at rest, or at once why it was left alone. With `all` the names of those to stop: each is then asked for alone.
@@ -145,7 +154,7 @@ impl Core {
         self.all_stopped = stop;
         self.save();
         let lead = self.lead();
-        let of = |p: &&Pane| if stop { p.name != PHANTOM && Some(p.id) != lead && p.exit.is_empty() && !p.unopened && (self.fg_info(p).agent.is_some() || self.is_run(p)) } else { p.stopped.is_some() };
+        let of = |p: &&Pane| if stop { p.name != PHANTOM && Some(p.id) != lead && p.exit.is_empty() && !p.unopened && (self.fg_info(p).agent.is_some() || p.resuming || self.is_run(p)) } else { p.stopped.is_some() };
         Reply::text(json!(self.panes.values().filter(of).map(|p| &p.name).collect::<Vec<_>>()).to_string())
     }
 
@@ -160,18 +169,28 @@ impl Core {
         if self.is_run(p) {
             return Ok(id);
         }
-        if key(self.fg_info(p).agent.map_or("", |a| a.1), false).is_none() {
+        // One that is on its way back after a start of ph has nothing to end yet.
+        if !p.resuming && key(self.fg_info(p).agent.map_or("", |a| a.1), false).is_none() {
             return Err("not: no agent that ph can stop runs there".into());
         }
         let worked = matches!(p.own.0, State::Working | State::Blocked) || !p.children.is_empty();
-        self.panes.entry(id).and_modify(|p| p.stopped.get_or_insert_default().worked |= worked);
+        let cut = self.take_cut(id);
+        if let Some(s) = self.panes.get_mut(&id).map(|p| p.stopped.get_or_insert_default()) {
+            s.worked |= worked || cut.is_some();
+            s.leaves(cut.unwrap_or_default());
+        }
         self.save();
         Ok(id)
     }
 
     fn halt(&mut self, pane: PaneId, reply: Option<SyncSender<Option<Reply>>>) {
+        // One that is under way goes on for both: each of two would press its own C-c.
+        if let Some(h) = self.halts.iter_mut().find(|h| h.pane == pane) {
+            h.replies.extend(reply);
+            return;
+        }
         let now = Instant::now();
-        self.halts.push(Halt { pane, pressed: None, key: "", ended: false, next: now, until: now + LIMIT, runs: Vec::new(), asked: false, shared: None, reply });
+        self.halts.push(Halt { pane, pressed: None, key: "", ended: false, next: now, until: now + LIMIT, runs: Vec::new(), asked: false, shared: None, replies: reply.into_iter().collect() });
     }
 
     /// `ph go`: it may work again, and continues if its turn was cut.
@@ -185,15 +204,9 @@ impl Core {
             return Reply::err(why);
         }
         let Some(was) = self.may_go_on(id) else { return Reply::err("not: it was not stopped") };
-        // One word, and none to one that rested: each costs a turn. What it left itself for after a restart says what to do next.
-        let says: String = match was.then.as_str() {
-            "" if was.worked => "continue".into(),
-            "" => String::new(),
-            then => format!("From ph: you left yourself this line (ph then), and ph was started again while you were stopped: {then}"),
-        };
-        if !says.is_empty() {
-            let due = self.takes_place();
-            self.tell_first(id, says, due);
+        // One word, and none to one that rested: each costs a turn. A line that it left itself says what to do next.
+        if was.worked && was.then.is_empty() {
+            self.sends_on(id, "continue".into());
         }
         self.go_on_telling();
         Reply::text("goes on".into())
@@ -203,11 +216,20 @@ impl Core {
     pub(super) fn may_go_on(&mut self, id: PaneId) -> Option<Stopped> {
         let was = self.panes.get_mut(&id)?.stopped.take()?;
         self.waits_anew(id);
+        if !was.then.is_empty() {
+            self.sends_on(id, format!("From ph: you left yourself this line (ph then), and ph was started again while you were stopped: {}", was.then));
+        }
         self.save();
         for h in self.halts.extract_if(.., |h| h.pane == id) {
-            let _ = h.reply.map(|r| r.send(Some(Reply::err("not: it was let go meanwhile"))));
+            h.replies.iter().for_each(|r| _ = r.send(Some(Reply::err("not: it was let go meanwhile"))));
         }
         Some(was)
+    }
+
+    /// Before what is held there, and a few at a time.
+    fn sends_on(&mut self, id: PaneId, says: String) {
+        let due = self.takes_place();
+        self.tell_first(id, says, due);
     }
 
     pub(super) fn is_stopped(&self, id: PaneId) -> bool {
@@ -234,7 +256,7 @@ impl Core {
                 continue;
             };
             self.log(json!({"pane": self.name_of(Some(h.pane)), "stopped": came.is_ok()}));
-            let _ = h.reply.map(|r| r.send(Some(came.map_or_else(Reply::err, Reply::text))));
+            h.replies.iter().for_each(|r| _ = r.send(Some(came.clone().map_or_else(Reply::err, Reply::text))));
         }
     }
 

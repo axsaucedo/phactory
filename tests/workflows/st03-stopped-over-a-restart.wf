@@ -13,6 +13,8 @@ phrun P stop A
 expect@5 P.code=0 A.state=idle
 phrun T tell A "are you there"
 expect@5 T.out="A held"
+phrun T tell A "or are you not"
+expect@5 T.out="A held"
 crash
 expect@10 A.state=idle B.text~="continue"
 advance 1900000
@@ -22,4 +24,8 @@ expect@5 T.out="A held" A.text!~="and now"
 phrun G go A
 expect@5 G.out="A        goes on" A.text~="continue" A.state=working
 say A finish
-expect@5 A.text~="are you there"
+expect@5 A.text~="are you there" A.state=working
+say A finish
+expect@5 A.text~="or are you not"
+say A finish
+expect@5 A.text~="and now"

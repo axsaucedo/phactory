@@ -8,8 +8,9 @@ expect@5 A.state=idle B.state=idle
 say A subs
 say B subs
 expect@5 A.state=working A.children="working, working" B.state=working B.children="working, working"
-phrun P stop A
-expect@5 P.code=0 P.out="A        stopped" A.state=idle A.children= A.text~="Interrupted, subagents go on\n> subagents stopped"
+# Twice in one command is stopped once.
+phrun P stop A A
+expect@5 P.code=0 P.out="A        stopped\nA        stopped" A.state=idle A.children= A.text~="Interrupted, subagents go on\n> subagents stopped"
 # Once more, at rest: no key goes in, so it is still there.
 phrun P stop A
 expect@5 P.code=0 A.state=idle A.text!~="bye"
