@@ -363,6 +363,7 @@ k87-a-wait-that-is-killed-loses-nothing 0.1
 k88-what-comes-while-a-wait-prints 0.1
 k89-what-the-phantom-may 0.1
 k92-whether-they-typed-that-answer 1.1
+k93-the-floor-from-the-start 3.0 mac
 l01-shader-numbers 0.7
 l02-shader-who 0.1
 l03-shader-restored 0.1
@@ -508,6 +509,7 @@ pl34-remove 1.4
 pl35-list 2.6
 pl36-off-holds-nobody-up 0.0 alone
 pl37-the-list-that-comes-with-ph 0.0
+pl38-a-plugin-sets-its-own-line 10.0 mac
 q01-quick-prompt 0.2
 q02-quick-places 0.4
 q03-quick-box 0.4

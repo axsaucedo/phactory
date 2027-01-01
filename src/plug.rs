@@ -346,13 +346,25 @@ pub fn floor() -> Result<String, String> {
 /// The plugin whose line a setting has, and the checksum of its files at the host user's yes (added::mark).
 pub type By = std::collections::BTreeMap<String, (String, String)>;
 
+/// The command of a line that a plugin set, or why it does not count: it is switched off, or its files are not those of the yes.
+pub fn set_by(ph_dir: &str, key: &str, (name, mark): &(String, String)) -> Result<String, String> {
+    let p = load(std::path::absolute(format!("{ph_dir}/plugins/{name}")).map_err(|e| e.to_string())?, name)?;
+    if Path::new(&asleep(ph_dir, name)).exists() {
+        return Err(format!("{name} is {ASLEEP}"));
+    }
+    if added::mark(&p.dir) != *mark {
+        return Err(format!("{name} is off, since it is not what you said yes to; ph plugins update {name} shows it"));
+    }
+    p.line(key)
+}
+
 /// What one of `SETS` is now, and its command: what the host user set, else what a plugin set with their yes, else the Floor that came with
 /// ph. The plugin is named and not its path, and it counts only with the files of that yes: `.added` is no proof, since any session can write there.
 pub fn now(ph_dir: &str, key: &str, set: &str, by: &By) -> (String, String) {
     if !set.is_empty() {
         return (set.into(), if (key, set) == ("panel", "floor") { floor().unwrap_or_default() } else { set.into() });
     }
-    let of = |(name, mark): &(String, String)| read(ph_dir, name).ok().filter(|p| added::mark(&p.dir) == *mark)?.line(key).ok().map(|c| (name.clone(), c));
+    let of = |by: &(String, String)| set_by(ph_dir, key, by).ok().map(|c| (by.0.clone(), c));
     by.get(key).and_then(of).unwrap_or_else(|| match floor() {
         Ok(c) if key == "panel" => ("floor".into(), c),
         _ => (if key == "panel" { "on" } else { "off" }.into(), String::new()),

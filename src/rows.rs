@@ -459,7 +459,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// Commands that ph runs itself, or the tests, and no one types.
-pub const HIDDEN: [&str; 19] = ["told", "remind", "copilot-options", "floor", "run-block", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-open", "phantom-panel", "phantom-run", "phantom-send", "phantom-state", "phantom-wait"];
+pub const HIDDEN: [&str; 20] = ["told", "remind", "copilot-options", "floor", "run-block", "daemon", "hook", "do", "screen-text", "index", "move-to", "shader-note", "dev-window", "phantom-map", "phantom-open", "phantom-panel", "phantom-run", "phantom-send", "phantom-state", "phantom-wait"];
 
 /// The whole word of a short one.
 pub fn long(word: &str) -> &str {

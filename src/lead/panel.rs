@@ -4,7 +4,7 @@
 // The Phactory Floor stands there in place of the page if it came with ph, or what a plugin or `ph set panel=` names. That writes into that file.
 // Not here: the page itself, which is the editor's.
 use super::dir;
-use crate::{client, notes, plug, view};
+use crate::{agents, client, notes, plug, view};
 use serde_json::json;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
@@ -21,9 +21,29 @@ pub fn other() -> Option<String> {
     if ["on", "off"].contains(&&*name) { None } else if command.is_empty() { Some(name) } else { Some(command) }
 }
 
-fn now(key: &str) -> (String, String) {
+/// What the host user set, and the plugin that counts if they set nothing.
+fn settled(key: &str) -> (String, Option<(String, String)>) {
     let settings = super::wait::settings();
-    plug::now(&client::dir(), key, settings[key].as_str().unwrap_or_default(), &serde_json::from_value(settings["by"].clone()).unwrap_or_default())
+    let set = settings[key].as_str().unwrap_or_default().to_string();
+    let by = serde_json::from_value::<plug::By>(settings["by"].clone()).unwrap_or_default().remove(key).filter(|_| set.is_empty());
+    (set, by)
+}
+
+fn now(key: &str) -> (String, String) {
+    let (set, by) = settled(key);
+    plug::now(&client::dir(), key, &set, &by.map(|b| (key.to_string(), b)).into_iter().collect())
+}
+
+/// `ph phantom-map`: the map of a plugin, if its files are still those of the yes.
+pub fn map() -> i32 {
+    let command = settled("map").1.ok_or("no plugin has set a map".to_string()).and_then(|by| plug::set_by(&client::dir(), "map", &by));
+    let why = match command {
+        Ok(c) => format!("cannot start {c}: {}", Command::new("/bin/sh").args(["-c", &format!("exec {c}")]).exec()),
+        Err(e) => e,
+    };
+    println!("{why}\nAny line closes this.");
+    let _ = std::io::stdin().read_line(&mut String::new());
+    1
 }
 
 /// Runs the editor in this pane, or that program. After a restart it is there before his window is, and the editor needs to know that pictures
@@ -55,8 +75,13 @@ pub fn show() -> i32 {
         }
         std::thread::sleep(Duration::from_secs(1));
     }
-    let map = Some(now("map")).filter(|m| m.0 != "off").map(|m| m.1);
-    if let Some(command) = other {
+    let map = match settled("map") {
+        // Its files can change while this pane is open, so they are looked at each time it opens.
+        (_, Some(_)) => Some(format!("{} phantom-map", agents::quoted(&std::env::current_exe().unwrap_or_default().display().to_string()))),
+        _ => Some(now("map")).filter(|m| m.0 != "off").map(|m| m.1),
+    };
+    // Anew, since hours can lie between the start of this pane and a window, in which the files of a plugin can change.
+    if let Some(command) = self::other() {
         let me = std::env::current_exe().unwrap_or_default();
         let e = Command::new("/bin/sh").args(["-c", &command]).envs([("PH_BIN", me.display().to_string()), ("PH_SOCK", client::sock()), ("PH_PANE", client::my_pane()), ("PH_THEME", view::theme()), ("PH_GRAPH", map.unwrap_or_default()), ("PH_NOTES", file()), ("PH_ASKS", format!("{}/asks.json", dir())), ("PH_ANSWERS", format!("{}/answers.json", dir())),
             // Python would write into the folder of a plugin, which is then not what he said yes to.
@@ -95,6 +120,9 @@ fn parts(c: &str) -> (&str, String, &str) {
 /// had if the line or the text it is about is the same too. If in doubt it comes a second time, and none is lost. A program that
 /// only adds to the file moves nothing: there two that say "yes" to two things are two.
 fn fresh(now: &[String], had: &[String]) -> Vec<String> {
+    if now.is_empty() {
+        return Vec::new(); // it is asked every few seconds, and `other` reads all files of a plugin
+    }
     let (mut new, mut had) = (now.to_vec(), had.to_vec());
     let close: fn(&str, &str) -> bool = |a, b| {
         let (a, b) = (parts(a), parts(b));

@@ -557,6 +557,14 @@ impl Core {
         self.lead.by.get(key).is_some_and(|by| by.0 == name)
     }
 
+    /// What to keep for a word of the host user's: nothing for the name of the plugin that set that, if it counts.
+    fn or_plugin(&self, key: &str, w: &str) -> Result<String, String> {
+        match self.lead.by.get(key).filter(|by| by.0 == w) {
+            Some(by) => crate::plug::set_by(&self.dir().unwrap_or_default(), key, by).map(|_| String::new()),
+            None => Ok(w.into()),
+        }
+    }
+
     /// Work out anew what stands beside it. It reads all files of a plugin that set that, so it is kept.
     pub fn look_beside(&mut self) {
         let dir = self.dir().unwrap_or_default();
@@ -571,8 +579,11 @@ impl Core {
             return Err(format!("the files of {name} are not those of the page any more, so it sets nothing"));
         }
         let had = self.lead.by.clone();
-        self.lead.by.retain(|_, by| by.0 != name);
         let sets: Vec<&str> = crate::plug::SETS.into_iter().filter(|k| !p.get(k).is_empty()).collect();
+        if !sets.is_empty() && ["on", "off", "floor"].contains(&name) {
+            return Err(format!("{name} is a word of ph set panel= itself, so a plugin of that name sets nothing"));
+        }
+        self.lead.by.retain(|_, by| by.0 != name);
         sets.iter().for_each(|k| _ = self.lead.by.insert(k.to_string(), (name.into(), mark.into())));
         if sets.is_empty() && self.lead.by == had {
             return Ok(String::new());
@@ -622,7 +633,7 @@ impl Core {
                 } else if !["on", "off"].contains(&w) && !w.contains('/') && !self.set_by("panel", w) {
                     return Err("panel is on or off, or floor, or a command with the path of its program".into());
                 }
-                self.lead.panel = if self.set_by("panel", w) { String::new() } else { w.into() };
+                self.lead.panel = self.or_plugin("panel", w)?;
                 let was = self.lead.beside.clone();
                 self.look_beside();
                 self.save_settings(); // what stands there reads it as it starts
@@ -637,7 +648,7 @@ impl Core {
             }
             "map" => {
                 let w = if w.trim().is_empty() { "off" } else { w.trim() };
-                self.lead.map = if self.set_by("map", w) { String::new() } else { w.into() };
+                self.lead.map = self.or_plugin("map", w)?;
                 self.look_beside();
                 self.save_settings(); // the page reads it there as it starts
                 if self.panel().is_some() {
