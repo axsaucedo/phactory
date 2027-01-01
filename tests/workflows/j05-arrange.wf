@@ -76,7 +76,7 @@ phrun P press C-a w
 expect P.code=0 list_at=B
 phrun P press C-a w
 expect P.code=0 list_at=
-phrun P press C-a y
+phrun P press C-a n
 expect P.code=1 P.err~="no key of ph's"
 phrun P press C-a d
 expect P.code=0 T.alive=false

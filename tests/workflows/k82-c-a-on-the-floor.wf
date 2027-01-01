@@ -24,9 +24,9 @@ write q1 "permit Bash {\"command\":\"git -C $PH_DIR/r push --force origin main\"
 say S sh ask.sh
 expect@5 A.state=blocked A.kind=permission
 expect@10 asks~="A held"
-# In another pane it is ph's alone, also with a letter that the Floor has named.
+# In another pane it is ph's alone, also with a letter that the Floor has named. Not with y, which copies the output of a command there.
 focus S
-termkeys T C-a y
+termkeys T C-a n
 expect@5 T.row.44~="is no key of ph" unhandled=1 p4.text!~="glow" p4.text!~="plain"
 # A sentence that somebody writes there answers nothing.
 focus p4
