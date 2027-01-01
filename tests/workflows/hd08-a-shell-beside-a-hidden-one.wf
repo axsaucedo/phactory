@@ -11,22 +11,22 @@ phrun H hide A
 expect H.code=0 A.size=168x26 T.row.0!~="A"
 # 1. With room for 80 on both sides it is beside the agent, as always.
 say A spawn $PH_BIN new --right -n one /bin/sh
-expect@5 one.cols>=80 A.cols>=80 A.cols<100 active=1
+expect@5 one.size=83x26 A.size=83x26 active=1
 # 2. The next one would leave it 40. It has the whole width in a tab of its own, in the same folder, and the agent keeps what it has.
 say A spawn $PH_BIN new --right -n two /bin/sh
-expect@5 two.size=168x26 A.cols>=80 active=1
+expect@5 two.size=168x26 A.size=83x26 active=1
 say A spawn $PH_BIN quick --shell --right 'echo three-is-here'
-expect@5 p6.size=168x26 p6.text~="three-is-here" A.cols>=80 active=1
+expect@5 p6.size=168x26 p6.text~="three-is-here" A.size=83x26 active=1
 # They are hidden as their session is, and nobody was moved.
 phrun L ls two p6 --json
 expect L.out~="\"hidden\":true" L.out!~="\"hidden\":false" focus=p1
 # 3. Below it, or asked for by the person, it is split as before.
 say A spawn $PH_BIN new --below -n under /bin/sh
-expect@5 under.cols>=80 under.cols<100
+expect@5 under.size=83x12 A.size=83x12
 phrun N new --right A -n theirs /bin/sh
-expect N.code=0 theirs.cols<50 A.cols<50
+expect N.code=0 theirs.size~="40x12" A.size~="41x12"
 # 4. In a tab that is in the row an agent's shell stands beside it, however narrow.
 say V spawn $PH_BIN new --right -n four /bin/sh
-expect@5 four.cols<100
+expect@5 four.size=83x26 V.size=83x26
 say V spawn $PH_BIN new --right -n five /bin/sh
-expect@5 five.cols<50 V.cols<50
+expect@5 five.size~="40x26" V.size~="41x26"
