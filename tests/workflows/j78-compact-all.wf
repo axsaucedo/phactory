@@ -33,3 +33,6 @@ expect X.out!~="phantom" X.out!~="shell" phantom.text!~="compact" shell.text!~="
 # The word stands alone: beside a name nobody knows what was meant.
 phrun Y compact --all A
 expect Y.code=1 Y.out= Y.err="ph: --all takes no names beside it; nothing was typed\n"
+# Where no ph runs nobody knows what is there, which is no empty list.
+say shell "clear; PH_SOCK=$PWD/none.sock $PH_BIN compact --all; echo code-$?"
+expect@10 shell.text~="code-1" shell.text!~="no session runs"

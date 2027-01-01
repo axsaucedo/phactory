@@ -62,7 +62,13 @@ pub fn tell(a: &[String]) -> i32 {
 /// `ph compact`: a request for each pane, which is answered when it is over there, and a line as soon as it is.
 pub fn compact(a: &[String]) -> i32 {
     // All of them are looked at before the first begins, so that a text behind the names starts nothing.
-    let there = client::panes();
+    let there: Vec<Value> = match client::ask(json!({"op": "panes"})) {
+        Ok(all) => serde_json::from_str(&all).unwrap_or_default(),
+        Err(e) => {
+            eprintln!("ph: {e}");
+            return 1;
+        }
+    };
     let panes: Vec<String> = match a {
         // Every session but the phantom, hidden ones too. Which of them can be compacted now is for the daemon to say.
         [all] if all == "--all" => there.iter().filter(|p| p["pane"] != client::PHANTOM && agents::ALL.iter().any(|n| p["program"] == *n)).filter_map(|p| Some(p["pane"].as_str()?.into())).collect(),

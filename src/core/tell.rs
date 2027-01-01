@@ -886,6 +886,11 @@ impl Pane {
         rows.iter().rposition(|r| r.starts_with('❯')).is_some_and(|i| i > 0 && rows[i].trim() == "❯" && rule(i - 1) && rule(i + 1))
     }
 
+    /// `text` was sent there and stands in its line still: it is at rest, and no key of the host user's came since.
+    pub(super) fn left_in_line(&self, text: &str) -> bool {
+        self.state != State::Working && !self.at_prompt() && self.line.as_ref().is_some_and(String::is_empty) && self.has_in_line(text)
+    }
+
     /// What `begins` so stands in the line to type in and is not sent: behind the last mark of such a line, or at the top of Copilot's box of heavy
     /// strokes. The rest is in the next rows. The talk above has the same words once they are sent, with a later mark below.
     fn has_in_line(&self, begins: &str) -> bool {

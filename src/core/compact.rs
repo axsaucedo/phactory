@@ -68,11 +68,14 @@ fn ended(agent: &str, line: &Value, so_far: &mut String) -> Option<Result<String
         "codex" => {
             let what = &line["payload"];
             match what["type"].as_str().or(line["type"].as_str())? {
+                "task_started" => *so_far = "begun".into(),
+                // The end of the turn before, noted late.
+                _ if so_far.is_empty() => {}
                 // What the summary was made of is the talk as it was.
                 "compacted" => *so_far = size(&what["latest_token_usage_record"]["usage"]["input_tokens"]),
-                "token_count" if !so_far.is_empty() && !so_far.contains(" to ") => *so_far += &format!(" to {}", size(&what["info"]["last_token_usage"]["total_tokens"])),
+                "token_count" if so_far != "begun" && !so_far.contains(" to ") => *so_far += &format!(" to {}", size(&what["info"]["last_token_usage"]["total_tokens"])),
                 "turn_aborted" => return Some(Err("it was cancelled".into())),
-                "task_complete" if so_far.is_empty() => return Some(Err(one_line(what["error"]["message"].as_str().unwrap_or("it failed")))),
+                "task_complete" if so_far == "begun" => return Some(Err(one_line(what["error"]["message"].as_str().unwrap_or("it failed")))),
                 "task_complete" => return Some(Ok(format!("compacted, {so_far} tokens"))),
                 _ => {}
             }
@@ -137,7 +140,7 @@ impl Core {
             return not("a message is on its way");
         }
         let when = |f: &String| std::fs::metadata(f).and_then(|m| m.modified()).ok();
-        let Some(file) = p.agent.as_ref().and_then(|a| a.transcripts().into_iter().max_by_key(when)) else { return not("nothing was said in it yet") };
+        let Some(file) = p.agent.as_ref().and_then(|a| if agent == "copilot" { Some(a.copilot_log()).filter(|f| when(f).is_some()) } else { a.transcripts().into_iter().max_by_key(when) }) else { return not("nothing was said in it yet") };
         let at = std::fs::metadata(&file).map_or(0, |m| m.len());
         let sent = self.type_into(id, false, false, |_| typed.into());
         if !sent.ok {
@@ -198,6 +201,12 @@ impl Core {
         match came {
             Some(came) => Some(came.map_err(|why| format!("not: {why}"))),
             None if c.agent == "copilot" && c.so_far.is_empty() && c.until - Instant::now() < LIMIT - BEGINS && screen::screen_text(&self.panes[&c.pane].term).contains("Nothing to compact") => not("it has nothing to compact"),
+            // An agent can miss the Enter, and what is held would be typed behind the command.
+            None if c.so_far.is_empty() && Instant::now() < c.until && self.panes[&c.pane].left_in_line(command(c.agent)?) => {
+                let enter = input::named_key("Enter")?;
+                let sent = self.type_into(c.pane, false, false, |p| input::encode_for(&p.term, &enter));
+                if sent.ok { None } else { not(&sent.err) }
+            }
             None if Instant::now() >= c.until => Some(Err("not known; ph read shows what is there".into())),
             None => None,
         }

@@ -51,7 +51,7 @@ pub fn of(agent: &str, store: &str, id: &str, cwd: &str) -> Option<Talk> {
     let path = match agent {
         "copilot" => s.copilot_log(),
         "claude" if std::path::Path::new(&here).exists() => here,
-        _ => s.transcripts().pop()?,
+        _ => s.transcripts().into_iter().max_by_key(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok())?,
     };
     let mut file = std::fs::File::open(path).ok()?;
     let len = file.metadata().ok()?.len();

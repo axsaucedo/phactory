@@ -36,3 +36,12 @@ expect@10 N.text~="Nothing to compact"
 expect F.code=
 advance 16000
 expect@10 F.code=1 F.out="N        not: it has nothing to compact"
+# It missed the Enter, and the command stands in its line: ph presses it again, so that nothing is typed behind it later.
+newtab R fake:copilot agent --session-id s-r
+expect R.state=idle
+say R box
+write refuses ""
+phbg G compact R
+expect@10 R.text~="Please try again" R.text~="/compact" R.text!~="compacting"
+say S rm refuses
+expect@10 G.code=0 G.out="R        compacted, 250,000 to 21,000 tokens"

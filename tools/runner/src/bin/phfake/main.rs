@@ -53,7 +53,7 @@
 //!                   With --paste it asks for bracketed paste, and a paste is one line. C-c and C-u
 //!                   empty its line then, C-w takes out a word, and C-x takes the key after it for a command.
 //!                   With a file "late" in PH_DIR it says so many ms after such a line that it works.
-//!                   With a file "refuses" in PH_DIR it takes no Enter after such a line: the text stays in its line, which it draws again.
+//!                   With a file "refuses" in PH_DIR it takes no Enter after such a line, or /compact: the text stays in its line, which it draws again.
 //!                   With a file "asks-at-once" in PH_DIR it takes such a line and asks something before it says that it works, with the line still above.
 //!                   With a file "asks-at-paste" in PH_DIR it asks something right after the next paste, once.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
@@ -737,7 +737,7 @@ impl FakeProg {
             match c {
                 b'\r' | b'\n' if self.pasting => self.line.push(b'\n'),
                 // As Copilot while it loads the policy of its account: the text stays in its line.
-                b'\r' if (self.line.starts_with(b"From ") || self.line == b"continue") && in_dir("refuses") => {
+                b'\r' if (self.line.starts_with(b"From ") || self.line == b"continue" || self.line == b"/compact") && in_dir("refuses") => {
                     let rule = "─".repeat(40);
                     echo = format!("\x1b[2J\x1b[HPolicy is still loading. Please try again.\r\n{rule}\r\n❯\u{a0}{}\r\n{rule}\r\n", lossy(&self.line)).into();
                 }
