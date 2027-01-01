@@ -63,6 +63,7 @@
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. Once its last call is marked and ph has read that, "told-list-PANE" in PH_DIR says "end of list N,", for the Nth time it is open.
 //!                   With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
+//!                   While there is a file "after-r" in PH_DIR it draws that in place of the list once r was pressed, and Escape closes it.
 //!                   While there is a file "deaf" in PH_DIR it reads nothing that is typed, until there is a file "hears" too.
 //!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn, and takes that file away just before.
 //!                   Up and Down move its mark. With a file "turns" in PH_DIR the first of them shows that file instead.
@@ -663,6 +664,9 @@ impl FakeProg {
                 _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
             }
             self.blocked = Some((at, again, page));
+            if let Some(drawn) = (b == b"r").then(|| std::fs::read_to_string(std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("after-r")).ok()).flatten() {
+                return (format!("\x1b[2J\x1b[H{}", drawn.replace('\n', "\r\n")).into(), false);
+            }
             show_list(&rows, at, page);
             return (Vec::new(), false);
         }
