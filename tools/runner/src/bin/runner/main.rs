@@ -134,6 +134,12 @@ fn leave_his_ph() {
         // SAFETY: the first thing main does, so there is no other thread.
         unsafe { std::env::remove_var(k) };
     }
+    // Nor what was open beside input, output and errors. make -j waits at its end until nobody holds its pipe any more, also not a program
+    // that a red test left behind.
+    for fd in 3..256 {
+        // SAFETY: nothing of ours is open yet.
+        unsafe { libc::close(fd) };
+    }
 }
 
 fn number<T: std::str::FromStr>(flag: &str, value: &str) -> T {

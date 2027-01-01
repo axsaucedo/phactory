@@ -65,8 +65,16 @@ crash
 restart
 phrun G set check=5
 expect G.code=0
-say S clear; export PH_NOW_FILE=$PWD/clock; sh turn.sh '2026-12-29 11:40' kept; sh until.sh 15 sh there.sh; $PH_BIN set backup=off; jq -r .backup settings.json; sh turn.sh '2026-12-30 13:03' ten; sh there.sh
-expect@15 S.text~="got 15\nbackup=off: the history of its notes stays on this Mac\nnull\n15\n"
+say S clear; export PH_NOW_FILE=$PWD/clock; sh turn.sh '2026-12-29 11:40' kept; sh until.sh 15 sh there.sh
+expect@15 S.text~="got 15\n"
+# The sending outlives the hook that started it, so what started it may have ended by the time that it asks where to. Here it has for certain. It
+# may ask that, and still not say yes for the person.
+write loose.pl "use POSIX; fork and exit; POSIX::setsid(); my $n = 0; select(undef, undef, undef, 0.01) until getppid() == 1 || ++$n > 1000; exit 1 unless getppid() == 1; exec @ARGV;"
+write cut.sh "/usr/bin/perl loose.pl $PH_BIN do $PH_SOCK '{\"op\":\"phantom\",\"text\":\"backup-yes\",\"name\":\"/x.git\"}' > no.txt 2>&1; /usr/bin/perl loose.pl $PH_BIN phantom-send"
+say S clear; sh turn.sh '2026-12-29 11:45' soon; sh there.sh; sh cut.sh; sh until.sh 16 sh there.sh; sh until.sh 16 sh state.sh .sent; grep -c 'only the person says yes\|may only tell, read and wait' no.txt
+expect@25 S.text~="15\ngot 16\ngot 16\n1\n"
+say S clear; $PH_BIN set backup=off; jq -r .backup settings.json; sh turn.sh '2026-12-30 13:03' ten; sh there.sh
+expect@15 S.text~="backup=off: the history of its notes stays on this Mac\nnull\n16\n"
 # In the settings there is only its end: an address needs the page.
 phrun F set backup=/x/there.git glow=high
 expect F.code=1 F.err~="set a backup alone"
