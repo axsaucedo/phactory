@@ -590,6 +590,9 @@ impl Core {
         if sets.is_empty() && self.lead.by == had {
             return Ok(String::new());
         }
+        if sets.contains(&"map") && crate::plug::lost(&self.lead.map).is_some() {
+            self.lead.map.clear(); // the page said so
+        }
         self.see_to_lines(&had);
         let own = |k: &&str| !if *k == "panel" { &self.lead.panel } else { &self.lead.map }.is_empty();
         Ok(sets.iter().map(|k| if own(k) { format!(" Your own {k}= stays: ph set {k}={name} gives it to {name}.") } else if *k == "panel" { " It stands beside the phantom.".into() } else { " The map beside the phantom is its.".into() }).collect())

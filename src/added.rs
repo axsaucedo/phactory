@@ -6,7 +6,7 @@
 use crate::plug::{self, Plugin};
 use crate::quick::{self, Raw};
 use crate::{client, index, permit};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Read;
@@ -663,6 +663,10 @@ fn about(dir: &str, new: &Plugin, r: &Record, old: Option<&Record>, diff: Option
     for (what, when) in runs(new) {
         let new = was.as_ref().is_some_and(|w| !w.contains(&(what.clone(), when.clone())));
         out.push(format!("  {}{what:<24}{PLAIN} {when}{}", if new { YELLOW } else { "" }, if new { " (this is new)" } else { "" }));
+    }
+    let set: Value = fs::read(format!("{dir}/settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if let Some(p) = plug::lost(set["map"].as_str().unwrap_or_default()).filter(|_| !new.get("map").is_empty()) {
+        out.push(format!("  {YELLOW}It takes the place of your own map line, whose program is gone:{PLAIN} {}", plain(p)));
     }
     out.push(String::new());
     let all = files(&new.dir);
