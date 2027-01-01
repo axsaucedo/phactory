@@ -1,6 +1,6 @@
 # Heavy commands begin in the order in which they came: each has a ticket, looks every 2 seconds whether it is its turn, and takes a place only if nobody who came
 # before still waits. Before, whoever looked first after a place was free had it, and one that had just come went before one that had waited
-# for 15 minutes. A suite that calm keeps out does not hold up the others: it waits for more than those.
+# for 15 minutes.
 ref: the coordinator of ph, 28 December 2026: "yes, well seen", on two commands that had begun 9 and 11 minutes after one that still waited
 size 150 40
 newtab S /bin/sh
@@ -19,8 +19,8 @@ expect S.text~="ph heavy: waiting, the one place is taken\nph heavy: waiting, ot
 write dead.sh "ls heavy/next | wc -l | tr -d ' '; touch -t 202612010000 heavy/next/1.1; sh h.sh true; ls heavy/next | wc -l | tr -d ' '; touch heavy/next/1.1; perl -e 'utime time - 60, time - 60, shift' heavy/next/1.1; sh h.sh echo went past the dead one; touch heavy/next/1.1; sh h.sh echo not yet 2> said.d & until [ -s said.d ]; do sleep 0.1; done; cat said.d; rm heavy/next/1.1; wait; ls heavy/next | wc -l | tr -d ' '; echo ov''er"
 say S clear; sh dead.sh
 expect@25 S.text~="0\n0\nwent past the dead one\nph heavy: waiting, others came before it\nnot yet\n0\nover"
-# A suite, which the file calm keeps out, waits on its own, and another one goes.
-write past.sh "touch hold.end; : > ran; echo '120 1' > heavy/calm; HEAVY_SUITE=1 sh h.sh sh job.sh suite 2> said.s & n=0; until [ -s said.s ] || [ $n -ge 500 ]; do n=$((n+1)); sleep 0.02; done; sh h.sh sh job.sh plain; echo past: $(cat ran); rm heavy/calm; wait; echo all: $(sort ran)"
-say S clear; sh past.sh
-expect@10 S.text~="past: plain"
-expect@25 S.text~="all: plain suite"
+# One that is killed while it waits holds up nobody from then on: its ticket is still there and new, and the one behind it goes.
+write killed.sh "touch hold.a; : > ran; sh h.sh sh job.sh a & until grep -q a ran; do sleep 0.05; done; sh h.sh sh job.sh gone 2> said.g & g=$!; until [ -s said.g ]; do sleep 0.05; done; kill -9 $g; wait $g 2>/dev/null; s=$(date +%s); rm hold.a; sh h.sh sh job.sh b; [ $(($(date +%s)-s)) -lt 15 ] && echo soon: $(cat ran) tickets $(ls heavy/next | grep -c .); rm -f heavy/next/*; wait; echo kil''led"
+say S clear; sh killed.sh
+expect@60 S.text~="\nkilled"
+expect S.text~="soon: a b tickets 1"
