@@ -23,7 +23,7 @@ To try a build beside the ph you work in, `make dev-reinstall` and then `ph --de
 
 ```sh
 make test-quick ONLY=q  # the workflows whose names start with q, while you work
-make fast               # those that your change touches, in seconds; make fast-map once before, which takes minutes
+make fast               # after each change: those that it touches, in seconds, which find about half of all faults; make fast-map once before, which takes minutes
 make test               # those that have not passed with this very build, seconds to half a minute
 make test-all           # every one, before a change is merged
 make lint               # clippy with warnings as errors, the module graph, and the skill
