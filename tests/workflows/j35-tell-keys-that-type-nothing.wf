@@ -12,7 +12,7 @@ focus A
 # The letter after C-x is a part of the command.
 keys C-x o
 advance 11000
-phbg T tell A "first"
+phbg T tell --wake A "first"
 expect A.text~="first"
 advance 300
 expect@10 T.code=0 T.out="A taken" A.text~="| first"
@@ -25,7 +25,7 @@ advance 300
 expect A.text~="said: /permissions"
 keys Escape
 advance 11000
-phbg T tell A "second"
+phbg T tell --wake A "second"
 expect A.text~="second"
 advance 300
 expect@10 T.code=0 T.out="A taken" A.text~="| second"
@@ -34,7 +34,7 @@ expect A.state=done
 # Typed and taken out again: letter by letter, by the word, and at once.
 keys a b c Backspace Backspace Backspace
 advance 11000
-phbg T tell A "third"
+phbg T tell --wake A "third"
 expect A.text~="third"
 advance 300
 expect@10 T.code=0 T.out="A taken" A.text~="| third"
@@ -42,7 +42,7 @@ say A finish
 expect A.state=done
 keys a b c C-u
 advance 11000
-phbg T tell A "fourth"
+phbg T tell --wake A "fourth"
 expect A.text~="fourth"
 advance 300
 expect@10 T.code=0 T.out="A taken" A.text~="| fourth"
@@ -50,7 +50,7 @@ say A finish
 expect A.state=done
 keys a b c Space d C-w C-w
 advance 11000
-phbg T tell A "by the word"
+phbg T tell --wake A "by the word"
 expect A.text~="by the word"
 advance 300
 expect@10 T.code=0 T.out="A taken" A.text~="| by the word"
@@ -58,7 +58,7 @@ say A finish
 expect A.state=done
 keys a b c C-c
 advance 11000
-phbg T tell A "fifth"
+phbg T tell --wake A "fifth"
 expect A.text~="fifth"
 advance 300
 expect@10 T.code=0 T.out="A taken" A.text~="| fifth"
@@ -68,7 +68,7 @@ expect A.state=done
 keys Up Down Left Right PageUp PageDown Tab S-Tab
 outer "\x1b[H\x1b[F"
 advance 11000
-phbg T tell A "sixth"
+phbg T tell --wake A "sixth"
 expect A.text~="sixth"
 advance 300
 expect@10 T.code=0 T.out="A taken" A.text~="| sixth"
@@ -77,7 +77,7 @@ expect A.state=done
 # Letters that are still there are a line, also after a command with C-x.
 keys C-x o a b c
 advance 60000
-phrun T tell A "seventh"
+phrun T tell --wake A "seventh"
 expect@10 T.out="A held" A.text!~="seventh"
 keys Enter
 expect A.text~="said: abc\n"
@@ -88,7 +88,7 @@ expect A.state=done
 # Tab may have made more of them, so as many Backspaces as letters do not empty it.
 keys a b Tab Backspace Backspace
 advance 60000
-phrun T tell A "eighth"
+phrun T tell --wake A "eighth"
 expect@10 T.out="A held" A.text!~="eighth"
 keys Enter
 advance 11000
@@ -96,7 +96,7 @@ expect@10 A.text~="| eighth"
 # While it works, Escape can give back the message that it stops.
 keys Escape
 advance 60000
-phrun T tell A "ninth"
+phrun T tell --wake A "ninth"
 expect@10 T.out="A held" A.text!~="ninth"
 keys Enter
 advance 600
@@ -110,7 +110,7 @@ say A box half
 paste "x"
 keys C-u
 advance 60000
-phrun T tell A "tenth"
+phrun T tell --wake A "tenth"
 expect@10 T.out="A held" A.text!~="tenth"
 keys Enter
 advance 11000
@@ -121,7 +121,7 @@ say A box
 paste "x"
 keys C-u
 advance 5000
-phrun T tell A "eleventh"
+phrun T tell --wake A "eleventh"
 expect@10 T.out="A held" A.text!~="eleventh"
 advance 6000
 expect@10 A.text~="| eleventh"

@@ -21,7 +21,7 @@ keys C-u
 # Half a line holds what comes for A, in a file that only he reads.
 focus A
 keys w o
-phrun T tell A "the first bench"
+phrun T tell --wake A "the first bench"
 expect@10 T.out="A held"
 write m.sh "stat -c 'mode=%a' tells.json 2>/dev/null || stat -f 'mode=%Lp' tells.json"
 say phantom clear; sh m.sh
@@ -42,7 +42,7 @@ expect A.text!~="the first bench"
 attach
 focus A
 keys w o
-phrun U tell A "the second bench"
+phrun U tell --wake A "the second bench"
 expect@10 U.out="A held"
 crash
 expect@20 A.text~="took 1 lines: From a program outside of ph, not typed by the host user: the second bench" B.state=blocked

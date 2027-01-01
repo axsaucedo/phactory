@@ -28,7 +28,7 @@ expect@20 M.text~="$"
 say M sh try.sh m.txt K1
 expect@20 m.txt~="pane M did not start K1" m.txt~="close 1" m.txt~="set 1"
 # Its --skip-if, itself and from the background of it. It may tell.
-phrun R auto add look --when "daily 07:00" --skip-if "sh try.sh skip.txt K1; (sh try.sh back.txt K1 &); $PH_BIN tell A looked > told.txt 2>&1; while ! test -s back.txt; do sleep 0.1; done; (sleep 1; echo late > late.txt) & true" "Look id=l-1"
+phrun R auto add look --when "daily 07:00" --skip-if "sh try.sh skip.txt K1; (sh try.sh back.txt K1 &); $PH_BIN tell --wake A looked > told.txt 2>&1; while ! test -s back.txt; do sleep 0.1; done; (sleep 1; echo late > late.txt) & true" "Look id=l-1"
 phrun R auto run look
 expect R.code=0
 expect@20 skip.txt~="the skip-if of look may only tell, read and wait" skip.txt~="close 1" skip.txt~="set 1"

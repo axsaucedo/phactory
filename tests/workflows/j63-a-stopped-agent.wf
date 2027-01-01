@@ -14,7 +14,7 @@ write stop.sh "kill -STOP $(cat id); echo stopped-$((1+1))"
 say S sh stop.sh
 expect@5 S.text~="stopped-2" K.text~="topped"
 write look.sh "echo SHELL-HAS-$((40+2))"
-phrun M tell K "sh look.sh"
+phrun M tell --wake K "sh look.sh"
 expect M.code=0 M.out~="held"
 sleep 1000
 expect K.text!~="SHELL-HAS-42" K.text!~="not found" K.text!~="sh look.sh"
@@ -23,5 +23,5 @@ say K fg
 advance 11000
 expect@10 K.text~="sh look.sh" K.text!~="SHELL-HAS-42"
 # Nobody is there.
-phrun N tell E hello
+phrun N tell --wake E hello
 expect N.code=1 N.err~="no agent runs there" E.text!~="hello"

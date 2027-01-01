@@ -325,11 +325,11 @@ fn jobs(cmd: &str, way: Way, n: usize, count: bool, out: &mut All) -> Result<(),
         return Err(format!("read: {bad:?}"));
     }
     s.time(out, "tell", || match way {
-        Way::Commands => s.ph(&[[&["tell".to_string()], &names[..], &["go on".to_string()]].concat()], false).map(drop),
-        Way::AtOnce => s.ph(&names.iter().map(|n| ["tell", n, "go on"].map(String::from).to_vec()).collect::<Vec<_>>(), true).map(drop),
+        Way::Commands => s.ph(&[[&["tell".to_string(), "--wake".to_string()], &names[..], &["go on".to_string()]].concat()], false).map(drop),
+        Way::AtOnce => s.ph(&names.iter().map(|n| ["tell", "--wake", n, "go on"].map(String::from).to_vec()).collect::<Vec<_>>(), true).map(drop),
         // As one program can: each on a connection of its own, all of them open.
         Way::OneCaller => std::thread::scope(|t| {
-            let all: Vec<_> = names.iter().map(|n| (&s, n)).map(|(s, n)| t.spawn(move || ask(&s.sock, &json!({"op": "tell", "pane": n, "text": "go on"})))).collect();
+            let all: Vec<_> = names.iter().map(|n| (&s, n)).map(|(s, n)| t.spawn(move || ask(&s.sock, &json!({"op": "tell", "pane": n, "state": "wake", "text": "go on"})))).collect();
             all.into_iter().try_for_each(|h| h.join().unwrap_or_else(|_| Err("a thread ended".into())).map(drop))
         }),
     })?;

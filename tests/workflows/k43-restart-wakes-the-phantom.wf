@@ -47,7 +47,7 @@ say S clear; $PH_FAKE as phantom sh wait.sh 2 Stop
 expect@10 waits>=1
 say C claude --session-id s-c
 expect@10 C.state=idle C.text!~="From ph"
-phrun N tell C "go on"
+phrun N tell --wake C "go on"
 expect N.code=0 C.state=working
 advance 601000
 expect@10 waits>=1 S.text!~="code"

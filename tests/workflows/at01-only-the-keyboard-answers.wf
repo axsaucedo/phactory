@@ -16,7 +16,7 @@ say S clear; sh send.sh
 expect@5 S.text~="one=1" S.text~="two=1" S.text~="three=1" S.text~="A asks the host user something, and only their keyboard answers there"
 phrun P send A y --enter
 expect P.code=1 P.err~="only their keyboard answers there: edit main.go"
-phrun P tell A y
+phrun P tell --wake A y
 expect P.code=1 P.err~="it asks something"
 expect A.state=blocked A.text!~="approved"
 # Nor the session that started the one that asks.

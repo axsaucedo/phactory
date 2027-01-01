@@ -9,5 +9,5 @@ say phantom finish
 expect phantom.state=done
 # A folder where the file belongs, so that nothing can be written there.
 write phantom/.post/in-the-way "x"
-say S clear; $PH_BIN tell phantom hello; echo "told $?"
+say S clear; $PH_BIN tell --wake phantom hello; echo "told $?"
 expect@15 S.text~="the phantom's messages cannot be written" S.text~="told 1"
