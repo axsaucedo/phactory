@@ -1,6 +1,7 @@
 """The names of the workflows of one part, with commas, as ONLY and the runner's --only take them. What is left out is said on stderr.
 parts.py 2/8         one of 8 parts of equal length, the same on every system. All 8 and alone together are every workflow once
 parts.py alone       those that judge a time
+parts.py mac         those that only a Mac can check, which the parts leave out on Linux
 parts.py rest FOLDER every workflow that a run elsewhere has not shown green, so what still has to be played here. FOLDER is of that one
                      run and no other: run.json with the branch_commit that was played, and the results of each part in */test-quick.json"""
 import json
@@ -36,6 +37,8 @@ say("a line without a workflow", [n for n in listed if n not in names])
 alone = [n for n in names if word(n) == "alone"]
 if part == "alone":
     mine = alone
+elif part == "mac":
+    mine = [n for n in names if word(n) == "mac"]
 elif part == "rest":
     run = pathlib.Path(sys.argv[2])
 

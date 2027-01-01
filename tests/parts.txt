@@ -1,6 +1,6 @@
 # How the workflows are split into parts, read by tools/parts.py: name, seconds, and a word. The seconds are of GitHub's Linux, where parts
 # are played, or of a Mac where Linux has none. A workflow without a line is played all the same, and counts as 3 s.
-# alone: it judges a time, so nothing else may run beside it. mac: only a Mac can check it.
+# alone: it judges a time, so nothing else may run beside it. mac: only a Mac can check it, such as the Floor's (at..) and those with a page, which md-editor draws by the Mac's libraries.
 a01-notify-log 0.7
 a02-banners 2.2
 a03-notify-many 1.2
@@ -19,52 +19,70 @@ a15-waiting 1.0
 a16-what-reaches-him 0.9
 a17-a-banner-for-every-row 1.7
 a18-a-snooze-that-ends 2.4
-at01-only-the-keyboard-answers 5.1
-at02-asked-on-the-floor 12.2
-at03-its-own-dialog 0.9
-at04-the-five-acts 1.5
-at05-a-yes-is-typed-there 2.0
-at06-a-yes-presses-the-key 1.6
-at07-a-yes-after-the-question 14.2
-at08-the-questions-of-codex 1.1
-at09-copilot-at-its-line 2.3
-at10-whose-window-it-is 22.3
-at11-the-floor-that-ph-opened 0.3
-at12-keys-in-a-server-of-windows 5.4
-at13-the-questions-of-copilot 0.5
-at14-a-long-command-has-no-yes 2.3
-at15-something-comes-of-a-yes 7.3
-at16-what-only-looks-like-an-effect 7.0
-at17-the-screen-before-each-key 13.6
-at18-one-answer-is-one-line 0.2
-at19-they-type-while-ph-is-at-the-list 4.6
-at20-the-next-question-and-the-end 0.6
-at21-a-later-answer-hides-nothing 4.5
-at22-a-question-has-its-options 2.8
-at23-asked-at-its-start 1.6
-at24-one-answer-for-several 2.7
-at25-copilot-with-a-status-line 0.9
-at26-an-old-question-under-a-new-copilot 0.2
-at27-the-title-is-not-the-question 0.7
-at28-the-phantom-answers-copilot 3.1
-at29-copilot-asks-without-a-plain-yes 0.7
-at30-the-question-has-changed 4.1
-at31-copilot-asks-for-a-path 2.3
-at32-the-project-before-the-question 2.4
-at33-a-quoted-question-above-another 1.7
-at34-an-answer-to-a-run-that-stopped 1.5
-at35-an-old-question-under-a-new-claude 0.2
-at36-the-same-question-asked-again 0.6
-at37-why-it-asks-again 6.2
-at38-a-question-after-a-block 15.2
-at39-nobody-stands-at-a-menu 1.8
-at40-a-hold-ends 9.6
-at41-a-question-in-a-small-pane 0.1
-at42-ph-hangs-while-it-holds 19.4
+at01-only-the-keyboard-answers 5.0 mac
+at02-asked-on-the-floor 3.5 mac
+at03-its-own-dialog 0.5 mac
+at04-the-five-acts 1.2 mac
+at05-a-yes-is-typed-there 1.8 mac
+at06-a-yes-presses-the-key 1.8 mac
+at07-a-yes-after-the-question 8.6 mac
+at08-the-questions-of-codex 0.5 mac
+at09-copilot-at-its-line 1.5 mac
+at10-whose-window-it-is 6.6 mac
+at11-the-floor-that-ph-opened 0.3 mac
+at12-keys-in-a-server-of-windows 1.6 mac
+at13-the-questions-of-copilot 0.2 mac
+at14-a-long-command-has-no-yes 1.7 mac
+at15-something-comes-of-a-yes 6.8 mac
+at16-what-only-looks-like-an-effect 2.9 mac
+at17-the-screen-before-each-key 8.1 mac
+at18-one-answer-is-one-line 0.3 mac
+at19-they-type-while-ph-is-at-the-list 3.8 mac
+at20-the-next-question-and-the-end 0.3 mac
+at21-a-later-answer-hides-nothing 3.5 mac
+at22-a-question-has-its-options 2.1 mac
+at23-asked-at-its-start 0.7 mac
+at24-one-answer-for-several 1.4 mac
+at25-copilot-with-a-status-line 0.3 mac
+at26-an-old-question-under-a-new-copilot 0.3 mac
+at27-the-title-is-not-the-question 0.4 mac
+at28-the-phantom-answers-copilot 4.3 mac
+at29-copilot-asks-without-a-plain-yes 0.5 mac
+at30-the-question-has-changed 2.8 mac
+at31-copilot-asks-for-a-path 2.0 mac
+at32-the-project-before-the-question 2.7 mac
+at33-a-quoted-question-above-another 1.4 mac
+at34-an-answer-to-a-run-that-stopped 1.3 mac
+at35-an-old-question-under-a-new-claude 0.3 mac
+at36-the-same-question-asked-again 0.2 mac
+at37-why-it-asks-again 3.6 mac
+at38-a-question-after-a-block 7.1 mac
+at39-nobody-stands-at-a-menu 2.2 mac
+at40-a-card-holds-nothing-up 3.0 mac
+at41-a-question-in-a-small-pane 0.1 mac
+at42-ph-hangs-while-it-holds 19.5 mac
+at43-what-a-command-does 2.1 mac
+at44-asked-before-it-runs 1.5 mac
+at45-copilot-waits-for-a-yes 4.1 mac
+at46-codex-asks-before-it-runs 6.3 mac
+at47-what-copilot-asks-in-short 6.0 mac
+at48-why-copilot-failed 1.2 mac
+at49-written-out-in-full 3.0 mac
+at50-a-named-session-gets-its-card 3.0 mac
+at51-who-gets-a-card-that-holds 3.0 mac
+at52-codex-asks-about-its-hooks 39.2 mac
+at53-which-sign-was-missing 3.0 mac
+at54-a-yes-with-what-the-files-say 2.4 mac
+at55-why-copilot-failed-beside-a-subagent 3.0 mac
+at56-a-card-after-a-restart 3.0 mac
+at57-less-to-read 3.0 mac
+at58-a-question-that-changes-between-two-keys 3.0 mac
+at59-the-page-of-an-event-without-hooks 3.0 mac
 b01-children-seen 2.6
 b02-child-waits 5.5
 b03-children-end 1.4 alone
 b04-workers-shown 1.1
+b05-copilot-behind 0.6
 c01-outer-colours 4.1
 c02-copy-keys-tmux 1.2
 c03-copy-drawn 0.2
@@ -110,7 +128,7 @@ d36-a-start-keeps-the-settings 6.1
 d37-kill-server-has-ended 1.8
 d38-kill-server-asks-for-force 0.3
 d39-a-folder-with-controls 0.4
-d40-a-window-that-answers-late 16.5
+d40-a-window-that-answers-late 3.3 mac
 d41-a-start-says-how-far-it-is 0.0
 d42-the-log-by-day 2.2
 d43-the-log-says-what-ended 0.4
@@ -158,42 +176,44 @@ fl05-float-among 0.7
 g01-pictures 1.6
 g02-pictures-refused 0.1
 g03-pictures-scroll 1.0
-g04-view-page 15.1
-g05-view-notes 15.1
-g06-view-others 15.1
-g07-view-print 15.1
-g08-view-swipe 15.1
-g09-view-select 15.1
-g10-view-notes-ends 15.1
-g11-view-notes-order 20.2
-g12-view-clicks 15.1
-g13-view-note-keys 15.1
-g14-view-to-a-pane 15.1
-g15-view-beside-sidebar 15.1
-g16-page-on-a-pane 15.2
-g17-page-waits 15.2
-g18-page-zoom 15.1
-g19-page-moves 15.1
-g20-page-narrow 15.1
-g21-page-shader 15.5
-g22-view-mermaid 15.1
-g23-view-links 15.1
-g24-view-watch 15.1
-g25-page-after-another-terminal 15.0
-g26-edit-a-page 15.0
-g27-comments-on-code 15.1
-g28-comments-reach-the-session 15.2
-g29-comments-that-do-not-arrive 15.1
-g30-comments-again 15.0
+g04-view-page 0.4 mac
+g05-view-notes 0.7 mac
+g06-view-others 0.8 mac
+g07-view-print 1.2 mac
+g08-view-swipe 0.2 mac
+g09-view-select 0.2 mac
+g10-view-notes-ends 1.2 mac
+g11-view-notes-order 2.2 mac
+g12-view-clicks 0.3 mac
+g13-view-note-keys 0.2 mac
+g14-view-to-a-pane 1.0 mac
+g15-view-beside-sidebar 0.4 mac
+g16-page-on-a-pane 1.8 mac
+g17-page-waits 1.5 mac
+g18-page-zoom 1.6 mac
+g19-page-moves 1.3 mac
+g20-page-narrow 0.5 mac
+g21-page-shader 1.7 mac
+g22-view-mermaid 0.8 mac
+g23-view-links 0.6 mac
+g24-view-watch 1.8 mac
+g25-page-after-another-terminal 1.4 mac
+g26-edit-a-page 1.4 mac
+g27-comments-on-code 1.3 mac
+g28-comments-reach-the-session 5.1 mac
+g29-comments-that-do-not-arrive 1.4 mac
+g30-comments-again 2.3 mac
 g30-page-stays 0.1
-g31-a-comment-whose-words-are-gone 15.0
-g32-reading-changes-nothing 15.1
-g33-a-block-of-a-page-runs 15.2
-g34-a-point-of-a-list 15.1
+g31-a-comment-whose-words-are-gone 0.2 mac
+g32-reading-changes-nothing 0.7 mac
+g33-a-block-of-a-page-runs 0.8 mac
+g34-a-point-of-a-list 0.9 mac
 g34-the-editor-is-a-plugin 0.1
 g36-a-picture-is-only-a-picture 0.1
-g37-a-diff-starts-no-program 15.2
-g38-comments-that-cannot-be-written 15.2
+g37-a-diff-starts-no-program 0.5 mac
+g38-comments-that-cannot-be-written 1.8 mac
+g39-a-page-leaves-the-front 3.0 mac
+g41-comments-on-a-page-open-for-weeks 3.0 mac
 h01-wheel-history 0.1
 h02-scroll-keys-reattach 0.1
 h03-wheel-trackpad 0.1
@@ -263,6 +283,15 @@ j45-arrived-is-not-lost 7.0
 j49-the-texts-arrive 1.4
 j50-what-a-closed-pane-left-running 5.8
 j51-who-opened-it-is-kept 0.8
+j52-copilot-takes-a-message-late 5.2
+j53-who-the-host-user-is 10.4
+j54-compact 6.2
+j55-compact-leaves-alone 2.6
+j56-messages-wait-for-a-compaction 7.5
+j57-who-may-compact 2.8
+j58-send-is-for-programs 3.0
+j59-send-after-a-restart 0.6
+j72-a-new-tab-is-a-move-away 3.0 mac
 k01-palette 2.3
 k02-commands 1.6
 k03-same-rows 1.6
@@ -293,15 +322,14 @@ k44-kill-wakes-the-phantom 3.1
 k45-a-line-for-after-the-restart 0.5
 k46-cut-and-nobody-saw-to-it 0.3
 k47-nothing-was-cut 2.8
-k48-phantom-kb-index 0.1
-k49-phantom-panel 15.1
-k50-phantom-map 15.1
+k49-phantom-panel 6.6 mac
+k50-phantom-map 3.0 mac
 k51-quit-is-gone-for-good 6.8
 k52-phantom-is-always-there 1.8
-k53-phantom-panel-in-the-usual-window 15.1
+k53-phantom-panel-in-the-usual-window 2.0 mac
 k54-a-phantom-that-is-late 0.2
-k55-the-phantom-stays 15.1
-k56-a-board-beside-the-phantom 17.7
+k55-the-phantom-stays 3.6 mac
+k56-a-board-beside-the-phantom 4.9 mac
 k57-phantom-hears-what-is-new 1.8
 k57-whose-yes-on-the-floor 2.6
 k58-messages-past-a-draft 6.3
@@ -315,7 +343,7 @@ k65-phantom-history 0.2
 k66-phantom-folder-with-its-own-git 0.1
 k67-phantom-backup 10.8
 k68-phantom-backup-refused 15.6
-k69-the-floor-by-its-name 15.2
+k69-the-floor-by-its-name 2.0 mac
 k70-the-phantom-knows-its-floor 0.4
 k71-who-has-tried-it 1.9
 k74-phantom-restore 0.6
@@ -329,10 +357,12 @@ k81-the-old-page-of-the-phantom 20.0
 k82-c-a-on-the-floor 5.7
 k83-fuzzy-panes-in-the-palette 1.7
 k84-fuzzy-keys 0.8
-k85-a-closed-page-is-told-by-the-hook 15.2
+k85-a-closed-page-is-told-by-the-hook 2.7 mac
 k86-what-ph-types-is-not-their-word 0.1
 k87-a-wait-that-is-killed-loses-nothing 0.1
 k88-what-comes-while-a-wait-prints 0.1
+k89-what-the-phantom-may 0.1
+k92-whether-they-typed-that-answer 1.1
 l01-shader-numbers 0.7
 l02-shader-who 0.1
 l03-shader-restored 0.1
@@ -369,6 +399,7 @@ l41-rest-when-idle 2.1 alone
 l42-moves-from-rest 1.8 alone
 l43-lights-pace 0.5 alone
 l44-select-everywhere 0.9
+l45-no-tab-in-the-row 0.2
 l60-a-hidden-session-draws-nothing 1.3
 m01-mouse-select 0.2
 m02-mouse-divider 0.1
@@ -401,6 +432,7 @@ n11-one-look-for-many 0.1
 n12-fuzzy-past-sessions 2.3
 n13-enter-before-the-list 1.0
 n14-enter-on-an-empty-list 0.8
+n15-past-sessions-of-copilot 0.3
 o01-overview 0.6
 o02-sidebar 1.6
 o03-sidebar-shader 1.1
@@ -534,6 +566,9 @@ r52-enter-runs-it-again 6.6
 r53-new-in-a-codex-with-a-server 15.1
 r54-options-from-the-command 1.7
 r55-not-sure-which-word-is-the-agent 1.3
+rc01-it-counts-down 0.3
+rc02-only-a-click-cancels 3.3
+rc03-typing-holds-it 0.2
 rc04-the-end-of-the-count 3.0 alone
 rp01-claude-as-recorded 2.4
 rp02-codex-as-recorded 3.1
@@ -575,6 +610,8 @@ v02-settings-outlive-layout 0.1
 v03-dev-window 1.5
 v04-one-set 0.1
 v05-what-cannot-be-saved 0.6
+v06-options-for-copilot 1.3
+v07-another-account 0.4
 w01-permission-roundtrip 0.1
 w02-split-sizes 0.0
 w03-shift-enter-split 0.0
@@ -610,10 +647,11 @@ wl14-take-back 0.5
 wl15-the-list-scrolls 0.5
 wl16-what-the-phantom-put-up 2.0
 wl17-a-question-that-ends-in-an-error 0.2
+wl18-a-question-without-a-pane 0.3
 x01-links 0.3
 x02-links-covered 0.2
 x03-links-safe 0.1
-x04-links-open 15.1
+x04-links-open 1.2 mac
 x05-a-card-by-its-id 0.4
 y01-automations-view 1.6
 y02-automation-runs 1.5
