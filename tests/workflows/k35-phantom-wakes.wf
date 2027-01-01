@@ -67,7 +67,9 @@ say B finish
 expect B.state=done
 say S sh kept.sh 2
 expect@10 S.text~="kept-2"
-say S clear; sh hook.sh UserPromptSubmit 'how is it?' two; grep -c 'New since you last heard' two; grep -c '): B "docs"' two; sh hook.sh UserPromptSubmit 'and now?' three; grep -c '): B "docs"' three; echo end
+# In a file, since a line of say loses its double quotes.
+write told.sh "sh hook.sh UserPromptSubmit 'how is it?' two; grep -c 'New since you last heard' two; grep -c '): B \"docs\"' two; sh hook.sh UserPromptSubmit 'and now?' three; grep -c '): B \"docs\"' three; echo end"
+say S clear; sh told.sh
 expect@10 S.text~="1\n1\n0\nend"
 expect W.code=
 # The one of the next turn takes over.
