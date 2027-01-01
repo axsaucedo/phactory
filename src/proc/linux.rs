@@ -23,11 +23,13 @@ fn since(pid: i32) -> Option<u64> {
 /// the start of the machine in whole seconds, but it's the same at each look, which this is not.
 pub fn began(pid: i32) -> Option<std::time::SystemTime> {
     let ticks: u64 = stat(pid).filter(|f| f[0] != "Z")?[19].parse().ok()?;
+    // This one first: a wait between the 2 clocks must not make the start later than it was.
+    let now = std::time::SystemTime::now();
     let mut up = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: it writes one timespec of ours.
     unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut up) };
     let ago = Duration::new(up.tv_sec as u64, up.tv_nsec as u32).saturating_sub(Duration::from_millis(ticks * 10));
-    std::time::SystemTime::now().checked_sub(ago)
+    now.checked_sub(ago)
 }
 
 pub fn parent(pid: i32) -> i32 {

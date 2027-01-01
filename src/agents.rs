@@ -231,8 +231,10 @@ fn codex_id(pid: i32, last: Option<&Session>, taken: &[&str], entered: Option<Sy
     }
     let home = folder(pid, "codex");
     let started = proc::began(pid);
-    // Not even a moment earlier: that one is of a Codex that ended just before.
-    let since = |made: SystemTime| started.is_some_and(|s| made >= s);
+    // Linux dates a file by the last tick of its clock, so by up to 10 ms too early.
+    let tick = Duration::from_millis(if cfg!(target_os = "linux") { 10 } else { 0 });
+    // Not even a moment earlier, but for that tick: that one is of a Codex that ended just before.
+    let since = |made: SystemTime| started.is_some_and(|s| made + tick >= s);
     let newest = |fits: &dyn Fn(SystemTime) -> bool| {
         let cwd = proc::cwd(pid)?;
         // A temporary folder that was kept has moved, with a link left behind.
@@ -269,8 +271,6 @@ fn codex_id(pid: i32, last: Option<&Session>, taken: &[&str], entered: Option<Sy
     // another was made at that Enter, it went there. Being newer is not enough: another Codex in this folder, in a
     // pane that prints and so is looked at first, or outside of ph, may have made it.
     let near = Duration::from_secs(5);
-    // Linux dates a file by the last tick of its clock, so by up to 10 ms too early.
-    let tick = Duration::from_millis(if cfg!(target_os = "linux") { 10 } else { 0 });
     let elsewhere = entered.filter(|e| path.and_then(|p| at(&p)?.modified().ok()).is_none_or(|w| w + tick < *e));
     elsewhere.and_then(|e| newest(&|made| made + near >= e && made <= e + near)).or(Some(id))
 }
