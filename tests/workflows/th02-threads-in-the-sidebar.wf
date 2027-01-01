@@ -1,0 +1,52 @@
+# While the window of the talk with the phantom is open, the sidebar has its threads as a list of their own: the main one,
+# the pinned ones with a pin under a heading that says so, and the others. Tab goes there and back to the list one had.
+# / searches all of them right there, in names and in what was said. Enter shows one in the window, and p pins it.
+ref: own
+size 100 32
+term T 100 32
+phrun L set sidebar=on width=30
+write talk.sh "rm -f in; mkfifo in; exec 3<>in; now=$(date +%s); echo '{\"op\":\"threads\",\"a\":3,\"threads\":[{\"id\":\"p9a\",\"name\":\"Old mill\",\"state\":\"idle\",\"since\":NOW,\"text\":\"we spoke of a red wheel\"},{\"id\":\"k7d\",\"name\":\"Lantern shop\",\"state\":\"working\",\"since\":NOW,\"pin\":2,\"hue\":1,\"text\":\"the harbour needs a red lantern\"},{\"id\":\"m2x\",\"name\":\"River map\",\"state\":\"blocked\",\"since\":NOW,\"pin\":1,\"hue\":2}]}' | sed \"s/NOW/$now/g\" >&3; while read -r _ < /dev/tty; do echo '{\"op\":\"side\"}' >&3; done & $PH_BIN feed chat <&3 | while read -r l; do n=$(echo \"$l\" | jq -r 'select(.event==\"thread\").n // empty'); [ -n \"$n\" ] || continue; w=$(echo \"$l\" | jq -r '.do | join(\"|\")'); echo \"asked $w.\"; case $w in pin*) echo \"{\\\"op\\\":\\\"did\\\",\\\"n\\\":$n,\\\"no\\\":\\\"3 are pinned\\\"}\" >&3;; *) echo \"{\\\"op\\\":\\\"did\\\",\\\"n\\\":$n}\" >&3;; esac; done"
+newtab S /bin/sh
+newtab talk /bin/sh talk.sh
+expect@20 feeds~="chat"
+focus S
+# 1. Tab leads there, and back.
+termkeys T C-a m Tab
+expect@10 T.row.1~="╭─ threads ── Tab: waiting ─╮" T.screen~="Main" T.screen~="pinned           2 of 3" T.screen~=" p " T.screen~="River map" T.screen~="Lantern shop" T.screen~="threads               1" T.screen~="Old mill" side_at~="thread main" T.screen~="search all threads"
+termkeys T Tab
+expect T.row.1~="╭─ waiting"
+termkeys T Tab
+expect T.row.1~="╭─ threads"
+# 2. Down goes from one to the next, and p asks the window. What it refuses stands at the bottom.
+termkeys T j
+expect side_at~="thread River map"
+termkeys T p
+expect talk.text~="asked unpin|m2x."
+termkeys T j j p
+expect side_at~="thread Old mill" talk.text~="asked pin|p9a." T.screen~="3 are pinned"
+# 3. A search finds what was said, and says where.
+termkeys T / r e d
+expect T.screen~="found                 2" T.screen~="needs a red lantern" T.screen~="of a red wheel" T.screen!~="River map" side_at~="thread Lantern shop"
+termkeys T Space w h
+expect T.screen~="found                 1" T.screen!~="Lantern shop" side_at~="thread Old mill"
+# 4. Enter ends the typing, and Enter again shows it in the window, which has the keys then.
+termkeys T Enter Enter
+expect talk.text~="asked show|p9a." focus=talk side_at=
+# 5. Escape takes the search away first, and then the keys.
+termkeys T C-a m / r i v
+expect T.screen~="found                 1"
+termkeys T Escape
+expect T.screen~="pinned           2 of 3" T.screen!~="found"
+termkeys T Escape
+expect side_at=
+# 6. A key in the window leads to its list, whatever the sidebar showed before, and nobody else can do that.
+phrun L set side=tabs sidebar=off
+focus talk
+termkeys T Enter
+expect@5 side_at~="thread main" T.row.1~="╭─ threads"
+termkeys T Escape
+expect side_at= focus=talk
+# 7. Without the window the sidebar is what it was.
+kill talk
+expect@5 T.row.1~="╭─ waiting" T.screen!~="River map" T.screen!~="search all threads"
+expect unhandled=0

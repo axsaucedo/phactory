@@ -1,0 +1,56 @@
+# The window of the talk with the phantom has its threads and says them on its feed. ph thread lists them, and hands that
+# window what is to change: each word as it was typed, and back comes what the window says. Without that window, or if it
+# does not answer, the command says so. Only the phantom and the host user change them.
+ref: own
+term T 110 30
+phrun K set "phantom=ph new -n phantom --no-focus -- claude --session-id phantom-1"
+phrun L thread
+expect L.code=1 L.err~="no window with threads is open"
+write say.sh "now=$(date +%s); echo '{\"op\":\"threads\",\"a\":3,\"threads\":['\"$1\"']}' | sed \"s/NOW/$now/g\" >&3"
+write talk.sh "rm -f in; mkfifo in; exec 3<>in; one='{\"id\":\"k7d\",\"name\":\"Lantern shop\",\"state\":\"working\",\"since\":NOW,\"pin\":2,\"hue\":1,\"text\":\"the harbour needs a red lantern\"}'; two='{\"id\":\"m2x\",\"name\":\"River map\",\"state\":\"blocked\",\"since\":NOW,\"pin\":1,\"hue\":2}'; three='{\"id\":\"p9a\",\"name\":\"Old mill\",\"state\":\"idle\",\"since\":5,\"text\":\"a red wheel\"}'; . ./say.sh \"$three,$one,$two\"; $PH_BIN feed chat <&3 | while read -r l; do n=$(echo \"$l\" | jq -r 'select(.event==\"thread\").n // empty'); [ -n \"$n\" ] || { echo \"$l\" | jq -r 'select(.ok==false).err // empty'; continue; }; w=$(echo \"$l\" | jq -r '.do | join(\"|\")'); echo \"asked $w.\"; case $w in *nobody*) echo \"{\\\"op\\\":\\\"did\\\",\\\"n\\\":$n,\\\"no\\\":\\\"no thread is called nobody\\\"}\" >&3;; *hush*) ;; *) echo \"{\\\"op\\\":\\\"did\\\",\\\"n\\\":$n,\\\"text\\\":\\\"k7d\\\"}\" >&3;; esac; done"
+newtab talk /bin/sh talk.sh
+newtab boss fake:claude agent --session-id s-boss
+newtab S /bin/sh
+# 1. The list: the pinned ones in the order of their lines, then the others.
+say S clear; until $PH_BIN thread; do sleep 0.1; done
+expect@20 S.text~="m2x   pinned 1  blocked   now  River map\nk7d   pinned 2  working   now  Lantern shop\np9a             idle" S.text~="d  Old mill"
+phrun L thread --json
+expect L.code=0 L.out~="\"id\":\"m2x\",\"name\":\"River map\",\"pin\":1" L.out~="\"pin\":null"
+# 2. Each verb reaches the window in its own words, and its answer comes back.
+phrun L thread open Lantern shop --pin
+expect L.code=0 L.out~="k7d" talk.text~="asked open|Lantern shop|--pin."
+phrun L thread open Mill --json
+expect L.out~="{\"id\":\"k7d\"}" talk.text~="asked open|Mill."
+phrun L thread name k7d The new shop
+expect L.code=0 L.out= talk.text~="asked name|k7d|The new shop."
+phrun L thread pin p9a 1
+expect L.code=0 talk.text~="asked pin|p9a|1."
+phrun L thread unpin p9a
+expect L.code=0 talk.text~="asked unpin|p9a."
+phrun L thread move k7d last
+expect L.code=0 talk.text~="asked move|k7d|last."
+# 3. What the window refuses, one that does not answer, and words that mean nothing.
+phrun L thread pin nobody
+expect L.code=1 L.err~="no thread is called nobody"
+phrun L thread pin hush
+expect@8 L.code=1 L.err~="does not answer"
+phrun L thread pin k7d first
+expect L.code=1 L.err~="ph thread pin"
+phrun L thread open --pin
+expect L.code=1 L.err~="usage: ph thread"
+phrun L thread move k7d
+expect L.code=1 L.err~="usage: ph thread"
+# 4. Another session reads them and does not change them.
+write as.sh "p=$1; shift; $PH_FAKE as $p $PH_BIN thread \"$@\"; echo \"$p code $?\""
+say S clear; sh as.sh boss; sh as.sh boss unpin m2x
+expect@10 S.text~="Old mill\nboss code 0" S.text~="only the phantom and the host user change the threads" S.text~="boss code 1"
+expect talk.text!~="unpin|m2x"
+phrun K phantom
+expect@10 phantom.state=idle
+say S clear; sh as.sh phantom unpin m2x
+expect@10 S.text~="phantom code 0" talk.text~="asked unpin|m2x."
+# 5. With the window its threads go.
+kill talk
+phrun L thread
+expect L.code=1 L.err~="no window with threads is open"
+expect unhandled=0

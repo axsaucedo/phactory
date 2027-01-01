@@ -155,6 +155,24 @@ pub struct Child {
     pub question: String,
 }
 
+/// `threads`: one thread of the talk with the phantom.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct ThreadSaid {
+    pub id: String,
+    pub name: String,
+    pub state: String,
+    /// The second in which somebody last wrote in it.
+    pub since: i64,
+    /// Its place among the pinned ones, from 1 on, and which of the 3 colours it has there.
+    pub pin: usize,
+    pub hue: usize,
+    /// It is the one that the window shows alone.
+    pub open: bool,
+    /// What was said in it, to search in. None if that is as before.
+    pub text: Option<String>,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Req {
@@ -182,6 +200,9 @@ pub struct Req {
     /// `row`: the kind of question of a blocked one, and what runs behind it.
     pub kind: String,
     pub children: Vec<Child>,
+    /// `threads` of a feed: all there are. `did`: which request it answers.
+    pub threads: Vec<ThreadSaid>,
+    pub n: u64,
     /// `float`: a PNG in base64, which of its cells take the mouse, and its column and row (core/float.rs).
     pub picture: String,
     pub shape: Vec<String>,

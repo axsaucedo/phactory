@@ -443,6 +443,12 @@ pub fn main() {
             (Some(tab), Some(to)) => quiet(json!({"op": "move-tab", "tab": tab, "to": to})),
             _ => wrong(),
         },
+        "thread" => match thread_words(&without_json(&a[1..])) {
+            Some(words) if words.is_empty() => say(client::ask(json!({"op": "thread"})).map(|t| if json { t } else { threads(&t) })),
+            Some(words) if words[0] == "open" => told(client::ask(json!({"op": "thread", "argv": words})), json, "id"),
+            Some(words) => done(call(json!({"op": "thread", "argv": words})), false, |_| String::new()),
+            None => wrong(),
+        },
         "layout" => match tab(&arg(1)) {
             Some(tab) => told(client::ask(json!({"op": "layout", "tab": tab, "text": without_json(&a[2..]).join(" ")})), json, "layout"),
             None => wrong(),
@@ -683,6 +689,37 @@ fn say(r: Result<String, String>) -> i32 {
 /// The same with a name for it in JSON. A number is one there too.
 fn told(r: Result<String, String>, as_json: bool, what: &str) -> i32 {
     say(r.map(|t| if as_json { json!({what: t.parse::<u32>().map_or(json!(t), |n| json!(n))}).to_string() } else { t.trim_end_matches('\n').to_string() }))
+}
+
+/// What the window with the threads is asked: the verb, then each thing in 1 word. None if something is missing or too much.
+fn thread_words(a: &[String]) -> Option<Vec<String>> {
+    let place = |w: &String| w == "last" || w.parse::<usize>().is_ok_and(|n| n > 0);
+    let all: Vec<&str> = a.iter().map(String::as_str).collect();
+    let words: Vec<String> = match &all[..] {
+        [] | ["pin" | "unpin", _] => return Some(a.to_vec()),
+        ["pin" | "move", _, _] => return place(&a[2]).then(|| a.to_vec()),
+        ["open", name @ ..] if name.iter().any(|w| *w != "--pin") => {
+            let pin = name.contains(&"--pin").then_some("--pin");
+            let name: Vec<&str> = name.iter().copied().filter(|w| *w != "--pin").collect();
+            ["open", &name.join(" ")].into_iter().chain(pin).map(String::from).collect()
+        }
+        ["name", thread, name @ ..] if !name.is_empty() => vec!["name".into(), thread.to_string(), name.join(" ")],
+        _ => return None,
+    };
+    Some(words)
+}
+
+/// `ph thread`, for a person.
+fn threads(list: &str) -> String {
+    let all: Vec<Value> = serde_json::from_str(list).unwrap_or_default();
+    let now = clock::epoch();
+    let one = |t: &Value| {
+        let pin = t["pin"].as_u64().map_or(String::new(), |n| format!("pinned {n}"));
+        let secs = (now - t["since"].as_i64().unwrap_or(now)).max(0);
+        let age = match secs { 0..60 => "now".into(), 60..3600 => format!("{}m", secs / 60), 3600..86400 => format!("{}h", secs / 3600), _ => format!("{}d", secs / 86400) };
+        format!("{:<5} {pin:<9} {:<8} {age:>4}  {}", t["id"].as_str().unwrap_or(""), t["state"].as_str().unwrap_or(""), t["name"].as_str().unwrap_or(""))
+    };
+    if all.is_empty() { "no threads but the main one".into() } else { all.iter().map(one).collect::<Vec<_>>().join("\n") }
 }
 
 /// The words but --json, for a command whose others are all its own.

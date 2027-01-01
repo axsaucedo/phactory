@@ -35,7 +35,7 @@ pub const SETTINGS: [Setting; 9] = [
     set("sidebar", "what waits for you or your tabs, at the left", &["off", "on"], 0),
     set("width", "the columns the sidebar takes, at most half of the window", &[], 34),
     set("group", "what the panes of the overview are under: their project or their tab", &["projects", "tabs"], 0),
-    set("side", "the list at the left: what waits for you, or every tab in its place (Tab in it)", &["waiting", "tabs"], 0),
+    set("side", "the list at the left: what waits for you, every tab in its place, or the threads of the phantom's chat window while that is open (Tab in it)", &["waiting", "tabs", "threads"], 0),
 ];
 
 /// The columns the sidebar can have. Under 20 no name of a tab fits, and the shader

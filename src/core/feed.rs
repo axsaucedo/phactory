@@ -53,6 +53,10 @@ pub(super) struct Feed {
     group: i32,
     /// Whose its rows are, as `Pane::opener`.
     opener: PaneId,
+    /// The pane that it runs in, by its name.
+    pub(super) pane: String,
+    /// The threads, if it is the window that has them (threads.rs).
+    pub(super) talk: Option<super::threads::Talk>,
     /// What its entry in the sidebar says at the right, if it has one.
     entry: Option<String>,
     /// What it says on the status line, while ph has nothing to say there.
@@ -99,7 +103,7 @@ impl Core {
         // It says anew what there is, so nothing of an earlier run stays that he has not opened.
         let old: Vec<PaneId> = self.panes.values().filter(|p| p.unopened && p.feed == r.name).map(|p| p.id).collect();
         old.into_iter().for_each(|id| self.close_pane(id));
-        self.feeds.push(Feed { sub, name: r.name.clone(), group, opener: self.opener(r), entry: None, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default(), waiting: Value::Null });
+        self.feeds.push(Feed { sub, name: r.name.clone(), group, opener: self.opener(r), pane: r.from.clone(), talk: None, entry: None, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default(), waiting: Value::Null });
         None
     }
 
@@ -118,6 +122,9 @@ impl Core {
             }
             "float" => self.feed_float(&self.feeds[i].name.clone(), &r),
             "row" => self.feed_row(self.feeds[i].name.clone(), self.feeds[i].opener, &r).map_err(|e| format!("{}: {e}", short(&r.pane, 60))),
+            "threads" => self.feed_threads(i, &r),
+            "did" => self.feed_did(i, &r),
+            "side" => self.feed_side(i),
             other => Err(format!("a feed has no op {other:?}")),
         });
         if let Err(e) = done {
@@ -135,6 +142,7 @@ impl Core {
         let Some(i) = self.feeds.iter().position(|f| f.sub.id == id) else { return };
         let f = self.feeds.remove(i);
         f.sub.close();
+        f.talk.into_iter().for_each(super::threads::Talk::gone);
         self.float.take_if(|x| x.feed == f.name);
         let left: Vec<PaneId> = self.panes.values().filter(|p| !f.name.is_empty() && p.feed == f.name && p.exit.is_empty() && p.reporter.is_none()).map(|p| p.id).collect();
         for id in left {

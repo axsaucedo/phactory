@@ -195,6 +195,8 @@ pub(super) struct Side {
     sel: Option<PaneId>,
     /// The tabs, if it lists those.
     tabs: Option<Vec<Open>>,
+    /// How new the threads are, if it lists those, and what is typed to find one.
+    talk: Option<(u64, String, bool)>,
     /// The sessions, and the row of the pane in front. When the ages were made.
     tally: Tally,
     front: PaneId,
@@ -413,7 +415,7 @@ impl Core {
 
     /// What is selected, for the snapshot, if it is a heading.
     pub(super) fn heading_name(&self, id: PaneId) -> Option<String> {
-        self.feed_of(id).map(|f| format!("entry {f}")).or_else(|| self.keyed_groups().into_iter().find(|g| g.id() == id).map(|g| format!("heading {}", g.name)))
+        self.feed_of(id).map(|f| format!("entry {f}")).or_else(|| self.thread_name(id)).or_else(|| self.keyed_groups().into_iter().find(|g| g.id() == id).map(|g| format!("heading {}", g.name)))
     }
 
     /// Enter or a click on a heading: only that, or its panes too. A pinned project
@@ -632,17 +634,36 @@ impl Core {
         self.fx.look.choice(look::SIDE) == "tabs"
     }
 
-    /// The row in the sidebar of the pane he is in, or 0.
-    fn side_front(&self) -> PaneId {
-        if self.side_tabs() { self.front().unwrap_or(0) } else { self.item_line(self.front()) }
+    /// Whether it lists the threads: only while there is a window that has them.
+    pub(super) fn side_threads(&self) -> bool {
+        self.fx.look.choice(look::SIDE) == "threads" && self.talk().is_some()
     }
 
-    /// Tab in the sidebar, or a click on its title: what waits, or the tabs. The session that was selected stays so.
-    fn flip_side(&mut self) {
+    /// The row in the sidebar of the pane he is in, or 0.
+    fn side_front(&self) -> PaneId {
+        if self.side_threads() { self.thread_front() } else if self.side_tabs() { self.front().unwrap_or(0) } else { self.item_line(self.front()) }
+    }
+
+    /// The list that Tab leads to. While there are threads it goes between them and the list that one had before.
+    fn side_other(&self) -> &'static str {
+        match (self.talk().is_some(), self.side_threads()) {
+            (true, true) => self.side_was,
+            (true, false) => "threads",
+            _ if self.side_tabs() => "waiting",
+            _ => "tabs",
+        }
+    }
+
+    /// Tab in the sidebar, or a click on its title. The session that was selected stays so.
+    pub(super) fn flip_side(&mut self) {
         let was = self.list_at().filter(|_| self.list.is_none());
         let pane = was.and_then(|at| self.item_at(at).map_or(Some(at), |i| self.panes.values().find(|p| p.name == i.pane).map(|p| p.id)));
-        let to = if self.side_tabs() { "side=waiting" } else { "side=tabs" };
-        self.set_here(to);
+        let to = self.side_other();
+        if to == "threads" {
+            self.side_was = self.fx.look.choice(look::SIDE);
+        }
+        self.set_here(&format!("side={to}"));
+        self.side_keys.iter_mut().for_each(|l| (l.typing, l.filter) = (false, String::new()));
         let at = pane.filter(|id| self.panes.contains_key(id)).map(|id| if self.side_tabs() { id } else { self.item_line(Some(id)) });
         let at = [at.unwrap_or(0), self.side_front(), was.unwrap_or(0)].into_iter().find(|at| *at != 0).unwrap_or(0);
         self.side_keys.iter_mut().for_each(|l| l.at = at);
@@ -712,6 +733,9 @@ impl Core {
             return false;
         }
         let steps = matches!((k.key, k.cp), (Key::ArrowDown | Key::ArrowUp, _)) || k.mods == Mods::CTRL && matches!(k.cp, 'j' | 'k');
+        if !popup && self.side_threads() && self.thread_key(k) {
+            return true;
+        }
         if empty && steps {
             self.keyed().into_iter().for_each(|l| l.typing = false);
         }
@@ -748,6 +772,34 @@ impl Core {
         if let Some(l) = self.keyed() {
             l.at = if l.filter.is_empty() { l.from } else { 0 };
         }
+    }
+
+    /// A key in the sidebar while it lists the threads: `/` searches them all right there, and `p` pins. False if it is as in the other lists.
+    fn thread_key(&mut self, k: &KeyEv) -> bool {
+        let plain = k.mods.is_empty() || k.mods == Mods::SHIFT;
+        let front = self.thread_front();
+        let Some(l) = self.side_keys.as_mut() else { return false };
+        match (k.key, k.text.as_str()) {
+            (Key::ArrowDown | Key::ArrowUp, _) => return false,
+            _ if !plain => return false,
+            (Key::Escape, _) if l.typing || !l.filter.is_empty() => {
+                (l.typing, l.filter) = (false, String::new());
+                l.at = if l.at == 0 { front } else { l.at };
+            }
+            (Key::Enter, _) if l.typing => l.typing = false,
+            (Key::Enter, _) if l.at == SEARCH => l.typing = true,
+            _ if l.typing => {
+                input::edit_line(&mut l.filter, k);
+                l.at = 0;
+            }
+            (_, "/") => (l.typing, l.at) = (true, 0),
+            (_, "p") => _ = self.list_at().map(|at| self.pin_thread(at)),
+            // What these do is about sessions.
+            (Key::Backspace, _) | (_, "x" | "s" | "D" | "X" | "m") => {}
+            (_, n) if n.parse::<u8>().is_ok() => {}
+            _ => return false,
+        }
+        true
     }
 
     /// A key in the sidebar. What is about panes and not about what waits is in the overview, which
@@ -985,7 +1037,7 @@ impl Core {
             None => (at != Some(SEARCH)) as i32,
         };
         let foot = entry_id(TOP);
-        let first = if self.side_tabs() { self.lead().or(self.tabs.first().map(|t| t.root.first())) } else { self.waiting().first().map(super::inbox::line_id) };
+        let first = if self.side_threads() { Some(self.thread_front()) } else if self.side_tabs() { self.lead().or(self.tabs.first().map(|t| t.root.first())) } else { self.waiting().first().map(super::inbox::line_id) };
         let to = match (zone, down) {
             (0, true) | (2, false) => Some(first.unwrap_or(if down { foot } else { entry_id(0) })),
             (1, false) => Some(entry_id(0)),
@@ -1004,7 +1056,8 @@ impl Core {
         // The pane it was on is gone: the first pane, before any entry.
         let pane = || all.iter().find(|id| l.filter.is_empty() && entry(**id).is_none() && **id != SEARCH && self.feed_of(**id).is_none());
         let heading = || self.heading_of(l.at).and_then(|h| all.iter().find(|id| **id == h));
-        all.iter().find(|id| **id == l.at).or_else(heading).or_else(pane).or(all.first()).copied()
+        let found = || all.iter().find(|id| self.thread_at(**id).is_some());
+        all.iter().find(|id| **id == l.at).or_else(heading).or_else(found).or_else(pane).or(all.first()).copied()
     }
 
     pub(super) fn list_step(&mut self, by: i32) {
@@ -1019,6 +1072,9 @@ impl Core {
     }
 
     fn jump(&mut self, to: Option<PaneId>) {
+        if let Some(id) = to.filter(|id| self.list.is_none() && self.side_threads() && self.thread_at(*id).is_some()) {
+            return self.open_thread(id);
+        }
         if to == Some(SEARCH) {
             return self.search();
         }
@@ -1073,6 +1129,11 @@ impl Core {
         }
         if click || points {
             let r = layout::inner(bx, self.pad());
+            if m.y == r.y && self.list.is_none() && self.side_threads() {
+                let at = self.thread_front();
+                self.side_keys.get_or_insert_with(|| List { at, ..Default::default() }).typing = true;
+                return true;
+            }
             if m.y == r.y && self.held().is_none() && self.list.as_ref().is_none_or(|l| l.what == What::Panes) {
                 self.search();
                 return true;
@@ -1186,7 +1247,8 @@ impl Core {
             vec![Line { pane, text: vec![(format!(" {sign} "), sign_ink), (format!(" {name}"), ink)], right, wash, icon: fx::Icon { which, lit: on || press.is_some(), ..Default::default() }, ..Default::default() }]
         };
         let some = |from: usize, to: usize| (from..to).flat_map(line).collect::<Vec<_>>();
-        let body = if self.side_tabs() { self.tab_lines(at, b) } else { self.item_lines(items, at, &self.name_of(self.front()), r.w, b) };
+        let typed = self.side_keys.as_ref().map_or("", |l| &l.filter);
+        let body = if self.side_threads() { self.thread_lines(at, typed, b) } else if self.side_tabs() { self.tab_lines(at, b) } else { self.item_lines(items, at, &self.name_of(self.front()), r.w, b) };
         let (mut head, foot) = (some(0, TOP), some(TOP, ENTRIES.len()));
         for (id, name, says) in self.feed_entries() {
             let on = id == at;
@@ -1247,7 +1309,8 @@ impl Core {
 
     /// Which list it has, and while he is in it the key to the other.
     pub(super) fn side_title(&self) -> (String, String) {
-        let (now, other) = if self.side_tabs() { ("tabs", "waiting") } else { ("waiting", "tabs") };
+        let now = if self.side_threads() { "threads" } else if self.side_tabs() { "tabs" } else { "waiting" };
+        let other = self.side_other();
         let note = if self.side_keys.is_none() || self.list.is_some() { String::new() } else if self.side_width() < NARROW { "Tab".into() } else { format!("Tab: {other}") };
         (now.into(), note)
     }
@@ -1260,8 +1323,9 @@ impl Core {
         let sel = self.side_keys.as_ref().map(|l| l.at);
         let (items, rows, tally, front) = (self.waiting(), self.items_changed(), self.tally(), self.side_front());
         let tabs = self.side_tabs().then(|| self.side_panes());
+        let talk = self.talk().filter(|_| self.side_threads()).map(|t| self.side_keys.as_ref().map_or((t.news, String::new(), false), |l| (t.news, l.filter.clone(), l.typing)));
         let (late, feeds, aged) = (self.auto_late(), self.feed_entries(), clock::epoch() / AGES.as_secs() as i64);
-        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == items && (f.1, f.2, f.3) == (r, *brush, s.top)) && s.sel == sel && (s.late, s.rows, s.prefix, s.tally, s.front, s.aged, &s.feeds, &s.tabs) == (late, rows, self.prefix, tally, front, aged, &feeds, &tabs);
+        let same = |s: &Side| s.from.as_ref().is_some_and(|f| f.0 == items && (f.1, f.2, f.3) == (r, *brush, s.top)) && s.sel == sel && (s.late, s.rows, s.prefix, s.tally, s.front, s.aged, &s.feeds, &s.tabs, &s.talk) == (late, rows, self.prefix, tally, front, aged, &feeds, &tabs, &talk);
         if !same(&self.side) {
             let at = self.side_keys.as_ref().and_then(|_| self.list_at()).unwrap_or(0);
             let mut zones = self.side_zones(&self.side_items(), tally, at, r, brush);
@@ -1275,7 +1339,13 @@ impl Core {
             let mut g = draw::grid(r.w as u16, r.h as u16);
             zones.turn_to(r.h, top, brush);
             let mut seen = zones.placed(r.h, top);
-            let search = search_line(None, at, self.prefix);
+            let search = match &talk {
+                Some((_, filter, typing)) => {
+                    let typed = format!("{filter}{}", if *typing { "▏" } else { "" });
+                    search_line(Some(&typed).filter(|t| !t.is_empty()), "search all threads", at, self.prefix)
+                }
+                None => search_line(None, SEARCH_WORD, at, self.prefix),
+            };
             seen.insert(0, (0, &search));
             for (y, l) in &seen {
                 l.draw(&mut g, *y, 0, r.w, brush);
@@ -1295,7 +1365,7 @@ impl Core {
             for (new, had) in g.iter_mut().zip(&self.side.cells).filter(|(new, had)| new == had) {
                 *new = had.clone();
             }
-            self.side = Side { from: Some((items, r, *brush, top)), sel, tabs, tally, front, aged, late, rows, prefix: self.prefix, cells: g, top, shown, row, icons, at_row: rows_of, feeds };
+            self.side = Side { from: Some((items, r, *brush, top)), sel, tabs, talk, tally, front, aged, late, rows, prefix: self.prefix, cells: g, top, shown, row, icons, at_row: rows_of, feeds };
         }
         Some((bx, self.side.cells.clone(), self.side.row, self.side.icons.clone()))
     }
@@ -1338,7 +1408,7 @@ impl Core {
         for (y, line) in seen.iter().enumerate() {
             line.draw(&mut g, y as i32 + 2, 0, left.w, &cells);
         }
-        let search = search_line(l.typing.then_some(&l.filter), at.unwrap_or(0), self.prefix);
+        let search = search_line(l.typing.then_some(&l.filter), SEARCH_WORD, at.unwrap_or(0), self.prefix);
         if !view {
             search.draw(&mut g, 0, 0, left.w, &cells);
         }
@@ -1393,9 +1463,9 @@ impl Core {
 
 /// The first row of the overview and of the sidebar. What he looks for takes the place of
 /// the word. After the prefix its sign is a key like those of the entries, the same `/`.
-fn search_line(typed: Option<&String>, at: PaneId, prefix: bool) -> Line {
+fn search_line(typed: Option<&String>, word: &str, at: PaneId, prefix: bool) -> Line {
     let (on, press) = (typed.is_some(), rows::after_prefix("C-a /", false).filter(|_| prefix));
-    let (text, ink) = typed.filter(|t| !t.is_empty()).map_or((SEARCH_WORD, draw::GREY), |t| (t, draw::BRIGHT));
+    let (text, ink) = typed.filter(|t| !t.is_empty()).map_or((word, draw::GREY), |t| (t, draw::BRIGHT));
     let sign = draw::fg(if on || press.is_some() || at == SEARCH { draw::BRIGHT } else { draw::GREY });
     let which = press.map_or(SEARCH_ICON, letter_icon);
     Line { pane: Some(SEARCH), text: vec![(" / ".into(), sign), (format!(" {text}"), draw::fg(ink))], wash: if at == SEARCH { 2 } else { 0 }, icon: fx::Icon { which, lit: on || at == SEARCH || press.is_some(), ..Default::default() }, ..Default::default() }

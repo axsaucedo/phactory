@@ -47,6 +47,7 @@ mod saved;
 mod settings;
 mod tell;
 mod temp;
+mod threads;
 mod views;
 
 use crate::state::State;
@@ -424,6 +425,8 @@ pub struct Core {
     /// front: closed, that leads back to the entry (`Core::come_back`).
     back: Option<(PaneId, Option<PaneId>)>,
     side: Side,
+    /// The list of the sidebar before Tab led to the threads, to go back to.
+    side_was: &'static str,
     /// The icon he has just pressed, until the frame that lights it.
     pressed: Option<crate::fx::Press>,
     /// The projects he has pinned, and the headings of the sidebar that he closed,
@@ -575,6 +578,7 @@ impl Core {
             side_keys: None,
             back: None,
             side: Side::default(),
+            side_was: "tabs",
             pressed: None,
             pins: Vec::new(),
             passes: None,
@@ -841,6 +845,10 @@ impl Core {
                 self.log(serde_json::json!({"op": "tell", "from": r.from, "pane": self.pane_word(&r.pane), "len": r.text.len()}));
                 self.tell(*r, reply)
             }
+            Msg::Req(r, _, reply) if r.op == "thread" => {
+                self.log(serde_json::json!({"op": "thread", "from": r.from, "argv": r.argv}));
+                self.thread(*r, reply)
+            }
             Msg::Req(r, _, reply) if r.op == "compact" => self.compact(*r, reply),
             Msg::Req(r, conn, reply) if r.op == "restart" => self.restart(*r, conn.map_or(0, |c| c.0), reply),
             Msg::Req(r, _, reply) if r.op == "permit" => self.permit(*r, reply),
@@ -945,7 +953,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.compact_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.permits.pressing.iter().map(|k| k.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| Some([p.asked? + requests::REACTS, p.since + requests::STARTS])).flatten().filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.countdown.due()).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.missing_due()).chain(self.commands_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.compact_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.permits.pressing.iter().map(|k| k.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| Some([p.asked? + requests::REACTS, p.since + requests::STARTS])).flatten().filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.countdown.due()).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.threads_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.missing_due()).chain(self.commands_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -1054,6 +1062,9 @@ impl Core {
         }
         if self.feeds_due().is_some_and(|t| now >= t) {
             self.feeds_again(now);
+        }
+        if self.threads_due().is_some_and(|t| now >= t) {
+            self.threads_late(now);
         }
         self.keep_awake();
         self.look_at_mac();

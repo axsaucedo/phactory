@@ -112,6 +112,7 @@ impl Core {
         let not = match op {
             "kill-server" | "attach" | "ui" | "input" | "press" => return if theirs() { Ok(()) } else { Err(format!("only the host user may do that, and pane {} asks", r.from)) },
             "compact" => return if lead || theirs() { Ok(()) } else { Err(format!("only the phantom and the host user compact a session, and pane {} asks", r.from)) },
+            "thread" => return if lead || theirs() { Ok(()) } else { Err(format!("only the phantom and the host user change the threads, and pane {} asks", r.from)) },
             "heavy" => return if lead || theirs() { Ok(()) } else { Err(format!("only the phantom and the host user change how many run at once, and pane {} asks", r.from)) },
             // Whoever has that name counts as the phantom from then on. The real one is started by the daemon, outside of every pane.
             "newtab" | "split" if r.name == PHANTOM => return if theirs() { Ok(()) } else { Err(format!("a session cannot open a pane called {PHANTOM}, and pane {} asks: ph phantom starts it", r.from)) },
