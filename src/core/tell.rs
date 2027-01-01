@@ -9,6 +9,7 @@ use super::dialog::stands;
 use super::feed::short;
 use super::pane::Pane;
 use super::requests::{REACTS, one_line};
+use super::saved::{LATER, set_aside};
 use crate::client::PHANTOM;
 use crate::state::State;
 use crate::clock::{self, Instant};
@@ -37,6 +38,11 @@ const AGAIN: Duration = Duration::from_secs(15);
 /// arrive, though it had, and sent it twice.
 const SLOW: Duration = Duration::from_secs(15);
 
+/// An agent can refuse the Enter and keep the text in its line, as Copilot does while it loads the policy of its account after a start. So
+/// often Enter is pressed again while the text stands there, and for so long with one of ph's own, for which nobody else would do it.
+const ENTER: Duration = Duration::from_secs(3);
+const STANDS: Duration = Duration::from_secs(10 * 60);
+
 /// For so long the message of a sender waits for Copilot's line to type in, which is gone for a moment while it starts or a menu closes,
 /// counted from when it came: those behind it do not add up to more than `ph tell` waits. And how often ph looks.
 const TRIES: Duration = Duration::from_secs(10);
@@ -61,7 +67,7 @@ pub(super) struct Tell {
     step: Step,
     /// When that step is over.
     due: Instant,
-    /// Until then it waits for a line to type in.
+    /// Until then it waits for a line to type in. Once it is sent: when Enter is pressed again if it stands there still.
     tries: Instant,
     /// It has: a key of his that closed a menu there does not refuse it, and it is held.
     waited: bool,
@@ -79,10 +85,12 @@ pub(super) struct Tell {
     until: i64,
     /// Of one that a ph before this one had: the session that it is for.
     back: Option<String>,
-    /// The news for later that was typed in front of it, for if ph knows that the typing failed.
+    /// What waited and was typed in front of it. It is out of the file once its Enter is sent.
     news: Vec<String>,
-    /// For the phantom too it is typed if it can be: it is to go on after a stop of ph, and no session's message.
-    typed: bool,
+    /// Its agent did not take the Enter, and the text stands in the line.
+    stands: bool,
+    /// The first words of what was typed: of the news in front of it, if there was any.
+    begins: String,
 }
 
 /// A message that waits, as `tells.json` has it, so that a restart or a crash does not lose it.
@@ -94,7 +102,6 @@ pub(super) struct Waiting {
     /// The session in `pane`, which after a restart is the only one that gets it.
     session: String,
     text: String,
-    typed: bool,
     held: bool,
     /// It is being typed, or may be: it is never typed again.
     typing: bool,
@@ -110,7 +117,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, until: 0, back: None, news: Vec::new(), typed: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, until: 0, back: None, news: Vec::new(), stands: false, begins: String::new() }
     }
 }
 
@@ -145,10 +152,13 @@ impl Core {
         self.later.iter().filter(|l| l.0 == pane).map(|l| l.1.clone()).collect()
     }
 
-    /// They are on their way, or their pane is gone. Says whether there were any.
-    fn drop_later(&mut self, pane: &str) -> bool {
+    /// The first `n` are with their agent, or their pane is gone. Says whether there were any.
+    fn drop_later(&mut self, pane: &str, mut n: usize) -> bool {
         let had = self.later.len();
-        self.later.retain(|l| l.0 != pane);
+        self.later.retain(|l| l.0 != pane || n == 0 || {
+            n -= 1;
+            false
+        });
         let any = had != self.later.len();
         if any {
             self.keep_later();
@@ -156,28 +166,34 @@ impl Core {
         any
     }
 
-    /// The typing failed: they wait again, ahead of what came since. Twice does no harm here.
-    fn take_later_back(&mut self, pane: PaneId, news: Vec<String>) {
-        let pane = self.name_of(Some(pane));
-        if !news.is_empty() && !pane.is_empty() {
-            self.later.splice(0..0, news.into_iter().map(|n| (pane.clone(), n)));
-            self.keep_later();
+    /// Its turn has begun: what waits for it goes along, as a message to one that works does. Typed once the host user's own line is through.
+    pub(super) fn later_goes_along(&mut self, id: PaneId) {
+        if self.later.iter().any(|l| l.0 == self.name_of(Some(id))) && !self.tells.iter().any(|t| t.pane == id && t.text.is_empty()) {
+            self.tells.push(Tell { held: true, due: Instant::now() + HELD, ..Tell::of_ph(id, String::new()) });
         }
+    }
+
+    /// It has ended its turn, so that a message would begin a new one. Not at a question, nor before it has said its state, nor
+    /// while it waits in ph for an answer, which this may be: with an open `ph needs`, or a `ph wait` for the one that sends it.
+    fn rests(&self, id: PaneId, from: Option<PaneId>) -> bool {
+        let Some(p) = self.panes.get(&id) else { return false };
+        let waits = !p.needs.is_empty() || from.is_some_and(|f| self.waits_for_end(&p.name, f));
+        p.exit.is_empty() && !waits && !p.at_prompt() && p.state != State::Working && matches!(p.own.0, State::Done | State::Idle | State::Error)
     }
 
     /// The pane is closed: nobody is woken for what waited for it.
     pub(super) fn later_gone(&mut self, pane: &str) {
-        if self.drop_later(pane) {
+        if self.drop_later(pane, usize::MAX) {
             self.log(serde_json::json!({"op": "tell", "by": "gone", "pane": pane}));
         }
     }
 
     /// Into `later.json`, so that a restart or a crash loses none. By a rename, so that the file is whole.
-    fn keep_later(&self) {
+    pub(super) fn keep_later(&self) {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
         let Some(dir) = self.dir() else { return };
-        let (path, tmp) = (format!("{dir}/later.json"), format!("{dir}/later.json.tmp"));
+        let (path, tmp) = (format!("{dir}/{LATER}"), format!("{dir}/{LATER}.tmp"));
         let put = || {
             if self.later.is_empty() {
                 return std::fs::remove_file(&path);
@@ -194,9 +210,11 @@ impl Core {
     /// Those of the ph before, for the panes that are back.
     pub(super) fn load_later(&mut self) {
         let Some(dir) = self.dir() else { return };
-        let Ok(b) = std::fs::read(format!("{dir}/later.json")) else { return };
+        let file = format!("{dir}/{LATER}");
+        let Ok(b) = std::fs::read(&file) else { return };
         self.later = serde_json::from_slice(&b).unwrap_or_else(|e| {
-            eprintln!("ph: {dir}/later.json: {e}");
+            eprintln!("ph: cannot read {file}: {e}");
+            set_aside(&file);
             Vec::new()
         });
         let gone: Vec<String> = self.later.iter().filter(|l| !self.panes.values().any(|p| p.name == l.0)).map(|l| l.0.clone()).collect();
@@ -204,7 +222,7 @@ impl Core {
     }
 
     /// `ph tell --later`: it wakes nobody. For the phantom it stands in `.post`, marked, and for every other agent it waits until
-    /// ph types a message there, and goes before that one.
+    /// its next turn, and goes before the message that begins that one.
     fn keep_for_later(&mut self, id: PaneId, from: Option<PaneId>, text: String) -> Result<(), String> {
         let p = self.panes.get(&id).ok_or("it was closed")?;
         if !p.exit.is_empty() {
@@ -261,6 +279,12 @@ impl Core {
         if r.state == "later" {
             let kept = if r.yes.is_empty() { self.keep_for_later(id, from, text) } else { Err("a yes is not held for later".into()) };
             let _ = reply.send(Some(kept.map_or_else(|why| self.refuse("tell", &r.pane, "", why), |()| Reply::text("later".into()))));
+            return;
+        }
+        // Who sends it says whether it is worth a turn. Not asked for what a command of a plugin sends, as `ph work give`.
+        if r.yes.is_empty() && r.state != "wake" && r.plugin.is_empty() && self.rests(id, from) {
+            let why = format!("{} rests, nothing was sent. Add --wake if it has to act now, or --later if it can wait until its next turn.", r.pane);
+            let _ = reply.send(Some(self.refuse("tell", &r.pane, "", why)));
             return;
         }
         let yes = self.panes.get(&id).filter(|_| !r.yes.is_empty()).map(|p| Asked::Need(p.needs.clone()));
@@ -349,6 +373,13 @@ impl Core {
         line.map(String::from).ok_or_else(|| format!("{mandate} has no line {n:?}"))
     }
 
+    /// The first numbered line of the mandate that has these words, and its number, for the phantom alone.
+    pub(super) fn mandate_with(&self, r: &Req, words: &str) -> Option<(String, String)> {
+        let from = self.pane_by_name(&r.from);
+        let line = |n: i32| self.mandate_line(&Req { yes: n.to_string(), claims: r.claims, ..Default::default() }, from).ok().map(|l| (n.to_string(), l));
+        (1..100).filter_map(line).find(|l| l.1.contains(words))
+    }
+
     /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session
     /// that gets it looks there, and counts a yes without a line in it for nothing.
     fn allowed(&self, r: &Req, to: PaneId, from: Option<PaneId>) -> Result<String, String> {
@@ -377,25 +408,11 @@ impl Core {
 
     /// `ph done` of a session that another one started: that one is told, unless it waits for it anyway. If it is gone, or no agent, the
     /// phantom hears of it as of every end, and so it does for what it started itself.
-    pub(super) fn tell_starter(&mut self, id: PaneId, proof: &str, to_try: &str) {
+    pub(super) fn tell_starter(&mut self, id: PaneId, proof: &str) {
         let Some(p) = self.panes.get(&id) else { return };
         let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != State::None && !self.waits_for(&s.name, id)) else { return };
-        let text = format!("From ph: the session in pane {}, which you started, is done: {proof}\n{}", p.name, if to_try.is_empty() { "Check the proof before you go on with it.".into() } else { format!("Nobody has tried this yet, so it is not ready: {to_try}\nHave a session try it that did not build it, and that then says: ph tried {} \"WHAT CAME OF IT\"", p.name) });
+        let text = format!("From ph: the session in pane {}, which you started, is done: {proof}\nCheck the proof before you go on with it.", p.name);
         self.tells.push(Tell::of_ph(to.id, text));
-        self.go_on_telling();
-    }
-
-    pub(super) fn tell_tried(&mut self, id: PaneId, by: &str, came: &str, wrong: bool) {
-        let Some(p) = self.panes.get(&id) else { return };
-        let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != State::None && s.name != by) else { return };
-        let what = if wrong { format!("is wrong, says {by}: {came}\nIt is not ready any more: it has to be mended, and then tried again by a session that did not build it: {}", p.to_try) } else { format!("was tried by {by}: {came}") };
-        self.tells.push(Tell::of_ph(to.id, format!("From ph: what the session in pane {} built {what}", p.name)));
-        self.go_on_telling();
-    }
-
-    /// A message of ph's own, which is tried again until it can be typed.
-    pub(super) fn tell_of_ph(&mut self, id: PaneId, text: String) {
-        self.tells.push(Tell { typed: true, ..Tell::of_ph(id, text) });
         self.go_on_telling();
     }
 
@@ -409,7 +426,7 @@ impl Core {
         // A held one goes on by the time since his keys.
         let (now, held) = (Instant::now(), self.tells.iter().filter(|t| t.held && t.step == Step::Wait).filter_map(|t| self.panes.get(&t.pane)));
         let keys = held.flat_map(|p| [p.typed.map(|t| t + PAUSE), p.typed.map(|t| t + HIS), p.asked.map(|t| t + PAUSE), p.asked.map(|t| t + HIS)]).flatten().filter(|t| *t > now);
-        self.tells.iter().filter(|t| t.step != Step::Wait || t.reply.is_none() || t.due > now).map(|t| t.due).chain(his).chain(keys).min()
+        self.tells.iter().filter(|t| t.step != Step::Wait || t.reply.is_none() || t.due > now).map(|t| if t.step == Step::Sent { t.due.min(t.tries) } else { t.due }).chain(his).chain(keys).min()
     }
 
     /// What has to be there after a restart: every message that nobody waits for and that its agent does not have yet. Not a yes, which
@@ -418,7 +435,7 @@ impl Core {
         let mut kept = Vec::new();
         for i in 0..self.tells.len() {
             let t = &self.tells[i];
-            if t.reply.is_some() || t.yes.is_some() || !t.id.is_empty() || t.page.is_some() || t.step == Step::Sent || t.text.starts_with(CARD_YES) {
+            if t.text.is_empty() || t.reply.is_some() || t.yes.is_some() || !t.id.is_empty() || t.page.is_some() || t.step == Step::Sent || t.text.starts_with(CARD_YES) {
                 continue;
             }
             let session = t.back.clone().unwrap_or_else(|| self.panes.get(&t.pane).and_then(|p| p.agent.as_ref()).map_or(String::new(), |a| a.id.clone()));
@@ -427,7 +444,7 @@ impl Core {
             if t.until == 0 {
                 t.until = clock::epoch() + HELD.as_secs() as i64;
             }
-            kept.push(Waiting { pane, from, session, text: t.text.clone(), typed: t.typed, held: t.held, typing: t.step == Step::Typed, until: t.until });
+            kept.push(Waiting { pane, from, session, text: t.text.clone(), held: t.held, typing: t.step == Step::Typed, until: t.until });
         }
         kept
     }
@@ -464,7 +481,7 @@ impl Core {
             let named = |n: &str| self.pane_by_name(n).filter(|_| !n.is_empty());
             // A held one is looked at until it is given up, any other now and then.
             let due = Instant::now() + if w.held { Duration::from_secs((w.until - clock::epoch()).max(0) as u64) } else { Duration::ZERO };
-            let t = Tell { from: named(&w.from), typed: w.typed, held: w.held, until: w.until, back: Some(w.session), due, ..Tell::of_ph(named(&w.pane).unwrap_or(0), w.text) };
+            let t = Tell { from: named(&w.from), held: w.held, until: w.until, back: Some(w.session), due, ..Tell::of_ph(named(&w.pane).unwrap_or(0), w.text) };
             if w.typing {
                 back.extend(self.not_arrived(&Tell { step: Step::Sent, ..t }, CUT));
             } else {
@@ -507,8 +524,10 @@ impl Core {
                 continue;
             }
             // One that is to be tried again holds nothing up.
+            // Typed now it would be joined to ph's own that stands there, and its sender does not wait 10 minutes to hear that.
+            let behind = t.reply.is_some() && t.yes.is_none() && left.iter().any(|l| l.pane == t.pane && l.stands && l.reply.is_none());
             let first = (t.held || !t.later()) && !left.iter().any(|l| l.pane == t.pane && (!l.later() || t.held && l.held));
-            let answer = if first { self.step(&mut t) } else { None };
+            let answer = if behind { Some(Err("a message of ph stands in its line, and its agent does not take it yet".into())) } else if first { self.step(&mut t) } else { None };
             if let Some(page) = t.page.take() {
                 left.extend(self.tell_page(t, page, answer));
                 continue;
@@ -526,7 +545,7 @@ impl Core {
                     left.push(t);
                 }
                 // Behind one that is held it is held too, or it would arrive before it.
-                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || self.is_compacting(p.id) || self.stands_back(p) || t.waited && p.typed_lately(HIS).is_some() || left.iter().any(|l| l.held && l.pane == t.pane))) => {
+                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || self.is_compacting(p.id) || self.stands_back(p) || t.waited && p.typed_lately(HIS).is_some() || left.iter().any(|l| (l.held || behind) && l.pane == t.pane))) => {
                     if let Some(reply) = t.reply.take() {
                         let _ = reply.send(Some(Reply::text("held".into())));
                     }
@@ -651,6 +670,10 @@ impl Core {
         let Some(p) = self.panes.get(&t.pane) else { return Some(Err("it was closed".into())) };
         let now = Instant::now();
         let over = now >= t.due;
+        let again = t.step == Step::Sent && now >= t.tries;
+        if again {
+            t.tries = now + ENTER;
+        }
         match t.step {
             // Enter was sent there just now, and what follows at once would be joined to that line.
             Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
@@ -664,20 +687,24 @@ impl Core {
             }
             // Not at a question that ph knows, nor behind a line of his: that is refused at once, or held.
             Step::Wait if !t.held && now < t.tries && !p.at_prompt() && !p.unsent() && self.no_line(t.pane) && !stands(&p.term) => (t.due, t.waited) = (t.tries.min(now + LOOK), true),
+            // Only what waits for its next turn: it goes along with one, and never begins one.
+            Step::Wait if t.text.is_empty() && (p.state != State::Working || self.later_of(&p.name).is_empty()) => return Some(Ok("later")),
             Step::Wait => {
                 let why = self.keeps_out(p, t.held);
                 let pane = p.name.clone();
                 // What waited for a next message goes before this one. Not before a yes, or the host user's own line.
                 let mut waits = if t.yes.is_none() && t.id.is_empty() { self.later_of(&pane) } else { Vec::new() };
-                // ph's word to go on is typed there if it can be: after a start of ph no hook may wait yet.
-                let hook = t.yes.is_none() && (!t.typed || why.is_some()) && self.by_hook(p);
+                let hook = t.yes.is_none() && self.by_hook(p);
                 let why = if hook { why.map(|w| super::reason(&w, std::slice::from_ref(&p.msg))) } else { why };
-                // What does not fit with it stays: it never keeps a real message out.
-                if !hook && p.input.full(waits.iter().map(|w| w.len() + 2).sum::<usize>() + t.text.len() + 20).is_some() {
-                    waits.clear();
+                // What does not fit with it stays, the newest first: it never keeps a real message out.
+                while !hook && !waits.is_empty() && p.input.full(waits.iter().map(|w| w.len() + 2).sum::<usize>() + t.text.len() + 20).is_some() {
+                    waits.pop();
+                }
+                if t.text.is_empty() && waits.is_empty() {
+                    return Some(Err("there is no room for it now".into()));
                 }
                 // For the hook each is a line of its own, and typed they are one message.
-                let all = waits.iter().chain([&t.text]).map(String::as_str).collect::<Vec<_>>().join("\n\n");
+                let all = waits.iter().chain([&t.text]).map(String::as_str).filter(|m| !m.is_empty()).collect::<Vec<_>>().join("\n\n");
                 // With room for the marks of a paste and the Enter, or that would be left out.
                 let why = if hook { why } else { why.or_else(|| p.input.full(all.len() + 20)) };
                 if let Some(why) = why.as_ref().filter(|_| !hook) {
@@ -689,24 +716,20 @@ impl Core {
                 self.about_to_type(t);
                 if hook {
                     // Refused as one that cannot be typed: with no answer a sender waits for ever, and ph's own would be tried again at once.
-                    let lines: Vec<(&str, bool)> = waits.iter().map(|w| (w.as_str(), true)).chain([(t.text.as_str(), false)]).collect();
+                    let lines: Vec<(&str, bool)> = waits.iter().map(|w| (w.as_str(), true)).chain([(t.text.as_str(), false)]).filter(|m| !m.0.is_empty()).collect();
                     if let Err(e) = self.post(&lines) {
                         return Some(Err(format!("the phantom's messages cannot be written ({e}); nothing was typed")));
                     }
-                    if !waits.is_empty() {
-                        self.drop_later(&pane);
-                    }
+                    self.drop_later(&pane, waits.len());
                     let (pane, from) = (self.name_of(Some(t.pane)), self.name_of(t.from));
                     self.log(serde_json::json!({"op": "tell", "by": "hook", "pane": pane, "from": from, "why": why}));
                     return Some(Ok("taken"));
                 }
                 let text = if whole { all } else { one_line(&all) };
+                t.begins = text.lines().next().unwrap_or_default().chars().take(24).collect();
                 (t.step, t.due) = (Step::Typed, now + PAUSE);
-                // Out of the file before they are typed: they never come twice.
-                if !waits.is_empty() {
-                    self.drop_later(&pane);
-                    t.news = waits;
-                }
+                // They stay in the file until their Enter: after a crash in between they may come twice, and none is lost.
+                t.news = waits;
                 self.panes.entry(t.pane).and_modify(|p| {
                     p.input.send(vt::paste(text.as_bytes(), whole));
                     p.telling = Some(now + PAUSE);
@@ -714,7 +737,6 @@ impl Core {
             }
             Step::Typed if over && (p.at_prompt() || self.no_line(t.pane)) => {
                 self.panes.entry(t.pane).and_modify(|p| p.line = None); // the next message would be joined to it
-                self.take_later_back(t.pane, std::mem::take(&mut t.news));
                 return Some(Err("it asked something just now; the text was typed, but not submitted".into()));
             }
             Step::Typed if over => {
@@ -724,9 +746,9 @@ impl Core {
                 let sent = self.type_into(t.pane, false, false, |p| input::encode_for(&p.term, &enter));
                 if !sent.ok {
                     self.panes.entry(t.pane).and_modify(|p| p.line = None); // as above
-                    self.take_later_back(t.pane, std::mem::take(&mut t.news));
                     return Some(Err(format!("the text was typed, but not submitted, since its Enter was not: {}", sent.err)));
                 }
+                self.drop_later(&self.name_of(Some(t.pane)), std::mem::take(&mut t.news).len());
                 // As before the Enter: agents take what comes together with it for one paste.
                 self.panes.entry(t.pane).and_modify(|p| p.telling = Some(now + PAUSE));
                 if busy {
@@ -739,14 +761,31 @@ impl Core {
                 // Where nobody waits for the answer there is time for an agent on a busy Mac. And Copilot had a message and began 10 s
                 // after its sender had heard that it did not get it.
                 let slow = t.reply.is_none() || self.panes.get(&t.pane).is_some_and(|p| self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot"));
-                (t.step, t.due) = (Step::Sent, Instant::now() + if slow { SLOW } else { REACTS });
+                (t.step, t.due, t.tries) = (Step::Sent, Instant::now() + if slow { SLOW } else { REACTS }, Instant::now() + ENTER);
             }
-            // It has said another state since.
-            Step::Sent if p.asked.is_none() => {
+            // Its agent did not take the Enter: again, but never at a question, nor with what the host user has typed there since.
+            Step::Sent if again && p.state != State::Working && !p.at_prompt() && p.has_in_line(&t.begins) && (!over || t.reply.is_none() && !t.stands) => {
+                if !t.stands {
+                    let pane = p.name.clone();
+                    self.log(serde_json::json!({"op": "tell", "by": "enter again", "pane": pane}));
+                    (t.stands, t.due) = (true, if t.reply.is_none() { now + STANDS } else { t.due });
+                }
+                if let Some(p) = self.panes.get(&t.pane).filter(|p| self.keeps_out(p, false).is_none() && !stands(&p.term)) {
+                    let enter = input::encode_for(&p.term, &input::named_key("Enter")?);
+                    self.type_into(t.pane, false, false, |_| enter);
+                }
+            }
+            // It has said another state since. A question is of a turn that has begun, and the message may still stand above it as what was sent.
+            Step::Sent if p.asked.is_none() && (p.state == State::Working || p.at_prompt() || !p.has_in_line(&t.begins)) => {
                 self.answered(t.pane, t.yes.take());
                 return Some(Ok("taken"));
             }
-            Step::Sent if over => return Some(Err("the text was typed and submitted, but its agent has not begun a turn; ph read shows what is there".into())),
+            Step::Sent if over => {
+                if p.has_in_line(&t.begins) {
+                    self.panes.entry(t.pane).and_modify(|p| p.line = None); // as above
+                }
+                return Some(Err("the text was typed and submitted, but its agent has not begun a turn; ph read shows what is there".into()));
+            }
             _ => {}
         }
         None
@@ -833,6 +872,18 @@ impl Pane {
         let rows: Vec<&str> = text.lines().collect();
         let rule = |i: usize| rows.get(i).is_some_and(|r| r.starts_with("───"));
         rows.iter().rposition(|r| r.starts_with('❯')).is_some_and(|i| i > 0 && rows[i].trim() == "❯" && rule(i - 1) && rule(i + 1))
+    }
+
+    /// What `begins` so stands in the line to type in and is not sent: behind the last mark of such a line, or at the top of Copilot's box of heavy
+    /// strokes. The rest is in the next rows. The talk above has the same words once they are sent, with a later mark below.
+    fn has_in_line(&self, begins: &str) -> bool {
+        let screen = screen_text(&self.term);
+        let rows: Vec<&str> = screen.lines().collect();
+        let Some(mut i) = rows.iter().rposition(|r| r.starts_with(['❯', '›', '┃'])) else { return false };
+        while rows[i].starts_with('┃') && i > 0 && rows[i - 1].starts_with('┃') {
+            i -= 1;
+        }
+        !begins.is_empty() && rows[i].trim_start_matches(['❯', '›', '┃', ' ', '\u{a0}']).starts_with(begins)
     }
 
     /// Bytes that he typed: after a message that is being typed there now, and never into it.

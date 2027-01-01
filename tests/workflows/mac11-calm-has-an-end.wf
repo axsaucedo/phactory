@@ -12,8 +12,8 @@ write at.sh "date -u -v$1 +%H:%MZ 2>/dev/null || date -u -d \"$(echo $1 | sed 's
 write end.sh "mkdir -p heavy other; echo '1 1 9:05Z' > other/calm; HEAVY_DIR=$PWD/other sh h.sh true 2> no-end & e=$(sh at.sh +13H); echo \"1 1 $e engine 2\" > heavy/calm; sh h.sh echo went 2> said & until [ -s said ]; do sleep 0.1; done; until [ -s no-end ]; do sleep 0.1; done; rm other/calm; cat no-end; sed \"s/$e/END/\" said; echo \"1 1 $(sh at.sh -1H) engine\" > heavy/calm; touch -t $(date -d -2hour +%Y%m%d%H%M 2>/dev/null || date -v-2H +%Y%m%d%H%M) heavy/calm; wait; echo ended-$((1+1))"
 say S clear; sh end.sh
 expect@20 S.text~="ph heavy: waiting, the load is 3, above 1, held back with no end that can be read, 9:05Z, by the file calm\nph heavy: waiting, the load is 3, above 1, held back until END by the file calm, for engine 2\nwent\nended-2"
-# With the idle share, which is a number, and with no end and for nobody in particular.
-write idle.sh "e=$(sh at.sh +30M); echo \"50 1 95 $e\" > heavy/calm; rm -f said; sh h.sh echo went 2> said & until [ -s said ]; do sleep 0.1; done; sed \"s/$e/END/\" said; echo '50 1 95' > heavy/calm; until [ $(grep -c . said) = 2 ]; do sleep 0.1; done; tail -1 said; rm heavy/calm; wait; echo idle-$((1+1))"
+# With the idle share, which is a number, and with no end and for nobody in particular. The second comes in 1 step: empty for a moment, it would hold nobody.
+write idle.sh "e=$(sh at.sh +30M); echo \"50 1 95 $e\" > heavy/calm; rm -f said; sh h.sh echo went 2> said & until [ -s said ]; do sleep 0.1; done; sed \"s/$e/END/\" said; echo '50 1 95' > calm-next; mv calm-next heavy/calm; until [ $(grep -c . said) = 2 ]; do sleep 0.1; done; tail -1 said; rm heavy/calm; wait; echo idle-$((1+1))"
 say S clear; sh idle.sh
 expect@40 S.text~="waiting, 90% of the processor is idle, and it takes 95%, held back until END by the file calm\nph heavy: waiting, 90% of the processor is idle, and it takes 95%, held back by the file calm\nwent\nidle-2"
 # Ten minutes past already when it is written.

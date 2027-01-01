@@ -32,6 +32,8 @@ struct DocPane {
     command: String,
     /// Of Claude Code, by their names: a session that another one opens has no others.
     skills: Vec<String>,
+    /// `coordinator` or `worker`, as `ph new --level` has it.
+    level: String,
     /// `right` of the pane before it in its tab, or `below` it.
     place: String,
     /// In no tab of the row, whatever tab it is written under: that one's name is its own.
@@ -93,6 +95,12 @@ fn check(doc: &mut Doc) -> Result<(), String> {
                 return Err(format!("{} has a session and a command; it can have one of them", p.name));
             }
             p.skills.iter().try_for_each(|s| told::skill(s).map(drop)).map_err(|e| format!("{}: {e}", p.name))?;
+            if !["", "coordinator", "worker"].contains(&p.level.as_str()) {
+                return Err(format!("{}: the level is coordinator or worker, not {:?}", p.name, p.level));
+            }
+            if !p.level.is_empty() && !p.session.is_empty() {
+                return Err(format!("{} has a session and a level; a session comes back with the level that it had", p.name));
+            }
             if !["", "right", "below"].contains(&p.place.as_str()) {
                 return Err(format!("{}: place is right or below, not {:?}", p.name, p.place));
             }
@@ -127,7 +135,7 @@ fn hide(doc: &mut Doc, open: &[Value], tabs: &mut Vec<Tab>) -> Result<Vec<(Value
             let mut requests = Vec::new();
             if it.is_none() {
                 let (folder, typed) = if p.session.is_empty() { (String::new(), p.command.clone()) } else { find::back(&[&p.session])?.pop().unwrap_or_default() };
-                requests.push(json!({"op": "newtab", "name": name, "cwd": if p.folder.is_empty() { &folder } else { &p.folder }, "about": p.about, "session": p.session, "parent": client::my_pane(), "env": p.env()}));
+                requests.push(json!({"op": "newtab", "name": name, "cwd": if p.folder.is_empty() { &folder } else { &p.folder }, "about": p.about, "level": p.level, "session": p.session, "parent": client::my_pane(), "env": p.env()}));
                 if !typed.is_empty() {
                     requests.push(json!({"op": "send", "pane": name, "state": if p.session.is_empty() { "start" } else { "" }, "data": client::b64(&format!("{typed}\r"))}));
                 }
@@ -199,7 +207,7 @@ fn plan(doc: &mut Doc, state: &Value) -> Result<Vec<(Value, Vec<Value>)>, String
                 let (folder, typed) = if p.session.is_empty() { (String::new(), p.command.clone()) } else { back.next().unwrap_or_default() };
                 let beside = at.map(|at| if i > 0 { &want[i - 1].0 } else { &tabs[at].panes[tabs[at].panes.len() - 1] });
                 let cwd = if p.folder.is_empty() { &folder } else { &p.folder };
-                requests.push(json!({"op": if beside.is_some() { "split" } else { "newtab" }, "pane": beside.map_or("", |b| b), "data": client::b64(side), "name": name, "cwd": cwd, "about": p.about, "session": p.session, "parent": client::my_pane(), "env": p.env()}));
+                requests.push(json!({"op": if beside.is_some() { "split" } else { "newtab" }, "pane": beside.map_or("", |b| b), "data": client::b64(side), "name": name, "cwd": cwd, "about": p.about, "level": p.level, "session": p.session, "parent": client::my_pane(), "env": p.env()}));
                 // Into his own shell, as ph open does it, so it has his functions and stays when the command ends.
                 if !typed.is_empty() {
                     requests.push(json!({"op": "send", "pane": name, "state": if p.session.is_empty() { "start" } else { "" }, "data": client::b64(&format!("{typed}\r"))}));

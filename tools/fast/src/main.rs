@@ -24,7 +24,7 @@ const FAKE: u8 = 4;
 /// the same once more: such a one is really started, as the runner of each workflow is.
 static AM: AtomicU8 = AtomicU8::new(0);
 
-const FAKES: [&str; 8] = ["phfake", "claude", "claude.exe", "codex", "copilot", "nvim", "ghostty", "caffeinate"];
+const FAKES: [&str; 9] = ["phfake", "claude", "claude.exe", "codex", "copilot", "nvim", "ghostty", "caffeinate", "gh"];
 
 /// Which of the three a file is, by its name: they are links to this very program.
 fn which(file: &str) -> Option<u8> {

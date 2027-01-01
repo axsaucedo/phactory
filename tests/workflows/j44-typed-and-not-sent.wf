@@ -11,7 +11,7 @@ newtab A fake:claude agent --paste
 expect A.state=idle phantom.state=idle
 write start.sh "$PH_FAKE as A $PH_BIN new --hidden -n W claude agent; echo started-$((1+1))"
 write ends.sh "touch asks-at-paste; $PH_FAKE as W $PH_BIN done green-1; echo done-$((1+1))"
-write tell.sh "touch asks-at-paste; $PH_BIN tell A now-1; echo told-$?"
+write tell.sh "touch asks-at-paste; $PH_BIN tell --wake A now-1; echo told-$?"
 # What ph has for the phantom stands in a file, which a hook of its Claude Code reads.
 write post.sh "i=0; until grep -q green-1 phantom/.post || [ $i -gt 100 ]; do sleep .1; i=$((i+1)); done; echo \"stands $(grep -c 'From ph: a message of mine stands in the box of pane A and is not sent' phantom/.post) says $(grep -c 'is done: green-1' phantom/.post) now $(grep -c now-1 phantom/.post)\"; echo post-$((1+1))"
 say L clear; sh start.sh

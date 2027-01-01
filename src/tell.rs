@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 pub fn tell(a: &[String]) -> i32 {
     let as_json = a.iter().any(|w| w == "--json");
-    let later = a.iter().any(|w| w == "--later");
-    let mut words: Vec<&String> = a.iter().filter(|w| *w != "--json" && *w != "--later").collect();
+    let (wake, later) = (a.iter().any(|w| w == "--wake"), a.iter().any(|w| w == "--later"));
+    let mut words: Vec<&String> = a.iter().filter(|w| !["--json", "--wake", "--later"].contains(&w.as_str())).collect();
     let yes = words.iter().position(|w| *w == "--yes").map(|i| words.drain(i..words.len().min(i + 2)).nth(1).map_or("", |l| l.as_str()));
     let Some((text, panes)) = words.split_last().filter(|w| !w.1.is_empty() && !w.0.trim().is_empty()) else {
         eprintln!("ph: {}", rows::usage("tell"));
@@ -19,6 +19,7 @@ pub fn tell(a: &[String]) -> i32 {
     let wrong = match yes {
         Some(_) if later => "a yes is not held for later",
         Some(_) if panes.len() > 1 => "a yes is for one pane, the one that asked",
+        _ if wake && later => "--wake begins a turn and --later begins none: choose one",
         // To the daemon an empty line is no yes.
         Some("") => "the mandate has no line \"\"",
         _ => "",
@@ -30,7 +31,7 @@ pub fn tell(a: &[String]) -> i32 {
     // Said at the end: whoever reads it may have stopped, which ends ph, and the others are to get it too.
     let (mut all, mut said, mut errors) = (Vec::new(), String::new(), String::new());
     // To all of them at once, since each takes the pause before its Enter and its agent's time to begin.
-    let ask = |pane: &String| client::ask(json!({"op": "tell", "pane": pane, "text": text, "yes": yes.unwrap_or(""), "state": if later { "later" } else { "" }}));
+    let ask = |pane: &String| client::ask(json!({"op": "tell", "pane": pane, "text": text, "yes": yes.unwrap_or(""), "state": if later { "later" } else if wake { "wake" } else { "" }}));
     let answers: Vec<_> = std::thread::scope(|s| {
         let asked: Vec<_> = panes.iter().map(|p| s.spawn(|| ask(p))).collect();
         asked.into_iter().map(|a| a.join().unwrap_or_else(|_| Err("ph failed".into()))).collect()
@@ -42,7 +43,7 @@ pub fn tell(a: &[String]) -> i32 {
         };
         if !why.is_empty() {
             // One that the daemon refused says that itself.
-            errors += &if why.ends_with("; nothing was sent") { format!("ph: {why}\n") } else { format!("ph: {pane} did not get it: {why}\n") };
+            errors += &if why.contains(" nothing was sent") { format!("ph: {why}\n") } else { format!("ph: {pane} did not get it: {why}\n") };
         } else {
             said += &format!("{pane} {answer}\n");
         }

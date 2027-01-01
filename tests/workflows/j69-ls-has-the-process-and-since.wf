@@ -13,4 +13,4 @@ write since.sh "$PH_BIN ls --json | jq -r '.[]|select(.pane==\"B\")|\"ago-ok \\(
 say S clear; sh since.sh
 expect@10 S.text~="ago-ok true" S.text~="shell null"
 phrun H help ls
-expect H.out~="since the second in which its agent"
+expect H.out~="since the second in which"

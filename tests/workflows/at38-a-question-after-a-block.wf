@@ -60,5 +60,5 @@ expect@5 A.text!~="r to retry"
 say A dialog ask
 expect@5 A.state=done A.text~="Run anyway?"
 advance 11000
-phrun P tell A "go on"
+phrun P tell --wake A "go on"
 expect@5 P.out!~="held" A.text~="go on"

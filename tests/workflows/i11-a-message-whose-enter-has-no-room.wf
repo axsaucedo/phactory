@@ -6,7 +6,7 @@ write fill.sh "x=$(head -c 100000 /dev/zero | tr '\\0' '\\1'); i=0; while [ $i -
 # What is too long has no room and says how much waits, so the first message, with room for all, shows how much one takes with its Enter. Then,
 # in the 300 ms between a text and its Enter, the rest is filled to the last byte. On a busy Mac the Enter can be faster: then one byte
 # more waits, or that rest has no room either, and nothing is filled. That message was submitted, and the next one is tried.
-write race.sh "b=$(head -c 5000 /dev/zero | tr '\\0' '\\1')\nwaits() { o=$($PH_BIN send A \"$b\" 2>&1); o=${o%% bytes wait*}; w=${o##* }; }\nwaits; was=$w; $PH_BIN tell A 'the first' > told 2>&1; waits; one=$((w-was)); tries=0\nwhile [ $tries -lt 30 ] && ! grep -q 'bytes wait' told; do\ntries=$((tries+1)); waits; was=$w; looks=0\n$PH_BIN tell A 'the first' > told 2>&1 & t=$!\nwhile [ $w = $was ] && [ $looks -lt 500 ]; do looks=$((looks+1)); waits; done\n[ $((w-was)) = $((one-1)) ] && $PH_BIN send A \"${b:0:$((4194304-w))}\" 2> /dev/null\nwait $t; code=$?\ndone\necho $tries > tries; echo \"told code $code\"; cat told"
+write race.sh "b=$(head -c 5000 /dev/zero | tr '\\0' '\\1')\nwaits() { o=$($PH_BIN send A \"$b\" 2>&1); o=${o%% bytes wait*}; w=${o##* }; }\nwaits; was=$w; $PH_BIN tell --wake A 'the first' > told 2>&1; waits; one=$((w-was)); tries=0\nwhile [ $tries -lt 30 ] && ! grep -q 'bytes wait' told; do\ntries=$((tries+1)); waits; was=$w; looks=0\n$PH_BIN tell --wake A 'the first' > told 2>&1 & t=$!\nwhile [ $w = $was ] && [ $looks -lt 500 ]; do looks=$((looks+1)); waits; done\n[ $((w-was)) = $((one-1)) ] && $PH_BIN send A \"${b:0:$((4194304-w))}\" 2> /dev/null\nwait $t; code=$?\ndone\necho $tries > tries; echo \"told code $code\"; cat told"
 newtab A fake agent --paste
 newtab S /bin/sh
 expect A.state=idle
@@ -19,5 +19,5 @@ expect S.text~="told code 1" S.text~="the text was typed, but not submitted, sin
 write hears ""
 expect@10 A.text~="the first"
 advance 60000
-phrun P tell A "the second"
+phrun P tell --wake A "the second"
 expect@10 P.code=0 P.out="A held" A.text!~="the second"

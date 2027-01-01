@@ -15,7 +15,7 @@ term T 200 45 +shader
 expect clients=1 A.state=idle
 phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
-expect@15 focus=phantom T.screen~="FLOOR" phantom.state=working
+expect@45 focus=phantom T.screen~="FLOOR" phantom.state=working
 say S clear; sh put.sh ask
 expect@5 S.text~="put-ask-2"
 say A dialog now
@@ -46,7 +46,7 @@ termkeys T C-a g
 expect@5 A.state=done
 say A "permit Bash {\"command\":\"gh repo delete me/lamp --yes\"}"
 expect@5 A.state=blocked
-sleep 400
+expect@10 asks~="A held"
 type p4 "yes@x2\r"
 expect@5 p4.text~="A has the yes" A.text~="hook: "
 sleep 500

@@ -14,7 +14,7 @@ pub const HOLD: i64 = 86400;
 /// So many seconds a yes counts for a command that did not wait for it.
 pub const COUNTS: i64 = 900;
 /// A longer one is answered in its pane only: nobody reads all of it on a card.
-const MOST: usize = 6000;
+pub const MOST: usize = 6000;
 
 /// The rules by which Claude Code asks by itself, as they stand in its settings, by the host user's yes of 28 December 2026 to these acts and
 /// not to every push, which would be far too many questions. They hold without ph too. What waits for a yes is decided in command.rs,

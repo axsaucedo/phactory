@@ -27,6 +27,8 @@ use std::time::Duration;
 const KEPT: usize = 5;
 /// The file of the messages that wait.
 const WAITING: &str = "tells.json";
+/// And of those of `ph tell --later` (tell.rs).
+pub(super) const LATER: &str = "later.json";
 /// How long the status line says that something cannot be saved.
 const SAID: Duration = Duration::from_secs(8);
 
@@ -106,18 +108,12 @@ struct SavedPane {
     /// What its session needs him for.
     #[serde(default)]
     needs: String,
-    /// How it said that its work ended, and what waits to be tried of that.
+    /// How it said that its work ended.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     proof: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    to_try: String,
     /// It has a card or a yes that did not hold it up (permit.rs). Only that, and never which.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     owes: bool,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    tried: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    wrong: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     env: BTreeMap<String, String>,
     /// A row of this feed that he opened, and what it is called.
@@ -181,6 +177,9 @@ struct Settings {
     /// Which plugin has set `panel` and `map`. `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     by: crate::plug::By,
+    /// Those that the phantom may update (bring.rs).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    own: BTreeMap<String, (String, String)>,
     /// Where the history of the phantom's notes is sent, if they gave an address. `ph phantom-send` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     backup: String,
@@ -216,6 +215,7 @@ impl Core {
         self.lead.panel = s.panel;
         self.lead.map = s.map;
         self.lead.by = s.by;
+        self.lead.own = s.own;
         self.lead.backup = s.backup;
         self.lead.agreed = crate::lead::keep::agreed();
         self.awake.mode = s.awake;
@@ -264,7 +264,7 @@ impl Core {
 
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), by: self.lead.by.clone(), backup: self.lead.backup.clone(), awake: self.awake.mode.clone(), copilot: self.copilot.clone(), copilot_account: self.account.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), by: self.lead.by.clone(), own: self.lead.own.clone(), backup: self.lead.backup.clone(), awake: self.awake.mode.clone(), copilot: self.copilot.clone(), copilot_account: self.account.clone() }) else { return };
         if b == self.last_settings {
             return;
         }
@@ -329,7 +329,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), given: p.given, explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), owes: self.permits.owes(p.id), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, opener: p.opener, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() }, from: if p.here.is_empty() || p.here == p.cwd { String::new() } else { p.cwd.clone() }, ran: p.ran.clone(), held: p.held.clone(), unknown: if p.agent.is_none() { p.fg.as_ref().and_then(|f| f.agent).map_or(String::new(), |a| a.1.into()) } else { String::new() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), given: p.given, explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), owes: self.permits.owes(p.id) || self.brings(p.id), by: p.by, opener: p.opener, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() }, from: if p.here.is_empty() || p.here == p.cwd { String::new() } else { p.cwd.clone() }, ran: p.ran.clone(), held: p.held.clone(), unknown: if p.agent.is_none() { p.fg.as_ref().and_then(|f| f.agent).map_or(String::new(), |a| a.1.into()) } else { String::new() } }))
                 .collect(),
         }
     }
@@ -469,8 +469,9 @@ impl Core {
             // Forgotten on purpose, the messages go with the panes that they were for. A broken layout takes none of them with it.
             if !there {
                 self.save_waiting(&[]);
+                self.keep_later();
             } else if let Some(d) = self.dir() {
-                set_aside(&format!("{d}/{WAITING}"));
+                [WAITING, LATER].iter().for_each(|f| set_aside(&format!("{d}/{f}")));
             }
             return;
         };
@@ -576,7 +577,7 @@ impl Core {
                 p.floor = floor == Some(id);
                 p.parent = sp.parent.clone();
                 p.about = sp.about.clone();
-                (p.proof, p.to_try, p.tried, p.wrong) = (sp.proof.clone(), sp.to_try.clone(), sp.tried.clone(), sp.wrong.clone());
+                p.proof = sp.proof.clone();
                 (p.by, p.opener) = (sp.by, sp.opener);
                 p.auto = sp.auto.clone();
                 p.project = sp.project.clone();
@@ -659,7 +660,7 @@ impl Core {
 }
 
 /// Kept under another name, so that the next write does not go over it.
-fn set_aside(file: &str) {
+pub(super) fn set_aside(file: &str) {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let _ = std::fs::rename(file, format!("{file}.unreadable-{secs}"));
 }

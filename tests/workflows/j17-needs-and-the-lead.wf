@@ -18,7 +18,7 @@ expect@10 waits>=2
 say A needs 4 downloads
 expect@5 A.state=working W.code=0 W.out~="A needs: 4 downloads\nsince " J.out~="\"message\":\"4 downloads\"" J.out~="\"why\":\"needs\"" J.out!~="blocked"
 # While it works, and once it has stopped.
-phrun T tell A "go on"
+phrun T tell --wake A "go on"
 expect T.code=0 T.out="A queued" A.kind=needs A.msg="4 downloads"
 write cue.sh "PH_PANE=B $PH_BIN send A \"$*\" --enter"
 phbg X wait --any --since W.since
@@ -28,7 +28,7 @@ say S sh cue.sh finish
 expect@5 A.text~="not typed by the host user: go on" A.state=working A.kind=needs
 say S sh cue.sh finish
 expect@5 A.state=blocked X.code=0 X.out~="A blocked: needs: 4 downloads\nsince "
-phrun T tell A "go on"
+phrun T tell --wake A "go on"
 expect T.code=0 A.state=working A.kind=needs A.msg="4 downloads"
 say S sh cue.sh finish
 expect@5 A.state=blocked A.kind=needs
@@ -37,7 +37,7 @@ say A yes
 expect A.kind= A.state=idle
 phrun K set phantom=true
 newtab phantom /bin/sh
-write tell.sh "$PH_BIN tell B 'small commits'"
+write tell.sh "$PH_BIN tell --wake B 'small commits'"
 say B finish
 expect B.state=done
 say phantom sh tell.sh

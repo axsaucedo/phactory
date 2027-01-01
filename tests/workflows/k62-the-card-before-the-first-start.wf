@@ -10,7 +10,7 @@ expect@15 focus=phantom tabs=2 phantom.text~="This is the phantom: one session t
 say S sh ran.sh
 expect S.text~="0\nlooked"
 # What is no key for the card.
-phrun M tell phantom "how are you?"
+phrun M tell --wake phantom "how are you?"
 expect M.code=1 M.err~="no agent runs there" phantom.text~="Enter  start it"
 termpaste T "now\nno\n"
 termkeys T x Down

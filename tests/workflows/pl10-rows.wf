@@ -26,7 +26,7 @@ phrun M send cart y --enter
 expect M.code=1 M.err~="cart is not open; ph focus cart opens it"
 phrun M send cart --key Enter
 expect M.code=1 M.err~="cart is not open"
-phrun M tell cart yes
+phrun M tell --wake cart yes
 expect M.code=1 M.err~="cart is not open; ph focus cart opens it; nothing was typed"
 termkeys T C-a w
 expect T.screen~="fix the cart · not open ← the boss" T.screen~="question: which shop?" T.screen~="the boss · not open" T.screen~="+2"

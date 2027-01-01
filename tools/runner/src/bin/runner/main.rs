@@ -462,9 +462,17 @@ fn run_one(cmd: &str, wf: &Arc<Workflow>) -> Outcome {
     std::thread::spawn(move || {
         let _ = done.send(wf::run(&wf2, &d2));
     });
-    let mut res = result.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| Outcome {
+    // Hung is one that has begun no step in that time, and not a long one that still goes on.
+    let mut steps = 0;
+    let ended = loop {
+        match result.recv_timeout(Duration::from_secs(120)) {
+            Err(_) if d.steps.load(Ordering::SeqCst) != steps => steps = d.steps.load(Ordering::SeqCst),
+            ended => break ended,
+        }
+    };
+    let mut res = ended.unwrap_or_else(|_| Outcome {
         name: wf.name.clone(),
-        msg: "workflow hung: no result in 120 s".into(),
+        msg: "workflow hung: no step began in 120 s".into(),
         ms: 30000.0,
         ..Default::default()
     });

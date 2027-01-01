@@ -266,13 +266,18 @@ impl Core {
             if c.then.is_empty() && !c.told && (c.asks.is_some() || !c.heard && c.held.is_none()) && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.works(c).is_none() && self.place_due().is_none() {
                 c.told = true;
                 self.cuts.going.push(Instant::now());
-                self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.{}", auto::clock(died), lost(&c.subs)));
+                let why = format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.{}", auto::clock(died), lost(&c.subs));
+                // The phantom's own hook waits from its start on, so nothing is typed there. Any other session begins a turn only by what is typed:
+                // one word, and its hook at each prompt gives it the rest (told.rs). Without a level it has no such hook, and the word has to do.
+                let level = self.panes.get(&c.id).is_some_and(|p| p.env.contains_key(crate::told::LEVEL));
+                let word = self.lead() != Some(c.id) && (!level || self.dir().is_some_and(|d| crate::told::leave(&d, &c.pane, &why)));
+                self.tell_from_ph(c.id, if word { "continue".into() } else { why });
             }
             if !c.then.is_empty() && !c.told && (late && c.asks.is_none() || self.is_back(c.id)) && self.place_due().is_none() {
                 self.cuts.going.push(Instant::now());
                 let (tx, rx) = sync_channel(1);
                 (c.told, c.answer) = (true, Some(rx));
-                self.tell(Req { pane: c.pane.clone(), from: c.pane.clone(), text: format!("You left yourself this line at {} (ph then), and ph was started again after it stopped at {}: {}{}", at_time(c.left), at_time(died), c.then, lost(&c.subs)), ..Default::default() }, tx);
+                self.tell(Req { pane: c.pane.clone(), from: c.pane.clone(), state: "wake".into(), text: format!("You left yourself this line at {} (ph then), and ph was started again after it stopped at {}: {}{}", at_time(c.left), at_time(died), c.then, lost(&c.subs)), ..Default::default() }, tx);
             }
             match c.answer.as_ref().map(Receiver::try_recv) {
                 Some(Ok(Some(r))) if r.ok => return false,
@@ -303,6 +308,11 @@ impl Core {
                 let says = if c.about.is_empty() { "ph stopped or was killed, work was running".into() } else { format!("cut by a restart of ph at {}, was: {}", auto::clock(died), c.about) };
                 self.broke_off(c.id, c.session.clone(), says, held);
             }
+        }
+        // ph told them, and 10 minutes later none of them has begun a turn: nobody else says that they stand still.
+        for c in all.iter_mut().filter(|c| c.told && !c.twice && c.then.is_empty() && !c.heard && c.held.is_some_and(|h| h <= clock::epoch())) {
+            (c.heard, woken) = (true, true);
+            self.event(c.id, "cut", format!("{}; ph told it to go on, and it has not begun a turn in 10 minutes: look at its screen", c.how(died)));
         }
         // Until it is a row it is cut also for the ph after the next stop.
         all.retain(|c| c.held.is_none_or(|h| h > clock::epoch()));

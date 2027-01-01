@@ -80,11 +80,6 @@ impl Core {
         p.resuming && self.missing_due().is_some() || self.fg_info(p).agent.is_some() || agents::kind(&proc::name(p.agent_project.0)).is_some()
     }
 
-    /// Whether the host user asks: from outside of every pane, or by hand in a shell of theirs.
-    pub(super) fn they_ask(&self, r: &Req) -> bool {
-        !r.claims && self.panes.values().find(|p| p.name == r.from).is_none_or(|p| self.theirs(p.id, &r.line))
-    }
-
     /// Whether pane `id` was started by `me`, or by one that is under it.
     fn is_under(&self, id: PaneId, me: PaneId) -> bool {
         let mut at = id;
@@ -129,7 +124,6 @@ impl Core {
             // One could give itself all rights that way.
             "set" if r.argv.iter().any(|w| w.starts_with("copilot=") || w.starts_with("copilot-account=")) => return if theirs() { Ok(()) } else { Err("only the host user sets the options and the account of Copilot".into()) },
             "hook" | "needs" | "done" | "then" if target != Some(me) => return if theirs() { Ok(()) } else { Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from)) },
-            "tried" if target == Some(me) => return Err("who built it cannot say that it was tried: another session does, or the host user".into()),
             "send" | "key" => {
                 let not = target.filter(|id| !under(*id));
                 // The phantom too. What it started itself is no exception, nor is any key.

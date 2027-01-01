@@ -33,7 +33,7 @@ say S sh lines.sh
 expect S.text~="\n3 lines"
 restart
 expect@20 A.state=working B.state=working C.text~="No conversation found" D.state=idle
-expect A.text~="took 1 lines: From ph: ph stopped at " B.text~="took 1 lines: From ph: ph stopped at " D.text!~="From ph"
+expect A.text~="took 1 lines: continue" B.text~="took 1 lines: continue" D.text!~="continue"
 focus S
 say S clear; $PH_FAKE as phantom sh wait.sh 1 SessionStart
 # So long it may still come back by itself. ph looks at these with each thing that is due, and a wait that has heard something is no longer held.
@@ -46,8 +46,8 @@ expect@20 S.text~="code 2\n" S.text~="\nend" S.text~=" C \"cherries\" cut: by a 
 say S clear; $PH_FAKE as phantom sh wait.sh 2 Stop
 expect@10 waits>=1
 say C claude --session-id s-c
-expect@10 C.state=idle C.text!~="From ph"
-phrun N tell C "go on"
+expect@10 C.state=idle C.text!~="continue"
+phrun N tell --wake C "go on"
 expect N.code=0 C.state=working
 advance 601000
 expect@10 waits>=1 S.text!~="code"

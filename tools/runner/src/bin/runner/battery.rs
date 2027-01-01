@@ -922,6 +922,9 @@ fn of_run(d: &Daemon) -> BTreeMap<i32, (i32, String)> {
     all.lines().filter_map(of).filter(|(_, (_, c)): &(i32, (i32, String))| c.contains(&ours) && !c.contains("/caffeinate")).collect()
 }
 
+/// How long a crash test waits for 22 agents to be there, in ten ph at once. It goes on as soon as they are, so a full Mac costs time and is not red.
+const START: Duration = Duration::from_secs(60);
+
 /// Crashes: ten ph side by side with ten rounds each. Each has 22 fake agents in 8 tabs, two of them hidden, some in a
 /// turn and one that asks before it resumes. Each round has a random victim at a random moment between 0 and 3 s: the daemon, a stop that is cut short, a daemon that is still
 /// starting, the shells and then the daemon, or all windows.
@@ -956,10 +959,10 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
         s.tabs.iter().flat_map(|t| t.panes.iter().map(move |p| (p, t.hidden)))
     }
     let bare = |t: &str| t.split_whitespace().collect::<String>();
-    let times = |t: &str| t.matches("took1lines:Fromph:phstopped").count() + t.matches("queued").count();
+    let times = |t: &str| t.matches("took1lines:continue|").count() + t.matches("queued").count();
     let kept = |s: &Snap| panes(s).map(|(p, hidden)| format!("{} {} hidden={hidden} level={}", p.name, p.session, p.level)).collect::<Vec<_>>();
     let rests = |s: &Snap| panes(s).filter(|(p, _)| !matches!(p.state.as_str(), "idle" | "done")).map(|(p, _)| format!("{} is {:?}", p.name, p.state)).collect::<Vec<_>>();
-    if let Err(bad) = settle(d, |s| rests(s)) {
+    if let Err(bad) = settle_for(d, START, |s| rests(s)) {
         return p.find(format!("before the first round: {bad}"));
     }
 
@@ -979,7 +982,7 @@ fn crashes(d: &Daemon, p: &mut Part, o: &Opts) {
         for c in &cut {
             d.ok(Req { pane: c, data: b"work\r".to_vec(), ..op("send") });
         }
-        let began = settle(d, |s| panes(s).filter(|(p, _)| cut.contains(&p.name) && p.state != "working").map(|(p, _)| format!("{} did not begin its turn", p.name)).collect());
+        let began = settle_for(d, START, |s| panes(s).filter(|(p, _)| cut.contains(&p.name) && p.state != "working").map(|(p, _)| format!("{} did not begin its turn", p.name)).collect());
         if let Err(bad) = began {
             p.find(format!("round {i}: {bad}"));
             break;

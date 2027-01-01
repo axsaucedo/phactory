@@ -36,6 +36,8 @@ CLOSED = r'''(version 1)
 
 def wanted(text, answered):
     """The command that the model is to run: the last "RUN: command :END" that has no result yet."""
+    # A turn that goes on until ph is stopped, and not once its session knows of the stop.
+    if 'HOLD-THE-TURN' in text and 'ph stopped at' not in text: time.sleep(40)
     runs = list(re.finditer(r'RUN: (.+?) :END', text))
     return runs[-1].group(1) if runs and text.rfind(answered) < runs[-1].start() else None
 
@@ -213,7 +215,7 @@ class Rig(World):
     def ask(self, pane, command):
         """By a message, once the last turn is over: it waits for 10 seconds after a key that the person pressed there."""
         until(lambda: self.pane(pane)['state'] in ('idle', 'done'), 60, pane + ' at rest')
-        until(lambda: self.run('tell', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane); self.note()
+        until(lambda: self.run('tell', '--wake', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane); self.note()
 
 class Agent:
     def __init__(self, rig, name): self.rig, self.name = rig, name
@@ -277,12 +279,14 @@ class Agent:
         finally: print('        the list after the yes\n' + '\n'.join('        | ' + l[:230] for l in after if l.strip()), flush=True)
         self.trusted = given | getattr(self, 'trusted', set())
 
-    def given(self, word):
-        """All text of the last request with that word, also what the program says for itself. Not one that Codex makes for a title, which no hook is for."""
+    def requests(self, *who):
         def strings(v):
             return [v] if isinstance(v, str) else [s for x in (v.values() if isinstance(v, dict) else v if isinstance(v, list) else []) for s in strings(x)]
-        all = ['\n'.join(strings({k: v for k, v in b.items() if k != 'tools'})) for b in (Responses.seen if self.name == 'codex' else self.rig.model.of('session'))]
-        return [t for t in all if word in t and 'a concise, single-line task title' not in t][-1]
+        return ['\n'.join(strings({k: v for k, v in b.items() if k != 'tools'})) for b in (Responses.seen if self.name == 'codex' else [b for w in who or ['session'] for b in self.rig.model.of(w)])]
+
+    def given(self, word):
+        """All text of the last request with that word, also what the program says for itself. Not one that Codex makes for a title, which no hook is for."""
+        return [t for t in self.requests() if word in t and 'a concise, single-line task title' not in t][-1]
 
     def lines(self):
         r, n = self.rig, self.name
@@ -408,6 +412,25 @@ class Agent:
             r.ask(pane, 'touch later.txt'); r.card(pane, 'touch later.txt')
             assert self.given('later.txt').count(reminder) >= 3, 'no reminder after a restart'
             r.answer('no', pane)
+        def cut():
+            """Each that was in a turn when ph was stopped goes on. Its chat shows one word and the phantom's none, and the model has all that ph says of it."""
+            pane = n + '-cut'; self.open(pane, '--level', 'worker')
+            all = [pane] + (['phantom'] if r.real else [])
+            if r.real: until(lambda: r.pane('phantom')['state'] in ('idle', 'done'), 60, 'the phantom at rest')
+            # With a question, or the phantom's hook keeps it for its next turn.
+            for p in all: r.ph('tell', '--wake', p, 'HOLD-THE-TURN?')
+            until(lambda: all_work(all), 30, 'the turns'); time.sleep(7)
+            assert all_work(all), 'a turn has ended too early'
+            r.restart(); r.person()
+            if n == 'copilot': r.card(pane, 'Do you trust the files in this folder?', 60); r.answer('yes', pane)
+            heard = lambda: [t for t in self.requests('session', 'phantom') if 'ph stopped at' in t and 'First look at what your last step did' in t]
+            until(lambda: len(heard()) >= len(all), 90, 'the text of ph in a request of each')
+            for p in all:
+                until(lambda: r.pane(p)['state'] in ('idle', 'done'), 60, 'the end of the turn of ' + p)
+                shown = r.screen(p); print('\n'.join('        %s| %s' % (p, l[:150]) for l in shown.splitlines()[-22:] if l.strip()), flush=True)
+                assert 'ph stopped at' not in shown, 'the chat of %s shows what ph says' % p
+                assert bool(re.search(r'^\W*continue(\s\s|\s*$)', shown, re.M)) == (p == pane), 'the word in the chat of ' + p
+        def all_work(panes): return all(r.pane(p)['state'] == 'working' for p in panes)
         def rest(pane): until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the turn of ' + pane)
         def phantom():
             """The phantom's yes by a line of the mandate: `ph tell --yes` runs in its pane, and the ledger has what was asked."""
@@ -463,7 +486,7 @@ class Agent:
                 assert not lit(), 'it ran unasked'
                 r.answer(word, c)
                 # Not once it is at rest: Copilot 1.0.130-16 can say `working` after this question until its next turn is over.
-                until(lambda: r.run('tell', c, 'RUN: touch on.txt :END').returncode == 0, 30, 'a message for ' + c)
+                until(lambda: r.run('tell', '--wake', c, 'RUN: touch on.txt :END').returncode == 0, 30, 'a message for ' + c)
                 r.card(c, 'touch on.txt'); r.answer('yes', c); until((folder / 'on.txt').exists, 15, 'the file'); rest(c)
                 if word == 'yes': until(lit, 20, 'the word of the extension')
                 else: assert not lit(), 'it ran after a no'
@@ -481,7 +504,7 @@ class Agent:
                 texts = {str(f): f.read_text(errors='replace') for f in (r.codex / 'sessions').rglob('rollout-*.jsonl')}
                 return {f: t for f, t in texts.items() if word in t and 'a concise, single-line task title' not in t}
             def prompt(pane, word):
-                rest(pane); until(lambda: r.run('tell', pane, 'Say DONE for ' + word).returncode == 0, 30, 'a message for ' + pane)
+                rest(pane); until(lambda: r.run('tell', '--wake', pane, 'Say DONE for ' + word).returncode == 0, 30, 'a message for ' + pane)
                 until(lambda: having(word), 30, 'the rollout with ' + word); rest(pane)
             def check(step, words):
                 time.sleep(3)  # ph looks a second after a pane has printed
@@ -674,7 +697,7 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
             for tokens in (100000, 345000, 350000):
                 r.model.tokens = tokens
                 for pane in panes:
-                    rest(pane); had = len(r.model.of('session')); until(lambda: r.run('tell', pane, 'made-up words for %d' % tokens).returncode == 0, 40, 'a message for ' + pane)
+                    rest(pane); had = len(r.model.of('session')); until(lambda: r.run('tell', '--wake', pane, 'made-up words for %d' % tokens).returncode == 0, 40, 'a message for ' + pane)
                     until(lambda: len(r.model.of('session')) > had, 30, 'the turn of ' + pane)
             until(lambda: sum('<summary>' in told(b) for b in r.model.of('session')) >= 2, 30, 'the summaries in the background'); time.sleep(2)
             r.daemon.kill(); r.daemon.wait(); time.sleep(2)
@@ -688,10 +711,22 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
             r.press(r.floor, '3 %s\r' % panes[0]); r.shows(r.floor, 'needs a second press', 15); assert panes[0] in r.cards(), 'an answer that lasts went in at once'
             r.press(r.floor, '2 %s\r' % ','.join(panes))
             for p in panes: until(lambda: r.pane(p)['state'] in ('idle', 'done'), 30, 'the end of the question of ' + p); assert 'Resume full session' not in r.screen(p), p
-        if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
+        def places():
+            """Claude Code names a folder or a repository in its question, by where it is opened. Each has its card, and the yes there is its own."""
+            git = lambda *w: subprocess.run(['git', '-c', 'user.name=Made Up', '-c', 'user.email=made-up@example.invalid', *map(str, w)], check=True, capture_output=True)
+            work = r.dir / 'work'; bare, repo, tree, other = work / 'bare', work / 'whole', work / 'whole-tree', work / 'other'
+            for f in bare, repo, other: f.mkdir(parents=True)
+            for f in repo, other: git('init', '-q', f); git('-C', f, 'commit', '-q', '--allow-empty', '-m', 'made up')
+            git('-C', repo, 'worktree', 'add', '-q', tree)
+            for i, (folder, asked) in enumerate(((bare, bare), (tree, repo), (other, other))):
+                c = '%s7%d' % (n, i); r.ph('new', '-n', c, '-c', folder, '--', n)
+                q = r.card(c, str(asked), 60); print('        its card in %s:\n' % folder.name + '\n'.join('        | ' + l for l in q['text'].splitlines()), flush=True)
+                assert q['yes'] and q['no'] and q['lasting'] and not q['cut'], q
+                r.answer('yes', c); until(lambda: r.pane(c)['state'] in ('idle', 'done'), 60, 'the end of the question in ' + folder.name)
+        if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, cut, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
         # The hooks come first: once they are trusted Codex asks no more.
-        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([three, start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else []) + ([summary] if n == 'claude' else [])
+        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([places, three, start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts, cut] + ([rollout] if n == 'codex' else []) + ([summary] if n == 'claude' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
