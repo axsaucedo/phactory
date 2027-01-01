@@ -12,10 +12,12 @@ say S sh rows.sh
 expect@5 S.text~="counted-2" S.text~="[\"A\"]"
 phrun R rename-tab 2 harbour
 expect R.code=0
-# A dialog comes before it and goes: what it needs waits again.
+# A dialog comes before it and goes: what it needs waits again, since the Enter that answers another question is no answer to it.
 say S sh cue.sh ask
 expect@5 A.kind=permission
-say S sh cue.sh y
+say A y
+expect@5 A.state=working
+say S sh cue.sh finish
 expect@5 A.kind=needs
 say S sh rows.sh
 expect@5 S.text~="counted-2" S.text~="[\"harbour\"]"
