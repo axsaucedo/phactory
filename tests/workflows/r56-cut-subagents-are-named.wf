@@ -15,5 +15,5 @@ say B report state=done,app=claude-code,id=ace02946fcbb48ff3
 sleep 1000
 crash
 expect@20 A.state=working B.state=working
-expect with-prompt/A~="Then go on with your work. These subagents of yours were cut too: writer one, reader two. Look at what they had done, and start again what is still needed."
-expect with-prompt/B~="Then go on with your work." with-prompt/B!~="These subagents" with-prompt/B!~="over before"
+expect with-prompt/A.last~="Then go on with your work. These subagents of yours were cut too: writer one, reader two. Look at what they had done, and start again what is still needed."
+expect with-prompt/B.last~="Then go on with your work." with-prompt/B.last!~="These subagents" with-prompt/B.last!~="over before"
