@@ -52,6 +52,6 @@ kill N
 expect focus=p3
 termsize T 160 40
 expect cols=160 T.row.39~="pane too small to split" tab.1.panes=S,p3,p2
-# A key with no text of its own is named by its letter.
-termkeys T C-a C-y
-expect T.row.39~="C-a C-y is no key of ph"
+# A key that types nothing has its name there.
+termkeys T C-a Backspace
+expect T.row.39~="C-a Backspace is no key of ph"
