@@ -22,8 +22,14 @@ const CHANGED: &str = "it came back with another account than before: /user swit
 /// something (BACK in cut.rs).
 const OPEN: Duration = Duration::from_secs(25);
 
-/// So long it has to end.
-const LEAVES: Duration = Duration::from_secs(4);
+/// So long it has to end: 1 second on a Mac at rest. A word to go on waits for it.
+const LEAVES: Duration = Duration::from_secs(20);
+
+/// So often it looks whether it has ended.
+const LOOK: Duration = Duration::from_millis(500);
+
+/// So long after the signal its end is still taken for an answer to it, and not for the wish of whoever closed it.
+const STILL: Duration = Duration::from_secs(120);
 
 /// So often it looks at a foot that it cannot read, once a second at most: the name can come a moment after the line to type in.
 const LOOKS: u8 = 10;
@@ -71,7 +77,7 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         let same = p.login.eq_ignore_ascii_case(name);
         let how = match std::mem::replace(&mut p.anew, Anew::No) {
-            ends @ Anew::Ends(..) => return p.anew = ends,
+            ends @ (Anew::Ends(..) | Anew::Stays(..)) => return p.anew = ends,
             _ if same => return p.wrong.clear(),
             Anew::No if p.wrong == name => return,
             // One that the host user has typed in since can be another one by their own wish.
@@ -82,7 +88,8 @@ impl Core {
                 // SAFETY: getpgid only asks, and says -1 of a process that is gone.
                 let group = unsafe { libc::getpgid(pid) };
                 if group != p.pid && pty::foreground(p.master.as_raw_fd()) == Some(group) {
-                    (p.anew, p.learn_due) = (Anew::Ends(again, Instant::now()), Some(Instant::now() + LEAVES));
+                    p.wrong = name.into(); // or it would be the one from before, if this one stays
+                    (p.anew, p.learn_due) = (Anew::Ends(again, Instant::now()), Some(Instant::now() + LOOK));
                     return pty::kill_group(group, libc::SIGTERM);
                 }
                 "ph could not start it anew"
@@ -107,13 +114,19 @@ impl Core {
     /// The one that was to end has ended, so its shell gets the command that brings it back once more. One that stays is left as it is.
     pub(super) fn back_anew(&mut self, id: PaneId) {
         let Some(p) = self.panes.get_mut(&id).filter(|p| p.exit.is_empty()) else { return };
-        let Anew::Ends(again, since) = &p.anew else { return };
+        let (Anew::Ends(again, since) | Anew::Stays(again, since)) = &p.anew else { return };
+        let (since, stays) = (*since, matches!(p.anew, Anew::Stays(..)));
+        if stays && (since.elapsed() >= STILL || p.typed.is_some()) {
+            return p.anew = Anew::No;
+        }
         if pty::foreground(p.master.as_raw_fd()) == Some(p.pid) {
             p.input.send(format!("{again}\r").into_bytes());
             (p.anew, p.resuming) = (Anew::Was, true);
-        } else if since.elapsed() >= LEAVES {
-            p.anew = Anew::No;
+        } else if !stays && since.elapsed() >= LEAVES {
+            (p.anew, p.learn_due) = (Anew::Stays(again.clone(), since), Some(Instant::now() + LOOK));
             self.another_account(id, "it did not end when ph wanted to start it anew");
+        } else {
+            p.learn_due = Some(Instant::now() + LOOK);
         }
     }
 

@@ -650,6 +650,8 @@ pub(super) enum Anew {
     May(String, Instant),
     /// It was told to end, and then that is typed once more.
     Ends(String, Instant),
+    /// It has not ended in time. If it still does soon, that is typed all the same.
+    Stays(String, Instant),
     Was,
 }
 
