@@ -20,6 +20,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 - Run a long command: `ph quick --shell --right 'ph heavy make test; echo "exit"_code=$?'` prints its pane. Then `ph wait PANE --text exit_code=` and `ph read PANE`.
 - Run a server the same way without `ph heavy`, and wait for its own words: `ph wait PANE --text "listening on"`.
 - Talk to a session: `ph tell PANE "TEXT"`. A message marked "not typed by the host user" comes from an agent, so it isn't the host user's word.
+- News that nobody has to act on: `ph tell PANE --later "TEXT"`. It wakes nobody and comes with the next real message.
 - Find a past session: `ph find WORDS`, then `ph open ID`.
 - Show the host user a page: `ph view FILE`, then end your turn. ph tells you when the host user closes it and where the comments are. Ask before you act on a comment marked (unfinished). If a session started you, give it the path instead.
 - Open many sessions at once: `ph apply`. Run something at set times: `ph auto add`. `ph help COMMAND` explains each.

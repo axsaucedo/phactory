@@ -4,7 +4,8 @@ often each of its lines ran, and this keeps the counts beside a copy of the sour
 
     choose.py begin           before that run: what the sources, the workflows and the test tools are
     choose.py learn PROGRAM   after that run: from its counts to tmp/trace/ran.pickle
-    choose.py                 the names for the change since then, and on stderr why, and what no workflow runs"""
+    choose.py                 the names for the change since then, first the quick ones, then the slow ones, then what no workflow runs;
+                              and on stderr why"""
 import difflib, hashlib, json, os, pathlib, pickle, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).resolve().parents[2]; T = ROOT / 'tmp/trace'; MOST = int(os.environ.get('MOST', 30))
@@ -156,6 +157,9 @@ def main():
         return 3 if blind or moved else 0
     slow = lambda n: took.get(n, 0) > SLOW
     for wave in (False, True): print(','.join(sorted(n for n in chosen if slow(n) == wave)))
+    # The last word of make fast, since what stands above a green run is not read.
+    unseen = blind + moved
+    print(', '.join(unseen[:5]) + (' and %d more' % (len(unseen) - 5) if len(unseen) > 5 else ''))
     return 0
 
 if __name__ == '__main__': sys.exit(learn(sys.argv[2]) if sys.argv[1:2] == ['learn'] else begin() if sys.argv[1:2] == ['begin'] else main())

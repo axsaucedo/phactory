@@ -160,8 +160,8 @@ impl Core {
         let at = self.rects(ti).get(&on).copied().unwrap_or_default();
         self.start_pane(id, name, r.argv.clone(), r.argv.clone(), (r.cwd.clone(), &env_of(r)?), size(at))?;
         let (zoomed, there, title) = (self.tabs[ti].zoom == Some(on), self.visible(on), plain(&r.title));
-        if let Some(p) = self.panes.get_mut(&on).filter(|_| !there) {
-            (p.page, p.waiting) = (format!("read {title}"), Instant::now());
+        if !there {
+            self.page_waits(on, &r.title);
         }
         if let Some(p) = self.panes.get_mut(&id) {
             p.explicit = true;
@@ -171,6 +171,12 @@ impl Core {
         self.relayout();
         self.mark_seen();
         Ok(id)
+    }
+
+    /// They are not where a page opens: the pane `id`, over which it stands or which it is itself, needs them to read it.
+    pub(super) fn page_waits(&mut self, id: PaneId, title: &str) {
+        self.panes.entry(id).and_modify(|p| (p.page, p.waiting) = (format!("read {}", plain(title)), Instant::now()));
+        self.settle(id);
     }
 
     /// He comes to a page: over a pane that is too narrow to read in, it has all beside the sidebar. Not
@@ -398,7 +404,7 @@ impl Core {
         self.last = Some(front);
         self.relayout();
         self.mark_seen();
-        self.focus_moved(Some(front));
+        self.focus_moved();
     }
 
     /// The quick prompt is a box to type in: about 84 by 18 cells whatever the

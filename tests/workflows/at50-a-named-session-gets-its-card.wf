@@ -1,0 +1,185 @@
+# A session of Claude Code that has a name, as the phantom, draws a rule with that name under its question, as the last thing on the screen. Its
+# question has a card with its keys all the same. A rule with a name says nothing where more stands below it, or something between it and the
+# question's own last row: then the question can be one that the session only quotes, and a yes would go to what really asks (at33).
+ref: the real Claude Code 2.1.358 as the phantom, in make agents-real, case lead. The question "Something new" and what is around the quoted ones are made up
+write phantom/.transcript "/an-older-talk"
+size 200 45
+newtab S /bin/sh
+newtab A fake:claude agent
+newtab N /bin/sh
+write floor.sh "exec $PH_FAKE floor"
+write asks.sh "jq -r '.[] | .kind + \" \" + .pane + \" yes=[\" + .yes + \"] no=[\" + .no + \"] \" + .text' phantom/asks.json; echo listed-$((1+1))"
+write real "──────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n A test\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n git push -q -f origin main\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ Hook PreToolUse:Bash requires confirmation for this command:\n │ ph asks the host user first, since it pushes by force, over what stands there [settings]\n settings.json to update hooks\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · esc to cancel\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n"
+write quoted "──────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n A test\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n git push -q -f origin main\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ Hook PreToolUse:Bash requires confirmation for this command:\n │ ph asks the host user first, since it pushes by force, over what stands there [settings]\n settings.json to update hooks\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · esc to cancel\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n──────────────────────────────────────────────────────────────────────────────────────────────────\n Something new\n\n ❯ Accept\n   Decline\n\n enter to select · esc to cancel\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n"
+write without "──────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n A test\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n git push -q -f origin main\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ Hook PreToolUse:Bash requires confirmation for this command:\n │ ph asks the host user first, since it pushes by force, over what stands there [settings]\n settings.json to update hooks\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · esc to cancel\n──────────────────────────────────────────────────────────────────────────────────────────────────\n Something new\n\n ❯ Accept\n   Decline\n\n enter to select · esc to cancel\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n"
+write box "──────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n A test\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n git push -q -f origin main\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ Hook PreToolUse:Bash requires confirmation for this command:\n │ ph asks the host user first, since it pushes by force, over what stands there [settings]\n settings.json to update hooks\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · esc to cancel\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n❯ \n──────────────────────────────────────────────────────────────────────────────────────────────────\n  don't ask on (shift+tab to cycle)\n"
+write apart "──────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n A test\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n git push -q -f origin main\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ Hook PreToolUse:Bash requires confirmation for this command:\n │ ph asks the host user first, since it pushes by force, over what stands there [settings]\n settings.json to update hooks\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · esc to cancel\n\n Something else, without a rule above it\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n"
+write empty-row "──────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n A test\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n git push -q -f origin main\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ Hook PreToolUse:Bash requires confirmation for this command:\n │ ph asks the host user first, since it pushes by force, over what stands there [settings]\n settings.json to update hooks\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · esc to cancel\n\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n"
+write last "──────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n A test\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n git push -q -f origin main\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ Hook PreToolUse:Bash requires confirmation for this command:\n │ ph asks the host user first, since it pushes by force, over what stands there [settings]\n settings.json to update hooks\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · esc to cancel\n Something else, without a rule above it · esc to cancel\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n"
+write inside "──────────────────────────────────────────────────────────────────────────────────────────────────\n Something new\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · esc to cancel\n\n ❯ Accept\n   Decline\n\n enter to select · esc to cancel\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n"
+write together "──────────────────────────────────────────────────────────────────────────────────────────────────\n Something new\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n ❯ Accept\n   Decline\n\n enter to select · esc to cancel\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n"
+write plain-inside "──────────────────────────────────────────────────────────────────────────────────────────────────\n Something new\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n tab to amend · esc to cancel\n\n ❯ Accept\n   Decline\n\n enter to select · esc to cancel\n"
+write plain-together "──────────────────────────────────────────────────────────────────────────────────────────────────\n Something new\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n ❯ Accept\n   Decline\n\n enter to select · esc to cancel\n"
+write start "\n\n──────────────────────────────────────────────────────────────────────────────────────────────────\n  This session is 11h old and 692.4k tokens.\n\n  Resuming the full session uses a lot of your usage limits. Resuming from a summary uses less.\n\n  ❯ 1. Resume from summary (instant, recommended)\n    2. Resume full session as-is\n    3. Don't ask again\n\n  enter to confirm · esc to cancel\n──────────────────────────────────────────────────────────────────────────────────────── phantom ─\n"
+write start.sh "clear; cat $PH_DIR/start; printf '\\033[?1004h\\033[H'; exec claude keylog"
+term T 200 45 +shader
+expect clients=1 A.state=idle
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+# Yes, and the rule is no part of what the card says.
+say A dialog real
+expect@5 A.state=blocked
+advance 1500
+expect@10 asks~="A dialog"
+say S clear; sh asks.sh
+expect@5 S.text~="dialog A yes=[Enter] no=[Down Enter]" S.text~="git push -q -f origin main" S.text~="ph asks the host user first" S.text~="tab to amend" S.text!~=" phantom ─" S.text~="listed-2"
+type p5 "yes\r"
+expect@5 A.text~="pressed \"\\r\""
+say A finish
+expect@5 A.state=done
+# No, and the rule is no part of what the card says.
+say A dialog real
+expect@5 A.state=blocked
+advance 1500
+expect@10 asks~="A dialog"
+say S clear; sh asks.sh
+expect@5 S.text~="dialog A yes=[Enter] no=[Down Enter]" S.text~="git push -q -f origin main" S.text~="ph asks the host user first" S.text~="tab to amend" S.text!~=" phantom ─" S.text~="listed-2"
+type p5 "no\r"
+expect@5 A.text~="pressed" A.text~="[B"
+say A finish
+expect@5 A.state=done
+# With an empty row above the rule.
+say A dialog empty-row
+expect@5 A.state=blocked
+advance 1500
+expect@10 asks~="A dialog"
+say S clear; sh asks.sh
+expect@5 S.text~="dialog A yes=[Enter] no=[Down Enter]" S.text~="git push -q -f origin main" S.text~="ph asks the host user first" S.text~="tab to amend" S.text!~=" phantom ─" S.text~="listed-2"
+type p5 "yes\r"
+expect@5 A.text~="pressed \"\\r\""
+say A finish
+expect@5 A.state=done
+# Quoted whole, with its rule and name, and below it asks one that ph does not know, in a session with a name too.
+say A dialog quoted
+expect@5 A.state=blocked
+advance 1500
+sleep 300
+advance 1500
+expect asks!~="A dialog"
+type p5 "yes\r"
+expect@5 p5.text~="nothing was answered" A.text!~="pressed" A.state=blocked
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+# Quoted without the rule, so the only name is under what really asks.
+say A dialog without
+expect@5 A.state=blocked
+advance 1500
+sleep 300
+advance 1500
+expect asks!~="A dialog"
+type p5 "yes\r"
+expect@5 p5.text~="nothing was answered" A.text!~="pressed" A.state=blocked
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+# Quoted, with the input box below.
+say A dialog box
+expect@5 A.state=blocked
+advance 1500
+sleep 300
+advance 1500
+expect asks!~="A dialog"
+type p5 "yes\r"
+expect@5 p5.text~="nothing was answered" A.text!~="pressed" A.state=blocked
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+# Something stands between the last row and the rule.
+say A dialog apart
+expect@5 A.state=blocked
+advance 1500
+sleep 300
+advance 1500
+expect asks!~="A dialog"
+type p5 "yes\r"
+expect@5 p5.text~="nothing was answered" A.text!~="pressed" A.state=blocked
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+# The same, and what stands between ends as a last row does.
+say A dialog last
+expect@5 A.state=blocked
+advance 1500
+sleep 300
+advance 1500
+expect asks!~="A dialog"
+type p5 "yes\r"
+expect@5 p5.text~="nothing was answered" A.text!~="pressed" A.state=blocked
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+# Two marked answers, with a last row under each.
+say A dialog inside
+expect@5 A.state=blocked
+advance 1500
+sleep 300
+advance 1500
+expect asks!~="A dialog"
+type p5 "yes\r"
+expect@5 p5.text~="nothing was answered" A.text!~="pressed" A.state=blocked
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+# Two marked answers, with one last row.
+say A dialog together
+expect@5 A.state=blocked
+advance 1500
+sleep 300
+advance 1500
+expect asks!~="A dialog"
+type p5 "yes\r"
+expect@5 p5.text~="nothing was answered" A.text!~="pressed" A.state=blocked
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+# Both in a session without a name.
+say A dialog plain-inside
+expect@5 A.state=blocked
+advance 1500
+sleep 300
+advance 1500
+expect asks!~="A dialog"
+type p5 "yes\r"
+expect@5 p5.text~="nothing was answered" A.text!~="pressed" A.state=blocked
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+say A dialog plain-together
+expect@5 A.state=blocked
+advance 1500
+sleep 300
+advance 1500
+expect asks!~="A dialog"
+type p5 "yes\r"
+expect@5 p5.text~="nothing was answered" A.text!~="pressed" A.state=blocked
+type A "\r"
+expect@5 A.text~="pressed"
+say A finish
+expect@5 A.state=done
+# A question at the start of a session with a name: its pane waits, and it has a card.
+say N sh $PH_DIR/start.sh
+expect@5 N.text~="Resume full session as-is" N.text~="keys ready"
+advance 1500
+expect@10 N.state=blocked
+advance 1500
+expect@10 asks~="N dialog"

@@ -80,10 +80,10 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> added & apply & auto & client & find & heavy & input & lead & notify & permit & plug & quick & rows & screen & server & setup & tell & told & view & waiting
+  main --> added & apply & auto & client & find & heavy & input & lead & notify & permit & plug & quick & ran & rows & screen & server & setup & tell & told & view & waiting
   added --> client & index & plug & quick
   agents --> proc & told
-  apply --> client & find
+  apply --> client & find & told
   auto --> agents & client & quick & rows
   client --> command & fx & permit & proto & server
   clock
@@ -94,8 +94,9 @@ flowchart TD
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
   ended --> proc
   find --> agents & client & draw & index & look & plug & proc & rows & state & temp & told & waiting
+  full --> command & permit
   fx --> auto & clock & draw & layout & look & state
-  heavy --> client & clock & proc
+  heavy --> client & clock & main & proc & ran
   index --> agents & client & temp
   input --> clock & vt
   layout
@@ -104,13 +105,14 @@ flowchart TD
   marks --> look & state
   notes
   notify --> client & clock & layout & state
-  permit --> client & command & told
+  permit --> client & command & full & told
   pictures --> draw & marks & vt
   plug --> added & agents & client & layout & rows
   proc
   proto
   pty
   quick --> agents & auto & client & clock & draw & find & input & look & rows & state & temp & vt
+  ran --> auto & client & clock & proc
   rows --> layout & state & told
   screen --> vt
   server --> client & core & ended & proc & proto & pty & told
@@ -139,6 +141,7 @@ flowchart TD
 - `auto`: automations: the file that declares one, its schedule, the record of its runs, and `ph auto`. Starting a run is in `core`.
 - `find`: `ph find`, `ph show`, `ph open`, and the palette and the pickers of projects and folders, which are fzf over them.
 - `heavy`: `ph heavy`: a build or a test suite waits for its turn and runs at low priority.
+- `ran`: what `ph heavy` ran, when it waited, began and ended, and why it was red.
 - `permit`: the hook that holds a permission until it is answered on the Phactory Floor, and which acts those are.
 - `plug`: what a plugin's `plugin.conf` says, `ph plugins`, and its test.
 - `told`: the texts for agents (`src/texts/`): as files in ph's folder, and by flags to each agent that ph starts: the text of its level with who started it and its brief, and the reminder at its prompts (`ph remind`).

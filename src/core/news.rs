@@ -11,6 +11,8 @@ use crate::clock::{self, Instant};
 use crate::layout::PaneId;
 use crate::{auto, proc};
 use crate::proto::{Reply, Req};
+use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::collections::VecDeque;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -73,8 +75,8 @@ fn short(argv: &[String]) -> String {
 struct Event {
     number: u64,
     pane: String,
-    /// Which pane closed it, if one did: that is no news to itself.
-    by: String,
+    /// Which pane closed it, if one did, and which opened this page: that is no news to either.
+    by: [String; 2],
     why: &'static str,
     kind: String,
     message: String,
@@ -111,7 +113,8 @@ impl Core {
     pub(super) fn event(&mut self, id: PaneId, why: &'static str, message: String) {
         let Some(p) = self.panes.get(&id) else { return };
         self.news.last += 1;
-        self.news.events.push_back(Event { number: self.news.last, pane: p.name.clone(), by: p.closer.clone(), why, kind: if why == NEEDS { String::new() } else { p.kind.clone() }, message });
+        // Its notes come to the session that opened a page, so that this waits to be read, and is closed, is no news to it.
+        self.news.events.push_back(Event { number: self.news.last, pane: p.name.clone(), by: [p.closer.clone(), p.shown_by.clone()], why, kind: if why == NEEDS { String::new() } else { p.kind.clone() }, message });
         if self.news.events.len() > KEPT {
             self.news.first = self.news.events.pop_front().map_or(0, |e| e.number);
         }
@@ -120,7 +123,7 @@ impl Core {
     /// What no pane needs him for, but the Mac under them (mac.rs).
     pub(super) fn mac_event(&mut self, message: String) {
         self.news.last += 1;
-        self.news.events.push_back(Event { number: self.news.last, pane: String::new(), by: String::new(), why: NEEDS, kind: String::new(), message });
+        self.news.events.push_back(Event { number: self.news.last, pane: String::new(), by: Default::default(), why: NEEDS, kind: String::new(), message });
     }
 
     /// A pane goes from state `was` to the one it is in now.
@@ -140,7 +143,7 @@ impl Core {
     /// the number to go on from.
     pub(super) fn any_news(&self, a: &Any) -> Option<Reply> {
         let of = |e: &Event| serde_json::json!({"pane": e.pane, "why": e.why, "kind": e.kind, "message": e.message});
-        let mut events: Vec<_> = self.news.events.iter().filter(|e| e.number > a.since && e.pane != a.from && (e.by.is_empty() || e.by != a.from)).map(of).collect();
+        let mut events: Vec<_> = self.news.events.iter().filter(|e| e.number > a.since && e.pane != a.from && (a.from.is_empty() || !e.by.contains(&a.from))).map(of).collect();
         if a.since < self.news.first || a.since > self.news.last {
             events.insert(0, serde_json::json!({"pane": "", "why": "unknown", "kind": "", "message": "ph was restarted since that number, or too much has happened: look at ph ls"}));
         }
@@ -175,11 +178,27 @@ impl Core {
         self.news.last
     }
 
-    /// Agents that have worked for as long as a wait allows, with no turn ended, no commit
-    /// and no worker started or finished, each told once. What they print is no measure: Claude
-    /// Code shows a clock that runs, also when nothing else does.
+    /// A line on its screen that was not there at the last look is a step too, clocks apart: Claude Code's runs on when
+    /// nothing else does. It is dated back to that look, the latest time at which it was surely not there.
+    fn look(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        let lines: HashSet<u64> = p.text(false).lines().filter_map(without_clocks).collect();
+        if let Some((at, had)) = &p.looked
+            && *at >= p.since
+            && !lines.is_subset(had)
+        {
+            p.worker = Some(progress(p).max(*at));
+        }
+        p.looked = Some((Instant::now(), lines));
+    }
+
+    /// Agents that have worked for as long as a wait allows, with no turn ended, no commit,
+    /// no worker started or finished and nothing new on the screen, each told once.
     pub(super) fn find_stalled(&mut self) {
         let Some(limit) = self.shortest() else { return };
+        let due = |p: &Pane| stands(p).is_some_and(|t| Instant::now() >= (t + limit).min(next_look(p, limit)));
+        let due: Vec<PaneId> = self.panes.values().filter(|p| due(p)).map(|p| p.id).collect();
+        due.into_iter().for_each(|id| self.look(id));
         let late: Vec<PaneId> = self.panes.values().filter(|p| stands(p).is_some_and(|t| Instant::now() >= t + limit)).map(|p| p.id).collect();
         for id in late {
             // Looked at only now: its limit starts again from a commit made since.
@@ -202,6 +221,9 @@ impl Core {
     /// measure here either, so ph looks at the processes below it: a tool call of Claude Code leads a job of its own, and
     /// what the agent keeps beside it does not (seen with `ps` on 27 December 2026).
     pub(super) fn hangs(&mut self, id: PaneId) -> Option<(bool, String)> {
+        if self.panes.get(&id).is_some_and(|p| p.state == State::Working) {
+            self.look(id);
+        }
         let p = self.panes.get(&id)?;
         let works = |p: &Pane| p.state == State::Working && p.pid > 0 && progress(p).elapsed().as_secs() as i64 >= COMMAND;
         if !works(p) {
@@ -246,12 +268,26 @@ impl Core {
     /// When the next one has stalled.
     pub(super) fn stall_due(&self) -> Option<Instant> {
         let limit = self.shortest()?;
-        self.panes.values().filter_map(stands).min().map(|t| t + limit)
+        self.panes.values().filter_map(|p| Some((stands(p)? + limit).min(next_look(p, limit)))).min()
     }
 
     fn shortest(&self) -> Option<Duration> {
         self.waits.iter().filter_map(|w: &Wait| w.any.as_ref()).map(|a| a.stall).min()
     }
+}
+
+/// When the screen of one that works is to be read again: often enough that a change is not dated long before it was.
+fn next_look(p: &Pane, limit: Duration) -> Instant {
+    p.looked.as_ref().map_or(p.since, |l| l.0.max(p.since)) + limit / 10
+}
+
+/// A line of a screen without what a clock or another session changes: each word that begins with a digit, as a time or what
+/// is used of a plan, and the marks that spin. None if nothing is left.
+fn without_clocks(line: &str) -> Option<u64> {
+    let words: Vec<&str> = line.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty() && !w.starts_with(|c: char| c.is_ascii_digit())).collect();
+    let mut hash = DefaultHasher::new();
+    words.hash(&mut hash);
+    (!words.is_empty()).then(|| hash.finish())
 }
 
 /// How long ago the last commit was made in the repository or worktree that a folder is in:

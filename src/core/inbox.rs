@@ -190,7 +190,8 @@ impl Core {
     /// read in one pane, or two times it broke off. Those keep their age and have the later words. A question that had no words yet gets them.
     pub(super) fn comes(&mut self, mut new: Item) -> bool {
         let bare = |i: &Item| new.group == HOLDS && !i.pane.is_empty() && i.says.is_empty() && i.kind == new.kind;
-        let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS && !new.pane.is_empty() || bare(i) || (&i.who, &i.kind, i.said()) == (&new.who, &new.kind, new.said()));
+        // By who only without a pane: what a session is called changes while it asks, as with a new name of its tab.
+        let same = |i: &Item| (&i.pane, &i.run, &i.group) == (&new.pane, &new.run, &new.group) && (new.group != HOLDS && !new.pane.is_empty() || bare(i) || (!new.pane.is_empty() || i.who == new.who) && (&i.kind, i.said()) == (&new.kind, new.said()));
         if let Some(i) = self.inbox.open.iter_mut().find(|i| same(i)) {
             let late = bare(i);
             let more = !(new.group == HOLDS && !late || i.said() == new.says || new.says.is_empty());

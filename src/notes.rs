@@ -153,6 +153,8 @@ pub fn end(file: &Path, early: Option<&str>) -> std::io::Result<()> {
     if !line.is_empty() {
         fs::File::options().append(true).open(&from)?.write_all(line.as_bytes())?;
     }
+    // It is kept from now on, and his last letter can be weeks old.
+    let _ = fs::File::open(&from).and_then(|f| f.set_modified(SystemTime::now()));
     fs::rename(&from, file)
 }
 
@@ -175,11 +177,11 @@ pub fn end_left(dir: &str) {
     }
 }
 
-/// Delete the answers that are older than `KEPT`.
+/// Delete the answers that were closed longer than `KEPT` ago, but for those that a session is still to get.
 pub fn sweep(dir: &str) {
     for e in fs::read_dir(Path::new(dir).join("notes")).into_iter().flatten().flatten() {
         let old = e.metadata().is_ok_and(|m| m.is_file() && m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|a| a > KEPT)));
-        if old {
+        if old && !owed(&e.path()).exists() {
             let _ = fs::remove_file(e.path());
             let _ = fs::remove_file(of(&e.path()));
         }

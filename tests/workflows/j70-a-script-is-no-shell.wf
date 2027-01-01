@@ -1,0 +1,10 @@
+# A shell that was started to run a script or a command is not one that something can be typed into, and ph ls --json says so.
+ref: own
+size 160 40
+newtab S /bin/sh
+write run.sh "sleep 100"
+newtab A sh run.sh
+newtab B /bin/sh -c "sleep 100"
+write q.sh "$PH_BIN ls --json | jq -r '.[]|\"\\(.pane) \\(.shell)\"' | tr '\\n' ' '; echo"
+say S clear; sh q.sh
+expect@10 S.text~="S true A false B false"

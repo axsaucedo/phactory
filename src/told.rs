@@ -22,6 +22,11 @@ pub const NOT_TYPED: &str = "not typed by the host user:";
 /// The variable of a pane that says which session opened it, also for an agent that takes no such text.
 pub const STARTED_BY: &str = "PH_STARTED_BY";
 
+/// The skills of Claude Code that a session has which another one opened: their names with commas between them, none, or `ALL`.
+pub const SKILLS: &str = "PH_SKILLS";
+/// For one that the host user opened and put under another session later (`ph level`), also before ph knew this: it keeps what it had.
+pub const ALL: &str = "all";
+
 /// The level of a session below the master (the Phantom): `coordinator` (the main session of a project) or `worker`.
 pub const LEVEL: &str = "PH_LEVEL";
 
@@ -125,9 +130,9 @@ pub fn place(by: Option<String>, name: &str, level: &str) -> Vec<(&'static str, 
     [(LEVEL, level.into())].into_iter().chain(by.map(|b| (STARTED_BY, b))).collect()
 }
 
-/// The variables of a pane that are kept with it and given again after a restart: its own, and of ph's these two.
+/// The variables of a pane that are kept with it and given again after a restart: its own, and of ph's these three.
 pub fn kept(k: &str) -> bool {
-    !k.starts_with("PH_") || k == LEVEL || k == STARTED_BY
+    !k.starts_with("PH_") || k == LEVEL || k == STARTED_BY || k == SKILLS
 }
 
 /// The text of its level and what ph knows of this one session, or nothing without a level. `var` reads its environment.
@@ -147,7 +152,23 @@ fn text(var: &dyn Fn(&str) -> String, brief: Option<&str>) -> String {
         format!("{who}. To tell or ask it something while you work: `ph tell {by} \"TEXT\"`.")
     };
     let brief = brief.map(|b| format!(" Your brief is `{b}`: read all of it before you do anything else.")).unwrap_or_default();
-    format!("{}\n**This session:** {who}{brief}\n", level(of))
+    let skills: String = var(SKILLS).split(',').filter_map(|s| Some(format!("\n- {s}: `{}`", skill(s).ok()?))).collect();
+    let skills = if skills.is_empty() { skills } else { format!("\n\nSkills that you may use. Read the whole file, with the Read tool if you have one, before you do its job:{skills}") };
+    format!("{}\n**This session:** {who}{brief}{skills}\n", level(of))
+}
+
+/// The file of a skill by the name that Claude Code gives it: `PLUGIN:SKILL`, or `SKILL` for one in the host user's own folder. Those that
+/// come with Claude Code or with its account have none.
+pub fn skill(name: &str) -> Result<String, String> {
+    let dir = std::env::var("CLAUDE_CONFIG_DIR").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| format!("{}/.claude", std::env::var("HOME").unwrap_or_default()));
+    let (plugin, skill) = name.split_once(':').unwrap_or(("", name));
+    let in_plugins = || {
+        let all: Value = serde_json::from_str(&fs::read_to_string(format!("{dir}/plugins/installed_plugins.json")).ok()?).ok()?;
+        let of = all["plugins"].as_object()?.iter().filter(|(k, _)| k.split('@').next() == Some(plugin)).flat_map(|(_, v)| v.as_array().into_iter().flatten());
+        of.filter_map(|v| v["installPath"].as_str()).map(|p| format!("{p}/skills/{skill}/SKILL.md")).find(|f| Path::new(f).is_file())
+    };
+    let file = if skill.is_empty() || name.contains(['/', ',']) || name == ALL { None } else if plugin.is_empty() { Some(format!("{dir}/skills/{skill}/SKILL.md")).filter(|f| Path::new(f).is_file()) } else { in_plugins() };
+    file.ok_or(format!("no skill {name:?} in the plugins of Claude Code or in {dir}/skills; its name is PLUGIN:SKILL, as browser:z-browser"))
 }
 
 /// Codex takes it as a setting, which would take the place of one of his own: then ph adds nothing.
@@ -213,12 +234,18 @@ fn is_command(word: &str) -> bool {
     !word.starts_with(['-', '/']) && !word.contains(char::is_whitespace)
 }
 
-/// The settings for Claude Code, as it reads them beside those of the host user: the reminder, and no menu if nobody sits at the session. They
+/// The settings for Claude Code, as it reads them beside those of the host user: the reminder, no menu if nobody sits at the session, and less to read in one that a session opened. They
 /// stand in the command itself, so that no file can be missing, from another ph, or changed by somebody. Of two such flags it takes one, so theirs stays alone.
 fn settings(var: &dyn Fn(&str) -> String) -> String {
     let mut all = json!({"hooks": {"UserPromptSubmit": [{"hooks": [hook(&["remind"], REMINDS)]}]}});
     if NOBODY_SITS.iter().any(|k| !var(k).is_empty()) {
         all["permissions"] = json!({NO_MENU: true});
+    }
+    // Each step reads the whole talk again: one that a session opened has no list of skills, but for those that it was opened with (`text`), no tool
+    // Workflow, whose description alone is about 8,700 tokens, and less of a long output. An automation is left as it is.
+    if !var(STARTED_BY).is_empty() && var(SKILLS) != ALL {
+        all["permissions"]["deny"] = json!(["Skill", "Workflow"]);
+        all["env"] = json!({"BASH_MAX_OUTPUT_LENGTH": "10000"});
     }
     all.to_string()
 }
@@ -291,7 +318,7 @@ const CODEX_WORKS: [&str; 5] = ["resume", "fork", "exec", "e", "review"];
 
 /// Whether a word of a command line is one that ph gave, and gives anew at the next start.
 pub fn ours(word: &str) -> bool {
-    word.starts_with("developer_instructions") || word.starts_with(CODEX_HOOK) || word.starts_with(CODEX_CHECK) && word.contains(CHECKS) || word.starts_with("{\"hooks\":{\"UserPromptSubmit\"") && word.contains("\"remind\"") || word == strict() || word == hooks("copilot")
+    word.starts_with("developer_instructions") || word.starts_with(CODEX_HOOK) || word.starts_with(CODEX_CHECK) && word.contains(CHECKS) || word.starts_with('{') && word.contains("\"UserPromptSubmit\"") && word.contains("[\"remind\"]") || word == strict() || word == hooks("copilot")
 }
 
 /// The same for a line that is typed into a shell, where the host user's own functions add to it: the shell asks ph for the text
@@ -333,6 +360,24 @@ pub fn again(line: String, agent: &str, has: bool, auto: bool) -> String {
         _ => typed_check(agent, auto),
     };
     line + &more
+}
+
+/// A line of `ph apply` that starts an agent in the shell of a pane with a level: the same goes behind its first word, so that a
+/// session opened that way is told what one of `ph new` is.
+pub fn begins(line: &str) -> String {
+    let (first, rest) = line.split_once(' ').unwrap_or((line, ""));
+    let Some(agent) = agents::kind(first.rsplit('/').next().unwrap_or(first)) else { return line.into() };
+    if rest.split_whitespace().next().is_some_and(|w| is_command(w) && !w.starts_with(['\'', '"'])) {
+        return line.into();
+    }
+    // As `again`: a text of its own stays alone, and the settings are another thing.
+    let (theirs, own) = (["append-system-prompt", "developer_instructions"].iter().any(|w| line.contains(w)), line.contains("--settings"));
+    let more = match (theirs, agent) {
+        (false, _) => typed(agent, false, own),
+        (true, "claude") => typed_settings(own),
+        _ => typed_check(agent, false),
+    };
+    format!("{first}{more}{}{rest}", if rest.is_empty() { "" } else { " " })
 }
 
 /// `ph told [settings|codex|codex-hook|codex-check|copilot]`, for such a line and for Copilot's hook.

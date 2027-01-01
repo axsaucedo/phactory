@@ -89,7 +89,7 @@ pub fn spawn(argv: &[String], cwd: &str, env: &[(&str, String)], cols: u16, rows
         cmd.current_dir(cwd);
     }
     // Never let a pane believe it runs inside a tmux, nor that it is the session from which ph was restarted.
-    for k in ["TMUX", "TMUX_PANE", "PH_STARTED_BY", "PH_LEVEL", "PH_AUTO_NAME"] {
+    for k in ["TMUX", "TMUX_PANE", "PH_STARTED_BY", "PH_LEVEL", "PH_SKILLS", "PH_AUTO_NAME"] {
         cmd.env_remove(k);
     }
     cmd.env("TERM", "xterm-256color");
@@ -173,8 +173,21 @@ pub fn signal_name(sig: i32) -> String {
 /// How many bytes wait there that the program has not read, if it reads key by key as an agent does.
 pub fn unread(master: RawFd) -> i32 {
     let mut n = 0;
-    // SAFETY: FIONREAD writes one int, on a pty master we own. A master tells what waits for the other side.
-    unsafe { libc::ioctl(master, libc::FIONREAD, &mut n) };
+    // A Mac's master tells what waits for the other side. On Linux it tells what waits for us, so the other side is asked itself.
+    // SAFETY: TIOCGPTPEER opens the other side of a pty master we own, as an fd that is ours to close; FIONREAD writes one int.
+    #[cfg(target_os = "linux")]
+    unsafe {
+        let side = libc::ioctl(master, libc::TIOCGPTPEER, libc::O_RDONLY | libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC);
+        if side >= 0 {
+            libc::ioctl(side, libc::FIONREAD, &mut n);
+            libc::close(side);
+        }
+    }
+    // SAFETY: as above.
+    #[cfg(not(target_os = "linux"))]
+    unsafe {
+        libc::ioctl(master, libc::FIONREAD, &mut n)
+    };
     n
 }
 
