@@ -9,6 +9,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 - Commit each small step as soon as it works, 1 logical change per commit, with informative but brief commit messages.
 - ALWAYS run long work and other agents as sessions in ph, and name the model when you start one. This replaces headless runs, long subagents and tmux.
 - Run each build and test suite with `ph heavy`. It waits until the Mac has room, so never go around it.
+- In our own projects, CI runs only when you start it. Each workflow has `workflow_dispatch` as its only trigger, so no push, merge, pull request or schedule starts one. Start a run whenever your work needs it: `gh workflow run tests.yml --ref BRANCH`.
 - Ask before anything new becomes public, before anything irreversible or paid, before downloads, and before you change the host user's settings or instructions for agents.
 - Keep secrets, private names and session transcripts out of repositories, commits, pictures, logs and reports. Don't print tokens, environment variables or credential files.
 - Stop only processes that you started, by their process id. Ask before you run a stranger's program or drive a browser from here, since one crash can end every session.
