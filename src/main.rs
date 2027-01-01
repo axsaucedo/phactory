@@ -37,6 +37,7 @@ mod rows;
 mod screen;
 mod server;
 mod setup;
+mod shared;
 mod state;
 mod stream;
 #[cfg(feature = "forks")]
@@ -323,7 +324,7 @@ pub fn main() {
             arg(1).split(',').map(client::pane).collect::<Vec<_>>().into_iter().map(to).max().unwrap_or(0)
         }
         "tell" if a.len() > 2 => tell::tell(&a[1..]),
-        "compact" if a.len() > 1 => tell::compact(&a[1..]),
+        op @ ("compact" | "stop" | "go") if a.len() > 1 => tell::each(op, &a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().filter(|w| !w.starts_with("--")).map(|p| client::pane(p)).collect::<Vec<_>>().as_slice() {
             [] => wrong(),
             _ if [flag("--history"), flag("--answer"), flag("--last")].iter().filter(|f| **f).count() > 1 => fail(&format!("--history, --answer or --last; {}", rows::usage("read"))),

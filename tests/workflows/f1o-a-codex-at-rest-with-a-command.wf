@@ -1,0 +1,37 @@
+# A session of Codex at rest closes, and the screen does not say which of 2 it is. If a command of one of them runs in the background, the
+# status line says that it may still be running, and if none does there is nothing to say.
+ref: own
+size 200 40
+term T 200 40
+newtab S /bin/sh
+newtab A /bin/sh
+newtab B /bin/sh
+newtab C /bin/sh
+newtab D /bin/sh
+write up.sh "until [ -s server ]; do sleep 0.05; done; echo up-$((1+1))"
+write said.sh "clear; cat told 2>/dev/null; kill -0 $(cat server) && echo server lives; echo looked-$((1+1))"
+write end.sh "clear; kill $(cat server); echo over-$((1+1))"
+write threads "t-a|||a server for the shop|mend the door of the shop\nt-b||||mend the door of the shop\nt-c||||paint the wall of the shop\nt-d||||paint the wall of the shop"
+say A codex --session-id served-a
+say C codex --session-id served-c
+expect@10 A.state=idle C.state=idle
+say B codex app-server --listen unix:// threads
+say S sh up.sh
+expect@10 S.text~="up-2"
+say A turn mend the door of the shop
+say C turn paint the wall of the shop
+expect@5 A.state=working C.state=working
+say A finish
+say C finish
+expect@5 A.state!~=working C.state!~=working
+kill C
+gone C
+sleep 1500
+expect T.screen!~="may still be running"
+kill A
+gone A
+expect@5 T.screen~="Closed the Codex in A. Its last task may still be running"
+say S sh said.sh
+expect@5 S.text~="server lives\nlooked-2" S.text!~="ended" S.text!~="cleaned"
+say S sh end.sh
+expect@5 S.text~="over-2"

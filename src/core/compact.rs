@@ -104,12 +104,21 @@ fn thousands(n: u64) -> String {
 impl Core {
     /// Answers once it is over, or at once why nothing was typed.
     pub(super) fn compact(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
+        if r.all {
+            let _ = reply.send(Some(self.may(&r, None).map_or_else(Reply::err, |()| Reply::text(json!(self.sessions()).to_string()))));
+            return;
+        }
         self.log(json!({"op": "compact", "from": r.from, "pane": self.pane_word(&r.pane)}));
         let now = Instant::now();
         match self.begin_compact(&r) {
             Ok((pane, agent, file, at)) => self.compacts.push(Compact { pane, agent, file, at, entered: false, so_far: String::new(), next: now + PAUSE, until: now + LIMIT, reply }),
             Err(why) => _ = reply.send(Some(Reply::err(why))),
         }
+    }
+
+    /// For `--all`: every session but the phantom, hidden ones too. Each is then asked for alone.
+    fn sessions(&self) -> Vec<&String> {
+        self.panes.values().filter(|p| p.name != PHANTOM && self.lead() != Some(p.id) && self.fg_info(p).agent.is_some()).map(|p| &p.name).collect()
     }
 
     fn begin_compact(&mut self, r: &Req) -> Result<(PaneId, &'static str, String, u64), String> {

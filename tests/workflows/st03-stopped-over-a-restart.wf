@@ -1,0 +1,31 @@
+# A stopped session is still stopped after ph was killed: ph does not send it on, and what waited for it waits on, also
+# for longer than the 30 minutes that a message is held elsewhere. The one beside it, that was cut in its turn, is told to go on.
+ref: own
+size 160 40
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+newtab S /bin/sh
+expect@5 A.state=idle B.state=idle
+say A work
+say B work
+expect@5 A.state=working B.state=working
+phrun P stop A
+expect@5 P.code=0 A.state=idle
+phrun T tell A "are you there"
+expect@5 T.out="A held"
+phrun T tell A "or are you not"
+expect@5 T.out="A held"
+crash
+expect@10 A.state=idle B.text~="continue"
+advance 1900000
+expect A.text!~="continue" A.text!~="are you there" A.state=idle
+phrun T tell A "and now"
+expect@5 T.out="A held" A.text!~="and now"
+phrun G go A
+expect@5 G.out="A        goes on" A.text~="continue" A.state=working
+say A finish
+expect@5 A.text~="are you there" A.state=working
+say A finish
+expect@5 A.text~="or are you not"
+say A finish
+expect@5 A.text~="and now"

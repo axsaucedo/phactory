@@ -135,6 +135,11 @@ impl Core {
         }
         // A crash loses at most a minute of what a run printed.
         self.panes.keys().for_each(|id| self.keep_log(*id));
+        // What was due meanwhile is then missed, as while the Mac was off.
+        if self.all_stopped {
+            self.auto_due = Some(Instant::now() + if auto::faked().is_some() { FAKED } else { Duration::from_secs(60) });
+            return;
+        }
         let names = auto::names(&dir);
         if names.is_empty() {
             return; // nothing to look at, until one is added

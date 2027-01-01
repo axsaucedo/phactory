@@ -363,7 +363,7 @@ ph set copilot-account=NAME                                   # the account that
 
 ph gives a new Copilot those options that its command line does not have. Your word there counts, and a `--deny-tool` is added to yours. That is so for `ph new`, `ph open`, a quick prompt and an automation, and for a `copilot` that you type yourself, if your zsh loads ph's `prompt.zsh` (`ph setup --zshrc`) and has no function of that name. One that runs keeps what it has, also after a restart. ph refuses an option that it does not know, a prompt, a session and a variable (`$HOME`; a `~/` is fine).
 
-Copilot has no option for the account. With `copilot-account` ph reads the name at the foot of each Copilot once, and tells you if it is another one: `/user switch` in that Copilot changes it. In a narrow pane, or with the name switched off in Copilot's `/statusline`, ph cannot read it and says nothing.
+Copilot has no option for the account. With `copilot-account` ph reads the name at the foot of each Copilot once, and tells you if it is another one: `/user switch` in that Copilot changes it. After a restart of ph a Copilot can come back with another account than before. ph then starts it once more by itself, without any setting, and tells the phantom if that did not help. In a narrow pane, or with the name switched off in Copilot's `/statusline`, ph cannot read it and says nothing.
 
 While `copilot` has an option that gives rights, as `--yolo`, each new one gets it, also one that a session starts. For a Copilot that is to have less, take it out of the setting first. A `--deny-tool` on the command line still counts.
 
@@ -392,6 +392,8 @@ Agents may do this too, but close and hide only the sessions that they started, 
 **Size and cache.** Behind the folder of a session `ph ls` shows how much its talk holds and how long the provider still has it in its cache: `320k, cache 14 min` or `320k, cold`. A message to a cold session has it read all of that anew, which costs far more. So where `ph tell` refuses a message because its session rests, it says so if that one is cold with over 200,000 tokens. Of Codex you see the size only.
 
 **Compacting.** `ph compact p3 p5` has the agents there, Claude Code, Codex or Copilot, compact the talk of these sessions, and `ph compact --all` does it for every session but the phantom. It prints the size of each before and after, or why not. You and the phantom can run it, no other session. It leaves alone what works, asks something or has a line that you haven't sent: run it again later. Messages for a session wait until it is over, and a key of yours there can cancel it.
+
+**Stopping.** `ph stop p3 p5` halts these sessions at once, as the key of their program does, and keeps them still: a turn that one begins by itself is stopped again, and messages for it wait. `ph go p3 p5` lets them go on, with the one word `continue` to those whose turn was cut, and your own Enter in a pane does so there. `ph stop --all` stops every session but the phantom, and until `ph go --all` no automation starts and only your own words wake the phantom. You and the phantom can run both, no other session.
 
 ## Notifications when an agent needs you
 

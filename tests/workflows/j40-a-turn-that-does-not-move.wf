@@ -21,3 +21,14 @@ say A finish
 expect A.state=done
 phrun W waiting
 expect W.out!~="works since "
+# A commit is a step: with one since, the turn moves. Its time is a real one, so it is made once the clock has gone on.
+say A work
+expect A.state=working
+advance 1862000
+newtab S /bin/sh
+say S rm .git; mkdir -p .git/logs; echo two > .git/logs/HEAD; echo made-$((1+1))
+expect S.text~="made-2"
+advance 61000
+sleep 300
+phrun W waiting
+expect W.out!~="works since "

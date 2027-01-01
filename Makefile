@@ -13,14 +13,14 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := 8a5af521725ecef77b16d8c9a4e31c6805d889de
+EDITOR_AT    := dd5887ba9a069fe75e99569e5a3fbf455758633b
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := 65793cb2e2f39382825e16088dacf1fd620ca114
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
-MERMAID_AT   := 179e9606c6318dbfde90f9ae6b22a882464389bb
+MERMAID_AT   := 7bfcb05f73c7ce64f98dc1adfd0adbc8c72d06e0
 MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git
 # The Phactory Floor, a plugin that comes with ph. It is built with the editor above. Where its repository cannot be read, ph is built without it.
-FLOOR_AT     := 549a2ad8c66302ed8bafb68ab08e31e9d623bc7a
+FLOOR_AT     := 1b2ef99c835607f392c9a3fa758f4cbba3f28b0c
 FLOOR_FROM   ?= https://github.com/axsaucedo/phactory-floor.git
 FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py shipped/floor/pieces.py shipped/floor/docs
 
@@ -54,7 +54,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: fast fast-map fast-run fast-build record help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick test-part lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
+.PHONY: fast fast-map fast-run fast-build record record-help help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick test-part lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -260,8 +260,9 @@ fast-build: | $(GHOSTTY_DIR)/VERSION
 	@# Only after a new build: macOS looks longer at a program that has just got one more name.
 	@for n in $(FAST_AS); do [ $(FAST_IN)/debug/fast -ef $(FAST)$$n ] || ln -f $(FAST_IN)/debug/fast $(FAST)$$n; done
 
-# Most of them wait for something real, and a fork takes little of the processor.
-FAST_JOBS := 16
+# Most of them wait for something real, so a calm machine plays many at once. When as many programs want the processor as it has cores, 16
+# are no faster than 6 and take it from everybody else.
+FAST_JOBS = $(shell LC_ALL=C uptime | awk -v cores=$$(getconf _NPROCESSORS_ONLN) -F'averages?: ' '{ split($$2, load, /[, ]+/); print (load[1] + 0 < cores) ? 16 : 6 }')
 fast: fast-build ## While you work: the workflows that your change touches, in seconds (or make fast ONLY=q,p0). Before a merge it is make test-all
 	@only='$(subst $(comma),*$(comma),$(ONLY:%=%*))'; later=; blind=; \
 	[ -n "$$only" ] || { python3 -B tools/fast/choose.py > tmp/chosen || exit 1; { read -r only; read -r later; read -r blind; } < tmp/chosen; }; \
@@ -288,6 +289,9 @@ fast-map: ## Which workflow runs which line of ph, for make fast to choose by: a
 
 record: fast-build ## What the real agents draw and get at their questions, written down for the workflows that play it (AGENTS="codex copilot claude")
 	PH=$(FAST)target/release/ph python3 tools/agents-real/record.py $(AGENTS)
+
+record-help: fast-build ## The help of all commands, written down for j07, which compares it: do it after a change of a text, and read the diff
+	@ph="env -i PATH=$$PATH HOME=$(CURDIR)/tmp/nobody $(FAST)target/release/ph"; { $$ph help; $$ph help person; $$ph help scripts; } | sed -n 's/^  ph \([a-z-]*\).*/\1/p' | LC_ALL=C sort -u > tmp/names; { $$ph help; $$ph help person; $$ph help scripts; while read -r c; do $$ph help $$c; done < tmp/names; } > tests/recorded/help.txt
 
 lint: build tools ## Clippy with warnings as errors, the module graph, the skill, workflows that the runner cannot read, no kills by name and no name of yours in what ph ships, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings

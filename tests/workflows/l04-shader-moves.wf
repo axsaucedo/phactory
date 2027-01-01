@@ -7,14 +7,25 @@ term G 100 30 +shader
 expect clients=1 tabs=1
 phrun R rename-tab 1 shop
 expect G.fx=on G.fx.pane.1.box=rest G.fx.light~="rest 10,8 " G.fx.switch=rest
+# Tabs that have another place in a new size are there at once. They were on their way at no moment.
+newtab Z /bin/sh
+expect G.fx.tabs=2 G.fx.light~="rest " G.fx.switch=rest
+termkeys G
+termsize G 40 30
+expect cols=40 G.fx.grid=40,30 G.fx.since.tabs=0
+termsize G 100 30
+kill Z
+expect cols=100 G.fx.tabs=1 G.fx.moving=0
 split p1 h W fake agent
 expect G.fx.pane.1.from=0,1,100,28 G.fx.pane.2.from=100,1,0,28
 expect G.fx.moving=0 G.fx.pane.1.box=rest G.fx.pane.2.box=rest
 expect G.fx.ring~="rest"
 focus p1
 expect G.fx.ring="rest 50,1,50,28"
+# Each time is that of the clock, or the shader shows the movement as over or as not begun.
+advance 60000
 say W ask
-expect G.fx.pane.2.state=blocked G.fx.pane.2.news=moving G.fx.tab.1.news=moving
+expect G.fx.pane.2.state=blocked G.fx.pane.2.news=moving G.fx.pane.2.news.age<=5000 G.fx.tab.1.news=moving
 advance 6500
 expect@8 G.fx.pane.2.news=rest G.fx.tab.1.news=rest
 kill W
@@ -25,3 +36,13 @@ split B h C fake agent
 expect G.fx.moving=0 G.fx.panes=2
 termsize G 90 24 9 20
 expect cols=90 G.fx.grid=90,24 G.fx.window=90,24 G.fx.cell=9x20 G.fx.moving=0 G.fx.pane.1.box=rest G.fx.pane.2=45,1,45,22
+# A pane that is cut out of one in the lower half comes from its right, and not from below as if it were cut out of the one beside it.
+termsize G 100 30
+newtab P /bin/sh
+split P h Q /bin/sh
+split Q v R /bin/sh
+expect G.fx.panes=3
+advance 1000
+expect G.fx.moving=0
+split R h V /bin/sh
+expect G.fx.panes=4 G.fx.pane.4=75,15,25,14 G.fx.pane.4.from=100,15,0,14

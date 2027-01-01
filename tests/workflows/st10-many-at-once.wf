@@ -1,0 +1,54 @@
+# Twelve sessions of 3 programs that all work, each with a command behind it, are stopped by one ph stop --all within a few seconds, and none is
+# missed. ph go --all lets them go on a few at a time, since each pays for its whole talk at once.
+ref: own
+size 160 40
+newtab S /bin/sh
+write soft.sh "echo $$ > $1.id; while :; do sleep 1; done"
+write has.sh "until [ $(cat *.id 2>/dev/null | wc -l) -eq 12 ]; do sleep 0.05; done; echo all-$((1+1))"
+write who.sh "clear; n=0; for f in *.id; do kill -0 $(cat $f) 2>/dev/null && n=$((n+1)); done; echo $n run, looked-$((1+1))"
+newtab CL1 fake:claude agent --session-id s-cl1
+newtab CX1 fake:codex agent --session-id s-cx1
+newtab CP1 fake:copilot agent --session-id s-cp1
+newtab CL2 fake:claude agent --session-id s-cl2
+newtab CX2 fake:codex agent --session-id s-cx2
+newtab CP2 fake:copilot agent --session-id s-cp2
+newtab CL3 fake:claude agent --session-id s-cl3
+newtab CX3 fake:codex agent --session-id s-cx3
+newtab CP3 fake:copilot agent --session-id s-cp3
+newtab CL4 fake:claude agent --session-id s-cl4
+newtab CX4 fake:codex agent --session-id s-cx4
+newtab CP4 fake:copilot agent --session-id s-cp4
+expect@20 CL1.state=idle CX1.state=idle CP1.state=idle CL2.state=idle CX2.state=idle CP2.state=idle CL3.state=idle CX3.state=idle CP3.state=idle CL4.state=idle CX4.state=idle CP4.state=idle
+say CL1 spawn sh soft.sh CL1
+say CX1 spawn sh soft.sh CX1
+say CP1 spawn sh soft.sh CP1
+say CL2 spawn sh soft.sh CL2
+say CX2 spawn sh soft.sh CX2
+say CP2 spawn sh soft.sh CP2
+say CL3 spawn sh soft.sh CL3
+say CX3 spawn sh soft.sh CX3
+say CP3 spawn sh soft.sh CP3
+say CL4 spawn sh soft.sh CL4
+say CX4 spawn sh soft.sh CX4
+say CP4 spawn sh soft.sh CP4
+say S sh has.sh
+expect@15 S.text~="all-2"
+say CL1 work
+say CX1 work
+say CP1 work
+say CL2 work
+say CX2 work
+say CP2 work
+say CL3 work
+say CX3 work
+say CP3 work
+say CL4 work
+say CX4 work
+say CP4 work
+expect@10 CL1.state=working CX1.state=working CP1.state=working CL2.state=working CX2.state=working CP2.state=working CL3.state=working CX3.state=working CP3.state=working CL4.state=working CX4.state=working CP4.state=working
+phrun P stop --all
+expect@10 P.code=0 P.out~="CL1      stopped" P.out~="CX1      stopped" P.out~="CP1      stopped" P.out~="CL2      stopped" P.out~="CX2      stopped" P.out~="CP2      stopped" P.out~="CL3      stopped" P.out~="CX3      stopped" P.out~="CP3      stopped" P.out~="CL4      stopped" P.out~="CX4      stopped" P.out~="CP4      stopped" CL1.state=idle CX1.state=idle CP1.state=idle CL2.state=idle CX2.state=idle CP2.state=idle CL3.state=idle CX3.state=idle CP3.state=idle CL4.state=idle CX4.state=idle CP4.state=idle
+say S sh who.sh
+expect@5 S.text~="0 run, looked-2"
+phrun G go --all
+expect@5 G.code=0 G.out~="CL1      goes on" G.out~="CX1      goes on" G.out~="CP1      goes on" G.out~="CL2      goes on" G.out~="CX2      goes on" G.out~="CP2      goes on" G.out~="CL3      goes on" G.out~="CX3      goes on" G.out~="CP3      goes on" G.out~="CL4      goes on" G.out~="CX4      goes on" G.out~="CP4      goes on"

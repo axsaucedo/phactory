@@ -124,6 +124,7 @@ fn limit(op: &str) -> Option<Duration> {
         "kill-server" | "restart" => Some(server::STOP_WAIT),
         // It gives up after 6 minutes itself (core/compact.rs).
         "compact" => Some(Duration::from_secs(390)),
+        "stop" => Some(Duration::from_secs(30)),
         _ => Some(ANSWERS),
     }
 }

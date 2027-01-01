@@ -1,11 +1,11 @@
 # ph compact --all compacts every session at rest, hidden ones too, and names each that it leaves as it is, with the reason: one at work, one
-# with a question open, one that needs the host user and one where a line of theirs is not sent. Never the phantom, and a shell is no session.
+# with a question open, one that needs the host user and one where a line of theirs is not sent, and one that ph stop has stopped. Never the phantom, and a shell is no session.
 ref: own
 size 200 44
 phrun K set "phantom=ph new -n phantom --no-focus -- claude --session-id phantom-1"
 newtab shell /bin/sh
 phrun Z compact --all
-expect Z.code=0 Z.out="no session runs here but the phantom" Z.err=
+expect Z.code=0 Z.out= Z.err=
 newtab A fake:claude agent --session-id s-a
 newtab C fake:codex agent --session-id s-c
 newtab P fake:copilot agent --session-id s-p
@@ -13,9 +13,12 @@ newtab work fake:claude agent --session-id s-1
 newtab ask fake:claude agent --session-id s-2
 newtab need fake:codex agent --session-id s-3
 newtab line fake:claude agent --session-id s-4
+newtab halt fake:claude agent --session-id s-6
 phrun H new --hidden -n away claude agent --session-id s-5
 phrun K phantom
-expect@10 phantom.state=idle A.state=idle C.state=idle P.state=idle work.state=idle ask.state=idle need.state=idle line.state=idle away.state=idle
+expect@10 phantom.state=idle A.state=idle C.state=idle P.state=idle work.state=idle ask.state=idle need.state=idle line.state=idle away.state=idle halt.state=idle
+phrun O stop halt
+expect@5 O.out="halt     stopped"
 say P box
 say work work
 say ask ask
@@ -29,10 +32,11 @@ advance 11000
 phrun X compact --all
 expect@20 X.code=1 X.err= X.out~="A        compacted, 356,000 to 15,000 tokens" X.out~="C        compacted, 228,633 to 18,007 tokens" X.out~="P        compacted, 250,000 to 21,000 tokens" X.out~="away     compacted, 356,000 to 15,000 tokens"
 expect X.out~="work     not: it is at work" X.out~="ask      not: it asks something" X.out~="need     not: it waits for an answer" X.out~="line     not: the host user may have a line there that they have not sent"
+expect X.out~="halt     not: it is stopped until ph go" halt.text!~="compact"
 expect X.out!~="phantom" X.out!~="shell" phantom.text!~="compact" shell.text!~="compact" work.text!~="compact" ask.text!~="compact" need.text!~="compact" line.text!~="compact"
 # The word stands alone: beside a name nobody knows what was meant.
 phrun Y compact --all A
 expect Y.code=1 Y.out= Y.err="ph: --all takes no names beside it; nothing was typed\n"
 # Where no ph runs nobody knows what is there, which is no empty list.
 say shell "clear; PH_SOCK=$PWD/none.sock $PH_BIN compact --all; echo code-$?"
-expect@10 shell.text~="code-1" shell.text!~="no session runs"
+expect@10 shell.text~="code-1" shell.text~="ph: "

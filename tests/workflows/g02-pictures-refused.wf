@@ -22,3 +22,6 @@ type A "clear\nput 15 a=T,q=2 AAAA\nput 16 a=T,U=1,s=1,v=1,q=1 AAAA\nput 17 a=T,
 expect A.text~="got \\x1b_Gi=17;EINVAL" A.text!~="Gi=15;" A.text!~="Gi=16;" G.programs=
 type A "show 16 2 1\n"
 expect G.programs="AAAA"
+# A part has 4096 bytes at most, and some room for its keys.
+type A "clear\nlong 18 8500\n"
+expect A.text~="Gi=18;EFBIG:a command has 4096 bytes of data at most"
