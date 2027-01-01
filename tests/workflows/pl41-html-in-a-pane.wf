@@ -1,0 +1,26 @@
+# The plugin html of ph's folder plugins/: ph view page.html opens the page in a pane, with page-engine. That runs no scripts, so whoever
+# turns the plugin off in the settings gets such a page outside of ph again. Stand-ins say what they were called with.
+ref: own
+# The window is this wide so that no path is broken over two lines, however long that of the checkout is.
+term T 500 49
+newtab S /bin/sh
+write bin/page-engine "#!/bin/sh\necho \"ENGINE <$1> $#\"; read -r _\n"
+write bin/open "#!/bin/sh\necho opened $1 >> opened.log\n"
+write page.html "<h1>a page</h1>"
+say S mkdir -p plugins; cp -R ${PH_BIN%/target/*}/plugins/html plugins/; chmod +x bin/*; PATH=$PWD/bin:$PATH; echo do''ne
+expect S.text~="done"
+say S clear; $PH_BIN view page.html
+expect popup= focus=p3 p3.over=S p3.text~="ENGINE </" p3.text~="/page.html> 1"
+kill p3
+say S clear; ls opened.log
+expect S.text~="No such file" popup=
+# Off, by the host user's own keys.
+termkeys T C-a S
+termkeys T / h t m l Enter
+expect list_at=html T.screen~="html          [ Turn off ]"
+termkeys T Enter
+expect list_at=html T.screen~="html          [ Turn on ]"
+termkeys T Escape Escape
+expect view=
+say S clear; $PH_BIN view page.html; cat opened.log
+expect S.text~="opened page.html outside of ph" popup= tabs=2
