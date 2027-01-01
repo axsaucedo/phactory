@@ -32,29 +32,31 @@ const LOOK: Duration = Duration::from_secs(2);
 /// For so many seconds after their yes to Claude Code's own question each one of ph's says why it comes.
 const JUST: i64 = 120;
 
-struct Ask {
-    code: String,
-    pane: PaneId,
+pub(super) struct Ask {
+    pub(super) code: String,
+    pub(super) pane: PaneId,
     /// The subagent that asks, if one does.
-    child: String,
-    words: String,
+    pub(super) child: String,
+    pub(super) words: String,
     /// What the agent says of its command, in its own words.
-    says: String,
-    text: String,
+    pub(super) says: String,
+    pub(super) text: String,
     /// Why it comes, if they have just said yes to Claude Code's own question there.
-    note: String,
-    since: i64,
+    pub(super) note: String,
+    pub(super) since: i64,
     /// Its own menu may stand in the pane.
-    menu: bool,
+    pub(super) menu: bool,
     /// The hook that waits, by its pid and when that began.
-    hook: (i32, Option<u64>),
+    pub(super) hook: (i32, Option<u64>),
     /// None if nobody waits for it: the session has its no, and goes on.
-    reply: Option<SyncSender<Option<Reply>>>,
+    pub(super) reply: Option<SyncSender<Option<Reply>>>,
     /// Then the act and the conversation that it is for.
-    act: String,
-    session: String,
+    pub(super) act: String,
+    pub(super) session: String,
     /// Since when ph sees no conversation in its pane.
-    lost: Option<Instant>,
+    pub(super) lost: Option<Instant>,
+    /// A plugin: a yes takes these files (bring.rs).
+    pub(super) found: Option<super::bring::Found>,
 }
 
 /// A yes that no command has used yet. It is only here, in no file, since any program of the host user could write one into that.
@@ -71,7 +73,7 @@ struct Yes {
 
 #[derive(Default)]
 pub(super) struct Permits {
-    asks: Vec<Ask>,
+    pub(super) asks: Vec<Ask>,
     yeses: Vec<Yes>,
     spent: Vec<String>,
     count: u64,
@@ -217,7 +219,7 @@ impl Core {
         let code = self.permits.code(&text);
         // Never the command: log.jsonl has no arguments, which may hold a password. What they allowed stands in the ledger.
         self.log(json!({"pane": r.pane, "permit": code}));
-        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, note, since: clock::epoch(), menu, hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply: Some(reply), act: String::new(), session: String::new(), lost: None });
+        self.permits.asks.push(Ask { code, pane: id, child, words, says: r.title, text, note, since: clock::epoch(), menu, hook: r.line.first().map_or((0, None), |pid| (*pid, proc::start_time(*pid))), reply: Some(reply), act: String::new(), session: String::new(), lost: None, found: None });
         self.see_to_permits();
     }
 
@@ -256,7 +258,7 @@ impl Core {
         }
         let code = self.permits.code(&r.text);
         self.log(json!({"pane": name, "permit": code}));
-        self.permits.asks.push(Ask { code, pane: id, child: String::new(), words, says: r.title, text: r.text, note: String::new(), since: clock::epoch(), menu: false, hook: (0, None), reply: None, act: r.about, session, lost: None });
+        self.permits.asks.push(Ask { code, pane: id, child: String::new(), words, says: r.title, text: r.text, note: String::new(), since: clock::epoch(), menu: false, hook: (0, None), reply: None, act: r.about, session, lost: None, found: None });
         self.save();
         self.see_to_permits();
         "card"
@@ -467,11 +469,21 @@ impl Core {
         if a.reply.is_none() && !self.panes.get(&a.pane).is_some_and(|p| p.session() == a.session && self.fg_info(p).agent.is_some()) {
             return Err("ph does not see its session in that pane now; nothing was answered. Try it again in a moment".into());
         }
+        if a.found.is_some() && word == "yes" {
+            self.bring_free().map_err(|e| format!("{e}; nothing was answered"))?;
+        }
         let name = self.name_of(Some(a.pane));
         let why = if r.title.is_empty() { String::new() } else { format!(" ({})", r.title) };
         // First the ledger, and no more than ph knows: that keys came from a window of a terminal app, and not who pressed them.
         self.ledger(&format!("{name} asked for a permission ({}), {word}{why} on its card of the Phactory Floor, by keys from a terminal window: {}", a.code, json!(a.text)))?;
-        let a = self.permits.asks.remove(i);
+        let mut a = self.permits.asks.remove(i);
+        if let Some(found) = a.found.take_if(|_| word == "yes") {
+            self.log(json!({"pane": name, "permit": a.code, "answer": word}));
+            self.save();
+            self.see_to_permits();
+            self.bring_take(a.pane, a.session, found, String::new())?;
+            return Ok(format!("{name} has the {word}"));
+        }
         let Some(reply) = a.reply else {
             let of = format!("From ph: the host user said {word} on their card to what you asked for: {}\n", a.words);
             let then = if word == "yes" { format!("Run exactly the same command again now, once, within {} minutes. If anything in it or on the other side is different by then, it gets a new card.", COUNTS / 60) } else { format!("{}Do not try it in another way; ask them what they want instead.", if r.title.is_empty() { String::new() } else { format!("Their words: {}\n", r.title) }) };

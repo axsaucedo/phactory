@@ -5,14 +5,14 @@
 // has read, each at one commit, and only with the person's own yes. Not here: what a plugin.conf means (plug.rs).
 use crate::plug::{self, Plugin};
 use crate::quick::{self, Raw};
-use crate::{client, index};
+use crate::{client, index, permit};
 use serde_json::json;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Read;
 use std::path::{Component, Path};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// All files of a plugin are read each time it is used, so it cannot be of any size.
 const MOST: u64 = 20 << 20;
@@ -285,8 +285,26 @@ fn listed(name: &str, source: &str, folder: &str) -> Result<(Stage, Record), Str
     }
 }
 
+/// The phantom asks, and ph itself brings it (core/bring.rs). None for everybody else, and if there is no Floor for a card.
+fn by_phantom(argv: &[&str]) -> Result<Option<String>, String> {
+    let me = client::my_pane();
+    if me != client::PHANTOM || !an_agent(&me) {
+        return Ok(None);
+    }
+    client::ask(json!({"op": "plugins", "text": "asks", "argv": argv})).map(|said| Some(said).filter(|s| !s.is_empty()))
+}
+
+fn an_agent(pane: &str) -> bool {
+    client::panes().iter().any(|p| p["pane"] == pane && !["", "none"].contains(&p["state"].as_str().unwrap_or("")))
+}
+
 /// `ph plugins add NAME`, of the list, or `add ADDRESS [FOLDER]`.
 pub fn add(address: &str, folder: &str) -> Result<String, String> {
+    // A path from here leads nowhere in the process that fetches.
+    let whole = fs::canonicalize(address).map_or(address.to_string(), |p| p.display().to_string());
+    if let Some(said) = by_phantom(&["add", &whole, folder])? {
+        return Ok(said);
+    }
     if let Some((name, on)) = list(&client::dir()).into_iter().find(|e| e.0 == address && folder.is_empty()) {
         return bring(&name, &on.source, &on.folder, address);
     }
@@ -312,6 +330,14 @@ fn bring(name: &str, source: &str, folder: &str, said: &str) -> Result<String, S
 }
 
 fn brought(name: &str, source: &str, folder: &str) -> Result<Stage, String> {
+    free(name)?;
+    let (stage, _) = listed(name, source, folder)?;
+    plug::read(&stage.0, name)?;
+    Ok(stage)
+}
+
+/// Whether a new plugin can have that name.
+fn free(name: &str) -> Result<(), String> {
     let dir = client::dir();
     if plug::owned(name) {
         return Err(format!("ph {name} is ph's own command, so no plugin can have that name"));
@@ -319,15 +345,13 @@ fn brought(name: &str, source: &str, folder: &str) -> Result<Stage, String> {
     if Path::new(&format!("{dir}/plugins/{name}")).exists() {
         return Err(format!("there is a plugin {name} already{}", if record(&dir, name).is_some() { format!("; ph plugins update {name} looks for a newer one") } else { String::new() }));
     }
-    let (stage, _) = listed(name, source, folder)?;
-    plug::read(&stage.0, name)?;
-    Ok(stage)
+    Ok(())
 }
 
 /// Its page, in a popup of the person. An agent cannot say yes for them, so that they are asked is all it gets.
 fn show(stage: Stage, name: &str, asks: &str) -> Result<String, String> {
     let me = client::my_pane();
-    if client::panes().iter().any(|p| p["pane"] == me.as_str() && !["", "none"].contains(&p["state"].as_str().unwrap_or(""))) {
+    if an_agent(&me) {
         client::ask(json!({"op": "needs", "pane": me, "text": client::one_line(asks.trim())}))?;
         return Err("only the person can say yes to a plugin. They see now that you ask, and the command shows them its page in a shell".into());
     }
@@ -350,6 +374,9 @@ fn newer(name: &str) -> Result<Option<Stage>, String> {
 pub fn update(name: &str) -> Result<String, String> {
     let dir = client::dir();
     if !name.is_empty() {
+        if let Some(said) = by_phantom(&["update", name])? {
+            return Ok(said);
+        }
         return match newer(name)? {
             Some(stage) => show(stage, name, &format!("look at the change of the plugin {name}? ph plugins update {name}")),
             None => Ok(format!("{name}: nothing new")),
@@ -403,6 +430,104 @@ fn away(dir: &str, name: &str) -> Result<String, String> {
     let to = format!("{dir}/plugins-data/{name}/changed-{}", index::now());
     fs::create_dir_all(format!("{dir}/plugins-data/{name}")).and_then(|_| fs::rename(&folder, &to)).map_err(failed)?;
     Ok(format!(". Its files had been changed on this Mac, and are kept in {to}"))
+}
+
+// ---- for the phantom ----
+
+/// OWNER/REPO on GitHub of this source, or of what the folder there was cloned from, if the host user's own login administers that.
+fn own(source: &str) -> Option<String> {
+    let until = || Instant::now() + permit::FAR;
+    let url = if Path::new(source).is_dir() { permit::git(Path::new(source), until(), &["config", "--get", "remote.origin.url"])? } else { source.into() };
+    let url = permit::bare(url.trim().into());
+    let repo = ["https://github.com/", "ssh://github.com/", "git@github.com:"].iter().find_map(|p| url.strip_prefix(p))?.trim_end_matches('/').trim_end_matches(".git").to_string();
+    let plain = |w: &str| !w.is_empty() && !w.starts_with('.') && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    repo.split_once('/').filter(|(o, r)| plain(o) && plain(r))?;
+    let said = permit::out(Command::new("gh").args(["api", "--hostname", "github.com", &format!("repos/{repo}"), "--jq", ".permissions.admin"]), until());
+    (said?.trim() == "true").then_some(repo)
+}
+
+/// `ph plugins fetch add ADDRESS [FOLDER]` and `fetch update NAME [OWNER/REPO FOLDER]`, which the daemon starts and nobody types: it fetches, and says what
+/// there is. Of a repository of the host user's own that is what its main branch has on GitHub. Nothing is installed here.
+pub fn fetch_for(argv: &[String]) -> Result<String, String> {
+    let arg = |i: usize| argv.get(i).map_or("", |a| a.as_str());
+    let (name, said) = match fetch_any(arg(0), arg(1), arg(2), arg(3)) {
+        Ok(Some((stage, name, said))) => {
+            std::mem::forget(stage); // it waits for the yes now
+            (name, said)
+        }
+        Ok(None) => (arg(1).into(), vec![String::new(), String::new(), String::new(), String::new(), String::new(), String::new(), format!("{}: nothing new", arg(1))]),
+        Err(e) => (arg(1).into(), vec![String::new(), String::new(), String::new(), String::new(), String::new(), String::new(), format!("{}: {e}", arg(1))]),
+    };
+    client::ask(json!({"op": "plugins", "text": "fetched", "name": name, "argv": said}))
+}
+
+fn fetch_any(verb: &str, what: &str, a: &str, b: &str) -> Result<Option<(Stage, String, Vec<String>)>, String> {
+    let dir = client::dir();
+    let old = record(&dir, what).filter(|_| verb == "update");
+    let on = list(&dir).into_iter().find(|e| verb == "add" && e.0 == what && a.is_empty());
+    let (name, source, folder) = match (&old, on) {
+        (Some(r), _) => (what.to_string(), r.source.clone(), r.folder.clone()),
+        (None, Some((name, on))) => (name, on.source, on.folder),
+        _ if verb == "update" => return Err(format!("{what} was not added from anywhere, so there is nothing newer; its folder is yours")),
+        _ => {
+            let (name, source) = named(what, a);
+            (name, source, a.trim_matches('/').to_string())
+        }
+    };
+    if old.is_none() {
+        free(&name)?;
+    }
+    // One of the list is taken at the commit that somebody has read.
+    let listed_one = list(&dir).iter().any(|e| e.0 == name && (&e.1.source, &e.1.folder) == (&source, &folder));
+    let (repo, folder) = if verb == "update" && !a.is_empty() { (Some(a.to_string()), b.to_string()) } else { (own(&source).filter(|_| !listed_one), folder) };
+    let (stage, r) = match &repo {
+        Some(repo) => fetch(&dir, &name, &format!("https://github.com/{repo}"), &folder, "refs/heads/main")?,
+        None => listed(&name, &source, &folder)?,
+    };
+    let here = Path::new(&dir).join("plugins").join(&name);
+    if old.as_ref().is_some_and(|o| o.prints == r.prints && prints(&here) == r.prints) {
+        return Ok(None);
+    }
+    let new = plug::read(&stage.0, &name)?;
+    let diff = old.as_ref().map(|_| diff(&dir, &stage.0, &name));
+    let mut text = about(&dir, &new, &r, old.as_ref(), diff.as_deref()).join("\n");
+    for ink in [BOLD, RED, YELLOW, GREEN, PLAIN] {
+        text = text.replace(ink, "");
+    }
+    let mut end = repo.as_ref().map_or(String::new(), |repo| format!("\nFrom your yes on, the phantom can update it by itself from the main branch of github.com/{repo}."));
+    let mark = mark_of(&r.prints);
+    end += &format!("\nYour yes is for these files only: {mark}");
+    if text.len() + end.len() > permit::MOST {
+        let all = format!("\n...\nAll of it: ph plugins {} in a shell", if old.is_some() { format!("update {name}") } else { format!("add {what} {a}").trim_end().into() });
+        let mut at = permit::MOST - end.len() - all.len();
+        while !text.is_char_boundary(at) {
+            at -= 1;
+        }
+        text.truncate(at);
+        text += &all;
+    }
+    let said = vec![stage.0.clone(), mark, repo.unwrap_or_default(), folder, old.map_or(String::new(), |o| short(&o.commit)), short(&r.commit), text + &end];
+    Ok(Some((stage, name, said)))
+}
+
+/// `ph plugins take STAGE NAME CHECKSUM`, which the daemon starts after the yes, and which only then may say it: these files, or nothing.
+pub fn take_for(stage: &str, name: &str, mark: &str) -> Result<String, String> {
+    let (dir, stage) = (client::dir(), Stage(stage.into()));
+    if !stage.0.starts_with(&format!("{dir}/plugins/.new-")) {
+        std::mem::forget(stage);
+        return Err("only ph itself starts this".into());
+    }
+    let take = || {
+        let new = plug::read(&stage.0, name)?;
+        let mut r = Record::parse(&fs::read_to_string(format!("{}/record", stage.0)).map_err(|e| e.to_string())?);
+        r.prints = prints(&new.dir);
+        if mark_of(&r.prints) != mark {
+            return Err("its files are not those of the yes any more, so nothing was changed".into());
+        }
+        take(&dir, &new, &r, record(&dir, name).is_some())
+    };
+    let (ok, said) = take().map_or_else(|e: String| ("no", format!("{name} was not installed: {}", plain(&e))), |said| ("ok", said));
+    client::ask(json!({"op": "plugins", "text": "taken", "name": name, "argv": [ok, said]}))
 }
 
 // ---- the page ----

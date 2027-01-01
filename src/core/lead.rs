@@ -50,6 +50,8 @@ pub(super) struct Lead {
     pub(super) map: String,
     /// The plugins that set those two, each with his yes.
     pub(super) by: crate::plug::By,
+    /// The plugins from repositories of the host user's own that had their yes on a card: OWNER/REPO and the folder in it (bring.rs).
+    pub(super) own: std::collections::BTreeMap<String, (String, String)>,
     /// What the two are now (`plug::now`), with the name of a plugin for what it set.
     pub(super) beside: String,
     pub(super) graph: String,
@@ -597,7 +599,9 @@ impl Core {
     /// beside the phantom starts anew if that is another program now, or another version of it.
     pub(super) fn see_to_lines(&mut self, had: &crate::plug::By) {
         let dir = self.dir().unwrap_or_default();
-        self.lead.by.retain(|_, by| std::path::Path::new(&format!("{dir}/plugins/{}", by.0)).is_dir());
+        let is_there = |name: &str| std::path::Path::new(&format!("{dir}/plugins/{name}")).is_dir();
+        self.lead.by.retain(|_, by| is_there(&by.0));
+        self.lead.own.retain(|name, _| is_there(name));
         let was = (self.lead.beside.clone(), self.lead.graph.clone());
         self.look_beside();
         self.save_settings(); // what stands there reads it as it starts
