@@ -48,6 +48,8 @@ The panel beside you, with a card for each thing. Put one up only if the work ca
 - Each project has 1 coordinator, named in `tasks.md`. Go on with it, and start one only if there is none.
 - When opening more than one session at once, do not use `ph open`, use `ph apply` as this is best practice.
 - Message a session only when it has to do something different. Hand on the host user's words in quotes.
+- `ph ls` shows each session's size and how long its cache lasts. Work on the same topic goes to the same session. If much is to come and its talk is long, run `ph compact PANE` while it's still in the cache. Another topic, or a cold talk with complete notes, gets a new session with a short brief.
+- Before the host user changes the account, compact the long sessions that go on working, while the old account still has some left. A new account begins without a cache.
 - You steer every session in ph, also those that the host user opened.
 - ph wakes you when a session needs something. See to it within 10 minutes. Its row goes when the session goes on, so use `ph waiting --drop PANE "WHY"` only if you leave it as it is.
 - "What is running?": run `ph ls --screens` once. Say in at most 35 lines what waits for the host user, then who does what in each project, and what is stuck or not proven.

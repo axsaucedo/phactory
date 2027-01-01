@@ -4,6 +4,7 @@ mod added;
 mod agents;
 mod apply;
 mod auto;
+mod cache;
 mod client;
 mod clock;
 mod command;
@@ -838,6 +839,12 @@ fn loose(s: &Value) -> Vec<Value> {
     [(rows, s["unopened"].as_array().is_some_and(|u| !u.is_empty())), (popup, s["popup"].is_object())].into_iter().filter(|t| t.1).map(|t| t.0).collect()
 }
 
+/// The talk of the agent in one of the state's panes, read here and not by the daemon, for which all wait.
+fn talk(p: &Value) -> Option<cache::Talk> {
+    let of = |k: &str| p[k].as_str().unwrap_or("");
+    cache::of(of("prog"), of("store"), of("session"), of("cwd"))
+}
+
 /// The state's panes as `ls --json` lists them.
 fn panes(s: &Value) -> Vec<Value> {
     let count = s["tabs"].as_array().map_or(0, Vec::len);
@@ -877,7 +884,14 @@ fn ls(a: &[String], as_json: bool) -> i32 {
         return fail(&format!("no such pane {o}"));
     }
     if as_json {
-        println!("{}", every.into_iter().filter(|p| shown(&p["pane"])).collect::<Value>());
+        let loose = loose(&s);
+        let all: Vec<&Value> = s["tabs"].as_array().into_iter().flatten().chain(&loose).filter_map(|t| t["panes"].as_array()).flatten().collect();
+        let sized = |mut row: Value| {
+            let talk = all.iter().find(|p| p["name"] == row["pane"]).and_then(|p| talk(p));
+            (row["tokens"], row["cache_minutes"]) = (json!(talk.as_ref().map(|t| t.tokens)), json!(talk.and_then(|t| t.minutes())));
+            row
+        };
+        println!("{}", every.into_iter().filter(|p| shown(&p["pane"])).map(sized).collect::<Value>());
         return 0;
     }
     let loose = loose(&s);
@@ -903,7 +917,8 @@ fn ls(a: &[String], as_json: bool) -> i32 {
         println!("{:>2} {:<21} {}", Some(number(i)).filter(|n| *n > 0 || t["phantom"] == true).map(|n| n.to_string()).unwrap_or_default(), text(&t["name"]), text(&t["shown"]) + if t["hidden"] == true { "  hidden" } else { "" });
         for p in panes.iter().filter(|p| shown(&p["name"])) {
             let mark = if focused(t, p) { "*" } else { " " };
-            println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" } + &if p["level"] == "" { String::new() } else { format!("  {}", text(&p["level"])) });
+            let talk = talk(p).map(|t| format!("  {}", t.said())).unwrap_or_default();
+            println!("   {mark} {:<6} {:<12} {:<8} {}", text(&p["name"]), text(&p["prog"]), text(&p["shown"]), short_folder(&text(&p["cwd"]), &home) + if p["temporary"] == "" { "" } else { "  temporary" } + &if p["level"] == "" { String::new() } else { format!("  {}", text(&p["level"])) } + &talk);
             if p["about"] != "" {
                 println!("            {}", text(&p["about"]));
             }

@@ -1,6 +1,6 @@
 # A message that comes while a session is compacted would cancel that. So it is held, and goes in once it is over, in its order. An
 # answer from the Phactory Floor is refused with the reason, so its card stays, and nothing of it is typed.
-# If nobody can say how it ended, the messages go in after 5 minutes.
+# If nobody can say how it ended, the messages go in after 6 minutes.
 ref: own
 size 200 45
 newtab S /bin/sh
@@ -42,7 +42,7 @@ phbg E compact B
 expect@10 B.text~="compact is over" B.state=idle
 phrun F tell --wake B "still there?"
 expect@10 F.out="B held"
-advance 280000
+advance 340000
 expect B.text!~="still there?"
 advance 25000
 expect@10 E.code=1 E.out="B        not known; ph read shows what is there"

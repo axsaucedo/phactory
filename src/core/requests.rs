@@ -980,7 +980,7 @@ impl Core {
                 "argv": p.argv.iter().take(1).chain(p.argv.iter().skip(1 + p.given)).collect::<Vec<_>>(), "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
                 "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "about": p.about, "children": children::json(p),
-                "session": p.session(),
+                "session": p.session(), "store": p.agent.as_ref().map_or("", |a| &a.store),
                 // When its agent came into its state, in seconds since 1970.
                 "since": (p.state != State::None).then(|| index::now() - p.since.elapsed().as_secs() as i64),
                 "temporary": p.temp.as_ref().map(|t| t.key.clone()).unwrap_or_default(), "project": self.project_of(p),
