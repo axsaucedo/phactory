@@ -1,0 +1,38 @@
+# How many heavy commands run at once is one number. The phantom and the host user change it with ph heavy --places N WHY, and no other session. It counts at
+# once for those that wait, stops nothing that runs, and stands in the list of runs with its reason. ph heavy --now has what it takes to judge it.
+ref: the accepted piece of 1 January 2027: the phantom judges whether the Mac does too little or too much, and no fixed rule
+size 170 44
+phrun K set "phantom=ph new -n phantom --no-focus -- claude --session-id phantom-1"
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+phrun K phantom
+expect@10 phantom.state=idle A.state=idle
+focus S
+write as.sh "p=$1; shift; $PH_FAKE as $p $PH_BIN heavy --places \"$@\"; echo \"$p code $?\""
+# It looks 40 times as often as usual: every 0.2 s for a place.
+write h.sh "export PH_PACE=40; exec perl -e 'alarm 90; exec @ARGV' $PH_BIN heavy \"$@\""
+write job.sh "echo j >> ran; n=0; while [ -e hold.$1 ] && [ $n -lt 800 ]; do sleep 0.1; n=$((n+1)); done"
+write ran.sh "n=0; until [ $(grep -c j ran) = $1 ] || [ $n -ge 200 ]; do sleep 0.05; n=$((n+1)); done; sleep 1; echo \"$2: $(grep -c j ran)\""
+# A session may not, a word that is no number is none, and a change needs its reason.
+say S clear; sh as.sh A 9 "I want to"; sh as.sh phantom none "x"; sh as.sh phantom 33 "x"; sh as.sh phantom 2
+expect@20 S.text~="ph: only the phantom and the host user change how many run at once, and pane A asks\nA code 1"
+expect@20 S.text~="is a number from 1 to 32, and not \"none\"\nphantom code 1" S.text~="and not \"33\"\nphantom code 1" S.text~="say why: ph heavy --places N \"WHY\"\nphantom code 1"
+say S clear; sh as.sh phantom 2 "the Mac is  slow"
+expect@10 S.text~="from 6 to 2 at once\nphantom code 0"
+# Four come and two begin.
+write load "31.4 24 2 52"
+write four.sh "touch hold.1 hold.2 hold.3 hold.4; : > ran; for i in 1 2 3 4; do sh h.sh sh job.sh $i 2> /dev/null & done; sh ran.sh 2 two"
+say S clear; sh four.sh
+expect@30 S.text~="two: 2"
+phrun N heavy --now
+expect N.code=0 N.out~="2 run, 2 wait, at most 2 at once. Load 31, 24% of the processor idle, 52% of the memory available, macOS warns of it\nruns " N.out~="\nwaits" N.out~="  sh job.sh"
+phrun N heavy --now --json
+expect N.out~="\"places\":2" N.out~="\"load\":31.4" N.out~="\"idle\":24" N.out~="\"free\":52" N.out~="\"memory\":\"warns\"" N.out~="\"waits\":[{" N.out~="\"runs\":[{"
+# One more begins at once. With one place nothing is stopped.
+say S clear; sh as.sh phantom 3 "two wait and the Mac has room"; sh ran.sh 3 three; $PH_BIN heavy --places 1 "a film is made"; sh ran.sh 3 one
+expect@20 S.text~="from 2 to 3 at once\nphantom code 0\nthree: 3\nfrom 3 to 1 at once\none: 3"
+write list.sh "$PH_BIN heavy --list | grep -e 'at once' -e ' runs,'"
+say S clear; sh list.sh
+expect@10 S.text~=": 4 runs, 0 green" S.text~="from 6 to 2 at once: the Mac is slow" S.text~="from 2 to 3 at once: two wait and the Mac has room" S.text~="from 3 to 1 at once: a film is made"
+say S clear; rm hold.*; sh ran.sh 4 all
+expect@40 S.text~="all: 4"
