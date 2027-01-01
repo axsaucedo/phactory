@@ -1806,7 +1806,7 @@ pub fn main() {
             // SAFETY: a signal to a process that the workflow started.
             unsafe { libc::kill(atoi(pid) as i32, libc::SIGTERM) };
         }
-        return sleep_ms(1000); // whom the signal is from can only be seen while it is there
+        return sleep_ms(5000); // whom the signal is from can only be seen while it is there, also on a busy Mac
     }
     if argv.get(1).is_some_and(|a| a == "helper") {
         return sleep_ms(argv.get(2).map_or(0, |ms| atoi(ms)) as _);
