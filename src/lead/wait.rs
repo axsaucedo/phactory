@@ -316,6 +316,11 @@ pub fn hook() -> i32 {
             say(std::io::stderr(), &format!("{WOKE} {notes}{more}\n\nSee to each, and say in a few sentences what you did.\n"), post.as_ref());
             return 2;
         }
+        // Everything is stopped: only their own words begin a turn, and the rest stays for `ph go --all`.
+        if snapshot()["stopped"] == true {
+            std::thread::sleep(clock::paced(LOOK));
+            continue;
+        }
         let new = with(|w| {
             let new = (w.turn == me).then(|| post(false)).flatten();
             if new.is_some() {
@@ -330,6 +335,7 @@ pub fn hook() -> i32 {
         let rings = super::alarm::rings().map(|r| format!("- {r}"));
         let mut events = Vec::new();
         if rings.is_none() && !due {
+            let before = since;
             match ask(since, clock::paced(LOOK).as_millis() as i64) {
                 Ok(first) => {
                     let mut take = |r: String| {
@@ -347,6 +353,11 @@ pub fn hook() -> i32 {
                     std::thread::sleep(Duration::from_secs(1)); // ph stops, and Claude Code with it
                     continue;
                 }
+            }
+            // Everything was stopped while it waited, so this too stays for `ph go --all`.
+            if snapshot()["stopped"] == true {
+                since = before;
+                continue;
             }
         }
         let panes = panes();

@@ -236,6 +236,28 @@ pub fn children(pid: i32) -> Vec<i32> {
     os::children(pid)
 }
 
+/// Everything below a process, each with its start time, since a number may be a stranger's later. The server that several sessions of
+/// Codex share (`codex app-server ...`) is left out with all below it: it hangs below the first one, and has the commands of the others too.
+pub fn below(pid: i32) -> Vec<(i32, u64)> {
+    let mut all: Vec<(i32, u64)> = Vec::new();
+    let mut next = vec![pid];
+    while let Some(p) = next.pop() {
+        for c in children(p) {
+            let shared = argv(c).get(1).is_some_and(|w| w == "app-server");
+            if let Some(start) = start_time(c).filter(|_| !shared && !all.iter().any(|a| a.0 == c)) {
+                all.push((c, start));
+                next.push(c);
+            }
+        }
+    }
+    all
+}
+
+/// Whether that very process still runs.
+pub fn lives(p: &(i32, u64)) -> bool {
+    start_time(p.0) == Some(p.1)
+}
+
 /// A process's whole command line, arguments joined by spaces, or empty.
 pub fn args(pid: i32) -> String {
     argv(pid).join(" ")

@@ -391,6 +391,8 @@ Agents may do this too, but close and hide only the sessions that they started, 
 
 **Compacting.** `ph compact p3 p5` has Claude Code compact the talk of these sessions, and prints the size of each before and after, or why not. You and the phantom can run it, no other session. It leaves alone what works, asks something or has a line that you haven't sent: run it again later. Messages for a session wait until it is over, and a key of yours there can cancel it.
 
+**Stopping.** `ph stop p3 p5` halts these sessions at once, as the key of their program does, and keeps them still: a turn that one begins by itself is stopped again, and messages for it wait. `ph go p3 p5` lets them go on, with the one word `continue` to those whose turn was cut, and your own Enter in a pane does so there. `ph stop --all` stops every session but the phantom, and until `ph go --all` no automation starts and only your own words wake the phantom. You and the phantom can run both, no other session.
+
 ## Notifications when an agent needs you
 
 ph can show a macOS notification for every row that enters the list of what waits for you, and for nothing else: also for the tab in front of you, and once more when a snooze ends. While the phantom runs, that is what it puts there and what only you can answer. It starts by only writing down what it would send, so that you can see a week of it first:

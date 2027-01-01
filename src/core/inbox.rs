@@ -310,6 +310,7 @@ impl Core {
         }
         new.into_iter().for_each(|i| self.arrives(i));
         if state == State::Working {
+            self.keep_still(id);
             self.later_goes_along(id);
             self.goes_on(id);
         }

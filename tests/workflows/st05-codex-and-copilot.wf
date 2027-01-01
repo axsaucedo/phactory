@@ -1,0 +1,15 @@
+# Each program has a key of its own. Copilot goes on after an Escape at its question, so C-c follows, and at rest none goes in, since a
+# second one would end it. In Codex C-c opens a menu, so it has Escape and nothing else.
+ref: own
+size 160 40
+newtab A fake:copilot agent --session-id s-a
+newtab B fake:copilot agent --session-id s-b
+newtab C fake:codex agent --session-id s-c
+expect@5 A.state=idle B.state=idle C.state=idle
+say A work
+say B ask
+say C work
+expect@5 A.state=working B.state=blocked C.state=working
+phrun P stop A B C
+expect@5 P.code=0 P.out~="A        stopped" P.out~="B        stopped" P.out~="C        stopped"
+expect A.state=idle A.text~="Interrupted" B.state=idle B.text~="cancelled, goes on\nInterrupted" C.state=idle C.text~="Interrupted"
