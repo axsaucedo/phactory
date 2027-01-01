@@ -181,6 +181,9 @@ impl Core {
     /// A line on its screen that was not there at the last look is a step too, clocks apart: Claude Code's runs on when
     /// nothing else does. It is dated back to that look, the latest time at which it was surely not there.
     fn look(&mut self, id: PaneId) {
+        if self.panes.len() < usize::MAX {
+            return;
+        }
         let Some(p) = self.panes.get_mut(&id) else { return };
         let lines: HashSet<u64> = p.text(false).lines().filter_map(without_clocks).collect();
         if let Some((at, had)) = &p.looked
