@@ -11,6 +11,8 @@ Every cell says how we know:
 
 As of 28 December 2026. The versions tried were Claude Code 2.1.353 to 2.1.358, Codex 0.177.3 to 0.180.0 and Copilot CLI 1.0.130 and 1.0.130-6. They change often.
 
+**Going on after a stop of ph** (`cut` in `make agents-real`), 1 January 2027, with Claude Code 2.1.358, Codex 0.180.0, Copilot CLI 1.0.130-23 and a scripted model: the chat shows the word `continue`, and the model also gets what ph says of the stop, by the hook at each prompt. None of the three shows that text. In the phantom's chat stands only Claude Code's own "Stop hook feedback".
+
 **Their questions on cards** (`make agents-real`) passed on 28 December 2026 with Codex 0.180.0, Copilot CLI 1.0.130-6 and Claude Code 2.1.358, with a scripted model: whether a folder is trusted, yes, no, a question that changed, a restart, and a message that is refused while it asks; and with Codex and Copilot a command that is cut, whose yes is refused, and two sessions at once. Again on 29 December 2026 with the same versions, and with Claude Code also what a folder brings along; and how to resume an old conversation, asked by two sessions after a restart and answered with one press (tried apart from `make agents-real`). With Copilot CLI 1.0.130-16 on 29 December 2026 also a yes of the phantom, a status line of one's own below the question, an extension, and a tool that `--deny-tool` still refuses after a restart; not all lines in one run.
 
 **A push by force that waits for your yes,** with the real programs, a scripted model and 2 made-up repositories: an ordinary push goes through without a card of ph, a no stops the one by force, and a yes lets it run.

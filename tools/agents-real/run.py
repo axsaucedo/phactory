@@ -417,7 +417,8 @@ class Agent:
             pane = n + '-cut'; self.open(pane, '--level', 'worker')
             all = [pane] + (['phantom'] if r.real else [])
             if r.real: until(lambda: r.pane('phantom')['state'] in ('idle', 'done'), 60, 'the phantom at rest')
-            for p in all: r.ph('tell', p, 'HOLD-THE-TURN')
+            # With a question, or the phantom's hook keeps it for its next turn.
+            for p in all: r.ph('tell', p, 'HOLD-THE-TURN?')
             until(lambda: all_work(all), 30, 'the turns'); time.sleep(7)
             assert all_work(all), 'a turn has ended too early'
             r.restart(); r.person()
@@ -428,7 +429,7 @@ class Agent:
                 until(lambda: r.pane(p)['state'] in ('idle', 'done'), 60, 'the end of the turn of ' + p)
                 shown = r.screen(p); print('\n'.join('        %s| %s' % (p, l[:150]) for l in shown.splitlines()[-22:] if l.strip()), flush=True)
                 assert 'ph stopped at' not in shown, 'the chat of %s shows what ph says' % p
-                assert bool(re.search(r'^\W*continue\s*$', shown, re.M)) == (p == pane), 'the word in the chat of ' + p
+                assert bool(re.search(r'^\W*continue(\s\s|\s*$)', shown, re.M)) == (p == pane), 'the word in the chat of ' + p
         def all_work(panes): return all(r.pane(p)['state'] == 'working' for p in panes)
         def rest(pane): until(lambda: r.pane(pane)['state'] in ('idle', 'done'), 30, 'the end of the turn of ' + pane)
         def phantom():
