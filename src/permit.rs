@@ -53,14 +53,25 @@ fn waits(command: &str, cwd: &str) -> Option<&'static str> {
 pub fn before() {
     let mut said = Vec::new();
     let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut said);
-    let why = match serde_json::from_slice::<Value>(&said) {
+    if let Some(ask) = ask_first(&said) {
+        println!("{ask}");
+    }
+}
+
+/// `ph hook --read lines`, for the tests: an event in each line, and for each a line with the answer, or an empty one.
+pub fn before_each() {
+    for l in std::io::stdin().lines().map_while(Result::ok) {
+        println!("{}", ask_first(l.as_bytes()).unwrap_or_default());
+    }
+}
+
+fn ask_first(said: &[u8]) -> Option<String> {
+    let why = match serde_json::from_slice::<Value>(said) {
         Ok(e) => e["tool_input"]["command"].as_str().and_then(|c| waits(c, e["cwd"].as_str().unwrap_or("."))),
         // What cannot be read is no "nothing".
-        Err(_) => command::mentions(&String::from_utf8_lossy(&said)).then_some(UNSURE),
-    };
-    if let Some(why) = why {
-        println!("{}", json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": format!("ph asks the host user first, since {why}")}}));
-    }
+        Err(_) => command::mentions(&String::from_utf8_lossy(said)).then_some(UNSURE),
+    }?;
+    Some(json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": format!("ph asks the host user first, since {why}")}}).to_string())
 }
 
 const BRANCH: &str = "it deletes a branch on the other side whose work is not known to be merged there; if a merge comes first, run that as a command of its own";
