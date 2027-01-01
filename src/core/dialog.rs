@@ -159,6 +159,12 @@ fn of_codex(rows: &[&str]) -> Option<Shown> {
         _ => return None,
     };
     let (first, all) = numbered(&rows[..end], 2)?;
+    // Its other questions have the same last row and the same yes. Above one of them the title of a command may only be quoted, so where
+    // any other title stands on the screen, also a quoted one, the tab is the better place.
+    let others = ["Would you like to ", "Do you want to approve network access to "];
+    if rows[..first].iter().filter_map(|r| r.strip_prefix("  ")).any(|r| r != begins && others.iter().any(|o| r.starts_with(o))) {
+        return None;
+    }
     // A command that has this very line in it stands further in, and does not begin the card.
     let start = rows[..first].iter().rposition(|r| r.strip_prefix("  ") == Some(begins))?;
     let yes = choose(&all, all.iter().position(|a| a.1 == yes)?)?;
