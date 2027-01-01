@@ -15,7 +15,7 @@ expect R.code=0
 # A dialog comes before it and goes: what it needs waits again.
 say S sh cue.sh ask
 expect@5 A.kind=permission
-say S sh cue.sh yes
+say S sh cue.sh y
 expect@5 A.kind=needs
 say S sh rows.sh
 expect@5 S.text~="counted-2" S.text~="[\"harbour\"]"
