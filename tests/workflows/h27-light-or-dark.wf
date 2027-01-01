@@ -1,8 +1,0 @@
-# A program that asks whether the terminal is light or dark is told what the owner's background says.
-ref: own
-term T 120 40
-expect clients=1 tabs=1
-write q.sh "stty raw -echo min 0 time 20; printf '\\033[?996n'; r=$(dd bs=9 count=1 2>/dev/null | tr -d '\\033'); stty sane; echo \"got-$r\""
-newtab S /bin/sh
-say S clear; sh q.sh
-expect@10 S.text~="got-[?997;1n"

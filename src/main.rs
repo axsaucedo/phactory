@@ -495,7 +495,9 @@ pub fn main() {
         "floor" => say(lead::panel::send(&a[1..])),
         "phantom-wait" => lead::wait::hook(),
         "phantom-send" => {
-            let _ = lead::keep::send(false);
+            let said = lead::keep::send(false);
+            use std::io::Write;
+            let _ = std::fs::OpenOptions::new().append(true).create(true).open(format!("{}/send.log", std::env::var("PH_DIR").unwrap_or_default())).and_then(|mut f| writeln!(f, "{said:?}"));
             0
         }
         "phantom-state" => {

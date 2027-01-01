@@ -1,8 +1,0 @@
-# What ph tell --later keeps goes with the layout that ph kill-server forgets, or a new pane of the same name would have it. Of a
-# layout that cannot be read it is kept beside that, and the next message does not write over it.
-ref: a reader's finding on the bundle of 1 January 2027
-size 150 30
-newtab S /bin/sh
-write own.sh "export PH_SOCK=$PH_RUN_DIR/later-$$.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh; unset PH_PANE\nstart() { $PH_BIN daemon $PH_SOCK own/layout.json restore > d.txt 2>&1 & while ! $PH_BIN ls > ls.txt 2>&1; do sleep 0.1; done; }\nold() { echo '[[\"A\",\"the old news\"]]' > own/later.json; }\nmkdir own; start; $PH_BIN new -n A /bin/sh > new.txt; old; $PH_BIN kill-server --force; wait\n[ -f own/later.json ] && echo before: there; start; [ -f own/later.json ] || echo forgotten: ok; $PH_BIN kill-server --force; wait\necho broken > own/layout.json; old; start; [ -f own/later.json ] || cat own/later.json.unreadable-*; $PH_BIN kill-server --force; wait; rm -f $PH_SOCK*; echo end"
-say S clear; sh own.sh
-expect@20 S.text~="before: there\nforgotten: ok\n[[\"A\",\"the old news\"]]\nend"

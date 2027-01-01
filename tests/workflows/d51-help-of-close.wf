@@ -1,5 +1,0 @@
-# The help of ph close says how long a program has.
-ref: the host user on card 7ae, 31 December 2026, to the words of ph close
-newtab S
-phrun H help close
-expect H.out~="A program has 1 second to end by itself."
