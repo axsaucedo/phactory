@@ -290,7 +290,7 @@ record: fast-build ## What the real agents draw and get at their questions, writ
 	PH=$(FAST)target/release/ph python3 tools/agents-real/record.py $(AGENTS)
 
 record-help: fast-build ## The help of all commands, written down for j07, which compares it: do it after a change of a text, and read the diff
-	@ph="env -i PATH=$$PATH HOME=$(CURDIR)/tmp/nobody $(FAST)target/release/ph"; { $$ph help; $$ph help person; $$ph help scripts; } | sed -n 's/^  ph \([a-z-]*\).*/\1/p' | LC_ALL=C sort -u | while read -r c; do $$ph help $$c; done > tests/recorded/help.txt
+	@ph="env -i PATH=$$PATH HOME=$(CURDIR)/tmp/nobody $(FAST)target/release/ph"; { $$ph help; $$ph help person; $$ph help scripts; } | sed -n 's/^  ph \([a-z-]*\).*/\1/p' | LC_ALL=C sort -u > tmp/names; { $$ph help; $$ph help person; $$ph help scripts; while read -r c; do $$ph help $$c; done < tmp/names; } > tests/recorded/help.txt
 
 lint: build tools ## Clippy with warnings as errors, the module graph, the skill, workflows that the runner cannot read, no kills by name and no name of yours in what ph ships, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings

@@ -1,3 +1,112 @@
+φactory (ph): tabs and panes for agents, in your terminal.
+ph help COMMAND is one in full: all its forms and options, and what it prints.
+
+Look around
+
+  ph ls                       every pane and its state, or of those named; --screens: with the end of each screen
+  ph waiting                  what waits for the host user, the newest first
+  ph files <pane>             the files, changes and last commits where a pane works
+  ph about                    say in one line what a session is about and where it ends
+  ph level <pane>             make a session a coordinator or a worker, under another one
+  ph plugins                  the plugins in ~/.ph/plugins, what each has and what is wrong
+  ph skill                    what holds for every job in ph, or one guide
+  ph help                     one line for each command, or all of one, as ph COMMAND --help
+
+Open a pane or an agent
+
+  ph new                      open a pane that runs COMMAND, or a shell, and print its name
+  ph apply                    open and arrange many panes in one call, from a JSON document
+  ph popup                    a pane that floats over the tab in front until COMMAND ends
+  ph view                     show the host user a file, on which they can comment
+  ph edit                     have the host user edit a Markdown file as the finished page
+
+Type, wait, read
+
+  ph send <pane>              type TEXT or press keys in a program that you opened
+  ph tell <pane>...           send agents a message, typed and submitted in one step
+  ph read <pane>...           the visible text of a pane, or of several
+  ph compact <pane>...        compact the named sessions of Claude Code
+  ph wait <pane>...           wait until a pane is done or asks; --any alone: all others at once
+  ph done PROOF               say that your work is done, and what shows it, in one line
+  ph then TEXT                leave yourself a line for after the next restart
+  ph needs REASON             say that you need the host user, and for what, in one line
+
+Arrange and close
+
+  ph close <pane>...          close panes and end their programs
+  ph focus <pane>             bring a pane, a tab or who waits longest to the front
+  ph hide <pane>...           take sessions out of the tab row while they run on
+  ph show <pane>...           give hidden sessions a tab again; ph show ID: about a past session
+  ph press KEY                press a key of ph's own (ph keys) in the window used last
+
+Find past sessions and projects
+
+  ph find                     find past and running sessions, and projects, by words
+  ph open <id>                resume a session, or open a shell in a project
+
+Temporary work
+
+  ph quick                    start an agent with PROMPT in a temporary folder, or a shell command
+  ph keep                     a temporary session stays
+  ph tmp list                 temporary work: open, left behind, or discarded and still held
+
+Automations
+
+  ph auto                     what ph starts by itself at set times; add, edit, run, log and more
+
+The Mac
+
+  ph heavy COMMAND ARGS...    run a build or a test suite so that the Mac stays usable
+  ph awake                    keep the Mac awake and its screen unlocked
+
+For the person at the screen: ph help person
+
+  attach, finder, keys, phantom, p, ph, a, project, set, look, notify, kill-server,
+  restart, setup, version
+
+For scripts and editors: ph help scripts
+
+  copied, close-tab, move, zoom, resize, move-pane, swap-pane, layout, move-tab,
+  rename-tab, feed
+
+Panes are named p1, p2, ... (a bare number works too). Inside a pane,
+PH_PANE is its own name. Keys: C-a is the prefix; C-a d detaches.
+A command that fails says why on one line, and exits with 1 or 2.
+State lives in ~/.ph (PH_DIR); the socket is ~/.ph/ph.sock (PH_SOCK).
+ph --dev opens the staging copy (make dev-reinstall), which lives in ~/.ph-dev;
+ph --dev COMMAND ... is that command for it.
+For the person at the screen
+
+  ph attach                   attach, starting the daemon if it is not running; so does ph alone
+  ph finder                   the palette (C-a f): find a pane, a session, a file or a command
+  ph keys                     every key and what it does (C-a ?)
+  ph phantom                  go to the phantom, from it back to where you were
+  ph p                        short for ph phantom
+  ph ph                       the same as ph p
+  ph a                        short for ph attach
+  ph project                  pick a project with fzf
+  ph set                      every setting by group, with its value and what it takes
+  ph look                     how ph is drawn now, by Ghostty's shader or in cells
+  ph notify                   notifications: whether they are sent, how many today, the log and the app
+  ph kill-server              stop the daemon and every pane, forget the layout
+  ph restart                  start the installed ph in place of the one that runs
+  ph setup                    set up what ph needs outside itself
+  ph version                  which version of ph this is, for a bug report
+
+For scripts and editors
+
+  ph copied                   what was last copied in ph, with the mouse or in copy mode
+  ph close-tab <tab>          close every pane in a tab
+  ph move left|right|up|down  focus the pane next to this one, or to <pane>
+  ph zoom <pane>              a pane floats over nearly all of its tab, or goes back
+  ph resize <pane> left|right|up|down move the line beside or below a pane, by 5 cells or CELLS
+  ph move-pane <pane>         move a pane, with its program, to a tab of its own or into <tab>
+  ph swap-pane <pane>         a pane changes places with the next one of its tab, or the one before
+  ph layout <tab>             arrange all panes of a tab: columns, rows, one large, or a grid
+  ph move-tab <tab> <to>      move a tab to another place in the row: a number, or last
+  ph rename-tab <tab>         name a tab (without NAME: after its first pane's folder)
+  ph feed                     for a program that stays connected: each line of JSON shows in ph
+
   ph attach                   attach, starting the daemon if it is not running; so does
                               ph alone
   ph attach <pane>            one pane on its own, passed straight through
