@@ -33,7 +33,7 @@ expect@20 asks~="phantom held"
 say S clear; sh asks.sh
 expect@10 S.text~="listed-2" S.text~="It runs as you" S.text~="From your yes on, the phantom can update it by itself from the main branch of github.com/me/net" S.text~="Your yes is for these files only"
 phrun N net
-expect N.code!=0
+expect N.code=2 N.err~="unknown command"
 focus p5
 termkeys T C-u
 type p5 "yes phantom\r"
@@ -131,4 +131,4 @@ termkeys T C-u
 type p7 "yes phantom\r"
 expect@20 asks!~="held" phantom.text~="its files are not those of the yes any more"
 phrun F far
-expect F.code!=0
+expect F.code=2 F.err~="unknown command"
