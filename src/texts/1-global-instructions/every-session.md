@@ -7,8 +7,10 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 - Say what you work on, at the start and when it changes: `ph about "WHAT, ends at WHERE"`.
 - End each piece of work with `ph done "PROOF"`: a commit, tests that passed or a file. It tells the session that started you, and `ph work ID done` and `review` tell the phantom, so send no `ph tell` with the same news. If you're stuck or need an answer, run `ph needs "QUESTION"`. Nobody sees a question that is only in your text.
 - Commit each small step as soon as it works, 1 logical change per commit, with informative but brief commit messages.
-- ALWAYS run long work and other agents as sessions in ph, and name the model when you start one. This replaces headless runs, long subagents and tmux.
+- ALWAYS run long work and other agents as sessions in ph, and name the model when you start one. This replaces headless runs, long subagents and tmux. For new work start a new session with a good brief. Bring an old one back only if you need what it knows.
 - Run each build and test suite with `ph heavy`. It waits until the Mac has room, so never go around it.
+- Run a short test of your mends before somebody reads them again.
+- Keep what you read at once under 5,000 tokens, about 400 lines: ask for the part you need. Give long reading to a session on a cheaper model, and put small commands into 1 call.
 - In our own projects, CI runs only when you start it. Each workflow has `workflow_dispatch` as its only trigger, so no push, merge, pull request or schedule starts one. Start a run whenever your work needs it: `gh workflow run tests.yml --ref BRANCH`.
 - Ask before anything new becomes public, before anything irreversible or paid, before downloads, and before you change the host user's settings or instructions for agents.
 - Keep secrets, private names and session transcripts out of repositories, commits, pictures, logs and reports. Don't print tokens, environment variables or credential files.

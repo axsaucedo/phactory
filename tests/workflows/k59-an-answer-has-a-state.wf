@@ -43,10 +43,12 @@ say S clear; sh see.sh
 expect@5 S.text~="a1 read 0\na2 read 0\nit does rest\nseen-2"
 type p4 "send@a2 Delete it all: no\r"
 expect@5 p4.text~="sent a2: read, in the file: read"
-# 2. ph is killed before the phantom has read it, and the Floor sends it again: one arrives, and is read. That they typed it is not
-# known any more, and the state says so.
+# 2. ph is killed before the phantom has read two of them. They press the key of one again: it arrives once and is theirs. That they typed
+# the other is not known any more, and the state says so.
 type p4 "send@b1 Merge it: yes\r"
 expect@5 p4.text~="sent b1: typed, in the file: arrived"
+type p4 "send@b2 Sell it: yes\r"
+expect@5 p4.text~="sent b2: typed, in the file: arrived"
 crash
 term U 200 45 +shader
 expect@20 U.screen~="FLOOR" p4.text~="FLOOR"
@@ -55,9 +57,9 @@ expect@5 p4.text~="sent b1: arrived, in the file: arrived"
 say S clear; sh count.sh Merge
 expect@5 S.text~="1\ncounted-2"
 phbg X phantom-wait
-expect@15 X.code=2 X.err~="ph saw no key of the host user for it" X.err~="Merge it: yes" X.err!~="typed this" X.err!~="Publish"
+expect@15 X.code=2 X.err~="ph saw no key of the host user for it" X.err~="Merge it: yes" X.err~="Sell it: yes" X.err~="typed this" X.err!~="Publish"
 say S clear; sh see.sh
-expect@5 S.text~="b1 read 0 without proof that you typed it\n"
+expect@5 S.text~="b1 read 0\nb2 read 0 without proof that you typed it\n"
 # 3. A file that cannot be written: one sentence, nothing is sent, and the same id goes once it can be.
 say S clear; mkdir phantom/answers.json.tmp; echo made-$((1+1))
 expect S.text~="made-2"
@@ -68,7 +70,7 @@ expect@5 S.text~="0\ncounted-2"
 type p4 "send@c2 Install it: yes\r"
 expect@5 p4.text~="sent c2: cannot write"
 say S clear; chmod 600 phantom/page-comments.txt; sh count.sh Install; sh see.sh
-expect@5 S.text~="0\ncounted-2" S.text~="b1 read 0 without proof that you typed it\nit does" S.text~="seen-2"
+expect@5 S.text~="0\ncounted-2" S.text~="b2 read 0 without proof that you typed it\nit does" S.text~="seen-2"
 type p4 "send@c1 Spend it: yes\r"
 expect@5 p4.text~="sent c1: typed, in the file: arrived"
 type p4 "send@c2 Install it: yes\r"

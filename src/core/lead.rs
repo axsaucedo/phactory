@@ -209,6 +209,17 @@ impl Core {
         }
         let typed = own && page.just_keyed(180);
         if let Some(before) = self.answer_comes(r, "", text).map_err(|e| format!("{e}; nothing was sent"))? {
+            // From before a start of ph, which forgot whose it was. Their key now is the proof, and the phantom gets nothing twice.
+            // It may be one that ph had judged as not typed: that is forgotten too while the phantom has not read it. It is no hole only because
+            // the Floor sends an answer again at the key on its own card, and never by itself.
+            let waits = before.starts_with("arrived");
+            if typed && (waits || before == "read") && !self.lead.whose.iter().any(|a| a.0 == r.id) {
+                self.ledger(&format!("the host user gave an answer on the Phactory Floor once more after a start of ph, by keys from a terminal window: {}", serde_json::json!(text)))?;
+                if waits {
+                    self.lead.typed.push(text.into());
+                }
+                self.keep_whose(r, false, true);
+            }
             return Ok(before);
         }
         let sent = self.send_answer(text, typed);

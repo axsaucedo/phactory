@@ -80,16 +80,17 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 <!-- modgraph: written by `make modgraph`, do not edit by hand -->
 ```mermaid
 flowchart TD
-  main --> added & apply & auto & client & clock & find & heavy & input & lead & notify & permit & plug & quick & ran & rows & screen & server & setup & tell & told & view & waiting
+  main --> added & apply & auto & cache & client & clock & find & heavy & input & lead & notify & permit & plug & quick & ran & rows & screen & server & setup & tell & told & view & waiting
   added --> client & index & permit & plug & quick
   agents --> proc & shared & told
   apply --> client & find & told
   auto --> agents & client & quick & rows
+  cache --> agents & clock & index
   client --> command & fx & permit & proto & server
   clock
   command
   copy --> input & screen & vt
-  core --> added & agents & auto & client & clock & command & copy & disk & draw & find & fx & heavy & index & input & layout & lead & look & marks & notes & notify & permit & pictures & plug & proc & proto & pty & rows & screen & server & shared & state & stream & tape & temp & told & view & vt & waiting
+  core --> added & agents & auto & cache & client & clock & command & copy & disk & draw & find & fx & heavy & index & input & layout & lead & look & marks & notes & notify & permit & pictures & plug & proc & proto & pty & rows & screen & server & shared & state & stream & tape & temp & told & view & vt & waiting
   disk
   draw --> fx & layout & look & marks & pictures & pty & rows & screen & state & vt
   ended --> proc

@@ -1,0 +1,74 @@
+# Codex and Copilot say in their own records how a compaction ended. One that Copilot does by itself meanwhile is not taken for it, and where
+# it has nothing to compact it writes nothing down and says so only on its screen.
+ref: own, with the records of the real Codex 0.180.0 (1 January 2027) and Copilot 1.0.130-18 (30 December 2026)
+size 160 40
+newtab S /bin/sh
+newtab C fake:codex agent --session-id s-c
+newtab D fake:codex agent --session-id s-d
+newtab P fake:copilot agent --session-id s-p
+newtab Q fake:copilot agent --session-id s-q
+expect@5 C.state=idle D.state=idle P.state=idle Q.state=idle
+say P box
+say Q box
+write compact-s-c "fails You've hit your usage limit"
+write compact-s-d "stopped"
+write compact-s-p "fails Compaction Cancelled"
+phrun X compact C D P
+expect@20 X.code=1 X.err= X.out~="C        not: You've hit your usage limit" X.out~="D        not: it was cancelled" X.out~="P        not: Compaction Cancelled"
+# Copilot stays idle meanwhile, and a message is held all the same: a sender would hear that it did not arrive.
+write compact-holds ""
+phbg E compact Q
+expect@10 Q.text~="compacting" Q.state=idle
+phrun M tell --wake Q "the first"
+expect@10 M.code=0 M.out="Q held"
+advance 20000
+expect E.code= Q.text!~="the first"
+say S rm compact-holds
+expect@10 E.code=0 E.out="Q        compacted, 250,000 to 21,000 tokens"
+expect@20 Q.text~="the first"
+# Nothing of it in the log: after 15 seconds its screen is asked.
+newtab N fake:copilot agent --session-id s-n
+expect N.state=idle
+say N box
+write compact-s-n "nothing"
+phbg F compact N
+expect@10 N.text~="Nothing to compact"
+expect F.code=
+advance 16000
+expect@10 F.code=1 F.out="N        not: it has nothing to compact"
+# It missed the Enter, and the command stands in its line: ph presses it again, so that nothing is typed behind it later.
+newtab R fake:copilot agent --session-id s-r
+expect R.state=idle
+say R box
+write refuses ""
+phbg G compact R
+expect@10 R.text~="Please try again" R.text~="/compact" R.text!~="compacting"
+say S "rm refuses; echo gone-$((1+1))"
+expect S.text~="gone-2"
+advance 4000
+expect@10 G.code=0 G.out="R        compacted, 250,000 to 21,000 tokens"
+# It takes none for 6 minutes: that is said, and the message that was held is not joined to the command.
+newtab T fake:copilot agent --session-id s-t
+expect T.state=idle
+say T box
+write refuses ""
+phbg I compact T
+expect@10 T.text~="Please try again" T.text~="/compact"
+phrun J tell --wake T "after it"
+expect@10 J.out="T held"
+advance 361000
+expect@10 I.code=1 I.out="T        not: the command was typed, but its agent did not take the Enter"
+advance 15000
+expect T.text!~="after it" T.text~="/compact"
+# With a key of the host user's behind the command no Enter is pressed again: it would send their words.
+newtab U fake:copilot agent --session-id s-u
+expect U.state=idle
+say U box
+phbg V compact U
+expect@10 U.text~="Please try again" U.text~="/compact"
+attach
+focus U
+keys m y
+say S rm refuses
+advance 20000
+expect U.text!~="compacting" V.code=

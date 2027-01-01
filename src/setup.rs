@@ -490,6 +490,10 @@ fn catch_stop() {
 /// A line that he types, or none at the end of the input or on Ctrl-C. Not
 /// read_line, which goes on after a signal.
 fn answer() -> Option<String> {
+    // Pressed while the question was still being written, so no read ends by it.
+    if stopped() {
+        return None;
+    }
     let mut b = [0u8; 1024];
     // SAFETY: read into a local buffer.
     let n = unsafe { libc::read(0, b.as_mut_ptr().cast(), b.len()) };

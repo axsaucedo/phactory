@@ -60,7 +60,11 @@ pub fn tell(a: &[String]) -> i32 {
 
 /// `ph compact`, `ph stop` and `ph go`: a request for each pane, which is answered when it is over there, and a line as soon as it is.
 pub fn each(op: &str, a: &[String]) -> i32 {
-    let all = op != "compact" && a == ["--all"];
+    let all = a == ["--all"];
+    if !all && a.iter().any(|w| w == "--all") {
+        eprintln!("ph: --all takes no names beside it; nothing was typed");
+        return 1;
+    }
     let mut panes: Vec<String> = if all {
         match client::ask(json!({"op": op, "all": true})) {
             Ok(names) => serde_json::from_str(&names).unwrap_or_default(),
@@ -75,7 +79,7 @@ pub fn each(op: &str, a: &[String]) -> i32 {
     // All of them are looked at before the first begins, so that a text behind the names starts nothing.
     let there = client::panes();
     if all {
-        // A run that has just ended may have closed its pane, and the others are still to be stopped.
+        // A run that has just ended may have closed its pane, and the others are still to be looked at.
         panes.retain(|p| there.iter().any(|t| t["pane"] == **p));
     }
     if let Some(p) = panes.iter().find(|p| !there.iter().any(|t| t["pane"] == **p)) {

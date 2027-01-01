@@ -1,0 +1,19 @@
+# Where ph tell refuses a message because its session rests, it says what a turn there would cost, if its talk is long and in no cache any
+# more. With --wake it goes there, and of a warm, a short or an unknown one nothing is said.
+ref: own
+size 200 40
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+newtab C fake:claude agent --session-id s-c
+newtab D fake:claude agent --session-id s-d
+expect@5 A.session=s-a B.session=s-b C.session=s-c D.session=s-d A.state=idle B.state=idle C.state=idle D.state=idle
+write call.sh "at=$(date -u -v-$2M +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d \"$2 minutes ago\" +%Y-%m-%dT%H:%M:%S.000Z); echo '{\"type\":\"assistant\",\"timestamp\":\"'$at'\",\"message\":{\"usage\":{\"input_tokens\":3,\"cache_read_input_tokens\":'$3',\"output_tokens\":97}}}' >> $(ls $PH_DIR/claude/projects/*/$1.jsonl)"
+say S "sh call.sh s-a 61 409900; sh call.sh s-b 45 409900; sh call.sh s-c 61 199000; echo calls-$((1+0))"
+expect@10 S.text~="calls-1"
+phrun P tell A "go on"
+expect P.code=1 P.err="ph: A rests, nothing was sent. It is cold with 410k tokens, and a turn reads all of that anew, so a new session with a short brief may cost less. Add --wake if it has to act now, or --later if it can wait until its next turn.\n" A.text!~="go on"
+phrun Q tell B C D "go on"
+expect Q.code=1 Q.err~="B rests, nothing was sent. Add --wake" Q.err~="C rests, nothing was sent. Add --wake" Q.err~="D rests, nothing was sent. Add --wake"
+phrun R tell --wake A "on purpose"
+expect@10 R.code=0 R.out="A taken" A.text~="on purpose"
