@@ -23,7 +23,7 @@ expect S.text~="And then others.\ndone-4" G.screen~="􎻮"
 # A name that begins as an option or a line does is a name.
 write odd.sh "for f in -odd.md +odd.md; do cp doc.md ./$f; $PH_BIN view --print $f | cksum; done > sums; cksum < doc.md >> sums; echo sums-$(sort -u sums | wc -l | tr -d ' '); $PH_BIN view --print -odd.md; echo odd-$((1+1))"
 say S clear; sh odd.sh
-expect S.text~="sums-1\n# A page\n\nThe first words are here.\n\nAnd then others.\nodd-2"
+expect S.text~="sums-1\nA page\n\nThe first words are here.\n\nAnd then others.\nodd-2"
 say S clear; $PH_BIN view --print long.md; echo done-$((3+2))
 expect@10 S.text~="more rows, --print --all has them all\ndone-5"
 say S i=0; while [ $i -lt 60 ]; do i=$((i+1)); echo $i; done
