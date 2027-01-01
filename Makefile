@@ -136,6 +136,8 @@ install: installable build helper editor floor ## Copy ph to ~/.local/bin (it mu
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
 	@cp $(EDITOR) $(HOME)/.local/share/ph/md-editor.new && mv $(HOME)/.local/share/ph/md-editor.new $(HOME)/.local/share/ph/md-editor
 	@$(call put_shipped,$(HOME)/.local/share/ph)
+	@# ph work is a copy of these files, where somebody has it, so it goes along.
+	@w=$(HOME)/.ph/plugins/work; [ ! -f $$w/bin/work ] || [ ! -f shipped/floor/bin/work ] || { install -m 755 shipped/floor/bin/work $$w/bin/ && install -m 644 shipped/floor/store.py shipped/floor/work.py shipped/floor/pieces.py $$w/; }
 	@echo "installed $(HOME)/.local/bin/ph. A daemon from an older build keeps running until ph restart."
 
 # What ph setup did is taken out by ph setup --undo, which needs ph: so that comes first.

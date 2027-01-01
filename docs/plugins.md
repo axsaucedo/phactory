@@ -190,13 +190,15 @@ ph plugins update todo                                  # what changed, and y ta
 ph plugins remove todo
 ```
 
-The address is anything that `git fetch` takes, a folder on this Mac too. The name of the plugin is that of the folder, or of the repository. ph fetches the newest commit, or for one on the list exactly the commit that was looked at, runs nothing of it, and shows a page in a popup: what the plugin is, where it is from, what it runs and when, how much there is to read, and what is wrong with it. `r` shows its files as they are, with every hidden character as `?`. For one that is not on the list it names the lines that reach the network or could do harm. `y` adds it, and it is there at once, its feed too. Only the person's own keyboard answers there, and only once the page has stood for a second and shows its keys. An agent that runs the command asks the person with it, and nothing is added.
+The address is anything that `git fetch` takes, a folder on this Mac too. The name of the plugin is that of the folder, or of the repository. ph fetches the newest commit, or for one on the list exactly the commit that was looked at, runs nothing of it, and shows a page in a popup: what the plugin is, where it is from, what it runs and when, how much there is to read, and what is wrong with it. `r` shows its files as they are, with every hidden character as `?`. For one that is not on the list it names the lines that reach the network or could do harm. `y` adds it, and it is there at once, its feed too. Only the person's own keyboard answers there, and only once the page has stood for a second and shows its keys. An agent that runs the command asks the person with it, and nothing is added. Where the Phactory Floor stands beside the phantom, the phantom gets a card there for it, with the same page, and a yes adds exactly those files.
 
 **One that was added is what they said yes to, or it is off.** ph keeps a fingerprint of each of its files in `~/.ph/plugins/.added/NAME` and looks at them each time the plugin is used. If a file is another, is new or is gone, its command, its key, its files and its feed do not start and say so, until `ph plugins update NAME` has shown the change and got a `y`. A feed that runs at that moment goes on until it ends. So:
 
 - Write what the plugin keeps to `$PH_DIR/plugins-data/NAME/`, and never into its own folder.
 - A plugin in Python leaves no `__pycache__` there, since ph sets `PYTHONDONTWRITEBYTECODE` for it.
 - Links and built programs: ph takes no plugin with a symbolic link in it, and the page says of a built program that nobody can read it. At most 20 MB.
+
+**The phantom updates the plugins of your own projects by itself,** from your yes on a card on, if `gh` says that you administer the repository and a numbered line of `~/.ph/mandate.md` names `ph plugins update`. `ph plugins update NAME` in its pane then takes the newest commit on GitHub's `main`, and a line in `~/.ph/mandate-ledger.md` says so first. A plugin with `panel` or `map` gets a card each time.
 
 `ph plugins remove` ends the feed and deletes the folder. What the plugin saved stays, and ph says where. If somebody had changed the files of one, `remove` and `update` keep them in `plugins-data/NAME/changed-...`.
 
