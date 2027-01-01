@@ -6,10 +6,10 @@ newtab A fake agent
 newtab B fake agent
 expect A.state=idle B.state=idle
 phrun L ls B
-expect L.code=0 L.out~="^ 3 B .*\n.* B .*idle" L.out!~="session:" L.out!~=" A " L.out!~=" S "
+expect L.code=0 L.out~=" 3 " L.out~="\n   * B      phfake       idle " L.out!~="session:" L.out!~=" A " L.out!~=" S "
 phrun L ls A B --json
 expect L.code=0 L.out~="\"pane\":\"A\"" L.out~="\"pane\":\"B\"" L.out!~="\"pane\":\"S\""
 phrun L ls A nobody
-expect L.code=1 L.err="ph: no such pane nobody" L.out=
+expect L.code=1 L.err="ph: no such pane nobody\n" L.out=
 phrun L ls
 expect L.code=0 L.out~="session: 3 tabs" L.out~=" S " L.out~=" A "
