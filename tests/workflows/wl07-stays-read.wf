@@ -20,6 +20,8 @@ say S sh cue.sh A "needs a login"
 say S sh cue.sh A finish
 expect@5 A.state=blocked T.row.8~="Nothing waits for you."
 crash
+# The steps before sent the clock of the ph that is gone ahead, and what comes now is later than what came then.
+advance 5000
 term U 140 40
 focus S
 expect A.kind=needs U.row.8~="Nothing waits for you."

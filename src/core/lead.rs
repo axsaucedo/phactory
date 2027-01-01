@@ -531,6 +531,7 @@ impl Core {
             if self.lead_tab() == Some(self.cur) {
                 self.show_panel();
             }
+            self.save(); // where he is now, for a stop right after
         } else {
             let said = self.dir().and_then(|d| std::fs::read(format!("{d}/phantom.log")).ok()).unwrap_or_default();
             let said = String::from_utf8_lossy(&said).lines().rev().find(|l| !l.trim().is_empty()).map(|l| l.chars().filter(|c| !c.is_control()).collect());
