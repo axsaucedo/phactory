@@ -524,7 +524,7 @@ impl Core {
                 continue;
             }
             // Its time counts only from `ph go` on (`waits_anew`), also for one that waits behind another.
-            if t.held && self.is_stopped(t.pane) {
+            if t.held && t.step == Step::Wait && self.is_stopped(t.pane) {
                 t.due = Instant::now() + HELD;
             }
             // One that is to be tried again holds nothing up.
@@ -538,13 +538,15 @@ impl Core {
             }
             // A held one waits also for a session that is on its way back after a start of ph.
             let coming = self.panes.get(&t.pane).is_some_and(|p| p.resuming && p.exit.is_empty() && t.step == Step::Wait);
+            // Or for one that is there and says no state yet, or none for a moment, as at the end of a question at its start.
+            let known = t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.agent.is_some() && p.exit.is_empty());
             // Refused now, but its agent is there and may take it later.
             let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != State::None && t.step == Step::Wait);
             match answer {
-                Some(Err(_)) if t.held && (agent.is_some() || coming) && Instant::now() < t.due => left.push(t),
+                Some(Err(_)) if t.held && (agent.is_some() || coming || known) && Instant::now() < t.due => left.push(t),
                 Some(Err(why)) if t.held => left.extend(self.not_arrived(&t, &why)),
                 // Also if its session is still on its way back after a start of ph: that is told as soon as it is there (`tell_again`).
-                Some(Err(_)) if t.reply.is_none() && (agent.is_some() || coming || t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.agent.is_some() && p.exit.is_empty())) => {
+                Some(Err(_)) if t.reply.is_none() && (agent.is_some() || coming || known) => {
                     t.due = Instant::now() + AGAIN;
                     left.push(t);
                 }
