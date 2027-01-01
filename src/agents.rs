@@ -230,9 +230,11 @@ fn codex_id(pid: i32, last: Option<&Session>, taken: &[&str], entered: Option<Sy
         return id_of(&p);
     }
     let home = folder(pid, "codex");
-    let started = proc::start_time(pid).map(|t| std::time::UNIX_EPOCH + Duration::from_micros(t));
-    // Not even a moment earlier: that one is of a Codex that ended just before.
-    let since = |made: SystemTime| started.is_some_and(|s| made >= s);
+    let started = proc::began(pid);
+    // Linux dates a file by the last tick of its clock, so by up to 10 ms too early.
+    let tick = Duration::from_millis(if cfg!(target_os = "linux") { 10 } else { 0 });
+    // Not even a moment earlier, but for that tick: that one is of a Codex that ended just before.
+    let since = |made: SystemTime| started.is_some_and(|s| made + tick >= s);
     let newest = |fits: &dyn Fn(SystemTime) -> bool| {
         let cwd = proc::cwd(pid)?;
         // A temporary folder that was kept has moved, with a link left behind.
@@ -312,6 +314,10 @@ pub fn why_failed(s: &Session) -> String {
     });
     for l in String::from_utf8_lossy(&end).lines().rev() {
         let Ok(l) = serde_json::from_str::<serde_json::Value>(l) else { continue };
+        // Of a subagent, which can go on beside it: neither why the session failed nor a new turn of its own.
+        if l["agentId"].as_str().is_some_and(|a| !a.is_empty()) {
+            continue;
+        }
         match l["type"].as_str().unwrap_or("") {
             "session.error" => {
                 let d = &l["data"];

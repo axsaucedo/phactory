@@ -7,8 +7,10 @@
 //
 // The places are files in ph's folder that are locked with flock, as lockf(1) does it. So a script that takes them by the same rule
 // counts together with ph, if `heavy` there is a link to its folder.
-use crate::{client, clock, proc};
+use crate::{client, clock, proc, ran};
+use serde_json::{Value, json};
 use std::fs::{DirEntry, File};
+use std::io::Write;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::Command;
@@ -18,6 +20,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const MOST: u64 = 120;
 /// How many run at once on the whole Mac below a load; above the last one it is a single one.
 const PLACES: [(u64, usize); 2] = [(40, 3), (80, 2)];
+/// All the places there are. A whole suite takes them all, so nothing is on beside it.
+const ALL: usize = PLACES[0].1;
 /// So much of the processor has to be idle, in percent.
 const IDLE: u64 = 40;
 /// What macOS calls critical of its memory (kern.memorystatus_vm_pressure_level).
@@ -38,28 +42,36 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     // From outside the rule can only be made stricter: many calls carry a number of before.
     let number = |name: &str, usual: u64| set(name).map_or(Ok(usual), |v| v.parse().map(|n: u64| n.min(usual)).map_err(|_| format!("{name} is {v:?} and not a number")));
     let (most, slots) = (number("HEAVY_LOAD", MOST)?, number("HEAVY_SLOTS", u64::MAX)? as usize);
-    let dir = set("HEAVY_DIR").unwrap_or_else(|| format!("{}/heavy", client::dir()));
+    let dir = dir();
     std::fs::create_dir_all(format!("{dir}/next")).map_err(|e| format!("cannot make {dir}/next: {e}"))?;
+    let mut line = ran::Run::asked(&dir, cmd);
     // A whole suite starts hundreds of programs by itself. Those of ph are known by their name.
     let suite = set("HEAVY_SUITE").is_some() || cmd.iter().any(|w| ["test-all", "battery", "crash"].contains(&w.as_str()));
-    let want = if suite { 2 } else { 1 };
+    // It begins below a load at which there are two places, and then takes all.
+    let (least, want) = if suite { (2, ALL) } else { (1, 1) };
     // What was said of the file `calm`, if anything was said at all: once more when that changes.
     let mut said = None;
-    let one = if suite { Some(only(&dir, &mut said)?) } else { None };
     let ticket = Ticket::new(&dir);
+    // One that a heavy command starts would wait for the places of its own parent.
+    let inside = set("HEAVY_HELD").is_some_and(|d| d == dir);
     // Held until the command has ended. The command itself does not get them, or a server
     // that it leaves behind would keep the place.
     let _held = loop {
+        if inside {
+            break Vec::new();
+        }
         let load = proc::load().unwrap_or(0.0) as u64;
-        let (calm, few, idle, held) = calm(&dir).unwrap_or((MOST, usize::MAX, IDLE, String::new()));
-        let places = PLACES.iter().find(|p| load < p.0).map_or(1, |p| p.1).min(slots.max(want)).min(few);
+        let (calm, few, idle, with, held) = calm(&dir).unwrap_or((MOST, usize::MAX, IDLE, false, String::new()));
+        // The one that may go can be a whole suite, if calm says so. It takes all the places all the same, so it goes alone.
+        let few = if with && few == 1 { least } else { few };
+        let places = PLACES.iter().find(|p| load < p.0).map_or(1, |p| p.1).min(slots.max(least)).min(few);
         // Everybody waits for those who came before. But who waits for more than those behind it would, a suite for a lower load or for
         // two places where there is one, and one with a limit of its own, does not hold them up meanwhile.
-        let turn = ticket.is_first(places >= want && most == MOST && slots >= PLACES[0].1);
+        let turn = ticket.is_first(places >= least && most == MOST && slots >= ALL);
         let why = if turn { no_room(load, most.min(calm), idle, suite) } else { Some("others came before it".into()) };
         let why = match why {
-            None => match free(&dir, places, want)? {
-                Some(held) => break (one, held),
+            None => match free(&dir, if suite && places >= least { ALL } else { places }, want)? {
+                Some(held) => break held,
                 None => format!("{} at this load {} taken", if places == 1 { "the one place".into() } else { format!("the {places} places") }, if places == 1 { "is" } else { "are" }),
             },
             Some(why) => why,
@@ -72,23 +84,35 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     };
     drop(ticket);
     let mut run = Command::new("/usr/bin/nice");
-    run.args(["-n", "10", "/usr/sbin/taskpolicy", "-c", "utility"]).args(cmd).env_remove("HEAVY_SUITE").env_remove("HEAVY_LOAD").env_remove("HEAVY_SLOTS");
+    run.args(["-n", "10"]);
+    #[cfg(target_os = "macos")]
+    run.args(["/usr/sbin/taskpolicy", "-c", "utility"]);
+    run.args(cmd).env_remove("HEAVY_SUITE").env_remove("HEAVY_LOAD").env_remove("HEAVY_SLOTS").env("HEAVY_HELD", &dir);
     for (name, two) in [("CARGO_BUILD_JOBS", "2"), ("MAKEFLAGS", "-j2")] {
         run.env(name, set(name).unwrap_or(two.into()));
     }
+    line.begins(&dir);
     let how = run.status().map_err(|e| format!("cannot run {}: {e}", cmd[0]))?;
-    Ok(how.code().unwrap_or(128 + how.signal().unwrap_or(0)))
+    let code = how.code().unwrap_or(128 + how.signal().unwrap_or(0));
+    line.ends(&dir, code);
+    Ok(code)
+}
+
+/// Where the places are, and what was run. A test has its own.
+pub fn dir() -> String {
+    std::env::var("HEAVY_DIR").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/heavy", client::dir()))
 }
 
 /// While the host user works at the Mac, or somebody measures, a file `calm` beside the places can hold more back: `50 1` is no start above a
-/// load of 50, and one at a time. What may follow: first a number, how much of the processor has to be idle; then `22:47Z`, when that is
-/// over, in UTC, and for whom it is. It is read at each look, so it counts at once, and so does that it is gone. The last is what those who wait are told.
-fn calm(dir: &str) -> Option<(u64, usize, u64, String)> {
+/// load of 50, and one at a time, but no whole suite. What may follow: first a number, how much of the processor has to be idle; then
+/// `22:47Z`, when that is over, in UTC, and for whom it is. It is read at each look, so it counts at once, and so does that it is gone. The
+/// last is what those who wait are told. With the word `+suite`, which the guard of the Mac writes, the one may also be a whole suite.
+fn calm(dir: &str) -> Option<(u64, usize, u64, bool, String)> {
     let path = format!("{dir}/calm");
     let text = std::fs::read_to_string(&path).ok()?;
     let mut words = text.split_whitespace();
     let (most, few) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
-    let (mut idle, mut until, mut whom) = (IDLE, String::new(), Vec::new());
+    let (mut idle, mut until, mut with, mut whom) = (IDLE, String::new(), false, Vec::new());
     for (i, w) in words.enumerate() {
         if let Some(end) = clock(w) {
             let secs = |t: SystemTime| t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -104,12 +128,14 @@ fn calm(dir: &str) -> Option<(u64, usize, u64, String)> {
             until = format!(" with no end that can be read, {w},");
         } else if i == 0 && let Ok(n) = w.parse() {
             idle = n;
+        } else if w == "+suite" {
+            with = true;
         } else {
             whom.push(w);
         }
     }
     let whom = if whom.is_empty() { String::new() } else { format!(", for {}", whom.join(" ")) };
-    Some((most, few, idle, format!(", held back{until} by the file calm{whom}")))
+    Some((most, few, idle, with, format!(", held back{until} by the file calm{whom}")))
 }
 
 /// `22:47Z` as the second of its day.
@@ -140,25 +166,32 @@ fn open(path: &str) -> Result<File, String> {
     File::options().create(true).append(true).open(path).map_err(|e| format!("cannot open {path}: {e}"))
 }
 
-/// A place in the queue: a file `next/SECONDS.PID` beside the places, touched at each look. The first by name has the turn. One that was
-/// not touched for `STALE` is of somebody who is dead, and counts no more. Not a lock: macOS wakes those who wait at one in any order.
-struct Ticket(PathBuf);
+/// A place in the queue: a file `next/SECONDS.PID` beside the places with the piece of work that it is for, written at each look. They go in the
+/// order of `ph work`, and those of one piece by name, which is by time. One that was not written for `STALE` is of somebody who is dead, and
+/// counts no more. Not a lock: macOS wakes those who wait at one in any order.
+struct Ticket(PathBuf, String);
 
 impl Ticket {
     fn new(dir: &str) -> Ticket {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        Ticket(format!("{dir}/next/{now}.{}", std::process::id()).into())
+        Ticket(format!("{dir}/next/{now}.{}", std::process::id()).into(), piece().unwrap_or("-".into()))
     }
 
     /// Whether nobody came before it who still waits. The others see it if it is `shown`, and by its name since when it waits. A
     /// folder that cannot be read holds nobody back.
     fn is_first(&self, shown: bool) -> bool {
-        let _ = if shown { std::fs::write(&self.0, "") } else { std::fs::remove_file(&self.0) };
+        // Over what is there and never emptied first: who looks right then would see no piece, and go past it.
+        let write = || File::options().create(true).write(true).truncate(false).open(&self.0)?.write_all(self.1.as_bytes());
+        let _ = if shown { write() } else { std::fs::remove_file(&self.0) };
         let Some(all) = self.0.parent().and_then(|d| std::fs::read_dir(d).ok()) else { return true };
         let age = |e: DirEntry| Some((e.path(), e.metadata().ok()?.modified().ok()?.elapsed().unwrap_or_default()));
         let all: Vec<(PathBuf, Duration)> = all.flatten().filter_map(age).collect();
         all.iter().filter(|t| t.1 > OLD).for_each(|t| _ = std::fs::remove_file(&t.0));
-        !all.iter().any(|t| t.0 < self.0 && t.1 < STALE)
+        // Read at each look, so a piece that is moved counts at once. Without a piece it comes after those that have one.
+        let order = order();
+        let rank = |piece: &str| order.iter().position(|id| id == piece).unwrap_or(usize::MAX);
+        let ours = (rank(&self.1), &self.0);
+        !all.iter().any(|t| t.1 < STALE && (rank(&std::fs::read_to_string(&t.0).unwrap_or_default()), &t.0) < ours)
     }
 }
 
@@ -168,16 +201,45 @@ impl Drop for Ticket {
     }
 }
 
-/// There is one whole suite at a time.
-fn only(dir: &str, said: &mut Option<String>) -> Result<File, String> {
-    let path = format!("{dir}/suite.lock");
-    let f = open(&path)?;
-    if f.try_lock().is_err() {
-        eprintln!("ph heavy: waiting, another whole suite runs or waits");
-        *said = Some(String::new());
-        f.lock().map_err(|e| format!("cannot lock {path}: {e}"))?;
+fn work() -> String {
+    format!("{}/phantom/work", client::dir())
+}
+
+/// The pieces of work in their order. A line of the list is `12. a2b its title`, and for the number there may be a dash or nothing. Without
+/// the list all go by time.
+fn order() -> Vec<String> {
+    let text = std::fs::read_to_string(format!("{}/priority.md", work())).unwrap_or_default();
+    let id = |l: &str| l.split_whitespace().take(2).find(|w| w.len() == 3 && !w.ends_with('.') && w.chars().any(|c| c.is_ascii_digit())).map(String::from);
+    text.lines().filter_map(id).collect()
+}
+
+/// The piece that this session is at, by the rule of `ph work runs`: the one that its `ph about` names, else the one that has it as its session, else
+/// that of the session that started it. Of several the lowest counts, so that nobody gets ahead by not saying which.
+fn piece() -> Option<String> {
+    let (order, mut who) = (order(), client::my_pane());
+    if order.is_empty() || who.is_empty() {
+        return None;
     }
-    Ok(f)
+    let state: Value = client::ask(json!({"op": "state"})).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let panes = crate::panes(&state);
+    // A piece is a file in the folder of its workstream.
+    let folders: Vec<PathBuf> = std::fs::read_dir(work()).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    let session = |id: &String| {
+        let text = folders.iter().find_map(|d| std::fs::read_to_string(d.join(format!("{id}.md"))).ok())?;
+        text.lines().take_while(|l| !l.is_empty()).find_map(|l| Some(l.strip_prefix("session:")?.trim().to_string()))
+    };
+    let of: Vec<Option<String>> = order.iter().map(session).collect();
+    // From one session to the one that started it, and no further than so many.
+    for _ in 0..10 {
+        let pane = panes.iter().find(|p| p["pane"] == who.as_str());
+        let about = pane.and_then(|p| p["about"].as_str()).unwrap_or("");
+        let named = order.iter().rposition(|id| about.split(|c: char| !c.is_alphanumeric()).any(|w| w == id));
+        if let Some(n) = named.or_else(|| of.iter().rposition(|s| s.as_ref() == Some(&who))) {
+            return Some(order[n].clone());
+        }
+        who = pane?["parent"].as_str().filter(|p| !p.is_empty())?.to_string();
+    }
+    None
 }
 
 /// So many of the places that nobody has, now ours, or none.

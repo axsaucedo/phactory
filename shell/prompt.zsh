@@ -3,7 +3,7 @@
 #
 # `ph setup --zshrc` loads it at the end of ~/.zshrc:   [[ -z $PH_PANE ]] || source ${PH_DIR:-$HOME/.ph}/prompt.zsh
 #
-# Outside a ph pane it does nothing. Of the prompt it sets only colours: which segments there are, and what they
+# Outside a ph pane it does nothing. Of the prompt it sets only colours, and marks that nobody sees: which segments there are, and what they
 # say, stays yours. Two colours mean neon to ph (docs/look.md): in a Ghostty with ph's shader they turn and glow in the
 # pane you are in and rest in the others, and everywhere else they are the theme's purple.
 [[ -n $PH_PANE ]] || return 0
@@ -18,6 +18,9 @@ if (( ! $+functions[copilot] )); then
     command copilot ${(f)more} "$@"
   }
 fi
+
+# The prompt marks where a command begins and ends, which `ph wait` and `ph read --last` go by.
+typeset -g POWERLEVEL9K_TERM_SHELL_INTEGRATION=true
 
 () {
   local neon='#b82cff' deep='#370d4d' ink='#0d0214' blue='#4aa3ff' amber='#ffb020' pink='#ff6ec7' red='#ff5c6c' grey='#8a8a8a'

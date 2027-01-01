@@ -6,6 +6,7 @@ term T 100 30
 term V 100 30
 expect clients=2
 termkeys T C-a s
+expect tab.1.panes=p1,p2
 say p2 edit
 expect p2.text~="line five" V.screen~="line five"
 termkeys T C-a d

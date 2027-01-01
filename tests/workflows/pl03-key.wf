@@ -12,7 +12,7 @@ write plugins/alpha/plugin.conf "about = the first\nkey = t\nview = ./view\nsize
 write plugins/beta/plugin.conf "about = the second\nkey = t\nview = /bin/cat"
 write plugins/own/plugin.conf "about = wants split\nkey = s\nview = /bin/cat"
 write plugins/nine/plugin.conf "about = wants a digit\nkey = 9\nview = /bin/cat"
-write plugins/side/plugin.conf "about = below\nkey = y\nplace = below\nview = /bin/cat"
+write plugins/side/plugin.conf "about = below\nkey = q\nplace = below\nview = /bin/cat"
 write plugins/right/plugin.conf "about = right\nkey = Y\nplace = right\nview = /bin/cat"
 write plugins/none/plugin.conf "about = no view\nkey = v"
 write plugins/gone/plugin.conf "about = not installed\nkey = G\nview = no-such-program"
@@ -51,7 +51,7 @@ termkeys T C-a s
 expect tab.2.panes=S,p9 popup=
 kill p9
 # Beside the pane in front.
-termkeys T C-a y
+termkeys T C-a q
 expect tab.2.panes=S,p10 focus=p10 p10.pos=1,21
 kill p10
 termkeys T C-a Y

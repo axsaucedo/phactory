@@ -9,7 +9,6 @@ use std::collections::HashMap;
 #[derive(Debug)]
 pub struct Part {
     pub words: Vec<String>,
-    #[expect(dead_code, reason = "for the answer that ph gives by itself, fr6 step 2")]
     pub writes: Vec<String>,
 }
 

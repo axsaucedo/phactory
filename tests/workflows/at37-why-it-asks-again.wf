@@ -60,7 +60,7 @@ expect@5 A.state=blocked
 advance 1500
 expect@10 asks~="A dialog"
 type p4 "no\r"
-expect@5 p4.text~="A has the no"
+expect@5 A.state=working p4.text~="A has the no"
 say A finish
 expect@5 A.state=done
 say A "permit Bash {\"command\":\"gh release create v3\"}"
@@ -76,7 +76,7 @@ advance 1500
 expect@10 asks~="A dialog"
 say S clear
 type p4 "yes\r"
-expect@5 A.text~="pressed"
+expect@5 A.state=working A.text~="pressed"
 say A finish
 expect@5 A.state=done
 say A "permit Bash {\"command\":\"gh release create v4\"}"

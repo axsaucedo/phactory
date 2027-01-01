@@ -1,0 +1,22 @@
+# In the box for a new automation, ! as the first letter turns the field from a prompt into a command, and Backspace in the empty
+# field turns it back. A ! further on is a letter like any other.
+ref: the host user on card 7ae, 31 December 2026, to the look of the box
+write now "2026-12-24 15:00"
+term T 140 40
+expect clients=1 tabs=1
+termkeys T C-a a
+expect view=automations
+termkeys T n
+expect@10 popup=p2 T.screen~="ask something, or say what to do"
+termkeys T !
+expect T.screen~="a command to run" T.screen!~="ask something"
+termkeys T Backspace
+expect T.screen~="ask something, or say what to do"
+termkeys T ! l s Space !
+expect T.screen~="$ ls !"
+termkeys T Tab
+termpaste T "hourly"
+termkeys T Tab
+termpaste T "lists"
+termkeys T Enter
+expect view=automations popup= list_at=lists T.screen~="ls !"

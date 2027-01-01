@@ -8,6 +8,7 @@ size 200 45
 newtab S /bin/sh
 newtab G fake:claude agent
 write commit "git add -A && git -c user.name=a -c user.email=a@b commit -qm x"
+write turn "sed s/$1/$2/ beside > ../turned && cat ../turned > beside"
 write beside "#!/bin/sh\necho BESIDE-ONE map-${PH_GRAPH##*/}; read -r _"
 write map "#!/bin/sh\necho a map; read -r _"
 write make.sh "mkdir net && mv beside map net && cd net && git init -q && printf 'about = a board\npanel = ./beside\nmap = ./map\n' > plugin.conf && chmod +x beside map && sh ../commit && echo ma''de"
@@ -36,7 +37,7 @@ write keeps.sh "grep -c '\"by\":{\"map\":\\[\"net\",\"[0-9a-f]*\"\\],\"panel\":\
 say S clear; sh keeps.sh
 expect S.text~="1\n0\nkeeps-2"
 # An update that the host user says yes to stands there at once.
-say S clear; (cd net && sed -i '' s/BESIDE-ONE/BESIDE-TWO/ beside && sh ../commit); echo two-$((1+1))
+say S clear; (cd net && sh ../turn BESIDE-ONE BESIDE-TWO && sh ../commit); echo two-$((1+1))
 expect S.text~="two-2"
 phrun U plugins update net
 expect T.screen~="take it"
@@ -78,7 +79,7 @@ expect@20 W.screen~="BESIDE-TWO"
 write mine.sh "echo MINE-BY-HAND; read -r _"
 phrun P set "panel=sh $PH_DIR/mine.sh"
 expect@15 P.code=0 W.screen~="MINE-BY-HAND"
-say S clear; mv moved net; (cd net && sed -i '' s/BESIDE-TWO/BESIDE-THREE/ beside && sh ../commit); echo three-$((1+1))
+say S clear; mv moved net; (cd net && sh ../turn BESIDE-TWO BESIDE-THREE && sh ../commit); echo three-$((1+1))
 expect S.text~="three-2"
 phrun U plugins update net
 expect W.screen~="take it"

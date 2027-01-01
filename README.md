@@ -33,7 +33,7 @@ It is built from source. You need:
 - Rust, with [rustup](https://rustup.rs). ph is built with the current stable; if yours is old, run `rustup update stable`.
 - `fzf` (`brew install fzf`), for `C-a f`, `C-a ?` and the lists of projects and folders. ph was built with 0.57. The rest works without it.
 - [Claude Code](https://code.claude.com/docs), as `claude` on your `PATH` and logged in, for the phantom. The rest works without it. The phantom then stands in your list as an error, and its pane says that Claude Code is not installed. `ph set phantom=off` switches it off.
-- The folder `~/.local/bin`, on your `PATH`. `make install` stops if it is not.
+- The folder `~/.local/bin`, on your `PATH`. `make install` stops if it is not. Then add `export PATH="$HOME/.local/bin:$PATH"` to your `.zshrc` and open a new window.
 
 ```sh
 git clone https://github.com/axsaucedo/phactory.git
@@ -48,6 +48,8 @@ The first `make install` runs `make setup`, which downloads what ph is built fro
 |---|---|
 | `~/.local/bin/ph` | The program. |
 | `~/.local/share/ph/` | `md-editor`, which shows and edits pages, and φactory.app, which shows notifications if you switch them on. In `shipped/` are the plugins that come with ph: the one that shows pages, and the Phactory Floor. |
+
+For a newer version later, type `git pull` and `make upgrade` in the same folder. That installs it and restarts ph: your tabs and agents come back, and other programs in the panes end.
 
 ## Your first session
 
@@ -75,7 +77,7 @@ The keys to begin with:
 | `C-a d` | leave; everything keeps running |
 | `C-a ?` | every key, to search |
 
-The Phactory Floor stands beside the phantom: cards with what waits for your answer. `ph set panel=on` shows the page of its tasks there instead.
+The [Phactory Floor](https://github.com/axsaucedo/phactory-floor) stands beside the phantom: cards with what waits for your answer. `ph set panel=on` shows the page of its tasks there instead.
 
 If you need `C-a` for something else, `ph set prefix=C-b` makes it another key. To send a `C-a` to a program, press it twice. These work without `C-a`, and so never reach the program in the pane: `C-h`, `C-j`, `C-k`, `C-l` and `C-\` (but Vim and Neovim get them), alt with a number, and ctrl+tab.
 
@@ -122,7 +124,7 @@ ph setup --ghostty
 
 Then reload Ghostty's config (cmd+shift+,), open a new window and type `ph`.
 
-For notifications without your keychain being asked for a signature:
+For notifications, switched on at once. With `--ad-hoc` macOS does not ask for your keychain, since the app is then not signed with an Apple identity of yours:
 
 ```sh
 ph setup --notify --ad-hoc --notifications

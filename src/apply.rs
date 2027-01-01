@@ -2,7 +2,7 @@
 // It opens what is missing, moves what is somewhere else, closes nothing and keeps nothing.
 // All of it is planned on a copy of the tabs, and then sent. So --dry says exactly what
 // would be done, and the numbers of tabs, which change with each move, are known before.
-use crate::{client, find};
+use crate::{client, find, told};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -30,10 +30,18 @@ struct DocPane {
     about: String,
     session: String,
     command: String,
+    /// Of Claude Code, by their names: a session that another one opens has no others.
+    skills: Vec<String>,
     /// `right` of the pane before it in its tab, or `below` it.
     place: String,
     /// In no tab of the row, whatever tab it is written under: that one's name is its own.
     hidden: bool,
+}
+
+impl DocPane {
+    fn env(&self) -> Value {
+        if self.skills.is_empty() { json!({}) } else { json!({told::SKILLS: self.skills.join(",")}) }
+    }
 }
 
 /// A tab as it is, or as it will be by then.
@@ -84,6 +92,7 @@ fn check(doc: &mut Doc) -> Result<(), String> {
             if !p.session.is_empty() && !p.command.is_empty() {
                 return Err(format!("{} has a session and a command; it can have one of them", p.name));
             }
+            p.skills.iter().try_for_each(|s| told::skill(s).map(drop)).map_err(|e| format!("{}: {e}", p.name))?;
             if !["", "right", "below"].contains(&p.place.as_str()) {
                 return Err(format!("{}: place is right or below, not {:?}", p.name, p.place));
             }
@@ -118,9 +127,9 @@ fn hide(doc: &mut Doc, open: &[Value], tabs: &mut Vec<Tab>) -> Result<Vec<(Value
             let mut requests = Vec::new();
             if it.is_none() {
                 let (folder, typed) = if p.session.is_empty() { (String::new(), p.command.clone()) } else { find::back(&[&p.session])?.pop().unwrap_or_default() };
-                requests.push(json!({"op": "newtab", "name": name, "cwd": if p.folder.is_empty() { &folder } else { &p.folder }, "about": p.about, "session": p.session, "parent": client::my_pane()}));
+                requests.push(json!({"op": "newtab", "name": name, "cwd": if p.folder.is_empty() { &folder } else { &p.folder }, "about": p.about, "session": p.session, "parent": client::my_pane(), "env": p.env()}));
                 if !typed.is_empty() {
-                    requests.push(json!({"op": "send", "pane": name, "data": client::b64(&format!("{typed}\r"))}));
+                    requests.push(json!({"op": "send", "pane": name, "state": if p.session.is_empty() { "start" } else { "" }, "data": client::b64(&format!("{typed}\r"))}));
                 }
                 requests.push(json!({"op": "rename-tab", "tab": tabs.len() + 1, "name": t.name}));
             } else if !tabs.iter().any(|t| t.panes.contains(&name)) {
@@ -190,10 +199,10 @@ fn plan(doc: &mut Doc, state: &Value) -> Result<Vec<(Value, Vec<Value>)>, String
                 let (folder, typed) = if p.session.is_empty() { (String::new(), p.command.clone()) } else { back.next().unwrap_or_default() };
                 let beside = at.map(|at| if i > 0 { &want[i - 1].0 } else { &tabs[at].panes[tabs[at].panes.len() - 1] });
                 let cwd = if p.folder.is_empty() { &folder } else { &p.folder };
-                requests.push(json!({"op": if beside.is_some() { "split" } else { "newtab" }, "pane": beside.map_or("", |b| b), "data": client::b64(side), "name": name, "cwd": cwd, "about": p.about, "session": p.session, "parent": client::my_pane()}));
+                requests.push(json!({"op": if beside.is_some() { "split" } else { "newtab" }, "pane": beside.map_or("", |b| b), "data": client::b64(side), "name": name, "cwd": cwd, "about": p.about, "session": p.session, "parent": client::my_pane(), "env": p.env()}));
                 // Into his own shell, as ph open does it, so it has his functions and stays when the command ends.
                 if !typed.is_empty() {
-                    requests.push(json!({"op": "send", "pane": name, "data": client::b64(&format!("{typed}\r"))}));
+                    requests.push(json!({"op": "send", "pane": name, "state": if p.session.is_empty() { "start" } else { "" }, "data": client::b64(&format!("{typed}\r"))}));
                 }
             }
             tabs.iter_mut().for_each(|t| t.panes.retain(|q| q != name));

@@ -15,12 +15,12 @@ expect@15 S.text~="made"
 # The folder four is of no use to the parts above, so its part runs at the same time, in a pane of its own.
 say T clear; sh as.sh A; sh ph.sh four phantom restore $PWD/nowhere.git; git init -q --bare empty.git; sh ph.sh four phantom restore $PWD/empty.git; sh ph.sh four phantom restore; cat four/phantom/rules.md | wc -l
 say S clear; sh ph.sh two phantom restore $PWD/there.git; sh sums.sh one > a; sh sums.sh two > b; cmp a b && echo same; grep -c 'my own line' two/mandate.md
-expect@15 S.text~="brought 7 notes into " S.text~="  kb/shop.md\n" S.text~="does not come back" S.text~="same\n0\n"
+expect@15 S.text~="brought 8 notes into " S.text~="  kb/decisions.md\n" S.text~="  kb/projects/index.md\n" S.text~="  kb/shop.md\n" S.text~="does not come back" S.text~="same\n0\n"
 # The history goes on, so the next sending fits onto what is there.
 say S clear; echo '- ask first' >> two/phantom/rules.md; sh turn.sh two; git --git-dir=two/phantom.git push -q $PWD/there.git main && git --git-dir=there.git show main:rules.md | tail -2; git --git-dir=there.git rev-list --count main
 expect@10 S.text~="- small commits\n- ask first\n2\n"
 # Used, by one line or by one more file. Neither changes.
-say S clear; sh sums.sh two > a; sh ph.sh two phantom restore $PWD/there.git; sh sums.sh two > b; cmp a b && echo same; mkdir -p three/phantom/kb; echo mine > three/phantom/kb/mine.md; sh ph.sh three phantom restore $PWD/there.git; ls three/phantom.git; cat three/phantom/kb/mine.md
+say S clear; sh sums.sh two > a; sh ph.sh two phantom restore $PWD/there.git; sh sums.sh two > b; cmp a b && echo same; mkdir -p three/phantom/kb; echo mine > three/phantom/kb/mine.md; sh ph.sh three phantom restore $PWD/there.git; cat three/phantom.git; cat three/phantom/kb/mine.md
 expect@10 S.text~="is not as ph made it: notes are only brought back into a folder that nobody has used. Nothing was changed" S.text~="same\n" S.text~="kb/mine.md is not as ph made it" S.text~="three/phantom.git: No such file" S.text~="mine\n"
 # Not a session, and not from nowhere, nor from one that nothing was sent to.
 expect@10 T.text~="only the host user changes the settings of the phantom\ncode 1" T.text~="nothing came from " T.text~="and nothing was changed. git says: fatal:" T.text~="empty.git is empty: no notes of a phantom were ever sent there" T.text~="an address is https"

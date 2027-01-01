@@ -46,6 +46,9 @@ pub(super) struct Cut {
     /// What it works on (`ph about`), and since when, 0 if that is not known.
     about: String,
     since: i64,
+    /// What its subagents are called that ran then, as far as ph was told of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    subs: Vec<String>,
     /// What it asked to be told after the restart, and when that was.
     #[serde(skip_serializing_if = "String::is_empty")]
     then: String,
@@ -152,7 +155,7 @@ impl Core {
     /// Whether the file is as it should be.
     pub(super) fn save_working(&mut self) -> bool {
         let works = self.panes.values().filter(|p| p.state == State::Working && p.agent.is_some() && p.feed.is_empty() && self.tab_of(p.id).is_some());
-        let mut now: Vec<Cut> = works.map(|p| Cut { pane: p.name.clone(), about: p.about.clone(), since: p.began, ..Default::default() }).collect();
+        let mut now: Vec<Cut> = works.map(|p| Cut { pane: p.name.clone(), about: p.about.clone(), since: p.began, subs: p.children.iter().filter(|c| !c.name.is_empty()).map(|c| c.name.clone()).collect(), ..Default::default() }).collect();
         // One that has a line and is at rest is here for that alone. A line goes with its pane.
         for (p, (then, left)) in self.cuts.then.iter().filter_map(|(id, t)| Some((self.panes.get(id)?, t))) {
             match now.iter_mut().find(|c| c.pane == p.name) {
@@ -263,13 +266,13 @@ impl Core {
             if c.then.is_empty() && !c.told && (c.asks.is_some() || !c.heard && c.held.is_none()) && self.panes.contains_key(&c.id) && self.is_back(c.id) && self.works(c).is_none() && self.place_due().is_none() {
                 c.told = true;
                 self.cuts.going.push(Instant::now());
-                self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.", auto::clock(died)));
+                self.tell_of_ph(c.id, format!("From ph: ph stopped at {} while you were in the middle of a turn, and has started again. First look at what your last step did: it may be done or half done, also a commit, a push or a message. Then go on with your work.{}", auto::clock(died), lost(&c.subs)));
             }
             if !c.then.is_empty() && !c.told && (late && c.asks.is_none() || self.is_back(c.id)) && self.place_due().is_none() {
                 self.cuts.going.push(Instant::now());
                 let (tx, rx) = sync_channel(1);
                 (c.told, c.answer) = (true, Some(rx));
-                self.tell(Req { pane: c.pane.clone(), from: c.pane.clone(), text: format!("You left yourself this line at {} (ph then), and ph was started again after it stopped at {}: {}", at_time(c.left), at_time(died), c.then), ..Default::default() }, tx);
+                self.tell(Req { pane: c.pane.clone(), from: c.pane.clone(), text: format!("You left yourself this line at {} (ph then), and ph was started again after it stopped at {}: {}{}", at_time(c.left), at_time(died), c.then, lost(&c.subs)), ..Default::default() }, tx);
             }
             match c.answer.as_ref().map(Receiver::try_recv) {
                 Some(Ok(Some(r))) if r.ok => return false,
@@ -312,6 +315,11 @@ impl Core {
             self.save();
         }
     }
+}
+
+/// The end of what it is told, if it had subagents.
+fn lost(subs: &[String]) -> String {
+    if subs.is_empty() { String::new() } else { format!(" These subagents of yours were cut too: {}. Look at what they had done, and start again what is still needed.", subs.join(", ")) }
 }
 
 /// With the day, if that is not today: a line can wait for days.

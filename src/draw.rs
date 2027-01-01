@@ -569,6 +569,10 @@ pub struct PaneView {
     pub msg: String,
     /// Shown on the right of the top border when the pane is not live.
     pub mode: String,
+    /// That says how a command failed, and is red.
+    pub bad: bool,
+    /// Rows whose command failed: a cross in the border.
+    pub failed: Vec<i32>,
     /// Drawn over its cells: how its program ended, a search's matches (row,
     /// first and last column) and what is selected.
     pub exit: String,
@@ -1025,6 +1029,9 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
         let own = look::THEME[0];
         dye(g, b, |line, u| mix(line, mix(K_ACTIVE, own, u.sqrt()), p.lit));
     }
+    for dy in &p.failed {
+        put(g, b.x, layout::inner(b, brush.look.get(look::PAD)).y + dy, if ascii { "x" } else { "✗" }, Style { bold: true, ..fg(state_color(State::Error)) }, right);
+    }
     // Label: " (•ᴗ•) ▲ blocked · claude · proj · message "
     let text = fg(if p.focused { BRIGHT } else { DIM });
     let st = brush.state(p.state);
@@ -1051,7 +1058,7 @@ fn pane_box(g: &mut Grid, p: &PaneView, brush: &Brush) -> Title {
     let mut note = 0;
     if !p.mode.is_empty() {
         note = p.mode.chars().count() as i32 + 2;
-        put(g, (end - note).max(b.x + 1), b.y, &format!(" {} ", p.mode), Style { bold: true, ..fg(MODE) }, end);
+        put(g, (end - note).max(b.x + 1), b.y, &format!(" {} ", p.mode), Style { bold: true, ..fg(if p.bad { state_color(State::Error) } else { MODE }) }, end);
     }
     Title { label: x - b.x - 2, note, name }
 }

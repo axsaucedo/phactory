@@ -51,7 +51,9 @@ phrun F2 send A finish --enter
 expect@10 A.state=done
 # ph stops before it could be written, and starts while it still cannot be: owed all the same.
 say S clear; sh view.sh A --tab
-expect tabs=3 focus=p4 G.screen~="q closes"
+expect tabs=3 focus=S p4.msg="read doc.md"
+focus p4
+expect G.screen~="q closes"
 type p4 "\rover a stop\r"
 expect G.screen~="kept in doc-2.txt"
 focus S
