@@ -14,3 +14,6 @@ sudo ln -sf bash /bin/sh
 curl -fsSLo /tmp/fzf.tgz https://github.com/junegunn/fzf/releases/download/v0.57.0/fzf-0.57.0-linux_amd64.tar.gz
 echo "a3c087a5f40e8bb4d9bfb26faffa094643df111a469646bef53154a54af9ff92  /tmp/fzf.tgz" | sha256sum -c -
 sudo tar xzf /tmp/fzf.tgz -C /usr/local/bin fzf
+# On these machines others may write into zsh's folders, and then each new zsh asks whether that is fine.
+zsh -fc 'autoload -U compaudit; compaudit' 2> /dev/null | sudo xargs -r chmod go-w || true
+[ -z "$(zsh -fc 'autoload -U compaudit; compaudit' 2> /dev/null)" ]
