@@ -291,6 +291,10 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
+    /// The account at the foot of its Copilot, and another one that it came back with by itself (account.rs).
+    pub(super) login: String,
+    pub(super) wrong: String,
+    pub(super) anew: Anew,
     /// The command that ran here before a restart and was not run again, as one types it, until something is typed here.
     pub(super) ran: String,
     /// Why the agent that ran here before a restart was not started again (saved.rs), until one runs here. If it is not known which
@@ -381,6 +385,8 @@ pub struct Pane {
     pub(super) entered: Option<std::time::SystemTime>,
     /// It is a page of ph's own that takes a yes of the person. Decided once, before its program starts: a link can lead elsewhere later.
     pub(super) adds: bool,
+    /// By `ph stop`, until `ph go`.
+    pub(super) stopped: Option<super::stop::Stopped>,
 }
 
 /// A command that is ph's page about a plugin (added.rs), or about where the phantom's notes may go (lead/keep.rs): ph's own program, not another
@@ -638,6 +644,19 @@ impl Drop for Pane {
     }
 }
 
+/// Whether a Copilot that ph brought back is started anew, once, since it shows another account than before (account.rs).
+#[derive(PartialEq)]
+pub(super) enum Anew {
+    No,
+    /// Its account is not known yet. With what was typed to bring it back, and when.
+    May(String, Instant),
+    /// It was told to end, and then that is typed once more.
+    Ends(String, Instant),
+    /// It has not ended in time. If it still does soon, that is typed all the same.
+    Stays(String, Instant),
+    Was,
+}
+
 /// The program in front in a pane, the folder it is in, and the known agent
 /// in its job (its pid and which one).
 #[derive(Clone, PartialEq, Default)]
@@ -782,6 +801,9 @@ impl Core {
                 here: String::new(),
                 agent: None,
                 resuming: false,
+                login: String::new(),
+                wrong: String::new(),
+                anew: Anew::No,
                 ran: String::new(),
                 held: String::new(),
                 spoke: false,
@@ -822,6 +844,7 @@ impl Core {
                 env: more.iter().filter(|(k, _)| crate::told::kept(k)).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
                 entered: None,
+                stopped: None,
                 adds,
             },
         );
@@ -1012,6 +1035,7 @@ impl Core {
                 self.copilot_says_late(id);
                 self.look_at_account(id, pid);
             }
+            self.back_anew(id);
             self.save();
             if new {
                 self.index_soon();

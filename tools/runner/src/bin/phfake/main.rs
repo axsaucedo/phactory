@@ -23,6 +23,10 @@
 //!                   codex-tool COMMAND, as codex: it is about to run that and calls the hook that it was started with (codex_tool). It
 //!                   prints "ran: COMMAND" or why not, and runs nothing.
 //!                   copilot-tool {JSON} asks the hooks of Copilot's --plugin-dir before a shell command, and says whether that would run. It runs nothing.
+//!                   turn PROMPT, as codex: it shows the prompt as 0.180.0 draws one that was sent, in 2 rows, with its line to type in below, and works on it. Several stand with " / " between them.
+//!                   codex app-server is the server that its sessions share (codex_server.rs).
+//!                   wakes MS begins a turn by itself after that, as at a timer. As claude and codex an Escape ends a turn and a question (ask), as copilot C-c a turn.
+//!                   subs is a turn with two subagents: as claude they go on after Escape, C-c at rest ends them, and a second one within 1 s ends it.
 //!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   /compact as claude: it works, and after 1 s writes into its transcript how that ended, as 2.1.358 does. The file
 //!                   "compact-SESSION" in PH_DIR has the ms and then nothing, "fails WHY" or "silent". It is not over while there is a file "compact-holds". What is typed meanwhile cancels it.
@@ -134,13 +138,15 @@
 //!                   or 3d. FOLDER is made if needed.
 //!
 //! Every program sets its title to size=WxH so a test sees the size it was given.
+mod codex_server;
+
 use ph_tools::{Rng, atoi, b64_decode, b64_encode, lossy, mkdir_all, quote, write_file};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::mem::ManuallyDrop;
 use std::os::fd::FromRawFd;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -163,6 +169,8 @@ fn picture(line: &str) -> String {
             let row = |r: &char| format!("\x1b[38;2;{};{};{}m\u{10eeee}{r}\u{305}{}\x1b[0m\r\n", id >> 16 & 255, id >> 8 & 255, id & 255, "\u{10eeee}".repeat(atoi(arg(2)) as usize - 1));
             MARKS.iter().take(atoi(arg(3)) as usize).map(row).collect::<String>() + &format!("shown {id}\r\n")
         }
+        // One that is open, and then a part of it with so many letters.
+        "long" => format!("\x1b_Gi={id},a=T,U=1,f=32,s=1,v=1,m=1;AAAA\x1b\\\x1b_Gm=0;{}\x1b\\", "A".repeat(atoi(arg(2)) as usize)),
         "flood" => {
             let part = "A".repeat(4000);
             let one = |n: i64| (0..250).map(|i| format!("\x1b_G{}m={};{part}\x1b\\", if i == 0 { format!("i={},a=T,U=1,f=32,s=1,v=1,q=2,", id + n) } else { String::new() }, (i < 249) as u8)).collect::<String>();
@@ -242,6 +250,11 @@ struct FakeProg {
     hooks: Option<(String, usize, HooksAt)>,
     /// It works, and what was sent to it meanwhile.
     busy: bool,
+    /// It asks something, by the cue `ask`.
+    asked: bool,
+    /// Subagents run behind it, by the cue `subs`, and when the C-c came that ended them.
+    subs: bool,
+    ended: Option<std::time::Instant>,
     queue: Vec<String>,
     cols: u16,
     rows: u16,
@@ -506,6 +519,11 @@ fn codex_tool(command: &str) -> String {
 /// The folder that Copilot was started with.
 static PLUGIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
+/// The box that Copilot is typed into, and the row above it that names the account, as 1.0.130-18 draws them.
+fn foot(name: &str) -> String {
+    format!(" {name}:~/work[⎇ main]\r\n╻{}\r\n┃\r\n╹{}\r\n", "▄".repeat(40), "▀".repeat(40))
+}
+
 /// A shell command that the model wants to run, as Copilot asks its hooks about it, by https://docs.github.com/en/copilot/reference/hooks-reference
 /// (read on 30 December 2026, not tried): the sections "preToolUse / PreToolUse", "preToolUse decision control" and "Exit codes for command
 /// hooks". Tried with the real 1.0.130-18 on that day: a deny is obeyed, also after 330 s, and ctrl+c takes the command back but leaves the hook
@@ -586,6 +604,14 @@ impl FakeProg {
                 self.pastes = argv.iter().any(|a| a == "--paste");
                 // As the real one did at a restart on 28 December 2026: `working`, and `idle` in the same second.
                 let blip = if hello.starts_with("resumed blip") { osc7501("working", "") } else { String::new() };
+                // Each start takes the next line of that file, for the account at its foot.
+                let foots = format!("{0}/foots-{1}", std::env::var("PH_DIR").unwrap_or_default(), std::env::var("PH_PANE").unwrap_or_default());
+                if let Some((name, rest)) = std::fs::read_to_string(&foots).ok().as_deref().and_then(|s| s.split_once('\n')) {
+                    let _ = std::fs::write(&foots, rest);
+                    // One that does not end when it is told to.
+                    let name = name.strip_prefix("stays ").inspect(|_| unsafe { _ = libc::signal(libc::SIGTERM, libc::SIG_IGN) }).unwrap_or(name);
+                    return out + &hello + &osc7501("idle", "") + &foot(name);
+                }
                 out + &hello + if self.pastes { "\x1b[?2004h" } else { "" } + &blip + &osc7501("idle", "") + "> "
             }
             "keys" | "keylog" => out + "\x1b[>1u\x1b[?2004hkeys ready\r\n",
@@ -594,7 +620,7 @@ impl FakeProg {
             "query" => out + "query\r\n\x1b[c",
             "hupless" => out + "hupless ready\r\n",
             "editor" => out + "editor ready split=left\r\n",
-            "colours" => out + "colours\r\n\x1b]11;?\x1b\\\x1b]10;?\x1b\\\x1b]12;?\x1b\\\x1b]4;1;?\x1b\\\x1b[16t",
+            "colours" => out + "colours\r\n\x1b]11;?\x1b\\\x1b]10;?\x1b\\\x1b]12;?\x1b\\\x1b]4;1;?\x1b\\\x1b]4;196;?\x1b\\\x1b[16t",
             _ => out + PROMPT,
         }
     }
@@ -644,6 +670,30 @@ impl FakeProg {
             let shown = quiet + &hooks_page(&file, &all, at, &on);
             self.hooks = Some((file, at, on));
             return (shown.into(), false);
+        }
+        // At rest C-c ends its subagents, and a second one soon after it the program.
+        if b == b"\x03" && !self.busy && self.ended.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+            let (said, ends) = self.run("quit");
+            return (said.into(), ends);
+        }
+        if b == b"\x03" && !self.busy && std::mem::take(&mut self.subs) {
+            self.ended = Some(std::time::Instant::now());
+            return ((["one", "two"].map(|id| format!("\x1b]7501;state=done:id={id}\x1b\\")).concat() + &osc7501("idle", "") + "subagents stopped\r\n> ").into(), false);
+        }
+        // Copilot goes on after Escape at its question, C-c ends its turn, and what waited is lost.
+        if my_name() == "copilot" && self.agent && (b == b"\x1b" && self.asked || b == b"\x03" && self.busy) {
+            (self.busy, self.asked) = (b == b"\x1b", false);
+            self.queue.clear();
+            return (if self.busy { osc7501("working", "") + "cancelled, goes on\r\n" } else { osc7501("idle", "") + "Interrupted\r\n> " }.into(), false);
+        }
+        // As 2.1.358: Escape ends its turn or its question, and what waited for the end of it begins the next one.
+        if b == b"\x1b" && self.agent && ["claude", "codex"].contains(&my_name().as_str()) && (self.busy | self.asked | WOKE.swap(false, Ordering::SeqCst)) {
+            (self.busy, self.asked) = (false, false);
+            if self.subs {
+                return ("Interrupted, subagents go on\r\n> ".into(), false);
+            }
+            let next = if self.queue.is_empty() { String::new() } else { self.run("finish").0 };
+            return ((osc7501("idle", "") + "Interrupted\r\n> " + &next).into(), false);
         }
         if let Some((mut at, mut again, mut page)) = self.blocked.take() {
             let rows = recent().unwrap_or_default();
@@ -846,8 +896,10 @@ impl FakeProg {
             return (s + PROMPT, false);
         }
         match line {
-            "work" | "y" => self.busy = true,
+            "work" | "y" => (self.busy, self.asked) = (true, false),
+            _ if line.starts_with("turn ") => self.busy = true,
             "finish" | "fail" | "report state=idle" => self.busy = false,
+            "ask" => self.asked = true,
             _ => {}
         }
         let took = |l: &str| osc7501("working", "") + &format!("took {} lines: {} | {}\r\n", l.lines().count(), l.lines().next().unwrap_or(""), l.lines().last().unwrap_or(""));
@@ -941,6 +993,21 @@ impl FakeProg {
                 self.busy = true;
                 osc7501("done", "") + "all done\r\n" + &self.queue.drain(..).map(|l| took(&l)).collect::<String>()
             }
+            // A turn with two subagents, which go on when it is ended.
+            "subs" => {
+                (self.busy, self.subs) = (true, true);
+                ["one", "two"].map(|id| format!("\x1b]7501;state=working:id={id}\x1b\\")).concat() + &osc7501("working", "") + "subagents run\r\n"
+            }
+            // A timer of its own.
+            _ if line.starts_with("wakes ") => {
+                let ms = atoi(&line[6..]) as u64;
+                std::thread::spawn(move || {
+                    sleep_ms(ms);
+                    WOKE.store(true, Ordering::SeqCst);
+                    out(osc7501("working", "") + "woke\r\n");
+                });
+                String::new()
+            }
             _ if line.starts_with("task ") => {
                 let gap = w.iter().find_map(|w| w.strip_prefix("gap=")).map_or(3000, atoi);
                 let ends: Vec<i64> = w[1..].iter().filter(|n| !n.starts_with("gap=")).map(|n| atoi(n)).collect();
@@ -979,7 +1046,7 @@ impl FakeProg {
             // Copilot in a window whose colours it knows, seen in one that answers as Ghostty does.
             _ if w.first() == Some(&"heavy") => format!("╻{0}\r\n┃ {1}\r\n╹{2}\r\n", "▄".repeat(40), w[1..].join(" "), "▀".repeat(40)),
             // The same with the row above it that names the account, as 1.0.130-18 draws it.
-            _ if w.first() == Some(&"foot") => format!(" {0}:~/work[⎇ main]\r\n╻{1}\r\n┃\r\n╹{2}\r\n", w[1..].join(" "), "▄".repeat(40), "▀".repeat(40)),
+            _ if w.first() == Some(&"foot") => foot(&w[1..].join(" ")),
             // As Copilot 1.0.130 was recorded on 28 December 2026.
             "trust" | "trust help" => {
                 let rows = ["Confirm folder trust", "Do you trust the files in this folder?", "❯ 1. Yes", "  2. Yes, and remember this folder for future sessions", "  3. No (Esc)", "↑/↓ to navigate · enter to select · esc to cancel"];
@@ -1019,6 +1086,13 @@ impl FakeProg {
                 std::thread::spawn(move || out(codex_tool(&command)));
                 osc7501("working", "") + "about to run it\r\n"
             }
+            _ if line.starts_with("turn ") => {
+                let one = |p: &str| {
+                    let (row, rest) = p.split_at(p.match_indices(' ').map(|(i, _)| i).nth(1).unwrap_or(p.len()));
+                    format!("\r\n\u{203a} {row}\r\n  {}\r\n\r\n\u{2022} Working\r\n", rest.trim())
+                };
+                osc7501("working", "") + &line[5..].split(" / ").map(one).collect::<String>() + "\r\n\u{203a} "
+            }
             _ if line.starts_with("copilot-tool ") => {
                 let input = line[13..].to_string();
                 std::thread::spawn(move || out(copilot_tool(&input)));
@@ -1032,11 +1106,13 @@ impl FakeProg {
                 }
             }
             // A tool call, as Claude Code runs one: a job of its own with no terminal. Its pid goes to `spawned.pid`, for the
-            // test to end it by.
-            _ if line.starts_with("spawn ") => {
+            // test to end it by. `helps` runs a helper, which is in the agent's own job, as an MCP server.
+            _ if line.starts_with("spawn ") || line.starts_with("helps ") => {
                 let mut c = Command::new("/bin/sh");
                 c.args(["-c", &line[6..]]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-                std::os::unix::process::CommandExt::process_group(&mut c, 0);
+                if line.starts_with("spawn ") {
+                    std::os::unix::process::CommandExt::process_group(&mut c, 0);
+                }
                 match c.spawn() {
                     Ok(mut child) => {
                         let _ = std::fs::write("spawned.pid", child.id().to_string());
@@ -1143,7 +1219,7 @@ fn colours(all: Arc<Mutex<Vec<u8>>>) {
     sleep_ms(1000); // replies come within the second
     let all = lossy(&all.lock().unwrap());
     let mut b = String::new();
-    for k in ["10", "11", "12", "4;1"] {
+    for k in ["10", "11", "12", "4;1", "4;196"] {
         let start = format!("\x1b]{k};");
         let v = all.split_once(&start).map_or("", |(_, rest)| rest.split(['\x1b', '\x07']).next().unwrap_or(""));
         b.push_str(&format!("osc{k}={v} n={}\r\n", all.matches(&start).count()));
@@ -1608,6 +1684,8 @@ const GIVEN: &str = "(Given by the host user";
 
 /// Another number each time a dialog is shown or answered, so that only the one that stands there draws itself again.
 static SHOWN: AtomicI32 = AtomicI32::new(0);
+/// A turn that it began by itself goes on.
+static WOKE: AtomicBool = AtomicBool::new(false);
 
 /// What a terminal answers by itself, and whether its window is in front: no key. Its place in `b`, 0 if it is something else.
 fn answer(b: &[u8]) -> usize {
@@ -1845,6 +1923,9 @@ pub fn main() {
     }
     if name == "gh" {
         return gh(argv.iter().find_map(|a| a.strip_prefix("repos/")).unwrap_or(""));
+    }
+    if name == "codex" && argv.get(1).is_some_and(|a| a == "app-server") {
+        return codex_server::main(argv.last().map_or("", |f| f));
     }
     let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
     if argv.get(1).is_some_and(|a| a == "play") {

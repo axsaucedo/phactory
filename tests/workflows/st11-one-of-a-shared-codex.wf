@@ -1,0 +1,26 @@
+# Of 2 sessions of Codex that share a server, ph stop halts the one that it is given, with its subagent and the commands of both, by asking the
+# server. The other one, its subagent and the server go on. The last prompt of both is the word that ph sends to many, so the one before it says which is which.
+ref: own
+size 200 40
+newtab S /bin/sh
+newtab A /bin/sh
+newtab B /bin/sh
+write up.sh "until [ -s server ]; do sleep 0.05; done; echo up-$((1+1))"
+write said.sh "clear; cat told 2>/dev/null; kill -0 $(cat server) && echo server lives; echo looked-$((1+1))"
+write end.sh "clear; kill $(cat server); echo over-$((1+1))"
+write threads "t-a||u-a||mend the door of the shop / continue\nt-a1|t-a|u-a1||look for the hinge\nt-b||u-b||paint the wall of the shop / continue\nt-b1|t-b|u-b1||look for the brush"
+say A codex --session-id served-a
+say B codex --session-id served-b
+expect@10 A.state=idle B.state=idle
+say A spawn exec codex app-server --listen unix:// threads
+say S sh up.sh
+expect@10 S.text~="up-2"
+say A turn mend the door of the shop / continue
+say B turn paint the wall of the shop / continue
+expect@5 A.state=working B.state=working
+phrun P stop A
+expect@10 P.code=0 P.out="A        stopped" A.state=idle A.text~="Interrupted" B.state=working
+say S sh said.sh
+expect@5 S.text~="ended t-a u-a\ncleaned t-a\nended t-a1 u-a1\ncleaned t-a1\ncleaned t-a\ncleaned t-a1\nserver lives\nlooked-2" S.text!~="t-b"
+say S sh end.sh
+expect@5 S.text~="over-2"

@@ -106,6 +106,13 @@ pub struct Win {
     pub cell: (u32, u32),
 }
 
+impl Win {
+    /// Nobody can work in it: a pane there has a few letters in a row, and an agent no line to type in.
+    pub fn tiny(&self) -> bool {
+        self.cols < 40 || self.rows < 10
+    }
+}
+
 pub struct TabAt {
     pub id: PaneId, // the first pane of a tab stands for the tab
     pub at: draw::TabCols,

@@ -148,6 +148,11 @@ impl Core {
 
     /// Its pane is back, with its agent at rest.
     pub(super) fn was_cut(&mut self, c: Cut, id: PaneId, session: Option<Session>) {
+        // A stopped one is not sent on. It has its line at `ph go`.
+        if let Some(s) = self.panes.get_mut(&id).and_then(|p| p.stopped.as_mut()) {
+            s.leaves(c.then);
+            return;
+        }
         self.cuts.all.push(Cut { id, session, ..c });
     }
 
@@ -219,6 +224,19 @@ impl Core {
         Some(*first + APART).filter(|t| Instant::now() < *t)
     }
 
+    /// It is stopped before ph has sent it on: `ph go` does that, with the line that it left itself.
+    pub(super) fn take_cut(&mut self, id: PaneId) -> Option<String> {
+        let at = self.cuts.all.iter().position(|c| c.id == id && !c.told)?;
+        Some(self.cuts.all.remove(at).then)
+    }
+
+    /// When one more can be sent on, which takes that place: also after `ph go --all`.
+    pub(super) fn takes_place(&mut self) -> Instant {
+        let at = self.place_due().unwrap_or_else(Instant::now);
+        self.cuts.going.push(at);
+        at
+    }
+
     pub(super) fn cut_due(&self) -> Option<Instant> {
         let back = self.cuts.start.filter(|_| !self.cuts.all.is_empty() || !self.cuts.back.is_empty())?.0 + BACK;
         let held = self.cuts.all.iter().filter_map(|c| c.held).min().map(|h| Instant::now() + Duration::from_secs((h - clock::epoch()).max(0) as u64));
@@ -236,9 +254,9 @@ impl Core {
         self.cuts.back.push(id);
     }
 
-    /// Whether its agent can be told something.
+    /// Whether its agent can be told something. A Copilot whose account is not known yet may be started anew, and then the word would be lost.
     pub(super) fn is_back(&self, id: PaneId) -> bool {
-        self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != State::None) && !self.no_line(id)
+        !self.account_open(id) && self.panes.get(&id).is_none_or(|p| !p.resuming && p.own.0 != State::None) && !self.no_line(id)
     }
 
     /// At the start, and whenever something happens for as long as one of them has not gone on.

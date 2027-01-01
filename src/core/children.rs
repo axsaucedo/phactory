@@ -201,6 +201,9 @@ impl Core {
             self.notify.asked(&self.name_of(Some(id)));
             self.answers.also_entered(id);
         }
+        if enter && he {
+            self.may_go_on(id); // they go on with it
+        }
         if enter && he && self.panes.get(&id).is_some_and(|p| !p.at_prompt()) {
             self.answers(id);
         }

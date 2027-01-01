@@ -1,0 +1,23 @@
+# A stopped session that asks at its start, after ph was killed, says no state until it is answered. What waits for it is kept meanwhile, and
+# arrives once it goes on and was answered.
+ref: own
+size 160 40
+newtab A fake:claude agent --session-id dialog-a
+newtab S /bin/sh
+expect@5 A.state=idle
+say A work
+expect@5 A.state=working
+phrun P stop A
+expect@5 P.code=0
+phrun T tell A "are you there"
+expect@5 T.out="A held"
+crash
+expect@10 A.text~="Resume this conversation?"
+advance 40000
+expect A.text!~="are you there"
+phrun T go A
+expect@5 T.out="A        goes on"
+say A 2
+expect@10 A.text~="> continue" A.text~="resumed dialog-a" A.state=working
+say A finish
+expect@10 A.text~="are you there"
