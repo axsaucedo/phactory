@@ -72,6 +72,7 @@ pub(super) struct Seen {
     pub(super) clip: Option<Vec<u8>>,
     /// The program holds its screen while it draws; until when we let it.
     pub(super) held: Option<Instant>,
+    pub(super) marks: super::ran::Marks,
 }
 
 /// The terminal's callbacks: replies go to the program, the rest is noted
@@ -92,7 +93,18 @@ impl vt::Effects for Fx {
         }
     }
     fn prompt_start(&mut self) {
-        self.seen.borrow_mut().status.push(None);
+        let mut seen = self.seen.borrow_mut();
+        seen.marks.came = true;
+        seen.status.push(None);
+    }
+    fn input_start(&mut self, at: Option<vt::Tracked>) {
+        self.seen.borrow_mut().marks.prompt(at);
+    }
+    fn command_start(&mut self, at: Option<vt::Tracked>) {
+        self.seen.borrow_mut().marks.began(at);
+    }
+    fn command_end(&mut self, code: Option<i32>, at: Option<vt::Tracked>) {
+        self.seen.borrow_mut().marks.ended(code, at);
     }
     fn size(&mut self) -> Option<(u16, u16, u32, u32)> {
         self.seen.borrow().size
@@ -428,6 +440,9 @@ impl Pane {
         if b.is_empty() {
             return;
         }
+        if self.argv.first().is_some_and(|a| a.trim_start_matches('-').rsplit('/').next() == Some("zsh")) {
+            self.seen.borrow_mut().marks.reads(b);
+        }
         self.term.vt_write(b);
         self.keep_view();
         if self.seen.borrow().held.is_none() {
@@ -497,6 +512,64 @@ impl Pane {
         let text = if history { screen::history_text(&self.term) } else { screen::screen_text(&self.term) };
         let all = self.term.total_rows().unwrap_or(1).max(1) as u32;
         self.pics.text(&self.term, text, (0, if history { 0 } else { all.saturating_sub(self.rows as u32) }), all - 1)
+    }
+
+    /// The first and the last cell of what a command wrote, so far if it still runs. None: nothing, or it has left the history. If only
+    /// its start has, it is what is left.
+    fn output_of(&self, c: &super::ran::Command) -> Option<((u16, u32), (u16, u32))> {
+        let from = c.from.as_ref().and_then(vt::Tracked::at).map_or((0, 0), |c| (c.x, c.y));
+        let to = match &c.end {
+            Some(e) => e.at.as_ref()?.at().map(|c| (c.x, c.y))?,
+            None => (self.cols, self.term.total_rows().unwrap_or(1).max(1) as u32 - 1),
+        };
+        ((from.1, from.0) < (to.1, to.0)).then(|| (from, if to.0 > 0 { (to.0 - 1, to.1) } else { (self.cols - 1, to.1 - 1) }))
+    }
+
+    /// What the last command of its shell wrote.
+    pub(super) fn last_output(&self) -> Result<String, String> {
+        let seen = self.seen.borrow();
+        let Some(c) = seen.marks.last() else {
+            return Err(if seen.marks.came { format!("no command has run in {} yet", self.name) } else { format!("the shell in {} does not mark its commands", self.name) });
+        };
+        // A program over the whole screen: the places are those of the screen under it.
+        if self.term.alt_screen().unwrap_or(false) {
+            return Ok(self.text(false));
+        }
+        let at = |(x, y)| Point::Screen(Coordinate { x, y });
+        Ok(self.output_of(c).map_or(String::new(), |(a, b)| self.pics.text(&self.term, screen::text(&self.term, at(a), at(b), true), (0, a.1), b.1)))
+    }
+
+    /// The rows of the view, `rows` from `top`, in which a command was typed that failed.
+    pub(super) fn failed_rows(&self, top: u32, rows: u32) -> Vec<i32> {
+        if self.term.alt_screen().unwrap_or(false) {
+            return Vec::new();
+        }
+        let seen = self.seen.borrow();
+        let near = seen.marks.all.iter().rev().filter_map(|c| Some((c.row()?, c.failed().is_some()))).take_while(|c| c.0 >= top);
+        near.filter(|c| c.1 && c.0 < top + rows).map(|c| (c.0 - top) as i32).collect()
+    }
+
+    /// Copy mode goes to the command before the cursor's row, or to the one after, and selects what it wrote.
+    pub(super) fn copy_command(&mut self, before: bool) {
+        let Some(y) = self.copy.as_ref().map(Copy::y).filter(|_| !self.term.alt_screen().unwrap_or(false)) else { return };
+        let to = {
+            let seen = self.seen.borrow();
+            let mut all = seen.marks.all.iter().filter_map(|c| Some((c.row()?, c)));
+            let to = if before { all.rfind(|c| c.0 < y) } else { all.find(|c| c.0 > y) };
+            to.map(|(row, c)| (row, self.output_of(c)))
+        };
+        if let Some(((row, output), c)) = to.zip(self.copy.as_mut()) {
+            c.command(row, output, &self.term);
+        }
+    }
+
+    /// What copy mode says of the command whose row its cursor is on: `✗ 2 · 3m 12s · command 1 back`.
+    pub(super) fn copy_says(&self, ascii: bool) -> Option<String> {
+        let c = self.copy.as_ref().filter(|c| c.of_command())?;
+        let seen = self.seen.borrow();
+        let n = seen.marks.all.iter().rposition(|r| r.row() == Some(c.y()))?;
+        let says = [seen.marks.all[n].says(ascii), format!("command {} back", seen.marks.all.len() - n)];
+        Some(says.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · "))
     }
 
     /// What was selected, with what its pictures say in their place.
@@ -836,7 +909,7 @@ impl Core {
     /// A known agent in the pane's foreground job, recognised by its
     /// process name: its pid and which agent it is. The oldest one: what an agent starts has
     /// its name too, for good or until it becomes another program, and macOS lists the newest first.
-    fn fg_agent(&self, p: &Pane) -> Option<(i32, &'static str)> {
+    pub(super) fn fg_agent(&self, p: &Pane) -> Option<(i32, &'static str)> {
         self.fg_job(p).into_iter().filter_map(|(pid, n)| agents::kind(&n).map(|k| (pid, k))).min_by_key(|a| (proc::start_time(a.0), a.0))
     }
 

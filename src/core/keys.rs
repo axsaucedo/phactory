@@ -185,6 +185,11 @@ impl Core {
                 if let Ev::Key(k) = &e {
                     let mut top = p.top() as i64;
                     let was = top;
+                    if (k.is('[', Mods::empty()) || k.is(']', Mods::empty())) && p.copy.as_ref().is_some_and(|c| c.prompt.is_none()) {
+                        p.copy_command(k.is('[', Mods::empty()));
+                        p.follow_copy();
+                        continue;
+                    }
                     let Some(c) = p.copy.as_mut() else { continue };
                     match c.key(&p.term, k, &mut top, p.rows as u32) {
                         Outcome::Stay => {
@@ -637,6 +642,19 @@ impl Core {
                     p.show(Some(top));
                 }
             }
+        } else if k.is('y', none) && let Some(p) = f.and_then(|id| self.panes.get(&id)) {
+            // What the last command wrote, from wherever he is in the pane.
+            let said = match p.last_output() {
+                Ok(text) if text.is_empty() => "the last command wrote nothing".into(),
+                Ok(text) => {
+                    let n = text.lines().count();
+                    self.clip = Some(text.clone().into_bytes());
+                    self.buffer = text;
+                    format!("copied {n} line{} of the last command", if n == 1 { "" } else { "s" })
+                }
+                Err(e) => e,
+            };
+            self.say_key("C-a", k, said);
         } else if k.is(',', none) && f.is_some() {
             self.rename = f.map(|id| (id, None));
         } else if k.is('z', none) && f.is_some() {

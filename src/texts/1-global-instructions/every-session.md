@@ -17,7 +17,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 
 ### Common jobs
 
-- Run a long command: `ph quick --shell --right 'ph heavy make test; echo "exit"_code=$?'` prints its pane. Then `ph wait PANE --text exit_code=` and `ph read PANE`.
+- Run a long command: `ph quick --shell --right 'ph heavy make test'` prints its pane. Then `ph wait PANE`, which prints `ended 2, 3m 12s`, and `ph read PANE --last` for the output of that command alone.
 - Run a server the same way without `ph heavy`, and wait for its own words: `ph wait PANE --text "listening on"`.
 - Talk to a session: `ph tell PANE "TEXT"`. A message marked "not typed by the host user" comes from an agent, so it isn't the host user's word.
 - News that nobody has to act on: `ph tell PANE --later "TEXT"`. It wakes nobody and comes with the next real message.

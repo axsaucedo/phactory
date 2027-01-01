@@ -35,6 +35,8 @@ use std::time::Duration;
 pub(super) struct Wait {
     panes: Vec<(PaneId, String, Option<Met>)>,
     want: Vec<String>,
+    /// No state was named, so the end of a shell's command counts too.
+    last: bool,
     text: String,
     /// Text that ends it once it is not on the screen.
     gone: String,
@@ -61,11 +63,16 @@ struct Met {
     ok: bool,
     /// What its session needs the owner for, if that is why.
     needs: String,
+    /// The exit code of the command that ended, if its shell says it, and its time in seconds.
+    ran: Option<(Option<i32>, u64)>,
 }
 
 /// How long the state from before something was sent to an agent does not count for
 /// `ph wait`. It says that it works within a moment, unless it had nothing to do.
 pub(super) const REACTS: Duration = Duration::from_secs(3);
+
+/// How long a new shell may take until its first prompt, on a busy Mac too.
+pub(super) const STARTS: Duration = Duration::from_secs(20);
 
 /// A wait that names no time ends after this one: nobody sits for a day at a command.
 const LONGEST: Duration = Duration::from_secs(86400);
@@ -103,7 +110,7 @@ impl Core {
                 let _ = reply.send(Some(stands));
                 return;
             }
-            self.waits.push(Wait { from: r.from, panes: Vec::new(), want: Vec::new(), text: String::new(), gone: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { look_again(r.until) } else { deadline }, until: r.until, conn, reply });
+            self.waits.push(Wait { from: r.from, panes: Vec::new(), want: Vec::new(), last: false, text: String::new(), gone: String::new(), all: false, any: Some(any), deadline: if r.until > 0 { look_again(r.until) } else { deadline }, until: r.until, conn, reply });
             return self.end_waits();
         }
         let names = if r.panes.is_empty() { vec![r.pane] } else { r.panes };
@@ -124,7 +131,7 @@ impl Core {
             let _ = reply.send(Some(Reply::err(format!("no state {w:?}; there are {WORDS}, none, quit, closed"))));
             return;
         }
-        self.waits.push(Wait { from: r.from, panes, want, text: r.text, gone: r.gone, all: r.all, any: None, deadline, until: 0, conn, reply });
+        self.waits.push(Wait { from: r.from, panes, want, last: r.last, text: r.text, gone: r.gone, all: r.all, any: None, deadline, until: 0, conn, reply });
         self.end_waits();
     }
 
@@ -167,6 +174,9 @@ impl Core {
                     if !m.needs.is_empty() {
                         v["needs"] = m.needs.as_str().into();
                     }
+                    if let Some((code, secs)) = m.ran {
+                        (v["code"], v["seconds"]) = (code.into(), secs.into());
+                    }
                     Some(v)
                 });
                 Reply::text(serde_json::Value::Array(met.collect()).to_string())
@@ -189,7 +199,7 @@ impl Core {
 
     fn met(&self, id: PaneId, w: &Wait) -> Option<Met> {
         let wants = |s: &str| w.want.iter().any(|w| w == s);
-        let end = |state: &str| Some(Met { state: state.into(), text: false, ok: wants(state), needs: String::new() });
+        let end = |state: &str| Some(Met { state: state.into(), text: false, ok: wants(state), needs: String::new(), ran: None });
         let Some(p) = self.panes.get(&id) else { return end("closed") };
         // What runs in the pane matters, and is looked up, only if it has not
         // reported.
@@ -202,7 +212,7 @@ impl Core {
         // Its session needs the owner: that is `blocked`, also while it works. Who waits for
         // `done` alone hears it when the turn is over, since nothing more comes by itself.
         if !old && p.kind == NEEDS && (wants("blocked") || (p.state == State::Blocked && wants("done"))) {
-            return Some(Met { state: shown.into(), text: false, ok: wants("blocked"), needs: p.msg.clone() });
+            return Some(Met { state: shown.into(), text: false, ok: wants("blocked"), needs: p.msg.clone(), ran: None });
         }
         if !old && wants(shown) {
             return end(shown);
@@ -213,16 +223,32 @@ impl Core {
             return end("done");
         }
         if !w.text.is_empty() && p.text(false).contains(w.text.as_str()) {
-            return Some(Met { state: self.shown_now(p).word().into(), text: true, ok: true, needs: String::new() });
+            return Some(Met { state: self.shown_now(p).word().into(), text: true, ok: true, needs: String::new(), ran: None });
         }
         if !w.gone.is_empty() && !p.text(false).contains(w.gone.as_str()) {
-            return Some(Met { state: self.shown_now(p).word().into(), text: true, ok: true, needs: String::new() });
+            return Some(Met { state: self.shown_now(p).word().into(), text: true, ok: true, needs: String::new(), ran: None });
         }
         if !p.exit.is_empty() {
             return end("error");
         }
         // Text can still come from the shell that the agent left.
-        if p.quit && (w.text.is_empty() && w.gone.is_empty() || wants("quit")) { end("quit") } else { None }
+        if p.quit && (w.text.is_empty() && w.gone.is_empty() || wants("quit")) {
+            return end("quit");
+        }
+        if !w.last || p.state != State::None {
+            return None;
+        }
+        let seen = p.seen.borrow();
+        if seen.marks.nothing {
+            return end("nothing");
+        }
+        if let Some(e) = seen.marks.over() {
+            return Some(Met { state: "ended".into(), text: false, ok: true, needs: String::new(), ran: Some((e.code, e.took.as_secs())) });
+        }
+        // Something was typed in a shell that is no longer new, and it has sent no mark. An agent there has a state of its own to say.
+        let own = p.argv == self.cfg.default_argv || is_shell(&p.argv) && !runs_something(&p.argv);
+        let none = own && !seen.marks.came && p.since.elapsed() >= STARTS && p.asked.is_some_and(|t| t.elapsed() >= REACTS);
+        (none && self.fg_agent(p).is_none()).then(|| end("unmarked")).flatten()
     }
 
     // ---- requests ----
@@ -714,7 +740,11 @@ impl Core {
                     if !r.claims && self.lead().is_some_and(|l| self.panes[&l].name == r.from) {
                         self.phantom_read(id);
                     }
-                    Reply::text(self.panes[&id].text(r.history))
+                    let p = &self.panes[&id];
+                    match if r.last { p.last_output() } else { Ok(p.text(r.history)) } {
+                        Ok(text) => Reply::text(text),
+                        Err(e) => Reply::err(e),
+                    }
                 }
                 Err(e) => e,
             },
@@ -834,6 +864,9 @@ impl Core {
         // Before it is sent, or what the program writes at it could be older.
         p.entered = if enter { Some(std::time::SystemTime::now()) } else { p.entered };
         let stops = bytes.contains(&3) || input::named_key("C-c").is_some_and(|k| bytes == input::encode_for(&p.term, &k));
+        if enter {
+            p.seen.borrow_mut().marks.entered();
+        }
         p.input.send(bytes);
         self.typed_in(id, enter, he);
         if stops {

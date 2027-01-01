@@ -325,12 +325,12 @@ pub fn main() {
         "compact" if a.len() > 1 => tell::compact(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().filter(|w| !w.starts_with("--")).map(|p| client::pane(p)).collect::<Vec<_>>().as_slice() {
             [] => wrong(),
-            _ if flag("--history") && flag("--answer") => fail(&format!("--history or --answer; {}", rows::usage("read"))),
-            [p] => told(read(p, flag("--history"), flag("--answer")), json, "text"),
+            _ if [flag("--history"), flag("--answer"), flag("--last")].iter().filter(|f| **f).count() > 1 => fail(&format!("--history, --answer or --last; {}", rows::usage("read"))),
+            [p] => told(read(p, flag("--history"), flag("--answer"), flag("--last")), json, "text"),
             all if (1..all.len()).any(|i| all[..i].contains(&all[i])) => fail(&format!("a pane named twice is one word too many; {}", rows::usage("read"))),
             // All that can be read is, and what can't is said.
             all => {
-                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, read(p, flag("--history"), flag("--answer")))).partition(|r| r.1.is_ok());
+                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, read(p, flag("--history"), flag("--answer"), flag("--last")))).partition(|r| r.1.is_ok());
                 let read = read.into_iter().map(|(p, t)| (p, t.unwrap_or_default()));
                 if json {
                     println!("{}", read.map(|(p, t)| json!({"pane": p, "text": t})).collect::<Value>());
@@ -648,8 +648,8 @@ fn files(pane: &str, sub: &str) -> Result<String, String> {
 }
 
 /// What `ph read` shows of one pane. The daemon is asked also for an answer: it says who may read there.
-fn read(pane: &str, history: bool, answer: bool) -> Result<String, String> {
-    let screen = client::ask(json!({"op": "read", "pane": pane, "history": history}))?;
+fn read(pane: &str, history: bool, answer: bool, last: bool) -> Result<String, String> {
+    let screen = client::ask(json!({"op": "read", "pane": pane, "history": history, "last": last}))?;
     if answer { find::answer(pane) } else { Ok(screen) }
 }
 
@@ -664,7 +664,7 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
         "restart" => (0, &["--now"]),
         "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
-        "read" => (usize::MAX, &["--history", "--answer", "--json"]),
+        "read" => (usize::MAX, &["--history", "--answer", "--last", "--json"]),
         "apply" => (1, &["--dry"]),
         "zoom" => (1, &["--off", "--full"]),
         "swap-pane" => (1, &["--back"]),
@@ -742,10 +742,11 @@ fn wait(a: &[String]) -> i32 {
     if panes.is_empty() {
         return fail(&rows::usage("wait"));
     }
-    if state.is_empty() && text.is_empty() && gone.is_empty() {
+    let last = state.is_empty() && text.is_empty() && gone.is_empty();
+    if last {
         state = "done,blocked,error".into();
     }
-    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "gone": gone, "timeout_ms": (secs * 1000.0) as i64})) {
+    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "last": last, "state": state, "text": text, "gone": gone, "timeout_ms": (secs * 1000.0) as i64})) {
         Ok(r) => r,
         Err(e) => return fail(&e),
     };
@@ -758,12 +759,15 @@ fn wait(a: &[String]) -> i32 {
         let got = if m["text"] == true { if gone.is_empty() { &text } else { &gone } } else { m["state"].as_str().unwrap_or("") };
         if !as_json {
             let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the host user: {n}"));
-            println!("{}{got}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
+            let ran = m["seconds"].as_u64().map_or(String::new(), |s| m["code"].as_i64().map_or(String::new(), |c| format!(" {c}")) + ", " + &clock::took(s));
+            println!("{}{got}{ran}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
         }
         if m["ok"] != true {
             code = fail(&match got {
                 "closed" => format!("{name} was closed"),
                 "quit" => format!("the agent in {name} has quit"),
+                "nothing" => format!("the last line sent to {name} began no command; ph read {name} shows why"),
+                "unmarked" => format!("the shell in {name} does not mark its commands, so ph cannot see when one ends. Type this, also while it runs if it asks nothing: ph send {name} 'echo \"exit\"_code=$?' --enter; then ph wait {name} --text exit_code= and ph read {name}"),
                 "blocked" => format!("{name} waits for the host user and is not done"),
                 _ => format!("the program in {name} failed; ph read {name} shows why"),
             });

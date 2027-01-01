@@ -49,6 +49,12 @@ pub trait Effects {
     fn pty_write(&mut self, _data: &[u8]) {}
     fn program_status(&mut self, _s: ProgramStatus) {}
     fn prompt_start(&mut self) {}
+    /// The prompt is there, and what is typed begins at this cell.
+    fn input_start(&mut self, _at: Option<Tracked>) {}
+    /// A command began, and its output comes from this cell on.
+    fn command_start(&mut self, _at: Option<Tracked>) {}
+    /// It ended, with its exit code if the shell says it. The output ends before this cell.
+    fn command_end(&mut self, _code: Option<i32>, _at: Option<Tracked>) {}
     fn bell(&mut self) {}
     /// The program puts text on the clipboard. True if it is taken.
     fn clipboard_write(&mut self, _text: &[u8]) -> bool {
@@ -261,11 +267,19 @@ unsafe extern "C" fn on_render_hold(_t: ffi::GhosttyTerminal, ud: *mut std::ffi:
     with_fx(ud, |fx| fx.render_hold(held));
 }
 
-unsafe extern "C" fn on_semantic_prompt(_t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, e: *const ffi::GhosttyTerminalSemanticPrompt) {
+unsafe extern "C" fn on_semantic_prompt(t: ffi::GhosttyTerminal, ud: *mut std::ffi::c_void, e: *const ffi::GhosttyTerminalSemanticPrompt) {
     // SAFETY: C passes a valid event for the call.
     let Some(e) = (unsafe { e.as_ref() }) else { return };
-    if e.kind == ffi::GhosttySemanticPromptKind::GHOSTTY_SEMANTIC_PROMPT_PROMPT_START {
-        with_fx(ud, |fx| fx.prompt_start());
+    use ffi::GhosttySemanticPromptKind as K;
+    // SAFETY: t is live during the call. This one frees nothing: it only asks, and the library has updated its screen before it called.
+    let t = std::mem::ManuallyDrop::new(Terminal { raw: t, fx: ptr::null_mut(), _not_send: PhantomData });
+    let here = || t.track(Point::Active(Coordinate { x: t.cursor_x().ok()?, y: t.cursor_y().ok()?.into() }));
+    match e.kind {
+        K::GHOSTTY_SEMANTIC_PROMPT_PROMPT_START => with_fx(ud, |fx| fx.prompt_start()),
+        K::GHOSTTY_SEMANTIC_PROMPT_INPUT_START => with_fx(ud, |fx| fx.input_start(here())),
+        K::GHOSTTY_SEMANTIC_PROMPT_OUTPUT_START => with_fx(ud, |fx| fx.command_start(here())),
+        K::GHOSTTY_SEMANTIC_PROMPT_COMMAND_END => with_fx(ud, |fx| fx.command_end(e.has_exit_code.then_some(e.exit_code), here())),
+        _ => {}
     }
 }
 
@@ -993,12 +1007,14 @@ mod tests {
     use std::rc::Rc;
 
     #[derive(Default)]
-    struct Log { replies: Vec<u8>, status: Vec<(Vec<u8>, Option<StatusState>, StatusKind)>, prompts: usize }
+    struct Log { replies: Vec<u8>, status: Vec<(Vec<u8>, Option<StatusState>, StatusKind)>, prompts: usize, starts: Vec<Tracked>, ends: Vec<(Option<i32>, Tracked)> }
     struct Fx(Rc<RefCell<Log>>);
     impl Effects for Fx {
         fn pty_write(&mut self, d: &[u8]) { self.0.borrow_mut().replies.extend_from_slice(d) }
         fn program_status(&mut self, s: ProgramStatus) { self.0.borrow_mut().status.push((s.id.to_vec(), s.state, s.kind)) }
         fn prompt_start(&mut self) { self.0.borrow_mut().prompts += 1 }
+        fn command_start(&mut self, at: Option<Tracked>) { self.0.borrow_mut().starts.extend(at) }
+        fn command_end(&mut self, code: Option<i32>, at: Option<Tracked>) { self.0.borrow_mut().ends.extend(at.map(|a| (code, a))) }
     }
 
     /// One terminal's life through the binding: callbacks fire in vt_write
@@ -1022,5 +1038,39 @@ mod tests {
         assert_eq!(Rc::strong_count(&log), 1);
         drop(t);
         assert_eq!(Rc::strong_count(&log2), 1);
+    }
+
+    /// The output of each command is found by its 2 marks, also after the pane got narrower and wider and its lines broke anew.
+    #[test]
+    fn commands_keep_their_output() {
+        let log = Rc::new(RefCell::new(Log::default()));
+        let mut t = Terminal::new(40, 6).unwrap();
+        t.set_scrollback_max_bytes(Some(1 << 20)).unwrap();
+        t.set_effects(Box::new(Fx(log.clone()))).unwrap();
+        let long = "a line that is longer than a narrow pane is wide, ".repeat(3);
+        let outputs = [format!("one\r\n{long}end\r\n"), String::new(), "x\r\n".repeat(9), "last\r\n".into()];
+        for (n, o) in outputs.iter().enumerate() {
+            t.vt_write(format!("\x1b]133;A\x07$ \x1b]133;B\x07run {n}\r\n\x1b]133;C\x07{o}\x1b]133;D;{n}\x07").as_bytes());
+        }
+        t.vt_write(b"\x1b]133;A\x07$ \x1b]133;B\x07");
+        let said = |t: &Terminal, n: usize| {
+            let l = log.borrow();
+            let (a, b) = (l.starts[n].at().unwrap(), l.ends[n].1.at().unwrap());
+            if (a.y, a.x) == (b.y, b.x) {
+                return String::new();
+            }
+            // Up to the cell before the end, which is the last of the row above where the end is a row's first.
+            let last = if b.x > 0 { Coordinate { x: b.x - 1, y: b.y } } else { Coordinate { x: t.cols().unwrap() - 1, y: b.y - 1 } };
+            let sel = (t.grid_ref(Point::Screen(a)).unwrap(), t.grid_ref(Point::Screen(last)).unwrap());
+            String::from_utf8(super::format(t, Format::Plain, true, true, false, Some(sel)).unwrap()).unwrap()
+        };
+        assert_eq!(log.borrow().ends.iter().map(|e| e.0).collect::<Vec<_>>(), [Some(0), Some(1), Some(2), Some(3)]);
+        for cols in [40, 13, 90, 40, 7, 200] {
+            t.resize(cols, 6, 8, 16).unwrap();
+            for (n, o) in outputs.iter().enumerate() {
+                let (got, want) = (said(&t, n), o.replace("\r\n", "\n"));
+                assert_eq!(got.trim_end(), want.trim_end(), "command {n} at {cols} columns");
+            }
+        }
     }
 }
