@@ -61,7 +61,7 @@ use crate::notify::Notify;
 use crate::proto::{Facts, Reply, Req, frame};
 use crate::stream::Sub;
 use crate::vt::Mode;
-use crate::pty;
+use crate::{agents, proc, pty};
 use crate::rows;
 use keys::Drag;
 use lead::Lead;
@@ -117,25 +117,31 @@ struct Dying {
     /// The group of the job that was in front there, if that is another than the program's. A shell gives each job one of its own, by the
     /// number of its first command, which may have ended before the others.
     front: Option<i32>,
+    /// What a Codex there had started: it gives each command a group of its own, and those of a turn run on when it ends.
+    below: Vec<(i32, u64)>,
     /// The program has ended, and what it left behind still runs.
     gone: bool,
 }
 
 impl Dying {
     /// The program of this pane is told that its terminal goes. When ph `stops`, a job is left as it is.
-    fn new(p: &Pane, stops: bool) -> Dying {
+    fn new(p: &Pane, codex: Option<i32>, stops: bool) -> Dying {
         let front = pty::foreground(p.master.as_raw_fd()).filter(|g| *g != p.pid && !stops);
+        // Looked up first: when it has ended, nothing leads to them.
+        let below = codex.filter(|_| !stops).map(proc::below).unwrap_or_default();
         pty::kill_group(p.pid, libc::SIGHUP);
-        Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + KILL_GRACE, killed: false, stuck: false, front, gone: false }
+        pty::signal(&below, libc::SIGTERM);
+        Dying { pid: p.pid, pane: p.name.clone(), due: Instant::now() + KILL_GRACE, killed: false, stuck: false, front, below, gone: false }
     }
 
     /// Something of the pane still runs, though its program has ended.
     fn leaves(&self) -> bool {
-        [Some(self.pid), self.front].into_iter().flatten().any(pty::group_lives)
+        [Some(self.pid), self.front].into_iter().flatten().any(pty::group_lives) || self.below.iter().any(proc::lives)
     }
 
     fn end(&self) {
         [Some(self.pid), self.front].into_iter().flatten().for_each(|g| pty::kill_group(g, libc::SIGKILL));
+        pty::signal(&self.below, libc::SIGKILL);
     }
 }
 
@@ -1362,6 +1368,19 @@ impl Core {
         Some(std::path::absolute(d).ok()?.to_string_lossy().into_owned())
     }
 
+    /// The Codex of a pane that closes may run its turns in a server that others share: it is stopped there, beside everything else.
+    fn halt_shared(&self, pid: i32, p: &Pane) {
+        let Some(home) = agents::codex_shares(pid) else { return };
+        let (tx, name, text, works) = (self.tx.clone(), p.name.clone(), p.text(true), p.state == State::Working);
+        std::thread::spawn(move || {
+            let found = crate::shared::halt(&home, &text).is_ok_and(|h| h.is_some());
+            // At rest it can have commands in the background too, so it is said of such a one if the server has some that may be its.
+            if !found && (works || crate::shared::may_run(&home, &text).unwrap_or(false)) {
+                let _ = tx.send(Msg::Say("may still run", format!("Closed the Codex in {name}. Its last task may still be running, because it shares a server with other Codex sessions. codex agents lists them")));
+            }
+        });
+    }
+
     /// Close a pane: end its program (SIGHUP now, SIGKILL after a grace
     /// period) and take it out of the layout.
     fn close_pane(&mut self, id: PaneId) {
@@ -1389,10 +1408,14 @@ impl Core {
         let (page, home) = (self.page_on(id), self.back_from(id));
         let back = home.or_else(|| self.after_lead(id)).filter(|_| page.is_none());
         let lifted = self.lift(id).is_some();
+        let codex = self.panes.get(&id).and_then(|p| self.fg_agent(p)).filter(|a| a.1 == "codex").map(|a| a.0);
+        if let Some((pid, p)) = codex.zip(self.panes.get(&id)).filter(|_| self.shutting.is_none()) {
+            self.halt_shared(pid, p);
+        }
         let Some(mut p) = self.panes.remove(&id) else { return };
         let waits = std::mem::take(&mut p.page);
         if p.exit.is_empty() && p.pid > 0 {
-            self.dying.push(Dying::new(&p, self.shutting.is_some()));
+            self.dying.push(Dying::new(&p, codex, self.shutting.is_some()));
         }
         drop(p); // closes the pty master; reader and writer threads end with the program
         // Clients attached to this one pane have nothing left to show, but on

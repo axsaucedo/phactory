@@ -36,6 +36,7 @@ mod rows;
 mod screen;
 mod server;
 mod setup;
+mod shared;
 mod state;
 mod stream;
 #[cfg(feature = "forks")]

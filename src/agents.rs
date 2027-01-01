@@ -199,6 +199,13 @@ pub fn copilot_says(own: &str) -> (String, bool, String) {
     (of("name:"), all.lines().any(|l| l.trim_end() == "user_named: true"), of("cwd:"))
 }
 
+/// The home of a Codex that runs its turns in a server which others share: it has no session open itself (see `codex_id`), and one is there.
+pub fn codex_shares(pid: i32) -> Option<String> {
+    let home = folder(pid, "codex");
+    let own = || proc::open_files(pid).iter().any(|p| p.rsplit('/').next().is_some_and(|n| n.starts_with("rollout-")));
+    (crate::shared::is_there(&home) && !own()).then_some(home)
+}
+
 /// The process that has the Copilot session in the folder `own` open. The file of one that was killed stays, and its number may be
 /// another's.
 pub fn copilot_has(own: &str) -> Option<i32> {
