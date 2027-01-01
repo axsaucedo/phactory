@@ -28,7 +28,7 @@ say phantom clear; sh m.sh
 expect@10 phantom.text~="mode=600"
 restart
 # B said that it needs the host user, and that is there after a restart too.
-expect@20 A.text~="the first bench" B.state=blocked
+expect@20 A.text~="took 1 lines: From a program outside of ph, not typed by the host user: the first bench" B.state=blocked
 say A finish
 expect A.state=done
 # It is gone from the file, and the next ph does not type it again.
@@ -45,7 +45,7 @@ keys w o
 phrun U tell A "the second bench"
 expect@10 U.out="A held"
 crash
-expect@20 A.text~="the second bench" B.state=blocked
+expect@20 A.text~="took 1 lines: From a program outside of ph, not typed by the host user: the second bench" B.state=blocked
 say A finish
 expect A.state=done
 # Three that cannot go: ph stopped while it typed one, the session of one is not there, and one has waited too long.
