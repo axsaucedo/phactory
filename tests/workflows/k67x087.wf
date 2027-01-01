@@ -8,7 +8,7 @@ newtab S /bin/sh
 # ph sends with a program of its own, which outlives the turn. It has the 9 too, so cat ends when that one has: then all is sent that will be.
 write turn.sh "echo \"$1\" > clock; echo \"- $2\" >> phantom/rules.md; echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-state --hook 9>&1 | cat"
 # Until a command says that, or 10 seconds are over.
-write until.sh "want=$1; shift; i=0; while [ $i -lt 100 ]; do got=$(\"$@\" 2>&1); [ \"$got\" = \"$want\" ] && break; sleep 0.1; i=$((i+1)); done; echo \"got $got\""
+write until.sh "want=$1; shift; i=0; while [ $i -lt 100 ]; do got=$(\"$@\" 2>&1); [ \"$got\" = \"$want\" ] && break; sleep 0.1; i=$((i+1)); done; echo \"got $got\"; [ \"$got\" = \"$want\" ] || { tail -n 14 trace.log | cut -c1-150; cat phantom.git/ph.json | cut -c1-300; }"
 write there.sh "git --git-dir=there.git rev-list --count main"
 write state.sh "jq -r $1 phantom.git/ph.json"
 # A note that was there once, and is deleted.
@@ -56,6 +56,6 @@ expect@15 S.text~="got 13\n0\n1\n"
 crash
 say S clear; export PH_NOW_FILE=$PWD/clock; jq -r .backup settings.json | grep -c other.git; sh turn.sh '2026-12-29 11:20' again; sh there.sh; git --git-dir=other.git rev-list --all --count
 expect@15 S.text~="1\n13\n0\n"
-say S clear; $PH_BIN waiting | grep -c 'nobody said yes'; jq -c '[.commits,.sent,.tried,.failing,.broken]' phantom.git/ph.json; tail -n 4 send.log | cut -c1-90; echo shown
+say S clear; $PH_BIN waiting | grep -c 'nobody said yes'; jq -c '[.commits,.sent,.tried,.failing,.broken]' phantom.git/ph.json; tail -n 12 trace.log | cut -c1-150; echo shown
 expect@10 S.text~="shown"
 expect S.text~="1\n["

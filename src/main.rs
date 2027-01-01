@@ -496,8 +496,7 @@ pub fn main() {
         "phantom-wait" => lead::wait::hook(),
         "phantom-send" => {
             let said = lead::keep::send(false);
-            use std::io::Write;
-            let _ = std::fs::OpenOptions::new().append(true).create(true).open(format!("{}/send.log", std::env::var("PH_DIR").unwrap_or_default())).and_then(|mut f| writeln!(f, "{said:?}"));
+            lead::keep::traced(&format!("said {said:?}"));
             0
         }
         "phantom-state" => {

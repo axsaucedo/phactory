@@ -171,7 +171,13 @@ fn own() -> bool {
 }
 
 /// At the end of a turn, and when an address is given. It waits for no network: another program sends (`send`).
+pub fn traced(t: &str) {
+    use std::io::Write;
+    let _ = fs::OpenOptions::new().append(true).create(true).open(format!("{}/trace.log", std::env::var("PH_DIR").unwrap_or_default())).and_then(|mut f| writeln!(f, "{} {} {t}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() % 1000000)));
+}
+
 pub fn save() {
+    traced("save");
     if own() || fs::create_dir_all(repo()).is_err() {
         return;
     }
@@ -188,12 +194,14 @@ pub fn save() {
         }
         due
     });
+    traced(&format!("save due={due:?}"));
     if due.is_err() {
         wrong("unsaved", "");
     }
     if due.unwrap_or(false) {
         // In a group of its own, so that it outlives the hook.
-        let _ = Command::new(super::me()).arg("phantom-send").process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+        let began = Command::new(super::me()).arg("phantom-send").process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+        traced(&format!("spawn {:?}", began.map(|c| c.id())));
     }
 }
 
@@ -405,6 +413,7 @@ fn wrong(what: &str, why: &str) {
 
 /// `ph phantom-send`: what is new goes to the address that the daemon names. One at a time, and only the person waits for another one.
 pub fn send(waits: bool) -> Result<String, String> {
+    traced("send");
     let one = fs::File::create(format!("{}/ph.send", repo())).map_err(|e| e.to_string())?;
     if (waits && one.lock().is_err()) || (!waits && one.try_lock().is_err()) {
         return Err("another sending goes on".into());
@@ -427,6 +436,7 @@ pub fn send(waits: bool) -> Result<String, String> {
         None if !open => Err("its server does not say any more whether a stranger can read it".to_string()),
         _ => moved(&to).and_then(|_| far(&["push", "--quiet", "--", &to, &format!("{MAIN}:{MAIN}")], true, 300).map_err(|e| last(&e))),
     };
+    traced(&format!("went {went:?} commits {commits}"));
     let mut row = "";
     let _ = with(|k| {
         if k.to != to {
