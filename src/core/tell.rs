@@ -414,7 +414,7 @@ impl Core {
 
     /// What has to be there after a restart: every message that nobody waits for and that its agent does not have yet. Not a yes, which
     /// must not come late, not an answer from the Floor, and not what says that a page has comments.
-    fn to_keep(&mut self) -> Vec<Waiting> {
+    fn still_waiting(&mut self) -> Vec<Waiting> {
         let mut kept = Vec::new();
         for i in 0..self.tells.len() {
             let t = &self.tells[i];
@@ -437,7 +437,7 @@ impl Core {
         if self.shutting.is_some() {
             return;
         }
-        let now = self.to_keep();
+        let now = self.still_waiting();
         if now != self.waiting_kept && self.save_waiting(&now) {
             self.waiting_kept = now;
         }
