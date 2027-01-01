@@ -16,6 +16,11 @@ phrun R move-tab shop infra
 expect R.code=0 tab.3.panes=C tab.2.panes=A
 phrun R focus --tab "api server"
 expect R.out=B active=1
+# One before, round the end, and one after.
+phrun R focus --tab previous
+expect R.code=0 active=3
+phrun R focus --tab next
+expect R.code=0 active=1
 phrun R move-pane C "api server"
 expect R.out=1 tab.1.panes=B,C tabs=2
 phrun R layout "api server" rows

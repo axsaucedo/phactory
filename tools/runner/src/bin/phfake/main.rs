@@ -169,6 +169,8 @@ fn picture(line: &str) -> String {
             let row = |r: &char| format!("\x1b[38;2;{};{};{}m\u{10eeee}{r}\u{305}{}\x1b[0m\r\n", id >> 16 & 255, id >> 8 & 255, id & 255, "\u{10eeee}".repeat(atoi(arg(2)) as usize - 1));
             MARKS.iter().take(atoi(arg(3)) as usize).map(row).collect::<String>() + &format!("shown {id}\r\n")
         }
+        // One that is open, and then a part of it with so many letters.
+        "long" => format!("\x1b_Gi={id},a=T,U=1,f=32,s=1,v=1,m=1;AAAA\x1b\\\x1b_Gm=0;{}\x1b\\", "A".repeat(atoi(arg(2)) as usize)),
         "flood" => {
             let part = "A".repeat(4000);
             let one = |n: i64| (0..250).map(|i| format!("\x1b_G{}m={};{part}\x1b\\", if i == 0 { format!("i={},a=T,U=1,f=32,s=1,v=1,q=2,", id + n) } else { String::new() }, (i < 249) as u8)).collect::<String>();
@@ -618,7 +620,7 @@ impl FakeProg {
             "query" => out + "query\r\n\x1b[c",
             "hupless" => out + "hupless ready\r\n",
             "editor" => out + "editor ready split=left\r\n",
-            "colours" => out + "colours\r\n\x1b]11;?\x1b\\\x1b]10;?\x1b\\\x1b]12;?\x1b\\\x1b]4;1;?\x1b\\\x1b[16t",
+            "colours" => out + "colours\r\n\x1b]11;?\x1b\\\x1b]10;?\x1b\\\x1b]12;?\x1b\\\x1b]4;1;?\x1b\\\x1b]4;196;?\x1b\\\x1b[16t",
             _ => out + PROMPT,
         }
     }
@@ -1217,7 +1219,7 @@ fn colours(all: Arc<Mutex<Vec<u8>>>) {
     sleep_ms(1000); // replies come within the second
     let all = lossy(&all.lock().unwrap());
     let mut b = String::new();
-    for k in ["10", "11", "12", "4;1"] {
+    for k in ["10", "11", "12", "4;1", "4;196"] {
         let start = format!("\x1b]{k};");
         let v = all.split_once(&start).map_or("", |(_, rest)| rest.split(['\x1b', '\x07']).next().unwrap_or(""));
         b.push_str(&format!("osc{k}={v} n={}\r\n", all.matches(&start).count()));

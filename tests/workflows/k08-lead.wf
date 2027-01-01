@@ -31,7 +31,7 @@ expect B.text!~="got"
 # second command could arrive after he had gone back (seen 3 times on a busy Mac; what ph did wrong there is in k38).
 write lead.sh "$PH_BIN new --no-focus -n phantom -- $PH_FAKE agent && $PH_BIN focus phantom"
 phrun L set "phantom=. $PH_DIR/lead.sh"
-expect L.code=0 L.out~="lead.sh" tabs=3
+expect L.code=0 L.out~="lead.sh: a click on φ, C-a g, M-0 or ph phantom opens it" tabs=3
 # Each of the three opens it, goes to it, and leads back to where he was.
 termkeys T C-a g
 expect focus=phantom phantom.text~="ready" tabs=4 active=4 phantom.state=idle
