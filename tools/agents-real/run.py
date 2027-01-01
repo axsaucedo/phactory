@@ -688,10 +688,22 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
             r.press(r.floor, '3 %s\r' % panes[0]); r.shows(r.floor, 'needs a second press', 15); assert panes[0] in r.cards(), 'an answer that lasts went in at once'
             r.press(r.floor, '2 %s\r' % ','.join(panes))
             for p in panes: until(lambda: r.pane(p)['state'] in ('idle', 'done'), 30, 'the end of the question of ' + p); assert 'Resume full session' not in r.screen(p), p
+        def places():
+            """Claude Code names a folder or a repository in its question, by where it is opened. Each has its card, and the yes there is its own."""
+            git = lambda *w: subprocess.run(['git', '-c', 'user.name=Made Up', '-c', 'user.email=made-up@example.invalid', *map(str, w)], check=True, capture_output=True)
+            work = r.dir / 'work'; bare, repo, tree, other = work / 'bare', work / 'whole', work / 'whole-tree', work / 'other'
+            for f in bare, repo, other: f.mkdir(parents=True)
+            for f in repo, other: git('init', '-q', f); git('-C', f, 'commit', '-q', '--allow-empty', '-m', 'made up')
+            git('-C', repo, 'worktree', 'add', '-q', tree)
+            for i, (folder, asked) in enumerate(((bare, bare), (tree, repo), (other, other))):
+                c = '%s7%d' % (n, i); r.ph('new', '-n', c, '-c', folder, '--', n)
+                q = r.card(c, str(asked), 60); print('        its card in %s:\n' % folder.name + '\n'.join('        | ' + l for l in q['text'].splitlines()), flush=True)
+                assert q['yes'] and q['no'] and q['lasting'] and not q['cut'], q
+                r.answer('yes', c); until(lambda: r.pane(c)['state'] in ('idle', 'done'), 60, 'the end of the question in ' + folder.name)
         if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, deny, status, extension]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
         # The hooks come first: once they are trusted Codex asks no more.
-        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([three, start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else []) + ([summary] if n == 'claude' else [])
+        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([places, three, start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts] + ([rollout] if n == 'codex' else []) + ([summary] if n == 'claude' else [])
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0
