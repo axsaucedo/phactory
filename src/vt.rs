@@ -886,10 +886,19 @@ impl std::ops::BitOrAssign for Mods {
 }
 
 /// A physical key, as C numbers it. Only the keys ph names are listed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Key(u32);
 macro_rules! keys {
-    ($($n:ident = $c:ident),* $(,)?) => { #[allow(non_upper_case_globals)] impl Key { $(pub const $n: Key = Key(ffi::GhosttyKey::$c);)* } };
+    ($($n:ident = $c:ident),* $(,)?) => {
+        #[allow(non_upper_case_globals)] impl Key { $(pub const $n: Key = Key(ffi::GhosttyKey::$c);)* }
+        /// Its name, as a key that has nothing to do says it.
+        impl std::fmt::Debug for Key {
+            fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                $(if *self == Key::$n { return f.write_str(stringify!($n)); })*
+                write!(f, "Key({})", self.0)
+            }
+        }
+    };
 }
 keys! {
     Unidentified = GHOSTTY_KEY_UNIDENTIFIED, A = GHOSTTY_KEY_A, Digit0 = GHOSTTY_KEY_DIGIT_0,
