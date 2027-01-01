@@ -607,10 +607,10 @@ impl GridRef<'_> {
     /// wrote it, any bytes, into `b`. Empty if there is none.
     pub fn uri(&self, b: &mut Vec<u8>) {
         let mut n = 0;
-        b.resize(b.capacity().max(256), 0);
-        // SAFETY: r is valid for the borrow, b for its length. A longer one is
-        // not written at all, and n says how long it is.
-        let mut r = unsafe { ghostty_grid_ref_hyperlink_uri(&self.r, b.as_mut_ptr(), b.len(), &mut n) };
+        b.clear();
+        // SAFETY: r is valid for the borrow, b for its length. Nothing is written where there is no room, and n says how much it takes: most
+        // cells have no link, so the first time there is none.
+        let mut r = unsafe { ghostty_grid_ref_hyperlink_uri(&self.r, b.as_mut_ptr(), 0, &mut n) };
         if r == ffi::GhosttyResult::GHOSTTY_OUT_OF_SPACE {
             b.resize(n, 0);
             r = unsafe { ghostty_grid_ref_hyperlink_uri(&self.r, b.as_mut_ptr(), b.len(), &mut n) };

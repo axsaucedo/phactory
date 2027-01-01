@@ -563,10 +563,9 @@ pub fn settle_for(d: &Daemon, patience: Duration, mut check: impl FnMut(&Snap) -
             let name = d.dir.rsplit('/').next().and_then(|n| n.rsplit_once('-')).map_or("", |n| n.0);
             println!("WAITS {name:<33} {}", bad[0].lines().next().unwrap_or("").chars().take(200).collect::<String>());
         }
-        // Soon at first, then less often: a look costs the daemon and us half a millisecond.
+        // Soon at first, then less often: the looks are most of what a whole run takes of the processor.
         sleep_ms(wait);
-        let most = if began.elapsed() < Duration::from_millis(500) { 16 } else { 50 };
-        wait = (wait * 2).min(most);
+        wait = (wait * 2).min(50);
     }
 }
 

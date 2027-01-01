@@ -25,7 +25,7 @@ Type, wait, read
   ph send <pane>              type TEXT or press keys in a program that you opened
   ph tell <pane>...           send agents a message, typed and submitted in one step
   ph read <pane>...           the visible text of a pane, or of several
-  ph compact <pane>...        compact the named sessions of Claude Code
+  ph compact <pane>...        compact the named sessions, or with --all every one but the phantom
   ph stop <pane>...           halt sessions at once, with their subagents and commands, until ph go
   ph go <pane>...             let stopped sessions continue
   ph wait <pane>...           wait until a pane is done or asks; --any alone: all others at once
@@ -221,10 +221,14 @@ For scripts and editors
                               same talk. A program has 1 second to end by itself.
   ph close-tab <tab>          close every pane in a tab. A tab, in all these commands,
                               is its number, its name if no other has that, or last
-  ph compact <pane>...        compact the named sessions of Claude Code. It prints the
-                              size of each before and after. Only the phantom and the
-                              host user may run it. Prints a line for each: compacted,
-                              and the tokens before and after, or not, and why
+  ph compact <pane>... | --all
+                              compact the named sessions, or with --all every one but
+                              the phantom. It prints the size of each before and after.
+                              One that works, asks something or has a line that the host
+                              user hasn't sent stays as it is, and the exit code is 1.
+                              Only the phantom and the host user may run it. Prints a
+                              line for each: compacted, and the tokens before and after,
+                              or not, and why
   ph copied [--json]          what was last copied in ph, with the mouse or in copy
                               mode. Prints the text
                               --json: {"text":"..."}
@@ -335,21 +339,26 @@ For scripts and editors
                               why, and when the lights rest. Prints who draws it
   ph ls [<pane>...] [--json]  every pane and its state, or of those named; --screens:
                               with the end of each screen. Also its tab (0 for the
-                              phantom and for a hidden pane), program and folder, and
-                              what its agent asks or does. In --json: command is what it
-                              was opened with, exit how its program ended if the pane is
-                              still there (3 is a status, sig9 a signal, empty while it
-                              runs), project the repository that it was started in,
-                              parent the pane whose command opened it, shell whether its
-                              shell waits for a command, and children the subagents that
-                              its agent reports, each since the second it came into its
-                              state. stuck is a list of pids while a program of a closed
-                              pane does not end: open no more panes then and tell the
-                              host user, since macOS may need a restart. pid is the
-                              process of its program, and since the second in which its
-                              agent came into its state.. Prints the tabs and their
-                              panes, laid out for a person
-                              --json: [{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","about":"round 3, ends at the ADRs","needs":"","yes":"","no":"","why_done":"","waiting_since":1798229289,"pid":4711,"since":1798229100,"children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","level":"worker","phantom":false,"focused":false,"zoomed":false,"over":"","temporary":false,"hidden":false}]
+                              phantom and for a hidden pane), program and folder, what
+                              its agent asks or does, and the size of its talk and how
+                              long its cache lasts: 320k, cache 14 min, or 320k, cold,
+                              so that the next message reads all of it anew. In --json:
+                              tokens is that size and cache_minutes that time, 0 for a
+                              cold one and null where its record does not say it, as
+                              with Codex, command is what it was opened with, exit how
+                              its program ended if the pane is still there (3 is a
+                              status, sig9 a signal, empty while it runs), project the
+                              repository that it was started in, parent the pane whose
+                              command opened it, shell whether its shell waits for a
+                              command, and children the subagents that its agent
+                              reports, each since the second it came into its state.
+                              stuck is a list of pids while a program of a closed pane
+                              does not end: open no more panes then and tell the host
+                              user, since macOS may need a restart. pid is the process
+                              of its program, and since the second in which its agent
+                              came into its state.. Prints the tabs and their panes,
+                              laid out for a person
+                              --json: [{"pane":"p2","tab":1,"tab_name":"shop","program":"claude","command":["claude"],"exit":"","shell":false,"folder":"/path/src","project":"/path","state":"blocked","kind":"permission","message":"tests: approve Bash: make","about":"round 3, ends at the ADRs","needs":"","yes":"","no":"","why_done":"","waiting_since":1798229289,"pid":4711,"since":1798229100,"children":[{"id":"a1","name":"tests","state":"blocked","question":"approve Bash: make","since":1798229289}],"session":"<id>","parent":"p1","level":"worker","phantom":false,"focused":false,"zoomed":false,"over":"","temporary":false,"hidden":false,"tokens":320000,"cache_minutes":14}]
   ph ls --screens             all that runs, in one look and one call. Of a session at
                               rest the last 3 lines, of the others 12; ph read has the
                               whole screen. Prints the sessions by what they want of the

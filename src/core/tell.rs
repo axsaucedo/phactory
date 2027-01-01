@@ -27,6 +27,9 @@ use std::time::Duration;
 /// part of it, and would leave the message in the box.
 const PAUSE: Duration = Duration::from_millis(300);
 
+/// From so many tokens on it is said what a message to a cold session costs.
+const LONG: i64 = 200_000;
+
 /// For so long after the owner typed in a pane nothing is typed there: he may not be done, also
 /// when the line he typed is sent. A line that he has not sent keeps it out for as long as it is there.
 pub(super) const HIS: Duration = Duration::from_secs(10);
@@ -40,7 +43,7 @@ const SLOW: Duration = Duration::from_secs(15);
 
 /// An agent can refuse the Enter and keep the text in its line, as Copilot does while it loads the policy of its account after a start. So
 /// often Enter is pressed again while the text stands there, and for so long with one of ph's own, for which nobody else would do it.
-const ENTER: Duration = Duration::from_secs(3);
+pub(super) const ENTER: Duration = Duration::from_secs(3);
 const STANDS: Duration = Duration::from_secs(10 * 60);
 
 /// For so long the message of a sender waits for Copilot's line to type in, which is gone for a moment while it starts or a menu closes,
@@ -181,6 +184,14 @@ impl Core {
         p.exit.is_empty() && !waits && !p.at_prompt() && p.state != State::Working && matches!(p.own.0, State::Done | State::Idle | State::Error)
     }
 
+    /// The size of the talk in a pane, if it is long and no cache has it any more.
+    fn cold(&self, id: PaneId) -> Option<String> {
+        let p = self.panes.get(&id)?;
+        let a = p.agent.as_ref()?;
+        let talk = crate::cache::of(&a.agent, &a.store, &a.id, &self.fg_info(p).cwd)?;
+        (talk.tokens > LONG && talk.minutes() == Some(0)).then(|| talk.size())
+    }
+
     /// The pane is closed: nobody is woken for what waited for it.
     pub(super) fn later_gone(&mut self, pane: &str) {
         if self.drop_later(pane, usize::MAX) {
@@ -283,7 +294,8 @@ impl Core {
         }
         // Who sends it says whether it is worth a turn. Not asked for what a command of a plugin sends, as `ph work give`.
         if r.yes.is_empty() && r.state != "wake" && r.plugin.is_empty() && self.rests(id, from) {
-            let why = format!("{} rests, nothing was sent. Add --wake if it has to act now, or --later if it can wait until its next turn.", r.pane);
+            let cost = self.cold(id).map(|size| format!(" It is cold with {size} tokens, and a turn reads all of that anew, so a new session with a short brief may cost less.")).unwrap_or_default();
+            let why = format!("{} rests, nothing was sent.{cost} Add --wake if it has to act now, or --later if it can wait until its next turn.", r.pane);
             let _ = reply.send(Some(self.refuse("tell", &r.pane, "", why)));
             return;
         }
@@ -898,7 +910,7 @@ impl Pane {
 
     /// What `begins` so stands in the line to type in and is not sent: behind the last mark of such a line, or at the top of Copilot's box of heavy
     /// strokes. The rest is in the next rows. The talk above has the same words once they are sent, with a later mark below.
-    fn has_in_line(&self, begins: &str) -> bool {
+    pub(super) fn has_in_line(&self, begins: &str) -> bool {
         let screen = screen_text(&self.term);
         let rows: Vec<&str> = screen.lines().collect();
         let Some(mut i) = rows.iter().rposition(|r| r.starts_with(['❯', '›', '┃'])) else { return false };
