@@ -1,6 +1,7 @@
 // `ph tell`: one message for the agents in several panes. The typing is the daemon's
 // (core/tell.rs), and so is all about a yes in the owner's name (--yes): who may say it, the
 // line of the mandate it stands on, and the ledger.
+use crate::agents;
 use crate::client;
 use crate::rows;
 use serde_json::{Value, json};
@@ -60,9 +61,20 @@ pub fn tell(a: &[String]) -> i32 {
 
 /// `ph compact`: a request for each pane, which is answered when it is over there, and a line as soon as it is.
 pub fn compact(a: &[String]) -> i32 {
-    let panes: Vec<String> = a.iter().map(|p| client::pane(p)).collect();
     // All of them are looked at before the first begins, so that a text behind the names starts nothing.
     let there = client::panes();
+    let panes: Vec<String> = match a {
+        // Every session but the phantom, hidden ones too. Which of them can be compacted now is for the daemon to say.
+        [all] if all == "--all" => there.iter().filter(|p| p["pane"] != client::PHANTOM && agents::ALL.iter().any(|n| p["program"] == *n)).filter_map(|p| Some(p["pane"].as_str()?.into())).collect(),
+        _ if a.iter().any(|w| w == "--all") => {
+            eprintln!("ph: --all takes no names beside it; nothing was typed");
+            return 1;
+        }
+        _ => a.iter().map(|p| client::pane(p)).collect(),
+    };
+    if panes.is_empty() {
+        println!("no session runs here but the phantom");
+    }
     if let Some(p) = panes.iter().find(|p| !there.iter().any(|t| t["pane"] == **p)) {
         eprintln!("ph: no such pane {p}; nothing was typed");
         return 1;

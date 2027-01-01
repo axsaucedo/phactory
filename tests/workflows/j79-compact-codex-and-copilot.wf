@@ -1,0 +1,38 @@
+# Codex and Copilot say in their own records how a compaction ended. One that Copilot does by itself meanwhile is not taken for it, and where
+# it has nothing to compact it writes nothing down and says so only on its screen.
+ref: own, with the records of the real Codex 0.180.0 (1 January 2027) and Copilot 1.0.130-18 (30 December 2026)
+size 160 40
+newtab S /bin/sh
+newtab C fake:codex agent --session-id s-c
+newtab D fake:codex agent --session-id s-d
+newtab P fake:copilot agent --session-id s-p
+newtab Q fake:copilot agent --session-id s-q
+expect@5 C.state=idle D.state=idle P.state=idle Q.state=idle
+say P box
+say Q box
+write compact-s-c "fails You've hit your usage limit"
+write compact-s-d "stopped"
+write compact-s-p "fails Compaction Cancelled"
+phrun X compact C D P
+expect@20 X.code=1 X.err= X.out~="C        not: You've hit your usage limit" X.out~="D        not: it was cancelled" X.out~="P        not: Compaction Cancelled"
+# Copilot stays idle meanwhile, and a message is held all the same: a sender would hear that it did not arrive.
+write compact-holds ""
+phbg E compact Q
+expect@10 Q.text~="compacting" Q.state=idle
+phrun M tell --wake Q "the first"
+expect@10 M.code=0 M.out="Q held"
+advance 20000
+expect E.code= Q.text!~="the first"
+say S rm compact-holds
+expect@10 E.code=0 E.out="Q        compacted, 250,000 to 21,000 tokens"
+expect@20 Q.text~="the first"
+# Nothing of it in the log: after 15 seconds its screen is asked.
+newtab N fake:copilot agent --session-id s-n
+expect N.state=idle
+say N box
+write compact-s-n "nothing"
+phbg F compact N
+expect@10 N.text~="Nothing to compact"
+expect F.code=
+advance 16000
+expect@10 F.code=1 F.out="N        not: it has nothing to compact"

@@ -26,6 +26,7 @@
 //!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   /compact as claude: it works, and after 1 s writes into its transcript how that ended, as 2.1.358 does. The file
 //!                   "compact-SESSION" in PH_DIR has the ms and then nothing, "fails WHY" or "silent". It is not over while there is a file "compact-holds". What is typed meanwhile cancels it.
+//!                   As codex and copilot it writes what these write, and "compact-SESSION" has "fails WHY", "stopped" (codex) or "nothing" (copilot).
 //!                   As copilot, event KIND [ID [NAME]] adds a line to the log of its session, of the subagent ID if there is one, and says how many it has.
 //!                   --session-id S / --resume S. Started as claude
 //!                   or codex with a prompt, it shows it (quoted), keeps it in a
@@ -868,6 +869,55 @@ impl FakeProg {
                     unsafe { libc::raise(libc::SIGSTOP) };
                     String::new()
                 }
+            }
+            // As Codex 0.180.0 did it: a turn of its own, which Escape ends.
+            "/compact" if my_name() == "codex" => {
+                let how = std::fs::read_to_string(format!("{}/compact-{}", std::env::var("PH_DIR").unwrap_or_default(), self.session)).unwrap_or_default().trim().to_string();
+                let sessions = format!("{}/sessions/{}", std::env::var("CODEX_HOME").unwrap_or_default(), now(c"%Y/%m/%d"));
+                let path = std::fs::read_dir(sessions).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.to_string_lossy().contains(&format!("-{}", self.session)));
+                let add = move |lines: &str| _ = path.as_ref().and_then(|p| std::fs::OpenOptions::new().append(true).open(p).ok()).map(|mut f| writeln!(f, "{lines}"));
+                add(r#"{"type":"event_msg","payload":{"type":"task_started"}}"#);
+                std::thread::spawn(move || {
+                    sleep_ms(1000);
+                    add(&match how.strip_prefix("fails ") {
+                        Some(why) => format!(r#"{{"type":"event_msg","payload":{{"type":"task_complete","error":{{"message":{}}}}}}}"#, quote(why.as_bytes())),
+                        None if how == "stopped" => r#"{"type":"event_msg","payload":{"type":"turn_aborted","reason":"interrupted"}}"#.into(),
+                        None => [
+                            r#"{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":228633,"total_tokens":232105}}}}"#,
+                            r#"{"type":"compacted","payload":{"message":"","latest_token_usage_record":{"usage":{"input_tokens":228633,"total_tokens":232105}}}}"#,
+                            r#"{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":0,"total_tokens":18007}}}}"#,
+                            r#"{"type":"event_msg","payload":{"type":"task_complete"}}"#,
+                        ].join("\n"),
+                    });
+                    out(osc7501("idle", "") + "compact is over\r\n> ");
+                });
+                osc7501("working", "") + "compacting\r\n"
+            }
+            // As Copilot 1.0.130-18 did it: it says no state, a message does not cancel it, and with nothing to compact its log has no word of it.
+            "/compact" if my_name() == "copilot" => {
+                let how = std::fs::read_to_string(format!("{}/compact-{}", std::env::var("PH_DIR").unwrap_or_default(), self.session)).unwrap_or_default();
+                let how = how.trim().to_string();
+                if how == "nothing" {
+                    return ("Nothing to compact\r\n❯ ".into(), false);
+                }
+                let path = format!("{}/session-state/{}/events.jsonl", std::env::var("COPILOT_HOME").unwrap_or_default(), self.session);
+                let add = move |kind: &str, id: &str, data: &str| _ = std::fs::OpenOptions::new().append(true).open(&path).and_then(|mut f| writeln!(f, r#"{{"type":"session.compaction_{kind}","data":{{"compactionAttemptId":"{id}",{data}}}}}"#));
+                add("start", "typed", r#""trigger":"manual","currentTokens":250000"#);
+                std::thread::spawn(move || {
+                    // One that it does by itself meanwhile.
+                    add("start", "own", r#""trigger":"threshold","currentTokens":1"#);
+                    add("complete", "own", r#""trigger":"threshold","success":true,"preCompactionTokens":1,"postCompactionTokens":1"#);
+                    sleep_ms(1000);
+                    while in_dir("compact-holds") {
+                        sleep_ms(50);
+                    }
+                    match how.strip_prefix("fails ") {
+                        Some(why) => add("complete", "typed", &format!(r#""trigger":"manual","success":false,"error":{}"#, quote(why.as_bytes()))),
+                        None => add("complete", "typed", r#""trigger":"manual","success":true,"outcome":"applied","preCompactionTokens":250000,"postCompactionTokens":21000"#),
+                    }
+                    out("compact is over\r\n❯ ");
+                });
+                "compacting\r\n".into()
             }
             "/compact" if my_name() == "claude" => {
                 let how = std::fs::read_to_string(format!("{}/compact-{}", std::env::var("PH_DIR").unwrap_or_default(), self.session)).unwrap_or_default();

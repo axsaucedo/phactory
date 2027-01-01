@@ -711,6 +711,17 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
             r.press(r.floor, '3 %s\r' % panes[0]); r.shows(r.floor, 'needs a second press', 15); assert panes[0] in r.cards(), 'an answer that lasts went in at once'
             r.press(r.floor, '2 %s\r' % ','.join(panes))
             for p in panes: until(lambda: r.pane(p)['state'] in ('idle', 'done'), 30, 'the end of the question of ' + p); assert 'Resume full session' not in r.screen(p), p
+        def compact():
+            """ph compact --all types /compact into each, and has both sizes from the agent's own record. The phantom is never among them."""
+            c = n + '81'; self.open(c)
+            for word in ('one', 'two', 'three'): until(lambda: r.run('tell', '--wake', c, 'made-up words ' + word).returncode == 0, 30, 'a message'); until(lambda: r.pane(c)['state'] in ('idle', 'done'), 60, c + ' at rest'); time.sleep(1)
+            for p in r.rows():
+                if p['program'] == n and p['pane'] not in (c, 'phantom'): r.ph('close', p['pane'])
+            said = r.run('compact', '--all'); print('        ' + (said.stdout + said.stderr).strip(), flush=True)
+            assert said.returncode == 0 and re.fullmatch(c + r'\s+compacted, [\d,]+ to [\d,]+ tokens\n', said.stdout), 'it was not compacted'
+            # A line that the person has not sent stays as it is, also when their last key is long ago.
+            r.press(c, 'half a line'); time.sleep(12); said = r.run('compact', '--all'); print('        ' + (said.stdout + said.stderr).strip(), flush=True)
+            assert said.returncode == 1 and 'a line there that they have not sent' in said.stdout and 'half a line' in r.screen(c), 'it typed behind a line of the person'
         def places():
             """Claude Code names a folder or a repository in its question, by where it is opened. Each has its card, and the yes there is its own."""
             git = lambda *w: subprocess.run(['git', '-c', 'user.name=Made Up', '-c', 'user.email=made-up@example.invalid', *map(str, w)], check=True, capture_output=True)
@@ -723,10 +734,10 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
                 q = r.card(c, str(asked), 60); print('        its card in %s:\n' % folder.name + '\n'.join('        | ' + l for l in q['text'].splitlines()), flush=True)
                 assert q['yes'] and q['no'] and q['lasting'] and not q['cut'], q
                 r.answer('yes', c); until(lambda: r.pane(c)['state'] in ('idle', 'done'), 60, 'the end of the question in ' + folder.name)
-        if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, cut, deny, status, extension]
+        if n == 'copilot': return [trust, yes, no, changed, long, two, acts, phantom, path, address, restart, texts, cut, deny, status, extension, compact]
         # What Claude Code shows of a long command is its own screen's matter: its seven acts come through its hook, whole.
         # The hooks come first: once they are trusted Codex asks no more.
-        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([places, three, start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts, cut] + ([rollout] if n == 'codex' else []) + ([summary] if n == 'claude' else [])
+        return ([hooks] if n == 'codex' else []) + [trust, yes, no, changed] + ([places, three, start, server, imports, alone, held, asks, acts, lead, child, printing] if n == 'claude' else [long, two, acts]) + [restart, texts, cut] + ([rollout] if n == 'codex' else []) + ([summary] if n == 'claude' else []) + [compact]
 
 def main():
     agents, bad = sys.argv[1:] or ['codex', 'copilot', 'claude'], 0

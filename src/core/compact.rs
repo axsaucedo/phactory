@@ -8,6 +8,7 @@ use crate::clock::Instant;
 use crate::input;
 use crate::layout::PaneId;
 use crate::proto::{Reply, Req};
+use crate::screen;
 use crate::state::State;
 use serde_json::{Value, json};
 use std::io::{Read, Seek, SeekFrom};
@@ -18,8 +19,10 @@ use std::time::Duration;
 const PAUSE: Duration = Duration::from_millis(300);
 /// How often the record is looked at.
 const LOOK: Duration = Duration::from_secs(1);
-/// Then nobody knows how it ended, and no message is held any longer. The slowest one seen took 106 s.
-const LIMIT: Duration = Duration::from_secs(5 * 60);
+/// Then nobody knows how it ended, and no message is held any longer. The slowest one seen took 303 s.
+const LIMIT: Duration = Duration::from_secs(6 * 60);
+/// So long Copilot has to note that it began. With nothing to compact it notes nothing, and says so only on its screen.
+const BEGINS: Duration = Duration::from_secs(15);
 
 pub(super) struct Compact {
     pane: PaneId,
@@ -28,6 +31,8 @@ pub(super) struct Compact {
     file: String,
     at: u64,
     entered: bool,
+    /// What its record has said of it so far: the id under which Copilot began it, since it also does some by itself, and Codex's sizes.
+    so_far: String,
     next: Instant,
     until: Instant,
     reply: SyncSender<Option<Reply>>,
@@ -38,17 +43,40 @@ pub(super) struct Compact {
 /// What starts it, for an agent that ph can compact.
 fn command(agent: &str) -> Option<&'static str> {
     match agent {
-        "claude" => Some("/compact"),
+        "claude" | "codex" | "copilot" => Some("/compact"),
         _ => None,
     }
 }
 
-/// How it ended, if this line of the record says so. As Claude Code 2.1.358 writes it.
-fn ended(agent: &str, line: &Value) -> Option<Result<String, String>> {
+/// How it ended, if this line of the record says so. As Claude Code 2.1.358, Codex 0.180.0 and Copilot 1.0.130 write it.
+fn ended(agent: &str, line: &Value, so_far: &mut String) -> Option<Result<String, String>> {
+    let size = |n: &Value| n.as_u64().map_or("an unknown number of".into(), thousands);
+    let done = |of: &Value, before: &str, after: &str| Some(Ok(format!("compacted, {} to {} tokens", size(&of[before]), size(&of[after]))));
     match agent {
-        "claude" if line["subtype"] == "compact_boundary" => {
-            let size = |k: &str| line["compactMetadata"][k].as_u64().map_or("an unknown number of".into(), thousands);
-            Some(Ok(format!("compacted, {} to {} tokens", size("preTokens"), size("postTokens"))))
+        "claude" if line["subtype"] == "compact_boundary" => done(&line["compactMetadata"], "preTokens", "postTokens"),
+        "copilot" => {
+            let (data, id) = (&line["data"], line["data"]["compactionAttemptId"].as_str().unwrap_or(""));
+            match line["type"].as_str()? {
+                "session.compaction_start" if so_far.is_empty() && data["trigger"] == "manual" => *so_far = id.into(),
+                "session.compaction_complete" if !id.is_empty() && id == so_far => {
+                    return if data["success"] == true { done(data, "preCompactionTokens", "postCompactionTokens") } else { Some(Err(one_line(data["error"].as_str().unwrap_or("it failed")))) };
+                }
+                _ => {}
+            }
+            None
+        }
+        "codex" => {
+            let what = &line["payload"];
+            match what["type"].as_str().or(line["type"].as_str())? {
+                // What the summary was made of is the talk as it was.
+                "compacted" => *so_far = size(&what["latest_token_usage_record"]["usage"]["input_tokens"]),
+                "token_count" if !so_far.is_empty() && !so_far.contains(" to ") => *so_far += &format!(" to {}", size(&what["info"]["last_token_usage"]["total_tokens"])),
+                "turn_aborted" => return Some(Err("it was cancelled".into())),
+                "task_complete" if so_far.is_empty() => return Some(Err(one_line(what["error"]["message"].as_str().unwrap_or("it failed")))),
+                "task_complete" => return Some(Ok(format!("compacted, {so_far} tokens"))),
+                _ => {}
+            }
+            None
         }
         "claude" => {
             let said = line["content"].as_str().or(line["message"]["content"].as_str())?;
@@ -74,7 +102,7 @@ impl Core {
         self.log(json!({"op": "compact", "from": r.from, "pane": self.pane_word(&r.pane)}));
         let now = Instant::now();
         match self.begin_compact(&r) {
-            Ok((pane, agent, file, at)) => self.compacts.push(Compact { pane, agent, file, at, entered: false, next: now + PAUSE, until: now + LIMIT, reply }),
+            Ok((pane, agent, file, at)) => self.compacts.push(Compact { pane, agent, file, at, entered: false, so_far: String::new(), next: now + PAUSE, until: now + LIMIT, reply }),
             Err(why) => _ = reply.send(Some(Reply::err(why))),
         }
     }
@@ -92,7 +120,7 @@ impl Core {
             return not("it is the phantom");
         }
         let agent = self.fg_info(p).agent.map_or("", |a| a.1);
-        let Some(typed) = command(agent) else { return not("Claude Code does not run there") };
+        let Some(typed) = command(agent) else { return not("no agent runs there that ph can compact") };
         if p.kind == NEEDS {
             return not("it waits for an answer");
         }
@@ -166,9 +194,10 @@ impl Core {
         // A line that is still being written is read the next time.
         new.truncate(new.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1));
         c.at += new.len() as u64;
-        let came = new.split(|b| *b == b'\n').filter_map(|l| serde_json::from_slice(l).ok()).find_map(|v| ended(c.agent, &v));
+        let came = new.split(|b| *b == b'\n').filter_map(|l| serde_json::from_slice(l).ok()).find_map(|v| ended(c.agent, &v, &mut c.so_far));
         match came {
             Some(came) => Some(came.map_err(|why| format!("not: {why}"))),
+            None if c.agent == "copilot" && c.so_far.is_empty() && c.until - Instant::now() < LIMIT - BEGINS && screen::screen_text(&self.panes[&c.pane].term).contains("Nothing to compact") => not("it has nothing to compact"),
             None if Instant::now() >= c.until => Some(Err("not known; ph read shows what is there".into())),
             None => None,
         }

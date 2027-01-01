@@ -120,7 +120,7 @@ flowchart TD
   state
   stream --> layout
   tape
-  tell --> client & rows
+  tell --> agents & client & rows
   temp --> agents & client & told
   told --> agents & client & lead & permit
   view --> agents & client & find & look & notes & plug & rows & temp
