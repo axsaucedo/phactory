@@ -7,7 +7,10 @@ term T 120 40
 expect clients=1 tabs=1
 # M asks to hear of the focus only once W has it, or it may hear that it lost it.
 split p1 h M /bin/sh -c "until [ -e go ]; do sleep 0.05; done; exec $PH_FAKE mouse"
-split M v W /bin/sh -c "trap 'echo got-a-resize' WINCH; echo ready; while :; do read x && echo \"heard $x\"; done"
+# ph gives a pane its size right after its start, so W listens only once that is over: a resize that it says is of the popup.
+split M v W /bin/sh -c "until [ -e sized ]; do sleep 0.05; done; trap 'echo got-a-resize' WINCH; echo ready; while :; do read x && echo \"heard $x\"; done"
+expect W.size=58x17
+write sized ""
 expect W.text~="ready" focus=W
 write go ""
 expect M.text~="mouse ready" W.size=58x17 p1.size=58x36
