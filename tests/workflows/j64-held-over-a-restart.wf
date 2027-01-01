@@ -23,7 +23,7 @@ focus A
 keys w o
 phrun T tell A "the first bench"
 expect@10 T.out="A held"
-write m.sh "stat -f 'mode=%Lp' tells.json"
+write m.sh "stat -c 'mode=%a' tells.json 2>/dev/null || stat -f 'mode=%Lp' tells.json"
 say phantom clear; sh m.sh
 expect@10 phantom.text~="mode=600"
 restart
