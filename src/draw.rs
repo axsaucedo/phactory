@@ -1156,11 +1156,11 @@ pub const NEEDS_YOU: &str = "needs you";
 const AWAKE: &str = " awake";
 
 /// What stands at the left end before all else around a restart of ph (core/countdown.rs): `short` in a narrow window, and
-/// `beside` it, dimmed, what is said if there is room. With `asks` it is an alarm with the two buttons in it.
+/// `beside` it, dimmed, what is said if there is room, whole or in short. With `asks` it is an alarm with the two buttons in it.
 pub struct Field {
     pub text: String,
     pub short: String,
-    pub beside: String,
+    pub beside: [String; 2],
     pub asks: bool,
 }
 
@@ -1246,8 +1246,8 @@ pub fn status_line(g: &mut Grid, counts: &[(State, &'static str, usize)], (mains
         }
         // What else is there to say comes first.
         let others = says.first().map_or(0, |(k, d)| columns(k) + columns(d) + 5) + ask.map_or(0, |a| columns(a.what) + columns(a.text) + 5);
-        if x + columns(&f.beside) + others <= right {
-            x = put(g, x, y, &f.beside, fg(DIM), right) + 2 * !f.beside.is_empty() as i32;
+        if let Some(beside) = f.beside.iter().find(|b| !b.is_empty() && x + columns(b) + others <= right) {
+            x = put(g, x, y, beside, fg(DIM), right) + 2;
         }
         key = 3;
     }

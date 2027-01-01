@@ -899,9 +899,9 @@ impl Pane {
         self.line.as_ref().is_none_or(|l| !l.is_empty()) && !(shown() && self.box_empty())
     }
 
-    /// The same only where ph has seen the letters, for a notice that says what is lost.
+    /// The same only where ph has seen them type or paste, for a notice that says what is lost.
     pub(super) fn has_typed(&self) -> bool {
-        self.line.as_ref().is_some_and(|l| !l.trim().is_empty()) && self.unsent()
+        self.drafted && self.unsent()
     }
 
     /// The input box of Claude Code is on the screen with nothing in it: its mark alone in a row
@@ -967,6 +967,9 @@ impl Pane {
             return;
         }
         let plain = k.mods.is_empty() || k.mods == Mods::SHIFT;
+        if self.line.as_ref().is_some_and(String::is_empty) {
+            self.drafted = false;
+        }
         // The letter after C-x names a command of Claude Code.
         if std::mem::replace(&mut self.chord, k.is('x', Mods::CTRL)) && plain && !k.text.is_empty() {
             // Claude Code's own question after a block has its answer.
@@ -981,6 +984,7 @@ impl Pane {
         // Paste, yank, stash, search, editor and undo (C-_, which a plain terminal sends as C-/). And what
         // stops a turn, or goes up from the box, can give back a message that he sent.
         let back = ctrl("vysrg_-/") || self.state == State::Working && (matches!(k.key, Key::Escape | Key::ArrowUp) || ctrl("c"));
+        self.drafted |= plain && k.text.chars().any(|c| !c.is_control() && !c.is_whitespace());
         self.line = match (k.key, self.line.take()) {
             // After a backslash it is a new line, and in the name of a file (@) it picks one.
             (Key::Enter, l) if k.mods.is_empty() => {

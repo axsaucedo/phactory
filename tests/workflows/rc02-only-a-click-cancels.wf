@@ -13,7 +13,7 @@ term G 160 40
 expect A.state=idle B.state=idle
 write as.sh "who=$1; shift; $PH_FAKE as $who $PH_BIN restart \"$@\"; echo \"$who has $?\""
 say S clear; sh as.sh A --then 'the second half'
-expect@10 G.row.39~=" ph restarts in " G.row.39~=" s  Cancel  Now "
+expect@10 G.row.39~=" ph restarts in " G.row.39~=" s  Cancel   Now "
 # A second one joins, and one that wants it at once is refused.
 say T clear; sh as.sh B --now
 expect@10 T.text~="only the host user restarts ph without the countdown" T.text~="B has 1" G.row.39~=" ph restarts in " S.text!~="A has"
@@ -44,7 +44,7 @@ expect@10 S.text~="A has 1" S.text~="the host user cancelled a restart, so ph re
 phrun X restart
 expect X.code=1 X.err~="ph refuses one from a session until "
 say T clear; $PH_BIN restart; echo "mine $?"
-expect G.row.39~=" ph restarts in " G.row.39~=" s  Cancel  Now"
+expect G.row.39~=" ph restarts in " G.row.39~=" s  Cancel   Now"
 termraw G "\x1b[<0;27;40M\x1b[<0;27;40m"
 expect T.text~="mine 1" G.row.39~="No restart. T was told"
 advance 610000

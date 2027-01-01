@@ -42,7 +42,8 @@ struct Run {
     ends: Instant,
     /// The seconds on the row.
     shown: u64,
-    lost: String,
+    /// What is lost, whole and for a narrow window.
+    lost: [String; 2],
     asked: Vec<Asked>,
     lines: Vec<Line>,
 }
@@ -98,7 +99,7 @@ impl Countdown {
             let short = format!("{} s", r.shown);
             return Some(draw::Field { text: format!("ph restarts in {short}"), short, beside: r.lost.clone(), asks: true });
         }
-        self.over.as_ref().map(|o| draw::Field { text: o.0.clone(), short: "No restart".into(), beside: String::new(), asks: false })
+        self.over.as_ref().map(|o| draw::Field { text: o.0.clone(), short: "No restart".into(), beside: Default::default(), asks: false })
     }
 }
 
@@ -147,7 +148,7 @@ impl Core {
                 return Ok(false);
             }
             self.countdown.over = None;
-            self.countdown.run = Some(Run { ends: Instant::now() + Duration::from_secs(secs), shown: 0, lost: String::new(), asked: Vec::new(), lines: Vec::new() });
+            self.countdown.run = Some(Run { ends: Instant::now() + Duration::from_secs(secs), shown: 0, lost: Default::default(), asked: Vec::new(), lines: Vec::new() });
         }
         if let Some(run) = &mut self.countdown.run {
             run.lines.extend(line);
@@ -186,17 +187,17 @@ impl Core {
     }
 
     /// What does not come back after the restart, besides what stands on the screens.
-    fn lost(&self) -> String {
+    fn lost(&self) -> [String; 2] {
         let some = |n: usize, what: &str| (n > 0).then(|| format!("{n} {what}{}", if n == 1 { "" } else { "s" }));
         let programs = self.panes.keys().filter(|id| self.ends_for_good(**id)).count();
-        let lines: Vec<&str> = self.panes.values().filter(|p| p.exit.is_empty() && p.has_typed()).map(|p| p.name.as_str()).collect();
-        let line = match lines[..] {
-            [] => None,
-            [one] => Some(format!("a line in {one} that you haven't sent")),
-            _ => Some(format!("{} lines that you haven't sent", lines.len())),
+        let lines: Vec<&str> = self.panes.values().filter(|p| p.exit.is_empty() && p.has_typed() && self.fg_info(p).agent.is_some()).map(|p| p.name.as_str()).collect();
+        let short = some(lines.len(), "unsent line");
+        let long = if let [one] = lines[..] { Some(format!("a line in {one} that you haven't sent")) } else { short.clone() };
+        let say = |line: Option<String>| {
+            let all: Vec<String> = some(programs, "program").into_iter().chain(line).collect();
+            if all.is_empty() { String::new() } else { format!("lost then: {}", all.join(", ")) }
         };
-        let all: Vec<String> = some(programs, "program").into_iter().chain(line).collect();
-        if all.is_empty() { String::new() } else { format!("lost then: {}", all.join(", ")) }
+        [say(long), say(short)]
     }
 
     /// Whether a program runs in front there that nobody starts again. The one that asked for the restart is none.

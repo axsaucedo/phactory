@@ -274,7 +274,7 @@ impl Core {
                 }
                 Ev::Paste(_) => {
                     if !p.at_prompt() {
-                        p.line = None;
+                        (p.line, p.drafted) = (None, true);
                     }
                     first = p.runs_again(&bytes, self.hand);
                     p.his(bytes);
