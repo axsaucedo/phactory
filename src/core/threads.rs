@@ -180,6 +180,7 @@ impl Core {
         let pane = self.talk().and_then(|t| self.panes.values().find(|p| p.name == t.pane)).map(|p| p.id);
         self.ask_talk(&["show".into(), id], None);
         if let Some(pane) = pane {
+            self.close_popup();
             self.focus_pane(pane);
         }
     }

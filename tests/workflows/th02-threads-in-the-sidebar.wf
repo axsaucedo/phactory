@@ -12,7 +12,7 @@ expect@20 feeds~="chat"
 focus S
 # 1. Tab leads there, and back.
 termkeys T C-a m Tab
-expect@10 T.row.1~="╭─ threads ── Tab: waiting ─╮" T.screen~="Main" T.screen~="pinned           2 of 3" T.screen~=" p " T.screen~="River map" T.screen~="Lantern shop" T.screen~="threads               1" T.screen~="Old mill" side_at~="thread main" T.screen~="search all threads"
+expect@10 T.row.1~="╭─ threads ─── Tab: waiting ─╮" T.screen~="Main" T.screen~="pinned              2 of 3" T.screen~=" p " T.screen~="River map" T.screen~="Lantern shop" T.screen~="threads                  1" T.screen~="Old mill" side_at~="thread main" T.screen~="search all threads"
 termkeys T Tab
 expect T.row.1~="╭─ waiting"
 termkeys T Tab
@@ -26,17 +26,17 @@ termkeys T j j p
 expect side_at~="thread Old mill" talk.text~="asked pin|p9a." T.screen~="3 are pinned"
 # 3. A search finds what was said, and says where.
 termkeys T / r e d
-expect T.screen~="found                 2" T.screen~="needs a red lantern" T.screen~="of a red wheel" T.screen!~="River map" side_at~="thread Lantern shop"
+expect T.screen~="found                    2" T.screen~="needs a red lantern" T.screen~="of a red wheel" T.screen!~="River map" side_at~="thread Lantern shop"
 termkeys T Space w h
-expect T.screen~="found                 1" T.screen!~="Lantern shop" side_at~="thread Old mill"
+expect T.screen~="found                    1" T.screen!~="Lantern shop" side_at~="thread Old mill"
 # 4. Enter ends the typing, and Enter again shows it in the window, which has the keys then.
 termkeys T Enter Enter
 expect talk.text~="asked show|p9a." focus=talk side_at=
 # 5. Escape takes the search away first, and then the keys.
 termkeys T C-a m / r i v
-expect T.screen~="found                 1"
+expect T.screen~="found                    1"
 termkeys T Escape
-expect T.screen~="pinned           2 of 3" T.screen!~="found"
+expect T.screen~="pinned              2 of 3" T.screen!~="found"
 termkeys T Escape
 expect side_at=
 # 6. A key in the window leads to its list, whatever the sidebar showed before, and nobody else can do that.
