@@ -490,11 +490,12 @@ fn program(command: &str) -> String {
 }
 
 /// The question that the session of Copilot asks itself, as 1.0.130-18 draws it: below a rule, from its title to the first empty row, and
-/// under the answers the row of its keys, with at most the status line of the host user after that. Not the answers.
+/// under the answers the row of its keys, with at most the status line of the host user after that, and since 1.0.130-23 a rule between the
+/// two. Not the answers.
 fn asked_in_words(t: &Terminal) -> Option<String> {
     let screen = screen_text(t);
     let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
-    rows.iter().rev().filter(|r| !r.is_empty()).take(2).find(|r| r.ends_with("ctrl+d decline · esc cancel"))?;
+    rows.iter().rev().filter(|r| !r.is_empty() && !r.starts_with("───")).take(2).find(|r| r.ends_with("ctrl+d decline · esc cancel"))?;
     let title = rows.iter().rposition(|r| r.trim() == "Copilot needs information.").filter(|i| *i > 0 && rows[i - 1].starts_with("───"))?;
     let asks: Vec<&str> = rows[title + 1..].iter().copied().take_while(|r| !r.is_empty()).collect();
     Some(agents::in_a_line(&asks.join(" ")))
