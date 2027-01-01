@@ -17,23 +17,23 @@ type p3 "yes claude1\r"
 expect@10 p3.text~="claude1 has the yes"
 expect@10 claude1.state!~="blocked" claude1.state!~="working"
 advance 1500
-phrun M tell claude1 "RUN: touch yes.txt :END"
+phrun M tell --wake claude1 "RUN: touch yes.txt :END"
 expect@15 M.code=0 claude1.state=blocked claude1.text~="touch yes.txt"
 advance 1500
-phrun R tell claude1 hello
+phrun R tell --wake claude1 hello
 expect R.code=1 R.err~="it asks something"
 type p3 "yes claude1\r"
 expect@10 p3.text~="claude1 has the yes"
 expect@10 claude1.state!~="blocked" claude1.state!~="working"
 advance 1500
-phrun M tell claude1 "RUN: touch no.txt :END"
+phrun M tell --wake claude1 "RUN: touch no.txt :END"
 expect@15 M.code=0 claude1.state=blocked claude1.text~="touch no.txt"
 advance 1500
 type p3 "no claude1\r"
 expect@10 p3.text~="claude1 has the no"
 expect@10 claude1.state!~="blocked" claude1.state!~="working"
 advance 1500
-phrun M tell claude1 "RUN: touch first.txt :END"
+phrun M tell --wake claude1 "RUN: touch first.txt :END"
 expect@15 M.code=0 claude1.state=blocked claude1.text~="touch first.txt"
 advance 1500
 focus claude1
@@ -42,7 +42,7 @@ expect@10 claude1.state!~="blocked" claude1.state!~="working"
 advance 1500
 focus S
 advance 11000
-phrun M tell claude1 "RUN: touch second.txt :END"
+phrun M tell --wake claude1 "RUN: touch second.txt :END"
 expect@15 M.code=0 claude1.state=blocked claude1.text~="touch second.txt"
 advance 1500
 type p3 "yes claude1\r"

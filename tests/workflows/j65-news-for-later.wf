@@ -1,45 +1,81 @@
-# ph tell --later is news that asks nothing: it wakes nobody and comes with the next real message to that pane, before it, in the
-# order sent, once, also after a restart. For the phantom it stays in .post and begins no turn, whatever it says and however old.
-ref: the host user's yes on cards gh3 and t9f, 31 December 2026
+# A message from one session to another at rest would begin a turn there, which costs its whole conversation. So ph tell sends nothing
+# to one that rests, and says so, until the sender says --wake or --later. One at work has it at once. With --later it comes with the
+# next turn, whatever begins that, in the order sent, once, also after a restart and a crash. For the phantom it stays in .post.
+ref: the host user on how ph tell works, 1 January 2027, 11:21, and their yes on cards gh3 and t9f
 write phantom/.transcript "/an-older-talk"
 size 250 40
 newtab S /bin/sh
+newtab M fake agent
 newtab A fake:claude agent --session-id s-a
-expect A.state=idle
-phrun T tell A --later "the shelf is empty"
-expect@10 T.code=0 T.out="A later"
-phrun T tell A --later "the lamp is lit"
-expect@10 T.out="A later"
-sleep 1500
-expect A.state=idle A.text!~="shelf"
+expect A.state=idle M.state=idle
+write m.sh "$PH_FAKE as M $PH_BIN tell \"$@\"; echo \"code $?\""
+say S clear; sh m.sh A 'not this'
+expect@10 S.text~="ph: A rests, nothing was sent. Add --wake if it has to act now, or --later if it can wait until its next turn.\ncode 1"
+# Of several each has its own answer.
+newtab W fake agent
+say W work
+expect W.state=working
+say S clear; sh m.sh W A 'nor this'
+expect@10 S.text~="ph: A rests, nothing was sent." S.text~="\nW queued\n" S.text~="code 1"
+say S clear; sh m.sh --wake --later A 'nor both'
+expect@10 S.text~="choose one; nothing was sent" S.text~="code 1"
+say S clear; sh m.sh A --later 'the shelf is empty'
+expect@10 S.text~="A later\ncode 0"
+say S clear; sh m.sh A --later 'the lamp is lit'
+expect@10 S.text~="A later\ncode 0"
 restart
 expect@15 A.session=s-a A.state=idle
-phrun T tell A "now come"
-expect@15 T.code=0 T.out="A taken"
-expect@10 A.text~="the shelf is empty From a program outside of ph, not typed by the host user: the lamp is lit From a program outside of ph, not typed by the host user: now come"
-# Once.
+say S clear; sh m.sh A --later 'the door is shut'
+expect@10 S.text~="A later"
+crash
+expect@15 A.session=s-a A.state=idle
+sleep 1500
+expect A.state=idle A.text!~="shelf" A.text!~="not this" A.text!~="nor"
+# All 3 and the one that wakes it are 1 turn.
+say S clear; sh m.sh A --wake 'now come'
+expect@15 S.text~="A taken\ncode 0"
+expect@10 A.text~="the shelf is empty From claude (pane M), not typed by the host user: the lamp is lit From claude (pane M), not typed by the host user: the door is shut From claude (pane M), not typed by the host user: now come"
+# One that works gets it at once, also with --wake.
+say S clear; sh m.sh A --wake 'while you work'
+expect@10 S.text~="A queued"
+say A finish
+expect@5 A.state=working
 say A finish
 expect@5 A.state=done
-phrun T tell A "and again"
+# The host user wakes it with a line of their own: that goes first, and what waited is in the box of that turn. Once.
+say S clear; sh m.sh A --later 'the cat is in'
+expect@10 S.text~="A later"
+attach
+focus A
+keys w o r k Enter
+expect@10 A.state=working A.text~="working...\nFrom claude (pane M), not typed by the host user: the cat is in\nqueued"
+expect later.json~="^$"
+say A finish
+expect@5 A.state=working
+say A finish
+expect@5 A.state=done
+phrun T tell A --wake "and again"
 expect@15 T.out="A taken" A.text~="took 1 lines: From a program outside of ph, not typed by the host user: and again"
-# The agent asks between the text and the Enter: the message was not submitted, and the news waits again.
+# The agent asks between the text and the Enter: the message was not submitted, and what waits stays. It is told once more.
 newtab B fake:claude agent --session-id s-c --paste
 expect B.state=idle
-phrun T tell B --later "keep me"
-expect@10 T.out="B later"
-write ask.sh "touch asks-at-paste; $PH_BIN tell B first-try; echo told-$?"
+say S clear; sh m.sh B --later 'keep me'
+expect@10 S.text~="B later"
+write ask.sh "touch asks-at-paste; $PH_BIN tell B --wake first-try; echo told-$?"
 say S clear; sh ask.sh
 expect@15 S.text~="typed, but not submitted" S.text~="told-1" B.state=blocked later.json~="keep me"
-# The host user answers, and sends what stands in the box. The news is told once more with the next message.
+# The host user answers, and sends what stands in the box.
 type B "y\r"
 expect@5 B.state=working
 type B "\r"
 say B finish
 expect@5 B.state=done
 sleep 11000
-phrun T tell B second-try
+phrun T tell B --wake second-try
 expect@15 T.out="B taken"
 expect@10 B.text~="second-try" later.json!~="keep me"
+say A finish
+expect@5 A.state=done
 # The phantom: a question for later, older than any message waits, and nobody is woken.
 write wait.sh "echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-wait 2> woke$1; echo \"code $?\"; cat woke$1; echo end"
 write later.sh "date -v+$1M '+%Y-%m-%d %H:%M' > now; echo now-$1"
@@ -47,21 +83,45 @@ phrun P phantom
 expect@15 phantom.state=working
 say phantom finish
 expect phantom.state=done
-phrun T tell phantom --later "is the harbour done?"
-expect@10 T.out="phantom later"
+say S clear; sh m.sh phantom 'is the harbour done?'
+expect@10 S.text~="ph: phantom rests, nothing was sent."
+say S clear; sh m.sh phantom --later 'is the harbour done?'
+expect@10 S.text~="phantom later"
 say S clear; sh later.sh 20; $PH_FAKE as phantom sh wait.sh 1
 expect@10 waits>=1
 sleep 1900
 expect S.text~="now-20" S.text!~="code"
-phrun T tell phantom "may I merge?"
+phrun T tell phantom --wake "may I merge?"
 expect@10 T.out="phantom taken"
 expect@15 S.text~="code 2" S.text~="\nis the harbour done?\n" S.text~="\nmay I merge?\n"
-# A pane that closes takes what waited for it along.
-phrun T tell A --later "too late"
-expect@10 T.out="A later"
+# One that waits in ph for an answer has it at once: with an open need, and with a ph wait for the one that sends it, but not for another.
+newtab N fake agent
+expect N.state=idle
+say N needs which-roof
+expect@10 N.state=blocked
+say S clear; sh m.sh N 'the red one'
+expect@15 S.text~="N taken" N.text~="the red one"
+newtab Q fake agent
+expect Q.state=idle
+write q.sh "$PH_FAKE as Q $PH_BIN wait M --text never-there --timeout 60 > /dev/null 2>&1 &\necho waits-now"
+say S clear; sh q.sh
+expect@10 S.text~="waits-now" waits>=1
+say S clear; $PH_FAKE as W $PH_BIN tell Q 'from another'
+expect@10 S.text~="ph: Q rests, nothing was sent."
+say S clear; sh m.sh Q 'here it is'
+expect@15 S.text~="Q taken" Q.text!~="from another"
+# The phantom has the same rule. What a command of a plugin sends, as ph work give, needs no word. A pane that closes takes what waits for it along.
+say S clear; $PH_FAKE as phantom $PH_BIN tell A 'begin with the roof'
+expect@10 S.text~="ph: A rests, nothing was sent."
+say S clear; PH_PLUGIN=floor sh m.sh A 'a piece of work'
+expect@15 S.text~="A taken"
+say A finish
+expect@5 A.state=done
+say S clear; sh m.sh A --later 'too late'
+expect@10 S.text~="A later"
 phrun C close A
 expect C.code=0
 newtab A fake:claude agent --session-id s-b
 expect A.state=idle
-phrun T tell A "who is there"
+phrun T tell A --wake "who is there"
 expect@15 T.out="A taken" A.text~="took 1 lines: From a program outside of ph, not typed by the host user: who is there" A.text!~="too late"

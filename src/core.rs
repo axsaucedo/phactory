@@ -1784,10 +1784,7 @@ impl Core {
         let Some(p) = self.panes.get_mut(&id) else { return };
         if state == State::Working && matches!(p.own.0, State::Done | State::Idle) {
             p.said = false;
-            // One that waits to be tried stands until it is: whoever tries it may ask its builder something first.
-            if p.to_try.is_empty() {
-                p.proof.clear();
-            }
+            p.proof.clear();
         }
         if state != State::None && p.feed.is_empty() {
             p.spoke = true;

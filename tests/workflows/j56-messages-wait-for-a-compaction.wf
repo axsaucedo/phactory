@@ -18,11 +18,11 @@ phbg C compact A
 expect@10 A.text~="compacting" A.state=working
 phrun D compact A
 expect@10 D.code=1 D.out="A        not: it is being compacted"
-phrun M tell A "the first"
+phrun M tell --wake A "the first"
 expect@10 M.code=0 M.out="A held"
 type p4 "enter@e1 A j7w yes yes, go on\r"
 expect@10 p4.text~="it is being compacted; nothing was typed"
-phrun N tell A "the second"
+phrun N tell --wake A "the second"
 expect@10 N.code=0 N.out="A held"
 say S sh see.sh
 expect@5 S.text~="e1 not entered\nseen-2"
@@ -40,7 +40,7 @@ expect@5 B.state=idle B.session=s-b
 write compact-s-b "100 silent"
 phbg E compact B
 expect@10 B.text~="compact is over" B.state=idle
-phrun F tell B "still there?"
+phrun F tell --wake B "still there?"
 expect@10 F.out="B held"
 advance 280000
 expect B.text!~="still there?"
@@ -51,7 +51,7 @@ expect@10 B.text~="still there?" B.state=working
 newtab D fake:claude agent --session-id s-d
 expect@5 D.state=idle D.session=s-d
 write late 2500
-phbg G tell D "a last word"
+phbg G tell --wake D "a last word"
 expect@5 D.text~="took 1 lines"
 phrun H compact D
 expect@10 H.code=1 H.out="D        not: a message is on its way"
