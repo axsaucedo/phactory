@@ -1,0 +1,29 @@
+# ph ls shows how much the talk of a session holds and how long the provider still has it in its cache, from the last call in the agent's own
+# record: Claude Code for an hour, or 5 minutes if that call wrote only for so long, and Copilot until the time that it notes. Codex notes no
+# time. A call of a subagent is not the session's, and what a compaction leaves is in no cache.
+ref: own, with the fields that real records had on 30 December 2026 and 1 January 2027
+size 160 44
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+newtab C fake:codex agent --session-id s-c
+newtab P fake:copilot agent --session-id s-p
+newtab N fake:claude agent --session-id s-n
+expect@5 A.session=s-a B.session=s-b C.session~=s-c P.session=s-p N.session=s-n
+write at.sh "date -u -v$1M +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d \"$1 minutes\" +%Y-%m-%dT%H:%M:%S.000Z"
+write claude.sh "echo '{\"type\":\"assistant\",\"isSidechain\":'$4',\"timestamp\":\"'$(sh at.sh -$2)'\",\"message\":{\"usage\":{\"input_tokens\":3,\"cache_read_input_tokens\":'$3',\"output_tokens\":97,\"cache_creation\":{\"'$5'\":9}}}}' >> $(ls claude/projects/*/$1.jsonl)"
+write copilot.sh "echo '{\"type\":\"session.usage_record\",\"data\":{\"usage\":{\"inputTokens\":'$2',\"outputTokens\":1000,\"cacheExpiresAt\":\"'$(sh at.sh +$1)'\"}}'$3'}' >> copilot/session-state/s-p/events.jsonl"
+write codex.sh "echo '{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"total_tokens\":88000}}}}' >> $(ls codex/sessions/*/*/*/*.jsonl)"
+write calls.sh "cd $PH_DIR; sh claude.sh s-a 45 319900 false ephemeral_1h_input_tokens; sh claude.sh s-a 1 900000 true ephemeral_1h_input_tokens; sh claude.sh s-b 7 209900 false ephemeral_5m_input_tokens; sh copilot.sh 4 120000; sh copilot.sh 9 7000 ',\"agentId\":\"x\"'; sh codex.sh; echo calls-$((1+0))"
+say S sh calls.sh
+expect@10 S.text~="calls-1"
+phrun L ls
+expect L.code=0 L.out~="320k, cache 15 min" L.out~="210k, cold" L.out~="121k, cache 4 min" L.out~="88k\n"
+phrun J ls A B C P N --json
+expect J.out~="\"tokens\":320000" J.out~="\"cache_minutes\":15" J.out~="\"cache_minutes\":0" J.out~="\"tokens\":null" J.out~="\"cache_minutes\":null"
+# Compacted: small, and in no cache.
+say P box
+phrun K compact A P
+expect@20 K.code=0
+phrun M ls A P
+expect M.out~="15k, cold" M.out~="21k, cold"

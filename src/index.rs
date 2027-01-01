@@ -627,7 +627,7 @@ impl Session {
 }
 
 /// `2026-12-20T10:11:12.123Z` as seconds since 1970.
-fn seconds(t: &str) -> Option<i64> {
+pub fn seconds(t: &str) -> Option<i64> {
     let n = |a: usize, b: usize| t.get(a..b)?.parse::<i64>().ok();
     let (y, m, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
     // Days from the civil calendar, with the year starting in March.
