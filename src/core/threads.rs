@@ -36,6 +36,9 @@ pub(super) struct Thread {
     text: String,
 }
 
+/// Whoever ran `ph thread` and waits for what came of it.
+type Waits = SyncSender<Option<Reply>>;
+
 pub(super) struct Talk {
     threads: Vec<Thread>,
     /// So many can be pinned.
@@ -43,7 +46,7 @@ pub(super) struct Talk {
     /// The pane that the window is in, by its name.
     pane: String,
     /// What it was asked and has not answered: nobody waits for what came from a key.
-    asked: Vec<(u64, Instant, Option<SyncSender<Option<Reply>>>)>,
+    asked: Vec<(u64, Instant, Option<Waits>)>,
     next: u64,
     /// Goes up with each change, so that the sidebar is drawn anew only then.
     pub(super) news: u64,
@@ -114,7 +117,7 @@ impl Core {
         Ok(())
     }
 
-    fn ask_talk(&mut self, what: &[String], reply: Option<SyncSender<Option<Reply>>>) {
+    fn ask_talk(&mut self, what: &[String], reply: Option<Waits>) {
         let Some(f) = self.feeds.iter_mut().find(|f| f.talk.is_some()) else {
             return match reply {
                 Some(r) => _ = r.send(Some(Reply::err(NONE))),
@@ -131,7 +134,7 @@ impl Core {
     }
 
     /// `ph thread`: without words the list.
-    pub(super) fn thread(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
+    pub(super) fn thread(&mut self, r: Req, reply: Waits) {
         if r.argv.is_empty() {
             let all = |t: &Talk| t.threads.iter().map(|t| json!({"id": t.id, "name": t.name, "pin": if t.pin > 0 { json!(t.pin) } else { Value::Null }, "state": t.state.word(), "since": t.since})).collect::<Vec<_>>();
             let _ = reply.send(Some(self.talk().map_or_else(|| Reply::err(NONE), |t| Reply::text(json!(all(t)).to_string()))));
