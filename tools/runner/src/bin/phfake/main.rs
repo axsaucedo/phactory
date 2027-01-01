@@ -23,6 +23,8 @@
 //!                   codex-tool COMMAND, as codex: it is about to run that and calls the hook that it was started with (codex_tool). It
 //!                   prints "ran: COMMAND" or why not, and runs nothing.
 //!                   copilot-tool {JSON} asks the hooks of Copilot's --plugin-dir before a shell command, and says whether that would run. It runs nothing.
+//!                   turn PROMPT, as codex: it shows the prompt as 0.180.0 draws one that was sent, in 2 rows, with its line to type in below, and works on it.
+//!                   codex app-server is the server that its sessions share (codex_server.rs).
 //!                   needs REASON is `ph needs`, run from inside the agent.
 //!                   /compact as claude: it works, and after 1 s writes into its transcript how that ended, as 2.1.358 does. The file
 //!                   "compact-SESSION" in PH_DIR has the ms and then nothing, "fails WHY" or "silent". It is not over while there is a file "compact-holds". What is typed meanwhile cancels it.
@@ -134,6 +136,8 @@
 //!                   or 3d. FOLDER is made if needed.
 //!
 //! Every program sets its title to size=WxH so a test sees the size it was given.
+mod codex_server;
+
 use ph_tools::{Rng, atoi, b64_decode, b64_encode, lossy, mkdir_all, quote, write_file};
 use std::fs::File;
 use std::io::{Read, Write};
@@ -847,6 +851,7 @@ impl FakeProg {
         }
         match line {
             "work" | "y" => self.busy = true,
+            _ if line.starts_with("turn ") => self.busy = true,
             "finish" | "fail" | "report state=idle" => self.busy = false,
             _ => {}
         }
@@ -1018,6 +1023,10 @@ impl FakeProg {
                 let command = line[11..].to_string();
                 std::thread::spawn(move || out(codex_tool(&command)));
                 osc7501("working", "") + "about to run it\r\n"
+            }
+            _ if line.starts_with("turn ") => {
+                let half = line[5..].match_indices(' ').map(|(i, _)| i + 5).nth(1).unwrap_or(line.len());
+                osc7501("working", "") + &format!("\r\n\u{203a} {}\r\n  {}\r\n\r\n\u{2022} Working\r\n\r\n\u{203a} ", &line[5..half], line[half..].trim())
             }
             _ if line.starts_with("copilot-tool ") => {
                 let input = line[13..].to_string();
@@ -1845,6 +1854,9 @@ pub fn main() {
     }
     if name == "gh" {
         return gh(argv.iter().find_map(|a| a.strip_prefix("repos/")).unwrap_or(""));
+    }
+    if name == "codex" && argv.get(1).is_some_and(|a| a == "app-server") {
+        return codex_server::main(argv.last().map_or("", |f| f));
     }
     let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
     if argv.get(1).is_some_and(|a| a == "play") {
