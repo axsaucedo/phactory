@@ -304,6 +304,11 @@ impl Core {
                 self.broke_off(c.id, c.session.clone(), says, held);
             }
         }
+        // ph told them, and 10 minutes later none of them has begun a turn: nobody else says that they stand still.
+        for c in all.iter_mut().filter(|c| c.told && !c.twice && c.then.is_empty() && !c.heard && c.held.is_some_and(|h| h <= clock::epoch())) {
+            (c.heard, woken) = (true, true);
+            self.event(c.id, "cut", format!("{}; ph told it to go on, and it has not begun a turn in 10 minutes: look at its screen", c.how(died)));
+        }
         // Until it is a row it is cut also for the ph after the next stop.
         all.retain(|c| c.held.is_none_or(|h| h > clock::epoch()));
         let changed = before != (all.len(), all.iter().filter(|c| c.told).count());

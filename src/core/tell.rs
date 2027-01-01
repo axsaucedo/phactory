@@ -37,6 +37,11 @@ const AGAIN: Duration = Duration::from_secs(15);
 /// arrive, though it had, and sent it twice.
 const SLOW: Duration = Duration::from_secs(15);
 
+/// An agent can refuse the Enter and keep the text in its line, as Copilot does while it loads the policy of its account after a start. So
+/// often Enter is pressed again while the text stands there, and for so long with one of ph's own, for which nobody else would do it.
+const ENTER: Duration = Duration::from_secs(3);
+const STANDS: Duration = Duration::from_secs(10 * 60);
+
 /// For so long the message of a sender waits for Copilot's line to type in, which is gone for a moment while it starts or a menu closes,
 /// counted from when it came: those behind it do not add up to more than `ph tell` waits. And how often ph looks.
 const TRIES: Duration = Duration::from_secs(10);
@@ -61,7 +66,7 @@ pub(super) struct Tell {
     step: Step,
     /// When that step is over.
     due: Instant,
-    /// Until then it waits for a line to type in.
+    /// Until then it waits for a line to type in. Once it is sent: when Enter is pressed again if it stands there still.
     tries: Instant,
     /// It has: a key of his that closed a menu there does not refuse it, and it is held.
     waited: bool,
@@ -83,6 +88,8 @@ pub(super) struct Tell {
     news: Vec<String>,
     /// For the phantom too it is typed if it can be: it is to go on after a stop of ph, and no session's message.
     typed: bool,
+    /// Its agent did not take the Enter, and the text stands in the line.
+    stands: bool,
 }
 
 /// A message that waits, as `tells.json` has it, so that a restart or a crash does not lose it.
@@ -110,7 +117,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, until: 0, back: None, news: Vec::new(), typed: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, until: 0, back: None, news: Vec::new(), typed: false, stands: false }
     }
 }
 
@@ -409,7 +416,7 @@ impl Core {
         // A held one goes on by the time since his keys.
         let (now, held) = (Instant::now(), self.tells.iter().filter(|t| t.held && t.step == Step::Wait).filter_map(|t| self.panes.get(&t.pane)));
         let keys = held.flat_map(|p| [p.typed.map(|t| t + PAUSE), p.typed.map(|t| t + HIS), p.asked.map(|t| t + PAUSE), p.asked.map(|t| t + HIS)]).flatten().filter(|t| *t > now);
-        self.tells.iter().filter(|t| t.step != Step::Wait || t.reply.is_none() || t.due > now).map(|t| t.due).chain(his).chain(keys).min()
+        self.tells.iter().filter(|t| t.step != Step::Wait || t.reply.is_none() || t.due > now).map(|t| if t.step == Step::Sent { t.due.min(t.tries) } else { t.due }).chain(his).chain(keys).min()
     }
 
     /// What has to be there after a restart: every message that nobody waits for and that its agent does not have yet. Not a yes, which
@@ -507,8 +514,10 @@ impl Core {
                 continue;
             }
             // One that is to be tried again holds nothing up.
+            // Typed now it would be joined to ph's own that stands there, and its sender does not wait 10 minutes to hear that.
+            let behind = t.reply.is_some() && t.yes.is_none() && left.iter().any(|l| l.pane == t.pane && l.stands && l.reply.is_none());
             let first = (t.held || !t.later()) && !left.iter().any(|l| l.pane == t.pane && (!l.later() || t.held && l.held));
-            let answer = if first { self.step(&mut t) } else { None };
+            let answer = if behind { Some(Err("a message of ph stands in its line, and its agent does not take it yet".into())) } else if first { self.step(&mut t) } else { None };
             if let Some(page) = t.page.take() {
                 left.extend(self.tell_page(t, page, answer));
                 continue;
@@ -526,7 +535,7 @@ impl Core {
                     left.push(t);
                 }
                 // Behind one that is held it is held too, or it would arrive before it.
-                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || self.is_compacting(p.id) || self.stands_back(p) || t.waited && p.typed_lately(HIS).is_some() || left.iter().any(|l| l.held && l.pane == t.pane))) => {
+                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || self.is_compacting(p.id) || self.stands_back(p) || t.waited && p.typed_lately(HIS).is_some() || left.iter().any(|l| (l.held || behind) && l.pane == t.pane))) => {
                     if let Some(reply) = t.reply.take() {
                         let _ = reply.send(Some(Reply::text("held".into())));
                     }
@@ -651,6 +660,10 @@ impl Core {
         let Some(p) = self.panes.get(&t.pane) else { return Some(Err("it was closed".into())) };
         let now = Instant::now();
         let over = now >= t.due;
+        let again = t.step == Step::Sent && now >= t.tries;
+        if again {
+            t.tries = now + ENTER;
+        }
         match t.step {
             // Enter was sent there just now, and what follows at once would be joined to that line.
             Step::Wait if t.held && p.asked.is_some_and(|a| a.elapsed() < PAUSE) => return None,
@@ -739,10 +752,22 @@ impl Core {
                 // Where nobody waits for the answer there is time for an agent on a busy Mac. And Copilot had a message and began 10 s
                 // after its sender had heard that it did not get it.
                 let slow = t.reply.is_none() || self.panes.get(&t.pane).is_some_and(|p| self.fg_info(p).agent.is_some_and(|a| a.1 == "copilot"));
-                (t.step, t.due) = (Step::Sent, Instant::now() + if slow { SLOW } else { REACTS });
+                (t.step, t.due, t.tries) = (Step::Sent, Instant::now() + if slow { SLOW } else { REACTS }, Instant::now() + ENTER);
+            }
+            // Its agent did not take the Enter: again, but never at a question, nor with what the host user has typed there since.
+            Step::Sent if again && p.state != State::Working && p.has_in_line(&t.text) && (!over || t.reply.is_none() && !t.stands) => {
+                if !t.stands {
+                    let pane = p.name.clone();
+                    self.log(serde_json::json!({"op": "tell", "by": "enter again", "pane": pane}));
+                    (t.stands, t.due) = (true, if t.reply.is_none() { now + STANDS } else { t.due });
+                }
+                if let Some(p) = self.panes.get(&t.pane).filter(|p| self.keeps_out(p, false).is_none() && !stands(&p.term)) {
+                    let enter = input::encode_for(&p.term, &input::named_key("Enter")?);
+                    self.type_into(t.pane, false, false, |_| enter);
+                }
             }
             // It has said another state since.
-            Step::Sent if p.asked.is_none() => {
+            Step::Sent if p.asked.is_none() && (p.state == State::Working || !p.has_in_line(&t.text)) => {
                 self.answered(t.pane, t.yes.take());
                 return Some(Ok("taken"));
             }
@@ -833,6 +858,19 @@ impl Pane {
         let rows: Vec<&str> = text.lines().collect();
         let rule = |i: usize| rows.get(i).is_some_and(|r| r.starts_with("───"));
         rows.iter().rposition(|r| r.starts_with('❯')).is_some_and(|i| i > 0 && rows[i].trim() == "❯" && rule(i - 1) && rule(i + 1))
+    }
+
+    /// `text` stands in the line to type in and is not sent: behind the last mark of such a line, or at the top of Copilot's box of heavy
+    /// strokes. By its first words, since the rest is in the next rows. The talk above has the same words once they are sent, with a later mark below.
+    fn has_in_line(&self, text: &str) -> bool {
+        let screen = screen_text(&self.term);
+        let rows: Vec<&str> = screen.lines().collect();
+        let Some(mut i) = rows.iter().rposition(|r| r.starts_with(['❯', '›', '┃'])) else { return false };
+        while rows[i].starts_with('┃') && i > 0 && rows[i - 1].starts_with('┃') {
+            i -= 1;
+        }
+        let first: String = text.lines().next().unwrap_or_default().chars().take(24).collect();
+        !first.is_empty() && rows[i].trim_start_matches(['❯', '›', '┃', ' ', '\u{a0}']).starts_with(&first)
     }
 
     /// Bytes that he typed: after a message that is being typed there now, and never into it.
