@@ -6,5 +6,6 @@ write run.sh "sleep 100"
 newtab A sh run.sh
 newtab B /bin/sh -c "sleep 100"
 write q.sh "$PH_BIN ls --json | jq -r '.[]|\"\\(.pane) \\(.shell)\"' | tr '\\n' ' '; echo"
-say S clear; sh q.sh
-expect@10 S.text~="S true A false B false"
+# Asked from another pane, since S waits for no command while it runs this one.
+newtab Q /bin/sh -c "sh q.sh; exec sleep 100"
+expect@10 Q.text~="S true A false B false"
