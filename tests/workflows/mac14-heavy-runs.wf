@@ -21,7 +21,7 @@ say S clear; sh deaf.sh
 expect@15 S.text~="closed-7" S.text~="gone-7"
 # One that runs, one that waits, and then both are stopped from outside: they can write nothing more, and stand there as cut.
 write job.sh "touch began; n=0; while [ -e hold ] && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done"
-write cut.sh "rm -f said; touch hold; sh h.sh sh job.sh & a=$!; until [ -e began ]; do sleep 0.1; done; echo 125 90 1 > load; sh h.sh make good 2> said & b=$!; until [ -s said ]; do sleep 0.1; done; $PH_BIN heavy --list | head -1; kill -9 $a $b; wait 2> gone; rm hold; $PH_BIN heavy --list | head -1; echo cu''t"
+write cut.sh "rm -f said; touch hold; sh h.sh sh job.sh & a=$!; until [ -e began ]; do sleep 0.1; done; echo 3.5 90 4 > load; sh h.sh make good 2> said & b=$!; until [ -s said ]; do sleep 0.1; done; $PH_BIN heavy --list | head -1; kill -9 $a $b; wait 2> gone; rm hold; $PH_BIN heavy --list | head -1; echo cu''t"
 say S clear; sh cut.sh
 expect@20 S.text~="0 cut, 1 run now, 1 wait" S.text~="2 cut, 0 run now, 0 wait" S.text~="\ncut"
 # A file that cannot be written stops nothing, and the exit code stands.

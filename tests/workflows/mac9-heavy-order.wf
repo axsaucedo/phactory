@@ -8,18 +8,19 @@ newtab S /bin/sh
 # Its looks come 20 times as often as outside of a test, and not only 4 times as with the rest of the run.
 write h.sh "exec env PH_PACE=20 perl -e 'alarm 90; exec @ARGV' $PH_BIN heavy \"$@\""
 write job.sh "echo $1 >> ran; n=0; while [ -e hold.$1 ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done"
-# There is one place at this load, and first has it. Each of the others comes in a later second, since a place in the row is by the second.
+# There is one place, and first has it. Each of the others comes in a later second, since a place in the row is by the second.
 write load "100 50 1"
+write heavy/places "1"
 write order.sh "touch hold.first; : > ran; sh h.sh sh job.sh first & until grep -q first ran; do sleep 0.1; done; sh h.sh sh job.sh a 2> said.a & until [ -s said.a ]; do sleep 0.1; done; s=$(date +%s); while [ $(date +%s) = $s ]; do sleep 0.02; done; sh h.sh sh job.sh b 2> said.b & until [ -s said.b ]; do sleep 0.1; done; s=$(date +%s); while [ $(date +%s) = $s ]; do sleep 0.02; done; sh h.sh sh job.sh c 2> said.c & until [ -s said.c ]; do sleep 0.1; done; cat said.a said.b said.c; rm hold.first; wait; echo order: $(cat ran)"
 say S clear; sh order.sh
 expect@60 S.text~="order: first a b c"
-expect S.text~="ph heavy: waiting, the one place at this load is taken\nph heavy: waiting, others came before it\nph heavy: waiting, others came before it\n"
+expect S.text~="ph heavy: waiting, the one place is taken\nph heavy: waiting, others came before it\nph heavy: waiting, others came before it\n"
 # The tickets are gone. One of somebody who was killed is taken away when it is old, and holds nobody up once it was not touched for 30 s.
 write dead.sh "ls heavy/next | wc -l | tr -d ' '; touch -t 202612010000 heavy/next/1.1; sh h.sh true; ls heavy/next | wc -l | tr -d ' '; touch heavy/next/1.1; perl -e 'utime time - 60, time - 60, shift' heavy/next/1.1; sh h.sh echo went past the dead one; touch heavy/next/1.1; sh h.sh echo not yet 2> said.d & until [ -s said.d ]; do sleep 0.1; done; cat said.d; rm heavy/next/1.1; wait; ls heavy/next | wc -l | tr -d ' '; echo ov''er"
 say S clear; sh dead.sh
 expect@25 S.text~="0\n0\nwent past the dead one\nph heavy: waiting, others came before it\nnot yet\n0\nover"
-# A suite, for which the load is too high, and one that wants a load below 50 wait on their own, and another one goes.
-write past.sh "touch hold.end; : > ran; sh h.sh sh job.sh suite test-all 2> said.s & HEAVY_LOAD=50 sh h.sh sh job.sh calm 2> said.l & n=0; until [ -s said.s ] && [ -s said.l ] || [ $n -ge 500 ]; do n=$((n+1)); sleep 0.02; done; sh h.sh sh job.sh plain; echo past: $(cat ran); echo '30 50 1' > load; wait; echo all: $(sort ran)"
+# A suite, which the file calm keeps out, and one that wants a load below 50 wait on their own, and another one goes.
+write past.sh "touch hold.end; : > ran; echo '120 1' > heavy/calm; HEAVY_SUITE=1 sh h.sh sh job.sh suite 2> said.s & HEAVY_LOAD=50 sh h.sh sh job.sh calm 2> said.l & n=0; until [ -s said.s ] && [ -s said.l ] || [ $n -ge 500 ]; do n=$((n+1)); sleep 0.02; done; sh h.sh sh job.sh plain; echo past: $(cat ran); rm heavy/calm; echo '30 50 1' > load; wait; echo all: $(sort ran)"
 say S clear; sh past.sh
 expect@10 S.text~="past: plain"
 expect@25 S.text~="all: calm plain suite"

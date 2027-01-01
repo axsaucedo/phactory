@@ -139,6 +139,12 @@ pub fn idle() -> Option<u64> {
     Some((now.0 - was.0) * 100 / (now.1 - was.1).max(1))
 }
 
+pub fn free() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let of = |name: &str| text.lines().find_map(|l| l.strip_prefix(name)?.split_whitespace().next()?.parse::<u64>().ok());
+    Some(100 * of("MemAvailable:")? / of("MemTotal:")?.max(1))
+}
+
 pub fn pressure() -> Option<u64> {
     None // Linux has no such word for it.
 }
