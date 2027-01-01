@@ -675,7 +675,7 @@ fn open_at(index: &Index, id: &str, place: &str, at: &str, from: &str) -> Result
     } else {
         let note = &session(index, id)?.note;
         temporary = note.temporary.clone();
-        (name, about) = (note.called.clone(), note.about.clone());
+        (name, about) = (String::new(), String::new());
         let live = live(index);
         let back = resumed(index, &live, id)?;
         if let Some(p) = live.panes.get(id).and_then(|p| p["pane"].as_str()) {
