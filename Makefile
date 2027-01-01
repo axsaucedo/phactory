@@ -260,8 +260,9 @@ fast-build: | $(GHOSTTY_DIR)/VERSION
 	@# Only after a new build: macOS looks longer at a program that has just got one more name.
 	@for n in $(FAST_AS); do [ $(FAST_IN)/debug/fast -ef $(FAST)$$n ] || ln -f $(FAST_IN)/debug/fast $(FAST)$$n; done
 
-# Most of them wait for something real, and a fork takes little of the processor.
-FAST_JOBS := 16
+# Most of them wait for something real, so a calm machine plays many at once. When as many programs want the processor as it has cores, 16
+# are no faster than 6 and take it from everybody else.
+FAST_JOBS = $(shell LC_ALL=C uptime | awk -v cores=$$(getconf _NPROCESSORS_ONLN) -F'averages?: ' '{ split($$2, load, /[, ]+/); print (load[1] + 0 < cores) ? 16 : 6 }')
 fast: fast-build ## While you work: the workflows that your change touches, in seconds (or make fast ONLY=q,p0). Before a merge it is make test-all
 	@only='$(subst $(comma),*$(comma),$(ONLY:%=%*))'; later=; blind=; \
 	[ -n "$$only" ] || { python3 -B tools/fast/choose.py > tmp/chosen || exit 1; { read -r only; read -r later; read -r blind; } < tmp/chosen; }; \
