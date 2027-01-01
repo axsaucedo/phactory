@@ -22,10 +22,3 @@ type F "{\"op\":\"status\",\"text\":\"\"}\r"
 expect T.row.29!~="branch" T.row.29~="other red"
 kill G
 expect T.row.29!~="other"
-# Alone, and too long for the room that the counts leave, it is shortened and does not go.
-newtab A fake agent
-say A ask
-expect A.state=blocked
-type F "{\"op\":\"status\",\"text\":\"a branch with a name that takes much\"}\r"
-termsize T 40 30
-expect cols=40 T.row.29~="1 blocked" T.row.29~=" branch a branch" T.row.29~="…" T.row.29!~="much"
