@@ -506,6 +506,11 @@ fn codex_tool(command: &str) -> String {
 /// The folder that Copilot was started with.
 static PLUGIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
+/// The box that Copilot is typed into, and the row above it that names the account, as 1.0.130-18 draws them.
+fn foot(name: &str) -> String {
+    format!(" {name}:~/work[⎇ main]\r\n╻{}\r\n┃\r\n╹{}\r\n", "▄".repeat(40), "▀".repeat(40))
+}
+
 /// A shell command that the model wants to run, as Copilot asks its hooks about it, by https://docs.github.com/en/copilot/reference/hooks-reference
 /// (read on 30 December 2026, not tried): the sections "preToolUse / PreToolUse", "preToolUse decision control" and "Exit codes for command
 /// hooks". Tried with the real 1.0.130-18 on that day: a deny is obeyed, also after 330 s, and ctrl+c takes the command back but leaves the hook
@@ -586,6 +591,12 @@ impl FakeProg {
                 self.pastes = argv.iter().any(|a| a == "--paste");
                 // As the real one did at a restart on 28 December 2026: `working`, and `idle` in the same second.
                 let blip = if hello.starts_with("resumed blip") { osc7501("working", "") } else { String::new() };
+                // Each start takes the next line of that file, for the account at its foot.
+                let foots = format!("{0}/foots-{1}", std::env::var("PH_DIR").unwrap_or_default(), std::env::var("PH_PANE").unwrap_or_default());
+                if let Some((name, rest)) = std::fs::read_to_string(&foots).ok().as_deref().and_then(|s| s.split_once('\n')) {
+                    let _ = std::fs::write(&foots, rest);
+                    return out + &hello + &osc7501("idle", "") + &foot(name);
+                }
                 out + &hello + if self.pastes { "\x1b[?2004h" } else { "" } + &blip + &osc7501("idle", "") + "> "
             }
             "keys" | "keylog" => out + "\x1b[>1u\x1b[?2004hkeys ready\r\n",
@@ -979,7 +990,7 @@ impl FakeProg {
             // Copilot in a window whose colours it knows, seen in one that answers as Ghostty does.
             _ if w.first() == Some(&"heavy") => format!("╻{0}\r\n┃ {1}\r\n╹{2}\r\n", "▄".repeat(40), w[1..].join(" "), "▀".repeat(40)),
             // The same with the row above it that names the account, as 1.0.130-18 draws it.
-            _ if w.first() == Some(&"foot") => format!(" {0}:~/work[⎇ main]\r\n╻{1}\r\n┃\r\n╹{2}\r\n", w[1..].join(" "), "▄".repeat(40), "▀".repeat(40)),
+            _ if w.first() == Some(&"foot") => foot(&w[1..].join(" ")),
             // As Copilot 1.0.130 was recorded on 28 December 2026.
             "trust" | "trust help" => {
                 let rows = ["Confirm folder trust", "Do you trust the files in this folder?", "❯ 1. Yes", "  2. Yes, and remember this folder for future sessions", "  3. No (Esc)", "↑/↓ to navigate · enter to select · esc to cancel"];

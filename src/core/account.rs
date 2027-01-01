@@ -1,10 +1,15 @@
 // Whether a Copilot runs with the account that the host user means (`ph set copilot-account=`): Copilot has no option for it, but shows it
 // at its foot. Not here, nor anywhere in ph: a login or a token.
-use super::pane::Pane;
+// At its start it asks GitHub whose login it has. Where that fails it takes the account of `gh`, which can be one that may not use Copilot:
+// so it was with 4 of 10 after a restart on 1 January 2027. So one that ph brought back with another account is started anew, once, and if
+// that does not help the phantom hears it.
+use super::pane::{Anew, Pane};
 use super::{Core, PaneId};
 use crate::screen::screen_text;
 use crate::state::State;
 use crate::waiting::{Item, READ};
+use crate::pty;
+use std::os::fd::AsRawFd;
 
 /// Without a name: the row is kept in a file, and sessions can read it. Both names are on the host user's own screen.
 const OTHER: &str = "it runs with another account than the one you set for Copilot: /user switch in it changes that";
@@ -38,9 +43,38 @@ impl Core {
         // Of no pane, or the end of its turn would take the place of these words. Its session leads there.
         let row = (other == Some(true)).then(|| Item { pane: String::new(), ..self.item(p, READ, "", OTHER.into()) });
         let looked = if other.is_some() { LOOKS } else if p.foot.0 == pid { p.foot.1 + 1 } else { 1 };
-        self.panes.entry(id).and_modify(|p| p.foot = (pid, looked));
-        if let Some(row) = row {
-            self.comes(row);
+        let Some(p) = self.panes.get_mut(&id) else { return };
+        p.foot = (pid, looked);
+        if looked < LOOKS {
+            return;
         }
+        let again = std::mem::take(&mut p.again);
+        let Some(row) = row else { return };
+        // Not one that the host user has typed in since.
+        if !again.is_empty() && p.anew == Anew::No && p.typed.is_none() {
+            let front = pty::foreground(p.master.as_raw_fd()).filter(|group| *group != p.pid);
+            (p.again, p.anew) = (again, Anew::Ends);
+            return pty::kill_group(front.unwrap_or(0), libc::SIGTERM);
+        }
+        let (was, name) = (p.anew == Anew::Was, p.name.clone());
+        self.comes(row);
+        if let Some(lead) = self.lead().filter(|lead| was && *lead != id) {
+            self.tell_from_ph(lead, format!("From ph: the Copilot in pane {name} came back from the restart with another account than the one that is set, twice, so it may not be able to work. /user switch in it changes that."));
+        }
+    }
+
+    /// The one that was to end has ended, so its shell gets the command that brings it back once more.
+    pub(super) fn back_anew(&mut self, id: PaneId) {
+        let Some(p) = self.panes.get_mut(&id).filter(|p| p.anew == Anew::Ends && p.exit.is_empty()) else { return };
+        if pty::foreground(p.master.as_raw_fd()) != Some(p.pid) {
+            return;
+        }
+        (p.anew, p.resuming) = (Anew::Was, true);
+        p.input.send(format!("{}\r", std::mem::take(&mut p.again)).into_bytes());
+    }
+
+    /// Whether its account may still have it start anew. Not for ever: a foot that ph cannot read says nothing.
+    pub(super) fn account_open(&self, id: PaneId, early: bool) -> bool {
+        self.panes.get(&id).is_some_and(|p| !self.account.is_empty() && (p.anew == Anew::Ends || early && !p.again.is_empty()))
     }
 }

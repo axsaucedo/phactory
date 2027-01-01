@@ -616,6 +616,9 @@ impl Core {
                     p.resuming = true;
                     // Until it is back, or its row would go to the shell's project and return.
                     p.agent_project.1 = sp.agent_project.clone().unwrap_or_else(|| p.project.clone());
+                    if sp.agent.as_ref().is_some_and(|a| a.agent == "copilot") {
+                        p.again = t.clone();
+                    }
                     p.input.send(format!("{t}\r").into_bytes());
                 }
                 (p.feed, p.called) = (sp.feed.clone(), sp.called.clone());

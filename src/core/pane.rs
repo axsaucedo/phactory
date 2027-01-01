@@ -291,6 +291,9 @@ pub struct Pane {
     /// failed (the agent's binary briefly missing during an update) is
     /// tried again at the next restore instead of being forgotten.
     pub(super) resuming: bool,
+    /// What was typed to bring its Copilot back, until its account is known, and whether that is to be typed once more (account.rs).
+    pub(super) again: String,
+    pub(super) anew: Anew,
     /// The command that ran here before a restart and was not run again, as one types it, until something is typed here.
     pub(super) ran: String,
     /// Why the agent that ran here before a restart was not started again (saved.rs), until one runs here. If it is not known which
@@ -638,6 +641,15 @@ impl Drop for Pane {
     }
 }
 
+/// Whether its Copilot came back with another account than the one that is set, and is started anew for that, once (account.rs).
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Anew {
+    No,
+    /// It was told to end, and its shell is not in front yet.
+    Ends,
+    Was,
+}
+
 /// The program in front in a pane, the folder it is in, and the known agent
 /// in its job (its pid and which one).
 #[derive(Clone, PartialEq, Default)]
@@ -782,6 +794,8 @@ impl Core {
                 here: String::new(),
                 agent: None,
                 resuming: false,
+                again: String::new(),
+                anew: Anew::No,
                 ran: String::new(),
                 held: String::new(),
                 spoke: false,
@@ -1011,6 +1025,8 @@ impl Core {
             if let Some(pid) = copilot {
                 self.copilot_says_late(id);
                 self.look_at_account(id, pid);
+            } else {
+                self.back_anew(id);
             }
             self.save();
             if new {
