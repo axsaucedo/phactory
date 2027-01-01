@@ -159,8 +159,16 @@ pub fn idle() -> Option<u64> {
 }
 
 pub fn pressure() -> Option<u64> {
-    let (mut level, mut len) = (0i32, std::mem::size_of::<i32>());
-    // SAFETY: sysctlbyname writes at most len bytes into level, which has that many.
-    let r = unsafe { libc::sysctlbyname(c"kern.memorystatus_vm_pressure_level".as_ptr(), (&mut level as *mut i32).cast(), &mut len, std::ptr::null_mut(), 0) };
-    (r == 0).then_some(level as u64)
+    number(c"kern.memorystatus_vm_pressure_level")
+}
+
+pub fn free() -> Option<u64> {
+    number(c"kern.memorystatus_level")
+}
+
+fn number(name: &std::ffi::CStr) -> Option<u64> {
+    let (mut n, mut len) = (0i32, std::mem::size_of::<i32>());
+    // SAFETY: sysctlbyname writes at most len bytes into n, which has that many.
+    let r = unsafe { libc::sysctlbyname(name.as_ptr(), (&mut n as *mut i32).cast(), &mut len, std::ptr::null_mut(), 0) };
+    (r == 0).then_some(n as u64)
 }
