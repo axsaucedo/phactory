@@ -63,4 +63,6 @@ kill p9
 # From outside of ph.
 focus S
 phrun V view --tab doc.md
-expect@5 V.code=0 tabs=4 focus=p10 p10.kind!=needs
+expect@5 V.code=0 tabs=4 focus=p10
+phrun WO waiting
+expect WO.out!~="p10" WO.out!~="read doc.md"
