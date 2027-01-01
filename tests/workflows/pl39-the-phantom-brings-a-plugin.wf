@@ -12,6 +12,8 @@ write commit "export GIT_CONFIG_GLOBAL=$PH_DIR/gitconfig; git add -A && git -c u
 write make.sh "sh lead.sh hub; for w in me/net you/far; do git init -q --bare -b main hub/$w; git init -q -b main ${w#*/}; (cd ${w#*/}; git remote add origin https://github.com/$w; printf 'about = counts\nrun = ./run\n' > plugin.conf; printf '#!/bin/sh\necho one\n' > run; chmod +x run; sh ../commit); done; touch hub/me/net/mine; echo made-$((1+1))"
 write next.sh "(cd $1 && printf \"#!/bin/sh\\necho $2\\n\" > run && sh ../commit); echo next-$((1+1))"
 write ask.sh "while o=$($PH_FAKE as $1 $PH_BIN plugins $2 $3 2>&1); echo \"$o\" | grep -q 'again in a moment'; do sleep 0.1; done; echo \"$o\"; echo asked-$((1+1))"
+# What ph tells the phantom waits in a file for its hook.
+write post.sh "until tail -1 phantom/.post | grep -q \"$1\"; do sleep 0.1; done; echo post-$((1+1))"
 write is.sh "until grep -q \"$1\" plugins/net/run; do sleep 0.1; done; echo is-$1-$((1+1))"
 write asks.sh "jq -r 'length, .[].text' phantom/asks.json; echo listed-$((1+1))"
 say S sh make.sh
@@ -37,7 +39,8 @@ expect N.code=2 N.err~="unknown command"
 focus p5
 termkeys T C-u
 type p5 "yes phantom\r"
-expect@20 asks!~="held" phantom.text~="net is there"
+say S clear; sh post.sh 'net is there'
+expect@20 S.text~="post-2" asks!~="held"
 phrun N net
 expect@10 N.code=0 N.out="one"
 # The next version goes in with no card, but only with a line of the mandate. Without one there is a card.
@@ -51,10 +54,12 @@ expect N.out="one"
 focus p5
 termkeys T C-u
 type p5 "no phantom\r"
-expect@15 asks!~="held" phantom.text~="the host user said no on their card"
+say S clear; sh post.sh 'the host user said no on their card'
+expect@15 S.text~="post-2" asks!~="held"
 write mandate.md "**Who:** the phantom.\n\n1. A plan that spends nothing.\n8. `ph plugins update` for plugins from my own projects.\n"
 say S clear; sh ask.sh phantom update net
-expect@20 phantom.text~="net is updated from" mandate-ledger.md.last~="the phantom updated the plugin net from" mandate-ledger.md.last~="from main of github.com/me/net (line 8: " asks!~="held"
+say S clear; sh post.sh 'net is updated from'
+expect@20 S.text~="post-2" mandate-ledger.md.last~="the phantom updated the plugin net from" mandate-ledger.md.last~="from main of github.com/me/net (line 8: " asks!~="held"
 say S sh is.sh two
 expect@15 S.text~="is-two-2"
 phrun N net
@@ -79,12 +84,14 @@ expect N.out="three"
 say S clear; printf 'echo local\n' >> net/run; git -C net -c user.name=a -c user.email=a@b commit -qam local; echo local-$((1+1))
 expect S.text~="local-2"
 say S clear; sh ask.sh phantom update net
-expect@20 phantom.text~="net: nothing new"
+say S clear; sh post.sh 'net: nothing new'
+expect@20 S.text~="post-2"
 # Git is led elsewhere: the commit is not the one that GitHub names.
 say S clear; mkdir -p other/me; git clone -q --bare net other/me/net; sh lead.sh other
 expect@10 S.text~="led-other-2"
 say S clear; sh ask.sh phantom update net
-expect@20 phantom.text~="GitHub did not say that"
+say S clear; sh post.sh 'GitHub did not say that'
+expect@20 S.text~="post-2"
 phrun N net
 expect N.out="three"
 say S clear; sh lead.sh hub
@@ -115,7 +122,8 @@ expect@20 asks~="phantom held"
 focus p7
 termkeys T C-u
 type p7 "no phantom\r"
-expect@15 asks!~="held" phantom.text~="the host user said no on their card"
+say S clear; sh post.sh 'the host user said no on their card'
+expect@15 S.text~="post-2" asks!~="held"
 say S clear; grep -c map plugins/net/plugin.conf; echo none-$((1+1))
 expect S.text~="0\nnone-2"
 # A repository of somebody else: a card each time, and no word of updates by itself.
@@ -129,6 +137,7 @@ expect S.text~="more-2"
 focus p7
 termkeys T C-u
 type p7 "yes phantom\r"
-expect@20 asks!~="held" phantom.text~="its files are not those of the yes any more"
+say S clear; sh post.sh 'its files are not those of the yes any more'
+expect@20 S.text~="post-2" asks!~="held"
 phrun F far
 expect F.code=2 F.err~="unknown command"
