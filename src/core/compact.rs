@@ -2,7 +2,9 @@
 // knows that, since its state in ph is the same after one that was cancelled. A message would cancel it, so none goes in before its end.
 use super::Core;
 use super::children::NEEDS;
+use super::dialog::stands;
 use super::requests::one_line;
+use super::tell::ENTER;
 use crate::client::PHANTOM;
 use crate::clock::Instant;
 use crate::input;
@@ -146,7 +148,7 @@ impl Core {
         if !sent.ok {
             return not(&sent.err);
         }
-        self.panes.entry(id).and_modify(|p| p.telling = Some(Instant::now() + 2 * PAUSE));
+        self.panes.entry(id).and_modify(|p| (p.telling, p.line) = (Some(Instant::now() + 2 * PAUSE), Some(String::new())));
         Ok((id, agent, file, at))
     }
 
@@ -183,31 +185,41 @@ impl Core {
             }
             let enter = input::named_key("Enter")?;
             let sent = self.type_into(c.pane, false, false, |p| input::encode_for(&p.term, &enter));
-            let line = if sent.ok { Some(String::new()) } else { None };
-            self.panes.entry(c.pane).and_modify(|p| (p.telling, p.line) = (Some(Instant::now() + PAUSE), line));
+            self.panes.entry(c.pane).and_modify(|p| p.telling = Some(Instant::now() + PAUSE));
             if !sent.ok {
+                self.panes.entry(c.pane).and_modify(|p| p.line = None);
                 return not(&sent.err);
             }
             (c.entered, c.next) = (true, Instant::now() + LOOK);
             return None;
         }
-        c.next = Instant::now() + LOOK;
+        let now = Instant::now();
+        c.next = now + LOOK;
         let mut new = Vec::new();
         let _ = std::fs::File::open(&c.file).and_then(|mut f| f.seek(SeekFrom::Start(c.at)).and_then(|_| f.read_to_end(&mut new)));
         // A line that is still being written is read the next time.
         new.truncate(new.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1));
         c.at += new.len() as u64;
         let came = new.split(|b| *b == b'\n').filter_map(|l| serde_json::from_slice(l).ok()).find_map(|v| ended(c.agent, &v, &mut c.so_far));
+        let p = &self.panes[&c.pane];
+        // Nothing came of its Enter: an agent can refuse it and keep the command in its line (tell.rs).
+        let left = c.so_far.is_empty() && p.state != State::Working && p.has_in_line(command(c.agent)?);
+        let after = |d: Duration| c.until - now <= LIMIT - d;
         match came {
             Some(came) => Some(came.map_err(|why| format!("not: {why}"))),
-            None if c.agent == "copilot" && c.so_far.is_empty() && c.until - Instant::now() < LIMIT - BEGINS && screen::screen_text(&self.panes[&c.pane].term).contains("Nothing to compact") => not("it has nothing to compact"),
-            // An agent can miss the Enter, and what is held would be typed behind the command.
-            None if c.so_far.is_empty() && Instant::now() < c.until && self.panes[&c.pane].left_in_line(command(c.agent)?) => {
+            None if c.agent == "copilot" && c.so_far.is_empty() && after(BEGINS) && screen::screen_text(&p.term).contains("Nothing to compact") => not("it has nothing to compact"),
+            None if left && now >= c.until => {
+                self.panes.entry(c.pane).and_modify(|p| p.line = None); // what is held would be joined to it
+                not("the command was typed, but its agent did not take the Enter")
+            }
+            // Never at a question, nor with what the host user has typed there since.
+            None if left && after(ENTER) && self.keeps_out(p, false).is_none() && !stands(&p.term) => {
+                c.next = now + ENTER;
                 let enter = input::named_key("Enter")?;
                 let sent = self.type_into(c.pane, false, false, |p| input::encode_for(&p.term, &enter));
                 if sent.ok { None } else { not(&sent.err) }
             }
-            None if Instant::now() >= c.until => Some(Err("not known; ph read shows what is there".into())),
+            None if now >= c.until => Some(Err("not known; ph read shows what is there".into())),
             None => None,
         }
     }

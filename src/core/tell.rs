@@ -43,7 +43,7 @@ const SLOW: Duration = Duration::from_secs(15);
 
 /// An agent can refuse the Enter and keep the text in its line, as Copilot does while it loads the policy of its account after a start. So
 /// often Enter is pressed again while the text stands there, and for so long with one of ph's own, for which nobody else would do it.
-const ENTER: Duration = Duration::from_secs(3);
+pub(super) const ENTER: Duration = Duration::from_secs(3);
 const STANDS: Duration = Duration::from_secs(10 * 60);
 
 /// For so long the message of a sender waits for Copilot's line to type in, which is gone for a moment while it starts or a menu closes,
@@ -886,14 +886,9 @@ impl Pane {
         rows.iter().rposition(|r| r.starts_with('❯')).is_some_and(|i| i > 0 && rows[i].trim() == "❯" && rule(i - 1) && rule(i + 1))
     }
 
-    /// `text` was sent there and stands in its line still: it is at rest, and no key of the host user's came since.
-    pub(super) fn left_in_line(&self, text: &str) -> bool {
-        self.state != State::Working && !self.at_prompt() && self.line.as_ref().is_some_and(String::is_empty) && self.has_in_line(text)
-    }
-
     /// What `begins` so stands in the line to type in and is not sent: behind the last mark of such a line, or at the top of Copilot's box of heavy
     /// strokes. The rest is in the next rows. The talk above has the same words once they are sent, with a later mark below.
-    fn has_in_line(&self, begins: &str) -> bool {
+    pub(super) fn has_in_line(&self, begins: &str) -> bool {
         let screen = screen_text(&self.term);
         let rows: Vec<&str> = screen.lines().collect();
         let Some(mut i) = rows.iter().rposition(|r| r.starts_with(['❯', '›', '┃'])) else { return false };
