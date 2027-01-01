@@ -44,5 +44,14 @@ expect cols=12 rows=12 tab.1.panes=S,p2
 # The Escape is counted once both splits were seen to, so the window is not wide again before.
 termkeys T C-a s C-a s C-a Escape
 expect unhandled=5
+# Nor does it take a pane of another tab beside it.
+newtab N /bin/sh
+phrun M move-pane N 1
+expect M.code=1 M.err~="target pane too small to split" tab.1.panes=S,p3,p2 tab.2.panes=N
+kill N
+expect focus=p3
 termsize T 160 40
 expect cols=160 T.row.39~="pane too small to split" tab.1.panes=S,p3,p2
+# A key with no text of its own is named by its letter.
+termkeys T C-a C-y
+expect T.row.39~="C-a C-y is no key of ph"
