@@ -54,7 +54,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: fast fast-map fast-run fast-build record help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick test-part lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
+.PHONY: fast fast-map fast-run fast-build record record-help help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick test-part lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -288,6 +288,9 @@ fast-map: ## Which workflow runs which line of ph, for make fast to choose by: a
 
 record: fast-build ## What the real agents draw and get at their questions, written down for the workflows that play it (AGENTS="codex copilot claude")
 	PH=$(FAST)target/release/ph python3 tools/agents-real/record.py $(AGENTS)
+
+record-help: fast-build ## The help of all commands, written down for j07, which compares it: do it after a change of a text, and read the diff
+	@ph="env -i PATH=$$PATH HOME=$(CURDIR)/tmp/nobody $(FAST)target/release/ph"; { $$ph help; $$ph help person; $$ph help scripts; } | sed -n 's/^  ph \([a-z-]*\).*/\1/p' | LC_ALL=C sort -u | while read -r c; do $$ph help $$c; done > tests/recorded/help.txt
 
 lint: build tools ## Clippy with warnings as errors, the module graph, the skill, workflows that the runner cannot read, no kills by name and no name of yours in what ph ships, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
