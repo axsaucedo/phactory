@@ -5,9 +5,12 @@
 ref: own
 term T 120 40
 expect clients=1 tabs=1
-split p1 h M fake mouse
+# M asks to hear of the focus only once W has it, or it may hear that it lost it.
+split p1 h M /bin/sh -c "until [ -e go ]; do sleep 0.05; done; exec $PH_FAKE mouse"
 split M v W /bin/sh -c "trap 'echo got-a-resize' WINCH; echo ready; while :; do read x && echo \"heard $x\"; done"
-expect W.text~="ready" M.text~="mouse ready" W.size=58x17 p1.size=58x36
+expect W.text~="ready" focus=W
+write go ""
+expect M.text~="mouse ready" W.size=58x17 p1.size=58x36
 phrun P popup --title "a question" fake sh
 expect P.code=0 P.out=p4 popup=p4 focus=p4 p4.tab=0 p4.box=12,5,96,30 p4.size=94x28 p4.prog=94x28
 expect T.row.5~="╭─ a question ─" T.row.34~="╰──"

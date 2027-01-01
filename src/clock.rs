@@ -74,3 +74,12 @@ pub fn paced(ms: u64) -> Duration {
 pub fn skip(d: Duration) {
     AHEAD.fetch_add(d.as_micros() as u64, Relaxed);
 }
+
+/// `42s`, `3m 12s`, `1h 4m`.
+pub fn took(s: u64) -> String {
+    match s {
+        0..60 => format!("{s}s"),
+        60..3600 => format!("{}m {}s", s / 60, s % 60),
+        _ => format!("{}h {}m", s / 3600, s % 3600 / 60),
+    }
+}

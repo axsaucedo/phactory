@@ -571,7 +571,7 @@ impl Core {
         let mut prompt: Option<(String, String)> = None;
         let (float, over) = (self.zoomed(), self.popup_box());
         let (mut ids, mut views, mut contents) = (Vec::new(), Vec::new(), Vec::new());
-        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: State::None, agent: "", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
+        let named = |bx, focused, lit| draw::PaneView { bx, focused, lit, awake: 1.0, state: State::None, agent: "", prog: "overview".into(), folder: String::new(), msg: String::new(), mode: String::new(), bad: false, failed: Vec::new(), exit: String::new(), matches: Vec::new(), picked: Vec::new() };
         if let Some((bx, cells, row, icons)) = self.side_cells(&brush) {
             (scene.row, scene.icons) = (row, icons);
             let focused = focus == Some(SIDE);
@@ -625,20 +625,30 @@ impl Core {
                 };
                 let state = Self::shown(p, fg);
                 let msg = list::says(p, state);
+                // How the last command of its shell ended, if that was badly, until the next one begins.
+                let bad = if state == State::None { p.seen.borrow().marks.bad(ascii) } else { None };
+                let of_command = p.copy_says(ascii);
+                let mut red = false;
                 let mode = match (p.copy.is_some(), p.back()) {
+                    (true, _) if of_command.is_some() => format!("COPY · {} · q leaves", of_command.unwrap_or_default()),
                     (true, Some((0, _)) | None) => "COPY · q leaves".to_string(),
                     (true, Some((n, of))) => format!("COPY · {n}/{of} back · q leaves"),
                     (false, Some((n, of))) => format!("{n}/{of} back · esc returns"),
                     (false, None) if self.leaves() == Some(id) => format!("{}C-{} s i c takes it out", if p.temp.is_some() { "^o folder · " } else { "" }, self.leader),
                     // Nothing else says that a pane is under it.
-                    (false, None) => p.over.as_ref().map_or(String::new(), |o| format!("over {}", self.name_of(Some(o.on)))),
+                    (false, None) if p.over.is_some() => p.over.as_ref().map_or(String::new(), |o| format!("over {}", self.name_of(Some(o.on)))),
+                    (false, None) => {
+                        red = bad.is_some();
+                        bad.unwrap_or_default()
+                    }
                 };
+                let failed = if cells { p.failed_rows(p.top(), r.h as u32) } else { Vec::new() };
                 let lit = lit(id);
                 // Scrolled back, the rows are history and all of them show.
                 let exit = if p.back().is_none() { p.exit.clone() } else { String::new() };
                 // The shader puts it to rest with the window too.
                 let awake = if shader && !self.term_focus { 0.0 } else { lit };
-                views.push(draw::PaneView { bx, focused, lit, awake, state, agent: agent_of(fg), prog, folder, msg, mode, exit, matches, picked });
+                views.push(draw::PaneView { bx, focused, lit, awake, state, agent: agent_of(fg), prog, folder, msg, mode, bad: red, failed, exit, matches, picked });
                 contents.push(p.drawn.as_ref().map(|d| d.cells.clone()).unwrap_or_default());
                 ids.push((id, bx, state, float.is_some_and(|f| f.0 == id), p.drawn.as_ref().is_some_and(|d| d.neon())));
                 if focused {

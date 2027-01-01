@@ -8,6 +8,7 @@ use crate::draw::Cell;
 use crate::marks::PLACE;
 use crate::vt::{Coordinate, Point, StyleColor, Terminal};
 use base64::Engine;
+use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The longest command: the protocol has 4096 bytes of data in one at most.
@@ -224,6 +225,8 @@ impl Pictures {
             ("t" | "T" | "q", "t" | "s") => "EINVAL:ph takes pictures as data (t=d) or by a file that stays (t=f)",
             ("T" | "p" | "q", _) if !placed => "EINVAL:ph shows only pictures placed by characters (U=1)",
             ("q", _) if !shows => "ENOTSUP:no window that shows pictures",
+            // A file that is not there would be said to be kept and then not show.
+            ("t" | "T" | "q", "f") if !more && no_file(c.get(end + 1..).unwrap_or_default()) => "ENOENT:ph finds no such file",
             ("t" | "T" | "p" | "q", _) => "",
             _ => "EINVAL:ph has no moving pictures",
         };
@@ -423,4 +426,10 @@ pub fn follows(before: Option<&Cell>, c: &Cell) -> bool {
 /// Take a picture away from a terminal.
 pub fn delete(ours: u32) -> String {
     format!("\x1b_Ga=d,d=I,i={ours},q=2\x1b\\")
+}
+
+/// Whether the data of a picture by a file names, by its whole path, one that is not there.
+fn no_file(data: &[u8]) -> bool {
+    let name = base64::engine::general_purpose::STANDARD.decode(data).ok().and_then(|n| String::from_utf8(n).ok());
+    name.is_some_and(|n| Path::new(&n).is_absolute() && !Path::new(&n).is_file())
 }

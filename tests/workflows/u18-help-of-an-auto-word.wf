@@ -1,0 +1,7 @@
+# ph auto log --help says how, and looks for no automation of that name.
+ref: own
+newtab S
+phrun L auto log --help
+expect L.code=0 L.out~="auto log NAME [RUN]" L.err!~="there is no automation"
+phrun C auto continue -h
+expect C.code=0 C.out~="auto continue NAME [ANSWER]"

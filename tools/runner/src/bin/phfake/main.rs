@@ -63,8 +63,11 @@
 //!                   [title, call]): Up and Down, r and Escape do there what they do in the real one, and it says what was let go and
 //!                   goes on. Once its last call is marked and ph has read that, "told-list-PANE" in PH_DIR says "end of list N,", for the Nth time it is open.
 //!                   With a file "stays" in PH_DIR it does not go on, and a dialog does not hear its keys.
+//!                   While there is a file "after-r" in PH_DIR it draws that in place of the list once r was pressed, and Escape closes it.
 //!                   While there is a file "deaf" in PH_DIR it reads nothing that is typed, until there is a file "hears" too.
 //!                   With a file "hangs" it stands still, as by a SIGSTOP, as soon as that list is drawn, and takes that file away just before.
+//!                   Up and Down move its mark. With a file "turns" in PH_DIR the first of them shows that file instead.
+//!                   With a file "slowly" a dialog that has its keys says so in "told-slowly-PANE" and stands there until that file is gone, a minute at most.
 //!                   With a file "again" a dialog takes its keys once, renames that to "ran-once" and asks the same again.
 //!                   Its command stands in an input box until Enter. With a file "asks-at" in PH_DIR, which holds "typed" or a key, it shows a
 //!                   question of its own once the command is typed, or in place of what that key does there, once, and reports no state for it.
@@ -229,6 +232,8 @@ struct FakeProg {
     compacts: Option<i32>,
     /// The keys pressed in the dialog that is shown.
     dialog: Option<Vec<u8>>,
+    /// What the dialog of `dialog FILE` shows now.
+    shows: Arc<Mutex<String>>,
     /// The list of blocked actions that is shown: the marked row, and what r was pressed on.
     blocked: Option<(usize, Vec<String>, usize)>,
     /// Codex's question about new hooks, with the pages behind it: the file that has them, the marked row in its list, and the page.
@@ -626,13 +631,15 @@ impl FakeProg {
                 (HooksAt::Asks, _) => return end(format!("pressed {}", quote(b))),
                 (HooksAt::List(false), b"t") => on = HooksAt::List(true),
                 (HooksAt::List(trusted), b"\x1b") => return end(if *trusted { format!("trusted {}", all.iter().map(|h| h.1.as_str()).collect::<Vec<_>>().join(" and ")) } else { "trusted none".into() }),
-                (HooksAt::List(false), b"\r") if here(at) > 0 => on = HooksAt::One(0),
+                (HooksAt::List(false), b"\r") => on = HooksAt::One(0),
                 (HooksAt::List(_), _) => at = moved(at, EVENTS.len()),
                 (HooksAt::One(_), b"\x1b") => on = HooksAt::List(false),
                 (HooksAt::One(_), b"t") => return end("trusted one alone".into()),
                 (HooksAt::One(i), _) => on = HooksAt::One(moved(*i, here(at))),
             }
-            let shown = hooks_page(&file, &all, at, &on);
+            // By then it is not reported to ask anything, or the list would keep a card without ph.
+            let quiet = if matches!(on, HooksAt::One(_)) && here(at) == 0 { osc7501("idle", "") } else { String::new() };
+            let shown = quiet + &hooks_page(&file, &all, at, &on);
             self.hooks = Some((file, at, on));
             return (shown.into(), false);
         }
@@ -658,6 +665,9 @@ impl FakeProg {
                 _ => return (format!("\x1b[2J\x1b[Hodd key in the list {}\r\n> ", quote(b)).into(), false),
             }
             self.blocked = Some((at, again, page));
+            if let Some(drawn) = (b == b"r").then(|| std::fs::read_to_string(std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("after-r")).ok()).flatten() {
+                return (format!("\x1b[2J\x1b[H{}", drawn.replace('\n', "\r\n")).into(), false);
+            }
             show_list(&rows, at, page);
             return (Vec::new(), false);
         }
@@ -666,7 +676,13 @@ impl FakeProg {
             // Enter, a lone Escape, or what follows C-x, ends it.
             if keys.last() != Some(&b'\r') && b != b"\x1b" && !(keys.len() > 1 && keys[keys.len() - 2] == 0x18) {
                 self.dialog = Some(keys);
-                return (Vec::new(), false);
+                if !matches!(b, b"\x1b[A" | b"\x1b[B") || in_dir("stays") {
+                    return (Vec::new(), false);
+                }
+                let mut shows = self.shows.lock().unwrap();
+                let turns = format!("{}/turns", std::env::var("PH_DIR").unwrap_or_default());
+                *shows = std::fs::read_to_string(&turns).inspect(|_| _ = std::fs::remove_file(&turns)).unwrap_or_else(|_| moved(&shows, b == b"\x1b[B"));
+                return (format!("\x1b[2J\x1b[H{}", shows.replace('\n', "\r\n")).into(), false);
             }
             // The first of two questions with the same words: it counts, and the second one stands there at once, with no report between.
             let again = format!("{}/again", std::env::var("PH_DIR").unwrap_or_default());
@@ -680,9 +696,16 @@ impl FakeProg {
                 return (Vec::new(), false);
             }
             SHOWN.fetch_add(1, Ordering::SeqCst);
-            // On a busy Mac the question stands there for a while after its key.
-            if std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("slowly").exists() {
-                std::thread::sleep(Duration::from_millis(1500));
+            // On a busy Mac the question stands there for a while after its key: here until the workflow takes the file away.
+            if in_dir("slowly") {
+                let var = |n: &str| std::env::var(n).unwrap_or_default();
+                let _ = std::fs::write(format!("{}/told-slowly-{}", var("PH_DIR"), var("PH_PANE")), "has its key");
+                for _ in 0..6000 {
+                    if !in_dir("slowly") {
+                        break;
+                    }
+                    sleep_ms(10);
+                }
             }
             return ((osc7501("working", "") + &format!("\x1b[2J\x1b[Hpressed {}\r\n", quote(&keys))).into(), false);
         }
@@ -871,7 +894,8 @@ impl FakeProg {
                 let mut was = std::fs::read_to_string(&file).unwrap_or_default();
                 let first = if was.contains("Run anyway?") { osc7501("done", "") } else { osc7501("blocked", if cue == "wordless" { if was.contains("Copilot needs information.") { "question" } else { "permission" } } else { "permission:msg=ZWRpdCBtYWluLmdv" }) } + &screen(&was);
                 self.dialog = Some(Vec::new());
-                let mine = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
+                *self.shows.lock().unwrap() = was.clone();
+                let (mine, shows) = (SHOWN.fetch_add(1, Ordering::SeqCst) + 1, self.shows.clone());
                 std::thread::spawn(move || {
                     while SHOWN.load(Ordering::SeqCst) == mine {
                         std::thread::sleep(Duration::from_millis(100));
@@ -879,6 +903,7 @@ impl FakeProg {
                         // Answered meanwhile: what stands there now is the end of it.
                         if now != was && SHOWN.load(Ordering::SeqCst) == mine {
                             out(screen(&now));
+                            *shows.lock().unwrap() = now.clone();
                             was = now;
                         }
                     }
@@ -1467,6 +1492,7 @@ fn hooks_page(file: &str, all: &[(String, String)], at: usize, on: &HooksAt) -> 
             let review = if *trusted { "" } else { "Review      " };
             format!("  Hooks\n  Lifecycle hooks from config and enabled plugins.\n\n{head}  Event                 Installed   Active      {review}Description\n\n{above}{rows}{below}\n  {keys}\n")
         }
+        HooksAt::One(_) if !all.iter().any(|h| h.0 == EVENTS[at]) => format!("  {} hooks\n  Turn hooks on or off. Your changes are saved automatically.\n\n  No hooks installed for this event.\n\n  esc back\n", EVENTS[at]),
         HooksAt::One(i) => {
             let said = std::fs::read_to_string(format!("{file}-as")).unwrap_or("^Bash$|Session flags - /<session-flags>/config.toml|5".into());
             let said: Vec<&str> = said.trim().split('|').collect();
@@ -1538,6 +1564,21 @@ fn show_list(rows: &[(String, String)], at: usize, page: usize) {
         }
         let _ = std::fs::write(format!("{}/told-list-{}", var("PH_DIR"), var("PH_PANE")), format!("end of list {},", LISTS.load(Ordering::SeqCst)));
     }
+}
+
+/// A question with its mark on the next answer below, or above. An answer begins in the column in which the marked one does.
+fn moved(question: &str, down: bool) -> String {
+    let mut rows: Vec<Vec<char>> = question.split('\n').map(|r| r.chars().collect()).collect();
+    let marks = |c: &char| ['❯', '›'].contains(c);
+    let Some((at, col)) = rows.iter().enumerate().rev().find_map(|(i, r)| Some((i, r.iter().position(marks)?))) else { return question.into() };
+    let words = rows[at].iter().skip(col + 1).position(|c| *c != ' ').map_or(col + 2, |n| col + 1 + n);
+    let answers = |r: &Vec<char>| r.len() > words && r[col..words].iter().all(|c| *c == ' ') && r[words] != ' ';
+    let to = if down { (at + 1..rows.len()).find(|i| answers(&rows[*i])) } else { (0..at).rev().find(|i| answers(&rows[*i])) };
+    if let Some(to) = to {
+        rows[to][col] = rows[at][col];
+        rows[at][col] = ' ';
+    }
+    rows.iter().map(|r| r.iter().collect::<String>()).collect::<Vec<_>>().join("\n")
 }
 
 /// In what the host user answers on a card.
@@ -1765,7 +1806,7 @@ pub fn main() {
             // SAFETY: a signal to a process that the workflow started.
             unsafe { libc::kill(atoi(pid) as i32, libc::SIGTERM) };
         }
-        return sleep_ms(1000); // whom the signal is from can only be seen while it is there
+        return sleep_ms(5000); // whom the signal is from can only be seen while it is there, also on a busy Mac
     }
     if argv.get(1).is_some_and(|a| a == "helper") {
         return sleep_ms(argv.get(2).map_or(0, |ms| atoi(ms)) as _);

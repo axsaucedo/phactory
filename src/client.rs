@@ -56,7 +56,9 @@ fn daemon_keeps(name: &str) -> bool {
 /// SIGHUP) leaves it running. It restores the last layout if there is one.
 pub fn ensure_daemon() -> Result<(), String> {
     let sock = sock();
-    if UnixStream::connect(&sock).is_ok() {
+    // One that is stopping still takes connections for a moment, and then is no daemon to attach to.
+    let there = || !server::stopping(&sock) && UnixStream::connect(&sock).is_ok();
+    if there() {
         return Ok(());
     }
     // macOS has room for 104 bytes with the 0 at the end.
@@ -95,7 +97,7 @@ pub fn ensure_daemon() -> Result<(), String> {
     let last = Instant::now() + server::STOP_WAIT + own;
     let mut until = Instant::now() + own;
     while Instant::now() < until {
-        if UnixStream::connect(&sock).is_ok() {
+        if there() {
             return Ok(());
         }
         if server::stopping(&sock) {

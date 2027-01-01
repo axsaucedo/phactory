@@ -17,8 +17,10 @@ expect A.state=working B.state=working C.state=working
 # Nothing happens: it does not return. The clock of a limit that is not reached goes on.
 phbg W wait --any
 phbg J wait --any --json
+expect@10 waits>=2
 advance 60000
-expect W.code= J.code=
+# ph takes one out in the moment in which it answers it, however late its program ends.
+expect waits>=2 W.code= J.code=
 # One ends, and it says which and why, and the number to go on from.
 say B finish
 expect W.code=0 W.out~="B done\nsince " J.code=0 J.out~="\"why\":\"done\"" J.out~="\"pane\":\"B\"" J.out~="\"since\":"
@@ -31,8 +33,8 @@ expect W.code=0 W.out~="A blocked: permission: edit main.go\nsince "
 write l.sh "$PH_BIN wait --any > had; $PH_BIN wait --any $(tail -1 had | sed 's/^/--/') > got & sleep 1; printf '\\033]7501;state=done\\033\\\\'; $PH_BIN close C; echo closed; wait; echo \"heard: $(head -1 got)\""
 say L sh l.sh
 expect@10 L.text~="\nclosed" tabs=3
-sleep 300
-expect L.text!~="heard:"
+# It goes on from a number of before, so it would hear of that also if it begins only now. Then ph would not hold it.
+expect@10 waits>=1 L.text!~="heard:"
 say B fail
 expect L.text~="heard: B failed"
 # One that someone else closes, and an agent that quits while it works.

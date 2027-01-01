@@ -1,0 +1,31 @@
+# Who waits in ph heavy goes in the order of the pieces of work (phantom/work/priority.md), by the piece that its session is at: the one that its
+# ph about names, else the one that has it as its session, else that of the session that started it. Runs of one piece go by time, and who has no
+# piece comes after those that have one. A piece that is moved counts at once, and without the list all go by time.
+ref: the accepted piece on what wakes sessions, 31 December 2026: ph heavy keeps the order of the work by itself
+size 150 40
+newtab S /bin/sh
+newtab A /bin/sh
+newtab B /bin/sh
+newtab C /bin/sh
+write phantom/work/priority.md "# The order of all work\n\n## Curated\n\n1. a2b The first shelf #shop\n2. c3d The door #shop\n\n## Rough\n\n3. e4f The paint #shop\n"
+write phantom/work/shop/a2b.md "id: a2b\nsession: A\n\nsession: B\n"
+write phantom/work/shop/c3d.md "id: c3d\nsession: nobody\n"
+write phantom/work/shop/e4f.md "id: e4f\nsession: B\n"
+# Whatever waits here ends by itself, or a test that fails would leave it waiting for ever: ph heavy by an alarm, a job after a minute.
+write h.sh "PH_PANE=$1; export PH_PANE; shift; exec perl -e 'alarm 90; exec @ARGV' $PH_BIN heavy \"$@\""
+write job.sh "echo $1 >> ran; n=0; while [ -e hold.$1 ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done"
+# There is one place at this load, and first has it. The panes that are named wait for it, more than a second apart, since a place in the row is by the second.
+write line.sh "touch hold.first; : > ran; sh h.sh S sh job.sh first & until grep -q first ran; do sleep 0.1; done; for p in $@; do rm -f said; sh h.sh $p sh job.sh $p 2> said & until [ -s said ]; do sleep 0.1; done; sleep 1.1; done; [ ! -e moved ] || mv moved phantom/work/priority.md; rm hold.first; wait; echo order: $(cat ran); echo left-$(ls heavy/next | wc -l | tr -d ' ')"
+write load "100 50 1"
+# D is started by B, and has no piece of its own. C says which one it is at.
+write set.sh "PH_PANE=B $PH_BIN new --hidden -n D /bin/sh; PH_PANE=C $PH_BIN about 'c3d: the door, ends at a commit'; echo set-$((1+1))"
+say S clear; sh set.sh
+expect@10 S.text~="set-2"
+say S clear; sh line.sh S D B C A
+expect@60 S.text~="order: first A C D B S\nleft-0"
+# The order changes while they wait.
+write moved "1. e4f The paint\n- a2b The first shelf\n"
+say S clear; sh line.sh A B
+expect@60 S.text~="order: first B A\nleft-0"
+say S clear; rm phantom/work/priority.md; sh line.sh S B A
+expect@60 S.text~="order: first S B A\nleft-0"

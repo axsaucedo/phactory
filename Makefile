@@ -54,7 +54,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: fast fast-map fast-run fast-build record help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
+.PHONY: fast fast-map fast-run fast-build record help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick test-part lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -236,6 +236,14 @@ test-quick: build-quick tools ## Run only the workflows whose names start with O
 	@mkdir -p tmp
 	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
 
+# The same workflows on several machines: all parts and `alone` together are the workflows of test-all, each once.
+# `alone` are those that judge a time, so nothing else may run beside them. tests/parts.txt has the seconds that make the parts equal.
+test-part: override JOBS := $(if $(filter alone,$(PART)),1,$(JOBS))
+test-part: build tools ## Run one part of all workflows: make test-part PART=2/8, PART=alone, or PART="rest FOLDER" for what a run elsewhere has not shown green
+	@test -n "$(PART)" || { echo "say which: make test-part PART=2/8, or PART=alone"; exit 2; }
+	@mkdir -p tmp
+	@only=$$(python3 -B tools/parts.py $(PART)) || exit 1; [ -z "$$only" ] || $(WORKFLOWS) --all yes --only "$$only" --json tmp/test-part.json
+
 # ph and the test tools as one program that forks itself where macOS would look at each start: see tools/fast/src/main.rs.
 # Its place is laid out as this folder is, since scripts in the workflows look for the repository from the path of ph.
 FAST_IN := target/fast
@@ -251,15 +259,18 @@ fast-build: | $(GHOSTTY_DIR)/VERSION
 # Most of them wait for something real, and a fork takes little of the processor.
 FAST_JOBS := 16
 fast: fast-build ## While you work: the workflows that your change touches, in seconds (or make fast ONLY=q,p0). Before a merge it is make test-all
-	@only='$(subst $(comma),*$(comma),$(ONLY:%=%*))'; later=; \
-	[ -n "$$only" ] || { python3 -B tools/fast/choose.py > tmp/chosen || exit 1; { read -r only; read -r later; } < tmp/chosen; }; \
+	@only='$(subst $(comma),*$(comma),$(ONLY:%=%*))'; later=; blind=; \
+	[ -n "$$only" ] || { python3 -B tools/fast/choose.py > tmp/chosen || exit 1; { read -r only; read -r later; read -r blind; } < tmp/chosen; }; \
 	[ -z "$$only" ] || FAST_SAYS=1 $(MAKE) -s fast-run RUN="$$only" || exit 1; \
-	[ -z "$$later" ] || { echo "green so far, and these take longer: $$later"; $(MAKE) -s fast-run RUN="$$later"; }
+	[ -z "$$later" ] || { echo "green so far, and these take longer: $$later"; $(MAKE) -s fast-run RUN="$$later"; } || exit 1; \
+	[ -z "$$blind" ] || echo "green, BUT NOTHING HERE HAS CHECKED: $$blind"
 
 fast-run:
 	@# Whatever name a workflow gives a program, it has to be known which of the three it is.
 	@# Another run may be under way here, so each has a list of its own and leaves the files of those that run.
 	@find $(FAST)forks -type f -mtime +1 -delete
+	@# They are named by process id, and after a restart of the Mac the same ids are other programs.
+	@up=$$(sysctl -n kern.boottime | sed -n 's/^{ sec = \([0-9]*\),.*/\1/p'); [ -z "$$up" ] || find $(FAST)forks -type f -mmin +$$((($$(date +%s) - up) / 60)) -delete
 	@wrong=$(FAST)wrong-$$$$; FAST_WRONG=$$wrong FAST_LINKS=$(FAST) PH_BIN=$(FAST)target/release/ph $(FAST)target/tools/release/runner run --daemon-cmd '$(FAST)target/release/ph daemon {sock} {state} {log} {restore}' --workflows tests/workflows --jobs $(FAST_JOBS) --all yes --only '$(RUN)' --json tmp/fast.json; bad=$$?; [ ! -s $$wrong ] || { echo 'FAIL, started under a name that is none of ours:'; cat $$wrong; rm -f $$wrong; exit 1; }; exit $$bad
 
 # A ph that counts how often each of its lines ran. macOS wants the counters at the start of a page, or all stay 0 without a word.
@@ -274,12 +285,13 @@ fast-map: ## Which workflow runs which line of ph, for make fast to choose by: a
 record: fast-build ## What the real agents draw and get at their questions, written down for the workflows that play it (AGENTS="codex copilot claude")
 	PH=$(FAST)target/release/ph python3 tools/agents-real/record.py $(AGENTS)
 
-lint: build ## Clippy with warnings as errors, the module graph, the skill, no kills by name and no name of yours in what ph ships, the check before every commit
+lint: build tools ## Clippy with warnings as errors, the module graph, the skill, workflows that the runner cannot read, no kills by name and no name of yours in what ph ships, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
 	cargo clippy --all-targets --locked $(MERMAID) -- -D warnings
 	python3 tools/modgraph.py check
+	$(RUNNER) check --workflows tests/workflows
 	@$(MAKE) -s skill-check
 	@$(MAKE) -s kill-check
 	@$(MAKE) -s names-check

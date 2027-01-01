@@ -16,7 +16,7 @@ As of 28 December 2026. The versions tried were Claude Code 2.1.353 to 2.1.358, 
 **A push by force that waits for your yes,** with the real programs, a scripted model and 2 made-up repositories: an ordinary push goes through without a card of ph, a no stops the one by force, and a yes lets it run.
 
 - **Claude Code 2.1.358,** 31 December 2026: for a worker, for a subagent, and for the phantom, whose question stands in its own pane. `claude -p` has nobody to ask, so it is refused. With `--dangerously-skip-permissions` it passed on a build of 30 December.
-- **Codex 0.180.0,** on a build of 30 December: for a worker.
+- **Codex 0.180.0,** 31 December 2026: for a worker.
 - **Copilot CLI 1.0.130,** 30 December: for a worker. One with `--allow-all` was not tried.
 - The other acts that ph holds were tried with stand-ins only.
 
@@ -49,9 +49,10 @@ What ph makes of each, for the Phactory Floor. "Options": the card has each answ
 | Claude Code: how to resume an old conversation (from a summary, as it is, don't ask again) | Options, and the same question of several sessions is marked as such. The last answer is remembered, so it is given in its tab | Real, all three answers, with two sessions at once and one press, and fake: `at22`, `at24`. |
 | Claude Code: whether to try its fullscreen renderer | Its tab | Real |
 | Claude Code: "Resume this conversation?" (go on, or begin a new one) | Options if its answers are numbered, else nothing | Read. Its screen was not seen. |
-| Claude Code: a new MCP server in this project | Yes and no | Fake: `at23`, `at54`. The real question was answered in its tab only. |
+| Claude Code: a new MCP server in this project | Yes and no. Claude Code keeps the yes by the server's name: it does not ask again, also not when what the server is started with has changed | Real, 2.1.358: the yes from the card, for a made-up server, and then another argument behind the same program. Another program under the same name was not tried. Fake: `at23`, `at54`. |
 | Claude Code: several new MCP servers in this project | Its tab | Real, and fake: `at23` |
-| Claude Code: imports of CLAUDE.md from outside of the folder | Yes and no | Fake: `at23`, `at54`. The real question was answered in its tab only. |
+| Claude Code: imports of CLAUDE.md from outside of the folder | Yes and no. Claude Code keeps the yes for the folder: it does not ask again, also not when CLAUDE.md has other rows beside the same import | Real, 2.1.358: the yes from the card. Whether it asks for an import that is added later was not tried. Fake: `at23`, `at54`. |
+| Claude Code: what its auto mode has held back, with its keys `C-x o` and `C-x d` | Yes and no | Fake: `at06`, `at07`. The keys were not tried with the real one: no script here can make its auto mode hold something back. |
 | Claude Code: the warning of the mode without permissions | Its tab | Real, and fake: `at23` |
 | Claude Code: an API key in the environment | Its tab | Real, and fake: `at23` |
 | Claude Code: not logged in | Nothing. It asks no question and says so at its usual line | Real |

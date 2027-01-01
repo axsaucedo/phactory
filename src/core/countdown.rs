@@ -211,10 +211,8 @@ impl Core {
     /// What does not come back after the restart, besides what stands on the screens.
     fn lost(&self) -> String {
         let some = |n: usize, what: &str| (n > 0).then(|| format!("{n} {what}{}", if n == 1 { "" } else { "s" }));
-        let held = self.tells.iter().filter(|t| t.held).count();
         let programs = self.panes.keys().filter(|id| self.ends_for_good(**id)).count();
-        let all: Vec<String> = some(held, "held message").into_iter().chain(some(programs, "program")).collect();
-        if all.is_empty() { String::new() } else { format!("lost then: {}", all.join(", ")) }
+        some(programs, "program").map_or_else(String::new, |p| format!("lost then: {p}"))
     }
 
     /// Whether a program runs in front there that nobody starts again. The one that asked for the restart is none.
