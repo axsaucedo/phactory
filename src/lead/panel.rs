@@ -10,6 +10,9 @@ use std::os::unix::process::CommandExt;
 use std::process::Command;
 use std::time::Duration;
 
+/// Python would write into the folder of a plugin, which is then not what the host user said yes to.
+const NO_CACHE: (&str, &str) = ("PYTHONDONTWRITEBYTECODE", "1");
+
 fn file() -> String {
     format!("{}/page-comments.txt", dir())
 }
@@ -38,7 +41,7 @@ fn now(key: &str) -> (String, String) {
 pub fn map() -> i32 {
     let command = settled("map").1.ok_or("no plugin has set a map".to_string()).and_then(|by| plug::set_by(&client::dir(), "map", &by));
     let why = match command {
-        Ok(c) => format!("cannot start {c}: {}", Command::new("/bin/sh").args(["-c", &format!("exec {c}")]).exec()),
+        Ok(c) => format!("cannot start {c}: {}", Command::new("/bin/sh").args(["-c", &format!("exec {c}")]).env(NO_CACHE.0, NO_CACHE.1).exec()),
         Err(e) => e,
     };
     println!("{why}\nAny line closes this.");
@@ -84,8 +87,7 @@ pub fn show() -> i32 {
     if let Some(command) = self::other() {
         let me = std::env::current_exe().unwrap_or_default();
         let e = Command::new("/bin/sh").args(["-c", &command]).envs([("PH_BIN", me.display().to_string()), ("PH_SOCK", client::sock()), ("PH_PANE", client::my_pane()), ("PH_THEME", view::theme()), ("PH_GRAPH", map.unwrap_or_default()), ("PH_NOTES", file()), ("PH_ASKS", format!("{}/asks.json", dir())), ("PH_ANSWERS", format!("{}/answers.json", dir())),
-            // Python would write into the folder of a plugin, which is then not what he said yes to.
-            ("PYTHONDONTWRITEBYTECODE", "1".into())]).current_dir(dir()).exec();
+            (NO_CACHE.0, NO_CACHE.1.into())]).current_dir(dir()).exec();
         eprintln!("ph: cannot start {command}: {e}");
         return 1;
     }
@@ -120,18 +122,17 @@ fn parts(c: &str) -> (&str, String, &str) {
 /// had if the line or the text it is about is the same too. If in doubt it comes a second time, and none is lost. A program that
 /// only adds to the file moves nothing: there two that say "yes" to two things are two.
 fn fresh(now: &[String], had: &[String]) -> Vec<String> {
-    if now.is_empty() {
-        return Vec::new(); // it is asked every few seconds, and `other` reads all files of a plugin
-    }
     let (mut new, mut had) = (now.to_vec(), had.to_vec());
     let close: fn(&str, &str) -> bool = |a, b| {
         let (a, b) = (parts(a), parts(b));
         a.1 == b.1 && (a.0 == b.0 || a.2 == b.2)
     };
-    let same: [fn(&str, &str) -> bool; 2] = [|a, b| a == b, close];
-    for same in &same[..if other().is_some() { 1 } else { 2 }] {
-        // Each had one stands for one that is there, or a second "yes" would go for the first.
-        new.retain(|c| had.iter().position(|h| same(h, c)).map(|i| had.remove(i)).is_none());
+    // Each had one stands for one that is there, or a second "yes" would go for the first.
+    let mut drop = |new: &mut Vec<String>, same: fn(&str, &str) -> bool| new.retain(|c| had.iter().position(|h| same(h, c)).map(|i| had.remove(i)).is_none());
+    drop(&mut new, |a, b| a == b);
+    // Asked last and only then: this runs every few seconds, and `other` reads all files of a plugin.
+    if !new.is_empty() && other().is_none() {
+        drop(&mut new, close);
     }
     new
 }

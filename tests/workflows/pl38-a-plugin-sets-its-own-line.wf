@@ -50,6 +50,17 @@ expect@10 T.screen~="net is off, since it is not what you said yes to" T.screen!
 termkeys T Enter
 say S clear; cat map-kept > plugins/net/map; echo same-$((1+1))
 expect S.text~="same-2"
+termkeys T Enter
+expect@10 T.screen~="THE-MAP"
+termkeys T Enter
+# A folder that cannot be listed hides no file: a program could still open one in it by its name.
+say S clear; mkdir plugins/net/hidden; echo x > plugins/net/hidden/file; chmod 311 plugins/net/hidden; echo hidden-$((1+1))
+expect S.text~="hidden-2"
+termkeys T Enter
+expect@10 T.screen~="net is off, since it is not what you said yes to" T.screen!~="THE-MAP"
+termkeys T Enter
+say S clear; chmod 755 plugins/net/hidden; rm -r plugins/net/hidden; echo shown-$((1+1))
+expect S.text~="shown-2"
 # An update that the host user says yes to stands there at once.
 say S clear; (cd net && sh ../turn BESIDE-ONE BESIDE-TWO && sh ../commit); echo two-$((1+1))
 expect S.text~="two-2"

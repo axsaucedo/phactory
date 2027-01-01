@@ -137,11 +137,16 @@ fn differ(a: &BTreeSet<String>, b: &BTreeSet<String>) -> String {
     some.join(", ") + &if files.len() > 3 { format!(" and {} more", files.len() - 3) } else { String::new() }
 }
 
-/// Each file under it, by its path from there, and never through a link.
+/// Each file under it, by its path from there, and never through a link. A folder that cannot be listed stands here itself: a program can
+/// still open a file in it by name.
 fn files(dir: &Path) -> Vec<String> {
     let (mut left, mut out) = (vec![dir.to_path_buf()], Vec::new());
     while let Some(d) = left.pop() {
-        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
+        let Ok(all) = fs::read_dir(&d) else {
+            out.push(d.strip_prefix(dir).unwrap_or(&d).display().to_string());
+            continue;
+        };
+        for e in all.flatten() {
             let p = e.path();
             if e.file_type().is_ok_and(|t| t.is_dir()) {
                 left.push(p);
@@ -162,8 +167,8 @@ fn prints(dir: &Path) -> BTreeSet<String> {
         // Where a link leads is what it is, and not what is there. A pipe would hold us.
         let data = match p.symlink_metadata() {
             Ok(m) if m.is_symlink() => fs::read_link(&p).map(|l| format!("link {}", l.display()).into_bytes()).unwrap_or_default(),
-            Ok(m) if m.is_file() => fs::read(&p).unwrap_or_default(),
-            _ => Vec::new(),
+            Ok(m) if m.is_file() => fs::read(&p).unwrap_or(b"cannot be read".into()),
+            _ => b"no file".into(),
         };
         format!("{}  {}", plug::sha256(&data), plain(&f))
     };
