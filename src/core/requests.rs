@@ -94,6 +94,9 @@ pub(super) fn one_line(s: &str) -> String {
 
 type View = (Option<PaneId>, Vec<(PaneId, Option<PaneId>, bool)>);
 
+/// The fewest columns of a pane that an agent opens beside one in a hidden tab, and of that one.
+const BESIDE: i32 = 80;
+
 impl Core {
     /// `ph wait`: reply now if a pane (or all of them) is already in one of the
     /// states, else when it reports one, closes, or the timeout passes.
@@ -309,8 +312,16 @@ impl Core {
                 let session = |p: &&Pane| p.name == crate::client::PHANTOM || self.fg_info(p).agent.is_some();
                 let behind = |p: &Pane| p.env.get(crate::told::STARTED_BY).cloned().or_else(|| self.panes.get(&p.opener).map(|o| o.name.clone())).or_else(|| (!p.auto.is_empty()).then(|| p.name.clone()));
                 let by = from.filter(session).map(|p| p.name.clone()).or_else(|| from.and_then(behind));
+                // Each split halves a pane, and nobody sees how little is left of a hidden session: a few shells beside an agent leave it
+                // 3 columns, in which ph can read no question and enter no message. So there the shell gets a hidden tab of its own.
+                let half = |a: PaneId| self.tab_of(a).and_then(|t| self.rects(t).get(&self.under(a)).map(|b| b.w / 2));
+                let apart = dir == Dir::H && by.is_some() && r.notes.is_empty() && at.is_some_and(|a| self.is_hidden(a) && half(a).is_some_and(|w| w < BESIDE));
+                let (at, cwd) = match at.filter(|_| apart) {
+                    Some(a) if r.cwd.is_empty() => (None, self.panes.get(&a).map_or_else(String::new, |p| p.cwd.clone())),
+                    _ => (at.filter(|_| !apart), r.cwd.clone()),
+                };
                 let place = if r.session.is_empty() { crate::told::place(by, &r.name, &r.level) } else { self.place_of(&r.session) };
-                match env_of(&r).and_then(|env| self.open(at, dir, &r.name, r.argv.clone(), &r.cwd, &place.into_iter().chain(env).collect::<Vec<_>>())) {
+                match env_of(&r).and_then(|env| self.open(at, dir, &r.name, r.argv.clone(), &cwd, &place.into_iter().chain(env).collect::<Vec<_>>())) {
                     Ok(id) => {
                         self.opened(id, &r);
                         // A pane opened by an agent (from a pane), or by a program that
@@ -318,6 +329,9 @@ impl Core {
                         // where it was.
                         if aside || r.no_focus {
                             self.view_again(was, id);
+                        }
+                        if apart {
+                            let _ = self.hide(&[id]); // if it cannot be hidden it has a tab like any other
                         }
                         if theirs {
                             self.focus_pane(id);
