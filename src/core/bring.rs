@@ -107,7 +107,7 @@ impl Core {
         let found = Found { name: name.clone(), stage: arg(0), mark: arg(1), own: Some((repo.clone(), arg(3))).filter(|o| !o.0.is_empty()) };
         let new = plug::read(&found.stage, name)?;
         // The pane that it would stand in gets the keys that answer a permission, so that is the host user's to say each time.
-        let beside = plug::SETS.iter().any(|k| !new.get(k).is_empty());
+        let beside = plug::SETS.iter().any(|k| !new.get(k).is_empty()) || self.lead.by.values().any(|by| by.0 == *name);
         if let Some((n, words)) = line.filter(|_| !beside) {
             self.ledger(&format!("the phantom updated the plugin {name} from {from} to {to}, from main of github.com/{repo} (line {n}: {words})"))?;
             let then = format!("{name} is updated from {from} to {to}, the newest commit on GitHub's main. Line {n} of the mandate allows it, and the ledger has it.");

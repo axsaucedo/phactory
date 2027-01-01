@@ -301,7 +301,8 @@ fn an_agent(pane: &str) -> bool {
 /// `ph plugins add NAME`, of the list, or `add ADDRESS [FOLDER]`.
 pub fn add(address: &str, folder: &str) -> Result<String, String> {
     // A path from here leads nowhere in the process that fetches.
-    let whole = fs::canonicalize(address).map_or(address.to_string(), |p| p.display().to_string());
+    let on = list(&client::dir()).iter().any(|e| e.0 == address && folder.is_empty());
+    let whole = fs::canonicalize(address).ok().filter(|_| !on).map_or(address.to_string(), |p| p.display().to_string());
     if let Some(said) = by_phantom(&["add", &whole, folder])? {
         return Ok(said);
     }
@@ -442,8 +443,13 @@ fn own(source: &str) -> Option<String> {
     let repo = ["https://github.com/", "ssh://github.com/", "git@github.com:"].iter().find_map(|p| url.strip_prefix(p))?.trim_end_matches('/').trim_end_matches(".git").to_string();
     let plain = |w: &str| !w.is_empty() && !w.starts_with('.') && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
     repo.split_once('/').filter(|(o, r)| plain(o) && plain(r))?;
-    let said = permit::out(Command::new("gh").args(["api", "--hostname", "github.com", &format!("repos/{repo}"), "--jq", ".permissions.admin"]), until());
-    (said?.trim() == "true").then_some(repo)
+    (github(&repo, ".permissions.admin")? == "true").then_some(repo)
+}
+
+/// What GitHub says itself, to the host user's own login.
+fn github(what: &str, field: &str) -> Option<String> {
+    let said = permit::out(Command::new("gh").args(["api", "--hostname", "github.com", &format!("repos/{what}"), "--jq", field]), Instant::now() + permit::FAR);
+    said.map(|s| s.trim().to_string())
 }
 
 /// `ph plugins fetch add ADDRESS [FOLDER]` and `fetch update NAME [OWNER/REPO FOLDER]`, which the daemon starts and nobody types: it fetches, and says what
@@ -484,6 +490,10 @@ fn fetch_any(verb: &str, what: &str, a: &str, b: &str) -> Result<Option<(Stage, 
         Some(repo) => fetch(&dir, &name, &format!("https://github.com/{repo}"), &folder, "refs/heads/main")?,
         None => listed(&name, &source, &folder)?,
     };
+    // Git's settings can lead an address elsewhere. A commit is known by its hash, so what has that of GitHub's main is that.
+    if let Some(repo) = repo.as_ref().filter(|repo| github(&format!("{repo}/commits/main"), ".sha").as_ref() != Some(&r.commit)) {
+        return Err(format!("GitHub did not say that {} is the newest commit on main of github.com/{repo}, so nothing was changed", short(&r.commit)));
+    }
     let here = Path::new(&dir).join("plugins").join(&name);
     if old.as_ref().is_some_and(|o| o.prints == r.prints && prints(&here) == r.prints) {
         return Ok(None);

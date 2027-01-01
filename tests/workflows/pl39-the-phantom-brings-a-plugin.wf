@@ -1,0 +1,104 @@
+# The phantom asks for a plugin, and the host user types nothing: a card on the Phactory Floor has its page, and a yes takes those files. From that yes on
+# the phantom updates it by itself, if it is from a repository of the host user's own, from GitHub's main, and a line of the mandate lets it. Every other
+# session is refused as ever. GitHub is a folder here, by a setting of git, and the stand-in for gh says whose a repository is.
+ref: a decision of 1 January 2027: nobody types the update of a plugin of their own each time
+write phantom/.transcript "/an-older-talk"
+write gitconfig "[url \"file://$PH_DIR/hub/\"]\n\tinsteadOf = https://github.com/\n"
+size 200 45
+newtab S /bin/sh
+newtab G fake:claude agent
+write floor.sh "exec $PH_FAKE floor"
+write commit "git add -A && git -c user.name=a -c user.email=a@b commit -qm x && git push -q origin HEAD:main"
+write make.sh "for w in me/net you/far; do git init -q --bare -b main hub/$w; git init -q -b main ${w#*/}; (cd ${w#*/}; git remote add origin https://github.com/$w; printf 'about = counts\nrun = ./run\n' > plugin.conf; printf '#!/bin/sh\necho one\n' > run; chmod +x run; sh ../commit); done; touch hub/me/net/mine; echo made-$((1+1))"
+write next.sh "(cd $1 && printf \"#!/bin/sh\\necho $2\\n\" > run && sh ../commit); echo next-$((1+1))"
+write ask.sh "$PH_FAKE as $1 $PH_BIN plugins $2 $3; echo asked-$((1+1))"
+write asks.sh "jq -r 'length, .[].text' phantom/asks.json; echo listed-$((1+1))"
+say S sh make.sh
+expect@15 S.text~="made-2"
+term T 200 45 +shader
+expect clients=1 G.state=idle
+termkeys T C-a g
+expect@15 focus=phantom phantom.text~="ready"
+# Without a Floor that answers, the phantom is refused like every session.
+phrun P set panel=off
+say S clear; sh ask.sh phantom add $PWD/net
+expect@15 S.text~="asked-2" S.text~="only the person can say yes to a plugin" asks!~="held"
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
+expect@15 T.screen~="FLOOR"
+# A new one: a card, and nothing is there before the yes.
+say S clear; sh ask.sh phantom add $PWD/net
+expect@15 S.text~="asked-2" S.text~="ph fetches" S.text~="Nothing is changed yet"
+expect@20 asks~="phantom held"
+say S clear; sh asks.sh
+expect@10 S.text~="listed-2" S.text~="It runs as you" S.text~="From your yes on, the phantom can update it by itself from the main branch of github.com/me/net" S.text~="Your yes is for these files only"
+phrun N net
+expect N.code!=0
+focus p5
+termkeys T C-u
+type p5 "yes phantom\r"
+expect@20 asks!~="held" phantom.text~="net is there"
+phrun N net
+expect@10 N.code=0 N.out="one"
+# The next version goes in with no card, but only with a line of the mandate.
+say S clear; sh next.sh net two
+expect@10 S.text~="next-2"
+write mandate.md "**Who:** the phantom.\n\n1. A plan that spends nothing.\n"
+say S clear; sh ask.sh phantom update net
+expect@15 S.text~="asked-2" S.text~="no line of the mandate names ph plugins update"
+write mandate.md "**Who:** the phantom.\n\n1. A plan that spends nothing.\n8. `ph plugins update` for plugins from my own projects.\n"
+say S clear; sh ask.sh phantom update net
+expect@20 phantom.text~="net is updated from" mandate-ledger.md.last~="the phantom updated the plugin net from" mandate-ledger.md.last~="from main of github.com/me/net (line 8: " asks!~="held"
+phrun N net
+expect@10 N.out="two"
+# Another session gets nothing by it, nor by the requests behind it.
+say S clear; sh next.sh net three
+expect@10 S.text~="next-2"
+say S clear; sh ask.sh G update net
+expect@15 S.text~="asked-2" S.text~="only the person can say yes to a plugin" asks!~="held"
+write tries.sh "for t in asks fetched taken yes sets; do $PH_FAKE as $1 $PH_BIN do $PH_SOCK \"{\\\"op\\\":\\\"plugins\\\",\\\"text\\\":\\\"$t\\\",\\\"name\\\":\\\"net\\\",\\\"argv\\\":[\\\"ok\\\",\\\"x\\\"]}\"; done; echo tried-$((1+1))"
+say S clear; sh tries.sh G
+expect@15 S.text~="tried-2" S.text~="only the phantom asks for that" S.text~="nobody asked you for a plugin" S.text~="only the person says yes to a plugin"
+phrun N net
+expect N.out="two"
+say S clear; sh ask.sh phantom update net
+expect@20 mandate-ledger.md.lines=3
+expect@10 phantom.text~="net is updated from"
+phrun N net
+expect@10 N.out="three"
+# What is only on this Mac is not on GitHub's main.
+say S clear; printf 'echo local\n' >> net/run; git -C net -c user.name=a -c user.email=a@b commit -qam local; echo local-$((1+1))
+expect S.text~="local-2"
+say S clear; sh ask.sh phantom update net
+expect@20 phantom.text~="net: nothing new"
+# Git is led elsewhere: the commit is not the one that GitHub names.
+write lead.sh "mkdir -p other/me; git clone -q --bare net other/me/net; printf '[url \"file://%s/other/\"]\n\tinsteadOf = https://github.com/\n' $PWD > gitconfig; echo led-$((1+1))"
+say S clear; sh lead.sh
+expect@10 S.text~="led-2"
+say S clear; sh ask.sh phantom update net
+expect@20 phantom.text~="GitHub did not say that"
+phrun N net
+expect N.out="three"
+write gitconfig "[url \"file://$PH_DIR/hub/\"]\n\tinsteadOf = https://github.com/\n"
+# One that stands beside the phantom is the host user's to say each time.
+say S clear; (cd net && git reset -q --hard HEAD~1 && echo 'map = ./run' >> plugin.conf && sh ../commit); echo map-$((1+1))
+expect@10 S.text~="map-2"
+say S clear; sh ask.sh phantom update net
+expect@20 asks~="phantom held"
+focus p5
+type p5 "no phantom\r"
+expect@15 asks!~="held" phantom.text~="the host user said no on their card"
+phrun L set
+expect L.out~="map      off "
+# A repository of somebody else: a card each time, and no word of updates by itself.
+say S clear; sh ask.sh phantom add $PWD/far
+expect@20 asks~="phantom held"
+say S clear; sh asks.sh
+expect@10 S.text~="listed-2" S.text~="It runs as you" S.text!~="From your yes on"
+# Files that changed since the card are not what had the yes.
+say S clear; for f in plugins/.new-*/plugins/far/run; do echo 'echo more' >> $f; done; echo more-$((1+1))
+expect S.text~="more-2"
+focus p5
+type p5 "yes phantom\r"
+expect@20 asks!~="held" phantom.text~="its files are not those of the yes any more"
+phrun F far
+expect F.code!=0
