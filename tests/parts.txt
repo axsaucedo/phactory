@@ -345,14 +345,11 @@ k67-phantom-backup 10.8
 k68-phantom-backup-refused 15.6
 k69-the-floor-by-its-name 2.0 mac
 k70-the-phantom-knows-its-floor 0.4
-k71-who-has-tried-it 1.9
 k74-phantom-restore 0.6
-k75-tried-and-the-phantom 1.8
 k76-a-new-phantom-has-its-files 0.1
 k77-no-name-in-what-ships 15.2
 k78-more-forms-of-a-secret 0.0
 k79-a-mac-without-claude 0.1
-k80-tried-and-wrong 1.6
 k81-the-old-page-of-the-phantom 20.0
 k82-c-a-on-the-floor 5.7
 k83-fuzzy-panes-in-the-palette 1.7

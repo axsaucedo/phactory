@@ -395,19 +395,11 @@ impl Core {
 
     /// `ph done` of a session that another one started: that one is told, unless it waits for it anyway. If it is gone, or no agent, the
     /// phantom hears of it as of every end, and so it does for what it started itself.
-    pub(super) fn tell_starter(&mut self, id: PaneId, proof: &str, to_try: &str) {
+    pub(super) fn tell_starter(&mut self, id: PaneId, proof: &str) {
         let Some(p) = self.panes.get(&id) else { return };
         let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != State::None && !self.waits_for(&s.name, id)) else { return };
-        let text = format!("From ph: the session in pane {}, which you started, is done: {proof}\n{}", p.name, if to_try.is_empty() { "Check the proof before you go on with it.".into() } else { format!("Nobody has tried this yet, so it is not ready: {to_try}\nHave a session try it that did not build it, and that then says: ph tried {} \"WHAT CAME OF IT\"", p.name) });
+        let text = format!("From ph: the session in pane {}, which you started, is done: {proof}\nCheck the proof before you go on with it.", p.name);
         self.tells.push(Tell::of_ph(to.id, text));
-        self.go_on_telling();
-    }
-
-    pub(super) fn tell_tried(&mut self, id: PaneId, by: &str, came: &str, wrong: bool) {
-        let Some(p) = self.panes.get(&id) else { return };
-        let Some(to) = self.panes.get(&p.by).filter(|s| self.lead() != Some(s.id) && s.own.0 != State::None && s.name != by) else { return };
-        let what = if wrong { format!("is wrong, says {by}: {came}\nIt is not ready any more: it has to be mended, and then tried again by a session that did not build it: {}", p.to_try) } else { format!("was tried by {by}: {came}") };
-        self.tells.push(Tell::of_ph(to.id, format!("From ph: what the session in pane {} built {what}", p.name)));
         self.go_on_telling();
     }
 
