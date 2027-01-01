@@ -4,7 +4,7 @@
 ref: a decision of 1 January 2027: nobody types the update of a plugin of their own each time
 write phantom/.transcript "/an-older-talk"
 write lead.sh "printf '[url \"file://%s/%s/\"]\n\tinsteadOf = https://github.com/\n' $PWD $1 > gitconfig; echo led-$1-$((1+1))"
-size 200 45
+size 260 45
 newtab S /bin/sh
 newtab G fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
@@ -18,7 +18,7 @@ write is.sh "until grep -q \"$1\" plugins/net/run; do sleep 0.1; done; echo is-$
 write asks.sh "jq -r 'length, .[].text' phantom/asks.json; echo listed-$((1+1))"
 say S sh make.sh
 expect@15 S.text~="made-2"
-term T 200 45 +shader
+term T 260 45 +shader
 expect clients=1 G.state=idle
 termkeys T C-a g
 expect@15 focus=phantom phantom.text~="ready"
