@@ -1,5 +1,5 @@
 # The benches refuse to run at low priority, with one line. macOS stretches ph's wait between two frames there from 8 ms
-# to about 40, and on 26 December 2026 six runs through a script like ph heavy looked like a ph that had become slow.
+# to about 40, and on 26 December 2026 six runs at that priority looked like a ph that had become slow.
 ref: the design record, 004-publish/echo-2.md
 size 160 40
 newtab S /bin/sh

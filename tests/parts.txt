@@ -417,7 +417,7 @@ mac3-heavy 2.3
 mac4-health 1.0
 mac5-bench-priority 2.7 mac
 mac6-heavy-places 38.0
-mac7-heavy-suites 22.9
+mac7-heavy-held-back 22.9
 mac9-heavy-order 7.7
 n01-find-words 0.1
 n02-find-update 0.3
