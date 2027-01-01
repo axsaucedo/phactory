@@ -1,15 +1,17 @@
 // The page of its tasks on the right half of the phantom's tab: `ph phantom-panel` in a pane of its own, which shows tasks.md with
 // the editor of `ph view` and follows it. It is locked there: the phantom writes that file. The daemon opens that pane and keeps it open (core/lead.rs). The notes he leaves there are in
 // a file of the phantom's, which the hook that waits behind its turns looks at (wait.rs), so they arrive while the page is open.
-// With `ph set panel=floor` the Phactory Floor that came with ph stands there in place of the page, and with `panel=COMMAND` a program of
-// his. It writes into that file.
+// The Phactory Floor stands there in place of the page if it came with ph, or what a plugin or `ph set panel=` names. That writes into that file.
 // Not here: the page itself, which is the editor's.
 use super::dir;
-use crate::{client, notes, plug, view};
+use crate::{agents, client, notes, plug, view};
 use serde_json::json;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 use std::time::Duration;
+
+/// Python would write into the folder of a plugin, which is then not what the host user said yes to.
+const NO_CACHE: (&str, &str) = ("PYTHONDONTWRITEBYTECODE", "1");
 
 fn file() -> String {
     format!("{}/page-comments.txt", dir())
@@ -18,9 +20,33 @@ fn file() -> String {
 /// The command of the program that he has there in place of the page of its tasks. Of `floor` it is the whole path of the one that came
 /// with ph, and the bare name if none did.
 pub fn other() -> Option<String> {
+    let (name, command) = now("panel");
+    if ["on", "off"].contains(&&*name) { None } else if command.is_empty() { Some(name) } else { Some(command) }
+}
+
+/// What the host user set, and the plugin that counts if they set nothing.
+fn settled(key: &str) -> (String, Option<(String, String)>) {
     let settings = super::wait::settings();
-    let said = settings["panel"].as_str().filter(|p| !p.is_empty() && *p != "off")?;
-    Some(if said == "floor" { plug::floor().ok() } else { None }.unwrap_or(said.into()))
+    let set = settings[key].as_str().unwrap_or_default().to_string();
+    let by = serde_json::from_value::<plug::By>(settings["by"].clone()).unwrap_or_default().remove(key).filter(|_| set.is_empty());
+    (set, by)
+}
+
+fn now(key: &str) -> (String, String) {
+    let (set, by) = settled(key);
+    plug::now(&client::dir(), key, &set, &by.map(|b| (key.to_string(), b)).into_iter().collect())
+}
+
+/// `ph phantom-map`: the map of a plugin, if its files are still those of the yes.
+pub fn map() -> i32 {
+    let command = settled("map").1.ok_or("no plugin has set a map".to_string()).and_then(|by| plug::set_by(&client::dir(), "map", &by));
+    let why = match command {
+        Ok(c) => format!("cannot start {c}: {}", Command::new("/bin/sh").args(["-c", &format!("exec {c}")]).env(NO_CACHE.0, NO_CACHE.1).exec()),
+        Err(e) => e,
+    };
+    println!("{why}\nAny line closes this.");
+    let _ = std::io::stdin().read_line(&mut String::new());
+    1
 }
 
 /// Runs the editor in this pane, or that program. After a restart it is there before his window is, and the editor needs to know that pictures
@@ -52,10 +78,16 @@ pub fn show() -> i32 {
         }
         std::thread::sleep(Duration::from_secs(1));
     }
-    let map = super::wait::settings()["map"].as_str().map(String::from);
-    if let Some(command) = other {
+    let map = match settled("map") {
+        // Its files can change while this pane is open, so they are looked at each time it opens.
+        (_, Some(_)) => Some(format!("{} phantom-map", agents::quoted(&std::env::current_exe().unwrap_or_default().display().to_string()))),
+        _ => Some(now("map")).filter(|m| m.0 != "off").map(|m| m.1),
+    };
+    // Anew, since hours can lie between the start of this pane and a window, in which the files of a plugin can change.
+    if let Some(command) = self::other() {
         let me = std::env::current_exe().unwrap_or_default();
-        let e = Command::new("/bin/sh").args(["-c", &command]).envs([("PH_BIN", me.display().to_string()), ("PH_SOCK", client::sock()), ("PH_PANE", client::my_pane()), ("PH_THEME", view::theme()), ("PH_GRAPH", map.unwrap_or_default()), ("PH_NOTES", file()), ("PH_ASKS", format!("{}/asks.json", dir())), ("PH_ANSWERS", format!("{}/answers.json", dir()))]).current_dir(dir()).exec();
+        let e = Command::new("/bin/sh").args(["-c", &command]).envs([("PH_BIN", me.display().to_string()), ("PH_SOCK", client::sock()), ("PH_PANE", client::my_pane()), ("PH_THEME", view::theme()), ("PH_GRAPH", map.unwrap_or_default()), ("PH_NOTES", file()), ("PH_ASKS", format!("{}/asks.json", dir())), ("PH_ANSWERS", format!("{}/answers.json", dir())),
+            (NO_CACHE.0, NO_CACHE.1.into())]).current_dir(dir()).exec();
         eprintln!("ph: cannot start {command}: {e}");
         return 1;
     }
@@ -95,10 +127,12 @@ fn fresh(now: &[String], had: &[String]) -> Vec<String> {
         let (a, b) = (parts(a), parts(b));
         a.1 == b.1 && (a.0 == b.0 || a.2 == b.2)
     };
-    let same: [fn(&str, &str) -> bool; 2] = [|a, b| a == b, close];
-    for same in &same[..if other().is_some() { 1 } else { 2 }] {
-        // Each had one stands for one that is there, or a second "yes" would go for the first.
-        new.retain(|c| had.iter().position(|h| same(h, c)).map(|i| had.remove(i)).is_none());
+    // Each had one stands for one that is there, or a second "yes" would go for the first.
+    let mut drop = |new: &mut Vec<String>, same: fn(&str, &str) -> bool| new.retain(|c| had.iter().position(|h| same(h, c)).map(|i| had.remove(i)).is_none());
+    drop(&mut new, |a, b| a == b);
+    // Asked last and only then: this runs every few seconds, and `other` reads all files of a plugin.
+    if !new.is_empty() && other().is_none() {
+        drop(&mut new, close);
     }
     new
 }

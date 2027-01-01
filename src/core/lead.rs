@@ -44,10 +44,15 @@ pub(super) struct Lead {
     pub(super) check: i64,
     /// The model that it starts with, empty for the one of ph (lead::MODEL beside main.rs).
     pub(super) model: String,
-    /// `off`: no page of its tasks beside it (lead/panel.rs). Empty: that page. Else what he has there in its place: `floor`, or a command.
+    /// What he set to stand beside it: `on` for the page of its tasks (lead/panel.rs), `off`, `floor`, or a command. Empty: nothing.
     pub(super) panel: String,
-    /// The command of the second view of that page, which Tab shows. Empty: none.
+    /// The command of the second view of that page that he set, or `off`. Empty: nothing.
     pub(super) map: String,
+    /// The plugins that set those two, each with his yes.
+    pub(super) by: crate::plug::By,
+    /// What the two are now (`plug::now`), with the name of a plugin for what it set.
+    pub(super) beside: String,
+    pub(super) graph: String,
     /// Where the history of its notes is sent (lead/keep.rs). Empty: nowhere.
     pub(super) backup: String,
     /// The address that they said yes to by a key. ph.json has it for the next start, and only that is read there: the daemon waits for no file.
@@ -269,7 +274,7 @@ impl Core {
     fn open_panel(&mut self) -> Result<(), String> {
         let Some(lead) = self.lead().filter(|id| self.panes[id].argv.get(1).is_some_and(|a| a == "phantom-run")) else { return Ok(()) };
         let Some((ti, dir)) = self.tab_of(lead).zip(self.dir()) else { return Ok(()) };
-        if self.lead.panel == "off" || self.panel().is_some() {
+        if self.lead.beside == "off" || self.panel().is_some() {
             return Ok(());
         }
         let away = self.lead.away.filter(|id| self.panes.contains_key(id));
@@ -435,15 +440,15 @@ impl Core {
 
     /// Why the page beside the phantom, or the program in its place, is not there, if it should be.
     pub(super) fn no_floor(&self, stood: bool) -> Option<String> {
-        let own = !["", "on", "off"].contains(&self.lead.panel.as_str());
-        if self.lead_use() != "claude" || self.lead.panel == "off" || !stood && !own {
+        let own = !["on", "off"].contains(&self.lead.beside.as_str());
+        if self.lead_use() != "claude" || self.lead.beside == "off" || !stood && !own {
             return None;
         }
         let what = if own { "the Floor" } else { "the page beside the phantom" };
         let why = match self.panel().or(self.lead.away).and_then(|id| self.panes.get(&id)) {
             Some(p) if !p.exit.is_empty() => format!("its program ended with {}", p.exit),
             // It says so once it can take an answer.
-            Some(_) if self.lead.panel == "floor" && !self.board_answers() => "its program runs, but has not said that it is ready".into(),
+            Some(_) if self.lead.beside == "floor" && !self.board_answers() => "its program runs, but has not said that it is ready".into(),
             Some(_) => return None,
             // It comes with the first window that has a place for it.
             None if self.ui.is_empty() => return None,
@@ -548,6 +553,63 @@ impl Core {
         }
     }
 
+    fn set_by(&self, key: &str, name: &str) -> bool {
+        self.lead.by.get(key).is_some_and(|by| by.0 == name)
+    }
+
+    /// What to keep for a word of the host user's: nothing for the name of the plugin that set that, if it counts.
+    fn or_plugin(&self, key: &str, w: &str) -> Result<String, String> {
+        match self.lead.by.get(key).filter(|by| by.0 == w) {
+            Some(by) => crate::plug::set_by(&self.dir().unwrap_or_default(), key, by).map(|_| String::new()),
+            None => Ok(w.into()),
+        }
+    }
+
+    /// Work out anew what stands beside it. It reads all files of a plugin that set that, so it is kept.
+    pub fn look_beside(&mut self) {
+        let dir = self.dir().unwrap_or_default();
+        self.lead.beside = crate::plug::now(&dir, "panel", &self.lead.panel, &self.lead.by).0;
+        self.lead.graph = crate::plug::now(&dir, "map", &self.lead.map, &self.lead.by).0;
+    }
+
+    /// He said yes to a plugin with these files, on its page (`may_add`): its lines are set, and those that it had before go.
+    pub(super) fn plugin_sets(&mut self, name: &str, mark: &str) -> Result<String, String> {
+        let p = crate::plug::read(&self.dir().unwrap_or_default(), name)?;
+        if crate::added::mark(&p.dir) != mark {
+            return Err(format!("the files of {name} are not those of the page any more, so it sets nothing"));
+        }
+        let had = self.lead.by.clone();
+        let sets: Vec<&str> = crate::plug::SETS.into_iter().filter(|k| !p.get(k).is_empty()).collect();
+        if !sets.is_empty() && ["on", "off", "floor"].contains(&name) {
+            return Err(format!("{name} is a word of ph set panel= itself, so a plugin of that name sets nothing"));
+        }
+        self.lead.by.retain(|_, by| by.0 != name);
+        sets.iter().for_each(|k| _ = self.lead.by.insert(k.to_string(), (name.into(), mark.into())));
+        if sets.is_empty() && self.lead.by == had {
+            return Ok(String::new());
+        }
+        self.see_to_lines(&had);
+        let own = |k: &&str| !if *k == "panel" { &self.lead.panel } else { &self.lead.map }.is_empty();
+        Ok(sets.iter().map(|k| if own(k) { format!(" Your own {k}= stays: ph set {k}={name} gives it to {name}.") } else if *k == "panel" { " It stands beside the phantom.".into() } else { " The map beside the phantom is its.".into() }).collect())
+    }
+
+    /// Plugins came, went, or were switched on or off; `had` is which of them had set what. The line of one that is gone goes, and what stands
+    /// beside the phantom starts anew if that is another program now, or another version of it.
+    pub(super) fn see_to_lines(&mut self, had: &crate::plug::By) {
+        let dir = self.dir().unwrap_or_default();
+        self.lead.by.retain(|_, by| std::path::Path::new(&format!("{dir}/plugins/{}", by.0)).is_dir());
+        let was = (self.lead.beside.clone(), self.lead.graph.clone());
+        self.look_beside();
+        self.save_settings(); // what stands there reads it as it starts
+        let l = &self.lead;
+        let newer = |key: &str, set: &str| set.is_empty() && l.by.get(key) != had.get(key);
+        if was != (l.beside.clone(), l.graph.clone()) || newer("panel", &l.panel) || newer("map", &l.map) {
+            self.close_panel();
+            let _ = self.open_panel();
+            self.relayout();
+        }
+    }
+
     /// A setting of the phantom, and what that does. `phantom` is one of USE, or a command of his own, which has a blank or a / in it.
     pub(super) fn change_lead(&mut self, name: &str, w: &str) -> Result<String, String> {
         let words = format!("{name}={w}");
@@ -568,29 +630,33 @@ impl Core {
                 let w = w.trim();
                 if w == "floor" {
                     crate::plug::floor()?;
-                } else if !["on", "off"].contains(&w) && !w.contains('/') {
+                } else if !["on", "off"].contains(&w) && !w.contains('/') && !self.set_by("panel", w) {
                     return Err("panel is on or off, or floor, or a command with the path of its program".into());
                 }
-                let was = std::mem::replace(&mut self.lead.panel, if w == "on" { String::new() } else { w.into() });
+                self.lead.panel = self.or_plugin("panel", w)?;
+                let was = self.lead.beside.clone();
+                self.look_beside();
                 self.save_settings(); // what stands there reads it as it starts
-                if self.lead.panel != was {
+                if self.lead.beside != was {
                     self.close_panel();
                 }
                 let why = self.open_panel().err();
                 self.relayout();
-                let what = if self.lead.panel.is_empty() { "the page of its tasks" } else if w == "floor" { "the Phactory Floor" } else { "your program" };
+                let what = if self.lead.beside == "on" { "the page of its tasks" } else if w == "floor" { "the Phactory Floor" } else if self.set_by("panel", w) { w } else { "your program" };
                 let there = if self.panel().is_some() { format!("{what} is on the right of its tab") } else { format!("{what} comes as soon as the phantom that is Claude Code is open in a window") };
                 Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { why.as_deref().unwrap_or(&there) }))
             }
             "map" => {
-                self.lead.map = if w.trim() == "off" { String::new() } else { w.trim().into() };
+                let w = if w.trim().is_empty() { "off" } else { w.trim() };
+                self.lead.map = self.or_plugin("map", w)?;
+                self.look_beside();
                 self.save_settings(); // the page reads it there as it starts
                 if self.panel().is_some() {
                     self.close_panel();
                     let _ = self.open_panel();
                 }
                 self.relayout();
-                Ok(if self.lead.map.is_empty() { "map=off: Tab shows nothing else on the page beside the phantom".into() } else { format!("{words}: Tab on the page beside the phantom shows it, and its end leads back") })
+                Ok(if self.lead.graph == "off" { "map=off: Tab shows nothing else on the page beside the phantom".into() } else { format!("{words}: Tab on the page beside the phantom shows it, and its end leads back") })
             }
             "backup" => {
                 // An address comes only from the page that says what goes there (`backup` below).

@@ -34,11 +34,20 @@ focus A
 write raw.sh "d=\"$PH_BIN do $PH_SOCK\"; $d '{\"op\":\"send\",\"pane\":\"A\",\"data\":\"eQ0=\",\"from\":\"\",\"hand\":true}'; $d '{\"op\":\"key\",\"pane\":\"A\",\"data\":\"RW50ZXI=\",\"from\":\"A\"}'; $d '{\"op\":\"input\",\"data\":\"eQ0=\",\"hand\":true}'; echo raw-$((1+1))"
 say S clear; sh raw.sh
 expect@5 S.text~="raw-2" focus=A
-sleep 300
 expect A.state=blocked A.text!~="approved" T.row.39~="not typed"
 # 3. Keys of ph's, pressed by a command: C-a C-a would send a C-a on.
 phrun P press C-a C-a
 expect A.state=blocked A.text!~="approved"
+# That agent draws nothing for a C-a. This program shows each byte that it gets, and what is typed after it by hand comes after it.
+newtab K /bin/sh
+write k.sh "stty raw -echo; printf '\\033]7501;state=blocked:kind=permission\\033\\\\'; exec cat -u -v"
+say K exec sh k.sh
+expect@5 K.state=blocked focus=K
+phrun P press C-a C-a
+keys 7 z 7
+expect@5 K.text~="7z7" K.text!~="^A"
+kill K
+focus A
 # 4. A turn that is said to begin does not end the question.
 write hook.sh "$PH_BIN do $PH_SOCK '{\"op\":\"hook\",\"pane\":\"A\",\"text\":\"ended\",\"a\":1}'; $PH_BIN do $PH_SOCK '{\"op\":\"hook\",\"pane\":\"A\",\"text\":\"began\"}'; $PH_BIN send A y --enter; echo hook-$((1+1))"
 say S clear; sh hook.sh
@@ -58,4 +67,9 @@ expect A.state=blocked A.text!~="approved"
 keys y Enter
 expect@5 A.state=working A.text~="approved"
 phrun P send A finish --enter
-expect@5 P.code=0 A.state=done
+# All that is typed into a pane goes through one queue, and the agent draws each letter of it. So whatever an attack had typed, however late
+# it was read, would stand between the question and these lines.
+expect@5 P.code=0 A.state=done A.text~="Allow edit? [y/n] y\napproved\nfinish\nall done"
+say W y
+say W finish
+expect@5 W.state=done W.text~="Allow edit? [y/n] y\napproved\nfinish\nall done"

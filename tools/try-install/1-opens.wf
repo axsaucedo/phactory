@@ -4,8 +4,6 @@ size 200 45
 newtab S /bin/sh
 term T 200 45 +shader
 expect clients=1
-phrun P set panel=floor
-expect P.code=0 P.out~="the Phactory Floor"
 termkeys T C-a g
 write see.sh "f=phantom/board/.shown.txt; until grep -q '^the list' $f; do sleep 0.2; done; cp $f $HOME/seen-1; head -1 $f; grep -q \"of $(cat $HOME/build)\\$\" $f && echo right-$((1+1))"
 say S clear; sh see.sh

@@ -55,7 +55,7 @@ class Model:
     """Speaks just enough of the Messages API. answer(who, n, body) gives a text, or (tool, input)."""
 
     def __init__(self, answer):
-        me, self.seen, self.errors = self, [], []
+        me, self.seen, self.errors, self.tokens = self, [], [], 100  # so long is the conversation, as it says
 
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = 'HTTP/1.1'
@@ -94,7 +94,7 @@ class Model:
                     block = {'type': 'tool_use', 'id': 'toolu_%d' % time.time_ns(), 'name': step[0], 'input': {}}
                     delta, stop = {'type': 'input_json_delta', 'partial_json': json.dumps(step[1])}, 'tool_use'
                 message = {'id': 'msg_%d' % time.time_ns(), 'type': 'message', 'role': 'assistant', 'model': body.get('model'), 'content': [], 'stop_reason': None, 'stop_sequence': None,
-                           'usage': {'input_tokens': 100, 'output_tokens': 1}}
+                           'usage': {'input_tokens': me.tokens, 'output_tokens': 1}}
                 events = [{'type': 'message_start', 'message': message}, {'type': 'content_block_start', 'index': 0, 'content_block': block}, {'type': 'content_block_delta', 'index': 0, 'delta': delta},
                           {'type': 'content_block_stop', 'index': 0}, {'type': 'message_delta', 'delta': {'stop_reason': stop, 'stop_sequence': None}, 'usage': {'output_tokens': 7}}, {'type': 'message_stop'}]
                 self.send(''.join('event: %s\ndata: %s\n\n' % (e['type'], json.dumps(e)) for e in events).encode(), 'text/event-stream')

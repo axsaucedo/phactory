@@ -8,7 +8,7 @@ use super::views::What;
 use crate::state::State;
 use crate::copy::{Copy, Outcome};
 use crate::input::{self, Ev, KeyEv};
-use crate::layout::{self, Dir, PaneId};
+use crate::layout::{self, Dir, PaneId, Rect};
 use crate::look;
 use crate::plug;
 use crate::rows;
@@ -46,6 +46,8 @@ pub(super) enum Drag {
     Float,
     /// Moving the sidebar's edge, held this many cells right of it.
     Side { grab: i32 },
+    /// The press went to the pane's program, which has the moves and the release too, wherever the pointer is then.
+    Theirs(PaneId),
 }
 
 impl Core {
@@ -183,6 +185,11 @@ impl Core {
                 if let Ev::Key(k) = &e {
                     let mut top = p.top() as i64;
                     let was = top;
+                    if (k.is('[', Mods::empty()) || k.is(']', Mods::empty())) && p.copy.as_ref().is_some_and(|c| c.prompt.is_none()) {
+                        p.copy_command(k.is('[', Mods::empty()));
+                        p.follow_copy();
+                        continue;
+                    }
                     let Some(c) = p.copy.as_mut() else { continue };
                     match c.key(&p.term, k, &mut top, p.rows as u32) {
                         Outcome::Stay => {
@@ -261,7 +268,7 @@ impl Core {
                 Ev::Key(k) => {
                     if k.key == Key::Enter && k.mods.is_empty() {
                         enter = true;
-                        p.entered = Some(std::time::SystemTime::now());
+                        p.entered = Some(crate::proc::file_clock());
                     }
                     p.his_key(&k);
                     first = p.runs_again(&bytes, self.hand);
@@ -635,6 +642,19 @@ impl Core {
                     p.show(Some(top));
                 }
             }
+        } else if k.is('y', none) && let Some(p) = f.and_then(|id| self.panes.get(&id)) {
+            // What the last command wrote, from wherever he is in the pane.
+            let said = match p.last_output() {
+                Ok(text) if text.is_empty() => "the last command wrote nothing".into(),
+                Ok(text) => {
+                    let n = text.lines().count();
+                    self.clip = Some(text.clone().into_bytes());
+                    self.buffer = text;
+                    format!("copied {n} line{} of the last command", if n == 1 { "" } else { "s" })
+                }
+                Err(e) => e,
+            };
+            self.say_key("C-a", k, said);
         } else if k.is(',', none) && f.is_some() {
             self.rename = f.map(|id| (id, None));
         } else if k.is('z', none) && f.is_some() {
@@ -726,7 +746,18 @@ impl Core {
         }
         // A drag that started on a divider or in a pane follows the
         // pointer wherever it goes until the button comes up.
-        if let Some(d) = self.drag {
+        if let Some(Drag::Theirs(id)) = self.drag {
+            if left && (motion || !m.press) {
+                if !m.press {
+                    self.drag = None;
+                }
+                let bx = self.popup_box().or(self.zoomed()).into_iter().chain(self.boxes(self.cur)).find(|b| b.0 == id);
+                if let Some(r) = bx.map(|(_, bx)| layout::inner(bx, self.pad())).filter(|r| r.w > 0 && r.h > 0) {
+                    self.hand_on(id, r, true, m);
+                }
+                return;
+            }
+        } else if let Some(d) = self.drag {
             if motion && left {
                 self.drag_to(d, m);
                 return;
@@ -887,6 +918,15 @@ impl Core {
             }
             return;
         }
+        if click && left && inside && tracking {
+            self.drag = Some(Drag::Theirs(id));
+        }
+        self.hand_on(id, r, inside, m);
+    }
+
+    /// A mouse event for the program of a pane that asked for it, with its place in the pane's own cells.
+    fn hand_on(&mut self, id: PaneId, r: Rect, inside: bool, m: input::MouseEv) {
+        let (wheel, motion) = (m.b & 64 != 0, m.b & 32 != 0);
         let hand = self.hand;
         let no_line = !hand && self.only_theirs(id);
         let Some(p) = self.panes.get_mut(&id).filter(|p| p.exit.is_empty() && (hand || !p.at_prompt() && !no_line)) else { return };
@@ -946,6 +986,8 @@ impl Core {
     fn drag_to(&mut self, d: Drag, m: input::MouseEv) {
         match d {
             Drag::Side { grab } => self.set_side_width(m.x - grab),
+            // Its moves went to its program before this.
+            Drag::Theirs(_) => {}
             Drag::Float => self.float_mouse("moved", &m),
             Drag::Border { dir, at, cross, grab } => {
                 let area = self.area();

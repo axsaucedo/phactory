@@ -144,6 +144,7 @@ pub fn run(a: Args) -> i32 {
     }
     let mut core = Core::new(cfg, tx.clone());
     core.load_settings();
+    core.look_beside();
     if a.restore {
         core.restore();
     }

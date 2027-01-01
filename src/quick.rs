@@ -348,6 +348,17 @@ impl Box {
         if p.on > 0 && (k.key == Key::Enter && !k.mods.is_empty() || k.is('j', Mods::CTRL)) {
             return Did::Nothing;
         }
+        // In the empty prompt of a new one `!` makes it a command, and Backspace takes that back.
+        if p.was.is_none() && p.on == 0 && self.text.is_empty() {
+            if !self.shell && k.text == "!" {
+                self.shell = true;
+                return Did::Edited;
+            }
+            if self.shell && k.key == Key::Backspace {
+                self.shell = false;
+                return Did::Edited;
+            }
+        }
         self.swap();
         let did = self.key(k, cols);
         self.swap();

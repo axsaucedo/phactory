@@ -1,0 +1,672 @@
+# How the workflows are split into parts, read by tools/parts.py: name, seconds, and a word. The seconds are of GitHub's Linux, where parts
+# are played, or of a Mac where Linux has none. A workflow without a line is played all the same, and counts as 3 s.
+# alone: it judges a time, so nothing else may run beside it. mac: only a Mac can check it, such as the Floor's (at..) and those with a page, which md-editor draws by the Mac's libraries.
+a01-notify-log 0.7
+a02-banners 2.2
+a03-notify-many 1.2
+a04-notify-restart 1.3
+a05-notify-install 0.2
+a06-notify-no-app 0.3
+a07-notify-in-ph 1.1
+a08-notify-stays 1.4
+a09-notify-click 1.6
+a10-notify-window 1.4
+a11-notify-turn-end 11.1
+a12-needs-him 1.0
+a13-needs-restart 0.1
+a14-prompt-no-record 0.5
+a15-waiting 1.0
+a16-what-reaches-him 0.9
+a17-a-banner-for-every-row 1.7
+a18-a-snooze-that-ends 2.4
+at01-only-the-keyboard-answers 5.0 mac
+at02-asked-on-the-floor 3.5 mac
+at03-its-own-dialog 0.5 mac
+at04-the-five-acts 1.2 mac
+at05-a-yes-is-typed-there 1.8 mac
+at06-a-yes-presses-the-key 1.8 mac
+at07-a-yes-after-the-question 8.6 mac
+at08-the-questions-of-codex 0.5 mac
+at09-copilot-at-its-line 1.5 mac
+at10-whose-window-it-is 6.6 mac
+at11-the-floor-that-ph-opened 0.3 mac
+at12-keys-in-a-server-of-windows 1.6 mac
+at13-the-questions-of-copilot 0.2 mac
+at14-a-long-command-has-no-yes 1.7 mac
+at15-something-comes-of-a-yes 6.8 mac
+at16-what-only-looks-like-an-effect 2.9 mac
+at17-the-screen-before-each-key 8.1 mac
+at18-one-answer-is-one-line 0.3 mac
+at19-they-type-while-ph-is-at-the-list 3.8 mac
+at20-the-next-question-and-the-end 0.3 mac
+at21-a-later-answer-hides-nothing 3.5 mac
+at22-a-question-has-its-options 2.1 mac
+at23-asked-at-its-start 0.7 mac
+at24-one-answer-for-several 1.4 mac
+at25-copilot-with-a-status-line 0.3 mac
+at26-an-old-question-under-a-new-copilot 0.3 mac
+at27-the-title-is-not-the-question 0.4 mac
+at28-the-phantom-answers-copilot 4.3 mac
+at29-copilot-asks-without-a-plain-yes 0.5 mac
+at30-the-question-has-changed 2.8 mac
+at31-copilot-asks-for-a-path 2.0 mac
+at32-the-project-before-the-question 2.7 mac
+at33-a-quoted-question-above-another 1.4 mac
+at34-an-answer-to-a-run-that-stopped 1.3 mac
+at35-an-old-question-under-a-new-claude 0.3 mac
+at36-the-same-question-asked-again 0.2 mac
+at37-why-it-asks-again 3.6 mac
+at38-a-question-after-a-block 7.1 mac
+at39-nobody-stands-at-a-menu 2.2 mac
+at40-a-card-holds-nothing-up 3.0 mac
+at41-a-question-in-a-small-pane 0.1 mac
+at42-ph-hangs-while-it-holds 19.5 mac
+at43-what-a-command-does 2.1 mac
+at44-asked-before-it-runs 1.5 mac
+at45-copilot-waits-for-a-yes 4.1 mac
+at46-codex-asks-before-it-runs 6.3 mac
+at47-what-copilot-asks-in-short 6.0 mac
+at48-why-copilot-failed 1.2 mac
+at49-written-out-in-full 3.0 mac
+at50-a-named-session-gets-its-card 3.0 mac
+at51-who-gets-a-card-that-holds 3.0 mac
+at52-codex-asks-about-its-hooks 39.2 mac
+at53-which-sign-was-missing 3.0 mac
+at54-a-yes-with-what-the-files-say 2.4 mac
+at55-why-copilot-failed-beside-a-subagent 3.0 mac
+at56-a-card-after-a-restart 3.0 mac
+at57-less-to-read 3.0 mac
+at58-a-question-that-changes-between-two-keys 3.0 mac
+at59-the-page-of-an-event-without-hooks 3.0 mac
+b01-children-seen 2.6
+b02-child-waits 5.5
+b03-children-end 1.4 alone
+b04-workers-shown 1.1
+b05-copilot-behind 0.6
+c01-outer-colours 4.1
+c02-copy-keys-tmux 1.2
+c03-copy-drawn 0.2
+c04-copy-while-trimmed 0.0
+c05-clipboard 0.1
+c06-program-clipboard 0.2
+d01-attach-draws 0.0
+d02-split-drawn 0.1
+d03-input-real-client 0.1
+d04-reattach-identical 0.2
+d05-resize 0.1
+d06-states-drawn 1.1
+d07-done-unseen-focus 0.2
+d08-wheel 0.2
+d09-agent-commands 0.4
+d10-selfstart 0.1
+d11-restore-terminal 0.1
+d12-keys 0.3
+d13-env 0.0
+d14-log 0.1
+d15-attach-pane 0.0
+d16-moves-and-names 0.2
+d17-kill-server-forgets 0.1
+d18-bell-title 0.1
+d19-border-follows-program 3.7
+d20-attach-pane-closes 0.0
+d21-attach-session 0.1
+d22-ls-session 0.2
+d23-erased-background 0.1
+d24-held-frame 1.5
+d25-clean-daemon 0.3
+d26-new-options 0.0
+d27-wait-as-ls 0.8
+d28-only-changed-rows 1.0
+d29-wide-in-every-terminal 0.6
+d30-restart 0.3
+d31-restart-fails 15.2
+d32-restart-path 0.2
+d33-one-daemon-too-many 1.7
+d34-names 0.1
+d35-the-window-in-use 0.2
+d36-a-start-keeps-the-settings 6.1
+d37-kill-server-has-ended 1.8
+d38-kill-server-asks-for-force 0.3
+d39-a-folder-with-controls 0.4
+d40-a-window-that-answers-late 3.3 mac
+d41-a-start-says-how-far-it-is 0.0
+d42-the-log-by-day 2.2
+d43-the-log-says-what-ended 0.4
+d44-a-folder-of-their-own 0.0
+d45-the-log-says-that-a-turn-was-closed 0.2
+d46-the-log-says-when-ph-started 0.0
+d47-the-log-names-what-waited-its-turn 3.6
+d48-no-word-of-a-yes-in-the-log 0.0
+d49-no-answer-of-the-floor-in-the-log 1.5
+d50-no-question-of-a-card-in-the-log 0.8
+dm01-demo 0.3
+e01-editor-moves 0.2
+f1a-exit-codes 0.3
+f1b-killed-by-signal 0.1
+f1c-close-ignores-hangup 2.0
+f1d-exit-after-restore 0.1
+f1e-signals-reach-programs 0.6
+f1g-program-does-not-end 1.3 mac
+f1h-ended-program-is-not-stuck 13.1
+f1i-what-a-pane-leaves 14.6
+f2a-move-pane 0.1
+f2b-reorder-tabs 0.0
+f2c-move-then-crash 0.0
+f2d-swap-pane 0.2
+f2e-arrange 0.7
+f2f-failed-split 0.2
+f2h-a-pane-goes-on 0.4
+f2i-a-changed-tab-stays-changed 0.4
+f3a-history-read 0.0
+f3b-history-cap 0.2
+f4a-stream-backpressure 2.6 alone
+f4b-stream-per-pane 0.0
+f4c-stream-ends 1.1
+f5a-copy-line 0.0
+f5b-copy-wrap-wide 0.0
+f5c-copy-history 0.0
+f7-one-daemon 5.2
+f8-dying-daemon 1.1
+f9-a-copy-of-the-layout 0.1
+fl01-float 0.8
+fl02-float-makes-way 0.7
+fl03-float-mouse 0.6
+fl04-float-refused 0.8
+fl05-float-among 0.7
+g01-pictures 1.6
+g02-pictures-refused 0.1
+g03-pictures-scroll 1.0
+g04-view-page 0.4 mac
+g05-view-notes 0.7 mac
+g06-view-others 0.8 mac
+g07-view-print 1.2 mac
+g08-view-swipe 0.2 mac
+g09-view-select 0.2 mac
+g10-view-notes-ends 1.2 mac
+g11-view-notes-order 2.2 mac
+g12-view-clicks 0.3 mac
+g13-view-note-keys 0.2 mac
+g14-view-to-a-pane 1.0 mac
+g15-view-beside-sidebar 0.4 mac
+g16-page-on-a-pane 1.8 mac
+g17-page-waits 1.5 mac
+g18-page-zoom 1.6 mac
+g19-page-moves 1.3 mac
+g20-page-narrow 0.5 mac
+g21-page-shader 1.7 mac
+g22-view-mermaid 0.8 mac
+g23-view-links 0.6 mac
+g24-view-watch 1.8 mac
+g25-page-after-another-terminal 1.4 mac
+g26-edit-a-page 1.4 mac
+g27-comments-on-code 1.3 mac
+g28-comments-reach-the-session 5.1 mac
+g29-comments-that-do-not-arrive 1.4 mac
+g30-comments-again 2.3 mac
+g30-page-stays 0.1
+g31-a-comment-whose-words-are-gone 0.2 mac
+g32-reading-changes-nothing 0.7 mac
+g33-a-block-of-a-page-runs 0.8 mac
+g34-a-point-of-a-list 0.9 mac
+g34-the-editor-is-a-plugin 0.1
+g36-a-picture-is-only-a-picture 0.1
+g37-a-diff-starts-no-program 0.5 mac
+g38-comments-that-cannot-be-written 1.8 mac
+g39-a-page-leaves-the-front 3.0 mac
+g41-comments-on-a-page-open-for-weeks 3.0 mac
+h01-wheel-history 0.1
+h02-scroll-keys-reattach 0.1
+h03-wheel-trackpad 0.1
+hd01-hide-and-show 0.6
+hd02-visit 1.7
+hd03-still-asks 1.1
+hd04-survives 0.4
+hd05-keys-in-a-visit 2.2
+hd06-hide-key 0.5
+hd07-hidden-needs 0.3
+i01-split-input 0.1
+i02-input-never-ends 0.2
+i03-huge-paste 0.3
+i04-letters-unread 1.0 alone
+i05-replies-are-not-typing 0.2
+i06-a-text-that-has-no-room 0.4
+i07-a-message-that-has-no-room 0.6
+i08-typed-and-no-room 3.3
+i09-an-enter-that-has-no-room 0.4
+i10-an-enter-of-a-session-that-has-no-room 1.2
+i11-a-message-whose-enter-has-no-room 4.0
+j01-new-beside 0.2
+j02-wait-several 0.4
+j03-agent-quits 0.1
+j04-started-by 0.8
+j05-arrange 0.3
+j06-send-keys 0.1
+j07-every-command 0.3
+j08-skill-file 0.0
+j09-wait-for-an-answer 0.1
+j10-state-of-the-reporter 6.8
+j11-wait-any 1.6
+j12-wait-needs 0.1
+j13-wait-stalled 0.1
+j14-tell 1.8
+j15-tell-yes 0.5
+j16-wait-since 0.4
+j17-needs-and-the-lead 1.0
+j18-tell-one-that-asked 1.1
+j19-stalled-commit 6.4
+j20-empty-pane 0.8
+j21-closed-pipe 6.4
+j22-said-plainly 0.3
+j23-yes-ends-the-need 1.3
+j24-wait-until 0.1
+j25-wait-what-stands 1.1
+j26-tell-all-at-once 1.0
+j27-apply 0.1
+j28-apply-refused 0.1
+j29-tabs-by-name 0.1
+j30-who-line-of-his-own 0.3
+j31-what-an-agent-is-told 16.6
+j32-tell-his-line 1.9
+j33-level-of-a-pane 1.5
+j34-tell-held 3.0
+j35-tell-keys-that-type-nothing 3.4
+j36-the-daemon-knows-who-asks 8.2
+j37-only-what-it-started 2.8
+j38-hangs 1.8
+j39-waits-for-a-calm-mac 2.3
+j40-a-turn-that-does-not-move 1.1
+j41-no-secret-in-a-row 0.5
+j42-a-wait-that-was-killed 6.6
+j43-no-second-sender 1.1
+j44-typed-and-not-sent 0.9
+j45-arrived-is-not-lost 7.0
+j49-the-texts-arrive 1.4
+j50-what-a-closed-pane-left-running 5.8
+j51-who-opened-it-is-kept 0.8
+j52-copilot-takes-a-message-late 5.2
+j53-who-the-host-user-is 10.4
+j54-compact 6.2
+j55-compact-leaves-alone 2.6
+j56-messages-wait-for-a-compaction 7.5
+j57-who-may-compact 2.8
+j58-send-is-for-programs 3.0
+j59-send-after-a-restart 0.6
+j72-a-new-tab-is-a-move-away 3.0 mac
+k01-palette 2.3
+k02-commands 1.6
+k03-same-rows 1.6
+k04-every-key 0.3
+k05-direct-keys 0.5
+k06-shortcuts-key 0.4
+k07-prefix-key 0.7
+k08-lead 1.1
+k09-lead-mark 0.1
+k10-lead-restart 0.2
+k12-lead-needs-him 0.4
+k20-lead-setup 0.1
+k30-phantom 0.5
+k32-phantom-log 0.1
+k33-done-with-proof 0.3
+k34-mandate-in-place 0.5
+k35-phantom-wakes 9.4
+k36-backlog 0.1
+k37-phantom-wakes-at-a-time 1.3
+k38-phantom-way-back 2.7
+k39-one-look 0.1
+k39-phantom-plain 2.0
+k40-phantom-looks-at-what-ended 10.8
+k41-phantom-asked-once 3.1
+k42-phantom-model 0.5
+k43-restart-wakes-the-phantom 5.5
+k44-kill-wakes-the-phantom 3.1
+k45-a-line-for-after-the-restart 0.5
+k46-cut-and-nobody-saw-to-it 0.3
+k47-nothing-was-cut 2.8
+k49-phantom-panel 6.6 mac
+k50-phantom-map 3.0 mac
+k51-quit-is-gone-for-good 6.8
+k52-phantom-is-always-there 1.8
+k53-phantom-panel-in-the-usual-window 2.0 mac
+k54-a-phantom-that-is-late 0.2
+k55-the-phantom-stays 3.6 mac
+k56-a-board-beside-the-phantom 4.9 mac
+k57-phantom-hears-what-is-new 1.8
+k57-whose-yes-on-the-floor 2.6
+k58-messages-past-a-draft 6.3
+k59-an-answer-has-a-state 2.8
+k60-a-key-with-nothing-to-do 0.4
+k61-their-words-are-whole 0.2
+k62-the-card-before-the-first-start 1.2
+k63-the-first-question 1.2
+k64-no-phantom-no-claude-no-login 1.8
+k65-phantom-history 0.2
+k66-phantom-folder-with-its-own-git 0.1
+k67-phantom-backup 10.8
+k68-phantom-backup-refused 15.6
+k69-the-floor-by-its-name 2.0 mac
+k70-the-phantom-knows-its-floor 0.4
+k71-who-has-tried-it 1.9
+k74-phantom-restore 0.6
+k75-tried-and-the-phantom 1.8
+k76-a-new-phantom-has-its-files 0.1
+k77-no-name-in-what-ships 15.2
+k78-more-forms-of-a-secret 0.0
+k79-a-mac-without-claude 0.1
+k80-tried-and-wrong 1.6
+k81-the-old-page-of-the-phantom 20.0
+k82-c-a-on-the-floor 5.7
+k83-fuzzy-panes-in-the-palette 1.7
+k84-fuzzy-keys 0.8
+k85-a-closed-page-is-told-by-the-hook 2.7 mac
+k86-what-ph-types-is-not-their-word 0.1
+k87-a-wait-that-is-killed-loses-nothing 0.1
+k88-what-comes-while-a-wait-prints 0.1
+k89-what-the-phantom-may 0.1
+k92-whether-they-typed-that-answer 1.1
+k93-the-floor-from-the-start 3.0 mac
+l01-shader-numbers 0.7
+l02-shader-who 0.1
+l03-shader-restored 0.1
+l04-shader-moves 1.5
+l05-shader-colours-rest 3.0
+l06-look-settings 0.7
+l08-look-off 0.7
+l09-select-look 1.6
+l10-motion-connected 2.2
+l11-ghostty-config 0.9
+l12-look-limits 2.0
+l13-status-line 1.2
+l14-palette-after-kill 0.1
+l15-fade-ends 0.6
+l16-shader-of-another-ph 0.2
+l17-pad 1.1
+l18-tabs-pruned 0.0
+l19-logo-flow 4.1
+l20-power 1.6
+l21-neon 1.1
+l22-prompt 0.2
+l23-list-light 0.9
+l24-power-mark 4.4
+l25-cursor-light 3.6
+l26-shader-note 0.4
+l27-neon-rests 0.8
+l28-tool-logos 1.2
+l29-many-logos 1.2
+l30-two-windows 0.7
+l32-window-not-in-front 5.8 alone
+l33-shader-renewed 1.1
+l40-paces 0.1
+l41-rest-when-idle 2.1 alone
+l42-moves-from-rest 1.8 alone
+l43-lights-pace 0.5 alone
+l44-select-everywhere 0.9
+l45-no-tab-in-the-row 0.2
+l60-a-hidden-session-draws-nothing 1.3
+m01-mouse-select 0.2
+m02-mouse-divider 0.1
+m03-mouse-tiny-window 0.2
+m04-mouse-select-scrolled 0.1
+m05-mouse-pixels 0.1
+m06-select-a-wrapped-line 0.2
+m07-mouse-moves 1.2 alone
+mac1-awake 1.0
+mac11-calm-has-an-end 6.1
+mac13-bench-limits 0.0
+mac2-awake-working 0.2
+mac3-heavy 2.3
+mac4-health 1.0
+mac5-bench-priority 2.7 mac
+mac6-heavy-places 38.0
+mac7-heavy-suites 22.9
+mac9-heavy-order 7.7
+n01-find-words 0.1
+n02-find-update 0.3
+n03-find-live 0.1
+n04-open 1.3
+n05-finder 2.0
+n06-project 0.2
+n07-project-root 0.1 alone
+n08-project-reload 4.1 alone
+n09-no-terminal 0.3
+n10-no-kill-by-name 0.1
+n11-one-look-for-many 0.1
+n12-fuzzy-past-sessions 2.3
+n13-enter-before-the-list 1.0
+n14-enter-on-an-empty-list 0.8
+n15-past-sessions-of-copilot 0.3
+o01-overview 0.6
+o02-sidebar 1.6
+o03-sidebar-shader 1.1
+o04-sidebar-width 0.3
+o05-sidebar-zones 1.3
+o06-sidebar-long-list 0.3
+o07-sidebar-groups 2.5
+o08-sidebar-pins 0.8
+o09-sidebar-headings 0.7
+o10-sidebar-icons 1.3
+o11-icon-sparks 2.7
+o12-sidebar-back 0.4
+o13-sidebar-search 0.6
+o14-sidebar-tab 0.3
+o15-pane-project 0.9
+o16-sidebar-keys 0.4
+o17-prefix-icons 0.4
+o18-overview-as-sidebar 0.9
+o19-search-number 0.8
+o20-agent-project 0.2
+o21-search-row 0.8
+o22-more-below 1.2
+o23-fold-all 0.8
+o24-move-to-tab 1.2
+o30-tab-row-scrolls 1.7
+o31-tab-row-at-rest 0.7
+o32-about 0.2
+o33-lead-on-top 0.4
+o34-waits-on-top 0.7
+o36-overview-in-the-search 0.9
+o37-a-popup-over-the-sidebar 0.7
+o38-fuzzy-overview 2.0
+p01-popup 0.9
+p02-popup-drawn 0.7
+p03-popup-mouse 0.2
+p04-popup-keys 0.7
+p05-popup-shader 0.7
+p06-popup-while-they-type 0.4
+pl01-commands 1.1 alone
+pl02-env 0.4
+pl03-key 1.4
+pl04-tab 1.3
+pl05-guard 0.8
+pl06-opens 1.6
+pl07-plugins 0.1
+pl08-entry 0.5
+pl09-status 2.1
+pl10-rows 2.1
+pl11-row-restart 0.6
+pl12-hundred 21.8
+pl13-events 0.9
+pl14-start 1.4
+pl15-app 0.0
+pl16-bad-feeds 16.1 alone
+pl17-detached 2.2
+pl18-path 0.0
+pl19-refused-rows 0.1
+pl20-special-keys 0.1
+pl21-feed-again 0.1
+pl22-restarts 6.6
+pl23-feed-ends 0.6
+pl24-row-parent 0.1
+pl25-row-layout 0.1
+pl26-detached-source 23.2
+pl27-stop-signals 0.4
+pl28-own-test 4.2
+pl29-feed-again 0.5
+pl30-who-waits 0.3
+pl31-add 6.2
+pl32-off 1.4
+pl33-update 5.7
+pl34-remove 1.4
+pl35-list 2.6
+pl36-off-holds-nobody-up 0.0 alone
+pl37-the-list-that-comes-with-ph 0.0
+pl38-a-plugin-sets-its-own-line 10.0 mac
+q01-quick-prompt 0.2
+q02-quick-places 0.4
+q03-quick-box 0.4
+q04-temporary-mark 0.6
+q05-keep 1.1
+q06-wipe 1.0
+q07-tmp-clean 0.3
+q08-started-from 1.3
+q09-quick-agent 0.7
+q10-quick-folder 1.0
+q11-quick-shell 2.6
+q12-temporary-folder-in-use 0.2
+q13-discard-broken-off 0.1
+q14-box-stays 0.2
+r01-restore-agents 0.0
+r02-restore-clean-stop 0.0
+r03-restore-edges 0.1
+r04-restore-twice 0.1
+r05-unreadable-layout 0.1
+r06-restore-nothing-said 0.1
+r07-restore-copilot 0.6
+r08-daemon-killed 0.1
+r09-broken-settings 10.1
+r10-daemon-gone-silent 4.2
+r11-stop-cut-short 0.1
+r12-killed-from-outside 0.2
+r13-kept-layouts 0.2
+r14-resumed-says-its-state 6.4
+r15-resumed-with-its-options 0.2
+r16-options-and-his-rules 0.0
+r17-cut-is-told-to-go-on 1.6
+r18-forced-to-the-disk 9.1
+r29-an-id-is-no-command 0.6
+r30-the-app-ends 15.9 mac
+r31-back-at-a-question 2.1
+r32-when-it-died 2.0
+r33-slow-to-stop 7.6
+r34-the-layout-before 4.2
+r35-the-agents-first-and-then-ph 1.4
+r36-daemon-does-not-answer 22.1 alone
+r37-a-moment-of-work-is-no-turn 0.7
+r38-an-agent-that-has-ended-stays-ended 1.1
+r39-a-line-for-later 2.3
+r40-a-shell-comes-back-where-it-was 0.1
+r41-lost-as-the-program-of-its-pane 0.1
+r42-what-is-not-back 2.9
+r43-no-room-is-not-missing 0.4
+r44-copilot-with-its-options 0.1
+r45-slow-to-come-back 0.6
+r47-two-codex-in-one-folder 2.2
+r48-a-codex-that-holds-no-file 0.1
+r49-another-conversation-in-claude 1.5
+r50-a-command-is-not-run-twice 0.7
+r51-an-agent-with-a-folder-of-its-own 0.1
+r52-enter-runs-it-again 6.6
+r53-new-in-a-codex-with-a-server 15.1
+r54-options-from-the-command 1.7
+r55-not-sure-which-word-is-the-agent 1.3
+rc01-it-counts-down 0.3
+rc02-only-a-click-cancels 3.3
+rc03-typing-holds-it 0.2
+rc04-the-end-of-the-count 3.0 alone
+rp01-claude-as-recorded 2.4
+rp02-codex-as-recorded 3.1
+rp03-copilot-as-recorded 5.2
+s01-skill-agent 0.0
+s02-setup 1.6
+s03-setup-asks 0.2
+s04-setup-hint 0.1
+s05-setup-profiles 0.6
+s06-setup-hook 1.2
+s07-setup-zshrc 0.1
+s08-setup-logos 0.0
+s09-setup-agents 1.0
+s10-setup-turns 1.0
+s11-setup-stranger 1.9
+s12-setup-earlier-copy 0.1
+s93-the-real-one-heeds-no-stand-in 0.9
+s94-a-trial-reads-no-history 0.1
+sv01-side-views 0.9
+sv02-side-history 0.5
+t01-tab-names 0.3
+u01-auto-add 0.2
+u02-auto-run 0.5
+u03-auto-outcomes 1.8
+u04-auto-skip 0.9
+u05-auto-missed 1.3
+u06-auto-resume 2.6
+u07-auto-file 0.6
+u08-auto-first-tab 0.5
+u09-auto-kill-server 0.3
+u10-auto-unfinished 0.5
+u11-auto-continue 0.8
+u12-auto-cut-twice 2.7
+u13-auto-said-ok-too-early 0.6
+u14-auto-edit-whole 0.0
+u15-auto-asks-and-is-heard 1.8
+v01-dev-copy 0.2
+v02-settings-outlive-layout 0.1
+v03-dev-window 1.5
+v04-one-set 0.1
+v05-what-cannot-be-saved 0.6
+v06-options-for-copilot 1.3
+v07-another-account 0.4
+w01-permission-roundtrip 0.1
+w02-split-sizes 0.0
+w03-shift-enter-split 0.0
+w04-paste 0.0
+w05-close-focus 0.1
+w06-reattach 0.0
+w07-crash-restore 0.1
+w08-agent-dies 0.0
+w09-next-needy-oldest 0.1
+w10-slow-client 0.1
+w11-query-replies 0.0
+w12-tabs-keys 0.5
+w13-stopped-client 3.7
+w14-flood-attached 0.9 alone
+w15-next-needy-cycles 2.5
+w16-next-needy-visits-each 0.1
+w17-back-and-forward 0.6
+w18-back-what-counts 0.9
+wl01-what-waits 3.8
+wl02-nothing-covers-it 0.9
+wl03-keys 2.0
+wl04-history 2.2
+wl05-read-and-unread 1.2
+wl06-snooze 1.7
+wl07-stays-read 0.8
+wl08-closed-is-read 0.3
+wl09-rolling 1.0
+wl10-the-phantom-fills-it 0.7
+wl11-the-phantom-edits-it 1.3
+wl12-done-goes-to-the-starter 1.5
+wl13-cut-and-held-back 0.4
+wl14-take-back 0.5
+wl15-the-list-scrolls 0.5
+wl16-what-the-phantom-put-up 2.0
+wl17-a-question-that-ends-in-an-error 0.2
+wl18-a-question-without-a-pane 0.3
+x01-links 0.3
+x02-links-covered 0.2
+x03-links-safe 0.1
+x04-links-open 1.2 mac
+x05-a-card-by-its-id 0.4
+y01-automations-view 1.6
+y02-automation-runs 1.5
+y03-automation-box 0.4
+y04-settings-view 0.6
+y05-views-from-palette 0.6
+y06-settings-where-he-was 0.2
+y07-plugins-in-the-settings 2.9
+y08-the-settings-go-on 0.1
+y09-the-buttons-of-a-plugin 2.6
+y10-fuzzy-views 0.8
+z01-zoom 0.2
+z02-zoom-floats 0.4
+z03-zoom-shader 1.4
+z04-full-screen 0.3
+z05-full-screen-stays 0.2

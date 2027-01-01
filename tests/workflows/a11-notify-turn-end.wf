@@ -26,10 +26,10 @@ advance 3000
 expect@5 notify.jsonl.lines=1 notify.jsonl.last~="\"why\":\"replied, and work goes on behind it\"" notify.jsonl.last~="\"decision\":\"nothing\"" banners.lines=0
 phrun L ls --json
 expect L.out~="\"message\":\"2 things still running\"" L.out~="\"state\":\"done\""
-# It waits, though its own report still says working.
+# It waits, though its own report still says working. ph writes each decision into this log before it starts the helper, and what was due
+# in this time before it answers the advance: one more line would be there already, however late its banner is.
 advance 5200
-sleep 200
-expect A.state=done banners.lines=0
+expect A.state=done notify.jsonl.lines=1 banners.lines=0
 # He asks again, and three pieces come back: four ends of a turn, and one alert, for the
 # last. It says how long all of it took, not only its last turn.
 say A task 3 2 1 0 gap=2800

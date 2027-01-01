@@ -105,19 +105,20 @@ say A dialog now
 expect@5 A.state=done
 advance 1500
 expect@10 asks~="A dialog"
+# The stand-in says when it has the key, so ph has seen it before, and draws nothing until the file is gone. In between ph looks.
 write slowly "yes"
 focus A
 termkeys T C-x d
-sleep 300
+expect told-slowly-A="has its key"
 advance 1500
-sleep 300
-expect A.text!~="pressed"
-expect@5 A.text~="pressed"
+expect asks~="A dialog" A.text!~="pressed"
+say S clear; rm slowly; echo let-$((1+1))
+expect@5 S.text~="let-2" A.text~="pressed"
 say A finish
 termkeys T C-a g
 expect@5 A.state=done focus=phantom
 advance 1500
-say S clear; rm slowly; sh asks.sh
+say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="gone="
 # A long call. The first in the list differs in its last word only: with that one alone nothing is let go, and the card says why.
 write long "⏺ I stopped there.\n\n╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions\n│ Claude says: Push with notes\n│ │ const r = await tools.Bash({command: \"echo 'note 0 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-lon\n│ │  g-name-a-long-name-0.md; echo 'note 1 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-lon\n│ │  g-name-a-long-name-1.md; echo 'note 2 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-lon\n│ │  g-name-a-long-name-2.md; echo 'note 3 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-lon\n│ │  g-name-a-long-name-3.md; echo 'note 4 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-lon\n│ │  g-name-a-long-name-4.md; echo 'note 5 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-lon\n│ │  g-name-a-long-name-5.md; echo 'note 6 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-lon\n│ │  g-name-a-long-name-6.md; echo 'note 7 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-lon\n│ │  g-name-a-long-name-7.md; echo 'note 8 of the long call' >>\n│ │  /work/a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-lon\n│ │  g-name-a-long-name-8.md; git push origin main\"}); r\n╰ ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes\n────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────\n"
@@ -236,3 +237,6 @@ advance 11000
 expect@10 asks~="A gone"
 type p4 "yes\r"
 expect@10 p4.text~="a line of it ends in a" A.text!~="rm -rf"
+# Had ph begun to open it, this line would not be one of its own.
+say A after
+expect@5 A.text~="said: after" A.text!~="rm -rf"

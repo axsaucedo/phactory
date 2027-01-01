@@ -38,6 +38,11 @@ type p4 "no\r"
 expect@10 A.state=working A.text~="\"behavior\":\"deny\"" asks!~="A held"
 expect mandate-ledger.md.lines=2
 # One that is too long for a card. Claude Code asks in its own pane where somebody sits, and where nobody does it is refused with the reason.
-write long.sh "x=$(head -c 7000 /dev/zero | tr '\\0' x); for w in '' kid; do printf '{\"hook_event_name\":\"PermissionRequest\",\"cwd\":\"/work\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git push -f origin %s\"}}' $x | PH_STARTED_BY=$w $PH_BIN hook --hold | grep -c 'too long for a card'; done; echo long-$((1+1))"
-say S clear; sh long.sh
-expect@10 S.text~="0\n1\nlong-2"
+write long.sh "x=$(head -c 7000 /dev/zero | tr '\\0' x); printf '{\"hook_event_name\":\"PermissionRequest\",\"cwd\":\"/work\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"git push -f origin %s\"}}' $x | $PH_BIN hook --hold > long-$1; echo \"refused $(grep -c 'too long for a card' long-$1)\"; echo long-$((1+1))"
+say S clear; sh long.sh here
+expect@10 S.text~="refused 0\nlong-2"
+write new.sh "$PH_FAKE as A $PH_BIN new --no-focus -n K /bin/sh; echo made-$((1+1))"
+say S clear; sh new.sh
+expect@10 S.text~="made-2"
+say K sh long.sh there
+expect@10 K.text~="refused 1\nlong-2"

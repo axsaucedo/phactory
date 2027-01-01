@@ -13,6 +13,7 @@ mod disk;
 mod draw;
 mod ended;
 mod find;
+mod full;
 mod fx;
 mod heavy;
 mod index;
@@ -30,6 +31,7 @@ mod proc;
 mod proto;
 mod pty;
 mod quick;
+mod ran;
 mod rows;
 mod screen;
 mod server;
@@ -167,7 +169,8 @@ pub fn main() {
         eprintln!("ph: unknown command {:?}; ph help lists them", arg(0));
         std::process::exit(2);
     }
-    if documented && ["--help", "-h"].contains(&arg(1).as_str()) {
+    // Also behind the word of what an automation is to do, which was taken for the name of one.
+    if documented && (["--help", "-h"].contains(&arg(1).as_str()) || name == "auto" && ["--help", "-h"].contains(&arg(2).as_str())) {
         print!("{}", rows::keyed(&rows::help(&name), client::leader()));
         std::process::exit(0);
     }
@@ -226,9 +229,9 @@ pub fn main() {
             // Our own options end at the first word that is not one of them,
             // or at --. The rest is the program's, whatever it looks like.
             let mut rest = a[1..].iter().peekable();
-            let mut env = serde_json::Map::new();
+            let (mut env, mut skills) = (serde_json::Map::new(), Vec::new());
             let (mut dir, mut name, mut about, mut level, mut as_json, mut split, mut at, mut no_focus, mut hidden) = (".".to_string(), String::new(), String::new(), String::new(), false, "", me.clone(), false, false);
-            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--level" | "--env" | "--json" | "--no-focus" | "--hidden" | "--right" | "--below" | "--")) {
+            while let Some(o) = rest.next_if(|o| matches!(o.as_str(), "-c" | "-n" | "--about" | "--level" | "--skill" | "--env" | "--json" | "--no-focus" | "--hidden" | "--right" | "--below" | "--")) {
                 match o.as_str() {
                     "--" => break,
                     "--json" => as_json = true,
@@ -243,10 +246,14 @@ pub fn main() {
                         Some(v) if o == "--about" => about = v.clone(),
                         Some(v) if o == "--level" => level = v.clone(),
                         Some(v) if o == "--env" => env.extend([variable(v)]),
+                        Some(v) if o == "--skill" => skills.push(told::skill(v).map(|_| v.clone()).unwrap_or_else(|e| fail_exit(&e))),
                         Some(v) => name = v.clone(),
                         None => fail_exit(&format!("{o} needs a value")),
                     },
                 }
+            }
+            if !skills.is_empty() {
+                env.insert(told::SKILLS.into(), skills.join(",").into());
             }
             let cwd = folder(&dir);
             let (op, at) = if split.is_empty() { ("newtab", "") } else { ("split", at.as_str()) };
@@ -318,11 +325,12 @@ pub fn main() {
         "compact" if a.len() > 1 => tell::compact(&a[1..]),
         "read" if a.len() > 1 => match a[1..].iter().filter(|w| !w.starts_with("--")).map(|p| client::pane(p)).collect::<Vec<_>>().as_slice() {
             [] => wrong(),
-            [p] => told(client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})), json, "text"),
+            _ if [flag("--history"), flag("--answer"), flag("--last")].iter().filter(|f| **f).count() > 1 => fail(&format!("--history, --answer or --last; {}", rows::usage("read"))),
+            [p] => told(read(p, flag("--history"), flag("--answer"), flag("--last")), json, "text"),
             all if (1..all.len()).any(|i| all[..i].contains(&all[i])) => fail(&format!("a pane named twice is one word too many; {}", rows::usage("read"))),
             // All that can be read is, and what can't is said.
             all => {
-                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, client::ask(json!({"op": "read", "pane": p, "history": flag("--history")})))).partition(|r| r.1.is_ok());
+                let (read, not): (Vec<_>, Vec<_>) = all.iter().map(|p| (p, read(p, flag("--history"), flag("--answer"), flag("--last")))).partition(|r| r.1.is_ok());
                 let read = read.into_iter().map(|(p, t)| (p, t.unwrap_or_default()));
                 if json {
                     println!("{}", read.map(|(p, t)| json!({"pane": p, "text": t})).collect::<Value>());
@@ -399,6 +407,10 @@ pub fn main() {
         "phantom" if arg(1) == "restore" => say(lead::keep::restore(a[2..].join(" ").trim())),
         "phantom" if a.len() < 2 => told(client::ask(json!({"op": "phantom"})), false, ""),
         "awake" => told(client::ask(json!({"op": "awake", "text": a[1..].join(" ")})), false, ""),
+        "heavy" if arg(1) == "--list" => say(ran::list(&heavy::dir(), &without_json(&a[2..]).join(" "), json)),
+        "heavy" if arg(1) == "--now" => say(Ok(heavy::now(json))),
+        "heavy" if arg(1) == "--places" => told(client::ask(json!({"op": "heavy", "argv": a[2..]})), false, ""),
+        "heavy" if arg(1) == "--why" => say(ran::why(&heavy::dir(), &arg(2))),
         "heavy" if a.len() > 1 => heavy::heavy(&a[1..]).unwrap_or_else(|e| fail(&e)),
         "move-to" => say(find::move_to(&a[1..])),
         "project" => find::project(&a[1..]),
@@ -490,6 +502,7 @@ pub fn main() {
         }
         "phantom-open" => lead::open().map_or_else(|e| fail(&e), |_| 0),
         "phantom-run" => lead::run(),
+        "phantom-map" => lead::panel::map(),
         "phantom-panel" => lead::panel::show(),
         "run-block" => say(view::run_block()),
         "floor" => say(lead::panel::send(&a[1..])),
@@ -637,6 +650,12 @@ fn files(pane: &str, sub: &str) -> Result<String, String> {
     Ok(format!("{}\n{}\nnot committed:\n{}last commits:\n{}", dir.display(), names.join("\n"), git(&["status", "--short", "--branch"]), git(&["log", "-5", "--format=%h %cr: %s"])).trim_end().into())
 }
 
+/// What `ph read` shows of one pane. The daemon is asked also for an answer: it says who may read there.
+fn read(pane: &str, history: bool, answer: bool, last: bool) -> Result<String, String> {
+    let screen = client::ask(json!({"op": "read", "pane": pane, "history": history, "last": last}))?;
+    if answer { find::answer(pane) } else { Ok(screen) }
+}
+
 /// How many words a command takes at most, and which options, if it does something or
 /// nothing and more words could only be a mistake. The others look at their own.
 fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
@@ -648,7 +667,7 @@ fn takes(name: &str) -> Option<(usize, &'static [&'static str])> {
         "restart" => (0, &["--now"]),
         "version" => (0, &[]),
         "hide" => (usize::MAX, &[]),
-        "read" => (usize::MAX, &["--history", "--json"]),
+        "read" => (usize::MAX, &["--history", "--answer", "--last", "--json"]),
         "apply" => (1, &["--dry"]),
         "zoom" => (1, &["--off", "--full"]),
         "swap-pane" => (1, &["--back"]),
@@ -694,7 +713,7 @@ fn direction(word: &str) -> Option<&'static str> {
 /// did not in time, and why.
 fn wait(a: &[String]) -> i32 {
     let (mut panes, mut all, mut as_json, mut secs) = (Vec::new(), false, false, 0.0);
-    let (mut state, mut text) = (String::new(), String::new());
+    let (mut state, mut text, mut gone) = (String::new(), String::new(), String::new());
     let (mut any, mut since, mut stall, mut until) = (false, 0, 1800.0, 0);
     let mut it = a.iter();
     while let Some(w) = it.next() {
@@ -702,6 +721,7 @@ fn wait(a: &[String]) -> i32 {
         match w.as_str() {
             "--state" => state = value(),
             "--text" => text = value(),
+            "--gone" => gone = value(),
             "--timeout" => secs = value().parse::<f64>().ok().filter(|s| (0.0..1e9).contains(s)).unwrap_or_else(|| fail_exit("--timeout is in seconds, like 60")),
             "--all" => all = true,
             "--any" => (all, any) = (false, true),
@@ -716,16 +736,20 @@ fn wait(a: &[String]) -> i32 {
     if until > 0 && (!any || !panes.is_empty() || secs > 0.0) {
         return fail("--until goes with --any, and not with a pane or --timeout");
     }
-    if panes.is_empty() && any && state.is_empty() && text.is_empty() {
+    if !text.is_empty() && !gone.is_empty() {
+        return fail("--text or --gone, not both");
+    }
+    if panes.is_empty() && any && state.is_empty() && text.is_empty() && gone.is_empty() {
         return wait_any(json!({"op": "wait", "any": true, "since": since, "stall_ms": (stall * 1000.0) as i64, "timeout_ms": (secs * 1000.0) as i64, "until": until}), as_json);
     }
     if panes.is_empty() {
         return fail(&rows::usage("wait"));
     }
-    if state.is_empty() && text.is_empty() {
+    let last = state.is_empty() && text.is_empty() && gone.is_empty();
+    if last {
         state = "done,blocked,error".into();
     }
-    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "state": state, "text": text, "timeout_ms": (secs * 1000.0) as i64})) {
+    let r = match client::ask(json!({"op": "wait", "panes": panes, "all": all, "last": last, "state": state, "text": text, "gone": gone, "timeout_ms": (secs * 1000.0) as i64})) {
         Ok(r) => r,
         Err(e) => return fail(&e),
     };
@@ -735,15 +759,18 @@ fn wait(a: &[String]) -> i32 {
     let mut code = 0;
     for m in serde_json::from_str::<Vec<Value>>(&r).unwrap_or_default() {
         let name = m["pane"].as_str().unwrap_or("");
-        let got = if m["text"] == true { &text } else { m["state"].as_str().unwrap_or("") };
+        let got = if m["text"] == true { if gone.is_empty() { &text } else { &gone } } else { m["state"].as_str().unwrap_or("") };
         if !as_json {
             let why = m["needs"].as_str().map_or(String::new(), |n| format!(", needs the host user: {n}"));
-            println!("{}{got}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
+            let ran = m["seconds"].as_u64().map_or(String::new(), |s| m["code"].as_i64().map_or(String::new(), |c| format!(" {c}")) + ", " + &clock::took(s));
+            println!("{}{got}{ran}{why}", if panes.len() > 1 { format!("{name} ") } else { String::new() });
         }
         if m["ok"] != true {
             code = fail(&match got {
                 "closed" => format!("{name} was closed"),
                 "quit" => format!("the agent in {name} has quit"),
+                "nothing" => format!("the last line sent to {name} began no command; ph read {name} shows why"),
+                "unmarked" => format!("the shell in {name} does not mark its commands, so ph cannot see when one ends. Type this, also while it runs if it asks nothing: ph send {name} 'echo \"exit\"_code=$?' --enter; then ph wait {name} --text exit_code= and ph read {name}"),
                 "blocked" => format!("{name} waits for the host user and is not done"),
                 _ => format!("the program in {name} failed; ph read {name} shows why"),
             });
@@ -834,7 +861,7 @@ fn panes(s: &Value) -> Vec<Value> {
             let phantom = t["phantom"] == true && p["name"] == client::PHANTOM;
             let mut row = json!({
                 "tab": if i < count && t["phantom"] != true && t["hidden"] != true { i + 1 } else { 0 }, "hidden": t["hidden"] == true, "tab_name": t["name"], "pane": p["name"], "program": p["prog"], "command": p["argv"], "exit": p["exit"], "shell": p["shell"], "folder": p["cwd"], "project": p["project"],
-                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "yes": p["yes"], "no": p["no"], "why_done": p["why_done"], "to_try": p["to_try"], "waiting_since": p["waiting_since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "level": p["level"], "phantom": phantom,
+                "state": p["shown"], "kind": p["kind"], "message": p["msg"], "about": p["about"], "needs": p["needs"], "yes": p["yes"], "no": p["no"], "why_done": p["why_done"], "to_try": p["to_try"], "waiting_since": p["waiting_since"], "pid": p["pid"], "since": p["since"], "children": p["children"], "session": p["session"], "parent": p["parent"], "level": p["level"], "phantom": phantom,
                 "focused": t["active"] == true && p["name"] == s["focus"], "zoomed": t["zoom"] == p["name"] || t["zoom"] == p["over"] && p["over"] != "", "over": p["over"], "temporary": p["temporary"] != "",
             });
             // The list has only panes, and this is about one that is gone, so each says it.

@@ -9,6 +9,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 - Commit each small step as soon as it works, 1 logical change per commit, with informative but brief commit messages.
 - ALWAYS run long work and other agents as sessions in ph, and name the model when you start one. This replaces headless runs, long subagents and tmux.
 - Run each build and test suite with `ph heavy`. It waits until the Mac has room, so never go around it.
+- In our own projects, CI runs only when you start it. Each workflow has `workflow_dispatch` as its only trigger, so no push, merge, pull request or schedule starts one. Start a run whenever your work needs it: `gh workflow run tests.yml --ref BRANCH`.
 - Ask before anything new becomes public, before anything irreversible or paid, before downloads, and before you change the host user's settings or instructions for agents.
 - Keep secrets, private names and session transcripts out of repositories, commits, pictures, logs and reports. Don't print tokens, environment variables or credential files.
 - Stop only processes that you started, by their process id. Ask before you run a stranger's program or drive a browser from here, since one crash can end every session.
@@ -17,9 +18,10 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 
 ### Common jobs
 
-- Run a long command: `ph quick --shell --right 'ph heavy make test; echo "exit"_code=$?'` prints its pane. Then `ph wait PANE --text exit_code=` and `ph read PANE`.
+- Run a long command: `ph quick --shell --right 'ph heavy make test'` prints its pane. Then `ph wait PANE`, which prints `ended 2, 3m 12s`, and `ph read PANE --last` for the output of that command alone.
 - Run a server the same way without `ph heavy`, and wait for its own words: `ph wait PANE --text "listening on"`.
 - Talk to a session: `ph tell PANE "TEXT"`. A message marked "not typed by the host user" comes from an agent, so it isn't the host user's word.
+- News that nobody has to act on: `ph tell PANE --later "TEXT"`. It wakes nobody and comes with the next real message.
 - Find a past session: `ph find WORDS`, then `ph open ID`.
 - Show the host user a page: `ph view FILE`, then end your turn. ph tells you when the host user closes it and where the comments are. Ask before you act on a comment marked (unfinished). If a session started you, give it the path instead.
 - Open many sessions at once: `ph apply`. Run something at set times: `ph auto add`. `ph help COMMAND` explains each.

@@ -54,7 +54,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: fast fast-map fast-run fast-build record help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
+.PHONY: fast fast-map fast-run fast-build record help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick test-part lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -107,7 +107,7 @@ editor: editor-source ## Build md-editor, which shows the pages of ph view and p
 
 # No question for a login, and no error without one. What an older pin built goes only once the new one is there. bin/board finds the rest where its own
 # repository has it, so that is how it lies in shipped/floor. Of its docs only the guide for cards, which the phantom reads: a Floor may have none.
-floor: editor-source ## Build the Phactory Floor into shipped/floor, for ph set panel=floor, if its repository can be read (FLOOR_FROM=PATH takes a checkout)
+floor: editor-source ## Build the Phactory Floor into shipped/floor, which stands beside the phantom, if its repository can be read (FLOOR_FROM=PATH takes a checkout)
 	@if (export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true; $(call pinned,phactory-floor,$(FLOOR_FROM),$(FLOOR_AT))) 2>/dev/null; then \
 		set -e; mkdir -p deps/phactory-floor/deps; ln -sfn ../../md-editor deps/phactory-floor/deps/md-editor; \
 		cargo build --release --locked --manifest-path deps/phactory-floor/Cargo.toml --target-dir deps/phactory-floor/target; \
@@ -218,13 +218,16 @@ test: build tools ## Run every workflow in tests/workflows against ph, but for t
 	@$(call once,mermaid,micro-mermaid/src micro-mermaid/tests micro-mermaid/Cargo.toml Makefile $(wildcard rust-toolchain.toml),cargo test --release --locked --quiet $(MERMAID))
 	@($(call once,units,src build.rs Cargo.toml Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet)) > tmp/units.log 2>&1 & units=$$!; \
 	shader=; if [ -n "$(ALL)" ] && [ -x tmp/venv/bin/python ]; then tmp/venv/bin/python tools/shadercheck.py > tmp/shader.log 2>&1 & shader=$$!; fi; \
-	$(WORKFLOWS) --json tmp/test.json $(if $(ALL),--all yes); bad=$$?; \
+	$(WORKFLOWS) --json tmp/test.json $(if $(ALL),--all yes --only "$$(python3 -B tools/parts.py 1/1)"); bad=$$?; \
 	wait $$units || bad=1; cat tmp/units.log; \
 	if [ -n "$$shader" ]; then if wait $$shader; then echo "shader-check: $$(grep -c '^ok' tmp/shader.log) checks passed"; else bad=1; echo "shader-check failed:"; grep -v '^ok' tmp/shader.log; fi; \
 	elif [ -n "$(ALL)" ]; then echo "shader-check: NOT RUN, its packages are not here: make shader-check"; fi; exit $$bad
 
-test-all: ## Run everything whatever passed before: the check before a merge
-	@$(MAKE) test ALL=1
+# Inside a run of ph heavy, what judges time waits until nothing else runs. Anywhere else it just runs.
+TIMED := $(if $(HEAVY_HELD),env HEAVY_SUITE=1 ph heavy)
+test-all: ## Run everything whatever passed before, and last and by themselves those that judge a time: the check before a merge
+	@$(MAKE) build tools
+	@bad=0; $(MAKE) test ALL=1 || bad=1; $(TIMED) $(MAKE) test-part -o build -o tools PART=alone || bad=1; exit $$bad
 
 # While one works: a ph without optimisation, which is there in seconds. The one that is shipped is played by test-all.
 build-quick: | $(GHOSTTY_DIR)/VERSION
@@ -235,6 +238,14 @@ test-quick: build-quick tools ## Run only the workflows whose names start with O
 	@test -n "$(ONLY)" || { echo "say which: make test-quick ONLY=q"; exit 2; }
 	@mkdir -p tmp
 	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
+
+# The same workflows on several machines: all parts and `alone` together are the workflows of test-all, each once.
+# `alone` are those that judge a time, so nothing else may run beside them. tests/parts.txt has the seconds that make the parts equal.
+test-part: override JOBS := $(if $(filter alone,$(PART)),1,$(JOBS))
+test-part: build tools ## Run one part of all workflows: make test-part PART=2/8, PART=alone, or PART="rest FOLDER" for what a run elsewhere has not shown green
+	@test -n "$(PART)" || { echo "say which: make test-part PART=2/8, or PART=alone"; exit 2; }
+	@mkdir -p tmp
+	@only=$$(python3 -B tools/parts.py $(PART)) || exit 1; [ -z "$$only" ] || $(WORKFLOWS) --all yes --only "$$only" --json tmp/test-part.json
 
 # ph and the test tools as one program that forks itself where macOS would look at each start: see tools/fast/src/main.rs.
 # Its place is laid out as this folder is, since scripts in the workflows look for the repository from the path of ph.
@@ -251,15 +262,18 @@ fast-build: | $(GHOSTTY_DIR)/VERSION
 # Most of them wait for something real, and a fork takes little of the processor.
 FAST_JOBS := 16
 fast: fast-build ## While you work: the workflows that your change touches, in seconds (or make fast ONLY=q,p0). Before a merge it is make test-all
-	@only='$(subst $(comma),*$(comma),$(ONLY:%=%*))'; later=; \
-	[ -n "$$only" ] || { python3 -B tools/fast/choose.py > tmp/chosen || exit 1; { read -r only; read -r later; } < tmp/chosen; }; \
+	@only='$(subst $(comma),*$(comma),$(ONLY:%=%*))'; later=; blind=; \
+	[ -n "$$only" ] || { python3 -B tools/fast/choose.py > tmp/chosen || exit 1; { read -r only; read -r later; read -r blind; } < tmp/chosen; }; \
 	[ -z "$$only" ] || FAST_SAYS=1 $(MAKE) -s fast-run RUN="$$only" || exit 1; \
-	[ -z "$$later" ] || { echo "green so far, and these take longer: $$later"; $(MAKE) -s fast-run RUN="$$later"; }
+	[ -z "$$later" ] || { echo "green so far, and these take longer: $$later"; $(MAKE) -s fast-run RUN="$$later"; } || exit 1; \
+	[ -z "$$blind" ] || echo "green, BUT NOTHING HERE HAS CHECKED: $$blind"
 
 fast-run:
 	@# Whatever name a workflow gives a program, it has to be known which of the three it is.
 	@# Another run may be under way here, so each has a list of its own and leaves the files of those that run.
 	@find $(FAST)forks -type f -mtime +1 -delete
+	@# They are named by process id, and after a restart of the Mac the same ids are other programs.
+	@up=$$(sysctl -n kern.boottime | sed -n 's/^{ sec = \([0-9]*\),.*/\1/p'); [ -z "$$up" ] || find $(FAST)forks -type f -mmin +$$((($$(date +%s) - up) / 60)) -delete
 	@wrong=$(FAST)wrong-$$$$; FAST_WRONG=$$wrong FAST_LINKS=$(FAST) PH_BIN=$(FAST)target/release/ph $(FAST)target/tools/release/runner run --daemon-cmd '$(FAST)target/release/ph daemon {sock} {state} {log} {restore}' --workflows tests/workflows --jobs $(FAST_JOBS) --all yes --only '$(RUN)' --json tmp/fast.json; bad=$$?; [ ! -s $$wrong ] || { echo 'FAIL, started under a name that is none of ours:'; cat $$wrong; rm -f $$wrong; exit 1; }; exit $$bad
 
 # A ph that counts how often each of its lines ran. macOS wants the counters at the start of a page, or all stay 0 without a word.
@@ -274,12 +288,13 @@ fast-map: ## Which workflow runs which line of ph, for make fast to choose by: a
 record: fast-build ## What the real agents draw and get at their questions, written down for the workflows that play it (AGENTS="codex copilot claude")
 	PH=$(FAST)target/release/ph python3 tools/agents-real/record.py $(AGENTS)
 
-lint: build ## Clippy with warnings as errors, the module graph, the skill, no kills by name and no name of yours in what ph ships, the check before every commit
+lint: build tools ## Clippy with warnings as errors, the module graph, the skill, workflows that the runner cannot read, no kills by name and no name of yours in what ph ships, the check before every commit
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
 	cargo clippy --all-targets --locked $(MERMAID) -- -D warnings
 	python3 tools/modgraph.py check
+	$(RUNNER) check --workflows tests/workflows
 	@$(MAKE) -s skill-check
 	@$(MAKE) -s kill-check
 	@$(MAKE) -s names-check

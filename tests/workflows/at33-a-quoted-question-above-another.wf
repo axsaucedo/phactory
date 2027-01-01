@@ -48,7 +48,7 @@ type A "\r"
 expect@5 A.text~="pressed"
 say A finish
 expect@5 A.state=done
-# One that ph does know, and that is answered in its tab: it keeps its own card, without a key.
+# One that ph does know, with 3 answers of its own: it keeps its own card, and a plain yes gives it no key.
 say A dialog server
 expect@5 A.state=blocked
 advance 1500
@@ -56,7 +56,7 @@ expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="dialog A yes=[] no=[]" S.text~="New MCP server" S.text~="listed-2"
 type p4 "yes\r"
-expect@5 p4.text~="this question is answered in its tab, A; nothing was answered" A.text!~="pressed"
+expect@5 p4.text~="this question has the answers 1 to 3, and no yes; nothing was answered" A.text!~="pressed"
 type A "\r"
 expect@5 A.text~="pressed"
 say A finish
