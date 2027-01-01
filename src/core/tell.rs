@@ -90,6 +90,8 @@ pub(super) struct Tell {
     typed: bool,
     /// Its agent did not take the Enter, and the text stands in the line.
     stands: bool,
+    /// The first words of what was typed: of the news in front of it, if there was any.
+    begins: String,
 }
 
 /// A message that waits, as `tells.json` has it, so that a restart or a crash does not lose it.
@@ -117,7 +119,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, until: 0, back: None, news: Vec::new(), typed: false, stands: false }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, until: 0, back: None, news: Vec::new(), typed: false, stands: false, begins: String::new() }
     }
 }
 
@@ -714,6 +716,7 @@ impl Core {
                     return Some(Ok("taken"));
                 }
                 let text = if whole { all } else { one_line(&all) };
+                t.begins = text.lines().next().unwrap_or_default().chars().take(24).collect();
                 (t.step, t.due) = (Step::Typed, now + PAUSE);
                 // Out of the file before they are typed: they never come twice.
                 if !waits.is_empty() {
@@ -755,7 +758,7 @@ impl Core {
                 (t.step, t.due, t.tries) = (Step::Sent, Instant::now() + if slow { SLOW } else { REACTS }, Instant::now() + ENTER);
             }
             // Its agent did not take the Enter: again, but never at a question, nor with what the host user has typed there since.
-            Step::Sent if again && p.state != State::Working && p.has_in_line(&t.text) && (!over || t.reply.is_none() && !t.stands) => {
+            Step::Sent if again && p.state != State::Working && p.has_in_line(&t.begins) && (!over || t.reply.is_none() && !t.stands) => {
                 if !t.stands {
                     let pane = p.name.clone();
                     self.log(serde_json::json!({"op": "tell", "by": "enter again", "pane": pane}));
@@ -767,12 +770,12 @@ impl Core {
                 }
             }
             // It has said another state since.
-            Step::Sent if p.asked.is_none() && (p.state == State::Working || !p.has_in_line(&t.text)) => {
+            Step::Sent if p.asked.is_none() && (p.state == State::Working || !p.has_in_line(&t.begins)) => {
                 self.answered(t.pane, t.yes.take());
                 return Some(Ok("taken"));
             }
             Step::Sent if over => {
-                if p.has_in_line(&t.text) {
+                if p.has_in_line(&t.begins) {
                     self.panes.entry(t.pane).and_modify(|p| p.line = None); // as above
                 }
                 return Some(Err("the text was typed and submitted, but its agent has not begun a turn; ph read shows what is there".into()));
@@ -865,17 +868,16 @@ impl Pane {
         rows.iter().rposition(|r| r.starts_with('❯')).is_some_and(|i| i > 0 && rows[i].trim() == "❯" && rule(i - 1) && rule(i + 1))
     }
 
-    /// `text` stands in the line to type in and is not sent: behind the last mark of such a line, or at the top of Copilot's box of heavy
-    /// strokes. By its first words, since the rest is in the next rows. The talk above has the same words once they are sent, with a later mark below.
-    fn has_in_line(&self, text: &str) -> bool {
+    /// What `begins` so stands in the line to type in and is not sent: behind the last mark of such a line, or at the top of Copilot's box of heavy
+    /// strokes. The rest is in the next rows. The talk above has the same words once they are sent, with a later mark below.
+    fn has_in_line(&self, begins: &str) -> bool {
         let screen = screen_text(&self.term);
         let rows: Vec<&str> = screen.lines().collect();
         let Some(mut i) = rows.iter().rposition(|r| r.starts_with(['❯', '›', '┃'])) else { return false };
         while rows[i].starts_with('┃') && i > 0 && rows[i - 1].starts_with('┃') {
             i -= 1;
         }
-        let first: String = text.lines().next().unwrap_or_default().chars().take(24).collect();
-        !first.is_empty() && rows[i].trim_start_matches(['❯', '›', '┃', ' ', '\u{a0}']).starts_with(&first)
+        !begins.is_empty() && rows[i].trim_start_matches(['❯', '›', '┃', ' ', '\u{a0}']).starts_with(begins)
     }
 
     /// Bytes that he typed: after a message that is being typed there now, and never into it.
