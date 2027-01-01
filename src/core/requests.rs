@@ -862,7 +862,7 @@ impl Core {
         // Enter, as either kind of terminal sends it: something was asked.
         let enter = bytes.contains(&b'\r') || bytes == b"\x1b[13u";
         // Before it is sent, or what the program writes at it could be older.
-        p.entered = if enter { Some(std::time::SystemTime::now()) } else { p.entered };
+        p.entered = if enter { Some(crate::proc::file_clock()) } else { p.entered };
         let stops = bytes.contains(&3) || input::named_key("C-c").is_some_and(|k| bytes == input::encode_for(&p.term, &k));
         if enter {
             p.seen.borrow_mut().marks.entered();
