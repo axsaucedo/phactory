@@ -253,7 +253,7 @@ fn hits(q: &Query, index: &Index) -> Vec<Hit> {
                 let first = s.prompts.first().map(|p| p.to_lowercase()).unwrap_or_default();
                 let rest = s.prompts.iter().skip(1).map(|p| p.to_lowercase()).collect::<Vec<_>>().join("\n");
                 let works_on = about.to_lowercase();
-                let Some(n) = score(&q.words, &[(8.0, &t), (6.0, &works_on), (4.0, &p), (3.0, &first), (1.0, &rest), (8.0, &s.id), (4.0, if temporary { "temporary" } else { "" })], names) else { continue };
+                let Some(n) = score(&q.words, &[(8.0, &t), (6.0, if q.palette { "" } else { &works_on }), (4.0, &p), (3.0, &first), (1.0, &rest), (8.0, &s.id), (4.0, if temporary { "temporary" } else { "" })], names) else { continue };
                 far = n.0;
                 points += n.1;
             }
