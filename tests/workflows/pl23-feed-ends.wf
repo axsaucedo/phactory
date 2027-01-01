@@ -17,6 +17,13 @@ phrun P plugins
 expect P.out~="feed: ended with 0" P.out~="its errors are in /"
 newtab E /bin/sh -c "echo '{\"op\":\"entry\",\"text\":\"x\"}' | $PH_BIN feed one > out; echo $(grep -c event out) told, $(grep -c '^$' out) empty; exec cat"
 expect E.text~="told, 0 empty"
-newtab L /bin/sh -c "$PH_BIN feed < /dev/null > /dev/null; echo it ended; exec cat"
-sleep 500
-expect L.text!~="ended"
+# The one without a name reads its input in a thread of its own, beside the one that prints what ph tells it. Once it has printed a line
+# that thread has begun, and with 1 thread left it has met the end of the input. After that it still hears of X. Then nobody reads what
+# it prints, so it ends at the next line, with 1 as when ph has gone. One that took the end of its input for its own ends with 0.
+write listens.sh "mkfifo p; $PH_BIN feed < /dev/null > p & w=$!\nexec 4< p; read -r first <&4\nuntil [ $(ps -M -p $w | wc -l) -le 2 ]; do sleep 0.1; done; echo its input is over\nwhile read -r l <&4; do case $l in *'\"pane\":\"X\"'*) echo it heard of X; break;; esac; done\nexec 4<&-; echo nobody reads\nwait $w; echo it ended with $?; exec cat"
+newtab L /bin/sh listens.sh
+expect L.text~="its input is over"
+newtab X /bin/sh
+expect L.text~="it heard of X\nnobody reads"
+newtab Y /bin/sh
+expect L.text~="it ended with 1"

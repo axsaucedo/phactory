@@ -19,10 +19,14 @@ use serde::{Deserialize, Serialize};
 use crate::clock::Instant;
 use crate::disk;
 use std::collections::BTreeMap;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::time::Duration;
 
 /// So many layouts from before panes were lost are kept.
 const KEPT: usize = 5;
+/// The file of the messages that wait.
+const WAITING: &str = "tells.json";
 /// How long the status line says that something cannot be saved.
 const SAID: Duration = Duration::from_secs(8);
 
@@ -107,6 +111,9 @@ struct SavedPane {
     proof: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     to_try: String,
+    /// It has a card or a yes that did not hold it up (permit.rs). Only that, and never which.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    owes: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     tried: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -234,6 +241,22 @@ impl Core {
         None
     }
 
+    /// The messages that wait (tell.rs), in a file that only the host user reads, and none once all are handed over.
+    pub(super) fn save_waiting(&self, waiting: &[super::tell::Waiting]) -> bool {
+        let Some(path) = self.dir().map(|d| format!("{d}/{WAITING}")) else { return false };
+        if waiting.is_empty() {
+            return std::fs::remove_file(&path).is_ok() || !std::path::Path::new(&path).exists();
+        }
+        let tmp = format!("{path}.tmp");
+        let file = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp);
+        let kept = file.and_then(|mut f| f.write_all(&serde_json::to_vec(waiting)?)).and_then(|_| std::fs::rename(&tmp, &path));
+        match &kept {
+            Ok(()) => disk::soon(&path),
+            Err(e) => eprintln!("ph: cannot write {path}: {e}"),
+        }
+        kept.is_ok()
+    }
+
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
         let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), backup: self.lead.backup.clone(), awake: self.awake.mode.clone(), copilot: self.copilot.clone(), copilot_account: self.account.clone() }) else { return };
@@ -301,7 +324,7 @@ impl Core {
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), given: p.given, explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, opener: p.opener, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() }, from: if p.here.is_empty() || p.here == p.cwd { String::new() } else { p.cwd.clone() }, ran: p.ran.clone(), held: p.held.clone(), unknown: if p.agent.is_none() { p.fg.as_ref().and_then(|f| f.agent).map_or(String::new(), |a| a.1.into()) } else { String::new() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), given: p.given, explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), owes: self.permits.owes(p.id), to_try: p.to_try.clone(), tried: p.tried.clone(), wrong: p.wrong.clone(), by: p.by, opener: p.opener, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() }, from: if p.here.is_empty() || p.here == p.cwd { String::new() } else { p.cwd.clone() }, ran: p.ran.clone(), held: p.held.clone(), unknown: if p.agent.is_none() { p.fg.as_ref().and_then(|f| f.agent).map_or(String::new(), |a| a.1.into()) } else { String::new() } }))
                 .collect(),
         }
     }
@@ -333,6 +356,7 @@ impl Core {
                 self.save_err.clear();
                 self.unwritten.remove(&self.cfg.state_path);
                 let was = std::mem::replace(&mut self.last_saved, b);
+                self.note_sessions(&s);
                 if !was.is_empty() {
                     self.before.keep(&self.cfg.state_path, was);
                 }
@@ -346,6 +370,43 @@ impl Core {
                 self.save_err = msg;
                 self.cannot_save(&self.cfg.state_path.clone(), "the tabs and panes that are new since then", &e);
             }
+        }
+    }
+
+    /// The name and the line of each session, noted by its id when they change, so that they are there once its pane is closed. Only
+    /// of one that has a line or a name that somebody gave: of the others there is nothing to keep.
+    fn note_sessions(&mut self, now: &Saved) {
+        let of = |p: &SavedPane| p.agent.as_ref().map(|a| a.id.clone()).filter(|id| !id.is_empty() && p.feed.is_empty());
+        let current: BTreeMap<String, (String, String)> = now.panes.values().filter_map(|p| Some((of(p)?, (p.name.clone(), p.about.clone())))).collect();
+        // Of the panes there are now only: one that was closed and is opened again has no line yet, which is not a line taken back.
+        let before = std::mem::replace(&mut self.noted, current);
+        // Not a name that ph gave, as p7.
+        let given = |n: &str| n != crate::client::PHANTOM && !n.strip_prefix('p').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+        let news: Vec<_> = now
+            .panes
+            .values()
+            .filter_map(|p| {
+                let id = of(p)?;
+                let seen = before.get(&id);
+                let new = seen.is_none_or(|s| (&s.0, &s.1) != (&p.name, &p.about));
+                // One that had no line here yet may have one from before it was closed, which an empty one must not take.
+                let line = Some(&p.about).filter(|a| !a.is_empty() || seen.is_some_and(|s| !s.1.is_empty()));
+                let name = Some(&p.name).filter(|n| given(n));
+                (new && (line.is_some() || name.is_some())).then_some((id, name, line))
+            })
+            .collect();
+        let Some(dir) = self.dir().filter(|_| !news.is_empty()) else { return };
+        let kept = temp::note(&dir, |notes| {
+            for (id, name, line) in news {
+                let n = notes.entry(id).or_default();
+                name.into_iter().for_each(|name| n.called = name.clone());
+                line.into_iter().for_each(|line| n.about = line.clone());
+            }
+        });
+        if let Err(e) = kept {
+            // Still new, so that the next save writes it.
+            self.noted = before;
+            eprintln!("ph: {e}");
         }
     }
 
@@ -398,7 +459,16 @@ impl Core {
         // Only for one that cannot be read. One that is not there was forgotten on purpose.
         let good = std::path::Path::new(&path).exists().then(|| std::fs::read(format!("{path}{}", disk::GOOD)).ok()).flatten().and_then(|b| serde_json::from_slice::<Saved>(&b).ok());
         let then = if good.is_some() { "the last one that was whole is taken, from about a second before" } else { "ph starts empty" };
-        let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", then).or(good) else { return };
+        let there = std::path::Path::new(&path).exists();
+        let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", then).or(good) else {
+            // Forgotten on purpose, the messages go with the panes that they were for. A broken layout takes none of them with it.
+            if !there {
+                self.save_waiting(&[]);
+            } else if let Some(d) = self.dir() {
+                set_aside(&format!("{d}/{WAITING}"));
+            }
+            return;
+        };
         self.on_disk.0 = s.panes.len();
         let mut cut = self.were_working();
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
@@ -485,7 +555,8 @@ impl Core {
                     let shell = if sp.plugin.is_empty() && own { sp.argv.clone() } else { self.cfg.default_argv.clone() };
                     (shell.clone(), shell, sp.agent.as_ref().filter(|_| held.is_empty()).map(Session::back).filter(|c| !c.is_empty()))
                 };
-                let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(self.run_env(&sp.auto)).chain(view.iter().flat_map(|v| v.1.clone())).collect();
+                let all = (sp.opener == 0 && sp.env.contains_key(crate::told::STARTED_BY) && !sp.env.contains_key(crate::told::SKILLS)).then(|| (crate::told::SKILLS, crate::told::ALL.into()));
+                let env: Vec<_> = sp.env.iter().map(|(k, v)| (k.as_str(), v.clone())).chain(all).chain(self.run_env(&sp.auto)).chain(view.iter().flat_map(|v| v.1.clone())).collect();
                 if let Err(e) = self.start_pane(id, sp.name.clone(), argv, run, (cwd, &env), size(r)) {
                     eprintln!("ph: cannot restart pane {}: {e}", sp.name);
                     continue;
@@ -552,10 +623,22 @@ impl Core {
                     p.spoke = true;
                     self.comes_back(id);
                 }
+                if sp.owes && sp.agent.is_some() {
+                    self.ph_tells(id, "From ph: ph was started again, so your question to the host user from before is gone, and a yes to it too. If it still matters, run the command again: it gets a new card.".into());
+                }
                 if let Some(c) = cut.iter().position(|c| c.pane == sp.name && sp.feed.is_empty()) {
                     self.was_cut(cut.swap_remove(c), id, sp.agent.clone());
                 }
             }
+        }
+        if let Some(file) = self.dir().map(|d| format!("{d}/{WAITING}")) {
+            let read = std::fs::read(&file).ok().map(|b| serde_json::from_slice::<Vec<super::tell::Waiting>>(&b));
+            if let Some(Err(e)) = &read {
+                eprintln!("ph: cannot read {file}: {e}");
+                set_aside(&file);
+            }
+            let waiting = read.and_then(Result::ok).unwrap_or_default();
+            self.take_back(waiting);
         }
         self.missing.also(unknown);
         self.notify.restore(s.notify, self.announced());
@@ -565,8 +648,15 @@ impl Core {
             self.remove_from_layout(id);
         }
         self.relayout();
+        self.load_later();
         self.save();
     }
+}
+
+/// Kept under another name, so that the next write does not go over it.
+fn set_aside(file: &str) {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let _ = std::fs::rename(file, format!("{file}.unreadable-{secs}"));
 }
 
 /// A shell, by its program's name: it comes back as itself after a restart.

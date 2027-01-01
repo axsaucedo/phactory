@@ -90,7 +90,7 @@ Why: after an upgrade the old daemon keeps running, and must not act on a reques
 - **None without a window,** since nobody could see it, nor when macOS ends the app, at SIGTERM or `ph kill-server`. These also work while one runs.
 - **The sessions are not told when it begins.** A message would cost each one a turn, and a minute is too short to finish something.
 
-Why: ph stopped without a word on the screen, under the hands of whoever typed. What does not come back, held messages and programs, is said beside the countdown.
+Why: ph stopped without a word on the screen, under the hands of whoever typed. What does not come back, the programs, is said beside the countdown; held messages do come back (`agents.md`).
 
 `client::ensure_daemon` forks twice, so the daemon is launchd's child and not the client's.
 

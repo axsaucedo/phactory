@@ -58,10 +58,11 @@ restart
 expect@5 A.session=his-1 A.text~="resumed his-1" A.text!~="told)\" --append" told-A~="Your master is the Phantom"
 # A session whose pane is closed has its level when it is opened again.
 phrun K close W
+write told-W "nothing"
 phrun O open his-4
-expect@5 O.code=0 p6.session=his-4 told-p6~="Your coordinator is the session in pane `A`"
+expect@5 O.code=0 O.out=W W.session=his-4 told-W~="Your coordinator is the session in pane `A`"
 phrun J ls --json
-expect J.out~="\"pane\":\"p6\",\"parent\":\"A\""
+expect J.out~="\"pane\":\"W\",\"parent\":\"A\""
 # None takes both away.
 phrun L level A none
 expect L.code=0 L.out~="A: no level, from the next start of its agent"

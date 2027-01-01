@@ -39,6 +39,7 @@ mod pane;
 mod permit;
 mod popup;
 mod render;
+mod ran;
 mod recent;
 mod requests;
 mod saved;
@@ -267,6 +268,8 @@ pub struct Core {
     left: Vec<String>,
     dying: Vec<Dying>,
     last_saved: Vec<u8>,
+    /// The name and the line of each session that has a pane, as they were last noted by its id (saved.rs).
+    noted: BTreeMap<String, (String, String)>,
     /// How many panes the layout on disk has, and when one that had more was kept.
     on_disk: (usize, Option<Instant>),
     /// Until when nothing is saved, since panes were lost to a signal (LOST_FOR).
@@ -324,6 +327,10 @@ pub struct Core {
     /// The commands of sessions that run, for the line in the log when one ends.
     commands: commands::Commands,
     tells: Vec<tell::Tell>,
+    /// What of those `tells.json` has.
+    waiting_kept: Vec<tell::Waiting>,
+    /// `ph tell --later`: the pane by its name, and the message.
+    later: Vec<(String, String)>,
     compacts: Vec<compact::Compact>,
     permits: permit::Permits,
     answers: answers::Answers,
@@ -336,6 +343,8 @@ pub struct Core {
     log_day: String,
     /// The pane `ph focus --waiting` went to last, and since when it was waiting then.
     jumped: Option<(PaneId, (usize, i64, u64))>,
+    /// The pane that was last told that the owner's keys go to it.
+    told_front: Option<PaneId>,
     /// When to interrupt him with a notification.
     notify: Notify,
     /// Said on the status line until then: the key it answers, and what.
@@ -489,6 +498,7 @@ impl Core {
             left: Vec::new(),
             dying: Vec::new(),
             last_saved: Vec::new(),
+            noted: BTreeMap::new(),
             on_disk: (0, None),
             unsaved: None,
             worked: None,
@@ -522,6 +532,8 @@ impl Core {
             missing: Default::default(),
             commands: Default::default(),
             tells: Vec::new(),
+            waiting_kept: Vec::new(),
+            later: Vec::new(),
             compacts: Vec::new(),
             permits: Default::default(),
             answers: Default::default(),
@@ -533,6 +545,7 @@ impl Core {
             trail: Trail::default(),
             visit: None,
             jumped: None,
+            told_front: None,
             notify: Notify::new(None, ""),
             notice: None,
             unread: Vec::new(),
@@ -718,6 +731,7 @@ impl Core {
             }
             self.flush_output(&mut out);
             self.guard("a timer", Self::tick);
+            self.guard("the focus", Self::see_front);
             self.guard("the feeds", Self::tell_changes);
             self.guard("a frame", Self::render);
             if let Some(t) = self.shutting
@@ -776,6 +790,7 @@ impl Core {
     /// bug must not end every pane's program: it costs that piece of work
     /// and is said on stderr. Requests have their own guard, to answer.
     fn guard(&mut self, what: &str, f: impl FnOnce(&mut Self)) {
+        crate::proc::look_anew();
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self))).is_err() {
             eprintln!("ph: internal error handling {what}; it was dropped, the daemon goes on");
             (self.from, self.hand) = (None, false);
@@ -926,7 +941,7 @@ impl Core {
 
     fn next_due(&self) -> Option<Duration> {
         let now = Instant::now();
-        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.compact_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| p.asked).map(|t| t + requests::REACTS).filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.countdown.due()).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.missing_due()).chain(self.commands_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
+        let mut due: Option<Instant> = self.dying.iter().filter(|d| !d.stuck).map(|d| d.due).chain(self.waits.iter().map(|w| w.deadline)).chain(self.stall_due()).chain(self.tell_due()).chain(self.compact_due()).chain(self.permits.due()).chain(self.answers.due()).chain(self.dialogs_due()).chain(self.lent_due()).chain(self.permits.visit.as_ref().map(|v| v.next)).chain(self.permits.pressing.iter().map(|k| k.next)).chain(self.panes.values().filter(|_| !self.waits.is_empty()).filter_map(|p| Some([p.asked? + requests::REACTS, p.since + requests::STARTS])).flatten().filter(|t| *t > now)).chain(self.panes.values().filter_map(|p| p.learn_due)).chain(self.look_due).chain(self.behind_due).chain(self.index_due).chain(self.unsaved).chain(self.worked).chain(self.leave.map(|l| l.1)).chain(self.countdown.due()).chain(self.notice.as_ref().map(|n| n.2)).chain(self.notify.due()).chain(self.shader_due()).chain(self.spin_due()).chain(self.step_due()).chain(self.power_due()).chain(self.front_due()).chain(self.ages_due()).chain(self.runs_due()).chain(self.feeds_due()).chain(self.awake_due()).chain(self.health_due()).chain(self.snooze_due()).chain(self.cut_due()).chain(self.stamp_due()).chain(self.owed_due()).chain(self.missing_due()).chain(self.commands_due()).chain(self.dec.due()).chain(self.ui.iter().filter_map(|c| c.dec.due())).chain(self.panes.values().filter_map(|p| p.seen.borrow().held)).min();
         let behind = self.ui.iter().any(|c| c.sub.queued() > CLIENT_BEHIND);
         if self.shutting.is_some() || (behind && self.dirty) {
             due = Some(due.map_or(now + Duration::from_millis(20), |d| d.min(now + Duration::from_millis(20))));
@@ -951,6 +966,7 @@ impl Core {
         self.go_on_compacting();
         self.go_on_telling();
         self.go_on_visiting();
+        self.go_on_pressing();
         self.see_to_permits();
         self.see_to_answers();
         self.see_to_effects();
@@ -1359,6 +1375,7 @@ impl Core {
                 self.log(serde_json::json!({"pane": self.name_of(Some(id)), "state": State::None, "kind": ""}));
             }
             self.item_pane_gone(id);
+            self.later_gone(&self.name_of(Some(id)));
             self.notify.closed(id, &self.name_of(Some(id)));
             self.end_run(id, None, "its pane was closed");
         } else {
@@ -1780,10 +1797,14 @@ impl Core {
         }
         // It is back, so whether to resume is answered. The key that did it left a pane with no state, which answers nothing.
         let back = p.spoke.then(|| p.name.clone());
+        let first = p.own.0 == State::None;
         p.own = (state, msg.into(), kind.into());
         // That its program ended is no word of its own.
         if state != State::None && p.exit.is_empty() {
             self.missing.came_back(id);
+            if first {
+                self.tell_again(id);
+            }
         }
         if let Some(name) = back.filter(|_| state != State::None) {
             self.is_read("answered", |i| i.pane == name && i.says == cut::ASKS);
@@ -1893,13 +1914,24 @@ impl Core {
             self.mark_seen();
         }
         self.relayout();
-        self.focus_moved(old);
+        self.focus_moved();
+    }
+
+    /// The front changes in more ways than by a move to it: a new tab, a close, a pane that goes elsewhere. Who was in
+    /// front hears of it all the same. Looked at once after all that came together, so that what an agent does and takes
+    /// back is no move.
+    fn see_front(&mut self) {
+        if self.front() != self.told_front {
+            self.focus_moved();
+        }
     }
 
     /// Programs that asked for focus events hear when the owner's keys
     /// leave them and come to them, as in tmux. A popup is no such move.
-    fn focus_moved(&self, old: Option<PaneId>) {
+    fn focus_moved(&mut self) {
+        // From who was last told, and not from before this move: `open` may have changed the front on the way.
         let new = self.front();
+        let old = std::mem::replace(&mut self.told_front, new);
         if old == new {
             return;
         }
@@ -1921,7 +1953,6 @@ impl Core {
         if n == 0 {
             return;
         }
-        let old = self.front();
         if a > 0 && a <= n {
             self.cur = (a - 1) as usize;
         } else if a <= 0 && b != 0 {
@@ -1930,7 +1961,7 @@ impl Core {
             self.cur = (cur + b.signum()).rem_euclid(n) as usize;
         }
         self.mark_seen();
-        self.focus_moved(old);
+        self.focus_moved();
     }
 
     /// `ph focus --waiting`: go to the next session that waits for the owner, as the status

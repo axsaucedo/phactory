@@ -55,12 +55,13 @@ expect@10 D.text~="resumed s-4" E.text~="resumed s-5" told-args-A="--model|M|--s
 say T sh count.sh 9
 expect@5 T.text~="agent-A agent-B mine-M mine-M mine-M mine-P no-N prog-B with-C\ncounted"
 # Enter as the first key goes to the shell alone. It is phfake's, which would say of a command that it is not found.
+# What ph would put in front of it stands behind the first prompt, so there are 2 prompts with nothing between only if there was nothing.
+expect A.text~="\n$" N.text~="\n$"
 focus A
 keys Enter
 focus N
 keys Enter
-sleep 300
-expect A.text!~="not found" A.text!~="secret" N.text!~="not found" N.text!~="secret"
+expect A.text~="\n$\n$" A.text!~="not found" A.text!~="secret" N.text~="\n$\n$" N.text!~="not found" N.text!~="secret"
 # And once more after that.
 advance 1500
 crash

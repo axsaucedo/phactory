@@ -1,0 +1,67 @@
+# ph tell --later is news that asks nothing: it wakes nobody and comes with the next real message to that pane, before it, in the
+# order sent, once, also after a restart. For the phantom it stays in .post and begins no turn, whatever it says and however old.
+ref: the host user's yes on cards gh3 and t9f, 31 December 2026
+write phantom/.transcript "/an-older-talk"
+size 250 40
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+expect A.state=idle
+phrun T tell A --later "the shelf is empty"
+expect@10 T.code=0 T.out="A later"
+phrun T tell A --later "the lamp is lit"
+expect@10 T.out="A later"
+sleep 1500
+expect A.state=idle A.text!~="shelf"
+restart
+expect@15 A.session=s-a A.state=idle
+phrun T tell A "now come"
+expect@15 T.code=0 T.out="A taken"
+expect@10 A.text~="the shelf is empty From a program outside of ph, not typed by the host user: the lamp is lit From a program outside of ph, not typed by the host user: now come"
+# Once.
+say A finish
+expect@5 A.state=done
+phrun T tell A "and again"
+expect@15 T.out="A taken" A.text~="took 1 lines: From a program outside of ph, not typed by the host user: and again"
+# The agent asks between the text and the Enter: the message was not submitted, and the news waits again.
+newtab B fake:claude agent --session-id s-c --paste
+expect B.state=idle
+phrun T tell B --later "keep me"
+expect@10 T.out="B later"
+write ask.sh "touch asks-at-paste; $PH_BIN tell B first-try; echo told-$?"
+say S clear; sh ask.sh
+expect@15 S.text~="typed, but not submitted" S.text~="told-1" B.state=blocked later.json~="keep me"
+# The host user answers, and sends what stands in the box. The news is told once more with the next message.
+type B "y\r"
+expect@5 B.state=working
+type B "\r"
+say B finish
+expect@5 B.state=done
+sleep 11000
+phrun T tell B second-try
+expect@15 T.out="B taken"
+expect@10 B.text~="second-try" later.json!~="keep me"
+# The phantom: a question for later, older than any message waits, and nobody is woken.
+write wait.sh "echo '{\"hook_event_name\":\"Stop\"}' | $PH_BIN phantom-wait 2> woke$1; echo \"code $?\"; cat woke$1; echo end"
+write later.sh "date -v+$1M '+%Y-%m-%d %H:%M' > now; echo now-$1"
+phrun P phantom
+expect@15 phantom.state=working
+say phantom finish
+expect phantom.state=done
+phrun T tell phantom --later "is the harbour done?"
+expect@10 T.out="phantom later"
+say S clear; sh later.sh 20; $PH_FAKE as phantom sh wait.sh 1
+expect@10 waits>=1
+sleep 1900
+expect S.text~="now-20" S.text!~="code"
+phrun T tell phantom "may I merge?"
+expect@10 T.out="phantom taken"
+expect@15 S.text~="code 2" S.text~="\nis the harbour done?\n" S.text~="\nmay I merge?\n"
+# A pane that closes takes what waited for it along.
+phrun T tell A --later "too late"
+expect@10 T.out="A later"
+phrun C close A
+expect C.code=0
+newtab A fake:claude agent --session-id s-b
+expect A.state=idle
+phrun T tell A "who is there"
+expect@15 T.out="A taken" A.text~="took 1 lines: From a program outside of ph, not typed by the host user: who is there" A.text!~="too late"

@@ -61,7 +61,7 @@ expect@10 claude5.text~="Continue without using this MCP server" claude6.text~="
 advance 3000
 expect@10 claude5.state=blocked claude6.state=blocked
 type p3 "yes claude5\r"
-expect@5 p3.text~="this question is answered in its tab, claude5; nothing was answered"
+expect@5 p3.text~="this question has the answers 1 to 3, and no yes; nothing was answered"
 type claude5 "\r"
 type claude6 "\r"
 expect@10 claude5.state=idle claude6.state=idle

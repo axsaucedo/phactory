@@ -25,6 +25,9 @@ use std::time::Duration;
 /// How often the screens are looked at, while a Floor stands there that can answer.
 const LOOK: Duration = Duration::from_secs(1);
 
+/// How long ph waits for the mark to move after a key of an answer.
+const BETWEEN_KEYS: Duration = Duration::from_secs(8);
+
 /// How long ph looks for the line of an error.
 const LATE: Duration = Duration::from_secs(10);
 
@@ -41,6 +44,28 @@ pub(super) struct Dialog {
     pub(super) left: Option<Instant>,
     /// Why nothing came of their last answer to it, for its card.
     pub(super) failed: String,
+}
+
+/// What ph says of an answer whose keys it did not all press.
+const BETWEEN: &str = "The question changed after the first key, or ph couldn't read it, so ph pressed nothing more. Answer in the tab.";
+
+/// The keys of an answer that has more than one. They go out one at a time, and the screen is looked at before each, so that
+/// none reaches the next question.
+pub(super) struct Pressing {
+    req: String,
+    answer: String,
+    pane: PaneId,
+    /// The question as it stood before the first key.
+    shown: Shown,
+    /// All of its keys, how many have gone, and which of its answers they give.
+    keys: Vec<&'static str>,
+    sent: usize,
+    which: usize,
+    effect: Effect,
+    /// It is their yes to something that runs then.
+    runs: bool,
+    pub(super) next: Instant,
+    until: Instant,
 }
 
 #[derive(PartialEq, Clone)]
@@ -207,11 +232,23 @@ pub(super) fn dialog(screen: &str) -> Option<Shown> {
 /// Beside a question whose yes would be for something that ph has not read whole.
 const UNREAD: &str = "ph can't read what a yes would trust here, so Yes opens the tab.";
 
+/// Beside one for an MCP server: its yes counts for more than what the card shows. Seen with Claude Code 2.1.358, whose settings keep the name alone.
+macro_rules! by_name {
+    () => {
+        "Claude Code remembers this yes by the server's name. If its command changes later, it may not ask again."
+    };
+}
+const BY_NAME: &str = by_name!();
+/// Beside one whose command ph cannot say: that, and BY_NAME, since its yes is remembered too.
+const UNNAMED: &str = concat!("ph can't read which command this starts. ", by_name!());
+
 /// A question about a new MCP server, with what the files of the folder say of it. The screen has only its name, and a yes is remembered: so
-/// its command stands on the card too, and there is no yes where a file cannot be read, says something else than the screen, or has anything
-/// in it that is not shown.
+/// its command stands on the card too. Where a file cannot be read, says something else than the screen, or has anything in it that is not
+/// shown, the card says that in a line, and has Claude Code's question as it is (the phantom, 31 December 2026).
 fn with_files(mut d: Shown, at: Option<(String, u64)>) -> Shown {
-    let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return d };
+    if d.options.iter().all(|o| o.is != "yes") {
+        return d;
+    }
     let first = d.text.lines().next().unwrap_or("").to_string();
     // A name that goes on in the next row is not whole.
     let whole = d.text.lines().nth(1).is_some_and(|r| r.trim().is_empty());
@@ -219,11 +256,8 @@ fn with_files(mut d: Shown, at: Option<(String, u64)>) -> Shown {
     let Some(name) = first.trim().strip_prefix(PLAIN[0].0) else { return d };
     let says = at.filter(|_| whole).and_then(|(folder, began)| server(name, &folder, began)).map(|c| format!("{first}\nIn .mcp.json: {}", plain(&c)));
     match says {
-        Some(s) => d.text = d.text.replacen(&first, &s, 1),
-        None => {
-            d.options[yes].is = "";
-            d.note = UNREAD;
-        }
+        Some(s) => (d.text, d.note) = (d.text.replacen(&first, &s, 1), BY_NAME),
+        None => d.note = UNNAMED,
     }
     d
 }
@@ -302,6 +336,16 @@ fn read(screen: &str) -> Option<Shown> {
     blocked(&rows).or_else(|| of_codex(&rows)).or_else(|| of_copilot(&rows)).or_else(|| of_claude(&rows)).or_else(|| with_options(&rows))
 }
 
+/// The screen without the rule that Claude Code draws under a question in a session with a name, as the phantom: "──── phantom ─", and
+/// whether there was one. Only as the last thing on the screen, under a question's own last row: any other rule can be the start of one (at50).
+fn unnamed<'a>(rows: &'a [&'a str]) -> (&'a [&'a str], bool) {
+    let Some(end) = rows.iter().rposition(|r| !r.is_empty()) else { return (rows, false) };
+    let name = rows[end].trim_matches('─');
+    let named = rows[end].starts_with("───") && rows[end].ends_with('─') && name.starts_with(' ') && name.ends_with(' ') && !name.trim().is_empty();
+    let under = rows[..end].iter().rfind(|r| !r.trim().is_empty()).is_some_and(|r| r.to_lowercase().contains("esc to "));
+    if named && under { (&rows[..end], true) } else { (rows, false) }
+}
+
 /// The answers of its questions at the start that have no numbers. Only these: of others nobody could tell where one ends and the next begins.
 const AT_START: [&str; 9] = ["Yes", "No (recommended)", "Use this MCP server", "Use this and all future MCP servers in this project", "Continue without using this MCP server", "No, disable external imports", "Yes, allow external imports", "No, exit", "Yes, I accept"];
 
@@ -324,6 +368,7 @@ const PLAIN: [(&str, &[(&str, &str)]); 2] = [
 /// screen. Only the numbered ones have options here, and those of PLAIN. All others are answered in their tab, and so is one that allows
 /// everything or is about a login.
 fn with_options(rows: &[&str]) -> Option<Shown> {
+    let (rows, _) = unnamed(rows);
     let end = rows.iter().rposition(|r| !r.trim().is_empty())?;
     let shown = |below: usize, options: Vec<Choice>| {
         let start = rows[..below].iter().rposition(|r| r.starts_with("───"))? + 1;
@@ -372,6 +417,7 @@ fn with_options(rows: &[&str]) -> Option<Shown> {
 }
 
 fn of_claude(rows: &[&str]) -> Option<Shown> {
+    let (rows, named) = unnamed(rows);
     // Those of "Trust this folder?" have no numbers. They count only as the last thing on the screen, over its own last row: a command
     // that quotes them above numbered answers would turn the keys round.
     let trust = |r: &str| ["No, exit", "Yes, I trust this folder"].into_iter().find(|w| r.trim_start_matches([' ', '❯']) == *w).map(|w| (r.trim_start().starts_with('❯'), w.to_string()));
@@ -386,7 +432,11 @@ fn of_claude(rows: &[&str]) -> Option<Shown> {
     // Numbers that a session only quotes have other rows below them. Below its own answers Claude
     // Code has one row, " tab to amend · esc to cancel". What stands under that can be a status line of theirs, but no rule: a dialog begins so.
     let mut below = rows[first..].iter().skip_while(|r| r.starts_with("   ") || r.starts_with(" ❯ ")).filter(still).filter(|r| !r.trim().is_empty());
-    if lasting.is_none() && (below.next().is_some_and(|r| !r.to_lowercase().ends_with("esc to cancel")) || below.any(|r| r.starts_with("───"))) {
+    if lasting.is_none() && (below.next().is_some_and(|r| !r.to_lowercase().ends_with("esc to cancel")) || below.any(|r| named || r.starts_with("───"))) {
+        return None;
+    }
+    // One question has one marked answer.
+    if rows[first..].iter().filter(|r| r.trim_start().starts_with('❯')).count() != 1 {
         return None;
     }
     // Its rule stands at the edge. One further in belongs to the command, and hides nothing of it.
@@ -483,6 +533,11 @@ impl Shown {
     /// With all that ph has read for it in place of what the screen says.
     pub(super) fn read(self, text: &str, note: &'static str) -> Shown {
         Shown { text: plain(text), note, ..self }
+    }
+
+    /// The keys of each of its answers.
+    fn choices(&self) -> impl Iterator<Item = &Vec<&'static str>> {
+        [&self.yes, &self.no].into_iter().chain(self.options.iter().map(|o| &o.press))
     }
 
     /// Whether it is Codex's list of new hooks, where one key trusts all of them.
@@ -625,8 +680,10 @@ impl Core {
         }
         let Some(yes) = d.options.iter().position(|o| o.is == "yes") else { return Some(d) };
         // Of one that is longer than its pane the beginning has scrolled away, and what stands on the screen could be taken for the whole.
-        let there = || crate::screen::history_text(&p.term).lines().filter(|r| r.trim().starts_with(PLAIN[1].0)).count();
-        if d.text.trim_start().starts_with(PLAIN[1].0) && (p.cols < 60 || there() != 1) {
+        // And one that stands there twice, or did: one of the two may only be quoted.
+        let asks = d.text.trim_start().lines().next().unwrap_or("").trim_end();
+        let there = || crate::screen::history_text(&p.term).lines().filter(|r| r.trim() == asks).count();
+        if p.cols < 60 || there() != 1 {
             (d.options[yes].is, d.note) = ("", UNREAD);
             return Some(d);
         }
@@ -728,27 +785,87 @@ impl Core {
             self.press_answer(&r.id, answer, id, press, &line, effect)?;
         }
         if r.text == "yes" && shown.may_run() {
-            self.panes.entry(id).and_modify(Pane::said_yes);
+            match self.permits.pressing.iter_mut().find(|k| k.pane == id) {
+                Some(k) => k.runs = true,
+                None => _ = self.panes.entry(id).and_modify(Pane::said_yes),
+            }
         }
         Ok(format!("{name} has the {}{}", if option.is_some() { "answer " } else { "" }, r.text))
     }
 
-    /// The keys of an answer to the question that stands on the screen of a pane, once the ledger has it.
+    /// The keys of an answer to the question that stands on the screen of a pane, once the ledger has it. Of more than one
+    /// only the first goes now (go_on_pressing). C-x and the letter after it are one: half of it would wait there for the next key.
     pub(super) fn press_answer(&mut self, req: &str, answer: &str, id: PaneId, press: &[&'static str], line: &str, effect: Effect) -> Result<(), String> {
         self.panes[&id].hears()?;
         self.ledger(line)?;
-        for k in press.iter().filter_map(|k| input::named_key(k)) {
-            let sent = self.type_into(id, false, true, |p| input::encode_for(&p.term, &k));
-            if !sent.ok {
-                return Err(sent.err);
-            }
+        let at_once = if press.first() == Some(&"C-x") { press.len() } else { press.len().min(1) };
+        for key in &press[..at_once] {
+            self.press_key(id, key)?;
         }
-        if let Effect::Left(code) | Effect::GoesOn(code) = &effect {
-            self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| d.given = true);
-            self.log(json!({"pane": self.name_of(Some(id)), "permit": code, "answer": answer}));
+        let (Effect::Left(code) | Effect::GoesOn(code)) = &effect else { return Ok(()) };
+        let mut shown = Shown::default();
+        self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| (d.given, shown) = (true, d.shown.clone()));
+        let which = shown.choices().position(|k| k == press).unwrap_or(0);
+        let now = Instant::now();
+        let k = Pressing { req: req.into(), answer: answer.into(), pane: id, shown, keys: press.to_vec(), sent: at_once, which, effect, runs: false, next: now + hooks::STEP, until: now + BETWEEN_KEYS };
+        if press.len() > at_once {
+            self.permits.pressing.push(k);
+        } else {
+            self.all_pressed(k);
         }
-        self.answer_pressed(req, id, effect, answer == "no");
         Ok(())
+    }
+
+    fn press_key(&mut self, id: PaneId, key: &str) -> Result<(), String> {
+        let Some(k) = input::named_key(key) else { return Ok(()) };
+        let sent = self.type_into(id, false, true, |p| input::encode_for(&p.term, &k));
+        if sent.ok { Ok(()) } else { Err(sent.err) }
+    }
+
+    fn all_pressed(&mut self, k: Pressing) {
+        if let Effect::Left(code) | Effect::GoesOn(code) = &k.effect {
+            self.log(json!({"pane": self.name_of(Some(k.pane)), "permit": code, "answer": k.answer}));
+        }
+        if k.runs {
+            self.panes.entry(k.pane).and_modify(Pane::said_yes);
+        }
+        self.answer_pressed(&k.req, k.pane, k.effect, k.answer == "no");
+    }
+
+    /// The next key of an answer, once the question still stands there and the mark is where the keys before it have put it:
+    /// what ph would press for this answer now is what is left of it.
+    pub(super) fn go_on_pressing(&mut self) {
+        let now = Instant::now();
+        for mut k in std::mem::take(&mut self.permits.pressing) {
+            if now < k.next {
+                self.permits.pressing.push(k);
+                continue;
+            }
+            let reads = self.panes.get(&k.pane).filter(|p| p.exit.is_empty() && p.hears().is_ok());
+            let ready = reads.and_then(|p| self.in_full(p, dialog(&screen_text(&p.term))?)).is_some_and(|d| asked(&d) == asked(&k.shown) && d.choices().nth(k.which).is_some_and(|c| c[..] == k.keys[k.sent..]));
+            let why = match ready.then(|| self.press_key(k.pane, k.keys[k.sent])) {
+                Some(Ok(())) => {
+                    k.sent += 1;
+                    if k.sent == k.keys.len() {
+                        self.all_pressed(k);
+                        continue;
+                    }
+                    None
+                }
+                Some(Err(e)) => Some(e),
+                None => (now >= k.until).then(|| BETWEEN.into()),
+            };
+            let Some(why) = why else {
+                k.next = now + hooks::STEP;
+                self.permits.pressing.push(k);
+                continue;
+            };
+            if let Effect::Left(code) | Effect::GoesOn(code) = &k.effect {
+                self.permits.dialogs.iter_mut().filter(|d| d.code == *code).for_each(|d| (d.given, d.failed) = (false, why.clone()));
+                self.log(json!({"pane": self.name_of(Some(k.pane)), "permit": code, "answer": "not pressed", "why": why}));
+            }
+            self.answer_entered(&k.req, Err(&why), false);
+        }
     }
 
     /// Whether Copilot asks something in that pane, so that a yes for it is a key there and no message.
@@ -807,13 +924,23 @@ impl Core {
 
 /// The words of a question without the mark at one of its answers, and without the rows that its width makes.
 fn words(s: &Shown) -> String {
-    s.text.split_whitespace().collect::<String>().replace(['❯', '›'], "")
+    asked(s).split_whitespace().collect::<String>().replace(['❯', '›'], "")
 }
 
 /// The question as it is shown, but for the mark at one of its answers. Each blank counts, since a command can be another one by it.
 fn to_the_letter(s: &Shown) -> String {
     let row = |r: &str| if r.trim_start().starts_with(['❯', '›']) { r.replacen(['❯', '›'], " ", 1) } else { r.into() };
     s.text.lines().map(row).collect::<Vec<_>>().join("\n")
+}
+
+/// The same without what stands below the answers, for the keys of one: the row of Claude Code's own keys loses its "tab to
+/// amend" at some answers, and a status line below it can have a clock. It is cut off only at such a row below the marked answer.
+fn asked(s: &Shown) -> String {
+    let rows: Vec<&str> = s.text.lines().collect();
+    let marked = rows.iter().rposition(|r| r.trim_start().starts_with(['❯', '›']));
+    let keys = rows.iter().rposition(|r| r.trim_end().to_lowercase().ends_with("esc to cancel"));
+    let end = keys.filter(|k| marked.is_some_and(|m| m < *k)).unwrap_or(rows.len());
+    to_the_letter(s).lines().take(end).collect::<Vec<_>>().join("\n")
 }
 
 fn too_long(agent: &str, name: &str, there: &str) -> String {

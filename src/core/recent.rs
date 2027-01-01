@@ -186,9 +186,9 @@ fn command_typed(screen: &str) -> bool {
     rows.iter().rposition(|r| r.starts_with('❯')).is_some_and(|i| i > 0 && rows[i][3..].trim() == "/permissions" && rule(i - 1) && rule(i + 1))
 }
 
-/// The list is there, and it is the last thing on the screen.
-fn list_in_front(screen: &str) -> bool {
-    screen.lines().any(|r| r.trim_start().starts_with("Permissions  Recently blocked")) && screen.trim_end().ends_with("esc to close")
+/// The two signs of the list: its title, and its last row as the last thing on the screen.
+fn signs_of_list(screen: &str) -> (bool, bool) {
+    (screen.lines().any(|r| r.trim_start().starts_with("Permissions  Recently blocked")), screen.trim_end().ends_with("esc to close"))
 }
 
 impl Core {
@@ -293,7 +293,7 @@ impl Core {
         // The screen is read anew for each key, and only what is ph's own to answer gets one.
         let read = p.hears().is_ok();
         let asks = p.at_prompt() || self.permits.holds(v.pane) || dialog(&screen).is_some();
-        let ready = if matches!(v.step, Step::Typed) { p.state != State::Working && command_typed(&screen) } else { list_in_front(&screen) };
+        let ready = if matches!(v.step, Step::Typed) { p.state != State::Working && command_typed(&screen) } else { signs_of_list(&screen) == (true, true) };
         if asks || !ready || !read {
             v.next = now + LOOK;
             if !asks && now + Duration::from_secs(3) < v.until {
@@ -305,6 +305,11 @@ impl Core {
                 (_, Step::Typed) => "the command does not stand alone in its input box",
                 _ => "Claude Code did not show its list of blocked actions",
             };
+            // Which sign was missing, and no word of the screen: a real Claude Code once had r and then no list that ph knew.
+            if !asks && read && !matches!(v.step, Step::Typed) {
+                let (title, last_row) = signs_of_list(&screen);
+                self.log(json!({"pane": name, "permit": v.code, "list": {"title": title, "last_row": last_row}, "after_r": matches!(v.step, Step::Pressed)}));
+            }
             let so_far = match v.step {
                 Step::Typed => "nothing was pressed, and /permissions may still stand in its input box",
                 Step::Pressed => return self.leave(v.pane, asks, format!("r was pressed at that action, but ph did not close the list, since {why}; look in its tab whether it was tried again")),
