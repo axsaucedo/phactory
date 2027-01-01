@@ -1,0 +1,24 @@
+# The commands of Codex sessions that share a server hang below the first of them, so ph ends none by its number: only the server can say whose
+# they are. Here its socket is left from one that has ended, so nobody answers, and ph stop says that something may go on. Its turn is ended.
+ref: own
+size 160 40
+newtab S /bin/sh
+newtab C fake:codex agent --session-id served-c
+write app-server "echo $$ > server; /bin/sh soft.sh served & wait"
+write soft.sh "echo $$ > $1; exec sleep 600"
+write has.sh "until [ -s server ] && [ -s served ]; do sleep 0.05; done; echo all-$((1+1))"
+write who.sh "clear; for n in server served; do kill -0 $(cat $n) 2>/dev/null && echo $n lives || echo $n ended; done; echo looked-$((1+1))"
+write end.sh "for n in served; do kill $(cat $n); done; echo over-$((1+1))"
+say S mkdir -p $CODEX_HOME/app-server-control; : > $CODEX_HOME/app-server-control/app-server-control.sock; echo made-$((1+1))
+expect@5 S.text~="made-2" C.state=idle
+say C spawn exec sh app-server --listen unix://
+say S sh has.sh
+expect@10 S.text~="all-2"
+say C work
+expect@5 C.state=working
+phrun P stop C
+expect@10 P.code=1 P.out~="C        not: its turn is ended, but its commands and subagents may go on: it shares a server" C.state=idle C.text~="Interrupted"
+say S sh who.sh
+expect@5 S.text~="server lives\nserved lives\nlooked-2"
+say S clear; sh end.sh
+expect@5 S.text~="over-2"

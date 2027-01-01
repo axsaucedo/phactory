@@ -57,6 +57,9 @@ struct Saved {
     /// The ph that wrote this notes with which options a Copilot was started.
     #[serde(default)]
     copilot_options: bool,
+    /// By `ph stop --all`.
+    #[serde(default)]
+    all_stopped: bool,
     /// The pid and start time of what runs in the popup. It does not come
     /// back, but must not outlive a daemon that died.
     #[serde(default)]
@@ -108,6 +111,9 @@ struct SavedPane {
     /// What its session needs him for.
     #[serde(default)]
     needs: String,
+    /// By `ph stop`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stopped: Option<super::stop::Stopped>,
     /// How it said that its work ended.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     proof: String,
@@ -324,12 +330,13 @@ impl Core {
             cols: self.ui_cols,
             rows: self.ui_rows,
             facts: self.facts.clone(),
+            all_stopped: self.all_stopped,
             notify: self.notify.saved(),
             panes: self
                 .panes
                 .values()
                 .filter(|p| self.tab_of(p.id).is_some())
-                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), given: p.given, explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), owes: self.permits.owes(p.id) || self.brings(p.id), by: p.by, opener: p.opener, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() }, from: if p.here.is_empty() || p.here == p.cwd { String::new() } else { p.cwd.clone() }, ran: p.ran.clone(), held: p.held.clone(), unknown: if p.agent.is_none() { p.fg.as_ref().and_then(|f| f.agent).map_or(String::new(), |a| a.1.into()) } else { String::new() } }))
+                .map(|p| (p.id, SavedPane { name: p.name.clone(), argv: p.argv.clone(), given: p.given, explicit: p.explicit, cwd: if p.here.is_empty() { p.cwd.clone() } else { p.here.clone() }, pid: p.pid, start: p.start, agent: p.agent.clone(), stopped: p.stopped.clone(), spoke: p.spoke, temp: p.temp.clone(), parent: p.parent.clone(), about: p.about.clone(), proof: p.proof.clone(), owes: self.permits.owes(p.id) || self.brings(p.id), by: p.by, opener: p.opener, auto: p.auto.clone(), running: p.run.is_some(), project: p.project.clone(), agent_project: self.agent_here(p).then(|| p.agent_project.1.clone()), needs: p.needs.clone(), env: p.env.clone(), plugin: p.plugin.clone(), feed: p.feed.clone(), called: if p.feed.is_empty() { String::new() } else { p.called.clone() }, from: if p.here.is_empty() || p.here == p.cwd { String::new() } else { p.cwd.clone() }, ran: p.ran.clone(), held: p.held.clone(), unknown: if p.agent.is_none() { p.fg.as_ref().and_then(|f| f.agent).map_or(String::new(), |a| a.1.into()) } else { String::new() } }))
                 .collect(),
         }
     }
@@ -480,6 +487,7 @@ impl Core {
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
         self.left = s.left;
         self.facts = s.facts.clone();
+        self.all_stopped = s.all_stopped;
         if s.cols > 2 && s.rows > 4 && s.cols <= 1000 && s.rows <= 1000 {
             self.ui_cols = s.cols;
             self.ui_rows = s.rows;
@@ -575,6 +583,7 @@ impl Core {
                 // Without its folder there is nothing to discard.
                 p.temp = sp.temp.clone().filter(|t| dir.as_ref().is_some_and(|d| std::path::Path::new(&temp::folder(d, &t.key)).is_dir()));
                 p.floor = floor == Some(id);
+                p.stopped = sp.stopped.clone();
                 p.parent = sp.parent.clone();
                 p.about = sp.about.clone();
                 p.proof = sp.proof.clone();

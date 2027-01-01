@@ -148,6 +148,11 @@ impl Core {
 
     /// Its pane is back, with its agent at rest.
     pub(super) fn was_cut(&mut self, c: Cut, id: PaneId, session: Option<Session>) {
+        // A stopped one is not sent on. It has its line at `ph go`.
+        if let Some(s) = self.panes.get_mut(&id).and_then(|p| p.stopped.as_mut()) {
+            s.then = c.then;
+            return;
+        }
         self.cuts.all.push(Cut { id, session, ..c });
     }
 
@@ -217,6 +222,13 @@ impl Core {
     fn place_due(&self) -> Option<Instant> {
         let first = self.cuts.going.iter().rev().nth(AT_ONCE - 1)?;
         Some(*first + APART).filter(|t| Instant::now() < *t)
+    }
+
+    /// When one more can be sent on, which takes that place: also after `ph go --all`.
+    pub(super) fn takes_place(&mut self) -> Instant {
+        let at = self.place_due().unwrap_or_else(Instant::now);
+        self.cuts.going.push(at);
+        at
     }
 
     pub(super) fn cut_due(&self) -> Option<Instant> {
