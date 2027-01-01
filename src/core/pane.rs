@@ -385,6 +385,8 @@ pub struct Pane {
     pub(super) entered: Option<std::time::SystemTime>,
     /// It is a page of ph's own that takes a yes of the person. Decided once, before its program starts: a link can lead elsewhere later.
     pub(super) adds: bool,
+    /// By `ph stop`, until `ph go`.
+    pub(super) stopped: Option<super::stop::Stopped>,
 }
 
 /// A command that is ph's page about a plugin (added.rs), or about where the phantom's notes may go (lead/keep.rs): ph's own program, not another
@@ -842,6 +844,7 @@ impl Core {
                 env: more.iter().filter(|(k, _)| crate::told::kept(k)).map(|(k, v)| (k.to_string(), v.clone())).collect(),
                 learn_due: None,
                 entered: None,
+                stopped: None,
                 adds,
             },
         );

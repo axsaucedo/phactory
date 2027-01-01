@@ -1,0 +1,33 @@
+# Sessions of Codex that share a server: the one whose pane closes is stopped there, with its subagent and the commands of both, and nothing of the
+# other one is touched, nor of its subagent. Only the prompt on the screen says which it is, also when that stands there in 2 rows. The server
+# hangs below the pane that closes, and lives on. The stand-in answers with the shapes of 0.180.0 and writes down what it was told.
+ref: own
+size 200 40
+term T 200 40
+newtab S /bin/sh
+newtab A /bin/sh
+newtab B /bin/sh
+write up.sh "until [ -s server ]; do sleep 0.05; done; echo up-$((1+1))"
+write said.sh "clear; cat told 2>/dev/null; kill -0 $(cat server) && echo server lives; echo looked-$((1+1))"
+write end.sh "clear; kill $(cat server); echo over-$((1+1))"
+write threads "t-a||u-a||mend the door of the shop\nt-a1|t-a|u-a1||look for the hinge\nt-b||u-b||paint the wall of the shop\nt-b1|t-b|u-b1||look for the brush"
+say A codex --session-id served-a
+say B codex --session-id served-b
+expect@10 A.state=idle B.state=idle
+say A spawn exec codex app-server --listen unix:// threads
+say S sh up.sh
+expect@10 S.text~="up-2"
+say A turn mend the door of the shop
+say B turn paint the wall of the shop
+expect@5 A.state=working B.state=working
+kill A
+gone A
+write done.sh "until [ $(grep -c cleaned told) -ge 4 ]; do sleep 0.05; done; echo done-$((1+1))"
+say S sh done.sh
+expect@10 S.text~="done-2"
+say S sh said.sh
+# Looked at twice, since a subagent may have been about to begin one more turn. A turn is ended once.
+expect@5 S.text~="ended t-a u-a\ncleaned t-a\nended t-a1 u-a1\ncleaned t-a1\ncleaned t-a\ncleaned t-a1\nserver lives\nlooked-2" S.text!~="t-b"
+expect B.state=working T.screen!~="may still be running"
+say S sh end.sh
+expect@5 S.text~="over-2"

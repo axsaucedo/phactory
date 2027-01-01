@@ -30,7 +30,7 @@ expect L.text~="without a name only listens"
 termkeys T C-a m C-a m
 expect side_at=search
 termkeys T j j j j
-expect side_at="entry shop"
+expect side_at="entry shop" T.sgr.2.6~="38;2;230;230;230"
 termkeys T Enter
 expect popup=p6 T.screen~="shop"
 termkeys T Escape

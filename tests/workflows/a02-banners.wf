@@ -71,3 +71,12 @@ phrun N set mode=on
 expect looking=false
 phrun U popup /bin/sh -c "sleep 1; printf '\\033]7501;state=error\\033\\\\'; cat"
 expect@5 notify.jsonl.last~="\"tab\":\"popup\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=15 banners.last~="popup"
+# What turns the direction of the text is left out: a message could show what follows it in reverse.
+newtab C fake:claude agent
+newtab Z /bin/sh
+write rtl.sh "$PH_FAKE as C $PH_BIN needs \"$(printf 'turn \\342\\200\\256round')\"\n"
+expect C.state=idle
+say Z sh rtl.sh; echo as''ked
+expect Z.text~="asked" C.kind=needs
+advance 3000
+expect@8 banners.last~="turn round"

@@ -174,10 +174,10 @@ impl Core {
     }
 
     /// It has ended its turn, so that a message would begin a new one. Not at a question, nor before it has said its state, nor
-    /// while it waits in ph for an answer, which this may be: with an open `ph needs`, or a `ph wait` for the one that sends it.
+    /// while `ph stop` holds its turn, nor while it waits in ph for an answer, which this may be: with an open `ph needs`, or a `ph wait` for the one that sends it.
     fn rests(&self, id: PaneId, from: Option<PaneId>) -> bool {
         let Some(p) = self.panes.get(&id) else { return false };
-        let waits = !p.needs.is_empty() || from.is_some_and(|f| self.waits_for_end(&p.name, f));
+        let waits = p.stopped.as_ref().is_some_and(|s| s.worked) || !p.needs.is_empty() || from.is_some_and(|f| self.waits_for_end(&p.name, f));
         p.exit.is_empty() && !waits && !p.at_prompt() && p.state != State::Working && matches!(p.own.0, State::Done | State::Idle | State::Error)
     }
 
@@ -495,7 +495,7 @@ impl Core {
     /// Why one of the ph before is not handed over any more: only the session that it was for gets it, and not for good.
     fn way_gone(&self, t: &Tell) -> Option<&'static str> {
         let session = t.back.as_ref().filter(|_| t.step == Step::Wait)?;
-        if clock::epoch() >= t.until {
+        if clock::epoch() >= t.until && !self.is_stopped(t.pane) {
             return Some(LATE);
         }
         let pane = self.panes.get(&t.pane);
@@ -523,6 +523,10 @@ impl Core {
                 left.extend(self.not_arrived(&t, why));
                 continue;
             }
+            // Its time counts only from `ph go` on (`waits_anew`), also for one that waits behind another.
+            if t.held && t.step == Step::Wait && self.is_stopped(t.pane) {
+                t.due = Instant::now() + HELD;
+            }
             // One that is to be tried again holds nothing up.
             // Typed now it would be joined to ph's own that stands there, and its sender does not wait 10 minutes to hear that.
             let behind = t.reply.is_some() && t.yes.is_none() && left.iter().any(|l| l.pane == t.pane && l.stands && l.reply.is_none());
@@ -534,18 +538,20 @@ impl Core {
             }
             // A held one waits also for a session that is on its way back after a start of ph.
             let coming = self.panes.get(&t.pane).is_some_and(|p| p.resuming && p.exit.is_empty() && t.step == Step::Wait);
+            // Or for one that is there and says no state yet, or none for a moment, as at the end of a question at its start.
+            let known = t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.agent.is_some() && p.exit.is_empty());
             // Refused now, but its agent is there and may take it later.
             let agent = self.panes.get(&t.pane).filter(|p| p.own.0 != State::None && t.step == Step::Wait);
             match answer {
-                Some(Err(_)) if t.held && (agent.is_some() || coming) && Instant::now() < t.due => left.push(t),
+                Some(Err(_)) if t.held && (agent.is_some() || coming || known) && Instant::now() < t.due => left.push(t),
                 Some(Err(why)) if t.held => left.extend(self.not_arrived(&t, &why)),
                 // Also if its session is still on its way back after a start of ph: that is told as soon as it is there (`tell_again`).
-                Some(Err(_)) if t.reply.is_none() && (agent.is_some() || coming || t.step == Step::Wait && self.panes.get(&t.pane).is_some_and(|p| p.agent.is_some() && p.exit.is_empty())) => {
+                Some(Err(_)) if t.reply.is_none() && (agent.is_some() || coming || known) => {
                     t.due = Instant::now() + AGAIN;
                     left.push(t);
                 }
                 // Behind one that is held it is held too, or it would arrive before it.
-                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || self.is_compacting(p.id) || self.stands_back(p) || t.waited && p.typed_lately(HIS).is_some() || left.iter().any(|l| (l.held || behind) && l.pane == t.pane))) => {
+                Some(Err(_)) if t.yes.is_none() && agent.is_some_and(|p| !p.at_prompt() && (p.unsent() || p.stopped.is_some() || self.is_compacting(p.id) || self.stands_back(p) || t.waited && p.typed_lately(HIS).is_some() || left.iter().any(|l| (l.held || behind) && l.pane == t.pane))) => {
                     if let Some(reply) = t.reply.take() {
                         let _ = reply.send(Some(Reply::text("held".into())));
                     }
@@ -607,6 +613,21 @@ impl Core {
     pub(super) fn tell_from_ph(&mut self, pane: PaneId, text: String) {
         self.tells.push(Tell::of_ph(pane, text));
         self.go_on_telling();
+    }
+
+    /// Before what is held for that pane.
+    pub(super) fn tell_first(&mut self, pane: PaneId, text: String, due: Instant) {
+        self.tells.insert(0, Tell { due, ..Tell::of_ph(pane, text) });
+    }
+
+    /// What waits for a session that was stopped is given up as late as if it had come just now.
+    pub(super) fn waits_anew(&mut self, id: PaneId) {
+        for t in self.tells.iter_mut().filter(|t| t.pane == id && t.step == Step::Wait) {
+            t.until = clock::epoch() + HELD.as_secs() as i64;
+            if t.held {
+                t.due = Instant::now() + HELD;
+            }
+        }
     }
 
     pub(super) fn tell_of_page(&mut self, pane: PaneId, text: String, page: Page) {
@@ -846,6 +867,7 @@ impl Core {
         match self.fg_info(p).agent {
             // It may be at a question, and we would not know.
             Some(_) if p.own.0 == State::None => Some("its agent has not said its state, and may be asking something".into()),
+            _ if p.stopped.is_some() => Some("it is stopped until ph go".into()),
             _ if self.is_compacting(p.id) => Some("it is being compacted".into()),
             None if p.own.0 == State::None => Some("no agent runs there (ph send types into any program)".into()),
             _ => None,
@@ -860,7 +882,7 @@ impl Pane {
     }
 
     /// He may have a line there that he has not sent.
-    fn unsent(&self) -> bool {
+    pub(super) fn unsent(&self) -> bool {
         let shown = || [self.typed, self.asked].into_iter().flatten().all(|t| t.elapsed() >= HIS);
         self.line.as_ref().is_none_or(|l| !l.is_empty()) && !(shown() && self.box_empty())
     }

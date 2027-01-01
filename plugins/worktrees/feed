@@ -14,7 +14,7 @@ ph = subprocess.Popen([os.environ["PH_BIN"], "feed", "worktrees"], stdin=subproc
 threading.Thread(target=hear, daemon=True).start()
 while heard.wait():
     heard.clear()
-    out = subprocess.run(["wtt", "list", "--json"], stdout=subprocess.PIPE, check=True).stdout
+    out = subprocess.run(["phorest", "list", "--json"], stdout=subprocess.PIPE, check=True).stdout
     n = sum(w["finished"] for w in json.loads(out)["worktrees"])
     print(json.dumps({"op": "entry", "text": f"{n} finished"}), file=ph.stdin, flush=True)
     time.sleep(15 * 60)

@@ -22,6 +22,11 @@ say A finish
 expect@5 A.shown=done
 phrun L ls --screens
 expect L.out~="## Stopped, and the host user may not have seen it (done)\n- A " L.out~="    in its folder: "
+# A folder with many files is named by its first 40, so that the rest of the list stays in sight.
+say S clear; i=100; while [ $i -lt 145 ]; do i=$((i+1)); : > 0$i; done; echo fil''led
+expect S.text~="filled"
+phrun L ls --screens
+expect L.out~=" 0140" L.out!~=" 0141"
 # One command, with nothing else to know first.
 phrun L ls --screens extra
 expect L.code=1 L.out=

@@ -140,6 +140,14 @@ pub fn kill_group(pid: i32, sig: i32) {
     }
 }
 
+/// Send a signal to those of the list that still run.
+pub fn signal(list: &[(i32, u64)], sig: i32) {
+    for p in list.iter().filter(|p| crate::proc::lives(p)) {
+        // SAFETY: kill(2) of one pid, whose start time says that it is the one we listed.
+        unsafe { libc::kill(p.0, sig) };
+    }
+}
+
 /// Whether anything is left in that process group.
 pub fn group_lives(pid: i32) -> bool {
     // SAFETY: kill(2) with signal 0 only asks.

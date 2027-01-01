@@ -26,6 +26,9 @@ expect A.state=working
 say S clear; sh view.sh A
 expect focus=S active=1 popup= p4.over=A p4.tab=2 tab.2.panes=A,p4,B S.text~="To wait for it: ph wait p4 --state closed"
 expect A.state=working A.kind=needs A.msg="read doc.md" G.screen~="read doc.md" G.row.39~="▲ 1 needs you" G.screen!~="q closes"
+# A page over a pane makes neither of them fill its tab.
+phrun J ls --json
+expect J.out~="\"over\":\"A\"" J.out!~="\"zoomed\":true"
 phbg W wait p4 --state closed
 # Its turn ends: it waits for him, and there is one notification.
 say S sh cue.sh finish
