@@ -226,11 +226,9 @@ test: build tools ## Run every workflow in tests/workflows against ph, but for t
 	if [ -n "$$shader" ]; then if wait $$shader; then echo "shader-check: $$(grep -c '^ok' tmp/shader.log) checks passed"; else bad=1; echo "shader-check failed:"; grep -v '^ok' tmp/shader.log; fi; \
 	elif [ -n "$(ALL)" ]; then echo "shader-check: NOT RUN, its packages are not here: make shader-check"; fi; exit $$bad
 
-# Inside a run of ph heavy, what judges time waits until nothing else runs. Anywhere else it just runs.
-TIMED := $(if $(HEAVY_HELD),env HEAVY_SUITE=1 ph heavy)
-test-all: ## Run everything whatever passed before, and last and by themselves those that judge a time: the check before a merge
-	@$(MAKE) build tools
-	@bad=0; $(MAKE) test ALL=1 || bad=1; $(TIMED) $(MAKE) test-part -o build -o tools PART=alone || bad=1; exit $$bad
+# What judges a time would be red here by the load alone, since the Mac is shared. GitHub's machines play it: .github/workflows/tests.yml
+test-all: ## Run everything whatever passed before, but for what judges a time, which GitHub plays: the check before a merge
+	@$(MAKE) test ALL=1; bad=$$?; echo "NOT RUN, since they judge a time: $$(python3 -B tools/parts.py alone | tr , '\n' | grep -c .) workflows. GitHub plays them, or make test-part PART=alone"; exit $$bad
 
 # While one works: a ph without optimisation, which is there in seconds. The one that is shipped is played by test-all.
 build-quick: | $(GHOSTTY_DIR)/VERSION
@@ -242,7 +240,7 @@ test-quick: build-quick tools ## Run only the workflows whose names start with O
 	@mkdir -p tmp
 	$(WORKFLOWS) --all yes --only '$(subst $(comma),*$(comma),$(ONLY))*' --json tmp/test-quick.json
 
-# The same workflows on several machines: all parts and `alone` together are the workflows of test-all, each once.
+# The same workflows on several machines: all parts and `alone` together are all workflows, each once.
 # `alone` are those that judge a time, so nothing else may run beside them. tests/parts.txt has the seconds that make the parts equal.
 test-part: override JOBS := $(if $(filter alone,$(PART)),1,$(JOBS))
 test-part: build tools ## Run one part of all workflows: make test-part PART=2/8, PART=alone, or PART="rest FOLDER" for what a run elsewhere has not shown green

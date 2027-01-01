@@ -18,7 +18,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// So many run at once until somebody says another number.
 const FIRST: usize = 6;
-/// The files that are looked through for places, and the highest number. Who judges time takes them all, so nothing is on beside it.
+/// The files that are looked through for places, and the highest number.
 const ALL: usize = 32;
 /// What macOS calls critical of its memory (kern.memorystatus_vm_pressure_level).
 const CRITICAL: u64 = 4;
@@ -41,35 +41,23 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     let inside = set("HEAVY_HELD").is_some_and(|d| d == dir);
     let ticket = Ticket::new(&dir);
     let mut line = ran::Run::asked(&dir, cmd, inside, &ticket.1);
-    // It judges time, so nothing else may run beside it.
-    let suite = set("HEAVY_SUITE").is_some();
-    let want = if suite { ALL } else { 1 };
     // What was said of the file `calm`, if anything was said at all: once more when that changes.
     let mut said = None;
-    let _alone = if inside && suite { Some(alone(&dir, &set("HEAVY_PLACE").unwrap_or_default())?) } else { None };
-    // Held until the command has ended. The command itself does not get them, or a server
+    // Held until the command has ended. The command itself does not get it, or a server
     // that it leaves behind would keep the place.
-    let held = loop {
+    let _place = loop {
         if inside {
-            break Vec::new();
+            break None;
         }
         let load = proc::load().unwrap_or(0.0) as u64;
-        let (calm, few, idle, with, held) = calm(&dir).unwrap_or((u64::MAX, usize::MAX, 0, false, String::new()));
-        // A calm of one at a time keeps a whole suite out, if it does not say otherwise, and one of none keeps all out.
-        let barred = suite && (few == 0 || few == 1 && !with);
-        // Everybody waits for those who came before. But who waits for more than those behind it would, a suite that calm keeps out, does
-        // not hold them up meanwhile.
-        let turn = ticket.is_first(!barred);
+        let (calm, few, idle, held) = calm(&dir).unwrap_or((u64::MAX, usize::MAX, 0, String::new()));
+        // Everybody waits for those who came before.
+        let turn = ticket.is_first();
         let why = if turn { no_room(load, calm, idle) } else { Some("others came before it".into()) };
         let places = places(&dir).min(few);
-        let timed = || taken(&format!("{dir}/alone"));
         let why = match why {
-            None if timed()? => "a part that judges time has the Mac for itself".into(),
-            None => match if barred { None } else { free(&dir, if suite { ALL } else { places }, want)? } {
-                // Once more with the place in hand, since it takes its lock first and then looks at the places.
-                Some(_) if timed()? => "a part that judges time has the Mac for itself".into(),
-                Some(held) => break held,
-                None if suite && !barred => "a whole suite begins once nothing else runs".into(),
+            None => match free(&dir, places)? {
+                Some(place) => break Some(place),
                 None if places == 1 => "the one place is taken".into(),
                 None => format!("the {places} places are taken"),
             },
@@ -86,16 +74,11 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     // Inside another one it has the low priority already.
     if inside {
         run.args(["-n", "0"]);
-        if suite {
-            run.env("HEAVY_PLACE", list(1..=ALL));
-        }
     } else {
+        // Not taskpolicy -c utility: macOS then keeps them all on 2 of its 10 cores or so, however idle the others are.
         run.args(["-n", "10"]);
-        #[cfg(target_os = "macos")]
-        run.args(["/usr/sbin/taskpolicy", "-c", "utility"]);
-        run.env("HEAVY_PLACE", list(held.iter().map(|p| p.0)));
     }
-    run.args(cmd).env_remove("HEAVY_SUITE").env("HEAVY_HELD", &dir);
+    run.args(cmd).env("HEAVY_HELD", &dir);
     for (name, two) in [("CARGO_BUILD_JOBS", "2"), ("MAKEFLAGS", "-j2")] {
         run.env(name, set(name).unwrap_or(two.into()));
     }
@@ -106,26 +89,21 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     Ok(code)
 }
 
-/// The places of a run, as what it starts is told them.
-fn list(places: impl Iterator<Item = usize>) -> String {
-    places.map(|n| n.to_string()).collect::<Vec<_>>().join(",")
-}
-
 /// Where the places are, and what was run. A test has its own.
 pub fn dir() -> String {
     std::env::var("HEAVY_DIR").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/heavy", client::dir()))
 }
 
 /// While the host user works at the Mac, or somebody measures, a file `calm` beside the places can hold more back: `50 1` is no start above a
-/// load of 50, and one at a time, but no whole suite. What may follow: first a number, how much of the processor has to be idle; then
+/// load of 50, and one at a time. What may follow: first a number, how much of the processor has to be idle; then
 /// `22:47Z`, when that is over, in UTC, and for whom it is. It is read at each look, so it counts at once, and so does that it is gone. The
-/// last is what those who wait are told. With the word `+suite`, which the guard of the Mac writes, the one may also be a whole suite.
-fn calm(dir: &str) -> Option<(u64, usize, u64, bool, String)> {
+/// last is what those who wait are told.
+fn calm(dir: &str) -> Option<(u64, usize, u64, String)> {
     let path = format!("{dir}/calm");
     let text = std::fs::read_to_string(&path).ok()?;
     let mut words = text.split_whitespace();
     let (most, few) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
-    let (mut idle, mut until, mut with, mut whom) = (0, String::new(), false, Vec::new());
+    let (mut idle, mut until, mut whom) = (0, String::new(), Vec::new());
     for (i, w) in words.enumerate() {
         if let Some(end) = clock(w) {
             let secs = |t: SystemTime| t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -141,14 +119,12 @@ fn calm(dir: &str) -> Option<(u64, usize, u64, bool, String)> {
             until = format!(" with no end that can be read, {w},");
         } else if i == 0 && let Ok(n) = w.parse() {
             idle = n;
-        } else if w == "+suite" {
-            with = true;
         } else {
             whom.push(w);
         }
     }
     let whom = if whom.is_empty() { String::new() } else { format!(", for {}", whom.join(" ")) };
-    Some((most, few, idle, with, format!(", held back{until} by the file calm{whom}")))
+    Some((most, few, idle, format!(", held back{until} by the file calm{whom}")))
 }
 
 /// `22:47Z` as the second of its day.
@@ -202,15 +178,11 @@ pub fn now(as_json: bool) -> String {
         2.. => "warns",
         _ => "well",
     });
-    let timed = taken(&format!("{dir}/alone")).unwrap_or(false);
     if as_json {
-        return json!({"places": n, "timed": timed, "load": load, "idle": idle, "free": free, "memory": level, "runs": on, "waits": wait}).to_string();
+        return json!({"places": n, "load": load, "idle": idle, "free": free, "memory": level, "runs": on, "waits": wait}).to_string();
     }
     let says = |v: Option<u64>| v.map_or("?".into(), |v| format!("{v}%"));
     let mut out = vec![format!("{} run, {} wait, at most {n} at once. Load {}, {} of the processor idle, {} of the memory available{}", on.len(), wait.len(), load.map_or("?".into(), |l| format!("{l:.0}")), says(idle), says(free), level.filter(|l| *l != "well").map_or(String::new(), |l| if l == "critical" { ", macOS calls it critical".into() } else { ", macOS warns of it".into() }))];
-    if timed {
-        out.push("A part that judges time has the Mac for itself or waits for that, so nothing else begins".into());
-    }
     for (word, since, all) in [("runs", "began", &on), ("waits", "asked", &wait)] {
         out.extend(all.iter().map(|r| format!("{word:<5} {:>5}  {}  {} {} {}", ran::long(clock::epoch() - r[since].as_i64().unwrap_or(0)), r["what"].as_str().unwrap_or(""), r["piece"].as_str().unwrap_or(""), r["pane"].as_str().unwrap_or(""), r["folder"].as_str().unwrap_or("")).trim_end().to_string()));
     }
@@ -232,12 +204,10 @@ impl Ticket {
         Ticket(format!("{dir}/next/{now}.{}", std::process::id()).into(), piece().unwrap_or("-".into()))
     }
 
-    /// Whether nobody came before it who still waits. The others see it if it is `shown`, and by its name since when it waits. A
-    /// folder that cannot be read holds nobody back.
-    fn is_first(&self, shown: bool) -> bool {
+    /// Whether nobody came before it who still waits. A folder that cannot be read holds nobody back.
+    fn is_first(&self) -> bool {
         // Over what is there and never emptied first: who looks right then would see no piece, and go past it.
-        let write = || File::options().create(true).write(true).truncate(false).open(&self.0)?.write_all(self.1.as_bytes());
-        let _ = if shown { write() } else { std::fs::remove_file(&self.0) };
+        let _ = File::options().create(true).write(true).truncate(false).open(&self.0).and_then(|mut f| f.write_all(self.1.as_bytes()));
         let Some(all) = self.0.parent().and_then(|d| std::fs::read_dir(d).ok()) else { return true };
         let age = |e: DirEntry| Some((e.path(), e.metadata().ok()?.modified().ok()?.elapsed().unwrap_or_default()));
         let all: Vec<(PathBuf, Duration)> = all.flatten().filter_map(age).collect();
@@ -246,8 +216,14 @@ impl Ticket {
         let order = order();
         let rank = |piece: &str| order.iter().position(|id| id == piece).unwrap_or(usize::MAX);
         let ours = (rank(&self.1), &self.0);
-        !all.iter().any(|t| t.1 < STALE && (rank(&std::fs::read_to_string(&t.0).unwrap_or_default()), &t.0) < ours)
+        !all.iter().any(|t| t.1 < STALE && !gone(&t.0) && (rank(&std::fs::read_to_string(&t.0).unwrap_or_default()), &t.0) < ours)
     }
+}
+
+/// Whether whoever wrote this ticket was killed, by the id of the process in its name.
+fn gone(ticket: &std::path::Path) -> bool {
+    let pid = ticket.extension().and_then(|p| p.to_str()?.parse().ok()).filter(|p| *p > 0);
+    pid.is_some_and(|p| unsafe { libc::kill(p, 0) } != 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH))
 }
 
 impl Drop for Ticket {
@@ -297,83 +273,20 @@ fn piece() -> Option<String> {
     None
 }
 
-/// So many of the places that nobody has, now ours, or none. What runs counts in all there are, since the number may have been higher.
-fn free(dir: &str, places: usize, want: usize) -> Result<Option<Vec<(usize, File)>>, String> {
-    let (mut held, mut others) = (Vec::new(), 0);
+/// A place that nobody has, now ours, or none. What runs counts in all there are, since the number may have been higher.
+fn free(dir: &str, places: usize) -> Result<Option<File>, String> {
+    let (mut place, mut others) = (None, 0);
     for n in 1..=ALL {
-        let path = format!("{dir}/slot.{n}");
-        if held.len() == want {
-            others += taken(&path)? as usize;
-        } else if let Some(f) = lock(&path)? {
-            held.push((n, f));
-        } else {
-            others += 1;
+        match lock(&format!("{dir}/slot.{n}"))? {
+            None => others += 1,
+            Some(f) => _ = place.get_or_insert(f),
         }
     }
-    Ok((held.len() == want && others + want <= places).then_some(held))
+    Ok(place.filter(|_| others < places))
 }
 
 /// This file, locked by us, if nobody has it.
 fn lock(path: &str) -> Result<Option<File>, String> {
     let f = open(path)?;
     Ok(f.try_lock().is_ok().then_some(f))
-}
-
-/// One that is not there yet stays so.
-fn taken(path: &str) -> Result<bool, String> {
-    Ok(std::path::Path::new(path).exists() && lock(path)?.is_none())
-}
-
-/// A part of a run that judges time: until the locks that it gives back are let go, nothing else begins. The run keeps its own places meanwhile,
-/// `ours`. Two such runs would wait for each other's for ever, so one that waits here says so of its places with `waits.N`, and the other goes
-/// past them. Critical memory and `calm` do not hold it, since its run is on already.
-fn alone(dir: &str, ours: &str) -> Result<Vec<File>, String> {
-    let ours: Vec<usize> = ours.split(',').filter_map(|n| n.parse().ok()).collect();
-    // All are its own inside another such part, and inside a whole suite. A ph from before names none, and then nobody can say which to leave out.
-    if ours.is_empty() || ours.len() == ALL {
-        return Ok(Vec::new());
-    }
-    let (mut waits, mut missing) = (Vec::new(), ours.clone());
-    let (mut all, mut first, mut said) = (Vec::new(), None, false);
-    let mut left: Vec<usize> = (1..=ALL).filter(|n| !ours.contains(n)).collect();
-    loop {
-        // At each look: somebody may just have looked at it, or another part of this run has it.
-        let mut still = Vec::new();
-        for n in missing {
-            match lock(&format!("{dir}/waits.{n}"))? {
-                Some(f) => waits.push(f),
-                None => still.push(n),
-            }
-        }
-        missing = still;
-        if first.is_none() {
-            first = lock(&format!("{dir}/alone"))?;
-        }
-        if first.is_some() {
-            let mut still = Vec::new();
-            for n in left {
-                match lock(&format!("{dir}/slot.{n}"))? {
-                    Some(f) => all.push(f),
-                    None => still.push(n),
-                }
-            }
-            left = still;
-            let mut on = 0;
-            for n in &left {
-                on += !taken(&format!("{dir}/waits.{n}"))? as usize;
-            }
-            if on == 0 {
-                break;
-            }
-            if !said {
-                eprintln!("ph heavy: waiting, this part judges time and {on} {} still run{}", if on == 1 { "other" } else { "others" }, if on == 1 { "s" } else { "" });
-            }
-        } else if !said {
-            eprintln!("ph heavy: waiting, another part that judges time has the Mac for itself");
-        }
-        said = true;
-        std::thread::sleep(clock::paced(TURN));
-    }
-    all.extend(first);
-    Ok(all)
 }
