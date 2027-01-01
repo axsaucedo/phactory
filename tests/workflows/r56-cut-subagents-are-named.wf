@@ -15,5 +15,9 @@ say B report state=done,app=claude-code,id=ace02946fcbb48ff3
 sleep 1000
 crash
 expect@20 A.state=working B.state=working
-expect with-prompt/A.last~="Then go on with your work. These subagents of yours were cut too: writer one, reader two. Look at what they had done, and start again what is still needed."
-expect with-prompt/B.last~="Then go on with your work." with-prompt/B.last!~="These subagents" with-prompt/B.last!~="over before"
+# It lies there for the hook of each, and the chat has one word.
+newtab S /bin/sh
+say S clear; for p in A B; do cp with-prompt/$p $p.txt; done; echo copied-$((1+1))
+expect S.text~="copied-2"
+expect A.txt~="Then go on with your work. These subagents of yours were cut too: writer one, reader two. Look at what they had done, and start again what is still needed."
+expect B.txt~="Then go on with your work." B.txt!~="These subagents" B.txt!~="over before"
