@@ -279,6 +279,8 @@ impl Daemon {
             // and where the ph commands in a pane keep the index.
             .env("PH_STORES", &self.dir)
             .env("PH_DIR", &self.dir)
+            // `write gitconfig`: where git goes for an address of GitHub.
+            .env("GIT_CONFIG_GLOBAL", format!("{}/gitconfig", self.dir))
             // Banners go to a file, never to the owner's screen.
             .env("PH_NOTIFY_DRY", format!("{}/banners", self.dir))
             // `write now "2026-12-26 09:00"`: what time it is for automations;
@@ -609,7 +611,7 @@ pub fn fake_bin(fake: &str) -> String {
         mkdir_all(&dir, 0o755);
         use std::os::unix::fs::MetadataExt;
         let ino = |path: &str| std::fs::metadata(path).map(|m| m.ino()).ok();
-        for n in ["claude", "claude.exe", "codex", "copilot", "nvim", "ghostty", "caffeinate"] {
+        for n in ["claude", "claude.exe", "codex", "copilot", "nvim", "ghostty", "caffeinate", "gh"] {
             // Already this build's: another workflow may be starting it now.
             if ino(&format!("{dir}/{n}")) == ino(fake) {
                 continue;

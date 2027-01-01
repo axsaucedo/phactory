@@ -15,6 +15,7 @@ mod again;
 mod answers;
 mod asks;
 mod auto;
+mod bring;
 mod children;
 mod commands;
 mod comments;
@@ -252,6 +253,8 @@ pub struct Core {
     clients: i64,
     subs: Vec<Sub>,
     feeds: Vec<feed::Feed>,
+    /// The plugin that ph brings for the phantom now.
+    bring: Option<bring::Bring>,
     started: BTreeMap<String, feed::Started>,
     drops: u64,
     unhandled: u64,
@@ -487,6 +490,7 @@ impl Core {
             clients: 0,
             subs: Vec::new(),
             feeds: Vec::new(),
+            bring: None,
             started: BTreeMap::new(),
             drops: 0,
             unhandled: 0,
@@ -1471,7 +1475,7 @@ impl Core {
             }
             return;
         }
-        if self.lead_started(pid, &status) || self.checked(pid, &status) || self.feed_ended(pid, &status) {
+        if self.lead_started(pid, &status) || self.checked(pid, &status) || self.feed_ended(pid, &status) || self.brought(pid, &status) {
             return;
         }
         let Some(id) = self.panes.values().find(|p| p.pid == pid).map(|p| p.id) else { return };

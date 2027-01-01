@@ -432,6 +432,7 @@ A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. Two come with ph: 
 | Add a plugin of somebody else after a page that says what it is, what it runs and when, and shows its files. Only your keyboard says yes; an agent can ask. | `ph plugins add ADDRESS [FOLDER]`, then `y` | `pl31` |
 | Find plugins that somebody has read and the owner said yes to, and get exactly the version that was read. | `ph plugins find [WORDS]`, `ph plugins add NAME` | `pl35` |
 | Have a plugin off as soon as a file of it is not what you said yes to, whoever starts it. | automatic, for one that was added | `pl32` |
+| Have the phantom update the plugins of your own projects, and ask you for any other on a card. You type nothing. | automatic when the phantom runs `ph plugins add` or `update`: a card, and from your yes on no card for your own, with a line of the mandate | `pl39`, with stand-ins for GitHub. Not tried by the owner yet. |
 | See what changed before you take a newer one. | `ph plugins update [NAME]` | `pl33` |
 | See which plugins there are, what each does and which can be added, and install, turn off, turn on, update or remove one by a button. One that does not come says why in a sentence. | the settings, `C-a S`, then `p` and Enter | `y07`, `y09` |
 | Take a plugin away, and keep what it saved. | `ph plugins remove NAME` | `pl34` |

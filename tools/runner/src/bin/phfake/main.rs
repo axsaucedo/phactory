@@ -1410,6 +1410,18 @@ fn asked(pane: &str) -> std::path::PathBuf {
     std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("as").join(pane)
 }
 
+/// `gh api repos/OWNER/REPO`: whether the login administers it, by a file `mine` in that folder of `hub`, and the commit on its main.
+fn gh(what: &str) {
+    let hub = std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("hub");
+    match what.strip_suffix("/commits/main") {
+        Some(repo) => {
+            let o = Command::new("git").arg("-C").arg(hub.join(repo)).args(["rev-parse", "refs/heads/main"]).output();
+            print!("{}", o.map(|o| lossy(&o.stdout)).unwrap_or_default());
+        }
+        None => println!("{}", hub.join(what).join("mine").exists()),
+    }
+}
+
 fn say_as(a: &[String]) -> ! {
     let to = asked(&a[0]);
     let [new, dir, done] = ["new", "go", "done"].map(|n| to.join(format!("{n}-{}", std::process::id())));
@@ -1826,6 +1838,9 @@ pub fn main() {
     let name = my_name();
     if name == "caffeinate" {
         return caffeinate(&argv[1..]);
+    }
+    if name == "gh" {
+        return gh(argv.iter().find_map(|a| a.strip_prefix("repos/")).unwrap_or(""));
     }
     let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
     if argv.get(1).is_some_and(|a| a == "play") {

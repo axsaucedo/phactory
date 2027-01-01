@@ -131,3 +131,18 @@ phrun L set
 expect L.out~="panel    on " L.out~="map      sh $PH_DIR/mine.sh"
 say S clear; grep -c '"by"' settings.json; echo gone-$((1+1))
 expect S.text~="0\ngone-2"
+# A map line by hand that works stays. One whose program is gone gives way, and the page says so before the y.
+phrun A plugins add net
+expect W.screen~="add it" W.screen!~="takes the place of"
+termkeys W Escape
+expect popup=
+phrun P set "map=/nowhere/old/map $PH_DIR/x.js"
+expect P.code=0
+phrun A plugins add net
+expect W.screen~="It takes the place of your own map line, whose program is gone: /nowhere/old/map" W.screen~="add it"
+termkeys W y
+expect W.screen~="The map beside the phantom is its."
+termkeys W Enter
+expect popup=
+phrun L set
+expect L.out~="map      net "

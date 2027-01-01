@@ -462,6 +462,8 @@ pub fn main() {
         "plugins" if arg(1) == "update" => say(added::update(&arg(2))),
         "plugins" if arg(1) == "remove" => say(added::remove(&arg(2))),
         // The page of the two before it, which they open.
+        "plugins" if arg(1) == "fetch" => say(added::fetch_for(&a[2..])),
+        "plugins" if arg(1) == "take" => say(added::take_for(&arg(2), &arg(3), &arg(4))),
         "plugins" if arg(1) == "yes" => say(added::page(&arg(2), &arg(3))),
         "plugins" => say(Ok(plug::list(json))),
         "press" if a.len() > 1 => quiet(json!({"op": "press", "data": client::b64(&a[1..].join(" "))})),
