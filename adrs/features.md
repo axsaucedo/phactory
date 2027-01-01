@@ -414,11 +414,11 @@ The same commands work for you and for an agent in a pane, on any pane. Everythi
 
 ## Plugins
 
-A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. Two come with ph: the editor of `ph view`, and [the Phactory Floor](#the-phantom). `docs/plugins.md` says how to write one. ph's `plugins/` has five, for `wtt`, `phootprint`, `e3d`, the viewer of past sessions of `phossil`, and agent sessions without a pane.
+A plugin is a folder in `~/.ph/plugins` with a `plugin.conf`. Two come with ph: the editor of `ph view`, and [the Phactory Floor](#the-phantom). `docs/plugins.md` says how to write one. ph's `plugins/` has five, for `phorest`, `phootprint`, `e3d`, the viewer of past sessions of `phossil`, and agent sessions without a pane.
 
 | What you can do, and why | How | Proof |
 |---|---|---|
-| Give ph a command of your own, in any language, that runs where you are. | `run` in `plugin.conf`, then `ph NAME ARGS` | `pl01`. Real: `wtt`, `phootprint`, `e3d`. |
+| Give ph a command of your own, in any language, that runs where you are. | `run` in `plugin.conf`, then `ph NAME ARGS` | `pl01`. Real: `phorest`, `phootprint`, `e3d`. |
 | Open a program with a key, about the folder you are in: in a popup, or beside the pane or in a tab, where it is there once. | `view`, `key` and `place`, then `C-a KEY` | `pl03`, `pl04`. Real: worktrees and disk, in each place. |
 | Open a kind of file with a program of your choice, in place of ph's own way too. | `opens`, then `ph view FILE` | `pl06`. Real: models, whose picture reached a stand-in for Ghostty. |
 | Keep a plugin's view open for good: after a restart of ph it runs again in its place. | automatic, with `place` other than `popup` | `pl04` |

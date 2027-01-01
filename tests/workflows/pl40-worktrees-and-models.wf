@@ -1,0 +1,25 @@
+# Two plugins of ph's folder plugins/ that run a program of their own: worktrees calls phorest for its command, its view and its feed,
+# and models opens a 3D file with e3d. Stand-ins say what they were called with. Without phorest one line says which is missing.
+ref: own
+# The window is this wide so that no path is broken over two lines, however long that of the checkout is.
+term T 500 44
+newtab S /bin/sh
+write bin/phorest "#!/bin/sh\n[ \"$*\" = 'list --json' ] && { echo '{\"worktrees\":[{\"finished\":true},{\"finished\":false},{\"finished\":true}]}'; exit; }\necho \"PHOREST <$*>\"\n[ ! -t 0 ] || read -r _\n"
+write bin/e3d "#!/bin/sh\necho \"E3D <$1> <$2> $#\"; read -r _\n"
+write knot.glb "x"
+say S mkdir -p plugins; cp -R ${PH_BIN%/target/*}/plugins/worktrees ${PH_BIN%/target/*}/plugins/models plugins/; chmod +x bin/phorest bin/e3d; echo do''ne
+expect S.text~="done"
+phrun N worktrees land
+expect N.code=1 N.err~="no program phorest on the PATH"
+# The feed gets the PATH that ph was started with, so it is started here by a script that knows the stand-in.
+write plugins/worktrees/go "#!/bin/sh\nPATH=$PH_DIR/bin:$PATH exec ./feed\n"
+say S clear; chmod +x plugins/worktrees/go; sed -i.old s:./feed:./go: plugins/worktrees/plugin.conf; echo re''ady
+expect S.text~="ready"
+phrun R plugins restart worktrees
+expect R.code=0
+say S clear; until $PH_BIN plugins | grep -q 'entry: 2 finished'; do sleep 0.1; done; echo it sa''ys
+expect@10 S.text~="it says"
+say S PATH=$PWD/bin:$PATH; clear; $PH_BIN worktrees land one < /dev/null
+expect S.text~="PHOREST <land one>"
+say S clear; $PH_BIN view knot.glb
+expect popup= focus=p3 p3.over=S p3.text~="E3D <view> </" p3.text~="/knot.glb> 2"
