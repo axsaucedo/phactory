@@ -71,6 +71,8 @@ pub fn name(pid: i32) -> String {
     String::from_utf8_lossy(&buf[..n.max(0) as usize]).into_owned()
 }
 
+pub fn look_anew() {} // macOS lists a group at once, so nothing is kept.
+
 pub fn group(pgid: i32) -> Vec<i32> {
     const PROC_PGRP_ONLY: u32 = 2; // sys/proc_info.h; not in the libc crate
     listed(PROC_PGRP_ONLY, pgid)

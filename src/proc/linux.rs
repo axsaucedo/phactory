@@ -1,4 +1,6 @@
 // How Linux is asked about processes and about itself, for proc.rs: by the files in /proc.
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::time::Duration;
 
 pub fn start_time(pid: i32) -> Option<u64> {
@@ -70,10 +72,33 @@ pub fn name(pid: i32) -> String {
     args_env(pid).1.iter().skip(1).take(2).map(|a| last(a)).find(|a| *a == comm || comm.len() == 15 && a.starts_with(&comm)).unwrap_or(file)
 }
 
+thread_local! {
+    /// The groups of the last walk, for a thread that says with `look_anew` when they are old. None: each question is a walk.
+    static GROUPS: RefCell<Option<HashMap<i32, Vec<i32>>>> = const { RefCell::new(None) };
+}
+
+pub fn look_anew() {
+    GROUPS.set(Some(HashMap::new()));
+}
+
+/// Linux has no list of a group, only of all processes, at about 1 ms. The daemon asks for each of its rows, so 1 walk serves all of
+/// them. A group that the walk didn't see may be new, and is looked for again.
 pub fn group(pgid: i32) -> Vec<i32> {
-    let all = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok());
-    // SAFETY: getpgid only asks, and says -1 of a process that is gone.
-    all.filter(|p| unsafe { libc::getpgid(*p) } == pgid).collect()
+    if let Some(seen) = GROUPS.with_borrow(|g| g.as_ref()?.get(&pgid).cloned()) {
+        return seen;
+    }
+    let mut all: HashMap<i32, Vec<i32>> = HashMap::new();
+    for pid in std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok()) {
+        // SAFETY: getpgid only asks, and says -1 of a process that is gone.
+        all.entry(unsafe { libc::getpgid(pid) }).or_default().push(pid);
+    }
+    let found = all.get(&pgid).cloned().unwrap_or_default();
+    GROUPS.with_borrow_mut(|g| {
+        if g.is_some() {
+            *g = Some(all);
+        }
+    });
+    found
 }
 
 pub fn children(pid: i32) -> Vec<i32> {

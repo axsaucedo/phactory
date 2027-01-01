@@ -790,6 +790,7 @@ impl Core {
     /// bug must not end every pane's program: it costs that piece of work
     /// and is said on stderr. Requests have their own guard, to answer.
     fn guard(&mut self, what: &str, f: impl FnOnce(&mut Self)) {
+        crate::proc::look_anew();
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self))).is_err() {
             eprintln!("ph: internal error handling {what}; it was dropped, the daemon goes on");
             (self.from, self.hand) = (None, false);

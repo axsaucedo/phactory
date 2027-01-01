@@ -219,6 +219,11 @@ pub fn name(pid: i32) -> String {
     os::name(pid)
 }
 
+/// The daemon begins with something new, so what `group` saw before is old.
+pub fn look_anew() {
+    os::look_anew()
+}
+
 /// Every process in a process group: the whole foreground job, not only its
 /// leader, so Neovim started by a notes app or an agent behind a wrapper
 /// still counts.
