@@ -9,7 +9,7 @@ newtab S /bin/sh
 newtab G fake:claude agent
 write commit "git add -A && git -c user.name=a -c user.email=a@b commit -qm x"
 write turn "sed s/$1/$2/ beside > ../turned && cat ../turned > beside"
-write beside "#!/bin/sh\necho BESIDE-ONE; while read -r _; do sh -c \"$PH_GRAPH\"; echo back-again; done"
+write beside "#!/bin/sh\necho BESIDE-ONE; while read -r _; do clear; sh -c \"$PH_GRAPH\"; echo back-again; done"
 write map "#!/bin/sh\necho THE-MAP; read -r _"
 write mine.sh "echo MINE-BY-HAND; read -r _"
 write make.sh "mkdir net && mv beside map net && cd net && git init -q && printf 'about = a board\npanel = ./beside\nmap = ./map\n' > plugin.conf && chmod +x beside map && sh ../commit && echo ma''de"
