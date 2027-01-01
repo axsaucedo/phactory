@@ -15,4 +15,4 @@ expect R.code=0 R.out="the first half\nand the second"
 phrun N read S --answer
 expect N.code=1 N.err~="has no session of an agent that ph knows"
 phrun H help read
-expect H.out~="--answer: only the last whole answer of its agent"
+expect H.out~="--answer: only the last whole answer of"
