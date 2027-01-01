@@ -101,7 +101,9 @@ impl Core {
             return Err(format!("only the session in a pane says that of itself, and pane {} asks", r.from));
         }
         if r.claims {
-            return if CLAIMED.contains(&op) { Ok(()) } else if r.from.starts_with(CHECK) { Err(format!("{} may only tell, read and wait", r.from)) } else { Err(format!("ph cannot see that pane {} asks, since what started this command has ended: such a one may only tell, read and wait. If you are the host user, ask from a new window of your terminal", r.from)) };
+            // ph's own sending of the phantom's notes outlives the hook that started it: where they go, and that they did not arrive.
+            let sends = op == "phantom" && ["backup-to", "backup-wrong"].contains(&r.text.as_str()) && !r.from.starts_with(CHECK);
+            return if CLAIMED.contains(&op) || sends { Ok(()) } else if r.from.starts_with(CHECK) { Err(format!("{} may only tell, read and wait", r.from)) } else { Err(format!("ph cannot see that pane {} asks, since what started this command has ended: such a one may only tell, read and wait. If you are the host user, ask from a new window of your terminal", r.from)) };
         }
         let Some(me) = self.panes.values().find(|p| p.name == r.from).map(|p| p.id) else { return Ok(()) };
         let lead = self.lead() == Some(me);
