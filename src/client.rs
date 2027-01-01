@@ -95,7 +95,8 @@ pub fn ensure_daemon() -> Result<(), String> {
     let last = Instant::now() + server::STOP_WAIT + own;
     let mut until = Instant::now() + own;
     while Instant::now() < until {
-        if UnixStream::connect(&sock).is_ok() {
+        // One that is stopping still takes connections for a moment.
+        if !server::stopping(&sock) && UnixStream::connect(&sock).is_ok() {
             return Ok(());
         }
         if server::stopping(&sock) {
