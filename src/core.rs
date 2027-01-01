@@ -2151,7 +2151,7 @@ impl Core {
             self.clients = (self.clients - 1).max(0);
             self.came_to.take_if(|_| self.clients == 0);
             if self.in_use.take_if(|c| *c == id).is_some()
-                && let Some(c) = self.ui.iter().filter(|c| c.pane.is_none()).max_by_key(|c| c.used).map(|c| c.sub.id)
+                && let Some(c) = self.ui.iter().filter(|c| c.pane.is_none()).max_by_key(|c| (!c.win.tiny(), c.used)).map(|c| c.sub.id)
             {
                 self.take_window(c);
             }
@@ -2161,9 +2161,12 @@ impl Core {
     /// This client is the one in use: it came, its window changed, he does something in it, or the
     /// one that was has left. The layout has the size of its window from now on, and every pane the
     /// colours of its terminal and the size of its cells. What that did not say stays as it was. A
-    /// client on one pane has no say.
+    /// client on one pane has no say, and a tiny one has none while there is a larger one.
     fn take_window(&mut self, id: u64) {
         let Some(c) = self.ui.iter().find(|c| c.sub.id == id && c.pane.is_none()) else { return };
+        if c.win.tiny() && self.ui.iter().any(|o| o.pane.is_none() && !o.win.tiny()) {
+            return;
+        }
         let (cols, rows, mut f) = (c.win.cols, c.win.rows, c.facts.clone());
         (self.in_use, self.dirty) = (Some(id), true);
         if cols > 2 && rows > 4 && (cols, rows) != (self.ui_cols, self.ui_rows) {
