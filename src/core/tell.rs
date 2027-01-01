@@ -204,9 +204,11 @@ impl Core {
     /// Those of the ph before, for the panes that are back.
     pub(super) fn load_later(&mut self) {
         let Some(dir) = self.dir() else { return };
-        let Ok(b) = std::fs::read(format!("{dir}/later.json")) else { return };
+        let file = format!("{dir}/{LATER}");
+        let Ok(b) = std::fs::read(&file) else { return };
         self.later = serde_json::from_slice(&b).unwrap_or_else(|e| {
-            eprintln!("ph: {dir}/later.json: {e}");
+            eprintln!("ph: cannot read {file}: {e}");
+            set_aside(&file);
             Vec::new()
         });
         let gone: Vec<String> = self.later.iter().filter(|l| !self.panes.values().any(|p| p.name == l.0)).map(|l| l.0.clone()).collect();
