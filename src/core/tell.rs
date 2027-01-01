@@ -967,9 +967,6 @@ impl Pane {
             return;
         }
         let plain = k.mods.is_empty() || k.mods == Mods::SHIFT;
-        if self.line.as_ref().is_some_and(String::is_empty) {
-            self.drafted = false;
-        }
         // The letter after C-x names a command of Claude Code.
         if std::mem::replace(&mut self.chord, k.is('x', Mods::CTRL)) && plain && !k.text.is_empty() {
             // Claude Code's own question after a block has its answer.
@@ -1008,5 +1005,8 @@ impl Pane {
             }
             (_, l) => l.filter(String::is_empty),
         };
+        if self.line.as_ref().is_some_and(String::is_empty) {
+            self.drafted = false;
+        }
     }
 }
