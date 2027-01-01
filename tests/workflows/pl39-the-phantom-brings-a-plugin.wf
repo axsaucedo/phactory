@@ -3,13 +3,13 @@
 # session is refused as ever. GitHub is a folder here, by a setting of git, and the stand-in for gh says whose a repository is.
 ref: a decision of 1 January 2027: nobody types the update of a plugin of their own each time
 write phantom/.transcript "/an-older-talk"
-write gitconfig "[url \"file://$PH_DIR/hub/\"]\n\tinsteadOf = https://github.com/\n"
+write lead.sh "printf '[url \"file://%s/%s/\"]\n\tinsteadOf = https://github.com/\n' $PWD $1 > gitconfig; echo led-$1-$((1+1))"
 size 200 45
 newtab S /bin/sh
 newtab G fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
-write commit "git add -A && git -c user.name=a -c user.email=a@b commit -qm x && git push -q origin HEAD:main"
-write make.sh "for w in me/net you/far; do git init -q --bare -b main hub/$w; git init -q -b main ${w#*/}; (cd ${w#*/}; git remote add origin https://github.com/$w; printf 'about = counts\nrun = ./run\n' > plugin.conf; printf '#!/bin/sh\necho one\n' > run; chmod +x run; sh ../commit); done; touch hub/me/net/mine; echo made-$((1+1))"
+write commit "export GIT_CONFIG_GLOBAL=$PH_DIR/gitconfig; git add -A && git -c user.name=a -c user.email=a@b commit -qm x && git push -q origin HEAD:main"
+write make.sh "sh lead.sh hub; for w in me/net you/far; do git init -q --bare -b main hub/$w; git init -q -b main ${w#*/}; (cd ${w#*/}; git remote add origin https://github.com/$w; printf 'about = counts\nrun = ./run\n' > plugin.conf; printf '#!/bin/sh\necho one\n' > run; chmod +x run; sh ../commit); done; touch hub/me/net/mine; echo made-$((1+1))"
 write next.sh "(cd $1 && printf \"#!/bin/sh\\necho $2\\n\" > run && sh ../commit); echo next-$((1+1))"
 write ask.sh "while o=$($PH_FAKE as $1 $PH_BIN plugins $2 $3 2>&1); echo \"$o\" | grep -q 'again in a moment'; do sleep 0.1; done; echo \"$o\"; echo asked-$((1+1))"
 write is.sh "until grep -q \"$1\" plugins/net/run; do sleep 0.1; done; echo is-$1-$((1+1))"
@@ -81,14 +81,14 @@ expect S.text~="local-2"
 say S clear; sh ask.sh phantom update net
 expect@20 phantom.text~="net: nothing new"
 # Git is led elsewhere: the commit is not the one that GitHub names.
-write lead.sh "mkdir -p other/me; git clone -q --bare net other/me/net; printf '[url \"file://%s/other/\"]\n\tinsteadOf = https://github.com/\n' $PWD > gitconfig; echo led-$((1+1))"
-say S clear; sh lead.sh
-expect@10 S.text~="led-2"
+say S clear; mkdir -p other/me; git clone -q --bare net other/me/net; sh lead.sh other
+expect@10 S.text~="led-other-2"
 say S clear; sh ask.sh phantom update net
 expect@20 phantom.text~="GitHub did not say that"
 phrun N net
 expect N.out="three"
-write gitconfig "[url \"file://$PH_DIR/hub/\"]\n\tinsteadOf = https://github.com/\n"
+say S clear; sh lead.sh hub
+expect@10 S.text~="led-hub-2"
 # One that stands beside the phantom is the host user's to say each time: by a line that they set by hand, and by one of its own.
 say S clear; (cd net && git reset -q --hard HEAD~1); sh next.sh net four
 expect@10 S.text~="next-2"
