@@ -139,7 +139,7 @@ expect popup=
 phrun P set "map=/nowhere/old/map $PH_DIR/x.js"
 expect P.code=0
 phrun A plugins add net
-expect W.screen~="It takes the place of your own map line, whose program is gone: /nowhere/old/map"
+expect W.screen~="It takes the place of your own map line, whose program is gone: /nowhere/old/map" W.screen~="add it"
 termkeys W y
 expect W.screen~="The map beside the phantom is its."
 termkeys W Enter
