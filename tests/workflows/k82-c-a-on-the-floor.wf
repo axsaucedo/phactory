@@ -92,7 +92,7 @@ expect@5 focus=S T.row.44~="C-a n is no key of ph"
 termkeys T C-a Enter
 expect@5 focus=S T.row.44~="is no key of ph"
 focus p4
-# The card closes between the two keys: the y is ph's, which has none, and answers nothing.
+# The card closes between the two keys: the y is ph's, which copies the output of a command with it, and answers nothing.
 write letters "Eyn"
 expect@5 p4.text~="takes [Eyn]"
 termkeys T C-a
@@ -146,7 +146,7 @@ phrun P set "panel=exec sh $PH_DIR/keys.sh"
 expect P.code=0
 expect@10 tab.3.panes=phantom,p6 p6.text~="keys ready"
 focus p6
-termkeys T C-a y
-expect@5 T.row.44~="is no key of ph"
+termkeys T C-a n
+expect@5 T.row.44~="C-a n is no key of ph"
 termkeys T y
 expect@5 p6.text~="got y" p6.text!~="90" p6.text!~="91"
