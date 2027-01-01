@@ -76,9 +76,6 @@ impl Core {
                 passed += 1;
                 continue;
             }
-            if self.hand && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
-                self.countdown.typed();
-            }
             // Before anything that could take it, since the button is over all of that.
             if let Ev::Mouse(m) = &e
                 && only.is_none()

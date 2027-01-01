@@ -86,7 +86,7 @@ Why: after an upgrade the old daemon keeps running, and must not act on a reques
 
 - **The reply is held until the end,** as that of `ph wait`, and the client looks every 5 seconds whether the daemon is there at all. After a cancel the command fails, and the text of `--then` is taken back. Who kills the command does not stop the countdown. A second `ph restart` waits for the same end and changes nothing about it.
 - **After a cancel ph refuses a restart for 10 minutes,** but not one of the host user's. `--now` skips the countdown and is theirs alone.
-- **It waits for typing:** in the last 10 seconds it stands still until the last key in a window is 5 seconds old. A line that was left standing does not hold it, or a forgotten one would hold it for good.
+- **Typing does not hold it.** A line that was not sent is lost with the program it stands in: Claude Code and Copilot CLI do not bring it back (tried on 1 January 2027).
 - **None without a window,** since nobody could see it, nor when macOS ends the app, at SIGTERM or `ph kill-server`. These also work while one runs.
 - **The sessions are not told when it begins.** A message would cost each one a turn, and a minute is too short to finish something.
 

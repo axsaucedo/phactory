@@ -19,10 +19,8 @@ use std::time::Duration;
 
 /// How long it counts for a session or a program.
 const SESSION: u64 = 60;
-/// For the host user, who has just typed it. From here on it also waits for their typing.
+/// For the host user, who has just typed it.
 const LAST: u64 = 10;
-/// Their keys have rested for so long when it goes on.
-const RESTED: Duration = Duration::from_secs(5);
 /// How long the row says that there is no restart.
 const SAID: Duration = Duration::from_secs(5);
 /// And for how many seconds a session is refused then.
@@ -42,12 +40,8 @@ pub(super) struct Countdown {
 
 struct Run {
     ends: Instant,
-    /// How much is left while it stands still, since the host user types.
-    still: Option<Duration>,
-    /// Their last key in a window since it began.
-    keyed: Option<Instant>,
-    /// The seconds on the row, and whether it stands still there.
-    shown: (u64, bool),
+    /// The seconds on the row.
+    shown: u64,
     lost: String,
     asked: Vec<Asked>,
     lines: Vec<Line>,
@@ -81,25 +75,15 @@ fn whole(d: Duration) -> u64 {
 
 impl Run {
     fn left(&self) -> Duration {
-        self.still.unwrap_or_else(|| self.ends.saturating_duration_since(Instant::now()))
+        self.ends.saturating_duration_since(Instant::now())
     }
 }
 
 impl Countdown {
     /// When the row says something else.
     pub(super) fn due(&self) -> Option<Instant> {
-        let run = self.run.as_ref().map(|r| match (r.still, r.keyed) {
-            (Some(_), Some(t)) => t + RESTED,
-            _ => Instant::now() + r.left().saturating_sub(Duration::from_secs(whole(r.left()).saturating_sub(1))),
-        });
+        let run = self.run.as_ref().map(|r| Instant::now() + r.left().saturating_sub(Duration::from_secs(whole(r.left()).saturating_sub(1))));
         run.into_iter().chain(self.over.as_ref().map(|o| o.1)).min()
-    }
-
-    /// The host user pressed a key in a window.
-    pub(super) fn typed(&mut self) {
-        if let Some(r) = &mut self.run {
-            r.keyed = Some(Instant::now());
-        }
     }
 
     /// That command has ended. The count goes on without it.
@@ -111,9 +95,8 @@ impl Countdown {
 
     pub(super) fn field(&self) -> Option<draw::Field> {
         if let Some(r) = &self.run {
-            let short = format!("{} s", r.shown.0);
-            let text = if r.shown.1 { "ph restarts when you stop typing".into() } else { format!("ph restarts in {short}") };
-            return Some(draw::Field { text, short, beside: r.lost.clone(), cancel: true });
+            let short = format!("{} s", r.shown);
+            return Some(draw::Field { text: format!("ph restarts in {short}"), short, beside: r.lost.clone(), cancel: true });
         }
         self.over.as_ref().map(|o| draw::Field { text: o.0.clone(), short: "No restart".into(), beside: String::new(), cancel: false })
     }
@@ -164,7 +147,7 @@ impl Core {
                 return Ok(false);
             }
             self.countdown.over = None;
-            self.countdown.run = Some(Run { ends: Instant::now() + Duration::from_secs(secs), still: None, keyed: None, shown: (0, false), lost: String::new(), asked: Vec::new(), lines: Vec::new() });
+            self.countdown.run = Some(Run { ends: Instant::now() + Duration::from_secs(secs), shown: 0, lost: String::new(), asked: Vec::new(), lines: Vec::new() });
         }
         if let Some(run) = &mut self.countdown.run {
             run.lines.extend(line);
@@ -188,16 +171,10 @@ impl Core {
             self.dirty = true;
         }
         let Some(run) = &mut self.countdown.run else { return };
-        let types = run.keyed.is_some_and(|t| t.elapsed() < RESTED);
-        match run.still {
-            Some(left) if !types => (run.ends, run.still) = (now + left, None),
-            None if types && run.left() <= Duration::from_secs(LAST) => run.still = Some(run.left()),
-            _ => {}
-        }
-        if run.still.is_none() && run.left().is_zero() {
+        if run.left().is_zero() {
             return self.stop_to_restart();
         }
-        let shown = (whole(run.left()), run.still.is_some());
+        let shown = whole(run.left());
         if run.shown != shown {
             run.shown = shown;
             let lost = self.lost();
