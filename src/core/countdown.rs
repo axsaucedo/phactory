@@ -1,4 +1,4 @@
-// `ph restart` counts down on the last row, and a click of the host user on the button there cancels it. Without a window
+// `ph restart` counts down on the last row, and a click of the host user on a button there cancels it or ends the count. Without a window
 // nobody could see that, so ph restarts at once then. Not here: how the row looks (draw.rs) and the windows that come back
 // (client.rs).
 use super::popup::Kind;
@@ -34,8 +34,8 @@ pub(super) struct Countdown {
     over: Option<(String, Instant)>,
     /// Until this second since 1970 only the host user restarts ph.
     refused: i64,
-    /// Where the button was drawn last: its row, and its columns from and to.
-    pub(super) button: Option<(i32, i32, i32)>,
+    /// Where Cancel and Now were drawn last: their row, and the columns of each.
+    pub(super) buttons: Option<(i32, [draw::Span; 2])>,
 }
 
 struct Run {
@@ -64,7 +64,7 @@ struct Line {
 impl Default for Countdown {
     fn default() -> Self {
         let secs = std::env::var("PH_COUNTDOWN").ok().and_then(|s| s.parse().ok()).unwrap_or(SESSION);
-        Countdown { secs, run: None, over: None, refused: 0, button: None }
+        Countdown { secs, run: None, over: None, refused: 0, buttons: None }
     }
 }
 
@@ -96,9 +96,9 @@ impl Countdown {
     pub(super) fn field(&self) -> Option<draw::Field> {
         if let Some(r) = &self.run {
             let short = format!("{} s", r.shown);
-            return Some(draw::Field { text: format!("ph restarts in {short}"), short, beside: r.lost.clone(), cancel: true });
+            return Some(draw::Field { text: format!("ph restarts in {short}"), short, beside: r.lost.clone(), asks: true });
         }
-        self.over.as_ref().map(|o| draw::Field { text: o.0.clone(), short: "No restart".into(), beside: String::new(), cancel: false })
+        self.over.as_ref().map(|o| draw::Field { text: o.0.clone(), short: "No restart".into(), beside: String::new(), asks: false })
     }
 }
 
@@ -189,7 +189,14 @@ impl Core {
     fn lost(&self) -> String {
         let some = |n: usize, what: &str| (n > 0).then(|| format!("{n} {what}{}", if n == 1 { "" } else { "s" }));
         let programs = self.panes.keys().filter(|id| self.ends_for_good(**id)).count();
-        some(programs, "program").map_or_else(String::new, |p| format!("lost then: {p}"))
+        let lines: Vec<&str> = self.panes.values().filter(|p| p.exit.is_empty() && p.has_typed()).map(|p| p.name.as_str()).collect();
+        let line = match lines[..] {
+            [] => None,
+            [one] => Some(format!("a line in {one} that you haven't sent")),
+            _ => Some(format!("{} lines that you haven't sent", lines.len())),
+        };
+        let all: Vec<String> = some(programs, "program").into_iter().chain(line).collect();
+        if all.is_empty() { String::new() } else { format!("lost then: {}", all.join(", ")) }
     }
 
     /// Whether a program runs in front there that nobody starts again. The one that asked for the restart is none.
@@ -205,17 +212,18 @@ impl Core {
         !shell && self.fg_info(p).agent.is_none()
     }
 
-    /// A click with the left button on `cancel`. Nothing else cancels, so that no session can.
-    pub(super) fn press_cancel(&mut self, m: &MouseEv) -> bool {
+    /// A click with the left button on Cancel or Now. Nothing else presses them, so that no session can.
+    pub(super) fn press_countdown(&mut self, m: &MouseEv) -> bool {
         const HELD: u32 = 4 | 8 | 16; // shift, alt and ctrl
-        let on = self.countdown.button.is_some_and(|(y, from, to)| m.y == y && (from..to).contains(&m.x));
-        if self.countdown.run.is_none() || !on || !m.press || m.b & !HELD != 0 {
-            return false;
-        }
-        if self.hand {
+        let on = self.countdown.buttons.and_then(|(y, both)| both.iter().position(|b| m.y == y && (b.0..b.1).contains(&m.x)));
+        let Some(on) = on.filter(|_| self.countdown.run.is_some() && m.press && m.b & !HELD == 0) else { return false };
+        if !self.hand {
+            self.say("not pressed", self.not_his().into());
+        } else if on == 0 {
             self.cancel_restart();
-        } else {
-            self.say("not cancelled", self.not_his().into());
+        } else if self.shutting.is_none() {
+            self.log(serde_json::json!({"op": "restart", "by": "now"}));
+            self.stop_to_restart();
         }
         true
     }

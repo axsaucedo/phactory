@@ -1,5 +1,5 @@
 # ph restart counts down on the last row while a window is open, in every tab, on full screen and over a popup. Beside it stands
-# what is lost. The host user's own click on `cancel` ends it.
+# what is lost. The host user's own click on Cancel ends it.
 ref: the page of 30 December 2026 on a countdown before a restart, as approved: one minute, red, at the bottom left, with a small button
 size 160 40
 write counts "yes"
@@ -9,15 +9,15 @@ restart
 term G 160 40
 expect A.state=idle
 phbg R restart
-expect G.row.39~=" ph restarts in " G.row.39~=" s  cancel" G.row.39!~="lost then" R.code=
+expect G.row.39~=" ph restarts in " G.row.39~=" s  Cancel  Now" G.row.39!~="lost then" R.code=
 advance 21000
 # A second one joins, and the count goes on.
 phbg Q restart
 readlog
 expect log~="\"counts\":true"
 expect G.row.39~=" ph restarts in 3" R.code= Q.code=
-# The field is the red of an alarm, and the button in it a darker one, with a blank on each side of its word and the red again behind it.
-expect G.sgr.3.39~="48;2;64;23;23" G.sgr.22.39~="48;2;64;23;23" G.sgr.23.39~="48;2;31;11;11" G.sgr.26.39~="48;2;31;11;11" G.sgr.30.39~="48;2;31;11;11" G.sgr.31.39~="48;2;64;23;23"
+# The field is the red of an alarm, and each button in it a darker one, with a blank on each side of its word and the red again behind it.
+expect G.sgr.3.39~="48;2;64;23;23" G.sgr.22.39~="48;2;64;23;23" G.sgr.23.39~="48;2;31;11;11" G.sgr.26.39~="48;2;31;11;11" G.sgr.30.39~="48;2;31;11;11" G.sgr.31.39~="48;2;64;23;23" G.sgr.32.39~="48;2;31;11;11" G.sgr.36.39~="48;2;31;11;11" G.sgr.37.39~="48;2;64;23;23"
 termkeys G C-a 1
 expect focus=S G.row.39~=" ph restarts in "
 termkeys G C-a Z
@@ -29,13 +29,13 @@ termkeys G Escape
 expect popup= G.row.39~=" ph restarts in "
 # What something else has to say for a moment moves to the right of it.
 termkeys G C-a 7
-expect G.row.39~=" s  cancel " G.row.39~="C-a 7"
+expect G.row.39~=" s  Cancel  Now " G.row.39~="C-a 7"
 # With less room than it needs it is shortened, and does not go.
-termsize G 54 40
+termsize G 60 40
 termkeys G C-a 7
-expect G.row.39~=" s  cancel " G.row.39~="C-a 7 there" G.row.39~="…" G.row.39!~="no tab 7"
+expect G.row.39~=" s  Cancel  Now " G.row.39~="C-a 7 there" G.row.39~="…" G.row.39!~="no tab 7"
 termsize G 160 40
-# Two programs would be gone. The held message would not.
+# Two programs would be gone, and a line that was typed and not sent. The held message would not.
 write work.sh "echo it wo''rks; sleep 300"
 newtab W sh work.sh
 say S sleep 300
@@ -46,13 +46,13 @@ phrun M tell --wake A hello
 expect M.out="A held"
 advance 1000
 # The second restart has long arrived, and the minute has not begun anew.
-expect G.row.39~=" s  cancel " G.row.39~="  lost then: 2 programs" G.row.39!~="held" G.row.39!~="restarts in 5" G.row.39!~="restarts in 4"
+expect G.row.39~=" s  Cancel  Now " G.row.39~="  lost then: 2 programs, a line in A that you haven't sent" G.row.39!~="held" G.row.39!~="restarts in 5" G.row.39!~="restarts in 4"
 # The narrow one keeps the seconds and the button.
 termsize G 30 20
-expect G.row.19~=" s  cancel" G.row.19!~="restarts" G.row.19!~="lost"
+expect G.row.19~=" s  Cancel  Now" G.row.19!~="restarts" G.row.19!~="lost"
 termsize G 160 40
 expect G.row.39~=" ph restarts in "
 termraw G "\x1b[<0;27;40M\x1b[<0;27;40m"
-expect G.row.39~="No restart. Whoever asked was told" G.row.39!~="cancel" R.code=1 Q.code=1 R.err~="the host user cancelled the restart; ask them before you try again"
+expect G.row.39~="No restart. Whoever asked was told" G.row.39!~="Cancel" R.code=1 Q.code=1 R.err~="the host user cancelled the restart; ask them before you try again"
 advance 5500
 expect G.row.39!~="No restart" unhandled=0

@@ -899,6 +899,11 @@ impl Pane {
         self.line.as_ref().is_none_or(|l| !l.is_empty()) && !(shown() && self.box_empty())
     }
 
+    /// The same only where ph has seen the letters, for a notice that says what is lost.
+    pub(super) fn has_typed(&self) -> bool {
+        self.line.as_ref().is_some_and(|l| !l.trim().is_empty()) && self.unsent()
+    }
+
     /// The input box of Claude Code is on the screen with nothing in it: its mark alone in a row
     /// between two rules, as 2.1.357 draws it. The last such mark, since its talk may quote one.
     fn box_empty(&self) -> bool {

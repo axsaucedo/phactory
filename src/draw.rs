@@ -1156,24 +1156,27 @@ pub const NEEDS_YOU: &str = "needs you";
 const AWAKE: &str = " awake";
 
 /// What stands at the left end before all else around a restart of ph (core/countdown.rs): `short` in a narrow window, and
-/// `beside` it, dimmed, what is said if there is room. With `cancel` it is an alarm with that button in it.
+/// `beside` it, dimmed, what is said if there is room. With `asks` it is an alarm with the two buttons in it.
 pub struct Field {
     pub text: String,
     pub short: String,
     pub beside: String,
-    pub cancel: bool,
+    pub asks: bool,
 }
 
-const CANCEL: &str = " cancel ";
+const BUTTONS: [&str; 2] = [" Cancel ", " Now "];
+
+/// The columns of a button, from and to.
+pub type Span = (i32, i32);
 
 impl Field {
-    /// Up to the button.
+    /// Up to the buttons.
     fn start(&self, text: &str, state: State, ascii: bool) -> String {
         format!(" {} {text} ", mark(state, ascii))
     }
 
     fn width(&self, text: &str) -> i32 {
-        columns(text) + 4 + if self.cancel { columns(CANCEL) + 1 } else { 0 }
+        columns(text) + 4 + if self.asks { BUTTONS.iter().map(|b| columns(b) + 1).sum() } else { 0 }
     }
 }
 
@@ -1183,9 +1186,9 @@ impl Field {
 /// ph keeps it so. The left is
 /// only for what he is asked or told for a moment, on caps. What has no
 /// cap is an alarm, cut if it is too long. Before all that comes the `field`, and in a narrow window it alone stays. Returns where the segments are,
-/// the cursor's column in the question, and the columns of the button in the field.
+/// the cursor's column in the question, and the columns of the buttons in the field, Cancel and Now.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn status_line(g: &mut Grid, counts: &[(State, &'static str, usize)], (mains, awake): (Option<bool>, bool), prefix: bool, field: Option<&Field>, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32, Option<(i32, i32)>) {
+pub fn status_line(g: &mut Grid, counts: &[(State, &'static str, usize)], (mains, awake): (Option<bool>, bool), prefix: bool, field: Option<&Field>, says: &[(&str, &str)], ask: Option<&Ask>, b: &Brush) -> (Vec<Seg>, i32, Option<[Span; 2]>) {
     let Some(y) = g.len().checked_sub(1).map(|y| y as i32) else { return (Vec::new(), 0, None) };
     let w = g[y as usize].len() as i32;
     let lead = look::THEME[0];
@@ -1228,23 +1231,25 @@ pub fn status_line(g: &mut Grid, counts: &[(State, &'static str, usize)], (mains
         let slot = if *works { NEEDS } else { fx::MAX_SEGS + 2 - kind as usize };
         x = seg(g, x, text, b.state(*st), slot, kind, tint(*st)) + 1;
     }
-    let (mut x, mut cursor, mut key, mut button) = (0, 0, 0, None);
+    let (mut x, mut cursor, mut key, mut buttons) = (0, 0, 0, None);
     if let Some(f) = field {
-        let st = if f.cancel { State::Error } else { State::Done };
+        let st = if f.asks { State::Error } else { State::Done };
         let text = f.start(if f.width(&f.text) <= right { &f.text } else { &f.short }, st, b.ascii);
-        let (from, to) = (columns(&text), columns(&text) + columns(CANCEL));
-        let blank = if f.cancel { " ".repeat((to + 1 - from) as usize) } else { String::new() };
+        let from = columns(&text);
+        let blank = if f.asks { " ".repeat(BUTTONS.iter().map(|b| columns(b) as usize + 1).sum()) } else { String::new() };
         x = seg(g, 0, &(text + &blank), b.state(st), 0, st.number(), tint(st)) + 2;
-        if f.cancel {
-            seg(g, from, CANCEL, fg(BRIGHT), 1, 1, mix((0, 0, 0), state_color(st), 0.12));
-            button = Some((from, to));
+        if f.asks {
+            let bg = mix((0, 0, 0), state_color(st), 0.12);
+            let cancel = (from, seg(g, from, BUTTONS[0], fg(BRIGHT), 1, 1, bg));
+            let now = (cancel.1 + 1, seg(g, cancel.1 + 1, BUTTONS[1], fg(BRIGHT), 2, 1, bg));
+            buttons = Some([cancel, now]);
         }
         // What else is there to say comes first.
         let others = says.first().map_or(0, |(k, d)| columns(k) + columns(d) + 5) + ask.map_or(0, |a| columns(a.what) + columns(a.text) + 5);
         if x + columns(&f.beside) + others <= right {
             x = put(g, x, y, &f.beside, fg(DIM), right) + 2 * !f.beside.is_empty() as i32;
         }
-        key = 2;
+        key = 3;
     }
     if let Some(a) = ask {
         x = seg(g, x, &format!(" {} ", a.what), fg(BRIGHT), key, 1, key_bg);
@@ -1273,7 +1278,7 @@ pub fn status_line(g: &mut Grid, counts: &[(State, &'static str, usize)], (mains
         x = put(g, x, y, &format!("{d}  "), fg(DIM), right);
         key += 1;
     }
-    (segs, cursor, button)
+    (segs, cursor, buttons)
 }
 
 // ---- bytes for the client's terminal ----

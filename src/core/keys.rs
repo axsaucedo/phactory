@@ -76,10 +76,10 @@ impl Core {
                 passed += 1;
                 continue;
             }
-            // Before anything that could take it, since the button is over all of that.
+            // Before anything that could take it, since the buttons are over all of that.
             if let Ev::Mouse(m) = &e
                 && only.is_none()
-                && self.press_cancel(m)
+                && self.press_countdown(m)
             {
                 continue;
             }
