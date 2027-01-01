@@ -622,6 +622,9 @@ pub fn fake_bin(fake: &str) -> String {
             let _ = std::fs::remove_file(format!("{dir}/{n}"));
             let _ = std::fs::hard_link(&real, format!("{dir}/{n}"));
         }
+        // The /bin/sh of macOS only starts /bin/bash in its place, which is a second start that macOS looks at. By the name sh it is the same shell.
+        #[cfg(target_os = "macos")]
+        let _ = std::os::unix::fs::symlink("/bin/bash", format!("{dir}/sh")); // the second time it is there
     });
     // A run whose phfake is a link by name has such a link to this folder too: its programs are told by the path they run from.
     if std::fs::read_link(fake).is_ok() {

@@ -407,6 +407,7 @@ pub fn main() {
             match arg(2).as_str() {
                 "codex" => permit::codex(),
                 "copilot" => permit::copilot(),
+                "lines" => permit::before_each(),
                 _ => permit::before(),
             }
             0
