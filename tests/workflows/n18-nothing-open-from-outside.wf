@@ -1,0 +1,10 @@
+# The runner hands nothing on that was open when it began, but input, output and errors. make -j waits at its end until nobody holds its pipe any
+# more, and a program that a red test had left behind held it, and a place of ph heavy, for ever. Here the runner gets one more file, as 9, and a
+# ph that only says whether it has it.
+ref: own
+size 120 40
+newtab S /bin/sh
+write d.sh "if { true >&9; } 2>/dev/null; then echo 9 is open; else echo 9 is closed; fi > ${0%/*}/said"
+write t.sh "repo=${PH_BIN%/target/*}; mkdir wf; printf 'newtab S /bin/sh\\n' > wf/x.wf; $repo/target/tools/release/runner run --daemon-cmd \"sh $PWD/d.sh\" --workflows wf > out 2>&1 9> nine; cat said"
+say S clear; sh t.sh; echo th''ere
+expect@20 S.text~="9 is closed\nthere"
