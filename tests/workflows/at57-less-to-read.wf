@@ -47,8 +47,4 @@ phrun K close K
 expect K.code=0
 write told-K "nothing"
 phrun O open kid-3
-expect@10 O.code=0
-newtab Q /bin/sh
-write opened.sh "for i in 1 2 3 4 5 6 7 8 9 10; do grep -l 'skills/basket/SKILL.md' told-p* 2> null && break; sleep 0.5; done; echo open-$((1+1))"
-say Q sh opened.sh
-expect@10 Q.text~="told-p" Q.text~="open-2"
+expect@10 O.code=0 O.out=K K.session=kid-3 told-K~="skills/basket/SKILL.md"
