@@ -9,8 +9,9 @@ write bin/e3d "#!/bin/sh\necho \"E3D <$1> <$2> $#\"; read -r _\n"
 write knot.glb "x"
 say S mkdir -p plugins; cp -R ${PH_BIN%/target/*}/plugins/worktrees ${PH_BIN%/target/*}/plugins/models plugins/; chmod +x bin/phorest bin/e3d; echo do''ne
 expect S.text~="done"
-phrun N worktrees land
-expect N.code=1 N.err~="no program phorest on the PATH"
+# With a PATH of its own, since whoever plays this may have the real phorest, which would be called then.
+say S clear; PATH=/usr/bin:/bin $PH_BIN worktrees land; echo co''de $?
+expect S.text~="no program phorest on the PATH" S.text~="code 1"
 # The feed gets the PATH that ph was started with, so it is started here by a script that knows the stand-in.
 write plugins/worktrees/go "#!/bin/sh\nPATH=$PH_DIR/bin:$PATH exec ./feed\n"
 say S clear; chmod +x plugins/worktrees/go; sed -i.old s:./feed:./go: plugins/worktrees/plugin.conf; echo re''ady
