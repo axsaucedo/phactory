@@ -323,6 +323,11 @@ fn shipped() -> Option<PathBuf> {
     beside.into_iter().chain(tests).chain([PathBuf::from(home).join(".local/share/ph/shipped")]).find(|d| d.is_dir())
 }
 
+/// From which commits this ph and its md-editor were built, as make install wrote it beside them. Nothing for a build that was not installed so.
+pub fn built() -> String {
+    shipped().and_then(|d| std::fs::read_to_string(d.join("built")).ok()).unwrap_or_default().trim().to_string()
+}
+
 fn shipped_ones() -> impl Iterator<Item = Plugin> {
     let dirs = shipped().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().map(|e| e.path());
     dirs.filter_map(|d| load(d.clone(), &d.file_name()?.to_string_lossy()).ok())
