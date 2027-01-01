@@ -350,16 +350,10 @@ impl Core {
     }
 
     /// The first numbered line of the mandate that has these words, and its number, for the phantom alone.
-    pub(super) fn mandate_with(&self, r: &Req, words: &str) -> Result<(String, String), String> {
+    pub(super) fn mandate_with(&self, r: &Req, words: &str) -> Option<(String, String)> {
         let from = self.pane_by_name(&r.from);
-        for n in 1..100 {
-            match self.mandate_line(&Req { yes: n.to_string(), claims: r.claims, ..Default::default() }, from) {
-                Ok(l) if l.contains(words) => return Ok((n.to_string(), l)),
-                Err(e) if !e.contains("has no line") => return Err(e),
-                _ => {}
-            }
-        }
-        Err(format!("no line of the mandate names {words}, so the phantom updates nothing by itself"))
+        let line = |n: i32| self.mandate_line(&Req { yes: n.to_string(), claims: r.claims, ..Default::default() }, from).ok().map(|l| (n.to_string(), l));
+        (1..100).filter_map(line).find(|l| l.1.contains(words))
     }
 
     /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session

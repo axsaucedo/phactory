@@ -39,12 +39,18 @@ type p5 "yes phantom\r"
 expect@20 asks!~="held" phantom.text~="net is there"
 phrun N net
 expect@10 N.code=0 N.out="one"
-# The next version goes in with no card, but only with a line of the mandate.
+# The next version goes in with no card, but only with a line of the mandate. Without one there is a card.
 say S clear; sh next.sh net two
 expect@10 S.text~="next-2"
 write mandate.md "**Who:** the phantom.\n\n1. A plan that spends nothing.\n"
 say S clear; sh ask.sh phantom update net
-expect@15 S.text~="asked-2" S.text~="no line of the mandate names ph plugins update"
+expect@20 S.text~="asked-2" asks~="phantom held"
+phrun N net
+expect N.out="one"
+focus p5
+termkeys T C-u
+type p5 "no phantom\r"
+expect@15 asks!~="held" phantom.text~="the host user said no on their card"
 write mandate.md "**Who:** the phantom.\n\n1. A plan that spends nothing.\n8. `ph plugins update` for plugins from my own projects.\n"
 say S clear; sh ask.sh phantom update net
 expect@20 phantom.text~="net is updated from" mandate-ledger.md.last~="the phantom updated the plugin net from" mandate-ledger.md.last~="from main of github.com/me/net (line 8: " asks!~="held"
@@ -61,7 +67,7 @@ expect@15 S.text~="tried-2" S.text~="only the phantom asks for that" S.text~="no
 phrun N net
 expect N.out="two"
 say S clear; sh ask.sh phantom update net
-expect@20 mandate-ledger.md.lines=3
+expect@20 mandate-ledger.md.lines=4
 expect@10 phantom.text~="net is updated from"
 phrun N net
 expect@10 N.out="three"
@@ -79,13 +85,30 @@ expect@20 phantom.text~="GitHub did not say that"
 phrun N net
 expect N.out="three"
 write gitconfig "[url \"file://$PH_DIR/hub/\"]\n\tinsteadOf = https://github.com/\n"
-# One that stands beside the phantom is the host user's to say each time.
-say S clear; (cd net && git reset -q --hard HEAD~1 && echo 'map = ./run' >> plugin.conf && sh ../commit); echo map-$((1+1))
+# One that stands beside the phantom is the host user's to say each time: by a line that they set by hand, and by one of its own.
+say S clear; (cd net && git reset -q --hard HEAD~1); sh next.sh net four
+expect@10 S.text~="next-2"
+phrun P set "map=$PH_DIR/plugins/net/run"
+expect@15 P.code=0 p6.text~="FLOOR"
+say S clear; sh ask.sh phantom update net
+expect@20 asks~="phantom held"
+phrun N net
+expect N.out="three"
+focus p6
+termkeys T C-u
+type p6 "yes phantom\r"
+expect@20 asks!~="held"
+phrun N net
+expect@10 N.out="four"
+phrun P set map=off
+expect@15 P.code=0 p7.text~="FLOOR"
+say S clear; (cd net && echo 'map = ./run' >> plugin.conf && sh ../commit); echo map-$((1+1))
 expect@10 S.text~="map-2"
 say S clear; sh ask.sh phantom update net
 expect@20 asks~="phantom held"
-focus p5
-type p5 "no phantom\r"
+focus p7
+termkeys T C-u
+type p7 "no phantom\r"
 expect@15 asks!~="held" phantom.text~="the host user said no on their card"
 phrun L set
 expect L.out~="map      off "
@@ -97,8 +120,9 @@ expect@10 S.text~="listed-2" S.text~="It runs as you" S.text!~="From your yes on
 # Files that changed since the card are not what had the yes.
 say S clear; for f in plugins/.new-*/plugins/far/run; do echo 'echo more' >> $f; done; echo more-$((1+1))
 expect S.text~="more-2"
-focus p5
-type p5 "yes phantom\r"
+focus p7
+termkeys T C-u
+type p7 "yes phantom\r"
 expect@20 asks!~="held" phantom.text~="its files are not those of the yes any more"
 phrun F far
 expect F.code!=0

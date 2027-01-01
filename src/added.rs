@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 
 /// All files of a plugin are read each time it is used, so it cannot be of any size.
 const MOST: u64 = 20 << 20;
+/// A fetch for the phantom that takes longer is ended: nobody sits at it.
+pub const LONG: Duration = Duration::from_secs(120);
 /// So long the page about a plugin stands before a key on it counts.
 pub const STANDS: Duration = Duration::from_secs(1);
 const BOLD: &str = "\x1b[1m";
@@ -455,6 +457,11 @@ fn github(what: &str, field: &str) -> Option<String> {
 /// `ph plugins fetch add ADDRESS [FOLDER]` and `fetch update NAME [OWNER/REPO FOLDER]`, which the daemon starts and nobody types: it fetches, and says what
 /// there is. Of a repository of the host user's own that is what its main branch has on GitHub. Nothing is installed here.
 pub fn fetch_for(argv: &[String]) -> Result<String, String> {
+    std::thread::spawn(|| {
+        std::thread::sleep(LONG);
+        // SAFETY: the daemon started this in a group of its own, so it ends this and the git that hangs.
+        unsafe { libc::kill(0, libc::SIGKILL) };
+    });
     let arg = |i: usize| argv.get(i).map_or("", |a| a.as_str());
     let (name, said) = match fetch_any(arg(0), arg(1), arg(2), arg(3)) {
         Ok(Some((stage, name, said))) => {

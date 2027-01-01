@@ -481,7 +481,10 @@ impl Core {
             self.log(json!({"pane": name, "permit": a.code, "answer": word}));
             self.save();
             self.see_to_permits();
-            self.bring_take(a.pane, a.session, found, String::new())?;
+            if let Err(e) = self.bring_take(a.pane, a.session, found, String::new()) {
+                self.tell_from_ph(a.pane, format!("From ph: the host user said yes on their card, and nothing was installed: {e}"));
+                return Err(e);
+            }
             return Ok(format!("{name} has the {word}"));
         }
         let Some(reply) = a.reply else {

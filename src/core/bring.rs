@@ -34,7 +34,7 @@ pub(super) struct Bring {
     /// The number of the line of the mandate and its words, for an update without a card.
     line: Option<(String, String)>,
     found: Found,
-    /// What the phantom hears once the files are in place. Empty: what the process says.
+    /// What the phantom hears once the files are in place, before what the process says.
     then: String,
     /// It has said what came of it.
     said: bool,
@@ -57,9 +57,11 @@ impl Core {
         let pane = self.lead().filter(|id| !r.claims && r.from == self.name_of(Some(*id))).ok_or("only the phantom asks for that")?;
         self.bring_free()?;
         let [verb, name, rest @ ..] = &r.argv[..] else { return Err("which plugin?".into()) };
-        let own = self.lead.own.get(name).filter(|_| verb == "update").cloned();
-        let line = own.as_ref().map(|_| self.mandate_with(r, LINE)).transpose()?;
-        if own.is_none() && !self.board_answers() {
+        // Another plugin can have that name by now. The record only takes away here: any session can write it.
+        let here = crate::added::record(&self.dir().unwrap_or_default(), name).unwrap_or_default();
+        let own = self.lead.own.get(name).filter(|o| verb == "update" && (format!("https://github.com/{}", o.0), &o.1) == (here.source, &here.folder)).cloned();
+        let line = own.as_ref().and_then(|_| self.mandate_with(r, LINE));
+        if line.is_none() && !self.board_answers() {
             return Ok(String::new());
         }
         let mut argv: Vec<&str> = vec!["fetch", verb, name];
@@ -69,6 +71,7 @@ impl Core {
         }
         let (pid, session) = (self.bring_by(&argv)?, self.panes[&pane].session().to_string());
         self.bring = Some(Bring { pid, pane, session, takes: false, line, found: Found { name: name.clone(), ..Default::default() }, then: String::new(), said: false });
+        self.save(); // after a restart the phantom is told to ask again
         Ok(format!("ph fetches {name} now, and tells you what comes of it. Nothing is changed yet"))
     }
 
@@ -107,7 +110,8 @@ impl Core {
         let found = Found { name: name.clone(), stage: arg(0), mark: arg(1), own: Some((repo.clone(), arg(3))).filter(|o| !o.0.is_empty()) };
         let new = plug::read(&found.stage, name)?;
         // The pane that it would stand in gets the keys that answer a permission, so that is the host user's to say each time.
-        let beside = plug::SETS.iter().any(|k| !new.get(k).is_empty()) || self.lead.by.values().any(|by| by.0 == *name);
+        let old = plug::read(&self.dir().unwrap_or_default(), name).ok();
+        let beside = [Some(&new), old.as_ref()].into_iter().flatten().any(|p| plug::SETS.iter().any(|k| !p.get(k).is_empty())) || self.lead.by.values().any(|by| by.0 == *name) || [&self.lead.panel, &self.lead.map].iter().any(|l| l.contains(&format!("/plugins/{name}/")));
         if let Some((n, words)) = line.filter(|_| !beside) {
             self.ledger(&format!("the phantom updated the plugin {name} from {from} to {to}, from main of github.com/{repo} (line {n}: {words})"))?;
             let then = format!("{name} is updated from {from} to {to}, the newest commit on GitHub's main. Line {n} of the mandate allows it, and the ledger has it.");
@@ -135,6 +139,7 @@ impl Core {
     pub(super) fn bring_take(&mut self, pane: PaneId, session: String, found: Found, then: String) -> Result<String, String> {
         let pid = self.bring_by(&["take", &found.stage, &found.name, &found.mark])?;
         self.bring = Some(Bring { pid, pane, session, takes: true, line: None, found, then, said: false });
+        self.save();
         Ok(String::new())
     }
 
@@ -151,15 +156,20 @@ impl Core {
             };
             self.save_settings();
         }
-        self.tell_from_ph(pane, format!("From ph: {}", if ok && !then.is_empty() { &then } else { said }));
+        self.tell_from_ph(pane, format!("From ph: {}", if ok { format!("{then} {said}") } else { said.clone() }.trim_start()));
         Ok(String::new())
+    }
+
+    /// It waits for one, for `owes` in the layout.
+    pub(super) fn brings(&self, id: PaneId) -> bool {
+        self.bring.as_ref().is_some_and(|b| b.pane == id && !b.said)
     }
 
     /// A program ended: was it that one? One that said nothing has failed.
     pub(super) fn brought(&mut self, pid: i32, status: &str) -> bool {
         let Some(b) = self.bring.take_if(|b| b.pid == pid) else { return false };
         if !b.said {
-            self.tell_from_ph(b.pane, format!("From ph: the plugin {} was not brought: its process ended with {status}", b.found.name));
+            self.tell_from_ph(b.pane, format!("From ph: the plugin {} was not brought: its process ended with {status}. One that takes longer than {} minutes is ended", b.found.name, crate::added::LONG.as_secs() / 60));
         }
         true
     }
