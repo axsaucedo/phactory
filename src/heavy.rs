@@ -19,11 +19,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// Above this load nothing begins.
 const MOST: u64 = 120;
 /// How many run at once on the whole Mac below a load; above the last one it is a single one.
-const PLACES: [(u64, usize); 2] = [(40, 3), (80, 2)];
-/// All the places there are. A whole suite takes them all, so nothing is on beside it.
+const PLACES: [(u64, usize); 2] = [(40, 6), (80, 3)];
+/// So much of the processor has to be idle, in percent. What runs here at a low priority counts as busy, though it gives way to all else.
+const IDLE: u64 = 20;
+/// Both after `ph set heavy=3`, for a Mac that feels slow with six.
+const FEWER: [(u64, usize); 2] = [(40, 3), (80, 2)];
+const FEWER_IDLE: u64 = 40;
+/// All the places there are. Who judges time takes them all, so nothing is on beside it.
 const ALL: usize = PLACES[0].1;
-/// So much of the processor has to be idle, in percent.
-const IDLE: u64 = 40;
 /// What macOS calls critical of its memory (kern.memorystatus_vm_pressure_level).
 const CRITICAL: u64 = 4;
 /// As often as such a script looks: who looks more often would always be first.
@@ -45,8 +48,8 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     let dir = dir();
     std::fs::create_dir_all(format!("{dir}/next")).map_err(|e| format!("cannot make {dir}/next: {e}"))?;
     let mut line = ran::Run::asked(&dir, cmd);
-    // A whole suite starts hundreds of programs by itself. Those of ph are known by their name.
-    let suite = set("HEAVY_SUITE").is_some() || cmd.iter().any(|w| ["test-all", "battery", "crash"].contains(&w.as_str()));
+    // It judges time, so nothing else may run beside it.
+    let suite = set("HEAVY_SUITE").is_some();
     // It begins below a load at which there are two places, and then takes all.
     let (least, want) = if suite { (2, ALL) } else { (1, 1) };
     // What was said of the file `calm`, if anything was said at all: once more when that changes.
@@ -54,23 +57,27 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     let ticket = Ticket::new(&dir);
     // One that a heavy command starts would wait for the places of its own parent.
     let inside = set("HEAVY_HELD").is_some_and(|d| d == dir);
+    let _alone = if inside && suite { Some(alone(&dir, &set("HEAVY_PLACE").unwrap_or_default())?) } else { None };
     // Held until the command has ended. The command itself does not get them, or a server
     // that it leaves behind would keep the place.
-    let _held = loop {
+    let held = loop {
         if inside {
             break Vec::new();
         }
         let load = proc::load().unwrap_or(0.0) as u64;
-        let (calm, few, idle, with, held) = calm(&dir).unwrap_or((MOST, usize::MAX, IDLE, false, String::new()));
+        let (table, idle) = if fewer(&dir) { (FEWER, FEWER_IDLE) } else { (PLACES, IDLE) };
+        let (calm, few, idle, with, held) = calm(&dir, idle).unwrap_or((MOST, usize::MAX, idle, false, String::new()));
         // The one that may go can be a whole suite, if calm says so. It takes all the places all the same, so it goes alone.
         let few = if with && few == 1 { least } else { few };
-        let places = PLACES.iter().find(|p| load < p.0).map_or(1, |p| p.1).min(slots.max(least)).min(few);
+        let places = table.iter().find(|p| load < p.0).map_or(1, |p| p.1).min(slots.max(least)).min(few);
         // Everybody waits for those who came before. But who waits for more than those behind it would, a suite for a lower load or for
         // two places where there is one, and one with a limit of its own, does not hold them up meanwhile.
         let turn = ticket.is_first(places >= least && most == MOST && slots >= ALL);
         let why = if turn { no_room(load, most.min(calm), idle, suite) } else { Some("others came before it".into()) };
         let why = match why {
             None => match free(&dir, if suite && places >= least { ALL } else { places }, want)? {
+                // Looked at with the place in hand, since it takes its lock first and then looks at the places.
+                Some(_) if taken(&format!("{dir}/alone"))? => "a part that judges time has the Mac for itself".into(),
                 Some(held) => break held,
                 None => format!("{} at this load {} taken", if places == 1 { "the one place".into() } else { format!("the {places} places") }, if places == 1 { "is" } else { "are" }),
             },
@@ -84,9 +91,15 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     };
     drop(ticket);
     let mut run = Command::new("/usr/bin/nice");
-    run.args(["-n", "10"]);
-    #[cfg(target_os = "macos")]
-    run.args(["/usr/sbin/taskpolicy", "-c", "utility"]);
+    // Inside another one it has the low priority already.
+    if inside {
+        run.args(["-n", "0"]);
+    } else {
+        run.args(["-n", "10"]);
+        #[cfg(target_os = "macos")]
+        run.args(["/usr/sbin/taskpolicy", "-c", "utility"]);
+        run.env("HEAVY_PLACE", held.iter().map(|p| p.0.to_string()).collect::<Vec<_>>().join(","));
+    }
     run.args(cmd).env_remove("HEAVY_SUITE").env_remove("HEAVY_LOAD").env_remove("HEAVY_SLOTS").env("HEAVY_HELD", &dir);
     for (name, two) in [("CARGO_BUILD_JOBS", "2"), ("MAKEFLAGS", "-j2")] {
         run.env(name, set(name).unwrap_or(two.into()));
@@ -107,12 +120,12 @@ pub fn dir() -> String {
 /// load of 50, and one at a time, but no whole suite. What may follow: first a number, how much of the processor has to be idle; then
 /// `22:47Z`, when that is over, in UTC, and for whom it is. It is read at each look, so it counts at once, and so does that it is gone. The
 /// last is what those who wait are told. With the word `+suite`, which the guard of the Mac writes, the one may also be a whole suite.
-fn calm(dir: &str) -> Option<(u64, usize, u64, bool, String)> {
+fn calm(dir: &str, usual: u64) -> Option<(u64, usize, u64, bool, String)> {
     let path = format!("{dir}/calm");
     let text = std::fs::read_to_string(&path).ok()?;
     let mut words = text.split_whitespace();
     let (most, few) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
-    let (mut idle, mut until, mut with, mut whom) = (IDLE, String::new(), false, Vec::new());
+    let (mut idle, mut until, mut with, mut whom) = (usual, String::new(), false, Vec::new());
     for (i, w) in words.enumerate() {
         if let Some(end) = clock(w) {
             let secs = |t: SystemTime| t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -242,17 +255,89 @@ fn piece() -> Option<String> {
     None
 }
 
-/// So many of the places that nobody has, now ours, or none.
-fn free(dir: &str, places: usize, want: usize) -> Result<Option<Vec<File>>, String> {
-    let mut held = Vec::new();
-    for n in 1..=places {
-        let f = open(&format!("{dir}/slot.{n}"))?;
-        if f.try_lock().is_ok() {
-            held.push(f);
-        }
-        if held.len() == want {
-            return Ok(Some(held));
+/// So many of the places that nobody has, now ours, or none. Each is taken of all there are, since the load may have let more begin before.
+fn free(dir: &str, places: usize, want: usize) -> Result<Option<Vec<(usize, File)>>, String> {
+    let (mut held, mut others) = (Vec::new(), 0);
+    for n in 1..=ALL {
+        match lock(&format!("{dir}/slot.{n}"))? {
+            Some(f) if held.len() < want => held.push((n, f)),
+            Some(_) => {}
+            None => others += 1,
         }
     }
-    Ok(None)
+    Ok((held.len() == want && others + want <= places).then_some(held))
+}
+
+/// This file, locked by us, if nobody has it.
+fn lock(path: &str) -> Result<Option<File>, String> {
+    let f = open(path)?;
+    Ok(f.try_lock().is_ok().then_some(f))
+}
+
+fn taken(path: &str) -> Result<bool, String> {
+    Ok(lock(path)?.is_none())
+}
+
+/// A part of a run that judges time: until the locks that it gives back are let go, nothing else runs. The run keeps its own places meanwhile,
+/// `ours`. Two such runs would wait for each other's for ever, so one that waits here says so of its places with `waits.N`, and then does nothing.
+fn alone(dir: &str, ours: &str) -> Result<Vec<File>, String> {
+    let ours: Vec<usize> = ours.split(',').filter_map(|n| n.parse().ok()).collect();
+    let mut waits = Vec::new();
+    for n in &ours {
+        waits.extend(lock(&format!("{dir}/waits.{n}"))?);
+    }
+    let (mut all, mut first, mut said) = (Vec::new(), None, false);
+    let mut left: Vec<usize> = (1..=ALL).filter(|n| !ours.contains(n)).collect();
+    loop {
+        if first.is_none() {
+            first = lock(&format!("{dir}/alone"))?;
+        }
+        if first.is_some() {
+            let mut still = Vec::new();
+            for n in left {
+                match lock(&format!("{dir}/slot.{n}"))? {
+                    Some(f) => all.push(f),
+                    None => still.push(n),
+                }
+            }
+            left = still;
+            let mut on = 0;
+            for n in &left {
+                on += !taken(&format!("{dir}/waits.{n}"))? as usize;
+            }
+            if on == 0 {
+                break;
+            }
+            if !said {
+                eprintln!("ph heavy: waiting, this part judges time and {on} {} still run{}", if on == 1 { "other" } else { "others" }, if on == 1 { "s" } else { "" });
+            }
+        } else if !said {
+            eprintln!("ph heavy: waiting, another part that judges time has the Mac for itself");
+        }
+        said = true;
+        std::thread::sleep(clock::paced(TURN));
+    }
+    all.extend(first);
+    Ok(all)
+}
+
+/// Whether `ph set heavy=3` holds. It is a file, since `ph heavy` runs without the daemon, and whoever waits sees it at the next look.
+fn fewer(dir: &str) -> bool {
+    std::path::Path::new(&format!("{dir}/fewer")).exists()
+}
+
+/// The choices of `ph set heavy`, and which one holds.
+pub const CHOICES: [&str; 2] = ["6", "3"];
+pub fn now() -> &'static str {
+    CHOICES[fewer(&dir()) as usize]
+}
+
+pub fn change(value: &str) -> Result<(), String> {
+    let (dir, path) = (dir(), format!("{}/fewer", dir()));
+    let done = match value {
+        "3" => std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&path, "")),
+        "6" => std::fs::remove_file(&path).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }),
+        _ => return Err(format!("heavy is one of {}", CHOICES.join(", "))),
+    };
+    done.map_err(|e| format!("cannot change {path}: {e}"))
 }

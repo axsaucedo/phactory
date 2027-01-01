@@ -1,7 +1,7 @@
 // What the owner can set, in one table: `ph set` lists and changes it, and the settings box (C-a S,
 // views.rs) shows it, but for the group Agents. Not here: the file it is kept in (saved.rs), and what a setting does.
 use super::Core;
-use crate::{agents, look, notify, rows};
+use crate::{agents, heavy, look, notify, rows};
 use serde_json::{Value, json};
 
 /// A setting. It is changed with `ph set NAME=VALUE`.
@@ -40,6 +40,7 @@ impl Core {
             // Not which one: any session can read this list.
             set("Agents", "copilot-account", "ph says so if a Copilot runs with another account", &[], "the name at the foot of a Copilot, or off", if self.account.is_empty() { "off" } else { "set" }),
             set("Mac", "awake", "the Mac stays awake: always, or while an agent works", &["off", "working", "on"], "", &or_else(&self.awake.mode, "off")),
+            set("Mac", "heavy", "so many commands of ph heavy at once on a calm Mac; 3 is for one that feels slow", &heavy::CHOICES, "", heavy::now()),
             set("Keys", "prefix", "the key before ph's own", &[], "ctrl and a letter, as C-b", &format!("C-{}", self.leader)),
         ];
         let mut all: Vec<Set> = look.chain(told).chain(more).collect();
@@ -115,6 +116,7 @@ impl Core {
                     format!("copilot-account={}", if value == "off" { "off" } else { "set" })
                 }
                 "awake" => format!("awake={}", self.change_awake(value)?),
+                "heavy" => heavy::change(value).map(|_| format!("heavy={value}"))?,
                 _ => self.change_lead(name, value)?,
             });
         }

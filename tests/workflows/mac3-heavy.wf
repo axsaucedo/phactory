@@ -31,11 +31,11 @@ expect S.text~="2 -j2\n7 -j9\ntaken=75\nfree=0\n"
 write home.sh "mkdir -p plain linked/.ph locks other; ln -s $PWD/locks linked/.ph/heavy; for h in plain linked; do env -u HEAVY_DIR -u PH_DIR HOME=$PWD/$h $PH_BIN heavy true; done; env -u HEAVY_DIR PH_DIR=$PWD/other $PH_BIN heavy true; find plain locks other -name 'slot.*'"
 say S clear; sh home.sh
 expect S.text~="plain/.ph/heavy/slot.1\nlocks/slot.1\nother/heavy/slot.1"
-# The load is too high: it says so once and waits. Then the script has all three places that there are at a low load.
-# 28 December 2026: nothing begins above 120, and there are three places and no longer six; until then it was a load of 80 (mac6).
+# The load is too high: it says so once and waits. Then the script has all six places that there are at a low load.
+# 28 December 2026: nothing begins above 120, and until then it was a load of 80 (mac6).
 write load 125.2
-# It says so once it has all three: a place that is still free lets the first one through. It waits for a minute at most, or a test that fails would leave it waiting for ever.
-write hold.sh "touch hold; for i in 1 2 3; do lockf -k -s -t 0 heavy/slot.$i sh -c 'n=0; touch held.$0; while [ -e hold ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done' $i & done; until [ -e held.1 ] && [ -e held.2 ] && [ -e held.3 ]; do sleep 0.1; done; echo all-taken"
+# It says so once it has all six: a place that is still free lets the first one through. It waits for a minute at most, or a test that fails would leave it waiting for ever.
+write hold.sh "touch hold; for i in 1 2 3 4 5 6; do lockf -k -s -t 0 heavy/slot.$i sh -c 'n=0; touch held.$0; while [ -e hold ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done' $i & done; until [ $(ls held.* 2> none | grep -c .) = 6 ]; do sleep 0.1; done; echo all-taken"
 # Both look 10 times as often as other tests have them look, so that they see the free place at once.
 say S clear; w=went; PH_PACE=40 $PH_BIN heavy echo $w-on
 expect@5 S.text~="ph heavy: waiting, the load is 125, above 120"
