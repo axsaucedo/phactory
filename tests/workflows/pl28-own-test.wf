@@ -35,4 +35,4 @@ write plugins/odd/plugin.conf "run = /bin/cat\ntest = /bin/sh slow"
 write plugins/odd/slow "echo > \"$STARTED\"; exec /bin/sleep 30\n"
 write killed.sh "export TMPDIR=$(mktemp -d $(cd /tmp && pwd -P)/ph-t-XXXXXX) STARTED=$PWD/started; $PH_BIN plugins test odd & for i in $(seq 200); do [ -e started ] && break; sleep 0.05; done; echo \"copies $(ls $TMPDIR | wc -l | tr -d ' ').\"; echo \"in it $(ls $TMPDIR/*/s | wc -l | tr -d ' ').\"; kill -KILL $!; for i in $(seq 40); do [ $(ls $TMPDIR | wc -l) = 0 ] && break; sleep 0.05; done; ls $TMPDIR | wc -l | tr -d ' '; rmdir $TMPDIR && echo no folder; exec cat"
 newtab K /bin/sh killed.sh
-expect@10 K.text~="copies 1.\nin it 1.\n" K.text~="\n0\nno folder"
+expect@10 K.text~="copies 1.\nin it 1.\n" K.text~="\n0\n" K.text~="\nno folder"
