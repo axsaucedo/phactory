@@ -53,6 +53,7 @@
 //!                   empty its line then, C-w takes out a word, and C-x takes the key after it for a command.
 //!                   With a file "late" in PH_DIR it says so many ms after such a line that it works.
 //!                   With a file "refuses" in PH_DIR it takes no Enter after such a line: the text stays in its line, which it draws again.
+//!                   With a file "asks-at-once" in PH_DIR it takes such a line and asks something before it says that it works, with the line still above.
 //!                   With a file "asks-at-paste" in PH_DIR it asks something right after the next paste, once.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
@@ -738,6 +739,9 @@ impl FakeProg {
                 b'\r' if self.line.starts_with(b"From ") && in_dir("refuses") => {
                     let rule = "─".repeat(40);
                     echo = format!("\x1b[2J\x1b[HPolicy is still loading. Please try again.\r\n{rule}\r\n❯\u{a0}{}\r\n{rule}\r\n", lossy(&self.line)).into();
+                }
+                b'\r' if self.line.starts_with(b"From ") && in_dir("asks-at-once") => {
+                    echo = format!("\x1b[2J\x1b[H❯\u{a0}{}\r\n{}Allow edit? [y/n] ", lossy(&std::mem::take(&mut self.line)), osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv")).into();
                 }
                 b'\r' | b'\n' => {
                     echo.extend_from_slice(b"\r\n");
