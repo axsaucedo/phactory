@@ -45,7 +45,7 @@
 //!                   and an id whose folder is there without a word in it;
 //!                   with the id "unseen" it leaves no files at all, like one
 //!                   that has only just started.
-//!                   A line that begins with "From ", as ph tell sends it, begins a turn, or
+//!                   A line that begins with "From ", as ph tell sends it, or the word continue, with which ph sends one on, begins a turn, or
 //!                   waits for the end of the one that goes on: "took N lines: FIRST | LAST".
 //!                   With a file "helper" in PH_DIR an agent runs a program of its own name beside
 //!                   it, in its own job, for as many ms as the file says, and only then reports.
@@ -736,11 +736,11 @@ impl FakeProg {
             match c {
                 b'\r' | b'\n' if self.pasting => self.line.push(b'\n'),
                 // As Copilot while it loads the policy of its account: the text stays in its line.
-                b'\r' if self.line.starts_with(b"From ") && in_dir("refuses") => {
+                b'\r' if (self.line.starts_with(b"From ") || self.line == b"continue") && in_dir("refuses") => {
                     let rule = "─".repeat(40);
                     echo = format!("\x1b[2J\x1b[HPolicy is still loading. Please try again.\r\n{rule}\r\n❯\u{a0}{}\r\n{rule}\r\n", lossy(&self.line)).into();
                 }
-                b'\r' if self.line.starts_with(b"From ") && in_dir("asks-at-once") => {
+                b'\r' if (self.line.starts_with(b"From ") || self.line == b"continue") && in_dir("asks-at-once") => {
                     echo = format!("\x1b[2J\x1b[H❯\u{a0}{}\r\n{}Allow edit? [y/n] ", lossy(&std::mem::take(&mut self.line)), osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv")).into();
                 }
                 b'\r' | b'\n' => {
@@ -920,11 +920,11 @@ impl FakeProg {
                 });
                 first
             }
-            _ if self.busy && (line.starts_with("From ") || line.contains(GIVEN)) => {
+            _ if self.busy && (line.starts_with("From ") || line == "continue" || line.contains(GIVEN)) => {
                 self.queue.push(line.into());
                 "queued\r\n".into()
             }
-            _ if line.starts_with("From ") || line.contains(GIVEN) => {
+            _ if line.starts_with("From ") || line == "continue" || line.contains(GIVEN) => {
                 self.busy = true;
                 // On a busy Mac it takes a while until the agent says that it works.
                 let late = std::fs::read_to_string(format!("{}/late", std::env::var("PH_DIR").unwrap_or_default())).unwrap_or_default();

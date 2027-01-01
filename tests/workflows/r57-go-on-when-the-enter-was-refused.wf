@@ -25,14 +25,14 @@ restart
 expect@15 A.text~="resumed said-a" B.text~="resumed said-b" A.state=idle
 say A box
 advance 11000
-expect@10 A.text~="Policy is still loading" A.text~="From ph: ph stopped at" A.state=idle
+expect@10 A.text~="Policy is still loading" A.text~="continue" A.state=idle
 # What another one sends waits behind it, and is not joined to it.
 phrun H tell A "after that"
 expect@10 H.code=0 H.out="A held" A.text!~="after that" A.state=idle
 say S rm refuses; echo gone-$((1+1))
 expect S.text~="gone-2"
 advance 4000
-expect@10 A.state=working A.text~="took 1 lines: From a program outside of ph, not typed by the host user: first this From ph: ph stopped at"
+expect@10 A.state=working A.text~="took 1 lines: From a program outside of ph, not typed by the host user: first this continue"
 advance 1000
 expect@10 A.text~="queued"
 say A finish
@@ -52,7 +52,7 @@ expect@10 waits>=1
 say A box
 say B box
 advance 11000
-expect@10 B.text~="Policy is still loading" B.text~="From ph: ph stopped at" B.state=idle
+expect@10 B.text~="Policy is still loading" B.text~="continue" B.state=idle
 advance 500000
 expect B.state=idle W.code=
 advance 110000
@@ -66,7 +66,7 @@ say S clear; rm refuses; echo gone-$((2+1))
 expect S.text~="gone-3"
 phrun E send B --key Enter
 expect E.code=0
-expect@10 B.state=working B.text~="took 1 lines: From ph: ph stopped at"
+expect@10 B.state=working B.text~="took 1 lines: continue"
 advance 11000
 expect@10 B.text~="queued"
 say B finish

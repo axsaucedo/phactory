@@ -55,9 +55,9 @@ advance 1500
 crash
 expect@5 G.text~="resumed said-9" G.state=idle
 advance 40000
-expect G.text!~="From ph"
+expect G.text!~="continue"
 say G box
 advance 40000
-expect@10 G.text~="From ph: ph stopped at"
+expect@10 G.text~="continue"
 # By the same queue: what ph typed while the line was missing would stand before the line that brought it.
 expect G.text~="resumed said-9\n> box\n"

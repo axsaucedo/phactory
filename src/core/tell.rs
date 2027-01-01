@@ -86,8 +86,6 @@ pub(super) struct Tell {
     back: Option<String>,
     /// The news for later that was typed in front of it, for if ph knows that the typing failed.
     news: Vec<String>,
-    /// For the phantom too it is typed if it can be: it is to go on after a stop of ph, and no session's message.
-    typed: bool,
     /// Its agent did not take the Enter, and the text stands in the line.
     stands: bool,
     /// The first words of what was typed: of the news in front of it, if there was any.
@@ -103,7 +101,6 @@ pub(super) struct Waiting {
     /// The session in `pane`, which after a restart is the only one that gets it.
     session: String,
     text: String,
-    typed: bool,
     held: bool,
     /// It is being typed, or may be: it is never typed again.
     typing: bool,
@@ -119,7 +116,7 @@ impl Tell {
 
     /// From ph itself, which has no answer to wait for.
     fn of_ph(pane: PaneId, text: String) -> Tell {
-        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, until: 0, back: None, news: Vec::new(), typed: false, stands: false, begins: String::new() }
+        Tell { pane, text, yes: None, step: Step::Wait, due: Instant::now(), tries: Instant::now(), waited: false, reply: None, from: None, held: false, id: String::new(), page: None, until: 0, back: None, news: Vec::new(), stands: false, begins: String::new() }
     }
 }
 
@@ -409,12 +406,6 @@ impl Core {
         self.go_on_telling();
     }
 
-    /// A message of ph's own, which is tried again until it can be typed.
-    pub(super) fn tell_of_ph(&mut self, id: PaneId, text: String) {
-        self.tells.push(Tell { typed: true, ..Tell::of_ph(id, text) });
-        self.go_on_telling();
-    }
-
     /// Its session has said its first state, so what waits for that waits no longer. Not a held one: its `due` is when it is given up.
     pub(super) fn tell_again(&mut self, id: PaneId) {
         self.tells.iter_mut().filter(|t| t.pane == id && !t.held && t.later()).for_each(|t| t.due = Instant::now());
@@ -443,7 +434,7 @@ impl Core {
             if t.until == 0 {
                 t.until = clock::epoch() + HELD.as_secs() as i64;
             }
-            kept.push(Waiting { pane, from, session, text: t.text.clone(), typed: t.typed, held: t.held, typing: t.step == Step::Typed, until: t.until });
+            kept.push(Waiting { pane, from, session, text: t.text.clone(), held: t.held, typing: t.step == Step::Typed, until: t.until });
         }
         kept
     }
@@ -480,7 +471,7 @@ impl Core {
             let named = |n: &str| self.pane_by_name(n).filter(|_| !n.is_empty());
             // A held one is looked at until it is given up, any other now and then.
             let due = Instant::now() + if w.held { Duration::from_secs((w.until - clock::epoch()).max(0) as u64) } else { Duration::ZERO };
-            let t = Tell { from: named(&w.from), typed: w.typed, held: w.held, until: w.until, back: Some(w.session), due, ..Tell::of_ph(named(&w.pane).unwrap_or(0), w.text) };
+            let t = Tell { from: named(&w.from), held: w.held, until: w.until, back: Some(w.session), due, ..Tell::of_ph(named(&w.pane).unwrap_or(0), w.text) };
             if w.typing {
                 back.extend(self.not_arrived(&Tell { step: Step::Sent, ..t }, CUT));
             } else {
@@ -691,8 +682,7 @@ impl Core {
                 let pane = p.name.clone();
                 // What waited for a next message goes before this one. Not before a yes, or the host user's own line.
                 let mut waits = if t.yes.is_none() && t.id.is_empty() { self.later_of(&pane) } else { Vec::new() };
-                // ph's word to go on is typed there if it can be: after a start of ph no hook may wait yet.
-                let hook = t.yes.is_none() && (!t.typed || why.is_some()) && self.by_hook(p);
+                let hook = t.yes.is_none() && self.by_hook(p);
                 let why = if hook { why.map(|w| super::reason(&w, std::slice::from_ref(&p.msg))) } else { why };
                 // What does not fit with it stays: it never keeps a real message out.
                 if !hook && p.input.full(waits.iter().map(|w| w.len() + 2).sum::<usize>() + t.text.len() + 20).is_some() {

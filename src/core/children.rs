@@ -227,7 +227,7 @@ impl Core {
         }
         self.tell_tried(id, who, came, wrong);
         if wrong && let Some(p) = self.panes.get(&id).filter(|p| p.own.0 != State::None) {
-            self.tell_of_ph(id, format!("From ph: what you built is wrong, says {who}: {came}\nMend it. It is ready only once a session that did not build it has tried it again: {}", p.to_try));
+            self.tell_from_ph(id, format!("From ph: what you built is wrong, says {who}: {came}\nMend it. It is ready only once a session that did not build it has tried it again: {}", p.to_try));
         }
         Ok(())
     }

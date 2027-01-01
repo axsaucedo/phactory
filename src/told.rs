@@ -103,10 +103,24 @@ pub fn write() -> Result<(), String> {
     Ok(())
 }
 
+/// What ph has to say to a session with its next prompt, and does not type there.
+pub fn leave(dir: &str, pane: &str, text: &str) -> std::io::Result<()> {
+    fs::create_dir_all(format!("{dir}/with-prompt"))?;
+    fs::write(format!("{dir}/with-prompt/{pane}"), text)
+}
+
+/// That, once.
+fn left() -> String {
+    let path = format!("{}/with-prompt/{}", client::dir(), client::my_pane());
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    let _ = fs::remove_file(path);
+    if text.is_empty() { text } else { text + "\n" }
+}
+
 /// `ph remind [phantom|copilot]`: the few lines for each prompt of a session with a level, and nothing for any other.
 pub fn remind(of: &str) {
     let level = if of == "phantom" { of.into() } else { std::env::var(LEVEL).unwrap_or_default() };
-    let Some(text) = LEVELS.iter().find(|l| l.0 == level).map(|l| said(l.2)) else { return };
+    let Some(text) = LEVELS.iter().find(|l| l.0 == level).map(|l| said(l.2) + &left()) else { return };
     if of != "copilot" {
         return print!("{text}");
     }

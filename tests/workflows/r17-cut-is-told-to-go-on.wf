@@ -25,16 +25,16 @@ say F 2
 expect@20 E.text~="resumed dialog-e" F.text~="resumed dialog-f" E.state=idle F.state=idle
 sleep 1000
 expect E.state=idle F.state=idle
-expect A.text~="took 1 lines: From ph: ph stopped at " A.text~="First look at what your last step did" D.text~="took 1 lines: From ph: ph stopped at "
-expect E.text!~="From ph" F.text!~="From ph" G.text!~="From ph"
+expect A.text~="took 1 lines: continue" A.text!~="First look at what your last step did" D.text~="took 1 lines: continue"
+expect E.text!~="continue" F.text!~="continue" G.text!~="continue"
 # The next ones, though none of the four has ended its turn.
 advance 11000
-expect@20 E.state=working F.state=working E.text~="took 1 lines: From ph: ph stopped at " F.text~="took 1 lines: From ph: ph stopped at "
+expect@20 E.state=working F.state=working E.text~="took 1 lines: continue" F.text~="took 1 lines: continue"
 expect A.state=working B.state=working C.state=working D.state=working
 # Not a second time, however long it works.
 advance 40000
 expect A.text!~="queued" E.text!~="queued"
 advance 601000
-expect G.state=idle G.text!~="From ph" A.text!~="queued"
+expect G.state=idle G.text!~="continue" A.text!~="queued"
 phrun W waiting
 expect W.out!~="cut by" W.out!~="work was running" unhandled=0

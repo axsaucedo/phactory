@@ -28,7 +28,7 @@ say B work
 say C work
 expect A.state=working B.state=working C.state=working D.state=idle
 crash
-expect@20 A.state=working B.state=working C.text~="No conversation found" D.state=idle D.text!~="From ph"
+expect@20 A.state=working B.state=working C.text~="No conversation found" D.state=idle D.text!~="continue"
 focus S
 say S clear; $PH_FAKE as phantom sh wait.sh 1 SessionStart
 expect@10 waits>=1
@@ -37,7 +37,7 @@ expect@20 S.text~="code 2\n" S.text~="\nend" S.text~=" C \"cherries\" cut: by a 
 say A finish
 expect A.state=done
 crash
-expect@20 A.state=idle B.state=working B.text~="took 1 lines: From ph: ph stopped at " A.text!~="From ph" C.text~="No conversation found"
+expect@20 A.state=idle B.state=working B.text~="took 1 lines: continue" A.text!~="continue" C.text~="No conversation found"
 say S clear; $PH_FAKE as phantom sh wait.sh 2 SessionStart
 advance 31000
 expect@20 S.text~="code 2\n" S.text~="\nend" S.text!~=" A " S.text!~=" B " S.text~=" C \"cherries\" cut"
