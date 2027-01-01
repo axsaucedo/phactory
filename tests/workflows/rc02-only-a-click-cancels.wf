@@ -21,11 +21,11 @@ phrun N restart --now
 expect N.code=1 N.err~="only the host user restarts ph without the countdown" G.row.39~=" ph restarts in "
 # Keys, a request, and clicks from elsewhere.
 focus T
-say T clear; echo rea''dy; cat
+say T clear; echo rea''dy; sh -c 'trap "echo got-the-key" INT; cat'
 expect T.text~="ready"
 termkeys G Escape Enter C-c
-# They have to be there before the next line is typed, or C-c ends a part of that.
-expect T.text~="^C" G.row.39~=" ph restarts in " S.text!~="A has"
+# They have to be there before the next line is typed, or C-c ends a part of that. Linux may drop the ^C that it was to show, so the shell says it.
+expect T.text~="\ngot-the-key" G.row.39~=" ph restarts in " S.text!~="A has"
 say T clear; echo left $(grep -c 'the second half' working.jsonl); $PH_BIN send B $(printf '\033[<0;27;40M'); $PH_BIN do $PH_SOCK "'{\"op\":\"cancel\"}'"; $PH_BIN do $PH_SOCK "'{\"op\":\"input\",\"data\":\"G1s8MDsyNzs0ME0bWzwwOzI3OzQwbQ==\",\"hand\":true}'"; echo tri''ed
 expect@10 T.text~="tried" T.text~="left 1" T.text~="unknown op cancel" G.row.39~=" ph restarts in " G.row.39~="not cancelled" S.text!~="A has"
 # The host user's, beside the button and with another one.
