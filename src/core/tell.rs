@@ -774,7 +774,7 @@ impl Core {
                 (t.step, t.due, t.tries) = (Step::Sent, Instant::now() + if slow { SLOW } else { REACTS }, Instant::now() + ENTER);
             }
             // Its agent did not take the Enter: again, but never at a question, nor with what the host user has typed there since.
-            Step::Sent if again && p.state != State::Working && p.has_in_line(&t.begins) && (!over || t.reply.is_none() && !t.stands) => {
+            Step::Sent if again && p.state != State::Working && !p.at_prompt() && p.has_in_line(&t.begins) && (!over || t.reply.is_none() && !t.stands) => {
                 if !t.stands {
                     let pane = p.name.clone();
                     self.log(serde_json::json!({"op": "tell", "by": "enter again", "pane": pane}));
@@ -785,8 +785,8 @@ impl Core {
                     self.type_into(t.pane, false, false, |_| enter);
                 }
             }
-            // It has said another state since.
-            Step::Sent if p.asked.is_none() && (p.state == State::Working || !p.has_in_line(&t.begins)) => {
+            // It has said another state since. At a question there is no line to type in, and the last mark is that of the message in the talk.
+            Step::Sent if p.asked.is_none() && (p.state == State::Working || p.at_prompt() || !p.has_in_line(&t.begins)) => {
                 self.answered(t.pane, t.yes.take());
                 return Some(Ok("taken"));
             }
