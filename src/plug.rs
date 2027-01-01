@@ -10,7 +10,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// What a plugin.conf can say. Another line may be a later ph's: it is ignored, and `ph plugins` says so.
-const LINES: [&str; 9] = ["about", "run", "view", "key", "place", "size", "opens", "feed", "test"];
+const LINES: [&str; 11] = ["about", "run", "view", "key", "place", "size", "opens", "feed", "test", "panel", "map"];
+/// Those that are also settings of ph: the host user's yes to the plugin sets them (`now`).
+pub const SETS: [&str; 2] = ["panel", "map"];
 
 /// How long the test of a plugin may take.
 const TEST: Duration = Duration::from_secs(120);
@@ -182,6 +184,12 @@ impl Plugin {
         Ok(argv)
     }
 
+    /// The same as one line for a shell.
+    fn line(&self, key: &str) -> Result<String, String> {
+        let word = |w: &String| if w.contains(|c: char| !c.is_ascii_alphanumeric() && !"/._-".contains(c)) { agents::quoted(w) } else { w.clone() };
+        self.argv(key).map(|a| a.iter().map(word).collect::<Vec<_>>().join(" "))
+    }
+
     /// The kinds of file its view is for, by the end of their names.
     fn opens(&self) -> impl Iterator<Item = String> {
         self.get("opens").split_whitespace().map(|k| k.trim_start_matches('.').to_lowercase())
@@ -231,13 +239,13 @@ impl Plugin {
         if owned(&self.name) {
             out.push(format!("ph {} is ph's own command; rename the folder", self.name));
         }
-        if ["run", "view", "feed"].iter().all(|k| self.get(k).is_empty()) {
+        if ["run", "view", "feed", "panel", "map"].iter().all(|k| self.get(k).is_empty()) {
             out.push("it has no line run = COMMAND and no line view = COMMAND, so it does nothing".into());
         }
         for key in ["key", "opens"].into_iter().filter(|k| !self.get(k).is_empty() && self.get("view").is_empty()) {
             out.push(format!("{key} needs a line view = COMMAND, the program to open"));
         }
-        out.extend(["run", "view", "feed", "test"].into_iter().filter(|k| !self.get(k).is_empty()).filter_map(|k| path.filter(|_| !["run", "test"].contains(&k)).map_or_else(|| self.argv(k), |p| self.argv_on(k, p)).err().map(|e| format!("{k}: {e}"))));
+        out.extend(["run", "view", "feed", "test", "panel", "map"].into_iter().filter(|k| !self.get(k).is_empty()).filter_map(|k| path.filter(|_| !["run", "test"].contains(&k)).map_or_else(|| self.argv(k), |p| self.argv_on(k, p)).err().map(|e| format!("{k}: {e}"))));
         out.extend(self.key(all).err().into_iter().chain(self.place().err()));
         out.extend(layout::shares(self.get("size"), (0, 0), 1).err().map(|e| format!("size: {e}")));
         for k in self.opens() {
@@ -327,12 +335,28 @@ pub fn ours(file: &str) -> Option<Plugin> {
 }
 
 /// The command of the Phactory Floor that came with ph. Never a folder in `plugins/`: what stands beside the phantom gets the keys that
-/// answer a permission, and any session can make one there.
+/// answer a permission, and any session can make one there. In a test only the one in ph's folder counts, or each phantom there would have
+/// the Floor beside it that a build left in the repository.
 pub fn floor() -> Result<String, String> {
-    let dir = shipped().ok_or("no folder of plugins is beside it".to_string());
-    let argv = dir.and_then(|d| load(d.join("floor"), "floor")).and_then(|p| p.argv("view"));
-    let word = |w: &String| if w.contains(' ') { agents::quoted(w) } else { w.clone() };
-    argv.map(|a| a.iter().map(word).collect::<Vec<_>>().join(" ")).map_err(|e| format!("the Phactory Floor did not come with this ph: {e}. make install in ph's repository puts it there, if it can fetch the Floor's; ph set panel=on shows the page of tasks"))
+    let of_a_test = std::env::var_os("PH_SHIPPED").map(|_| PathBuf::from(client::dir()).join("shipped"));
+    let dir = of_a_test.or_else(shipped).ok_or("no folder of plugins is beside it".to_string());
+    dir.and_then(|d| load(d.join("floor"), "floor")).and_then(|p| p.line("view")).map_err(|e| format!("the Phactory Floor did not come with this ph: {e}. make install in ph's repository puts it there, if it can fetch the Floor's; ph set panel=on shows the page of tasks"))
+}
+
+/// The plugin whose line a setting has, and the checksum of its files at the host user's yes (added::mark).
+pub type By = std::collections::BTreeMap<String, (String, String)>;
+
+/// What one of `SETS` is now, and its command: what the host user set, else what a plugin set with their yes, else the Floor that came with
+/// ph. The plugin is named and not its path, and it counts only with the files of that yes: `.added` is no proof, since any session can write there.
+pub fn now(ph_dir: &str, key: &str, set: &str, by: &By) -> (String, String) {
+    if !set.is_empty() {
+        return (set.into(), if (key, set) == ("panel", "floor") { floor().unwrap_or_default() } else { set.into() });
+    }
+    let of = |(name, mark): &(String, String)| read(ph_dir, name).ok().filter(|p| added::mark(&p.dir) == *mark)?.line(key).ok().map(|c| (name.clone(), c));
+    by.get(key).and_then(of).unwrap_or_else(|| match floor() {
+        Ok(c) if key == "panel" => ("floor".into(), c),
+        _ => (if key == "panel" { "on" } else { "off" }.into(), String::new()),
+    })
 }
 
 /// The keys that plugins have, as `rows::KEYS` has those of ph: the key and what it does.

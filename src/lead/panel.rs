@@ -1,8 +1,7 @@
 // The page of its tasks on the right half of the phantom's tab: `ph phantom-panel` in a pane of its own, which shows tasks.md with
 // the editor of `ph view` and follows it. It is locked there: the phantom writes that file. The daemon opens that pane and keeps it open (core/lead.rs). The notes he leaves there are in
 // a file of the phantom's, which the hook that waits behind its turns looks at (wait.rs), so they arrive while the page is open.
-// With `ph set panel=floor` the Phactory Floor that came with ph stands there in place of the page, and with `panel=COMMAND` a program of
-// his. It writes into that file.
+// The Phactory Floor stands there in place of the page if it came with ph, or what a plugin or `ph set panel=` names. That writes into that file.
 // Not here: the page itself, which is the editor's.
 use super::dir;
 use crate::{client, notes, plug, view};
@@ -18,9 +17,13 @@ fn file() -> String {
 /// The command of the program that he has there in place of the page of its tasks. Of `floor` it is the whole path of the one that came
 /// with ph, and the bare name if none did.
 pub fn other() -> Option<String> {
+    let (name, command) = now("panel");
+    if ["on", "off"].contains(&&*name) { None } else if command.is_empty() { Some(name) } else { Some(command) }
+}
+
+fn now(key: &str) -> (String, String) {
     let settings = super::wait::settings();
-    let said = settings["panel"].as_str().filter(|p| !p.is_empty() && *p != "off")?;
-    Some(if said == "floor" { plug::floor().ok() } else { None }.unwrap_or(said.into()))
+    plug::now(&client::dir(), key, settings[key].as_str().unwrap_or_default(), &serde_json::from_value(settings["by"].clone()).unwrap_or_default())
 }
 
 /// Runs the editor in this pane, or that program. After a restart it is there before his window is, and the editor needs to know that pictures
@@ -52,10 +55,12 @@ pub fn show() -> i32 {
         }
         std::thread::sleep(Duration::from_secs(1));
     }
-    let map = super::wait::settings()["map"].as_str().map(String::from);
+    let map = Some(now("map")).filter(|m| m.0 != "off").map(|m| m.1);
     if let Some(command) = other {
         let me = std::env::current_exe().unwrap_or_default();
-        let e = Command::new("/bin/sh").args(["-c", &command]).envs([("PH_BIN", me.display().to_string()), ("PH_SOCK", client::sock()), ("PH_PANE", client::my_pane()), ("PH_THEME", view::theme()), ("PH_GRAPH", map.unwrap_or_default()), ("PH_NOTES", file()), ("PH_ASKS", format!("{}/asks.json", dir())), ("PH_ANSWERS", format!("{}/answers.json", dir()))]).current_dir(dir()).exec();
+        let e = Command::new("/bin/sh").args(["-c", &command]).envs([("PH_BIN", me.display().to_string()), ("PH_SOCK", client::sock()), ("PH_PANE", client::my_pane()), ("PH_THEME", view::theme()), ("PH_GRAPH", map.unwrap_or_default()), ("PH_NOTES", file()), ("PH_ASKS", format!("{}/asks.json", dir())), ("PH_ANSWERS", format!("{}/answers.json", dir())),
+            // Python would write into the folder of a plugin, which is then not what he said yes to.
+            ("PYTHONDONTWRITEBYTECODE", "1".into())]).current_dir(dir()).exec();
         eprintln!("ph: cannot start {command}: {e}");
         return 1;
     }

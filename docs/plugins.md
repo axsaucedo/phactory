@@ -41,6 +41,8 @@ The folder is `~/.ph/plugins/NAME/`, or `$PH_DIR/plugins/NAME/` if that is set. 
 | `size` | Of the popup that the key opens, width x height in percent of the window: `80x60`. `ph view` has a size of its own |
 | `opens` | Kinds of file, by what follows the last dot of their names, in capitals too: `gltf glb`. `ph view FILE` opens these with `view` and the whole path of the file after it, in place of ph's own way. Of a file that is not there ph says so itself; an empty one reaches the plugin. `--print` and `--diff` stay ph's. When the plugin itself asks `$PH_BIN view FILE` for such a file, it gets ph's own way, so it can hand one back. The program is told of the page: see [the program of a page](#the-program-of-a-page) |
 | `feed` | A program that ph starts when it starts, and that goes on: see below |
+| `panel` | A program that stands beside the phantom: see [beside the phantom](#beside-the-phantom) |
+| `map` | A program that is opened from there, as a map of the sessions |
 | `test` | A program that shows that the plugin works, for `ph plugins test NAME`: see "Give it a test" |
 
 Words are split at spaces and no shell reads them, so quotes, `~` and `$HOME` do not work: put those in a script. A word that begins with `./` is a file in the plugin's folder, and must be executable. Any other program is looked for on the `PATH`, for the key and the feed on the one that ph was started with. Those two do not get the variables of the person's shell either: write `view = /usr/bin/env NAME=VALUE program` for one that needs one. The files are read each time, so a change counts at once. A line that ph does not know is ignored, of two lines with the same name the first counts, and `ph plugins` says so.
@@ -73,7 +75,7 @@ A program that `ph view` starts for a line `opens` has the file as its last argu
 
 ## Beside the phantom
 
-The host user names what stands on the right of the phantom, and only two things can: a plugin that comes with ph, which today is the Phactory Floor (`ph set panel=floor`, in `shipped/floor/`), or a program by its path (`ph set panel=/path/to/program`). A plugin in `~/.ph/plugins` cannot be named there, also not one called `floor`: that pane gets the keys that answer a permission, and any session can put a folder there. `ph floor` is ph's own command, so `ph plugins` tells you to rename such a folder. What a program there is told, and how it hands on an answer, is in `docs/protocol.md`, "The page of its tasks".
+The Phactory Floor, which comes with ph, stands on the right of the phantom. A plugin takes that place with a line `panel = COMMAND`, and brings the map that is opened from there with `map = COMMAND`. Both count from the moment the host user presses `y` on the page of `ph plugins add`, which names them, and nobody types a `ph set` line. That pane gets the keys that answer a permission, so a folder that somebody put into `~/.ph/plugins` never stands there, nor does a plugin whose files have changed since that `y`. ph keeps the name of the plugin and no path. An update sets its lines anew, and `ph plugins remove` takes them out, as does turning it off in the settings. What the host user set with `ph set panel=` or `map=` goes before it and stays; `ph set panel=NAME` gives the place back to the plugin. What a program there is told, and how it hands on an answer, is in `docs/protocol.md`, "The page of its tasks".
 
 The phantom puts a card up with the same program, by its whole path, which ph tells it at each start: `~/.local/share/ph/shipped/floor/bin/board add`.
 

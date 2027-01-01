@@ -170,6 +170,15 @@ fn prints(dir: &Path) -> BTreeSet<String> {
     files(dir).into_iter().map(print).collect()
 }
 
+/// One checksum for all the files of a plugin.
+pub fn mark(dir: &Path) -> String {
+    mark_of(&prints(dir))
+}
+
+fn mark_of(prints: &BTreeSet<String>) -> String {
+    plug::sha256(prints.iter().map(|p| format!("{p}\n")).collect::<String>().as_bytes())
+}
+
 /// Without what a terminal would act on, or what hides or turns round the text beside it.
 fn plain(s: &str) -> String {
     s.chars().map(|c| if c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}') { '?' } else { c }).collect()
@@ -361,7 +370,9 @@ pub fn remove(name: &str) -> Result<String, String> {
     }
     // Without a ph that runs there is no feed to end.
     let _ = client::ask(json!({"op": "plugins", "name": name, "text": "stop"}));
-    gone(&dir, name)
+    let said = gone(&dir, name)?;
+    let _ = client::ask(json!({"op": "plugins", "name": name, "text": "gone"}));
+    Ok(said)
 }
 
 /// The files of one that was added, once its feed has ended.
@@ -477,7 +488,9 @@ fn take(dir: &str, new: &Plugin, r: &Record, update: bool) -> Result<String, Str
     let key = p.key(&all).ok().filter(|k| !k.is_empty()).map(|k| format!(" C-{} {k} opens it.", client::leader()));
     let run = (!p.get("run").is_empty()).then(|| format!(" ph {name} runs it."));
     let feed = feed.err().map(|e| format!(" Its feed did not start: {}", plain(&e)));
-    Ok(format!("{name} is there{kept}.{}{}{}", key.unwrap_or_default(), run.unwrap_or_default(), feed.unwrap_or_default()))
+    // What he read is what counts, and not what is in the folder by now.
+    let sets = client::ask(json!({"op": "plugins", "name": name, "text": "sets", "argv": [mark_of(&r.prints)]})).unwrap_or_else(|e| format!(" {}", plain(&e)));
+    Ok(format!("{name} is there{kept}.{}{}{}{sets}", key.unwrap_or_default(), run.unwrap_or_default(), feed.unwrap_or_default()))
 }
 
 /// What a plugin runs, and when: his keys for it, in words.
@@ -490,7 +503,7 @@ fn runs(p: &Plugin) -> Vec<(String, String)> {
     };
     let key = if p.wants().is_empty() { String::new() } else { format!("C-{} {}, ", client::leader(), p.wants()) };
     let opens = if p.get("opens").is_empty() { String::new() } else { format!(", for files {}", p.get("opens")) };
-    let when = [("feed", "all the time, from the start of ph".to_string()), ("run", format!("when you type ph {}", p.name)), ("view", format!("{key}{place}{opens}")), ("test", format!("only for ph plugins test {}", p.name))];
+    let when = [("feed", "all the time, from the start of ph".to_string()), ("run", format!("when you type ph {}", p.name)), ("view", format!("{key}{place}{opens}")), ("panel", "beside the phantom, all the time. It gets the keys with which you answer a permission".into()), ("map", "when you open the map beside the phantom".into()), ("test", format!("only for ph plugins test {}", p.name))];
     when.into_iter().filter(|w| !p.get(w.0).is_empty()).map(|w| (p.get(w.0).to_string(), w.1)).collect()
 }
 

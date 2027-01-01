@@ -164,12 +164,16 @@ struct Settings {
     /// The model of the phantom, empty for the one of ph. `ph phantom-run` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     model: String,
-    /// `off` if no page of its tasks stands beside the phantom, or what does in its place: `floor`, or a command. `ph phantom-panel` reads it here too.
+    /// What the host user wants beside the phantom: `on` for the page of its tasks, `off`, `floor`, or a command. Empty as long as they said
+    /// nothing (`plug::now`). `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     panel: String,
     /// What Tab shows on that page, if he has said. `ph phantom-panel` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     map: String,
+    /// Which plugin has set `panel` and `map`. `ph phantom-panel` reads it here too.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    by: crate::plug::By,
     /// Where the history of the phantom's notes is sent, if they gave an address. `ph phantom-send` reads it here too.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     backup: String,
@@ -204,6 +208,7 @@ impl Core {
         self.lead.model = s.model;
         self.lead.panel = s.panel;
         self.lead.map = s.map;
+        self.lead.by = s.by;
         self.lead.backup = s.backup;
         self.lead.agreed = crate::lead::keep::agreed();
         self.awake.mode = s.awake;
@@ -236,7 +241,7 @@ impl Core {
 
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.settings_path() else { return };
-        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), backup: self.lead.backup.clone(), awake: self.awake.mode.clone(), copilot: self.copilot.clone(), copilot_account: self.account.clone() }) else { return };
+        let Ok(b) = serde_json::to_vec(&Settings { look: self.fx.look.saved(), notify: self.notify.settings(), pins: self.pins.clone(), prefix: format!("C-{}", self.leader), phantom: self.lead.cmd.clone(), check: self.lead.check, model: self.lead.model.clone(), panel: self.lead.panel.clone(), map: self.lead.map.clone(), by: self.lead.by.clone(), backup: self.lead.backup.clone(), awake: self.awake.mode.clone(), copilot: self.copilot.clone(), copilot_account: self.account.clone() }) else { return };
         if b == self.last_settings {
             return;
         }

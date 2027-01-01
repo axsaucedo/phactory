@@ -570,6 +570,11 @@ impl Core {
             // `ph plugins`: how their feeds are; with a name it is started again.
             "plugins" if r.name.is_empty() => Reply::text(self.feeds_json().to_string()),
             "plugins" if r.text == "yes" => self.may_add(&r).map_or_else(Reply::err, |()| Reply::ok()),
+            "plugins" if r.text == "sets" => self.may_add(&r).and_then(|()| self.plugin_sets(&r.name, r.argv.first().map_or("", |m| m))).map_or_else(Reply::err, Reply::text),
+            "plugins" if r.text == "gone" => {
+                self.see_to_lines(&self.lead.by.clone());
+                Reply::ok()
+            }
             "plugins" if r.text == "failed" => {
                 let git = r.argv.join(" ");
                 // Git says the whole address again. What stands before its last @ is a login, whatever signs are in that.

@@ -328,6 +328,7 @@ impl Core {
             }
         };
         self.log(json!({"op": "plugin", "name": name, "button": button, "ok": done.is_ok(), "from": format!("client {}", self.from.unwrap_or(0))}));
+        self.see_to_lines(&self.lead.by.clone());
         self.plugins = plug::known(&dir);
         if let Err(e) = done {
             self.say(&name, e);
