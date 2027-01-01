@@ -226,8 +226,7 @@ test: build tools ## Run every workflow in tests/workflows against ph, but for t
 # Inside a run of ph heavy, what judges time waits until nothing else runs. Anywhere else it just runs.
 TIMED := $(if $(HEAVY_HELD),env HEAVY_SUITE=1 ph heavy)
 test-all: ## Run everything whatever passed before, and last and by themselves those that judge a time: the check before a merge
-	@$(MAKE) test ALL=1
-	@$(TIMED) $(MAKE) test-part -o build -o tools PART=alone
+	@bad=0; $(MAKE) test ALL=1 || bad=1; $(TIMED) $(MAKE) test-part -o build -o tools PART=alone || bad=1; exit $$bad
 
 # While one works: a ph without optimisation, which is there in seconds. The one that is shipped is played by test-all.
 build-quick: | $(GHOSTTY_DIR)/VERSION

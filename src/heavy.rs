@@ -35,21 +35,17 @@ const OLD: Duration = Duration::from_secs(3600);
 /// Runs it and gives back how it ended, a signal as a shell says it.
 pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     let set = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
-    // From outside the rule can only be made stricter: many calls carry a number of before.
-    let number = |name: &str, usual: u64| set(name).map_or(Ok(usual), |v| v.parse().map(|n: u64| n.min(usual)).map_err(|_| format!("{name} is {v:?} and not a number")));
-    let (most, slots) = (number("HEAVY_LOAD", u64::MAX)?, number("HEAVY_SLOTS", u64::MAX)? as usize);
     let dir = dir();
     std::fs::create_dir_all(format!("{dir}/next")).map_err(|e| format!("cannot make {dir}/next: {e}"))?;
     // One that a heavy command starts would wait for the places of its own parent.
     let inside = set("HEAVY_HELD").is_some_and(|d| d == dir);
-    let mut line = ran::Run::asked(&dir, cmd, inside);
+    let ticket = Ticket::new(&dir);
+    let mut line = ran::Run::asked(&dir, cmd, inside, &ticket.1);
     // It judges time, so nothing else may run beside it.
     let suite = set("HEAVY_SUITE").is_some();
     let want = if suite { ALL } else { 1 };
     // What was said of the file `calm`, if anything was said at all: once more when that changes.
     let mut said = None;
-    let ticket = Ticket::new(&dir);
-    line.of(&ticket.1);
     let _alone = if inside && suite { Some(alone(&dir, &set("HEAVY_PLACE").unwrap_or_default())?) } else { None };
     // Held until the command has ended. The command itself does not get them, or a server
     // that it leaves behind would keep the place.
@@ -59,13 +55,13 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
         }
         let load = proc::load().unwrap_or(0.0) as u64;
         let (calm, few, idle, with, held) = calm(&dir).unwrap_or((u64::MAX, usize::MAX, 0, false, String::new()));
-        // A calm of one at a time keeps a whole suite out, if it does not say otherwise.
-        let barred = suite && few == 1 && !with;
-        // Everybody waits for those who came before. But who waits for more than those behind it would, a suite that calm keeps out and one
-        // with a limit of its own, does not hold them up meanwhile.
-        let turn = ticket.is_first(!barred && most == u64::MAX && slots >= ALL);
-        let why = if turn { no_room(load, most.min(calm), idle) } else { Some("others came before it".into()) };
-        let places = places(&dir).min(slots).min(few);
+        // A calm of one at a time keeps a whole suite out, if it does not say otherwise, and one of none keeps all out.
+        let barred = suite && (few == 0 || few == 1 && !with);
+        // Everybody waits for those who came before. But who waits for more than those behind it would, a suite that calm keeps out, does
+        // not hold them up meanwhile.
+        let turn = ticket.is_first(!barred);
+        let why = if turn { no_room(load, calm, idle) } else { Some("others came before it".into()) };
+        let places = places(&dir).min(few);
         let timed = || taken(&format!("{dir}/alone"));
         let why = match why {
             None if timed()? => "a part that judges time has the Mac for itself".into(),
@@ -90,13 +86,16 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     // Inside another one it has the low priority already.
     if inside {
         run.args(["-n", "0"]);
+        if suite {
+            run.env("HEAVY_PLACE", list(1..=ALL));
+        }
     } else {
         run.args(["-n", "10"]);
         #[cfg(target_os = "macos")]
         run.args(["/usr/sbin/taskpolicy", "-c", "utility"]);
-        run.env("HEAVY_PLACE", held.iter().map(|p| p.0.to_string()).collect::<Vec<_>>().join(","));
+        run.env("HEAVY_PLACE", list(held.iter().map(|p| p.0)));
     }
-    run.args(cmd).env_remove("HEAVY_SUITE").env_remove("HEAVY_LOAD").env_remove("HEAVY_SLOTS").env("HEAVY_HELD", &dir);
+    run.args(cmd).env_remove("HEAVY_SUITE").env("HEAVY_HELD", &dir);
     for (name, two) in [("CARGO_BUILD_JOBS", "2"), ("MAKEFLAGS", "-j2")] {
         run.env(name, set(name).unwrap_or(two.into()));
     }
@@ -105,6 +104,11 @@ pub fn heavy(cmd: &[String]) -> Result<i32, String> {
     let code = how.code().unwrap_or(128 + how.signal().unwrap_or(0));
     line.ends(&dir, code);
     Ok(code)
+}
+
+/// The places of a run, as what it starts is told them.
+fn list(places: impl Iterator<Item = usize>) -> String {
+    places.map(|n| n.to_string()).collect::<Vec<_>>().join(",")
 }
 
 /// Where the places are, and what was run. A test has its own.
@@ -179,7 +183,9 @@ pub fn set_places(new: &str, why: &str) -> Result<String, String> {
         return Err("say why: ph heavy --places N \"WHY\"".into());
     }
     let path = format!("{dir}/places");
-    std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, new.to_string())).map_err(|e| format!("cannot write {path}: {e}"))?;
+    // Moved into place: who reads it while it is empty would take the first number.
+    let whole = format!("{path}.new");
+    std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&whole, new.to_string())).and_then(|_| std::fs::rename(&whole, &path)).map_err(|e| format!("cannot write {path}: {e}"))?;
     ran::places(&dir, old, new, &client::flat(why));
     Ok(format!("from {old} to {new} at once"))
 }
@@ -196,11 +202,15 @@ pub fn now(as_json: bool) -> String {
         2.. => "warns",
         _ => "well",
     });
+    let timed = taken(&format!("{dir}/alone")).unwrap_or(false);
     if as_json {
-        return json!({"places": n, "load": load, "idle": idle, "free": free, "memory": level, "runs": on, "waits": wait}).to_string();
+        return json!({"places": n, "timed": timed, "load": load, "idle": idle, "free": free, "memory": level, "runs": on, "waits": wait}).to_string();
     }
     let says = |v: Option<u64>| v.map_or("?".into(), |v| format!("{v}%"));
     let mut out = vec![format!("{} run, {} wait, at most {n} at once. Load {}, {} of the processor idle, {} of the memory available{}", on.len(), wait.len(), load.map_or("?".into(), |l| format!("{l:.0}")), says(idle), says(free), level.filter(|l| *l != "well").map_or(String::new(), |l| if l == "critical" { ", macOS calls it critical".into() } else { ", macOS warns of it".into() }))];
+    if timed {
+        out.push("A part that judges time has the Mac for itself or waits for that, so nothing else begins".into());
+    }
     for (word, since, all) in [("runs", "began", &on), ("waits", "asked", &wait)] {
         out.extend(all.iter().map(|r| format!("{word:<5} {:>5}  {}  {} {} {}", ran::long(clock::epoch() - r[since].as_i64().unwrap_or(0)), r["what"].as_str().unwrap_or(""), r["piece"].as_str().unwrap_or(""), r["pane"].as_str().unwrap_or(""), r["folder"].as_str().unwrap_or("")).trim_end().to_string()));
     }
@@ -314,17 +324,28 @@ fn taken(path: &str) -> Result<bool, String> {
     Ok(std::path::Path::new(path).exists() && lock(path)?.is_none())
 }
 
-/// A part of a run that judges time: until the locks that it gives back are let go, nothing else runs. The run keeps its own places meanwhile,
-/// `ours`. Two such runs would wait for each other's for ever, so one that waits here says so of its places with `waits.N`, and then does nothing.
+/// A part of a run that judges time: until the locks that it gives back are let go, nothing else begins. The run keeps its own places meanwhile,
+/// `ours`. Two such runs would wait for each other's for ever, so one that waits here says so of its places with `waits.N`, and the other goes
+/// past them. Critical memory and `calm` do not hold it, since its run is on already.
 fn alone(dir: &str, ours: &str) -> Result<Vec<File>, String> {
     let ours: Vec<usize> = ours.split(',').filter_map(|n| n.parse().ok()).collect();
-    let mut waits = Vec::new();
-    for n in &ours {
-        waits.extend(lock(&format!("{dir}/waits.{n}"))?);
+    // All are its own inside another such part, and inside a whole suite. A ph from before names none, and then nobody can say which to leave out.
+    if ours.is_empty() || ours.len() == ALL {
+        return Ok(Vec::new());
     }
+    let (mut waits, mut missing) = (Vec::new(), ours.clone());
     let (mut all, mut first, mut said) = (Vec::new(), None, false);
     let mut left: Vec<usize> = (1..=ALL).filter(|n| !ours.contains(n)).collect();
     loop {
+        // At each look: somebody may just have looked at it, or another part of this run has it.
+        let mut still = Vec::new();
+        for n in missing {
+            match lock(&format!("{dir}/waits.{n}"))? {
+                Some(f) => waits.push(f),
+                None => still.push(n),
+            }
+        }
+        missing = still;
         if first.is_none() {
             first = lock(&format!("{dir}/alone"))?;
         }

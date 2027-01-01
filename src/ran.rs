@@ -50,15 +50,11 @@ pub struct Run {
 }
 
 impl Run {
-    pub fn asked(dir: &str, cmd: &[String], inside: bool) -> Run {
+    pub fn asked(dir: &str, cmd: &[String], inside: bool, piece: &str) -> Run {
         let folder = std::env::current_dir().map_or(String::new(), |d| d.to_string_lossy().into_owned());
-        let run = Run { id: format!("{}.{}", clock::millis(), std::process::id()), what: what(cmd), folder, pane: client::my_pane(), asked: clock::epoch(), inside, ..Run::default() };
+        let run = Run { id: format!("{}.{}", clock::millis(), std::process::id()), what: what(cmd), folder, pane: client::my_pane(), asked: clock::epoch(), inside, piece: piece.trim_matches('-').into(), ..Run::default() };
         run.write(dir);
         run
-    }
-
-    pub fn of(&mut self, piece: &str) {
-        self.piece = if piece == "-" { String::new() } else { piece.into() };
     }
 
     pub fn begins(&mut self, dir: &str) {

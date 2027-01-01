@@ -1,5 +1,5 @@
-# Of ph heavy: a whole suite, which is one with HEAVY_SUITE=1, takes all places, and there is one at a time. It has its turn in the row. What is set from outside makes the rule
-# only stricter. What the Mac says is in a file here, as in mac6. ph heavy looks 5 times as often here as in the other tests (PH_PACE).
+# Of ph heavy: a whole suite, which is one with HEAVY_SUITE=1, takes all places, and there is one at a time. It has its turn in the row.
+# What the Mac says is in a file here, as in mac6. ph heavy looks 5 times as often here as in the other tests (PH_PACE).
 ref: the coordinator of ph, 28 December 2026: "three whole suites run side by side through it", and "a suite must not starve behind small jobs"
 size 150 40
 newtab S /bin/sh
@@ -27,17 +27,14 @@ expect@10 S.text~="ph heavy: waiting, macOS calls its memory critical" S.text!~=
 write load "79 50 1"
 say S clear; until [ -s out ]; do sleep 0.05; done; cat out
 expect@25 S.text~="ran the suite"
-# HEAVY_LOAD and HEAVY_SLOTS from outside make it stricter, and the command does not get them.
-write load "125 90 1"
-write strict.sh "rm -f said; ( HEAVY_LOAD=$1 HEAVY_SLOTS=$2 sh h.sh sh -c 'echo ran [$HEAVY_LOAD$HEAVY_SLOTS]' > out 2> said & ); until [ -s said ]; do sleep 0.1; done; cat said out"
-say S clear; sh strict.sh 120 6
-expect@10 S.text~="the load is 125, above 120" S.text!~="ran ["
-write load "50 90 1"
-say S clear; until [ -s out ]; do sleep 0.05; done; cat out; sh strict.sh 45 6
-expect@25 S.text~="ran []" S.text~="the load is 50, above 45"
+# A calm of none holds all back, a suite too, also with the word +suite.
+write heavy/calm "50 0 +suite"
 write load "30 90 1"
-say S clear; until [ -s out ]; do sleep 0.05; done; echo all we''nt
-expect@25 S.text~="all went"
+write none.sh "rm -f said; ( HEAVY_SUITE=1 sh h.sh sh -c 'echo ran the suite' > out 2> said & ); until [ -s said ]; do sleep 0.1; done; perl looks.pl; cat out; echo no''ne"
+say S clear; sh none.sh
+expect@10 S.text~="none" S.text!~="ran the suite"
+say S clear; rm heavy/calm; until [ -s out ]; do sleep 0.05; done; cat out
+expect@25 S.text~="ran the suite"
 # It keeps its rank while there is too little memory, and the one behind it waits too. The suite takes all
 # the places: so what the two write is in the order in which ph let them go.
 write load "35 50 4"

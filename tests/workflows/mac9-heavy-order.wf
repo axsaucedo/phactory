@@ -1,6 +1,6 @@
 # Heavy commands begin in the order in which they came: each has a ticket, looks every 2 seconds whether it is its turn, and takes a place only if nobody who came
 # before still waits. Before, whoever looked first after a place was free had it, and one that had just come went before one that had waited
-# for 15 minutes. A suite, and one with a limit of its own (HEAVY_LOAD), do not hold up the others: they wait for more than those.
+# for 15 minutes. A suite that calm keeps out does not hold up the others: it waits for more than those.
 ref: the coordinator of ph, 28 December 2026: "yes, well seen", on two commands that had begun 9 and 11 minutes after one that still waited
 size 150 40
 newtab S /bin/sh
@@ -19,8 +19,8 @@ expect S.text~="ph heavy: waiting, the one place is taken\nph heavy: waiting, ot
 write dead.sh "ls heavy/next | wc -l | tr -d ' '; touch -t 202612010000 heavy/next/1.1; sh h.sh true; ls heavy/next | wc -l | tr -d ' '; touch heavy/next/1.1; perl -e 'utime time - 60, time - 60, shift' heavy/next/1.1; sh h.sh echo went past the dead one; touch heavy/next/1.1; sh h.sh echo not yet 2> said.d & until [ -s said.d ]; do sleep 0.1; done; cat said.d; rm heavy/next/1.1; wait; ls heavy/next | wc -l | tr -d ' '; echo ov''er"
 say S clear; sh dead.sh
 expect@25 S.text~="0\n0\nwent past the dead one\nph heavy: waiting, others came before it\nnot yet\n0\nover"
-# A suite, which the file calm keeps out, and one that wants a load below 50 wait on their own, and another one goes.
-write past.sh "touch hold.end; : > ran; echo '120 1' > heavy/calm; HEAVY_SUITE=1 sh h.sh sh job.sh suite 2> said.s & HEAVY_LOAD=50 sh h.sh sh job.sh calm 2> said.l & n=0; until [ -s said.s ] && [ -s said.l ] || [ $n -ge 500 ]; do n=$((n+1)); sleep 0.02; done; sh h.sh sh job.sh plain; echo past: $(cat ran); rm heavy/calm; echo '30 50 1' > load; wait; echo all: $(sort ran)"
+# A suite, which the file calm keeps out, waits on its own, and another one goes.
+write past.sh "touch hold.end; : > ran; echo '120 1' > heavy/calm; HEAVY_SUITE=1 sh h.sh sh job.sh suite 2> said.s & n=0; until [ -s said.s ] || [ $n -ge 500 ]; do n=$((n+1)); sleep 0.02; done; sh h.sh sh job.sh plain; echo past: $(cat ran); rm heavy/calm; wait; echo all: $(sort ran)"
 say S clear; sh past.sh
 expect@10 S.text~="past: plain"
-expect@25 S.text~="all: calm plain suite"
+expect@25 S.text~="all: plain suite"
