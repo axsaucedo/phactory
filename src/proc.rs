@@ -47,27 +47,42 @@ fn input(pid: i32) -> Option<u32> {
     os::input(pid)
 }
 
+/// The file of a program, and its arguments and environment as `args_env` gives them.
+#[cfg(feature = "forks")]
+type Forked = (String, (usize, Vec<String>));
+
 /// Only in the program for quick checks (tools/fast), where one of the test's programs is a fork and no start, so macOS does not know who
 /// it is: its file, and its arguments and environment as `args_env` gives them.
 #[cfg(feature = "forks")]
-pub fn forked(pid: i32) -> Option<(String, (usize, Vec<String>))> {
+pub fn forked(pid: i32) -> Option<std::sync::Arc<Forked>> {
+    static KNOWN: std::sync::Mutex<std::collections::BTreeMap<i32, (Duration, std::sync::Arc<Forked>)>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
     let file = format!("{}forks/{pid}", std::env::var("FAST_LINKS").ok()?);
     let since = std::fs::metadata(&file).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
     // Written by an earlier process with this number.
     if (since.as_micros() as u64) < start_time(pid)? {
         return None;
     }
+    // The name of each program is asked for several times a second, and the file has its whole environment. A fork
+    // made while another thread had the lock finds it taken for ever, and reads the file each time.
+    let mut known = KNOWN.try_lock().ok();
+    if let Some((_, f)) = known.as_ref().and_then(|k| k.get(&pid)).filter(|k| k.0 == since) {
+        return Some(f.clone());
+    }
     let b = std::fs::read(file).ok()?;
     let mut w = b.split(|c| *c == 0).map(|s| String::from_utf8_lossy(s).into_owned());
     let (path, argc) = (w.next()?, w.next()?.parse().ok()?);
-    Some((path, (argc, w.collect())))
+    let f = std::sync::Arc::new((path, (argc, w.collect())));
+    if let Some(k) = known.as_mut() {
+        k.insert(pid, (since, f.clone()));
+    }
+    Some(f)
 }
 
 /// The file a process was started from, also of another user's on a Mac.
 pub fn path(pid: i32) -> String {
     #[cfg(feature = "forks")]
     if let Some(f) = forked(pid) {
-        return f.0;
+        return f.0.clone();
     }
     os::path(pid)
 }
@@ -280,7 +295,7 @@ pub fn env(pid: i32, name: &str) -> Option<String> {
 fn args_env(pid: i32) -> (usize, Vec<String>) {
     #[cfg(feature = "forks")]
     if let Some(f) = forked(pid) {
-        return f.1;
+        return f.1.clone();
     }
     os::args_env(pid)
 }
