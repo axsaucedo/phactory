@@ -364,7 +364,7 @@ impl Core {
 
     /// What the phantom does goes into the file too, for as long as a program of the host user's stands beside it.
     pub(super) fn see_to_answers(&mut self) {
-        if self.lead.panel.is_empty() || self.panel().or(self.lead.away).is_none() {
+        if self.lead.beside == "on" || self.panel().or(self.lead.away).is_none() {
             return;
         }
         let does = match self.lead().map_or(State::None, |id| self.panes[&id].state) {

@@ -77,7 +77,7 @@ The keys to begin with:
 | `C-a d` | leave; everything keeps running |
 | `C-a ?` | every key, to search |
 
-`ph set panel=floor` puts the [Phactory Floor](https://github.com/axsaucedo/phactory-floor) beside the phantom, in place of the page of its tasks: cards with what waits for your answer. `ph set panel=on` brings the page back.
+The [Phactory Floor](https://github.com/axsaucedo/phactory-floor) stands beside the phantom: cards with what waits for your answer. `ph set panel=on` shows the page of its tasks there instead.
 
 If you need `C-a` for something else, `ph set prefix=C-b` makes it another key. To send a `C-a` to a program, press it twice. These work without `C-a`, and so never reach the program in the pane: `C-h`, `C-j`, `C-k`, `C-l` and `C-\` (but Vim and Neovim get them), alt with a number, and ctrl+tab.
 

@@ -100,7 +100,7 @@ flowchart TD
   index --> agents & client & temp
   input --> clock & vt
   layout
-  lead --> added & auto & client & clock & index & notes & notify & plug & pty & quick & rows & temp & told & view
+  lead --> added & agents & auto & client & clock & index & notes & notify & plug & pty & quick & rows & temp & told & view
   look
   marks --> look & state
   notes
@@ -184,7 +184,7 @@ make dev-reinstall  # this build as the staging copy, which ph --dev opens: only
 make test           # every workflow in tests/workflows, plus the 2 unit tests and the tests of micro-mermaid
 make test-quick ONLY=q  # only the workflows whose names start with q
 make editor         # md-editor, which shows the pages of ph view and ph edit, at the commit that the Makefile pins
-make floor          # the Phactory Floor, for ph set panel=floor, at the commit that the Makefile pins, if its repository can be read
+make floor          # the Phactory Floor, which stands beside the phantom, at the commit that the Makefile pins, if its repository can be read
 make helper         # φactory.app, which shows the notifications; ph setup --notify signs and installs it
 make lint           # clippy with warnings as errors, the module graph above against src/, and the skill file against ph skill
 make modgraph       # write that graph again after a change to who uses whom

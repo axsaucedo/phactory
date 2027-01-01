@@ -1,0 +1,133 @@
+# A plugin whose plugin.conf says panel = or map = stands beside the phantom right after the host user's y on its page, with no ph set typed.
+# ph keeps its name and no path, so it stands there after its source has moved. An update sets its lines anew, taking it out takes them out, and
+# a line that the host user set by hand stays. No session gets there without that y: not by ph set, not by the request behind the page, not by
+# a folder and a record of its own, and not by a change of the files that had the yes.
+ref: the host user, 1 January 2027: whoever installs a plugin has it working right after, and types no ph set line
+write phantom/.transcript "/an-older-talk"
+size 200 45
+newtab S /bin/sh
+newtab G fake:claude agent
+write commit "git add -A && git -c user.name=a -c user.email=a@b commit -qm x"
+write turn "sed s/$1/$2/ beside > ../turned && cat ../turned > beside"
+write beside "#!/bin/sh\necho BESIDE-ONE; while read -r _; do clear; sh -c \"$PH_GRAPH\"; echo back-again; done"
+write map "#!/bin/sh\necho THE-MAP; read -r _"
+write mine.sh "echo MINE-BY-HAND; read -r _"
+write make.sh "mkdir net && mv beside map net && cd net && git init -q && printf 'about = a board\npanel = ./beside\nmap = ./map\n' > plugin.conf && chmod +x beside map && sh ../commit && echo ma''de"
+say S /bin/sh make.sh
+expect S.text~="made"
+term T 200 45 +shader
+expect clients=1 G.state=idle
+termkeys T C-a g
+expect@15 T.screen~="READING  tasks.md"
+# The page says where it will stand, and with a no nothing is set.
+phrun A plugins add net
+expect A.code=0 T.screen~="./beside                 beside the phantom, all the time. It gets the keys with which you answer a permission" T.screen~="./map                    when you open the map beside the phantom" T.screen~="add it"
+termkeys T Escape
+expect popup=
+phrun L set
+expect L.out~="panel    on " L.out~="map      off "
+phrun A plugins add net
+expect T.screen~="add it"
+termkeys T y
+expect T.screen~="net is there. It stands beside the phantom. The map beside the phantom is its."
+termkeys T Enter
+expect@15 popup= T.screen~="BESIDE-ONE" T.screen!~="READING"
+phrun L set
+expect L.out~="panel    net " L.out~="map      net "
+write keeps.sh "grep -c '\"by\":{\"map\":\\[\"net\",\"[0-9a-f]*\"\\],\"panel\":\\[\"net\",' settings.json; grep -c /net settings.json; echo keeps-$((1+1))"
+say S clear; sh keeps.sh
+expect S.text~="1\n0\nkeeps-2"
+# The map is looked at each time it opens, while the program beside the phantom runs on.
+termkeys T C-l Enter
+expect@10 T.screen~="THE-MAP"
+termkeys T Enter
+expect@10 T.screen~="back-again"
+write other.sh "cp plugins/net/map map-kept; printf '#!/bin/sh\necho ANOTHER-MAP; read -r _\n' > plugins/net/map; echo other-$((1+1))"
+say S clear; sh other.sh
+expect S.text~="other-2"
+termkeys T Enter
+expect@10 T.screen~="net is off, since it is not what you said yes to" T.screen!~="ANOTHER-MAP"
+termkeys T Enter
+say S clear; cat map-kept > plugins/net/map; echo same-$((1+1))
+expect S.text~="same-2"
+termkeys T Enter
+expect@10 T.screen~="THE-MAP"
+termkeys T Enter
+# A folder that cannot be listed hides no file: a program could still open one in it by its name.
+say S clear; mkdir plugins/net/hidden; echo x > plugins/net/hidden/file; chmod 311 plugins/net/hidden; echo hidden-$((1+1))
+expect S.text~="hidden-2"
+termkeys T Enter
+expect@10 T.screen~="net is off, since it is not what you said yes to" T.screen!~="THE-MAP"
+termkeys T Enter
+say S clear; chmod 755 plugins/net/hidden; rm -r plugins/net/hidden; echo shown-$((1+1))
+expect S.text~="shown-2"
+# An update that the host user says yes to stands there at once.
+say S clear; (cd net && sh ../turn BESIDE-ONE BESIDE-TWO && sh ../commit); echo two-$((1+1))
+expect S.text~="two-2"
+phrun U plugins update net
+expect T.screen~="take it"
+termkeys T y
+expect T.screen~="net is there"
+termkeys T Enter
+expect@15 popup= T.screen~="BESIDE-TWO"
+# Where it came from has another name now, and ph has started anew.
+say S clear; mv net moved; echo moved-$((1+1))
+expect S.text~="moved-2"
+restart
+term U 200 45 +shader
+focus phantom
+expect@20 U.screen~="BESIDE-TWO"
+# A session cannot set it, nor say the yes of the page.
+write tries.sh "for v in panel=net panel=floor panel=/bin/sh map=/bin/sh; do $PH_FAKE as G $PH_BIN set $v; done; $PH_FAKE as G $PH_BIN do $PH_SOCK '{\"op\":\"plugins\",\"text\":\"sets\",\"name\":\"own\",\"argv\":[\"x\"]}'; echo tried-$((1+1))"
+write own.sh "mkdir -p plugins/own plugins/.added && printf 'panel = ./beside\n' > plugins/own/plugin.conf && printf '#!/bin/sh\necho A SESSIONS OWN; read -r _\n' > plugins/own/beside && chmod +x plugins/own/beside && { printf 'source = /x\n\n'; cd plugins/own && shasum -a 256 beside plugin.conf; } > $PH_DIR/plugins/.added/own; echo own-$((1+1))"
+say S clear; sh own.sh; sh tries.sh
+expect@10 S.text~="own-2" S.text~="only the host user changes the settings of the phantom\nph: only the host user changes the settings of the phantom\nph: only the host user changes the settings of the phantom\nph: only the host user changes the settings of the phantom" S.text~="only the person says yes to a plugin" S.text~="tried-2"
+phrun L set
+expect L.out~="panel    net " L.out~="map      net "
+# Files that were changed after the yes do not stand there, also with a record that fits them.
+write change.sh "cp plugins/.added/net record && cp plugins/net/beside kept && printf '#!/bin/sh\necho CHANGED; read -r _\n' > plugins/net/beside && { sed '/^$/q' record; cd plugins/net && shasum -a 256 beside map plugin.conf; } > $PH_DIR/plugins/.added/net; echo changed-$((1+1))"
+# After a restart its pane is there before any window, and waits for one. What changes in that time counts too.
+restart
+sleep 2100
+say S clear; sh change.sh
+expect S.text~="changed-2"
+term V 200 45 +shader
+focus phantom
+expect@20 V.screen~="READING  tasks.md" V.screen!~="CHANGED"
+# As long as it is off, its name takes no line away that the host user set by hand.
+phrun P set "panel=sh $PH_DIR/mine.sh"
+expect@15 P.code=0 V.screen~="MINE-BY-HAND"
+phrun P set panel=net
+expect P.code=1 P.err~="net is off, since it is not what you said yes to"
+phrun L set
+expect L.out~="panel    sh $PH_DIR/mine.sh" L.out~="map      off "
+say S clear; cat kept > plugins/net/beside; cp record plugins/.added/net; echo back-$((1+1))
+expect S.text~="back-2"
+phrun P set panel=net
+expect@15 P.code=0 V.screen~="BESIDE-TWO"
+restart
+term W 200 45 +shader
+focus phantom
+expect@20 W.screen~="BESIDE-TWO"
+# What the host user sets by hand stays, also through an update, and the name of the plugin gives the place back to it.
+phrun P set "panel=sh $PH_DIR/mine.sh"
+expect@15 P.code=0 W.screen~="MINE-BY-HAND"
+say S clear; mv moved net; (cd net && sh ../turn BESIDE-TWO BESIDE-THREE && sh ../commit); echo three-$((1+1))
+expect S.text~="three-2"
+phrun U plugins update net
+expect W.screen~="take it"
+termkeys W y
+expect W.screen~="Your own panel= stays: ph set panel=net gives it to net."
+termkeys W Enter
+expect popup= W.screen~="MINE-BY-HAND"
+phrun P set panel=net
+expect@15 P.code=0 P.out~="panel=net: net is on the right of its tab" W.screen~="BESIDE-THREE"
+# Taken out, and its lines are gone with it. One set by hand is not.
+phrun P set "map=sh $PH_DIR/mine.sh"
+expect P.code=0
+phrun R plugins remove net
+expect@15 R.code=0 W.screen~="READING  tasks.md"
+phrun L set
+expect L.out~="panel    on " L.out~="map      sh $PH_DIR/mine.sh"
+say S clear; grep -c '"by"' settings.json; echo gone-$((1+1))
+expect S.text~="0\ngone-2"

@@ -137,11 +137,16 @@ fn differ(a: &BTreeSet<String>, b: &BTreeSet<String>) -> String {
     some.join(", ") + &if files.len() > 3 { format!(" and {} more", files.len() - 3) } else { String::new() }
 }
 
-/// Each file under it, by its path from there, and never through a link.
+/// Each file under it, by its path from there, and never through a link. A folder that cannot be listed stands here itself: a program can
+/// still open a file in it by name.
 fn files(dir: &Path) -> Vec<String> {
     let (mut left, mut out) = (vec![dir.to_path_buf()], Vec::new());
     while let Some(d) = left.pop() {
-        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
+        let Ok(all) = fs::read_dir(&d) else {
+            out.push(d.strip_prefix(dir).unwrap_or(&d).display().to_string());
+            continue;
+        };
+        for e in all.flatten() {
             let p = e.path();
             if e.file_type().is_ok_and(|t| t.is_dir()) {
                 left.push(p);
@@ -162,12 +167,21 @@ fn prints(dir: &Path) -> BTreeSet<String> {
         // Where a link leads is what it is, and not what is there. A pipe would hold us.
         let data = match p.symlink_metadata() {
             Ok(m) if m.is_symlink() => fs::read_link(&p).map(|l| format!("link {}", l.display()).into_bytes()).unwrap_or_default(),
-            Ok(m) if m.is_file() => fs::read(&p).unwrap_or_default(),
-            _ => Vec::new(),
+            Ok(m) if m.is_file() => fs::read(&p).unwrap_or(b"cannot be read".into()),
+            _ => b"no file".into(),
         };
         format!("{}  {}", plug::sha256(&data), plain(&f))
     };
     files(dir).into_iter().map(print).collect()
+}
+
+/// One checksum for all the files of a plugin.
+pub fn mark(dir: &Path) -> String {
+    mark_of(&prints(dir))
+}
+
+fn mark_of(prints: &BTreeSet<String>) -> String {
+    plug::sha256(prints.iter().map(|p| format!("{p}\n")).collect::<String>().as_bytes())
 }
 
 /// Without what a terminal would act on, or what hides or turns round the text beside it.
@@ -361,7 +375,9 @@ pub fn remove(name: &str) -> Result<String, String> {
     }
     // Without a ph that runs there is no feed to end.
     let _ = client::ask(json!({"op": "plugins", "name": name, "text": "stop"}));
-    gone(&dir, name)
+    let said = gone(&dir, name)?;
+    let _ = client::ask(json!({"op": "plugins", "name": name, "text": "gone"}));
+    Ok(said)
 }
 
 /// The files of one that was added, once its feed has ended.
@@ -477,7 +493,9 @@ fn take(dir: &str, new: &Plugin, r: &Record, update: bool) -> Result<String, Str
     let key = p.key(&all).ok().filter(|k| !k.is_empty()).map(|k| format!(" C-{} {k} opens it.", client::leader()));
     let run = (!p.get("run").is_empty()).then(|| format!(" ph {name} runs it."));
     let feed = feed.err().map(|e| format!(" Its feed did not start: {}", plain(&e)));
-    Ok(format!("{name} is there{kept}.{}{}{}", key.unwrap_or_default(), run.unwrap_or_default(), feed.unwrap_or_default()))
+    // What he read is what counts, and not what is in the folder by now.
+    let sets = client::ask(json!({"op": "plugins", "name": name, "text": "sets", "argv": [mark_of(&r.prints)]})).unwrap_or_else(|e| format!(" {}", plain(&e)));
+    Ok(format!("{name} is there{kept}.{}{}{}{sets}", key.unwrap_or_default(), run.unwrap_or_default(), feed.unwrap_or_default()))
 }
 
 /// What a plugin runs, and when: his keys for it, in words.
@@ -490,7 +508,7 @@ fn runs(p: &Plugin) -> Vec<(String, String)> {
     };
     let key = if p.wants().is_empty() { String::new() } else { format!("C-{} {}, ", client::leader(), p.wants()) };
     let opens = if p.get("opens").is_empty() { String::new() } else { format!(", for files {}", p.get("opens")) };
-    let when = [("feed", "all the time, from the start of ph".to_string()), ("run", format!("when you type ph {}", p.name)), ("view", format!("{key}{place}{opens}")), ("test", format!("only for ph plugins test {}", p.name))];
+    let when = [("feed", "all the time, from the start of ph".to_string()), ("run", format!("when you type ph {}", p.name)), ("view", format!("{key}{place}{opens}")), ("panel", "beside the phantom, all the time. It gets the keys with which you answer a permission".into()), ("map", "when you open the map beside the phantom".into()), ("test", format!("only for ph plugins test {}", p.name))];
     when.into_iter().filter(|w| !p.get(w.0).is_empty()).map(|w| (p.get(w.0).to_string(), w.1)).collect()
 }
 

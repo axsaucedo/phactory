@@ -29,7 +29,7 @@ fetched() { [ -x "$floor/target/release/board" ] && [ "$(git -C "$ph/deps/phacto
 own() {
     mkdir -p -m 700 "$home/.ph" && { ph daemon "$home/.ph/ph.sock" "$home/.ph/layout.json" "$home/.ph/log.jsonl" & } && d=$!
     n=0; until ph ls > /dev/null 2>&1 || [ $n = 100 ]; do n=$((n + 1)); sleep 0.1; done
-    ph set panel=floor > "$home/seen-own" 2>&1; code=$?; cat "$home/seen-own"; ph kill-server --force; wait "$d"; return $code
+    ph set 2>&1 | grep "^panel" > "$home/seen-own"; grep -q "^panel *floor " "$home/seen-own"; code=$?; cat "$home/seen-own"; ph kill-server --force; wait "$d"; return $code
 }
 clean() { ! sed "s|$home||g" "$home"/seen-* | grep -n "$real/"; }
 gone() { grep -q '/.ph is yours' "$home/said" && [ ! -e "$put" ] && [ "$(ls -A "$home/.local/bin")" = phactory-metrics ] && [ -d "$home/.ph" ]; }
@@ -50,7 +50,7 @@ if [ -x "$real/.local/bin/phactory-metrics" ]; then cp "$real/.local/bin/phactor
     echo "   phactory-metrics is not installed here: a stand-in of three lines"
     printf '#!/bin/sh\n[ "$1" = can ] && exit 0\n[ "$1" = floor ] && read -r _\n' > "$home/metrics"; chmod +x "$home/metrics"
 fi
-is "ph set panel=floor in its own ~/.ph" own
+is "the Floor stands beside the phantom in its own ~/.ph, with nothing set" own
 is "the Floor opens beside the phantom" workflow 1-opens
 is "s opens the metrics, and without them it opens nothing and the Floor goes on" workflow 2-metrics
 is "a yes with a comment is at the phantom once, and the Floor says that it has it" workflow 3-answer
