@@ -15,7 +15,7 @@ expect@15 S.text~="made"
 # The folder four is of no use to the parts above, so its part runs at the same time, in a pane of its own.
 say T clear; sh as.sh A; sh ph.sh four phantom restore $PWD/nowhere.git; git init -q --bare empty.git; sh ph.sh four phantom restore $PWD/empty.git; sh ph.sh four phantom restore; cat four/phantom/rules.md | wc -l
 say S clear; sh ph.sh two phantom restore $PWD/there.git; sh sums.sh one > a; sh sums.sh two > b; cmp a b && echo same; grep -c 'my own line' two/mandate.md
-expect@15 S.text~="brought 7 notes into " S.text~="  kb/shop.md\n" S.text~="does not come back" S.text~="same\n0\n"
+expect@15 S.text~="brought 8 notes into " S.text~="  kb/decisions.md\n" S.text~="  kb/projects/index.md\n" S.text~="  kb/shop.md\n" S.text~="does not come back" S.text~="same\n0\n"
 # The history goes on, so the next sending fits onto what is there.
 say S clear; echo '- ask first' >> two/phantom/rules.md; sh turn.sh two; git --git-dir=two/phantom.git push -q $PWD/there.git main && git --git-dir=there.git show main:rules.md | tail -2; git --git-dir=there.git rev-list --count main
 expect@10 S.text~="- small commits\n- ask first\n2\n"
