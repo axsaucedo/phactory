@@ -1,26 +1,25 @@
-# The tests on GitHub's Macs. It starts only when somebody asks for it, never by a push or a pull request:
-#   gh workflow run tests.yml -f parts=4
-# GitHub gives one account at most 5 Macs at once: 4 parts and the job `rest` are 5.
+# The tests on GitHub's machines. They start only when somebody asks for them, never by a push or a pull request:
+#   gh workflow run tests.yml --ref BRANCH
+# Linux plays what it can, and a Mac the rest: together every workflow once. With -f where=macs the Macs play all of them.
+# GitHub gives one account at most 5 Macs at once, and the others wait.
 name: tests
 on:
   workflow_dispatch:
     inputs:
-      parts:
-        description: Macs that share the workflows of tests/
+      where:
+        description: Who plays the workflows of tests/
         type: choice
-        options: ["1", "4"]
-        default: "4"
-      jobs:
-        description: Workflows at once on each Mac, which has 3 cores
-        default: "3"
+        options: [both, macs]
+        default: both
 permissions:
   contents: read
 concurrency:
-  group: tests
+  group: tests-${{ github.ref }}
   cancel-in-progress: false
 env:
   # Goes before the "stable" of rust-toolchain.toml, so that a new clippy changes no result.
   RUSTUP_TOOLCHAIN: 1.95.0
+  HOMEBREW_NO_AUTO_UPDATE: "1"
 jobs:
   build:
     runs-on: macos-26 # Apple silicon
@@ -56,11 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts == '1' && '[0]' || '[0,1,2,3]') }}
-    env:
-      PARTS: ${{ inputs.parts }}
-      PART: ${{ matrix.part }}
-      AT_ONCE: ${{ inputs.jobs }}
+        part: ${{ fromJSON(inputs.where == 'macs' && '["1/4","2/4","3/4","4/4","alone"]' || '["mac"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,26 +69,16 @@ jobs:
           brew install --quiet tmux fzf
           # Only the newest commit is here, and k81 needs the page that ph wrote in this one.
           git fetch --quiet --depth 1 origin f00a300607bb55c0b86dc3712a20a19f5f579121
-      # What is built is not built again: -o says so to make.
+      # What is built is not built again: -o says so to make. A Mac here has 3 cores.
       - name: The workflows of this part
-        run: |
-          only=$(ls tests/workflows/*.wf | awk -v n="$PARTS" -v p="$PART" 'NR % n == p { sub(".*/", ""); sub("[.]wf$", ""); print }' | paste -sd, -)
-          make test-quick -o build-quick -o tools PH=target/release/ph JOBS="$AT_ONCE" ONLY="$only"
-      - name: What passed
-        if: always()
-        run: |
-          python3 - >> "$GITHUB_STEP_SUMMARY" <<'EOF'
-          import json
-          d = json.load(open('tmp/test-quick.json'))
-          print(f"{d['passed']} passed, {d['failed']} failed in {d['total_ms'] / 1000:.0f} s\n")
-          for r in d['results']:
-              if not r['ok']: print('-', r['name'])
-          EOF
+        run: make test-part -o build -o tools PART=${{ matrix.part }} JOBS=3
+      - if: always()
+        run: sh tools/linux/result.sh "mac ${{ matrix.part }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: result-${{ matrix.part }}
-          path: tmp/test-quick.json
+          name: result-mac-${{ strategy.job-index }}
+          path: out
           retention-days: 7
   rest:
     runs-on: macos-26
@@ -109,3 +94,102 @@ jobs:
         run: cargo test --release --locked --manifest-path micro-mermaid/Cargo.toml --target-dir target/mermaid
       - if: always()
         run: make lint
+  checks:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+      - run: tar xzf built.tgz && brew install --quiet tmux fzf
+      - run: make battery -o build -o tools
+      - if: always()
+        run: make crash -o build -o tools
+      - if: always()
+        run: make bench-quick -o build -o tools
+  # Ghostty's library comes ready made only for the Mac. Here it is built once, and kept until its version is another one.
+  library:
+    if: inputs.where == 'both'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: library
+        with:
+          path: deps/ghostty-vt
+          key: library-${{ hashFiles('tools/linux/library.sh') }}
+      - if: steps.library.outputs.cache-hit != 'true'
+        run: bash tools/linux/library.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: library
+          path: deps/ghostty-vt
+          retention-days: 1
+  build-linux:
+    needs: library
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: library
+          path: deps/ghostty-vt
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target
+            ~/.cargo/registry
+          key: linux-${{ hashFiles('**/Cargo.lock') }}
+      - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
+      - run: cargo build --release --locked
+      - run: cargo build --release --locked --manifest-path tools/runner/Cargo.toml --target-dir target/tools
+      - run: cargo build --release --locked --manifest-path helper/Cargo.toml --target-dir target/helper
+      - run: tar czf built.tgz target/release/ph target/tools/release/runner target/tools/release/phfake target/helper/release/phactory-notify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-linux
+          path: built.tgz
+          retention-days: 1
+      - run: cargo test --locked
+  suite-linux:
+    needs: build-linux
+    # A red unit test stops no workflow, since what they play is there by then.
+    if: ${{ !cancelled() && inputs.where == 'both' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8", "alone"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built-linux
+      - name: Unpack, and what the workflows call
+        run: |
+          tar xzf built.tgz
+          bash tools/linux/programs.sh
+          git fetch --quiet --depth 1 origin f00a300607bb55c0b86dc3712a20a19f5f579121
+      - name: The workflows of this part
+        run: make test-part -o build -o tools PART=${{ matrix.part }} JOBS=6
+      - if: always()
+        run: sh tools/linux/result.sh "linux ${{ matrix.part }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-linux-${{ strategy.job-index }}
+          path: out
+          retention-days: 7
