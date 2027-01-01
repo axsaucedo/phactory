@@ -21,7 +21,8 @@ phrun N restart --now
 expect N.code=1 N.err~="only the host user restarts ph without the countdown" G.row.39~=" ph restarts in "
 # Keys, a request, and clicks from elsewhere.
 focus T
-say T clear; echo rea''dy; sh -c 'trap "echo got-the-key" INT; cat'
+write keys.sh "trap 'echo got-the-k\"\"ey' INT; echo ready; cat"
+say T clear; sh keys.sh
 expect T.text~="ready"
 termkeys G Escape Enter C-c
 # They have to be there before the next line is typed, or C-c ends a part of that. Linux may drop the ^C that it was to show, so the shell says it.
