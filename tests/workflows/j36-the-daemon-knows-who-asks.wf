@@ -13,12 +13,12 @@ expect A.state=idle B.state=idle
 write mandate.md "**Who:** phantom\n\n1. A plan that spends nothing.\n"
 focus S
 # The name of another.
-say S PH_PANE=B $PH_BIN tell A one
+say S PH_PANE=B $PH_BIN tell --wake A one
 expect@10 A.text~="took 2 lines: From sh (pane S), not typed by the host user: | one"
 say A finish
 expect A.state=done
 # None at all: and it takes nobody along either, as the owner's own command would.
-say S clear; env -u PH_PANE $PH_BIN tell A two; env -u PH_PANE $PH_BIN new -n N /bin/sh
+say S clear; env -u PH_PANE $PH_BIN tell --wake A two; env -u PH_PANE $PH_BIN new -n N /bin/sh
 expect@10 A.text~="took 2 lines: From sh (pane S), not typed by the host user: | two" N.text~="$" focus=S
 say A finish
 expect A.state=done
@@ -33,7 +33,7 @@ expect@10 phantom.text~="ledger 1" phantom.text~=" UTC: A asked, phantom said ye
 say A finish
 expect A.state=done
 # A command in the background whose parent has ended is still of the pane.
-write orphan.sh "n=0; while [ $(ps -o ppid= -p $$) -ne 1 ]; do n=$((n+1)); [ $n -lt 500 ] || exit 1; sleep 0.02; done; $PH_BIN tell A three; true"
+write orphan.sh "n=0; while [ $(ps -o ppid= -p $$) -ne 1 ]; do n=$((n+1)); [ $n -lt 500 ] || exit 1; sleep 0.02; done; $PH_BIN tell --wake A three; true"
 say S clear; ( sh orphan.sh & )
 expect@10 A.text~="took 2 lines: From sh (pane S), not typed by the host user: | three"
 say A finish
@@ -41,14 +41,14 @@ expect A.state=done
 # With a session of its own and nothing above it, it leads to no pane. What it says of itself then gives it less than the host user
 # has: it may tell, read and wait, and nothing else, also not to a pane that this one opened.
 write loose.pl "use POSIX; fork and exit; POSIX::setsid(); my $n = 0; select(undef, undef, undef, 0.01) until getppid() == 1 || ++$n > 1000; exit 1 unless getppid() == 1; exec @ARGV;"
-say S clear; /usr/bin/perl loose.pl $PH_BIN tell A four
+say S clear; /usr/bin/perl loose.pl $PH_BIN tell --wake A four
 expect@10 A.text~="took 2 lines: From a program that says it is sh (pane S), not typed by the host user: | four"
 say A finish
 expect A.state=done
 say S clear; /usr/bin/perl loose.pl $PH_BIN close N
 expect@10 S.text~="ph cannot see that pane S asks, since what started this command has ended: such a one may only tell, read and wait" N.text~="$"
 # One that names no pane either counts as the host user (docs/security.md, what ph does not protect against).
-say S clear; env -u PH_PANE /usr/bin/perl loose.pl $PH_BIN tell A five
+say S clear; env -u PH_PANE /usr/bin/perl loose.pl $PH_BIN tell --wake A five
 expect@10 A.text~="took 2 lines: From a program outside of ph, not typed by the host user: | five"
 # Of a turn it tells only for the pane that it names as its own.
 write turn.sh "$PH_BIN do $PH_SOCK '{\"op\":\"hook\",\"pane\":\"'$1'\",\"text\":\"ended\",\"says\":\"S\"}'; echo turn-$1"

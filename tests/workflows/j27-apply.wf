@@ -52,3 +52,10 @@ phrun A apply twice.json
 expect tab.5.panes=x1 tab.6.panes=x2 tabs=6 A.out~="placed"
 phrun A apply twice.json
 expect A.out=[]
+# The level of a new session, in a tab, beside another pane and hidden.
+write level.json "{\"tabs\": [{\"name\": \"lead\", \"panes\": [{\"name\": \"l1\", \"level\": \"coordinator\"}, {\"name\": \"l2\", \"level\": \"worker\"}, {\"name\": \"l3\", \"level\": \"worker\", \"hidden\": true}, {\"name\": \"l4\"}]}]}"
+phrun A apply level.json
+expect A.code=0
+write levels.sh "$PH_BIN ls --json l1 l2 l3 l4 | jq -r '.[]|[.pane,.level]|join(\"=\")' | sort | paste -sd, -"
+say S clear; sh levels.sh
+expect@10 S.text~="l1=coordinator,l2=worker,l3=worker,l4="

@@ -17,17 +17,17 @@ advance 30000
 say S p=$(cat spawned.pid); kill $p; while ps -o pid= -p $p > ps.out; do sleep 0.1; done; echo ended-$((1+1))
 expect S.text~="ended-2"
 advance 6000
-phrun T tell nobody "a private word"
+phrun T tell --wake nobody "a private word"
 expect T.code=1
 phrun Z zoom nobody
 expect Z.code=1
 # Any typed word can be a password, also a plain one of its own: none that ph does not know is there, also not in the reason, in quotes or cut.
 phrun N1 new "API_TOKEN=hunter-two ./serve"
 phrun N2 new -- API_TOKEN=hunter-two ./serve
-phrun N3 tell "my word is hunter-two" please
+phrun N3 tell --wake "my word is hunter-two" please
 phrun N4 set token=hunter-two
 expect N1.code=1 N3.code=1 N4.code=1
-phrun M1 tell hunter-two please
+phrun M1 tell --wake hunter-two please
 phrun M2 zoom hunter-two
 phrun M3 wait hunter-two --state done
 phrun M4 wait A --state hunter-two
@@ -47,7 +47,7 @@ newtab B fake agent
 expect B.state=idle
 say B ask
 expect B.state=blocked
-phrun M13 tell B hello
+phrun M13 tell --wake B hello
 phrun M14 send B hello
 expect M13.code=1
 expect M13.err~="main.go"

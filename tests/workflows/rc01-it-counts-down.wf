@@ -31,6 +31,11 @@ expect popup= G.row.39~=" ph restarts in "
 # What something else has to say for a moment moves to the right of it.
 termkeys G C-a 7
 expect G.row.39~=" s  cancel " G.row.39~="C-a 7"
+# With less room than it needs it is shortened, and does not go.
+termsize G 54 40
+termkeys G C-a 7
+expect G.row.39~=" s  cancel " G.row.39~="C-a 7 there" G.row.39~="…" G.row.39!~="no tab 7"
+termsize G 160 40
 # Two programs would be gone. The held message would not.
 write work.sh "echo it wo''rks; sleep 300"
 newtab W sh work.sh
@@ -38,7 +43,7 @@ say S sleep 300
 focus A
 termkeys G w o
 expect A.text~="> wo"
-phrun M tell A hello
+phrun M tell --wake A hello
 expect M.out="A held"
 advance 1000
 # The second restart has long arrived, and the minute has not begun anew.

@@ -40,6 +40,10 @@ say S clear; sh kill.sh; sh asked.sh
 expect@15 S.text~="again\nasked 1 times"
 # The count can be read before a question is written down, so what Claude Code was started with is looked at too.
 expect told-args-phantom~="--resume" told-args-phantom!~="How do things stand?"
+# It was in a turn when ph stopped. Claude Code's own wait fetches that at its start, which the stand-in does not.
+write cut.sh "echo '{\"hook_event_name\":\"SessionStart\"}' | PH_PACE=40 $PH_BIN phantom-wait 2> cut; echo \"cut $? $(grep -c 'ph stopped at' cut)\""
+say S clear; sh cut.sh
+expect S.text~="cut 2 1"
 # Its settings have ph wait at such a start, and at no other. An old need is no news then, a new one wakes it.
 say A ask
 expect A.state=blocked

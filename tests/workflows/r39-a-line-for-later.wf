@@ -13,7 +13,7 @@ say S clear; sh leave.sh
 expect@10 S.text~="left 0" S.text~="no agent runs there" S.text~="shell 1" S.text~="only the session in a pane says that of itself"
 restart
 expect@20 A.state=working A.text~="You left yourself this line at " A.text~="(ph then), and ph was started again after it stopped at " A.text~=": build the third piece"
-expect A.text!~="not this one" A.text!~="First look at" B.state=idle B.text!~="took " C.text!~="took "
+expect A.text!~="not this one" A.text!~="continue" B.state=idle B.text!~="took " C.text!~="took "
 # Once: the next restart tells it nothing.
 say A finish
 expect A.state=done
@@ -31,4 +31,4 @@ expect@10 S.text~="again 0"
 say C work
 expect C.state=working
 crash
-expect@20 C.state=working C.text~=": read the log" C.text!~="First look at"
+expect@20 C.state=working C.text~=": read the log" C.text!~="continue"

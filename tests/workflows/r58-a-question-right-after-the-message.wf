@@ -1,0 +1,11 @@
+# A session can take a message and ask something before ph has seen it work. Its question stands there then, and the message above it as what was
+# sent. ph took that for a text still unsent, and told the sender that no turn had begun.
+ref: rp01 was red on Linux in 2 runs on 1 January 2027
+size 250 40
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+expect A.state=idle
+write asks-at-once "yes"
+advance 1500
+phrun H tell --wake A "touch a file"
+expect@10 H.code=0 H.out="A taken" A.state=blocked A.text~="not typed by the host user: touch a file" A.text~="Allow edit?"

@@ -13,7 +13,7 @@ signal A 1
 signal B 1
 expect@5 A.exit=sig1 B.exit=sig1
 crash runs
-expect@20 A.state=working B.state=idle A.text~="took 1 lines: From ph: ph stopped at " B.text!~="From ph"
+expect@20 A.state=working B.state=idle A.text~="took 1 lines: continue" B.text!~="continue"
 signal A 1
 expect@5 A.exit=sig1
 advance 11000
@@ -22,5 +22,5 @@ expect@20 A.text~="resumed s-a" A.state=idle
 # ph would tell it in the round in which it sees that A is back, and an advance ends such a round. Messages for one pane go in one after
 # the other, so its own would stand there before this one.
 advance 100
-phrun M tell A anybody-there
-expect M.code=0 A.text~="anybody-there" A.text!~="From ph" unhandled=0
+phrun M tell --wake A anybody-there
+expect M.code=0 A.text~="anybody-there" A.text!~="continue" unhandled=0

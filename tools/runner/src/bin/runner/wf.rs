@@ -463,6 +463,7 @@ pub fn run(wf: &Workflow, d: &Daemon) -> Outcome {
     let mut trail: Vec<String> = Vec::new();
     for st in &wf.steps {
         res.steps += 1;
+        d.steps.fetch_add(1, Ordering::SeqCst);
         let part = match &*st.arg(0) {
             "sleep" => "sleep",
             "advance" => "advance",

@@ -418,9 +418,9 @@ fn with_options(rows: &[&str]) -> Option<Shown> {
 
 fn of_claude(rows: &[&str]) -> Option<Shown> {
     let (rows, named) = unnamed(rows);
-    // Those of "Trust this folder?" have no numbers. They count only as the last thing on the screen, over its own last row: a command
+    // Those of "Trust this folder?" and "Trust this repository?" have no numbers. They count only as the last thing on the screen, over its own last row: a command
     // that quotes them above numbered answers would turn the keys round.
-    let trust = |r: &str| ["No, exit", "Yes, I trust this folder"].into_iter().find(|w| r.trim_start_matches([' ', '❯']) == *w).map(|w| (r.trim_start().starts_with('❯'), w.to_string()));
+    let trust = |r: &str| ["No, exit", "Yes, I trust this folder", "Yes, I trust this repository"].into_iter().find(|w| r.trim_start_matches([' ', '❯']) == *w).map(|w| (r.trim_start().starts_with('❯'), w.to_string()));
     let mut ends = (0..rows.len()).rev().filter(|i| !rows[*i].is_empty());
     let lasting = ends.next().filter(|i| rows[*i].trim() == "enter to confirm · esc to cancel").and_then(|_| ends.next()).filter(|i| trust(rows[*i]).is_some());
     let (first, all) = match lasting {

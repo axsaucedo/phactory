@@ -45,13 +45,15 @@
 //!                   and an id whose folder is there without a word in it;
 //!                   with the id "unseen" it leaves no files at all, like one
 //!                   that has only just started.
-//!                   A line that begins with "From ", as ph tell sends it, begins a turn, or
+//!                   A line that begins with "From ", as ph tell sends it, or the word continue, with which ph sends one on, begins a turn, or
 //!                   waits for the end of the one that goes on: "took N lines: FIRST | LAST".
 //!                   With a file "helper" in PH_DIR an agent runs a program of its own name beside
 //!                   it, in its own job, for as many ms as the file says, and only then reports.
 //!                   With --paste it asks for bracketed paste, and a paste is one line. C-c and C-u
 //!                   empty its line then, C-w takes out a word, and C-x takes the key after it for a command.
 //!                   With a file "late" in PH_DIR it says so many ms after such a line that it works.
+//!                   With a file "refuses" in PH_DIR it takes no Enter after such a line: the text stays in its line, which it draws again.
+//!                   With a file "asks-at-once" in PH_DIR it takes such a line and asks something before it says that it works, with the line still above.
 //!                   With a file "asks-at-paste" in PH_DIR it asks something right after the next paste, once.
 //!                   dialog FILE shows that file as a dialog of Claude Code's, and again when it changes, says that it asks something (not
 //!                   for one with "Run anyway?", which stands there after a turn), and prints the keys that answered it.
@@ -733,6 +735,14 @@ impl FakeProg {
             }
             match c {
                 b'\r' | b'\n' if self.pasting => self.line.push(b'\n'),
+                // As Copilot while it loads the policy of its account: the text stays in its line.
+                b'\r' if (self.line.starts_with(b"From ") || self.line == b"continue") && in_dir("refuses") => {
+                    let rule = "─".repeat(40);
+                    echo = format!("\x1b[2J\x1b[HPolicy is still loading. Please try again.\r\n{rule}\r\n❯\u{a0}{}\r\n{rule}\r\n", lossy(&self.line)).into();
+                }
+                b'\r' if (self.line.starts_with(b"From ") || self.line == b"continue") && in_dir("asks-at-once") => {
+                    echo = format!("\x1b[2J\x1b[H❯\u{a0}{}\r\n{}Allow edit? [y/n] ", lossy(&std::mem::take(&mut self.line)), osc7501("blocked", "permission:msg=ZWRpdCBtYWluLmdv")).into();
+                }
                 b'\r' | b'\n' => {
                     echo.extend_from_slice(b"\r\n");
                     let line = lossy(&std::mem::take(&mut self.line));
@@ -910,11 +920,11 @@ impl FakeProg {
                 });
                 first
             }
-            _ if self.busy && (line.starts_with("From ") || line.contains(GIVEN)) => {
+            _ if self.busy && (line.starts_with("From ") || line == "continue" || line.contains(GIVEN)) => {
                 self.queue.push(line.into());
                 "queued\r\n".into()
             }
-            _ if line.starts_with("From ") || line.contains(GIVEN) => {
+            _ if line.starts_with("From ") || line == "continue" || line.contains(GIVEN) => {
                 self.busy = true;
                 // On a busy Mac it takes a while until the agent says that it works.
                 let late = std::fs::read_to_string(format!("{}/late", std::env::var("PH_DIR").unwrap_or_default())).unwrap_or_default();
@@ -1404,6 +1414,18 @@ fn asked(pane: &str) -> std::path::PathBuf {
     std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("as").join(pane)
 }
 
+/// `gh api repos/OWNER/REPO`: whether the login administers it, by a file `mine` in that folder of `hub`, and the commit on its main.
+fn gh(what: &str) {
+    let hub = std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("hub");
+    match what.strip_suffix("/commits/main") {
+        Some(repo) => {
+            let o = Command::new("git").arg("-C").arg(hub.join(repo)).args(["rev-parse", "refs/heads/main"]).output();
+            print!("{}", o.map(|o| lossy(&o.stdout)).unwrap_or_default());
+        }
+        None => println!("{}", hub.join(what).join("mine").exists()),
+    }
+}
+
 fn say_as(a: &[String]) -> ! {
     let to = asked(&a[0]);
     let [new, dir, done] = ["new", "go", "done"].map(|n| to.join(format!("{n}-{}", std::process::id())));
@@ -1820,6 +1842,9 @@ pub fn main() {
     let name = my_name();
     if name == "caffeinate" {
         return caffeinate(&argv[1..]);
+    }
+    if name == "gh" {
+        return gh(argv.iter().find_map(|a| a.strip_prefix("repos/")).unwrap_or(""));
     }
     let agent = ["claude", "codex", "copilot"].contains(&name.as_str());
     if argv.get(1).is_some_and(|a| a == "play") {

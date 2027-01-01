@@ -96,7 +96,7 @@ expect A.text~="log has 14"
 advance 3500
 expect@5 A.state=done A.msg="1 thing still running"
 say A box
-phbg N tell A "go on"
+phbg N tell --wake A "go on"
 expect@10 A.text~="took 1 lines: From a program outside of ph, not typed by the host user: go on"
 advance 4000
 expect N.code= A.state=done

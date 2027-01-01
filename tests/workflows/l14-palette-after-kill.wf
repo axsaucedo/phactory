@@ -21,3 +21,9 @@ expect M.alive=false M.code=0 M.screen~="now:" M.fx.set=0
 phrun L set shader=on
 term H 100 30 +killed
 expect H.fx=on H.fx.set=240 H.fx.panes=1
+# Piped, neither writes the code that gives the palette back: what reads it gets the text alone.
+newtab S /bin/sh
+write piped.sh "for c in look 'set glow=high'; do env -u TMUX PH_SHADER=1 $PH_BIN $c > out; [ -s out ] && ! grep -q ']104' out && echo \"$c: clean\"; done; echo end"
+say S clear; sh piped.sh
+expect S.text~="\nend"
+expect S.text~="look: clean" S.text~="set glow=high: clean"

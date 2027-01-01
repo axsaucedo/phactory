@@ -8,15 +8,15 @@ newtab A fake agent --paste
 newtab B fake agent
 newtab L /bin/sh
 expect A.state=idle B.state=idle
-write b.sh "$PH_FAKE as B $PH_BIN tell A \"$1\"; echo \"$1\""
+write b.sh "$PH_FAKE as B $PH_BIN tell --wake A \"$1\"; echo \"$1\""
 attach
 focus A
 # Half a line: two messages are held, and nothing is typed, however long it stands.
 keys w o
 expect A.text~="> wo"
-phrun T tell A "first" --json
+phrun T tell --wake A "first" --json
 expect@10 T.code=0 T.out="[{\"answer\":\"held\",\"pane\":\"A\",\"why\":\"\"}]"
-phrun U tell A "second"
+phrun U tell --wake A "second"
 expect@10 U.code=0 U.out="A held" U.err=
 advance 60000
 expect A.text!~="first" A.text!~="second" A.text!~="queued" A.state=idle
@@ -29,7 +29,7 @@ say A finish
 expect A.state=done
 # An Enter that begins no turn, as one that opens a menu, and ph cannot know: then as every message, 10 seconds after his last key.
 keys h m
-phrun T tell A "third"
+phrun T tell --wake A "third"
 expect@10 T.out="A held"
 keys Enter
 expect A.text~="said: hm\n"
@@ -41,7 +41,7 @@ say A finish
 expect A.state=done
 # If his line brings up a question it waits for that too, and the answer is not joined to it.
 keys a s
-phrun T tell A "fourth"
+phrun T tell --wake A "fourth"
 expect@10 T.out="A held"
 keys k Enter
 expect A.state=blocked

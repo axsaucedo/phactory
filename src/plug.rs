@@ -343,6 +343,11 @@ pub fn floor() -> Result<String, String> {
     dir.and_then(|d| load(d.join("floor"), "floor")).and_then(|p| p.line("view")).map_err(|e| format!("the Phactory Floor did not come with this ph: {e}. make install in ph's repository puts it there, if it can fetch the Floor's; ph set panel=on shows the page of tasks"))
 }
 
+/// The program of a line that the host user set by hand, if it is named by its whole path and is no longer there.
+pub fn lost(line: &str) -> Option<&str> {
+    line.split_whitespace().next().filter(|p| p.starts_with('/') && !Path::new(p).exists())
+}
+
 /// The plugin whose line a setting has, and the checksum of its files at the host user's yes (added::mark).
 pub type By = std::collections::BTreeMap<String, (String, String)>;
 

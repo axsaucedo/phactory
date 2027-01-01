@@ -18,21 +18,21 @@ advance 31000
 expect@10 A.state=blocked A.kind=permission A.msg~="whether to resume" B.state=blocked N.kind=""
 phrun W waiting
 expect W.out~="whether to resume" W.out!~="cut by" W.out!~="work was running"
-phrun T tell A "hello"
+phrun T tell --wake A "hello"
 expect T.code=1 T.err~="it asks something" A.text!~="hello"
 # Long after the 10 minutes.
 advance 3600000
 phrun W waiting
 expect W.out!~="cut by" W.out!~="work was running"
 say A 2
-expect A.text~="From ph: ph stopped at "
+expect A.text~="continue"
 advance 300
-expect@20 A.text~="resumed dialog-a" A.state=working A.text~="took 1 lines: From ph: ph stopped at "
+expect@20 A.text~="resumed dialog-a" A.state=working A.text~="took 1 lines: continue"
 say B 2
 expect@10 B.text~="resumed dialog-b" B.state=idle
 # What ph would type there comes before this line, so it is on the screen by then.
 advance 1500
 say B hello
-expect B.text~="said: hello" B.text!~="From ph"
+expect B.text~="said: hello" B.text!~="continue"
 phrun W waiting
 expect W.out="no pane is waiting for you" unhandled=0

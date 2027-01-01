@@ -3,7 +3,7 @@
 ref: own
 size 200 40
 write fill.sh "x=$(head -c 100000 /dev/zero | tr '\\0' a); i=0; while [ $i -lt 41 ]; do i=$((i+1)); $PH_BIN send A \"$x\"; done; $PH_BIN send A \"$(head -c 90000 /dev/zero | tr '\\0' a)\"; echo \"filled code $?\""
-write long.sh "$PH_BIN tell A \"$(head -c 5000 /dev/zero | tr '\\0' b)\"; echo \"long code $?\""
+write long.sh "$PH_BIN tell --wake A \"$(head -c 5000 /dev/zero | tr '\\0' b)\"; echo \"long code $?\""
 newtab A fake:claude agent
 newtab S /bin/sh
 expect A.state=idle
@@ -15,5 +15,5 @@ expect@20 S.text~="filled code 0"
 say S clear; sh long.sh
 expect@15 S.text~="long code"
 expect S.text~="long code 1" S.text~="A did not get it" S.text~="4190000 bytes" S.text~="nothing was typed" S.text!~="queued"
-say S clear; $PH_BIN tell A short; echo short-$((1+1))
+say S clear; $PH_BIN tell --wake A short; echo short-$((1+1))
 expect@15 S.text~="A queued\nshort-2"

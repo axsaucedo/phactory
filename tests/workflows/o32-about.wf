@@ -36,7 +36,7 @@ phrun R about A "the basket of the shop, ends at a pull request"
 expect T.screen~="   the basket of the shop, ends" T.screen~="   at a pull request"
 # Longer than that: cut in the list, whole for an agent.
 phrun R about A "the harness of the lead, round 3 of 5, ends when all of the acceptance file is green"
-expect T.screen~="   the harness of the lead" T.screen~="…" T.screen!~="acceptance file"
+expect T.screen~="   the harness of the lead" T.screen~="ends when all of the…" T.screen!~="acceptance file"
 phrun J ls --json
 expect J.out~="ends when all of the acceptance file is green\""
 restart

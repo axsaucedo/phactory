@@ -103,10 +103,33 @@ pub fn write() -> Result<(), String> {
     Ok(())
 }
 
+/// Where that is for a pane. None for a name that would lead out of the folder: a pane may be called anything.
+fn with_prompt(dir: &str, pane: &str) -> Option<String> {
+    (!pane.is_empty() && !pane.contains('/') && !pane.starts_with('.')).then(|| format!("{dir}/with-prompt/{pane}"))
+}
+
+/// What ph has to say to a session with its next prompt, and does not type there. Whether it is kept for it.
+pub fn leave(dir: &str, pane: &str, text: &str) -> bool {
+    with_prompt(dir, pane).is_some_and(|path| fs::create_dir_all(format!("{dir}/with-prompt")).and_then(|()| fs::write(path, text)).is_ok())
+}
+
+/// A pane begins: what was left for one of that name before was for another session.
+pub fn forget(dir: &str, pane: &str) {
+    let _ = with_prompt(dir, pane).map(fs::remove_file);
+}
+
+/// That, once.
+fn left() -> String {
+    let (dir, pane) = (client::dir(), client::my_pane());
+    let text = with_prompt(&dir, &pane).and_then(|path| fs::read_to_string(path).ok()).unwrap_or_default();
+    forget(&dir, &pane);
+    if text.is_empty() { text } else { text + "\n" }
+}
+
 /// `ph remind [phantom|copilot]`: the few lines for each prompt of a session with a level, and nothing for any other.
 pub fn remind(of: &str) {
     let level = if of == "phantom" { of.into() } else { std::env::var(LEVEL).unwrap_or_default() };
-    let Some(text) = LEVELS.iter().find(|l| l.0 == level).map(|l| said(l.2)) else { return };
+    let Some(text) = LEVELS.iter().find(|l| l.0 == level).map(|l| said(l.2) + &left()) else { return };
     if of != "copilot" {
         return print!("{text}");
     }
@@ -241,11 +264,10 @@ fn settings(var: &dyn Fn(&str) -> String) -> String {
     if NOBODY_SITS.iter().any(|k| !var(k).is_empty()) {
         all["permissions"] = json!({NO_MENU: true});
     }
-    // Each step reads the whole talk again: one that a session opened has no list of skills, but for those that it was opened with (`text`), no tool
-    // Workflow, whose description alone is about 8,700 tokens, and less of a long output. An automation is left as it is.
+    // Each step reads the whole talk again: one that a session opened has no list of skills, but for those that it was opened with (`text`), and no tool
+    // Workflow, whose description alone is about 8,700 tokens. An automation is left as it is.
     if !var(STARTED_BY).is_empty() && var(SKILLS) != ALL {
         all["permissions"]["deny"] = json!(["Skill", "Workflow"]);
-        all["env"] = json!({"BASH_MAX_OUTPUT_LENGTH": "10000"});
     }
     all.to_string()
 }

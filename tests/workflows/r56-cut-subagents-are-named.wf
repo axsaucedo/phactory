@@ -2,8 +2,9 @@
 # neither is one whose subagent had ended before.
 ref: the host user on card 7ae, 31 December 2026, to the words of this sentence
 size 400 50
-newtab A fake:claude agent --session-id s-a
-newtab B fake:claude agent --session-id s-b
+phrun N new -n A --level worker claude --session-id s-a
+phrun N new -n B --level worker claude --session-id s-b
+expect@10 A.state=idle B.state=idle
 say A work
 say B work
 expect A.state=working B.state=working
@@ -14,5 +15,9 @@ say B report state=done,app=claude-code,id=ace02946fcbb48ff3
 sleep 1000
 crash
 expect@20 A.state=working B.state=working
-expect A.text~="Then go on with your work. These subagents of yours were cut too: writer one, reader two. Look at what they had done, and start again what is still needed."
-expect B.text~="Then go on with your work." B.text!~="These subagents" B.text!~="over before"
+# It lies there for the hook of each, and the chat has one word.
+newtab S /bin/sh
+say S clear; for p in A B; do cp with-prompt/$p $p.txt; done; echo copied-$((1+1))
+expect S.text~="copied-2"
+expect A.txt~="Then go on with your work. These subagents of yours were cut too: writer one, reader two. Look at what they had done, and start again what is still needed."
+expect B.txt~="Then go on with your work." B.txt!~="These subagents" B.txt!~="over before"

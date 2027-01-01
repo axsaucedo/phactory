@@ -1,0 +1,9 @@
+# An agent that asks something in the moment its turn begins has taken the message. The message stands above with the mark of a line to type in, and the
+# mark in the list of answers is not at the edge, so ph took the one for a line that was not sent, and its sender heard that no turn had begun.
+ref: rp01 on GitHub, 1 January 2027, where the question came 1 ms after the turn began
+size 120 30
+write asks.sh "printf '\\033]7501;state=idle\\033\\\\'; read x; clear; printf '❯ %s\\n\\n Do you want to proceed?\\n ❯ 1. Yes\\n   2. No\\n' \"$x\"; printf '\\033]7501;state=blocked:kind=permission\\033\\\\'; read y"
+newtab A /bin/sh asks.sh
+expect A.state=idle
+phrun T tell A --wake "touch it"
+expect@15 T.code=0 T.out="A taken" A.state=blocked A.text~="❯ From a program outside of ph, not typed by the host user: touch it"
