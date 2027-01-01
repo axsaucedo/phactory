@@ -218,13 +218,16 @@ test: build tools ## Run every workflow in tests/workflows against ph, but for t
 	@$(call once,mermaid,micro-mermaid/src micro-mermaid/tests micro-mermaid/Cargo.toml Makefile $(wildcard rust-toolchain.toml),cargo test --release --locked --quiet $(MERMAID))
 	@($(call once,units,src build.rs Cargo.toml Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet)) > tmp/units.log 2>&1 & units=$$!; \
 	shader=; if [ -n "$(ALL)" ] && [ -x tmp/venv/bin/python ]; then tmp/venv/bin/python tools/shadercheck.py > tmp/shader.log 2>&1 & shader=$$!; fi; \
-	$(WORKFLOWS) --json tmp/test.json $(if $(ALL),--all yes); bad=$$?; \
+	$(WORKFLOWS) --json tmp/test.json $(if $(ALL),--all yes --only "$$(python3 -B tools/parts.py 1/1)"); bad=$$?; \
 	wait $$units || bad=1; cat tmp/units.log; \
 	if [ -n "$$shader" ]; then if wait $$shader; then echo "shader-check: $$(grep -c '^ok' tmp/shader.log) checks passed"; else bad=1; echo "shader-check failed:"; grep -v '^ok' tmp/shader.log; fi; \
 	elif [ -n "$(ALL)" ]; then echo "shader-check: NOT RUN, its packages are not here: make shader-check"; fi; exit $$bad
 
-test-all: ## Run everything whatever passed before: the check before a merge
+# Inside a run of ph heavy, what judges time waits until nothing else runs. Anywhere else it just runs.
+TIMED := $(if $(HEAVY_HELD),env HEAVY_SUITE=1 ph heavy)
+test-all: ## Run everything whatever passed before, and last and by themselves those that judge a time: the check before a merge
 	@$(MAKE) test ALL=1
+	@$(TIMED) $(MAKE) test-part -o build -o tools PART=alone
 
 # While one works: a ph without optimisation, which is there in seconds. The one that is shipped is played by test-all.
 build-quick: | $(GHOSTTY_DIR)/VERSION
