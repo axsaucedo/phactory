@@ -1,6 +1,5 @@
-# Of ph heavy: a whole suite takes all three places, begins only below a load of 80, and there is one at a time, known by its name (test-all,
-# battery, crash) or by HEAVY_SUITE=1. It has its turn in the row. What is set from outside makes the rule
-# only stricter. What the Mac says is in a file here, as in mac6. ph heavy looks 5 times as often here as in the other tests (PH_PACE).
+# Of ph heavy: a whole suite, which is one with HEAVY_SUITE=1, takes all places, and there is one at a time. It has its turn in the row.
+# What the Mac says is in a file here, as in mac6. ph heavy looks 5 times as often here as in the other tests (PH_PACE).
 ref: the coordinator of ph, 28 December 2026: "three whole suites run side by side through it", and "a suite must not starve behind small jobs"
 size 150 40
 newtab S /bin/sh
@@ -15,47 +14,45 @@ write looks.pl "use Time::HiRes qw(stat time sleep); my $end = time + 10; for (1
 # A ticket is named by its second, and within one by its pid, so who is to be behind another comes in a later second.
 write later.pl "use Time::HiRes qw(time sleep); sleep 1.02 - (time - int time)"
 # Two suites and two others: one suite begins, and nothing beside it. The suite is not said to the command.
-write suites.sh "rm -f said; touch hold.suite; : > ran; for i in 1 2; do HEAVY_SUITE=1 sh h.sh sh job.sh suite suite 2>> said & sh until.sh grep -q suite ran; done; sh until.sh grep -q places said; perl later.pl; for i in 1 2; do sh h.sh sh job.sh j suite 2>> said & done; until [ $(grep -c 'others came' said) = 2 ]; do sleep 0.05; done; perl looks.pl; sort ran | uniq -c | tr -s ' '; cat said"
+write suites.sh "rm -f said; touch hold.suite; : > ran; for i in 1 2; do HEAVY_SUITE=1 sh h.sh sh job.sh suite suite 2>> said & sh until.sh grep -q suite ran; done; sh until.sh grep -q whole said; perl later.pl; for i in 1 2; do sh h.sh sh job.sh j suite 2>> said & done; until [ $(grep -c 'others came' said) = 2 ]; do sleep 0.05; done; perl looks.pl; sort ran | uniq -c | tr -s ' '; cat said"
 say S clear; sh suites.sh
-expect@10 S.text~=" 1 suite\n" S.text!~=" 1 j\n" S.text~="ph heavy: waiting, others came before it" S.text~="the 3 places at this load are taken"
+expect@10 S.text~=" 1 suite\n" S.text!~=" 1 j\n" S.text~="ph heavy: waiting, others came before it" S.text~="waiting, a whole suite begins once nothing else runs"
 say S clear; rm hold.suite; until [ $(grep -c . ran) = 4 ]; do sleep 0.05; done; sort ran | uniq -c | tr -s ' '
 expect@40 S.text~=" 2 j\n 2 suite\n" S.text!~="leaks"
-# A suite of ph by its name, at a load where one other could begin.
-write load "80 50 1"
-write make.sh "rm -f said; ( sh h.sh sh -c 'echo ran the suite' test-all > out 2> said & ); until [ -s said ]; do sleep 0.1; done; cat said out"
+# A suite waits for memory as the others do.
+write load "80 50 4"
+write make.sh "rm -f said; ( HEAVY_SUITE=1 sh h.sh sh -c 'echo ran the suite' > out 2> said & ); until [ -s said ]; do sleep 0.1; done; cat said out"
 say S clear; sh make.sh
-expect@10 S.text~="ph heavy: waiting, the load is 80, and a whole suite begins below 80" S.text!~="ran the suite"
+expect@10 S.text~="ph heavy: waiting, macOS calls its memory critical" S.text!~="ran the suite"
 write load "79 50 1"
 say S clear; until [ -s out ]; do sleep 0.05; done; cat out
 expect@25 S.text~="ran the suite"
-# HEAVY_LOAD and HEAVY_SLOTS from outside make it stricter and never looser, and the command does not get them.
-write load "125 90 1"
-write strict.sh "rm -f said; ( HEAVY_LOAD=$1 HEAVY_SLOTS=$2 sh h.sh sh -c 'echo ran [$HEAVY_LOAD$HEAVY_SLOTS]' > out 2> said & ); until [ -s said ]; do sleep 0.1; done; cat said out"
-say S clear; sh strict.sh 140 6
-expect@10 S.text~="the load is 125, above 120" S.text!~="ran ["
-write load "50 90 1"
-say S clear; until [ -s out ]; do sleep 0.05; done; cat out; sh strict.sh 45 6
-expect@25 S.text~="ran []" S.text~="the load is 50, above 45"
+# A calm of none holds all back, a suite too, also with the word +suite.
+write heavy/calm "50 0 +suite"
 write load "30 90 1"
-say S clear; until [ -s out ]; do sleep 0.05; done; echo all we''nt
-expect@25 S.text~="all went"
-# It keeps its rank while too little of the processor is idle, and the one behind it waits too. The suite takes all
+write none.sh "rm -f said; ( HEAVY_SUITE=1 sh h.sh sh -c 'echo ran the suite' > out 2> said & ); until [ -s said ]; do sleep 0.1; done; perl looks.pl; cat out; echo no''ne"
+say S clear; sh none.sh
+expect@10 S.text~="none" S.text!~="ran the suite"
+say S clear; rm heavy/calm; until [ -s out ]; do sleep 0.05; done; cat out
+expect@25 S.text~="ran the suite"
+# It keeps its rank while there is too little memory, and the one behind it waits too. The suite takes all
 # the places: so what the two write is in the order in which ph let them go.
-write load "35 0 1"
-write rank.sh "rm -f said; : > ran; sh h.sh sh -c 'echo suite >> ran' test-all 2>> said & until [ -s said ]; do sleep 0.05; done; perl later.pl; sh h.sh sh -c 'echo plain >> ran' 2>> said & until [ $(grep -c . said) = 2 ]; do sleep 0.05; done; echo none $(cat ran); echo '60 90 1' > load; wait; cat said; echo rank $(cat ran); echo ran''ked"
+write load "35 50 4"
+write rank.sh "rm -f said; : > ran; HEAVY_SUITE=1 sh h.sh sh -c 'echo suite >> ran' 2>> said & until [ -s said ]; do sleep 0.05; done; perl later.pl; sh h.sh sh -c 'echo plain >> ran' 2>> said & until [ $(grep -c . said) = 2 ]; do sleep 0.05; done; echo none $(cat ran); echo '60 90 1' > load; wait; cat said; echo rank $(cat ran); echo ran''ked"
 say S clear; sh rank.sh
 expect@40 S.text~="ranked"
-expect S.text~="none\n" S.text~="waiting, 0% of the processor is idle, and it takes 40%\nph heavy: waiting, others came before it\nrank suite plain\n"
-# It stands in the row as the others do. While it is the first one, a place that comes free is kept for it until it has all three, and
-# those that came later go after it. While it runs the load goes up to one place, so of those one begins after the other.
+expect S.text~="none\n" S.text~="waiting, macOS calls its memory critical\nph heavy: waiting, others came before it\nrank suite plain\n"
+# It stands in the row as the others do. While it is the first one, a place that comes free is kept for it until it has all, and
+# those that came later go after it. While it runs the places go down to one, so of those one begins after the other.
 write load "30 50 1"
-write row.sh "touch hold.a hold.b hold.c; : > ran; for j in a b c; do sh h.sh sh job.sh $j $j & until grep -q $j ran; do sleep 0.05; done; done; rm -f said.*; touch hold.suite; sh h.sh sh -c 'echo suite >> ran; while [ -e hold.suite ]; do sleep 0.1; done' test-all 2> said.s & until [ -s said.s ]; do sleep 0.05; done; for j in d e; do perl later.pl; sh h.sh sh job.sh $j $j 2> said.$j & until [ -s said.$j ]; do sleep 0.05; done; done; rm hold.a hold.b; perl looks.pl; echo kept $(cat ran); rm hold.c; until grep -q suite ran; do sleep 0.05; done; echo '100 50 1' > load; rm hold.suite; until [ $(grep -c . ran) = 6 ]; do sleep 0.05; done; echo order $(cat ran); wait; echo in-a-r''ow"
+write row.sh "touch hold.a hold.b hold.c; : > ran; for j in a b c; do sh h.sh sh job.sh $j $j & until grep -q $j ran; do sleep 0.05; done; done; rm -f said.*; touch hold.suite; HEAVY_SUITE=1 sh h.sh sh -c 'echo suite >> ran; while [ -e hold.suite ]; do sleep 0.1; done' 2> said.s & until [ -s said.s ]; do sleep 0.05; done; for j in d e; do perl later.pl; sh h.sh sh job.sh $j $j 2> said.$j & until [ -s said.$j ]; do sleep 0.05; done; done; rm hold.a hold.b; perl looks.pl; echo kept $(cat ran); rm hold.c; until grep -q suite ran; do sleep 0.05; done; echo 1 > heavy/places; rm hold.suite; until [ $(grep -c . ran) = 6 ]; do sleep 0.05; done; echo order $(cat ran); wait; echo in-a-r''ow"
 say S clear; sh row.sh
 expect@60 S.text~="in-a-row"
 expect S.text~="kept a b c\n" S.text~="order a b c suite d e\n"
 # A file calm that lets one at a time go keeps a suite out, though nothing else runs. With the word +suite, as the guard of the Mac writes
 # it, the suite goes, and nothing beside it: not while another runs, and none while it runs.
 write load "30 50 1"
+write heavy/places "6"
 write heavy/calm "50 1 me"
 write out.sh "rm -f said.*; : > ran; HEAVY_SUITE=1 sh h.sh sh job.sh suite none 2> said.s & until [ -s said.s ]; do sleep 0.1; done; perl looks.pl; cat said.s; echo kept [$(cat ran)]; echo '50 1 +suite the guard' > heavy/calm; wait; echo then $(cat ran); echo let-i''n"
 say S clear; sh out.sh

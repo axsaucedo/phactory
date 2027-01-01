@@ -302,8 +302,8 @@ pub fn login() -> bool {
     unsafe { !libc::getpwuid(libc::getuid()).is_null() }
 }
 
-/// For the tests PH_LOAD_FILE names a file with what the Mac would say: the load, and after it how much of the processor is idle and
-/// the level of the memory, where a test needs them. What is not there is what a machine cannot tell. None without that variable.
+/// For the tests PH_LOAD_FILE names a file with what the Mac would say: the load, and after it how much of the processor is idle,
+/// the level of the memory and how much of it is available, where a test needs them. What is not there is what a machine cannot tell. None without that variable.
 fn told(n: usize) -> Option<Option<f64>> {
     let f = std::env::var_os("PH_LOAD_FILE")?;
     Some(std::fs::read_to_string(f).ok().and_then(|t| t.split_whitespace().nth(n)?.parse().ok()))
@@ -315,6 +315,14 @@ pub fn idle() -> Option<u64> {
         return told.map(|n| n as u64);
     }
     os::idle()
+}
+
+/// How much of the memory is available, in percent.
+pub fn free() -> Option<u64> {
+    if let Some(told) = told(3) {
+        return told.map(|n| n as u64);
+    }
+    os::free()
 }
 
 /// What macOS says of its memory: 1 is well, 2 a warning, 4 critical.

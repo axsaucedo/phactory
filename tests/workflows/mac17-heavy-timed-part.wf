@@ -1,0 +1,43 @@
+# A run of ph heavy has one place, and a part of it that judges time has the Mac for itself: HEAVY_SUITE=1 ph heavy inside the run. That part begins
+# once nothing else runs, and nothing begins beside it. Two runs that come to such a part at once do not wait for each other for ever.
+ref: the accepted piece of 1 January 2027: more runs side by side, and a whole suite is alone only for its timed part
+size 150 40
+newtab S /bin/sh
+# Whatever waits here ends by itself, or a test that fails would leave it waiting for ever: ph heavy by an alarm, a job after a minute.
+write h.sh "export PH_PACE=20; exec perl -e 'alarm 90; exec @ARGV' $PH_BIN heavy \"$@\""
+write job.sh "echo +$1 >> ran; n=0; while [ -e hold.$1 ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done; echo -$1 >> ran"
+write has.sh "until grep -q -e \"$1\" $2; do sleep 0.05; done"
+# A run with a first part beside the others and then one that judges time.
+write run.sh "sh job.sh $1; HEAVY_SUITE=1 sh h.sh sh job.sh timed-$1 2> said.$1"
+write load "30 50 1"
+# x and the run a are on. a comes to its timed part and waits for x, and c, which comes then, for a.
+write part.sh "touch hold.x hold.timed-a; : > ran; : > said.a; sh h.sh sh job.sh x & sh has.sh +x ran; sh h.sh sh run.sh a & sh has.sh waiting said.a; sh h.sh sh job.sh c 2> said.c & sh has.sh waiting said.c; sleep 0.5; echo before: $(cat ran); rm hold.x; sh has.sh +timed-a ran; sleep 0.5; echo beside: $(cat ran); rm hold.timed-a; wait; echo all: $(cat ran); cat said.a said.c; echo do''ne"
+say S clear; sh part.sh
+expect@60 S.text~="\ndone"
+expect S.text~="before: +x +a -a\n" S.text~="beside: +x +a -a -x +timed-a\n" S.text~="all: +x +a -a -x +timed-a -timed-a +c -c\n"
+expect S.text~="ph heavy: waiting, this part judges time and 1 other still runs\nph heavy: waiting, a part that judges time has the Mac for itself"
+# Two runs at their timed parts at once: one after the other, and both end.
+write two.sh "touch hold.a hold.b; : > ran; for j in a b; do sh h.sh sh run.sh $j & sh has.sh +$j ran; done; rm hold.a hold.b; wait; echo two: $(grep timed ran | sed 's/-[ab]$//' | tr '\n' ' '); echo bo''th"
+say S clear; sh two.sh
+expect@60 S.text~="\nboth"
+expect S.text~="two: +timed -timed +timed -timed"
+# A run that is whole alone has such a part at once.
+write whole.sh ": > ran; HEAVY_SUITE=1 sh h.sh sh run.sh w; echo whole: $(cat ran)"
+say S clear; sh whole.sh
+expect@30 S.text~="whole: +w -w +timed-w -timed-w"
+# Nor does one within such a part wait for its own, or one within a run of a ph from before, which did not name its places.
+write in.sh "HEAVY_SUITE=1 sh h.sh sh job.sh in"
+write deep.sh ": > ran; sh h.sh sh -c 'HEAVY_SUITE=1 sh h.sh sh in.sh'; sh h.sh sh -c 'unset HEAVY_PLACE; HEAVY_SUITE=1 sh h.sh sh job.sh old'; echo deep: $(cat ran)"
+say S clear; sh deep.sh
+expect@30 S.text~="deep: +in -in +old -old"
+# Two such parts of one run side by side, and another run beside it: all end, and no two of the three at once.
+write pair.sh "HEAVY_SUITE=1 sh h.sh sh job.sh timed-p 2> said.p & HEAVY_SUITE=1 sh h.sh sh job.sh timed-q 2> said.q; wait"
+write side.sh "touch hold.a; : > ran; : > said.a; sh h.sh sh run.sh a & sh has.sh +a ran; sh h.sh sh pair.sh & rm hold.a; wait; echo side: $(grep timed ran | sed 's/-[apq]$//' | tr '\n' ' '); echo thr''ee"
+say S clear; sh side.sh
+expect@60 S.text~="\nthree"
+expect S.text~="side: +timed -timed +timed -timed +timed -timed"
+# While one has the Mac, ph heavy --now says why nothing begins.
+write now.sh "touch hold.timed-n; : > ran; sh h.sh sh run.sh n & sh has.sh +timed-n ran; $PH_BIN heavy --now | head -2; rm hold.timed-n; wait; echo sai''d"
+say S clear; sh now.sh
+expect@30 S.text~="\nsaid"
+expect S.text~="1 run, 0 wait, at most 6 at once" S.text~="A part that judges time has the Mac for itself or waits for that, so nothing else begins"

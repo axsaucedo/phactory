@@ -41,12 +41,18 @@ pub struct Run {
     load: f64,
     commit: String,
     why: String,
+    /// It was started by another run, and has its place.
+    inside: bool,
+    /// The piece of work that it is for, if there is one.
+    piece: String,
+    /// Not a run: from now on so many may run at once, and `what` says why.
+    places: usize,
 }
 
 impl Run {
-    pub fn asked(dir: &str, cmd: &[String]) -> Run {
+    pub fn asked(dir: &str, cmd: &[String], inside: bool, piece: &str) -> Run {
         let folder = std::env::current_dir().map_or(String::new(), |d| d.to_string_lossy().into_owned());
-        let run = Run { id: format!("{}.{}", clock::millis(), std::process::id()), what: what(cmd), folder, pane: client::my_pane(), asked: clock::epoch(), ..Run::default() };
+        let run = Run { id: format!("{}.{}", clock::millis(), std::process::id()), what: what(cmd), folder, pane: client::my_pane(), asked: clock::epoch(), inside, piece: piece.trim_matches('-').into(), ..Run::default() };
         run.write(dir);
         run
     }
@@ -77,6 +83,7 @@ impl Run {
 
     fn state(&self) -> &'static str {
         match self {
+            r if r.places > 0 => "places",
             r if r.ended > 0 && r.code == 0 => "green",
             r if r.ended > 0 => "red",
             r if !r.lives() => "cut",
@@ -91,6 +98,19 @@ impl Run {
         let or_now = |t: i64| if t > 0 { Some(t) } else { now };
         (or_now(self.began).map(|b| b - self.asked), or_now(self.ended).filter(|_| self.began > 0).map(|e| e - self.began))
     }
+}
+
+/// How many may run at once has changed, and why by who changed it.
+pub fn places(dir: &str, old: usize, new: usize, why: &str) {
+    let now = clock::epoch();
+    let what = format!("from {old} to {new} at once: {why}");
+    Run { id: format!("{}.{}", clock::millis(), std::process::id()), what, asked: now, began: now, ended: now, load: proc::load().unwrap_or(0.0), places: new, ..Run::default() }.write(dir);
+}
+
+/// The runs in that state, `runs` or `waits`. One inside another run is a part of that one.
+pub fn open_runs(dir: &str, state: &str) -> Vec<serde_json::Value> {
+    let all = read(dir);
+    all.iter().filter(|r| r.state() == state && !r.inside).map(|r| json!({"what": r.what, "piece": r.piece, "pane": r.pane, "folder": r.folder, "asked": r.asked, "began": r.began})).collect()
 }
 
 /// The commit of this folder, from the files of git. Asking git itself would be a second process below `ph heavy`, which the log of ph could take
@@ -202,7 +222,7 @@ pub fn list(dir: &str, day: &str, as_json: bool) -> Result<String, String> {
     let runs: Vec<_> = all.iter().map(|r| (r, r.state(), r.took())).filter(|(r, s, _)| date(r.asked) == day || now(s)).collect();
     if as_json {
         let all = runs.iter().map(|(r, state, (waited, ran))| {
-            json!({"what": r.what, "folder": r.folder, "commit": r.commit, "pane": r.pane, "state": state, "why": r.why, "code": (r.ended > 0).then_some(r.code), "asked": r.asked, "began": r.began, "ended": r.ended, "waited": waited, "ran": ran, "load": r.load})
+            json!({"what": r.what, "piece": r.piece, "folder": r.folder, "commit": r.commit, "pane": r.pane, "state": state, "why": r.why, "code": (r.ended > 0).then_some(r.code), "asked": r.asked, "began": r.began, "ended": r.ended, "waited": waited, "ran": ran, "load": r.load})
         });
         return Ok(json!(all.collect::<Vec<_>>()).to_string());
     }
@@ -213,9 +233,13 @@ pub fn list(dir: &str, day: &str, as_json: bool) -> Result<String, String> {
     }).collect();
     let red = if words.is_empty() { String::new() } else { format!(" ({})", words.join(", ")) };
     let (waited, ran) = runs.iter().fold((0, 0), |s, r| (s.0 + r.2.0.unwrap_or(0), s.1 + r.2.1.unwrap_or(0)));
-    let mut out = vec![format!("{day}: {} runs, {} green, {} red{red}, {} cut, {} run now, {} wait. Waited {} in all, ran {}", runs.len(), count("green"), count("red"), count("cut"), count("runs"), count("waits"), long(waited), long(ran))];
+    let mut out = vec![format!("{day}: {} runs, {} green, {} red{red}, {} cut, {} run now, {} wait. Waited {} in all, ran {}", runs.len() - count("places"), count("green"), count("red"), count("cut"), count("runs"), count("waits"), long(waited), long(ran))];
     let home = std::env::var("HOME").unwrap_or_default();
     for (r, state, (waited, ran)) in &runs {
+        if r.places > 0 {
+            out.push(format!("{}  {}", auto::clock(r.asked), r.what));
+            continue;
+        }
         let how = if *state == "red" { format!("red {} {}", r.code, r.why) } else { state.to_string() };
         let folder = r.folder.strip_prefix(&home).filter(|_| !home.is_empty()).map_or(r.folder.clone(), |f| format!("~{f}"));
         let span = |t: &Option<i64>| t.map_or("-".into(), long);
@@ -226,7 +250,7 @@ pub fn list(dir: &str, day: &str, as_json: bool) -> Result<String, String> {
 }
 
 /// `45s`, `4m`, `2h05`.
-fn long(secs: i64) -> String {
+pub fn long(secs: i64) -> String {
     match secs {
         ..60 => format!("{}s", secs.max(0)),
         60..3600 => format!("{}m", secs / 60),

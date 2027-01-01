@@ -7,7 +7,7 @@ newtab A fake agent
 expect A.state=idle
 say A work
 expect A.state=working
-write load 125.2
+write load "3.5 50 4"
 say A spawn $PH_BIN heavy sh -c 'echo $$ > ran.pid; exec sleep 77' 2> heavy.txt
 write waits.sh "until grep -q waiting heavy.txt; do sleep 0.1; done; echo it-waits-$((1+1))"
 say S sh waits.sh

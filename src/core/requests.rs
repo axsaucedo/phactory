@@ -810,6 +810,11 @@ impl Core {
                 Ok(said) => Reply::text(said.into()),
                 Err(e) => Reply::err(e),
             },
+            // `ph heavy --places`: in `argv` the number, and why.
+            "heavy" => match crate::heavy::set_places(r.argv.first().map_or("", String::as_str), &r.argv.iter().skip(1).cloned().collect::<Vec<_>>().join(" ")) {
+                Ok(said) => Reply::text(said),
+                Err(e) => Reply::err(e),
+            },
             // `ph notify`: the mode, how many went today and where the log is.
             "notify" => Reply::text(self.notify.how().to_string()),
             // `ph auto`: `text` is what to do, as JSON (auto/cli.rs).

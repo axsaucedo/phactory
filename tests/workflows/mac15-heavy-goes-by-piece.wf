@@ -14,9 +14,10 @@ write phantom/work/shop/e4f.md "id: e4f\nsession: B\n"
 # Whatever waits here ends by itself, or a test that fails would leave it waiting for ever: ph heavy by an alarm, a job after a minute.
 write h.sh "PH_PANE=$1; export PH_PANE; shift; exec perl -e 'alarm 90; exec @ARGV' $PH_BIN heavy \"$@\""
 write job.sh "echo $1 >> ran; n=0; while [ -e hold.$1 ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done"
-# There is one place at this load, and first has it. The panes that are named wait for it, more than a second apart, since a place in the row is by the second.
+# There is one place, and first has it. The panes that are named wait for it, more than a second apart, since a place in the row is by the second.
 write line.sh "touch hold.first; : > ran; sh h.sh S sh job.sh first & until grep -q first ran; do sleep 0.1; done; for p in $@; do rm -f said; sh h.sh $p sh job.sh $p 2> said & until [ -s said ]; do sleep 0.1; done; sleep 1.1; done; [ ! -e moved ] || mv moved phantom/work/priority.md; rm hold.first; wait; echo order: $(cat ran); echo left-$(ls heavy/next | wc -l | tr -d ' ')"
 write load "100 50 1"
+write heavy/places "1"
 # D is started by B, and has no piece of its own. C says which one it is at.
 write set.sh "PH_PANE=B $PH_BIN new --hidden -n D /bin/sh; PH_PANE=C $PH_BIN about 'c3d: the door, ends at a commit'; echo set-$((1+1))"
 say S clear; sh set.sh

@@ -4,7 +4,7 @@ ref: the design record 005-asks, step 5 of the proposal
 size 120 40
 # The folder of the test is in ph's own repository, where a commit of this minute would count as a step (j19).
 write .git "none"
-write load 125
+write load "5 50 4"
 newtab S /bin/sh
 # ph looks at it a moment after the clock has gone on, on a full Mac a longer one.
 write row.sh "until $PH_BIN waiting | grep -q \"$1\"; do sleep 0.1; done; echo row-$((1+1))"
