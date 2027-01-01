@@ -771,7 +771,12 @@ impl Core {
                 self.answered(t.pane, t.yes.take());
                 return Some(Ok("taken"));
             }
-            Step::Sent if over => return Some(Err("the text was typed and submitted, but its agent has not begun a turn; ph read shows what is there".into())),
+            Step::Sent if over => {
+                if p.has_in_line(&t.text) {
+                    self.panes.entry(t.pane).and_modify(|p| p.line = None); // as above
+                }
+                return Some(Err("the text was typed and submitted, but its agent has not begun a turn; ph read shows what is there".into()));
+            }
             _ => {}
         }
         None

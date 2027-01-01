@@ -53,3 +53,17 @@ advance 500000
 expect B.state=idle W.code=
 advance 110000
 expect@15 W.code=2 W.err~="B" W.err~="has not begun a turn in 10 minutes" B.state=idle
+# ph has given up, and its text stands there still. What comes now waits, and is not joined to it.
+advance 15000
+phrun K tell B "behind what stands"
+expect@10 K.code=0 K.out="B held" B.text!~="behind what stands"
+# Somebody presses Enter once it takes one, and then that arrives.
+say S clear; rm refuses; echo gone-$((2+1))
+expect S.text~="gone-3"
+phrun E send B --key Enter
+expect E.code=0
+expect@10 B.state=working B.text~="took 1 lines: From ph: ph stopped at"
+advance 11000
+expect@10 B.text~="queued"
+say B finish
+expect@5 B.text~="not typed by the host user: behind what stands"
