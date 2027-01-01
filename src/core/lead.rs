@@ -90,8 +90,10 @@ const REPORTS: [&str; 10] = ["given", "going", "review", "question", "stuck", "w
 
 /// The pieces of work that this session has, by the files of `ph work`: none that has ended, and none of which it has said done.
 fn unfinished(dir: &str, session: &str) -> Vec<String> {
-    let folders = std::fs::read_dir(format!("{dir}/phantom/work")).into_iter().flatten().flatten().filter_map(|e| std::fs::read_dir(e.path()).ok());
-    let mut all: Vec<String> = folders.flatten().flatten().filter_map(|e| piece(&e.path(), session)).collect();
+    let files = |d: std::path::PathBuf| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path());
+    // In the folder of its workstream, or beside them where there are none.
+    let top: Vec<_> = files(format!("{dir}/phantom/work").into()).collect();
+    let mut all: Vec<String> = top.iter().cloned().chain(top.iter().cloned().flat_map(files)).filter_map(|p| piece(&p, session)).collect();
     all.sort();
     all
 }
