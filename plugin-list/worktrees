@@ -1,11 +1,11 @@
 about = every git worktree of every repository: create, land, clean up
 author = Alejandro Saucedo
-said = Its feed runs your own wtt list when ph starts and then at most every 15 minutes, and shows how many worktrees are finished. Its command and its key run wtt, which has to be installed and can delete worktrees when you tell it to. The feed itself writes nothing and does not use the network.
-approved = 
+said = Its feed runs your own phorest list when ph starts and then at most every 15 minutes, and shows how many worktrees are finished. Its command and its key run phorest, which has to be installed and can delete worktrees when you tell it to. The feed itself writes nothing and does not use the network.
+approved = 2026-12-29
 source = https://github.com/axsaucedo/phactory
 folder = plugins/worktrees
-commit = 089c0d2a3e43a025ccf91ea4ad2088a167e7a091
+commit = be505ce2da8990157982fe4e80c7fe4ff6961440
 licence = LICENSE
 
-24cd3cf1632206181e34ef2f55f07827f0214bf582c97e6eac9a63f809f06b78  plugin.conf
-5567dabe19680030dbdbc8708a755f0de232e36250a545167f9a1166b4fc956c  feed
+00c3a45451bbe7b156b17337a39a44e2929d60e427964686b5373cdfb3cb230c  plugin.conf
+95445b07eb8703025df2c56e2b4340104afca70e285879116756b3039b4cab25  feed
