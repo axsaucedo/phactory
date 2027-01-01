@@ -21,7 +21,7 @@ write hears ""
 say S clear; sh room.sh
 expect@60 S.text~="room-2"
 advance 60000
-phrun P tell A "me too"
+phrun P tell --wake A "me too"
 expect@10 P.code=0 P.out="A held" A.text~="> half" A.text!~="me too"
 termkeys T x Enter
 expect@10 A.text~="said: halfx\n"

@@ -503,14 +503,9 @@ impl Core {
             // `ph done`: the work of this turn is done, and `text` shows it.
             "done" => match need(target) {
                 Ok(id) => {
-                    self.says_done(id, &r.text, r.argv.first().map_or("", String::as_str));
+                    self.says_done(id, &r.text);
                     Reply::ok()
                 }
-                Err(e) => e,
-            },
-            // `ph tried`: what came of it when somebody else tried what the session in `pane` built.
-            "tried" => match need(target) {
-                Ok(id) => self.was_tried(id, if self.they_ask(&r) { "" } else { &r.from }, &r.text, r.all).map_or_else(Reply::err, |_| Reply::ok()),
                 Err(e) => e,
             },
             // `ph then`: what the session in `pane` is told after the next restart, or nothing if `text` is empty.
@@ -984,7 +979,7 @@ impl Core {
                 // Without what ph gave it of a setting, which can name what is nobody else's business.
                 "argv": p.argv.iter().take(1).chain(p.argv.iter().skip(1 + p.given)).collect::<Vec<_>>(), "pid": p.pid, "exit": p.exit, "mode": if p.copy.is_some() { "copy" } else { "" },
                 "scroll": p.back().map(|(n, of)| format!("{n}/{of}")).unwrap_or_default(),
-                "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "to_try": p.to_try, "about": p.about, "children": children::json(p),
+                "shown": shown, "waiting_since": self.waits_since(p).map(|w| index::now() - (clock::epoch() - w.0)), "prog": fg.prog, "cwd": fg.cwd, "msg": p.msg, "needs": p.needs, "yes": if p.needs.is_empty() { "" } else { &p.either[0] }, "no": if p.needs.is_empty() { "" } else { &p.either[1] }, "why_done": p.proof, "about": p.about, "children": children::json(p),
                 "session": p.session(),
                 // When its agent came into its state, in seconds since 1970.
                 "since": (p.state != State::None).then(|| index::now() - p.since.elapsed().as_secs() as i64),

@@ -215,7 +215,7 @@ class Rig(World):
     def ask(self, pane, command):
         """By a message, once the last turn is over: it waits for 10 seconds after a key that the person pressed there."""
         until(lambda: self.pane(pane)['state'] in ('idle', 'done'), 60, pane + ' at rest')
-        until(lambda: self.run('tell', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane); self.note()
+        until(lambda: self.run('tell', '--wake', pane, 'RUN: %s :END' % command).returncode == 0, 30, 'a message for ' + pane); self.note()
 
 class Agent:
     def __init__(self, rig, name): self.rig, self.name = rig, name
@@ -418,7 +418,7 @@ class Agent:
             all = [pane] + (['phantom'] if r.real else [])
             if r.real: until(lambda: r.pane('phantom')['state'] in ('idle', 'done'), 60, 'the phantom at rest')
             # With a question, or the phantom's hook keeps it for its next turn.
-            for p in all: r.ph('tell', p, 'HOLD-THE-TURN?')
+            for p in all: r.ph('tell', '--wake', p, 'HOLD-THE-TURN?')
             until(lambda: all_work(all), 30, 'the turns'); time.sleep(7)
             assert all_work(all), 'a turn has ended too early'
             r.restart(); r.person()
@@ -486,7 +486,7 @@ class Agent:
                 assert not lit(), 'it ran unasked'
                 r.answer(word, c)
                 # Not once it is at rest: Copilot 1.0.130-16 can say `working` after this question until its next turn is over.
-                until(lambda: r.run('tell', c, 'RUN: touch on.txt :END').returncode == 0, 30, 'a message for ' + c)
+                until(lambda: r.run('tell', '--wake', c, 'RUN: touch on.txt :END').returncode == 0, 30, 'a message for ' + c)
                 r.card(c, 'touch on.txt'); r.answer('yes', c); until((folder / 'on.txt').exists, 15, 'the file'); rest(c)
                 if word == 'yes': until(lit, 20, 'the word of the extension')
                 else: assert not lit(), 'it ran after a no'
@@ -504,7 +504,7 @@ class Agent:
                 texts = {str(f): f.read_text(errors='replace') for f in (r.codex / 'sessions').rglob('rollout-*.jsonl')}
                 return {f: t for f, t in texts.items() if word in t and 'a concise, single-line task title' not in t}
             def prompt(pane, word):
-                rest(pane); until(lambda: r.run('tell', pane, 'Say DONE for ' + word).returncode == 0, 30, 'a message for ' + pane)
+                rest(pane); until(lambda: r.run('tell', '--wake', pane, 'Say DONE for ' + word).returncode == 0, 30, 'a message for ' + pane)
                 until(lambda: having(word), 30, 'the rollout with ' + word); rest(pane)
             def check(step, words):
                 time.sleep(3)  # ph looks a second after a pane has printed
@@ -697,7 +697,7 @@ claude -p "RUN: git push -q -f origin main :END" < /dev/null; echo "end""ed"; sl
             for tokens in (100000, 345000, 350000):
                 r.model.tokens = tokens
                 for pane in panes:
-                    rest(pane); had = len(r.model.of('session')); until(lambda: r.run('tell', pane, 'made-up words for %d' % tokens).returncode == 0, 40, 'a message for ' + pane)
+                    rest(pane); had = len(r.model.of('session')); until(lambda: r.run('tell', '--wake', pane, 'made-up words for %d' % tokens).returncode == 0, 40, 'a message for ' + pane)
                     until(lambda: len(r.model.of('session')) > had, 30, 'the turn of ' + pane)
             until(lambda: sum('<summary>' in told(b) for b in r.model.of('session')) >= 2, 30, 'the summaries in the background'); time.sleep(2)
             r.daemon.kill(); r.daemon.wait(); time.sleep(2)

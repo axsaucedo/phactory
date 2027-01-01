@@ -1,0 +1,11 @@
+# A file of ph tell --later that cannot be read is kept under another name: the next message would write over it.
+ref: a reader's finding on the bundle of 1 January 2027
+size 150 30
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+expect A.state=idle
+write later.json "[[\"A\",\"cut in the mid"
+crash
+expect@15 A.state=idle
+say S clear; cat later.json.unreadable-*; ls later.json
+expect@10 S.text~="cut in the mid" S.text~="No such file"

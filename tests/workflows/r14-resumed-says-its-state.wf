@@ -24,9 +24,9 @@ type B "\r"
 type C "\r"
 sleep 2500
 expect A.state=idle A.shown=idle A.session=S1 B.state=blocked B.session=S2 C.state=idle C.shown=idle
-phrun T tell A "go on"
+phrun T tell --wake A "go on"
 expect@10 T.code=0 T.out="A taken" A.text~="not typed by the host user: go on" A.state=working
-phrun U tell B "yes"
+phrun U tell --wake B "yes"
 expect U.code=1 U.err~="B did not get it: it asks something (permission: edit main.go); nothing was typed" B.text!~="outside of ph"
 # It really leaves: then its state goes.
 say C die
@@ -34,5 +34,5 @@ expect@8 C.state=none C.session=
 # One that never said a state may stand at a question that no report tells of, as whether its folder is trusted.
 newtab N fake:claude keys
 expect N.shown=unknown
-phrun V tell N "hello"
+phrun V tell --wake N "hello"
 expect V.code=1 V.err~="N did not get it: its agent has not said its state, and may be asking something; nothing was typed" N.text!~="hello"

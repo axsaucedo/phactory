@@ -16,5 +16,5 @@ expect S.text~="filled code 0" S.text~="4194304 bytes" S.text~="enter code 1"
 write hears ""
 sleep 1000
 advance 60000
-phrun P tell A "me too"
+phrun P tell --wake A "me too"
 expect@10 P.code=0 P.out="A held" A.text~="> half" A.text!~="me too"

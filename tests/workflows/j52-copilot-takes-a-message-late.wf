@@ -9,7 +9,7 @@ newtab D fake agent
 expect C.state=idle D.state=idle
 write came.sh "until grep -q '\"len\":'$1',\"op\":\"tell\"' ph.log; do sleep 0.05; done; echo came-$1"
 # Its line is not there yet. The other pane has the message meanwhile, and this one gets it once, when the line comes.
-phbg A tell C D "go on"
+phbg A tell --wake C D "go on"
 expect D.text~="not typed by the host user: go on" D.state=working
 expect A.code= C.text!~="go on"
 say C box
@@ -17,7 +17,7 @@ expect@10 A.code=0 A.out="C taken\nD taken" C.text~="took 1 lines: From a progra
 # A question that opens while it waits: refused when ph looks next, and nothing is typed into it.
 newtab E fake:copilot agent
 expect E.state=idle
-phbg B tell E "not into a question"
+phbg B tell --wake E "not into a question"
 say L clear; sh came.sh 19
 expect L.text~="came-19"
 say E ask
@@ -28,7 +28,7 @@ newtab G fake:copilot agent
 expect G.state=idle
 type G "half"
 expect G.text~="half"
-phrun H tell G "after theirs"
+phrun H tell --wake G "after theirs"
 expect H.code=0 H.out="G held" G.text!~="after theirs"
 # They send it, and Copilot's line is gone for longer than 10 seconds: it is held on, and arrives once the line is back.
 type G "\r"
@@ -43,7 +43,7 @@ newtab K fake:copilot agent --paste
 expect K.state=idle
 attach
 focus K
-phbg P tell K "after the menu"
+phbg P tell --wake K "after the menu"
 say L clear; sh came.sh 14
 expect L.text~="came-14"
 keys Up
@@ -57,7 +57,7 @@ say C finish
 expect C.state=done
 say C box
 write late "2000"
-phbg M tell C "slow one"
+phbg M tell --wake C "slow one"
 expect@10 C.text~="took 1 lines: From a program outside of ph, not typed by the host user: slow one"
 advance 4000
 expect@10 M.code=0 M.out="C taken" C.state=working
@@ -66,7 +66,7 @@ say C finish
 expect C.state=done
 say C box
 write late "9000000"
-phbg N tell C "no turn"
+phbg N tell --wake C "no turn"
 expect@10 C.text~="took 1 lines: From a program outside of ph, not typed by the host user: no turn"
 advance 4000
 expect N.code=

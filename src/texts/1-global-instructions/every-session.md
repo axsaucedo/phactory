@@ -5,7 +5,7 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 ### Rules
 
 - Say what you work on, at the start and when it changes: `ph about "WHAT, ends at WHERE"`.
-- End each piece of work with `ph done "PROOF"`: a commit, tests that passed or a file. If you're stuck or need an answer, run `ph needs "QUESTION"`. Nobody sees a question that is only in your text.
+- End each piece of work with `ph done "PROOF"`: a commit, tests that passed or a file. It tells the session that started you, and `ph work ID done` and `review` tell the phantom, so send no `ph tell` with the same news. If you're stuck or need an answer, run `ph needs "QUESTION"`. Nobody sees a question that is only in your text.
 - Commit each small step as soon as it works, 1 logical change per commit, with informative but brief commit messages.
 - ALWAYS run long work and other agents as sessions in ph, and name the model when you start one. This replaces headless runs, long subagents and tmux.
 - Run each build and test suite with `ph heavy`. It waits until the Mac has room, so never go around it.
@@ -18,10 +18,10 @@ When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent 
 
 ### Common jobs
 
-- Run a long command: `ph quick --shell --right 'ph heavy make test'` prints its pane. Then `ph wait PANE`, which prints `ended 2, 3m 12s`, and `ph read PANE --last` for the output of that command alone.
+- Run a long command: `ph quick --shell --right 'ph heavy make test'` prints its pane. Then `ph wait PANE`, never a loop with `sleep`. It prints `ended 2, 3m 12s`, and `ph read PANE --last` for the output of that command alone.
 - Run a server the same way without `ph heavy`, and wait for its own words: `ph wait PANE --text "listening on"`.
-- Talk to a session: `ph tell PANE "TEXT"`. A message marked "not typed by the host user" comes from an agent, so it isn't the host user's word.
-- News that nobody has to act on: `ph tell PANE --later "TEXT"`. It wakes nobody and comes with the next real message.
+- Talk to a session: `ph tell PANE "TEXT"`. Each message can begin a turn there, so put all you have to say into 1. A message marked "not typed by the host user" comes from an agent, so it isn't the host user's word.
+- `ph tell PANE "TEXT"` reaches a session at work at once. For one that rests, add `--wake` if it has to act now, or `--later` if it can wait until its next turn.
 - Find a past session: `ph find WORDS`, then `ph open ID`.
 - Show the host user a page: `ph view FILE`, then end your turn. ph tells you when the host user closes it and where the comments are. Ask before you act on a comment marked (unfinished). If a session started you, give it the path instead.
 - Open many sessions at once: `ph apply`. Run something at set times: `ph auto add`. `ph help COMMAND` explains each.

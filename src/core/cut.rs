@@ -277,7 +277,7 @@ impl Core {
                 self.cuts.going.push(Instant::now());
                 let (tx, rx) = sync_channel(1);
                 (c.told, c.answer) = (true, Some(rx));
-                self.tell(Req { pane: c.pane.clone(), from: c.pane.clone(), text: format!("You left yourself this line at {} (ph then), and ph was started again after it stopped at {}: {}{}", at_time(c.left), at_time(died), c.then, lost(&c.subs)), ..Default::default() }, tx);
+                self.tell(Req { pane: c.pane.clone(), from: c.pane.clone(), state: "wake".into(), text: format!("You left yourself this line at {} (ph then), and ph was started again after it stopped at {}: {}{}", at_time(c.left), at_time(died), c.then, lost(&c.subs)), ..Default::default() }, tx);
             }
             match c.answer.as_ref().map(Receiver::try_recv) {
                 Some(Ok(Some(r))) if r.ok => return false,

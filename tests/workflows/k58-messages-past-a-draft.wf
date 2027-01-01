@@ -16,7 +16,7 @@ expect phantom.state=done
 attach
 focus phantom
 # With an empty input too.
-phrun T tell phantom "is it right?"
+phrun T tell --wake phantom "is it right?"
 expect@10 T.out="phantom taken"
 say S clear; $PH_FAKE as phantom sh wait.sh 0
 expect@15 S.text~="code 2\nph woke you: Messages for you" S.text~="\nis it right?\n"
@@ -24,7 +24,7 @@ expect phantom.text!~="is it right" phantom.state=done
 keys m y
 expect phantom.text~="> my"
 # Progress: taken, not typed, and nobody is woken.
-phrun T tell phantom "half of it is built" --json
+phrun T tell --wake phantom "half of it is built" --json
 expect@10 T.code=0 T.out="[{\"answer\":\"taken\",\"pane\":\"phantom\",\"why\":\"\"}]"
 say S clear; $PH_FAKE as phantom sh wait.sh 1
 # It looks at what has come before it waits, and ph's clock ends a wait: so it has looked twice.
@@ -33,12 +33,12 @@ advance 2000
 expect waits>=1
 expect S.text!~="code" phantom.text!~="half of it" phantom.state=done
 # A question wakes it, with both, in their order, each with its sender.
-phrun T tell phantom "may I merge?"
+phrun T tell --wake phantom "may I merge?"
 expect@10 T.out="phantom taken"
 advance 2000
 expect@15 S.text~="code 2\nph woke you: Messages for you" S.text~="From a program outside of ph, not typed by the host user:\nhalf of it is built\n\nFrom a program outside of ph, not typed by the host user:\nmay I merge?\n\nSee to each" S.text~="\nend"
 # Once. And with his own next words comes what is there, once.
-phrun T tell phantom "three quarters"
+phrun T tell --wake phantom "three quarters"
 expect@10 T.out="phantom taken"
 say S clear; sh said.sh 1 'three quarters'; sh said.sh 2 'three quarters'; grep -c 'may I merge' said1
 expect@10 S.text~="1\nend\n0\nend\n0\n"
@@ -47,13 +47,13 @@ expect phantom.text~="> my" phantom.text!~="merge" phantom.text!~="quarters"
 # He has just sent it: that too was refused until now.
 keys Enter
 expect phantom.text~="said: my\n"
-phrun T tell phantom "is it done"
+phrun T tell --wake phantom "is it done"
 expect@10 T.out="phantom taken"
 say S clear; $PH_FAKE as phantom sh wait.sh 3
 expect@15 S.text~="code 2\n" S.text~="\nis it done\n"
 # Progress alone waits for 15 minutes, also over a restart.
 keys h a
-phrun T tell phantom "nearly there"
+phrun T tell --wake phantom "nearly there"
 expect@10 T.out="phantom taken"
 restart
 expect@15 phantom.state=working

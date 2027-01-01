@@ -14,7 +14,7 @@ keys h a l f
 expect A.text~="> half"
 advance 60000
 # Held, and not refused: a draft left standing would block every message to the master session.
-phrun T tell A "me too"
+phrun T tell --wake A "me too"
 expect@10 T.code=0 T.out="A held" T.err=
 expect A.text!~="me too" A.text!~="took" A.state=idle
 # He goes on, and his line goes alone.
@@ -27,7 +27,7 @@ expect@10 A.text~="| me too" A.state=working
 keys w a i t
 advance 60000
 # Held, and not refused: a draft left standing would block every message to the master session.
-phrun T tell A "and me"
+phrun T tell --wake A "and me"
 expect@10 T.code=0 T.out="A held"
 expect A.text!~="and me"
 # He has sent it: now the message is queued, and is one of its own.
@@ -40,7 +40,7 @@ expect A.state=done
 # Taken back letter by letter it is empty, and ph knows it.
 keys a b Backspace Backspace
 advance 11000
-phrun T tell A "third"
+phrun T tell --wake A "third"
 expect@10 T.code=0 T.out="A taken" A.text~="| third"
 say A finish
 expect A.state=done
@@ -49,7 +49,7 @@ paste "some words"
 keys C-u
 advance 60000
 # Held, and not refused: a draft left standing would block every message to the master session.
-phrun T tell A "fourth"
+phrun T tell --wake A "fourth"
 expect@10 T.code=0 T.out="A held" A.text!~="fourth"
 # Enter ends that, and the message arrives.
 keys Enter
@@ -62,7 +62,7 @@ expect A.state=done
 keys o n e \\ Enter
 advance 60000
 # Held, and not refused: a draft left standing would block every message to the master session.
-phrun T tell A "fifth"
+phrun T tell --wake A "fifth"
 expect@10 T.code=0 T.out="A held" A.text!~="fifth"
 keys Enter
 advance 11000
@@ -70,11 +70,11 @@ expect@10 A.text~="| fifth" A.state=working
 say A finish
 expect A.state=done
 # A key while a message is being typed, in the 300 ms before its Enter: it waits, and is a line of his after it.
-phbg R tell A "sixth"
+phbg R tell --wake A "sixth"
 expect A.text~="sixth"
 keys z
 expect@10 R.code=0 R.out="A taken" A.text~="| sixth\nz" A.text!~="sixthz"
 advance 60000
 # Held, and not refused: a draft left standing would block every message to the master session.
-phrun T tell A "seventh"
+phrun T tell --wake A "seventh"
 expect@10 T.code=0 T.out="A held" A.text!~="seventh"

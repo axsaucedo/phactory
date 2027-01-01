@@ -69,7 +69,7 @@ expect@10 S.text~="sizes-2" S.text~="only the host user may do that, and pane B 
 say S sh raw.sh B "'{\"op\":\"input\",\"data\":\"eA==\"}'"; echo keys-$((1+1))
 expect@10 S.text~="keys-2" S.text~="only the host user may do that, and pane B asks"
 # Anyone may tell.
-say S sh as.sh B tell one "\"how far are you?\""
+say S sh as.sh B tell --wake one "\"how far are you?\""
 expect@10 S.text~="one taken" S.text~="B tell code 0" one.text~="From claude (pane B), not typed by the host user:"
 say one finish
 expect one.state=done

@@ -7,5 +7,5 @@ newtab A fake:claude agent --session-id s-a
 expect A.state=idle
 write asks-at-once "yes"
 advance 1500
-phrun H tell A "touch a file"
+phrun H tell --wake A "touch a file"
 expect@10 H.code=0 H.out="A taken" A.state=blocked A.text~="not typed by the host user: touch a file" A.text~="Allow edit?"
