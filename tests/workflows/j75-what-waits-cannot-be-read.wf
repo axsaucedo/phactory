@@ -7,5 +7,5 @@ expect A.state=idle
 write later.json "[[\"A\",\"cut in the mid"
 crash
 expect@15 A.state=idle
-say S clear; $PH_FAKE as S true; cat later.json.unreadable-*; ls later.json
+say S clear; cat later.json.unreadable-*; ls later.json
 expect@10 S.text~="cut in the mid" S.text~="No such file"
