@@ -168,6 +168,8 @@ pub struct Daemon {
     timeout: Duration,
     /// How far, in ms, the step before this one sent the daemon's clock ahead.
     pub ahead: AtomicI64,
+    /// How many steps its workflow has begun.
+    pub steps: AtomicI64,
     proc: Mutex<Option<Arc<Proc>>>,
     pub conns: Mutex<Vec<BufReader<Conn>>>,
     pub pids: Mutex<BTreeMap<String, i32>>,
@@ -224,6 +226,7 @@ impl Daemon {
             fake: fake.into(),
             timeout,
             ahead: Default::default(),
+            steps: Default::default(),
             proc: Default::default(),
             conns: Default::default(),
             pids: Default::default(),
