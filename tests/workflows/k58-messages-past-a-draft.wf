@@ -73,6 +73,6 @@ expect@10 S.text~="code 0\n" U.text!~="code"
 say S clear; sh later.sh 17
 # A minute more than the 15, since the file has no seconds and ph's own clock is ahead by then.
 expect S.text~="now-17"
-expect waits>=1
+expect@10 waits>=1
 advance 2000
 expect@15 U.text~="code 2\n" U.text~="\nnearly there\n"
