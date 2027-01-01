@@ -358,6 +358,13 @@ impl Core {
         line.map(String::from).ok_or_else(|| format!("{mandate} has no line {n:?}"))
     }
 
+    /// The first numbered line of the mandate that has these words, and its number, for the phantom alone.
+    pub(super) fn mandate_with(&self, r: &Req, words: &str) -> Option<(String, String)> {
+        let from = self.pane_by_name(&r.from);
+        let line = |n: i32| self.mandate_line(&Req { yes: n.to_string(), claims: r.claims, ..Default::default() }, from).ok().map(|l| (n.to_string(), l));
+        (1..100).filter_map(line).find(|l| l.1.contains(words))
+    }
+
     /// The words of a yes under line `r.yes` of the mandate, once the ledger has it: the session
     /// that gets it looks there, and counts a yes without a line in it for nothing.
     fn allowed(&self, r: &Req, to: PaneId, from: Option<PaneId>) -> Result<String, String> {

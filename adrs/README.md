@@ -81,7 +81,7 @@ The block is written by `make modgraph` from the paths in `src/`, and `make lint
 ```mermaid
 flowchart TD
   main --> added & apply & auto & client & clock & find & heavy & input & lead & notify & permit & plug & quick & ran & rows & screen & server & setup & tell & told & view & waiting
-  added --> client & index & plug & quick
+  added --> client & index & permit & plug & quick
   agents --> proc & told
   apply --> client & find & told
   auto --> agents & client & quick & rows

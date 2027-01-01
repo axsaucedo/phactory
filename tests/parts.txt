@@ -510,6 +510,7 @@ pl35-list 2.6
 pl36-off-holds-nobody-up 0.0 alone
 pl37-the-list-that-comes-with-ph 0.0
 pl38-a-plugin-sets-its-own-line 10.0 mac
+pl39-the-phantom-brings-a-plugin 10.0
 q01-quick-prompt 0.2
 q02-quick-places 0.4
 q03-quick-box 0.4
