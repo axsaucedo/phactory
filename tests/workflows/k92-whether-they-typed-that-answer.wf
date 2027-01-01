@@ -1,6 +1,6 @@
 # What begins work behind a yes on the Phactory Floor asks ph first whether the host user typed exactly that answer (the request
 # `whose`). It only reads: any session may ask, as often as it likes, and the phantom still hears the answer as theirs. No file is
-# asked, so what a program writes into one changes nothing, and after a start of ph an answer from before is not known.
+# asked, so what a program writes into one changes nothing, and after a start of ph an answer from before is not known until they press its key again.
 # The Floor here is a stand-in (phfake floor): send@ID sends an answer from its own process, as the real one does.
 ref: the card is the protection
 write phantom/.transcript "/an-older-talk"
@@ -50,7 +50,27 @@ expect@10 p4.text~="entered: taken" A.text~="yes, go on"
 write each.sh "sh entered.sh A yes j7w \"Paint it?\" \"yes, go on\" > right; grep -c text:typed right; for x in \"S yes j7w\" \"A no j7w\" \"A yes k8x\"; do sh entered.sh $x \"Paint it?\" \"yes, go on\"; done > wrong; sh entered.sh A yes j7w \"Sell it?\" \"yes, go on\" >> wrong; sh entered.sh A yes j7w \"Paint it?\" \"yes, sell it\" >> wrong; echo found-$(grep -c 'text:not known' wrong)"
 say S clear; sh each.sh
 expect@10 S.text~="1\nfound-5"
-# 6. After a start of ph nothing from before is known.
+# 6. After a start of ph nothing from before is known. Their key for the same answer makes it theirs again, and the phantom gets it once.
+type p4 "send@w5 Ring the bell: yes\r"
+expect@10 p4.text~="sent w5: typed"
+phrun O set panel=off
 restart
 say S clear; sh whose.sh w1 'Publish the shop: yes'
 expect@10 S.text~="text:not known" S.text~="asked-2"
+term V 200 45 +shader
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
+expect@20 V.screen~="FLOOR" focus=phantom
+type p5 "file@w5 again\r"
+expect p5.text~="file@w5"
+advance 181000
+say S clear; echo 'Ring the bell: yes' > new; mv new phantom/again; echo again-$((1+1))
+expect@10 p5.text~="sent w5: arrived"
+say S clear; sh whose.sh w5 'Ring the bell: yes'
+expect@5 S.text~="text:not known" S.text~="asked-2"
+type p5 "send@w5 Ring the bell: yes\r"
+expect@10 p5.text~="sent w5: arrived, in the file: arrived"
+say S clear; sh whose.sh w5 'Ring the bell: yes'; grep -c 'Ring the bell' phantom/page-comments.txt
+expect@5 S.text~="text:typed" S.text~="asked-2\n1\n"
+phbg X phantom-wait
+advance 6000
+expect@10 X.code=2 X.err~="The host user typed this on the Phactory Floor" X.err~="Ring the bell: yes"
