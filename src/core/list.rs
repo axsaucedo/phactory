@@ -1190,7 +1190,11 @@ impl Core {
         let (mut head, foot) = (some(0, TOP), some(TOP, ENTRIES.len()));
         for (id, name, says) in self.feed_entries() {
             let on = id == at;
-            head.push(Line { pane: Some(id), text: vec![(" : ".into(), if on { ink_of(true) } else { lead }), (format!(" {name}"), ink_of(on))], right: vec![(says, plain)], wash: if on { 2 } else { 0 }, ..Default::default() });
+            let icon = fx::Icon { which: self.entry_icon(&name), lit: on, ..Default::default() };
+            // Without room for both, the name goes and what it says stays: the icon says whose it is.
+            let whole = says.is_empty() || 4 + columns(&name) + 2 + columns(&says) <= r.w;
+            let name = if whole { format!(" {name}") } else { String::new() };
+                        head.push(Line { pane: Some(id), text: vec![(" : ".into(), if on { ink_of(true) } else { lead }), (name, ink_of(on))], right: vec![(says, plain)], wash: if on { 2 } else { 0 }, icon, ..Default::default() });
         }
         if r.h < SHORT + self.feeds.len() as i32 {
             return Zones { head: Vec::new(), body: [head, body, foot].concat(), foot: Vec::new() };

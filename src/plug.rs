@@ -10,7 +10,11 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// What a plugin.conf can say. Another line may be a later ph's: it is ignored, and `ph plugins` says so.
-const LINES: [&str; 11] = ["about", "run", "view", "key", "place", "size", "opens", "feed", "test", "panel", "map"];
+const LINES: [&str; 12] = ["about", "run", "view", "key", "place", "size", "opens", "feed", "icon", "test", "panel", "map"];
+/// The icon of a plugin that names none.
+pub const ICON: u32 = ICONS[0].1;
+/// The icons that an entry in the sidebar can have, each with its number in the shader. The first is that of a plugin that names none.
+const ICONS: [(&str, u32); 3] = [("plugin", 21), ("disk", 13), ("branch", 14)];
 /// Those that are also settings of ph: the host user's yes to the plugin sets them (`now`).
 pub const SETS: [&str; 2] = ["panel", "map"];
 
@@ -204,6 +208,12 @@ impl Plugin {
         }
     }
 
+    /// The number of its entry's icon.
+    pub fn icon(&self) -> Result<u32, String> {
+        let name = Some(self.get("icon")).filter(|i| !i.is_empty()).unwrap_or(ICONS[0].0);
+        ICONS.iter().find(|i| i.0 == name).map(|i| i.1).ok_or_else(|| format!("icon = {name} is not {}", ICONS.map(|i| i.0).join(", ")))
+    }
+
     /// The key it asks for, which is none for one with no view to open.
     pub fn wants(&self) -> &str {
         if self.get("view").is_empty() { "" } else { self.get("key") }
@@ -246,7 +256,7 @@ impl Plugin {
             out.push(format!("{key} needs a line view = COMMAND, the program to open"));
         }
         out.extend(["run", "view", "feed", "test", "panel", "map"].into_iter().filter(|k| !self.get(k).is_empty()).filter_map(|k| path.filter(|_| !["run", "test"].contains(&k)).map_or_else(|| self.argv(k), |p| self.argv_on(k, p)).err().map(|e| format!("{k}: {e}"))));
-        out.extend(self.key(all).err().into_iter().chain(self.place().err()));
+        out.extend(self.key(all).err().into_iter().chain(self.place().err()).chain(self.icon().err()));
         out.extend(layout::shares(self.get("size"), (0, 0), 1).err().map(|e| format!("size: {e}")));
         for k in self.opens() {
             out.extend(all.iter().find(|p| p.opens().any(|o| o == k)).filter(|p| p.name != self.name).map(|p| format!("the plugin {} opens {k} files", p.name)));

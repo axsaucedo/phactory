@@ -546,7 +546,7 @@ vec3 piece(vec3 col, vec2 p, float left, float base, float ridge) {
 // ---- icons ----------------------------------------------------------------------------------------------------
 // The signs of the sidebar and the numbers of the tabs, drawn over their cells. Every glyph is lines round 0, 0 in
 // a box from -1 to 1 that it fills evenly to both sides, so that it is in the middle of its cap.
-// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 15 settings, 16 keys, 17 search, 20 the space bar.
+// 1 to 9 a digit, 10 new, 11 automations, 12 projects, 13 a disk, 14 a branch, 15 settings, 16 keys, 17 search, 20 the space bar, 21 any plugin.
 // g and v: which, and where in that box. px: how many pixels 1 is.
 float sdIcon(int g, vec2 v, float px) {
     #define L(a, b, c, d) sdSeg(v, vec2(a, b), vec2(c, d))
@@ -564,6 +564,9 @@ float sdIcon(int g, vec2 v, float px) {
     if (g == 8) return min(O(0., -.54, .46), O(0., .45, .55));
     if (g == 10) return min(L(-1., 0., 1., 0.), L(0., -1., 0., 1.));
     if (g == 11) return min(O(0., 0., 1.), min(L(0., -.55, 0., .04), L(0., .04, .42, .30)));
+    if (g == 13) return min(min(min(L(-1., -.70, 1., -.70), L(-1., .70, 1., .70)), min(L(-1., -.70, -1., .70), L(1., -.70, 1., .70))), min(L(-1., .12, 1., .12), L(.52, .41, .54, .41)));
+    if (g == 14) return min(min(O(-.60, -.72, .28), O(-.60, .72, .28)), min(O(.64, -.40, .28), min(L(-.60, -.44, -.60, .44), min(L(.64, -.12, .30, .22), L(.30, .22, -.60, .30)))));
+    if (g == 21) return min(min(L(-.80, -.80, -.40, -.80), L(.40, -.80, .80, -.80)), min(L(-.80, .80, -.40, .80), min(L(.40, .80, .80, .80), min(min(L(-.80, -.80, -.80, -.40), L(.80, -.80, .80, -.40)), min(min(L(-.80, .40, -.80, .80), L(.80, .40, .80, .80)), L(-.05, 0., .05, 0.))))));
     if (g == 15) {                                                   // 8 teeth, and where those would run together 6
         float n = px < 4.0 ? 6.0 : 8.0, a = mod(atan(v.y, v.x) + TAU / n * 0.5, TAU / n) - TAU / n * 0.5;
         return min(O(0., 0., .58), sdSeg(length(v) * vec2(cos(a), sin(a)), vec2(.66, 0.), vec2(1., 0.)));
