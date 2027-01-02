@@ -11,7 +11,7 @@ write first.sh "$PH_BIN setup --phantom > /dev/null; sh hook.sh UserPromptSubmit
 say S clear; sh first.sh
 expect@10 S.text~="1\nlong\n1\nfirst-2"
 # So it does in the log of all that the phantom saw, which is made from the record of the talk.
-write talk.sh "jq -nc --arg p \"$(sh long.sh talk)\" '{type:\"user\",timestamp:\"2026-12-26T10:00:00.000Z\",sessionId:\"s1\",message:{content:$p}}' > talk; jq -nc --arg t \"$PH_DIR/talk\" '{hook_event_name:\"UserPromptSubmit\",prompt:\"more\",transcript_path:$t}' | $PH_BIN phantom-state --hook > /dev/null; jq -nc --arg t \"$PH_DIR/talk\" '{hook_event_name:\"Stop\",transcript_path:$t}' | $PH_BIN phantom-state --hook > /dev/null; grep -c 'talk begins word .* word and talk ends' phantom/log.jsonl; echo talked-$((1+1))"
+write talk.sh "jq -nc --arg p \"$(sh long.sh talk)\" '{type:\"user\",timestamp:\"2026-12-26T10:00:00.000Z\",sessionId:\"s1\",message:{content:$p}}' > talk; jq -nc --arg t \"$PH_DIR/talk\" '{hook_event_name:\"UserPromptSubmit\",prompt:\"more\",transcript_path:$t}' | PH_PANE=phantom $PH_BIN phantom-state --hook > /dev/null; jq -nc --arg t \"$PH_DIR/talk\" '{hook_event_name:\"Stop\",transcript_path:$t}' | PH_PANE=phantom $PH_BIN phantom-state --hook > /dev/null; grep -c 'talk begins word .* word and talk ends' phantom/log.jsonl; echo talked-$((1+1))"
 say S clear; sh talk.sh
 expect@10 S.text~="1\ntalked-2"
 # On the Floor, a stand-in here: two answers on the same card, before the phantom has read the first one.

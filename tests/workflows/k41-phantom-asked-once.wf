@@ -10,7 +10,7 @@ term T 130 40
 newtab A fake:claude agent
 newtab S /bin/sh
 # What Claude Code runs at its start, which the stand-in does not: from it ph knows where the talk is.
-write hook.sh "t=$(ls $PWD/claude/projects/*/$(cat phantom/.session).jsonl); jq -nc --arg t \"$t\" '{hook_event_name:\"SessionStart\",source:\"startup\",transcript_path:$t}' | $PH_BIN phantom-state --hook > state; echo hooked"
+write hook.sh "t=$(ls $PWD/claude/projects/*/$(cat phantom/.session).jsonl); jq -nc --arg t \"$t\" '{hook_event_name:\"SessionStart\",source:\"startup\",transcript_path:$t}' | PH_PANE=phantom $PH_BIN phantom-state --hook > state; echo hooked"
 write asked.sh "echo \"asked $(cat claude/projects/*/$(cat phantom/.session).jsonl | grep -c 'How do things stand?') times\""
 termkeys T C-a g
 expect@15 focus=phantom phantom.text~="How do things stand?"

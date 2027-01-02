@@ -7,7 +7,7 @@ write go "From ph: ph stopped at 13:31 while you were in the middle of a turn, a
 write wrong "From ph: what you built is wrong, says pane p5: it hangs\nMend it."
 write mine "From phone notes: yes, go on"
 write quote "Why does it say From ph: ph stopped?"
-write hook.sh "jq -nc --arg p \"$(cat $1)\" '{type:\"user\",timestamp:\"2026-12-26T10:00:00.000Z\",sessionId:\"s1\",message:{content:$p}}' >> talk; jq -nc --arg p \"$(cat $1)\" --arg t \"$PH_DIR/talk\" '{hook_event_name:\"UserPromptSubmit\",prompt:$p,transcript_path:$t}' | $PH_BIN phantom-state --hook > /dev/null"
+write hook.sh "jq -nc --arg p \"$(cat $1)\" '{type:\"user\",timestamp:\"2026-12-26T10:00:00.000Z\",sessionId:\"s1\",message:{content:$p}}' >> talk; jq -nc --arg p \"$(cat $1)\" --arg t \"$PH_DIR/talk\" '{hook_event_name:\"UserPromptSubmit\",prompt:$p,transcript_path:$t}' | PH_PANE=phantom $PH_BIN phantom-state --hook > /dev/null"
 write all.sh "$PH_BIN setup --phantom > /dev/null; for f in go wrong mine quote; do sh hook.sh $f; done; clear; grep 'the host user said' phantom/log.md | sed 's/.*the host user said/said/'; echo all-$((1+1))"
 say S sh all.sh
 expect@10 S.text~="said: From phone notes: yes, go on\nsaid: Why does it say From ph: ph stopped?\nall-2"

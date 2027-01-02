@@ -10,7 +10,7 @@ newtab A fake:claude agent --session-id s-a
 phrun P phantom
 expect@15 phantom.state=working
 # What Claude Code runs at its start, which the stand-in does not: from it ph knows where the talk is, and goes on with it.
-write start.sh "t=$(ls $PWD/claude/projects/*/$(cat phantom/.session).jsonl); jq -nc --arg t \"$t\" '{hook_event_name:\"SessionStart\",source:\"startup\",transcript_path:$t}' | $PH_BIN phantom-state --hook > state; echo start-$((1+1))"
+write start.sh "t=$(ls $PWD/claude/projects/*/$(cat phantom/.session).jsonl); jq -nc --arg t \"$t\" '{hook_event_name:\"SessionStart\",source:\"startup\",transcript_path:$t}' | PH_PANE=phantom $PH_BIN phantom-state --hook > state; echo start-$((1+1))"
 say S clear; sh start.sh
 expect S.text~="start-2"
 say phantom finish
