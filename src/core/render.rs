@@ -91,6 +91,7 @@ pub(super) struct Client {
     pub(super) win: fx::Win,
     /// What its terminal said about itself, for when it is the one in use again.
     pub(super) facts: Facts,
+    pub(super) terminal: [String; 2],
     pub(super) sent: Vec<u32>,
     /// When it last got a frame.
     pub(super) drew: Option<Instant>,

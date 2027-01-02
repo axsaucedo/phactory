@@ -143,7 +143,7 @@ A Unix stream socket. Every message in both directions is a frame:
 | `O` | daemon to stream client | Raw pane output bytes. |
 | `E` | daemon to stream client | JSON status event `{"pane":"A","state":"blocked","kind":"permission"}`. |
 | `R` | daemon to stream client | Feature 4: bytes that redraw one pane on a blank terminal. |
-| `X` | daemon to `ui` client | The daemon stops to be started again (`restart`): the client gives its terminal back and becomes (exec) the `ph` on disk at its own path, with its own arguments. The payload is the daemon's `PATH`, which the client passes on, since it may be the one that starts the next daemon and a window without a shell has none of the owner's folders. A client that does not know the frame ignores it and is detached. |
+| `X` | daemon to `ui` client | The daemon stops to be started again (`restart`): the client gives its terminal back and becomes (exec) the `ph` on disk at its own path, with its own arguments. The payload is the daemon's `PATH`, and the name and version of the terminal that was typed or clicked in last (`TERM_PROGRAM`, `TERM_PROGRAM_VERSION`), with a 0 byte between them. The client passes them on, since it may be the one that starts the next daemon, a window without a shell has none of the owner's folders, and another window may be in the terminal of another app. A client that does not know the frame ignores it and is detached. |
 | `I` | client to daemon | Bytes typed in an attached client's terminal (on a `ui` connection). |
 
 **One request per connection.** The client connects, sends one `J` frame, reads one `J` reply, and the daemon closes the connection. The exceptions are `subscribe` and `ui`, after whose reply the connection becomes a stream (section 7). On a `ui` connection the client keeps sending: `I` frames of typed bytes and `J` frames of `ui-size` when its window changes, with no replies.
@@ -177,6 +177,7 @@ Request fields (all optional except `op`):
 | `pictures` | bool | `ui`: the client's terminal calls itself Ghostty, so it shows pictures at placeholder characters (kitty graphics, U+10EEEE) and gets the logos of the agents' tools as such |
 | `tty` | string | `ui`: the client's terminal device (`/dev/ttys016`) if that terminal calls itself Ghostty, else empty |
 | `hint` | [string, string] or null | `ui`: something outside `ph` that is not set up, as a word and a sentence; the status line shows it for 10 s |
+| `terminal` | array | `ui`: `TERM_PROGRAM` and `TERM_PROGRAM_VERSION` of the client, empty where there is none |
 | `facts` | object | `ui`: what the client's terminal said about itself: `fg`, `bg`, `cursor` (`rrggbb`), `palette` (colours 0 to 15), `cell_w`, `cell_h` (pixels) |
 | `panes`, `all` | string array, bool | `wait`: the panes, and whether to wait for all of them or for the first |
 | `state`, `timeout_ms` | string, int | `wait`: states joined by commas; with 0 a wait ends after 24 hours. `zoom`: `on`, `off` or empty |

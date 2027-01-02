@@ -1,0 +1,25 @@
+# After ph restart each window may start the next daemon, and every program in a pane has that one's environment. So the name of the terminal came
+# from whichever window was first: with one in the terminal of another app, Claude Code took Ghostty for that and turned the wheel 20 times as
+# fast. The daemon hands on the name of the window that was typed or clicked in last, and its own while nobody has been in one.
+#
+#   first   the only window is of Other and nobody has typed in it: the name stays that of the daemon
+#   second  then it is typed in: the name is Other's, and the version, which it doesn't have, is gone
+ref: seen on 2 January 2027, with a ph in Ghostty and one in the terminal of another app
+size 120 40
+newtab S /bin/sh
+newtab W /bin/sh
+write env.sh "export PH_SOCK=$PH_RUN_DIR/name-$(cat id 2>/dev/null || { echo $$ > id; echo $$; }).sock PH_DIR=$PWD/name PH_DEFAULT_CMD=/bin/sh; unset PH_PANE"
+write again.sh ". ./env.sh; $PH_BIN restart >/dev/null; while ! $PH_BIN ls 2>/dev/null | grep -q '(attached)'; do sleep 0.1; done; $PH_BIN new -n $1 /bin/sh -c 'echo \"name=$TERM_PROGRAM version=$TERM_PROGRAM_VERSION.\"; cat' >/dev/null; until $PH_BIN read $1 | grep ^name=; do sleep 0.1; done; echo $1-$((1+1))"
+say S clear; . ./env.sh; mkdir name; (TERM_PROGRAM=Mine TERM_PROGRAM_VERSION=1.4 $PH_BIN daemon $PH_SOCK name/layout.json name/log restore 2>/dev/null &); while ! $PH_BIN ls >/dev/null 2>&1; do sleep 0.1; done; echo all u''p
+expect@10 S.text~="all up"
+say W . ./env.sh; TERM_PROGRAM=Other $PH_BIN
+expect@8 W.text~="φactory"
+say S clear; sh again.sh first
+expect@15 S.text~="first-2" S.text~="name=Mine version=1.4."
+focus W
+type W "x"
+focus S
+say S clear; sh again.sh second
+expect@15 S.text~="second-2" S.text~="name=Other version=."
+say S clear; $PH_BIN kill-server; echo end-$((1+1))
+expect@10 S.text~="end-2"

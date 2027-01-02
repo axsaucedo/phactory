@@ -662,7 +662,7 @@ impl Core {
                 let facts = r.facts.clone().unwrap_or_default();
                 let cell = (facts.cell_w, facts.cell_h);
                 let win = Win { cols: r.cols.clamp(1, 1000) as u16, rows: r.rows.clamp(1, 1000) as u16, cell };
-                self.ui.push(Client { sub, hand: r.hand, window: r.window, asking: false, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), floats: None, pixels: false, hover: false, win, facts, sent: Vec::new(), drew: None });
+                self.ui.push(Client { sub, hand: r.hand, window: r.window, asking: false, tty: r.tty.clone(), used: Instant::now(), dec, ascii: r.ascii, pane, prev: Vec::new(), cursor: None, title: String::new(), shader: r.shader, other_shader: r.other_shader, pictures: r.pictures, logos: Default::default(), pics: Vec::new(), floats: None, pixels: false, hover: false, win, facts, terminal: r.terminal.clone(), sent: Vec::new(), drew: None });
                 self.ask_whose(sid);
                 self.take_window(sid);
                 self.clients += 1;
