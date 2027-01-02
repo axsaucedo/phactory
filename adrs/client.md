@@ -370,6 +370,10 @@ Why: as in tmux, editors and agents can react to focus, and "seen" must mean he 
 - **An arrangement that changes nothing is left out,** or the key would seem dead: two panes side by side are columns already. So is one that would make a box under 12 by 4 cells; the command says so instead.
 - A zoom ends first. The two trees are saved, so all of it holds over a restart.
 
+## A link in a page opens the Phantom Floor
+
+A link in a page to `ph:floor` or `ph:card/ID` opens the Phantom Floor or that card. The editor hands the address to `ph open-link` (`--links`) and knows nothing of ph, as for a block below. The daemon takes it only from a page of `ph view` that the host user has just typed or clicked in, so no program moves them there with it.
+
 ## A block for a shell on a page runs with one key
 
 `r` on a block marked `sh`, `bash`, `zsh` or `shell` runs it, in a shell beside the page (`view::run_block`). The editor hands the block to `ph run-block` (`--run`) and knows nothing else. The daemon says whether it was the host user's key on that page (`Core::run_block` in `src/core/comments.rs`, `Pane::just_keyed`), and writes the line in the ledger.

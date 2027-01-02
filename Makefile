@@ -13,14 +13,14 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := 8afa3ef086123d23487ac377559876f680a6e163
+EDITOR_AT    := fda1856f503c1c04969576adc6f6c3ef19f4bc8a
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := 65793cb2e2f39382825e16088dacf1fd620ca114
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
 MERMAID_AT   := 7bfcb05f73c7ce64f98dc1adfd0adbc8c72d06e0
 MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git
 # The Phantom Floor, a plugin that comes with ph. It is built with the editor above. Where its repository cannot be read, ph is built without it.
-FLOOR_AT     := ce15181dcf6a00672d993aa6adedd675f55351d6
+FLOOR_AT     := 31d254b0a8e50068ce2bd46fc3825bc772d99685
 FLOOR_FROM   ?= https://github.com/axsaucedo/phantom-floor.git
 FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py shipped/floor/pieces.py shipped/floor/docs
 

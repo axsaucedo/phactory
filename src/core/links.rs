@@ -54,7 +54,7 @@ impl Core {
             if left && !m.press {
                 match h {
                     Held { opens: false, .. } => {}
-                    Held { to: To::Card(id), .. } => self.open_card(&id),
+                    Held { to: To::Card(id), .. } => self.open_card(&id).unwrap_or_else(|e| self.say("not opened", e)),
                     Held { press, pane, to: To::File { folder, file, line }, .. } => self.open_file((press.x, press.y), pane, &folder, &file, line),
                 }
                 return;
@@ -84,15 +84,33 @@ impl Core {
     }
 
     /// The Floor finds the ID in a file, whole or not at all, and opens the card, once a comment that is typed there has ended.
-    fn open_card(&mut self, id: &str) {
+    fn open_card(&mut self, id: &str) -> Result<(), String> {
         let (Some(dir), Some(floor)) = (self.dir().map(|d| format!("{d}/phantom/board")), self.panel()) else {
-            return self.say("not opened", "the Phantom Floor is not there".into());
+            return Err("the Phantom Floor is not there".into());
         };
         let new = format!("{dir}/.open.new");
-        match std::fs::write(&new, id).and_then(|()| std::fs::rename(&new, format!("{dir}/.open"))) {
-            Ok(()) => self.focus_pane(floor),
-            Err(e) => self.say("not opened", e.to_string()),
+        std::fs::write(&new, id).and_then(|()| std::fs::rename(&new, format!("{dir}/.open"))).map_err(|e| e.to_string())?;
+        self.focus_pane(floor);
+        Ok(())
+    }
+
+    /// The request `link`, of a page on which the host user followed a link of ph's own: `ph:floor`, or `ph:card/q4d` for one card.
+    pub(super) fn open_link(&mut self, r: &Req) -> Result<String, String> {
+        let page = self.panes.values().find(|p| !r.claims && r.from == p.name && p.notes.is_some()).ok_or("only a page of ph view opens a link of ph")?;
+        if !page.just_keyed(5) {
+            return Err("not opened: ph has seen no key or click of the host user on this page just now".into());
         }
+        let floor = self.panel().ok_or("the Phantom Floor is not there")?;
+        if r.text == "ph:floor" {
+            self.focus_pane(floor);
+            return Ok("the Phantom Floor is in front".into());
+        }
+        let id = r.text.strip_prefix("ph:card/").ok_or_else(|| format!("{} leads nowhere: there are ph:floor and ph:card/ID", r.text))?;
+        self.see_to_cards();
+        if !self.cards.all.contains(id) {
+            return Err(format!("the Phantom Floor has no card {id}"));
+        }
+        self.open_card(id).map(|()| format!("card {id} is open on the Phantom Floor"))
     }
 
     /// Hold a press on this cell of a pane, if a link there leads to a file or a card.

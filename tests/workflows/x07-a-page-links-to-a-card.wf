@@ -1,0 +1,80 @@
+# A page in `ph view` can have a link to the Phantom Floor, ph:floor, and one to a card on it, ph:card/q4d. Enter or a click on it
+# brings the Floor to the front, and the second one opens that card there. The page says so if there is no such card or no Floor.
+# Only the host user's own key or click does it, not a program that asks ph. The Floor is a stand-in here (phfake floor), and the
+# test plays its two files: .ids, which ph reads, and .open, which it writes.
+ref: the host user, 2 January 2027: a page can have links that open the Floor, or 1 card of it
+size 200 45
+newtab S /bin/sh
+write floor.sh "exec $PH_FAKE floor"
+write look.sh "cat phantom/board/.open 2>&1 | tail -c 40; echo \" looked-$((1+1))\""
+write ask.sh "printf ph:floor | $PH_BIN open-link; echo asked-$((1+1))"
+write doc.md "# Plan\n\nAnswer [this card](ph:card/q4d) first.\n\nThen [one that is gone](ph:card/zz9).\n\nAll are on [the Floor](ph:floor).\n\nNo [such thing](ph:else).\n\nNor [2 lines](ph:floor&#10;x), [a blank](ph:floor&#32;) or [a long one](ph:card/q4dq4dq4dq4dq4dq4dq4dq4dq4dq4d).\n"
+write card.md "[A whole line that is 1 link to a card](ph:card/k7m)\n"
+say S mkdir -p phantom/board; echo ma''de
+expect@5 S.text~="made"
+write phantom/.transcript "/an-older-talk"
+write phantom/board/.ids "q4d\nk7m"
+term T 200 45 +shader
+expect clients=1
+phrun V view --tab doc.md
+expect V.code=0 T.screen~="q closes"
+# Without a Floor the page says so.
+termkeys T Tab Enter
+expect@5 T.screen~="the Phantom Floor is not there"
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
+expect P.code=0
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+# One card.
+focus p2
+expect focus=p2
+termkeys T Enter
+expect@5 focus=p4
+say S clear; sh look.sh
+expect@5 S.text~="q4d looked-2"
+# One that the Floor doesn't have, and an address that leads nowhere: the page stays.
+focus p2
+termkeys T Tab Enter
+expect@5 T.screen~="has no card zz9" focus=p2
+termkeys T Tab Tab Enter
+expect@5 T.screen~="ph:else leads nowhere" focus=p2
+# Nor what has more in it than an address of ph, seen or not.
+termkeys T Tab
+expect@5 T.screen!~="nothing else is in it"
+termkeys T Enter
+expect@5 T.screen~="nothing else is in it" focus=p2
+termkeys T Tab
+expect@5 T.screen!~="nothing else is in it"
+termkeys T Enter
+expect@5 T.screen~="nothing else is in it" focus=p2
+termkeys T Tab
+expect@5 T.screen!~="nothing else is in it"
+termkeys T Enter
+expect@5 T.screen~="nothing else is in it" focus=p2
+# The Floor alone. No card is opened by it.
+say S clear; rm phantom/board/.open; echo go''ne
+expect@5 S.text~="gone"
+focus p2
+termkeys T S-Tab S-Tab S-Tab S-Tab Enter
+expect@5 focus=p4
+say S clear; sh look.sh
+expect@5 S.text~="No such file" S.text~="looked-2"
+# A click, in a page over its pane, in pixels of a cell of 16 by 33: 1 is enough, also from the pane beside it.
+split S h Q /bin/cat
+focus S
+say S clear; $PH_BIN view card.md
+expect@5 p6.over=S focus=p6 T.screen~="q closes" T.modes~="pixels=1"
+termraw T "\x1b[<0;200;128M\x1b[<0;200;128m"
+expect@5 focus=p4
+focus Q
+expect focus=Q
+say Q "here"
+termraw T "\x1b[<0;400;128M\x1b[<0;400;128m"
+expect@5 focus=p4
+kill p6
+say S clear; sh look.sh
+expect@5 S.text~="k7m looked-2"
+# A program that asks ph itself gets nothing.
+focus S
+say S clear; sh ask.sh
+expect@5 S.text~="only a page of ph view opens a link of ph" S.text~="asked-2" focus=S
