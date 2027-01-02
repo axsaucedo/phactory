@@ -1,0 +1,46 @@
+# The card has the number of a repository, which stays when its name goes over to another one, and a yes counts for that number alone. Without a
+# number there is no card. No command here is run: the stand-in only reads the words.
+ref: work fr6, 2 January 2027
+write phantom/.transcript "/an-older-talk"
+size 200 45
+newtab S /bin/sh
+newtab B fake:claude agent
+write floor.sh "exec $PH_FAKE floor"
+write new.sh "$PH_FAKE as B $PH_BIN new --no-focus --env GIT_CONFIG_GLOBAL=/dev/null -n A claude --session-id kid-1; echo made-$((1+1))"
+write asks.sh "jq -r .[].text phantom/asks.json; echo listed-$((1+1))"
+term T 200 45 +shader
+expect clients=1 B.state=idle
+say S sh new.sh
+expect@15 S.text~="made-2" A.session=kid-1
+phrun P set "panel=exec sh $PH_DIR/floor.sh"
+termkeys T C-a g
+expect@15 focus=phantom T.screen~="FLOOR"
+write del.sh "mkdir -p hub/me/shop; echo $1 > hub/me/shop/id; $PH_BIN send A \"permit Bash {\\\"command\\\":\\\"gh repo delete github.com/me/shop --yes\\\"}\" --enter; echo asked-$((1+1))"
+say S clear; sh del.sh 71
+expect@10 S.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\"" A.state=working
+say S clear; sh asks.sh
+expect@10 S.text~="listed-2" S.text~="the repository there now: number 71\n"
+say A finish
+advance 11000
+focus p5
+termkeys T C-u
+type p5 "yes A\r"
+expect@10 asks!~="A held" A.state=working
+say A finish
+say S clear; sh del.sh 72
+expect@10 S.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\"" A.state=working
+say S clear; sh asks.sh
+expect@10 S.text~="listed-2" S.text~="number 72\n"
+say A finish
+advance 11000
+focus p5
+termkeys T C-u
+type p5 "yes A\r"
+expect@10 asks!~="A held" A.state=working
+say A finish
+say S clear; sh del.sh 72
+expect@10 A.text~="\"behavior\":\"allow\"" A.state=working
+say A finish
+# gh gives no number: no card.
+say S clear; sh del.sh none
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="gh could not ask the other side"

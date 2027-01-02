@@ -68,6 +68,9 @@ at46-codex-asks-before-it-runs 6.3 mac
 at47-what-copilot-asks-in-short 6.0 mac
 at48-why-copilot-failed 1.2 mac
 at49-written-out-in-full 3.0 mac
+at60-the-host-on-the-card 3.0 mac
+at61-what-carries-a-push 3.0 mac
+at62-a-repository-by-its-number 3.0 mac
 at50-a-named-session-gets-its-card 3.0 mac
 at51-who-gets-a-card-that-holds 3.0 mac
 at52-codex-asks-about-its-hooks 39.2 mac

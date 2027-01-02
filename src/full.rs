@@ -40,7 +40,9 @@ pub fn read(command: &str, cwd: &str) -> Result<Full, String> {
             if what == "create" && !plain(rest) {
                 return Err("it has an option that ph does not let through for a new repository".into());
             }
-            Ok(Full { act: format!("{what} {repo}"), facts: String::new() })
+            // A name can go over to another repository, and its number cannot.
+            let facts = if what == "create" { String::new() } else { format!("\nthe repository there now: number {}", number(repo)?) };
+            Ok(Full { act: format!("{what} {repo}"), facts })
         }
         ["gh", "release", what @ ("create" | "delete"), tag, ref rest @ ..] if !tag.starts_with('-') => release(what, tag, rest, if moved { "" } else { cwd }),
         _ => Err("it does not say everything itself".into()),
@@ -55,6 +57,14 @@ fn hash(s: &str) -> bool {
 fn slug(s: &str) -> bool {
     let word = |w: &str| !w.is_empty() && !w.starts_with(['-', '.']) && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
     s.split('/').count() == 3 && s.split('/').next().is_some_and(|host| host.contains('.')) && s.split('/').all(word)
+}
+
+/// The number that GitHub gave a repository, as its interface says it now.
+fn number(slug: &str) -> Result<String, String> {
+    let (host, repo) = slug.split_once('/').unwrap_or_default();
+    let said = out(Command::new("gh").args(["api", "--hostname", host, &format!("repos/{repo}"), "-q", ".id"]), Instant::now() + FAR);
+    let said = said.map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()));
+    said.ok_or("gh could not ask the other side which repository that is now".into())
 }
 
 /// Whether a new repository has nothing but options that ph knows and that say all of it themselves. One that is not in these lists is refused,
