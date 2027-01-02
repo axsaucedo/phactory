@@ -206,12 +206,20 @@ pub fn codex_shares(pid: i32) -> Option<String> {
     (crate::shared::is_there(&home) && !own()).then_some(home)
 }
 
-/// The process that has the Copilot session in the folder `own` open. The file of one that was killed stays, and its number may be
-/// another's.
+/// Whether the file by which Copilot says that this process has a session open is its own. That of one that was killed stays, and macOS gives
+/// its number to another process later, also to a Copilot: so one from before this process began is not (r60).
+fn copilot_holds(lock: &std::path::Path, pid: i32) -> bool {
+    // Linux dates a file by the last tick of its clock, so by up to 10 ms too early.
+    let tick = Duration::from_millis(if cfg!(target_os = "linux") { 10 } else { 0 });
+    let made = std::fs::metadata(lock).and_then(|m| m.modified());
+    made.is_ok_and(|m| proc::began(pid).is_some_and(|b| m + tick >= b))
+}
+
+/// The process that has the Copilot session in the folder `own` open.
 pub fn copilot_has(own: &str) -> Option<i32> {
     let locks = std::fs::read_dir(own).into_iter().flatten().flatten();
     let mut pids = locks.filter_map(|e| e.file_name().to_str()?.strip_prefix("inuse.")?.strip_suffix(".lock")?.parse().ok());
-    pids.find(|p| kind(&proc::name(*p)).is_some())
+    pids.find(|p| kind(&proc::name(*p)).is_some() && copilot_holds(&std::path::Path::new(own).join(format!("inuse.{p}.lock")), *p))
 }
 
 /// Codex keeps no file per process. Its sessions are
@@ -283,12 +291,12 @@ fn codex_id(pid: i32, last: Option<&Session>, taken: &[&str], entered: Option<Sy
 }
 
 /// Copilot has a folder for each session, `<home>/session-state/<id>/`, with an
-/// empty file in it named after the process that has it open. There can be
+/// file in it named after the process that has it open (`copilot_holds`). There can be
 /// thousands of folders, some 30 ms to look through, and the daemon does nothing
 /// else meanwhile: so first the one we know.
 fn copilot_id(pid: i32, last: Option<&Session>) -> Option<String> {
     let all = format!("{}/session-state", folder(pid, "copilot"));
-    let open = |id: &String| std::path::Path::new(&all).join(id).join(format!("inuse.{pid}.lock")).exists();
+    let open = |id: &String| copilot_holds(&std::path::Path::new(&all).join(id).join(format!("inuse.{pid}.lock")), pid);
     if let Some(s) = last.filter(|s| s.agent == "copilot" && open(&s.id)) {
         return Some(s.id.clone());
     }
