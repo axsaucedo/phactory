@@ -34,8 +34,6 @@ HELPER := --manifest-path helper/Cargo.toml --target-dir target/helper
 APP := target/helper/φantom.app
 EDITOR := deps/md-editor/target/release/md-editor
 EDITOR_MAKE = $(MAKE) --no-print-directory -C deps/md-editor VIM=$(CURDIR)/deps/rustvim VIM_AT=$(VIM_AT) MERMAID=$(CURDIR)/deps/micro-mermaid MERMAID_AT=$(MERMAID_AT)
-# The engine that places the parts of a Mermaid diagram. The editor is built from its repository.
-MERMAID := --manifest-path micro-mermaid/Cargo.toml --target-dir target/mermaid
 BASELINE := tools/runner/bench-baseline.json
 DRIVE_BASELINE := tools/runner/drive-baseline.json
 QUICK_LIMITS := tools/runner/quick-limits.json
@@ -223,7 +221,6 @@ once = k=$$({ sysctl -n kern.osversion; find $(2) -type f | sort | xargs shasum 
 
 test: build tools ## Run every workflow in tests/workflows against ph, but for those that passed with this very ph and are unchanged (and the binding's tests)
 	@mkdir -p tmp
-	@$(call once,mermaid,micro-mermaid/src micro-mermaid/tests micro-mermaid/Cargo.toml Makefile $(wildcard rust-toolchain.toml),cargo test --release --locked --quiet $(MERMAID))
 	@($(call once,units,src build.rs Cargo.toml Cargo.lock Makefile $(wildcard rust-toolchain.toml),cargo test --locked --quiet)) > tmp/units.log 2>&1 & units=$$!; \
 	shader=; if [ -n "$(ALL)" ] && [ -x tmp/venv/bin/python ]; then tmp/venv/bin/python tools/shadercheck.py > tmp/shader.log 2>&1 & shader=$$!; fi; \
 	$(WORKFLOWS) --json tmp/test.json $(if $(ALL),--all yes --only "$$(python3 -B tools/parts.py 1/1)"); bad=$$?; \
@@ -302,7 +299,6 @@ lint: build tools ## Clippy with warnings as errors, the module graph, the skill
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo clippy --all-targets --locked $(TOOLS) --target-dir target/tools -- -D warnings
 	cargo clippy --all-targets --locked $(HELPER) -- -D warnings
-	cargo clippy --all-targets --locked $(MERMAID) -- -D warnings
 	python3 tools/modgraph.py check
 	$(RUNNER) check --workflows tests/workflows
 	@$(MAKE) -s skill-check

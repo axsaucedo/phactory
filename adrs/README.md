@@ -216,7 +216,6 @@ make clean          # remove build output and test leftovers
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |
 | `helper/` | φantom.app, which shows the notifications: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
-| `micro-mermaid/` | The engine that places the parts of a Mermaid diagram: a Rust crate with no dependencies. md-editor is built from its own repository of the same name. |
 | `deps/` | Not in git: Ghostty's library, md-editor with the two engines that it is built from, and the Phantom Floor, as the top of the `Makefile` pins them. |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
 | `shader/phantom.glsl` | The Ghostty shader that draws light and motion over the chrome. The binary carries it; `ph setup --shader` writes it out as 2 files, and `--ghostty` has Ghostty load them. |
