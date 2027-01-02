@@ -1,0 +1,21 @@
+# A Copilot that was killed leaves the file that says which process has its talk open, and macOS gives numbers of processes again. So a new Copilot
+# can have the number in an old file of a talk that isn't its own. ph takes no file from before the process began: it would note the foreign talk,
+# also where the own one is there, and a restart would bring that back in the pane.
+#
+#   A  has the number in the files of 40 old talks, and its own talk
+#   B  has it there too, and no talk of its own yet: none is noted
+ref: seen on 2 January 2027 after a restart of the real ph, with a real Copilot; the names are made up
+size 120 40
+# exec keeps the number of the process, and the time at which it began.
+write old.sh "for i in $(seq 40); do d=$COPILOT_HOME/session-state/foreign-$1-$i; mkdir -p $d; touch -t 202601010000 $d/inuse.$$.lock; echo '{}' > $d/events.jsonl; done; exec copilot --session-id=$2"
+newtab A /bin/sh
+newtab B /bin/sh
+say B exec sh old.sh b unseen
+expect@5 B.text~="agent unseen ready"
+say A exec sh old.sh a said-1
+expect@5 A.text~=" ready"
+advance 1500
+expect@5 A.session=said-1 B.session=
+crash
+expect@5 A.text~="resumed said-1" A.session=said-1
+expect B.text!~="foreign"
