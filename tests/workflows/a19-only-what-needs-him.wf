@@ -55,6 +55,16 @@ say A needs Which colour?
 expect@5 A.kind=needs
 advance 2000
 expect@5 notify.jsonl.last~="a question, which waits in the list" banners.lines=5
-# 7. Read by mistake and unread again: nothing at once, and the next after half an hour.
-say S PH_PANE=S $PH_BIN send A needs --done --enter; clear
-say S PH_PANE=S $PH_BIN send B ask --enter; clear
+# 7. A permission that he marked read and made unread again by hand has nothing at once, and the next after half an hour.
+term U 140 40
+termkeys U C-a m
+expect U.screen~="permission: edit main.go"
+termkeys U Backspace
+advance 6000
+expect@5 banners.lines=6 banners.last="clear	B"
+termkeys U D Escape
+advance 1000000
+sleep 200
+expect banners.lines=6
+advance 810000
+expect@5 banners.lines=7 banners.last~="post	B	B	" banners.last~="asks for permission"
