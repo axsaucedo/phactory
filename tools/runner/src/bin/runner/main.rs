@@ -129,8 +129,9 @@ fn usage(msg: &str) -> ! {
 /// them, so only what is meant for the runner itself stays. Nor do they inherit which terminal
 /// app that is, which ph heeds: a workflow that needs one says it.
 fn leave_his_ph() {
+    // Nor the settings of git that Copilot gives its commands: with safe.bareRepository=explicit pl39 is red.
     const OURS: [&str; 6] = ["PH_BIN", "PH_RUNNER_TMP", "PH_NOTIFY_HELPER", "PH_EDITOR_BIN", "PH_SHIPPED", "PH_VERBOSE"];
-    for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| k.starts_with("TERM_PROGRAM") || k.starts_with("PH_") && !OURS.contains(&k))) {
+    for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| k.starts_with("TERM_PROGRAM") || k.starts_with("GIT_CONFIG") || k.starts_with("PH_") && !OURS.contains(&k))) {
         // SAFETY: the first thing main does, so there is no other thread.
         unsafe { std::env::remove_var(k) };
     }
