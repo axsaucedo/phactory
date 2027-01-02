@@ -377,7 +377,8 @@ impl Core {
         let mandate = format!("{}/mandate.md", self.dir().ok_or("ph has no folder with a mandate")?);
         let all = std::fs::read_to_string(&mandate).map_err(|e| format!("cannot read the mandate, {mandate}: {e}"))?;
         let who = all.lines().find_map(|l| l.trim().strip_prefix("**Who:**")).unwrap_or("").to_lowercase();
-        if !who.split(|c: char| !c.is_alphanumeric()).any(|w| w == PHANTOM) {
+        // A name with a hyphen is one word: a session "phantom-floor" is not the phantom.
+        if !who.split(|c: char| !c.is_alphanumeric() && c != '-').any(|w| w == PHANTOM) {
             return Err(format!("the Who line of {mandate} does not name \"the phantom\", so the phantom may say yes to nothing; only the host user changes that"));
         }
         let number = n.bytes().all(|b| b.is_ascii_digit());
