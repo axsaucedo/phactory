@@ -5,15 +5,15 @@ ref: the host user, 1 January 2027: each new version of ph takes the newest test
 newtab S /bin/sh
 write Makefile "EDITOR_AT    := old\nEDITOR_FROM  ?= https://github.com/shop/md-editor.git\nVIM_AT       := old-vim\nMERMAID_AT   := old-mermaid\nFLOOR_AT     := floor\n"
 write bin/gh "#!/bin/sh\ncase \"$*\" in *head_sha=$(cat green)*) echo 7 ;; */7/jobs*) cat jobs ;; esac\n"
-write make.sh "mkdir md && cd md && git init -q -b main\ng() { git -c user.name=a -c user.email=a@b.c \"$@\"; }\nfor n in 1 2; do echo \"VIM_AT := vim-$n\" > Makefile; echo \"MERMAID_AT := mermaid-$n\" >> Makefile; git add .; g commit -qm $n; git rev-parse HEAD > ../$n; done\ncd ..; chmod +x bin/gh; cp 1 green; echo 'make (lint)' > jobs; echo 'make (test)' >> jobs; echo made\n"
+write make.sh "mkdir md && cd md && git init -q -b main\ng() { git -c user.name=a -c user.email=a@b.c \"$@\"; }\nfor n in 1 2; do echo \"VIM_AT := vim-$n\" > Makefile; echo \"MERMAID_AT := mermaid-$n\" >> Makefile; git add .; g commit -qm $n; git rev-parse HEAD > ../$n; done\ncd ..; chmod +x bin/gh; cp 1 green; echo 'make (lint)' > jobs; echo 'make (test-all)' >> jobs; echo made\n"
 write newest.sh "PATH=$PWD/bin:$PATH EDITOR_FROM=$PWD/md sh ${PH_BIN%/target/*}/tools/newest.sh > said 2>&1; echo \"code $?\"; sed \"s/$(cat 2)/TWO/g;s/$(cat 1)/ONE/g\" said Makefile; echo end-$1"
 say S clear; sh make.sh
 expect@10 S.text~="made\n"
 # Its main has moved on since the green run.
 say S clear; sh newest.sh 1
 expect@10 S.text~="code 1\n" S.text~="TWO has no green whole run" S.text~="EDITOR_AT    := old\n" S.text~="VIM_AT       := old-vim" S.text~="end-1\n"
-# A green run of lint alone is no whole run.
-say S clear; cp 2 green; cp jobs both; echo 'make (lint)' > jobs; sh newest.sh 2
+# A green run of lint and test is no whole run: test-all plays more.
+say S clear; cp 2 green; cp jobs both; echo 'make (lint)' > jobs; echo 'make (test)' >> jobs; sh newest.sh 2
 expect@10 S.text~="code 1\n" S.text~="TWO has no green whole run" S.text~="EDITOR_AT    := old\n" S.text~="end-2\n"
 say S clear; cp both jobs; sh newest.sh 3
 expect@10 S.text~="code 0\n" S.text~="EDITOR_AT    := TWO\n" S.text~="VIM_AT       := vim-2\n" S.text~="MERMAID_AT   := mermaid-2\n" S.text~="FLOOR_AT     := floor\n" S.text~="end-3\n"

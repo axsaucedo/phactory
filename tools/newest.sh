@@ -1,6 +1,6 @@
 #!/bin/sh
 # make newest: the pins of md-editor and its engines, in the Makefile of this folder, go to the newest md-editor if that was tested. Tested is a green
-# whole run on exactly that commit. Runs are started on branches, so they are looked for by commit. The engines are those that md-editor pins itself
+# whole run on exactly that commit, with md-editor's jobs lint and test-all. Runs are started on branches, so they are looked for by commit. The engines are those that md-editor pins itself
 # there: each at its own main is a mix that nobody has tested.
 set -e
 pin() { sed -n "s/^$1 *[:?]*= *//p" "$2"; }
@@ -12,7 +12,7 @@ runs=repos/$(pin EDITOR_FROM Makefile | sed 's|.*github.com/||; s|\.git$||')/act
 tested=
 for run in $(gh api "$runs?head_sha=$at&status=success" --jq '.workflow_runs[].id'); do
 	jobs=$(gh api "$runs/$run/jobs" --jq '.jobs[] | select(.conclusion == "success").name')
-	case $jobs in *"make (lint)"*) case $jobs in *"make (test)"*) tested=1 ;; esac ;; esac
+	case $jobs in *"make (lint)"*) case $jobs in *"make (test-all)"*) tested=1 ;; esac ;; esac
 done
 [ -n "$tested" ] || { echo "make newest: md-editor's main $at has no green whole run, so the pins stay. Have it played first, then run this again"; exit 1; }
 mkdir -p tmp
