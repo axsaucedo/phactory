@@ -203,11 +203,11 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 
 ## Notifications
 
-A macOS notification when an agent waits for you, failed or finished. ph starts with only writing down what it would send, and sends nothing until you switch it on.
+A macOS notification when something cannot go on without you. ph starts with only writing down what it would send, and sends nothing until you switch it on.
 
 | What you can do, and why | How | Proof |
 |---|---|---|
-| Be told wherever you are of every row that enters the list, and of nothing else, also of the tab in front of you, and not again after a restart: at once if it failed, after 2 s if it finished, after 6 s if it still waits for an answer. The notification says which tab and agent, how it is and what it wants. | `ph setup --notify --notifications`, or `ph set mode=on` later | `a17`, `a01`, `a02`, `a07`, `a08`, and the table of the rule at the end of `src/notify.rs`. Real: posted, replaced and taken away. Owner: "ok works". |
+| Be told wherever you are of what cannot go on without you, and of nothing else, also of the tab in front of you: at once if it failed, after 6 s if it still waits for an answer, and again every 30 minutes until you have dealt with it. The notification says which tab and agent, how it is and what it wants. | `ph setup --notify --notifications`, or `ph set mode=on` later | `a19`, `a17`, `a01`, `a02`, `a07`, `a08`, and the table of the rule at the end of `src/notify.rs`. Real: posted, replaced and taken away. Owner: "ok works". |
 | Read in the notification and on the row what Copilot asks, in short, and why it failed. Of a command only its program is shown, and of git and a few others the next word, since the rest can hold a password. | automatic | `at47`, `at48`. Fakes only. |
 | Be told when the work has ended, and not at a first reply while subagents or commands still run. The turns an agent starts by itself after that are the same row, with no notification of their own. A question always alerts. | `ph setup --notify` | `a11`. Real: not yet. |
 | Click a notification, or its button, and be at the pane, also after a restart and with a list open. The Ghostty window that has ph comes to the front. | click it; macOS asks once whether φactory may control Ghostty | `a04`, `a09`, `a10`, by running what the click runs. Real: on 23 December a click led to the right pane, and the wrong Ghostty window stayed in front. That was changed, and no click since is recorded. |

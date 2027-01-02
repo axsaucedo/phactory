@@ -16,9 +16,9 @@ expect N.code=0 looking=true focus=A
 termraw T "\x1b[O"
 expect looking=false
 say A work
-say A finish
+say A fail
 advance 3000
-expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="finished after 1 s"
+expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="	failed"
 # Nothing takes it away: not the time, not a popup that comes and goes.
 advance 2000
 termkeys T C-a w Escape
@@ -30,6 +30,7 @@ termkeys T x
 expect banners.lines=2 banners.last="clear	A"
 termkeys T Backspace
 # Typing at once does not take it back before macOS has shown it.
+say A work
 say A fail
 expect banners.lines=3 banners.last~="	failed"
 termkeys T x Backspace
@@ -39,7 +40,8 @@ expect banners.lines=3
 advance 1800
 expect@3 banners.lines=4 banners.last="clear	A"
 # New work does it too, and coming back to the window.
-say A finish
+say A work
+say A fail
 advance 3000
 expect@5 banners.lines=5
 advance 5200

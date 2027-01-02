@@ -1,5 +1,6 @@
 # The Mac slept, or ph was not running, while it was due twice: one run makes up for
 # both, the ledger has each time that was missed, and he is told once, by a row of its own.
+# 2 January 2027: only what cannot go on without him has a notification (a19). What has finished has its row, and the log says why it has none.
 # 27 December 2026: every row of the list has a notification, and nothing else has one, wherever he is. The owner: "any notifications that i get should get banners. no choosing of one vs other. etc."
 ref: own
 write now "2026-12-24 15:30"
@@ -11,7 +12,7 @@ expect morning.state=working auto/runs.jsonl.lines=3
 phrun G auto log morning
 expect G.out~="2026-12-25 07:00  missed" G.out~="2026-12-26 07:00  missed" G.out~="2026-12-26 10:15  running" G.out~="the Mac slept or ph was not running"
 advance 2500
-expect@5 notify.jsonl.lines=1 notify.jsonl~="missed 2 times, runs now" notify.jsonl~="morning · claude"
+expect@5 notify.jsonl.lines=1 notify.jsonl~="\"tab\":\"morning\"" notify.jsonl~="finished, and waits for nothing"
 phrun W waiting --json
 expect W.out~="\"message\":\"missed 2 times, runs now\"" W.out~="\"group\":\"read\""
 advance 600
@@ -21,7 +22,7 @@ expect auto/runs.jsonl.lines=3
 write auto/runs/morning-20261226-1015/outcome "nothing-to-do"
 say morning finish
 advance 2700
-expect@6 auto/runs.jsonl.last~="\"outcome\":\"nothing-to-do\"" notify.jsonl.last~="\"title\":\"morning · claude\"" notify.jsonl.last~=": nothing to do"
+expect@6 auto/runs.jsonl.last~="\"outcome\":\"nothing-to-do\"" notify.jsonl.last~="\"tab\":\"morning\"" notify.jsonl.last~="finished, and waits for nothing"
 # ph was not running: the same when it is back.
 write now "2026-12-26 10:16"
 restart
@@ -54,6 +55,6 @@ phrun A auto add long --when "daily 23:00" --cmd "true"
 phrun R auto run long
 expect@6 auto/runs.jsonl.last~="\"outcome\":\"ok\""
 advance 3000
-expect@5 notify.jsonl.last~="\"title\":\"long\"" notify.jsonl.last~="\"body\":\"finished\""
+expect@5 notify.jsonl.last~="\"tab\":\"long\"" notify.jsonl.last~="finished, and waits for nothing"
 phrun W waiting
 expect W.out~="long " W.out~="finished"
