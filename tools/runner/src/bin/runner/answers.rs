@@ -604,7 +604,9 @@ fn measured(s: &mut Scene, act: &Act, what: &str, n: usize) -> Value {
                     None => silent += 1,
                 }
                 missing += usize::from(!p.there);
-                news = p.news;
+                if p.first.is_none() || silent == 0 {
+                    news = p.news;
+                }
             }
             Err(e) => {
                 bad = e;
@@ -620,7 +622,7 @@ fn measured(s: &mut Scene, act: &Act, what: &str, n: usize) -> Value {
         if silent > 0 { format!("   SILENT {silent} of {n}") } else { String::new() },
         if missing > 0 { format!("   {:?} did not come {missing} of {n}", act.want) } else { String::new() },
         if bad.is_empty() { String::new() } else { format!("   NOT MEASURED: {bad}") }, bench::load() );
-    json!({"sidebar": s.side, "group": act.group, "what": what, "n": first.len(), "first": [f.0, f.1], "done": [d.0, d.1], "silent": silent, "missing": missing, "error": bad, "load": bench::load(), "news": news.iter().take(4).collect::<Vec<_>>(), "ok": ok})
+    json!({"sidebar": s.side, "group": act.group, "what": what, "n": first.len(), "first": [f.0, f.1], "done": [d.0, d.1], "silent": silent, "missing": missing, "error": bad, "load": bench::load(), "news": news.iter().take(if silent > 0 { 200 } else { 4 }).collect::<Vec<_>>(), "ok": ok})
 }
 
 pub fn run_answers(cmd: &str, only: &str, n: usize) -> Result<(Value, usize, usize), String> {
