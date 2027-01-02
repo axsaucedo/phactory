@@ -90,10 +90,10 @@ fn config_line() -> String {
     format!("config-file = ?{}", short(&ours("ghostty.conf")))
 }
 
-/// The shaders in our folder that ph wrote, now or in an older version.
+/// The shaders in our folder that ph wrote, now or in an older version, when they had the name phactory.
 fn shaders() -> Vec<String> {
     let dir = client::dir();
-    let ours = |n: &str| n == "phactory.glsl" || n.strip_prefix("phactory-").and_then(|n| n.strip_suffix(".glsl")).map(|n| n.strip_suffix("-bars").unwrap_or(n)).is_some_and(|id| id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit()));
+    let ours = |n: &str| n == "phactory.glsl" || n.strip_prefix("phantom-").or_else(|| n.strip_prefix("phactory-")).and_then(|n| n.strip_suffix(".glsl")).map(|n| n.strip_suffix("-bars").unwrap_or(n)).is_some_and(|id| id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit()));
     let mut found: Vec<String> = fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| ours(n)).map(|n| format!("{dir}/{n}")).collect();
     found.sort();
     found

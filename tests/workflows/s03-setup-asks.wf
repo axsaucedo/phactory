@@ -10,7 +10,7 @@ ref: own
 size 140 190
 newtab S /bin/sh
 write rc "source ~/.aliases\n[[ -z $TMUX ]] && { tmux attach || tmux new; }\n"
-write fresh.sh "rm -rf home; mkdir -p home/.config/ghostty home/.config/nvim bin; cp rc home/.zshrc; echo 'font-size = 14' > home/.config/ghostty/config\necho 'alias cdp=\"cd ~/code\"' > home/.aliases; echo '{}' > home/.claude.json\nprintf '#!/bin/sh\\npwd > %s/ran\\necho \"{\\\\\"projects\\\\\":{\\\\\"$(pwd -P)\\\\\":{\\\\\"hasTrustDialogAccepted\\\\\":true}}}\" > ~/.claude.json\\n' $PWD > bin/claude; printf '#!/bin/sh\\necho \"  1) ABC \\\\\"Apple Development: Ada Example (T1)\\\\\"\"\\n' > bin/security; printf '#!/bin/sh\\nfor a; do :; done; [ $1 = -dv ] && [ ! -e \"$a/signed\" ] && echo Signature=adhoc >&2; [ $1 = --force ] && touch \"$a/signed\"; true\\n' > bin/codesign; chmod +x bin/*\nb=target/helper/φactory.app/Contents/MacOS; mkdir -p $b; cp $PH_NOTIFY_HELPER $b/phactory-notify; cp -Rp home/ was"
+write fresh.sh "rm -rf home; mkdir -p home/.config/ghostty home/.config/nvim bin; cp rc home/.zshrc; echo 'font-size = 14' > home/.config/ghostty/config\necho 'alias cdp=\"cd ~/code\"' > home/.aliases; echo '{}' > home/.claude.json\nprintf '#!/bin/sh\\npwd > %s/ran\\necho \"{\\\\\"projects\\\\\":{\\\\\"$(pwd -P)\\\\\":{\\\\\"hasTrustDialogAccepted\\\\\":true}}}\" > ~/.claude.json\\n' $PWD > bin/claude; printf '#!/bin/sh\\necho \"  1) ABC \\\\\"Apple Development: Ada Example (T1)\\\\\"\"\\n' > bin/security; printf '#!/bin/sh\\nfor a; do :; done; [ $1 = -dv ] && [ ! -e \"$a/signed\" ] && echo Signature=adhoc >&2; [ $1 = --force ] && touch \"$a/signed\"; true\\n' > bin/codesign; chmod +x bin/*\nb=target/helper/φantom.app/Contents/MacOS; mkdir -p $b; cp $PH_NOTIFY_HELPER $b/phantom-notify; cp -Rp home/ was"
 write env.sh "sh fresh.sh; export HOME=$PWD/home SHELL=/bin/zsh PATH=$PWD/bin:$PATH; unset XDG_CONFIG_HOME ZDOTDIR PH_DIR CLAUDE_CONFIG_DIR\nlines() { grep -c '' home/.zshrc home/.config/ghostty/config | cut -d: -f2 | tr '\\n' ' '; }\nset -- done; clear"
 write n.sh "#!/bin/sh\n# mine\nterminal-notifier\n"
 write hooks "{\"hooks\":{\"Notification\":[{\"hooks\":[{\"command\":\"~/n.sh\"}]}]}}"
@@ -18,7 +18,7 @@ say S PS1='$ '; . ./env.sh
 expect@5 S.text="$"
 # Only Enter: ph's own files are written and nothing of the owner's changes.
 say S $PH_BIN setup
-expect@5 S.text~="shader: lines, tabs" S.text~="now: no ~/.ph/ghostty.conf" S.text~="would write ~/.ph/phactory-" S.text~="do it? [Y/n]"
+expect@5 S.text~="shader: lines, tabs" S.text~="now: no ~/.ph/ghostty.conf" S.text~="would write ~/.ph/phantom-" S.text~="do it? [Y/n]"
 type S "\r"
 expect@5 S.text~="wrote ~/.ph/ghostty.conf" S.text~="ghostty: has Ghostty" S.text~="would add to the end of ~/.config/ghostty/config:" S.text~="    config-file = ?~/.ph/ghostty.conf" S.text~="do it? [y/N]"
 type S "\r"
@@ -31,7 +31,7 @@ type S "\r"
 # The line that starts tmux is told and not asked: only he can change it.
 expect@5 S.text~="line 2 of ~/.zshrc starts tmux in a pane of ph too" S.text~="if [[ -z $PH_PANE ]]; then" S.text~="to do it: by hand" S.text~="would write ~/.config/nvim/after/plugin/ph.lua"
 type S "\r"
-expect@5 S.text~="would copy it to ~/.ph/φactory.app"
+expect@5 S.text~="would copy it to ~/.ph/φantom.app"
 type S "\r"
 expect@5 S.text~="would start claude once in ~/.ph"
 type S "\r"

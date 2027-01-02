@@ -1,4 +1,4 @@
-// phactory's chrome, drawn by stock Ghostty. `ph setup --shader` writes this file to ~/.ph.
+// phantom-factory's chrome, drawn by stock Ghostty. `ph setup --shader` writes this file to ~/.ph.
 //
 // The daemon writes numbers into the palette entries 16 to 255: the box of every pane now and before,
 // its state, the tabs, the status line, the selection, and when each of them changed. Ghostty hands the

@@ -4,7 +4,7 @@ For whoever changes how ph looks. What the owner can set is in `docs/guide.md`; 
 
 ## Getting it into Ghostty
 
-`ph setup --ghostty` (`src/setup.rs`) writes `phactory-<id>.glsl`, `phactory-<id>-bars.glsl` and `ghostty.conf` to `~/.ph/`, deletes the shaders it wrote before, and adds `config-file = ?~/.ph/ghostty.conf` to the end of the owner's Ghostty config, under a comment that says who added it. It says everything it did. If the line is there in any spelling, not a byte changes. `ph setup --undo ghostty shader` takes out the line with its comment and the files, which leaves the config as it was. `ph setup --shader` writes only the files.
+`ph setup --ghostty` (`src/setup.rs`) writes `phantom-<id>.glsl`, `phantom-<id>-bars.glsl` and `ghostty.conf` to `~/.ph/`, deletes the shaders it wrote before, and adds `config-file = ?~/.ph/ghostty.conf` to the end of the owner's Ghostty config, under a comment that says who added it. It says everything it did. If the line is there in any spelling, not a byte changes. `ph setup --undo ghostty shader` takes out the line with its comment and the files, which leaves the config as it was. `ph setup --shader` writes only the files.
 
 Ghostty 1.4 reads four files, in this order: `config` and `config.ghostty` in `$XDG_CONFIG_HOME/ghostty/` (`~/.config/ghostty/` if that is not set), then the same two names in `~/Library/Application Support/com.mitchellh.ghostty/`. It skips a missing or empty one. The line goes into the last that it reads, or into a new `~/.config/ghostty/config` if there is none. Files named with `config-file` are read after all of these, in the order of their lines, so ours runs after the owner's own shaders.
 
@@ -18,7 +18,7 @@ The staging copy (`make dev-reinstall`, `ph --dev`) has its own shader in `~/.ph
 
 - `src/look.rs`: the settings, the themes, and the timing and curve of everything that moves.
 - `src/draw.rs`: the look in cells, for iTerm2, tmux and a Ghostty without the shader. It is complete by itself.
-- `shader/phactory.glsl`: the look in Ghostty. `src/fx.rs` tells it what is where and what changed when. Ghostty runs it twice for every picture, as two files that differ in one line (`PART`): the panes first, then the bars over what that drew.
+- `shader/phantom.glsl`: the look in Ghostty. `src/fx.rs` tells it what is where and what changed when. Ghostty runs it twice for every picture, as two files that differ in one line (`PART`): the panes first, then the bars over what that drew.
 
 ## What it costs
 

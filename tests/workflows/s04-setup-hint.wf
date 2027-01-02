@@ -9,7 +9,7 @@ write own.sh "export HOME=$PWD/home PH_SOCK=$PH_RUN_DIR/hint-$$.sock PH_DIR=$PWD
 say S . ./own.sh; echo own-$((1+1))
 expect S.text~="own-2"
 say S $PH_BIN
-expect@8 S.text~="φactory" S.text!~="ph setup"
+expect@8 S.text~="φantom" S.text!~="ph setup"
 type S "\x01d"
 expect@5 S.text~="[detached]"
 say S clear; $PH_BIN setup --prompt; $PH_BIN
