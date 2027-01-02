@@ -42,6 +42,13 @@ pub fn sock() -> String {
 
 /// How a terminal says its name and its version. Programs go by it: Claude Code turns the wheel far faster in VS Code's than in Ghostty.
 pub const TERMINAL: [&str; 2] = ["TERM_PROGRAM", "TERM_PROGRAM_VERSION"];
+/// The next daemon has this name and version, or none where they are empty.
+pub fn name_terminal(next: &mut std::process::Command, says: &[String; 2]) {
+    for (k, v) in TERMINAL.iter().zip(says) {
+        if v.is_empty() { next.env_remove(k) } else { next.env(k, v) };
+    }
+}
+
 /// The same for the daemon that a window starts after `ph restart`, in place of its own.
 const NEXT: [&str; 2] = ["PH_NEXT_TERMINAL", "PH_NEXT_TERMINAL_VERSION"];
 
@@ -81,8 +88,8 @@ pub fn ensure_daemon() -> Result<(), String> {
     let log = std::fs::OpenOptions::new().create(true).append(true).open(format!("{d}/daemon.log")).map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
     cmd.env_clear().envs(std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(daemon_keeps)));
-    for (k, v) in TERMINAL.iter().zip(NEXT).filter_map(|(k, n)| Some((k, std::env::var_os(n)?))) {
-        if v.is_empty() { cmd.env_remove(k) } else { cmd.env(k, v) };
+    if let [Ok(name), Ok(version)] = NEXT.map(std::env::var) {
+        name_terminal(&mut cmd, &[name, version]);
     }
     cmd.args(["daemon", &sock, &format!("{d}/layout.json"), &format!("{d}/log.jsonl"), "restore"])
         .current_dir(std::env::var("HOME").unwrap_or_else(|_| "/".into()))

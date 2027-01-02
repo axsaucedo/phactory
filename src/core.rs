@@ -1142,7 +1142,9 @@ impl Core {
         evs.retain(|e| !(other && matches!(e, Ev::Mouse(m) if m.hovers())));
         if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
             c.used = Instant::now();
-            if c.pane.is_none() && !c.win.tiny() && evs.iter().any(|e| matches!(e, Ev::Key(_) | Ev::Paste(_) | Ev::Mouse(_))) {
+            // A pointer that passes over it and the wheel don't say that he works in it.
+            let works = |e: &Ev| matches!(e, Ev::Key(_) | Ev::Paste(_)) || matches!(e, Ev::Mouse(m) if !m.hovers() && m.b & 64 == 0);
+            if c.pane.is_none() && !c.win.tiny() && evs.iter().any(works) {
                 self.terminal.clone_from(&c.terminal);
             }
             self.fx.act();

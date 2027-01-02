@@ -77,7 +77,9 @@ impl Core {
         }
         let c = &self.cfg;
         let exe = std::env::current_exe().unwrap_or("ph".into());
-        let e = std::process::Command::new(exe).args(["daemon", &c.sock_path, &c.state_path, &c.log_path, "restore"]).exec();
+        let mut next = std::process::Command::new(exe);
+        crate::client::name_terminal(&mut next, &self.terminal);
+        let e = next.args(["daemon", &c.sock_path, &c.state_path, &c.log_path, "restore"]).exec();
         eprintln!("ph: cannot start again: {e}");
         std::process::exit(1);
     }
