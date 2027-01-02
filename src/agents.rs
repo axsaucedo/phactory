@@ -3,7 +3,9 @@
 // temp.rs moves any, those of a session that is discarded.
 use crate::proc;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::io::BufRead;
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 /// An agent session found in a pane, saved with the layout.
@@ -161,11 +163,95 @@ fn folder(pid: i32, kind: &str) -> String {
 /// session, with the session id in it, and its name and who gave it that.
 fn claude_id(pid: i32) -> Option<(String, String)> {
     let dir = folder(pid, "claude");
-    let b = std::fs::read(format!("{dir}/sessions/{pid}.json")).ok()?;
+    let Ok(b) = std::fs::read(format!("{dir}/sessions/{pid}.json")) else { return shown(&dir, pid) };
     let v: serde_json::Value = serde_json::from_slice(&b).ok()?;
     let id = v["sessionId"].as_str().filter(|s| v["pid"].as_i64() == Some(pid as i64) && !s.is_empty())?;
     let name = v["name"].as_str().filter(|_| v["nameSource"] == "user").unwrap_or_default();
-    Some((id.into(), name.into()))
+    Some((proc::began(pid).and_then(|b| moved(&dir, id, b)).unwrap_or_else(|| id.into()), name.into()))
+}
+
+/// One that was resumed while it runs in the background: this process only shows it and has no file. The job is named by the first 8 letters
+/// of the id, and knows the id that the talk has now.
+fn shown(dir: &str, pid: i32) -> Option<(String, String)> {
+    let argv = proc::argv(pid);
+    let id = argv.iter().skip_while(|a| *a != "--resume" && *a != "-r").nth(1)?;
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(format!("{dir}/jobs/{}/state.json", id.get(..8)?)).ok()?).ok()?;
+    let name = v["name"].as_str().filter(|_| v["nameSource"] == "user").unwrap_or_default();
+    Some((v["sessionId"].as_str().filter(|s| !s.is_empty())?.into(), name.into()))
+}
+
+/// Claude Code can move a session into the background while it stays on the screen: the left arrow in an empty prompt and `/background` do.
+/// It goes on there as a copy with an id of its own, and the process in the pane only shows it and still says the id from before. To resume
+/// that one would bring back the talk as it was when it moved. `<config>/jobs/<job>/state.json` has each copy, but not whose it is, so that
+/// is told by the last message of the old one, which the copy has too.
+fn moved(dir: &str, id: &str, since: SystemTime) -> Option<String> {
+    // By the old id: when its file and the jobs were last written to, and the job that it has become. A pane asks at each output, and a talk
+    // can have many megabytes.
+    static KNOWN: Mutex<BTreeMap<String, (SystemTime, SystemTime, Option<String>)>> = Mutex::new(BTreeMap::new());
+    let written = |p: &str| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let jobs = format!("{dir}/jobs");
+    let filed = written(&jobs)?;
+    if filed < since {
+        return None;
+    }
+    let old = walk(&format!("{dir}/projects"), 1).into_iter().map(|d| format!("{d}/{id}.jsonl")).find(|p| std::path::Path::new(p).exists())?;
+    let wrote = written(&old)?;
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    let job = match known.get(id) {
+        Some((w, f, job)) if *w == wrote && (job.is_some() || *f == filed) => job.clone(),
+        _ => {
+            // Nobody has talked in the old one since the copy was made. Its file may be newer, as Claude Code writes there when it ends.
+            let (last, said) = last_message(&old)?;
+            let files = |d: &str| std::fs::read_dir(d).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).collect::<Vec<_>>();
+            let made = |j: &str| {
+                std::fs::metadata(format!("{jobs}/{j}")).and_then(|m| m.created()).ok().filter(|m| *m >= since)?;
+                let v: serde_json::Value = serde_json::from_slice(&std::fs::read(format!("{jobs}/{j}/state.json")).ok()?).ok()?;
+                v["createdAt"].as_str().filter(|at| *at >= said.as_str()).map(String::from)
+            };
+            let mut new: Vec<_> = files(&jobs).into_iter().filter_map(|j| Some((made(&j)?, j))).collect();
+            new.sort();
+            let folder = old.rsplit_once('/')?.0;
+            let talks = if new.is_empty() { Vec::new() } else { files(folder) };
+            // Its file has the whole id, which begins with the name of the job.
+            let has = |t: &String| std::fs::read(format!("{folder}/{t}")).is_ok_and(|t| String::from_utf8_lossy(&t).contains(&last));
+            let job = new.into_iter().rev().map(|n| n.1).find(|j| talks.iter().any(|t| t.starts_with(j.as_str()) && has(t)));
+            // The copy may be on its way still, so a no counts only a minute later.
+            if job.is_some() || filed.elapsed().is_ok_and(|t| t > Duration::from_secs(60)) {
+                known.insert(id.into(), (wrote, filed, job.clone()));
+            }
+            job
+        }
+    }?;
+    drop(known);
+    // `/clear` there gives it another id, and the job stays.
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(format!("{jobs}/{job}/state.json")).ok()?).ok()?;
+    v["sessionId"].as_str().filter(|s| !s.is_empty()).map(String::from)
+}
+
+/// A saved session as it goes on now. It may have moved when ph did not look: just before it ended, or while a ph ran that did not know of it.
+pub fn goes_on(s: &mut Session) {
+    if s.agent != "claude" {
+        return;
+    }
+    let store = if s.store.is_empty() { folder(0, &s.agent) } else { s.store.clone() };
+    if let Some(new) = moved(&store, &s.id, SystemTime::UNIX_EPOCH).filter(|n| is_id(n)) {
+        s.resume = s.resume.replace(&s.id, &new);
+        s.id = new;
+    }
+}
+
+/// The last message in a talk of Claude Code: its uuid, and when it was said.
+fn last_message(path: &str) -> Option<(String, String)> {
+    use std::io::{Read, Seek};
+    let mut f = std::fs::File::open(path).ok()?;
+    let from = f.metadata().ok()?.len().saturating_sub(4 << 20);
+    let mut b = Vec::new();
+    f.seek(std::io::SeekFrom::Start(from)).ok()?;
+    f.read_to_end(&mut b).ok()?;
+    b.rsplit(|c| *c == b'\n').filter_map(|l| serde_json::from_slice::<serde_json::Value>(l).ok()).find_map(|v| {
+        let said = matches!(v["type"].as_str(), Some("user" | "assistant")) && v["isSidechain"] != true;
+        v["uuid"].as_str().filter(|_| said).map(|u| (u.into(), v["timestamp"].as_str().unwrap_or_default().into()))
+    })
 }
 
 /// Codex adds a line to one small file whenever a session gets a name.

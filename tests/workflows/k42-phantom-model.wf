@@ -6,7 +6,7 @@ size 130 40
 term T 130 40
 newtab S /bin/sh
 # As in k41: from the hook ph knows where the talk is, and goes on with it.
-write hook.sh "t=$(ls $PWD/claude/projects/*/$(cat phantom/.session).jsonl); jq -nc --arg t \"$t\" '{hook_event_name:\"SessionStart\",source:\"startup\",transcript_path:$t}' | $PH_BIN phantom-state --hook > state; echo hooked"
+write hook.sh "t=$(ls $PWD/claude/projects/*/$(cat phantom/.session).jsonl); jq -nc --arg t \"$t\" '{hook_event_name:\"SessionStart\",source:\"startup\",transcript_path:$t}' | PH_PANE=phantom $PH_BIN phantom-state --hook > state; echo hooked"
 # The command line of what runs in its pane.
 write line.sh "p=$($PH_BIN do $PH_SOCK '{\"op\":\"state\"}' | jq '.text | fromjson | .tabs[].panes[] | select(.name == \"phantom\") | .pid')\n[ $p -gt 1 ] || exit\nc=$(ps -axo pid=,ppid= | awk -v p=$p '$2 == p { print $1 }')\nps -ww -o args= -p $c | grep -oE -e '--(model|session-id|resume) [^ ]+' | sed 's/\\(--[sr][a-z-]*\\) .*/\\1/' | sort | tr '\\n' ' '; echo end"
 termkeys T C-a g
