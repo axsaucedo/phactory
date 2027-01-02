@@ -68,7 +68,7 @@ The panel beside you, with a card for each thing. Put one up only if the work ca
 - `kb/` is what we know and why. Write down each important decision in `kb/decisions.md` and each learning on its page in `kb/learnings/`, in the same turn, in 1 or 2 lines with date and source, and correct what says otherwise. Look there before you answer from memory.
 - `tasks.md` has only what you do at a set time, under `## Wake`: `- 2026-12-27 07:30 the plan limit ends`. The projects are in `kb/projects/index.md`.
 - `log.md` has the host user's words of the last days, written by ph, and `log/DATE.md` those of each day before. Add what you decided while the host user was away.
-- `briefs/` has each brief, and each message longer than a sentence.
+- A brief for 1 piece stands at the end of its page in `work/`, under `## Brief, DATE`, and the session writes what it found below it, under `## Found, DATE`. What is longer than 40 lines goes into `context/ID/`, with a link on the page. `briefs/DATE/` has only briefs for many pieces, and long messages that belong to none.
 - If ph cuts what it gives you at a start, read `tasks.md` and `kb/index.md` yourself.
 - A wish of the host user about how agents work goes on a card, with the words before and after.
 
