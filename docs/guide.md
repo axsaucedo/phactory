@@ -203,7 +203,7 @@ The page covers only the pane that you opened it from, and the program there run
 
 A printed page scrolls away with the rest and comes back when you scroll. A long one ends and says how many rows are left; `--all` prints them. Copying from it gives its text, by whole rows. In a pane that becomes narrower than the page you see that text, until there is room again.
 
-Pages need Ghostty. Elsewhere, and for a file over 1 MB, you get the file as it is written, in `bat` or `less`, without comments. HTML and pictures open outside of ph.
+Pages need Ghostty. Elsewhere, and for a file over 1 MB, you get the file as it is written, in `bat` or `less`, without comments. A GIF up to 20 MB plays as a page, and HTML and other pictures open outside of ph.
 
 ## Temporary work
 
