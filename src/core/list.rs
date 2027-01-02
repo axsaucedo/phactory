@@ -801,8 +801,9 @@ impl Core {
 
     /// Space, or a click on the number of its subagents: the row names them, or no more.
     fn open_workers(&mut self, id: Option<PaneId>) {
-        if let Some(p) = id.and_then(|id| self.panes.get_mut(&id)).filter(|p| p.count > 0) {
-            p.opened = !p.opened;
+        match id.and_then(|id| self.panes.get_mut(&id)).filter(|p| p.count > 0) {
+            Some(p) => p.opened = !p.opened,
+            None => self.say("nothing to open", "there is no subagent here".into()),
         }
     }
 
