@@ -102,15 +102,22 @@ pub fn out(c: &mut std::process::Command, until: Instant) -> Option<String> {
     runs.wait().is_ok_and(|s| s.success()).then_some(text.ok()?)
 }
 
-/// An address without a password in it. A login stands before the host only: an @ further on is part of the path.
-pub fn bare(url: String) -> String {
-    match url.split_once("://") {
-        Some((kind, rest)) => {
-            let host = rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len());
-            format!("{kind}://{}", &rest[rest[..host].rfind('@').map_or(0, |i| i + 1)..])
-        }
-        None => url,
-    }
+/// An address without its login, or None if ph cannot say for sure which part of it is the host: git and curl read odd ones each in a way of
+/// its own. git decodes one of ssh before it looks for the host, so a login there has no %.
+pub fn bare(url: &str) -> Option<String> {
+    let Some((kind, rest)) = url.split_once("://") else { return Some(url.into()) };
+    let (at, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let (login, host) = at.rsplit_once('@').unwrap_or(("", at));
+    let (name, port) = host.rsplit_once(':').filter(|_| !host.ends_with(']')).unwrap_or((host, ""));
+    let odd = |s: &str| s.contains(['@', '?', '#', '\\']) || s.contains('%') && !kind.starts_with("http");
+    let known = ["https", "http", "ssh", "git", "git+ssh", "ssh+git", "file"].contains(&kind);
+    let plain = name.chars().all(|c| c.is_alphanumeric() || "-_.[]:".contains(c)) && (!name.contains(':') || name.starts_with('[')) && port.chars().all(|c| c.is_ascii_digit());
+    (known && !odd(login) && plain).then(|| format!("{kind}://{host}{path}"))
+}
+
+/// Where a push to a remote goes: to all of its addresses. Not as they are typed, since git's settings can make another of one.
+pub fn addresses(at: &std::path::Path, until: Instant, remote: &str) -> Option<Vec<String>> {
+    Some(git(at, until, &["remote", "get-url", "--push", "--all", "--", remote])?.lines().map(String::from).collect())
 }
 
 /// Why the branches that a push deletes need a yes, or None if all of them are in the main branch of the other side, as that says itself now,
@@ -163,7 +170,8 @@ fn target(e: &Value) -> String {
     let odd = rest.iter().any(|w| ["-o", "--push-option", "--receive-pack", "--exec", "--repo"].iter().any(|o| w.starts_with(o)) || w.starts_with('-') && w.contains(UNSEEN));
     let usual = || git(&["symbolic-ref", "HEAD"]).and_then(|b| git(&["for-each-ref", "--format=%(push:remotename)", &b])).unwrap_or("origin".into());
     let remote = rest.iter().find(|w| !w.starts_with('-')).map_or_else(usual, |w| w.to_string());
-    let to = git(&["remote", "get-url", "--push", &remote]).filter(|_| !odd && !remote.contains(UNSEEN)).map(|u| format!("\ntarget: {}", bare(u))).unwrap_or_default();
+    let shown = |u: &String| bare(u).unwrap_or("an address of which ph cannot tell the host for sure".into());
+    let to = addresses(&at, Instant::now() + FAR, &remote).filter(|_| !odd && !remote.contains(UNSEEN)).map(|all| format!("\ntarget: {}", all.iter().map(shown).collect::<Vec<_>>().join(" and "))).unwrap_or_default();
     to + &git(&["log", "-1", "--no-show-signature", "--format=%h %s (%D)"]).map(|c| format!("\ncommit there now: {c}")).unwrap_or_default()
 }
 

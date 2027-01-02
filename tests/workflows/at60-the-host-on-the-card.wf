@@ -1,4 +1,6 @@
-# The card names the host that a push goes to, and not what only stands in the path of the address, and a yes counts for that address alone. No command here is run: the stand-in only reads the words, and the hosts do not exist.
+# The card names the host that a push goes to, and not what only stands in the path of the address, and a yes counts for that address alone. Where ph
+# cannot tell the host for sure there is no card that holds nothing up, and the one that waits says so; neither shows a password. That one names each
+# address of a remote. No command here is run: the stand-in only reads the words, and the hosts do not exist.
 ref: work fr6, 2 January 2027
 write phantom/.transcript "/an-older-talk"
 size 200 45
@@ -39,3 +41,27 @@ termkeys T C-u
 type p5 "yes A\r"
 expect@10 asks!~="A held" A.state=working
 say A finish
+# git decodes an address of ssh first, so the host of this one is the one before the %2F.
+say S clear; sh turn.sh git -C r remote set-url origin ssh://elsewhere.invalid%2Fx@host.invalid/me/shop; sh push.sh
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="ph cannot tell the host" A.state=working
+say A finish
+# curl takes the sign \ for a part of the password, and a port has only digits.
+say S clear; sh turn.sh git -C r remote set-url origin 'https://name:secret\\\\1@host.invalid/me/shop'; sh push.sh
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="ph cannot tell the host" A.state=working
+say A finish
+say S clear; sh turn.sh git -C r remote set-url origin 'https://name:secret/1@host.invalid/me/shop'; sh push.sh
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="ph cannot tell the host" A.state=working
+say A finish
+say S clear; sh turn.sh git -C r remote set-url origin 'https://name:secret#1@host.invalid/me/shop'; sh push.sh
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="ph cannot tell the host" A.state=working
+say A finish
+# B, at which they sit: its card waits. All addresses of the remote stand on it, and no login.
+write held.sh "$PH_BIN send B \"permit Bash {\\\"command\\\":\\\"git -C $PWD/r push --force origin main\\\"}\" --enter; echo asked-$((1+1))"
+say S clear; sh turn.sh git -C r remote set-url --add --push origin https://name:word@host.invalid/me/shop
+expect@5 S.text~="turned-2"
+say S clear; sh turn.sh git -C r remote set-url --add --push origin 'https://name:secret/1@second.invalid/me/shop'
+expect@5 S.text~="turned-2"
+say S clear; sh held.sh
+expect@10 S.text~="asked-2" asks~="B held"
+say S clear; sh asks.sh
+expect@10 S.text~="listed-2" S.text~="target: https://host.invalid/me/shop and an address of which ph cannot tell the host for sure\n" S.text!~="secret"

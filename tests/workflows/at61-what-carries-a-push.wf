@@ -1,13 +1,16 @@
-# The card names the command that git starts for ssh, if its settings have one. Where they name another program for a push there is no card. No command here is run: the stand-in only reads the words, and the hosts do not exist.
+# The card names the command that git starts for ssh, if the variable or its settings have one, and a yes counts for a push with that command alone.
+# Where git's settings lead a push another way or push more there is no card, but for what they say of another remote. No command here is run: the
+# stand-in only reads the words, and the hosts do not exist.
 ref: work fr6, 2 January 2027
 write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh
 newtab B fake:claude agent
 write floor.sh "exec $PH_FAKE floor"
-write repo.sh "export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@b.c GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@b.c; git init -q -b main r; cd r; git commit -q --allow-empty -m one; git commit -q --allow-empty -m two; git rev-parse main~1 > ../old; git rev-parse main > ../new; git remote add origin https://host.invalid/me/shop; cd ..; echo repo-$((1+1))"
+write repo.sh "export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@b.c GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@b.c; git init -q -b main r; cd r; git commit -q --allow-empty -m one; git commit -q --allow-empty -m two; git rev-parse main~1 > ../old; git rev-parse main > ../new; git remote add origin git@host.invalid:me/shop; cd ..; echo repo-$((1+1))"
 write new.sh "$PH_FAKE as B $PH_BIN new --no-focus --env GIT_CONFIG_GLOBAL=/dev/null -n A claude --session-id kid-1; echo made-$((1+1))"
-write push.sh "$PH_BIN send A \"permit Bash {\\\"command\\\":\\\"git -C $PWD/r push --force-with-lease=main:$(cat old) origin $(cat new):refs/heads/main\\\"}\" --enter; echo asked-$((1+1))"
+write more.sh "$PH_FAKE as B $PH_BIN new --no-focus --env GIT_CONFIG_GLOBAL=/dev/null --env GIT_SSH_COMMAND=env-ssh -n E claude --session-id kid-2; echo made-$((1+1))"
+write push.sh "$PH_BIN send ${1:-A} \"permit Bash {\\\"command\\\":\\\"git -C $PWD/r push --force-with-lease=main:$(cat old) origin $(cat new):refs/heads/main\\\"}\" --enter; echo asked-$((1+1))"
 write turn.sh "\"$@\"; echo turned-$((1+1))"
 write asks.sh "jq -r .[].text phantom/asks.json; echo listed-$((1+1))"
 term T 200 45 +shader
@@ -17,21 +20,84 @@ expect@15 S.text~="repo-2" S.text~="made-2" A.session=kid-1
 phrun P set "panel=exec sh $PH_DIR/floor.sh"
 termkeys T C-a g
 expect@15 focus=phantom T.screen~="FLOOR"
+say S clear; sh turn.sh git -C r config core.sshCommand 'one-ssh two-ssh'; sh push.sh
+expect@10 S.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\"" A.state=working
+say S clear; sh asks.sh
+expect@10 S.text~="listed-2" S.text~="ssh is started as: one-ssh two-ssh\n"
+say A finish
+advance 11000
+focus p5
+termkeys T C-u
+type p5 "yes A\r"
+expect@10 asks!~="A held" A.state=working
+say A finish
 say S clear; sh turn.sh git -C r config core.sshCommand other-ssh; sh push.sh
 expect@10 S.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\"" A.state=working
 say S clear; sh asks.sh
 expect@10 S.text~="listed-2" S.text~="ssh is started as: other-ssh\n"
 say A finish
 advance 11000
+focus p5
+termkeys T C-u
+type p5 "yes A\r"
+expect@10 asks!~="A held" A.state=working
+say A finish
+say S clear; sh push.sh
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="\"behavior\":\"allow\"" A.state=working
+say A finish
+write two.sh "git -C r config core.sshCommand 'one-ssh\ntwo-ssh'; echo turned-$((1+1))"
+say S clear; sh two.sh; sh push.sh
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="has more than 1 line" A.state=working
+say A finish
+# The variable comes first.
+say S clear; sh turn.sh git -C r config core.sshCommand other-ssh; sh more.sh
+expect@15 S.text~="turned-2" S.text~="made-2" E.session=kid-2
+say S clear; sh push.sh E
+expect@10 S.text~="asked-2" asks~="E held"
+say S clear; sh asks.sh
+expect@10 S.text~="listed-2" S.text~="ssh is started as: env-ssh\n" S.text!~="other-ssh"
+advance 11000
+type E "\x03"
+expect@10 asks!~="E held"
+# For https git starts no ssh.
+say S clear; sh turn.sh git -C r remote set-url origin https://host.invalid/me/shop; sh push.sh
+expect@10 S.text~="asked-2" asks~="A held"
+say S clear; sh asks.sh
+expect@10 S.text~="listed-2" S.text~="target: https://host.invalid/me/shop\n" S.text!~="ssh is started"
+say A finish
+advance 11000
+type A "\x03"
+expect@10 asks!~="A held"
+say S clear; sh turn.sh git -C r config remote.backup.receivepack other
+expect@5 S.text~="turned-2"
+say S clear; sh push.sh
+expect@10 S.text~="asked-2" asks~="A held" A.state=working
+say A finish
+advance 11000
 type A "\x03"
 expect@10 asks!~="A held"
 say S clear; sh turn.sh git -C r config remote.origin.vcs other; sh push.sh
-expect@10 S.text~="asked-2" asks!~="A held" A.text~="name another program for a push" A.state=working
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="lead a push another way" A.state=working
 say A finish
 say S clear; sh turn.sh git -C r config --unset remote.origin.vcs
 expect@5 S.text~="turned-2"
 say S clear; sh turn.sh git -C r config remote.origin.receivepack other; sh push.sh
-expect@10 S.text~="asked-2" asks!~="A held" A.text~="name another program for a push" A.state=working
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="lead a push another way" A.state=working
 say A finish
 say S clear; sh turn.sh git -C r config --unset remote.origin.receivepack
+expect@5 S.text~="turned-2"
+say S clear; sh turn.sh git -C r config core.gitProxy other; sh push.sh
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="lead a push another way" A.state=working
+say A finish
+say S clear; sh turn.sh git -C r config --unset core.gitProxy
+expect@5 S.text~="turned-2"
+say S clear; sh turn.sh git -C r config http.https://host.invalid/.curloptResolve other; sh push.sh
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="lead a push another way" A.state=working
+say A finish
+say S clear; sh turn.sh git -C r config --unset http.https://host.invalid/.curloptResolve
+expect@5 S.text~="turned-2"
+say S clear; sh turn.sh git -C r config push.pushOption other; sh push.sh
+expect@10 S.text~="asked-2" asks!~="A held" A.text~="push more than the command says" A.state=working
+say A finish
+say S clear; sh turn.sh git -C r config --unset push.pushOption
 expect@5 S.text~="turned-2"

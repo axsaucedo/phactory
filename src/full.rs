@@ -3,7 +3,7 @@
 // Rejected: to bind a yes to whatever a short form meant when it was asked, since git and gh take the rest from settings, from the folder
 // and from the other side at the moment at which they run.
 use crate::command;
-use crate::permit::{FAR, bare, git, out};
+use crate::permit::{FAR, addresses, bare, git, out};
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
@@ -92,19 +92,37 @@ fn push(dir: &str, lease: &str, remote: &str, spec: &str) -> Result<Full, String
     }
     let (at, until) = (Path::new(dir), Instant::now() + FAR);
     let names = git(at, until, &["config", "--list", "--name-only"]).ok_or("git did not say its settings there")?;
-    if names.lines().any(|n| n.starts_with("remote.") && n.ends_with(".mirror") || ["push.recursesubmodules", "submodule.recurse", "push.followtags"].contains(&n)) {
-        return Err("git's settings there push more than the command says (remote.NAME.mirror, push.recurseSubmodules, submodule.recurse or push.followTags)".into());
+    let set = |keys: &[&str]| names.lines().any(|n| keys.contains(&n));
+    let [mirror, vcs, receives] = ["mirror", "vcs", "receivepack"].map(|k| format!("remote.{remote}.{k}"));
+    if set(&[&mirror, "push.recursesubmodules", "submodule.recurse", "push.followtags", "push.pushoption"]) {
+        return Err("git's settings there push more than the command says (remote.NAME.mirror, push.recurseSubmodules, submodule.recurse, push.followTags or push.pushOption)".into());
     }
-    if names.lines().any(|n| n.starts_with("remote.") && (n.ends_with(".vcs") || n.ends_with(".receivepack"))) {
-        return Err("git's settings there name another program for a push (remote.NAME.vcs or remote.NAME.receivepack)".into());
+    if set(&[&vcs, &receives, "core.gitproxy"]) || names.lines().any(|n| n.starts_with("http.") && n.ends_with(".curloptresolve")) {
+        return Err("git's settings there lead a push another way (remote.NAME.vcs, remote.NAME.receivepack, core.gitProxy or http.curloptResolve)".into());
     }
-    let ssh = if names.lines().any(|n| n == "core.sshcommand") { git(at, until, &["config", "core.sshCommand"]).ok_or("git did not say its settings there")? } else { String::new() };
-    let ssh = if ssh.is_empty() { ssh } else { format!("\nssh is started as: {}", ssh.trim().replace('\n', " ")) };
-    // One remote can have several addresses, and a push goes to all of them. Not an address as it is typed: git's settings can make another of it.
-    let to = git(at, until, &["remote", "get-url", "--push", "--all", "--", remote]).ok_or("git knows no such remote there")?;
-    let to: Vec<String> = to.lines().map(|l| bare(l.into())).collect();
+    let to = addresses(at, until, remote).ok_or("git knows no such remote there")?;
+    // Without :// it is one of ssh if a : stands before the first /.
+    let by_ssh = to.iter().any(|u| u.split_once("://").map_or_else(|| u.split('/').next().is_some_and(|h| h.contains(':')), |(kind, _)| kind.contains("ssh")));
+    let to: Vec<String> = to.iter().map(|u| bare(u)).collect::<Option<_>>().ok_or("ph cannot tell the host of the remote's address for sure")?;
+    let ssh = if by_ssh { ssh(at, until, set(&["core.sshcommand"]))? } else { String::new() };
     let what = if new.is_empty() { "nothing: the branch is deleted".into() } else { git(at, until, &["log", "-1", "--no-show-signature", "--format=%h %s", new, "--"]).ok_or("there is no such commit there")?.trim().to_string() };
     Ok(Full { act: format!("push {branch} {}", to.join(" ")), facts: format!("\ntarget: {}{ssh}\nit puts there: {what}", to.join(" and ")) })
+}
+
+/// What git starts for ssh, if it is told so: first by the variable, then by its settings.
+fn ssh(at: &Path, until: Instant, set: bool) -> Result<String, String> {
+    let told = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let by = match told("GIT_SSH_COMMAND") {
+        None if set => Some(git(at, until, &["config", "core.sshCommand"]).ok_or("git did not say its settings there")?),
+        None => told("GIT_SSH"),
+        by => by,
+    };
+    let Some(by) = by else { return Ok(String::new()) };
+    // A shell reads it, and a new line there begins another command.
+    if by.trim().contains('\n') {
+        return Err("what git starts for ssh there has more than 1 line".into());
+    }
+    Ok(format!("\nssh is started as: {}", by.trim()))
 }
 
 fn release(what: &str, tag: &str, rest: &[&str], cwd: &str) -> Result<Full, String> {
