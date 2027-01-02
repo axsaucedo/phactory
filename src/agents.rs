@@ -187,7 +187,8 @@ fn shown(dir: &str, pid: i32) -> Option<(String, String)> {
 fn moved(dir: &str, id: &str, since: SystemTime) -> Option<String> {
     // By the old id: when its file and the jobs were last written to, and the job that it has become. A pane asks at each output, and a talk
     // can have many megabytes.
-    static KNOWN: Mutex<BTreeMap<String, (SystemTime, SystemTime, Option<String>)>> = Mutex::new(BTreeMap::new());
+    type Seen = (SystemTime, SystemTime, Option<String>);
+    static KNOWN: Mutex<BTreeMap<String, Seen>> = Mutex::new(BTreeMap::new());
     let written = |p: &str| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     let jobs = format!("{dir}/jobs");
     let filed = written(&jobs)?;
