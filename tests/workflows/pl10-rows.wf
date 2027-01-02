@@ -21,7 +21,7 @@ phrun J ls --json
 expect J.out~="\"program\":\"fix the cart\"" J.out~="\"parent\":\"boss\"" J.out~="\"name\":\"reader\",\"question\":\"\",\"since\":" J.out~="\"tab\":0,\"tab_name\":\"not open\""
 phrun W waiting
 expect W.out~="cart" W.out~="question: which shop?" W.out!~="boss"
-expect@5 notify.jsonl.last~="fix the cart" notify.jsonl.last~="which shop?" notify.jsonl.last~="\"tab\":\"shop\""
+expect@5 notify.jsonl.last~="fix the cart" notify.jsonl.last~="a question, which waits in the list" notify.jsonl.last~="\"tab\":\"shop\""
 phrun M send cart y --enter
 expect M.code=1 M.err~="cart is not open; ph focus cart opens it"
 phrun M send cart --key Enter

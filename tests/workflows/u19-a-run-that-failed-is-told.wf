@@ -1,0 +1,25 @@
+# A run whose agent stops without a result is told, although the end of its turn, which comes first and is the same row, is told to
+# nobody. One that ends well, and one that ends with a question, have their row and no notification.
+ref: own
+size 140 30
+write now "2026-12-24 15:00"
+term T 140 30
+newtab S /bin/sh
+phrun N set mode=on wait=2 sound=blocked
+phrun A auto add scan --when "daily 07:00" "Scan it all id=s-1"
+phrun R auto run scan
+expect scan.state=working scan.session=s-1
+write auto/runs/scan-20261224-1500/outcome "failed no network"
+say scan finish
+expect@6 auto/runs.jsonl.last~="\"outcome\":\"failed\""
+advance 2700
+expect@5 banners.lines=1 banners.last~="scan" banners.last~="no network"
+phrun B auto add ask --when "daily 08:00" "Ask id=s-2"
+phrun R auto run ask
+expect ask.state=working ask.session=s-2
+write auto/runs/ask-20261224-1500/outcome "blocked-on-owner which of the two"
+say ask finish
+expect@6 auto/runs.jsonl.last~="blocked-on-owner"
+advance 2700
+phrun W waiting
+expect W.out~="which of the two" banners.lines=1

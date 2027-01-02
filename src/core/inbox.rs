@@ -7,7 +7,6 @@
 // rows are drawn in (list.rs).
 use super::children::{Asked, NEEDS};
 use super::list::Line;
-use super::news::HANGS;
 use super::pane::Pane;
 use super::views::id_of;
 use super::{Core, Dir};
@@ -16,7 +15,7 @@ use crate::client::PHANTOM;
 use crate::agents::Session;
 use crate::auto;
 use crate::clock::{self, Instant};
-use crate::notify::Event;
+use crate::notify::{CUT, Event, HANGS, NO_PANE};
 use crate::draw::{self, Brush};
 use crate::layout::PaneId;
 use crate::proto::Req;
@@ -105,9 +104,10 @@ impl Core {
 
     /// A row that is in his list and unread has its notification, and that once (notify.rs).
     fn announce(&mut self, i: &Item) {
-        // A run and the end of its agent's turn are one row in the list, whichever is there first.
+        // A run and the end of its agent's turn are one row in the list, whichever is there first. But that a turn has
+        // ended is told to nobody, so it does not stand for a run that broke off.
         let runs = self.auto_needs();
-        let twin = |r: &serde_json::Value| self.inbox.open.iter().any(|o| o.n != i.n && self.notify.knows(o.n) && if i.run.is_empty() { r["pane"] == i.pane.as_str() && r["run_id"] == o.run.as_str() } else { r["run_id"] == i.run.as_str() && r["pane"] == o.pane.as_str() });
+        let twin = |r: &serde_json::Value| self.inbox.open.iter().any(|o| o.n != i.n && o.group != READ && self.notify.knows(o.n) && if i.run.is_empty() { r["pane"] == i.pane.as_str() && r["run_id"] == o.run.as_str() } else { r["run_id"] == i.run.as_str() && r["pane"] == o.pane.as_str() });
         let again = self.notify.knows(i.n);
         if !i.unread() {
             return;
@@ -116,16 +116,19 @@ impl Core {
             return self.notify.known(i.n);
         }
         let state = state_of(i);
-        let mut e = Event { pane: format!("+{}", i.n), tab: i.who.clone(), agent: i.agent.clone(), state, kind: i.kind.clone(), msg: i.says.clone(), face: draw::label(state), ..Default::default() };
+        let mut e = Event { pane: format!("+{}", i.n), tab: i.who.clone(), agent: i.agent.clone(), state, kind: i.kind.clone(), msg: i.says.clone(), since: i.since, face: draw::label(state), ..Default::default() };
         // What a session said, or the phantom of it, is all there is to say, and so is a page that waits.
         if [PAGE, ASKED].contains(&e.kind.as_str()) {
             e.kind = NEEDS.into();
         }
         if let Some(r) = runs.iter().find(|r| r["run_id"] == i.run.as_str() && !i.run.is_empty()) {
             e.agent = r["agent"].as_str().filter(|a| !a.is_empty()).unwrap_or("command").into();
+            if r["asks"] != true {
+                e.kind = CUT.into(); // nobody asks: it broke off
+            }
         }
         if let Some((what, says)) = self.mac_trouble().filter(|_| i.run == MAC) {
-            (e.pane, e.agent, e.msg) = (super::mac::NO_PANE.into(), what.into(), says.into());
+            (e.pane, e.agent, e.msg) = (NO_PANE.into(), what.into(), says.into());
         }
         if let Some(p) = self.panes.values().find(|p| p.name == i.pane && !i.pane.is_empty()) {
             let id = p.id;
@@ -221,6 +224,12 @@ impl Core {
     /// The rows that are new in the list, whichever way they came.
     fn announce_all(&mut self) {
         self.inbox.open.clone().iter().filter(|i| !self.notify.knows(i.n)).collect::<Vec<_>>().into_iter().for_each(|i| self.announce(i));
+    }
+
+    /// At a start of ph: what its rows say, for the next time that their notifications come. What is wrong
+    /// with the Mac is not known before the first look at it, which says it then.
+    pub(super) fn still_waits(&mut self) {
+        self.inbox.open.clone().iter().filter(|i| i.run != MAC).for_each(|i| self.announce(i));
     }
 
     /// The rows he has had a notification of, at a start of ph.
@@ -695,7 +704,9 @@ impl Core {
     pub(super) fn undo_read(&mut self, i: &Item) {
         self.inbox.open.extend(self.inbox.read.extract_if(.., |o| o.n == i.n));
         self.change_items(|o| o.n == i.n, |o| (o.left, o.how, o.until, o.away, o.kept) = (0, String::new(), 0, false, true));
-        self.notify.known(i.n); // by his own hand
+        // By his own hand, so nothing tells him now. If it cannot go on without him it comes again later.
+        self.notify.later(i.n);
+        self.still_waits();
         self.dirty = true;
     }
 

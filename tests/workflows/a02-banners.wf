@@ -28,12 +28,12 @@ say A y
 advance 5500
 expect@8 banners.lines=4 banners.last="clear	A"
 # Another program that reports: two questions, one after the other.
-say S printf '\033]7501;state=blocked:kind=question:msg=V2hpY2ggZGF0YWJhc2U/\033\\'; read x; printf '\033]7501;state=blocked:kind=question:msg=QW5kIHdoaWNoIHBvcnQ/\033\\'; read x
+say S printf '\033]7501;state=blocked:kind=permission:msg=V2hpY2ggZGF0YWJhc2U/\033\\'; read x; printf '\033]7501;state=blocked:kind=permission:msg=QW5kIHdoaWNoIHBvcnQ/\033\\'; read x
 advance 3000
-expect@5 banners.lines=5 banners.last~="has a question: Which database?"
+expect@5 banners.lines=5 banners.last~="asks for permission: Which database?"
 say S go
 advance 3000
-expect@5 banners.lines=6 banners.last~="post	S	S	" banners.last~="has a question: And which port?"
+expect@5 banners.lines=6 banners.last~="post	S	S	" banners.last~="asks for permission: And which port?"
 # He comes back to the window, which has S in front.
 termraw T "\x1b[I"
 advance 5500
@@ -72,11 +72,8 @@ expect looking=false
 phrun U popup /bin/sh -c "sleep 1; printf '\\033]7501;state=error\\033\\\\'; cat"
 expect@5 notify.jsonl.last~="\"tab\":\"popup\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=15 banners.last~="popup"
 # What turns the direction of the text is left out: a message could show what follows it in reverse.
-newtab C fake:claude agent
 newtab Z /bin/sh
-write rtl.sh "$PH_FAKE as C $PH_BIN needs \"$(printf 'turn \\342\\200\\256round')\"\n"
-expect C.state=idle
-say Z sh rtl.sh; echo as''ked
-expect Z.text~="asked" C.kind=needs
+say Z printf '\033]7501;state=blocked:kind=permission:msg=dHVybiDigK5yb3VuZA==\033\\'; read x
+expect@5 Z.kind=permission
 advance 3000
 expect@8 banners.last~="turn round"

@@ -97,7 +97,7 @@ ph sends none until you switch them on. Before that it only writes down what it 
 | `app: not installed` | `ph setup --notify`. If ph was built and not installed, `make install` first |
 | macOS never asked, or you closed its question | Closing it counts as a no. Switch φantom on in System Settings, Notifications, then `ph setup --notify` again |
 | macOS does not start the app | It is signed by nobody but your own Mac, and software that guards a company's Mac may stop that. ph works without it |
-| None for a session that has finished or asked something | Is there a row for it in the sidebar? Only a new row has a notification. While the phantom runs it is told first, and `ph waiting --history` has what never was a row |
+| None for a session that has finished or asked something | Those have a row in the sidebar and no notification, which is only for what cannot go on without you, such as a permission. While the phantom runs it is told first, and `ph waiting --history` has what never was a row |
 | A blocked agent is announced late | It waits 6 seconds, in case you answer. `ph set wait=0` ends that |
 | A click brings the wrong window | Allow φantom to control Ghostty in System Settings, Privacy & Security, Automation |
 | 2 for each event | A Claude Code hook of yours sends them too: `ph setup --hook` |
