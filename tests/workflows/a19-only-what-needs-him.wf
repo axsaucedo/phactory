@@ -1,6 +1,6 @@
 # A banner only for what cannot go on without him, and again every half hour while it waits. What has finished, what may go on by
 # itself and the load of the Mac are in the list and have none.
-ref: the host user, 2 January 2027: no banner each time a turn ends, but one for what cannot go forward without them; and on 1 January: go on alerting while something is held up
+ref: own
 size 140 40
 write load 5
 newtab S /bin/sh
@@ -22,7 +22,7 @@ advance 61000
 expect@5 notify.jsonl.last~="the load falls by itself" banners.lines=0
 write load 5
 advance 130000
-# 3. A question has one, and again each half hour, with how long it waits.
+# 3. A permission has one, and again each half hour, with how long it waits.
 say S PH_PANE=S $PH_BIN send B ask --enter; clear
 expect@5 B.state=blocked
 advance 2000
@@ -55,3 +55,6 @@ say A needs Which colour?
 expect@5 A.kind=needs
 advance 2000
 expect@5 notify.jsonl.last~="a question, which waits in the list" banners.lines=5
+# 7. Read by mistake and unread again: nothing at once, and the next after half an hour.
+say S PH_PANE=S $PH_BIN send A needs --done --enter; clear
+say S PH_PANE=S $PH_BIN send B ask --enter; clear

@@ -152,7 +152,7 @@ fn decide(s: &Settings, e: &Event, old: bool) -> Result<&'static str, &'static s
         return Err("the load falls by itself");
     }
     // His hook hears Claude Code's permission_prompt, which comes for a question too.
-    if s.is(HOOK, "skip") && e.agent == "claude" && e.state == State::Blocked && !matches!(e.kind.as_str(), "auth") {
+    if s.is(HOOK, "skip") && e.agent == "claude" && e.state == State::Blocked && !matches!(e.kind.as_str(), "auth" | CUT | HANGS) {
         return Err("your own hook announces it");
     }
     Ok(if e.state == State::Error { "failed" } else { "waits for you" })
@@ -285,6 +285,11 @@ impl Notify {
     /// It is unread, and has had its notification, or needs none.
     pub fn known(&mut self, n: u64) {
         self.rows.insert(n, Watch::new(Event::default()));
+    }
+
+    /// It is unread, and its notification comes after the half hour. What it says is told by the next `row`.
+    pub fn later(&mut self, n: u64) {
+        self.rows.insert(n, Watch { old: true, again: Some(Instant::now() + AGAIN), ..Watch::new(Event::default()) });
     }
 
     /// He, or time, has dealt with it, or it is snoozed.
@@ -548,7 +553,7 @@ impl Notify {
     pub fn restore(&mut self, s: Saved, wait: Vec<u64>) {
         (self.day, self.sent, self.click) = (s.day, s.sent, s.click);
         for n in wait {
-            self.rows.insert(n, Watch { old: true, again: Some(Instant::now() + AGAIN), ..Watch::new(Event::default()) });
+            self.later(n);
         }
         for (n, shared, pane) in s.shown {
             let read = !self.knows(n);
@@ -638,6 +643,8 @@ mod tests {
             ("hook=skip",   "claude", State::Blocked, "question",   Err(QUESTION)),
             ("hook=skip",   "claude", State::Blocked, "auth",       Ok("waits for you")),
             ("hook=skip",   "claude", State::Blocked, "needs",      Err(QUESTION)),
+            ("hook=skip",   "claude", State::Blocked, CUT,          Ok("waits for you")),
+            ("hook=skip",   "claude", State::Blocked, "hangs",      Ok("waits for you")),
             ("hook=skip",   "claude", State::Error,   "",           Ok("failed")),
             ("hook=skip",   "codex",  State::Blocked, "permission", Ok("waits for you")),
         ];

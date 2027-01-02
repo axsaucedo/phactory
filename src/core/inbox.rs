@@ -104,9 +104,10 @@ impl Core {
 
     /// A row that is in his list and unread has its notification, and that once (notify.rs).
     fn announce(&mut self, i: &Item) {
-        // A run and the end of its agent's turn are one row in the list, whichever is there first.
+        // A run and the end of its agent's turn are one row in the list, whichever is there first. But that a turn has
+        // ended is told to nobody, so it does not stand for a run that broke off.
         let runs = self.auto_needs();
-        let twin = |r: &serde_json::Value| self.inbox.open.iter().any(|o| o.n != i.n && self.notify.knows(o.n) && if i.run.is_empty() { r["pane"] == i.pane.as_str() && r["run_id"] == o.run.as_str() } else { r["run_id"] == i.run.as_str() && r["pane"] == o.pane.as_str() });
+        let twin = |r: &serde_json::Value| self.inbox.open.iter().any(|o| o.n != i.n && o.group != READ && self.notify.knows(o.n) && if i.run.is_empty() { r["pane"] == i.pane.as_str() && r["run_id"] == o.run.as_str() } else { r["run_id"] == i.run.as_str() && r["pane"] == o.pane.as_str() });
         let again = self.notify.knows(i.n);
         if !i.unread() {
             return;
@@ -703,7 +704,9 @@ impl Core {
     pub(super) fn undo_read(&mut self, i: &Item) {
         self.inbox.open.extend(self.inbox.read.extract_if(.., |o| o.n == i.n));
         self.change_items(|o| o.n == i.n, |o| (o.left, o.how, o.until, o.away, o.kept) = (0, String::new(), 0, false, true));
-        self.notify.known(i.n); // by his own hand
+        // By his own hand, so nothing tells him now. If it cannot go on without him it comes again later.
+        self.notify.later(i.n);
+        self.still_waits();
         self.dirty = true;
     }
 

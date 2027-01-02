@@ -401,7 +401,7 @@ ph can show a macOS notification when work stands still and cannot go on without
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
-ph set wait=30           # a question may wait half a minute first; ph set lists what else there is
+ph set wait=30           # a permission may wait half a minute first; ph set lists what else there is
 ```
 
 ```
