@@ -100,8 +100,8 @@ impl Core {
         if !page.just_keyed(5) {
             return Err("not opened: ph has seen no key or click of the host user on this page just now".into());
         }
+        let floor = self.panel().ok_or("the Phactory Floor is not there")?;
         if r.text == "ph:floor" {
-            let floor = self.panel().ok_or("the Phactory Floor is not there")?;
             self.focus_pane(floor);
             return Ok("the Phactory Floor is in front".into());
         }
