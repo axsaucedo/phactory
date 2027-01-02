@@ -114,11 +114,11 @@ const ACTS: &[Act] = &[
     a("overview", "l", "C-a w Down", "l", "", "Escape"),
     a("overview", "h", "C-a w Down", "h", "", "l Escape"),
     a("overview", "Tab", "C-a w", "Tab", "", "Tab Escape"),
-    a("overview", "Space, subagents", "C-a w Down", "Space", "", "Escape"),
-    a("overview", "p, pin", "C-a w Down", "p", "", "p Escape"),
+    a("overview", "Space, subagents", "C-a w Down", "Space", "", "Escape +2100"),
+    a("overview", "p, pin", "C-a w Down", "p", "", "Escape +2100"),
     a("overview", "m, move", "C-a w Down", "m", "", "Escape Escape"),
-    a("overview", "Enter on what was found", "C-a w 'b2", "Enter", "", ""),
-    a("overview", "a click on a row", "C-a w", "@b2", "", "Escape"),
+    a("overview", "Enter on what was found", "C-a w 'b2", "Enter", "", "$focus_home"),
+    a("overview", "a click on a row", "C-a w", "@b2", "", "$focus_home"),
     a("overview", "the wheel", "C-a w", "%65:b2", "", "Escape"),
     a("palette", "a letter", "C-a f +500", "b", "", "Escape +50"),
     a("palette", "Down", "C-a f +500", "Down", "", "Escape +50"),
@@ -133,7 +133,7 @@ const ACTS: &[Act] = &[
     a("quick", "Enter, a shell starts", "C-a Space +300 Tab +100 'pwd", "Enter", "", "+300 C-a x +100"),
     a("settings", "j", "C-a S k", "j", "", "Escape"),
     a("settings", "a filter", "C-a S /", "w", "", "Escape Escape"),
-    a("settings", "a click on a row", "C-a S", "@wait", "", "Escape"),
+    a("settings", "a click on a row", "C-a S", "@the_light_round", "", "Escape"),
     a("autos", "j", "C-a a", "j", "", "Escape"),
     a("autos", "r, run it now", "C-a a", "r", "", "+300 Escape"),
     a("autos", "p, pause", "C-a a", "p", "", "p Escape"),
@@ -177,7 +177,7 @@ const ACTS: &[Act] = &[
     a("page", "C-a z", "$focus_a1 $view_doc.md ~Enter_comments C-a", "z", "", "q +100"),
     a("page", "C-a s, take it out", "$focus_a1 $view_doc.md ~Enter_comments C-a", "s", "", "q +100"),
     a("plugin", "its key, a view that draws at once", "C-a", "t", "fast view", "Escape +50"),
-    a("plugin", "its key, a view that needs 2 s", "C-a", "y", "slow view", "Escape +50"),
+    a("plugin", "its key, a view that needs 2 s", "C-a", "v", "slow view", "Escape +50"),
     a("plugin", "its key, a program that is not there", "C-a", "u", "", "+2100"),
     a("agents", "ph new, an agent in a tab", "", "$new_-n_fresh_claude", "", "+300 $close_fresh $focus_home"),
 ];
@@ -302,7 +302,7 @@ impl Scene {
         put("doc.md", &format!("# Plan\n\nFirst we build it.\n\n{}", "One more paragraph of it.\n\n".repeat(80)))?;
         put("long.sh", "#!/bin/sh\ni=0; while [ $i -lt 400 ]; do echo \"line $i of a long text\"; i=$((i+1)); done; exec cat\n")?;
         put("link.sh", &format!("#!/bin/sh\nprintf '\\033]8;;file://{dir}/doc.md\\033\\\\doc.md\\033]8;;\\033\\\\\\n'; exec cat\n"))?;
-        for (name, key, view) in [("fast", "t", "#!/bin/sh\necho fast view; exec cat\n"), ("slow", "y", "#!/bin/sh\nsleep 2; echo slow view; exec cat\n"), ("lost", "u", "")] {
+        for (name, key, view) in [("fast", "t", "#!/bin/sh\necho fast view; exec cat\n"), ("slow", "v", "#!/bin/sh\nsleep 2; echo slow view; exec cat\n"), ("lost", "u", "")] {
             mkdir_all(&format!("{dir}/plugins/{name}"), 0o700);
             let runs = if view.is_empty() { "no-such-program" } else { "./view" };
             put(&format!("plugins/{name}/plugin.conf"), &format!("about = {name}\nkey = {key}\nview = {runs}\n"))?;
@@ -533,7 +533,8 @@ impl Scene {
             let there = act.want.is_empty() || self.eyes.shot.has(act.want);
             let most = if there { SILENT } else { 5000 };
             if (first.is_some() && there) || start.elapsed() > Duration::from_millis(most) {
-                let news = self.eyes.shot.news(&was[0]);
+                // Where nothing came the whole screen is kept, or nobody can say why.
+                let news = if first.is_some() { self.eyes.shot.news(&was[0]) } else { self.eyes.shot.rows.clone() };
                 for mut c in self.commands.drain(..) {
                     let _ = c.wait();
                 }
@@ -829,7 +830,7 @@ fn broken(cmd: &str, case: &str, out: &mut Vec<Value>) -> Result<(), String> {
                 s.steps("$focus_home")?;
             }
             out.push(s.told(case, "a plugin whose program is not there", "", &["C-a", "u"], 2500)?);
-            out.push(s.told(case, "a plugin that draws nothing for 2 s", "", &["C-a", "y"], 3000)?);
+            out.push(s.told(case, "a plugin that draws nothing for 2 s", "", &["C-a", "v"], 3000)?);
             s.steps("Escape")?;
             out.push(s.says(case, &[], "new no-such-program")?);
         }
