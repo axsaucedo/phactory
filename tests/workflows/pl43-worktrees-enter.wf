@@ -1,0 +1,22 @@
+# Enter on a worktree in the view of the plugin worktrees opens a shell there, in a new tab. phorest ends with the path on its output and
+# leaves the rest to a shell, so without the plugin's script the popup only closed. Escape opens nothing, and a phorest that fails is seen.
+ref: own
+term T 160 40
+newtab S /bin/sh
+# A stand-in that draws on the terminal and not on its output, as phorest does.
+write bin/phorest "#!/bin/sh\necho 'one-worktree' > /dev/tty\nread -r key\ncase $key in\n  go) echo $PH_DIR/there ;;\n  bad) echo 'no git here' > /dev/tty; exit 3 ;;\nesac\n"
+write plugins/worktrees/go "#!/bin/sh\nPATH=$PH_DIR/bin:$PATH exec $PH_DIR/plugins/worktrees/view\n"
+say S mkdir -p there; cp ${PH_BIN%/target/*}/plugins/worktrees/* plugins/worktrees/; chmod +x bin/phorest plugins/worktrees/go; sed -i.old -e s:./view:./go: -e /^feed/d plugins/worktrees/plugin.conf; echo re''ady
+expect S.text~="ready" tabs=2
+termkeys T C-a W
+expect T.screen~="one-worktree" popup=p3
+termkeys T Enter
+expect popup= tabs=2 focus=S
+termkeys T C-a W
+expect T.screen~="one-worktree" popup=p4
+termkeys T g o Enter
+expect popup= tabs=3 p5.cwd~="/there" focus=p5
+termkeys T C-a W
+expect T.screen~="one-worktree" popup=p6
+termkeys T b a d Enter
+expect tabs=3 T.screen~="no git here"
