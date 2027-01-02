@@ -533,8 +533,8 @@ impl Scene {
             let there = act.want.is_empty() || self.eyes.shot.has(act.want);
             let most = if there { SILENT } else { 5000 };
             if (first.is_some() && there) || start.elapsed() > Duration::from_millis(most) {
-                // Where nothing came the whole screen is kept, or nobody can say why.
-                let news = if first.is_some() { self.eyes.shot.news(&was[0]) } else { self.eyes.shot.rows.clone() };
+                // Where nothing came both screens are kept, that before the key and that after it, or nobody can say why.
+                let news = if first.is_some() { self.eyes.shot.news(&was[0]) } else { [&was[0].rows[..], &["-- after:".into()], &self.eyes.shot.rows].concat() };
                 for mut c in self.commands.drain(..) {
                     let _ = c.wait();
                 }
