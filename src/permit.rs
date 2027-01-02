@@ -102,10 +102,13 @@ pub fn out(c: &mut std::process::Command, until: Instant) -> Option<String> {
     runs.wait().is_ok_and(|s| s.success()).then_some(text.ok()?)
 }
 
-/// An address without a password in it.
+/// An address without a password in it. A login stands before the host only: an @ further on is part of the path.
 pub fn bare(url: String) -> String {
     match url.split_once("://") {
-        Some((kind, rest)) => format!("{kind}://{}", rest.rsplit_once('@').map_or(rest, |r| r.1)),
+        Some((kind, rest)) => {
+            let host = rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len());
+            format!("{kind}://{}", &rest[rest[..host].rfind('@').map_or(0, |i| i + 1)..])
+        }
         None => url,
     }
 }
