@@ -66,7 +66,11 @@ expect focus=A view=
 # A row with none has nothing to open.
 focus B
 termkeys T C-a w Space
-expect list_at=B focus=B T.screen!~="reader two" unhandled=0
+expect list_at=B focus=B T.screen!~="reader two" T.screen~="there is no subagent here" unhandled=0
+# By tab no project is pinned, and p says so.
+termkeys T Down p
+expect T.screen~="only a project is pinned"
+termkeys T Escape C-a w
 # More than eight: the rest is a number.
 say A report state=working,app=claude-code,id=c1,title=w1
 say A report state=working,app=claude-code,id=c2,title=w2
