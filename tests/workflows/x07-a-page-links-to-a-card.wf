@@ -1,4 +1,4 @@
-# A page in `ph view` can have a link to the Phactory Floor, ph:floor, and one to a card on it, ph:card/q4d. Enter or a click on it
+# A page in `ph view` can have a link to the Phantom Floor, ph:floor, and one to a card on it, ph:card/q4d. Enter or a click on it
 # brings the Floor to the front, and the second one opens that card there. The page says so if there is no such card or no Floor.
 # Only the host user's own key or click does it, not a program that asks ph. The Floor is a stand-in here (phfake floor), and the
 # test plays its two files: .ids, which ph reads, and .open, which it writes.
@@ -20,7 +20,7 @@ phrun V view --tab doc.md
 expect V.code=0 T.screen~="q closes"
 # Without a Floor the page says so.
 termkeys T Tab Enter
-expect@5 T.screen~="the Phactory Floor is not there"
+expect@5 T.screen~="the Phantom Floor is not there"
 phrun P set "panel=exec sh $PH_DIR/floor.sh"
 expect P.code=0
 termkeys T C-a g

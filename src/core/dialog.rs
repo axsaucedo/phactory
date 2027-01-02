@@ -1,4 +1,4 @@
-// The dialogs that an agent shows on its own screen, for a card of the Phactory Floor: what the dialog says, whole, and the keys
+// The dialogs that an agent shows on its own screen, for a card of the Phantom Floor: what the dialog says, whole, and the keys
 // that its yes and its no are. The host user, 28 December 2026: "i want to be able to JUST PRESS YES and when i send this card, then
 // the multiplexer would press WHATEVER IS NEEDED". A dialog that is not known for sure, or that does not fit on its screen, has no
 // card: then only its tab can answer. Not here: the questions that Claude Code hands to ph itself (permit.rs).
@@ -782,7 +782,7 @@ impl Core {
         if press.is_empty() {
             return Err(format!("this question names no key for {}; send {name} your words instead", r.text));
         }
-        let line = format!("{name} showed a question ({}), {said} on its card of the Phactory Floor, by keys from a terminal window, {} pressed there: {}", r.name, keys(press), json!(shown.text));
+        let line = format!("{name} showed a question ({}), {said} on its card of the Phantom Floor, by keys from a terminal window, {} pressed there: {}", r.name, keys(press), json!(shown.text));
         // A yes to what was refused lets the session go on. Anything else is over when the question has gone.
         let effect = if r.text == "yes" && shown.block { Effect::GoesOn(r.name.clone()) } else { Effect::Left(r.name.clone()) };
         let answer = option.map_or(r.text.as_str(), |o| if o.is == "no" { "no" } else { &r.text });

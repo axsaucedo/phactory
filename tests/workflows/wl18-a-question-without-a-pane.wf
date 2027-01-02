@@ -17,7 +17,7 @@ expect@5 S.text~="rows-2"
 crash
 # The window went with ph, so this is a new one.
 term V 140 40
-expect@20 A.state=idle V.row.0~="φactory"
+expect@20 A.state=idle V.row.0~="φantom"
 phrun W waiting --json
 expect W.out!~="old-1" W.out!~="old-2" W.out~="old-3"
 # A has its pane again and nobody has answered, so its question stays, and is the only one that counts.

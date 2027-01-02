@@ -8,11 +8,11 @@ ref: own
 write power mains
 write now "2026-12-26 09:00"
 term G 80 24 +shader
-phrun R rename-tab 1 phactory
+phrun R rename-tab 1 notebook
 newtab B fake sh
 phrun R rename-tab 2 bakery
 newtab C fake sh
-phrun R rename-tab 3 phactory
+phrun R rename-tab 3 notebook
 newtab D fake sh
 phrun R rename-tab 4 lantern
 newtab E fake sh
@@ -20,7 +20,7 @@ phrun R rename-tab 5 garden
 newtab F fake sh
 phrun R rename-tab 6 factory
 newtab H fake agent
-phrun R rename-tab 7 phactory
+phrun R rename-tab 7 notebook
 tab 1
 expect tabs=7 G.row.0~="6 factory" G.row.0~="1›"
 say H ask
@@ -42,18 +42,18 @@ expect@4 G.quiet>=600 G.fx.since.ticks>=8 G.fx.since.ticks<=40 G.fx.roll=0
 termkeys G
 termraw G "\x1b[<65;30;1M\x1b[<65;30;1M\x1b[<65;30;1M"
 advance 1000
-expect@4 G.row.0~=" φ  ‹2   3 phactory " G.quiet>=600
+expect@4 G.row.0~=" φ  ‹2   3 notebook " G.quiet>=600
 termkeys G
 termraw G "\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M\x1b[<64;30;1M"
 advance 1000
-expect@4 G.row.0~=" φ   1 phactory " G.quiet>=600 G.fx.since.ticks>=8 G.fx.since.ticks<=40
+expect@4 G.row.0~=" φ   1 notebook " G.quiet>=600 G.fx.since.ticks>=8 G.fx.since.ticks<=40
 termkeys G
 termraw G "\x1b[<0;79;1M\x1b[<0;79;1m"
 advance 1000
 expect@4 active=1 G.row.0~=" φ  ‹" G.quiet>=600 G.fx.since.ticks>=8 G.fx.since.ticks<=40
 termraw G "\x1b[<0;6;1M\x1b[<0;6;1m"
 advance 1000
-expect@4 G.row.0~=" φ   1 phactory " G.quiet>=600
+expect@4 G.row.0~=" φ   1 notebook " G.quiet>=600
 # One report back in the same breath, and it is there at once.
 termkeys G
 termraw G "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<66;30;1M"
@@ -66,7 +66,7 @@ expect@4 L.code=0 G.quiet>=600
 termkeys G
 termraw G "\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M\x1b[<67;30;1M"
 advance 1000
-expect@4 G.row.0~=" φ  ‹2   3 phactory " G.quiet>=600 G.fx.since.ticks<=1
+expect@4 G.row.0~=" φ  ‹2   3 notebook " G.quiet>=600 G.fx.since.ticks<=1
 phrun L set motion=on
 advance 800
 expect@4 L.code=0 G.quiet>=600

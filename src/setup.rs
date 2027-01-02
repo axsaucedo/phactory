@@ -222,7 +222,7 @@ fn banners(how: &mut How) -> Result<String, String> {
         said += "notifications are on (ph set mode=on); ph set mode=log only writes them down\n";
     }
     if how.banners {
-        said += "The first time you click a notification, macOS asks once whether φactory may control Ghostty. Click Allow:\nthat is how the window with ph comes to the front. If you do not, Ghostty comes forward as it stands.\n";
+        said += "The first time you click a notification, macOS asks once whether φantom may control Ghostty. Click Allow:\nthat is how the window with ph comes to the front. If you do not, Ghostty comes forward as it stands.\n";
     }
     Ok(said)
 }
@@ -450,6 +450,9 @@ fn take_out(p: Piece) -> Result<String, String> {
             Ok(()) => said += &format!("deleted {}\n", short(&app)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("{said}cannot delete {}: {e}", short(&app))),
+        }
+        if notify::cli::remove_old().map_err(|e| format!("{said}{e}"))? {
+            said += "deleted φactory.app, its name before\n";
         }
     }
     Ok(said)

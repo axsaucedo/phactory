@@ -36,6 +36,6 @@ How does an agent that runs in a tool learn that the tool is there and how to us
 - **A variable of the pane is not always there.** Codex with a shared daemon process loses variables that differ per pane ([herdr #4649](https://github.com/herdrdev/herdr/issues/4649), open). ph tells an agent where it is with `PH_PANE`, so this would hit it too. We have not tried it.
 - **An MCP server is on its way out for this.** Backlog.md 2.0 took theirs away for the command line and says that results got better; beads advises against it for its cost in context.
 
-## In phactory
+## In phantom-factory
 
 `ph setup --agents`: a marked paragraph in the three files that are always read, which points to `ph skill`, and `ph skill` is made from the table of commands in the binary. It writes through a link, keeps to its marks, says when they are damaged and gives the file back byte for byte. The decision is in [adrs/agents.md](../../adrs/agents.md). How well the text itself works, and tmux beside it, is in `research/agent-skill-eval.md` in the design record.

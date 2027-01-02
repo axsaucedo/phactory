@@ -1,4 +1,4 @@
-// A permission question of Claude Code's that ph holds until the host user has answered it on the Phactory Floor. Claude Code runs
+// A permission question of Claude Code's that ph holds until the host user has answered it on the Phantom Floor. Claude Code runs
 // `ph hook --hold` when it is about to ask, and waits for it: the daemon keeps the question, the Floor shows it, and the hook
 // returns their yes or no for this one call. If there is none, for whatever reason, it returns nothing, and Claude Code asks in
 // its own pane as ever. Not here: what is held and whose answer counts (core/permit.rs).
@@ -261,7 +261,7 @@ fn card(command: &str, cwd: &str, says: &str, child: &str, why: &str) -> Option<
 }
 
 fn no_card(why: &str) -> String {
-    format!("This waits for the host user's yes ({why}), and there is no card for it now: the Phactory Floor is not open, or the card was taken back before they answered. So it is refused for now. Go on with the rest, and do not try it in another way. If it still matters at the end, tell them with ph needs what waits.")
+    format!("This waits for the host user's yes ({why}), and there is no card for it now: the Phantom Floor is not open, or the card was taken back before they answered. So it is refused for now. Go on with the rest, and do not try it in another way. If it still matters at the end, tell them with ph needs what waits.")
 }
 
 /// Nobody sits at this session (told.rs), so whatever it asks is answered at once.

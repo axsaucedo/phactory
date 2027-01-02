@@ -59,7 +59,7 @@ pub(super) struct Lead {
     pub(super) backup: String,
     /// The address that they said yes to by a key. ph.json has it for the next start, and only that is read there: the daemon waits for no file.
     pub(super) agreed: String,
-    /// The answers that they typed on the Phactory Floor and that the phantom has not had yet. Only here: what stands in a file any
+    /// The answers that they typed on the Phantom Floor and that the phantom has not had yet. Only here: what stands in a file any
     /// program can write, also the line in the ledger. A restart of ph forgets them, and they are then said to be not proven.
     typed: Vec<String>,
     /// Each answer with an id that the program of the Floor itself has sent, by the SHA-256 of all it says (`all_of`), and whether they typed it,
@@ -239,7 +239,7 @@ impl Core {
         let own = self.floor_of(r).is_ok();
         if !own && !r.id.is_empty() {
             // It would stand in the way of the answer that has this id, and that one is theirs.
-            return Err("only the program of the Phactory Floor itself gives an answer an id; nothing was sent".into());
+            return Err("only the program of the Phantom Floor itself gives an answer an id; nothing was sent".into());
         }
         let typed = own && page.just_keyed(180);
         if let Some(before) = self.answer_comes(r, "", text).map_err(|e| format!("{e}; nothing was sent"))? {
@@ -248,7 +248,7 @@ impl Core {
             // the Floor sends an answer again at the key on its own card, and never by itself.
             let waits = before.starts_with("arrived");
             if typed && (waits || before == "read") && !self.lead.whose.iter().any(|a| a.0 == r.id) {
-                self.ledger(&format!("the host user gave an answer on the Phactory Floor once more after a start of ph, by keys from a terminal window: {}", serde_json::json!(text)))?;
+                self.ledger(&format!("the host user gave an answer on the Phantom Floor once more after a start of ph, by keys from a terminal window: {}", serde_json::json!(text)))?;
                 if waits {
                     self.lead.typed.push(text.into());
                 }
@@ -270,7 +270,7 @@ impl Core {
 
     fn send_answer(&self, text: &str, typed: bool) -> Result<(), String> {
         if typed {
-            self.ledger(&format!("the host user answered on the Phactory Floor, by keys from a terminal window: {}", serde_json::json!(text)))?;
+            self.ledger(&format!("the host user answered on the Phantom Floor, by keys from a terminal window: {}", serde_json::json!(text)))?;
         }
         let path = format!("{}/phantom/page-comments.txt", self.dir().ok_or("ph has no folder for it")?);
         let add = |mut f: std::fs::File| {
@@ -695,7 +695,7 @@ impl Core {
                 }
                 let why = self.open_panel().err();
                 self.relayout();
-                let what = if self.lead.beside == "on" { "the page of its tasks" } else if w == "floor" { "the Phactory Floor" } else if self.set_by("panel", w) { w } else { "your program" };
+                let what = if self.lead.beside == "on" { "the page of its tasks" } else if w == "floor" { "the Phantom Floor" } else if self.set_by("panel", w) { w } else { "your program" };
                 let there = if self.panel().is_some() { format!("{what} is on the right of its tab") } else { format!("{what} comes as soon as the phantom that is Claude Code is open in a window") };
                 Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { why.as_deref().unwrap_or(&there) }))
             }

@@ -1,12 +1,12 @@
 # Knowledge base
 
-What we know about the tools and protocols around phactory, kept so that we can come back to it. Agents and people read a page before they build something another tool already has, and correct it when they learn more. What phactory itself does and why is in [adrs/](../adrs/README.md), and the raw studies behind these pages are in the design record, which is kept apart from this tree. A name that starts with `research/` is a file in it.
+What we know about the tools and protocols around phantom-factory, kept so that we can come back to it. Agents and people read a page before they build something another tool already has, and correct it when they learn more. What phantom-factory itself does and why is in [adrs/](../adrs/README.md), and the raw studies behind these pages are in the design record, which is kept apart from this tree. A name that starts with `research/` is a file in it.
 
 ## How to use it
 
 - **Before you build a feature,** read the matching concept page and the "Worth taking" and "Fixed after users hit it" parts of the project pages.
 - **After you read a tool's source or learn something that lasts,** change the page and its "Last read" line in the same pull request. Change its column in the [comparison](projects/comparison.md) too.
-- **A page says what is true and where we saw it.** It is not a history: replace what is out of date. When an item has been dealt with in phactory, say so or remove it.
+- **A page says what is true and where we saw it.** It is not a history: replace what is out of date. When an item has been dealt with in phantom-factory, say so or remove it.
 - **Keep pages short** and link to the source for detail. Add a page only when there is something to put in it, and list it here.
 - **Write nothing about anyone's machine or setup.**
 
@@ -21,10 +21,10 @@ To read a tool again, clone it into `./tmp`, start with its changelog since the 
 | `[study]` | Taken from our studies of 2026-12-20 and not checked again. |
 | `[docs]` | The tool's own documentation or posts, on the date on the page. |
 | `[press]` | A report by somebody else, linked. We did not check it ourselves. |
-| `[run]` | We ran it against phactory at `5c862f1`, on the date on the page. |
+| `[run]` | We ran it against phantom-factory at `5c862f1`, on the date on the page. |
 | `[spike]` | Seen in a spike of ours, with a scripted model. The page has the version and the date. |
 
-The parts "What we already took" and "What we do differently" are about phactory and come from `adrs/`. "Took" includes things we arrived at ourselves.
+The parts "What we already took" and "What we do differently" are about phantom-factory and come from `adrs/`. "Took" includes things we arrived at ourselves.
 
 ## Projects
 
@@ -34,7 +34,7 @@ One page per tool.
 
 The same sections on each.
 
-- [comparison](projects/comparison.md): all of them side by side, and phactory.
+- [comparison](projects/comparison.md): all of them side by side, and phantom-factory.
 - [tmux](projects/tmux.md): the reference for keys and behaviour. Many fixes for half-read input and synchronised output.
 - [Zellij](projects/zellij.md): a mature multiplexer with an inbox for agents. Two kinds of output from one server.
 - [herdr](projects/herdr.md): tmux rebuilt around agents, and herdr-core, the daemon most like ours.
@@ -64,7 +64,7 @@ Read on 2026-12-25 for the second round of the global session: what comes with e
 
 ## Concepts
 
-What several tools learned about one subject, and what phactory does today.
+What several tools learned about one subject, and what phantom-factory does today.
 
 - [agent status](concepts/agent-status.md): OSC 7501 and 7577, and why nobody should read the screen.
 - [input](concepts/input.md): sequences in pieces, pastes that pause, stray replies, the clipboard.

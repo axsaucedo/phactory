@@ -1,8 +1,8 @@
-# φactory
+# φantom
 
-![φactory, the Phantom Factory: a friendly ghost that glides to the right](branding/wordmark/phactory-banner.png)
+![φantom, the Phantom Factory: a friendly ghost that glides to the right](branding/wordmark/phantom-factory-banner.png)
 
-phactory is the Phantom Factory: a factory of agent sessions that runs in your terminal. The command is `ph`. The phantom is the one session that is always there, and from it you run all the others. It is behind the φ. The mascot is a friendly ghost, the theme of everything built in the factory.
+The Phantom Factory is a factory of agent sessions that runs in your terminal. The command is `ph`. The phantom is the one session that is always there, and from it you run all the others. It is behind the φ. The mascot is a friendly ghost, the theme of everything built in the factory.
 
 ![Three stand-in agents work in panes of ph; one needs a permission, the list says so, a key goes there and it is answered; another agent is started beside a shell, one is done, and after leaving ph and coming back all is still there.](docs/film.svg)
 
@@ -36,18 +36,18 @@ It is built from source. You need:
 - The folder `~/.local/bin`, on your `PATH`. `make install` stops if it is not. Then add `export PATH="$HOME/.local/bin:$PATH"` to your `.zshrc` and open a new window.
 
 ```sh
-git clone https://github.com/axsaucedo/phactory.git
-cd phactory
+git clone https://github.com/axsaucedo/phantom-factory.git
+cd phantom-factory
 mkdir -p ~/.local/bin
 make install
 ```
 
-The first `make install` runs `make setup`, which downloads what ph is built from: libghostty-vt 1.1.0, the library of Ghostty that ph reads terminal output with, from `release.files.ghostty.org`, with its checksum verified; the source of `md-editor`, of two engines that it is built from and of the Phactory Floor, a plugin that comes with ph, from GitHub, each at the commit that the `Makefile` names; and the Rust crates that the lock files name, from crates.io. Then it builds, and puts this on your Mac and nothing else:
+The first `make install` runs `make setup`, which downloads what ph is built from: libghostty-vt 1.1.0, the library of Ghostty that ph reads terminal output with, from `release.files.ghostty.org`, with its checksum verified; the source of `md-editor`, of two engines that it is built from and of the Phantom Floor, a plugin that comes with ph, from GitHub, each at the commit that the `Makefile` names; and the Rust crates that the lock files name, from crates.io. Then it builds, and puts this on your Mac and nothing else:
 
 | Where | What |
 |---|---|
 | `~/.local/bin/ph` | The program. |
-| `~/.local/share/ph/` | `md-editor`, which shows and edits pages, and φactory.app, which shows notifications if you switch them on. In `shipped/` are the plugins that come with ph: the one that shows pages, and the Phactory Floor. |
+| `~/.local/share/ph/` | `md-editor`, which shows and edits pages, and φantom.app, which shows notifications if you switch them on. In `shipped/` are the plugins that come with ph: the one that shows pages, and the Phantom Floor. |
 
 For a newer version later, type `git pull` and `make upgrade` in the same folder. That installs it and restarts ph: your tabs and agents come back, and other programs in the panes end.
 
@@ -77,7 +77,7 @@ The keys to begin with:
 | `C-a d` | leave; everything keeps running |
 | `C-a ?` | every key, to search |
 
-The [Phactory Floor](https://github.com/axsaucedo/phactory-floor) stands beside the phantom: cards with what waits for your answer. `ph set panel=on` shows the page of its tasks there instead.
+The [Phantom Floor](https://github.com/axsaucedo/phantom-floor) stands beside the phantom: cards with what waits for your answer. `ph set panel=on` shows the page of its tasks there instead.
 
 If you need `C-a` for something else, `ph set prefix=C-b` makes it another key. To send a `C-a` to a program, press it twice. These work without `C-a`, and so never reach the program in the pane: `C-h`, `C-j`, `C-k`, `C-l` and `C-\` (but Vim and Neovim get them), alt with a number, and ctrl+tab.
 
@@ -110,7 +110,7 @@ ph works without this. `ph setup` adds the look, notifications and more. It chan
 | `--zshrc`: a prompt in ph's colours (powerlevel10k only), `cdp` to go to a project | 2 lines at the end of your `.zshrc`. If a line there starts tmux, it says what to put round it, so that a pane does not |
 | `--neovim`: `C-h/j/k/l` leave Neovim at its edge | 1 file of its own, `after/plugin/ph.lua` in your Neovim config |
 | `--agents`: tell your agents about ph | the standing rules, between two marks, in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, for the agents you have |
-| `--notify`: a macOS notification when an agent needs you | `φactory.app` in `~/.ph`, and in `~/.claude/settings.json` 5 hooks, and 12 rules by which Claude Code asks before it publishes, deletes a repository, releases or force-pushes. macOS asks you whether to allow it |
+| `--notify`: a macOS notification when an agent needs you | `φantom.app` in `~/.ph`, and in `~/.claude/settings.json` 5 hooks, and 12 rules by which Claude Code asks before it publishes, deletes a repository, releases or force-pushes. macOS asks you whether to allow it |
 | `--hook`: only if a Claude Code hook of yours shows notifications too | a setting of ph, `ph set hook=skip`: your hook tells you, and ph does not as well |
 | `--trust`: no question about trust at each quick prompt | what Claude Code notes itself, once you have said yes to it |
 

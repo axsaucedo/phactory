@@ -1,6 +1,6 @@
 // How ph looks: the few things the owner can set (`ph set`), and the colours
 // that turn. The daemon keeps the settings in the layout file. Not here: how
-// anything is drawn (draw.rs in cells, shader/phactory.glsl in Ghostty) and
+// anything is drawn (draw.rs in cells, shader/phantom.glsl in Ghostty) and
 // what the shader is told (fx.rs).
 use std::collections::BTreeMap;
 

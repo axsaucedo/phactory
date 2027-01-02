@@ -7,13 +7,13 @@ term G 120 30 +shader
 phrun L set motion=off
 phrun L set "phantom=ph new -n phantom --no-focus -- $PH_FAKE agent"
 termkeys G M-0
-expect@5 focus=phantom phantom.state=idle G.fx=on G.fx.tabs=1 G.fx.tab.1~="10," G.fx.front=none
+expect@5 focus=phantom phantom.state=idle G.fx=on G.fx.tabs=1 G.fx.tab.1~="9," G.fx.front=none
 phrun H hide p1
 expect@5 H.code=0 G.row.0!~="1 " G.fx=on G.fx.lead="idle in front" G.fx.front=none G.fx.panes=1 G.fx.active=1
-expect G.fx.tabs=1 G.fx.tab.1=10,1 G.fx.tab.1.hidden=1 G.fx.tab.1.state=none
+expect G.fx.tabs=1 G.fx.tab.1=9,1 G.fx.tab.1.hidden=1 G.fx.tab.1.state=none
 # A tab that comes has the first place in the row again.
 phrun R new --no-focus -n S -- /bin/sh
-expect@5 G.fx.tabs=1 G.fx.tab.1.hidden=0 G.fx.front=none G.row.0~=" φactory   1 "
+expect@5 G.fx.tabs=1 G.fx.tab.1.hidden=0 G.fx.front=none G.row.0~=" φantom   1 "
 kill S
 gone S
-expect@5 G.fx=on G.fx.tabs=1 G.fx.tab.1=10,1 unhandled=0
+expect@5 G.fx=on G.fx.tabs=1 G.fx.tab.1=9,1 unhandled=0

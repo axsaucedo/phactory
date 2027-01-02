@@ -1014,7 +1014,7 @@ impl Daemon {
             }
             let row0 = shows.rows.first().cloned().unwrap_or_default();
             // The logo as far as it has room, a slope or a blank, and the first tab.
-            let tabs = [" φactory", " φ", " phactory", " ph"].iter().find_map(|l| row0.strip_prefix(l)).unwrap_or(&row0);
+            let tabs = [" φantom", " φ", " phantom", " ph"].iter().find_map(|l| row0.strip_prefix(l)).unwrap_or(&row0);
             // Scrolled, `‹3` says that the first one here is the 4th.
             let tabs = tabs.trim_start_matches([' ', '◢']);
             let (gone, tabs) = tabs.strip_prefix(['‹', '<']).and_then(|t| t.split_once(' ')).unwrap_or(("0", tabs));

@@ -103,7 +103,7 @@ uniform vec3 iResolution; uniform vec4 iCurrentCursor; uniform vec4 iPreviousCur
 void mainImage(out vec4 c, in vec2 f);
 void main() { mainImage(o_, vec2(gl_FragCoord.x, gl_FragCoord.y)); }
 """
-        text = (ROOT / "shader/phactory.glsl").read_text(); corners = self.c.buffer(np.array([-1, -1, 3, -1, -1, 3], "f4")); self.parts = []
+        text = (ROOT / "shader/phantom.glsl").read_text(); corners = self.c.buffer(np.array([-1, -1, 3, -1, -1, 3], "f4")); self.parts = []
         for t in (text, text.replace("#define PART 1", "#define PART 2", 1)):          # the two files that Ghostty runs, as fx::shaders
             p = self.c.program(vertex_shader="#version 410 core\nin vec2 v; void main() { gl_Position = vec4(v, 0, 1); }", fragment_shader=head + t); self.parts.append((p, self.c.vertex_array(p, corners, "v")))
     def run(self, im, pal, now=(0, 0, 0, 0), was=(0, 0, 0, 0), since=0.0):

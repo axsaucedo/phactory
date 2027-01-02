@@ -1,6 +1,6 @@
-## phactory
+## Phantom
 
-When `PH_PANE` is set, you run in phactory (the command `ph`), where many agent sessions work side by side. These rules then come first.
+When `PH_PANE` is set, you run in Phantom (the command `ph`), where many agent sessions work side by side. These rules then come first.
 
 ### Rules
 
@@ -37,9 +37,9 @@ Read one before its job, and again if you read it long ago:
 
 ### Words
 
-- **Phactory Floor:** the questions that wait for the host user's yes or no, each on a card in a panel beside the phantom. It matters when your work needs a decision: ask with `ph needs`, and don't go on with that part before the answer.
-- **Phactory Work:** all work in 1 order, what the host user has said yes to and what still needs their yes. `ph work` prints it. It matters when you've been given a piece of it, because you report your steps there. If you have several pieces, name the ID of the one you're at in `ph about`.
-- **Idea:** a piece of the Phactory Work that the host user hasn't said yes to. It matters when you have one outside your task: tell the session that started you, and don't begin with it.
+- **Phantom Floor:** the questions that wait for the host user's yes or no, each on a card in a panel beside the phantom. It matters when your work needs a decision: ask with `ph needs`, and don't go on with that part before the answer.
+- **Phantom Work:** all work in 1 order, what the host user has said yes to and what still needs their yes. `ph work` prints it. It matters when you've been given a piece of it, because you report your steps there. If you have several pieces, name the ID of the one you're at in `ph about`.
+- **Idea:** a piece of the Phantom Work that the host user hasn't said yes to. It matters when you have one outside your task: tell the session that started you, and don't begin with it.
 - **RAV:** Research, ADRs (the decisions), Verification (build each piece and check it).
 - **Phantom:** the master session. It talks with the host user and leads all projects.
 - **Coordinator:** leads 1 project. **Worker:** does 1 piece of work.

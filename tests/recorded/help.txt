@@ -1,4 +1,4 @@
-φactory (ph): tabs and panes for agents, in your terminal.
+φantom (ph): tabs and panes for agents, in your terminal.
 ph help COMMAND is one in full: all its forms and options, and what it prints.
 
 Look around
@@ -619,7 +619,7 @@ For scripts and editors
                               it is set
   ph set panel=on|off|floor|COMMAND
                               what stands on the right half of the phantom's tab: the
-                              page of its tasks, nothing, the Phactory Floor, or a
+                              page of its tasks, nothing, the Phantom Floor, or a
                               program of yours. floor is the plugin that comes with ph,
                               and stands there until you say otherwise: cards with what
                               waits for your answer. A plugin of yours that has a line
@@ -672,7 +672,7 @@ For scripts and editors
   ph skill [GUIDE]            what holds for every job in ph, or one guide. There are
                               sessions, to start, brief, check and follow others, rav,
                               for a project, a feature or research, and cards, for the
-                              Phactory Floor. Prints the guide
+                              Phantom Floor. Prints the guide
   ph stop <pane>... | --all   halt sessions at once, with their subagents and commands,
                               until ph go. Prints a line for each: stopped, or not, and
                               why

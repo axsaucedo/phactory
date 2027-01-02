@@ -126,7 +126,7 @@
 //!                   not for a pane: sends each SIGTERM, as macOS does to all that was started from an app when that ends.
 //!                   ph takes it for loginwindow where PH_LOGINWINDOW is the path of this program.
 //!   phfake floor    with a file `letters` a Floor that takes these after C-a (floor_keys). Else it
-//!                   stands for the program of the Phactory Floor: says to ph that it can answer, unless a file `mute`
+//!                   stands for the program of the Phantom Floor: says to ph that it can answer, unless a file `mute`
 //!                   is there, and then answers the first question of $PH_ASKS from its own process: yes,
 //!                   enter PANE CARD yes|no TEXT, the answer on a card for that session (enter@ID@SESSION: with that id, for that session), title TEXT, what the cards after it are called, enter-ready, send@ID TEXT, an answer for the
 //!                   phantom and what $PH_ANSWERS says of it right after, run@ TEXT, the same by ph floor, run@ID TEXT, by another program at the socket, file@ID FILE, the text of that file once it is there, no WHY, late (yes, to the card as it stands now, but only once a file "late-goes" is in PH_DIR), wrong (yes, to a changed text), child (yes, by a program it

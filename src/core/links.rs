@@ -1,5 +1,5 @@
 // A click on a link to a file, which opens the file in the reader over the pane, or to a folder, which opens it in Neovim there, and on
-// the ID of a card in the phantom's pane, which opens that card on the Phactory Floor.
+// the ID of a card in the phantom's pane, which opens that card on the Phantom Floor.
 // Not here: how a link gets into the frame (draw.rs), what the mouse does else
 // (keys.rs), and what shows which kind of file (view.rs).
 use super::keys::CLICK_TIME;
@@ -86,7 +86,7 @@ impl Core {
     /// The Floor finds the ID in a file, whole or not at all, and opens the card, once a comment that is typed there has ended.
     fn open_card(&mut self, id: &str) -> Result<(), String> {
         let (Some(dir), Some(floor)) = (self.dir().map(|d| format!("{d}/phantom/board")), self.panel()) else {
-            return Err("the Phactory Floor is not there".into());
+            return Err("the Phantom Floor is not there".into());
         };
         let new = format!("{dir}/.open.new");
         std::fs::write(&new, id).and_then(|()| std::fs::rename(&new, format!("{dir}/.open"))).map_err(|e| e.to_string())?;
@@ -100,17 +100,17 @@ impl Core {
         if !page.just_keyed(5) {
             return Err("not opened: ph has seen no key or click of the host user on this page just now".into());
         }
-        let floor = self.panel().ok_or("the Phactory Floor is not there")?;
+        let floor = self.panel().ok_or("the Phantom Floor is not there")?;
         if r.text == "ph:floor" {
             self.focus_pane(floor);
-            return Ok("the Phactory Floor is in front".into());
+            return Ok("the Phantom Floor is in front".into());
         }
         let id = r.text.strip_prefix("ph:card/").ok_or_else(|| format!("{} leads nowhere: there are ph:floor and ph:card/ID", r.text))?;
         self.see_to_cards();
         if !self.cards.all.contains(id) {
-            return Err(format!("the Phactory Floor has no card {id}"));
+            return Err(format!("the Phantom Floor has no card {id}"));
         }
-        self.open_card(id).map(|()| format!("card {id} is open on the Phactory Floor"))
+        self.open_card(id).map(|()| format!("card {id} is open on the Phantom Floor"))
     }
 
     /// Hold a press on this cell of a pane, if a link there leads to a file or a card.

@@ -33,6 +33,6 @@ Neither format is documented for others to read, so skip every line that does no
 
 - **To take a session out of an agent's list,** move its transcript away and put it back later under the same path. Each also has files it shares between sessions, with lines about this one: a SQLite file for Codex and Copilot, `history.jsonl` for Claude Code. We leave those alone. Codex 0.177.3 does not list a session whose rollout is gone, and both Claude Code 2.1.357 and Codex resume by id once the file is back. `[run]`
 
-## What phactory does
+## What phantom-factory does
 
 `src/index.rs` and [adrs/agents.md](../../adrs/agents.md): one plain file of lines, updated from where each transcript was last read, searched whole.

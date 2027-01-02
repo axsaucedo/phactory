@@ -1,4 +1,4 @@
-// What has become of each answer that the host user gave on the Phactory Floor: one for the phantom (`floor` in lead.rs) and one that
+// What has become of each answer that the host user gave on the Phantom Floor: one for the phantom (`floor` in lead.rs) and one that
 // is typed into a session (`enter` in tell.rs). The Floor names each by an id of its own, so it can send one again when it heard
 // nothing, and nothing arrives twice. The file phantom/answers.json has it, for the Floor to read and for the next ph.
 // One that presses keys in a session is `pressed` until ph has seen that something came of it: the question has left the screen, or the
@@ -350,7 +350,7 @@ impl Core {
                         ARRIVED => "It still waits there and can go in by itself. See what holds it up, and tell them in one line.",
                         _ => "It may have gone in all the same, so nobody asks them for a second answer. Look at its tab first, and tell them in one line what stands there.",
                     };
-                    news.push(format!("From ph, not typed by the host user:\nAn answer that they gave on the Phactory Floor to {to} is stuck ({}): {}. ph does not press or send it again. {next}", a.state, a.why));
+                    news.push(format!("From ph, not typed by the host user:\nAn answer that they gave on the Phantom Floor to {to} is stuck ({}): {}. ph does not press or send it again. {next}", a.state, a.why));
                 }
             }
         }

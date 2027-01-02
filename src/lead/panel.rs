@@ -1,7 +1,7 @@
 // The page of its tasks on the right half of the phantom's tab: `ph phantom-panel` in a pane of its own, which shows tasks.md with
 // the editor of `ph view` and follows it. It is locked there: the phantom writes that file. The daemon opens that pane and keeps it open (core/lead.rs). The notes he leaves there are in
 // a file of the phantom's, which the hook that waits behind its turns looks at (wait.rs), so they arrive while the page is open.
-// The Phactory Floor stands there in place of the page if it came with ph, or what a plugin or `ph set panel=` names. That writes into that file.
+// The Phantom Floor stands there in place of the page if it came with ph, or what a plugin or `ph set panel=` names. That writes into that file.
 // Not here: the page itself, which is the editor's.
 use super::dir;
 use crate::{agents, client, notes, plug, view};

@@ -13,7 +13,7 @@ write again.sh ". ./env.sh; $PH_BIN restart >/dev/null; while ! $PH_BIN ls 2>/de
 say S clear; . ./env.sh; mkdir name; (TERM_PROGRAM=Mine TERM_PROGRAM_VERSION=1.4 $PH_BIN daemon $PH_SOCK name/layout.json name/log restore 2>/dev/null &); while ! $PH_BIN ls >/dev/null 2>&1; do sleep 0.1; done; echo all u''p
 expect@10 S.text~="all up"
 say W . ./env.sh; TERM_PROGRAM=Other $PH_BIN
-expect@8 W.text~="φactory"
+expect@8 W.text~="φantom"
 say S clear; sh again.sh first
 expect@15 S.text~="first-2" S.text~="name=Mine version=1.4."
 focus W

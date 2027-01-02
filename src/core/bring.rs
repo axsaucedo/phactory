@@ -1,7 +1,7 @@
 // What the phantom may do with plugins: it asks (`ph plugins add`, `update`), and the daemon brings. The phantom only says which one: a process that
 // the daemon starts itself, and knows by its pid, fetches it (added.rs), so no file and no word of a session counts here. An update from the
 // main branch of a repository of the host user's own goes in at once, if they said yes to that plugin on a card before and a line of their mandate
-// lets the phantom. All else is a card on the Phactory Floor. Not here: what other sessions get, which is no more than a word to the host user.
+// lets the phantom. All else is a card on the Phantom Floor. Not here: what other sessions get, which is no more than a word to the host user.
 use super::Core;
 use super::permit::Ask;
 use crate::layout::PaneId;
@@ -121,7 +121,7 @@ impl Core {
             return Err("another conversation has begun in this pane".into());
         }
         if !self.board_answers() {
-            return Err("the Phactory Floor is not open, so there is no card for it".into());
+            return Err("the Phantom Floor is not open, so there is no card for it".into());
         }
         let words = format!("{} the plugin {name}", if from.is_empty() { "Add" } else { "Update" });
         let act = format!("plugin {name}");

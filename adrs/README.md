@@ -1,8 +1,8 @@
 # Architecture
 
-These files are the architecture of phactory as it is now, one per area, and the single source of truth for it. Read this page first, then the file for the area you are changing. A change that alters a decision edits that decision in place in the same commit or pull request, and names the file and heading it changed; git history is the log. Where a file and the code disagree, the code wins and the file is fixed in the same change.
+These files are the architecture of phantom-factory as it is now, one per area, and the single source of truth for it. Read this page first, then the file for the area you are changing. A change that alters a decision edits that decision in place in the same commit or pull request, and names the file and heading it changed; git history is the log. Where a file and the code disagree, the code wins and the file is fixed in the same change.
 
-phactory is the Phantom Factory: a factory of agent sessions that runs in your terminal. The command is `ph`. It is a terminal multiplexer built around agent sessions instead of shells, meant to replace tmux for someone who runs many coding agents at once. It is macOS only, built for Ghostty and kept working in iTerm2.
+The Phantom Factory is a factory of agent sessions that runs in your terminal. The command is `ph`. It is a terminal multiplexer built around agent sessions instead of shells, meant to replace tmux for someone who runs many coding agents at once. It is macOS only, built for Ghostty and kept working in iTerm2.
 
 | File | Covers |
 |---|---|
@@ -16,11 +16,11 @@ phactory is the Phantom Factory: a factory of agent sessions that runs in your t
 
 The design record is how the decisions were reached: research rounds, spikes, the language experiment, three numbered ADRs, the phase plan and the learnings of each phase. It stays as it is and is not edited to match the code. These `adrs/` files say what is true now and name a file of the record (`research/...`, `learnings/...`, an ADR by its number) where the reasoning or the measurements behind a choice are. Where a numbered ADR and these files differ, these files are right.
 
-[`kb/`](../kb/index.md) holds what we know about other tools and the protocols around phactory: read the matching page before building something they already have.
+[`kb/`](../kb/index.md) holds what we know about other tools and the protocols around phantom-factory: read the matching page before building something they already have.
 
 ## Names
 
-- **phactory:** the whole, the Phantom Factory. The command is `ph`.
+- **Phantom Factory:** the whole. The command is `ph`.
 - **The phantom:** the one session that is always there, from which you run all the others. In the design record it is also "the global session", "the lead" or "the harness", and in the names of the code the lead. Today the phantom is Claude Code itself, set up for the job: the name is the codename for that session.
 - **The ghost:** the mascot is a friendly ghost, the theme of everything built in the factory. The logo is in [`branding/`](../branding/README.md).
 
@@ -43,7 +43,7 @@ The design record is how the decisions were reached: research rounds, spikes, th
 | `ph hook` | For a moment, started by Claude Code's hooks: tells the daemon that a turn began or ended, or that a prompt waits. With `--hold`, for a permission, it waits until that is answered, a day at most. `--read copilot` does so before a shell command of Copilot. |
 | `ph phantom-run`, `ph phantom-panel`, `ph phantom-wait` | The phantom's pane, the page beside it, and the wait behind each of its turns, which wakes it. |
 | `ph phantom-send` | For a moment, started by the hook at the end of a turn of the phantom: sends the history of its notes to the address that the owner gave. |
-| `φactory.app` | For a moment, started by the daemon for each notification, and by macOS when one is clicked. |
+| `φantom.app` | For a moment, started by the daemon for each notification, and by macOS when one is clicked. |
 | Pane programs | Each on its own pty as a session leader, started by the daemon. The palette and the pickers are `fzf` in a popup. |
 | `ph-dev daemon` | Only for the staging copy: the same daemon from another build, with everything in `~/.ph-dev/`. |
 | `target/tools/release/runner`, `target/tools/release/phfake` | Only in tests: the runner and the fake programs, with daemons on sockets in `~/.ph-run-<pid>/` and their files under `tmp/runner`. |
@@ -66,7 +66,7 @@ Everything ph keeps is in `~/.ph/` (mode 0700), and `PH_DIR` and `PH_SOCK` move 
 | `sessions.json`, `tmp/`, `held/`, `kept/` | Temporary work: notes on sessions, their folders, what was discarded less than a day ago, and what was kept. |
 | `auto/` | Automations: `<name>.conf` declares one, or is a link to the file that does; `state.json`, `runs.jsonl` and `runs/` are what ph remembers of them and of their runs. |
 | `index/` | The index of past sessions. It can be deleted, and is made again. |
-| `setup.conf`, `ghostty.conf`, `phactory-*.glsl`, `prompt.zsh`, `φactory.app` | What `ph setup` was told and what it wrote. |
+| `setup.conf`, `ghostty.conf`, `phantom-*.glsl`, `prompt.zsh`, `φantom.app` | What `ph setup` was told and what it wrote. |
 | `resume.conf`, `logos/` | Optional, from him: how to resume an agent, and official logos. |
 
 `docs/protocol.md` has every request, and more on the files the daemon writes.
@@ -144,7 +144,7 @@ flowchart TD
 - `find`: `ph find`, `ph show`, `ph open`, and the palette and the pickers of projects and folders, which are fzf over them.
 - `heavy`: `ph heavy`: a build or a test suite waits for its turn and runs at low priority.
 - `ran`: what `ph heavy` ran, when it waited, began and ended, and why it was red.
-- `permit`: the hook that holds a permission until it is answered on the Phactory Floor, and which acts those are.
+- `permit`: the hook that holds a permission until it is answered on the Phantom Floor, and which acts those are.
 - `plug`: what a plugin's `plugin.conf` says, `ph plugins`, and its test.
 - `told`: the texts for agents (`src/texts/`): as files in ph's folder, and by flags to each agent that ph starts: the text of its level with who started it and its brief, and the reminder at its prompts (`ph remind`).
 - `quick`: the box of the quick prompt and the quick shell, and `ph quick`.
@@ -186,8 +186,8 @@ make dev-reinstall  # this build as the staging copy, which ph --dev opens: only
 make test           # every workflow in tests/workflows, plus the 2 unit tests and the tests of micro-mermaid
 make test-quick ONLY=q  # only the workflows whose names start with q
 make editor         # md-editor, which shows the pages of ph view and ph edit, at the commit that the Makefile pins
-make floor          # the Phactory Floor, which stands beside the phantom, at the commit that the Makefile pins, if its repository can be read
-make helper         # φactory.app, which shows the notifications; ph setup --notify signs and installs it
+make floor          # the Phantom Floor, which stands beside the phantom, at the commit that the Makefile pins, if its repository can be read
+make helper         # φantom.app, which shows the notifications; ph setup --notify signs and installs it
 make lint           # clippy with warnings as errors, the module graph above against src/, and the skill file against ph skill
 make modgraph       # write that graph again after a change to who uses whom
 make skill          # write skills/ph/SKILL.md again after a change of src/skill.md
@@ -210,16 +210,16 @@ make clean          # remove build output and test leftovers
 | `CONTRIBUTING.md` | How to build, test and send a change. |
 | `docs/security.md` | For who reviews ph: who may do what, how it is known who asks, and what ph does not protect against. |
 | `docs/agents-support.md` | What works with Claude Code, Codex and Copilot, and whether that was tried or only read. |
-| `shipped/` | The plugins that come with ph: `editor`, which shows pages of Markdown, and `floor`, the Phactory Floor beside the phantom, whose programs `make floor` puts there. `make install` puts them beside md-editor. |
+| `shipped/` | The plugins that come with ph: `editor`, which shows pages of Markdown, and `floor`, the Phantom Floor beside the phantom, whose programs `make floor` puts there. `make install` puts them beside md-editor. |
 | `docs/plugins.md`, `plugins/` | How to write a plugin, and four to copy from. |
 | `docs/protocol.md` | The daemon's contract: paths, framing, requests, the state snapshot, keys, layout. |
 | `tests/workflows/` | The tests: plain-text `.wf` workflows. |
 | `tools/runner/` | The test tools, a Rust crate of its own that shares no code with `ph`: the workflow runner, battery and speed bench (`src/bin/runner/`) and the fake programs (`src/bin/phfake/`). `bench-baseline.json` is what the bench compares with. |
-| `helper/` | φactory.app, which shows the notifications: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
+| `helper/` | φantom.app, which shows the notifications: a Rust crate of its own, its icon and the script that makes the bundle (`make helper`). |
 | `micro-mermaid/` | The engine that places the parts of a Mermaid diagram: a Rust crate with no dependencies. md-editor is built from its own repository of the same name. |
-| `deps/` | Not in git: Ghostty's library, md-editor with the two engines that it is built from, and the Phactory Floor, as the top of the `Makefile` pins them. |
+| `deps/` | Not in git: Ghostty's library, md-editor with the two engines that it is built from, and the Phantom Floor, as the top of the `Makefile` pins them. |
 | `tools/gen-ffi.sh` | Regenerates `src/vt/ffi.rs` (run through `make ffi`). |
-| `shader/phactory.glsl` | The Ghostty shader that draws light and motion over the chrome. The binary carries it; `ph setup --shader` writes it out as 2 files, and `--ghostty` has Ghostty load them. |
+| `shader/phantom.glsl` | The Ghostty shader that draws light and motion over the chrome. The binary carries it; `ph setup --shader` writes it out as 2 files, and `--ghostty` has Ghostty load them. |
 | `shell/prompt.zsh` | The look's colours for a powerlevel10k prompt, and the host user's options for a Copilot typed by hand, written out by `ph setup --prompt`. |
 | `shell/nvim.lua` | The keys that leave Neovim at its edge, written out by `ph setup --neovim`. |
 | `docs/look.md` | How the look is made and how to change it. |

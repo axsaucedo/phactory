@@ -1,4 +1,4 @@
-# The questions of Copilot come to the Phactory Floor as those of the other two do: whether a folder is trusted, and whether a command
+# The questions of Copilot come to the Phantom Floor as those of the other two do: whether a folder is trusted, and whether a command
 # may run. It says `idle` while it asks the first, so ph finds that on its screen, and the pane waits for the host user. Yes is the
 # plain one, never the one for the next times too. Its no ends the turn, and the entry says so.
 ref: ADR-001 of the design record 005-agents-door; the dialogs are as Copilot 1.0.130-6 draws them, seen in the real one on 28 December 2026
@@ -21,7 +21,7 @@ advance 1500
 say S clear; sh asks.sh
 expect@5 S.text~="dialog C lasting=false ends=false yes=Enter no=Escape: " S.text~="Do you trust the files in this folder?" S.text~="listed-2"
 type p4 "yes\r"
-expect@5 C.text~="said:" C.state=idle mandate-ledger.md.lines=1 mandate-ledger.md.last~="yes on its card of the Phactory Floor, by keys from a terminal window, Enter pressed there"
+expect@5 C.text~="said:" C.state=idle mandate-ledger.md.lines=1 mandate-ledger.md.last~="yes on its card of the Phantom Floor, by keys from a terminal window, Enter pressed there"
 say C dialog run
 expect@5 C.state=blocked
 advance 1500

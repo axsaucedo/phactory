@@ -164,7 +164,7 @@ pub fn run_block() -> Result<String, String> {
     Ok(format!("it runs in {pane}, beside this page"))
 }
 
-/// `ph open-link`, which the editor of a page runs: the address on its input is a link of ph's own, to the Phactory Floor or a card.
+/// `ph open-link`, which the editor of a page runs: the address on its input is a link of ph's own, to the Phantom Floor or a card.
 /// A page may come from a stranger, and an entity in an address becomes the sign it stands for, so nothing unseen or long passes.
 pub fn open_link() -> Result<String, String> {
     let mut link = String::new();

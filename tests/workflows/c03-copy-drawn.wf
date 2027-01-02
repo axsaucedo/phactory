@@ -17,6 +17,7 @@ expect T.sgr.4.14!~="48;2;50;34;77" T.sgr.5.14~="48;2;50;34;77" T.sgr.98.14~="48
 say p1 echo printed meanwhile
 expect p1.text~="printed meanwhile" T.screen!~="│printed meanwhile" T.row.15~="│line 000029" T.sgr.5.14~="48;2;50;34;77"
 termkeys T y
+expect T.clip~=" 000028 xxxxx"
 buffer
 expect buffer~=" 000028 xxxxx" buffer~="xxxxx\nl" buffer!~="line 000028" buffer!~="\nli" p1.mode= T.screen~="│printed meanwhile" T.screen!~="COPY"
 termkeys T C-a [ /

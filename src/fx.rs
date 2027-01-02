@@ -2,7 +2,7 @@
 // everything is, what state it is in and when it last changed, as numbers in
 // the palette entries 16 to 255 of the client's terminal (OSC 4), which
 // Ghostty hands to a shader as `iPalette`. docs/protocol.md section 10 is the
-// contract, and shader/phactory.glsl reads it. Not here: what is drawn in
+// contract, and shader/phantom.glsl reads it. Not here: what is drawn in
 // cells (draw.rs), and which client gets the numbers (core/render.rs).
 use crate::state::State;
 use crate::draw;
@@ -13,7 +13,7 @@ use crate::clock::Instant;
 use std::time::Duration;
 
 /// The shader this ph ships, which `ph setup` writes out.
-pub const SHADER: &str = include_str!("../shader/phactory.glsl");
+pub const SHADER: &str = include_str!("../shader/phantom.glsl");
 /// The version of the layout of these numbers, checked by the shader itself.
 /// Raise it, there too, with every change of the layout.
 pub const VERSION: u32 = 17;
@@ -30,7 +30,7 @@ pub fn shader_id() -> String {
 /// twice, once for each of its parts. Why in two is said at its top.
 pub fn shaders() -> [(String, String); 2] {
     let id = shader_id();
-    [(format!("phactory-{id}.glsl"), SHADER.into()), (format!("phactory-{id}-bars.glsl"), SHADER.replacen("#define PART 1", "#define PART 2", 1))]
+    [(format!("phantom-{id}.glsl"), SHADER.into()), (format!("phantom-{id}-bars.glsl"), SHADER.replacen("#define PART 1", "#define PART 2", 1))]
 }
 
 /// While something moves the clock is sent this often, in ms.

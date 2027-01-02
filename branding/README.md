@@ -1,6 +1,6 @@
 # The brand of the Phantom Factory
 
-![φactory](wordmark/phactory-banner.png)
+![φantom](wordmark/phantom-factory-banner.png)
 
 The mascot is ghost A, which you chose: it glides to the right. It is the phantom, the one session that is always there. Its letter is the φ. Your words are in [NOTES-owner.md](NOTES-owner.md). The first round, with B, C, D and the other mermaids, is in [candidates/](candidates/README.md).
 
@@ -43,7 +43,7 @@ In a row of state colours at true size, the corner behind is what tells them apa
 ![Three ways, on light](sheets/phi-in-words-light.png)
 
 1. **The ghost beside a φ in its rainbow. I recommend this one, and it is used everywhere here.** Both words read at once, and the φ is the same letter as in ph's tab row.
-2. **The ghost stands where the φ is,** with the stem behind it. It looks like a ghost on a stick, and the word reads "actory".
+2. **The ghost stands where the φ is,** with the stem behind it. It looks like a ghost on a stick, and the word reads "antom".
 3. **The φ has the eyes of the ghost,** where a φ has its two holes. It is charming and a real φ, but it is a second creature beside the ghost you chose.
 
 The files are in [wordmark/](wordmark) (1) and [phi/](phi) (2 and 3).
@@ -101,8 +101,8 @@ The rainbow runs blue, purple, pink. ph's headings run purple, blue, pink, which
 
 | Place | File |
 | --- | --- |
-| Top of a README | `wordmark/phactory-banner.png`, `wordmark/micro-mermaid-banner.png` |
-| A page, with words | `wordmark/phactory-dark.svg` or `-light.svg`; the same for `phantom` and `micro-mermaid` |
+| Top of a README | `wordmark/phantom-factory-banner.png`, `wordmark/micro-mermaid-banner.png` |
+| A page, with words | `wordmark/phantom-factory-dark.svg` or `-light.svg`; the same for `phantom` and `micro-mermaid` |
 | A page, the ghost alone | `phantom/phantom.svg`, no ground; `-dark.svg` and `-light.svg` have a tile |
 | A set size, 16 to 1024 pixels | `phantom/phantom-256.png` and so on; the same in `micro-mermaid/` |
 | The icon of an app | `phantom/app-icon.icns`, `.png`, `.svg`; the same in `micro-mermaid/` |

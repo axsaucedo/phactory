@@ -25,6 +25,7 @@ expect S.text~="two\nthre"
 phrun H copied
 expect H.code=1 H.err~="ph: nothing was copied in ph yet"
 termkeys T C-a [ g g V y
+expect T.clip~="sleep 100"
 phrun I copied
 expect I.code=0 I.out~="sleep 100"
 phrun J copied --json

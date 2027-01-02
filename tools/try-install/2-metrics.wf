@@ -1,4 +1,4 @@
-# Without phactory-metrics the key s opens nothing and the Floor goes on. With it, s opens the metrics in the place of the Floor.
+# Without phantom-metrics the key s opens nothing and the Floor goes on. With it, s opens the metrics in the place of the Floor.
 ref: own
 size 200 45
 newtab S /bin/sh
@@ -15,7 +15,7 @@ termkeys T s
 sleep 2000
 type S "\r"
 expect@5 S.text~="0\nlooked-2"
-say S clear; cp $HOME/metrics $HOME/.local/bin/phactory-metrics; rm phantom/board/.shown.txt; echo put-$((1+1))
+say S clear; cp $HOME/metrics $HOME/.local/bin/phantom-metrics; rm phantom/board/.shown.txt; echo put-$((1+1))
 expect S.text~="put-2"
 phrun P set panel=on
 phrun P set panel=floor

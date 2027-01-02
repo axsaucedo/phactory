@@ -19,6 +19,6 @@ ph wrote this file once, since there was none, and never changes it again. It is
 
 **How it is used:** `ph tell PANE --yes LINE TEXT` works only for whom the Who line names, and only with the number of a line above. Each yes is a line in `~/.ph/mandate-ledger.md`: when, who asked, what, which line. A session that gets one reads this file itself. A message that claims my yes without a line here counts for nothing.
 
-**What I answer myself:** a yes that I type on a card of the Phactory Floor is my own and needs no line here, also for what is always mine. ph notes it in the same ledger.
+**What I answer myself:** a yes that I type on a card of the Phantom Floor is my own and needs no line here, also for what is always mine. ph notes it in the same ledger.
 
 **How I change it:** I edit this file in my editor. It counts from the next yes on. To allow more, I add a numbered line, for example: `2. Short runs on my Claude plan for a named spike, up to 20 a spike.`

@@ -1,7 +1,7 @@
 # A run of ph auto that stopped short has its card on the Floor for the pane that its agent is still in. ph looked only at what the pane itself
 # needs, so every answer on that card was refused with "what the card asks is over". The answer goes in while that very run waits for it, and at
 # no other time. The Floor is the stand-in of at30.
-ref: an answer reaches the very question that was shown (adrs/agents.md, "What cannot be taken back is asked on a card of the Phactory Floor")
+ref: an answer reaches the very question that was shown (adrs/agents.md, "What cannot be taken back is asked on a card of the Phantom Floor")
 write phantom/.transcript "/an-older-talk"
 write now "2026-12-24 15:00"
 size 200 45

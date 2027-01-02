@@ -1,4 +1,4 @@
-# What the host user says to the phantom stands in its log.md whole, however long it is: typed to it, or as an answer on the Phactory
+# What the host user says to the phantom stands in its log.md whole, however long it is: typed to it, or as an answer on the Phantom
 # Floor. Two answers on one card, the second in place of the first, are two entries. What ph shows of the log at a start is
 # short, and says that it is.
 ref: the coordinator of ph, 28 December 2026: messages of more than 2,000 characters were cut there without a mark
@@ -15,7 +15,7 @@ write talk.sh "jq -nc --arg p \"$(sh long.sh talk)\" '{type:\"user\",timestamp:\
 say S clear; sh talk.sh
 expect@10 S.text~="1\ntalked-2"
 # On the Floor, a stand-in here: two answers on the same card, before the phantom has read the first one.
-write cards.sh "for x in yes later; do { printf 'On the Phactory Floor, \"Publish the shop?\" (shop), the owner says:\\n    '; sh long.sh $x; echo; } > phantom/$x; done; echo cards-$((1+1))"
+write cards.sh "for x in yes later; do { printf 'On the Phantom Floor, \"Publish the shop?\" (shop), the owner says:\\n    '; sh long.sh $x; echo; } > phantom/$x; done; echo cards-$((1+1))"
 say S clear; sh cards.sh
 expect@10 S.text~="cards-2"
 term T 160 45 +shader
@@ -30,6 +30,6 @@ type p3 "file@c2 later\r"
 expect@10 p3.text~="sent c2: typed"
 phbg W phantom-wait
 expect@15 W.code=2 W.err~="and yes ends" W.err~="and later ends"
-write both.sh "for w in yes later; do grep -c \"said: On the Phactory Floor, .Publish the shop?. (shop), the owner says: *$w begins word .* word and $w ends *$\" phantom/log.md; done; echo logged-$((1+1))"
+write both.sh "for w in yes later; do grep -c \"said: On the Phantom Floor, .Publish the shop?. (shop), the owner says: *$w begins word .* word and $w ends *$\" phantom/log.md; done; echo logged-$((1+1))"
 say S clear; sh both.sh
 expect@5 S.text~="1\n1\nlogged-2"

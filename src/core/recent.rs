@@ -199,7 +199,7 @@ impl Core {
         if r.data != text.as_bytes() || !["yes", "no"].contains(&r.text.as_str()) {
             return Err("the card does not say letter by letter what is asked; nothing was answered".into());
         }
-        let ledger = |what: &str| format!("{name} had an action blocked ({}), {} on its card of the Phactory Floor, by keys from a terminal window, {what}: {}", r.name, r.text, json!(text));
+        let ledger = |what: &str| format!("{name} had an action blocked ({}), {} on its card of the Phantom Floor, by keys from a terminal window, {what}: {}", r.name, r.text, json!(text));
         if r.text == "no" {
             self.ledger(&ledger("nothing pressed, the block stands"))?;
             self.permits.dialogs.retain(|d| d.code != r.name);
