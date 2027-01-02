@@ -54,13 +54,13 @@ Thick line: built into it. Dotted line: a part of its screen comes from it. Thin
 ## What they're built from or draw with
 
 - [rustvim](https://github.com/axsaucedo/rustvim): Vim's editing as a Rust library.
-- [micro-mermaid](https://github.com/axsaucedo/micro-mermaid): places the parts of a Mermaid diagram, as in the picture above.
+- [micro-mermaid](https://github.com/axsaucedo/micro-mermaid): places the parts of a Mermaid diagram.
 - [phantom-engine](https://github.com/axsaucedo/phantom-engine): draws moving scenes, text and shapes in a pane.
 - [phantom-charts](https://github.com/axsaucedo/phantom-charts): draws charts in a terminal.
 
 ## Plugins
 
-How to add one is in [plugins.md](plugins.md).
+Each one's README says what it needs, and how to turn one on is in [plugins.md](plugins.md#see-them-and-turn-one-on-or-off).
 
 - [phtop](https://github.com/axsaucedo/phtop): what runs on your Mac, and which agent started it.
 - [phamiliar](https://github.com/axsaucedo/phamiliar): a small ghost that flies over the panes and rarely tells a joke. It's made for ph.
