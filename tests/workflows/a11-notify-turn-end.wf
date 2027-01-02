@@ -1,7 +1,7 @@
 # Claude Code reports `working` for as long as anything runs behind it, also when it has
 # ended its turn and waits for him. Its hook tells ph which it is. So a pane with work
 # behind it shows that it waits, and that first reply is in the log as what it is. The end
-# of the work, when nothing runs behind it any more, is in the log too. Neither has a notification, and a question from behind it has one.
+# of the work, when nothing runs behind it any more, is in the log too. Neither has a notification, and a permission from behind it has one.
 # 2 January 2027: only what cannot go on without him has a notification (a19). What has finished has its row, and the log says why it has none.
 # Until 25 December 2026 it was the other way round: the first reply alerted, "replied, 2
 # things still running", and the end was silent. He approved the change ("yes let's

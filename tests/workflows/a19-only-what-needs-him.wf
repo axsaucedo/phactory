@@ -68,3 +68,17 @@ sleep 200
 expect banners.lines=6
 advance 810000
 expect@5 banners.lines=7 banners.last~="post	B	B	" banners.last~="asks for permission"
+# 8. The same with a turn that ended while work goes on behind it: it has none at any time.
+say B y
+advance 6000
+expect@5 banners.lines=8 banners.last="clear	B"
+newtab C fake:claude agent --session-id s-c
+focus S
+say C task 2
+expect@5 C.state=done
+termkeys U C-a m
+expect@5 U.screen~="still running"
+termkeys U Backspace D Escape
+advance 1810000
+sleep 200
+expect banners.lines=8

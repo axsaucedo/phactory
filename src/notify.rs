@@ -361,6 +361,9 @@ impl Notify {
         }
         let Some(w) = self.rows.get_mut(&n) else { return };
         let again = w.due.take().is_none() && w.again.take().is_some();
+        if w.event.pane.is_empty() {
+            return; // nobody has said since what it is, as of a turn with work behind it
+        }
         if again && w.up == Some(true) {
             self.take_down(n); // it may get one of its own now
         }
