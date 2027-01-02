@@ -10,6 +10,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const APP: &str = "φantom.app";
+/// Its name before ph's was phantom-factory. Both have the same bundle ID, so macOS could take that one for a click.
+const OLD_APP: &str = "φactory.app";
 /// Where `make helper` puts it, from the repository.
 const BUILT: &str = "target/helper/φantom.app";
 /// How long `install` waits for his answer to macOS's question.
@@ -168,6 +170,16 @@ pub fn app() -> String {
     format!("{}/{APP}", client::dir())
 }
 
+/// Take the app of the old name out of ph's folder. Whether there was one.
+pub fn remove_old() -> Result<bool, String> {
+    let old = format!("{}/{OLD_APP}", client::dir());
+    match std::fs::remove_dir_all(&old) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("cannot delete {old}: {e}")),
+    }
+}
+
 /// The app to install: the one that `make install` put beside ph (ph in
 /// `bin/`, the app in `share/ph/`), else the one built in this folder. In
 /// this order, so that a folder he happens to be in cannot offer another.
@@ -276,6 +288,7 @@ pub fn install(from: &str, id: Option<&Identity>, stop: fn() -> bool) -> Result<
         std::fs::remove_dir_all(&app).map_err(fail)?;
     }
     std::fs::rename(&tmp, &app).map_err(fail)?;
+    remove_old()?;
     println!("installed {app}");
     let bin = in_app(&app);
     if std::env::var_os("PH_NOTIFY_DRY").is_some() {

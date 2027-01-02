@@ -451,6 +451,9 @@ fn take_out(p: Piece) -> Result<String, String> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("{said}cannot delete {}: {e}", short(&app))),
         }
+        if notify::cli::remove_old().map_err(|e| format!("{said}{e}"))? {
+            said += "deleted φactory.app, its name before\n";
+        }
     }
     Ok(said)
 }

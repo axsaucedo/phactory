@@ -136,7 +136,7 @@ install: installable build helper editor floor ## Copy ph to ~/.local/bin (it mu
 	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
 	@# changed under a running copy (the daemon), and then every ph command dies at once ("killed").
 	cp $(PH) $(HOME)/.local/bin/ph.new && mv $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
-	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φantom.app
+	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φantom.app $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φantom.app
 	@cp $(EDITOR) $(HOME)/.local/share/ph/md-editor.new && mv $(HOME)/.local/share/ph/md-editor.new $(HOME)/.local/share/ph/md-editor
 	@cmp $(EDITOR) $(HOME)/.local/share/ph/md-editor && echo "md-editor is that of $(EDITOR_AT)"
@@ -149,7 +149,7 @@ install: installable build helper editor floor ## Copy ph to ~/.local/bin (it mu
 # What ph setup did is taken out by ph setup --undo, which needs ph: so that comes first.
 uninstall: ## Take out what make install put in ~/.local; run ph setup --undo and ph kill-server before it
 	rm -f $(HOME)/.local/bin/ph $(HOME)/.local/share/ph/md-editor
-	rm -rf $(HOME)/.local/share/ph/φantom.app $(HOME)/.local/share/ph/shipped
+	rm -rf $(HOME)/.local/share/ph/φantom.app $(HOME)/.local/share/ph/φactory.app $(HOME)/.local/share/ph/shipped
 	@rmdir $(HOME)/.local/share/ph 2>/dev/null || true
 	@echo "$(HOME)/.ph is yours: ph setup --undo said what is in it"
 
