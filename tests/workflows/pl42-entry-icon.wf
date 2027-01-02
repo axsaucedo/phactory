@@ -1,0 +1,33 @@
+# The entry of a plugin has an icon as ph's own entries have, the one that its plugin.conf names or that of any plugin. Where its name
+# and what it says have no room beside each other, the name goes and what it says stays whole.
+ref: own
+term G 140 40 +shader
+term T 140 40
+newtab S /bin/sh
+say S mkdir -p plugins/disk plugins/shop plugins/wrong && echo ma''de
+expect S.text~="made"
+write plugins/disk/plugin.conf "about = space\nicon = disk\nview = /bin/cat"
+write plugins/shop/plugin.conf "about = a shop\nview = /bin/cat"
+write plugins/wrong/plugin.conf "about = a wrong one\nicon = moon\nview = /bin/cat"
+write feed.sh "stty -echo; $PH_BIN feed $1; echo it ended"
+phrun L set sidebar=on width=34
+newtab D /bin/sh feed.sh disk
+newtab F /bin/sh feed.sh shop
+expect@10 feeds~="disk" feeds~="shop"
+type D "{\"op\":\"entry\",\"text\":\"67Gi free\"}\r"
+type F "{\"op\":\"entry\",\"text\":\"12 are open\"}\r"
+expect T.row.6~=" :  disk" T.row.6~="67Gi free" T.row.7~=" :  shop" T.row.7~="12 are open" G.fx.icon.6=disk G.fx.icon.7=plugin
+# As wide as both need, and one column less. Without icons the name is only cut, or nothing would say whose entry it is.
+phrun L set width=21
+expect side=21 G.row.6~=":  disk 67Gi free" G.row.7~="12 are open" G.row.7!~="shop"
+phrun L set width=20
+expect side=20 G.row.6!~="disk" G.row.6~="67Gi free" T.row.6~="di" T.row.6~="67Gi free"
+phrun P plugins
+expect P.out~="icon = moon is not plugin, disk, branch"
+# One that ph started and that has ended keeps its icon.
+write plugins/zero/plugin.conf "about = it ends\nicon = branch\nfeed = ./go"
+write plugins/zero/go "#!/bin/sh\nexit 1\n"
+say S chmod +x plugins/zero/go; echo re''ady
+expect S.text~="ready"
+phrun Z plugins restart zero
+expect@10 G.row.8~="ended" G.fx.icon.8=branch
