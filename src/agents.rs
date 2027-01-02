@@ -163,11 +163,21 @@ fn folder(pid: i32, kind: &str) -> String {
 /// session, with the session id in it, and its name and who gave it that.
 fn claude_id(pid: i32) -> Option<(String, String)> {
     let dir = folder(pid, "claude");
-    let b = std::fs::read(format!("{dir}/sessions/{pid}.json")).ok()?;
+    let Ok(b) = std::fs::read(format!("{dir}/sessions/{pid}.json")) else { return shown(&dir, pid) };
     let v: serde_json::Value = serde_json::from_slice(&b).ok()?;
     let id = v["sessionId"].as_str().filter(|s| v["pid"].as_i64() == Some(pid as i64) && !s.is_empty())?;
     let name = v["name"].as_str().filter(|_| v["nameSource"] == "user").unwrap_or_default();
     Some((proc::began(pid).and_then(|b| moved(&dir, id, b)).unwrap_or_else(|| id.into()), name.into()))
+}
+
+/// One that was resumed while it runs in the background: this process only shows it and has no file. The job is named by the first 8 letters
+/// of the id, and knows the id that the talk has now.
+fn shown(dir: &str, pid: i32) -> Option<(String, String)> {
+    let argv = proc::argv(pid);
+    let id = argv.iter().skip_while(|a| *a != "--resume" && *a != "-r").nth(1)?;
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(format!("{dir}/jobs/{}/state.json", id.get(..8)?)).ok()?).ok()?;
+    let name = v["name"].as_str().filter(|_| v["nameSource"] == "user").unwrap_or_default();
+    Some((v["sessionId"].as_str().filter(|s| !s.is_empty())?.into(), name.into()))
 }
 
 /// Claude Code can move a session into the background while it stays on the screen: the left arrow in an empty prompt and `/background` do.
@@ -190,12 +200,17 @@ fn moved(dir: &str, id: &str, since: SystemTime) -> Option<String> {
     let job = match known.get(id) {
         Some((w, f, job)) if *w == wrote && (job.is_some() || *f == filed) => job.clone(),
         _ => {
-            // A session that is still written to has not moved.
-            let made = |j: &str| std::fs::metadata(format!("{jobs}/{j}")).and_then(|m| m.created()).ok().filter(|m| *m + Duration::from_secs(10) >= wrote);
+            // Nobody has talked in the old one since the copy was made. Its file may be newer, as Claude Code writes there when it ends.
+            let (last, said) = last_message(&old)?;
             let files = |d: &str| std::fs::read_dir(d).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).collect::<Vec<_>>();
+            let made = |j: &str| {
+                std::fs::metadata(format!("{jobs}/{j}")).and_then(|m| m.created()).ok().filter(|m| *m >= since)?;
+                let v: serde_json::Value = serde_json::from_slice(&std::fs::read(format!("{jobs}/{j}/state.json")).ok()?).ok()?;
+                v["createdAt"].as_str().filter(|at| *at >= said.as_str()).map(String::from)
+            };
             let mut new: Vec<_> = files(&jobs).into_iter().filter_map(|j| Some((made(&j)?, j))).collect();
             new.sort();
-            let (folder, last) = (old.rsplit_once('/')?.0, last_message(&old)?);
+            let folder = old.rsplit_once('/')?.0;
             let talks = if new.is_empty() { Vec::new() } else { files(folder) };
             // Its file has the whole id, which begins with the name of the job.
             let has = |t: &String| std::fs::read(format!("{folder}/{t}")).is_ok_and(|t| String::from_utf8_lossy(&t).contains(&last));
@@ -225,8 +240,8 @@ pub fn goes_on(s: &mut Session) {
     }
 }
 
-/// The uuid of the last message in a talk of Claude Code.
-fn last_message(path: &str) -> Option<String> {
+/// The last message in a talk of Claude Code: its uuid, and when it was said.
+fn last_message(path: &str) -> Option<(String, String)> {
     use std::io::{Read, Seek};
     let mut f = std::fs::File::open(path).ok()?;
     let from = f.metadata().ok()?.len().saturating_sub(4 << 20);
@@ -235,7 +250,7 @@ fn last_message(path: &str) -> Option<String> {
     f.read_to_end(&mut b).ok()?;
     b.rsplit(|c| *c == b'\n').filter_map(|l| serde_json::from_slice::<serde_json::Value>(l).ok()).find_map(|v| {
         let said = matches!(v["type"].as_str(), Some("user" | "assistant")) && v["isSidechain"] != true;
-        v["uuid"].as_str().filter(|_| said).map(String::from)
+        v["uuid"].as_str().filter(|_| said).map(|u| (u.into(), v["timestamp"].as_str().unwrap_or_default().into()))
     })
 }
 

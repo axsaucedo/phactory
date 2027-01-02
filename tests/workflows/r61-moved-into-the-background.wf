@@ -6,7 +6,7 @@ size 120 40
 attach
 # A job has the first 8 letters of its talk as its name. `says` is the last message that the copy has.
 write say.sh "f=$(ls claude/projects/*/$1.jsonl); echo \"{\\\"type\\\":\\\"user\\\",\\\"uuid\\\":\\\"$2\\\"}\" >> $f"
-write move.sh "f=$(ls claude/projects/*/$1.jsonl); echo \"{\\\"type\\\":\\\"user\\\",\\\"uuid\\\":\\\"$3\\\"}\" > $(dirname $f)/$2.jsonl; j=claude/jobs/$(echo $2 | cut -c1-8); mkdir -p $j; echo \"{\\\"sessionId\\\":\\\"$2\\\"}\" > $j/state.json; echo moved-$((1+1))"
+write move.sh "f=$(ls claude/projects/*/$1.jsonl); echo \"{\\\"type\\\":\\\"user\\\",\\\"uuid\\\":\\\"$3\\\"}\" > $(dirname $f)/$2.jsonl; j=claude/jobs/$(echo $2 | cut -c1-8); mkdir -p $j; echo \"{\\\"sessionId\\\":\\\"$2\\\",\\\"createdAt\\\":\\\"2026-01-01T10:00:00.000Z\\\"}\" > $j/state.json; echo moved-$((1+1))"
 newtab S /bin/sh
 newtab A /bin/sh
 newtab B /bin/sh
@@ -22,5 +22,9 @@ say A hello
 say B hello
 expect@10 A.session=aaaaaaaa-1
 expect B.session=S2
+# This one moves and nothing is printed in its pane, so ph has not looked. As it ends it writes into the old file, which is no message.
+write late.sh "sh move.sh S3 dddddddd-4 last-3; sleep 1; echo '{\"type\":\"last-prompt\"}' >> $(ls claude/projects/*/S3.jsonl)"
+say S clear; sh late.sh; echo late-$((1+1))
+expect S.text~="late-2" C.session=S3
 restart
-expect@10 A.text~="resumed aaaaaaaa-1" B.text~="resumed S2" C.text~="resumed S3"
+expect@10 A.text~="resumed aaaaaaaa-1" B.text~="resumed S2" C.text~="resumed dddddddd-4"

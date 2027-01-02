@@ -37,7 +37,7 @@ expect@15 tabs=4 phantom.text~="resumed" focus=B
 restart
 expect@15 tabs=4 phantom.text~="resumed" focus=B
 # Its talk moved into the background of Claude Code, as a copy with an id of its own, and no hook has said so: it comes back in the copy.
-write move.sh "f=$(ls $PWD/claude/projects/*/$(cat phantom/.session).jsonl); l='{\"type\":\"user\",\"uuid\":\"last-1\"}'; echo \"$l\" >> $f; echo \"$l\" > $(dirname $f)/cccccccc-3.jsonl; mkdir -p claude/jobs/cccccccc; echo '{\"sessionId\":\"cccccccc-3\"}' > claude/jobs/cccccccc/state.json; echo moved-$((1+1))"
+write move.sh "f=$(ls $PWD/claude/projects/*/$(cat phantom/.session).jsonl); l='{\"type\":\"user\",\"uuid\":\"last-1\"}'; echo \"$l\" >> $f; echo \"$l\" > $(dirname $f)/cccccccc-3.jsonl; mkdir -p claude/jobs/cccccccc; echo '{\"sessionId\":\"cccccccc-3\",\"createdAt\":\"2026-01-01T10:00:00.000Z\"}' > claude/jobs/cccccccc/state.json; echo moved-$((1+1))"
 say S clear; sh move.sh
 expect@10 S.text~="moved-2"
 restart
