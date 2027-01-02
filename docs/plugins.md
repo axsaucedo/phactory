@@ -70,6 +70,7 @@ A program that `ph view` starts for a line `opens` has the file as its last argu
 | `VIEW_THEME` | The three colours of the theme, `rrggbb` with commas |
 | `VIEW_EDIT` | The command that edits the file, to tell somebody who tries to change it |
 | `VIEW_RUN` | A command that takes a block for a shell on its input and runs it beside the page. ph refuses it unless the person has just pressed a key there |
+| `VIEW_LINKS` | A command that takes the address of a link on its input, `ph:floor` or `ph:card/ID`, and opens the Phactory Floor or that card. ph refuses it unless the person has just pressed a key or clicked there |
 
 `shipped/editor/` in ph's repository uses all of them: it comes with ph and shows Markdown, by a script of one line. Your own plugin with `opens = md` goes before it.
 

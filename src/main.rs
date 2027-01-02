@@ -492,6 +492,7 @@ pub fn main() {
         "phantom-map" => lead::panel::map(),
         "phantom-panel" => lead::panel::show(),
         "run-block" => say(view::run_block()),
+        "open-link" => say(view::open_link()),
         "floor" => say(lead::panel::send(&a[1..])),
         "phantom-wait" => lead::wait::hook(),
         "phantom-send" => {
