@@ -41,6 +41,7 @@ The folder is `~/.ph/plugins/NAME/`, or `$PH_DIR/plugins/NAME/` if that is set. 
 | `size` | Of the popup that the key opens, width x height in percent of the window: `80x60`. `ph view` has a size of its own |
 | `opens` | Kinds of file, by what follows the last dot of their names, in capitals too: `gltf glb`. `ph view FILE` opens these with `view` and the whole path of the file after it, in place of ph's own way. Of a file that is not there ph says so itself; an empty one reaches the plugin. `--print` and `--diff` stay ph's. When the plugin itself asks `$PH_BIN view FILE` for such a file, it gets ph's own way, so it can hand one back. The program is told of the page: see [the program of a page](#the-program-of-a-page) |
 | `feed` | A program that ph starts when it starts, and that goes on: see below |
+| `icon` | Of its entry in the sidebar: `disk`, `branch`, or `plugin` (when left out). It shows in Ghostty with ph's shader |
 | `panel` | A program that stands beside the phantom: see [beside the phantom](#beside-the-phantom) |
 | `map` | A program that is opened from there, as a map of the sessions |
 | `test` | A program that shows that the plugin works, for `ph plugins test NAME`: see "Give it a test" |
