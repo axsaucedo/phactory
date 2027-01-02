@@ -565,11 +565,22 @@ fn marked(s: &Scene) -> Option<(String, &'static str)> {
     Some((name, if row.contains('‹') { "Right" } else { "Enter" }))
 }
 
+/// The next row, once it is drawn: on a busy Mac that is later than the key. None after the last one, where j goes no further.
+fn next(s: &mut Scene, seen: &[String]) -> Result<Option<(String, &'static str)>, String> {
+    for _ in 0..20 {
+        if let Some(m) = marked(s).filter(|m| !seen.contains(&m.0)) {
+            return Ok(Some(m));
+        }
+        s.rest(100)?;
+    }
+    Ok(None)
+}
+
 /// Every row of the settings, from the first to the last.
 fn settings(s: &mut Scene, n: usize, all: &mut Vec<Value>) -> Result<(), String> {
     s.steps(&format!("C-a S {}", "k ".repeat(60)))?;
     let mut seen = Vec::new();
-    while let Some((name, key)) = marked(s).filter(|m| !seen.contains(&m.0)) {
+    while let Some((name, key)) = next(s, &seen)? {
         let act = Act { group: "settings", what: "", before: "", keys: key, want: "", undo: "<<" };
         all.push(measured(s, &act, &format!("{name}, {key}"), n));
         seen.push(name);
