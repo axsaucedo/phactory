@@ -486,7 +486,13 @@ impl Core {
             }
             return;
         };
-        s.panes.values_mut().filter_map(|p| p.agent.as_mut()).for_each(agents::goes_on);
+        let saved: Vec<String> = s.panes.values().filter_map(|p| Some(p.agent.as_ref()?.id.clone())).collect();
+        let mut moved = Vec::new();
+        for a in s.panes.values_mut().filter_map(|p| p.agent.as_mut()) {
+            let all: Vec<&str> = saved.iter().chain(&moved).map(String::as_str).collect();
+            agents::goes_on(a, &all);
+            moved.push(a.id.clone());
+        }
         self.on_disk.0 = s.panes.len();
         let mut cut = self.were_working();
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));

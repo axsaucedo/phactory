@@ -233,7 +233,7 @@ pub fn run() -> i32 {
     let old = talk.is_some();
     let id = talk.and_then(|t| Some(t.rsplit('/').next()?.strip_suffix(".jsonl")?.to_string())).unwrap_or(id);
     let mut now = crate::agents::Session { agent: "claude".into(), id: id.trim().into(), resume: String::new(), store: String::new(), name: String::new() };
-    crate::agents::goes_on(&mut now);
+    crate::agents::goes_on(&mut now, &[]);
     let id = now.id;
     // An old one is asked nothing: each start of ph and each time he opens it again would put the question in his chat.
     // The hook still tells it the state, and waits for what needs him.

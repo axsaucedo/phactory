@@ -123,7 +123,7 @@ pub fn is_id(id: &str) -> bool {
 pub fn find(pid: i32, kind: &str, conf: &str, last: Option<&Session>, taken: &[&str], entered: Option<SystemTime>) -> Option<Session> {
     let store = folder(pid, kind);
     let (id, name) = match kind {
-        "claude" => claude_id(pid)?,
+        "claude" => claude_id(pid, taken)?,
         "codex" => codex_id(pid, last, taken, entered).map(|id| (id.clone(), codex_name(&store, &id)))?,
         "copilot" => copilot_id(pid, last).map(|id| (id.clone(), copilot_name(&store, &id)))?,
         _ => return None,
@@ -161,13 +161,13 @@ fn folder(pid: i32, kind: &str) -> String {
 
 /// Claude Code writes `<config>/sessions/<pid>.json` for every running
 /// session, with the session id in it, and its name and who gave it that.
-fn claude_id(pid: i32) -> Option<(String, String)> {
+fn claude_id(pid: i32, taken: &[&str]) -> Option<(String, String)> {
     let dir = folder(pid, "claude");
     let Ok(b) = std::fs::read(format!("{dir}/sessions/{pid}.json")) else { return shown(&dir, pid) };
     let v: serde_json::Value = serde_json::from_slice(&b).ok()?;
     let id = v["sessionId"].as_str().filter(|s| v["pid"].as_i64() == Some(pid as i64) && !s.is_empty())?;
     let name = v["name"].as_str().filter(|_| v["nameSource"] == "user").unwrap_or_default();
-    Some((proc::began(pid).and_then(|b| moved(&dir, id, b)).unwrap_or_else(|| id.into()), name.into()))
+    Some((proc::began(pid).and_then(|b| moved(&dir, id, b, taken)).unwrap_or_else(|| id.into()), name.into()))
 }
 
 /// One that was resumed while it runs in the background: this process only shows it and has no file. The job is named by the first 8 letters
@@ -184,11 +184,11 @@ fn shown(dir: &str, pid: i32) -> Option<(String, String)> {
 /// It goes on there as a copy with an id of its own, and the process in the pane only shows it and still says the id from before. To resume
 /// that one would bring back the talk as it was when it moved. `<config>/jobs/<job>/state.json` has each copy, but not whose it is, so that
 /// is told by the last message of the old one, which the copy has too.
-fn moved(dir: &str, id: &str, since: SystemTime) -> Option<String> {
-    // By the old id: when its file and the jobs were last written to, and the job that it has become. A pane asks at each output, and a talk
+fn moved(dir: &str, id: &str, since: SystemTime, taken: &[&str]) -> Option<String> {
+    // By the old id and the start of its process: when its file and the jobs were last written to, and the job that it has become. A pane asks at each output, and a talk
     // can have many megabytes.
     type Seen = (SystemTime, SystemTime, Option<String>);
-    static KNOWN: Mutex<BTreeMap<String, Seen>> = Mutex::new(BTreeMap::new());
+    static KNOWN: Mutex<BTreeMap<(String, SystemTime), Seen>> = Mutex::new(BTreeMap::new());
     let written = |p: &str| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     let jobs = format!("{dir}/jobs");
     let filed = written(&jobs)?;
@@ -198,16 +198,19 @@ fn moved(dir: &str, id: &str, since: SystemTime) -> Option<String> {
     let old = walk(&format!("{dir}/projects"), 1).into_iter().map(|d| format!("{d}/{id}.jsonl")).find(|p| std::path::Path::new(p).exists())?;
     let wrote = written(&old)?;
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
-    let job = match known.get(id) {
+    let job = match known.get(&(id.into(), since)) {
         Some((w, f, job)) if *w == wrote && (job.is_some() || *f == filed) => job.clone(),
         _ => {
             // Nobody has talked in the old one since the copy was made. Its file may be newer, as Claude Code writes there when it ends.
             let (last, said) = last_message(&old)?;
+            // The message itself: the quotes are escaped where another talk has read this file.
+            let last = format!("\"uuid\":\"{last}\"");
             let files = |d: &str| std::fs::read_dir(d).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).collect::<Vec<_>>();
             let made = |j: &str| {
                 std::fs::metadata(format!("{jobs}/{j}")).and_then(|m| m.created()).ok().filter(|m| *m >= since)?;
                 let v: serde_json::Value = serde_json::from_slice(&std::fs::read(format!("{jobs}/{j}/state.json")).ok()?).ok()?;
-                v["createdAt"].as_str().filter(|at| *at >= said.as_str()).map(String::from)
+                // Not for one that began in the background.
+                v["createdAt"].as_str().filter(|at| v["interactiveLineage"] == true && *at >= said.as_str()).map(String::from)
             };
             let mut new: Vec<_> = files(&jobs).into_iter().filter_map(|j| Some((made(&j)?, j))).collect();
             new.sort();
@@ -218,7 +221,7 @@ fn moved(dir: &str, id: &str, since: SystemTime) -> Option<String> {
             let job = new.into_iter().rev().map(|n| n.1).find(|j| talks.iter().any(|t| t.starts_with(j.as_str()) && has(t)));
             // The copy may be on its way still, so a no counts only a minute later.
             if job.is_some() || filed.elapsed().is_ok_and(|t| t > Duration::from_secs(60)) {
-                known.insert(id.into(), (wrote, filed, job.clone()));
+                known.insert((id.into(), since), (wrote, filed, job.clone()));
             }
             job
         }
@@ -226,16 +229,17 @@ fn moved(dir: &str, id: &str, since: SystemTime) -> Option<String> {
     drop(known);
     // `/clear` there gives it another id, and the job stays.
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(format!("{jobs}/{job}/state.json")).ok()?).ok()?;
-    v["sessionId"].as_str().filter(|s| !s.is_empty()).map(String::from)
+    // Of 2 panes with the same talk only 1 has moved.
+    v["sessionId"].as_str().filter(|s| !s.is_empty() && !taken.contains(s)).map(String::from)
 }
 
 /// A saved session as it goes on now. It may have moved when ph did not look: just before it ended, or while a ph ran that did not know of it.
-pub fn goes_on(s: &mut Session) {
+pub fn goes_on(s: &mut Session, taken: &[&str]) {
     if s.agent != "claude" {
         return;
     }
     let store = if s.store.is_empty() { folder(0, &s.agent) } else { s.store.clone() };
-    if let Some(new) = moved(&store, &s.id, SystemTime::UNIX_EPOCH).filter(|n| is_id(n)) {
+    if let Some(new) = moved(&store, &s.id, SystemTime::UNIX_EPOCH, taken).filter(|n| is_id(n)) {
         s.resume = s.resume.replace(&s.id, &new);
         s.id = new;
     }
