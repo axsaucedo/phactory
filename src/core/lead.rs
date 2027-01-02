@@ -101,12 +101,12 @@ fn unfinished(dir: &str, session: &str) -> Vec<String> {
 /// Its ID and title, if the session has it and it is not over.
 fn piece(path: &std::path::Path, session: &str) -> Option<String> {
     let id = path.file_stem()?.to_str().filter(|i| i.len() == 3)?;
-    let text = std::fs::read_to_string(path).ok()?;
+    let text = String::from_utf8_lossy(&std::fs::read(path).ok()?).into_owned();
     let head = |key: &str| text.lines().take_while(|l| !l.is_empty()).find_map(|l| l.strip_prefix(key)?.strip_prefix(": "));
     // A report is `- 2026-12-28 09:00 done: what`. The phantom writes others there, and they change nothing.
     let word = |l: &str| REPORTS.into_iter().find(|w| l.strip_prefix("- ").and_then(|l| l.get(17..)).is_some_and(|l| l.split([' ', ':']).next() == Some(w)));
     let over = head("ended").is_some() || text.lines().rev().find_map(word) == Some("done");
-    (head("session") == Some(session) && !over).then(|| format!("{id} {}", head("title").unwrap_or("")))
+    (head("session") == Some(session) && !over).then(|| format!("{id} {}", super::feed::short(head("title").unwrap_or(""), 200)))
 }
 
 impl Core {
