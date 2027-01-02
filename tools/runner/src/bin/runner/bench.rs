@@ -434,12 +434,21 @@ pub fn load() -> f64 {
 }
 
 /// Why nothing can be timed here, if so. At low priority (`taskpolicy -c utility`) macOS stretches a wait of 8 ms, which is ph's between two frames, to about 40. tmux
-/// has no such wait, so ph would look 100 times slower than it is.
-pub fn low_priority() -> Option<String> {
+/// has no such wait, so ph would look 100 times slower than it is. A Mac that was just at work is so for some seconds too, and low priority stays: so it can look for longer.
+pub fn low_priority(look: Duration) -> Option<String> {
     let (_keep, never) = std::sync::mpsc::channel::<()>();
-    let mut waits: Vec<f64> = (0..15).map(|_| Instant::now()).map(|t| (never.recv_timeout(Duration::from_millis(8)), ms(t)).1).collect();
-    waits.sort_by(f64::total_cmp);
-    (waits[7] > 20.0).then(|| format!("this runs at low priority: a wait of 8 ms took {:.0}. Start it without taskpolicy, when the Mac is quiet", waits[7]))
+    let begin = Instant::now();
+    loop {
+        let mut waits: Vec<f64> = (0..15).map(|_| Instant::now()).map(|t| (never.recv_timeout(Duration::from_millis(8)), ms(t)).1).collect();
+        waits.sort_by(f64::total_cmp);
+        if waits[7] <= 20.0 {
+            return None;
+        }
+        if begin.elapsed() >= look {
+            return Some(format!("this runs at low priority: a wait of 8 ms took {:.0}. Start it without taskpolicy, when the Mac is quiet", waits[7]));
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
 }
 
 /// What a measure misses, in words; nothing if all is well.
@@ -743,7 +752,7 @@ pub fn run_quick(cmd: &str, limits: &str, set: bool) -> Result<(Value, usize, us
     if most.is_null() && !set {
         return Err(format!("no limits in {limits}"));
     }
-    let slow_waits = low_priority().is_some();
+    let slow_waits = low_priority(Duration::ZERO).is_some();
     let once = || -> Result<Map<String, Value>, String> {
         std::thread::scope(|s| {
             let counts = s.spawn(|| crate::drive::counts(cmd));

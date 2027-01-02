@@ -195,7 +195,7 @@ pub fn main() {
     if command == "one" {
         finish(one_workflow(&cmd, &dirs[0], &only, &json));
     }
-    if let Some(why) = Some(command).filter(|c| ["bench", "drive", "answers"].iter().any(|b| c.starts_with(b))).and_then(|_| bench::low_priority()) {
+    if let Some(why) = Some(command).filter(|c| ["bench", "drive", "answers"].iter().any(|b| c.starts_with(b))).and_then(|_| bench::low_priority(std::time::Duration::from_secs(20))) {
         eprintln!("{command}: {why}");
         finish(2);
     }
