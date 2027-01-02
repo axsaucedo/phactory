@@ -42,7 +42,7 @@ type p5 "yes A\r"
 expect@10 asks!~="A held" A.state=working
 say A finish
 # A name for ssh can lead to another folder, so a yes counts for that name alone.
-say S clear; sh turn.sh git -C r remote set-url origin ssh://one:word@host.invalid/~/shop; sh push.sh
+say S clear; sh turn.sh git -C r remote set-url origin ssh://one@host.invalid/~/shop; sh push.sh
 expect@10 S.text~="asked-2" asks~="A held" A.state=working
 say S clear; sh asks.sh
 expect@10 S.text~="listed-2" S.text~="target: ssh://one@host.invalid/~/shop\n"
@@ -53,7 +53,7 @@ termkeys T C-u
 type p5 "yes A\r"
 expect@10 asks!~="A held" A.state=working
 say A finish
-say S clear; sh turn.sh git -C r remote set-url origin ssh://two:word@host.invalid/~/shop; sh push.sh
+say S clear; sh turn.sh git -C r remote set-url origin ssh://two@host.invalid/~/shop; sh push.sh
 expect@10 S.text~="asked-2" asks~="A held" A.text!~="\"behavior\":\"allow\"" A.state=working
 say A finish
 advance 11000
@@ -76,10 +76,10 @@ expect@10 S.text~="listed-2" S.text~="target: https://host.invalid/me/shop and a
 write kid.sh "$PH_FAKE as B $PH_BIN new --no-focus -n K /bin/sh; echo made-$((1+2))"
 say S clear; sh kid.sh
 expect@10 S.text~="made-3"
-write good "far.git\ngit@host.invalid:me/shop.git\nhost.invalid:shop\nhttps://host.invalid/me/a%20shop\nhttps://na%40me:secret@host.invalid:8443/me/shop\nssh://git@host.invalid:2022/me/shop\nssh://git@[::1]:2022/me/shop\nhttps://[::1]/me/shop\nfile:///me/x@y/shop\ngit://host.invalid/me/shop"
-write bad "ssh://evil.invalid%2Fx@host.invalid/me/shop\nssh://git@host.invalid/me/shop@[evil.invalid]/me/shop\nssh://git@host.invalid/me/%40%5Bevil.invalid%5D/shop\ngit@host.invalid:me/shop@[evil.invalid]:me/shop\nname:secret@host.invalid:me/shop\nhttps:///name:secret@host.invalid/me/shop\nhttps://name:12/34@host.invalid/me/shop\nhttps://name:secret/1@host.invalid/me/shop\nhttps://name:secret#1@host.invalid/me/shop\nhttps://name:secret?1@host.invalid/me/shop\nhttps://name:secret\\1@host.invalid/me/shop\nhttps://host.invalid:secret/me/shop\nssh://git@hоst.invalid/me/shop\next::sh -c x://y\nother://host.invalid/me/shop\nfile://host.invalid/me/shop"
+write good "far.git\ngit@host.invalid:me/shop.git\nhost.invalid:shop\nhttps://host.invalid/me/a%20shop\nhttps://na%40me:secret@host.invalid:8443/me/shop\nssh://git@host.invalid:2022/me/shop\nssh://git@[::1]:2022/me/shop\nhttps://[::1]/me/shop\nfile:///me/x@y/shop\ngit://host.invalid/me/shop\ngit@host.invalid:v3/me/a%20shop"
+write bad "ssh://evil.invalid%2Fx@host.invalid/me/shop\nssh://git@host.invalid/me/shop@[evil.invalid]/me/shop\nssh://git@host.invalid/me/%40%5Bevil.invalid%5D/shop\ngit@host.invalid:me/shop@[evil.invalid]:me/shop\nname:secret@host.invalid:me/shop\nhttps:///name:secret@host.invalid/me/shop\nhttps://name:12/34@host.invalid/me/shop\nhttps://name:secret/1@host.invalid/me/shop\nhttps://name:secret#1@host.invalid/me/shop\nhttps://name:secret?1@host.invalid/me/shop\nhttps://name:secret\\1@host.invalid/me/shop\nhttps://host.invalid:secret/me/shop\nssh://git@hоst.invalid/me/shop\next::sh -c x://y\nother://host.invalid/me/shop\nfile://host.invalid/me/shop\nssh://name:secret@host.invalid/me/shop"
 write each.sh "git -C r config --unset-all remote.origin.pushurl; export GIT_CONFIG_GLOBAL=/dev/null; n=0; while IFS= read -r u; do git -C r config remote.origin.url \"$u\"; jq -nc --arg c \"git -C $PWD/r push --force-with-lease=main:$(cat old) origin $(cat new):refs/heads/main\" '{hook_event_name:\"PermissionRequest\",cwd:\"/work\",tool_name:\"Bash\",tool_input:{command:$c}}' | $PH_BIN hook --hold > said; grep -q \"$2\" said && n=$((n+1)) || echo \"other: $u\"; done < $1; echo $1-$n"
 say K clear; sh each.sh good "there is no card for it now"
-expect@30 K.text~="good-10" K.text!~="other: "
+expect@30 K.text~="good-11" K.text!~="other: "
 say K clear; sh each.sh bad "cannot tell the host"
-expect@30 K.text~="bad-16" K.text!~="other: "
+expect@30 K.text~="bad-17" K.text!~="other: "

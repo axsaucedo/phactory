@@ -104,13 +104,13 @@ pub fn out(c: &mut std::process::Command, until: Instant) -> Option<String> {
 
 /// An address without a password, or None if it is not in one of the plain forms of which ph knows for sure which part is the host: a path here,
 /// NAME@HOST:PATH, or KIND://NAME:PASSWORD@HOST:PORT/PATH. git and curl read all else each in a way of its own, and look for a host further on too.
-/// The name stays for ssh, where it can lead to another folder.
+/// The name stays for ssh, where it can lead to another folder, and has no password there.
 pub fn bare(url: &str) -> Option<String> {
     let only = |s: &str, more: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.~+".contains(c) || more.contains(c));
     let Some((kind, rest)) = url.split_once("://") else {
         let Some((at, path)) = url.split_once(':').filter(|(at, _)| !at.contains('/')) else { return Some(url.into()) };
         let (name, host) = at.split_once('@').unwrap_or(("", at));
-        return (!host.is_empty() && only(name, "") && only(host, "") && only(path, "/ ")).then(|| url.into());
+        return (!host.is_empty() && only(name, "") && only(host, "") && only(path, "/ %")).then(|| url.into());
     };
     if kind == "file" {
         return rest.starts_with('/').then(|| url.into());
@@ -118,7 +118,8 @@ pub fn bare(url: &str) -> Option<String> {
     let web = ["https", "http"].contains(&kind);
     let (at, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
     let (login, host) = at.split_once('@').unwrap_or(("", at));
-    let (name, password) = login.split_once(':').unwrap_or((login, ""));
+    // git gives ssh all that stands before the @ as the name.
+    let (name, password) = if web { login.split_once(':').unwrap_or((login, "")) } else { (login, "") };
     // An address of IPv6 stands in brackets.
     let (inner, port) = match host.strip_prefix('[').and_then(|h| h.split_once(']')) {
         Some((h, port)) => (h, port.strip_prefix(':').or(port.is_empty().then_some(""))?),
