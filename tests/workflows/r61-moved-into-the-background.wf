@@ -1,0 +1,49 @@
+# Claude Code can move a talk into the background, where it goes on as a copy with another id, while the process in the pane still
+# says the old one. A restart resumes the copy, with all that was said after the move. A copy of another talk is none, and neither
+# is one of a talk that went on by itself. The phantom's talk is in k52.
+ref: own
+size 120 40
+attach
+# A job has the first 8 letters of its talk as its name. `says` is the last message that the copy has.
+write say.sh "f=$(ls claude/projects/*/$1.jsonl); echo \"{\\\"type\\\":\\\"user\\\",\\\"uuid\\\":\\\"$2\\\"}\" >> $f"
+write move.sh "f=$(ls claude/projects/*/$1.jsonl); echo \"{\\\"type\\\":\\\"user\\\",\\\"uuid\\\":\\\"$3\\\"}\" > $(dirname $f)/$2.jsonl; j=claude/jobs/$(echo $2 | cut -c1-8); mkdir -p $j; echo \"{\\\"sessionId\\\":\\\"$2\\\",\\\"interactiveLineage\\\":true,\\\"createdAt\\\":\\\"2026-01-01T10:00:00.000Z\\\"}\" > $j/state.json; echo moved-$((1+1))"
+newtab S /bin/sh
+newtab A /bin/sh
+newtab B /bin/sh
+newtab C /bin/sh
+newtab D /bin/sh
+newtab E /bin/sh
+say A claude --session-id S1
+say B claude --session-id S2
+say C claude --session-id S3
+say D claude --session-id S4
+say E claude --session-id S5
+expect A.text~="agent S1 ready" B.text~="agent S2 ready" C.text~="agent S3 ready"
+expect A.session=S1 B.session=S2 C.session=S3
+say S sh say.sh S1 last-1; sh say.sh S2 last-2; sh say.sh S3 last-3; sh move.sh S1 aaaaaaaa-1 last-1; sh move.sh S2 bbbbbbbb-2 of-another
+expect S.text~="moved-2\nmoved-2"
+say A hello
+say B hello
+expect@10 A.session=aaaaaaaa-1
+expect B.session=S2
+# A copy was made of D, and somebody has talked in D since. Another talk has only read the file of E.
+write on.sh "sh say.sh S4 last-4; sh move.sh S4 eeeeeeee-5 last-4; echo '{\"type\":\"user\",\"uuid\":\"later\",\"timestamp\":\"2026-01-01T11:00:00.000Z\"}' >> $(ls claude/projects/*/S4.jsonl); sh say.sh S5 last-5; sh move.sh S5 ffffffff-6 x; echo '{\"type\":\"user\",\"uuid\":\"y\",\"text\":\"{\\\"uuid\\\":\\\"last-5\\\"}\"}' >> $(ls claude/projects/*/ffffffff-6.jsonl); echo on-$((1+1))"
+say S clear; sh on.sh
+expect S.text~="on-2"
+say D hello
+say E hello
+expect D.text~="hello" E.text~="hello"
+# This one moves and nothing is printed in its pane, so ph has not looked. As it ends it writes into the old file, which is no message.
+write late.sh "sh move.sh S3 dddddddd-4 last-3; sleep 1; echo '{\"type\":\"last-prompt\"}' >> $(ls claude/projects/*/S3.jsonl)"
+say S clear; sh late.sh; echo late-$((1+1))
+expect S.text~="late-2" C.session=S3
+restart
+expect@10 A.text~="resumed aaaaaaaa-1" B.text~="resumed S2" C.text~="resumed dddddddd-4" D.text~="resumed S4" E.text~="resumed S5"
+# Claude Code only shows it now and keeps no file for its process. The talk begins anew there, and its job has the new id.
+write anew.sh "rm $(grep -l aaaaaaaa-1 claude/sessions/*.json); cp $(ls claude/projects/*/aaaaaaaa-1.jsonl) $(dirname $(ls claude/projects/*/aaaaaaaa-1.jsonl))/anew-7.jsonl; echo '{\"sessionId\":\"anew-7\"}' > claude/jobs/aaaaaaaa/state.json; echo anew-$((1+1))"
+say S clear; sh anew.sh
+expect S.text~="anew-2"
+say A hello
+expect@10 A.session=anew-7
+restart
+expect@10 A.text~="resumed anew-7"

@@ -476,7 +476,7 @@ impl Core {
         let good = std::path::Path::new(&path).exists().then(|| std::fs::read(format!("{path}{}", disk::GOOD)).ok()).flatten().and_then(|b| serde_json::from_slice::<Saved>(&b).ok());
         let then = if good.is_some() { "the last one that was whole is taken, from about a second before" } else { "ph starts empty" };
         let there = std::path::Path::new(&path).exists();
-        let Some(s) = self.read_or_set_aside::<Saved>(&path, "layout", then).or(good) else {
+        let Some(mut s) = self.read_or_set_aside::<Saved>(&path, "layout", then).or(good) else {
             // Forgotten on purpose, the messages go with the panes that they were for. A broken layout takes none of them with it.
             if !there {
                 self.save_waiting(&[]);
@@ -486,6 +486,13 @@ impl Core {
             }
             return;
         };
+        let saved: Vec<String> = s.panes.values().filter_map(|p| Some(p.agent.as_ref()?.id.clone())).collect();
+        let mut moved = Vec::new();
+        for a in s.panes.values_mut().filter_map(|p| p.agent.as_mut()) {
+            let all: Vec<&str> = saved.iter().chain(&moved).map(String::as_str).collect();
+            agents::goes_on(a, &all);
+            moved.push(a.id.clone());
+        }
         self.on_disk.0 = s.panes.len();
         let mut cut = self.were_working();
         self.next_id = s.next_id.max(s.panes.keys().max().map_or(1, |m| m + 1));
