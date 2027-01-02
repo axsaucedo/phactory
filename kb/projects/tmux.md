@@ -4,7 +4,7 @@ Last read: 2026-12-22, source at `24721d9` (2026-12-22), `CHANGES` from 3.6 to 3
 
 ## What it is and who it is for
 
-The general-purpose multiplexer that phactory replaces, and our reference for how keys, copy mode and closing panes should behave. It is one C program with one main maintainer, and it is conservative about new protocols. Licence ISC. `[study]`
+The general-purpose multiplexer that phantom-factory replaces, and our reference for how keys, copy mode and closing panes should behave. It is one C program with one main maintainer, and it is conservative about new protocols. Licence ISC. `[study]`
 
 ## Source
 
@@ -55,7 +55,7 @@ On 2026-12-24 a Sonnet did twelve tasks in a private tmux with no text about it,
 
 ## Fixed after users hit it
 
-None of these has been followed up in phactory unless it says so.
+None of these has been followed up in phantom-factory unless it says so.
 
 1. **A paste end that never comes.** Terminal.app loses the end marker of some pastes, and every later key became paste text. tmux now gives up after 5 seconds. Ours does the same since 2026-12-22: see [input](../concepts/input.md#pastes-that-pause). [#4527](https://github.com/tmux/tmux/issues/4527) `[issue]` `[run]`
 2. **A half-read reply typed into the pane.** A clipboard reply that arrived in two parts ran into the ESC timer and came out as keys. [#5388](https://github.com/tmux/tmux/issues/5388) `[issue]`

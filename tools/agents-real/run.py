@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The questions of the real Codex, Copilot and Claude Code on cards of the Phactory Floor, in a ph of its own with homes of its own and a
+"""The questions of the real Codex, Copilot and Claude Code on cards of the Phantom Floor, in a ph of its own with homes of its own and a
 scripted model: no login, no cost, nothing of the host user's. The phantom beside the Floor is a stand-in (phfake), and only where Claude Code
 itself is tried it is the real one. An agent counts as supported when all of its lines pass; which version
 that was stands in docs/agents-support.md.

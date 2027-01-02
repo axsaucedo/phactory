@@ -15,7 +15,7 @@ const LEVELS: [(&str, &str, &str); 3] = [
     ("coordinator", include_str!("texts/1-global-instructions/coordinator.md"), include_str!("texts/2-system-prompts/coordinator.md")),
     ("worker", include_str!("texts/1-global-instructions/worker.md"), include_str!("texts/2-system-prompts/worker.md")),
 ];
-/// A guide more or less is a file and a line here. The one for cards comes with the Phactory Floor.
+/// A guide more or less is a file and a line here. The one for cards comes with the Phantom Floor.
 const GUIDES: [(&str, &str); 2] = [("sessions", include_str!("texts/3-guides/sessions.md")), ("rav", include_str!("texts/3-guides/rav.md"))];
 /// How the first line of a message ends that no person typed: the skill teaches it, and the log of the phantom goes by it.
 pub const NOT_TYPED: &str = "not typed by the host user:";
@@ -30,10 +30,10 @@ pub const ALL: &str = "all";
 /// The level of a session below the master (the Phantom): `coordinator` (the main session of a project) or `worker`.
 pub const LEVEL: &str = "PH_LEVEL";
 
-/// Where the Phactory Floor has its guide for cards, seen from its folder.
+/// Where the Phantom Floor has its guide for cards, seen from its folder.
 const CARDS: &str = "docs/cards.md";
 
-/// A text as this ph gives it: with its own folder, and with that of the Phactory Floor. Without a Floor the lines that name it are
+/// A text as this ph gives it: with its own folder, and with that of the Phantom Floor. Without a Floor the lines that name it are
 /// left out, and those with its guide where it has none, since an instruction that names what is not there fails at the worst time.
 fn said(text: &str) -> String {
     let floor = if text.contains("FLOOR") { lead::floor_dir() } else { None };
@@ -52,7 +52,7 @@ pub fn guide(name: &str) -> Result<String, String> {
     let cards = lead::floor_dir().and_then(|d| fs::read_to_string(format!("{d}/{CARDS}")).ok());
     let all: Vec<(&str, &str)> = GUIDES.into_iter().chain(cards.as_deref().map(|c| ("cards", c))).collect();
     let names = || all.iter().map(|g| g.0).collect::<Vec<_>>().join(", ");
-    let none = || format!("no guide {name:?}; there is {}{}", names(), if cards.is_none() { " (cards comes with the Phactory Floor: ph set panel=floor)" } else { "" });
+    let none = || format!("no guide {name:?}; there is {}{}", names(), if cards.is_none() { " (cards comes with the Phantom Floor: ph set panel=floor)" } else { "" });
     all.iter().find(|g| g.0 == name).map(|g| said(g.1)).ok_or_else(none)
 }
 

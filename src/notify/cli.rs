@@ -9,9 +9,11 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const APP: &str = "φactory.app";
+const APP: &str = "φantom.app";
+/// Its name before ph's was phantom-factory. Both have the same bundle ID, so macOS could take that one for a click.
+const OLD_APP: &str = "φactory.app";
 /// Where `make helper` puts it, from the repository.
-const BUILT: &str = "target/helper/φactory.app";
+const BUILT: &str = "target/helper/φantom.app";
 /// How long `install` waits for his answer to macOS's question.
 const ANSWER: Duration = Duration::from_secs(120);
 
@@ -24,7 +26,7 @@ pub fn helper(dir: &str) -> String {
 }
 
 fn in_app(app: &str) -> String {
-    format!("{app}/Contents/MacOS/phactory-notify")
+    format!("{app}/Contents/MacOS/phantom-notify")
 }
 
 pub fn run(a: &[String]) -> Result<String, String> {
@@ -69,7 +71,7 @@ fn show(v: &Value) -> String {
     out.push_str(&format!("log: {log}{since}; ph notify log shows it\n"));
     out.push_str(&match text(v, "click") {
         "" => String::new(),
-        "refused" => "click: φactory may not control Ghostty, so a click may leave ph's window behind another. Allow it in System Settings, Privacy & Security, Automation\n".into(),
+        "refused" => "click: φantom may not control Ghostty, so a click may leave ph's window behind another. Allow it in System Settings, Privacy & Security, Automation\n".into(),
         why => format!("click: the last one could not bring ph's window to the front: {why}\n"),
     });
     let app = helper(&client::dir());
@@ -166,6 +168,16 @@ fn log(a: &[&str]) -> Result<String, String> {
 /// Where the app is once it is installed.
 pub fn app() -> String {
     format!("{}/{APP}", client::dir())
+}
+
+/// Take the app of the old name out of ph's folder. Whether there was one.
+pub fn remove_old() -> Result<bool, String> {
+    let old = format!("{}/{OLD_APP}", client::dir());
+    match std::fs::remove_dir_all(&old) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("cannot delete {old}: {e}")),
+    }
 }
 
 /// The app to install: the one that `make install` put beside ph (ph in
@@ -276,6 +288,7 @@ pub fn install(from: &str, id: Option<&Identity>, stop: fn() -> bool) -> Result<
         std::fs::remove_dir_all(&app).map_err(fail)?;
     }
     std::fs::rename(&tmp, &app).map_err(fail)?;
+    remove_old()?;
     println!("installed {app}");
     let bin = in_app(&app);
     if std::env::var_os("PH_NOTIFY_DRY").is_some() {
@@ -298,7 +311,7 @@ pub fn install(from: &str, id: Option<&Identity>, stop: fn() -> bool) -> Result<
             return Ok(format!("macOS says: {word}. `ph notify test` shows one notification"));
         }
         if word == "denied" || Instant::now() > until {
-            return Err(format!("macOS says: {word}, so no notification is shown. ph works without them. To have them, open System Settings, Notifications, φactory, switch on Allow notifications, and run this again"));
+            return Err(format!("macOS says: {word}, so no notification is shown. ph works without them. To have them, open System Settings, Notifications, φantom, switch on Allow notifications, and run this again"));
         }
         if !told {
             told = true;
@@ -309,7 +322,7 @@ pub fn install(from: &str, id: Option<&Identity>, stop: fn() -> bool) -> Result<
 
 /// What he sees and has to click, once.
 const QUESTION: &str = "
-At the top right of your screen macOS now asks: \"φactory\" Notifications. Rest the pointer on
+At the top right of your screen macOS now asks: \"φantom\" Notifications. Rest the pointer on
 it, and click Allow (or Options, and then Allow). Do not close it with the x: macOS takes
 that for a no, and does not ask again.
 waiting for your answer, up to 2 minutes...";
@@ -321,10 +334,10 @@ fn test() -> Result<String, String> {
     let pane = if here.is_empty() { panes.iter().find(|p| p["focused"] == true).map(|p| text(p, "pane").to_string()).unwrap_or_default() } else { here };
     let app = helper(&client::dir());
     let sock = std::path::absolute(client::sock()).map_or(client::sock(), |p| p.to_string_lossy().into_owned());
-    let o = Command::new(&app).args(["post", "+test", &pane, &sock, "none", "φactory test", &format!("Click it, or the button: Ghostty comes forward at pane {pane}.")]).envs([(super::SUBTITLE, "(•ᴗ•) hello"), (super::BUTTON, super::GO)]).output();
+    let o = Command::new(&app).args(["post", "+test", &pane, &sock, "none", "φantom test", &format!("Click it, or the button: Ghostty comes forward at pane {pane}.")]).envs([(super::SUBTITLE, "(•ᴗ•) hello"), (super::BUTTON, super::GO)]).output();
     match o {
         Ok(o) if o.status.success() => Ok("sent. Go to another tab and click the notification: Ghostty comes forward and this pane is in front.".into()),
-        Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().trim_start_matches("phactory-notify: ").into()),
+        Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().trim_start_matches("phantom-notify: ").into()),
         Err(_) => Err("the app that shows notifications is not installed; ph setup --notify does that".into()),
     }
 }

@@ -1,4 +1,4 @@
-# The phantom names a card of the Phactory Floor by its ID, as #q4d, and that is a link: a click on it opens the card there and brings the
+# The phantom names a card of the Phantom Floor by its ID, as #q4d, and that is a link: a click on it opens the card there and brings the
 # Floor to the front. It holds in the pane of the phantom, whatever the program there does with the mouse, and only for an ID that the
 # Floor has said it can open. So the #123 of a pull request, a longer word and an address stay as they are, and so does all in other
 # panes. What a program made a link itself stays that one. The Floor is a stand-in here (phfake floor), and the test plays its two

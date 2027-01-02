@@ -42,7 +42,7 @@ focus p6
 termkeys T C-u
 type p6 "yes A\r"
 expect@10 A.text~="copilot: runs git push --force origin main (hook silent)" asks!~="A held"
-expect mandate-ledger.md.last~=", yes (A) on its card of the Phactory Floor, by keys from a terminal window" mandate-ledger.md.last~="git push --force origin main"
+expect mandate-ledger.md.last~=", yes (A) on its card of the Phantom Floor, by keys from a terminal window" mandate-ledger.md.last~="git push --force origin main"
 # A no.
 say A "copilot-tool {\"command\":\"gh release create v1\",\"description\":\"Publish\"}"
 expect@10 asks~="A held"

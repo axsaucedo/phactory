@@ -59,7 +59,7 @@ pub(super) struct Lead {
     pub(super) backup: String,
     /// The address that they said yes to by a key. ph.json has it for the next start, and only that is read there: the daemon waits for no file.
     pub(super) agreed: String,
-    /// The answers that they typed on the Phactory Floor and that the phantom has not had yet. Only here: what stands in a file any
+    /// The answers that they typed on the Phantom Floor and that the phantom has not had yet. Only here: what stands in a file any
     /// program can write, also the line in the ledger. A restart of ph forgets them, and they are then said to be not proven.
     typed: Vec<String>,
     /// Each answer with an id that the program of the Floor itself has sent, by the SHA-256 of all it says (`all_of`), and whether they typed it,
@@ -85,6 +85,30 @@ pub(super) struct Lead {
     from: Option<PaneId>,
 }
 
+/// What `ph work` writes in front of a report of a session.
+const REPORTS: [&str; 10] = ["given", "going", "review", "question", "stuck", "waits", "done", "piece", "checked", "failed"];
+
+/// The pieces of work that this session has, by the files of `ph work`: none that has ended, and none of which it has said done.
+fn unfinished(dir: &str, session: &str) -> Vec<String> {
+    let files = |d: std::path::PathBuf| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path());
+    // In the folder of its workstream, or beside them where there are none.
+    let top: Vec<_> = files(format!("{dir}/phantom/work").into()).collect();
+    let mut all: Vec<String> = top.iter().cloned().chain(top.iter().cloned().flat_map(files)).filter_map(|p| piece(&p, session)).collect();
+    all.sort();
+    all
+}
+
+/// Its ID and title, if the session has it and it is not over.
+fn piece(path: &std::path::Path, session: &str) -> Option<String> {
+    let id = path.file_stem()?.to_str().filter(|i| i.len() == 3)?;
+    let text = String::from_utf8_lossy(&std::fs::read(path).ok()?).into_owned();
+    let head = |key: &str| text.lines().take_while(|l| !l.is_empty()).find_map(|l| l.strip_prefix(key)?.strip_prefix(": "));
+    // A report is `- 2026-12-28 09:00 done: what`. The phantom writes others there, and they change nothing.
+    let word = |l: &str| REPORTS.into_iter().find(|w| l.strip_prefix("- ").and_then(|l| l.get(17..)).is_some_and(|l| l.split([' ', ':']).next() == Some(w)));
+    let over = head("ended").is_some() || text.lines().rev().find_map(word) == Some("done");
+    (head("session") == Some(session) && !over).then(|| format!("{id} {}", super::feed::short(head("title").unwrap_or(""), 200)))
+}
+
 impl Core {
     /// Which of USE it is, or his own command.
     pub(super) fn lead_use(&self) -> &str {
@@ -96,6 +120,16 @@ impl Core {
             return None;
         }
         self.panes.values().find(|p| p.name == LEAD).map(|p| p.id).filter(|id| self.tab_of(*id).is_some())
+    }
+
+    /// A session closes: the phantom hears at once which pieces of work nobody has now, also if it closed the session itself.
+    pub(super) fn nobody_has(&mut self, id: PaneId) {
+        let Some(lead) = self.lead().filter(|l| *l != id) else { return };
+        let (name, Some(dir)) = (self.name_of(Some(id)), self.dir()) else { return };
+        let left = unfinished(&dir, &name);
+        if !left.is_empty() {
+            self.tell_from_ph(lead, format!("From ph: {name} was closed, and nobody has its unfinished work now: {}. ph work give ID PANE hands a piece to a session", left.join(", ")));
+        }
     }
 
     /// Its tab, which is always the last one, and has no number.
@@ -205,7 +239,7 @@ impl Core {
         let own = self.floor_of(r).is_ok();
         if !own && !r.id.is_empty() {
             // It would stand in the way of the answer that has this id, and that one is theirs.
-            return Err("only the program of the Phactory Floor itself gives an answer an id; nothing was sent".into());
+            return Err("only the program of the Phantom Floor itself gives an answer an id; nothing was sent".into());
         }
         let typed = own && page.just_keyed(180);
         if let Some(before) = self.answer_comes(r, "", text).map_err(|e| format!("{e}; nothing was sent"))? {
@@ -214,7 +248,7 @@ impl Core {
             // the Floor sends an answer again at the key on its own card, and never by itself.
             let waits = before.starts_with("arrived");
             if typed && (waits || before == "read") && !self.lead.whose.iter().any(|a| a.0 == r.id) {
-                self.ledger(&format!("the host user gave an answer on the Phactory Floor once more after a start of ph, by keys from a terminal window: {}", serde_json::json!(text)))?;
+                self.ledger(&format!("the host user gave an answer on the Phantom Floor once more after a start of ph, by keys from a terminal window: {}", serde_json::json!(text)))?;
                 if waits {
                     self.lead.typed.push(text.into());
                 }
@@ -236,7 +270,7 @@ impl Core {
 
     fn send_answer(&self, text: &str, typed: bool) -> Result<(), String> {
         if typed {
-            self.ledger(&format!("the host user answered on the Phactory Floor, by keys from a terminal window: {}", serde_json::json!(text)))?;
+            self.ledger(&format!("the host user answered on the Phantom Floor, by keys from a terminal window: {}", serde_json::json!(text)))?;
         }
         let path = format!("{}/phantom/page-comments.txt", self.dir().ok_or("ph has no folder for it")?);
         let add = |mut f: std::fs::File| {
@@ -661,7 +695,7 @@ impl Core {
                 }
                 let why = self.open_panel().err();
                 self.relayout();
-                let what = if self.lead.beside == "on" { "the page of its tasks" } else if w == "floor" { "the Phactory Floor" } else if self.set_by("panel", w) { w } else { "your program" };
+                let what = if self.lead.beside == "on" { "the page of its tasks" } else if w == "floor" { "the Phantom Floor" } else if self.set_by("panel", w) { w } else { "your program" };
                 let there = if self.panel().is_some() { format!("{what} is on the right of its tab") } else { format!("{what} comes as soon as the phantom that is Claude Code is open in a window") };
                 Ok(format!("{words}: {}", if w == "off" { "no page beside the phantom" } else { why.as_deref().unwrap_or(&there) }))
             }

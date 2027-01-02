@@ -12,7 +12,7 @@ write env.sh "export PH_SOCK=$(cat sock) PH_DIR=$PWD/home/.ph; unset PH_PANE; p=
 write slow.sh ". ./env.sh; $PH_BIN new -n H claude hupless >/dev/null; $PH_BIN wait H --text ready --timeout 9 >/dev/null; kill -TERM $p; while [ -e $PH_SOCK ]; do sleep 0.01; done; kill -STOP $p; $PH_BIN new -n X; echo \"new $?\"; echo held; sleep 7; kill -CONT $p; echo let go"
 write late.pl "use IO::Socket::UNIX; my ($sock, $p) = @ARGV; my $s = IO::Socket::UNIX->new(Peer => $sock) or die; kill 'TERM', $p; select(undef, undef, undef, 0.01) while -e $sock; my $r = '{\"op\":\"newtab\",\"name\":\"Y\"}'; print $s 'J' . pack('N', length $r) . $r; $s->flush; read $s, my $h, 5; local $/; print <$s>, qq(\\n)"
 say N . ./own.sh; $PH_BIN; echo "code $?"
-expect@10 N.text~="φactory"
+expect@10 N.text~="φantom"
 # Out of it first: a window that is still there when ph is held takes what is typed next.
 type N "\x01d"
 expect@5 N.text~="[detached]"
@@ -23,7 +23,7 @@ say N clear; $PH_BIN; echo "code $?"
 sleep 4000
 expect N.text!~="code" G.text!~="let go"
 expect@15 G.text~="let go"
-expect@15 N.text~="φactory" N.text!~="did not answer"
+expect@15 N.text~="φantom" N.text!~="did not answer"
 # One that was on its way.
 # The ph of now has a program of its own that is slow to end.
 say G clear; . ./env.sh; $PH_BIN new -n I claude hupless > new; $PH_BIN wait I --text ready --timeout 9 > new; perl late.pl $PH_SOCK $p; echo over

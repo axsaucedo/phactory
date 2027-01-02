@@ -513,6 +513,7 @@ impl Core {
             "typed" => self.was_typed(&r).map_or_else(Reply::err, Reply::text),
             "whose" => self.whose(&r).map_or_else(Reply::err, Reply::text),
             "run" => self.run_block(&r).map_or_else(Reply::err, Reply::text),
+            "link" => self.open_link(&r).map_or_else(Reply::err, Reply::text),
             "row" => self.edit_row(&r).map_or_else(Reply::err, Reply::text),
             // `ph done`: the work of this turn is done, and `text` shows it.
             "done" => match need(target) {
@@ -835,7 +836,7 @@ impl Core {
                 self.notify.clicked(&r.text);
                 Reply::ok()
             }
-            "version" => Reply::ok(),
+            "version" => Reply::text(self.built.clone()),
             "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
             "kill-server" => {
                 // Stop on purpose: forget the layout so the next start is empty.

@@ -35,12 +35,12 @@ expect view=overview G.fx.since.pressed=none
 termkeys G Escape
 termkeys G Escape
 # A tab in the tab bar, also the one in front.
-expect G.fx.tab.2=35,8
+expect G.fx.tab.2=34,8
 termraw G "\x1b[<0;38;1M\x1b[<0;38;1m"
-expect active=2 G.fx.since.pressed~="36,0"
+expect active=2 G.fx.since.pressed~="35,0"
 termraw G "\x1b[<0;38;1M\x1b[<0;38;1m"
-expect active=2 G.fx.since.pressed~="36,0"
-expect@3 G.fx.since.pressed="36,0" G.quiet>=300
+expect active=2 G.fx.since.pressed~="35,0"
+expect@3 G.fx.since.pressed="35,0" G.quiet>=300
 # Not a key that goes to a tab, nor a pane in the sidebar.
 termkeys G M-1
 expect active=1 G.fx.since.pressed=none

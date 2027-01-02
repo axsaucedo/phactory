@@ -1,5 +1,5 @@
-// A click on a link to a file, which opens the file in the reader beside the pane, or to a folder, which opens it in Neovim there, and on
-// the ID of a card in the phantom's pane, which opens that card on the Phactory Floor.
+// A click on a link to a file, which opens the file in the reader over the pane, or to a folder, which opens it in Neovim there, and on
+// the ID of a card in the phantom's pane, which opens that card on the Phantom Floor.
 // Not here: how a link gets into the frame (draw.rs), what the mouse does else
 // (keys.rs), and what shows which kind of file (view.rs).
 use super::keys::CLICK_TIME;
@@ -8,8 +8,9 @@ use crate::clock::Instant;
 use crate::draw;
 use crate::input::MouseEv;
 use crate::layout::{Dir, PaneId};
-use crate::{proc, view};
+use crate::proto::Req;
 use crate::vt::{Coordinate, Point};
+use crate::{proc, view};
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
@@ -53,7 +54,7 @@ impl Core {
             if left && !m.press {
                 match h {
                     Held { opens: false, .. } => {}
-                    Held { to: To::Card(id), .. } => self.open_card(&id),
+                    Held { to: To::Card(id), .. } => self.open_card(&id).unwrap_or_else(|e| self.say("not opened", e)),
                     Held { press, pane, to: To::File { folder, file, line }, .. } => self.open_file((press.x, press.y), pane, &folder, &file, line),
                 }
                 return;
@@ -83,15 +84,33 @@ impl Core {
     }
 
     /// The Floor finds the ID in a file, whole or not at all, and opens the card, once a comment that is typed there has ended.
-    fn open_card(&mut self, id: &str) {
+    fn open_card(&mut self, id: &str) -> Result<(), String> {
         let (Some(dir), Some(floor)) = (self.dir().map(|d| format!("{d}/phantom/board")), self.panel()) else {
-            return self.say("not opened", "the Phactory Floor is not there".into());
+            return Err("the Phantom Floor is not there".into());
         };
         let new = format!("{dir}/.open.new");
-        match std::fs::write(&new, id).and_then(|()| std::fs::rename(&new, format!("{dir}/.open"))) {
-            Ok(()) => self.focus_pane(floor),
-            Err(e) => self.say("not opened", e.to_string()),
+        std::fs::write(&new, id).and_then(|()| std::fs::rename(&new, format!("{dir}/.open"))).map_err(|e| e.to_string())?;
+        self.focus_pane(floor);
+        Ok(())
+    }
+
+    /// The request `link`, of a page on which the host user followed a link of ph's own: `ph:floor`, or `ph:card/q4d` for one card.
+    pub(super) fn open_link(&mut self, r: &Req) -> Result<String, String> {
+        let page = self.panes.values().find(|p| !r.claims && r.from == p.name && p.notes.is_some()).ok_or("only a page of ph view opens a link of ph")?;
+        if !page.just_keyed(5) {
+            return Err("not opened: ph has seen no key or click of the host user on this page just now".into());
         }
+        let floor = self.panel().ok_or("the Phantom Floor is not there")?;
+        if r.text == "ph:floor" {
+            self.focus_pane(floor);
+            return Ok("the Phantom Floor is in front".into());
+        }
+        let id = r.text.strip_prefix("ph:card/").ok_or_else(|| format!("{} leads nowhere: there are ph:floor and ph:card/ID", r.text))?;
+        self.see_to_cards();
+        if !self.cards.all.contains(id) {
+            return Err(format!("the Phantom Floor has no card {id}"));
+        }
+        self.open_card(id).map(|()| format!("card {id} is open on the Phantom Floor"))
     }
 
     /// Hold a press on this cell of a pane, if a link there leads to a file or a card.
@@ -118,15 +137,23 @@ impl Core {
     /// `ph view` does it, as it would from the pane, in a process of its own: it asks this thread.
     fn open_file(&mut self, at: (i32, i32), pane: PaneId, folder: &str, file: &Path, line: u32) {
         self.opened_file = Some((Instant::now(), at));
+        // No page lies over the popup or over another page: from there it opens beside.
+        let over = self.tabs.iter().any(|t| t.root.contains(pane));
         if file.is_dir() {
             // From inside of it, with a dot: a folder's name can look like an option.
-            let beside = if self.tab_of(pane).is_some() { Some(pane) } else { self.front() }; // a popup is in no tab
-            let done = self.open(beside, Dir::H, "", vec!["nvim".into(), ".".into()], &file.to_string_lossy(), &[]);
+            let (argv, cwd) = (vec!["nvim".into(), ".".into()], file.to_string_lossy().into_owned());
+            let done = if over {
+                let title = format!("nvim · {}", file.file_name().map_or(cwd.clone(), |n| n.to_string_lossy().into_owned()));
+                self.request_page(&Req { argv, cwd, title, ..Default::default() }, pane)
+            } else {
+                let beside = if self.tab_of(pane).is_some() { Some(pane) } else { self.front() }; // a popup is in no tab
+                self.open(beside, Dir::H, "", argv, &cwd, &[])
+            };
             return done.map_or_else(|e| self.say("not opened", e), |_| ());
         }
         let (Some(p), Ok(ph), Some(dir)) = (self.panes.get(&pane), std::env::current_exe(), self.dir()) else { return };
         let mut cmd = Command::new(ph);
-        cmd.args(["view", "--split", "--line", &line.to_string()]).arg(file).stdin(Stdio::null());
+        cmd.arg("view").args((!over).then_some("--split")).args(["--line", &line.to_string()]).arg(file).stdin(Stdio::null());
         cmd.env("PH_DIR", dir).env("PH_SOCK", &self.cfg.sock_path).env("PH_PANE", &p.name).env("PH_CLICK", "1").env_remove("PH_PLUGIN");
         if Path::new(folder).is_dir() {
             cmd.current_dir(folder);

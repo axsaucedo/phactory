@@ -653,6 +653,8 @@ x02-links-covered 0.2
 x03-links-safe 0.1
 x04-links-open 1.2 mac
 x05-a-card-by-its-id 0.4
+x06-links-over-the-chat 1.1 mac
+x07-a-page-links-to-a-card 1.2 mac
 y01-automations-view 1.6
 y02-automation-runs 1.5
 y03-automation-box 0.4

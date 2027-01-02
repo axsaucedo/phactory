@@ -1,10 +1,10 @@
 # Side by side
 
-Last read: 2026-12-22, at the commits on each tool's page. phactory is as of `5c862f1`, except the two drawing rows, which are of 2026-12-22.
+Last read: 2026-12-22, at the commits on each tool's page. phantom-factory is as of `5c862f1`, except the two drawing rows, which are of 2026-12-22.
 
 This is the table from `research/architecture-review.md` in the design record, section 4, and this copy is the one we keep current. **(s)** means read in source on 2026-12-22. Everything else comes from the studies of 2026-12-20. When you change a tool's page, change its column here.
 
-| | phactory | [tmux](tmux.md) | [Zellij](zellij.md) | [herdr](herdr.md) | [tuios](tuios.md) | [cmux-tui](cmux.md) |
+| | phantom-factory | [tmux](tmux.md) | [Zellij](zellij.md) | [herdr](herdr.md) | [tuios](tuios.md) | [cmux-tui](cmux.md) |
 |---|---|---|---|---|---|---|
 | Owns pty and emulator | Daemon, both | Server, both (s) | Server, both | Server, both. In herdr-core a separate process holds the ptys (s) | Daemon, plus a second emulator per client | A process per terminal holds the pty (s) |
 | Threads | One core thread; reader, writer and waiter per pane | One event loop (s) | One thread per job, one of them for all screens (s) | One main loop, one thread per pane that also parses | Many goroutines | Many threads (s) |

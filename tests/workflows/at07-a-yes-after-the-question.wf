@@ -60,7 +60,7 @@ type p4 "yes\r"
 expect told-list-A~="end of list 1,"
 advance 1400
 expect@10 p4.text~="A may try it again, once" A.text~="let go: [const r = await tools.Bash({command: \"git push origin main\"});" A.text!~="force"
-expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A had an action blocked (" mandate-ledger.md.last~="yes on its card of the Phactory Floor, by keys from a terminal window, to be tried again from Claude Code's list of blocked actions"
+expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A had an action blocked (" mandate-ledger.md.last~="yes on its card of the Phantom Floor, by keys from a terminal window, to be tried again from Claude Code's list of blocked actions"
 say S clear; sh asks.sh
 expect@5 S.text~="listed-2" S.text!~="gone="
 # Another call in its place, by two spaces even: nothing is let go, and the list is closed.

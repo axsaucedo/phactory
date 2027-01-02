@@ -26,7 +26,7 @@ const NOTES: [(&str, &str); 7] = [
     ("kb/index.md", "# Knowledge base\n\nWhat we know, and why. A page says what is true now, with its date and source. Each page has a line below.\n\n## Decisions\n\n## Learnings\n\n## Projects\n"),
     ("kb/decisions.md", "# Decisions\n\nWhat holds today, by project, 1 or 2 lines each, with the time in UTC and the source. One that is replaced goes out.\n"),
     ("kb/projects/index.md", "# Projects\n\nEach project with its folder and its main session.\n"),
-    // As the Phactory Floor writes it while there is no piece of work (`TOP` and `write` in its pieces.py).
+    // As the Phantom Floor writes it while there is no piece of work (`TOP` and `write` in its pieces.py).
     ("work/priority.md", "# The order of all open work\n\nThe higher a line stands, the earlier it goes. `ph work` writes the numbers and the headings, and lines may be moved by hand.\n\n## Curated\n\n"),
 ];
 /// What one that knows them is asked when its talk begins (a new one: first.rs), so that its first words are how things stand. Never again in that talk.
@@ -90,7 +90,7 @@ fn floor() -> Option<String> {
     panel::other().filter(|p| p.contains('/') && p.chars().all(|c| c.is_ascii_alphanumeric() || "/._- '".contains(c)))
 }
 
-/// The folder of the Phactory Floor that stands there, and not of another program.
+/// The folder of the Phantom Floor that stands there, and not of another program.
 pub fn floor_dir() -> Option<String> {
     Some(floor()?.trim_matches('\'').strip_suffix("/bin/board")?.into())
 }

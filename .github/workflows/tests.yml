@@ -1,6 +1,7 @@
 # The tests on GitHub's machines. They start only when somebody asks for them, never by a push or a pull request:
 #   gh workflow run tests.yml --ref BRANCH
 # Linux plays what it can, and a Mac the rest: together every workflow once. With -f where=macs the Macs play all of them.
+# With -f answers=true a Mac of its own also plays `make answers`, which takes about 20 minutes.
 # GitHub gives one account at most 5 Macs at once, and the others wait.
 name: tests
 on:
@@ -11,6 +12,10 @@ on:
         type: choice
         options: [both, macs]
         default: both
+      answers:
+        description: Also play make answers, on a Mac of its own
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -42,7 +47,7 @@ jobs:
       - name: Pack what the tests run
         run: >
           tar czf built.tgz target/release/ph target/tools/release/runner target/tools/release/phfake
-          target/helper/release/phactory-notify deps/md-editor/target/release/md-editor shipped
+          target/helper/release/phantom-notify deps/md-editor/target/release/md-editor shipped
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: built
@@ -111,6 +116,27 @@ jobs:
         run: make crash -o build -o tools
       - if: always()
         run: make bench-quick -o build -o tools
+  # It judges times, so nothing else runs beside it. The sources here are newer than what was built from them: -o built says that this is right.
+  answers:
+    if: inputs.answers
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+      - run: tar xzf built.tgz && brew install --quiet tmux fzf
+      - run: make answers -o built
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: answers
+          path: tmp/answers.json
+          retention-days: 7
   # Ghostty's library comes ready made only for the Mac. Here it is built once, and kept until its version is another one.
   library:
     if: inputs.where == 'both'
@@ -154,7 +180,7 @@ jobs:
       - run: cargo build --release --locked
       - run: cargo build --release --locked --manifest-path tools/runner/Cargo.toml --target-dir target/tools
       - run: cargo build --release --locked --manifest-path helper/Cargo.toml --target-dir target/helper
-      - run: tar czf built.tgz target/release/ph target/tools/release/runner target/tools/release/phfake target/helper/release/phactory-notify
+      - run: tar czf built.tgz target/release/ph target/tools/release/runner target/tools/release/phfake target/helper/release/phantom-notify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: built-linux

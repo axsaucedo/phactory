@@ -1,4 +1,4 @@
-# A yes on a card of the Phactory Floor goes into the pane of the session as the host user's own line, with the words that the
+# A yes on a card of the Phantom Floor goes into the pane of the session as the host user's own line, with the words that the
 # card showed and a sentence that says how it was given. Only the Floor's own process can do that, right after a key there.
 # Nothing is typed into a half written line or a question, and then nothing is lost: the Floor hears why and keeps the answer.
 # The Floor is a stand-in here (phfake floor).
@@ -20,21 +20,21 @@ say A needs may I push?
 expect@5 A.kind=needs
 # It is their line, once, and what the session needed them for is over.
 type p4 "enter A j7w yes yes, push new work to the public repositories\r"
-expect@10 p4.text~="entered: taken" A.state=working A.text~="yes, push new work to the public repositories" A.text~="(Given by the host user with their own key on card j7w of the Phactory Floor.)" A.text!~="not typed by"
+expect@10 p4.text~="entered: taken" A.state=working A.text~="yes, push new work to the public repositories" A.text~="(Given by the host user with their own key on card j7w of the Phantom Floor.)" A.text!~="not typed by"
 write need.sh "$PH_BIN ls --json | jq -r '.[] | select(.pane == \"'$1'\") | .state + \" kind=\" + (.kind // \"\") + \".\"'; echo looked-$((1+1))"
 say S clear; sh need.sh A
 expect@5 S.text~="working kind=." S.text~="looked-2"
-expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A, yes on card j7w of the Phactory Floor (\"New work\"), by keys from a terminal window, typed there: \"yes, push new work to the public repositories\""
+expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A, yes on card j7w of the Phantom Floor (\"New work\"), by keys from a terminal window, typed there: \"yes, push new work to the public repositories\""
 # While it works it has the next one when this turn ends. A card of the session itself has no signs.
 type p4 "enter A A no no, not today\r"
 expect@10 p4.text~="entered: queued"
 say A finish
-expect@5 A.text~="no, not today" A.text~="on the card of this session of the Phactory Floor"
+expect@5 A.text~="no, not today" A.text~="on the card of this session of the Phantom Floor"
 say A finish
 expect@5 A.state=done
 # No session, not the phantom, and no program that the Floor starts.
 say S clear; sh steal.sh
-expect@10 S.text~="only the program of the Phactory Floor itself answers a question; nothing was answered" S.text!~="\"ok\":true" S.text~="stolen-2"
+expect@10 S.text~="only the program of the Phantom Floor itself answers a question; nothing was answered" S.text!~="\"ok\":true" S.text~="stolen-2"
 # What would be a command of the agent, or cannot be shown, is no answer.
 type p4 "enter A j7w yes !rm -rf x\r"
 expect@5 p4.text~="begins with / ! # or &"

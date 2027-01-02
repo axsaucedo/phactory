@@ -323,6 +323,11 @@ fn shipped() -> Option<PathBuf> {
     beside.into_iter().chain(tests).chain([PathBuf::from(home).join(".local/share/ph/shipped")]).find(|d| d.is_dir())
 }
 
+/// From which commits this ph and its md-editor were built, as make install wrote it beside them. Nothing for a build that was not installed so.
+pub fn built() -> String {
+    shipped().and_then(|d| std::fs::read_to_string(d.join("built")).ok()).unwrap_or_default().trim().to_string()
+}
+
 fn shipped_ones() -> impl Iterator<Item = Plugin> {
     let dirs = shipped().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().map(|e| e.path());
     dirs.filter_map(|d| load(d.clone(), &d.file_name()?.to_string_lossy()).ok())
@@ -334,13 +339,13 @@ pub fn ours(file: &str) -> Option<Plugin> {
     shipped_ones().find(|p| p.opens().any(|k| k == kind))
 }
 
-/// The command of the Phactory Floor that came with ph. Never a folder in `plugins/`: what stands beside the phantom gets the keys that
+/// The command of the Phantom Floor that came with ph. Never a folder in `plugins/`: what stands beside the phantom gets the keys that
 /// answer a permission, and any session can make one there. In a test only the one in ph's folder counts, or each phantom there would have
 /// the Floor beside it that a build left in the repository.
 pub fn floor() -> Result<String, String> {
     let of_a_test = std::env::var_os("PH_SHIPPED").map(|_| PathBuf::from(client::dir()).join("shipped"));
     let dir = of_a_test.or_else(shipped).ok_or("no folder of plugins is beside it".to_string());
-    dir.and_then(|d| load(d.join("floor"), "floor")).and_then(|p| p.line("view")).map_err(|e| format!("the Phactory Floor did not come with this ph: {e}. make install in ph's repository puts it there, if it can fetch the Floor's; ph set panel=on shows the page of tasks"))
+    dir.and_then(|d| load(d.join("floor"), "floor")).and_then(|p| p.line("view")).map_err(|e| format!("the Phantom Floor did not come with this ph: {e}. make install in ph's repository puts it there, if it can fetch the Floor's; ph set panel=on shows the page of tasks"))
 }
 
 /// The program of a line that the host user set by hand, if it is named by its whole path and is no longer there.

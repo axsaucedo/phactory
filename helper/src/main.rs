@@ -1,4 +1,4 @@
-// phactory-notify: the little app that shows ph's notifications. macOS lets only an
+// phantom-notify: the little app that shows ph's notifications. macOS lets only an
 // app bundle with an identifier of its own post them, and names the notifications
 // and their entry in System Settings after it, so ph cannot do it itself.
 //
@@ -8,13 +8,13 @@
 // Ghostty to bring the window with ph to the front. So nothing has to stay running, and a click works
 // after the daemon was restarted.
 //
-//   phactory-notify post ID PANE SOCK SOUND TITLE BODY   show a notification, in place of the last with this ID
-//   phactory-notify clear ID...          take those notifications away; `all` for every one
-//   phactory-notify ask                  have macOS ask the owner for permission, and wait for the answer
-//   phactory-notify status               the permission, without asking
-//   phactory-notify list                 the notifications in Notification Centre now
-//   phactory-notify click TARGET         what a click on a notification does; TARGET is PANE@SOCK
-//   phactory-notify                      started by macOS for a click
+//   phantom-notify post ID PANE SOCK SOUND TITLE BODY   show a notification, in place of the last with this ID
+//   phantom-notify clear ID...          take those notifications away; `all` for every one
+//   phantom-notify ask                  have macOS ask the owner for permission, and wait for the answer
+//   phantom-notify status               the permission, without asking
+//   phantom-notify list                 the notifications in Notification Centre now
+//   phantom-notify click TARGET         what a click on a notification does; TARGET is PANE@SOCK
+//   phantom-notify                      started by macOS for a click
 //
 // Two more things for `post`, which not every notification has, come in the
 // environment: PH_BANNER_SUBTITLE and
@@ -59,7 +59,7 @@ fn main() {
         _ => mac::run(&a),
     };
     if let Err(e) = done {
-        eprintln!("phactory-notify: {e}");
+        eprintln!("phantom-notify: {e}");
         std::process::exit(1);
     }
 }
@@ -100,7 +100,7 @@ fn click(target: &str) {
             }
             Ok(_) => {} // no window of ph's in Ghostty
             // The daemon may be gone, or the pane: Ghostty still comes forward.
-            Err(e) => eprintln!("phactory-notify: cannot focus {pane}: {e}"),
+            Err(e) => eprintln!("phantom-notify: cannot focus {pane}: {e}"),
         }
     }
     if !dry(&format!("open\t{GHOSTTY}")) {

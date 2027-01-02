@@ -1,4 +1,4 @@
-# The answers on the Phactory Floor are behind C-a, as ph's own keys are, since somebody who begins to write a comment with nothing
+# The answers on the Phantom Floor are behind C-a, as ph's own keys are, since somebody who begins to write a comment with nothing
 # chosen presses letters too. While the Floor has the keys, ph tells it of the C-a, so its buttons glow together with the tabs, and one
 # of the letters that it has named goes to it with a sign that no key and no paste has. A plain letter has none, so it answers nothing, also
 # if the two were out of step. For every other key, after 5 seconds, and when something else comes in front, it is told to turn dark.
@@ -140,7 +140,7 @@ expect@5 clients=1 p4.text~="takes [nn]\nglow\ndark" T.row.44!~=" C-a"
 # No other program names letters, and when the Floor's ends, what it named goes with it: the next one there is told nothing.
 write letters.sh "$PH_BIN do $PH_SOCK '{\"op\":\"answer\",\"text\":\"ready\",\"data\":\"eW4=\"}'; echo tried-$((1+1))"
 say S clear; sh letters.sh
-expect@5 S.text~="only the program of the Phactory Floor itself answers a question" S.text!~="\"ok\":true" S.text~="tried-2"
+expect@5 S.text~="only the program of the Phantom Floor itself answers a question" S.text!~="\"ok\":true" S.text~="tried-2"
 write keys.sh "exec $PH_FAKE keys"
 phrun P set "panel=exec sh $PH_DIR/keys.sh"
 expect P.code=0

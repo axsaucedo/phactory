@@ -12,7 +12,7 @@ macOS gives permissions such as the local network to an app, not to a program. O
 - `setsid` is not enough. macOS can still end the daemon together with the app that started it. The reason is at the top of `platform/macos_launchd.rs` in herdr-core. `[src]`
 - Signing must stay the same between versions, or macOS asks again. `[issue]`
 
-**In phactory** the daemon is started with `setsid` and two forks from the client, and macOS does end it with its app. When an app is gone, `loginwindow` looks for what is left in the app's coalition, which no fork leaves. If the app is not allowed to run in the background, each of those processes gets SIGTERM about 1 s later, the panes' programs too. The first time, before macOS has a record of the app, it takes about 30 s. Disclaiming responsibility does not help. A launchd job started from the app is unloaded as well. A daemon that forks out of such a job lives, but has none of the terminal's grants for Documents, Desktop and Downloads. The setting that decides is the one for apps in the background in System Settings; we have not tried it. Evidence: `research/spikes/outlive-ghostty/REPORT.md` in the design record, 2026-12-24, macOS 27.3. `[run]`
+**In phantom-factory** the daemon is started with `setsid` and two forks from the client, and macOS does end it with its app. When an app is gone, `loginwindow` looks for what is left in the app's coalition, which no fork leaves. If the app is not allowed to run in the background, each of those processes gets SIGTERM about 1 s later, the panes' programs too. The first time, before macOS has a record of the app, it takes about 30 s. Disclaiming responsibility does not help. A launchd job started from the app is unloaded as well. A daemon that forks out of such a job lives, but has none of the terminal's grants for Documents, Desktop and Downloads. The setting that decides is the one for apps in the background in System Settings; we have not tried it. Evidence: `research/spikes/outlive-ghostty/REPORT.md` in the design record, 2026-12-24, macOS 27.3. `[run]`
 
 The network part we have not tested here. To test: start `ph` from a terminal, quit that terminal, attach from another, and reach a device on the local network from a pane. Do not use Apple's `curl` for the check.
 
@@ -24,7 +24,7 @@ The daemon keeps the environment of the command that started it, and so does eve
 
 herdr-core keeps a short list of variables and then runs the login shell once, without a terminal, to read the rest from it. tuios removes a long list of names it knows. `[src]`
 
-**In phactory** the daemon that `ph` starts gets only a short list: who he is, `PATH`, the locale, `TMPDIR`, `SSH_AUTH_SOCK`, `TERM_PROGRAM` and what is meant for ph. We do not run the login shell to read the rest, because a pane runs a login shell itself and sets it again. A program opened by name (`ph new claude`) gets only the short list. `[run]`
+**In phantom-factory** the daemon that `ph` starts gets only a short list: who he is, `PATH`, the locale, `TMPDIR`, `SSH_AUTH_SOCK`, `TERM_PROGRAM` and what is meant for ph. We do not run the login shell to read the rest, because a pane runs a login shell itself and sets it again. A program opened by name (`ph new claude`) gets only the short list. `[run]`
 
 ## Signals and processes
 
@@ -44,6 +44,6 @@ herdr-core keeps a short list of variables and then runs the login shell once, w
 
 A failed connection does not prove that the old daemon is dead. In tty7 a second server took that as proof, removed the first one's socket, and every session was lost. It now takes a file lock before it touches the socket. `[study]` herdr-core had a lock, but in the state folder, so a second core with another state folder ended the first one's programs ([#200](https://github.com/herdrdev/herdr-core/pull/200)). The lock has to belong to the socket. `[issue]`
 
-**In phactory** a daemon takes a lock (`flock`) on `<socket>.lock` before it touches the socket or the programs the last daemon left, and holds it for its life, since 2026-12-22. A daemon that is only stopped still takes connections: macOS queues them, 600 in a row in our try. The case that did harm was a live daemon whose socket file was gone: the next one ended its programs. `[run]`
+**In phantom-factory** a daemon takes a lock (`flock`) on `<socket>.lock` before it touches the socket or the programs the last daemon left, and holds it for its life, since 2026-12-22. A daemon that is only stopped still takes connections: macOS queues them, 600 in a row in our try. The case that did harm was a live daemon whose socket file was gone: the next one ended its programs. `[run]`
 
 What we decided is in [adrs/engine.md](../../adrs/engine.md).

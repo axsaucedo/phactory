@@ -33,4 +33,4 @@ A picture placed at the cursor with `z=1` lies above the letters, and what is cl
 
 Programs that place a picture at the cursor (`kitten icat`, `timg` and `chafa` unless told otherwise) can't go through that way. A multiplexer could turn the one into the other by writing the characters itself. We don't.
 
-**In phactory:** `src/pictures.rs`, and [adrs/client.md](../../adrs/client.md) for what we decided.
+**In phantom-factory:** `src/pictures.rs`, and [adrs/client.md](../../adrs/client.md) for what we decided.

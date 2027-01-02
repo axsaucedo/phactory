@@ -1,6 +1,6 @@
 ---
 name: ph
-description: Work with ph, the program that your session runs in, whenever PH_PANE is set. Use it to start, brief, check or follow another session in place of a headless run or a long subagent, or to put up a card on the Phactory Floor. It also names ph help, which covers the rest: long commands and servers beside you, messages to a session, pages for the host user, and runs at set times. Also when anyone says master, coordinator, worker, delegate, spawn, in the background, in parallel, beside you, pane, tab, split or tmux.
+description: Work with ph, the program that your session runs in, whenever PH_PANE is set. Use it to start, brief, check or follow another session in place of a headless run or a long subagent, or to put up a card on the Phantom Floor. It also names ph help, which covers the rest: long commands and servers beside you, messages to a session, pages for the host user, and runs at set times. Also when anyone says master, coordinator, worker, delegate, spawn, in the background, in parallel, beside you, pane, tab, split or tmux.
 ---
 
 # Do a job in ph
@@ -21,4 +21,4 @@ Read one before its job:
 
 - `ph skill sessions`: start, brief, check or follow other sessions.
 - `ph skill rav`: begin or carry on a project, a feature or research.
-- `ph skill cards`: put up, change or end a card of the Phactory Floor.
+- `ph skill cards`: put up, change or end a card of the Phantom Floor.

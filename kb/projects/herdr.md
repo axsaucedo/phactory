@@ -49,12 +49,12 @@ Run on 2026-12-25 with 0.9.3 and 0.9.5. `[run]`
 - **We never read the screen to guess a state.** herdr has 22 rule files for that, and about 16 open issues say a blocked agent shows as idle or done. `[study]` herdr-core dropped it.
 - **No evidence is shown as unknown, never as idle.**
 - **One word per level:** session, tab, pane. Theirs has session, workspace, space and tab.
-- **A prebuilt Ghostty library,** so building phactory needs no Zig.
+- **A prebuilt Ghostty library,** so building phantom-factory needs no Zig.
 - **The daemon draws everything.** They moved the sidebar and tabs into the client to save work with many clients. We have one.
 
 ## Fixed after users hit it
 
-None of these has been followed up in phactory unless it says so.
+None of these has been followed up in phantom-factory unless it says so.
 
 1. **Panes lose the local network on macOS** once the terminal that started the server quits. Still open in herdr. herdr-core fixed it by becoming a signed app. [herdr #808](https://github.com/herdrdev/herdr/issues/808) `[issue]`
 2. **Every pane got the environment of whatever started the daemon,** such as a Claude Code session's variables. A core now starts from the login environment. Ours starts from a short list since 2026-12-22, see [the daemon page](../concepts/daemon-on-macos.md). [herdr-core changelog, 0.1.23](https://github.com/herdrdev/herdr-core/blob/master/CHANGELOG.md) `[issue]` `[run]`

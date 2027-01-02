@@ -44,7 +44,7 @@ A printed skill as the interface for agents, no tool server, a state that ends w
 
 ## Fixed after users hit it
 
-None of these has been followed up in phactory unless it says so.
+None of these has been followed up in phantom-factory unless it says so.
 
 1. **Alerts on the wrong pane.** The same folder was open in several tabs, macOS had reused a tty name, and the first match won. [#7228](https://github.com/manaflow-ai/cmux/pull/7228) `[issue]`
 2. **A forked conversation came back as its parent.** At the start Claude Code reports the parent's id. The new id appears at the first prompt. Check what we save for `--fork-session`. [#5910](https://github.com/manaflow-ai/cmux/pull/5910) `[issue]`

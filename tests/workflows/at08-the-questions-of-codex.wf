@@ -1,4 +1,4 @@
-# The questions of Codex come to the Phactory Floor as those of Claude Code do: whether a folder is trusted, and whether a command may
+# The questions of Codex come to the Phantom Floor as those of Claude Code do: whether a folder is trusted, and whether a command may
 # run. Yes is the plain one, never the one for the next times too. Where a dialog has only a yes that is remembered, the entry says
 # so, and where a no ends its turn, as at a command, it says that too. The dialogs are as Codex 0.180.0 draws them, seen in the real one, shown here by a stand-in. And one of Claude Code whose
 # second answer goes on in the next row. A command that has the title of the question in it as a line of its own hides nothing. Codex's questions on edits and on
@@ -28,7 +28,7 @@ expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="dialog A lasting=true ends=false yes=Enter no=Escape:   Folder access" S.text~="/work/shop" S.text~="Your trust decision will be saved" S.text~="listed-2"
 type p4 "yes\r"
-expect@5 A.text~="pressed \"\\r\"" mandate-ledger.md.lines=1 mandate-ledger.md.last~="yes on its card of the Phactory Floor, by keys from a terminal window, Enter pressed there"
+expect@5 A.text~="pressed \"\\r\"" mandate-ledger.md.lines=1 mandate-ledger.md.last~="yes on its card of the Phantom Floor, by keys from a terminal window, Enter pressed there"
 say A finish
 say A dialog run
 expect@5 A.state=blocked

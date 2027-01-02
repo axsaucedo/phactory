@@ -1,8 +1,8 @@
-# The Phactory Floor looks at what waits every few seconds, and not at all while a comment is typed, so a card of a session can show a
+# The Phantom Floor looks at what waits every few seconds, and not at all while a comment is typed, so a card of a session can show a
 # question that the session has replaced by another one. A yes on it was typed there all the same, as a bare "yes", and counted for the new
 # question. So ph compares what the card says with what waits there now, and types nothing if that is something else.
 # The Floor is a stand-in here (phfake floor), whose title is made as the real one makes it: one line, cut above 180 characters.
-ref: an answer reaches the very question that was shown (adrs/agents.md, "What cannot be taken back is asked on a card of the Phactory Floor")
+ref: an answer reaches the very question that was shown (adrs/agents.md, "What cannot be taken back is asked on a card of the Phantom Floor")
 write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh

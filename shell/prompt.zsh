@@ -1,4 +1,4 @@
-# phactory's colours for a powerlevel10k prompt, and your options for Copilot. `ph setup` writes this file to ~/.ph, and
+# phantom-factory's colours for a powerlevel10k prompt, and your options for Copilot. `ph setup` writes this file to ~/.ph, and
 # `make dev-reinstall` that of the staging copy to ~/.ph-dev.
 #
 # `ph setup --zshrc` loads it at the end of ~/.zshrc:   [[ -z $PH_PANE ]] || source ${PH_DIR:-$HOME/.ph}/prompt.zsh

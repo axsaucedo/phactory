@@ -223,7 +223,7 @@ def wordmark(kind, rest, under, ground, clear=False):
         s += g + words(rest, x + (w + 48) * size, y, size, 26, ink)
         end = x + (w + 48) * size + wide(rest, size)
     if under:
-        s += words(under, x + 2 + (150 if kind == "stands" else 0) * size, 312, 0.3, 24, SOFT[ground], 52)
+        s += words(under, x + (160 if kind == "beside" else 190) * size, y + 109 * size, 0.45 * size, 24, SOFT[ground], 52)  # below the letters and not below the φ, which goes deeper
     w = round(end + 52)
     return rainbow() + LETTER + ("" if clear else f'<rect width="{w}" height="360" fill="{ground}"/>') + s, w
 
@@ -232,7 +232,7 @@ WAYS = ("beside", "stands", "is")
 
 
 def wordmarks():
-    for name, rest, under in (("phactory", "actory", "Phantom Factory"), ("phantom", "antom", "")):
+    for name, rest, under in (("phantom-factory", "antom", "Factory"), ("phantom", "antom", "")):
         for i, way in enumerate(WAYS, 1):
             for ground, tail in ((NIGHT, "dark"), (PAPER, "light")):
                 s, w = wordmark(way, rest, under, ground, clear=way == "beside")
@@ -240,7 +240,7 @@ def wordmarks():
     for ground, tail in ((NIGHT, "dark"), (PAPER, "light")):
         files = []
         for i, way in enumerate(WAYS, 1):
-            for name in ("phactory", "phantom"):
+            for name in ("phantom-factory", "phantom"):
                 n = f"wordmark/{name}-{tail}" if way == "beside" else f"phi/word-{i}-{name}-{tail}"
                 w = int(re.search(r'viewBox="0 0 (\d+)', (HERE / f"{n}.svg").read_text())[1])
                 files.append(shot(n, w // 2, ground))
@@ -338,19 +338,19 @@ def banners():
     """1280 x 320 for the top of a README, dark on every page, with round corners."""
     floor = f'<rect width="1280" height="320" rx="28" fill="{NIGHT}"/>'
     ghosts = "".join(f'<g opacity="{o}">{at(x, 45, 230, ghost(RAINBOW, turn=TURN, on="") if o == 1 else f"""<path transform="rotate({TURN} 256 256)" fill="{RAINBOW}" d="{BODY}"/>""")}</g>' for x, o in ((92, 0.1), (138, 0.18), (186, 0.3), (238, 1)))
-    text = words("φactory", 540, 166, 0.68, 27, SNOW) + words("Phantom Factory", 542, 260, 0.25, 24, SOFT[NIGHT], 52)
-    svg("wordmark/phactory-banner", rainbow() + LETTER + floor + ghosts + text, 1280, 320)
+    text = words("φantom", 540, 166, 0.68, 27, SNOW) + words("Factory", 649, 240, 0.31, 24, SOFT[NIGHT], 52)
+    svg("wordmark/phantom-factory-banner", rainbow() + LETTER + floor + ghosts + text, 1280, 320)
     size = 720 / wide("micro-mermaid", 1, 42)
     text = words("micro-mermaid", 484, 176, size, 26, SNOW, 42) + words("pure Rust", 487, 250, 0.25, 24, SOFT[NIGHT], 52)
     svg("wordmark/micro-mermaid-banner", rainbow() + floor + f'<g transform="translate(62 -26) scale(.74)">{visit(RAINBOW)}</g>' + text, 1280, 320)
-    for name in ("phactory", "micro-mermaid"):
+    for name in ("phantom-factory", "micro-mermaid"):
         png(f"wordmark/{name}-banner", 2560)
     for ground, ink, tail in ((NIGHT, SNOW, "dark"), (PAPER, INK, "light")):
         s = rainbow() + f'<g transform="translate(8 -26) scale(.8)">{visit(RAINBOW)}</g>'
         s += words("micro-mermaid", 452, 196, 0.86, 26, ink, 42) + words("pure Rust", 456, 306, 0.3, 24, SOFT[ground], 52)
         w = round(452 + wide("micro-mermaid", 0.86, 42) + 52)
         svg(f"wordmark/micro-mermaid-{tail}", s, w, 360)
-        sheet(f"wordmarks-{tail}", [shot(f"wordmark/{n}-{tail}", 900, ground) for n in ("phactory", "phantom", "micro-mermaid")], 1, ground)
+        sheet(f"wordmarks-{tail}", [shot(f"wordmark/{n}-{tail}", 900, ground) for n in ("phantom-factory", "phantom", "micro-mermaid")], 1, ground)
     for ground, ink, tail in ((NIGHT, SNOW, "dark"), (PAPER, INK, "light")):
         files = []
         for n in ("phantom/phantom-mono", "phantom/phantom-small-mono", "phantom/phantom-16-mono", "micro-mermaid/micro-mermaid-mono"):
@@ -433,11 +433,10 @@ MIDDLE = """
 BLOCK = {  # 6 pixels high, with 2 above for the φ and the t and 2 below
     "φ": "...##...|...##...|.######.|##.##.##|##.##.##|##.##.##|##.##.##|.######.|...##...|...##...",
     "a": "......|......|.#####|##..##|##..##|##..##|##..##|.#####|......|......",
-    "c": "......|......|.####.|##..##|##....|##....|##..##|.####.|......|......",
     "t": ".##.|.##.|####|.##.|.##.|.##.|.##.|..##|....|....",
     "o": "......|......|.####.|##..##|##..##|##..##|##..##|.####.|......|......",
-    "r": ".....|.....|##.##|###..|##...|##...|##...|##...|.....|.....",
-    "y": "......|......|##..##|##..##|##..##|##..##|##..##|.#####|....##|.####.",
+    "n": "......|......|#####.|##..##|##..##|##..##|##..##|##..##|......|......",
+    "m": "..........|..........|#########.|##..##..##|##..##..##|##..##..##|##..##..##|##..##..##|..........|..........",
 }
 
 
@@ -448,13 +447,13 @@ def halves(px):
 def terminal():
     (HERE / "terminal").mkdir(exist_ok=True)
     big, middle = halves(BIG.strip().split("\n")), halves(MIDDLE.strip().split("\n"))
-    name = halves([" ".join(BLOCK[c].split("|")[y] for c in "φactory").replace(" ", ".") for y in range(10)])
+    name = halves([" ".join(BLOCK[c].split("|")[y] for c in "φantom").replace(" ", ".") for y in range(10)])
     side = [""] * 3 + name + ["", "Phantom Factory"] + [""] * 2
     # Each line in two parts: what has the rainbow, and what is plain.
     phi_wide = len(BLOCK["φ"].split("|")[0])
     forms = {
-        "line": [("~(••) φ", "actory")],
-        "banner": [(g + "   ", t) for g, t in zip(middle, ("", "φactory", "Phantom Factory", "", ""))],
+        "line": [("~(••) φ", "antom")],
+        "banner": [(g + "   ", t) for g, t in zip(middle, ("", "φantom", "Phantom Factory", "", ""))],
         "first-screen": [(g + "   ", t) for g, t in zip(big, side)],
     }
     for form, lines in forms.items():

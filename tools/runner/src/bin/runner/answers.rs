@@ -739,7 +739,7 @@ fn broken(cmd: &str, case: &str, out: &mut Vec<Value>) -> Result<(), String> {
             out.push(s.says("held", &[], "ls")?);
             s.signal(libc::SIGCONT);
         }
-        // A dialog of Claude Code's: its own key in its pane, and a yes on a card of the Phactory Floor, by the stand-in for that.
+        // A dialog of Claude Code's: its own key in its pane, and a yes on a card of the Phantom Floor, by the stand-in for that.
         "yes" => {
             let line = "─".repeat(60);
             let perm = format!("{line}\n Bash command\n\n   gh workflow run nightly\n   Start it\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for: gh workflow *\n   3. No\n\n Esc to cancel\n");

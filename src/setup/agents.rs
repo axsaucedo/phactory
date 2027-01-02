@@ -125,7 +125,7 @@ pub fn trusted() -> Option<String> {
 const TURNS: [&str; 5] = ["UserPromptSubmit", "Stop", "PermissionRequest", "Notification", "PreToolUse"];
 const TELL: &str = r#"{"hooks": [{"type": "command", "command": "[ -z \"$PH_PANE\" ] || ph hook || true", "async": true, "timeout": 10}]}"#;
 
-/// Two of them Claude Code waits for. One looks at each command before it runs, and says whether to ask first. The other holds a permission question until it is answered on the Phactory Floor (permit.rs). Without an
+/// Two of them Claude Code waits for. One looks at each command before it runs, and says whether to ask first. The other holds a permission question until it is answered on the Phantom Floor (permit.rs). Without an
 /// answer it says nothing, and Claude Code asks in its own pane.
 fn tell_of(event: &str) -> Value {
     let mut v: Value = serde_json::from_str(TELL).unwrap_or_default();
@@ -138,7 +138,7 @@ fn tell_of(event: &str) -> Value {
     v
 }
 
-/// The rules by which Claude Code asks before the acts that come to the Phactory Floor. Without them its own check decides alone,
+/// The rules by which Claude Code asks before the acts that come to the Phantom Floor. Without them its own check decides alone,
 /// and the hook is never asked.
 fn ask_rules() -> Vec<Value> {
     permit::ACTS.iter().map(|a| json!(format!("Bash({a})"))).collect()
@@ -182,7 +182,7 @@ pub fn hooks() -> Result<(Vec<Change>, String), String> {
         [] => "that something is about to go public, be deleted, released or force-pushed",
         ["Notification"] => "that a prompt of Claude Code's sandbox waits for you",
         ["PreToolUse"] => "what a command of Claude Code is about to do on GitHub, before it runs",
-        ["PermissionRequest"] => "what Claude Code asks a permission for, to have it answered on the Phactory Floor",
+        ["PermissionRequest"] => "what Claude Code asks a permission for, to have it answered on the Phantom Floor",
         ["PermissionRequest", ..] => "which subagent of Claude Code waits for you",
         _ => "that Claude Code waits for you while something runs behind it",
     };

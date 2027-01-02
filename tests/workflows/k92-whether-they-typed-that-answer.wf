@@ -1,4 +1,4 @@
-# What begins work behind a yes on the Phactory Floor asks ph first whether the host user typed exactly that answer (the request
+# What begins work behind a yes on the Phantom Floor asks ph first whether the host user typed exactly that answer (the request
 # `whose`). It only reads: any session may ask, as often as it likes, and the phantom still hears the answer as theirs. No file is
 # asked, so what a program writes into one changes nothing, and after a start of ph an answer from before is not known until they press its key again.
 # The Floor here is a stand-in (phfake floor): send@ID sends an answer from its own process, as the real one does.
@@ -35,7 +35,7 @@ expect@5 S.text~="text:not typed" S.text~="asked-2"
 # 3. The question took nothing from it: the phantom hears that the first one is theirs.
 phbg W phantom-wait
 advance 6000
-expect@10 W.code=2 W.err~="The host user typed this on the Phactory Floor" W.err~="Publish the shop: yes"
+expect@10 W.code=2 W.err~="The host user typed this on the Phantom Floor" W.err~="Publish the shop: yes"
 # 4. The file that says what became of each answer is no proof, and an answer without an id is not asked for.
 write same.sh "jq -c '.answers += [.answers[0] | .id = \"w3\"]' phantom/answers.json > new; mv new phantom/answers.json"
 say S clear; sh same.sh; sh whose.sh w3 'Publish the shop: yes'
@@ -73,4 +73,4 @@ say S clear; sh whose.sh w5 'Ring the bell: yes'; grep -c 'Ring the bell' phanto
 expect@5 S.text~="text:typed" S.text~="asked-2\n1\n"
 phbg X phantom-wait
 advance 6000
-expect@10 X.code=2 X.err~="The host user typed this on the Phactory Floor" X.err~="Ring the bell: yes"
+expect@10 X.code=2 X.err~="The host user typed this on the Phantom Floor" X.err~="Ring the bell: yes"
