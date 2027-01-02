@@ -1,6 +1,6 @@
 # The projects around ph
 
-ph is built from several smaller projects, and others work beside it. Each is public, has its own repository and can be used without ph, unless its line says otherwise. You don't have to install any of them first: `make install` of ph fetches what ph is built from.
+ph is built from several smaller projects, and others work beside it. Each is public, has its own repository and can be used without ph, unless its section says otherwise. You don't have to install any of them first: `make install` of ph fetches what ph is built from.
 
 ```mermaid
 flowchart TB
@@ -146,7 +146,7 @@ A small browser engine for the terminal, written in Rust without dependencies.
 
 - You can: open an HTML file as a page with links and pictures, and move with Vim's keys.
 - In ph: the plugin `html` opens HTML files in a pane.
-- State: macOS only; it needs a terminal that shows pictures.
+- State: macOS only; for the page it needs a terminal that shows pictures, such as Ghostty or kitty, and in another you see its text.
 
 ### [phorest](https://github.com/axsaucedo/phorest)
 
@@ -160,7 +160,7 @@ A list of every git worktree of every repository.
 
 A program that reads the past sessions of Claude Code, Codex and Copilot on your Mac.
 
-- You can: search all that was said and run, read a session folded, and see what it cost.
+- You can: search all that was said and run, read a session folded, and see what the tokens would cost.
 - In ph: the plugin `phossil` opens it with the key `C-a F`.
 - State: macOS only; an update of an agent can leave calls or tokens missing.
 
