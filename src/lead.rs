@@ -228,13 +228,19 @@ pub fn run() -> i32 {
         new
     });
     // A conversation in which nothing was said is not on the disk, and its id can be used again.
-    let old = fs::metadata(file(".transcript").trim()).is_ok();
+    // The one that it was in last, by its hook: after `/clear`, and once it has moved into the background, it has another id than at its first start.
+    let talk = Some(file(".transcript").trim().to_string()).filter(|t| fs::metadata(t).is_ok());
+    let old = talk.is_some();
+    let id = talk.and_then(|t| Some(t.rsplit('/').next()?.strip_suffix(".jsonl")?.to_string())).unwrap_or(id);
+    let mut now = crate::agents::Session { agent: "claude".into(), id: id.trim().into(), resume: String::new(), store: String::new(), name: String::new() };
+    crate::agents::goes_on(&mut now);
+    let id = now.id;
     // An old one is asked nothing: each start of ph and each time he opens it again would put the question in his chat.
     // The hook still tells it the state, and waits for what needs him.
     // Its notes may have come back from a backup while the card stood there.
     let ask = folders.filter(|_| !first::met()).map_or(FIRST.into(), |f| first::question(&f));
     let (which, ask) = if old { ("--resume", None) } else { ("--session-id", Some(ask)) };
-    let how = [which, id.trim(), "--name", client::PHANTOM, "--append-system-prompt", &crate::told::level(client::PHANTOM)].map(String::from).into_iter().chain(ask);
+    let how = [which, &id, "--name", client::PHANTOM, "--append-system-prompt", &crate::told::level(client::PHANTOM)].map(String::from).into_iter().chain(ask);
     let ended = Command::new("claude").args(["--model", &model()]).args(how).current_dir(&d).status();
     let status = match ended {
         Ok(s) if s.success() => return 0,
@@ -526,7 +532,10 @@ pub fn tell(hook: bool) {
             wait::begins(since);
         }
         wait::tell_ended();
-        let _ = fs::write(format!("{}/.transcript", dir()), given["transcript_path"].as_str().unwrap_or(""));
+        // Another session in this folder has the same hooks.
+        if std::env::var("PH_PANE").is_ok_and(|p| p == client::PHANTOM) {
+            let _ = fs::write(format!("{}/.transcript", dir()), given["transcript_path"].as_str().unwrap_or(""));
+        }
         let _ = fs::write(format!("{}/.said", dir()), facts.iter().map(|(name, text)| format!("{name}\t{text}\n")).collect::<String>());
     }
     print!("{text}");

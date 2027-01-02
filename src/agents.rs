@@ -167,21 +167,21 @@ fn claude_id(pid: i32) -> Option<(String, String)> {
     let v: serde_json::Value = serde_json::from_slice(&b).ok()?;
     let id = v["sessionId"].as_str().filter(|s| v["pid"].as_i64() == Some(pid as i64) && !s.is_empty())?;
     let name = v["name"].as_str().filter(|_| v["nameSource"] == "user").unwrap_or_default();
-    Some((moved(&dir, id, pid).unwrap_or_else(|| id.into()), name.into()))
+    Some((proc::began(pid).and_then(|b| moved(&dir, id, b)).unwrap_or_else(|| id.into()), name.into()))
 }
 
 /// Claude Code can move a session into the background while it stays on the screen: the left arrow in an empty prompt and `/background` do.
 /// It goes on there as a copy with an id of its own, and the process in the pane only shows it and still says the id from before. To resume
 /// that one would bring back the talk as it was when it moved. `<config>/jobs/<job>/state.json` has each copy, but not whose it is, so that
 /// is told by the last message of the old one, which the copy has too.
-fn moved(dir: &str, id: &str, pid: i32) -> Option<String> {
+fn moved(dir: &str, id: &str, since: SystemTime) -> Option<String> {
     // By the old id: when its file and the jobs were last written to, and the job that it has become. A pane asks at each output, and a talk
     // can have many megabytes.
     static KNOWN: Mutex<BTreeMap<String, (SystemTime, SystemTime, Option<String>)>> = Mutex::new(BTreeMap::new());
     let written = |p: &str| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     let jobs = format!("{dir}/jobs");
     let filed = written(&jobs)?;
-    if filed < proc::began(pid)? {
+    if filed < since {
         return None;
     }
     let old = walk(&format!("{dir}/projects"), 1).into_iter().map(|d| format!("{d}/{id}.jsonl")).find(|p| std::path::Path::new(p).exists())?;
@@ -211,6 +211,18 @@ fn moved(dir: &str, id: &str, pid: i32) -> Option<String> {
     // `/clear` there gives it another id, and the job stays.
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(format!("{jobs}/{job}/state.json")).ok()?).ok()?;
     v["sessionId"].as_str().filter(|s| !s.is_empty()).map(String::from)
+}
+
+/// A saved session as it goes on now. It may have moved when ph did not look: just before it ended, or while a ph ran that did not know of it.
+pub fn goes_on(s: &mut Session) {
+    if s.agent != "claude" {
+        return;
+    }
+    let store = if s.store.is_empty() { folder(0, &s.agent) } else { s.store.clone() };
+    if let Some(new) = moved(&store, &s.id, SystemTime::UNIX_EPOCH).filter(|n| is_id(n)) {
+        s.resume = s.resume.replace(&s.id, &new);
+        s.id = new;
+    }
 }
 
 /// The uuid of the last message in a talk of Claude Code.
