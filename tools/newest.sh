@@ -14,7 +14,7 @@ for run in $(gh api "$runs?head_sha=$at&status=success" --jq '.workflow_runs[].i
 	jobs=$(gh api "$runs/$run/jobs" --jq '.jobs[] | select(.conclusion == "success").name')
 	case $jobs in *"make (lint)"*) case $jobs in *"make (test-all)"*) tested=1 ;; esac ;; esac
 done
-[ -n "$tested" ] || { echo "make newest: md-editor's main $at has no green whole run, so the pins stay. Have it played first, then run this again"; exit 1; }
+[ -n "$tested" ] || { echo "make newest: md-editor's main $at has no green whole run, so the pins stay. Have its lint and test-all played on that commit first, then run this again"; exit 1; }
 mkdir -p tmp
 new=$(mktemp -d tmp/newest.XXXXXX)
 trap 'rm -rf "$new"' EXIT
