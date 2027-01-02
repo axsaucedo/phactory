@@ -12,11 +12,11 @@ phrun N set mode=on wait=1
 say A work
 say A finish
 advance 3000
-expect@5 A.state=done banners.lines=1
+expect@5 A.state=done banners.lines=0
 say A prompts Claude needs your permission to use WebFetch
 expect@5 A.state=blocked A.kind=permission A.msg="Claude needs your permission to use WebFetch"
 advance 2000
-expect@5 banners.lines=2 banners.last~="	sound	" banners.last~="asks for permission: Claude needs your permission to use WebFetch"
+expect@5 banners.lines=1 banners.last~="	sound	" banners.last~="asks for permission: Claude needs your permission to use WebFetch"
 focus A
 expect A.state=blocked
 termkeys T 1

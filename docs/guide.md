@@ -148,7 +148,7 @@ A question that you mark read is not answered: its session still waits.
 
 ### Hidden sessions
 
-A session that you need not see can go out of the tab row: `C-a b` hides the tab in front, `ph hide p3` a session. It runs on, and it still asks: its row is in the sidebar and in the counts like any other, with a notification, also when it has only finished. The sidebar says at the bottom how many are hidden.
+A session that you need not see can go out of the tab row: `C-a b` hides the tab in front, `ph hide p3` a session. It runs on, and it still asks: its row is in the sidebar and in the counts like any other, with a notification if it cannot go on without you. The sidebar says at the bottom how many are hidden.
 
 What hiding is for: work that you do not watch.
 
@@ -397,7 +397,7 @@ Agents may do this too, but close and hide only the sessions that they started, 
 
 ## Notifications when an agent needs you
 
-ph can show a macOS notification for every row that enters the list of what waits for you, and for nothing else: also for the tab in front of you, and once more when a snooze ends. While the phantom runs, that is what it puts there and what only you can answer. It starts by only writing down what it would send, so that you can see a week of it first:
+ph can show a macOS notification when work stands still and cannot go on without you: a permission, a login, work that broke off, a session that stays stuck. It comes again every 30 minutes until you have dealt with it. A question, a page for you and what has finished are in the list and have none. While the phantom runs, that is what it puts there and what only you can answer. It starts by only writing down what it would send, so that you can see a week of it first:
 
 ```sh
 ph notify log            # the last 7 days: what would have been sent, and why the rest was not
@@ -405,10 +405,10 @@ ph set wait=30           # a question may wait half a minute first; ph set lists
 ```
 
 ```
-2026-12-22  2 would have been sent: 1 blocked, 0 failed, 1 finished
+2026-12-22  2 would have been sent: 1 blocked, 1 failed
   10:14  shop · claude: asks for permission: edit main.go
-  11:52  api · codex: finished after 14 min
-  not sent: 6 blocked, answered in time; 2 done, dealt with in time
+  11:52  api · codex: failed
+  not sent: 6 blocked, answered in time; 2 done, finished, and waits for nothing
 ```
 
 To have them for real, once:
@@ -426,7 +426,7 @@ It installs φantom.app, the small app that shows them, in `~/.ph/`. `make insta
 
 **What it adds to Claude Code.** Claude Code says that it is working for as long as anything runs behind it, also when it has replied and waits for you. So `ph setup --notify` adds five hooks to `~/.claude/settings.json` that tell ph when a turn begins and ends, what it asks a permission for, that a prompt waits which Claude Code's report leaves out, and what a command is about to do. By that one, and by 12 rules that it adds too, Claude Code asks before seven acts: changing who can see a repository, creating a public one, deleting one, publishing a release, deleting one, a push by force, and deleting a branch on GitHub whose work is not in its main branch. Such a question comes to the Phantom Floor as a card, and Claude Code waits until you answer it there or in its own pane, a day at most. The rules count outside ph too, where it asks in its own window. The hooks do nothing there. Each change of that file makes a copy with the date beside it first, and `ph setup --undo notify` takes the hooks and rules out. You get one alert for what you asked, when nothing runs behind it any more; a first reply before that is only in the log.
 
-**If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and sets `ph set hook=skip`: your hook tells you of Claude Code's questions and ends, and ph of all else. To have ph's in their place, whose click leads to the pane, put `[ -n "$PH_PANE" ] && exit 0` near the top of your script.
+**If a Claude Code hook of yours shows notifications too,** you get two for one event in ph. `ph setup --hook` finds it and sets `ph set hook=skip`: your hook tells you of what Claude Code asks, and ph of all else. To have ph's in their place, whose click leads to the pane, put `[ -n "$PH_PANE" ] && exit 0` near the top of your script.
 
 A notification has φ as its icon, the tab and the agent as its title (and the folder, if the tab has two of that agent), its state under it as a face, a mark and a word (`(°□°) ▲ blocked`), and what the agent wants. A question has a button, "Go to it", which does what a click does. macOS draws the rest itself: a notification cannot have ph's colours, fonts or glow. You cannot answer an agent from a notification. It shows only a part of the question, which may have changed since.
 

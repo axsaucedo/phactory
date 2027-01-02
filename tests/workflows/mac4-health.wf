@@ -38,7 +38,7 @@ expect W.out~="\"message\":\"the load reached 213"
 phrun W ls
 expect W.out~="\nthe load reached 213"
 advance 3000
-expect banners.lines=1 banners.last~="post	+mac	+mac	" banners.last~="	sound	the Mac · load	the load reached 213"
+expect banners.lines=0 notify.jsonl.last~="the load falls by itself"
 # (A look is not in the core's own thread, so the next number waits for it.)
 # It goes on: that is no news, nor is one quieter minute. Two are its end.
 write load 280
@@ -56,9 +56,9 @@ sleep 150
 write load 190
 advance 61000
 sleep 150
-expect T.row.29~="the load reached 213" banners.lines=1
+expect T.row.29~="the load reached 213" banners.lines=0
 advance 61000
-expect T.row.29!~="the load" banners.last="clear	+mac" T.sgr.1.0!~="38;2;251;183;41"
+expect T.row.29!~="the load" banners.lines=0 T.sgr.1.0!~="38;2;251;183;41"
 expect A.code=1 A.err~="nothing happened"
 phrun W waiting
 expect W.out="no pane is waiting for you"

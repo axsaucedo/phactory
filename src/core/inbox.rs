@@ -7,7 +7,6 @@
 // rows are drawn in (list.rs).
 use super::children::{Asked, NEEDS};
 use super::list::Line;
-use super::news::HANGS;
 use super::pane::Pane;
 use super::views::id_of;
 use super::{Core, Dir};
@@ -16,7 +15,7 @@ use crate::client::PHANTOM;
 use crate::agents::Session;
 use crate::auto;
 use crate::clock::{self, Instant};
-use crate::notify::Event;
+use crate::notify::{CUT, Event, HANGS, NO_PANE};
 use crate::draw::{self, Brush};
 use crate::layout::PaneId;
 use crate::proto::Req;
@@ -116,16 +115,19 @@ impl Core {
             return self.notify.known(i.n);
         }
         let state = state_of(i);
-        let mut e = Event { pane: format!("+{}", i.n), tab: i.who.clone(), agent: i.agent.clone(), state, kind: i.kind.clone(), msg: i.says.clone(), face: draw::label(state), ..Default::default() };
+        let mut e = Event { pane: format!("+{}", i.n), tab: i.who.clone(), agent: i.agent.clone(), state, kind: i.kind.clone(), msg: i.says.clone(), since: i.since, face: draw::label(state), ..Default::default() };
         // What a session said, or the phantom of it, is all there is to say, and so is a page that waits.
         if [PAGE, ASKED].contains(&e.kind.as_str()) {
             e.kind = NEEDS.into();
         }
         if let Some(r) = runs.iter().find(|r| r["run_id"] == i.run.as_str() && !i.run.is_empty()) {
             e.agent = r["agent"].as_str().filter(|a| !a.is_empty()).unwrap_or("command").into();
+            if r["asks"] != true {
+                e.kind = CUT.into(); // nobody asks: it broke off
+            }
         }
         if let Some((what, says)) = self.mac_trouble().filter(|_| i.run == MAC) {
-            (e.pane, e.agent, e.msg) = (super::mac::NO_PANE.into(), what.into(), says.into());
+            (e.pane, e.agent, e.msg) = (NO_PANE.into(), what.into(), says.into());
         }
         if let Some(p) = self.panes.values().find(|p| p.name == i.pane && !i.pane.is_empty()) {
             let id = p.id;
@@ -221,6 +223,12 @@ impl Core {
     /// The rows that are new in the list, whichever way they came.
     fn announce_all(&mut self) {
         self.inbox.open.clone().iter().filter(|i| !self.notify.knows(i.n)).collect::<Vec<_>>().into_iter().for_each(|i| self.announce(i));
+    }
+
+    /// At a start of ph: what its rows say, for the next time that their notifications come. What is wrong
+    /// with the Mac is not known before the first look at it, which says it then.
+    pub(super) fn still_waits(&mut self) {
+        self.inbox.open.clone().iter().filter(|i| i.run != MAC).for_each(|i| self.announce(i));
     }
 
     /// The rows he has had a notification of, at a start of ph.

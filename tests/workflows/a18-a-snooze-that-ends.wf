@@ -7,10 +7,11 @@ phrun N set mode=on wait=1
 term T 140 40
 phrun L set sidebar=on
 focus S
-say A needs a login
-expect@5 A.kind=needs
+say A work
+say A ask
+expect@5 A.kind=permission
 advance 2000
-expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="	a login	"
+expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="	asks for permission: edit main.go	"
 termkeys T C-a m s Escape
 expect T.row.8~="Nothing waits for you."
 advance 6000
@@ -20,6 +21,6 @@ expect banners.lines=2
 advance 660000
 expect@5 T.row.7~="NEEDS YOU                    1"
 advance 2000
-expect@5 banners.lines=3 banners.last~="post	A	A	" banners.last~="	a login	"
+expect@5 banners.lines=3 banners.last~="post	A	A	" banners.last~="	asks for permission: edit main.go	"
 advance 60000
 expect banners.lines=3 unhandled=0

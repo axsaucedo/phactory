@@ -198,7 +198,6 @@ impl Core {
     /// Enter, and by nobody else, but not by the Enter that answers another question there.
     pub(super) fn typed_in(&mut self, id: PaneId, enter: bool, he: bool) {
         if enter {
-            self.notify.asked(&self.name_of(Some(id)));
             self.answers.also_entered(id);
         }
         if enter && he {
