@@ -11,7 +11,7 @@ flowchart TB
     ch["phantom-charts"]
   end
   subgraph C["The core"]
-    md["phantom-markdown"]
+    md["md-editor"]
     met["phantom-metrics"]
     fl["phantom-floor"]
     ph(["phantom-factory,<br/>the command ph"])
@@ -48,7 +48,7 @@ Thick line: built into it. Dotted line: a part of its screen comes from it. Thin
 
 - [phantom-factory](https://github.com/axsaucedo/phantom-factory): ph itself, with the tabs and panes for your agents and the phantom that leads them.
 - [phantom-floor](https://github.com/axsaucedo/phantom-floor): the cards beside the phantom, where you read, answer and allow what your agents bring you. It's made for ph.
-- [phantom-markdown](https://github.com/axsaucedo/phantom-markdown): shows and edits Markdown as a finished page. `ph view` opens it.
+- [md-editor](https://github.com/axsaucedo/md-editor): shows and edits Markdown as a finished page. `ph view` opens it.
 - [phantom-metrics](https://github.com/axsaucedo/phantom-metrics): how your agents do now, against your target. Its screen needs phantom-engine.
 
 ## What they're built from or draw with
