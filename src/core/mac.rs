@@ -5,6 +5,7 @@ use super::{Core, Msg};
 use super::pane::Pane;
 use crate::state::State;
 use crate::clock::Instant;
+use crate::notify::LOAD;
 use crate::{index, proc, pty};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -21,8 +22,6 @@ const LOOK: Duration = Duration::from_secs(60);
 /// at 264 it was hard to use.
 const BUSY: f64 = 200.0;
 const LOGIN: &str = "ph lost your login: run `ph restart` in a new window";
-/// The name of its notification, which is of no pane.
-pub(super) const NO_PANE: &str = "+mac";
 
 /// A process of ours, by its pid and start time.
 pub(super) type Held = (i32, u64);
@@ -74,7 +73,7 @@ impl Core {
         let wrong = if !login {
             Some(("login", LOGIN.to_string()))
         } else if load > BUSY {
-            Some(("load", format!("the load reached {load:.0}: stop some of the work, or everything here gets slow")))
+            Some((LOAD, format!("the load reached {load:.0}: stop some of the work, or everything here gets slow")))
         } else {
             None
         };
@@ -83,7 +82,7 @@ impl Core {
             None => {
                 self.health.fine = self.health.fine.saturating_add(1);
                 // The load goes up and down, a login does not.
-                if was == Some("load") && self.health.fine < 2 {
+                if was == Some(LOAD) && self.health.fine < 2 {
                     return;
                 }
                 self.health.needs = None;

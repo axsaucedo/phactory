@@ -1,0 +1,70 @@
+# A banner only for what cannot go on without him, and again every half hour while it waits. What has finished, what may go on by
+# itself and the load of the Mac are in the list and have none.
+ref: own
+size 140 40
+write load 5
+newtab S /bin/sh
+newtab A fake:claude agent --session-id s-a
+newtab B fake:claude agent --session-id s-b
+term T 140 40
+phrun N set mode=on wait=1 sidebar=on
+focus S
+# 1. A turn that ends has its row, and the log says why it has no banner.
+say S PH_PANE=S $PH_BIN send A finish --enter; clear
+expect@5 A.state=done
+advance 3000
+expect@5 notify.jsonl.last~="finished, and waits for nothing" banners.lines=0
+phrun W waiting
+expect W.out~="A"
+# 2. The load of the Mac has none either.
+write load 280
+advance 61000
+expect@5 notify.jsonl.last~="the load falls by itself" banners.lines=0
+write load 5
+advance 130000
+# 3. A permission has one, and again each half hour, with how long it waits.
+say S PH_PANE=S $PH_BIN send B ask --enter; clear
+expect@5 B.state=blocked
+advance 2000
+expect@5 banners.lines=1 banners.last~="post	B	B	" banners.last~="asks for permission: edit main.go" banners.last!~=" min: "
+advance 1700000
+sleep 200
+expect banners.lines=1
+advance 110000
+expect@5 banners.lines=2 banners.last~="post	B	B	" banners.last~="for 30 min: asks for permission: edit main.go" notify.jsonl.last~="still waits for you"
+# 4. The answer ends it.
+say B y
+advance 6000
+expect@5 banners.lines=3 banners.last="clear	B"
+advance 3700000
+sleep 200
+expect banners.lines=3
+# 5. Also when ph comes back after a crash, though its session says nothing new.
+say S PH_PANE=S $PH_BIN send B ask --enter; clear
+expect@5 B.state=blocked
+advance 2000
+expect@5 banners.lines=4 banners.last~="asks for permission"
+crash
+expect@8 B.state=idle banners.lines=4
+advance 1810000
+expect@5 banners.lines=5 banners.last~=" min: asks for permission: edit main.go"
+# 6. What a session says that it needs is a question: its row is there, and the log says why it has no notification.
+say S PH_PANE=S $PH_BIN send A work --enter; clear
+expect@5 A.state=working
+say A needs Which colour?
+expect@5 A.kind=needs
+advance 2000
+expect@5 notify.jsonl.last~="a question, which waits in the list" banners.lines=5
+# 7. A permission that he marked read and made unread again by hand has nothing at once, and the next after half an hour.
+term U 140 40
+termkeys U C-a m
+expect U.screen~="permission: edit main.go"
+termkeys U Backspace
+advance 6000
+expect@5 banners.lines=6 banners.last="clear	B"
+termkeys U D Escape
+advance 1000000
+sleep 200
+expect banners.lines=6
+advance 810000
+expect@5 banners.lines=7 banners.last~="post	B	B	" banners.last~="asks for permission"

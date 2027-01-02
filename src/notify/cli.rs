@@ -146,7 +146,7 @@ fn log(a: &[&str]) -> Result<String, String> {
         let of = |state: &str| yes.iter().filter(|l| text(l, "state") == state).count();
         let logged = yes.iter().filter(|l| text(l, "decision") == "log").count();
         let what = if logged == yes.len() { "would have been sent" } else if logged == 0 { "sent" } else { "sent, or would have been" };
-        out.push_str(&format!("{day}  {} {what}: {} blocked, {} failed, {} finished\n", yes.len(), of("blocked"), of("error"), of("done")));
+        out.push_str(&format!("{day}  {} {what}: {} blocked, {} failed\n", yes.len(), of("blocked"), of("error")));
         for l in &yes {
             out.push_str(&format!("  {}  {}: {}\n", text(l, "time").get(11..16).unwrap_or(""), text(l, "title"), text(l, "body")));
         }
