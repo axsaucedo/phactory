@@ -2,7 +2,7 @@
 # from whichever window was first: with one in the terminal of another app, Claude Code took Ghostty for that and turned the wheel 20 times as
 # fast. The daemon hands on the name of the window that was typed or clicked in last, and its own while nobody has been in one.
 #
-#   first   the only window is of Other and nobody has typed in it: the name stays that of the daemon
+#   first   the only window is of Other, and only the pointer and the wheel moved in it: the name stays that of the daemon
 #   second  then it is typed in: the name is Other's, and the version, which it doesn't have, is gone
 ref: seen on 2 January 2027, with a ph in Ghostty and one in the terminal of another app
 size 120 40
@@ -14,6 +14,9 @@ say S clear; . ./env.sh; mkdir name; (TERM_PROGRAM=Mine TERM_PROGRAM_VERSION=1.4
 expect@10 S.text~="all up"
 say W . ./env.sh; TERM_PROGRAM=Other $PH_BIN
 expect@8 W.text~="φactory"
+focus W
+type W "\x1b[<35;10;10M\x1b[<64;10;10M"
+focus S
 say S clear; sh again.sh first
 expect@15 S.text~="first-2" S.text~="name=Mine version=1.4."
 focus W
