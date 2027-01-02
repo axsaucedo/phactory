@@ -34,9 +34,9 @@ expect active=1 T.row.4~="│ @  Autom" G.fx.icon.4=automations
 # the shader (make shader-check). Both did at first; the owner, 2026-12-25: "i can see that c-a lights everything; however
 # i dont want it to also light all the borders of the window. that's too distracting". C-a on the status line is there.
 tab 1
-expect T.sgr.36.0~="38;2;112;112;120" T.sgr.130.0="\x1b[0;4;38;2;112;95;141m"
+expect T.sgr.35.0~="38;2;112;112;120" T.sgr.130.0="\x1b[0;4;38;2;112;95;141m"
 termkeys T C-a
-expect T.sgr.36.0~="38;2;230;230;230" T.sgr.130.0="\x1b[0;4;38;2;112;95;141m" T.row.39~=" C-a"
+expect T.sgr.35.0~="38;2;230;230;230" T.sgr.130.0="\x1b[0;4;38;2;112;95;141m" T.row.39~=" C-a"
 termkeys T Escape
-expect T.sgr.36.0~="38;2;112;112;120"
+expect T.sgr.35.0~="38;2;112;112;120"
 expect unhandled=2
