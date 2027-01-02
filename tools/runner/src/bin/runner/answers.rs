@@ -115,7 +115,7 @@ const ACTS: &[Act] = &[
     a("overview", "h", "C-a w Down", "h", "", "l Escape"),
     a("overview", "Tab", "C-a w", "Tab", "", "Tab Escape"),
     a("overview", "Space, subagents", "C-a w Down", "Space", "", "Escape +2100"),
-    a("overview", "p, pin", "C-a w Down", "p", "", "Escape +2100"),
+    a("overview", "p, pin", "C-a w Down", "p", "", "p Escape +2100"),
     a("overview", "m, move", "C-a w Down", "m", "", "Escape Escape"),
     a("overview", "Enter on what was found", "C-a w 'b2", "Enter", "", "$focus_home"),
     a("overview", "a click on a row", "C-a w", "@b2", "", "$focus_home"),

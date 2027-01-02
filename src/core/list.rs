@@ -505,8 +505,10 @@ impl Core {
         if self.by_tab() {
             return self.say("cannot pin it", "only a project is pinned, and Tab shows them".into());
         }
-        let Some(at) = self.list_at() else { return self.say("cannot pin it", "select a project first".into()) };
-        let Some(g) = self.keyed_groups().into_iter().find(|g| g.id() == at || g.panes.iter().any(|o| o.row.id == at)) else { return };
+        let at = self.list_at();
+        let Some(g) = self.keyed_groups().into_iter().find(|g| Some(g.id()) == at || g.panes.iter().any(|o| Some(o.row.id) == at)) else {
+            return self.say("cannot pin it", "select a project first".into());
+        };
         if let Some(why) = [(MISC, "it was started in no project"), (LEAD, "the phantom is at the top"), (HIDDEN, "it is hidden")].iter().find(|k| k.0 == g.key) {
             self.say("cannot pin it", why.1.into());
         } else {

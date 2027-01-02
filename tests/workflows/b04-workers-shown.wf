@@ -63,8 +63,9 @@ termkeys T C-a w
 expect focus=S T.row.11~=" +2 "
 termraw T "\x1b[<0;20;12M\x1b[<0;20;12m"
 expect focus=A view=
-# A row with none has nothing to open.
+# A row with none has nothing to open, and says so. The same words from above are gone first.
 focus B
+expect@5 T.screen!~="there is no subagent here"
 termkeys T C-a w Space
 expect list_at=B focus=B T.screen!~="reader two" T.screen~="there is no subagent here" unhandled=0
 # By tab no project is pinned, and p says so.
