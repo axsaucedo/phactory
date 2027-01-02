@@ -136,13 +136,14 @@ pub fn view(a: &[String]) -> Result<String, String> {
 }
 
 /// What the program of a plugin knows of the page that it shows: where the comments go and those of before, the line to begin at,
-/// the colours, how it is edited, and what runs a block of it. For that the daemon says whether it was the host user's key.
-fn told(r: &Asked, notes: &Path) -> Result<[(&'static str, String); 6], String> {
+/// the colours, how it is edited, what runs a block of it and what opens a link of ph. For those 2 the daemon says whether it was the host user's key.
+fn told(r: &Asked, notes: &Path) -> Result<[(&'static str, String); 7], String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     notes::remember(notes, Path::new(&r.file)).map_err(|e| format!("cannot find the earlier comments: {e}")).inspect_err(|_| notes::forget(notes))?;
     let path = |p: PathBuf| p.display().to_string();
     let [_, edit] = how_to_edit(&r.file);
-    Ok([("VIEW_NOTES", path(notes::draft(notes))), ("VIEW_SENT", path(notes::sent(notes))), ("VIEW_LINE", r.line.to_string()), ("VIEW_THEME", theme()), ("VIEW_EDIT", edit), ("VIEW_RUN", format!("{} run-block", crate::agents::quoted(&me.to_string_lossy())))])
+    let run = |command: &str| format!("{} {command}", crate::agents::quoted(&me.to_string_lossy()));
+    Ok([("VIEW_NOTES", path(notes::draft(notes))), ("VIEW_SENT", path(notes::sent(notes))), ("VIEW_LINE", r.line.to_string()), ("VIEW_THEME", theme()), ("VIEW_EDIT", edit), ("VIEW_RUN", run("run-block")), ("VIEW_LINKS", run("open-link"))])
 }
 
 /// `ph run-block`, which the editor of a page runs: the commands on its input go into a shell beside the page, where they are
@@ -161,6 +162,17 @@ pub fn run_block() -> Result<String, String> {
     let (at, cwd) = (to["at"].as_str().unwrap_or(""), to["cwd"].as_str().unwrap_or(""));
     let pane = crate::temp::start(&crate::temp::Start { agent: "", name: "", prompt: &block, project: Some(cwd), place: "--right", at, from: &me, no_focus: true })?;
     Ok(format!("it runs in {pane}, beside this page"))
+}
+
+/// `ph open-link`, which the editor of a page runs: the address on its input is a link of ph's own, to the Phactory Floor or a card.
+/// A page may come from a stranger, and an entity in an address becomes the sign it stands for, so nothing unseen or long passes.
+pub fn open_link() -> Result<String, String> {
+    let mut link = String::new();
+    std::io::Read::read_to_string(&mut std::io::Read::take(std::io::stdin(), 100), &mut link).map_err(|e| format!("cannot read the address: {e}"))?;
+    if link.len() > 30 || !link.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("not opened: a link of ph is ph:floor or ph:card/ID, and nothing else is in it".into());
+    }
+    client::ask(json!({"op": "link", "text": link}))
 }
 
 pub fn edit(a: &[String]) -> Result<String, String> {
