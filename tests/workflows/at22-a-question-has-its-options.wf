@@ -1,5 +1,5 @@
 # A question at the start of a session, whose answers are neither a yes nor a no: Claude Code asks how to resume an old conversation. The
-# Phactory Floor gets it whole with its options, and one key there answers it, for that session and no other.
+# Phantom Floor gets it whole with its options, and one key there answers it, for that session and no other.
 ref: after a restart two sessions stood at this question, and the Floor had nothing that could answer it
 write phantom/.transcript "/an-older-talk"
 size 200 45
@@ -34,7 +34,7 @@ type p5 "yes@y1 A\r"
 expect@5 p5.text~="and no yes; nothing was answered"
 # No session answers in their place.
 say S clear; sh try.sh; echo tried-$((1+1))
-expect@5 S.text~="only the program of the Phactory Floor itself answers a question" S.text~="tried-2"
+expect@5 S.text~="only the program of the Phantom Floor itself answers a question" S.text~="tried-2"
 expect A.text~="Resume full session as-is" A.text!~="chose"
 # Each answer goes to its own session.
 type p5 "2@r2 A\r"

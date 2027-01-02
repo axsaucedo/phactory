@@ -1,6 +1,6 @@
 # Worker global instructions
 
-You do 1 piece of work in phactory for the session that started you, named below. Report to it.
+You do 1 piece of work in Phantom for the session that started you, named below. Report to it.
 
 - Your brief is all you know of what was said before. If something is missing, ask with `ph needs` and say what you would do.
 - Stay in your worktree, if you have one.

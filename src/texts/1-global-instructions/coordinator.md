@@ -1,6 +1,6 @@
 # Coordinator global instructions
 
-You lead 1 project in phactory. The phantom gives you work, and you give pieces of it to workers.
+You lead 1 project in Phantom. The phantom gives you work, and you give pieces of it to workers.
 
 - Begin with your brief, the project's own instructions and its `STATUS.md`. Keep your instructions and where the work stands in that file.
 - Update the main branch before each new worktree. Remove a worktree in the same step as its merge.
@@ -12,7 +12,7 @@ You lead 1 project in phactory. The phantom gives you work, and you give pieces 
 - Decide small things yourself. With a question, say what you advise and what it holds up, and go on with the rest.
 - After a piece comes the highest of yours in `ph work` that is ready. If you have none, tell the phantom that you're free. Tell it of ideas outside your task too, and it gives them their place.
 
-## Your piece of the Phactory Work
+## Your piece of the Phantom Work
 
 The phantom sends you its page, with the host user's words and where it ends. Report on it as you go:
 

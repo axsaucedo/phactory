@@ -1,4 +1,4 @@
-# The Phactory Floor is the pane that ph itself opened beside the phantom. A session that starts a program with the same words is a pane
+# The Phantom Floor is the pane that ph itself opened beside the phantom. A session that starts a program with the same words is a pane
 # like any other: it gets no card, gives no answer, and does not keep the real one away. The Floor is a stand-in here (phfake floor).
 ref: own
 write phantom/.transcript "/an-older-talk"
@@ -10,7 +10,7 @@ newtab A fake:claude agent
 term T 200 45 +shader
 expect clients=1 A.state=idle
 say F yes
-expect@10 F.text~="only the program of the Phactory Floor itself answers a question"
+expect@10 F.text~="only the program of the Phantom Floor itself answers a question"
 newtab G /bin/sh phantom-panel
 expect@10 G.text~="only the program beside the phantom sends an answer of the host user; nothing was sent" G.text~="said-2"
 # The real one comes, and a question goes there.
@@ -27,4 +27,4 @@ newtab K /bin/sh phantom-panel
 # Its tab stays the last one, behind the two new ones.
 expect@20 tab.7.panes~="phantom," K.text~="only the program beside the phantom sends an answer of the host user" K.text~="said-2"
 say I yes
-expect@10 I.text~="only the program of the Phactory Floor itself answers a question"
+expect@10 I.text~="only the program of the Phantom Floor itself answers a question"

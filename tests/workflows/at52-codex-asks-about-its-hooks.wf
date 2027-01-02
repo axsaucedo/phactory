@@ -29,7 +29,7 @@ expect@5 S.text~="listed-2" S.text~="card A note=Codex counts 1 new, and at leas
 expect S.text~="option 1 Trust all and continue lasting=true is=yes\noption 2 Continue without trusting (hooks won't run) lasting=false is=no\n"
 # The yes, after another look.
 type p4 "1@h1 A\r"
-expect@15 A.text~="trusted /made/up/first --now" mandate-ledger.md.lines=1 mandate-ledger.md.last~="answer 1 (Trust all and continue) on its card of the Phactory Floor, by keys from a terminal window, t pressed there" mandate-ledger.md.last~="/made/up/first --now"
+expect@15 A.text~="trusted /made/up/first --now" mandate-ledger.md.lines=1 mandate-ledger.md.last~="answer 1 (Trust all and continue) on its card of the Phantom Floor, by keys from a terminal window, t pressed there" mandate-ledger.md.last~="/made/up/first --now"
 # The plain no, to the same question once more: for a few seconds after an answer the same words are still the old one.
 advance 5000
 say A hooks one

@@ -14,7 +14,7 @@ trap 'exit 1' INT TERM HUP
 for v in $(env | sed -n 's/^\(PH_[A-Z_]*\)=.*/\1/p'); do unset "$v"; done
 export CARGO_HOME="${CARGO_HOME:-$real/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$real/.rustup}" CARGO_NET_OFFLINE=true GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 export HOME="$home" PATH="$home/.local/bin:$CARGO_HOME/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" PH_NO_PHANTOM=1
-ph=$home/phactory put=$home/.local/share/ph floor=$home/.local/share/ph/shipped/floor
+ph=$home/phantom-factory put=$home/.local/share/ph floor=$home/.local/share/ph/shipped/floor
 
 is() { what=$1; shift; echo "== $what" >> "$log"; if "$@" >> "$log" 2>&1; then echo "ok $what"; else echo "✕ $what"; bad=1; fi; }
 # make uninstall deletes, so nothing of make runs with another home than the stranger's.
@@ -24,7 +24,7 @@ install() { make_there install ${FLOOR_FROM:+"FLOOR_FROM=$FLOOR_FROM"} ${FLOOR_A
 offline() { (unset FLOOR_FROM; export https_proxy=http://127.0.0.1:9 http_proxy=http://127.0.0.1:9; make_there install FLOOR_AT=0000000000000000000000000000000000000000) && [ "$(grep -c 'cannot be fetched from https' "$home/said")" = 1 ] && ! grep -q 'fatal' "$home/said" && [ "$(sum)" = "$had" ]; }
 sum() { find "$floor" -type f -exec shasum {} + | sort; }
 workflow() { PH_BIN=$home/.local/bin/ph PH_RUNNER_TMP=$home/tmp "$ph/target/tools/release/runner" run --daemon-cmd "$home/.local/bin/ph daemon {sock} {state} {log} {restore}" --workflows "$ph/tools/try-install" --only "$1" --all yes; }
-fetched() { [ -x "$floor/target/release/board" ] && [ "$(git -C "$ph/deps/phactory-floor" rev-parse HEAD)" = "${FLOOR_AT:-$(sed -n 's/^FLOOR_AT *:= *//p' "$ph/Makefile")}" ]; }
+fetched() { [ -x "$floor/target/release/board" ] && [ "$(git -C "$ph/deps/phantom-floor" rev-parse HEAD)" = "${FLOOR_AT:-$(sed -n 's/^FLOOR_AT *:= *//p' "$ph/Makefile")}" ]; }
 # The ph of that home, by its own folder, as a person has it: there no variable of a test counts.
 own() {
     mkdir -p -m 700 "$home/.ph" && { ph daemon "$home/.ph/ph.sock" "$home/.ph/layout.json" "$home/.ph/log.jsonl" & } && d=$!
@@ -32,9 +32,9 @@ own() {
     ph set 2>&1 | grep "^panel" > "$home/seen-own"; grep -q "^panel *floor " "$home/seen-own"; code=$?; cat "$home/seen-own"; ph kill-server --force; wait "$d"; return $code
 }
 clean() { ! sed "s|$home||g" "$home"/seen-* | grep -n "$real/"; }
-gone() { grep -q '/.ph is yours' "$home/said" && [ ! -e "$put" ] && [ "$(ls -A "$home/.local/bin")" = phactory-metrics ] && [ -d "$home/.ph" ]; }
+gone() { grep -q '/.ph is yours' "$home/said" && [ ! -e "$put" ] && [ "$(ls -A "$home/.local/bin")" = phantom-metrics ] && [ -d "$home/.ph" ]; }
 other() (
-    cd "$ph/deps/phactory-floor" && sed -i '' '/^name = "phactory-floor"/,/^version/s/0\.1\.0/9.9.9/' Cargo.toml Cargo.lock && cargo build --release --quiet --target-dir target &&
+    cd "$ph/deps/phantom-floor" && sed -i '' '/^name = "phantom-floor"/,/^version/s/0\.1\.0/9.9.9/' Cargo.toml Cargo.lock && cargo build --release --quiet --target-dir target &&
         cp -R "$floor" "$home/floor-2" && cp target/release/board "$home/floor-2/target/release/board"; code=$?; git checkout -q Cargo.toml Cargo.lock; exit $code
 )
 
@@ -46,8 +46,8 @@ had=$(sum)
 is "the tools of the tests" make_there tools
 [ $bad = 0 ] || { echo "The rest needs these: $log"; exit 1; }
 echo 0.1.0 > "$home/build"
-if [ -x "$real/.local/bin/phactory-metrics" ]; then cp "$real/.local/bin/phactory-metrics" "$home/metrics"; else
-    echo "   phactory-metrics is not installed here: a stand-in of three lines"
+if [ -x "$real/.local/bin/phantom-metrics" ]; then cp "$real/.local/bin/phantom-metrics" "$home/metrics"; else
+    echo "   phantom-metrics is not installed here: a stand-in of three lines"
     printf '#!/bin/sh\n[ "$1" = can ] && exit 0\n[ "$1" = floor ] && read -r _\n' > "$home/metrics"; chmod +x "$home/metrics"
 fi
 is "the Floor stands beside the phantom in its own ~/.ph, with nothing set" own
@@ -57,7 +57,7 @@ is "a yes with a comment is at the phantom once, and the Floor says that it has 
 is "another build of the Floor" other
 is "it is there when the Floor is opened anew, and ph is the same process" workflow 4-another-build
 is "make install without a network, with a pin that has moved: one sentence, and the Floor stays" offline
-rm -rf "$ph/deps/phactory-floor" "$ph"/shipped/floor/bin "$ph"/shipped/floor/target "$ph"/shipped/floor/*.py
+rm -rf "$ph/deps/phantom-floor" "$ph"/shipped/floor/bin "$ph"/shipped/floor/target "$ph"/shipped/floor/*.py
 is "the same from a clone that never had the Floor" offline
 is "that Floor opens" workflow 1-opens
 is "what was shown has no path of this Mac" clean

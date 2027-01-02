@@ -95,11 +95,11 @@ ph sends none until you switch them on. Before that it only writes down what it 
 |---|---|
 | `only written down, not sent`, or `off` | `ph set mode=on`. It asks for the app if that is not there |
 | `app: not installed` | `ph setup --notify`. If ph was built and not installed, `make install` first |
-| macOS never asked, or you closed its question | Closing it counts as a no. Switch φactory on in System Settings, Notifications, then `ph setup --notify` again |
+| macOS never asked, or you closed its question | Closing it counts as a no. Switch φantom on in System Settings, Notifications, then `ph setup --notify` again |
 | macOS does not start the app | It is signed by nobody but your own Mac, and software that guards a company's Mac may stop that. ph works without it |
 | None for a session that has finished or asked something | Is there a row for it in the sidebar? Only a new row has a notification. While the phantom runs it is told first, and `ph waiting --history` has what never was a row |
 | A blocked agent is announced late | It waits 6 seconds, in case you answer. `ph set wait=0` ends that |
-| A click brings the wrong window | Allow φactory to control Ghostty in System Settings, Privacy & Security, Automation |
+| A click brings the wrong window | Allow φantom to control Ghostty in System Settings, Privacy & Security, Automation |
 | 2 for each event | A Claude Code hook of yours sends them too: `ph setup --hook` |
 
 `ph notify test` sends 1 at once. Click it from another app.
@@ -160,7 +160,7 @@ printf '\e]104\e\\'
 
 ## A key does not answer a question
 
-Only keys from a window of a terminal app that ph knows answer a session's question or a card on the Phactory Floor. The status line says why one did not.
+Only keys from a window of a terminal app that ph knows answer a session's question or a card on the Phantom Floor. The status line says why one did not.
 
 - **In iTerm2** no key counts for now: ph cannot tell there who types, and says so in the status line at your first key. All else works. Answer in a Ghostty or Terminal window: `ph` opens the same tabs there.
 - **"macOS has not said yet" or "could not say":** press it again in a moment. On a busy Mac it takes seconds until macOS has said who signed the app.

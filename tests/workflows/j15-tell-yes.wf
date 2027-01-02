@@ -15,7 +15,7 @@ write y.sh "$PH_BIN tell \"$@\"; echo code=$? $4; cat *ledger* | wc -l | tr -d '
 say phantom sh y.sh A --yes 2 go1
 expect phantom.text~="ph: cannot read the mandate, " phantom.text~="\ncode=1 go1\n" phantom.text~="No such file" phantom.text~="\n0"
 # One that names others, or a leader, and one that names nobody.
-write mandate.md "**Who:** the phactory session, the leader\n\n1. A plan that spends nothing.\n2. Short runs, up to 20 a spike.\n"
+write mandate.md "**Who:** the phantom-factory session, the leader\n\n1. A plan that spends nothing.\n2. Short runs, up to 20 a spike.\n"
 say phantom clear; sh y.sh A --yes 2 go2
 expect phantom.text~="does not name \"the phantom\"" phantom.text~="\ncode=1 go2\n" phantom.text~="\n0"
 write mandate.md "The phantom.\n\n1. A plan that spends nothing.\n2. Short runs, up to 20 a spike.\n"

@@ -1,4 +1,4 @@
-# Each answer on the Phactory Floor has a state that the Floor can show: ph has it, the phantom has read it, a session has it or why not.
+# Each answer on the Phantom Floor has a state that the Floor can show: ph has it, the phantom has read it, a session has it or why not.
 # The Floor names each by an id and may send it again when it heard nothing: nothing arrives twice, also not when ph was killed in
 # between. An answer that ph was typing into a session as it stopped is said to be not known, and is not typed again.
 # The Floor is a stand-in here (phfake floor), and ph's own hook is run as Claude Code runs it.
@@ -121,7 +121,7 @@ expect@5 p5.text~="sent f2: typed, in the file: arrived"
 type p5 "run@ Try it: yes\r"
 expect@10 p5.text~="ran : not typed"
 type p5 "run@g1 Try it: yes\r"
-expect@10 p5.text~="only the program of the Phactory Floor itself gives an answer an"
+expect@10 p5.text~="only the program of the Phantom Floor itself gives an answer an"
 phrun E floor --id x
 expect E.code=1 E.err~="it is ph floor, with the answer on its input"
 phrun F floor

@@ -61,10 +61,10 @@ focus S
 say S clear; PH_NOTIFY_REFUSED=1 sh click.sh B
 expect@5 S.text~="went to B" focus=B banners.lines=10 banners.last="open	com.mitchellh.ghostty"
 phrun N notify
-expect N.out~="click: φactory may not control Ghostty" N.out~="System Settings, Privacy & Security, Automation"
+expect N.out~="click: φantom may not control Ghostty" N.out~="System Settings, Privacy & Security, Automation"
 restart
 phrun N notify
-expect N.out~="click: φactory may not control Ghostty"
+expect N.out~="click: φantom may not control Ghostty"
 # He has allowed it: the next click works, and the line is gone.
 term V 120 30 +ghostty
 focus S

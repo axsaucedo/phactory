@@ -2,7 +2,7 @@
 $(if $(filter 1,$(words $(abspath $(MAKEFILE_LIST)))),,$(error This folder has a blank in its path, which make cannot handle. Please move it to a path without one))
 $(if $(filter 2,$(words $(CURDIR)/ $(HOME)/)),,$(error The folder that make runs in or your home folder has a blank in its path, which make cannot handle))
 
-# phactory. Run `make help` for the targets.
+# phantom-factory. Run `make help` for the targets.
 
 # The one place the Ghostty library is pinned. The checksum is the one in the
 # release's own SHA256SUMS, copied here so a changed file on the server fails.
@@ -19,9 +19,9 @@ VIM_AT       := 65793cb2e2f39382825e16088dacf1fd620ca114
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
 MERMAID_AT   := 7bfcb05f73c7ce64f98dc1adfd0adbc8c72d06e0
 MERMAID_FROM ?= https://github.com/axsaucedo/micro-mermaid.git
-# The Phactory Floor, a plugin that comes with ph. It is built with the editor above. Where its repository cannot be read, ph is built without it.
+# The Phantom Floor, a plugin that comes with ph. It is built with the editor above. Where its repository cannot be read, ph is built without it.
 FLOOR_AT     := ce15181dcf6a00672d993aa6adedd675f55351d6
-FLOOR_FROM   ?= https://github.com/axsaucedo/phactory-floor.git
+FLOOR_FROM   ?= https://github.com/axsaucedo/phantom-floor.git
 FLOOR_BUILT  := shipped/floor/bin shipped/floor/target shipped/floor/store.py shipped/floor/work.py shipped/floor/pieces.py shipped/floor/docs
 
 PH := target/release/ph
@@ -31,7 +31,7 @@ TOOLS := --manifest-path tools/runner/Cargo.toml
 # And so is the app that shows notifications, the only thing here with other people's
 # macOS bindings in it.
 HELPER := --manifest-path helper/Cargo.toml --target-dir target/helper
-APP := target/helper/φactory.app
+APP := target/helper/φantom.app
 EDITOR := deps/md-editor/target/release/md-editor
 EDITOR_MAKE = $(MAKE) --no-print-directory -C deps/md-editor VIM=$(CURDIR)/deps/rustvim VIM_AT=$(VIM_AT) MERMAID=$(CURDIR)/deps/micro-mermaid MERMAID_AT=$(MERMAID_AT)
 # The engine that places the parts of a Mermaid diagram. The editor is built from its repository.
@@ -49,7 +49,7 @@ export PH_RUNNER_TMP := $(CURDIR)/tmp/runner
 # The runner starts the real client and the ph commands from this binary.
 export PH_BIN = $(CURDIR)/$(PH)
 # The tests run the helper without its app, where it can only write to a file.
-export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phactory-notify
+export PH_NOTIFY_HELPER := $(CURDIR)/target/helper/release/phantom-notify
 export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
@@ -110,13 +110,13 @@ editor: editor-source ## Build md-editor, which shows the pages of ph view and p
 
 # No question for a login, and no error without one. What an older pin built goes only once the new one is there. bin/board finds the rest where its own
 # repository has it, so that is how it lies in shipped/floor. Of its docs only the guide for cards, which the phantom reads: a Floor may have none.
-floor: editor-source ## Build the Phactory Floor into shipped/floor, which stands beside the phantom, if its repository can be read (FLOOR_FROM=PATH takes a checkout)
-	@if (export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true; $(call pinned,phactory-floor,$(FLOOR_FROM),$(FLOOR_AT))) 2>/dev/null; then \
-		set -e; mkdir -p deps/phactory-floor/deps; ln -sfn ../../md-editor deps/phactory-floor/deps/md-editor; \
-		cargo build --release --locked --manifest-path deps/phactory-floor/Cargo.toml --target-dir deps/phactory-floor/target; \
-		rm -rf $(FLOOR_BUILT); mkdir -p shipped/floor/target/release; cd deps/phactory-floor; cp -R bin store.py work.py pieces.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; echo $(FLOOR_AT) > ../../shipped/floor/target/release/board.at; \
+floor: editor-source ## Build the Phantom Floor into shipped/floor, which stands beside the phantom, if its repository can be read (FLOOR_FROM=PATH takes a checkout)
+	@if (export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true; $(call pinned,phantom-floor,$(FLOOR_FROM),$(FLOOR_AT))) 2>/dev/null; then \
+		set -e; mkdir -p deps/phantom-floor/deps; ln -sfn ../../md-editor deps/phantom-floor/deps/md-editor; \
+		cargo build --release --locked --manifest-path deps/phantom-floor/Cargo.toml --target-dir deps/phantom-floor/target; \
+		rm -rf $(FLOOR_BUILT); mkdir -p shipped/floor/target/release; cd deps/phantom-floor; cp -R bin store.py work.py pieces.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; echo $(FLOOR_AT) > ../../shipped/floor/target/release/board.at; \
 		[ ! -f docs/cards.md ] || { mkdir ../../shipped/floor/docs; cp docs/cards.md ../../shipped/floor/docs/; }; \
-	else echo "The Phactory Floor cannot be fetched from $(FLOOR_FROM): one that was built or installed before stays, and without one ph works all the same."; fi
+	else echo "The Phantom Floor cannot be fetched from $(FLOOR_FROM): one that was built or installed before stays, and without one ph works all the same."; fi
 
 build: | $(GHOSTTY_DIR)/VERSION ## Build the ph binary (target/release/ph)
 	cargo build --release --locked
@@ -132,12 +132,12 @@ put_shipped = rm -rf $(1)/shipped.old; [ ! -d $(1)/shipped ] || mv $(1)/shipped 
 	echo "$$(git diff --quiet HEAD && git rev-parse HEAD) $(EDITOR_AT) $(VIM_AT) $(MERMAID_AT)" > $(1)/shipped/built
 
 # The app for notifications goes with it, so that `ph setup` needs no repository.
-install: installable build helper editor floor ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications, md-editor and the Phactory Floor to ~/.local/share/ph
+install: installable build helper editor floor ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications, md-editor and the Phantom Floor to ~/.local/share/ph
 	@# A new file moved into place, never written over the old one: macOS kills a program whose file was
 	@# changed under a running copy (the daemon), and then every ph command dies at once ("killed").
 	cp $(PH) $(HOME)/.local/bin/ph.new && mv $(HOME)/.local/bin/ph.new $(HOME)/.local/bin/ph
-	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
-	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
+	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φantom.app
+	@ditto $(APP) $(HOME)/.local/share/ph/φantom.app
 	@cp $(EDITOR) $(HOME)/.local/share/ph/md-editor.new && mv $(HOME)/.local/share/ph/md-editor.new $(HOME)/.local/share/ph/md-editor
 	@cmp $(EDITOR) $(HOME)/.local/share/ph/md-editor && echo "md-editor is that of $(EDITOR_AT)"
 	@$(call put_shipped,$(HOME)/.local/share/ph)
@@ -149,7 +149,7 @@ install: installable build helper editor floor ## Copy ph to ~/.local/bin (it mu
 # What ph setup did is taken out by ph setup --undo, which needs ph: so that comes first.
 uninstall: ## Take out what make install put in ~/.local; run ph setup --undo and ph kill-server before it
 	rm -f $(HOME)/.local/bin/ph $(HOME)/.local/share/ph/md-editor
-	rm -rf $(HOME)/.local/share/ph/φactory.app $(HOME)/.local/share/ph/shipped
+	rm -rf $(HOME)/.local/share/ph/φantom.app $(HOME)/.local/share/ph/shipped
 	@rmdir $(HOME)/.local/share/ph 2>/dev/null || true
 	@echo "$(HOME)/.ph is yours: ph setup --undo said what is in it"
 
@@ -177,9 +177,9 @@ dev-reinstall: build editor floor ## Put this build beside ph as ph-dev, with it
 	@$(CLEAN) $(HOME)/.local/bin/ph-dev restart
 	@echo "run: ph --dev   (its folder is ~/.ph-dev; the real ph is not touched)"
 
-helper: ## Build φactory.app, which shows the notifications (target/helper), signed ad hoc; make install and ph setup do it for you
+helper: ## Build φantom.app, which shows the notifications (target/helper), signed ad hoc; make install and ph setup do it for you
 	cargo build --release --locked $(HELPER)
-	@helper/bundle.sh target/helper/release/phactory-notify target/helper
+	@helper/bundle.sh target/helper/release/phantom-notify target/helper
 	@echo "ph setup --notify signs and installs it"
 
 # The folders in it are those that ph looks in, so that bin and share can be copied to ~/.local.
@@ -187,7 +187,7 @@ helper: ## Build φactory.app, which shows the notifications (target/helper), si
 # An archive holds the name of who made it: that is root here.
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 DIST := ph-$(VERSION)-aarch64-apple-darwin
-dist: ## Make the archive of a release in tmp/dist: ph, φactory.app, md-editor and the Phactory Floor, with a checksum
+dist: ## Make the archive of a release in tmp/dist: ph, φantom.app, md-editor and the Phantom Floor, with a checksum
 	@$(MAKE) --no-print-directory list-check
 	RUSTFLAGS="$${RUSTFLAGS:---remap-path-prefix=$(HOME)=~}" $(MAKE) build helper editor floor
 	rm -rf tmp/dist/$(DIST)
@@ -195,7 +195,7 @@ dist: ## Make the archive of a release in tmp/dist: ph, φactory.app, md-editor 
 	cp $(PH) tmp/dist/$(DIST)/bin/
 	cp $(EDITOR) tmp/dist/$(DIST)/share/ph/
 	cp -R shipped tmp/dist/$(DIST)/share/ph/
-	ditto $(APP) tmp/dist/$(DIST)/share/ph/φactory.app
+	ditto $(APP) tmp/dist/$(DIST)/share/ph/φantom.app
 	cp LICENSE NOTICE tmp/dist/$(DIST)/
 	COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname wheel -C tmp/dist -czf tmp/dist/$(DIST).tar.gz $(DIST)
 	cd tmp/dist && shasum -a 256 $(DIST).tar.gz > $(DIST).tar.gz.sha256

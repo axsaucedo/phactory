@@ -80,7 +80,7 @@ pub(super) struct Tell {
     from: Option<PaneId>,
     /// Until his line there is sent, and `due` is when it is given up.
     pub(super) held: bool,
-    /// What the Phactory Floor calls it, if it is an answer from there (answers.rs).
+    /// What the Phantom Floor calls it, if it is an answer from there (answers.rs).
     id: String,
     /// It is about the comments on this page (comments.rs).
     page: Option<Page>,
@@ -306,7 +306,7 @@ impl Core {
         self.go_on_telling();
     }
 
-    /// The request `enter`: the host user's answer on a card of the Phactory Floor, for the session in a pane. It goes in as their own
+    /// The request `enter`: the host user's answer on a card of the Phantom Floor, for the session in a pane. It goes in as their own
     /// line, since it is one: the card showed it, and their key there sent it. With `ready` it only says that ph can do this.
     /// One with the `id` of an earlier one is never typed again, whatever became of that: a yes that goes in twice is worse than one that is asked again.
     pub(super) fn enter(&mut self, r: Req, reply: SyncSender<Option<Reply>>) {
@@ -364,8 +364,8 @@ impl Core {
             return Err(why);
         }
         let card = if r.name == r.pane { "the card of this session".into() } else { format!("card {}", r.name) };
-        self.ledger(&format!("{}, {} on {card} of the Phactory Floor (\"{}\"), by keys from a terminal window, typed there: {}", r.pane, r.text, one_line(&r.title), serde_json::json!(said)))?;
-        Ok((id, format!("{said}\n(Given by the host user with their own key on {card} of the Phactory Floor.)"), asked))
+        self.ledger(&format!("{}, {} on {card} of the Phantom Floor (\"{}\"), by keys from a terminal window, typed there: {}", r.pane, r.text, one_line(&r.title), serde_json::json!(said)))?;
+        Ok((id, format!("{said}\n(Given by the host user with their own key on {card} of the Phantom Floor.)"), asked))
     }
 
     /// Line `r.yes` of the mandate, if it is the phantom that says yes, and the host user lets it.

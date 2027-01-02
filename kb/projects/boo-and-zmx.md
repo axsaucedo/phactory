@@ -38,7 +38,7 @@ The idea behind `ph attach <pane>`, a queue with a limit per client, `ph wait`, 
 
 ## Fixed after users hit it
 
-None of these has been followed up in phactory unless it says so.
+None of these has been followed up in phantom-factory unless it says so.
 
 1. **A client that stopped reading froze the daemon.** Writes are now queued with a cap. Ours are too. [Boo #85](https://github.com/coder/boo/issues/85) `[issue]`
 2. **Killing a session left grandchildren running.** [Boo #97](https://github.com/coder/boo/issues/97) `[issue]`

@@ -47,7 +47,7 @@ Agent status from OSC 7501 with nothing installed, "highest state wins" for a ta
 
 ## Fixed after users hit it
 
-None of these has been followed up in phactory unless it says so.
+None of these has been followed up in phantom-factory unless it says so.
 
 1. **Colour replies typed into the shell.** An answer meant for a program arrived at the shell prompt instead, and broke `gh auth login`. Ours are answered inside the daemon, but a late answer can still reach the next program. [#5138](https://github.com/zellij-org/zellij/issues/5138) `[issue]`
 2. **Asking for 256 palette colours at attach** leaked fragments on slow links. They now ask only when a program does. We ask for colours at attach too. [#5320](https://github.com/zellij-org/zellij/pull/5320) `[issue]`

@@ -17,9 +17,9 @@ say R clear; sh try.sh
 expect@30 R.text~="1\nearly:0\ngo"
 # A window of that ph, in a pane of this one.
 newtab W /bin/sh -c "D=$(cat dir); exec env -u PH_SOCK -u PH_PANE PH_DIR=$D PH_BIN= $PH_BIN attach"
-expect@20 W.text~="φactory" W.text!~="does not end"
+expect@20 W.text~="φantom" W.text!~="does not end"
 say R 10500
-expect@20 W.text~="φactory" W.text~="a program of a closed pane does not end (pid " W.text~="): save your work and restart the Mac before opening more panes"
+expect@20 W.text~="φantom" W.text~="a program of a closed pane does not end (pid " W.text~="): save your work and restart the Mac before opening more panes"
 expect T.row.37~=" ✕ a program of a closed pane does not end" T.sgr.6.37~="38;2;255;92;92"
 # Something said for a moment takes its place, and then it is back.
 type W "\x01n"
@@ -32,7 +32,7 @@ expect T.row.37~=" ✕ a program of a closed pane does not end" T.row.37~="…"
 termsize T 170 40
 say R go
 expect R.text~="said:1 json:1 log:1"
-expect W.text!~="does not end" W.text~="φactory"
+expect W.text!~="does not end" W.text~="φantom"
 say R go
 expect R.text~="said:0 json:0 left:0 log:2"
 say R go

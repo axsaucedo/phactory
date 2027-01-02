@@ -45,7 +45,7 @@ An `unknown` state that is never shown as idle, states drawn as shapes as well a
 
 ## Fixed after users hit it
 
-None of these has been followed up in phactory unless it says so.
+None of these has been followed up in phantom-factory unless it says so.
 
 1. **No local network in panes on macOS** after the terminal that started the daemon quits. They fixed it with a small signed app that starts the daemon, and wrote down how to test and reset it. [#1133](https://github.com/Gaurav-Gosain/tuios/issues/1133), [#1143](https://github.com/Gaurav-Gosain/tuios/pull/1143) `[issue]`
 2. **The daemon's environment leaking into what it starts.** A daemon started by an agent passed on that agent's session id and token. [#2171](https://github.com/Gaurav-Gosain/tuios/pull/2171) `[issue]`

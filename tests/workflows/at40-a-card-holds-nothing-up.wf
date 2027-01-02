@@ -53,7 +53,7 @@ advance 11000
 focus p5
 termkeys T C-u
 type p5 "yes A\r"
-expect@10 asks!~="A held" A.text~="the host user said yes on their card" mandate-ledger.md.last~=", yes (A) on its card of the Phactory Floor" A.state=working
+expect@10 asks!~="A held" A.text~="the host user said yes on their card" mandate-ledger.md.last~=", yes (A) on its card of the Phantom Floor" A.state=working
 say A finish
 expect@5 A.state=done
 # Another branch is another act, and has no yes.

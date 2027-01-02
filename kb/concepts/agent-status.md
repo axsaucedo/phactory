@@ -28,7 +28,7 @@ A program reports the command and folder that bring it back, signed with a token
 - **Rank the sources, do not score them.** `[study]`
 - **Tie a report to a pane by an id we gave it,** never by title, folder or a reused tty name. `[study]` `[issue]`
 
-## In phactory
+## In phantom-factory
 
 Decided in [adrs/agents.md](../../adrs/agents.md). Detail and timings are in `research/spikes/agent-state.md` in the design record, and OSC 7577 is written out in `research/codebases/small-and-adjacent.md`, synthesis (e).
 

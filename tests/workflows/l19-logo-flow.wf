@@ -12,8 +12,8 @@ term G 60 30 +shader
 term T 60 30
 expect clients=2 tabs=1
 phrun R rename-tab 1 shop
-expect T.row.0=" φactory   1 shop" T.sgr.1.0="\x1b[0;1;4;38;2;168;112;255m" T.sgr.2.0="\x1b[0;4;38;2;134;90;204m"
-expect G.row.0~=" φactory   1 shop" G.fx.logo=10 G.fx.tab.1=10,8
+expect T.row.0=" φantom   1 shop" T.sgr.1.0="\x1b[0;1;4;38;2;168;112;255m" T.sgr.2.0="\x1b[0;4;38;2;134;90;204m"
+expect G.row.0~=" φantom   1 shop" G.fx.logo=10 G.fx.tab.1=10,8
 # In cells alone nothing stands at the right. A click on the logo is no tab. It opens the phantom, which a new ph has since
 # 26 December 2026 (k30), so here that is off, as it was when this was written.
 phrun G set phantom=off
@@ -39,7 +39,7 @@ tab 1
 # one tab is left beside that, whole, and the other is counted.
 termsize G 33 30
 termsize T 33 30
-expect cols=33 G.fx.logo=10 G.row.0~=" φactory   1 shop"
+expect cols=33 G.fx.logo=10 G.row.0~=" φantom   1 shop"
 termsize G 31 30
 expect cols=31 G.fx.logo=4 G.fx.tab.1=4,8 G.row.0~=" φ   1 shop   2 bakery " G.logos.0="other idle narrow"
 termsize G 25 30
@@ -50,7 +50,7 @@ expect cols=23 G.fx.logo=4 G.row.0=" φ   1 shop          1›" G.logos.0=""
 termsize G 60 30
 termsize T 60 30
 split B h C fake agent
-expect T.row.0=" φactory   1 shop   2 bakery › ›" G.logos.0="other idle, other idle" G.fx.apart=1 G.fx.tab.2=19,15
+expect T.row.0=" φantom   1 shop   2 bakery › ›" G.logos.0="other idle, other idle" G.fx.apart=1 G.fx.tab.2=19,15
 termsize G 32 30
 termsize T 32 30
 expect cols=32 T.row.0=" φ   1 shop   2 bakery ››" G.logos.0="other idle narrow, other idle narrow" G.fx.apart=0 G.fx.logo=4
@@ -97,7 +97,7 @@ kill Y7
 kill Y6
 kill Y5
 termsize H 480 30
-expect H.fx.logo=10 H.row.0~=" φactory   1 shop "
+expect H.fx.logo=10 H.row.0~=" φantom   1 shop "
 newtab Y5 fake sh
 newtab Y6 fake sh
 expect tabs=17 H.fx.tabs=16 H.fx.tabs.more=1

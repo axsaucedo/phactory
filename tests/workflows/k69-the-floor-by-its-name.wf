@@ -1,4 +1,4 @@
-# The Phactory Floor comes with ph as a plugin, and the host user names it: panel=floor. Only what came with ph can stand there by its
+# The Phantom Floor comes with ph as a plugin, and the host user names it: panel=floor. Only what came with ph can stand there by its
 # name. A folder of that name in ~/.ph/plugins, which any session can make, never takes the place, whether the real one is there or not:
 # what stands beside the phantom gets the keys that answer a permission. The Floor is a stand-in here (phfake floor), started through
 # two scripts as the real one is, and it is the program that ph takes the yes from.
@@ -22,7 +22,7 @@ expect view=settings T.screen~="│ Plugins " T.screen!~="floor         comes wi
 termkeys T Escape Escape
 expect view=
 phrun P set panel=floor
-expect P.code=1 P.err~="the Phactory Floor did not come with this ph" P.err~="make install" P.err~="panel=on"
+expect P.code=1 P.err~="the Phantom Floor did not come with this ph" P.err~="make install" P.err~="panel=on"
 termkeys T C-a g
 expect@15 focus=phantom tab.3.panes=phantom,p4 T.screen~="READING  tasks.md" T.screen!~="A FALSE ONE"
 # It did.
@@ -31,7 +31,7 @@ write floor.sh "exec $PH_FAKE floor"
 say S clear; chmod +x shipped/floor/bin/board; echo made-$((1+1))
 expect S.text~="made-2"
 phrun P set panel=floor
-expect P.code=0 P.out~="panel=floor: the Phactory Floor is on the right of its tab"
+expect P.code=0 P.out~="panel=floor: the Phantom Floor is on the right of its tab"
 phrun L set
 expect L.out~="panel    floor " L.out~="on off floor, or a command with its path"
 expect@15 tab.3.panes~="phantom,p" T.screen~="FLOOR" T.screen!~="A FALSE ONE"
@@ -67,7 +67,7 @@ expect F.code=1 F.err~="nothing was sent"
 say S clear; rm -r shipped/floor; echo gone-$((1+1))
 expect S.text~="gone-2"
 kill p5
-expect@15 p5.text~="the Phactory Floor did not come with this ph" p5.text!~="A FALSE ONE"
+expect@15 p5.text~="the Phantom Floor did not come with this ph" p5.text!~="A FALSE ONE"
 # And the phantom may run no other program that has that name.
 restart
 expect@20 phantom.text~="ready"

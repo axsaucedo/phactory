@@ -1,4 +1,4 @@
-// ph: the phactory multiplexer. One daemon owns every pane; `ph` attaches to
+// ph: the phantom-factory multiplexer. One daemon owns every pane; `ph` attaches to
 // it, and the other commands are thin clients of its socket.
 mod added;
 mod agents;
@@ -53,7 +53,7 @@ use serde_json::{Value, json};
 
 /// Round the commands (rows::COMMANDS) in `ph help`.
 const HELP: [&str; 2] = [
-    "φactory (ph): tabs and panes for agents, in your terminal.
+    "φantom (ph): tabs and panes for agents, in your terminal.
 ph help COMMAND is one in full: all its forms and options, and what it prints.",
     "Panes are named p1, p2, ... (a bare number works too). Inside a pane,
 PH_PANE is its own name. Keys: C-a is the prefix; C-a d detaches.

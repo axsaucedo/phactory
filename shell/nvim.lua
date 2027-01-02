@@ -1,5 +1,5 @@
 -- Written by `ph setup --neovim`. `ph setup --undo neovim` deletes this file.
--- In a phactory pane, C-h/j/k/l leave Neovim at its edge into the next pane. It is in after/plugin so that it
+-- In a phantom-factory pane, C-h/j/k/l leave Neovim at its edge into the next pane. It is in after/plugin so that it
 -- wins over vim-tmux-navigator's own keys, which only do that inside tmux. Outside ph nothing changes.
 if vim.env.PH_PANE then
   for key, dir in pairs({ h = 'left', j = 'down', k = 'up', l = 'right' }) do

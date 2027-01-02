@@ -8,7 +8,7 @@ newtab V /bin/sh
 newtab S /bin/sh
 write env.sh "export PH_SOCK=$PH_RUN_DIR/count.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh PH_TERMINAL=$PH_BIN; unset PH_PANE PH_COUNTDOWN; mkdir -p own"
 say W . ./env.sh; clear; $PH_BIN
-expect@15 W.text~="φactory"
+expect@15 W.text~="φantom"
 say V . ./env.sh; clear
 say S . ./env.sh; clear; $PH_BIN restart; echo "code $?"
 expect W.text~=" ph restarts in " S.text!~="code"
@@ -17,7 +17,7 @@ sleep 6000
 expect W.text~=" ph restarts in 5" S.text!~="code"
 say V $PH_BIN do $PH_SOCK "'{\"op\":\"advance\",\"a\":61000}'"
 expect@15 S.text~="ph restarts, and its windows come back by themselves" S.text~="code 0"
-expect@20 W.text~="φactory" W.text!~="ph restarts in"
+expect@20 W.text~="φantom" W.text!~="ph restarts in"
 say V clear; until $PH_BIN ls 2>/dev/null | grep -q attached; do sleep 0.1; done; echo ba''ck
 expect@20 V.text~="back"
 # Two wait, and the host user ends it.
@@ -27,7 +27,7 @@ say S clear; sh two.sh
 expect W.text~=" ph restarts in "
 say V clear; $PH_BIN send p1 "$PH_BIN restart --now" --enter
 expect@20 S.text~="code 0" S.text~="other 0"
-expect@20 W.text~="φactory" W.text!~="ph restarts in"
+expect@20 W.text~="φantom" W.text!~="ph restarts in"
 say V clear; until $PH_BIN ls 2>/dev/null | grep -q attached; do sleep 0.1; done; echo ba''ck
 expect@20 V.text~="back"
 # A click on Now does the same. W is 36 rows high, and the seconds have 2 digits.
@@ -35,7 +35,7 @@ say S clear; $PH_BIN restart; echo "code $?"
 expect W.text~=" Cancel   Now"
 type W "\x1b[<0;34;36M\x1b[<0;34;36m"
 expect@15 S.text~="ph restarts, and its windows come back by themselves" S.text~="code 0"
-expect@20 W.text~="φactory" W.text!~="ph restarts in"
+expect@20 W.text~="φantom" W.text!~="ph restarts in"
 say V clear; until $PH_BIN ls 2>/dev/null | grep -q attached; do sleep 0.1; done; echo ba''ck
 expect@20 V.text~="back"
 # The daemon stops for another reason.

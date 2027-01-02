@@ -1,4 +1,4 @@
-# What makes something public, deletes, releases or force-pushes is asked on the Phactory Floor, on a card that comes from Claude
+# What makes something public, deletes, releases or force-pushes is asked on the Phantom Floor, on a card that comes from Claude
 # Code's own question and from nothing else. Claude Code waits for ph's hook, ph writes what waits into a file for the Floor,
 # the host user presses a key on the card, and the hook gives Claude Code their yes or no for this one call. Nobody has a command
 # for it. The Floor is a stand-in here (phfake floor) that answers the first question from its own process, as the real one does.
@@ -32,25 +32,25 @@ advance 3600000
 expect A.state=blocked A.text!~="hook:"
 # No session answers it, whatever name it gives itself, there is no command for it, and none types on the Floor.
 say S clear; sh steal.sh
-expect@5 S.text~="only the program of the Phactory Floor itself answers a question; nothing was answered" S.text!~="\"ok\":true" S.text~="stolen-2"
+expect@5 S.text~="only the program of the Phantom Floor itself answers a question; nothing was answered" S.text!~="\"ok\":true" S.text~="stolen-2"
 phrun P send p4 yes --enter
 expect P.code=1 P.err~="p4 is a page of the host user, and only their keyboard types there"
 # Nor does a program that the Floor starts, right after a key, nor the Floor itself for a text that is not the question's, nor
 # when the key is long ago.
 type p4 "child\r"
-expect@10 p4.text~="only the program of the Phactory Floor itself answers a question"
+expect@10 p4.text~="only the program of the Phantom Floor itself answers a question"
 type p4 "wrong\r"
 expect@10 p4.text~="the card does not say letter by letter what is asked; nothing was answered"
 type p4 "late\r"
 expect p4.text~="late: read"
 advance 6000
 write late-goes ""
-expect@10 p4.text~="ph has seen no key of the host user on the Phactory Floor just now; nothing was answered"
+expect@10 p4.text~="ph has seen no key of the host user on the Phantom Floor just now; nothing was answered"
 expect A.state=blocked A.text!~="hook:" mandate-ledger.md.lines=0
 # Their key does, for this one time and with no rule for the next. The ledger says no more than ph knows.
 type p4 "yes\r"
 expect@10 p4.text~="A has the yes" A.state=working A.text~="\"behavior\":\"allow\"" A.text!~="updatedPermissions"
-expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A asked for a permission (" mandate-ledger.md.last~="yes on its card of the Phactory Floor, by keys from a terminal window: \"tool: Bash" mandate-ledger.md.last~="push --force origin main"
+expect mandate-ledger.md.lines=1 mandate-ledger.md.last~="A asked for a permission (" mandate-ledger.md.last~="yes on its card of the Phantom Floor, by keys from a terminal window: \"tool: Bash" mandate-ledger.md.last~="push --force origin main"
 # Once.
 type p4 "yes\r"
 expect@10 p4.text~="no question none waits here" mandate-ledger.md.lines=1

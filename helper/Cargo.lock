@@ -55,7 +55,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "phactory-notify"
+name = "phantom-notify"
 version = "0.1.0"
 dependencies = [
  "block2",

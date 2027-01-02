@@ -1,8 +1,8 @@
-# The Phactory Floor puts the project of a session's piece of work before its question: "The shop: may I push?". ph compared all of that with the
+# The Phantom Floor puts the project of a session's piece of work before its question: "The shop: may I push?". ph compared all of that with the
 # question alone, so each yes and no on such a card was refused. The project counts only if it is one of this very session's, in the Floor's own
 # file: anything else before the question makes it another question.
 # The Floor is a stand-in here (phfake floor), with titles as the real one makes them: named(project_of(pane), the question), in its store.py.
-ref: an answer reaches the very question that was shown, with its project in front (adrs/agents.md, "What cannot be taken back is asked on a card of the Phactory Floor")
+ref: an answer reaches the very question that was shown, with its project in front (adrs/agents.md, "What cannot be taken back is asked on a card of the Phantom Floor")
 write phantom/.transcript "/an-older-talk"
 size 200 45
 newtab S /bin/sh

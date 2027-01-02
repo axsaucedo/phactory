@@ -16,8 +16,8 @@ write end.sh "p=$(sed -n 's/^ph: daemon pid \\([0-9]*\\) on .*/\\1/p' home$1/.ph
 write mute.sh "clear; mv $(cat sock$1) $(cat sock$1).old\nexec /usr/bin/perl -e 'use IO::Socket::UNIX; $s = IO::Socket::UNIX->new(Local => $ARGV[0], Listen => 5) or die; print \"in its place\\n\"; $c = $s->accept; close $s if $ARGV[1]; print \"asked\\n\"; <STDIN>; print \"over\\n\"' $(cat sock$1) $2"
 say S h=1; . ./own.sh; $PH_BIN; echo "code $?"
 say T h=2; . ./own.sh; $PH_BIN; echo "code $?"
-expect@8 S.text~="φactory"
-expect@8 T.text~="φactory" T.text~=" 1 "
+expect@8 S.text~="φantom"
+expect@8 T.text~="φantom" T.text~=" 1 "
 # One that was being killed: nobody listens any more, and the window says what it does in r08.
 say N sh mute.sh 1 dies
 expect N.text~="in its place"

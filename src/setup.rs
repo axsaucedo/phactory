@@ -222,7 +222,7 @@ fn banners(how: &mut How) -> Result<String, String> {
         said += "notifications are on (ph set mode=on); ph set mode=log only writes them down\n";
     }
     if how.banners {
-        said += "The first time you click a notification, macOS asks once whether φactory may control Ghostty. Click Allow:\nthat is how the window with ph comes to the front. If you do not, Ghostty comes forward as it stands.\n";
+        said += "The first time you click a notification, macOS asks once whether φantom may control Ghostty. Click Allow:\nthat is how the window with ph comes to the front. If you do not, Ghostty comes forward as it stands.\n";
     }
     Ok(said)
 }

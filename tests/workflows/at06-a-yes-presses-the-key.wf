@@ -1,4 +1,4 @@
-# A dialog on the screen of a session comes to the Phactory Floor whole, and a yes there presses the key that this dialog has for
+# A dialog on the screen of a session comes to the Phantom Floor whole, and a yes there presses the key that this dialog has for
 # yes: never the one that allows more than this once. If it has changed since, nothing is pressed. The dialogs are drawn as Claude
 # Code 2.1.358 draws them, by a stand-in.
 ref: the host user, 28 December 2026: "this means pressing ctrl+x o, or responding with 'yes' or actually setting the permsissions."
@@ -28,7 +28,7 @@ expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="dialog A lasting=false yes=Enter no=Down Down Enter:  Bash command" S.text~="gh workflow run nightly" S.text~="Esc to cancel" S.text~="listed-2"
 type p4 "yes\r"
-expect@5 A.text~="pressed \"\\r\"" p4.text~="A has the yes" mandate-ledger.md.lines=1 mandate-ledger.md.last~="yes on its card of the Phactory Floor, by keys from a terminal window, Enter pressed there"
+expect@5 A.text~="pressed \"\\r\"" p4.text~="A has the yes" mandate-ledger.md.lines=1 mandate-ledger.md.last~="yes on its card of the Phantom Floor, by keys from a terminal window, Enter pressed there"
 say A finish
 # No, and a question that has changed since the card was read.
 say A dialog perm
@@ -131,5 +131,5 @@ expect@10 asks~="A dialog"
 say S clear; sh asks.sh
 expect@5 S.text~="dialog A lasting=true yes=Down Enter no=Enter:  Trust this repository?" S.text~="/work/shop"
 type p4 "yes\r"
-expect@5 A.text~="pressed \"" A.text~="[B" mandate-ledger.md.last~="yes on its card of the Phactory Floor"
+expect@5 A.text~="pressed \"" A.text~="[B" mandate-ledger.md.last~="yes on its card of the Phantom Floor"
 say A finish

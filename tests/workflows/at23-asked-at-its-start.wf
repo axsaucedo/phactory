@@ -63,7 +63,7 @@ type p3 "2 M\r"
 expect@5 p3.text~="this answer lasts beyond this question, so it is given in its tab, M; nothing was answered" M.text!~="chose" mandate-ledger.md.lines=0
 # The plain no, for both.
 type p3 "1 I\r"
-expect@5 I.text~="chose: No, disable external imports" mandate-ledger.md.lines=1 mandate-ledger.md.last~="answer 1 (No, disable external imports) on its card of the Phactory Floor"
+expect@5 I.text~="chose: No, disable external imports" mandate-ledger.md.lines=1 mandate-ledger.md.last~="answer 1 (No, disable external imports) on its card of the Phantom Floor"
 type p3 "3 M\r"
 expect@5 M.text~="chose: Continue without using this MCP server" mandate-ledger.md.lines=2
 # Answered in its tab, the card goes with the question.

@@ -47,7 +47,7 @@ jobs:
       - name: Pack what the tests run
         run: >
           tar czf built.tgz target/release/ph target/tools/release/runner target/tools/release/phfake
-          target/helper/release/phactory-notify deps/md-editor/target/release/md-editor shipped
+          target/helper/release/phantom-notify deps/md-editor/target/release/md-editor shipped
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: built
@@ -180,7 +180,7 @@ jobs:
       - run: cargo build --release --locked
       - run: cargo build --release --locked --manifest-path tools/runner/Cargo.toml --target-dir target/tools
       - run: cargo build --release --locked --manifest-path helper/Cargo.toml --target-dir target/helper
-      - run: tar czf built.tgz target/release/ph target/tools/release/runner target/tools/release/phfake target/helper/release/phactory-notify
+      - run: tar czf built.tgz target/release/ph target/tools/release/runner target/tools/release/phfake target/helper/release/phantom-notify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: built-linux

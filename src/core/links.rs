@@ -1,5 +1,5 @@
 // A click on a link to a file, which opens the file in the reader beside the pane, or to a folder, which opens it in Neovim there, and on
-// the ID of a card in the phantom's pane, which opens that card on the Phactory Floor.
+// the ID of a card in the phantom's pane, which opens that card on the Phantom Floor.
 // Not here: how a link gets into the frame (draw.rs), what the mouse does else
 // (keys.rs), and what shows which kind of file (view.rs).
 use super::keys::CLICK_TIME;
@@ -85,7 +85,7 @@ impl Core {
     /// The Floor finds the ID in a file, whole or not at all, and opens the card, once a comment that is typed there has ended.
     fn open_card(&mut self, id: &str) {
         let (Some(dir), Some(floor)) = (self.dir().map(|d| format!("{d}/phantom/board")), self.panel()) else {
-            return self.say("not opened", "the Phactory Floor is not there".into());
+            return self.say("not opened", "the Phantom Floor is not there".into());
         };
         let new = format!("{dir}/.open.new");
         match std::fs::write(&new, id).and_then(|()| std::fs::rename(&new, format!("{dir}/.open"))) {

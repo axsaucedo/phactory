@@ -802,10 +802,10 @@ pub struct Bar {
     pub apart: bool,
 }
 
-/// The logo whole, and the letter alone: it never goes. The "ph" of phactory is the
+/// The logo whole, and the letter alone: it never goes. The "ph" of phantom is the
 /// Greek letter phi.
 fn logos(ascii: bool) -> [&'static str; 2] {
-    if ascii { [" phactory  ", " ph  "] } else { [" φactory  ", " φ  "] }
+    if ascii { [" phantom  ", " ph  "] } else { [" φantom  ", " φ  "] }
 }
 
 /// The most and the fewest characters of a tab's name. Where they do not fit with the fewest the row scrolls.

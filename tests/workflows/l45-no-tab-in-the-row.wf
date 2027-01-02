@@ -13,7 +13,7 @@ expect@5 H.code=0 G.row.0!~="1 " G.fx=on G.fx.lead="idle in front" G.fx.front=no
 expect G.fx.tabs=1 G.fx.tab.1=10,1 G.fx.tab.1.hidden=1 G.fx.tab.1.state=none
 # A tab that comes has the first place in the row again.
 phrun R new --no-focus -n S -- /bin/sh
-expect@5 G.fx.tabs=1 G.fx.tab.1.hidden=0 G.fx.front=none G.row.0~=" φactory   1 "
+expect@5 G.fx.tabs=1 G.fx.tab.1.hidden=0 G.fx.front=none G.row.0~=" φantom   1 "
 kill S
 gone S
 expect@5 G.fx=on G.fx.tabs=1 G.fx.tab.1=10,1 unhandled=0

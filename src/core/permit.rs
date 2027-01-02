@@ -1,5 +1,5 @@
 // The permission questions that Claude Code has handed to ph (permit.rs beside main.rs), and whose answer to one counts: that of
-// the Phactory Floor, right after a key of the host user on it. Not that of a session, and not a line in the
+// the Phantom Floor, right after a key of the host user on it. Not that of a session, and not a line in the
 // phantom's chat, since what is typed there can be typed by a program. Each question has a code of its own.
 use super::Core;
 use super::answers::Effect;
@@ -409,18 +409,18 @@ impl Core {
         }
     }
 
-    /// The program of the Phactory Floor, if it is that which asks: its pane and its pid. Not one that it starts, either, since only
+    /// The program of the Phantom Floor, if it is that which asks: its pane and its pid. Not one that it starts, either, since only
     /// its own process has the card and the key.
     pub(super) fn floor_of(&self, r: &Req) -> Result<(PaneId, i32), String> {
         let floor = self.panel().and_then(|id| self.panes.get(&id)).filter(|p| !r.claims && r.from == p.name && r.line.first() == Some(&p.pid));
-        floor.map(|p| (p.id, p.pid)).ok_or("only the program of the Phactory Floor itself answers a question; nothing was answered".into())
+        floor.map(|p| (p.id, p.pid)).ok_or("only the program of the Phantom Floor itself answers a question; nothing was answered".into())
     }
 
     /// The same, right after a key or a click of the host user there.
     pub(super) fn by_their_key(&self, r: &Req) -> Result<(), String> {
         let (id, _) = self.floor_of(r)?;
         if !self.panes[&id].just_keyed(5) {
-            return Err("ph has seen no key of the host user on the Phactory Floor just now; nothing was answered".into());
+            return Err("ph has seen no key of the host user on the Phantom Floor just now; nothing was answered".into());
         }
         Ok(())
     }
@@ -475,7 +475,7 @@ impl Core {
         let name = self.name_of(Some(a.pane));
         let why = if r.title.is_empty() { String::new() } else { format!(" ({})", r.title) };
         // First the ledger, and no more than ph knows: that keys came from a window of a terminal app, and not who pressed them.
-        self.ledger(&format!("{name} asked for a permission ({}), {word}{why} on its card of the Phactory Floor, by keys from a terminal window: {}", a.code, json!(a.text)))?;
+        self.ledger(&format!("{name} asked for a permission ({}), {word}{why} on its card of the Phantom Floor, by keys from a terminal window: {}", a.code, json!(a.text)))?;
         let mut a = self.permits.asks.remove(i);
         if let Some(found) = a.found.take_if(|_| word == "yes") {
             self.log(json!({"pane": name, "permit": a.code, "answer": word}));

@@ -1,5 +1,5 @@
 # A message that comes while a session is compacted would cancel that. So it is held, and goes in once it is over, in its order. An
-# answer from the Phactory Floor is refused with the reason, so its card stays, and nothing of it is typed.
+# answer from the Phantom Floor is refused with the reason, so its card stays, and nothing of it is typed.
 # If nobody can say how it ended, the messages go in after 6 minutes.
 ref: own
 size 200 45
