@@ -27,6 +27,7 @@ When `PH_PANE` is set, you run in Phantom (the command `ph`), where many agent s
 - Find a past session: `ph find WORDS`, then `ph open ID`.
 - Show the host user a page: `ph view FILE`, then end your turn. ph tells you when the host user closes it and where the comments are. Ask before you act on a comment marked (unfinished). If a session started you, give it the path instead.
 - Open many sessions at once: `ph apply`. Run something at set times: `ph auto add`. `ph help COMMAND` explains each.
+- To show numbers, run `charts FILE.csv --line X Y --by NAME`, or `--bars` or `--rows`. You get letters that you can read yourself. For the host user, add `--live` in a pane, or write a picture with `--png FILE`. `charts --help` has the rest.
 
 ### Guides
 
