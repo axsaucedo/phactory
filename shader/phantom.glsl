@@ -851,7 +851,7 @@ vec3 sideIcons(vec3 col, vec2 p, vec4 text, int row, int w) {
     float x = floor((p.x - text.x) / CELL.x), lit = float(w & 1), left = text.x + CELL.x;
     vec2 at = vec2(left + floor(CELL.x * 0.25), ORG.y + float(row) * CELL.y + floor(CELL.y * MARKY) - floor(capSize() * 0.5));
     if (x == 1.0 || x == 2.0) col = src(vec2(text.x + CELL.x * 0.6, p.y));
-    HOT = WAITS && g >= 18;
+    HOT = WAITS && g >= 18 && g <= 20;
     // After C-a: the letter that is in the cell, moved to the middle of the tile. Where that is was measured in Ghostty; a tall one is higher.
     if (g == 18 || g == 19) return tile(col, p, at, lit, letterAt(p - at - capSize() * 0.5, vec2(left + CELL.x * 0.5, ORG.y + (float(row) + (g == 18 ? 0.59 : 0.49)) * CELL.y)));
     return icon(col, p, at, g, lit);

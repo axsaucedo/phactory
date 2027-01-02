@@ -425,7 +425,7 @@ impl Core {
     }
 
     pub(super) fn entry_icon(&self, name: &str) -> u32 {
-        self.feeds.iter().find(|f| f.name == name).map_or(plug::ICON, |f| f.icon)
+        self.feeds.iter().find(|f| f.name == name).map_or_else(|| self.icon_of(name), |f| f.icon)
     }
 
     pub(super) fn feed_of(&self, id: PaneId) -> Option<String> {

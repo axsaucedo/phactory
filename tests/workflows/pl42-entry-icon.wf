@@ -17,10 +17,17 @@ expect@10 feeds~="disk" feeds~="shop"
 type D "{\"op\":\"entry\",\"text\":\"67Gi free\"}\r"
 type F "{\"op\":\"entry\",\"text\":\"12 are open\"}\r"
 expect T.row.6~=" :  disk" T.row.6~="67Gi free" T.row.7~=" :  shop" T.row.7~="12 are open" G.fx.icon.6=disk G.fx.icon.7=plugin
-# As wide as both need, and one column less.
+# As wide as both need, and one column less. Without icons the name is only cut, or nothing would say whose entry it is.
 phrun L set width=21
-expect side=21 T.row.6~=":  disk 67Gi free" T.row.7~="12 are open" T.row.7!~="shop"
+expect side=21 G.row.6~=":  disk 67Gi free" G.row.7~="12 are open" G.row.7!~="shop"
 phrun L set width=20
-expect side=20 T.row.6!~="disk" T.row.6~="67Gi free"
+expect side=20 G.row.6!~="disk" G.row.6~="67Gi free" T.row.6~="di" T.row.6~="67Gi free"
 phrun P plugins
 expect P.out~="icon = moon is not plugin, disk, branch"
+# One that ph started and that has ended keeps its icon.
+write plugins/zero/plugin.conf "about = it ends\nicon = branch\nfeed = ./go"
+write plugins/zero/go "#!/bin/sh\nexit 1\n"
+say S chmod +x plugins/zero/go; echo re''ady
+expect S.text~="ready"
+phrun Z plugins restart zero
+expect@10 G.row.8~="ended" G.fx.icon.8=branch

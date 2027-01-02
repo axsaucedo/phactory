@@ -1191,8 +1191,8 @@ impl Core {
         for (id, name, says) in self.feed_entries() {
             let on = id == at;
             let icon = fx::Icon { which: self.entry_icon(&name), lit: on, ..Default::default() };
-            // Without room for both, the name goes and what it says stays: the icon says whose it is.
-            let whole = says.is_empty() || 4 + columns(&name) + 2 + columns(&says) <= r.w;
+            // Without room for both, the name goes and what it says stays: the icon says whose it is, so without icons the name is only cut.
+            let whole = !self.side_icons(b) || says.is_empty() || 4 + columns(&name) + 2 + columns(&says) <= r.w;
             let name = if whole { format!(" {name}") } else { String::new() };
                         head.push(Line { pane: Some(id), text: vec![(" : ".into(), if on { ink_of(true) } else { lead }), (name, ink_of(on))], right: vec![(says, plain)], wash: if on { 2 } else { 0 }, icon, ..Default::default() });
         }
