@@ -11,6 +11,7 @@ newtab S /bin/sh
 write tool.sh "mkdir bin; printf '#!/bin/sh\\necho opened $1 >> opened.log\\n' > bin/open; printf '#!/bin/sh\\necho \"BAT $*\"; cat > /dev/null; echo end; read x\\n' > bin/bat; chmod +x bin/*; PATH=$PWD/bin:$PATH; git init -q; git config user.email a@b.c; git config user.name a; i=0; while [ $i -lt 50 ]; do i=$((i+1)); echo \"line $i\"; done > code.rs; git add code.rs; git commit -qm one; echo ready-$((1+1))"
 write doc.md "# Plan\n\nFirst we build it."
 write page.html "<h1>no</h1>"
+write gif.py "import base64, sys; b = base64.b64decode('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='); open('film.gif', 'wb').write(b); f = open('long.gif', 'wb'); f.write(b); f.truncate((20 << 20) + 1); print('gifs-' + str(1 + 1))"
 say S . ./tool.sh
 expect S.text~="ready-2"
 term G 160 40 +shader
@@ -20,23 +21,27 @@ expect S.text~="opened page.html outside of ph" popup= tabs=1
 say S clear; $PH_BIN view code.rs --line 30 --split
 expect G.screen~="READING  code.rs" G.screen~="30/50" focus=p2 popup=
 kill p2
+# A GIF moves in the editor, and the Mac's own program for it doesn't play one. One that is too large for the editor opens as other pictures do.
+say S clear; python3 gif.py; $PH_BIN view long.gif; $PH_BIN view film.gif
+expect S.text~="gifs-2" S.text~="opened long.gif outside of ph" S.text!~="opened film.gif" popup= focus=p3 p3.over=S G.screen~="READING  film.gif"
+kill p3
 say S clear; $PH_BIN view --diff HEAD; $PH_BIN view --diff nothing; $PH_BIN view none.md
 expect S.text~="nothing has changed since HEAD" S.text~="git diff nothing failed" S.text~="no file none.md" popup=
 say S echo more >> code.rs; clear; $PH_BIN view --diff HEAD code.rs
-expect popup= focus=p3 p3.over=S G.screen~="READING  code-2.diff" G.screen~="code.rs since HEAD"
-kill p3
-say S clear; $PH_BIN view doc.md --tab
-expect tabs=2 G.screen~="q closes" focus=p4
+expect popup= focus=p4 p4.over=S G.screen~="READING  code-2.diff" G.screen~="code.rs since HEAD"
 kill p4
+say S clear; $PH_BIN view doc.md --tab
+expect tabs=2 G.screen~="q closes" focus=p5
+kill p5
 termclose G
 term H 160 40
 expect clients=1 tabs=1
 say S clear; $PH_BIN view doc.md
-expect popup= focus=p5 p5.over=S p5.text~="BAT" p5.text~="doc.md" S.text~="ph: no window that shows pictures is attached, so it is shown as it is written, without comments"
-kill p5
-say S clear; $PH_BIN view code.rs --line 30 --split
-expect p6.text~="--pager=less -R +20g --highlight-line 30" focus=p6
+expect popup= focus=p6 p6.over=S p6.text~="BAT" p6.text~="doc.md" S.text~="ph: no window that shows pictures is attached, so it is shown as it is written, without comments"
 kill p6
-say S clear; $PH_BIN view --diff HEAD code.rs
-expect p7.over=S p7.text~="-l diff"
+say S clear; $PH_BIN view code.rs --line 30 --split
+expect p7.text~="--pager=less -R +20g --highlight-line 30" focus=p7
 kill p7
+say S clear; $PH_BIN view --diff HEAD code.rs
+expect p8.over=S p8.text~="-l diff"
+kill p8

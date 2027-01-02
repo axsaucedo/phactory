@@ -13,7 +13,7 @@ GHOSTTY_DIR        := deps/ghostty-vt
 
 # The one place the editor is pinned that shows pages: a project of its own, and the two engines that
 # it is built from. EDITOR_FROM=PATH takes a commit from a checkout, before it is pushed.
-EDITOR_AT    := c0c7c521ffccac0c332cef19748fe1f1e34f7388
+EDITOR_AT    := a896a4433be676bde1230ae09f06b35ad11cce5f
 EDITOR_FROM  ?= https://github.com/axsaucedo/md-editor.git
 VIM_AT       := 65793cb2e2f39382825e16088dacf1fd620ca114
 VIM_FROM     ?= https://github.com/axsaucedo/rustvim.git
@@ -255,7 +255,7 @@ test-part: build tools ## Run one part of all workflows: make test-part PART=2/8
 FAST_IN := target/fast
 FAST := $(CURDIR)/$(FAST_IN)/root/
 FAST_AS := target/release/ph target/tools/release/runner target/tools/release/phfake
-fast-build: | $(GHOSTTY_DIR)/VERSION
+fast-build: editor | $(GHOSTTY_DIR)/VERSION
 	cargo build --offline --locked --manifest-path tools/fast/Cargo.toml --target-dir $(FAST_IN)
 	@mkdir -p tmp $(FAST)forks $(FAST)target/release $(FAST)target/tools/release
 	@for f in $$(git ls-files | cut -d/ -f1 | sort -u) deps; do [ -L $(FAST)$$f ] || ln -s $(CURDIR)/$$f $(FAST)$$f; done
