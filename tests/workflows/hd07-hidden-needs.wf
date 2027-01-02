@@ -17,17 +17,17 @@ expect sound.state=idle mixer.state=idle
 say water "$PH_BIN" needs The water shader needs a 40 MB texture pack. Download it, or not?
 expect@5 water.kind=needs
 advance 3000
-expect@5 T.screen~="│ NEEDS YOU      1 │" T.screen~=" water      now │" T.screen~="│  The water       │" T.screen~="│  shader needs a  │" T.screen!~="or not?" T.row.35~="1 blocked" banners.lines=1 banners.last~="post	water	water	" banners.last~="	water · " banners.last~="The water shader needs a 40 MB texture pack."
+expect@5 T.screen~="│ NEEDS YOU      1 │" T.screen~=" water      now │" T.screen~="│  The water       │" T.screen~="│  shader needs a  │" T.screen!~="or not?" T.row.35~="1 blocked" banners.lines=0
 say sound work
 say sound finish
 expect sound.state=done
 advance 30000
-expect T.screen~="│ NEEDS YOU      2 │" T.screen~="sound      now │" T.screen!~="phfake     now" banners.lines=2
+expect T.screen~="│ NEEDS YOU      2 │" T.screen~="sound      now │" T.screen!~="phfake     now" banners.lines=0
 say mixer work
 say mixer needs Louder?
 expect@5 mixer.kind=needs
 advance 3000
-expect@5 banners.lines=3 banners.last~="	mixer · claude	" banners.last~="Louder?"
+expect@5 banners.lines=0 notify.jsonl.last~="a question, which waits in the list"
 # To the one that has waited longest, and round.
 phrun GO focus --waiting
 expect focus=water T.row.0~="· water"

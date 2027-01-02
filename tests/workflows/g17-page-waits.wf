@@ -30,11 +30,11 @@ expect A.state=working A.kind=needs A.msg="read doc.md" G.screen~="read doc.md" 
 phrun J ls --json
 expect J.out~="\"over\":\"A\"" J.out!~="\"zoomed\":true"
 phbg W wait p4 --state closed
-# Its turn ends: it waits for him, and there is one notification.
+# Its turn ends: it waits for him. A page is a question, so there is no notification (a19).
 say S sh cue.sh finish
 expect A.state=blocked A.kind=needs A.msg="read doc.md" tab.2.mark=blocked G.row.39~="▲ 1 blocked"
 advance 3000
-expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="	read doc.md	"
+expect@5 banners.lines=0 notify.jsonl.last~="a question, which waits in the list"
 phrun I waiting
 expect I.out~="read doc.md"
 # What he types goes on where he is.
@@ -50,7 +50,7 @@ phrun GO focus --waiting
 expect focus=p4 active=2 G.screen~="q closes" A.state=blocked W.code=
 advance 6000
 # Each is written by a program of its own, so on a busy Mac either of the two can be the last.
-expect@5 banners.lines=3 banners~="clear	A" banners~="post	B"
+expect@5 banners.lines=0
 phrun GO focus --waiting
 expect focus=p5
 phrun GO focus --waiting
@@ -68,7 +68,7 @@ termkeys G q
 expect W.code=0 focus=S tab.2.panes=A,B,p5 A.shown=idle A.kind= A.msg= B.state=blocked
 # That its turn has ended is no news now: he looks at it.
 advance 3000
-expect banners.lines=4 banners.last="clear	B"
+expect banners.lines=0
 focus S
 say S clear; cat notes/doc-1.txt; echo looked-$((1+1))
 expect S.text~="doc.md:1: good\n    > Plan\nlooked-2"

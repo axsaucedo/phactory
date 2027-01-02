@@ -26,8 +26,6 @@ const KEPT: usize = 1000;
 const COMMAND: i64 = 10 * 60;
 const CALM: i64 = 15 * 60;
 const TURN: i64 = 30 * 60;
-/// The kind of its row (inbox.rs).
-pub(super) const HANGS: &str = "hangs";
 /// More processes than one pane has below it.
 const MANY: usize = 400;
 

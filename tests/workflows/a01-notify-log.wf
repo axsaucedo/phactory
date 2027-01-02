@@ -1,9 +1,9 @@
 # At first ph only writes down what notifications it would send: one line for each
 # decision, with the reason, and nothing reaches the screen. An agent that is
-# answered within the wait is nothing; one that finishes is news, however short it
-# worked. The log has the notification's words only where there would
+# answered within the wait is nothing, and neither is one that finishes. The log has the notification's words only where there would
 # be a notification. ph notify log reads it back for him, or for an agent as JSON.
 # 27 December 2026: every row of the list has a notification, and nothing else has one, wherever he is. The owner: "any notifications that i get should get banners. no choosing of one vs other. etc."
+# 2 January 2027: only what cannot go on without him has a notification (a19). What has finished has its row, and the log says why it has none.
 ref: own
 size 120 40
 newtab S
@@ -27,11 +27,11 @@ expect A.state=working
 advance 125000
 say A finish
 advance 3000
-expect@5 notify.jsonl.lines=3 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="finished after 2 min"
+expect@5 notify.jsonl.lines=3 notify.jsonl.last~="\"decision\":\"nothing\"" notify.jsonl.last~="finished, and waits for nothing"
 say A work
 say A finish
 advance 3000
-# He has not read that it finished, so this is the same row, which has had its notification.
+# He has not read that it finished, so this is the same row, of which the log has its line.
 expect notify.jsonl.lines=3
 # He has been there and gone again, and then an end is a new row.
 term X 120 40
@@ -41,7 +41,7 @@ termclose X
 say A work
 say A finish
 advance 3000
-expect@5 notify.jsonl.lines=4 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="finished after 1 s"
+expect@5 notify.jsonl.lines=4 notify.jsonl.last~="\"decision\":\"nothing\"" notify.jsonl.last~="finished, and waits for nothing"
 say A fail
 expect notify.jsonl.lines=5 notify.jsonl.last~="\"decision\":\"log\"" notify.jsonl.last~="failed"
 # He looks at it now, and is told as well. From 25 December 2026 until the decision above he was not. Then he is in ph on another tab, which is no reason to hold a
@@ -62,7 +62,7 @@ say X exit 3
 expect X.exit=3 notify.jsonl.lines=8 notify.jsonl.last~="failed: ended with 3"
 expect banners.lines=0
 phrun L notify log
-expect L.code=0 L.out~="7 would have been sent: 2 blocked, 3 failed, 2 finished" L.out!~="in the tab in front of you" L.out~="claude: asks for permission: edit main.go" L.out!~="too short" L.out!~="work=" L.out~="1 blocked, answered in time"
+expect L.code=0 L.out~="5 would have been sent: 2 blocked, 3 failed" L.out!~="in the tab in front of you" L.out~="claude: asks for permission: edit main.go" L.out!~="too short" L.out!~="work=" L.out~="1 blocked, answered in time"
 phrun J notify log --since 1h --json
 expect J.code=0 J.out~="[{" J.out~="\"decision\":\"log\""
 phrun O set mode=off

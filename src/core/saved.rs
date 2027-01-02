@@ -672,6 +672,7 @@ impl Core {
         }
         self.missing.also(unknown);
         self.notify.restore(s.notify, self.announced());
+        self.still_waits();
         // Panes that failed to start, and those of runs, leave the layout.
         let gone: Vec<PaneId> = used.into_iter().filter(|i| !self.panes.contains_key(i)).collect();
         for id in gone {

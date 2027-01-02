@@ -1,11 +1,12 @@
 # Whether a notification is sent depends on notifications being on, not on whether he is
-# in ph (his rule of 23 December): an agent that finishes in another tab while he is
+# in ph (his rule of 23 December): an agent that fails in another tab while he is
 # attached, with the window in front, has one. From 25 to 27 December 2026 what was in the tab in front of that
 # window had none. Now it has: only the end of a turn that he sees in the pane he is in has none, since that is no row. A setting in the
 # layout that ph does not know is ignored.
 # Unless he has said otherwise, what needs him makes a sound and the rest does not. A
 # settings file that says `none` goes on doing so.
 # 27 December 2026: every row of the list has a notification, and nothing else has one, wherever he is. The owner: "any notifications that i get should get banners. no choosing of one vs other. etc."
+# 2 January 2027: only what cannot go on without him has a notification (a19). What has finished has its row, and the log says why it has none.
 ref: own
 size 120 40
 newtab S /bin/sh
@@ -17,9 +18,9 @@ expect N.code=0
 phrun N set
 expect N.out!~="\ninside" N.out~="sound    blocked"
 say A work
-say A finish
+say A fail
 advance 3000
-expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="finished after" banners.last~="	none	" notify.jsonl.last~="\"decision\":\"sent\""
+expect@5 banners.lines=1 banners.last~="post	A	A	" banners.last~="	failed" banners.last~="	none	" notify.jsonl.last~="\"decision\":\"sent\""
 focus A
 advance 5500
 expect@8 looking=true focus=A banners.lines=2 banners.last="clear	A"
@@ -42,18 +43,18 @@ expect banners.lines=5 banners.last~="	failed" notify.jsonl.last~="\"decision\":
 termraw T "\x1b[I"
 advance 5500
 expect@8 looking=true banners.lines=6 banners.last="clear	A"
-# Two agents side by side in the tab in front end: the one beside him has one, and the one he is in is no row. The
-# same two in a tab behind: one each, but not again for a row that is there already.
+# Two agents side by side in the tab in front end: the one beside him is a row, and the one he is in is none. The
+# same two in a tab behind: a row each, but not again for a row that is there already.
 split A h B fake:claude agent
 expect@10 B.state=idle focus=B banners.lines=6 notify.jsonl.lines=4
 say A work
 say A finish
 advance 3000
-expect@5 notify.jsonl.lines=5 notify.jsonl.last~="\"pane\":\"A\"" notify.jsonl.last~="\"decision\":\"sent\"" banners.lines=7
+expect@5 notify.jsonl.lines=5 notify.jsonl.last~="\"pane\":\"A\"" notify.jsonl.last~="finished, and waits for nothing" banners.lines=6
 say B work
 say B finish
 advance 3000
-expect notify.jsonl.lines=5 banners.lines=7
+expect notify.jsonl.lines=5 banners.lines=6
 focus S
 say A work
 say A finish
@@ -62,16 +63,16 @@ expect notify.jsonl.lines=5
 say B work
 say B finish
 advance 3000
-expect@5 banners.last~="post	B	B	" banners.last~="	sound	" notify.jsonl.lines=6
+expect@5 notify.jsonl.last~="\"pane\":\"B\"" notify.jsonl.lines=6
 # He comes to the tab, and one pane hides the other: that one he does not see.
 focus B
 termkeys T C-a z
 expect tab.2.zoom=B
 advance 5500
-expect@8 banners.lines=10 banners.last="clear	B"
+expect banners.lines=6
 say A work
 say A fail
-expect banners.lines=11 banners.last~="post	A	A	" banners.last~="	failed"
+expect banners.lines=7 banners.last~="	sound	" banners.last~="post	A	A	" banners.last~="	failed"
 # A daemon of its own, whose saved settings are then given three that it does not know.
 write old.sh "export PH_SOCK=$PH_RUN_DIR/old-$$.sock PH_DIR=$PWD/own PH_DEFAULT_CMD=/bin/sh\nstart() { $PH_BIN daemon $PH_SOCK own/layout.json restore > d.txt 2>&1 & d=$!; while ! $PH_BIN ls > ls.txt 2>&1; do sleep 0.1; done; }\nmkdir own; start; $PH_BIN set wait=7 sound=none > set.txt\nwhile ! grep -q '\"wait\":\"7\"' own/settings.json 2>/dev/null; do sleep 0.1; done; kill -9 $d; wait\nperl -pi -e 's/\"notify\": *\\{/$&\"inside\":\"on\",\"work\":\"120\",\"cap\":\"1\",/' own/settings.json; grep -q '\"inside\":\"on\"' own/settings.json && echo saved: ok\nstart; $PH_BIN set > now.txt && grep -q '^wait *7' now.txt && grep -q '^sound *none' now.txt && ! grep -q -E '^(inside|work|cap)' now.txt && ! grep -q 'the setting' d.txt && echo kept: ok\n$PH_BIN kill-server; wait; rm -f $PH_SOCK*; echo end"
 say S clear; sh old.sh
