@@ -835,7 +835,7 @@ impl Core {
                 self.notify.clicked(&r.text);
                 Reply::ok()
             }
-            "version" => Reply::ok(),
+            "version" => Reply::text(self.built.clone()),
             "get-buffer" => Reply { ok: true, text: self.buffer.clone(), ..Default::default() },
             "kill-server" => {
                 // Stop on purpose: forget the layout so the next start is empty.

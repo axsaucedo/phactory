@@ -54,7 +54,7 @@ export PH_EDITOR_BIN := $(CURDIR)/$(EDITOR)
 export PH_SHIPPED := $(CURDIR)/shipped
 
 .DEFAULT_GOAL := help
-.PHONY: fast fast-map fast-run fast-build record record-help help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick test-part lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
+.PHONY: newest fast fast-map fast-run fast-build record record-help help setup build build-quick editor-source editor-fetch editor floor installable install uninstall upgrade dev-reinstall helper dist tools test test-all test-quick test-part lint shader-check battery crash bench bench-update bench-quick bench-drive bench-drive-update bench-drive-table built answers answers-broken clean list-check ffi modgraph skill skill-check kill-check names-check skill-eval agents-real film tests
 
 # The usual name works too. `install` is not an alias: here it puts the built ph
 # on your PATH.
@@ -102,6 +102,9 @@ editor-fetch:
 	@[ -e deps/md-editor/tmp/fetched ] || { $(EDITOR_MAKE) $(CURDIR)/deps/md-editor/tmp/engine/Cargo.toml $(CURDIR)/deps/md-editor/tmp/micro-mermaid/Cargo.toml \
 		&& cargo fetch --locked --manifest-path deps/md-editor/Cargo.toml && touch deps/md-editor/tmp/fetched; }
 
+newest: ## The first step of a bundle: pin the newest md-editor and its engines, if its whole run was green on that commit. Needs the network
+	@sh tools/newest.sh
+
 editor: editor-source ## Build md-editor, which shows the pages of ph view and ph edit (deps/md-editor, at the commit pinned above)
 	@$(EDITOR_MAKE) build
 
@@ -111,7 +114,7 @@ floor: editor-source ## Build the Phactory Floor into shipped/floor, which stand
 	@if (export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true; $(call pinned,phactory-floor,$(FLOOR_FROM),$(FLOOR_AT))) 2>/dev/null; then \
 		set -e; mkdir -p deps/phactory-floor/deps; ln -sfn ../../md-editor deps/phactory-floor/deps/md-editor; \
 		cargo build --release --locked --manifest-path deps/phactory-floor/Cargo.toml --target-dir deps/phactory-floor/target; \
-		rm -rf $(FLOOR_BUILT); mkdir -p shipped/floor/target/release; cd deps/phactory-floor; cp -R bin store.py work.py pieces.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; \
+		rm -rf $(FLOOR_BUILT); mkdir -p shipped/floor/target/release; cd deps/phactory-floor; cp -R bin store.py work.py pieces.py ../../shipped/floor/; cp target/release/board ../../shipped/floor/target/release/; echo $(FLOOR_AT) > ../../shipped/floor/target/release/board.at; \
 		[ ! -f docs/cards.md ] || { mkdir ../../shipped/floor/docs; cp docs/cards.md ../../shipped/floor/docs/; }; \
 	else echo "The Phactory Floor cannot be fetched from $(FLOOR_FROM): one that was built or installed before stays, and without one ph works all the same."; fi
 
@@ -123,9 +126,10 @@ installable:
 	@case ":$$PATH:" in *":$(HOME)/.local/bin:"*) ;; *) echo "~/.local/bin is not on your PATH; copy $(PH) somewhere that is"; exit 1;; esac
 	@test -d $(HOME)/.local/bin || { echo "~/.local/bin does not exist; copy $(PH) somewhere on your PATH"; exit 1; }
 
-# The plugins that come with ph, into the folder $(1). A Floor that is there stays where this checkout has none, as a fresh clone without a network.
+# The plugins that come with ph, into the folder $(1), and from which commits all of it was built: the ph that starts there says it to ph work. A Floor that is there stays where this checkout has none, as a fresh clone without a network.
 put_shipped = rm -rf $(1)/shipped.old; [ ! -d $(1)/shipped ] || mv $(1)/shipped $(1)/shipped.old; cp -R shipped $(1)/; \
-	[ -x shipped/floor/bin/board ] || [ ! -x $(1)/shipped.old/floor/bin/board ] || { rm -rf $(1)/shipped/floor && mv $(1)/shipped.old/floor $(1)/shipped/; }; rm -rf $(1)/shipped.old
+	[ -x shipped/floor/bin/board ] || [ ! -x $(1)/shipped.old/floor/bin/board ] || { rm -rf $(1)/shipped/floor && mv $(1)/shipped.old/floor $(1)/shipped/; }; rm -rf $(1)/shipped.old; \
+	echo "$$(git diff --quiet HEAD && git rev-parse HEAD) $(EDITOR_AT) $(VIM_AT) $(MERMAID_AT)" > $(1)/shipped/built
 
 # The app for notifications goes with it, so that `ph setup` needs no repository.
 install: installable build helper editor floor ## Copy ph to ~/.local/bin (it must exist and be on your PATH), and its app for notifications, md-editor and the Phactory Floor to ~/.local/share/ph
@@ -135,6 +139,7 @@ install: installable build helper editor floor ## Copy ph to ~/.local/bin (it mu
 	@mkdir -p $(HOME)/.local/share/ph && rm -rf $(HOME)/.local/share/ph/φactory.app
 	@ditto $(APP) $(HOME)/.local/share/ph/φactory.app
 	@cp $(EDITOR) $(HOME)/.local/share/ph/md-editor.new && mv $(HOME)/.local/share/ph/md-editor.new $(HOME)/.local/share/ph/md-editor
+	@cmp $(EDITOR) $(HOME)/.local/share/ph/md-editor && echo "md-editor is that of $(EDITOR_AT)"
 	@$(call put_shipped,$(HOME)/.local/share/ph)
 	@# ph work is a copy of these files, where somebody has it, so it goes along. One added with ph plugins add
 	@# is left alone: ph has the checksum of its files, and ph plugins update brings the new ones.
