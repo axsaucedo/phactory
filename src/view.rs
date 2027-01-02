@@ -13,6 +13,9 @@ use std::process::Command;
 /// A longer file opens in less, which is there at once: the editor lays out all of it first, about 1.5 s for this much.
 const LONG: u64 = 1 << 20;
 
+/// What the editor shows of a picture at most.
+const LARGE: u64 = 20 << 20;
+
 /// Where `make install` puts md-editor, in the staging copy's folder for that one.
 pub fn editor() -> Option<PathBuf> {
     let home = std::env::var("HOME").unwrap_or_default();
@@ -74,6 +77,9 @@ fn markdown(file: &str) -> bool {
 
 /// Whether the editor shows it: text, and not too much of it.
 fn fits(file: &str) -> bool {
+    if is(file, &["gif"]) {
+        return std::fs::metadata(file).is_ok_and(|m| m.len() <= LARGE);
+    }
     std::fs::metadata(file).is_ok_and(|m| m.len() <= LONG) && std::fs::read(file).is_ok_and(|b| std::str::from_utf8(&b).is_ok())
 }
 
