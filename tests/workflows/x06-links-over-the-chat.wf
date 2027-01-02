@@ -1,0 +1,62 @@
+# A page that a click on a link opens lies over the pane that was clicked, and closing it brings that pane back exactly as it
+# was: as far back in its history, with what is typed in its input line, at its size, beside the same panes. So does
+# Neovim on a folder, whose Escape stays its own. Where no page can lie, over what floats and over another page, it opens beside,
+# as all of them did before. The host user, 2 January 2027, decided that a link opens in the same pane.
+ref: own
+write doc.md "# The plan\n\nFirst we build it."
+write code.rs "fn main() {}"
+write links.sh "i=0; while [ $i -lt 90 ]; do i=$((i+1)); echo \"line $i.\"; done; for f in doc.md code.rs .; do printf '\\033]8;;%s\\033\\\\%s\\033]8;;\\033\\\\\\n' \"$f\" \"to $f\"; done; i=0; while [ $i -lt 20 ]; do i=$((i+1)); echo \"after $i.\"; done"
+write few.sh "printf '\\033]8;;code.rs\\033\\\\%s\\033]8;;\\033\\\\\\n' code; exec cat"
+write one.few ""
+term G 160 40 +shader
+expect clients=1 tabs=1
+newtab S /bin/sh
+split S h B /bin/cat
+focus S
+expect S.size=78x36
+say S "mkdir -p plugins/few; echo ma''de"
+expect S.text~="made"
+write plugins/few/plugin.conf "opens = few\nview = /bin/sh few.sh"
+say S "PS1='> '; clear; . ./links.sh"
+expect S.text~="after 20.\n>"
+termkeys G h a l f Space a Space l i n e
+expect S.text~="> half a line"
+termraw G "\x1b[<64;10;10M\x1b[<64;10;10M\x1b[<64;10;10M"
+expect S.scroll~="3/" G.screen~="to doc.md"
+# A page of Markdown, from 3 lines back. What is typed there is the page's.
+termraw G "\x1b[<0;4;18M\x1b[<0;4;18m"
+expect focus=p4 p4.over=S p4.size=78x36 S.size=78x36 tab.2.panes=S,p4,B G.screen~="q closes" G.screen!~="to doc.md"
+termkeys G j j q
+expect focus=S tab.2.panes=S,B S.scroll~="3/" S.size=78x36 S.text~="> half a line" G.screen~="to doc.md"
+# Code.
+termraw G "\x1b[<0;4;19M\x1b[<0;4;19m"
+expect focus=p5 p5.over=S G.screen~="READING  code.rs"
+termkeys G q
+expect focus=S tab.2.panes=S,B S.scroll~="3/" S.text~="> half a line" G.screen~="to doc.md"
+# A folder. The stand-in for Neovim has the whole screen from its edit on.
+termraw G "\x1b[<0;4;20M\x1b[<0;4;20m"
+expect focus=p6 p6.over=S tab.2.panes=S,p6,B G.row.1~="─ nvim · x06-links"
+say p6 edit
+expect p6.text~="edit buffer"
+termkeys G Escape
+expect focus=p6 p6.over=S
+kill p6
+expect focus=S tab.2.panes=S,B S.scroll~="3/" S.text~="> half a line" G.screen~="to doc.md"
+# He types on where he was.
+termkeys G Space m o r e
+expect S.scroll= S.text~="> half a line more"
+termkeys G C-u
+# From a page to another: beside it, and the first one stays.
+say S $PH_BIN view one.few
+expect focus=p7 p7.over=S p7.text~="code"
+termraw G "\x1b[<0;4;3M\x1b[<0;4;3m"
+expect focus=p8 p8.over= p7.over=S tab.2.panes=S,p7,p8,B G.screen~="READING  code.rs"
+kill p8
+kill p7
+expect focus=S tab.2.panes=S,B
+# From what floats: beside, underneath it, and what floats stays. On another cell, or it is the second of two quick clicks.
+phbg F popup --size 100x100 /bin/sh few.sh
+expect popup=p9 p9.text~="code" G.screen~="code" G.screen!~="> "
+termraw G "\x1b[<0;3;3M\x1b[<0;3;3m"
+expect tab.2.panes=S,p10,B p10.over= p10.text~="READING  code.rs" popup=p9 focus=p9
+termclose G
