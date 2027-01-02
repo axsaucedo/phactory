@@ -7,8 +7,8 @@ size 200 45
 newtab S /bin/sh
 write floor.sh "exec $PH_FAKE floor"
 write look.sh "cat phantom/board/.open 2>&1 | tail -c 40; echo \" looked-$((1+1))\""
-write ask.sh "echo ph:floor | $PH_BIN open-link; echo asked-$((1+1))"
-write doc.md "# Plan\n\nAnswer [this card](ph:card/q4d) first.\n\nThen [one that is gone](ph:card/zz9).\n\nAll are on [the Floor](ph:floor).\n\nNo [such thing](ph:else).\n"
+write ask.sh "printf ph:floor | $PH_BIN open-link; echo asked-$((1+1))"
+write doc.md "# Plan\n\nAnswer [this card](ph:card/q4d) first.\n\nThen [one that is gone](ph:card/zz9).\n\nAll are on [the Floor](ph:floor).\n\nNo [such thing](ph:else).\n\nNor [2 lines](ph:floor&#10;x), [a blank](ph:floor&#32;) or [a long one](ph:card/q4dq4dq4dq4dq4dq4dq4dq4dq4dq4d).\n"
 say S mkdir -p phantom/board; echo ma''de
 expect@5 S.text~="made"
 write phantom/.transcript "/an-older-talk"
@@ -37,11 +37,24 @@ termkeys T Tab Enter
 expect@5 T.screen~="has no card zz9" focus=p2
 termkeys T Tab Tab Enter
 expect@5 T.screen~="ph:else leads nowhere" focus=p2
+# Nor what has more in it than an address of ph, seen or not.
+termkeys T Tab
+expect@5 T.screen!~="nothing else is in it"
+termkeys T Enter
+expect@5 T.screen~="nothing else is in it" focus=p2
+termkeys T Tab
+expect@5 T.screen!~="nothing else is in it"
+termkeys T Enter
+expect@5 T.screen~="nothing else is in it" focus=p2
+termkeys T Tab
+expect@5 T.screen!~="nothing else is in it"
+termkeys T Enter
+expect@5 T.screen~="nothing else is in it" focus=p2
 # The Floor alone. No card is opened by it.
 say S clear; rm phantom/board/.open; echo go''ne
 expect@5 S.text~="gone"
 focus p2
-termkeys T S-Tab Enter
+termkeys T S-Tab S-Tab S-Tab S-Tab Enter
 expect@5 focus=p4
 say S clear; sh look.sh
 expect@5 S.text~="No such file" S.text~="looked-2"

@@ -165,10 +165,14 @@ pub fn run_block() -> Result<String, String> {
 }
 
 /// `ph open-link`, which the editor of a page runs: the address on its input is a link of ph's own, to the Phactory Floor or a card.
+/// A page may come from a stranger, and an entity in an address becomes the sign it stands for, so nothing unseen or long passes.
 pub fn open_link() -> Result<String, String> {
     let mut link = String::new();
-    std::io::Read::read_to_string(&mut std::io::stdin(), &mut link).map_err(|e| format!("cannot read the address: {e}"))?;
-    client::ask(json!({"op": "link", "text": client::plain(link.trim())}))
+    std::io::Read::read_to_string(&mut std::io::Read::take(std::io::stdin(), 100), &mut link).map_err(|e| format!("cannot read the address: {e}"))?;
+    if link.len() > 30 || !link.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("not opened: a link of ph is ph:floor or ph:card/ID, and nothing else is in it".into());
+    }
+    client::ask(json!({"op": "link", "text": link}))
 }
 
 pub fn edit(a: &[String]) -> Result<String, String> {
