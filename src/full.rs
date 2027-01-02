@@ -85,11 +85,16 @@ fn push(dir: &str, lease: &str, remote: &str, spec: &str) -> Result<Full, String
     if names.lines().any(|n| n.starts_with("remote.") && n.ends_with(".mirror") || ["push.recursesubmodules", "submodule.recurse", "push.followtags"].contains(&n)) {
         return Err("git's settings there push more than the command says (remote.NAME.mirror, push.recurseSubmodules, submodule.recurse or push.followTags)".into());
     }
+    if names.lines().any(|n| n.starts_with("remote.") && (n.ends_with(".vcs") || n.ends_with(".receivepack"))) {
+        return Err("git's settings there name another program for a push (remote.NAME.vcs or remote.NAME.receivepack)".into());
+    }
+    let ssh = if names.lines().any(|n| n == "core.sshcommand") { git(at, until, &["config", "core.sshCommand"]).ok_or("git did not say its settings there")? } else { String::new() };
+    let ssh = if ssh.is_empty() { ssh } else { format!("\nssh is started as: {}", ssh.trim().replace('\n', " ")) };
     // One remote can have several addresses, and a push goes to all of them. Not an address as it is typed: git's settings can make another of it.
     let to = git(at, until, &["remote", "get-url", "--push", "--all", "--", remote]).ok_or("git knows no such remote there")?;
     let to: Vec<String> = to.lines().map(|l| bare(l.into())).collect();
     let what = if new.is_empty() { "nothing: the branch is deleted".into() } else { git(at, until, &["log", "-1", "--no-show-signature", "--format=%h %s", new, "--"]).ok_or("there is no such commit there")?.trim().to_string() };
-    Ok(Full { act: format!("push {branch} {}", to.join(" ")), facts: format!("\ntarget: {}\nit puts there: {what}", to.join(" and ")) })
+    Ok(Full { act: format!("push {branch} {}", to.join(" ")), facts: format!("\ntarget: {}{ssh}\nit puts there: {what}", to.join(" and ")) })
 }
 
 fn release(what: &str, tag: &str, rest: &[&str], cwd: &str) -> Result<Full, String> {
