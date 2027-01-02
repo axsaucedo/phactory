@@ -1,0 +1,4 @@
+#!/bin/sh
+# Enter in phorest ends it with the path of the worktree, for a shell to go there. Here that is a shell in a new tab.
+dir=$(phorest) || exit
+[ -z "$dir" ] || { pane=$("$PH_BIN" new -c "$dir") && exec "$PH_BIN" focus "$pane"; }

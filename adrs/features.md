@@ -197,7 +197,7 @@ ph takes an agent's state from the agent itself and never guesses it from the sc
 | Close a project or a tab to its heading. It says how many panes it has and shows the mark of one that waits. | Enter or a click on the heading | `o09`. Fakes only. |
 | Find a shell under the project it was opened in, wherever it has gone since, an agent under the one it was started in, and what belongs to none under `misc`. | the overview by project; `project` in `ph ls --json` | `o15`, `o20`, `o07`, `q04`. Fakes only. |
 | Keep your projects at the top of the overview, also with nothing open in them, and open a shell there with Enter. | `p` or `*` in the overview, `ph set pin=DIR`, `unpin=DIR` | `o08`. Fakes only. |
-| Have icons for the sidebar's entries and the numbers of the tabs. | there in Ghostty with the shader | `o10`, and `make shader-check` for how they look |
+| Have icons for the sidebar's entries, those of plugins too, and the numbers of the tabs. | there in Ghostty with the shader | `o10`, `pl42`, and `make shader-check` for how they look |
 | See sparks fly from an icon you press. | a click, or Enter in the sidebar | `o11`, and `make shader-check` |
 | Know an agent by the name you gave it with its own `/rename`, a second later. | automatic, in every list | `k01`, `k03`. Real: Claude Code, Codex and Copilot, renamed while they ran, and after a restart. |
 | Have the official logos in place of ph's own marks. | your files in `~/.ph/logos/`; `ph setup` says which | `l28`, `s08` |

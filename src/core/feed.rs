@@ -55,6 +55,8 @@ pub(super) struct Feed {
     opener: PaneId,
     /// What its entry in the sidebar says at the right, if it has one.
     entry: Option<String>,
+    /// The number of that entry's icon.
+    icon: u32,
     /// What it says on the status line, while ph has nothing to say there.
     line: String,
     /// The last of its lines that was wrong, and why.
@@ -99,7 +101,7 @@ impl Core {
         // It says anew what there is, so nothing of an earlier run stays that he has not opened.
         let old: Vec<PaneId> = self.panes.values().filter(|p| p.unopened && p.feed == r.name).map(|p| p.id).collect();
         old.into_iter().for_each(|id| self.close_pane(id));
-        self.feeds.push(Feed { sub, name: r.name.clone(), group, opener: self.opener(r), entry: None, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default(), waiting: Value::Null });
+        self.feeds.push(Feed { sub, name: r.name.clone(), group, opener: self.opener(r), entry: None, icon: plug::ICON, line: String::new(), refused: String::new(), told: BTreeMap::new(), front: Default::default(), waiting: Value::Null });
         None
     }
 
@@ -109,6 +111,8 @@ impl Core {
         let done = r.and_then(|r| match r.op.as_str() {
             _ if self.feeds[i].name.is_empty() => Err("a feed without a name only listens".into()),
             "entry" => {
+                // The file is read when it says something, and not for each frame.
+                self.feeds[i].icon = self.icon_of(&self.feeds[i].name);
                 self.feeds[i].entry = Some(short(&r.text, 12));
                 Ok(())
             }
@@ -413,6 +417,15 @@ impl Core {
         let mut all: Vec<_> = self.feeds.iter().filter_map(|f| Some((&f.name, f.entry.as_deref()?))).chain(ended).collect();
         all.sort();
         all.into_iter().map(|(name, says)| (id_of(&format!("feed {name}")), name.clone(), says.into())).collect()
+    }
+
+    /// The icon that the plugin's file names, or that of any plugin.
+    fn icon_of(&self, name: &str) -> u32 {
+        plug::read(&self.dir().unwrap_or_default(), name).and_then(|p| p.icon()).unwrap_or(plug::ICON)
+    }
+
+    pub(super) fn entry_icon(&self, name: &str) -> u32 {
+        self.feeds.iter().find(|f| f.name == name).map_or_else(|| self.icon_of(name), |f| f.icon)
     }
 
     pub(super) fn feed_of(&self, id: PaneId) -> Option<String> {
