@@ -258,7 +258,7 @@ test-part: build tools ## Run one part of all workflows: make test-part PART=2/8
 FAST_IN := target/fast
 FAST := $(CURDIR)/$(FAST_IN)/root/
 FAST_AS := target/release/ph target/tools/release/runner target/tools/release/phfake
-fast-build: editor | $(GHOSTTY_DIR)/VERSION
+fast-build: | $(GHOSTTY_DIR)/VERSION
 	cargo build --offline --locked --manifest-path tools/fast/Cargo.toml --target-dir $(FAST_IN)
 	@mkdir -p tmp $(FAST)forks $(FAST)target/release $(FAST)target/tools/release
 	@for f in $$(git ls-files | cut -d/ -f1 | sort -u) deps; do [ -L $(FAST)$$f ] || ln -s $(CURDIR)/$$f $(FAST)$$f; done
@@ -268,7 +268,7 @@ fast-build: editor | $(GHOSTTY_DIR)/VERSION
 # Most of them wait for something real, so a calm machine plays many at once. When as many programs want the processor as it has cores, 16
 # are no faster than 6 and take it from everybody else.
 FAST_JOBS = $(shell LC_ALL=C uptime | awk -v cores=$$(getconf _NPROCESSORS_ONLN) -F'averages?: ' '{ split($$2, load, /[, ]+/); print (load[1] + 0 < cores) ? 16 : 6 }')
-fast: fast-build ## While you work: the workflows that your change touches, in seconds (or make fast ONLY=q,p0). Before a merge it is make test-all
+fast: editor fast-build ## While you work: the workflows that your change touches, in seconds (or make fast ONLY=q,p0). Before a merge it is make test-all
 	@only='$(subst $(comma),*$(comma),$(ONLY:%=%*))'; later=; blind=; \
 	[ -n "$$only" ] || { python3 -B tools/fast/choose.py > tmp/chosen || exit 1; { read -r only; read -r later; read -r blind; } < tmp/chosen; }; \
 	[ -z "$$only" ] || FAST_SAYS=1 $(MAKE) -s fast-run RUN="$$only" || exit 1; \
@@ -286,13 +286,13 @@ fast-run:
 # A ph that counts how often each of its lines ran. macOS wants the counters at the start of a page, or all stay 0 without a word.
 TRACE_FLAGS := -Cinstrument-coverage --cfg counts $(foreach s,cnts bits data,-Clink-arg=-Wl$(comma)-sectalign$(comma)__DATA$(comma)__llvm_prf_$(s)$(comma)0x4000)
 # Optimized, unlike that of make fast: all workflows with a slow ph take twice as long, and some are red by that.
-fast-map: ## Which workflow runs which line of ph, for make fast to choose by: all of them with a ph that counts, in the background
+fast-map: editor ## Which workflow runs which line of ph, for make fast to choose by: all of them with a ph that counts, in the background
 	@rm -rf tmp/trace/raw; mkdir -p tmp/trace/raw; python3 -B tools/fast/choose.py begin
 	@CARGO_PROFILE_DEV_OPT_LEVEL=1 LLVM_PROFILE_FILE=/dev/null RUSTFLAGS='$(TRACE_FLAGS)' $(MAKE) -s fast-build FAST_IN=target/trace
 	@FAST_TRACE=$(CURDIR)/tmp/trace/raw $(MAKE) -s fast-run FAST_IN=target/trace RUN='$(or $(ONLY),*)'; bad=$$?; \
 	python3 -B tools/fast/choose.py learn $(CURDIR)/target/trace/debug/fast && rm -rf tmp/trace/raw && exit $$bad
 
-record: fast-build ## What the real agents draw and get at their questions, written down for the workflows that play it (AGENTS="codex copilot claude")
+record: editor fast-build ## What the real agents draw and get at their questions, written down for the workflows that play it (AGENTS="codex copilot claude")
 	PH=$(FAST)target/release/ph python3 tools/agents-real/record.py $(AGENTS)
 
 record-help: fast-build ## The help of all commands, written down for j07, which compares it: do it after a change of a text, and read the diff
