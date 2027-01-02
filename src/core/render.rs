@@ -91,6 +91,7 @@ pub(super) struct Client {
     pub(super) win: fx::Win,
     /// What its terminal said about itself, for when it is the one in use again.
     pub(super) facts: Facts,
+    pub(super) terminal: [String; 2],
     pub(super) sent: Vec<u32>,
     /// When it last got a frame.
     pub(super) drew: Option<Instant>,
@@ -724,7 +725,7 @@ impl Core {
         }
         let field = self.countdown.field();
         let field = field.as_ref();
-        let button;
+        let buttons;
         let ask;
         let now;
         if let Some((id, name)) = &self.rename {
@@ -732,12 +733,12 @@ impl Core {
             ask = draw::Ask { what: "rename tab", text: name.as_deref().unwrap_or(&now), typed: name.is_some() };
             says = if name.is_some() { &draw::RENAME_HINTS[2..] } else { &draw::RENAME_HINTS };
             let x;
-            (scene.segs, x, button) = draw::status_line(&mut bottom, &counts, (self.fx.power(), self.is_awake()), self.prefix, field, says, Some(&ask), &brush);
+            (scene.segs, x, buttons) = draw::status_line(&mut bottom, &counts, (self.fx.power(), self.is_awake()), self.prefix, field, says, Some(&ask), &brush);
             cursor = Cursor { x, y: rows as i32 - 1, visible: true, shape: 6 };
         } else {
-            (scene.segs, _, button) = draw::status_line(&mut bottom, &counts, (self.fx.power(), self.is_awake()), self.prefix, field, says, None, &brush);
+            (scene.segs, _, buttons) = draw::status_line(&mut bottom, &counts, (self.fx.power(), self.is_awake()), self.prefix, field, says, None, &brush);
         }
-        self.countdown.button = button.map(|(from, to)| (rows as i32 - 1, from, to));
+        self.countdown.buttons = buttons.map(|b| (rows as i32 - 1, b));
         if shader {
             scene.cursor = cursor.visible.then_some((cursor.x, cursor.y));
             scene.sought = draw::sought(&g);

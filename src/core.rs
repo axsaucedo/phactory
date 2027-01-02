@@ -397,6 +397,8 @@ pub struct Core {
     /// The owner's terminal's colours and cell size, from the last client
     /// that attached; programs asking for them get these.
     facts: Facts,
+    /// The name and version of the terminal that was typed or clicked in last, for the next daemon: its panes get them.
+    terminal: [String; 2],
     /// The settings of the look, and what Ghostty's shader is told.
     fx: Fx,
     /// The official logos he has.
@@ -566,6 +568,7 @@ impl Core {
             notice: None,
             unread: Vec::new(),
             facts: Facts::default(),
+            terminal: crate::client::TERMINAL.map(|k| std::env::var(k).unwrap_or_default()),
             fx: Fx::new(Look::default(), None),
             logos: Logos::default(),
             look_due: None,
@@ -792,7 +795,8 @@ impl Core {
     /// gone since the stop began, so none finds this daemon once more. A client that does not read
     /// is not waited for.
     fn send_restart(&self) {
-        let f = frame(b'X', std::env::var("PATH").unwrap_or_default().as_bytes());
+        let [name, version] = &self.terminal;
+        let f = frame(b'X', [&std::env::var("PATH").unwrap_or_default(), name, version].map(|s| s.as_str()).join("\0").as_bytes());
         for c in &self.ui {
             c.sub.push(&f);
         }
@@ -1138,6 +1142,9 @@ impl Core {
         evs.retain(|e| !(other && matches!(e, Ev::Mouse(m) if m.hovers())));
         if evs.iter().any(|e| !matches!(e, Ev::Focus(false))) {
             c.used = Instant::now();
+            if c.pane.is_none() && !c.win.tiny() && evs.iter().any(|e| matches!(e, Ev::Key(_) | Ev::Paste(_) | Ev::Mouse(_))) {
+                self.terminal.clone_from(&c.terminal);
+            }
             self.fx.act();
             // Before what he does is done: the mouse is counted in the cells of this window.
             if self.in_use != Some(id) {

@@ -30,6 +30,14 @@ expect@20 S.text~="code 0" S.text~="other 0"
 expect@20 W.text~="φactory" W.text!~="ph restarts in"
 say V clear; until $PH_BIN ls 2>/dev/null | grep -q attached; do sleep 0.1; done; echo ba''ck
 expect@20 V.text~="back"
+# A click on Now does the same. W is 36 rows high, and the seconds have 2 digits.
+say S clear; $PH_BIN restart; echo "code $?"
+expect W.text~=" Cancel   Now"
+type W "\x1b[<0;34;36M\x1b[<0;34;36m"
+expect@15 S.text~="ph restarts, and its windows come back by themselves" S.text~="code 0"
+expect@20 W.text~="φactory" W.text!~="ph restarts in"
+say V clear; until $PH_BIN ls 2>/dev/null | grep -q attached; do sleep 0.1; done; echo ba''ck
+expect@20 V.text~="back"
 # The daemon stops for another reason.
 say S clear; $PH_BIN restart; echo "code $?"
 expect W.text~=" ph restarts in "

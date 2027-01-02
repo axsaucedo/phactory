@@ -76,13 +76,10 @@ impl Core {
                 passed += 1;
                 continue;
             }
-            if self.hand && matches!(e, Ev::Key(_) | Ev::Paste(_)) {
-                self.countdown.typed();
-            }
-            // Before anything that could take it, since the button is over all of that.
+            // Before anything that could take it, since the buttons are over all of that.
             if let Ev::Mouse(m) = &e
                 && only.is_none()
-                && self.press_cancel(m)
+                && self.press_countdown(m)
             {
                 continue;
             }
@@ -277,7 +274,7 @@ impl Core {
                 }
                 Ev::Paste(_) => {
                     if !p.at_prompt() {
-                        p.line = None;
+                        (p.line, p.drafted) = (None, true);
                     }
                     first = p.runs_again(&bytes, self.hand);
                     p.his(bytes);

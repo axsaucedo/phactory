@@ -271,6 +271,8 @@ pub struct Req {
     pub cell_h: u32,
     /// `ui`: what the client's own terminal said about itself on attach.
     pub facts: Option<Facts>,
+    /// `ui`: the name of that terminal and its version (`client::TERMINAL`), empty if it has none.
+    pub terminal: [String; 2],
 }
 
 /// The owner's terminal's colours (`rrggbb`, empty if it did not say) and

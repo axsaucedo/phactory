@@ -40,6 +40,11 @@ pub fn sock() -> String {
     std::env::var("PH_SOCK").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}/ph.sock", dir()))
 }
 
+/// How a terminal says its name and its version. Programs go by it: Claude Code turns the wheel far faster in VS Code's than in Ghostty.
+pub const TERMINAL: [&str; 2] = ["TERM_PROGRAM", "TERM_PROGRAM_VERSION"];
+/// The same for the daemon that a window starts after `ph restart`, in place of its own.
+const NEXT: [&str; 2] = ["PH_NEXT_TERMINAL", "PH_NEXT_TERMINAL_VERSION"];
+
 /// Whether a variable of the shell that starts the daemon is passed on. Every
 /// pane inherits the daemon's environment for as long as it lives, so one
 /// started from an agent's pane must not carry that agent's variables. These
@@ -47,6 +52,9 @@ pub fn sock() -> String {
 /// his login shell sets the rest again in each pane. PH_SHADER is about the
 /// terminal of one client, never about a pane, and PH_PLUGIN is about one program.
 fn daemon_keeps(name: &str) -> bool {
+    if NEXT.contains(&name) {
+        return false;
+    }
     const KEEP: [&str; 10] = ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "SSH_AUTH_SOCK", "TERM_PROGRAM", "TERM_PROGRAM_VERSION"];
     KEEP.contains(&name) || name.starts_with("LC_") || (name.starts_with("PH_") && !matches!(name, "PH_PANE" | "PH_SHADER" | "PH_PLUGIN"))
 }
@@ -73,6 +81,9 @@ pub fn ensure_daemon() -> Result<(), String> {
     let log = std::fs::OpenOptions::new().create(true).append(true).open(format!("{d}/daemon.log")).map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
     cmd.env_clear().envs(std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(daemon_keeps)));
+    for (k, v) in TERMINAL.iter().zip(NEXT).filter_map(|(k, n)| Some((k, std::env::var_os(n)?))) {
+        if v.is_empty() { cmd.env_remove(k) } else { cmd.env(k, v) };
+    }
     cmd.args(["daemon", &sock, &format!("{d}/layout.json"), &format!("{d}/log.jsonl"), "restore"])
         .current_dir(std::env::var("HOME").unwrap_or_else(|_| "/".into()))
         .stdin(std::process::Stdio::null())
@@ -276,10 +287,10 @@ pub fn restart(then: Option<&str>, now: bool) -> Result<String, String> {
 }
 
 /// The daemon restarts: become the ph that is on disk now, called as this one
-/// was. `path` is the daemon's PATH, for the next one: that of a window which
-/// Ghostty started without a shell has none of his folders. Returns only if
-/// that failed.
-fn become_new(path: &[u8]) -> String {
+/// was. `said` is for the next daemon, which any of the windows may start: the PATH of this one, since that of a window which
+/// Ghostty started without a shell has none of his folders, and the name and version of the terminal he used last. Returns only
+/// if that failed.
+fn become_new(said: &[u8]) -> String {
     use std::os::unix::{ffi::OsStrExt, process::CommandExt};
     restore();
     println!("ph: restarting");
@@ -287,9 +298,12 @@ fn become_new(path: &[u8]) -> String {
         Ok(me) => std::process::Command::new(me),
         Err(e) => return format!("cannot restart: {e}"),
     };
-    if !path.is_empty() {
-        new.env("PATH", std::ffi::OsStr::from_bytes(path));
+    let mut said = said.split(|b| *b == 0).map(std::ffi::OsStr::from_bytes);
+    if let Some(path) = said.next().filter(|p| !p.is_empty()) {
+        new.env("PATH", path);
     }
+    // Beside its own, which say what this window can do.
+    NEXT.iter().zip(said).for_each(|(k, v)| _ = new.env(k, v));
     format!("cannot restart: {}", new.args(std::env::args_os().skip(1)).exec())
 }
 
@@ -676,7 +690,7 @@ pub fn attach(pane: Option<&str>, hint: fn(bool) -> Option<(&'static str, &'stat
             .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
             .is_some_and(|v| !v.to_lowercase().replace('-', "").contains("utf8"));
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": other, "pictures": ghostty, "tty": if ghostty { tty() } else { String::new() }, "hint": hint(other), "cwd": cwd, "facts": facts, "v": proto::PROTO});
+    let req = serde_json::json!({"op": "ui", "cols": cols, "rows": rows, "pane": pane.unwrap_or(""), "ascii": ascii, "kitty": kitty, "shader": shader, "other_shader": other, "pictures": ghostty, "tty": if ghostty { tty() } else { String::new() }, "hint": hint(other), "cwd": cwd, "facts": facts, "terminal": TERMINAL.map(|k| std::env::var(k).unwrap_or_default()), "v": proto::PROTO});
     let _ = s.write_all(&frame(b'J', req.to_string().as_bytes()));
     if !early.is_empty() {
         let _ = s.write_all(&frame(b'I', &early));
