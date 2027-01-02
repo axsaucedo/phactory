@@ -85,6 +85,30 @@ pub(super) struct Lead {
     from: Option<PaneId>,
 }
 
+/// What `ph work` writes in front of a report of a session.
+const REPORTS: [&str; 10] = ["given", "going", "review", "question", "stuck", "waits", "done", "piece", "checked", "failed"];
+
+/// The pieces of work that this session has, by the files of `ph work`: none that has ended, and none of which it has said done.
+fn unfinished(dir: &str, session: &str) -> Vec<String> {
+    let files = |d: std::path::PathBuf| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path());
+    // In the folder of its workstream, or beside them where there are none.
+    let top: Vec<_> = files(format!("{dir}/phantom/work").into()).collect();
+    let mut all: Vec<String> = top.iter().cloned().chain(top.iter().cloned().flat_map(files)).filter_map(|p| piece(&p, session)).collect();
+    all.sort();
+    all
+}
+
+/// Its ID and title, if the session has it and it is not over.
+fn piece(path: &std::path::Path, session: &str) -> Option<String> {
+    let id = path.file_stem()?.to_str().filter(|i| i.len() == 3)?;
+    let text = String::from_utf8_lossy(&std::fs::read(path).ok()?).into_owned();
+    let head = |key: &str| text.lines().take_while(|l| !l.is_empty()).find_map(|l| l.strip_prefix(key)?.strip_prefix(": "));
+    // A report is `- 2026-12-28 09:00 done: what`. The phantom writes others there, and they change nothing.
+    let word = |l: &str| REPORTS.into_iter().find(|w| l.strip_prefix("- ").and_then(|l| l.get(17..)).is_some_and(|l| l.split([' ', ':']).next() == Some(w)));
+    let over = head("ended").is_some() || text.lines().rev().find_map(word) == Some("done");
+    (head("session") == Some(session) && !over).then(|| format!("{id} {}", super::feed::short(head("title").unwrap_or(""), 200)))
+}
+
 impl Core {
     /// Which of USE it is, or his own command.
     pub(super) fn lead_use(&self) -> &str {
@@ -96,6 +120,16 @@ impl Core {
             return None;
         }
         self.panes.values().find(|p| p.name == LEAD).map(|p| p.id).filter(|id| self.tab_of(*id).is_some())
+    }
+
+    /// A session closes: the phantom hears at once which pieces of work nobody has now, also if it closed the session itself.
+    pub(super) fn nobody_has(&mut self, id: PaneId) {
+        let Some(lead) = self.lead().filter(|l| *l != id) else { return };
+        let (name, Some(dir)) = (self.name_of(Some(id)), self.dir()) else { return };
+        let left = unfinished(&dir, &name);
+        if !left.is_empty() {
+            self.tell_from_ph(lead, format!("From ph: {name} was closed, and nobody has its unfinished work now: {}. ph work give ID PANE hands a piece to a session", left.join(", ")));
+        }
     }
 
     /// Its tab, which is always the last one, and has no number.

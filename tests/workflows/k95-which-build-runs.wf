@@ -1,0 +1,15 @@
+# make install writes beside what it installs from which commits that was built. The ph that runs says those of its own start, for `ph work`: one
+# that was installed since is not in use before a restart.
+ref: the host user, 1 January 2027: a piece for ph ends only once its commit is in what runs on this Mac
+newtab S /bin/sh
+write ask.sh "$PH_BIN do $PH_SOCK '{\"op\":\"version\"}'; echo asked-$1"
+say S clear; sh ask.sh 1
+expect@10 S.text~="\"ok\":true" S.text~="asked-1\n"
+expect S.text!~="\"text\""
+write shipped/built "aaaa bbbb\n"
+say S clear; sh ask.sh 2
+expect@10 S.text~="asked-2\n"
+expect S.text!~="aaaa"
+restart
+say S clear; sh ask.sh 3
+expect@10 S.text~="\"text\":\"aaaa bbbb\"" S.text~="asked-3\n"

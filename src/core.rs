@@ -350,6 +350,8 @@ pub struct Core {
     owed: comments::Owed,
     /// What happened to the agents, for `ph wait --any`.
     news: news::News,
+    /// Read at the start: what is installed later does not run yet.
+    built: String,
     /// The append-only log of commands and state changes (ADR-001, ADR-002).
     log: Option<std::fs::File>,
     /// The day that its lines are of, in UTC.
@@ -557,6 +559,7 @@ impl Core {
             answers: Default::default(),
             owed: Default::default(),
             news: news::News::new(),
+            built: crate::plug::built(),
             log: None,
             log_day: String::new(),
             last: None,
@@ -1417,6 +1420,7 @@ impl Core {
             self.later_gone(&self.name_of(Some(id)));
             self.notify.closed(id, &self.name_of(Some(id)));
             self.end_run(id, None, "its pane was closed");
+            self.nobody_has(id);
         } else {
             self.keep_log(id);
         }
