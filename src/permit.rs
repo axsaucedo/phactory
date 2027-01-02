@@ -102,17 +102,33 @@ pub fn out(c: &mut std::process::Command, until: Instant) -> Option<String> {
     runs.wait().is_ok_and(|s| s.success()).then_some(text.ok()?)
 }
 
-/// An address without its login, or None if ph cannot say for sure which part of it is the host: git and curl read odd ones each in a way of
-/// its own. git decodes one of ssh before it looks for the host, so a login there has no %.
+/// An address without a password, or None if it is not in one of the plain forms of which ph knows for sure which part is the host: a path here,
+/// NAME@HOST:PATH, or KIND://NAME:PASSWORD@HOST:PORT/PATH. git and curl read all else each in a way of its own, and look for a host further on too.
+/// The name stays for ssh, where it can lead to another folder.
 pub fn bare(url: &str) -> Option<String> {
-    let Some((kind, rest)) = url.split_once("://") else { return Some(url.into()) };
+    let only = |s: &str, more: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.~+".contains(c) || more.contains(c));
+    let Some((kind, rest)) = url.split_once("://") else {
+        let Some((at, path)) = url.split_once(':').filter(|(at, _)| !at.contains('/')) else { return Some(url.into()) };
+        let (name, host) = at.split_once('@').unwrap_or(("", at));
+        return (!host.is_empty() && only(name, "") && only(host, "") && only(path, "/ ")).then(|| url.into());
+    };
+    if kind == "file" {
+        return rest.starts_with('/').then(|| url.into());
+    }
+    let web = ["https", "http"].contains(&kind);
     let (at, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-    let (login, host) = at.rsplit_once('@').unwrap_or(("", at));
-    let (name, port) = host.rsplit_once(':').filter(|_| !host.ends_with(']')).unwrap_or((host, ""));
-    let odd = |s: &str| s.contains(['@', '?', '#', '\\']) || s.contains('%') && !kind.starts_with("http");
-    let known = ["https", "http", "ssh", "git", "git+ssh", "ssh+git", "file"].contains(&kind);
-    let plain = name.chars().all(|c| c.is_alphanumeric() || "-_.[]:".contains(c)) && (!name.contains(':') || name.starts_with('[')) && port.chars().all(|c| c.is_ascii_digit());
-    (known && !odd(login) && plain).then(|| format!("{kind}://{host}{path}"))
+    let (login, host) = at.split_once('@').unwrap_or(("", at));
+    let (name, password) = login.split_once(':').unwrap_or((login, ""));
+    // An address of IPv6 stands in brackets.
+    let (inner, port) = match host.strip_prefix('[').and_then(|h| h.split_once(']')) {
+        Some((h, port)) => (h, port.strip_prefix(':').or(port.is_empty().then_some(""))?),
+        None => host.split_once(':').unwrap_or((host, "")),
+    };
+    let signs = if web { "!$&'()*+,;=%" } else { "" };
+    let plain = !inner.is_empty() && only(inner, if host.starts_with('[') { ":" } else { "" }) && port.chars().all(|c| c.is_ascii_digit());
+    let known = web || ["ssh", "git", "git+ssh", "ssh+git"].contains(&kind);
+    let stays = if web || name.is_empty() { String::new() } else { format!("{name}@") };
+    (known && plain && only(name, signs) && only(password, signs) && only(path, if web { "/%" } else { "/" })).then(|| format!("{kind}://{stays}{host}{path}"))
 }
 
 /// Where a push to a remote goes: to all of its addresses. Not as they are typed, since git's settings can make another of one.

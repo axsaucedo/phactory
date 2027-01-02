@@ -106,7 +106,10 @@ fn push(dir: &str, lease: &str, remote: &str, spec: &str) -> Result<Full, String
     let to = addresses(at, until, remote).ok_or("git knows no such remote there")?;
     // Without :// it is one of ssh if a : stands before the first /.
     let by_ssh = to.iter().any(|u| u.split_once("://").map_or_else(|| u.split('/').next().is_some_and(|h| h.contains(':')), |(kind, _)| kind.contains("ssh")));
-    let to: Vec<String> = to.iter().map(|u| bare(u)).collect::<Option<_>>().ok_or("ph cannot tell the host of the remote's address for sure")?;
+    if to.iter().any(|u| u.starts_with("git://")) && std::env::var("GIT_PROXY_COMMAND").is_ok_and(|v| !v.is_empty()) {
+        return Err("GIT_PROXY_COMMAND leads a push another way there".into());
+    }
+    let to: Vec<String> = to.iter().map(|u| bare(u)).collect::<Option<_>>().ok_or("ph cannot tell the host of the remote's address for sure: it knows a path, NAME@HOST:PATH, and https, ssh, git and file with plain signs")?;
     let ssh = if by_ssh { ssh(at, until, set(&["core.sshcommand"]))? } else { String::new() };
     let what = if new.is_empty() { "nothing: the branch is deleted".into() } else { git(at, until, &["log", "-1", "--no-show-signature", "--format=%h %s", new, "--"]).ok_or("there is no such commit there")?.trim().to_string() };
     Ok(Full { act: format!("push {branch} {}", to.join(" ")), facts: format!("\ntarget: {}{ssh}\nit puts there: {what}", to.join(" and ")) })

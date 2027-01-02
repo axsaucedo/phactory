@@ -442,7 +442,7 @@ fn own(source: &str) -> Option<String> {
     let until = || Instant::now() + permit::FAR;
     let url = if Path::new(source).is_dir() { permit::git(Path::new(source), until(), &["config", "--get", "remote.origin.url"])? } else { source.into() };
     let url = permit::bare(url.trim())?;
-    let repo = ["https://github.com/", "ssh://github.com/", "git@github.com:"].iter().find_map(|p| url.strip_prefix(p))?.trim_end_matches('/').trim_end_matches(".git").to_string();
+    let repo = ["https://github.com/", "ssh://git@github.com/", "git@github.com:"].iter().find_map(|p| url.strip_prefix(p))?.trim_end_matches('/').trim_end_matches(".git").to_string();
     let plain = |w: &str| !w.is_empty() && !w.starts_with('.') && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
     repo.split_once('/').filter(|(o, r)| plain(o) && plain(r))?;
     (github(&repo, ".permissions.admin")? == "true").then_some(repo)
