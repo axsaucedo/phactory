@@ -130,9 +130,15 @@ jobs:
         with:
           name: built
       - run: tar xzf built.tgz && brew install --quiet tmux fzf
-      # Right after an install the Mac is still at work, and a wait of 8 ms takes 22: answers then refuses to time anything.
-      - run: sleep 30
-      - run: make answers -o built
+      # This Mac is often too busy to time anything, and answers then refuses at once. So it is asked again, for 10 minutes.
+      - run: |
+          for i in $(seq 20); do
+            red=0; make answers -o built 2>&1 | tee answers.log || red=1
+            grep -q 'this runs at low priority' answers.log || exit $red
+            sleep 30
+          done
+          exit 1
+        shell: bash
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
