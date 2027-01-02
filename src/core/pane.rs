@@ -343,6 +343,8 @@ pub struct Pane {
     /// What he typed there and has not sent, as far as ph can know it from his keys (tell.rs).
     /// None: there may be something, and ph does not know what.
     pub(super) line: Option<String>,
+    /// Letters or a paste of theirs went into that line, also when ph no longer knows what stands there.
+    pub(super) drafted: bool,
     /// His last key there was C-x, which begins a command of two keys.
     pub(super) chord: bool,
     /// They have just answered the question of a block there (dialog.rs).
@@ -825,6 +827,7 @@ impl Core {
                 asked: None,
                 typed: None,
                 line: Some(String::new()),
+                drafted: false,
                 chord: false,
                 unblocked: false,
                 allowed: None,
