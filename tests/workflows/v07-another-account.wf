@@ -42,7 +42,7 @@ expect@5 S.text~="it runs with another account than the one you set for Copilot:
 phrun W waiting
 expect W.out~="another account" W.out!~="somebody"
 advance 5000
-expect@5 notify.jsonl.last~="another account" notify.jsonl!~="somebody"
+expect@5 notify.jsonl.lines=1 notify.jsonl.last~="\"decision\":\"nothing\""
 # Once for each Copilot, also when its foot is drawn again.
 say C foot somebody
 advance 3000

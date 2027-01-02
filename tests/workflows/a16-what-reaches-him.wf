@@ -1,6 +1,6 @@
 # One afternoon in small, line S6 of the acceptance page of the global session: two agents
 # in the tab in front of him end, and two in a tab behind, and one says that it needs him
-# and goes on working. Their rows are there, and he is told of 1: the one that needs him.
+# and goes on working. Their rows are there, and none of them has a notification: the one that needs him asks a question, and goes on.
 # 2 January 2027: only what cannot go on without him has a notification (a19). What has finished has its row, and the log says why it has none.
 # 27 December 2026: the newest is at the top, and what is dealt with stays, dim. The owner: "this is more of a rolling menu, where as soon as i press enter or dismiss in one of those, then it gets marked as red, so it goes dim".
 # 27 December 2026: one group, "needs you", the newest at the top. The owner, of a second one: "later sounds uselss tho. no? Either it needs me or i've dismissed it."
@@ -35,7 +35,7 @@ say E work
 say E needs I go on, but I want 4 downloads
 expect@5 E.state=working T.screen~="I go on, but I want"
 advance 7000
-expect@5 banners.lines=1 banners.last~="post	E	E	" banners.last~="	sound	" banners.last~="	I go on, but I want 4 downloads	"
+expect@5 banners.lines=0 notify.jsonl.last~="a question, which waits in the list"
 phrun W waiting
 expect W.out~="working" W.out~="needs you: I go on, but I want 4 downloads"
 focus E

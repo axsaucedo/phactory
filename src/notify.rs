@@ -14,6 +14,8 @@ use std::sync::mpsc::{Sender, channel};
 use crate::clock::Instant;
 use std::time::Duration;
 
+/// An automation's run that stopped short and asks nothing, where its row says only that it needs him.
+pub const CUT: &str = "cut";
 /// The kind of the row of a session that seems to hang.
 pub const HANGS: &str = "hangs";
 /// The name of the Mac's notification, which is of no pane, and its trouble that is a high load and not a login that is gone.
@@ -27,6 +29,9 @@ const SETTLE: Duration = Duration::from_secs(2);
 const SHOWN: Duration = Duration::from_secs(5);
 /// What still waits is said again after this long, and so on until it is dealt with.
 const AGAIN: Duration = Duration::from_secs(30 * 60);
+const QUESTION: &str = "a question, which waits in the list";
+/// A session that seems to hang is stuck if it still does after this long.
+const STUCK: Duration = Duration::from_secs(30 * 60);
 /// With this many notifications up from the last minute the next ones share one.
 const BURST: usize = 3;
 const MINUTE: Duration = Duration::from_secs(60);
@@ -127,7 +132,8 @@ pub struct Event {
 }
 
 /// The rule: a row has a notification if something cannot go on without him, wherever he is (his decision of 2 January 2027).
-/// What has finished, what may go on by itself and the load of the Mac are only in the list. Two more reasons (Err) against one: the
+/// That is a permission, a login, work that broke off and a session that stays stuck. A question, a page, what has finished and the
+/// load of the Mac are only in the list. Two more reasons (Err) against one: the
 /// row was there before ph was restarted, `old`, and is only said again, or a hook of his own tells him of the same. The reasons are
 /// fixed texts, so the log can count them. What only time can tell, a row that was dealt with before its notification was due, has
 /// been settled before this.
@@ -138,14 +144,15 @@ fn decide(s: &Settings, e: &Event, old: bool) -> Result<&'static str, &'static s
     if e.state == State::Done {
         return Err("finished, and waits for nothing");
     }
-    if e.kind == HANGS {
-        return Err("it may go on by itself");
+    // The words of a session and a page are questions too, but not the Mac's login, which is gone.
+    if e.state == State::Blocked && e.pane != NO_PANE && matches!(e.kind.as_str(), "question" | "needs") {
+        return Err(QUESTION);
     }
     if e.pane == NO_PANE && e.agent == LOAD {
         return Err("the load falls by itself");
     }
     // His hook hears Claude Code's permission_prompt, which comes for a question too.
-    if s.is(HOOK, "skip") && e.agent == "claude" && e.state == State::Blocked && !matches!(e.kind.as_str(), "auth" | "needs") {
+    if s.is(HOOK, "skip") && e.agent == "claude" && e.state == State::Blocked && !matches!(e.kind.as_str(), "auth") {
         return Err("your own hook announces it");
     }
     Ok(if e.state == State::Error { "failed" } else { "waits for you" })
@@ -260,6 +267,8 @@ impl Notify {
             return;
         }
         let wait = match e.state {
+            // It may go on by itself, and most do.
+            _ if e.kind == HANGS => STUCK,
             State::Blocked => Duration::from_secs(self.settings.num(WAIT)),
             State::Done => SETTLE,
             // It can write why a moment after it has said that it failed.
@@ -570,7 +579,7 @@ fn words(e: &Event) -> (String, String) {
         (State::Error, _) => "failed".into(),
         _ => "waits for you".into(),
     };
-    let msg = if e.kind == "needs" { e.msg.clone() } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
+    let msg = if ["needs", CUT].contains(&e.kind.as_str()) { e.msg.clone() } else if e.msg.trim().is_empty() { what } else { format!("{what}: {}", e.msg) };
     (name(e), one_line(&msg))
 }
 
@@ -609,24 +618,26 @@ mod tests {
     /// decision of the owner's, and this table is that decision, every case
     /// and its answer side by side, which 20 workflows would only hide. The
     /// workflows a01 to a06 test the paths around it. Change a line here only
-    /// when he has changed his mind. He did on 27 December 2026: "any notifications that i get should get banners.
-    /// no choosing of one vs other. etc." Until then the tab in front, a hidden session that only finished
-    /// and a program that never was an agent had none.
+    /// when he has changed his mind. He did on 2 January 2027: only what blocks work has one, and a question
+    /// has none. Until then every row in the list had one.
     #[test]
     fn the_rule() {
         let usual = "";
         let table: &[Case] = &[
             // settings     agent     state      kind
             (usual,         "claude", State::Blocked, "permission", Ok("waits for you")),
-            (usual,         "claude", State::Blocked, "question",   Ok("waits for you")),
+            (usual,         "claude", State::Blocked, "auth",       Ok("waits for you")),
+            (usual,         "claude", State::Blocked, "question",   Err(QUESTION)),
+            (usual,         "claude", State::Blocked, "needs",      Err(QUESTION)),
             (usual,         "codex",  State::Error,   "",           Ok("failed")),
+            (usual,         "claude", State::Blocked, CUT,          Ok("waits for you")),
             (usual,         "claude", State::Done,    "",           Err("finished, and waits for nothing")),
-            (usual,         "claude", State::Blocked, "hangs",      Err("it may go on by itself")),
+            (usual,         "claude", State::Blocked, "hangs",      Ok("waits for you")),
             // His own hook, if he leaves Claude's prompts and ends to it.
             ("hook=skip",   "claude", State::Blocked, "permission", Err("your own hook announces it")),
-            ("hook=skip",   "claude", State::Blocked, "question",   Err("your own hook announces it")),
+            ("hook=skip",   "claude", State::Blocked, "question",   Err(QUESTION)),
             ("hook=skip",   "claude", State::Blocked, "auth",       Ok("waits for you")),
-            ("hook=skip",   "claude", State::Blocked, "needs",      Ok("waits for you")),
+            ("hook=skip",   "claude", State::Blocked, "needs",      Err(QUESTION)),
             ("hook=skip",   "claude", State::Error,   "",           Ok("failed")),
             ("hook=skip",   "codex",  State::Blocked, "permission", Ok("waits for you")),
         ];

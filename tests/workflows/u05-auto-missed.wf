@@ -49,7 +49,9 @@ phrun E auto edit cmd --cmd "sh c.sh"
 phrun R auto run cmd
 expect@6 auto/runs.jsonl.last~="\"outcome\":\"blocked-on-owner\""
 advance 7000
-expect@5 notify.jsonl~="unfinished: which of the two"
+expect@5 notify.jsonl.last~="a question, which waits in the list"
+phrun W waiting
+expect W.out~="unfinished: which of the two"
 # One that ends well: its pane has gone, and the row says so.
 phrun A auto add long --when "daily 23:00" --cmd "true"
 phrun R auto run long

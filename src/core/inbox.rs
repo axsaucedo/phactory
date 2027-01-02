@@ -15,7 +15,7 @@ use crate::client::PHANTOM;
 use crate::agents::Session;
 use crate::auto;
 use crate::clock::{self, Instant};
-use crate::notify::{Event, HANGS, NO_PANE};
+use crate::notify::{CUT, Event, HANGS, NO_PANE};
 use crate::draw::{self, Brush};
 use crate::layout::PaneId;
 use crate::proto::Req;
@@ -122,6 +122,9 @@ impl Core {
         }
         if let Some(r) = runs.iter().find(|r| r["run_id"] == i.run.as_str() && !i.run.is_empty()) {
             e.agent = r["agent"].as_str().filter(|a| !a.is_empty()).unwrap_or("command").into();
+            if r["asks"] != true {
+                e.kind = CUT.into(); // nobody asks: it broke off
+            }
         }
         if let Some((what, says)) = self.mac_trouble().filter(|_| i.run == MAC) {
             (e.pane, e.agent, e.msg) = (NO_PANE.into(), what.into(), says.into());

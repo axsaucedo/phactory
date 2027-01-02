@@ -213,13 +213,14 @@ Why: the owner runs many agents at once, and the one that has waited longest for
 
 ## Only what cannot go on without him has a notification, and it comes again
 
-A row in the list of what waits for him (`client.md`, The sidebar) has a notification if something stands still until he acts: a question, a permission, a login, a page for him, what a session says that it needs, and work that broke off. `notify::decide` is the one place of that rule, and `Core::announce` tells it of each row.
+A row in the list of what waits for him (`client.md`, The sidebar) has a notification if work stands still and cannot go on by itself: a permission, a login, work that broke off, and a session that stays stuck. `notify::decide` is the one place of that rule, and `Core::announce` tells it of each row.
 
-- **Three kinds of row have none,** and the log says why: what has finished (`finished, and waits for nothing`), a session that may hang (`it may go on by itself`) and a high load of the Mac (`the load falls by itself`). They are in the list, and the phantom hears of each.
+- **Three kinds of row have none,** and the log says why: a question, which is also what a session says that it needs and a page for him (`a question, which waits in the list`), what has finished (`finished, and waits for nothing`) and a high load of the Mac (`the load falls by itself`). They are in the list, and the phantom hears of each. The cost is that a question can stand for hours unseen.
+- **A session that seems to hang has one only if it still does after 30 minutes** (`notify::STUCK`), since most go on by themselves.
 - **Again every 30 minutes** (`notify::AGAIN`) until the row is dealt with, with how long it waits: `for 30 min: asks for permission: edit main.go`. It takes the place of the one before. A notification that was missed once would else leave the work standing for hours.
 - **Also of the tab in front,** and of a hidden session.
 - **Not again at a restart** for a row that was there before. Its next one comes 30 minutes later.
-- **A question waits 6 s,** the setting `wait`, so that one he deals with at once does not interrupt him.
+- **A permission or a login waits 6 s,** the setting `wait`, so that one he deals with at once does not interrupt him.
 
 **The end of the work is not news either.** An agent with work behind it ends a turn each time a piece of that comes back. Such a turn is a row, and the log has the end with nothing behind it.
 

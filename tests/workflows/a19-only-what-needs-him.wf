@@ -48,3 +48,10 @@ crash
 expect@8 B.state=idle banners.lines=4
 advance 1810000
 expect@5 banners.lines=5 banners.last~=" min: asks for permission: edit main.go"
+# 6. What a session says that it needs is a question: its row is there, and the log says why it has no notification.
+say S PH_PANE=S $PH_BIN send A work --enter; clear
+expect@5 A.state=working
+say A needs Which colour?
+expect@5 A.kind=needs
+advance 2000
+expect@5 notify.jsonl.last~="a question, which waits in the list" banners.lines=5

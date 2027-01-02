@@ -39,38 +39,38 @@ expect T.row.8~="Nothing waits for you." banners.lines=4
 advance 601000
 expect@5 T.row.7~="NEEDS YOU                    1"
 advance 2000
-expect@5 banners.lines=5 banners.last~="post	A	A	" banners.last~="	4 downloads	"
+expect@5 banners.lines=4 notify.jsonl.last~="a question, which waits in the list"
 advance 60000
-expect banners.lines=5
+expect banners.lines=4
 # 3. A row of the phantom, in other words, read, and unread again by his hand.
 say S sh ph.sh --add B "Round 2 now?"
 expect@5 S.text~="add code 0"
 advance 2000
-expect@5 banners.lines=6 banners.last~="post	B	B	" banners.last~="	Round 2 now?	"
+expect@5 banners.lines=4
 phrun W waiting --json
 write change.sh "n=$($PH_BIN waiting --json | jq '.[] | select(.message == \"Round 2 now?\") | .n'); sh ph.sh --change $n 'Round 2 after the bench?'"
 say S sh change.sh
 expect@5 S.text~="change code 0" T.screen~="Round 2 after the"
 advance 6000
-expect banners.lines=6
+expect banners.lines=4
 termkeys T C-a m X
 expect T.row.8~="Nothing waits for you."
 advance 6000
-expect@5 banners.lines=8 banners~="clear	B"
+expect@5 banners.lines=4
 termkeys T C-j k D Escape
 expect T.row.7~="NEEDS YOU                    1"
 advance 6000
-expect banners.lines=8
+expect banners.lines=4
 # What it holds back has none.
 say S sh cue.sh B "needs a colour"
 expect@5 B.kind=needs
 say S sh ph.sh --drop B "he said blue"
 expect@5 S.text~="drop code 0"
 advance 700000
-expect banners.lines=8
+expect banners.lines=4
 # 4. The load of the Mac has none (a19).
 # 27 December 2026: the load is told of above 200, and no longer above 100. The owner: "100 sounds like not that many".
 write load 213
 advance 61000
 advance 2000
-expect@5 banners.lines=8 notify.jsonl.last~="the load falls by itself" unhandled=0
+expect@5 banners.lines=4 notify.jsonl.last~="the load falls by itself" unhandled=0
