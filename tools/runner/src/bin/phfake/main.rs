@@ -1540,9 +1540,14 @@ fn asked(pane: &str) -> std::path::PathBuf {
     std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("as").join(pane)
 }
 
-/// `gh api repos/OWNER/REPO`: whether the login administers it, by a file `mine` in that folder of `hub`, and the commit on its main.
-fn gh(what: &str) {
+/// `gh api repos/OWNER/REPO`: whether the login administers it, by a file `mine` in that folder of `hub`, the commit on its main, and with
+/// `-q` for `.full_name` its number and its name, which a file `id` there can change.
+fn gh(what: &str, id: bool) {
     let hub = std::path::Path::new(&std::env::var("PH_DIR").unwrap_or_default()).join("hub");
+    if id {
+        let said = std::fs::read_to_string(hub.join(what).join("id")).unwrap_or("1".into());
+        return println!("{}{}", said.trim(), if said.contains(' ') { String::new() } else { format!(" {what}") });
+    }
     match what.strip_suffix("/commits/main") {
         Some(repo) => {
             let o = Command::new("git").arg("-C").arg(hub.join(repo)).args(["rev-parse", "refs/heads/main"]).output();
@@ -1972,7 +1977,7 @@ pub fn main() {
         return caffeinate(&argv[1..]);
     }
     if name == "gh" {
-        return gh(argv.iter().find_map(|a| a.strip_prefix("repos/")).unwrap_or(""));
+        return gh(argv.iter().find_map(|a| a.strip_prefix("repos/")).unwrap_or(""), argv.iter().any(|a| a.contains(".full_name")));
     }
     if name == "codex" && argv.get(1).is_some_and(|a| a == "app-server") {
         return codex_server::main(argv.last().map_or("", |f| f));

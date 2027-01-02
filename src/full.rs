@@ -3,7 +3,7 @@
 // Rejected: to bind a yes to whatever a short form meant when it was asked, since git and gh take the rest from settings, from the folder
 // and from the other side at the moment at which they run.
 use crate::command;
-use crate::permit::{FAR, bare, git, out};
+use crate::permit::{FAR, addresses, bare, git, out};
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
@@ -40,7 +40,9 @@ pub fn read(command: &str, cwd: &str) -> Result<Full, String> {
             if what == "create" && !plain(rest) {
                 return Err("it has an option that ph does not let through for a new repository".into());
             }
-            Ok(Full { act: format!("{what} {repo}"), facts: String::new() })
+            // A name can go over to another repository, and its number cannot.
+            let facts = if what == "create" { String::new() } else { number(repo)? };
+            Ok(Full { act: format!("{what} {repo}"), facts })
         }
         ["gh", "release", what @ ("create" | "delete"), tag, ref rest @ ..] if !tag.starts_with('-') => release(what, tag, rest, if moved { "" } else { cwd }),
         _ => Err("it does not say everything itself".into()),
@@ -55,6 +57,17 @@ fn hash(s: &str) -> bool {
 fn slug(s: &str) -> bool {
     let word = |w: &str| !w.is_empty() && !w.starts_with(['-', '.']) && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
     s.split('/').count() == 3 && s.split('/').next().is_some_and(|host| host.contains('.')) && s.split('/').all(word)
+}
+
+/// The number that GitHub gave a repository, as its interface says it now. A name from before a change of the name leads to it too, and is refused.
+fn number(slug: &str) -> Result<String, String> {
+    let (host, repo) = slug.split_once('/').unwrap_or_default();
+    let said = out(Command::new("gh").args(["api", "--hostname", host, &format!("repos/{repo}"), "-q", r#""\(.id) \(.full_name)""#]), Instant::now() + FAR);
+    let said = said.ok_or("gh could not ask the other side which repository that is now")?;
+    match said.trim().split_once(' ') {
+        Some((id, name)) if name.eq_ignore_ascii_case(repo) && !id.is_empty() && id.chars().all(|c| c.is_ascii_digit()) => Ok(format!("\nthe repository there now: number {id}")),
+        _ => Err("that is not the name which the repository has now".into()),
+    }
 }
 
 /// Whether a new repository has nothing but options that ph knows and that say all of it themselves. One that is not in these lists is refused,
@@ -82,14 +95,40 @@ fn push(dir: &str, lease: &str, remote: &str, spec: &str) -> Result<Full, String
     }
     let (at, until) = (Path::new(dir), Instant::now() + FAR);
     let names = git(at, until, &["config", "--list", "--name-only"]).ok_or("git did not say its settings there")?;
-    if names.lines().any(|n| n.starts_with("remote.") && n.ends_with(".mirror") || ["push.recursesubmodules", "submodule.recurse", "push.followtags"].contains(&n)) {
-        return Err("git's settings there push more than the command says (remote.NAME.mirror, push.recurseSubmodules, submodule.recurse or push.followTags)".into());
+    let set = |keys: &[&str]| names.lines().any(|n| keys.contains(&n));
+    let [mirror, vcs, receives] = ["mirror", "vcs", "receivepack"].map(|k| format!("remote.{remote}.{k}"));
+    if set(&[&mirror, "push.recursesubmodules", "submodule.recurse", "push.followtags", "push.pushoption"]) {
+        return Err("git's settings there push more than the command says (remote.NAME.mirror, push.recurseSubmodules, submodule.recurse, push.followTags or push.pushOption)".into());
     }
-    // One remote can have several addresses, and a push goes to all of them. Not an address as it is typed: git's settings can make another of it.
-    let to = git(at, until, &["remote", "get-url", "--push", "--all", "--", remote]).ok_or("git knows no such remote there")?;
-    let to: Vec<String> = to.lines().map(|l| bare(l.into())).collect();
+    if set(&[&vcs, &receives, "core.gitproxy"]) || names.lines().any(|n| n.starts_with("http.") && n.ends_with(".curloptresolve")) {
+        return Err("git's settings there lead a push another way (remote.NAME.vcs, remote.NAME.receivepack, core.gitProxy or http.curloptResolve)".into());
+    }
+    let to = addresses(at, until, remote).ok_or("git knows no such remote there")?;
+    // Without :// it is one of ssh if a : stands before the first /.
+    let by_ssh = to.iter().any(|u| u.split_once("://").map_or_else(|| u.split('/').next().is_some_and(|h| h.contains(':')), |(kind, _)| kind.contains("ssh")));
+    if to.iter().any(|u| u.starts_with("git://")) && std::env::var("GIT_PROXY_COMMAND").is_ok_and(|v| !v.is_empty()) {
+        return Err("GIT_PROXY_COMMAND leads a push another way there".into());
+    }
+    let to: Vec<String> = to.iter().map(|u| bare(u)).collect::<Option<_>>().ok_or("ph cannot tell the host of the remote's address for sure: it knows a path, NAME@HOST:PATH, and https, ssh, git and file with plain signs")?;
+    let ssh = if by_ssh { ssh(at, until, set(&["core.sshcommand"]))? } else { String::new() };
     let what = if new.is_empty() { "nothing: the branch is deleted".into() } else { git(at, until, &["log", "-1", "--no-show-signature", "--format=%h %s", new, "--"]).ok_or("there is no such commit there")?.trim().to_string() };
-    Ok(Full { act: format!("push {branch} {}", to.join(" ")), facts: format!("\ntarget: {}\nit puts there: {what}", to.join(" and ")) })
+    Ok(Full { act: format!("push {branch} {}", to.join(" ")), facts: format!("\ntarget: {}{ssh}\nit puts there: {what}", to.join(" and ")) })
+}
+
+/// What git starts for ssh, if it is told so: first by the variable, then by its settings.
+fn ssh(at: &Path, until: Instant, set: bool) -> Result<String, String> {
+    let told = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let by = match told("GIT_SSH_COMMAND") {
+        None if set => Some(git(at, until, &["config", "core.sshCommand"]).ok_or("git did not say its settings there")?),
+        None => told("GIT_SSH"),
+        by => by,
+    };
+    let Some(by) = by else { return Ok(String::new()) };
+    // A shell reads it, and a new line there begins another command.
+    if by.trim().contains('\n') {
+        return Err("what git starts for ssh there has more than 1 line".into());
+    }
+    Ok(format!("\nssh is started as: {}", by.trim()))
 }
 
 fn release(what: &str, tag: &str, rest: &[&str], cwd: &str) -> Result<Full, String> {
@@ -122,7 +161,7 @@ fn release(what: &str, tag: &str, rest: &[&str], cwd: &str) -> Result<Full, Stri
     if there.is_none() && what == "create" && !hash(target) {
         return Err("that tag is not there, and without --target HASH it would come from whatever stands there by then".into());
     }
-    let mut facts = format!("\nthe tag there now: {}", there.unwrap_or("none"));
+    let mut facts = format!("{}\nthe tag there now: {}", number(repo)?, there.unwrap_or("none"));
     for f in files {
         let at = Path::new(cwd).join(f);
         // gh opens a pattern itself.

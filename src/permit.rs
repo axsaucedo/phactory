@@ -102,12 +102,39 @@ pub fn out(c: &mut std::process::Command, until: Instant) -> Option<String> {
     runs.wait().is_ok_and(|s| s.success()).then_some(text.ok()?)
 }
 
-/// An address without a password in it.
-pub fn bare(url: String) -> String {
-    match url.split_once("://") {
-        Some((kind, rest)) => format!("{kind}://{}", rest.rsplit_once('@').map_or(rest, |r| r.1)),
-        None => url,
+/// An address without a password, or None if it is not in one of the plain forms of which ph knows for sure which part is the host: a path here,
+/// NAME@HOST:PATH, or KIND://NAME:PASSWORD@HOST:PORT/PATH. git and curl read all else each in a way of its own, and look for a host further on too.
+/// The name stays for ssh, where it can lead to another folder, and has no password there.
+pub fn bare(url: &str) -> Option<String> {
+    let only = |s: &str, more: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.~+".contains(c) || more.contains(c));
+    let Some((kind, rest)) = url.split_once("://") else {
+        let Some((at, path)) = url.split_once(':').filter(|(at, _)| !at.contains('/')) else { return Some(url.into()) };
+        let (name, host) = at.split_once('@').unwrap_or(("", at));
+        return (!host.is_empty() && only(name, "") && only(host, "") && only(path, "/ %")).then(|| url.into());
+    };
+    if kind == "file" {
+        return rest.starts_with('/').then(|| url.into());
     }
+    let web = ["https", "http"].contains(&kind);
+    let (at, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let (login, host) = at.split_once('@').unwrap_or(("", at));
+    // git gives ssh all that stands before the @ as the name.
+    let (name, password) = if web { login.split_once(':').unwrap_or((login, "")) } else { (login, "") };
+    // An address of IPv6 stands in brackets.
+    let (inner, port) = match host.strip_prefix('[').and_then(|h| h.split_once(']')) {
+        Some((h, port)) => (h, port.strip_prefix(':').or(port.is_empty().then_some(""))?),
+        None => host.split_once(':').unwrap_or((host, "")),
+    };
+    let signs = if web { "!$&'()*+,;=%" } else { "" };
+    let plain = !inner.is_empty() && only(inner, if host.starts_with('[') { ":" } else { "" }) && port.chars().all(|c| c.is_ascii_digit());
+    let known = web || ["ssh", "git", "git+ssh", "ssh+git"].contains(&kind);
+    let stays = if web || name.is_empty() { String::new() } else { format!("{name}@") };
+    (known && plain && only(name, signs) && only(password, signs) && only(path, if web { "/%" } else { "/" })).then(|| format!("{kind}://{stays}{host}{path}"))
+}
+
+/// Where a push to a remote goes: to all of its addresses. Not as they are typed, since git's settings can make another of one.
+pub fn addresses(at: &std::path::Path, until: Instant, remote: &str) -> Option<Vec<String>> {
+    Some(git(at, until, &["remote", "get-url", "--push", "--all", "--", remote])?.lines().map(String::from).collect())
 }
 
 /// Why the branches that a push deletes need a yes, or None if all of them are in the main branch of the other side, as that says itself now,
@@ -160,7 +187,8 @@ fn target(e: &Value) -> String {
     let odd = rest.iter().any(|w| ["-o", "--push-option", "--receive-pack", "--exec", "--repo"].iter().any(|o| w.starts_with(o)) || w.starts_with('-') && w.contains(UNSEEN));
     let usual = || git(&["symbolic-ref", "HEAD"]).and_then(|b| git(&["for-each-ref", "--format=%(push:remotename)", &b])).unwrap_or("origin".into());
     let remote = rest.iter().find(|w| !w.starts_with('-')).map_or_else(usual, |w| w.to_string());
-    let to = git(&["remote", "get-url", "--push", &remote]).filter(|_| !odd && !remote.contains(UNSEEN)).map(|u| format!("\ntarget: {}", bare(u))).unwrap_or_default();
+    let shown = |u: &String| bare(u).unwrap_or("an address of which ph cannot tell the host for sure".into());
+    let to = addresses(&at, Instant::now() + FAR, &remote).filter(|_| !odd && !remote.contains(UNSEEN)).map(|all| format!("\ntarget: {}", all.iter().map(shown).collect::<Vec<_>>().join(" and "))).unwrap_or_default();
     to + &git(&["log", "-1", "--no-show-signature", "--format=%h %s (%D)"]).map(|c| format!("\ncommit there now: {c}")).unwrap_or_default()
 }
 
